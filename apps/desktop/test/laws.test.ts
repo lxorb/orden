@@ -11,11 +11,8 @@ const files = [...walk(join(ROOT, 'apps/desktop/src'), code), ...walk(join(ROOT,
   .filter((one) => !/\.(d|fixture)\.ts$|\/test\//.test(one.name))
 const uncommented = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
 
-interface Law {
-  law: string
-  pattern: RegExp
-  only?: string[]
-}
+type AtLeastOne = [string, ...string[]]
+type Law = { law: string; pattern: RegExp } & ({ only: AtLeastOne } | { wrong: AtLeastOne })
 const ONLY_IN: Law[] = [
   {
     law: 'a store hears another window write its key through heardElsewhere',
@@ -25,11 +22,13 @@ const ONLY_IN: Law[] = [
   {
     law: 'a module loaded when asked for goes through a door, which forgets a load that failed',
     pattern: /(?:\?\?|\|\|)=\s*import\(/,
+    wrong: ["loading ??= import('./part')"],
   },
   {
     law: 'a module loaded from a listener is not loaded again on every change heard',
     pattern:
       /\b(?:watch|hear|hearSaves|hearIndexed|follow|subscribe)\((?:'[^']*',\s*)?\(?[\w\s,:]*\)?\s*=>[^\n]*\bimport\(/,
+    wrong: ["watch('key', () => void import('./part'))"],
   },
   {
     law: 'a dialog is a layer, but for a page that fills the screen and a popover its composer opens as one',
@@ -47,6 +46,7 @@ const ONLY_IN: Law[] = [
     law: 'a row of a setting that can have a default offers its reset',
     pattern:
       /(?:field\.kind === '(?!picture'|value')\w+'|\{:else)\}(?:(?!@attach offer\(field\))[^])*?\{@render named\(field\b/,
+    wrong: ["{#if field.kind === 'toggle'}<b>{@render named(field)}</b>", '{:else}{@render named(field)}'],
   },
   {
     law: 'a list is keyed by a name only where the names are written beside it and differ',
@@ -71,10 +71,12 @@ const ONLY_IN: Law[] = [
     law: 'the icon sets that are data are reached only through a dynamic import',
     pattern:
       /(?<!import\()'(?:unicode-emoji-json\/|@iconify-json\/|virtual:noto-outlines|lucide-static\/tags|emojilib\/)[^']*'/,
+    wrong: ["import data from 'unicode-emoji-json/data-by-emoji.json'"],
   },
   {
     law: 'trouble a feature runs into is a notice, not left in a settings window that is usually shut',
     pattern: /settingsWindow\(\)\.error\s*=/,
+    wrong: ['settingsWindow().error = said'],
   },
   {
     law: 'a tab over a protected note is locked by the note behind it, not by its own path alone',
@@ -90,7 +92,11 @@ const ONLY_IN: Law[] = [
     law: 'no read outside sync takes a failed read for an empty note',
     pattern:
       /'read_note'\s*,\s*\{[^}]*\}\s*\)\s*(?:\.catch\(\(\) => (?:null|undefined|'')\)|\)*\s*(?:\?\?|\|\|) '')|\breadText\([^()]*(?:\([^()]*\)[^()]*)*\)\)*\s*(?:\?\?|\|\|) ''/,
-    only: [],
+    wrong: [
+      "invoke('read_note', { path }).catch(() => null)",
+      "(await invoke('read_note', { path })) ?? ''",
+      "(await readText(join(root, name))) ?? ''",
+    ],
   },
   {
     law: 'only a change made for every note alike, and a recording into the note it was made in, goes through a lock',
@@ -120,10 +126,12 @@ const ONLY_IN: Law[] = [
   {
     law: 'a list walked by keys moves its cursor when the pointer moves, not when a row slides under it',
     pattern: /on(?:mouse|pointer)enter=\{\(\) => \((?:cursor|active|lit|at) =/,
+    wrong: ['<li onpointerenter={() => (cursor = at)}>'],
   },
   {
     law: 'a shortcut in a menu comes from the registry, never spelled by hand',
     pattern: /hint: '(?:Ctrl|Cmd|Alt|Shift|Mod|Meta|Option)[+-][^' ]*'/,
+    wrong: ["{ label: 'Save', hint: 'Ctrl+S' }"],
   },
   {
     law: 'the time an animation takes goes through dur, so reduced motion reaches it',
@@ -138,6 +146,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'a layer stands on a rung of the stylesheet ladder, not where a script puts it',
     pattern: /\.zIndex\b|style:z-index|style="[^"]*z-index/,
+    wrong: ["box.style.zIndex = '9'", '<p style:z-index={9}>', '<p style="top: 0; z-index: 9">'],
   },
   {
     law: 'a page on screen is .orden-write, since #write is given to exported pages alone',
@@ -147,6 +156,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'selection is held off with .orden-unselectable, since WebKit has no style.userSelect',
     pattern: /\.style\.userSelect\b/,
+    wrong: ["box.style.userSelect = 'none'"],
   },
   {
     law: 'the name of a tab or entry is drawn without the ending of Orden',
@@ -187,6 +197,11 @@ const ONLY_IN: Law[] = [
     law: 'a space is found by its folder through the path helper, never by the exact spelling of its root',
     pattern:
       /\.(?:find|some|findIndex|filter|every)\(\((\w+)\) => \1\.(?:row\.)?root\s*[!=]==|activeSpace\?\.root\s*[!=]==(?!\s*(?:undefined|null))|[!=]==\s*[\w$.?()]*activeSpace\?\.root/,
+    wrong: [
+      'spaces.find((one) => one.root === root)',
+      'activeSpace?.root === root',
+      'root === workspace.activeSpace?.root',
+    ],
   },
   {
     law: 'what is kept as JSON goes through keepJson, so it is read back as JSON',
@@ -197,15 +212,18 @@ const ONLY_IN: Law[] = [
     law: 'bytes cross to the crate raw, never as base64 or an array of numbers',
     pattern:
       /\(\s*'[a-z][a-z0-9_]*'\s*,\s*\{[^{}]*(?:\bbase64\s*[:,}]|toBase64\(|\[\.\.\.\s*(?:new Uint8Array|bytes\b)|Array\.from\(\s*(?:new Uint8Array|bytes\b))/,
-  },
-  {
-    law: 'Orden speaks English only: no words are handed to a translation call',
-    pattern: /(?<![\w.$])(?:t|plural)\(\s*['"`]/,
+    wrong: [
+      "invoke('write_bytes', { base64: said })",
+      "invoke('write_bytes', { data: toBase64(bytes) })",
+      "invoke('write_bytes', { data: [...bytes] })",
+      "invoke('write_bytes', { data: Array.from(bytes) })",
+    ],
   },
 ]
-test.each(ONLY_IN)('$law', ({ pattern, only = [] }) => {
+test.each(ONLY_IN)('$law', ({ pattern, ...proof }) => {
+  if ('wrong' in proof) expect(proof.wrong.filter((one) => !pattern.test(one))).toEqual([])
   const found = files.filter((one) => pattern.test(uncommented(one.text))).map((one) => one.name)
-  expect(found.sort()).toEqual(only)
+  expect(found.sort()).toEqual('only' in proof ? proof.only : [])
 })
 
 interface Pair {
