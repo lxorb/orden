@@ -5,10 +5,9 @@
   import { Avatar } from '../../faces/src/api'
   import { statusChoice } from '../../status-choice/src/api'
   import { accentColour, ACCENTS, theme } from '../../theme/src/api'
-  import { segmented, Unloaded } from '../../ui-kit/src/api'
+  import { segmented, Unloaded, wayBack } from '../../ui-kit/src/api'
   import { leaveAsked } from './leave'
   import PhonePage from './PhonePage.svelte'
-  import { wayBack } from './way-back'
 
   const {
     children,

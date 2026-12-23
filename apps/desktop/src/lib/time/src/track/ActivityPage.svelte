@@ -1,7 +1,7 @@
 <script lang="ts">
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { iconChoosing } from '@orden/contracts'
-  import { NEXT_MARK, PhonePage, wayBack } from '../../../phone-kit/src/api'
+  import { NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
   import { Swatches } from '../../../ui-controls/src/api'
   import { menu } from '../../../ui-kit/src/api'
   import { archiving, GOALS, moves, named } from '../activity-acts'

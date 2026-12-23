@@ -3,7 +3,6 @@
   import { dur } from '../../platform/src/api'
   import { atBackEdge, BackLayer } from '../../ui-kit/src/api'
   import { claims, goesBack, keepsTouch, PUSH_MS, pushed, settleMs, UNDER_SHIFT } from './push'
-  import Pushed from './Pushed.svelte'
 
   const {
     shown,
@@ -119,22 +118,23 @@
     {@render under()}
     <div class="shade" style:opacity={covered} aria-hidden="true"></div>
   </div>
-  <BackLayer open={shown !== null} {onback} />
-  {#if shown !== null && held !== null}
-    <div
-      class="over"
-      class:moving={dragged !== null && settle === 0}
-      class:rtl={side === -1}
-      style:transform={dragged === null ? undefined : `translateX(${dragged * side}px)`}
-      style:transition-duration={settle ? `${settle}ms` : undefined}
-      transition:pushed={{ ms: swiped ? 0 : PUSH_MS }}
-      use:follows
-      data-push-over
-      data-pushed={name || undefined}
-    >
-      <Pushed {onback}>{@render over(held)}</Pushed>
-    </div>
-  {/if}
+  <BackLayer open={shown !== null} {onback}>
+    {#if shown !== null && held !== null}
+      <div
+        class="over"
+        class:moving={dragged !== null && settle === 0}
+        class:rtl={side === -1}
+        style:transform={dragged === null ? undefined : `translateX(${dragged * side}px)`}
+        style:transition-duration={settle ? `${settle}ms` : undefined}
+        transition:pushed={{ ms: swiped ? 0 : PUSH_MS }}
+        use:follows
+        data-push-over
+        data-pushed={name || undefined}
+      >
+        {@render over(held)}
+      </div>
+    {/if}
+  </BackLayer>
 </div>
 
 <style>

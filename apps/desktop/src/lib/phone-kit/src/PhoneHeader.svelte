@@ -2,9 +2,8 @@
   import type { Snippet } from 'svelte'
   import { account, ownFace } from '../../accounts/src/api'
   import { Avatar } from '../../faces/src/api'
-  import { BackButton } from '../../ui-kit/src/api'
+  import { BackButton, wayBack } from '../../ui-kit/src/api'
   import { BACK_MARK, DOWN_MARK, MORE_MARK } from './marks'
-  import { wayBack } from './way-back'
 
   const {
     title,
@@ -23,15 +22,13 @@
     actions?: Snippet | undefined
     lead?: Snippet | undefined
   } = $props()
-  const back = wayBack()
+  const root = !wayBack()
 </script>
 
-<header class="head" class:root={!back} data-phone-header>
-  {#if back}
-    <BackButton onback={back} held data-phone-back>
-      <svg viewBox="0 0 13 13" aria-hidden="true"><path d={BACK_MARK} /></svg>
-    </BackButton>
-  {/if}
+<header class="head" class:root data-phone-header>
+  <BackButton data-phone-back>
+    <svg viewBox="0 0 13 13" aria-hidden="true"><path d={BACK_MARK} /></svg>
+  </BackButton>
   {@render lead?.()}
   {#if onswitch}
     <button

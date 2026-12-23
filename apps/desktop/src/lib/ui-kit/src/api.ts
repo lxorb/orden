@@ -184,6 +184,7 @@ export { keyElsewhere, tabKeys } from './layer-keys'
 export { default as Door } from './Door.svelte'
 export { default as BackButton } from './BackButton.svelte'
 export { default as BackLayer } from './BackLayer.svelte'
+export { wayBack } from './way-back'
 export { default as Unloaded } from './Unloaded.svelte'
 export const toastDoor = readied(() => import('./Toast.svelte'))
 export { guardDrops } from './drops'
