@@ -39,6 +39,7 @@
   }
   let dragging = $state<string | null>(null)
   let dropAt = $state<number | null>(null)
+  const below = $derived(dropAt !== null && remote.hosts.findIndex((one) => one.id === dragging) < dropAt)
   function over(event: DragEvent, at: number) {
     if (dragging === null || dragging === remote.hosts[at]?.id) return
     event.preventDefault()
@@ -67,6 +68,7 @@
             <div
               class="orden-setting row"
               class:landing={dropAt === at}
+              class:below
               role="group"
               aria-label={one.name}
               draggable={!viewport.touch}
@@ -178,5 +180,8 @@
   }
   .row.landing {
     box-shadow: inset 0 2px 0 var(--accent);
+  }
+  .row.landing.below {
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
 </style>
