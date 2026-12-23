@@ -106,6 +106,43 @@ describe('the new address, given it', () => {
     expect(now.local.get('orden:session')).toBe('{"token":"t"}')
     expect(now.local.get('orden:accent')).toBe('teal')
   })
+  test('keeps what it held when a row cannot be written, says so and lets the database go (lxorb/orden-issues#2673)', async () => {
+    at(now)
+    const fresh = await opened('orden', 1, notesShape)
+    await write(fresh, 'files', { path: '/Notes/Mine.md', content: 'written here' })
+    fresh.close()
+    const files = {
+      name: 'files',
+      keyPath: 'path',
+      autoIncrement: false,
+      indexes: [],
+      keys: ['/Notes/Old.md', '/Notes/Broken.md'],
+      values: [{ path: '/Notes/Old.md' }, { content: 'a row without its path' }],
+    }
+    const handoff = {
+      kind: 'orden-handoff' as const,
+      databases: [{ name: 'orden', version: 1, stores: [files] }],
+      local: [],
+    }
+    await expect(unpack(handoff)).rejects.toThrow()
+    const later = await opened('orden', 2, () => undefined)
+    expect((await all(later, 'files')).values).toEqual([{ path: '/Notes/Mine.md', content: 'written here' }])
+    later.close()
+  })
+  test('lets a database go that opens only after another tab held it, once that was said (lxorb/orden-issues#2673)', async () => {
+    at(now)
+    const tab = await opened('orden', 1, notesShape)
+    const handoff = {
+      kind: 'orden-handoff' as const,
+      databases: [{ name: 'orden', version: 2, stores: [] }],
+      local: [],
+    }
+    await expect(unpack(handoff)).rejects.toThrow('another tab holds orden open')
+    tab.close()
+    const later = await opened('orden', 3, () => undefined)
+    expect(later.version).toBe(3)
+    later.close()
+  })
   test('lists what came over, when the old address had no listing of its own', async () => {
     at(before)
     const old = await opened('orden', 1, notesShape)

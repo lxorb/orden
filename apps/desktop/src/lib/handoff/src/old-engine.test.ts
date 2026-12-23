@@ -117,6 +117,16 @@ describe('what the old engine kept in its databases', () => {
     expect(again.version).toBe(3)
     again.close()
   })
+  test('comes over but for a row the new engine cannot take, and Pass is told of that row (lxorb/orden-issues#2673)', async () => {
+    const keyring = { ...PASS.stores[0]!, keys: ['this', {}, 'later'], values: [{ first: true }, {}, { later: true }] }
+    calls.said = JSON.stringify([{ ...PASS, stores: [keyring] }])
+    await carryOldDatabases()
+    expect(await all('orden-pass', 'keyring')).toEqual([
+      ['later', 'this'],
+      [{ later: true }, { first: true }],
+    ])
+    expect(calls.kept.get(PASS_LEFT_BEHIND)).toBe('1')
+  })
   test('is asked for once, said carried, and Pass is told when part of it stayed behind', async () => {
     calls.said = JSON.stringify([{ ...PASS, skipped: 1 }])
     await carryOldDatabases()

@@ -1,5 +1,5 @@
 {
   "name": "handoff",
   "layer": "foundation",
-  "dependsOn": ["contracts", "platform"]
+  "dependsOn": ["contracts", "held-database", "platform"]
 }

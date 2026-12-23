@@ -13,11 +13,11 @@ function sources(folder: string): string[] {
   })
 }
 describe('the module stands on its own', () => {
-  test('reaches no app module but the platform', () => {
+  test('reaches no app module but the platform and the stores of the browser', () => {
     const reached = sources(SRC).flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(/from '\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map((found) => found[1]),
     )
-    expect([...new Set(reached)].sort()).toEqual(['platform'])
+    expect([...new Set(reached)].sort()).toEqual(['held-database', 'platform'])
   })
 })
 describe('the notes handed over from the old address', () => {

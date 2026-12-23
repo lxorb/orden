@@ -1,5 +1,6 @@
 import { carryKeys, keep, storedText } from '../../platform/src/api'
-import { type DatabaseDump, dump, finished, shaped } from './database-dump'
+import { whole } from '../../held-database/src/api'
+import { type DatabaseDump, dump, opened } from './database-dump'
 import { FORMER_DATABASE } from './former-database'
 
 export const WEB: string = import.meta.env.VITE_ORDEN_WEB ?? 'https://app.orden.so'
@@ -63,27 +64,16 @@ function listingOf(row: Listed) {
   const size = (row.content ?? row.data ?? '').length
   return { path: row.path, modified: row.modified, created: row.created ?? row.modified, size }
 }
-function restore(database: DatabaseDump, version: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(database.name, version)
-    request.onupgradeneeded = () => shaped(request, database)
-    request.onblocked = () => reject(new Error('another tab holds the notes open'))
-    request.onerror = () => reject(request.error ?? new Error('the database refused'))
-    request.onsuccess = () => {
-      const db = request.result
-      const names = database.stores.map((store) => store.name).filter((name) => db.objectStoreNames.contains(name))
-      if (names.length === 0) {
-        db.close()
-        resolve()
-        return
-      }
-      const listing =
-        NOTES.includes(database.name) && db.objectStoreNames.contains(LISTING) && !names.includes(LISTING)
-          ? LISTING
-          : null
-      const writing = db.transaction(listing ? [...names, listing] : names, 'readwrite')
-      for (const shape of database.stores) {
-        if (!names.includes(shape.name)) continue
+async function restore(database: DatabaseDump, version: number): Promise<void> {
+  const db = await opened(database.name, version, database)
+  try {
+    const stores = database.stores.filter((store) => db.objectStoreNames.contains(store.name))
+    if (stores.length === 0) return
+    const names = stores.map((store) => store.name)
+    const lists = NOTES.includes(database.name) && db.objectStoreNames.contains(LISTING) && !names.includes(LISTING)
+    const writing = db.transaction(lists ? [...names, LISTING] : names, 'readwrite')
+    await whole(writing, () => {
+      for (const shape of stores) {
         const store = writing.objectStore(shape.name)
         store.clear()
         shape.values.forEach((value, at) => {
@@ -91,19 +81,17 @@ function restore(database: DatabaseDump, version: number): Promise<void> {
           else store.put(value)
         })
       }
-      if (listing) {
-        const stats = writing.objectStore(listing)
-        stats.clear()
-        for (const shape of database.stores) {
-          if (shape.name !== 'files' && shape.name !== 'assets') continue
-          for (const value of shape.values) stats.put(listingOf(value as Listed))
-        }
+      if (!lists) return
+      const stats = writing.objectStore(LISTING)
+      stats.clear()
+      for (const shape of stores) {
+        if (shape.name !== 'files' && shape.name !== 'assets') continue
+        for (const value of shape.values) stats.put(listingOf(value as Listed))
       }
-      finished(writing)
-        .then(resolve, reject)
-        .finally(() => db.close())
-    }
-  })
+    })
+  } finally {
+    db.close()
+  }
 }
 export async function unpack(handoff: Handoff): Promise<void> {
   const versions = new Map((await listed()).map((one) => [one.name, one.version]))
