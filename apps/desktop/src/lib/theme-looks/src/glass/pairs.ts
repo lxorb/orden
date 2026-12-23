@@ -1,6 +1,5 @@
 import type { Scheme } from '@orden/contracts'
-import { accentColour } from '../../../theme/src/api'
-import { luminance, over, type Rgb, rgbOf } from '../../../ui-controls/src/api'
+import { accentColour, luminance, over, type Rgb, rgbOf } from '../../../theme/src/api'
 
 export type Stops = readonly [Rgb, Rgb]
 export interface Pair {

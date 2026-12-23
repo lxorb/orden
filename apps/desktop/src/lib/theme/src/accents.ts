@@ -1,4 +1,5 @@
-import type { ThemeSetting } from '@orden/contracts'
+import type { Scheme, ThemeSetting } from '@orden/contracts'
+import { AA, hexOf, over, ratio, type Rgb, rgbOf } from './legibility'
 
 export interface Accent {
   id: string
@@ -23,20 +24,24 @@ function accentById(id: string): Accent {
   return ACCENTS.find((accent) => accent.id === id) ?? VIOLET
 }
 const OWN = /^#[0-9a-f]{6}$/
-const GROUNDS = { dark: '#111318', light: '#ffffff' } as const
+const GROUNDS: Record<Scheme, Rgb> = { dark: [17, 19, 24], light: [255, 255, 255] }
+const WHITE: Rgb = [255, 255, 255]
+const BLACK: Rgb = [0, 0, 0]
+const channels = (hex: string): Rgb => rgbOf(hex) ?? BLACK
 export function ownColour(said: unknown): string | null {
   const hex = typeof said === 'string' ? said.trim().toLowerCase() : ''
   return OWN.test(hex) ? hex : null
 }
-function legible(hex: string, scheme: 'dark' | 'light'): string {
-  const away = scheme === 'dark' ? 'light' : 'dark'
+const shift = (colour: Rgb, scheme: Scheme, amount = 0.14) =>
+  hexOf(over(scheme === 'dark' ? WHITE : BLACK, amount, colour))
+function legible(hex: string, scheme: Scheme): string {
   for (let amount = 0; amount < 1; amount += 0.04) {
-    const shown = shift(hex, away, amount)
-    if (contrastOf(shown, GROUNDS[scheme]) >= 4.5) return shown
+    const shown = shift(channels(hex), scheme, amount)
+    if (ratio(channels(shown), GROUNDS[scheme]) >= AA) return shown
   }
-  return shift(hex, away, 1)
+  return shift(channels(hex), scheme, 1)
 }
-export function accentColour(id: string, scheme: 'dark' | 'light'): string {
+export function accentColour(id: string, scheme: Scheme): string {
   return OWN.test(id) ? legible(id, scheme) : accentById(id)[scheme]
 }
 export function nearestAccent(hex: string): string {
@@ -54,54 +59,26 @@ export function accentIdFor(name: string): string {
   }
   return ACCENTS[sum % ACCENTS.length]?.id ?? DEFAULT_ACCENT
 }
-export function accentFor(name: string, scheme: 'dark' | 'light'): string {
+export function accentFor(name: string, scheme: Scheme): string {
   return accentColour(accentIdFor(name), scheme)
 }
-const INKS = ['#ffffff', '#111318'] as const
-function lightness(hex: string): number {
-  const [r, g, b] = channels(hex).map((one) => {
-    const part = one / 255
-    return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0)
-}
-export function contrastOf(one: string, other: string): number {
-  const [high, low] = [lightness(one), lightness(other)].sort((a, b) => b - a)
-  return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05)
-}
 export function inkOn(fill: string): string {
-  return INKS.reduce((best, ink) => (contrastOf(ink, fill) > contrastOf(best, fill) ? ink : best))
+  const ground = channels(fill)
+  return hexOf(ratio(GROUNDS.dark, ground) > ratio(WHITE, ground) ? GROUNDS.dark : WHITE)
 }
-function channels(hex: string): [number, number, number] {
-  const value = hex.replace('#', '')
-  return [
-    Number.parseInt(value.slice(0, 2), 16),
-    Number.parseInt(value.slice(2, 4), 16),
-    Number.parseInt(value.slice(4, 6), 16),
-  ]
-}
-function toHex([r, g, b]: [number, number, number]): string {
-  return `#${[r, g, b].map((one) => Math.round(one).toString(16).padStart(2, '0')).join('')}`
-}
-function shift(hex: string, towards: 'light' | 'dark', amount = 0.14): string {
-  const target = towards === 'light' ? 255 : 0
-  return toHex(channels(hex).map((one) => one + (target - one) * amount) as [number, number, number])
-}
-export function accentTokens(id: string, scheme: 'dark' | 'light'): Record<string, string> {
-  const away = scheme === 'dark' ? 'light' : 'dark'
+export function accentTokens(id: string, scheme: Scheme): Record<string, string> {
+  const dark = scheme === 'dark'
   const base = accentById(id)[scheme]
-  const [r, g, b] = channels(base)
-  const soft = scheme === 'dark' ? 0.15 : 0.1
-  const line = scheme === 'dark' ? 0.42 : 0.38
-  const chosen = scheme === 'dark' ? 0.28 : 0.18
+  const own = channels(base)
+  const wash = (alpha: number) => `rgb(${own.join(' ')} / ${alpha})`
   return {
     '--accent': base,
-    '--accent-inverse': accentById(id)[away],
-    '--accent-hover': shift(base, away),
-    '--accent-press': shift(base, away, 0.26),
-    '--accent-soft': `rgb(${r} ${g} ${b} / ${soft})`,
-    '--accent-line': `rgb(${r} ${g} ${b} / ${line})`,
-    '--selection': `rgb(${r} ${g} ${b} / ${chosen})`,
+    '--accent-inverse': accentById(id)[dark ? 'light' : 'dark'],
+    '--accent-hover': shift(own, scheme),
+    '--accent-press': shift(own, scheme, 0.26),
+    '--accent-soft': wash(dark ? 0.15 : 0.1),
+    '--accent-line': wash(dark ? 0.42 : 0.38),
+    '--selection': wash(dark ? 0.28 : 0.18),
   }
 }
 export function accentSetting(): ThemeSetting {
@@ -112,12 +89,7 @@ export function accentSetting(): ThemeSetting {
     shared: true,
     kind: 'colour',
     initial: DEFAULT_ACCENT,
-    options: ACCENTS.map((one) => ({
-      value: one.id,
-      name: one.name,
-      dark: one.dark,
-      light: one.light,
-    })),
+    options: ACCENTS.map(({ id: value, ...one }) => ({ value, ...one })),
     paint: (value, scheme) => accentTokens(String(value), scheme),
   }
 }

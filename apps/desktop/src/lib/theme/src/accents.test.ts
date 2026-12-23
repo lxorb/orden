@@ -1,19 +1,21 @@
 import { describe, expect, test } from 'vitest'
-import { accentColour, ACCENTS, contrastOf, inkOn, nearestAccent, ownColour } from './accents'
+import { accentColour, ACCENTS, inkOn, nearestAccent, ownColour } from './accents'
+import { AA, ratio, type Rgb, rgbOf } from './legibility'
+
+const contrastOf = (one: string, other: string) => ratio(rgbOf(one) as Rgb, rgbOf(other) as Rgb)
 
 describe('the ink on a face of an accent (#2286)', () => {
   test('reads at 4.5 to 1 on every accent, dark and light', () => {
     for (const accent of ACCENTS) {
       for (const scheme of ['dark', 'light'] as const) {
         const fill = accentColour(accent.id, scheme)
-        expect(contrastOf(inkOn(fill), fill), `${accent.id} ${scheme}`).toBeGreaterThanOrEqual(4.5)
+        expect(contrastOf(inkOn(fill), fill), `${accent.id} ${scheme}`).toBeGreaterThanOrEqual(AA)
       }
     }
   })
   test('is white on a dark fill and dark on a light one', () => {
     expect(inkOn('#1b1b1b')).toBe('#ffffff')
     expect(inkOn('#f5f5f5')).toBe('#111318')
-    expect(contrastOf('#ffffff', '#000000')).toBeCloseTo(21, 5)
   })
 })
 describe('a colour of its own (lxorb/orden-feedback#14)', () => {
@@ -22,8 +24,8 @@ describe('a colour of its own (lxorb/orden-feedback#14)', () => {
     for (const picked of ['#ffff00', '#ffffff', '#000000', '#000080', '#7fff00', '#808080', '#ff8800', '#1e90ff']) {
       for (const scheme of ['dark', 'light'] as const) {
         const shown = accentColour(picked, scheme)
-        expect(contrastOf(shown, grounds[scheme]), `${picked} ${scheme}`).toBeGreaterThanOrEqual(4.5)
-        expect(contrastOf(inkOn(shown), shown), `${picked} ${scheme} ink`).toBeGreaterThanOrEqual(4.5)
+        expect(contrastOf(shown, grounds[scheme]), `${picked} ${scheme}`).toBeGreaterThanOrEqual(AA)
+        expect(contrastOf(inkOn(shown), shown), `${picked} ${scheme} ink`).toBeGreaterThanOrEqual(AA)
       }
     }
   })

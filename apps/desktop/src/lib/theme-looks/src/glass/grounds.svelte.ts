@@ -1,4 +1,4 @@
-import { type Rgb, rgbOf } from '../../../ui-controls/src/api'
+import { type Rgb, rgbOf } from '../../../theme/src/api'
 import { isNumber, isString, Kept, recordOf } from '../../../platform/src/api'
 import { keysOf } from '@orden/scan/web-address'
 

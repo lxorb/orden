@@ -1,6 +1,6 @@
 import { wallpaperCss } from '@orden/themes/wallpaper'
 import { describe, expect, test } from 'vitest'
-import { AA, over, ratio, type Rgb, SHARP, type Span } from '../../../ui-controls/src/legibility'
+import { AA, over, ratio, type Rgb, SHARP, type Span } from '../../../theme/src/legibility'
 import { type Palette, paletteOf } from './floors'
 import type { Held } from './held'
 import {
