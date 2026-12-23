@@ -38,7 +38,7 @@ export async function listen(field: Field, engine: Road, words: readonly string[
 }
 async function hearsOn(road: Road, words: readonly string[]): Promise<Hears> {
   if (road === 'local') return hearsHere(words)
-  return async (samples, prompt, tries) => (await heardPiece(wavOf(samples, RATE), { prompt, road, tries })).text
+  return async (samples, prompt, tries) => (await heardPiece(wavOf(samples), { prompt, road, tries })).text
 }
 export async function hearsHere(words: readonly string[]): Promise<Hears> {
   if (!local.ready) {

@@ -13,13 +13,10 @@ export function languageName(code: string, locale: string): string {
     return tidy
   }
 }
-export function writtenBy(model: string): string {
-  return `*Written by ${model}*`
-}
 export function transcriptCallout(text: string, language: string, model: string): string {
   return [
     `> [!quote] Transcript${language ? ` (${language})` : ''}`,
-    `> ${writtenBy(model)}`,
+    `> *Written by ${model}*`,
     '>',
     ...text.split('\n').map((line) => (line ? `> ${line}` : '>')),
   ].join('\n')
