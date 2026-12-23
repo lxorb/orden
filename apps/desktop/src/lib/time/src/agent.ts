@@ -137,10 +137,18 @@ async function awake(): Promise<void> {
   await import('./start.svelte')
   await time.minutes(0, 0)
 }
-async function written(call: Call, writes: readonly Write[], said: string, deleting = false): Promise<AgentAnswer> {
-  if (!writes.length) throw new Refused('bad_arguments', 'that changes nothing in the schedule')
+
+type Plan = (spans: readonly Span[], now: number) => readonly Write[]
+async function written(call: Call, plan: Plan, said: string, deleting = false): Promise<AgentAnswer> {
+  const planned = () => {
+    const writes = plan(time.spans, Date.now())
+    if (!writes.length) throw new Refused('bad_arguments', 'that changes nothing in the schedule')
+    return writes
+  }
+  planned()
   const question = await asked(call, deleting ? 'deleting' : null, said)
   if (question) return question
+  const writes = planned()
   time.schedule(writes)
   const touched = writes.flatMap((one) => (one.kind === 'remove' ? [] : [one.kind === 'add' ? one.span.id : one.id]))
   return done({
@@ -182,13 +190,13 @@ async function tracker(call: Call): Promise<AgentAnswer> {
 async function blocks(call: Call): Promise<AgentAnswer> {
   await awake()
   const op = opOf(call, 'time_blocks')
-  const now = Date.now()
-  const spans = time.spans
   switch (op) {
     case 'list': {
       const { from, to } = listedStretch(call)
-      const inside = spans.filter((one) => one.start < to && (one.end ?? now) > from)
-      const gaps = notSet(spans, await time.minutes(from, to), from, to, now)
+      const minutes = await time.minutes(from, to)
+      const now = Date.now()
+      const inside = time.spans.filter((one) => one.start < to && (one.end ?? now) > from)
+      const gaps = notSet(time.spans, minutes, from, to, now)
       return done({
         from: iso(from),
         to: iso(to),
@@ -201,19 +209,19 @@ async function blocks(call: Call): Promise<AgentAnswer> {
       const start = moment(call, 'start')
       const end = moment(call, 'end')
       const activity = activityOrNone(call) ?? null
-      const writes = placeBlock(spans, start, end, activity, now)
-      const added = writes.at(-1)
-      if (added?.kind === 'add') {
-        added.span = { ...added.span, note: text(call, 'note') ?? '', tags: tagsOf(call) ?? [] }
+      const said = { note: text(call, 'note') ?? '', tags: tagsOf(call) ?? [] }
+      const plan: Plan = (spans, now) => {
+        const writes = placeBlock(spans, start, end, activity, now)
+        const added = writes.at(-1)
+        if (added?.kind === 'add') added.span = { ...added.span, ...said }
+        return writes
       }
-      return written(call, writes, `Add a block from ${iso(start)} to ${iso(end)}`)
+      return written(call, plan, `Add a block from ${iso(start)} to ${iso(end)}`)
     }
     case 'edit': {
-      const span = blockNamed(call)
-      let writes: Write[] = []
-      const start = momentOf(call, 'start') ?? span.start
-      const end = momentOf(call, 'end') ?? span.end
-      if (start !== span.start || end !== span.end) writes = resizeBlock(spans, span.id, start, end ?? now, now)
+      const { id, start: was } = blockNamed(call)
+      const start = momentOf(call, 'start')
+      const end = momentOf(call, 'end')
       const activity = activityOrNone(call)
       const note = text(call, 'note')
       const tags = tagsOf(call)
@@ -222,45 +230,48 @@ async function blocks(call: Call): Promise<AgentAnswer> {
         ...(note === null ? {} : { note }),
         ...(tags === null ? {} : { tags }),
       }
-      return written(
-        call,
-        [...writes, { kind: 'change', id: span.id, change }],
-        `Change the block at ${iso(span.start)}`,
-      )
+      const plan: Plan = (spans, now) => {
+        const span = spans.find((one) => one.id === id)
+        if (!span) return []
+        const [from, to] = [start ?? span.start, end ?? span.end]
+        const sized = from !== span.start || to !== span.end ? resizeBlock(spans, id, from, to ?? now, now) : []
+        return [...sized, { kind: 'change', id, change }]
+      }
+      return written(call, plan, `Change the block at ${iso(was)}`)
     }
     case 'move': {
-      const span = blockNamed(call)
-      return written(
-        call,
-        moveBlock(spans, span.id, moment(call, 'start'), now),
-        `Move the block at ${iso(span.start)}`,
-      )
+      const { id, start: was } = blockNamed(call)
+      const start = moment(call, 'start')
+      return written(call, (spans, now) => moveBlock(spans, id, start, now), `Move the block at ${iso(was)}`)
     }
     case 'split': {
-      const span = blockNamed(call)
-      return written(call, splitBlock(spans, span.id, moment(call, 'at'), now), `Split the block at ${iso(span.start)}`)
+      const { id, start } = blockNamed(call)
+      const at = moment(call, 'at')
+      return written(call, (spans, now) => splitBlock(spans, id, at, now), `Split the block at ${iso(start)}`)
     }
     case 'merge': {
-      const span = blockNamed(call)
-      const other = blockNamed(call, 'other')
-      return written(call, mergeBlocks(spans, span.id, other.id, now), `Join two blocks at ${iso(span.start)}`)
+      const { id, start } = blockNamed(call)
+      const other = blockNamed(call, 'other').id
+      return written(call, (spans, now) => mergeBlocks(spans, id, other, now), `Join two blocks at ${iso(start)}`)
     }
     case 'delete': {
-      const span = blockNamed(call)
-      return written(call, removeBlock(spans, span.id), `Delete the block at ${iso(span.start)}`, true)
+      const { id, start } = blockNamed(call)
+      return written(call, (spans) => removeBlock(spans, id), `Delete the block at ${iso(start)}`, true)
     }
     case 'fill': {
       const activity = activityOrNone(call) ?? null
       const { from, to } = listedStretch(call)
-      const gaps = notSet(spans, await time.minutes(from, to), from, to, now)
-      let held = spans
-      const writes: Write[] = []
-      for (const gap of gaps) {
-        const more = placeBlock(held, gap.from, Math.min(gap.to, now), activity, now)
-        writes.push(...more)
-        held = [...held, ...more.flatMap((one) => (one.kind === 'add' ? [one.span] : []))]
+      const minutes = await time.minutes(from, to)
+      const gaps = notSet(time.spans, minutes, from, to, Date.now())
+      const plan: Plan = (spans, now) => {
+        let held = spans
+        return notSet(spans, minutes, from, to, now).flatMap((gap) => {
+          const more = placeBlock(held, gap.from, Math.min(gap.to, now), activity, now)
+          held = [...held, ...more.flatMap((one) => (one.kind === 'add' ? [one.span] : []))]
+          return more
+        })
       }
-      return written(call, writes, `Fill ${gaps.length} Not set ${gaps.length === 1 ? 'gap' : 'gaps'}`)
+      return written(call, plan, `Fill ${gaps.length} Not set ${gaps.length === 1 ? 'gap' : 'gaps'}`)
     }
     case 'undo':
     case 'redo': {

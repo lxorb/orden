@@ -17,7 +17,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     const bytes = disk.get(path)
     return bytes ? Promise.resolve(bytes) : Promise.reject(new Error('gone'))
   },
-  invoke: () => Promise.resolve(answer),
+  invoke: () => Promise.resolve(typeof answer === 'function' ? answer() : answer),
   reachedAt: (_reach: unknown, path: string) => Promise.resolve(linked.has(path) ? null : path),
 }))
 vi.mock('../../file-writes/src/api', () => ({
@@ -421,6 +421,15 @@ describe('an agent at the time tracker', () => {
       status: 'needs_approval',
     })
     expect(time.activities.some((one) => one.name === 'Reading')).toBe(true)
+  })
+  test('a block the reader changes while the question is open is worked on as it is when the answer comes', async () => {
+    const block = time.addSpan({ start: DAY, end: DAY + 2 * H })
+    answer = () => {
+      time.changeSpan(block.id, { end: DAY + 4 * H })
+      return { status: 'ok' }
+    }
+    await run('time_blocks', { op: 'move', id: block.id, start: iso(DAY + 10 * H) }, CONFIRMING)
+    expect(time.span(block.id)).toMatchObject({ start: DAY + 10 * H, end: DAY + 14 * H })
   })
   test('a change the disk refuses fails for the agent too, and is not in what it reads next', async () => {
     await time.opened({ owner: null, server: null, device: 'here' })
