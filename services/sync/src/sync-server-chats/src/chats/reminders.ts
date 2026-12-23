@@ -22,39 +22,28 @@ const AT_ONCE = 200
 const ID = /^[0-9A-Za-z_-]{8,64}$/
 const MESSAGE = /^[0-9A-Za-z_-]{1,64}$/
 const TOO_MANY = 'that is too many reminders'
-interface Row {
+const SHOWN = 'id, chat_id as chat, message_id as message, author, seq, line, at, sent_at as sentAt'
+interface Shown {
   id: string
-  user_id: string
-  chat_id: string
-  message_id: string
+  chat: string
+  message: string
   author: string
   seq: number
   line: string
   at: number
-  sent_at: number | null
-  tries: number
+  sentAt: number | null
 }
-const shown = (row: Row) => ({
-  id: row.id,
-  chat: row.chat_id,
-  message: row.message_id,
-  author: row.author,
-  seq: row.seq,
-  line: row.line,
-  at: row.at,
-  sentAt: row.sent_at,
-})
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 export const reminders = new Hono<App>()
 reminders.get('/reminders', async (context) => {
   const who = context.get('who')
   if (who.kind !== 'user') return context.json({ reminders: [] })
   const { results } = await context.env.DB.prepare(
-    `select * from chat_reminders where user_id = ?1 and (sent_at is null or sent_at > ?2) order by at, id`,
+    `select ${SHOWN} from chat_reminders where user_id = ?1 and (sent_at is null or sent_at > ?2) order by at, id`,
   )
     .bind(who.user.id, now() - KEPT_AFTER)
-    .all<Row>()
-  return context.json({ reminders: results.map(shown) })
+    .all<Shown>()
+  return context.json({ reminders: results })
 })
 reminders.put('/reminders/:id', async (context) => {
   const who = context.get('who')
@@ -101,10 +90,10 @@ reminders.put('/reminders/:id', async (context) => {
       MOST_REMINDERS,
     )
     .run()
-  const held = await context.env.DB.prepare('select * from chat_reminders where id = ? and user_id = ?')
+  const held = await context.env.DB.prepare(`select ${SHOWN} from chat_reminders where id = ? and user_id = ?`)
     .bind(id, who.user.id)
-    .first<Row>()
-  return held?.at === at ? context.json(shown(held)) : context.json({ error: TOO_MANY }, 409)
+    .first<Shown>()
+  return held?.at === at ? context.json(held) : context.json({ error: TOO_MANY }, 409)
 })
 reminders.delete('/reminders/:id', async (context) => {
   const who = context.get('who')
@@ -123,36 +112,37 @@ export async function sendChatReminders(
     .bind(at - KEPT_AFTER)
     .run()
   const { results: due } = await env.DB.prepare(
-    `select * from chat_reminders where sent_at is null and at <= ?1 and coalesce(retry_at, 0) <= ?1
+    `select ${SHOWN}, user_id as user, tries from chat_reminders
+      where sent_at is null and at <= ?1 and coalesce(retry_at, 0) <= ?1
       order by retry_at is not null, at limit ?2`,
   )
     .bind(at, AT_ONCE)
-    .all<Row>()
+    .all<Shown & { user: string; tries: number }>()
   let sent = 0
   for (const one of due) {
     const claimed = await env.DB.prepare('update chat_reminders set sent_at = ? where id = ? and sent_at is null')
       .bind(at, one.id)
       .run()
     if (!claimed.meta.changes) continue
-    const reached = await reachAs(env, { id: one.user_id, guest: false }, one.chat_id)
+    const reached = await reachAs(env, { id: one.user, guest: false }, one.chat)
     if (!reached) continue
     const { results: targets } = await env.DB.prepare(
       `select t.id, t.user_id, t.kind, t.token, t.zone, t.app from push_targets t
         where t.user_id = ?1 and t.app = 'chat' and ${liveTarget('?2')}`,
     )
-      .bind(one.user_id, at)
+      .bind(one.user, at)
       .all<PushTarget>()
     const fields: Omit<ChatPush, 'kind' | 'id' | 'title' | 'body'> = {
       v: '1',
       chat: reached.chat,
       space: reached.space,
-      message: one.message_id,
+      message: one.message,
       seq: String(one.seq),
       at: String(one.at),
-      from: isWho(one.author) ? one.author : `user:${one.user_id}`,
+      from: isWho(one.author) ? one.author : `user:${one.user}`,
       reason: 'reminder',
       text: one.line ? 'yes' : 'no',
-      to: one.user_id,
+      to: one.user,
     }
     const delivered = await Promise.all(
       targets.map((target) =>

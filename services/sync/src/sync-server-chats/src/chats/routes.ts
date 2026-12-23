@@ -80,10 +80,10 @@ select ch.id as id, ch.space_id as space,
           union select g.guest_id from guest_members g
            where g.space_id = ch.space_id and (g.item = '' or ${under('g.space_id', 'g.item', 'ch.file_id')})
              and ${guestIsIn('g')})) as members,
-       ch.last_seq as last_seq, ch.last_at as last_at, ch.last_by as last_by,
+       ch.last_seq as lastSeq, ch.last_at as lastAt, ch.last_by as lastBy,
        ch.topic as topic, ch.posting as posting, ch.slowmode as slowmode,
-       coalesce(r.read_seq, 0) as read_seq, coalesce(r.mentions, 0) as mentions,
-       r.notify as notify, r.muted_until as muted_until,
+       coalesce(r.read_seq, 0) as readSeq, coalesce(r.mentions, 0) as mentions,
+       r.notify as notify, r.muted_until as mutedUntil,
        pointer.id as file, pointer.path as path, ch.category_id as category, ch.place as place
   from found got cross join chats ch on ch.id = got.id
   left join notes pointer on pointer.id = ch.file_id and pointer.space_id = ch.space_id and pointer.deleted = 0
@@ -102,16 +102,16 @@ interface ListedRow {
   space: string
   rank: number
   members: number
-  last_seq: number
-  last_at: number | null
-  last_by: string | null
+  lastSeq: number
+  lastAt: number | null
+  lastBy: string | null
   topic: string
   posting: string
   slowmode: number
-  read_seq: number
+  readSeq: number
   mentions: number
   notify: string | null
-  muted_until: number | null
+  mutedUntil: number | null
   file: string | null
   path: string | null
   category: string | null
@@ -123,28 +123,12 @@ function nameIn(path: string | null): string | null {
   const name = path.slice(path.lastIndexOf('/') + 1)
   return name.toLowerCase().endsWith(CHAT_EXTENSION) ? name.slice(0, -CHAT_EXTENSION.length) : name
 }
-function rowOf(row: ListedRow) {
+function rowOf({ rank, path, topic, posting, slowmode, ...row }: ListedRow) {
   return {
-    id: row.id,
-    space: row.space,
-    role: ROLES[row.rank] ?? 'read',
-    members: row.members,
-    lastSeq: row.last_seq,
-    lastAt: row.last_at,
-    lastBy: row.last_by,
-    readSeq: row.read_seq,
-    mentions: row.mentions,
-    notify: row.notify,
-    mutedUntil: row.muted_until,
-    name: nameIn(row.path),
-    file: row.file,
-    category: row.category,
-    place: row.place,
-    meta: {
-      topic: row.topic,
-      posting: row.posting === 'owner' ? 'owner' : 'writers',
-      slowmode: row.slowmode,
-    },
+    ...row,
+    role: ROLES[rank] ?? 'read',
+    name: nameIn(path),
+    meta: { topic, posting: posting === 'owner' ? 'owner' : 'writers', slowmode },
   }
 }
 export async function listed(env: Env, who: Whoever, space: string | null, most: number | null = 2000) {
