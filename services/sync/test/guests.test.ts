@@ -489,6 +489,13 @@ describe('a guest becoming an account', () => {
     expect((await me(guest.token)).status).toBe(401)
     expect(guests()).toBe(0)
   })
+  test('takes its seat along whole or not at all', async () => {
+    const guest = await pastGuest(env, space)
+    env.db.exec("create trigger no before delete on guest_members begin select raise(abort, 'down'); end")
+    await signIn(env, GUEST, guest.token).catch(() => undefined)
+    expect(env.db.prepare('select count(*) as many from space_members').get()).toEqual({ many: 0 })
+    expect(guests()).toBe(1)
+  })
   test('hands nothing to the account at an address a guest only typed, and all of it to its device', async () => {
     const asked = await pastGuest(env, space, 'write', { waiting: true, email: GUEST })
     const typed = await signIn(env, GUEST)
