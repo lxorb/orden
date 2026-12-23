@@ -26,6 +26,7 @@ const XML = `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
           Notes: 'l1\nl2',
           otp: OTP,
           KP2A_URL_1: 'https://b.example.com',
+          KP2A_URL_2: 'androidapp://com.example.bank',
           Secret: 'hide',
           Shown: 'see',
           Empty: '',
@@ -37,7 +38,15 @@ const XML = `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
         <UUID>g1</UUID><Name>Email</Name>
         <Group>
           <UUID>g2</UUID><Name>Wörk</Name>
-          ${entry({ Title: 'Deep', UserName: 'bob', Password: 'pw' })}
+          ${entry({
+            Title: 'Deep',
+            UserName: 'bob',
+            Password: 'pw',
+            'TimeOtp-Algorithm': 'HMAC-SHA-256',
+            'TimeOtp-Length': '8',
+            'TimeOtp-Period': '60',
+            'TimeOtp-Secret-Base32': 'JBSWY3DPEHPK3PXP',
+          })}
           ${entry({ Title: 'Just a note', Notes: 'remember' })}
         </Group>
       </Group>
@@ -67,14 +76,20 @@ describe('parseKeePass', () => {
         password: 'p&w',
         note: 'l1\nl2',
         totp: totpOf(OTP),
-        websites: [{ url: 'https://a.example.com/' }, { url: 'https://b.example.com/' }],
+        websites: [
+          { url: 'https://a.example.com/' },
+          { url: 'https://b.example.com/' },
+          { url: 'androidapp://com.example.bank' },
+        ],
       },
     })
     expect(top?.content.fields.map((f) => [f.name, f.kind, f.value])).toEqual([
       ['Secret', 'hidden', 'hide'],
       ['Shown', 'text', 'see'],
     ])
-    expect(deep).toMatchObject({ folder: 'Email/Wörk', content: { username: 'bob' } })
+    const code = totpOf('otpauth://totp/?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=60')
+    expect(code).toContain('period=60')
+    expect(deep).toMatchObject({ folder: 'Email/Wörk', content: { username: 'bob', totp: code } })
     expect(note).toMatchObject({
       folder: 'Email/Wörk',
       content: { kind: 'note', note: 'remember' },

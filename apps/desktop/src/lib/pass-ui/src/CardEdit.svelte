@@ -15,8 +15,9 @@
     oninput()
   }
   function expiryTyped() {
-    const digits = content.expiry.replace(/\D/g, '').slice(0, 4)
-    content.expiry = digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits
+    const typed = content.expiry.replace(/\D/g, '')
+    const digits = typed.slice(0, typed.startsWith('20', 2) ? 6 : 4)
+    content.expiry = digits.length > 2 ? shortExpiry(`${digits.slice(0, 2)}/${digits.slice(2)}`) : digits
     oninput()
   }
 </script>

@@ -12,7 +12,7 @@ const fake = vi.hoisted(() => ({
     acceptInvite: vi.fn(),
     declineInvite: vi.fn(),
   },
-  passSync: { invites: [] as Invite[], refresh: vi.fn() },
+  passSync: { invites: [] as Invite[] },
 }))
 vi.mock('../../pass-sync/src/store.svelte', () => ({ pass: fake.pass }))
 vi.mock('../../pass-sync/src/syncing.svelte', () => ({ passSync: fake.passSync }))
@@ -40,17 +40,10 @@ const invite = (vault: string, more: Partial<Invite> = {}): Invite => ({
   ...more,
 })
 beforeEach(() => {
-  for (const one of [
-    fake.pass.inviteMeta,
-    fake.pass.inviterCode,
-    fake.pass.acceptInvite,
-    fake.pass.declineInvite,
-    fake.passSync.refresh,
-  ])
+  for (const one of [fake.pass.inviteMeta, fake.pass.inviterCode, fake.pass.acceptInvite, fake.pass.declineInvite])
     one.mockReset()
   fake.pass.inviteMeta.mockImplementation((one: Invite) => Promise.resolve(one.key === null ? null : META))
   fake.pass.inviterCode.mockResolvedValue('1a2b 3c4d')
-  fake.passSync.refresh.mockResolvedValue(undefined)
   landed()
 })
 afterEach(closed)
@@ -75,7 +68,7 @@ describe('invitations to a vault', () => {
     expect(fake.pass.inviteMeta).toHaveBeenCalledWith(fake.passSync.invites[0])
     await vi.waitFor(() => expect(row('v1').textContent).toContain('Their safety code: 1a2b 3c4d'))
   })
-  test('are accepted, and the vault is read again', async () => {
+  test('are accepted, and then gone from the list', async () => {
     fake.pass.acceptInvite.mockResolvedValue(undefined)
     shown([invite('v1'), invite('v2', { role: 'viewer' })])
     await vi.waitFor(() => expect(row('v1').textContent).toContain('Family'))
@@ -83,8 +76,7 @@ describe('invitations to a vault', () => {
     await vi.waitFor(() =>
       expect(fake.pass.acceptInvite).toHaveBeenCalledWith(expect.objectContaining({ vault: 'v1' })),
     )
-    await vi.waitFor(() => expect(fake.passSync.refresh).toHaveBeenCalledOnce())
-    expect(fake.passSync.invites.map((one) => one.vault)).toEqual(['v2'])
+    await vi.waitFor(() => expect(fake.passSync.invites.map((one) => one.vault)).toEqual(['v2']))
     expect(fake.pass.declineInvite).not.toHaveBeenCalled()
   })
   test('are declined', async () => {

@@ -79,7 +79,7 @@ export interface Kit {
   invitesOf(rows: unknown): Promise<Invite[]>
   invitedState(sharing: Sharing, vault: string, person: PersonShown, role: Role): Promise<string>
   confirmedMember(sharing: Sharing, vault: string, person: PersonShown): Promise<void>
-  removedMember(sharing: Sharing, vault: string, email: string): Promise<number>
+  removedMember(sharing: Sharing, vault: string, email: string): Promise<void>
   personFor(sharing: Sharing, email: string): Promise<PersonShown>
   confirmedPerson(rows: unknown, person: PersonShown): Promise<PersonShown>
   acceptedInvite(sharing: Sharing, invite: Invite): Promise<void>

@@ -20,7 +20,7 @@ import type {
   Wifi,
   WifiSecurity,
 } from '../types'
-import { normalizeUrl } from '../urls'
+import { hostOf, normalizeUrl } from '../urls'
 import type { Imported, ImportedItem, Skipped } from './types'
 
 export type Files = Record<string, Uint8Array>
@@ -96,12 +96,13 @@ export function urlsIn(text: string): string[] {
     .filter((one) => one !== '')
 }
 type Url = string | { url: string; match: MatchRule | undefined }
+const ONLY_SCHEME = /^[a-z][a-z0-9+.-]*:\/*$/i
 function websitesOf(urls: readonly Url[]): Website[] {
   const websites = new Map<string, Website>()
   for (const one of urls) {
     const { url: raw, match = 'domain' } = typeof one === 'string' ? { url: one } : one
-    const url = normalizeUrl(raw)
-    if (url !== null && !websites.has(url)) websites.set(url, { url, match })
+    const url = normalizeUrl(raw) ?? raw.trim().replace(ONLY_SCHEME, '')
+    if (url !== '' && !websites.has(url)) websites.set(url, { url, match })
   }
   return [...websites.values()]
 }
@@ -120,7 +121,7 @@ export function loginOf({ urls = [], ...parts }: LoginParts): Login {
   const toEmail = email === '' && username.includes('@')
   return {
     ...login,
-    title: login.title.trim() || new URL(websites[0]?.url ?? 'about:blank').hostname.replace(/^www\./, ''),
+    title: login.title.trim() || (hostOf(websites[0]?.url ?? '') ?? '').replace(/^www\./, ''),
     email: toEmail ? username : email,
     username: toEmail ? '' : username,
     totp: totpOf(login.totp),
@@ -138,7 +139,7 @@ export function cardOf(parts: Parts<Card, 'brand'>): Card {
     holder: card.holder.trim(),
     brand: brandOf(number),
     number,
-    expiry: expiryOf(card.expiry),
+    expiry: expiryOf(card.expiry) || card.expiry.trim(),
     code: card.code.trim(),
     pin: card.pin.trim(),
   }
@@ -197,7 +198,7 @@ function wifiSecurityOf(text: string): WifiSecurity {
   return WIFI_ORDER.find((one) => word.includes(one)) ?? 'wpa2'
 }
 export function wifiOf({ security, ...parts }: Parts<Wifi, 'security'> & { security: string }): Wifi {
-  const wifi = { ...blank('wifi'), ...parts, security: wifiSecurityOf(security) }
+  const wifi = { ...blank('wifi'), ...parts, security: wifiSecurityOf(security || (parts.password ? 'wpa2' : '')) }
   return { ...wifi, title: wifi.title.trim(), ssid: wifi.ssid.trim(), sections: filled(wifi.sections) }
 }
 export function passkeyOf(key: Fields, privateKey: string, created: unknown): Passkey {
@@ -217,12 +218,12 @@ export function passkeyOf(key: Fields, privateKey: string, created: unknown): Pa
   }
 }
 export function dateOf(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    return value < 1e11 ? Math.round(value * 1000) : Math.round(value)
+  if (typeof value === 'number' && Number.isFinite(value) && value !== 0) {
+    return Math.abs(value) < 1e11 ? Math.round(value * 1000) : Math.round(value)
   }
   if (typeof value !== 'string' || value.trim() === '') return null
   const text = value.trim()
-  if (/^\d+(\.\d+)?$/.test(text)) return dateOf(Number(text))
+  if (/^-?\d+(\.\d+)?$/.test(text)) return dateOf(Number(text))
   const parsed = Date.parse(text)
   return Number.isNaN(parsed) ? null : parsed
 }

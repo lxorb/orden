@@ -5,7 +5,7 @@ import { childOf, childrenOf, parseXml, textAt, type XmlElement } from './xml'
 
 const STANDARD = new Set(['Title', 'UserName', 'Password', 'URL', 'Notes'])
 const TOTP_KEYS = new Set(['otp', 'totp', 'totp seed', 'timeotp-secret-base32'])
-const IGNORED_KEYS = new Set(['totp settings', 'timeotp-algorithm', 'timeotp-length', 'timeotp-period'])
+const CODE_SETTINGS = new Set(['totp settings', 'timeotp-algorithm', 'timeotp-length', 'timeotp-period'])
 const URL_KEY = /^(kp2a_url|url)(_\d+)?$/i
 interface Context {
   into: Collector
@@ -33,17 +33,29 @@ function stringsOf(entry: XmlElement, into: Collector): Map<string, EntryValue> 
   }
   return strings
 }
+function codeOf(secret: string, settings: ReadonlyMap<string, string>): string {
+  if (secret === '' || !settings.size || /^otpauth:/i.test(secret)) return secret
+  const [period, digits] = settings.get('totp settings')?.split(';') ?? []
+  const query = new URLSearchParams({
+    secret,
+    period: settings.get('timeotp-period') ?? period ?? '30',
+    digits: settings.get('timeotp-length') ?? digits ?? '6',
+    algorithm: (settings.get('timeotp-algorithm') ?? 'SHA1').replace(/^HMAC-/i, ''),
+  })
+  return `otpauth://totp/?${query.toString()}`
+}
 function entryOf(entry: XmlElement, folder: string, trashed: boolean, context: Context): void {
   const strings = stringsOf(entry, context.into)
   const value = (key: string): string => strings.get(key)?.value ?? ''
   const fields: Field[] = []
   const urls = [value('URL')]
+  const settings = new Map<string, string>()
   let totp = ''
   for (const [key, { value: text, hidden }] of strings) {
     if (STANDARD.has(key) || text === '') continue
     const lower = key.toLowerCase()
     if (TOTP_KEYS.has(lower) && totp === '') totp = text
-    else if (IGNORED_KEYS.has(lower)) continue
+    else if (CODE_SETTINGS.has(lower)) settings.set(lower, text)
     else if (URL_KEY.test(key)) urls.push(text)
     else fields.push(fieldOf(key, text, hidden ? 'hidden' : 'text'))
   }
@@ -63,7 +75,7 @@ function entryOf(entry: XmlElement, folder: string, trashed: boolean, context: C
         password: value('Password'),
         urls,
         note: value('Notes'),
-        totp,
+        totp: codeOf(totp, settings),
         fields,
       })
   context.into.add(itemOf(content, parts))

@@ -9,6 +9,7 @@ const server = vi.hoisted(() => ({
   held: null as Promise<void> | null,
   invites: [] as unknown[],
   outcome: 'synced',
+  begun: 0,
   lock: vi.fn(),
 }))
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
@@ -29,6 +30,7 @@ vi.mock('./store.svelte', () => ({
 }))
 vi.mock('./exchange', () => ({
   syncOnce: async (world: SyncWorld) => {
+    server.begun++
     await server.held
     world.invited(server.invites as never)
     return server.outcome
@@ -55,6 +57,17 @@ describe('the passwords synced for an account', () => {
     expect(passSync.state).toBe('synced')
     expect(passSync.at).not.toBeNull()
     expect(passSync.invites).toEqual([{ vault: 'v1' }])
+  })
+  test('are synced once more for whoever asked while a sync was under way', async () => {
+    server.begun = 0
+    const free = hold()
+    const first = passSync.refresh()
+    const asked = [passSync.refresh(), passSync.refresh()]
+    free()
+    await first
+    expect(server.begun).toBe(1)
+    await Promise.all(asked)
+    expect(server.begun).toBe(2)
   })
   test('keep nothing of when or who once the account signs out', async () => {
     await passSync.refresh()

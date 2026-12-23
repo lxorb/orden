@@ -31,8 +31,12 @@
   const when = (stamp: number) => localDate(stamp, { dateStyle: 'medium', timeStyle: 'short' })
   async function restored(rev: number) {
     if (!asked) return
-    await pass.restoreVersion(asked.item, rev)
-    close()
+    try {
+      await pass.restoreVersion(asked.item, rev)
+      close()
+    } catch (error) {
+      wrong = message(error, 'The item could not be restored.')
+    }
   }
   async function cleared() {
     if (!asked) return
@@ -44,8 +48,12 @@
       danger: true,
     })
     if (!sure) return
-    await pass.clearHistory(asked.item)
-    versions = []
+    try {
+      await pass.clearHistory(asked.item)
+      versions = []
+    } catch (error) {
+      wrong = message(error, 'The item could not be saved.')
+    }
   }
 </script>
 

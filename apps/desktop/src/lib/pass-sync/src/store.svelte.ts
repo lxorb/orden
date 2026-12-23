@@ -192,6 +192,7 @@ export class PassStore {
   conflict = $state(false)
   trustProblem = $state<string | null>(null)
   fileSource: () => Promise<FileApi | null> = async () => (await files()).accountFiles()
+  synced: () => Promise<void> = () => Promise.resolve()
   aliasesStopped: Promise<void> = Promise.resolve()
   private heardFor = $state<string | null>(null)
   private watchingAccount = false
@@ -588,20 +589,20 @@ export class PassStore {
   }
   async invite(vault: string, person: Person, role: InvitedRole): Promise<MemberState> {
     const state = await invitedState(await this.sharing(), vault, person, role)
-    this.changed()
+    await this.synced()
     return state
   }
   async confirmMember(vault: string, person: Person): Promise<void> {
     await confirmedMember(await this.sharing(), vault, person)
-    this.changed()
+    await this.synced()
   }
   async setRole(vault: string, email: string, role: InvitedRole): Promise<void> {
     await roleGiven(await this.sharing(), vault, email, role)
-    this.changed()
+    await this.synced()
   }
   async removeMember(vault: string, email: string): Promise<void> {
     await removedMember(await this.sharing(), vault, email)
-    this.changed()
+    await this.synced()
   }
   async leave(vault: string): Promise<void> {
     if (this.vaults.find((one) => one.id === vault)?.role === 'owner') {
@@ -609,19 +610,19 @@ export class PassStore {
     }
     const { api, email } = await signed()
     await api.removeMember(vault, email)
-    this.changed()
+    await this.synced()
   }
   async transfer(vault: string, email: string): Promise<void> {
     await handedOn(await this.sharing(), vault, email)
-    this.changed()
+    await this.synced()
   }
   async acceptInvite(invite: Invite): Promise<void> {
     await acceptedInvite(await this.sharing(), invite)
-    this.changed()
+    await this.synced()
   }
   async declineInvite(vault: string): Promise<void> {
     await (await signed()).api.decline(vault)
-    this.changed()
+    await this.synced()
   }
   async inviterCode(invite: Invite): Promise<string | null> {
     return invite.fromKey ? await codeOf(invite.fromKey) : null

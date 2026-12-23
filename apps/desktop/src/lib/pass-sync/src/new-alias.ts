@@ -1,7 +1,7 @@
 import { siteOf } from '@orden/pass/urls'
 import type { Alias, Item } from '@orden/pass/types'
 import type { AliasAccount } from './alias-account'
-import type { AliasAsk, AliasOptions } from './alias-http'
+import type { AliasAsk, AliasClient, AliasOptions } from './alias-http'
 import { aliasContentOf, defaultAsk } from './alias-make'
 import { aliasClient } from './aliases'
 import { pass } from './store.svelte'
@@ -26,18 +26,26 @@ export async function newAlias(prefix?: string, hostname?: string): Promise<Item
     ask.prefix === '' || ask.suffix === ''
       ? await client.random(note, hostname)
       : await client.create({ ...ask, note }, hostname)
-  const content = aliasContentOf(made, account.provider, titleFor(hostname, made.address))
-  return await pass.create(vault, content)
+  return await kept(client, vault, aliasContentOf(made, account.provider, titleFor(hostname, made.address)))
+}
+async function kept(client: AliasClient, vault: string, content: Alias, folder?: string | null): Promise<Item> {
+  try {
+    return await pass.create(vault, content, folder)
+  } catch (error) {
+    await client.remove(content.remoteId).catch(() => undefined)
+    throw error
+  }
 }
 export async function aliasOptions(): Promise<{ account: AliasAccount; options: AliasOptions } | null> {
   const account = await pass.aliasProvider()
   if (!account) return null
   return { account, options: await aliasClient(account.provider, account.key).options() }
 }
-export async function providedAlias(ask: AliasAsk, content: Alias): Promise<Alias> {
+export async function createdAlias(ask: AliasAsk, vault: string, content: Alias, folder: string | null): Promise<Item> {
   const account = await pass.aliasProvider()
   if (!account) throw new Error('pass: no alias service is connected')
   const client = aliasClient(account.provider, account.key)
   const made = await client.create({ ...ask, name: content.name, note: content.note })
-  return { ...aliasContentOf(made, account.provider, content.title), note: content.note }
+  const { note } = content
+  return await kept(client, vault, { ...aliasContentOf(made, account.provider, content.title), note }, folder)
 }

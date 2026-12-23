@@ -251,11 +251,12 @@ async function rotationOf(sharing: Sharing, vault: string, from: KeyAt, gone: st
     proof: await keyProofOf(signerOf(sharing.held), vault, keyVersion, next, vouch),
   }
 }
-async function rotatedVault(sharing: Sharing, vault: string, gone: string): Promise<number> {
+async function rotatedVault(sharing: Sharing, vault: string, gone: string): Promise<void> {
   let from = await startOf(sharing, vault)
   for (let tries = 0; tries < TRIES; tries++) {
     try {
-      return (await sharing.api.rotate(vault, await rotationOf(sharing, vault, from, gone))).keyVersion
+      await sharing.api.rotate(vault, await rotationOf(sharing, vault, from, gone))
+      return
     } catch (error) {
       const said = refusalOf(error)
       if (said?.error === NOT_EVERYONE) continue
@@ -267,7 +268,7 @@ async function rotatedVault(sharing: Sharing, vault: string, gone: string): Prom
   }
   throw new Error('pass: the vault kept changing while its key was renewed')
 }
-export async function removedMember(sharing: Sharing, vault: string, email: string): Promise<number> {
+export async function removedMember(sharing: Sharing, vault: string, email: string): Promise<void> {
   const owners = await ownersHeld(sharing, vault)
   await vouchOf(sharing, vault, owners, await sharing.api.members(vault))
   try {
@@ -275,7 +276,7 @@ export async function removedMember(sharing: Sharing, vault: string, email: stri
   } catch (error) {
     if (refusalOf(error)?.error !== 'no such member') throw error
   }
-  return await rotatedVault(sharing, vault, emailOf(email))
+  await rotatedVault(sharing, vault, emailOf(email))
 }
 async function ownerOfMembers(sharing: Sharing, vault: string): Promise<string | null> {
   const owner = (await sharing.api.members(vault)).find((one) => one.role === 'owner')

@@ -81,6 +81,7 @@ export class Autofill {
   private readonly flows = new Map<string, Flow>()
   private readonly typed = new Map<string, Typed>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private session: AbortSignal | null = null
   private readonly hearing = [
     door(() => onForms((said) => void (passOn() && this.heardForms(said)))),
     door(() => onMark((said) => void (passOn() && this.heardMark(said)))),
@@ -190,14 +191,11 @@ export class Autofill {
     passBubbles.clear(tab)
   }
   quiet(): void {
-    const tabs = [
-      ...this.frames.keys(),
-      ...this.offers.keys(),
-      ...this.saves.keys(),
-      ...this.flows.keys(),
-      ...this.timers.keys(),
-    ]
-    for (const tab of new Set(tabs)) this.forget(tab)
+    for (const tab of this.tabs()) this.forget(tab)
+  }
+  private tabs(): Set<string> {
+    const kept = [this.frames, this.offers, this.saves, this.flows, this.timers]
+    return new Set(kept.flatMap((one) => [...one.keys()]))
   }
   forget(tab: string): void {
     this.drop(tab)
@@ -212,7 +210,11 @@ export class Autofill {
     passBubbles.clear(tab)
   }
   private showUntilLocked(bubble: PassBubble): void {
-    this.store.opened.addEventListener('abort', () => this.drop(bubble.tab), { once: true })
+    const session = this.store.opened
+    if (this.session !== session) {
+      this.session = session
+      session.addEventListener('abort', () => this.tabs().forEach((tab) => this.drop(tab)), { once: true })
+    }
     passBubbles.show(bubble)
   }
   async heardForms(said: PassForms): Promise<void> {

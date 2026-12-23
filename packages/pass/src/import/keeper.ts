@@ -170,7 +170,8 @@ function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, st
   if (type === 'wifiCredentials') {
     const ssid = takeLabel('ssid')
     take('password')
-    add(wifiOf({ title, note, ssid, password, security: '', fields: fieldsOf(customs.map(extraOf)) }))
+    const security = textOfValue('wifiEncryption', take('wifiEncryption')?.value)
+    add(wifiOf({ title, note, ssid, password, security, fields: fieldsOf(customs.map(extraOf)) }))
     return
   }
   if (type === 'encryptedNotes') {

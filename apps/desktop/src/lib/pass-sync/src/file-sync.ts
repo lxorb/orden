@@ -1,4 +1,5 @@
 import type { SignIn } from '../../accounts/src/api'
+import { log } from '../../platform/src/api'
 import { fileApi, FileRefused, type FileApi } from './file-api'
 import { settledWaiting, waitingFiles, type FileWaiting } from './file-queue'
 import { readFileParts, type FilePartRow } from './local'
@@ -45,8 +46,10 @@ export async function pushedFiles(world: SyncWorld): Promise<FilesSent> {
     } catch (error) {
       if (error instanceof TypeError) all = 'stuck'
       else if (!(error instanceof FileRefused)) throw error
-      else if (error.told && NEVER.has(error.status)) await settled(world, one)
-      else all = LATER.has(error.status) && all === 'sent' ? 'again' : 'stuck'
+      else if (error.told && NEVER.has(error.status)) {
+        log('warn', `pass: the account refused an attachment for good: ${error.message}`)
+        await settled(world, one)
+      } else all = LATER.has(error.status) && all === 'sent' ? 'again' : 'stuck'
     }
   }
   return all

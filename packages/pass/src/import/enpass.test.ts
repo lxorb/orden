@@ -26,6 +26,7 @@ const EXPORT = JSON.stringify({
       createdAt: 1666449561,
       updated_at: 1666449999,
       folders: ['f2'],
+      attachments: [{ name: 'codes.txt' }],
       fields: [
         field('username', 'Username', 'jörg'),
         field('email', 'E-mail', 'jorg@example.com'),
@@ -106,6 +107,6 @@ describe('parseEnpass', () => {
       values: { firstName: 'Ada', lastName: 'Lovelace', birthdate: '1815-12-10' },
     })
     expect(by.get('Trip')?.content).toMatchObject({ kind: 'note', note: 'Rome' })
-    expect(skipped.map((one) => one.title)).toEqual(['Trip'])
+    expect(skipped.map((one) => one.title)).toEqual(['Mail', 'Trip'])
   })
 })

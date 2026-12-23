@@ -73,7 +73,7 @@ describe('editing an item', () => {
     shownWith(ui)
     const expiry = target.querySelector<HTMLInputElement>('input[placeholder="MM/YY"]')
     expect(expiry?.value).toBe('04/29')
-    typed(expiry, '04/28')
+    typed(expiry, '04/2028')
     await saved(ui)
     const card = pass.items.find((one) => one.content.title === 'Imported')?.content
     expect(card?.kind === 'card' && card.expiry).toBe('04/28')

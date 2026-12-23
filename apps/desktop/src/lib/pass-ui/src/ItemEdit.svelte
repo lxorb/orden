@@ -7,6 +7,7 @@
   import { Select } from '../../ui-controls/src/api'
   import {
     type AliasAsk,
+    createdAlias,
     type Editing,
     FIELD_ICONS,
     foldersInOrder,
@@ -15,7 +16,6 @@
     pass,
     type PassUi,
     type Picked,
-    providedAlias,
   } from '../../pass-sync/src/api'
   import AddField from './AddField.svelte'
   import AliasEdit from './AliasEdit.svelte'
@@ -92,14 +92,15 @@
     saving = true
     error = null
     try {
-      let content = cleaned($state.snapshot(draft))
-      if (id === null && content.kind === 'alias' && aliasAsk) content = await providedAlias(aliasAsk, content)
+      const content = cleaned($state.snapshot(draft))
       const place = { vault, folder }
       if (id === null) placed = place
       let item =
-        id === null
-          ? await pass.create(vault, content, folder)
-          : await pass.update(id, (now) => mergedFields(written, content, now))
+        id !== null
+          ? await pass.update(id, (now) => mergedFields(written, content, now))
+          : content.kind === 'alias' && aliasAsk
+            ? await createdAlias(aliasAsk, vault, content, folder)
+            : await pass.create(vault, content, folder)
       id = item.id
       written = content
       if (placed.vault !== place.vault || placed.folder !== place.folder) {

@@ -131,6 +131,7 @@ export function parseEnpass(text: string): Imported {
     })),
   )
   for (const item of listOf(root.items).map(recordOf)) {
+    if (listOf(item.attachments).length) into.skip('Its attachments did not come in.', stringOf(item.title))
     into.add(
       itemOf(contentOf(item, into), {
         created: dateOf(item.createdAt),

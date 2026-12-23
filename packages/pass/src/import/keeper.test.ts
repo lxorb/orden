@@ -80,7 +80,7 @@ const JSON_EXPORT = JSON.stringify({
       title: 'Wifi',
       $type: 'wifiCredentials',
       password: 'wpa-pw',
-      custom_fields: { '$text:SSID': 'home' },
+      custom_fields: { '$text:SSID': 'home', $wifiEncryption: 'WPA3' },
     },
     { title: 'DB', $type: 'databaseCredentials', login: 'admin', password: 'dbpw' },
     { title: 'Photo', $type: 'photo', notes: 'beach' },
@@ -154,6 +154,7 @@ describe('parseKeeper json', () => {
       kind: 'wifi',
       ssid: 'home',
       password: 'wpa-pw',
+      security: 'wpa3',
     })
     expect(by.get('DB')?.item.content).toMatchObject({ kind: 'login', username: 'admin' })
     expect(by.get('Photo')?.item.content).toMatchObject({ kind: 'note', note: 'beach' })

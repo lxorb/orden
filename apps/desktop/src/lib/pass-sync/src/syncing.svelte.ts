@@ -24,21 +24,22 @@ class PassSync {
   at = $state<number | null>(null)
   invites = $state.raw<Invite[]>([])
   private running: Promise<void> | null = null
-  private again = false
+  private next: Promise<void> | null = null
   private backfilled = false
-  async refresh(): Promise<void> {
+  refresh(): Promise<void> {
     if (this.running) {
-      this.again = true
-      await this.running
-      return
+      this.next ??= this.running
+        .catch(() => undefined)
+        .then(() => {
+          this.next = null
+          return this.refresh()
+        })
+      return this.next
     }
     this.running = this.run().finally(() => {
       this.running = null
     })
-    await this.running
-    if (!this.again) return
-    this.again = false
-    await this.refresh()
+    return this.running
   }
   signedOut(): void {
     pass.lock()
@@ -99,21 +100,21 @@ export function startPassSync(): void {
   started = true
   let retry: ReturnType<typeof setTimeout> | undefined
   let tries = 0
-  const now = () => {
+  const synced = async () => {
     clearTimeout(retry)
     if (!passOn()) return
-    void passSync.refresh().then(() => {
-      clearTimeout(retry)
-      if (passSync.state !== 'offline') {
-        tries = 0
-        return
-      }
-      tries++
-      retry = setTimeout(now, roomDelay(tries))
-    })
+    await passSync.refresh()
+    clearTimeout(retry)
+    if (passSync.state !== 'offline') {
+      tries = 0
+      return
+    }
+    tries++
+    retry = setTimeout(now, roomDelay(tries))
   }
-  const soon = whenQuiet(now, SETTLE)
-  pass.onLocalChange(soon)
+  const now = () => void synced()
+  pass.synced = synced
+  pass.onLocalChange(whenQuiet(now, SETTLE))
   hub.on('pass', now)
   hub.opened(now)
   everyInFront(now, EVERY)

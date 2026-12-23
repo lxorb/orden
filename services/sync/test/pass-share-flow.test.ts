@@ -129,7 +129,7 @@ describe('removing a member', () => {
       modified: Date.now(),
     }))
     expect(a.rows.versionRows.length).toBeGreaterThan(0)
-    expect(await k.removedMember(sharing(a, ada), vault, bob.email)).toBe(2)
+    await k.removedMember(sharing(a, ada), vault, bob.email)
     expect(await synced(a, ada)).toBe('synced')
     const box = a.held!.vaults.get(vault)!
     expect(box.row.keyVersion).toBe(2)
@@ -181,7 +181,7 @@ describe('removing a member', () => {
         return await rotate(asked, sent)
       },
     })
-    expect(await k.removedMember({ ...real, api }, vault, bob.email)).toBe(2)
+    await k.removedMember({ ...real, api }, vault, bob.email)
     expect(sentTo.length).toBeGreaterThan(0)
     for (const one of sentTo) {
       expect(one).not.toContain(bob.email)
@@ -232,7 +232,7 @@ describe('a member’s history after the key is renewed', () => {
   }
   test('still opens on another member’s device under the new key', async () => {
     const { a, b, vault, id } = await renewed()
-    expect(await k.removedMember(sharing(a, ada), vault, cy.email)).toBe(2)
+    await k.removedMember(sharing(a, ada), vault, cy.email)
     expect(await synced(b, bob)).toBe('synced')
     expect(b.held!.vaults.get(vault)!.row.keyVersion).toBe(2)
     expect(content(b, id).password).toBe('three')
@@ -241,7 +241,7 @@ describe('a member’s history after the key is renewed', () => {
   test('waits while that device is locked, and opens once it is unlocked', async () => {
     const { a, b, vault, id } = await renewed()
     b.lock()
-    expect(await k.removedMember(sharing(a, ada), vault, cy.email)).toBe(2)
+    await k.removedMember(sharing(a, ada), vault, cy.email)
     expect(await synced(b, bob)).toBe('synced')
     expect(await b.unlock(PASSWORD)).toBe(true)
     expect(await historyOf(b, vault, id)).toEqual(['one'])
