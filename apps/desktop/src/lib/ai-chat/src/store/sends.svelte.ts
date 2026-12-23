@@ -70,7 +70,7 @@ export class Sends {
   }
   took(id: string, text: string): void {
     const first = this.lines[id]?.find((one) => isSteering(one) && one.text === text)
-    if (first) this.drop(id, first.id)
+    this.mark(id, (one) => one === first, 'leaving')
   }
   refused(id: string, send: string, back: boolean): void {
     this.mark(id, (one) => isSteering(one) && one.id === send, back ? 'back' : 'next')
