@@ -13,11 +13,7 @@
 
   const labels = $derived(labelsOf(pickedTodos(todos.todos, { label: null })))
   $effect(() => layer(quickAdd.open, () => quickAdd.hide()))
-  async function added(entry: Entry, open: boolean): Promise<boolean> {
-    const went = (await addTask(entry, { open })) !== null
-    if (went && open) quickAdd.hide()
-    return went
-  }
+  const added = async (entry: Entry, open: boolean) => (await addTask(entry, { open })) !== null
 </script>
 
 {#if quickAdd.open}
@@ -38,6 +34,9 @@
       prefill={quickAdd.prefill}
       smart={quickAdd.smart.on}
       onsubmit={added}
+      ondone={(open) => {
+        if (open) quickAdd.hide()
+      }}
       onclose={() => quickAdd.hide()}
     />
   </div>

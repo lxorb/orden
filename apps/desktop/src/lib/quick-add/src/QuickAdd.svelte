@@ -26,6 +26,7 @@
     prefill = {},
     smart = true,
     onsubmit,
+    ondone,
     onclose,
     onpicking,
     provider = null,
@@ -35,7 +36,8 @@
     tags?: readonly string[]
     prefill?: QuickAddPrefill
     smart?: boolean
-    onsubmit: (entry: Entry, open: boolean) => unknown
+    onsubmit: (entry: Entry, open: boolean) => Promise<boolean>
+    ondone: (open: boolean) => void
     onclose: () => void
     onpicking?: (open: boolean) => void
     provider?: Provider | null
@@ -50,7 +52,7 @@
   let words = $state<HTMLTextAreaElement>()
   let line = $state<{ cut(length: number): void }>()
   let asking = $state.raw<{ rows: MenuEntry[]; at: DOMRect } | null>(null)
-  let pasted = $state<string[] | null>(null)
+  let pasted = $state.raw<readonly { said: string; base?: Entry }[]>([])
   const today = $derived(todayOf())
   const readOf = (said: string) => (smart ? parseTodo(said, langs, new Date(), { keep }) : plainTodo(said))
   const read = $derived(readOf(text))
@@ -182,35 +184,52 @@
     thinking = false
     return made
   }
-  async function submit(open: boolean, by?: Provider) {
-    await hand(async (said) => {
-      if (!readOf(said).title) return false
-      const made = by ? await thought(by, said) : null
-      const entry = entryOf(readOf(said))
-      const sent = { picked, labels, description }
-      const whole = made ? { ...entry, ...made, labels: [...entry.labels, ...made.labels] } : entry
-      const kept = (await onsubmit(described(whole), open)) !== false
-      if (kept) clearPicks(sent)
-      return kept
-    })
+  let sending = 0
+  let opens = false
+  async function sends(work: Promise<boolean>) {
+    sending++
+    let kept: boolean
+    try {
+      kept = await work
+    } finally {
+      sending--
+    }
+    if (!kept || sending || text.trim() || description?.trim() || pasted.length) return
+    ondone(opens)
+    opens = false
   }
-  async function submitEach() {
-    const lines = pasted ?? []
-    const marks = read.title ? '' : text
-    const entry = described(fields)
-    const sent = { picked, labels, description }
-    pasted = null
-    for (const [index, one] of lines.entries()) {
-      const said = smart ? parseTodo(one, langs, new Date()) : plainTodo(one)
-      const labels = [...entry.labels, ...said.labels]
-      if ((await onsubmit({ ...entry, ...said, title: said.title || one, labels }, false)) === false) {
-        pasted = lines.slice(index)
-        return
+  const submit = (open: boolean, by?: Provider) =>
+    sends(
+      hand(async (said) => {
+        if (!readOf(said).title) return false
+        const made = by ? await thought(by, said) : null
+        const entry = entryOf(readOf(said))
+        const sent = { picked, labels, description }
+        const whole = made ? { ...entry, ...made, labels: [...entry.labels, ...made.labels] } : entry
+        if (!(await onsubmit(described(whole), open))) return false
+        clearPicks(sent)
+        opens ||= open
+        return true
+      }),
+    )
+  async function each(): Promise<boolean> {
+    const takes = !read.title && pasted.some((one) => !one.base)
+    const shared = takes ? described(fields) : { title: '', labels: [] }
+    const lines = pasted.map(({ said, base }) => ({ said, base: base ?? shared }))
+    pasted = []
+    if (takes) {
+      line?.cut(text.length)
+      clearPicks({ picked, labels, description })
+    }
+    for (const [index, { said, base }] of lines.entries()) {
+      const typed = smart ? parseTodo(said, langs, new Date()) : plainTodo(said)
+      const labels = [...base.labels, ...typed.labels]
+      if (!(await onsubmit({ ...base, ...typed, title: typed.title || said, labels }, false))) {
+        pasted = [...lines.slice(index), ...pasted]
+        return false
       }
     }
-    if (text !== marks) return
-    line?.cut(marks.length)
-    clearPicks(sent)
+    return true
   }
   function plainTodo(said: string): TypedTodo {
     return { title: said.trim(), labels: [], chips: [] }
@@ -220,7 +239,7 @@
     const lines = pastedLines(event.clipboardData?.getData('text/plain') ?? '')
     if (lines.length >= 2) {
       event.preventDefault()
-      pasted = lines
+      pasted = [...pasted, ...lines.map((said) => ({ said }))]
       return
     }
     const long = longPaste(event, LONG_TITLE)
@@ -235,7 +254,7 @@
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      if (pasted) pasted = null
+      if (pasted.length) pasted = []
       else onclose()
       return
     }
@@ -301,19 +320,19 @@
       aria-label="Description"></textarea>
   {/if}
 
-  {#if pasted}
+  {#if pasted.length}
     <div class="pasted" role="group">
-      <button type="button" class="control" onclick={() => (pasted = null)}>Cancel</button>
+      <button type="button" class="control" onclick={() => (pasted = [])}>Cancel</button>
       <span class="gap"></span>
       <button
         type="button"
         class="control"
         onclick={() => {
-          text = pasted?.join(' ') ?? text
-          pasted = null
+          text = [text, ...pasted.map((one) => one.said)].filter(Boolean).join(' ')
+          pasted = []
         }}>One task</button
       >
-      <button type="button" class="add" onclick={() => void submitEach()}>One per line</button>
+      <button type="button" class="add" onclick={() => void sends(each())}>One per line</button>
     </div>
   {:else}
     <div class="controls">
