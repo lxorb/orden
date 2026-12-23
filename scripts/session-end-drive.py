@@ -112,7 +112,7 @@ def ending(exe: pathlib.Path, config: pathlib.Path, folder: pathlib.Path, spaces
         if way.tucked:
             for hwnd in documents_of(process.pid):
                 user32.ShowWindow(hwnd, SW_HIDE)
-        owed = app.eval(f"const ws = orden.workspace; ws.replace({json.dumps(OWED)}, ws.active); return ws.active?.doc === {json.dumps(OWED)}", 10)
+        owed = app.eval(f"const ws = orden.workspace; ws.active.note.replace({json.dumps(OWED)}); return ws.active?.doc === {json.dumps(OWED)}", 10)
         if owed is not True:
             raise SystemExit(f"the note did not take the words to owe: {owed}")
         windows = windows_of(process.pid)

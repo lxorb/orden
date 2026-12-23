@@ -35,9 +35,9 @@
     sideways: (key, row) => {
       const path = row.dataset.tag
       if (path === undefined || (key !== 'ArrowRight' && key !== 'ArrowLeft')) return false
-      const open = workspace.isTagOpen(path)
+      const open = workspace.device.isTagOpen(path)
       if (key === 'ArrowRight' ? open : !open) return false
-      workspace.toggleTag(path)
+      workspace.device.toggleTag(path)
       return true
     },
     open: (row) => row.click(),
@@ -49,7 +49,7 @@
   }}
 >
   {#each nodes as node (node.path)}
-    {@const open = workspace.isTagOpen(node.path)}
+    {@const open = workspace.device.isTagOpen(node.path)}
     <li>
       <div class="line">
         {#if node.children.length}
@@ -57,7 +57,7 @@
             class="twist"
             aria-expanded={open}
             aria-label={node.name}
-            onclick={() => workspace.toggleTag(node.path)}
+            onclick={() => workspace.device.toggleTag(node.path)}
           >
             <span class="chevron"><Twist {open} /></span>
           </button>

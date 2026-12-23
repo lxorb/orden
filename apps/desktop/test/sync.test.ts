@@ -348,7 +348,7 @@ describe('what arrives from the account', () => {
   test.each([
     ['a tab with nothing unsaved, whose room lets go first', () => undefined, `${HELLO}, again`, ['n-Hello.md']],
     ['a tab typed in as the file is read, beside those words', typeAsTheFileIsRead, `typed ${HELLO}, again`, null],
-    ['no tab with unsaved words in it', () => workspace.replace('unsaved'), 'unsaved', []],
+    ['no tab with unsaved words in it', () => workspace.active?.note.replace('unsaved'), 'unsaved', []],
   ])('goes into %s', async (_what, first, shown, letGo) => {
     accountHolds('Account', { 'Hello.md': HELLO })
     await inStep()

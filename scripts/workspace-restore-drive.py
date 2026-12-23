@@ -113,7 +113,7 @@ def came_back(app: App) -> None:
 def typing(app: App) -> None:
     app.eval(
         f"const t = ({DRAFT}); clearInterval(window.__typing);"
-        " window.__typing = setInterval(() => orden.workspace.replace(t.doc + ' word', t), 100); return true"
+        " window.__typing = setInterval(() => t.note.replace(t.doc + ' word'), 100); return true"
     )
 def opened(app: App, address: str, ask: str = "front") -> str:
     tab = app.eval(f"return orden.workspace.openPage({json.dumps(address)}, {json.dumps(ask)})")
@@ -121,7 +121,7 @@ def opened(app: App, address: str, ask: str = "front") -> str:
         raise SystemExit(f"no web tab: {tab}")
     return tab
 def arranged(app: App, url: str) -> None:
-    app.eval(f"const ws = orden.workspace; ws.openBlank(); ws.replace({json.dumps(MARK)}, ws.active); return true")
+    app.eval(f"const ws = orden.workspace; ws.openBlank(); ws.active.note.replace({json.dumps(MARK)}); return true")
     if app.until(f"return ({DRAFT}) ? true : null", 10) is not True:
         raise SystemExit(f"no draft to type into: {app.eval('return orden.workspace.tabs.map((t) => [t.kind, t.path, t.doc.slice(0, 40)])')}")
     first = opened(app, f"{url}/first")

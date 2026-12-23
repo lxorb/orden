@@ -23,14 +23,7 @@ import { account, arriving } from '../../accounts/src/api'
 import { diskPathOf, seed } from '../../web-backend/src/api'
 import { basesOn, hiddenKinds, panelHere } from '../../gates/src/api'
 import { keptAway } from '../../away/src/api'
-import {
-  blockIds,
-  isChatTarget,
-  isPagesTarget,
-  isTabFile,
-  isWebTarget,
-  type LinkKind,
-} from '@orden/markdown/links'
+import { blockIds, isChatTarget, isPagesTarget, isTabFile, isWebTarget, type LinkKind } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
 import { fileAddress, openerFor, sharedKind } from './openers'
@@ -297,6 +290,10 @@ function fromFolder(folder: string, target: string): string | null {
     else if (parts.pop() === undefined) return null
   }
   return parts.length ? parts.join('/') : null
+}
+type Place = Partial<Pick<Tab, 'cursor' | 'scroll' | 'anchor' | 'folds'>>
+function putAt(tab: Tab, { cursor, scroll, anchor, folds }: Place) {
+  Object.assign(tab, { cursor, scroll, anchor, folds })
 }
 const isUrlNote = (path: string) => links.urlOf(path) !== null
 type Landmark = Pick<NoteJump, 'heading' | 'block'>
@@ -722,20 +719,14 @@ class Workspace {
       .filter((note) => holdsWords(note.kind) && (note.path !== null || (note.lent !== null && here(note))))
       .map((note) => ({ key: note.key, path: note.path ?? '', note }))
   }
-  readonly relativeNote = $derived.by((): string | null => {
+  private insideHere(path: string | null | undefined): string | null {
     const root = this.activeSpace?.root
-    const path = this.active?.path ?? this.recent[0] ?? null
-    if (root === undefined || path === null) return null
-    return within(root, path)
-  })
+    return root === undefined || path == null ? null : within(root, path)
+  }
+  readonly relativeNote = $derived.by(() => this.insideHere(this.active?.path ?? this.recent[0]))
   heldTabId = $state<string | null>(null)
   readonly panelTab = $derived(this.tabs.find((tab) => tab.id === this.heldTabId) ?? this.active)
-  readonly panelNote = $derived.by((): string | null => {
-    const root = this.activeSpace?.root
-    const path = this.panelTab?.path ?? null
-    if (root === undefined || path === null) return null
-    return within(root, path)
-  })
+  readonly panelNote = $derived.by(() => this.insideHere(this.panelTab?.path))
   holdPanel(tabId: string | null) {
     this.heldTabId = tabId
   }
@@ -778,31 +769,23 @@ class Workspace {
   readonly shownTree = $derived.by((): Entry | null => {
     const coming = this.tree && arriving.coming.size ? withComing(this.tree, [...arriving.coming]) : this.tree
     if (!coming) return null
-    const listed = withoutRows(coming, (entry) => !entry.is_dir && isChatTarget(entry.path))
-    return orderedTree(this.unkept(this.unarchived(listed)), (folder) => this.arranged.listOf(folder))
+    const root = this.activeSpace?.root ?? coming.path
+    const archived = this.archive.keysOf(root)
+    const listed = withoutRows(
+      coming,
+      ({ path, is_dir }) =>
+        (archived.size > 0 && archived.has(relativeTo(root, path))) ||
+        (!is_dir && (isChatTarget(path) || this.inEssentials(path))),
+    )
+    return orderedTree(listed, (folder) => this.arranged.listOf(folder))
   })
   inEssentials(path: string): boolean {
     const root = this.activeSpace?.root
-    if (root === undefined || !within(root, path)) return false
+    if (root === undefined || !this.keptNotes.length || !within(root, path)) return false
     const at = relativeTo(root, path)
-    return this.bookmarks.list.some((one) => one.kind === 'note' && samePath(one.path, at))
+    return this.keptNotes.some((one) => samePath(one.path, at))
   }
-  private unkept(tree: Entry): Entry {
-    const root = this.activeSpace?.root
-    const kept = this.bookmarks.list.filter((one) => one.kind === 'note').map((one) => one.path)
-    if (root === undefined || !kept.length) return tree
-    return withoutRows(tree, (entry) => {
-      if (entry.is_dir) return false
-      const at = relativeTo(root, entry.path)
-      return kept.some((one) => samePath(one, at))
-    })
-  }
-  private unarchived(tree: Entry): Entry {
-    const root = this.activeSpace?.root
-    const keys = root === undefined ? null : this.archive.keysOf(root)
-    if (root === undefined || !keys?.size) return tree
-    return withoutRows(tree, (entry) => keys.has(relativeTo(root, entry.path)))
-  }
+  private readonly keptNotes = $derived.by(() => this.bookmarks.list.filter((one) => one.kind === 'note'))
   readonly nothingToShow = $derived(arriving.showing && !this.spaces.length && !this.tree && !arriving.coming.size)
   restored = $state(false)
   private restoring = false
@@ -864,39 +847,22 @@ class Workspace {
       )
     this.layouts.restore()
     this.arriving = state && arrangementIn(state)
-    if (!state) {
-      await this.loadSpaces()
-      this.spacesHeard()
-      if (this.activeSpaceId) await this.loadTree()
-      await startup.shown()
-      markPainted('tree painted')
-      if (!this.tabs.length) {
-        const first = this.files[0]
-        if (first) await this.openFirst(first.path)
-      }
-      unawaited(this.takeWhatWasLeft(slot))
-      return
-    }
-    this.changeSpaces((all) => (all.length ? all : state.spaces))
-    this.positions = new Positions(state.positions ?? {})
-    this.closed.restore(state.closed ?? [])
-    this.away = state.away ?? []
-    this.setsRead = state.sets
-    this.right = panels.rightFrom(state.right, state.known)
-    if (!this.panelChosen) {
-      this.showLeft(panels.leftPanelFrom(state.panel, this.rightHere))
-      this.rightPanel = viewport.touch && this.panel ? null : (state.rightPanel ?? null)
-    }
-    this.lastRight ??= state.lastRight ?? null
-    this.activeSpaceId = state.activeSpace ?? this.shownSpaces[0]?.id ?? this.spaces[0]?.id ?? null
+    if (state) this.takeUp(state)
     await this.loadSpaces()
     this.spacesHeard()
     if (this.activeSpaceId) await this.loadTree()
-    await firstScreen.arm(state, async (front) =>
-      front.path === null ? null : ((await ahead.noteAheadPeek(front.path)) ?? readText(front.path)),
-    )
+    if (state)
+      await firstScreen.arm(state, async (front) =>
+        front.path === null ? null : ((await ahead.noteAheadPeek(front.path)) ?? readText(front.path)),
+      )
     await startup.shown()
     markPainted('tree painted')
+    if (!state) {
+      const first = this.tabs.length ? undefined : this.files[0]
+      if (first) await this.openFirst(first.path)
+      unawaited(this.takeWhatWasLeft(slot))
+      return
+    }
     if (state.layout) await this.applyLayout(state.layout, false)
     else if (state.tabs?.length) await this.restoreStrip(state.tabs, state.active ?? 0)
     else {
@@ -912,6 +878,20 @@ class Workspace {
     for (const one of this.closed.stack) unawaited(this.closedWritten(one))
     unawaited(this.takeWhatWasLeft(slot))
     markPainted('active tab painted')
+  }
+  private takeUp(state: Session) {
+    this.changeSpaces((all) => (all.length ? all : state.spaces))
+    this.positions = new Positions(state.positions ?? {})
+    this.closed.restore(state.closed ?? [])
+    this.away = state.away ?? []
+    this.setsRead = state.sets
+    this.right = panels.rightFrom(state.right, state.known)
+    if (!this.panelChosen) {
+      this.showLeft(panels.leftPanelFrom(state.panel, this.rightHere))
+      this.rightPanel = viewport.touch && this.panel ? null : (state.rightPanel ?? null)
+    }
+    this.lastRight ??= state.lastRight ?? null
+    this.activeSpaceId = state.activeSpace ?? this.shownSpaces[0]?.id ?? this.spaces[0]?.id ?? null
   }
   private async closedWritten(owed: ClosedTab) {
     const { path, dirty, kind } = owed.draft
@@ -1155,10 +1135,7 @@ class Workspace {
   }
   private viewOf(note: NoteDoc, paneId: string, draft: Draft): Tab {
     const tab = new Tab(note, paneId)
-    tab.cursor = draft.cursor
-    tab.scroll = draft.scroll
-    tab.anchor = draft.anchor
-    tab.folds = draft.folds
+    putAt(tab, draft)
     tab.reading = draft.reading === true
     if (draft.source !== undefined) tab.source = draft.source
     tab.page = draft.page
@@ -1370,10 +1347,7 @@ class Workspace {
     if (tab.cursor === cursor && tab.scroll === scroll && tab.anchor === anchor && sameFolds(tab.folds, folds)) {
       return
     }
-    tab.cursor = cursor
-    tab.scroll = scroll
-    tab.anchor = anchor
-    tab.folds = folds?.length ? folds : undefined
+    putAt(tab, { cursor, scroll, anchor, folds: folds?.length ? folds : undefined })
     if (tab.path) this.positions.remember(tab.path, cursor, scroll, anchor, folds)
     this.scheduleSession()
   }
@@ -1829,11 +1803,7 @@ class Workspace {
   }
   private previewIn(tab: Tab) {
     const was = this.replaceablePreview()
-    if (was && was.id !== tab.id) {
-      const at = this.tabsIn(was.paneId).findIndex((one) => one.id === was.id)
-      this.tabs = this.placed(tab, tab.paneId, at)
-      this.close(was.id, false)
-    }
+    if (was && was.id !== tab.id) this.takePlaceOf(was, tab)
     this.previewTabId = tab.id
   }
   async openWeb(asked: string, how: OpenHow = {}) {
@@ -2293,33 +2263,45 @@ class Workspace {
         ? await (await import('./leaving-space')).leavingSpace(this, from, intoFolder, target)
         : null
     this.showMove(from, target, kind)
-    {
-      await inFlight(target, () =>
-        this.saving.holding(from, async () => {
-          try {
-            await this.renameOnDisk(from, target, kind)
-          } catch (error) {
-            this.showMove(target, from, kind, false)
-            await away?.back()
-            await this.loadTree()
-            throw error
-          }
-          const rewrote = await this.retargetMoved(from, target)
-          this.undone.record({
-            kind: 'move',
-            from,
-            to: target,
-            ...(rewrote ? { rewrote } : {}),
-            ...(await away?.carry()),
-            ...(how ? { [how]: true } : {}),
-          })
-          await this.fileMoved(from, target, kind)
-        }),
-      )
-      await this.loadTree()
-      await this.unnest(folderOf(from))
-    }
+    await inFlight(target, () =>
+      this.saving.holding(from, async () => {
+        const rewrote = await this.relocated(from, target, kind, {}, () => away?.back())
+        this.undone.record({
+          kind: 'move',
+          from,
+          to: target,
+          ...rewrote,
+          ...(await away?.carry()),
+          ...(how ? { [how]: true } : {}),
+        })
+        await this.fileMoved(from, target, kind)
+      }),
+    )
+    await this.loadTree()
+    await this.unnest(folderOf(from))
     this.persist()
+  }
+  private async relocated(
+    from: string,
+    to: string,
+    kind: 'file' | 'folder',
+    how: { hold?: boolean },
+    refused: () => Promise<unknown> | undefined = () => undefined,
+  ): Promise<{ rewrote?: true }> {
+    try {
+      await this.renameOnDisk(from, to, kind, how)
+    } catch (error) {
+      this.showMove(to, from, kind, false)
+      await refused()
+      await this.loadTree()
+      throw error
+    }
+    try {
+      return (await this.retarget(from, to, { moved: true })) > 0 ? { rewrote: true } : {}
+    } catch (error) {
+      log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
+      return {}
+    }
   }
   private async unnest(folder: string) {
     const entry = this.entryAt(folder)
@@ -2398,11 +2380,7 @@ class Workspace {
     return this.entryAt(path)?.path ?? path
   }
   private placeAt(tab: Tab, path: string) {
-    const place = this.positions.of(path)
-    tab.cursor = place.cursor
-    tab.scroll = place.scroll
-    tab.anchor = place.anchor
-    tab.folds = place.folds
+    putAt(tab, this.positions.of(path))
   }
   openRelative(relative: string, how: OpenHow, from: string | null = null) {
     const root = this.rootHolding(from)
@@ -2606,23 +2584,14 @@ class Workspace {
     this.dropTwin(id)
     if (this.previewTabId === id) this.previewTabId = null
     this.gone(tab)
-    if (!this.panes.at(paneId)) return closed
-    const left = this.tabsIn(paneId)
-    const showing = this.panes.at(paneId)?.activeTabId === id ? null : this.showing(paneId)
-    if (!paneStays(left.length, showing)) {
-      if (this.closePaneOf(paneId)) this.panes.activate(paneId, null)
-      return closed
-    }
-    if (this.panes.at(paneId)?.activeTabId === id) {
-      this.panes.activate(
-        paneId,
-        this.panes.successorOf(
-          left.map((one) => one.id),
-          at,
-        ),
-      )
-    }
+    if (this.panes.at(paneId) && this.leftPane(paneId, id, at)) this.panes.activate(paneId, null)
     return closed
+  }
+  private leftPane(paneId: string, id: string, at: number): boolean {
+    const left = this.tabsIn(paneId).map((one) => one.id)
+    if (!paneStays(left.length, this.showing(paneId))) return this.closePaneOf(paneId)
+    if (this.panes.at(paneId)?.activeTabId === id) this.panes.activate(paneId, this.panes.successorOf(left, at))
+    return false
   }
   private closePaneOf(paneId: string): boolean {
     const held = this.heldIn(paneId)
@@ -2692,9 +2661,6 @@ class Workspace {
   }
   wordsNow() {
     this.saving.wordsNow()
-  }
-  replace(text: string, target?: Tab) {
-    this.saving.replace(text, target)
   }
   async restoreVersion(text: string, target?: Tab) {
     const path = (target ?? this.active)?.path
@@ -2790,14 +2756,15 @@ class Workspace {
     const ids = paths.map((path) => rowIds.idOf(path))
     const now = () => ids.flatMap((id) => rowIds.pathOf(id) ?? [])
     const going = paths.filter((path) => !samePath(folderOf(path), intoFolder))
-    if (asked || !this.asksFor('confirmMove', going)) {
-      return this.undone.step(() => this.movingMany(now(), intoFolder, undoing))
+    let agreed = undoing
+    if (!asked && this.asksFor('confirmMove', going)) {
+      const may = await (await import('./asking')).mayMove(going, intoFolder)
+      if (may === false) return { left: [...paths], copied: false }
+      agreed = may !== null
     }
-    const may = await (await import('./asking')).mayMove(going, intoFolder)
-    if (may === false) return { left: [...paths], copied: false }
-    return this.undone.step(() => this.movingMany(now(), intoFolder, undoing, may !== null))
+    return this.undone.step(() => this.movingMany(now(), intoFolder, undoing, agreed))
   }
-  private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked = undoing): Promise<Moved> {
+  private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked: boolean): Promise<Moved> {
     const { canWriteAt } = await import('../../sharing/src/api')
     if (![intoFolder, ...paths].every((path) => canWriteAt(path))) {
       const copying =
@@ -3010,12 +2977,6 @@ class Workspace {
   }
   toggleFolder(path: string) {
     this.device.toggleFolder(path)
-  }
-  isTagOpen(path: string): boolean {
-    return this.device.isTagOpen(path)
-  }
-  toggleTag(path: string) {
-    this.device.toggleTag(path)
   }
   async openAtBlock(target: string, how: OpenHow = {}) {
     const [relative = '', ...rest] = target.split('#')
@@ -3235,17 +3196,10 @@ class Workspace {
   private async renamingFile(path: string, target: string, undoable: boolean, hold: boolean) {
     const kind = await kindOnDisk(path)
     this.showMove(path, target, kind)
-    try {
-      await this.renameOnDisk(path, target, kind, hold ? { hold } : {})
-    } catch (error) {
-      this.showMove(target, path, kind, false)
-      await this.loadTree()
-      throw error
-    }
-    const rewrote = await this.retargetMoved(path, target)
+    const rewrote = await this.relocated(path, target, kind, hold ? { hold } : {})
     this.opened.at(path)?.flush()
     await this.fileMoved(path, target, kind)
-    if (undoable) this.undone.record({ kind: 'rename', from: path, to: target, ...(rewrote ? { rewrote } : {}) })
+    if (undoable) this.undone.record({ kind: 'rename', from: path, to: target, ...rewrote })
     await this.loadTree()
     this.persist()
   }
@@ -3259,14 +3213,6 @@ class Workspace {
       into: this.rootHolding(to),
     } as const
     await this.fileOps.doing(op, () => answered([from], () => invoke('rename_note', { from, to, ...how })))
-  }
-  private async retargetMoved(from: string, to: string): Promise<boolean> {
-    try {
-      return (await this.retarget(from, to, { moved: true })) > 0
-    } catch (error) {
-      log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
-      return false
-    }
   }
   async fileMoved(from: string, to: string, kind: Kind) {
     const root = kind === 'space' ? from : this.rootHolding(from)
@@ -3603,10 +3549,7 @@ class Workspace {
     const made = this.panes.split(along, tab.paneId)
     if (!made) return
     const beside = this.copyOf(tab, made.id)
-    beside.cursor = tab.cursor
-    beside.scroll = tab.scroll
-    beside.anchor = tab.anchor
-    beside.folds = tab.folds
+    putAt(beside, tab)
     beside.source = tab.source
     this.add(beside)
     this.persist()
@@ -3641,19 +3584,7 @@ class Workspace {
     const was = this.tabsIn(from).findIndex((one) => one.id === id)
     tab.paneId = paneId
     this.tabs = this.placed(tab, paneId, at)
-    if (from !== paneId) {
-      const left = this.tabsIn(from)
-      if (!paneStays(left.length, this.showing(from))) this.closePaneOf(from)
-      else if (this.panes.at(from)?.activeTabId === id) {
-        this.panes.activate(
-          from,
-          this.panes.successorOf(
-            left.map((one) => one.id),
-            was,
-          ),
-        )
-      }
-    }
+    if (from !== paneId) this.leftPane(from, id, was)
     this.activeTabId = id
     this.persist()
   }
