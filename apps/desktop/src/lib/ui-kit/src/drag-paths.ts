@@ -49,14 +49,7 @@ export function isExplorerDrag(transfer: DataTransfer | null): boolean {
   return !!transfer?.types.includes(EXPLORER)
 }
 export function explorerDragged(transfer: DataTransfer | null): string[] {
-  try {
-    const said = transfer?.getData(EXPLORER) ?? ''
-    const paths = JSON.parse(said === '' ? '[]' : said) as unknown
-    if (Array.isArray(paths) && paths.every((one) => typeof one === 'string')) return paths
-  } catch {
-    return [...carrying]
-  }
-  return [...carrying]
+  return pathsIn(transfer, EXPLORER) ?? [...carrying]
 }
 export function isTreeDrag(transfer: DataTransfer | null): boolean {
   return !!transfer?.types.includes(ONE)
@@ -123,16 +116,9 @@ export function carriedRows(transfer: DataTransfer | null): readonly string[] {
   return rows.length ? rows : carrying
 }
 export function dragged(transfer: DataTransfer | null): string[] {
-  if (!transfer) return []
-  try {
-    const many = JSON.parse(transfer.getData(MANY) || '[]') as unknown
-    if (Array.isArray(many) && many.every((one) => typeof one === 'string') && many.length) {
-      return many
-    }
-  } catch {
-    // Not from the tree, or from an older build: the single path below.
-  }
-  const one = transfer.getData(ONE)
+  const many = pathsIn(transfer, MANY)
+  if (many?.length) return many
+  const one = transfer?.getData(ONE)
   return one ? [one] : []
 }
 let carryingTile = false
@@ -181,13 +167,8 @@ export function isPageDrag(transfer: DataTransfer | null): boolean {
   return fromHere(transfer, PAGE)
 }
 export function draggedPage(transfer: DataTransfer | null): CarriedPage | null {
-  if (!transfer || !isPageDrag(transfer)) return null
-  try {
-    const said = JSON.parse(transfer.getData(PAGE)) as Partial<CarriedPage> | null
-    return typeof said?.note === 'string' && typeof said.page === 'string' ? { note: said.note, page: said.page } : null
-  } catch {
-    return null
-  }
+  const said = isPageDrag(transfer) ? (parsed(transfer, PAGE) as Partial<CarriedPage> | null) : null
+  return typeof said?.note === 'string' && typeof said.page === 'string' ? { note: said.note, page: said.page } : null
 }
 export interface CarriedChat {
   id: string
@@ -202,15 +183,10 @@ export function isAiChatDrag(transfer: DataTransfer | null): boolean {
   return fromHere(transfer, AI_CHAT)
 }
 export function draggedAiChat(transfer: DataTransfer | null): CarriedChat | null {
-  if (!transfer || !isAiChatDrag(transfer)) return null
-  try {
-    const said = JSON.parse(transfer.getData(AI_CHAT)) as Partial<CarriedChat> | null
-    return typeof said?.id === 'string' && said.id !== '' && typeof said.title === 'string'
-      ? { id: said.id, title: said.title }
-      : null
-  } catch {
-    return null
-  }
+  const said = isAiChatDrag(transfer) ? (parsed(transfer, AI_CHAT) as Partial<CarriedChat> | null) : null
+  return said?.id && typeof said.id === 'string' && typeof said.title === 'string'
+    ? { id: said.id, title: said.title }
+    : null
 }
 export function carryTodo(transfer: DataTransfer | null, id: string, title: string) {
   if (!transfer) return
@@ -228,6 +204,18 @@ export function carryTodoColumn(transfer: DataTransfer | null, key: string) {
 }
 export function isTodoColumnDrag(transfer: DataTransfer | null): boolean {
   return fromHere(transfer, TODO_COLUMN)
+}
+function parsed(transfer: DataTransfer | null, type: string): unknown {
+  try {
+    return JSON.parse(transfer?.getData(type) ?? '')
+  } catch {
+    return null
+  }
+}
+function pathsIn(transfer: DataTransfer | null, type: string): string[] | null {
+  if (!transfer?.getData(type)) return []
+  const paths = parsed(transfer, type)
+  return Array.isArray(paths) && paths.every((one) => typeof one === 'string') ? paths : null
 }
 function carryHere(transfer: DataTransfer, type: string, value: string) {
   transfer.setData(type, value)
