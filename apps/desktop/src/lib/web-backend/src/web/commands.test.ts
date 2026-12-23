@@ -612,7 +612,8 @@ describe('a note kept away', () => {
 test('the scratchpad brings the words written under the old name, never over one already here, and else starts empty', async () => {
   const [now, former] = ['/.orden/Scratchpad.md', '/.nib/Scratchpad.md']
   await write(former, 'kept words')
-  expect(await webInvoke('scratchpad_path')).toBe(now)
+  const ask = () => webInvoke('scratchpad_path')
+  expect(await Promise.all([ask(), ask()])).toEqual([now, now])
   expect(await held()).toEqual({ [now]: 'kept words' })
   await write(former, 'older words')
   await webInvoke('scratchpad_path')

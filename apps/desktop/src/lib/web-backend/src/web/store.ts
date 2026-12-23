@@ -611,12 +611,13 @@ export const snapshots = {
   rehome: (from: string, to: string) =>
     within(['snapshots'], 'readwrite', async (transaction) => {
       const store = transaction.objectStore('snapshots')
+      const index = store.index('notePath')
+      const ids = [...(await asked(index.getAllKeys(from))), ...(await asked(index.getAllKeys(inside(from))))]
       const moved = new Set<string>()
-      for (const range of [IDBKeyRange.only(from), inside(from)]) {
-        for (const row of (await asked(store.index('notePath').getAll(range))) as SnapshotRow[]) {
-          moved.add(row.notePath)
-          store.put({ ...row, notePath: `${to}${row.notePath.slice(from.length)}` })
-        }
+      for (const id of ids) {
+        const row = (await asked(store.get(id))) as SnapshotRow
+        moved.add(row.notePath)
+        store.put({ ...row, notePath: `${to}${row.notePath.slice(from.length)}` })
       }
       return moved.size
     }),

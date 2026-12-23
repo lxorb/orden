@@ -15,6 +15,7 @@
   "...": null,
   "../../elsewhere": "elsewhere",
   "..\\elsewhere": "elsewhere",
+  "\ufeffNo\u00a0tes\u3000": "\ufeffNo tes",
   "CON": "CON space",
   "nul": "nul space",
   "COM1": "COM1 space",

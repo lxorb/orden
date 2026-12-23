@@ -92,7 +92,7 @@ export async function tree(root: string, options: TreeOptions = {}, raw = false)
   const rows = (await store.stats()).filter((row) => under(base, row.path))
   const gone = keptAway.under(base)
   if (base !== '/' && !rows.length && !gone.length && ((await store.at(base)) || !(await store.holds(base)))) {
-    throw new Error(`${root} is not a folder`)
+    throw new Error('that is not a folder')
   }
   const present = new Set(rows.map((row) => row.path))
   const away = new Set<string>()
