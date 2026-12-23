@@ -453,6 +453,7 @@
     )
     if (!up) return
     if (lifting) {
+      onMark = false
       closing?.letGo()
       strip.querySelector(`.pick[data-tab="${press.tabId}"]`)?.dispatchEvent(new CustomEvent('orden-took-over'))
     }

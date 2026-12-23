@@ -201,6 +201,27 @@ test('Enter on the tab of a stopped agent resumes nothing, wherever the pointer 
   agentMarks.on = {}
   agentMarks.act = null
 })
+test('a tab dragged by the mark of its stopped agent does not resume it when it is let go', async () => {
+  const { ids } = await strip()
+  const [one] = ids as [string]
+  const act = vi.fn()
+  agentMarks.on = { [one]: { stopped: true } as (typeof agentMarks.on)[string] }
+  agentMarks.act = act
+  const at = { bubbles: true, cancelable: true, buttons: 1, pointerType: 'mouse', detail: 1 }
+  pick(one)?.querySelector('.face')?.dispatchEvent(new PointerEvent('pointerdown', at))
+  pick(one)?.dispatchEvent(new PointerEvent('pointermove', { ...at, clientX: 60 }))
+  pick(one)?.dispatchEvent(new PointerEvent('pointerup', { ...at, clientX: 60, buttons: 0 }))
+  pick(one)?.dispatchEvent(new MouseEvent('click', at))
+  expect(act).not.toHaveBeenCalled()
+  press(one)
+  expect(act).not.toHaveBeenCalled()
+  pick(one)?.querySelector('.face')?.dispatchEvent(new PointerEvent('pointerdown', at))
+  pick(one)?.dispatchEvent(new PointerEvent('pointerup', { ...at, buttons: 0 }))
+  pick(one)?.dispatchEvent(new MouseEvent('click', at))
+  expect(act).toHaveBeenCalledWith(one, 'resume')
+  agentMarks.on = {}
+  agentMarks.act = null
+})
 test('Delete on a tab leaves the keyboard on the tab in front after it, the one used before', async () => {
   const { ids } = await strip()
   const [one, two] = ids as [string, string]
