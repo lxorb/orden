@@ -249,7 +249,7 @@ def scratchpad(browser) -> None:
         pad(page)
     for page in (desk, laptop):
         pad_reads(page, "jotted at the desk", "jotted on the laptop")
-    desk.context.set_offline(True)
+    offline(desk)
     jots(desk, " offline words")
     jots(laptop, "online words ", top=True)
     desk.wait_for_timeout(1500)
