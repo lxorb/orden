@@ -1,6 +1,7 @@
 import { unawaited } from '@orden/contracts'
 import { heldDatabase } from '../../held-database/src/api'
 import { isRecord, isString, keepJson, locksWork, log, parsed, storedText } from '../../platform/src/api'
+import type { Unsent } from '../../documents/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 import { sessionKeys, sessionOf } from './slot'
 
@@ -12,6 +13,7 @@ const SEEN = ''
 interface Words {
   doc: string
   base?: string
+  unsent?: Unsent
 }
 interface Pointer extends Record<string, unknown> {
   share: string
@@ -35,11 +37,21 @@ let landed = new Map<string, Words>()
 let newest: Said | null = null
 let turn: Promise<unknown> = Promise.resolve()
 let refused = false
-const same = (one: Words | undefined, other: Words) => one?.doc === other.doc && one.base === other.base
-const sizeOf = ({ doc, base = '' }: Words) => doc.length + base.length
+const partsOf = ({ doc, base, unsent }: Words): (string | undefined)[] => [doc, base, ...Object.values(unsent ?? {})]
+function same(one: Words | undefined, other: Words): boolean {
+  if (!one) return false
+  const [parts, others] = [partsOf(one), partsOf(other)]
+  return parts.length === others.length && parts.every((part, at) => part === others[at])
+}
+const sizeOf = (words: Words) => partsOf(words).reduce((size, part = '') => size + part.length, 0)
 function wordsOf(value: unknown): (Pointer & Words) | null {
   if (!isRecord(value) || !isString(value.share) || !isString(value.doc)) return null
-  if (!isTabKind(value.kind) || !TAB_KINDS[value.kind].words || (!value.doc && value.base === undefined)) return null
+  if (
+    !isTabKind(value.kind) ||
+    !TAB_KINDS[value.kind].words ||
+    (!value.doc && value.base === undefined && !value.unsent)
+  )
+    return null
   return value as Pointer & Words
 }
 function writeDown({ key, state, words, given }: Said, quiet: boolean) {
@@ -48,8 +60,9 @@ function writeDown({ key, state, words, given }: Said, quiet: boolean) {
   const naming = (_name: string, value: unknown): unknown => {
     const draft = wordsOf(value)
     if (!draft) return value
-    const { share, doc, base } = draft
-    if (!words.has(share)) words.set(share, base === undefined ? { doc } : { doc, base })
+    const { share, doc, base, unsent } = draft
+    const said = { doc, ...(base === undefined ? {} : { base }), ...(unsent ? { unsent: { ...unsent } } : {}) }
+    if (!words.has(share)) words.set(share, said)
     const there = landed.get(share)
     if (!same(there, draft)) {
       const last = there && sizeOf(draft) > SHORT && same(words.get(share), draft)
@@ -59,7 +72,7 @@ function writeDown({ key, state, words, given }: Said, quiet: boolean) {
       }
       whole = false
     }
-    return { ...draft, doc: undefined, base: undefined }
+    return { ...draft, doc: undefined, base: undefined, unsent: undefined }
   }
   const kept = keepJson(key, { version: VERSION, ...state }, naming, quiet)
   return { kept, sure: kept && whole, inside }

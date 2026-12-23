@@ -23,7 +23,6 @@ export type Unsent = { read: string } | { update: string; kept: string }
 export interface Lent {
   id: string
   to: string
-  unsent?: Unsent | undefined
 }
 export interface DocumentStart {
   kind: TabKind
@@ -32,6 +31,7 @@ export interface DocumentStart {
   text: string
   dirty: boolean
   lent?: Lent | null | undefined
+  unsent?: Unsent | undefined
   home?: string | null
   waits?: Waits | null
   seenIn?: RootId | null | undefined
@@ -93,7 +93,7 @@ export class NoteDoc {
     this.landed = start.dirty ? null : 0
     this.own = start.dirty
     this.words = unixLines(start.text)
-    const unsent = start.lent?.unsent ?? { read: this.words }
+    const unsent = start.unsent ?? { read: this.words }
     this.unsent = () => unsent
     this.before = start.path !== null && !start.dirty && this.waits === null ? start.text : null
     this.onDisk = this.before === null ? null : this.words

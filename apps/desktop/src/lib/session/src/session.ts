@@ -30,6 +30,7 @@ export interface Draft {
   base?: string | undefined
   share?: string | undefined
   lent?: Lent | undefined
+  unsent?: Unsent | undefined
   reading?: boolean | undefined
   source?: boolean | undefined
   page?: number | undefined
@@ -121,12 +122,9 @@ function unsentIn(value: unknown): Unsent | undefined {
   if (isString(update) && isString(kept)) return { update, kept }
   return typeof read === 'string' ? { read } : undefined
 }
-function lentIn(value: unknown): Lent | null {
-  if (!isRecord(value) || !isString(value.id) || !isString(value.to)) return null
-  const unsent = unsentIn(value.unsent)
-  return { id: value.id, to: value.to, ...(unsent ? { unsent } : {}) }
-}
-export function unlent({ lent: _lent, ...draft }: Draft): Draft | null {
+const lentIn = (value: unknown): Lent | null =>
+  isRecord(value) && isString(value.id) && isString(value.to) ? { id: value.id, to: value.to } : null
+export function unlent({ lent: _lent, unsent: _unsent, ...draft }: Draft): Draft | null {
   return draft.dirty && draft.doc.trim() ? draft : null
 }
 export function readDraft(value: unknown): Draft | null {
@@ -135,7 +133,8 @@ export function readDraft(value: unknown): Draft | null {
   const { folds, page, zoom, address, space, source, apart, behind, base, shared } = value
   if (typeof name !== 'string' || typeof doc !== 'string') return null
   if (path !== null && typeof path !== 'string') return null
-  const lent = lentIn(value.lent)
+  const lent = path === null ? lentIn(value.lent) : null
+  const unsent = lent && dirty === true ? unsentIn(value.unsent) : undefined
   const shut = readFolds(folds)
   const builtin = path === null && tabKind(kind, path) === 'view' ? readViewSpec(doc)?.builtin : undefined
   const read: Draft = {
@@ -156,7 +155,8 @@ export function readDraft(value: unknown): Draft | null {
     ...(isNumber(zoom) && zoom > 0 ? { zoom } : {}),
     ...(isString(address) ? { address } : {}),
     ...(path === null && isString(space) ? { space } : {}),
-    ...(path === null && lent ? { lent } : {}),
+    ...(lent ? { lent } : {}),
+    ...(unsent ? { unsent } : {}),
     ...(path === null && isString(apart) ? { apart } : {}),
     ...(path === null && isString(behind) ? { behind } : {}),
     ...(isString(value.essential) ? { essential: value.essential } : {}),
@@ -363,9 +363,8 @@ const eachTab = (layout: Layout, change: (draft: Draft) => Draft): Layout => ({
   ...layout,
   frame: eachPane(layout.frame, (pane) => ({ ...pane, tabs: pane.tabs.map(change) })),
 })
-const unbased = ({ base: _base, ...draft }: Draft): Draft => draft
+const unbased = ({ base: _base, unsent: _unsent, ...draft }: Draft): Draft => draft
 export const withoutText = (layout: Layout): Layout =>
   eachTab(layout, (draft) => {
-    if (draft.lent) return { ...draft, doc: '', dirty: false, lent: { id: draft.lent.id, to: draft.lent.to } }
-    return draft.path && draft.doc ? { ...unbased(draft), doc: '', dirty: false } : draft
+    return (draft.path || draft.lent) && draft.doc ? { ...unbased(draft), doc: '', dirty: false } : draft
   })

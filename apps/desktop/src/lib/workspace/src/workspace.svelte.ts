@@ -313,9 +313,10 @@ function papers() {
 }
 const unfetched = () => undefined
 const here = ({ lent }: { lent?: Lent | null | undefined }) => !lent || account.ownerNow(lent.to) === account.who
-const lentDraft = ({ kind, dirty, live, unsent }: NoteDoc, { id, to }: Lent) => ({
+const lentDraft = ({ kind, dirty, live, unsent }: NoteDoc, lent: Lent) => ({
   doc: live.roomWords.toString(),
-  lent: { id, to, ...(dirty && kind === 'note' ? { unsent: unsent() } : {}) },
+  lent,
+  ...(dirty && kind === 'note' ? { unsent: unsent() } : {}),
 })
 const readOnly = (tab: Tab) => tab.note.reads && tab.path === null && tab.note.shared === null
 function worthReopening(tab: Tab): boolean {
@@ -1031,6 +1032,7 @@ class Workspace {
                 dirty: draft.dirty,
                 home: draft.space ?? null,
                 lent: draft.lent,
+                unsent: draft.unsent,
               })
         if (draft.dirty && draft.path && !open.read && holdsWords(draft.kind)) {
           const back = note

@@ -102,6 +102,17 @@ describe('words no file has yet', () => {
     await onlyNames()
     expect((await wordsBack()).map((one) => one.doc)).toEqual(['typed', 'closed'])
   })
+  test('of a shared note are kept together with what of them is unsent, however long that is', async () => {
+    vi.stubGlobal('localStorage', memoryStorage(undefined, 10_000))
+    const lent = { id: 'note-1', to: 'ada' }
+    const unsent = { update: 'x'.repeat(20_000), kept: 'AA==' }
+    for (const doc of ['typed', '']) {
+      const shared = draft('a', doc, { path: null, dirty: true, lent, unsent })
+      expect(await writeSession(KEY, session([shared]))).toBe(true)
+      await startAgain()
+      expect(await wordsBack()).toEqual([shared])
+    }
+  })
   test('outlast any run of typing, starts and kills', async () => {
     vi.stubGlobal('localStorage', memoryStorage(undefined, 150_000))
     const long = 'x'.repeat(100_001)

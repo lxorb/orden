@@ -187,9 +187,9 @@ beforeEach(() => {
 })
 describe('a note shared alone', () => {
   function shared(text: string, unsent?: Unsent): Doc {
-    const lent = { id: 'note-1', to: 'ada', unsent }
+    const lent = { id: 'note-1', to: 'ada' }
     const note = new NoteDoc(
-      { kind: 'note', path: null, name: 'one', text, dirty: unsent !== undefined, lent },
+      { kind: 'note', path: null, name: 'one', text, dirty: unsent !== undefined, lent, unsent },
       () => undefined,
     )
     rooms.follow(inRooms([{ key: note.key, path: '', note }], null))
