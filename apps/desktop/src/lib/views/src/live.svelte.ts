@@ -1,5 +1,4 @@
 import { answer as answered, type Answer, type Base, cellValue, type Context, type Row, type View } from '@orden/bases'
-import { untrack } from 'svelte'
 import { guardedAt, rows as store } from '../../rows/src/api'
 import { whenQuiet } from '../../platform/src/api'
 import { followed, menu } from '../../ui-kit/src/api'
@@ -7,7 +6,7 @@ import { toneColour } from './chips'
 import { columnsOf } from './columns'
 import { contextFor } from './context'
 import { day } from './day.svelte'
-import { nowHere, todayHere } from './days'
+import { nowHere } from './days'
 
 export interface Source {
   scope: string | null
@@ -38,9 +37,8 @@ export class LiveView {
   #at = $state(0)
   typed = $state('')
   private searched = $state('')
-  today = $state(todayHere())
+  private told = $state(0)
   failed = $state(false)
-  rows = $state.raw<readonly Row[]>([])
   builder = $state.raw<Builder | null>(null)
   refused = $state(0)
   private readonly stops: (() => void)[] = []
@@ -78,37 +76,15 @@ export class LiveView {
     this.source.keep?.({ at: this.#at, typed: this.typed })
   }
   start(): () => void {
-    const scope = this.source.scope ?? undefined
-    this.rows = store.shown(scope)
-    this.stops.push(
-      store.settled(() => {
-        this.rows = store.shown(scope)
-      }),
-      $effect.root(() => {
-        $effect(() => {
-          const next = store.shown(scope)
-          untrack(() => (this.rows = next))
-        })
-      }),
-    )
+    this.stops.push(store.settled(() => this.told++))
+    this.told++
     if (this.source.watch) this.stops.push(this.source.watch(() => void this.reload()))
-    this.daily()
     void this.reload()
     return () => this.stop()
   }
   private stop() {
     for (const stop of this.stops.splice(0)) stop()
     this.quiet.cancel()
-  }
-  private daily() {
-    this.stops.push(
-      $effect.root(() => {
-        $effect(() => {
-          const today = day.today
-          untrack(() => (this.today = today))
-        })
-      }),
-    )
   }
   async reload() {
     const asked = ++this.loads
@@ -132,6 +108,12 @@ export class LiveView {
     } catch {
       this.failed = true
     }
+  }
+  readonly rows = $derived.by((): readonly Row[] =>
+    this.told === 0 ? [] : store.shown(this.source.scope ?? undefined),
+  )
+  get today(): string {
+    return day.today
   }
   readonly view = $derived.by((): View | null => this.base?.views[this.at] ?? null)
   readonly context = $derived.by((): Context =>
