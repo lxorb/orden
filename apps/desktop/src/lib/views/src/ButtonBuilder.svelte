@@ -3,12 +3,13 @@
   import { commandRowsLoaded } from '@orden/contracts'
   import { onMount, untrack } from 'svelte'
   import { appCommands } from '../../commands/src/api'
-  import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { noteKeys } from './columns'
   import { renameColumns, showColumn } from './edit'
   import { followedName } from './followed-name.svelte'
   import type { Kit } from './kit'
+  import Adder from './Adder.svelte'
+  import Remove from './Remove.svelte'
 
   const { kit, column }: { kit: Kit; column?: string | undefined } = $props()
   const live = $derived(kit.live)
@@ -95,21 +96,16 @@
           setKey(key, () => [[key, next]])
         }}
       />
-      <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => setKey(key, () => [])}
-        ><Cross small /></button
-      >
+      <Remove onclick={() => setKey(key, () => [])} />
     </div>
   {/each}
-  <button
-    type="button"
-    class="orden-row is-short adder"
+  <Adder
+    label="Add"
     onclick={() => {
       const key = keys.find((one) => !(one in button.set)) ?? 'status'
       write((now) => ({ set: { [key]: '', ...now.set } }))
     }}
-  >
-    <span class="orden-row-label">Add</span>
-  </button>
+  />
 
   <Select
     label="Command"
@@ -135,8 +131,5 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-2);
-  }
-  .adder .orden-row-label {
-    color: var(--muted);
   }
 </style>

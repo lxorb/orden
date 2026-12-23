@@ -1,12 +1,13 @@
 <script lang="ts">
   import { type ColourRule, colourExpression, colourRules } from '@orden/bases'
-  import { Cross } from '../../ui-kit/src/api'
   import ConditionRow from './ConditionRow.svelte'
   import { holdsOf, knownProperties } from './columns'
   import { edited, setViewOrden } from './edit'
   import { expressionOf, rowFor, rowOf, takesValue, type ValueRow } from './filter-rows'
   import type { Kit } from './kit'
   import ToneDot from './ToneDot.svelte'
+  import Adder from './Adder.svelte'
+  import Remove from './Remove.svelte'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -37,13 +38,7 @@
 {#if rules === null}
   <div class="row">
     <code class="kept">{written}</code>
-    <button
-      type="button"
-      class="orden-glyph"
-      title="Remove"
-      aria-label="Remove"
-      onclick={() => kit.change(setViewOrden, { colour: undefined })}><Cross small /></button
-    >
+    <Remove onclick={() => kit.change(setViewOrden, { colour: undefined })} />
   </div>
 {:else}
   {#each shownRules as { rule, shown }, at (at)}
@@ -60,15 +55,11 @@
         />
         {#if !takesValue(shown.op)}<span></span>{/if}
       {/if}
-      <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => change(at, null)}
-        ><Cross small /></button
-      >
+      <Remove onclick={() => change(at, null)} />
     </div>
   {/each}
 
-  <button type="button" class="orden-row is-short adder" onclick={add}>
-    <span class="orden-row-label">Add</span>
-  </button>
+  <Adder label="Add" onclick={add} />
 {/if}
 
 <style>
@@ -86,8 +77,5 @@
     font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .adder .orden-row-label {
-    color: var(--muted);
   }
 </style>
