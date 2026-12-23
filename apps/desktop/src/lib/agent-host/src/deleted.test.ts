@@ -22,7 +22,7 @@ vi.mock('../../workspace/src/api', () => ({
 vi.mock('../../agent-verbs/src/api', async (original) => ({
   ...(await original<typeof import('../../agent-verbs/src/api')>()),
   reachable: () => [{ root: '/s/Work', name: 'Work' }],
-  asked: async () => null,
+  permitted: async () => undefined,
 }))
 serveSyncStore({ remoteIdFor: (root) => (root === '/s/Work' ? 'w1' : null) })
 const { recentlyDeleted } = await import('./deleted')

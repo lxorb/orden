@@ -8,7 +8,7 @@ import { isWebAddress } from '@orden/scan/web-address'
 import { workspace } from '../../workspace/src/api'
 import { fileNamed } from '../../documents/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   done,
   flag,
@@ -83,8 +83,7 @@ export async function createFile(
     throw new Refused('exists', `${nameOf(paper)} is already there, and would be taken for its paper`)
   }
   const words = await firstWords(call, kind, nameOf(relative))
-  const question = await asked(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
   return done({
     ...(await make(place, relative, words, flag(call, 'open') ? call : null)),
     space: place.space.id,

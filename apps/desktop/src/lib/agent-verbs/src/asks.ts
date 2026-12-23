@@ -1,11 +1,10 @@
-import { type AgentAnswer, agentRefusal as refusal } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { fullPermissions, threadSpaceOf } from '../../automation/src/api'
-import { invoke } from '../../platform/src/api'
+import { invoke, isRecord } from '../../platform/src/api'
 import { actOf, type Category } from '../../agent-protocol/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, maybe } from './call'
-import { Refused } from './problem'
+import { type Code, Refused, Unapproved } from './problem'
 
 export function readersOwn(call: Call, why: string): void {
   if (!fullPermissions(call.caller.agent)) throw new Refused('by_hand', why)
@@ -15,12 +14,11 @@ function keyOf(call: Call): string {
 }
 function ordered(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(ordered)
-  if (typeof value !== 'object' || value === null) return value
-  const record = value as Record<string, unknown>
+  if (!isRecord(value)) return value
   return Object.fromEntries(
-    Object.keys(record)
+    Object.keys(value)
       .sort()
-      .map((key) => [key, ordered(record[key])]),
+      .map((key) => [key, ordered(value[key])]),
   )
 }
 function meant(call: Call, summary: string, site?: string): string {
@@ -29,38 +27,35 @@ function meant(call: Call, summary: string, site?: string): string {
   const space = maybe(call, 'space') ?? threadSpaceOf(call.caller) ?? workspace.activeSpace?.id
   return JSON.stringify([summary, site, space, tab?.path])
 }
-export async function asked(
+export async function askCrate(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const said = await invoke<unknown>(command, args).catch((error: unknown) => {
+    throw new Refused('failed', String(error))
+  })
+  const answer = isRecord(said) ? said : {}
+  const words = (key: string) => (typeof answer[key] === 'string' ? answer[key] : '')
+  if (answer.status === 'ok') return isRecord(answer.result) ? answer.result : {}
+  if (answer.status === 'needs_approval' && words('approval')) {
+    throw new Unapproved(words('approval'), words('summary'))
+  }
+  throw new Refused((words('code') || 'denied') as Code, words('message') || 'the reader was not asked')
+}
+export async function permitted(
   call: Call,
   category: Category | null,
   summary: string,
   site?: string,
   quietly: Category = 'writing',
-): Promise<AgentAnswer | null> {
+): Promise<void> {
   const caller = call.caller
-  if (caller.agent === null || fullPermissions(caller.agent)) return null
+  if (caller.agent === null || fullPermissions(caller.agent)) return
   const about = category ?? (caller.agent.mode === 'confirm' ? quietly : null)
-  if (about === null) return null
-  const said = await invoke<unknown>('agents_ask', {
+  if (about === null) return
+  await askCrate('agents_ask', {
     call: caller.call,
     category: about,
     summary,
     verb: actOf(call.verb, call.args),
     key: keyOf(call) + meant(call, summary, site),
     ...(site ? { site } : {}),
-  }).catch((error: unknown) => ({ status: 'error', code: 'failed', message: String(error) }))
-  return answered(said)
-}
-export function answered(said: unknown): AgentAnswer | null {
-  const record = typeof said === 'object' && said !== null ? (said as Record<string, unknown>) : {}
-  const words = (key: string) => (typeof record[key] === 'string' ? record[key] : '')
-  if (record.status === 'ok') return null
-  if (record.status === 'needs_approval' && words('approval')) {
-    return {
-      ok: true,
-      status: 'needs_approval',
-      approval: words('approval'),
-      summary: words('summary'),
-    }
-  }
-  return refusal(words('code') || 'denied', words('message') || 'the reader was not asked')
+  })
 }

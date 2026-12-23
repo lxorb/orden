@@ -17,7 +17,7 @@ vi.mock('../../workspace/src/api', () => ({
 vi.mock('../../agent-verbs/src/api', async (original) => ({
   ...(await original<typeof import('../../agent-verbs/src/api')>()),
   placeOf: () => ({ space: work, open: true }),
-  asked: async () => null,
+  permitted: async () => undefined,
 }))
 const { bookmarks } = await import('./bookmarks')
 theirs.share('/s/Work')

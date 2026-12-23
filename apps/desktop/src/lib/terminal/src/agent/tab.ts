@@ -8,7 +8,7 @@ import type { Session } from '../sessions.svelte'
 import { protection } from '../../../protect/src/api'
 import type { Tab } from '../../../documents/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   count,
   done,
@@ -18,7 +18,7 @@ import {
   need,
   Refused,
   stopRefused,
-  stopSignal,
+  untilStopped,
 } from '../../../agent-verbs/src/api'
 import { KEY_NAMES, keyBytes, linesFrom, linesOf, typesFreely } from './keys'
 
@@ -99,15 +99,12 @@ export async function readTerminal(call: Call): Promise<AgentAnswer> {
   unlocked(tab)
   const most = count(call, 'lines', LINES, MOST_LINES)
   if (isOnlineTab(tab) && !running(tab)) {
-    const halting = await stopSignal(call)
-    try {
+    return untilStopped(call, async (stopped) => {
       const session = await sessionFor(tab)
-      await readied(session, halting.signal)
-      if (halted(halting.signal)) throw stopRefused(`${tab.shown}: read nothing`)
+      await readied(session, stopped)
+      if (stopped.aborted) throw stopRefused(`${tab.shown}: read nothing`)
       return screenOf(tab, session, most)
-    } finally {
-      halting.end()
-    }
+    })
   }
   if (!running(tab)) {
     const spec = readSpec(tab.doc)
@@ -183,23 +180,21 @@ async function typed(call: Call, text: string, patience: number, rest: number): 
   }
   const free = typesFreely(text, enter, keys)
   const shown = [text, enter ? 'Enter' : '', ...keys].filter(Boolean).join(' + ')
-  const question = await asked(call, free ? null : 'terminal', `${tab.note.shown}: ${shown}`)
-  if (question) return question
-  const halting = await stopSignal(call)
-  try {
-    const session = await started(tab, halting.signal)
+  await permitted(call, free ? null : 'terminal', `${tab.note.shown}: ${shown}`)
+  return untilStopped(call, async (stopped) => {
+    const session = await started(tab, stopped)
     const { term } = session
     const since = linesFrom(term)
     const sent = keyBytes(keys, term.modes.applicationCursorKeysMode)
     const bytes = text + (enter ? '\r' : '') + ('bytes' in sent ? sent.bytes : '')
-    if (halting.signal.aborted) throw stopRefused(`${tab.shown}: typed nothing`)
+    if (stopped.aborted) throw stopRefused(`${tab.shown}: typed nothing`)
     if (session.agentTyped(bytes) !== null) throw refusedFor(tab, session)
     const interrupt = () => {
       if (enter) session.agentTyped('\x03')
     }
-    halting.signal.addEventListener('abort', interrupt, { once: true })
-    await quiet(term, patience, rest * 2, rest, halting.signal)
-    if (halted(halting.signal)) {
+    stopped.addEventListener('abort', interrupt, { once: true })
+    await quiet(term, patience, rest * 2, rest, stopped)
+    if (halted(stopped)) {
       throw stopRefused(`${tab.shown}: ${shown}${enter ? ', then Ctrl+C' : ''}`)
     }
     const read = since(MOST_LINES)
@@ -212,9 +207,7 @@ async function typed(call: Call, text: string, patience: number, rest: number): 
       },
       SOURCE,
     )
-  } finally {
-    halting.end()
-  }
+  })
 }
 function quiet(
   term: Session['term'],

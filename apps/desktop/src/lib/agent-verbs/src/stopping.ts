@@ -1,33 +1,29 @@
-import { type AgentReaderPort, portOf } from '@orden/contracts'
+import { type AgentHeard, type AgentReaderPort, portOf } from '@orden/contracts'
 import type { Call } from './call'
 import { Refused } from './problem'
 
-let stops = 0
-const halts = new Map<string, number>()
-const ends = new Map<string, number>()
-const heeding = new Set<{ agent: string; thread: string | null; halt: () => void }>()
+interface Running {
+  agent: string
+  thread: string | null
+  halting: AbortController
+}
+const running = new Set<Running>()
 let hearing: Promise<unknown> | null = null
 export function readerPort(): AgentReaderPort {
   const port = portOf('agents.reader')
   if (!port.ok) throw new Refused('failed', 'the agents are not running')
   return port.value
 }
+function stops(heard: AgentHeard, one: Running): boolean {
+  if (heard.kind === 'paused') return heard.agent === one.agent
+  if (heard.kind === 'ended') return one.thread !== null && heard.thread === one.thread
+  return heard.kind === 'stopped'
+}
 function heedStops(): Promise<unknown> {
   hearing ??= Promise.resolve()
     .then(() =>
       readerPort().hear((heard) => {
-        if (heard.kind === 'stopped') {
-          stops += 1
-          for (const one of [...heeding]) one.halt()
-        } else if (heard.kind === 'paused' && typeof heard.agent === 'string') {
-          const agent = heard.agent
-          halts.set(agent, (halts.get(agent) ?? 0) + 1)
-          for (const one of [...heeding]) if (one.agent === agent) one.halt()
-        } else if (heard.kind === 'ended' && typeof heard.thread === 'string') {
-          const thread = heard.thread
-          ends.set(thread, (ends.get(thread) ?? 0) + 1)
-          for (const one of [...heeding]) if (one.thread === thread) one.halt()
-        }
+        for (const one of running) if (stops(heard, one)) one.halting.abort()
       }),
     )
     .catch(() => {
@@ -42,29 +38,16 @@ export function threadOf(call: Call): string | null {
 export function stopRefused(done: string): Refused {
   return new Refused('stopped', `the reader pressed the stop: ${done}`)
 }
-export async function stopWatch(call: Call): Promise<(done: string) => void> {
-  const agent = call.caller.agent?.id
-  if (agent === undefined) return () => undefined
-  await heedStops()
-  const stopped = stops
-  const halted = halts.get(agent) ?? 0
-  const thread = threadOf(call)
-  const ended = thread === null ? 0 : (ends.get(thread) ?? 0)
-  return (done) => {
-    if (stops !== stopped || (halts.get(agent) ?? 0) !== halted) throw stopRefused(done)
-    if (thread !== null && (ends.get(thread) ?? 0) !== ended) throw stopRefused(done)
-  }
-}
-export interface Halting {
-  signal: AbortSignal
-  end: () => void
-}
-export async function stopSignal(call: Call): Promise<Halting> {
+export async function untilStopped<T>(call: Call, run: (stopped: AbortSignal) => Promise<T>): Promise<T> {
   const halting = new AbortController()
   const agent = call.caller.agent?.id
-  if (agent === undefined) return { signal: halting.signal, end: () => undefined }
+  if (agent === undefined) return run(halting.signal)
   await heedStops()
-  const one = { agent, thread: threadOf(call), halt: () => halting.abort() }
-  heeding.add(one)
-  return { signal: halting.signal, end: () => void heeding.delete(one) }
+  const one = { agent, thread: threadOf(call), halting }
+  running.add(one)
+  try {
+    return await run(halting.signal)
+  } finally {
+    running.delete(one)
+  }
 }

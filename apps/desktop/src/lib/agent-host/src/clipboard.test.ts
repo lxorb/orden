@@ -5,7 +5,7 @@ import { clipboard } from './clipboard'
 
 vi.mock('../../agent-verbs/src/api', async (original) => ({
   ...(await original<typeof import('../../agent-verbs/src/api')>()),
-  asked: () => Promise.resolve(null),
+  permitted: () => Promise.resolve(),
 }))
 function holding(held: string) {
   vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve(held) } })

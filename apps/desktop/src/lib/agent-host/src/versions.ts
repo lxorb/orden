@@ -3,7 +3,7 @@ import type { AgentAnswer } from '../../automation/src/api'
 import { keepVersion, notePath } from '../../platform/src/api'
 import { type Version, versionsOf, versionText } from '../../history/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   done,
   need,
@@ -52,8 +52,7 @@ export async function restoreVersion(call: Call): Promise<AgentAnswer> {
   const words = await versionText(version, path)
   const now = await notes.readNote(at(judgedNote(note)), path, ['text'])
   const when = new Date(version.at).toISOString().slice(0, 16).replace('T', ' ')
-  const question = await asked(call, 'deleting', `Put back ${shownPath(relative)} as it was at ${when}`)
-  if (question) return question
+  await permitted(call, 'deleting', `Put back ${shownPath(relative)} as it was at ${when}`)
   if (now.text?.trim() && !(await keepVersion(path, now.text))) {
     throw new Refused('failed', `the words ${relative} has now could not be kept as a version, so nothing was put back`)
   }

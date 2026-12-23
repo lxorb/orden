@@ -25,7 +25,7 @@ import { TAB_KINDS } from '../../tab-kinds/src/api'
 import { ACTIVE_FOR, type ReaderTab } from '../../agent-protocol/src/api'
 import { TYPING } from '../../agent-docs/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   done,
   maybe,
@@ -240,8 +240,7 @@ function newKindOf(call: Call): NewKind {
 async function newTab(call: Call): Promise<AgentAnswer> {
   const kind = newKindOf(call)
   placeFor(call, null)
-  const question = await asked(call, null, `A new ${kind} tab`)
-  if (question) return question
+  await permitted(call, null, `A new ${kind} tab`)
   switch (kind) {
     case 'web': {
       const url = maybe(call, 'url')
@@ -286,8 +285,7 @@ async function renameTab(call: Call): Promise<AgentAnswer> {
   if (!isDraft(tab.note) && tab.kind !== 'terminal') {
     throw new Refused('by_hand', `tab ${tab.id} is a ${tab.kind} tab, named by what it shows`)
   }
-  const question = await asked(call, null, `Rename ${tab.note.shown} to ${name}`)
-  if (question) return question
+  await permitted(call, null, `Rename ${tab.note.shown} to ${name}`)
   if (tab.kind === 'terminal') {
     await (await tabKindLoaded('terminal')).rename?.(tab.id, name)
   } else {
@@ -306,8 +304,7 @@ async function saveTab(call: Call): Promise<AgentAnswer> {
   const folder = folderOf(relative)
   const file = fileNamed(nameOf(relative), tab.kind)
   writableAt(place, onDisk(place, relative))
-  const question = await asked(call, null, `Save ${tab.note.shown} as ${shownPath(relative)}`)
-  if (question) return question
+  await permitted(call, null, `Save ${tab.note.shown} as ${shownPath(relative)}`)
   const saved = await workspace.save(tab, folder ? onDisk(place, folder) : place.space.root, file)
   if (saved === null) throw new Refused('failed', `tab ${tab.id} could not be saved`)
   return done({ ...tabOf(tab), path: relativeTo(place.space.root, saved) })

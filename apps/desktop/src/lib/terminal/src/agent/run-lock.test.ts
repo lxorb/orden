@@ -34,7 +34,7 @@ vi.mock('../../../platform/src/api', async (original) => ({
 }))
 vi.mock('../../../agent-verbs/src/api', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  stopSignal: async () => ({ signal: new AbortController().signal, end: () => undefined }),
+  untilStopped: (_: unknown, run: (stopped: AbortSignal) => unknown) => run(new AbortController().signal),
 }))
 const { protection } = await import('../../../protect/src/api')
 const { runTerminal } = await import('./run')

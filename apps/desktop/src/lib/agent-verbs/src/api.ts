@@ -1,4 +1,4 @@
-export { answered, asked, readersOwn } from './asks'
+export { askCrate, permitted, readersOwn } from './asks'
 export { type Call, count, done, flag, inTime, maybe, need, needScope, ranOut, short, text, writerOf } from './call'
 export { openedBy } from './front'
 export { answerOf, Refused } from './problem'
@@ -21,7 +21,7 @@ export {
   tabsInReach,
   writableAt,
 } from './spaces'
-export { readerPort, stopRefused, stopSignal, stopWatch, threadOf } from './stopping'
+export { readerPort, stopRefused, threadOf, untilStopped } from './stopping'
 export { namedTab, tabsOwnSpace, tabWithId } from './tab-target'
 export { gatedBy, type Verb, verbsOf } from './table'
 export { onViewSlip } from './view'

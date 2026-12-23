@@ -11,7 +11,7 @@ import { workspace } from '../../workspace/src/api'
 import { inTurn, type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
 import { SCRATCHPAD } from '../../scratchpad/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   done,
   flag,
@@ -181,8 +181,7 @@ export async function editNote(call: Call): Promise<AgentAnswer> {
   const note = await noteWriting(call)
   const named = judgedNote(note)
   const { place, relative } = named
-  const question = await asked(call, null, `Edit ${shownPath(relative)} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Edit ${shownPath(relative)} in ${place.space.name}`)
   const carried = await picturesFor(named, editTexts(call.args.edits))
   const edits = editsCarried(call.args.edits, carried)
   return done({
@@ -196,8 +195,7 @@ export async function writeNote(call: Call): Promise<AgentAnswer> {
   const { place, relative } = named
   const said = wordsSent(call)
   if (said === null) throw new Refused('bad_arguments', 'say the content')
-  const question = await asked(call, null, `Write ${shownPath(relative)} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Write ${shownPath(relative)} in ${place.space.name}`)
   const carried = await picturesFor(named, [said])
   const words = moved(said, carried)
   const written = () => noteWritten(call, note, words, ifRev(call))
@@ -214,8 +212,7 @@ export async function appendNote(call: Call): Promise<AgentAnswer> {
   const { place, relative } = named
   const said = wordsSent(call)
   if (said === null) throw new Refused('bad_arguments', 'say the content')
-  const question = await asked(call, null, `Add to ${shownPath(relative)} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Add to ${shownPath(relative)} in ${place.space.name}`)
   const carried = await picturesFor(named, [said])
   const words = moved(said, carried)
   const under = maybe(call, 'under')
@@ -236,7 +233,6 @@ export async function addPicture(call: Call): Promise<AgentAnswer> {
   const { width, height } = sidesAsked(call)
   const where = placeAsked(call, { end: true })
   const given = await givenPicture(call, place, notePathOf(named), relative)
-  if (!(given instanceof File)) return given
   const carried = nothingCarried()
   const address = await kept(given, notePathOf(named), carried)
   const line = pictureWritten(address, text(call, 'alt') ?? '', width, height)
@@ -269,8 +265,7 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
   if (own && named.tab !== undefined) {
     throw new Refused('bad_arguments', `${own} belongs to a file, and this note has none: save it into a space first`)
   }
-  const question = await asked(call, null, `Set ${key} of ${shownPath(relative)}`)
-  if (question) return question
+  await permitted(call, null, `Set ${key} of ${shownPath(relative)}`)
   if (own) {
     const said = call.args.value
     const kept =
@@ -300,8 +295,7 @@ export async function setTask(call: Call): Promise<AgentAnswer> {
   const line = (read.text ?? '').split('\n')[row.line] ?? ''
   const task = taskAt(line)
   if (!task) throw new Refused('not_found', `that task has moved in ${relative}`)
-  const question = await asked(call, null, `${wanted ? 'Tick' : 'Clear'} a task in ${shownPath(relative)}`)
-  if (question) return question
+  await permitted(call, null, `${wanted ? 'Tick' : 'Clear'} a task in ${shownPath(relative)}`)
   const box = task.box + 1
   const ticked = line.slice(0, box) + (wanted ? 'x' : ' ') + line.slice(box + 1)
   const edit = { at: row.anchor, replace: ticked }
@@ -314,8 +308,7 @@ export async function createNote(call: Call): Promise<AgentAnswer> {
   if (await taken(onDisk(place, relative))) {
     throw new Refused('exists', `${relative} is already there, and nothing is written over`)
   }
-  const question = await asked(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
   const said = wordsSent(call) ?? ''
   const carried = await carryPictures(place, onDisk(place, relative), [said], '')
   const answer = await made(place, relative, moved(said, carried), flag(call, 'open') ? call : null)

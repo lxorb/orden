@@ -15,8 +15,9 @@ import {
 import type { AgentAnswer } from '../../automation/src/api'
 import { folderOf, nameOf } from '../../platform/src/api'
 import {
-  asked,
-  stopWatch,
+  permitted,
+  stopRefused,
+  untilStopped,
   type Call,
   done,
   maybe,
@@ -53,16 +54,14 @@ export async function addTask(call: Call): Promise<AgentAnswer> {
   const { addTodo, todoTitle } = await readerTodos()
   reachTodos(call)
   const title = todoTitle(call.args)
-  const question = await asked(call, null, `Add the todo ${title}`)
-  if (question) return question
+  await permitted(call, null, `Add the todo ${title}`)
   return done(await addTodo(call.args, title))
 }
 export async function updateTask(call: Call): Promise<AgentAnswer> {
   const { todoNamed, updateTodo } = await readerTodos()
   reachTodos(call)
   const was = await todoNamed(call.args)
-  const question = await asked(call, null, `Change the todo ${was.title}`)
-  if (question) return question
+  await permitted(call, null, `Change the todo ${was.title}`)
   return done(await updateTodo(call.args, was))
 }
 function writableNote(call: Call, path: string) {
@@ -104,8 +103,7 @@ export async function addRow(call: Call): Promise<AgentAnswer> {
   const path = await freshPath(place, folder, name)
   unlocked(onDisk(place, path), path)
   writableAt(place, onDisk(place, path))
-  const question = await asked(call, null, `Make ${shownPath(path)} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Make ${shownPath(path)} in ${place.space.name}`)
   try {
     const words = rowWords(
       filledTemplate(template, stemOf(nameOf(path)), clockOf(new Date())),
@@ -128,19 +126,17 @@ export async function editRows(call: Call): Promise<AgentAnswer> {
   }
   const refused: Refusing = (await readerBases()).refused
   const named = await Promise.all(paths.map((path) => writableNote(call, path)))
-  const question = await asked(call, null, `Set properties on ${named.length} notes`)
-  if (question) return question
-  const going = await stopWatch(call)
+  await permitted(call, null, `Set properties on ${named.length} notes`)
   const changed: string[] = []
-  for (const note of named) {
-    going(`changed ${changed.length ? changed.join(', ') : 'none'}`)
-    try {
-      const wrote = await noteChanged(call, note, (text) => withProperties(text, properties as Record<string, unknown>))
+  await untilStopped(call, async (stopped) => {
+    for (const note of named) {
+      if (stopped.aborted) throw stopRefused(`changed ${changed.length ? changed.join(', ') : 'none'}`)
+      const wrote = await noteChanged(call, note, (text) =>
+        withProperties(text, properties as Record<string, unknown>),
+      ).catch(refused)
       if (wrote.edits) changed.push(wrote.path)
-    } catch (error) {
-      refused(error)
     }
-  }
+  })
   return done({ changed })
 }
 function answered<T>(ask: () => T, refused: Refusing): T {
@@ -156,8 +152,7 @@ export async function editBase(call: Call): Promise<AgentAnswer> {
   const refused: Refusing = bases.refused
   const note = await writing(call, { place, relative })
   answered(() => editedBase(base, call.args.ops), refused)
-  const question = await asked(call, null, `Edit ${shownPath(nameOf(relative))} in ${place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Edit ${shownPath(nameOf(relative))} in ${place.space.name}`)
   let views: string[] = []
   const wrote = await fileChanged(note, (now) => {
     const next = answered(() => editedBase(baseOf(now, relative), call.args.ops), refused)

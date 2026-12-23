@@ -5,7 +5,7 @@ import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Category } from '../../agent-protocol/src/api'
 import { explorerOn } from '../../gates/src/api'
-import { asked, type Call, done, gatedBy, inTime, maybe, need, Refused, verbsOf } from '../../agent-verbs/src/api'
+import { permitted, type Call, done, gatedBy, inTime, maybe, need, Refused, verbsOf } from '../../agent-verbs/src/api'
 import type { ExplorerView as View } from './view.svelte'
 
 const OPS = 'op is list, open, go, select, trash, move, copy, rename or mkdir'
@@ -22,7 +22,6 @@ export async function explorerTabs(call: Call): Promise<AgentAnswer> {
   }
   if (op === 'open') {
     const folder = await looked(call, need(call, 'path'))
-    if (typeof folder !== 'string') return folder
     const { openExplorer } = await import('./open')
     const tab = await openExplorer(folder, false)
     const view = viewOf(tab)
@@ -36,7 +35,6 @@ export async function explorerTabs(call: Call): Promise<AgentAnswer> {
   switch (op) {
     case 'go': {
       const folder = await looked(call, need(call, 'path'))
-      if (typeof folder !== 'string') return folder
       await view.go(folder)
       if (!view.listing || !samePath(view.listing.path, folder)) {
         throw new Refused('failed', view.wrong ?? `${folder} could not be listed`)
@@ -79,8 +77,7 @@ async function changed(
     )
   }
   const category: Category = op === 'trash' ? 'trashing' : call.caller.agent?.mode === 'confirm' ? 'writing' : 'files'
-  const question = await asked(call, category, summary(op, paths, to, maybe(call, 'name')), folder)
-  if (question) return question
+  await permitted(call, category, summary(op, paths, to, maybe(call, 'name')), folder)
   inTime(call, `the ${op} began`)
   const said: string[] = []
   const tell = view.tell.bind(view)
@@ -137,7 +134,7 @@ async function here<const Paths extends readonly string[]>(paths: Paths): Promis
     throw new Refused('bad_arguments', message(error, 'could not read this folder'))
   }
 }
-async function looked(call: Call, said: string): Promise<string | AgentAnswer> {
+async function looked(call: Call, said: string): Promise<string> {
   const [{ inASpace }, { listFolder }] = await Promise.all([import('./open'), import('./commands')])
   const [folder] = await here([said])
   let listing
@@ -153,8 +150,7 @@ async function looked(call: Call, said: string): Promise<string | AgentAnswer> {
     )
   }
   if (!inASpace(listing.path)) {
-    const question = await asked(call, 'files', `Look in ${listing.path}`, listing.path)
-    if (question) return question
+    await permitted(call, 'files', `Look in ${listing.path}`, listing.path)
   }
   return listing.path
 }

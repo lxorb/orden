@@ -10,7 +10,7 @@ import { workspace } from '../../workspace/src/api'
 import { isPagesTarget, isPlaneTarget } from '@orden/markdown/links'
 import {
   agentReach,
-  asked,
+  permitted,
   type Call,
   done,
   inTime,
@@ -153,8 +153,7 @@ export async function editCanvas(call: Call): Promise<AgentAnswer> {
   const sizes = await printedSizes(target, before, call.args.ops, call)
   applied(before, call.args.ops, sizes)
   const named = nameOf(target, call)
-  const question = await asked(call, null, `Edit the canvas ${shownPath(named)} in ${target.place.space.name}`)
-  if (question) return question
+  await permitted(call, null, `Edit the canvas ${shownPath(named)} in ${target.place.space.name}`)
   const made = await edited(target, (canvas) => applied(canvas, call.args.ops, sizes))
   return done({ path: target.relative, made })
 }
@@ -164,7 +163,6 @@ export async function addPictureCard(call: Call): Promise<AgentAnswer> {
   const { width, height } = sidesAsked(call)
   withPicture(await canvasAt(target), '', at, { width: 0, height: 0 })
   const given = await givenPicture(call, target.place, target.path, nameOf(target, call))
-  if (!(given instanceof File)) return given
   const { pictureSize } = await import('../../canvas/src/api')
   const own = await pictureSize(given)
   const size = width === undefined ? own : { width, height: height ?? Math.round((width * own.height) / own.width) }

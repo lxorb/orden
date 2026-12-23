@@ -73,7 +73,8 @@ test('a title the program in the terminal sets does not make another question of
   may.mockReturnValue(true)
   for (const title of ['Prod', 'Prod 2']) {
     tab.shown = title
-    await typeTerminal({ verb: 'type_terminal', caller, args: { tab: 'tt', text: 'ls' } })
+    const typed = typeTerminal({ verb: 'type_terminal', caller, args: { tab: 'tt', text: 'ls' } })
+    await expect(typed).rejects.toMatchObject({ message: 'the reader said no' })
   }
   expect(keys[0]).toContain('ls')
   expect(keys[1]).toBe(keys[0])

@@ -3,7 +3,7 @@ import { Channel } from '../../../crate/src/api'
 import { shells } from '../shells.svelte'
 import { identifier, invoke, platform } from '../../../platform/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   count,
   done,
@@ -14,7 +14,7 @@ import {
   placeOf,
   Refused,
   stopRefused,
-  stopSignal,
+  untilStopped,
 } from '../../../agent-verbs/src/api'
 import { MOST_LINE, onTheList, osOf, plainOf, programOf, startsOnlyOne, Tail } from './shell-text'
 import { shutNothingFor } from './free'
@@ -46,12 +46,13 @@ export async function runTerminal(call: Call): Promise<AgentAnswer> {
     startsOnlyOne(command) &&
     onTheList(command, agent.programs, os) &&
     (await shutNothingFor(programOf(command, os), folder, os))
-  const question = await asked(call, allowed ? null : 'terminal', command)
-  if (question) return question
+  await permitted(call, allowed ? null : 'terminal', command)
   const patience = count(call, 'timeout_ms', WAIT, MOST_WAIT)
-  const halting = await stopSignal(call)
-  const ran = await session(shell.id, folder, command, patience, halting.signal).finally(halting.end)
-  if (halting.signal.aborted) throw stopRefused(`${command} was ended`)
+  const ran = await untilStopped(call, async (stopped) => {
+    const ended = await session(shell.id, folder, command, patience, stopped)
+    if (stopped.aborted) throw stopRefused(`${command} was ended`)
+    return ended
+  })
   const output = plainOf(ran.printed)
   const cut = ran.dropped || output.length > MOST_OUTPUT
   return done(

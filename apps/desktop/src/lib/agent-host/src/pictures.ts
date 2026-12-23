@@ -2,10 +2,10 @@ import { pictureLinks, pictureName, pictureSource, picturesMoved } from '@orden/
 import { shownPath } from '@orden/markdown/shown'
 import { shownHost } from '@orden/scan/web-address'
 import { BASE } from '../../accounts/src/api'
-import { type AgentAnswer, signedBy } from '../../automation/src/api'
-import { decoded, invoke, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
+import { signedBy } from '../../automation/src/api'
+import { decoded, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
-import { answered, asked, type Call, flag, maybe, needScope, Refused, type Place } from '../../agent-verbs/src/api'
+import { askCrate, permitted, type Call, flag, maybe, needScope, Refused, type Place } from '../../agent-verbs/src/api'
 import { indexOf } from './links'
 
 export interface Carried {
@@ -142,18 +142,14 @@ function sourceOf(call: Call): 'data' | 'file' | 'url' | 'clipboard' {
   }
   return source
 }
-export async function givenPicture(
-  call: Call,
-  place: Place,
-  note: string | null,
-  name: string,
-): Promise<AgentAnswer | File> {
+export async function givenPicture(call: Call, place: Place, note: string | null, name: string): Promise<File> {
   signedIn()
   const source = sourceOf(call)
   const adding = `Add a picture to ${shownPath(name)} in ${place.space.name}`
   if (source === 'clipboard') {
     needScope(call, 'clipboard', 'a picture from the clipboard')
-    return (await asked(call, null, `${adding} from the clipboard`)) ?? fileOf(await clipboardPicture(), 'picture')
+    await permitted(call, null, `${adding} from the clipboard`)
+    return fileOf(await clipboardPicture(), 'picture')
   }
   const said = maybe(call, source) ?? ''
   if (source === 'url') {
@@ -161,15 +157,17 @@ export async function givenPicture(
     return fromCrate(call, { url: said }, said, `${adding} from ${shownHost(said)}`)
   }
   if (source === 'data') {
-    const question = await asked(call, null, adding)
-    if (question) return question
+    await permitted(call, null, adding)
     const address = said.startsWith('data:') ? said : `data:application/octet-stream;base64,${said}`
     const bytes = await decoded(address).catch(() => null)
     if (!bytes?.byteLength) throw new Refused('bad_arguments', 'data is not a picture in base64 or a data: address')
     return fileOf(bytes, 'picture')
   }
   const found = await pictureAt(place, note, said)
-  if (found) return (await asked(call, null, adding)) ?? fileOf(found, pictureName(said))
+  if (found) {
+    await permitted(call, null, adding)
+    return fileOf(found, pictureName(said))
+  }
   if (!ON_DISK.test(said)) throw new Refused('not_found', `${said} is not a picture in your working folder`)
   needScope(call, 'files', 'a picture outside your working folder')
   return fromCrate(call, { file: said }, said, adding)
@@ -185,19 +183,13 @@ async function fromCrate(
   from: { file: string } | { url: string },
   said: string,
   adding: string,
-): Promise<AgentAnswer | File> {
-  const bytes = await crateBytes(call, from)
-  if (!(bytes instanceof Uint8Array)) return bytes
-  const file = await fileOf(bytes, pictureName(said))
-  return (await asked(call, null, adding)) ?? file
+): Promise<File> {
+  const file = await fileOf(await crateBytes(call, from), pictureName(said))
+  await permitted(call, null, adding)
+  return file
 }
-async function crateBytes(call: Call, from: { file: string } | { url: string }): Promise<AgentAnswer | Uint8Array> {
-  const said = await invoke<unknown>('agents_picture', { by: signedBy(call.caller), from }).catch((error: unknown) => {
-    throw new Refused('failed', String(error))
-  })
-  const refused = answered(said)
-  if (refused) return refused
-  const got = isRecord(said) && isRecord(said.result) ? said.result : {}
+async function crateBytes(call: Call, from: { file: string } | { url: string }): Promise<Uint8Array> {
+  const got = await askCrate('agents_picture', { by: signedBy(call.caller), from })
   if (typeof got.status === 'number' && (got.status < 200 || got.status > 299)) {
     throw new Refused('failed', `the address answered ${String(got.status)}`)
   }
