@@ -48,7 +48,6 @@ async function revoke(env: Env, open: readonly Open[], role: 'none' | 'read'): P
   }
 }
 const MOST_OPEN = 200
-const MOST_ROUNDS = 20
 export async function chatsRevoked(
   env: Env,
   spaceId: string,
@@ -57,9 +56,9 @@ export async function chatsRevoked(
   item = '',
 ): Promise<void> {
   if (!env.CHATS) return
-  let after = ''
-  for (let round = 0; round < MOST_ROUNDS; round++) {
-    const { results } = await env.DB.prepare(
+  let after: string | undefined = ''
+  while (after !== undefined) {
+    const { results }: D1Result<Open> = await env.DB.prepare(
       `select s.chat_id, s.who from chat_sockets s join chats c on c.id = s.chat_id
         where s.space_id = ?1 and s.who = ?2 and (?3 = '' or ${under('?1', '?3', 'c.file_id')})
           and s.chat_id > ?4
@@ -68,8 +67,7 @@ export async function chatsRevoked(
       .bind(spaceId, who, item, after, MOST_OPEN)
       .all<Open>()
     await revoke(env, results, role)
-    if (results.length < MOST_OPEN) return
-    after = results.at(-1)?.chat_id ?? ''
+    after = results.at(-1)?.chat_id
   }
 }
 export async function chatsMoved(env: Env, chat: string, space: string): Promise<void> {
