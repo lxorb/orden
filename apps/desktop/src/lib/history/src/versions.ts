@@ -1,3 +1,4 @@
+import { unixLines } from '@orden/contracts'
 import { account, api } from '../../accounts/src/api'
 import { sha256, invoke, mustRead, type Reached } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
@@ -27,7 +28,7 @@ export async function versionsOf(path: string): Promise<Version[]> {
     if (!held) {
       held = invoke<string>('read_snapshot', { path: copy, notePath: path }).then(
         (words) => {
-          const lf = words.replace(/\r\n?/g, '\n')
+          const lf = unixLines(words)
           return Promise.all([sha256(words), sha256(lf), sha256(lf.replace(/\n/g, '\r\n'))])
         },
         () => [],

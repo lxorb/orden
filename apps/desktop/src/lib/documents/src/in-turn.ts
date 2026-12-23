@@ -1,5 +1,5 @@
-import { portOf, type Was, WriteRefused } from '@orden/contracts'
-import { log, writeNoteOver } from '../../platform/src/api'
+import { portOf, type Was } from '@orden/contracts'
+import { writeNoteOver } from '../../platform/src/api'
 import type { NoteDoc } from './documents.svelte'
 
 interface Written {
@@ -49,8 +49,3 @@ export const downFor =
     const lane = arrivedLane(note, content)
     return lane ? lane.now(path, content, was) : writeNoteOver(path, content, was)
   }
-export function refusedSave(path: string | null, error: unknown): boolean {
-  if (!(error instanceof WriteRefused)) return false
-  log('warn', `save: ${path ?? 'a draft'} - ${error.message}`)
-  return true
-}

@@ -15,7 +15,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
     noteVersions: () => Promise.resolve({ versions: [{ at: 5_000, size: 3, by: 'Mac' }] }),
   },
 }))
-vi.mock('./recovery.svelte', () => ({ recovery: {}, STORAGE_KEY: 'orden:recovery' }))
+vi.mock('./recovery.svelte', () => ({ recovery: {} }))
 const { before, fromEvents, fromVersions, listedOf, standing, updatesOf } = await import('./updates')
 const { importantOf } = await import('./api')
 const ana = { id: 'u1', name: 'Ana Silva', avatar: { s: 'a'.repeat(64) } }

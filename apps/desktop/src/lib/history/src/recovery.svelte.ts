@@ -3,7 +3,7 @@ import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinu
 import { invoke, isRecord, Kept, keepVersion } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
-export const STORAGE_KEY = 'orden:recovery'
+const STORAGE_KEY = 'orden:recovery'
 const OWED_KEY = 'orden:recovery-owed'
 const MINUTE = 60 * 1000
 const DAY = 24 * 60 * MINUTE

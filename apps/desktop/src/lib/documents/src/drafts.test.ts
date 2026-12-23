@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { NoteDoc, type TabKind, UNTITLED } from './documents.svelte'
-import { draftFile, fileNamed, hasWords, isDraft, isUnsaved, namedByWords, offeredName } from './drafts'
+import { draftFile, fileNamed, hasWords, isDraft, isUnsaved, offeredName } from './drafts'
 
 interface Made {
   path?: string | null
@@ -42,7 +42,6 @@ describe('the file a draft becomes', () => {
   test('keeps the name it came with, where it came with one', () => {
     const imported = doc('# Something else', { name: 'Report' })
     expect(draftFile(imported)).toBe('Report.md')
-    expect(namedByWords(imported)).toBe(false)
   })
   test('a plane and a deck are Untitled under their own ending', () => {
     expect(draftFile(doc('{}', { kind: 'canvas' }))).toBe('Untitled.canvas')
