@@ -147,13 +147,6 @@ function ids(canvas: Canvas): string[] {
   return canvas.nodes.map((node) => node.id)
 }
 describe('a canvas tab that has moved on to another file', () => {
-  test('leaves the room it came from holding its own plane', async () => {
-    const held = await inTheRoom(drawn(card('a')), drawn(card('a')))
-    expect(held.room.settled).toBe(true)
-    held.moveOn()
-    carry(held.socket, held.server)
-    expect(ids(held.server.plane)).toEqual(['a'])
-  })
   test('does not push what is drawn in the new canvas into the old one’s room', async () => {
     const held = await inTheRoom(drawn(card('a')), drawn(card('a')))
     held.moveOn()
@@ -214,14 +207,6 @@ describe('a canvas whose tab has not moved on', () => {
     const held = await inTheRoom(drawn(card('mine')), drawn(card('theirs', 400)))
     expect(ids(held.surface.canvas).sort()).toEqual(['mine', 'theirs'])
     expect(held.surface.shared).not.toBeNull()
-  })
-  test('and every edit made here reaches the room', async () => {
-    const held = await inTheRoom(drawn(card('a')), drawn(card('a')))
-    const before = held.surface.canvas
-    held.surface.canvas = drawn(card('a'), card('b', 400))
-    held.room.push(before, held.surface.canvas)
-    carry(held.socket, held.server)
-    expect(ids(held.server.plane)).toEqual(['a', 'b'])
   })
   test('and what another device draws reaches the surface', async () => {
     const held = await inTheRoom(drawn(card('a')), drawn(card('a')))

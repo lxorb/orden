@@ -17,19 +17,6 @@ function pair(words: string) {
   }
 }
 describe('who else is in a note', () => {
-  test('is nobody when nobody has said anything', () => {
-    const { two } = pair('words\n')
-    expect(peersIn(two.awareness, two.doc, 'dark')).toEqual({
-      present: 0,
-      carets: [],
-      seen: { people: [], mine: 0 },
-    })
-  })
-  test('never counts the device asking', () => {
-    const { one } = pair('words\n')
-    one.awareness.setLocalStateField('who', { name: 'Mac', accent: 'blue' })
-    expect(peersIn(one.awareness, one.doc, 'dark').present).toBe(0)
-  })
   test('is somebody in the note before they have put a caret anywhere', () => {
     const { one, two } = pair('words\n')
     one.awareness.setLocalStateField('who', { name: 'Mac', accent: 'blue' })

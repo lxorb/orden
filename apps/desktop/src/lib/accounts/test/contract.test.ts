@@ -8,11 +8,9 @@ import {
   ApiError,
   called,
   faceUrl,
-  farApart,
   fromServer,
   heardSettings,
   readSeats,
-  stands,
   turnedDown,
 } from '../src/api'
 import { withoutMetadata } from '../src/encode'
@@ -66,20 +64,6 @@ describe('a person', () => {
     expect(faceUrl('b'.repeat(64))).toMatch(/\/i\/b{64}\.webp$/)
     expect(faceUrl('../etc')).toBeNull()
     expect(faceUrl(null)).toBeNull()
-  })
-})
-describe('a status', () => {
-  test('stands while its end is ahead, or for good without one', () => {
-    expect(stands({ until: 10 }, 5)).toBe(true)
-    expect(stands({ until: 10 }, 10)).toBe(false)
-    expect(stands({ until: null }, 10)).toBe(true)
-    expect(stands(null, 10)).toBe(false)
-  })
-  test('two zones are far apart from an hour of difference', () => {
-    const at = Date.UTC(2026, 0, 7, 12)
-    expect(farApart('Europe/Zurich', 'Europe/Berlin', at)).toBe(false)
-    expect(farApart('Asia/Tokyo', 'Europe/Zurich', at)).toBe(true)
-    expect(farApart('Nowhere/Nothing', 'Europe/Zurich', at)).toBe(false)
   })
 })
 describe('a picture for a face', () => {

@@ -11,38 +11,22 @@ afterEach(() => {
   vi.useRealTimers()
 })
 describe('waiting for the account', () => {
-  test('is not up until something says so', () => {
+  test('is up from the start of the pass, counts what lands, and goes when the pass ends', () => {
     expect(arriving.showing).toBe(false)
-  })
-  test('goes up before the pass knows how much is coming', () => {
     arriving.begin()
     expect(arriving.showing).toBe(true)
     expect(arriving.total).toBe(null)
-    expect(arriving.done).toBe(0)
-  })
-  test('takes the count once the pass has asked', () => {
-    arriving.begin()
-    arriving.expect(340)
-    expect(arriving.total).toBe(340)
-    expect(arriving.showing).toBe(true)
-  })
-  test('counts every note that lands', () => {
-    arriving.begin()
     arriving.expect(3)
     arriving.arrived()
     arriving.arrived()
-    expect(arriving.done).toBe(2)
+    expect([arriving.done, arriving.total]).toEqual([2, 3])
+    expect(arriving.showing).toBe(true)
+    arriving.settled()
+    expect(arriving.showing).toBe(false)
   })
   test('goes at once when nothing is coming', () => {
     arriving.begin()
     arriving.expect(0)
-    expect(arriving.showing).toBe(false)
-  })
-  test('goes when the pass ends', () => {
-    arriving.begin()
-    arriving.expect(2)
-    arriving.arrived()
-    arriving.settled()
     expect(arriving.showing).toBe(false)
   })
 })

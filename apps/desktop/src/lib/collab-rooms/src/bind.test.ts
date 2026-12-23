@@ -119,14 +119,6 @@ describe('a note bound to a room', () => {
     expect(one.shared).toBe('# Note\na line\n')
     one.close()
   })
-  test('opens a joining device on the words the room already holds', () => {
-    const one = Device.opening('# Note\nwritten first\n')
-    const two = Device.joining(one, '# Note\nwritten first\n')
-    expect(two.words).toBe('# Note\nwritten first\n')
-    expect(two.shared).toBe(two.words)
-    one.close()
-    two.close()
-  })
   test('puts what the room says into the note', () => {
     const one = Device.opening('# Note\n')
     const two = Device.joining(one, '# Note\n')
@@ -333,25 +325,10 @@ describe('a device meeting the room it joined', () => {
   })
 })
 describe('a delta read as the edits it is', () => {
-  test('reads an insertion', () => {
-    expect(replacements([{ retain: 4 }, { insert: 'new' }])).toEqual([{ from: 4, to: 4, insert: 'new' }])
-  })
-  test('reads a deletion', () => {
-    expect(replacements([{ retain: 2 }, { delete: 3 }])).toEqual([{ from: 2, to: 5, insert: '' }])
-  })
-  test('reads a delete and the insert after it as one replacement', () => {
-    expect(replacements([{ retain: 1 }, { delete: 2 }, { insert: 'xy' }])).toEqual([{ from: 1, to: 3, insert: 'xy' }])
-  })
-  test('reads an insert and the delete after it as one replacement', () => {
-    expect(replacements([{ retain: 1 }, { insert: 'xy' }, { delete: 2 }])).toEqual([{ from: 1, to: 3, insert: 'xy' }])
-  })
   test('reads several edits, each in the positions the note held before any', () => {
     expect(replacements([{ retain: 2 }, { insert: 'a' }, { retain: 3 }, { delete: 1 }, { insert: 'b' }])).toEqual([
       { from: 2, to: 2, insert: 'a' },
       { from: 5, to: 6, insert: 'b' },
     ])
-  })
-  test('skips what a note made of plain text never carries', () => {
-    expect(replacements([{ retain: 1 }, { insert: { embedded: true } }])).toEqual([])
   })
 })

@@ -218,16 +218,9 @@ describe('a mailed invitation', () => {
     world.about = invite
     world.through = { code: true, email: 'ada@example.com', resendIn: 30 }
   })
-  async function walkedIn() {
-    await joining.start()
-    world.through = { space }
-    expect(await account.verify('123456')).toBe(true)
-    const { settleLocalNotes } = await import('../../sync-mirror/src/settling')
-    await settleLocalNotes()
-    await joining.walkThrough()
-  }
   test('signs nobody in, and asks for the code mailed to the invited address', async () => {
     await joining.start()
+    expect(world.path).toBe(`/join/${TOKEN}`)
     expect(joining.step).toBeNull()
     expect(account.signedIn).toBe(false)
     expect(account.open).toBe(true)
@@ -235,28 +228,19 @@ describe('a mailed invitation', () => {
     expect(account.email).toBe('ada@example.com')
     expect(world.shown).toBeNull()
   })
-  test('opens the space once the code is typed, walking the link as the account', async () => {
-    await walkedIn()
+  test('opens the space in one pass once the code is typed, as the account, after the notes here are settled', async () => {
+    await joining.start()
+    world.through = { space }
+    expect(await account.verify('123456')).toBe(true)
+    const { settleLocalNotes } = await import('../../sync-mirror/src/settling')
+    await settleLocalNotes()
+    expect(account.syncable).toBe(true)
+    await joining.walkThrough()
     expect(account.user?.email).toBe('ada@example.com')
     expect(world.asked.map((one) => one.options.token)).toEqual([undefined, 'session'])
-  })
-  test('keeps the link in the address bar while the code is asked for', async () => {
-    await joining.start()
-    expect(world.path).toBe(`/join/${TOKEN}`)
-  })
-  test('leaves the address bar to the app once the whole space is open', async () => {
-    await walkedIn()
+    expect(world.passes).toBe(1)
     expect(world.path).toBe('/')
     expect(joining.link).toBeNull()
-  })
-  test('brings the space down in one pass', async () => {
-    await walkedIn()
-    expect(world.passes).toBe(1)
-  })
-  test('settles the notes already here before the space arrives', async () => {
-    await walkedIn()
-    expect(account.settling).toBe(false)
-    expect(account.syncable).toBe(true)
   })
 })
 describe('a link anybody may follow', () => {
@@ -271,13 +255,7 @@ describe('a link anybody may follow', () => {
     expect(account.user).toBeNull()
     expect(account.signedIn).toBe(true)
     expect(world.shown).toBe('here')
-  })
-  test('says what this device is called, so the guest has a name', async () => {
-    await joining.start()
     expect(world.asked[0]?.options.device).toBe('Windows')
-  })
-  test('is never asked to erase the notes already on this machine', async () => {
-    await joining.start()
     expect(account.settling).toBe(false)
     expect(account.syncable).toBe(true)
   })
@@ -340,64 +318,35 @@ describe('a link that asks first', () => {
     world.about = approval
     world.through = { token: 'guest-session', guest: { id: 'g1', name: 'Ada' }, waiting: true }
   })
-  test('asks one field, and nothing has been walked through yet', async () => {
+  test('asks one field, and nothing is sent while it is empty', async () => {
     await joining.start()
     expect(joining.step).toBe('asking')
-    expect(world.asked).toEqual([])
-  })
-  test('sends a name as a name', async () => {
-    await joining.start()
-    joining.told = ' Ada '
-    await joining.tell()
-    expect(world.asked[0]?.options.name).toBe('Ada')
-    expect(world.asked[0]?.options.email).toBeUndefined()
-  })
-  test('sends an address as an address, which is what later claims the space', async () => {
-    await joining.start()
-    joining.told = 'ada@example.com'
-    await joining.tell()
-    expect(world.asked[0]?.options.email).toBe('ada@example.com')
-    expect(world.asked[0]?.options.name).toBeUndefined()
-  })
-  test('asks nothing when the field is empty', async () => {
-    await joining.start()
     joining.told = '  '
     await joining.tell()
     expect(world.asked).toEqual([])
   })
-  test('waits on the owner, holding the session it was given', async () => {
+  test.each([
+    [' Ada ', { name: 'Ada' }],
+    ['ada@example.com', { email: 'ada@example.com' }],
+  ])('sends %j as the name or the address it is', async (told, sent) => {
+    await joining.start()
+    joining.told = told
+    await joining.tell()
+    const { name, email } = world.asked[0]?.options ?? {}
+    expect({ name, email }).toEqual(sent)
+  })
+  test('waits on the owner with the session it was given and the link kept, until the owner accepts', async () => {
     await joining.start()
     joining.told = 'Ada'
     await joining.tell()
     expect(joining.step).toBe('waiting')
     expect(account.guest?.name).toBe('Ada')
     expect(world.shown).toBeNull()
-  })
-  test('turns into the space when the owner accepts', async () => {
-    await joining.start()
-    joining.told = 'Ada'
-    await joining.tell()
+    expect(localStorage.getItem('orden:waiting')).toBe(TOKEN)
     world.through = { guest: { id: 'g1', name: 'Ada' }, space }
     await joining.walkThrough()
     expect(joining.step).toBeNull()
     expect(world.shown).toBe('here')
-  })
-  test('says so when the owner declines', async () => {
-    await joining.start()
-    joining.told = 'Ada'
-    await joining.tell()
-    world.through = { guest: { id: 'g1', name: 'Ada' }, declined: true }
-    await joining.walkThrough()
-    expect(joining.step).toBe('declined')
-    expect(world.shown).toBeNull()
-  })
-  test('remembers the link while it waits, and forgets it once answered', async () => {
-    await joining.start()
-    joining.told = 'Ada'
-    await joining.tell()
-    expect(localStorage.getItem('orden:waiting')).toBe(TOKEN)
-    world.through = { guest: { id: 'g1', name: 'Ada' }, space }
-    await joining.walkThrough()
     expect(localStorage.getItem('orden:waiting')).toBeNull()
   })
   test('keeps waiting when something in the way answers instead of the account', async () => {
@@ -448,16 +397,12 @@ describe('waiting on the owner', () => {
     joining.told = 'Ada'
     await joining.tell()
   })
-  test('keeps waiting when a request never arrives', async () => {
+  test('keeps waiting when a request never arrives, and is let in by the next', async () => {
     world.unreachable = true
     await joining.walkThrough()
     expect(joining.step).toBe('waiting')
     expect(localStorage.getItem('orden:waiting')).toBe(TOKEN)
     expect(joining.error).toBe('the network is not there')
-  })
-  test('is let in by the ask after the one that did not arrive', async () => {
-    world.unreachable = true
-    await joining.walkThrough()
     world.unreachable = false
     world.through = { guest: { id: 'g1', name: 'Ada' }, space }
     await joining.walkThrough()
@@ -470,10 +415,8 @@ describe('waiting on the owner', () => {
     expect(joining.step).toBe('gone')
     expect(localStorage.getItem('orden:waiting')).toBeNull()
   })
-  test('covers the app while it is new', () => {
-    expect(joining.shown).toBe(true)
-  })
   test('can be closed, and goes on asking out of sight', async () => {
+    expect(joining.shown).toBe(true)
     joining.close()
     expect(joining.shown).toBe(false)
     expect(joining.step).toBe('waiting')
@@ -625,67 +568,44 @@ describe('a link followed while the network is down', () => {
     expect(joining.error).toBeNull()
     expect(world.shown).toBe('here')
   })
-  test('may be tried again when the join does not arrive', async () => {
-    world.unreachable = true
+  test.each<[string, Partial<World>, string | null]>([
+    ['the join does not arrive', { unreachable: true }, 'the network is not there'],
+    ['the link answers 429 for a moment', { busy: 429 }, 'that link is busy, try again in a minute'],
+    ['the link answers 408 for a moment', { busy: 408 }, 'that link is busy, try again in a minute'],
+    ['something in the way answers 403', { blocked: 403 }, null],
+    ['something in the way answers 404', { blocked: 404 }, null],
+  ])('may be tried again when %s', async (_why, fault, says) => {
+    Object.assign(world, fault)
     await joining.start()
     expect(joining.step).toBe('unreached')
-    expect(joining.error).toBe('the network is not there')
-    world.unreachable = false
+    if (says) expect(joining.error).toBe(says)
+    Object.assign(world, { unreachable: false, busy: null, blocked: null })
     await joining.retry()
     expect(joining.step).toBeNull()
     expect(world.shown).toBe('here')
   })
-  test('keeps the name asked for when the ask does not arrive', async () => {
+  test.each<[string, Partial<World>, string]>([
+    ['the ask does not arrive', { unreachable: true }, 'the network is not there'],
+    ['the link is busy for a moment', { busy: 429 }, 'that link is busy, try again in a minute'],
+  ])('keeps the name asked for when %s', async (_why, fault, says) => {
     world.about = approval
     await joining.start()
     joining.told = 'Ada'
-    world.unreachable = true
+    Object.assign(world, fault)
     await joining.tell()
     expect(joining.step).toBe('asking')
     expect(joining.told).toBe('Ada')
-    expect(joining.error).toBe('the network is not there')
-  })
-  test.each([429, 408])('may be tried again when the link answers %i for a moment', async (status) => {
-    world.busy = status
-    await joining.start()
-    expect(joining.step).toBe('unreached')
-    expect(joining.error).toBe('that link is busy, try again in a minute')
-    world.busy = null
-    await joining.retry()
-    expect(joining.step).toBeNull()
-    expect(world.shown).toBe('here')
-  })
-  test('keeps the ask open when the link is busy for a moment', async () => {
-    world.about = approval
-    await joining.start()
-    joining.told = 'Ada'
-    world.busy = 429
-    await joining.tell()
-    expect(joining.step).toBe('asking')
-    expect(joining.told).toBe('Ada')
-    expect(joining.error).toBe('that link is busy, try again in a minute')
-  })
-  test.each([403, 404])('may be tried again when something in the way answers %i', async (status) => {
-    world.blocked = status
-    await joining.start()
-    expect(joining.step).toBe('unreached')
-    world.blocked = null
-    await joining.retry()
-    expect(joining.step).toBeNull()
-    expect(world.shown).toBe('here')
-  })
-  test('still says a refused link opens nothing', async () => {
-    world.refuse = 'that link has expired'
-    await joining.start()
-    expect(joining.step).toBe('gone')
+    expect(joining.error).toBe(says)
   })
 })
 describe('a link that opens nothing', () => {
-  test('says one line, and the code is what is left', async () => {
+  test('says one line, the code is what is left, and it goes once it has been read', async () => {
     world.about = null
     await joining.start()
     expect(joining.step).toBe('gone')
     expect(account.signedIn).toBe(false)
+    joining.dismiss()
+    expect(joining.step).toBeNull()
   })
   test('says why, when the walk through is what refused', async () => {
     world.about = invite
@@ -694,26 +614,12 @@ describe('a link that opens nothing', () => {
     expect(joining.step).toBe('gone')
     expect(joining.error).toBe('that invitation was sent to another address')
   })
-  test('is gone from the screen once it has been read', async () => {
-    world.about = null
-    await joining.start()
-    joining.dismiss()
-    expect(joining.step).toBeNull()
-  })
 })
-describe('a link in an address bar that has none', () => {
-  test('does nothing at all', async () => {
-    world.path = '/'
-    await joining.start()
-    expect(joining.step).toBeNull()
-    expect(world.asked).toEqual([])
-  })
-  test('is not a token because it looks like one', async () => {
-    world.path = '/join/not-hexadecimal'
-    await joining.start()
-    expect(joining.step).toBeNull()
-    expect(world.asked).toEqual([])
-  })
+test.each(['/', '/join/not-hexadecimal'])('the address %s holds no link, and nothing is asked', async (path) => {
+  world.path = path
+  await joining.start()
+  expect(joining.step).toBeNull()
+  expect(world.asked).toEqual([])
 })
 const board = {
   id: 'note-1',
@@ -880,8 +786,10 @@ describe('a link to a whole space that is slow to come (lxorb/orden-issues#1944)
     await servedStore((root) => (root === '/Plans' ? 'space-1' : null))
     expect(await ran(joining.start(), 1_000)).toBe(true)
     expect(world.shown).toBe('here')
-    expect(joining.covering).toBe(false)
     expect(world.path).toBe('/')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(joining.step).toBeNull()
+    expect(joining.covering).toBe(false)
   })
   test('gives the app back when the space has not reached this device in time', async () => {
     await servedStore(() => null)
@@ -913,12 +821,6 @@ describe('a link to a whole space that is slow to come (lxorb/orden-issues#1944)
     expect(world.shown).toBe('here')
     expect(joining.step).toBeNull()
     expect(joining.error).toBeNull()
-    expect(joining.covering).toBe(false)
-  })
-  test('never covers the app again once the space is open', async () => {
-    expect(await ran(joining.start(), 1_000)).toBe(true)
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(joining.step).toBeNull()
     expect(joining.covering).toBe(false)
   })
 })

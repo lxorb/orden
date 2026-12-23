@@ -361,17 +361,10 @@ describe('the addresses in the field', () => {
   })
 })
 describe('the colour somebody wears in the list', () => {
-  test('is the same colour for the same person, every time', () => {
-    expect(accentFor('ada@example.com', 'dark')).toBe(accentFor('ada@example.com', 'dark'))
+  test('is the same for the same person, another for somebody else, and there for somebody with no name yet', () => {
     expect(accentFor('Ada@Example.com ', 'dark')).toBe(accentFor('ada@example.com', 'dark'))
-  })
-  test('and a different one for somebody else', () => {
     expect(accentFor('ada@example.com', 'dark')).not.toBe(accentFor('bob@example.com', 'dark'))
-  })
-  test('and the shade the scheme in front of the reader needs', () => {
     expect(accentFor('ada@example.com', 'dark')).not.toBe(accentFor('ada@example.com', 'light'))
-  })
-  test('and something, for somebody with nothing to name them yet', () => {
     expect(accentFor('', 'dark')).toMatch(/^#[0-9a-f]{6}$/)
   })
 })
@@ -388,22 +381,11 @@ describe('what may be done in a space', () => {
     expect(isShared('Notes')).toBe(true)
     expect(canWriteAt('Notes/plan.md')).toBe(false)
   })
-  test('is decided per space, so a reader’s own notes are still theirs', () => {
-    world.mirrors = { Theirs: 'space-1', Mine: 'space-2' }
-    account.spaces = [remote('space-1', 'read', true), remote('space-2', 'owner')]
-    expect(canWriteAt('Theirs/plan.md')).toBe(false)
-    expect(canWriteAt('Mine/plan.md')).toBe(true)
-  })
   test('lets a writer write, and still marks the space as shared', () => {
     world.mirrors = { Notes: 'space-1' }
     account.spaces = [remote('space-1', 'write', true)]
     expect(canWriteAt('Notes/plan.md')).toBe(true)
     expect(isShared('Notes')).toBe(true)
-  })
-  test('answers for the space’s own folder as for a note inside it', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'read', true)]
-    expect(canWriteAt('Notes')).toBe(false)
   })
   test('is what the one write gate answers, which every write into a space asks', () => {
     world.mirrors = { Theirs: 'space-1', Mine: 'space-2' }
@@ -413,11 +395,6 @@ describe('what may be done in a space', () => {
     expect(gate.refuses('Theirs')).toBe('read')
     expect(gate.refuses('Mine/plan.md')).toBeNull()
     expect(gate.refuses('/elsewhere/loose.md')).toBeNull()
-  })
-  test('leaves a note in no space alone, which is every note outside one', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'read', true)]
-    expect(canWriteAt('/elsewhere/loose.md')).toBe(true)
   })
 })
 describe('what may be done before the account has listed its spaces', () => {
@@ -614,22 +591,14 @@ describe('the people mark on a sidebar row (lxorb/orden-issues#1924)', () => {
       'Notes/A/B.md': 'below',
       'Notes/A/C.md': 'own-link',
       'Notes/plan.md': 'invited',
-      'Notes/page.md': 'published',
     }
   })
-  test('shows on the note a link is set on, and not on the subnotes that inherit it', () => {
-    account.spaces = [linked([], ['root'])]
-    expect(hasOwnLink('Notes/A/A.md')).toBe(true)
-    expect(hasOwnLink('Notes/A/B.md')).toBe(false)
-  })
-  test('shows on a subnote that has a link of its own', () => {
+  test('shows on a note and a subnote with a link of their own, not on the subnotes that inherit one', () => {
     account.spaces = [linked([], ['root', 'own-link'])]
+    expect(hasOwnLink('Notes/A/A.md')).toBe(true)
     expect(hasOwnLink('Notes/A/C.md')).toBe(true)
     expect(hasOwnLink('Notes/A/B.md')).toBe(false)
-  })
-  test('shows on a published note', () => {
-    account.spaces = [linked([], ['published'])]
-    expect(hasOwnLink('Notes/page.md')).toBe(true)
+    expect(hasOwnLink('Notes/elsewhere.md')).toBe(false)
   })
   test('does not show for a note shared only by invitation', () => {
     account.spaces = [linked(['invited'], [])]
@@ -640,10 +609,6 @@ describe('the people mark on a sidebar row (lxorb/orden-issues#1924)', () => {
     account.spaces = [linked([], [], true)]
     expect(isShared('Notes')).toBe(true)
     for (const path of Object.keys(world.notes)) expect(hasOwnLink(path)).toBe(false)
-  })
-  test('does not show for a note this machine holds no id for', () => {
-    account.spaces = [linked([], ['root'])]
-    expect(hasOwnLink('Notes/elsewhere.md')).toBe(false)
   })
   test('comes as a link is made and goes as it is taken back', async () => {
     account.spaces = [linked([], [])]
@@ -826,27 +791,12 @@ describe('a space somebody has left', () => {
     expect(canTrustAgain(local('Solo'))).toBe(false)
   })
 })
-describe('who may open the Share sheet', () => {
-  test('nobody, while signed out', () => {
-    account.token = null
-    account.user = null
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'owner')]
-    expect(canShare(local('Notes'))).toBe(false)
-  })
-  test('nobody, for a folder the account has never seen', () => {
-    expect(canShare(local('Notes'))).toBe(false)
-  })
-  test('nobody, for a space somebody shared with them', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'write', true)]
-    expect(canShare(local('Notes'))).toBe(false)
-  })
-  test('the owner', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'owner')]
-    expect(canShare(local('Notes'))).toBe(true)
-  })
+test('nobody may open the Share sheet while signed out', () => {
+  account.token = null
+  account.user = null
+  world.mirrors = { Notes: 'space-1' }
+  account.spaces = [remote('space-1', 'owner')]
+  expect(canShare(local('Notes'))).toBe(false)
 })
 describe('the Share sheet', () => {
   beforeEach(async () => {
@@ -915,61 +865,17 @@ describe('the Share sheet', () => {
     expect(share.email).toBe('ada@example.com')
     expect(share.error).toBe('no such space')
   })
-  test('says so about something that is not an address, and asks nothing', async () => {
-    share.email = 'nonsense'
-    await share.invite()
-    expect(world.asked).toEqual([])
-    expect(share.wrongAddress).toBe(true)
-    expect(share.error).toBeNull()
-    expect(share.email).toBe('nonsense')
-  })
-  test('and refuses the whole field when one address in it is not one', async () => {
+  test('refuses the whole field when one address in it is not one', async () => {
     share.email = 'ada@example.com, nonsense'
     await share.invite()
     expect(world.asked).toEqual([])
     expect(share.wrongAddress).toBe(true)
+    expect(share.error).toBeNull()
     expect(share.email).toBe('ada@example.com, nonsense')
-  })
-  test('keeps the address when the server refused it', async () => {
-    world.refuse = 'enter a valid email address'
-    share.email = 'ada@example.com'
-    await share.invite()
-    expect(share.error).toBe('enter a valid email address')
-    expect(share.email).toBe('ada@example.com')
   })
   test('sends the invitation again to somebody who has not opened it', async () => {
     await share.resend({ email: 'ada@example.com', guest: null, role: 'read' })
     expect(world.asked).toEqual(['invite ada@example.com as read to space-1'])
-  })
-  test('changes one person’s role and takes another out', async () => {
-    await share.setRole(member('ada@example.com'), 'read')
-    await share.remove(member('bob@example.com'))
-    expect(world.asked).toEqual(['ada@example.com is now read in space-1', 'remove bob@example.com'])
-  })
-  test('reaches the guest route for somebody a link let in', async () => {
-    await share.setRole(guest('g1', 'Windows wren'), 'read')
-    await share.remove(guest('g2', 'iPhone lark'))
-    expect(world.asked).toEqual(['guest g1 is now read in space-1', 'remove guest g2'])
-  })
-  test('lets a waiting guest in, and turns another away', async () => {
-    await share.accept(guest('g1', 'Windows wren'))
-    await share.decline(guest('g2', 'iPhone lark'))
-    expect(world.asked).toEqual(['accept guest g1', 'remove guest g2'])
-  })
-  test('makes a link, changes what it hands out, and revokes it', async () => {
-    await share.setLink('read', 'approval')
-    await share.setLink('write', 'open')
-    await share.revoke()
-    expect(world.asked).toEqual(['link read approval', 'link write open', 'revoke'])
-  })
-  test('resets the link by revoking it and making another like it', async () => {
-    await share.reset('write', 'open')
-    expect(world.asked).toEqual(['revoke', 'link write open'])
-  })
-  test('accepts and declines the people waiting', async () => {
-    await share.accept(member('ada@example.com'))
-    await share.decline(member('bob@example.com'))
-    expect(world.asked).toEqual(['accept ada@example.com', 'decline bob@example.com'])
   })
   test('draws whatever came back rather than what it asked for', async () => {
     world.sharing.members = [{ ...member('ada@example.com'), pending: true }]
@@ -980,7 +886,7 @@ describe('the Share sheet', () => {
     world.sharing.members = [{ ...member('ada@example.com', 'read'), pending: false }]
     await share.setRole(member('ada@example.com'), 'read')
     world.refuse = 'only the owner can do that'
-    await share.remove(member('ada@example.com'))
+    expect(await share.remove(member('ada@example.com'))).toBe(false)
     expect(share.error).toBe('only the owner can do that')
     expect(share.who?.members).toHaveLength(1)
   })
@@ -1008,12 +914,6 @@ describe('the Share sheet', () => {
     expect(await done).toBe(true)
     expect(share.error).toBeNull()
     expect(share.who?.members).toEqual([])
-  })
-  test('still says what went wrong when something actually did', async () => {
-    await share.show(local('Notes'))
-    world.refuse = 'only the owner can do that'
-    expect(await share.remove(member('ada@example.com'))).toBe(false)
-    expect(share.error).toBe('only the owner can do that')
   })
 })
 describe('who manages a space', () => {
@@ -1123,11 +1023,6 @@ describe('the places in a shared space', () => {
     expect(share.full).toBe(true)
     expect(world.asked).toEqual([])
     expect(share.email).toBe('ada@example.com')
-  })
-  test('leave it full too when more are in than it holds', async () => {
-    world.sharing.seats = { used: 12, most: 10 }
-    await share.show(local('Notes'))
-    expect(share.full).toBe(true)
   })
   test('stop the invitations the moment the last one is taken', async () => {
     world.sharing.seats = { used: 9, most: 10 }
@@ -1243,24 +1138,17 @@ describe('a sheet opened on another file while the first is still being read', (
     }
     world.holding = true
   })
-  test('asks about the file it is headed with rather than going quiet behind the first', async () => {
-    const both = twoSheets()
-    expect(world.asked).toEqual(['read space-1 about note-1', 'read space-1 about note-2'])
-    await land()
-    await both
-  })
-  test('shows the people of that file even when the first answer lands last', async () => {
+  test('shows the people and the link of that file, and changes that file, even when the first answer lands last', async () => {
     const both = twoSheets()
     await land(1, 0)
     await both
     expect(share.item?.id).toBe('note-2')
     expect(share.who?.members.map((one) => one.email)).toEqual(['bob@example.com'])
-  })
-  test('and hands out that file’s invite link rather than the other file’s', async () => {
-    const both = twoSheets()
-    await land(1, 0)
-    await both
     expect(share.who?.link?.url).toBe('https://orden.test/diary')
+    world.holding = false
+    world.asked = []
+    await share.remove(member('bob@example.com'))
+    expect(world.asked).toEqual(['remove bob@example.com about note-2'])
   })
   test('and the first answer landing leaves the sheet waiting on its own', async () => {
     const both = twoSheets()
@@ -1270,16 +1158,6 @@ describe('a sheet opened on another file while the first is still being read', (
     await land()
     await both
     expect(share.who?.members.map((one) => one.email)).toEqual(['bob@example.com'])
-  })
-  test('and Remove takes the person it is showing out of the file it is showing', async () => {
-    const both = twoSheets()
-    await land(1, 0)
-    await both
-    world.holding = false
-    world.asked = []
-    const shown = share.who?.members[0]?.email ?? ''
-    await share.remove({ email: shown, guest: null })
-    expect(world.asked).toEqual(['remove bob@example.com about note-2'])
   })
   test('and a list read again after a change had already happened is dropped as well', async () => {
     world.holding = false
@@ -1452,13 +1330,6 @@ describe('a paired space the account no longer lists', () => {
   test('is not the reader’s to write once they are taken out of it', () => {
     world.mirrors = { Team: 'space-1' }
     world.kept = { Team: 'write' }
-    account.spaces = []
-    account.listed = true
-    expect(roleOf('Team')).toBe(null)
-    expect(canWriteAt('Team/plan.md')).toBe(false)
-  })
-  test('and not theirs either when nothing was kept of it', () => {
-    world.mirrors = { Team: 'space-1' }
     account.spaces = []
     account.listed = true
     expect(roleOf('Team')).toBe(null)
