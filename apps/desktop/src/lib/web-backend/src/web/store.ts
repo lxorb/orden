@@ -627,8 +627,11 @@ export const snapshots = {
     within(['snapshots'], 'readwrite', async (transaction) => {
       const store = transaction.objectStore('snapshots')
       const histories = new Map<string, SnapshotRow[]>()
-      for (const row of (await asked(store.getAll())) as SnapshotRow[])
-        histories.set(row.notePath, [...(histories.get(row.notePath) ?? []), row])
+      for (const row of (await asked(store.getAll())) as SnapshotRow[]) {
+        const all = histories.get(row.notePath)
+        if (all) all.push(row)
+        else histories.set(row.notePath, [row])
+      }
       const all = [...histories.values()]
       const going = stale(all.map((rows) => rows.map((row) => row.taken_at)))
       const old = all.flatMap((rows, at) => rows.filter((row) => going[at]?.includes(row.taken_at)))
