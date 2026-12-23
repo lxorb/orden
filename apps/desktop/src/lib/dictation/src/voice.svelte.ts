@@ -132,8 +132,9 @@ class Voice {
     void this.failed?.opened.then((running) => running.release())
     this.failed = null
   }
-  toggle(owner: Dictates): Promise<unknown> {
-    return this.of(owner) === 'idle' ? this.start(owner) : this.finish()
+  async toggle(owner: Dictates, on = this.of(owner) === 'idle'): Promise<void> {
+    if (on) await this.start(owner)
+    else if (this.of(owner) !== 'idle') await this.finish()
   }
   private say(owner: Dictates, said: string): void {
     if (owner.trouble) owner.trouble(said)
