@@ -2,12 +2,12 @@ import { openVault, sealedRevOf, sealItem, sealVault, unwrapVaultKey } from '@or
 import type { VaultMeta } from '@orden/pass/types'
 import type { Accepted, Changes, ItemRow as WireItem, VaultRow as WireVault } from '@orden/pass/wire'
 import { forgottenItemFiles } from './file-queue'
-import type { Change, Done, ItemRow, VaultRow, VersionRow } from './local'
+import type { Change, Done, VaultRow } from './local'
 import { KEPT_AFTER_DELETE, refOf } from './local'
 import { mergedFields } from './merge'
 import { rekeyed } from './rekey'
 import type { Held, HeldVault } from './rows'
-import { heldWith, metaOf, openedRow, sameContent, tombstoneOf, versionOf } from './rows'
+import { heldWith, metaOf, openedRow, replacedVersion, tombstoneOf } from './rows'
 import type { SyncWorld } from './sync-world'
 import type { VaultBase } from './synced'
 import {
@@ -159,23 +159,6 @@ async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | u
   }
   return true
 }
-async function versionOfOld(doing: Applying, local: ItemRow, row: WireItem): Promise<VersionRow[]> {
-  const box = doing.held?.vaults.get(local.vault)
-  if (!box || local.deleted || local.rev === row.rev) return []
-  const old = doing.was.get(local.vault)
-  const keys = old ? [box.key, old] : [box.key]
-  const key = await rekeyed(keys, box.key, local.vault, local.id, local.key)
-  if (key === null) return []
-  const was = await openedRow(box.key, { ...local, key })
-  const now = await openedRow(box.key, row)
-  if (!was || !now || sameContent(was.envelope.content, now.envelope.content)) return []
-  return [await versionOf(box.key, local, local.rev, was)]
-}
-async function lastVersionOf(held: Held, local: ItemRow): Promise<VersionRow[]> {
-  const box = held.vaults.get(local.vault)
-  const was = box ? await openedRow(box.key, local) : null
-  return box && was ? [await versionOf(box.key, local, local.rev, was)] : []
-}
 async function forgottenHistory({ world: { rows }, change }: Applying): Promise<void> {
   const before = Date.now() - KEPT_AFTER_DELETE
   for (const one of await rows.items()) {
@@ -189,26 +172,21 @@ async function forgottenFiles({ world: { rows }, change }: Applying): Promise<Ch
   const gone = change.items.filter((one) => !live.has(one.id)).map((one) => one.id)
   return await forgottenItemFiles(rows, gone)
 }
-async function appliedItem(doing: Applying, row: WireItem): Promise<boolean> {
-  const { world, held, change } = doing
+async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
+  const { world, held, change, was } = doing
   const local = await world.rows.item(row.vault, row.id)
-  if (local?.pending) return true
-  if (row.deleted) {
-    if (!local || local.deleted) return true
-    if (!held) return false
-    change.versions.push(...(await lastVersionOf(held, local)))
-    change.items.push({ ...tombstoneOf(local, Date.now()), rev: row.rev, pending: false })
-    change.meta.push(itemBaseMeta(row.vault, row.id, null))
-    return true
-  }
-  if (local && !local.deleted && isReplayed(local.body, row.body)) {
+  if (local?.pending) return
+  const known = local && !local.deleted ? local : null
+  if (row.deleted && !known) return
+  if (known && !row.deleted && isReplayed(known.body, row.body)) {
     distrusted(doing, row.vault, row.id, 'replayed')
-    return true
+    return
   }
-  if (local) change.versions.push(...(await versionOfOld(doing, local, row)))
-  change.items.push({ ...row, pending: false })
-  change.meta.push(itemBaseMeta(row.vault, row.id, baseOf(row)))
-  return true
+  const box = held?.vaults.get(row.vault)
+  const gone = known && row.deleted ? { ...tombstoneOf(known, Date.now()), rev: row.rev } : null
+  change.items.push({ ...(gone ?? row), pending: false })
+  if (known && box) change.versions.push(...(await replacedVersion(box, known, row, was.get(row.vault))))
+  if (box || !known) change.meta.push(itemBaseMeta(row.vault, row.id, gone ? null : baseOf(row)))
 }
 export async function appliedChanges(
   world: SyncWorld,
@@ -238,16 +216,12 @@ export async function appliedChanges(
   }
   doing.held = held && (await heldWith(held, change))
   const taken = new Set(change.vaults.map((one) => one.id))
-  let whole = true
-  for (const row of [...changes.items, ...inside.filter((one) => taken.has(one.vault))]) {
-    whole = (await appliedItem(doing, row)) && whole
-  }
+  for (const row of [...changes.items, ...inside.filter((one) => taken.has(one.vault))]) await appliedItem(doing, row)
   await forgottenHistory(doing)
   const { dropFiles = [], meta = [] } = await forgottenFiles(doing)
-  const kept = [invitesMeta(changes.invites)]
-  if (whole) kept.push(cursorMeta({ account: world.account, seq: changes.seq }))
+  const kept = [invitesMeta(changes.invites), cursorMeta({ account: world.account, seq: changes.seq })]
   return {
     change: { ...change, ...keyring, dropFiles, meta: [...(keyring.meta ?? []), ...change.meta, ...meta, ...kept] },
-    answer: whole ? 'pulled' : 'deferred',
+    answer: 'pulled',
   }
 }

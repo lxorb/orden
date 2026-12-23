@@ -4,7 +4,7 @@ import { newKeyring, openWithPassword, withSigner } from '@orden/pass/keys'
 import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
 import { refOf, type Change, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
 import type { Held, Put } from './rows'
-import { envelopeOf, heldItem, heldWith, newId, nothingHeld, openedAll, sealPuts, tombstoneOf } from './rows'
+import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstoneOf, unlockedAll } from './rows'
 import type { PassApi } from './sync'
 import type { SyncWorld } from './sync-world'
 import type { DeviceRows } from './synced'
@@ -119,7 +119,9 @@ export class TestDevice {
     try {
       const { keyring, opened } = await withSigner(was.keyring, await openWithPassword(was.keyring, password))
       if (keyring !== was.keyring) await this.write({ keyring: { keyring, rev: was.rev, pending: true } })
-      this.held = await openedAll(this.rows, opened)
+      const { opens, change } = await unlockedAll(this.rows, opened)
+      this.rows.write(change)
+      this.held = opens
       return true
     } catch {
       return false

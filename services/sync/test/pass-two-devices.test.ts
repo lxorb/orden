@@ -220,14 +220,17 @@ describe('Pass on two devices of one account', () => {
     expect(b.vaultNamed('Work').id).toBe(work)
     expect(b.items).toHaveLength(1)
   })
-  test('takes what arrived while locked when it next opens', async () => {
+  test('takes what arrived while locked when it next opens, and keeps what it replaced', async () => {
     const { a, b, id } = await twoDevices()
     b.lock()
-    await a.change(id, (one) => ({ ...one, pinned: true, modified: 900 }))
-    expect(await synced(a)).toBe('synced')
-    expect(await synced(b)).toBe('synced')
+    for (const password of ['two', 'three']) {
+      await a.change(id, (one) => ({ ...one, content: { ...one.content, password } as Login }))
+      expect(await synced(a)).toBe('synced')
+      expect(await synced(b)).toBe('synced')
+    }
     expect(await b.unlock(PASSWORD)).toBe(true)
-    expect(b.item(id).pinned).toBe(true)
+    expect(content(b, id).password).toBe('three')
+    expect(b.rows.versionRows.map((one) => one.id)).toEqual([id])
   })
   test('sends and takes nothing from an account without Pass, and loses nothing', async () => {
     const a = new k.TestDevice(FAST)

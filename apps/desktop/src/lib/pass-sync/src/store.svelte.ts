@@ -64,6 +64,7 @@ import {
   rowsOn,
   sealPuts,
   tombstoneOf,
+  unlockedAll,
 } from './rows'
 import { SETTINGS_KEY, settingsIn, type LockWay, type PassSettings } from './settings'
 import { codeOf, confirmedPerson, type Person } from './people'
@@ -270,7 +271,8 @@ export class PassStore {
         const row = await readKeyring()
         if (row?.keyring.pub !== found.pair.pub || session.aborted) return { answer: null }
         const { opened, change } = await this.signedKeyring(row, found.root, way.password)
-        return { change, opens: await openedAll(deviceRows, opened), answer: change }
+        const all = await unlockedAll(deviceRows, opened)
+        return { change: { ...all.change, ...change }, opens: all.opens, answer: change }
       })
       if (!done || session.aborted) return false
       if (done.keyring) this.changed()
