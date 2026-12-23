@@ -56,7 +56,7 @@ export class Room extends WordsRoom {
     const base = await this.startedFrom()
     if (base === undefined) return
     if (await this.settleAgainst(base)) {
-      this.unbind = bind(this.note, this.text, () => this.holds())
+      this.unbind = bind(this.note, this.text)
       this.showPresent()
     }
   }

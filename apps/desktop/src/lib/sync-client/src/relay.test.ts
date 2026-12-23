@@ -146,7 +146,7 @@ describe('a note open in a window that does not sync', () => {
     device.window('w2').follow([{ key: 'k1', path: 'Notes/plan.md', note }], () => ID)
     await settled()
     const shown = new SharedDoc('# Plan\n')
-    bind(shown, device.live.getText(TEXT), () => true)
+    bind(shown, device.live.getText(TEXT))
     type(note, 7, 'typed in the second tab')
     expect(device.words).toBe('# Plan\ntyped in the second tab')
     expect(shown.text.toString()).toBe('# Plan\ntyped in the second tab')
