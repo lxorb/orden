@@ -16,6 +16,7 @@ const screens = {
   Asks: blank,
   reminders: { on: false, set: () => undefined },
   ticking: () => ({ now: Date.now() }),
+  titleOf: () => 'Today',
   refreshed: () => Promise.resolve(),
   watchTrack: () => () => undefined,
 } as unknown as TrackParts

@@ -11,6 +11,7 @@ export const loadPlaces = /* @__PURE__ */ retried(() => import('./Places.svelte'
 export const loadTimeline = /* @__PURE__ */ retried(() => import('./Timeline.svelte'))
 export const loadData = () => import('./data')
 export { readSpec } from '../spec'
+export { titleOf } from './range'
 export { ticking } from '../watched.svelte'
 export { undone } from '../edit'
 import { time } from '../time.svelte'

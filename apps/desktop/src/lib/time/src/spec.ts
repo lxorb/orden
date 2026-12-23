@@ -2,13 +2,13 @@ import { asRecord, dayOf, instantAt, isNumber, parsed } from '../../platform/src
 import { HOUR } from './days'
 
 export const RANGES = [
-  { id: 'day', label: 'Day' },
-  { id: 'week', label: 'Week' },
-  { id: 'month', label: 'Month' },
-  { id: 'year', label: 'Year' },
-  { id: 'custom', label: 'Custom' },
+  { value: 'day', label: 'Day' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
+  { value: 'year', label: 'Year' },
+  { value: 'custom', label: 'Custom' },
 ] as const
-export type Kind = (typeof RANGES)[number]['id']
+export type Kind = (typeof RANGES)[number]['value']
 export interface Spec {
   range: Kind
   from: string | null
@@ -22,7 +22,7 @@ const heldDay = (day: string | null): number | null => (day === null ? null : in
 export function readSpec(text: string): Spec {
   const value = asRecord(parsed(text))
   const old = value.view === 'reports' || value.view === 'week' ? 'week' : null
-  const range = RANGES.find((one) => one.id === value.range)?.id ?? old ?? 'day'
+  const range = RANGES.find((one) => one.value === value.range)?.value ?? old ?? 'day'
   const from = range === 'custom' ? dayHeld(value.from) : null
   const to = range === 'custom' ? dayHeld(value.to) : null
   return {

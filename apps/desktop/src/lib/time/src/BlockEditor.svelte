@@ -1,16 +1,11 @@
 <script lang="ts">
-  import ArrowDownToLine from 'lucide/dist/esm/icons/arrow-down-to-line.mjs'
-  import ArrowUpToLine from 'lucide/dist/esm/icons/arrow-up-to-line.mjs'
-  import SplitMark from 'lucide/dist/esm/icons/split.mjs'
-  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
-  import type { IconNode } from 'lucide'
   import { cubicOut } from 'svelte/easing'
   import { clockOf, dur, fade, slide } from '../../platform/src/api'
   import { TimeField } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { edgeAt } from './days'
-  import { edited } from './edit'
+  import { type BlockAct, edited } from './edit'
   import { length, nameOf } from './look'
   import type { Span } from './records'
   import { resizeBlock } from './schedule'
@@ -19,37 +14,18 @@
   const {
     span,
     now,
-    bare = false,
-    hasBefore,
-    hasAfter,
-    onsplit,
-    onmerge,
-    ondelete,
+    acts,
     onclose,
     onactivity,
   }: {
     span: Span
     now: number
-    bare?: boolean
-    hasBefore: boolean
-    hasAfter: boolean
-    onsplit: () => void
-    onmerge: (which: 'before' | 'after') => void
-    ondelete: () => void
+    acts: readonly BlockAct[]
     onclose: () => void
     onactivity?: ((event: MouseEvent) => void) | undefined
   } = $props()
   const NEXT_MARK = 'M4.8 2.2 9.1 6.5l-4.3 4.3'
-  const acts = $derived([
-    { label: 'Split', icon: SplitMark, run: onsplit, danger: false },
-    ...(hasBefore
-      ? [{ label: 'Merge with previous', icon: ArrowUpToLine, run: () => onmerge('before'), danger: false }]
-      : []),
-    ...(hasAfter
-      ? [{ label: 'Merge with next', icon: ArrowDownToLine, run: () => onmerge('after'), danger: false }]
-      : []),
-    { label: 'Delete', icon: Trash2, run: ondelete, danger: true },
-  ] satisfies { label: string; icon: IconNode; run: () => void; danger: boolean }[])
+  const bare = $derived(onactivity !== undefined)
   const end = $derived(span.end ?? now)
   function moved(which: 'start' | 'end', value: string) {
     const at = edgeAt(which, value, span.start, end)
@@ -115,13 +91,11 @@
         ><Cross /></button
       >
       <div class="acts">
-        <button type="button" class="orden-chip" onclick={onsplit}>Split</button>
-        {#if hasBefore}<button type="button" class="orden-chip" onclick={() => onmerge('before')}
-            >Merge with previous</button
-          >{/if}
-        {#if hasAfter}<button type="button" class="orden-chip" onclick={() => onmerge('after')}>Merge with next</button
-          >{/if}
-        <button type="button" class="orden-action is-danger delete" onclick={ondelete}>Delete</button>
+        {#each acts as act (act.label)}
+          <button type="button" class={act.danger ? 'orden-action is-danger delete' : 'orden-chip'} onclick={act.run}
+            >{act.label}</button
+          >
+        {/each}
       </div>
     {/if}
   </div>
