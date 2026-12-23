@@ -12,7 +12,7 @@
   "scripts/extensions-drive.py": 3,
   "scripts/extensions-signin-drive.py": 4,
   "scripts/extensions-store-drive.py": 5,
-  "scripts/extensions-web-data-drive.py": 1,
+  "scripts/extensions-web-data-drive.py": 2,
   "scripts/frame-drive.py": 1,
   "scripts/gesture-drive.py": 5,
   "scripts/hang-soak-drive.py": 1,
