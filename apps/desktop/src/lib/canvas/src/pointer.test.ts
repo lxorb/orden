@@ -774,14 +774,30 @@ describe('moving an end of a connector', () => {
 })
 describe('alt on a drag', () => {
   test('leaves a copy where the drag began and carries the originals off', () => {
-    const { machine, effects } = play([down({ alt: true, hit: hit({ node: 'a' }) })], context({ picked: ['a'] }))
-    expect(verbs(effects)).toEqual(['leave', 'clone'])
-    expect(machine.gesture).toMatchObject({ kind: 'drag', ids: ['a'] })
+    const verbsOf = (alt: boolean) => {
+      const press = down({ alt, hit: hit({ node: 'a' }) })
+      return verbs(
+        play([press, ...[20, 40].map((x) => move({ x, y: 0 })), up({ x: 40, y: 0 })], context({ picked: ['a'] }))
+          .effects,
+      )
+    }
+    expect(verbsOf(true)).toEqual(['leave', 'clone', 'move'])
+    expect(verbsOf(false)).toEqual(['leave', 'move'])
   })
-  test('does nothing without alt', () => {
-    const { effects } = play([down({ hit: hit({ node: 'a' }) })], context({ picked: ['a'] }))
-    expect(verbs(effects)).toEqual(['leave'])
-  })
+})
+test('a press that does not move shows and writes nothing, whatever it holds', () => {
+  const box = { x: 0, y: 0, width: 100, height: 100 }
+  const at = { x: 100, y: 100 }
+  const near = { x: 101, y: 102 }
+  for (const on of [{ node: 'a' }, { handle: 'se' }, { ink: 'inside' }, { ink: 'se' }, { ink: 'turn' }] as const) {
+    const where = context({ tool: 'ink' in on ? 'lasso' : 'select', picked: ['a'], inkBox: box })
+    const press = down({ at, screen: at, alt: true, hit: hit(on) })
+    const { machine, effects } = play([press, move(near)], where)
+    const said = effects.filter((one) => one.do !== 'leave')
+    expect(said).toEqual('ink' in on ? [{ do: 'ink', dx: 0, dy: 0, scale: 1, turn: 0, about: { x: 50, y: 50 } }] : [])
+    if (!('ink' in on)) expect(machine.gesture).toMatchObject({ dx: 0, dy: 0 })
+    expect(verbs(play([up(near)], where, machine).effects)).toEqual([])
+  }
 })
 describe('holding the shape of what is resized', () => {
   const box = { x: 0, y: 0, width: 100, height: 50 }
