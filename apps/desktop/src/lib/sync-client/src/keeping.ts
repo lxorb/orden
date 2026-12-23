@@ -133,13 +133,13 @@ async function lettingGo(
   if (!mayLetGo(core, space, entry)) return false
   return turn.write(async () => {
     const numbers = core.numbers.get(entry.id)
-    const changes = core.forgetChanges(entry.id)
+    core.forget(entry.id)
     core.wanted(space.id).set(entry.id, { docSeq: numbers?.pulled ?? 0, epoch: core.epochs.get(entry.id) ?? 1 })
     space.keeping.going.add(entry.local_path)
     space.keeping.used.delete(entry.id)
     entry.local_path = ''
     entry.written_hash = null
-    await core.commit([...changes, put('entries', { ...entry }), keepingChange(space)])
+    await core.commit([put('entries', { ...entry }), keepingChange(space)])
     await finishGoing(core, space, how)
     return true
   })

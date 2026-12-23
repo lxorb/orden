@@ -30,6 +30,7 @@ import { SpaceState } from '../src/places'
 import { type EntryRow } from '../src/store'
 import { askedThrough, EngineDevice, feedThrough, type FreshDevice, freshDevice, restarted } from './sim-device'
 import { memoryStorage } from './memory-storage'
+import { noteOf } from './note-of'
 import { dropLeft, leftHere, ownRoots, unsentRoots } from '../src/left'
 
 const settle: Step = { t: 'wait', ticks: 40 }
@@ -1089,21 +1090,22 @@ type Kind = 'file' | 'moved' | 'merge'
 async function holdNote(here: FreshDevice, there: FreshDevice, kind: Kind, base: string, mine: string) {
   const path = `${here.space().row.root}/Plan.md`
   const core = here.engine.core
-  let against: Parameters<typeof core.holdChanges>[1]
+  let against: Parameters<typeof core.hold>[1]
   if (kind === 'file') {
     await here.disk.typed(path, mine)
     against = { t: 'file', base, local: mine }
   } else if (kind === 'moved') {
     await here.disk.typed(path, mine)
     await here.engine.foreign(path)
-    const theirs = await there.engine.core.doc('n1')
+    const theirs = await noteOf(there.engine, 'n1')
     against = { t: 'moved', update: theirs?.whole() ?? new Uint8Array(), seq: theirs?.seq ?? 0, at: 1000 }
   } else {
     against = { t: 'merge', base, local: mine, from: 'n9' }
   }
   await core.use(async () => {
     const doc = await core.doc('n1')
-    if (doc) await core.commit(core.holdChanges(doc, against, null))
+    if (doc) core.hold(doc, against, null)
+    await core.commit()
   })
 }
 describe('words written to a note while sync writes it (lxorb/orden-issues#2334)', () => {
@@ -1457,7 +1459,7 @@ describe('what a live session brings and an editor types while a hold stands (lx
       await holdNote(here, there, kind as Kind, first, first.replace('- eggs', '- eggs mk66l'))
       const open = await here.engine.hold('n1')
       await writeThere((text) => `mk20t\n\n${text}`)
-      const session = (await there.engine.core.doc('n1'))?.whole() ?? new Uint8Array()
+      const session = (await noteOf(there.engine, 'n1'))?.whole() ?? new Uint8Array()
       open?.write((live) => {
         Y.applyUpdateV2(live, session, 'room')
         live.transact(() => live.getText('note').insert(live.getText('note').length, '\nmk21h\n'), 'here')

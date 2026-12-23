@@ -185,7 +185,7 @@ export async function firstPass(
     const digest = await world.digest(one.file)
     const seeds = one.item.epochBase === digest && (one.tracked === undefined || one.tracked.hash === digest)
     if (seeds) {
-      seed(core, space, one, changes)
+      seed(core, space, one)
     } else if (one.tracked?.hash !== digest) {
       needs.push(one)
       copies.push({ id: one.entry.id, hash: digest })
@@ -373,12 +373,11 @@ async function hashesOf(core: Core, text: string): Promise<string[]> {
   if (plain !== text) hashes.push(await core.world.digest(plain))
   return hashes
 }
-function seed(core: Core, space: SpaceState, one: Matched, changes: Change[]) {
+function seed(core: Core, space: SpaceState, one: Matched) {
   const shape = shapeOf(one.entry.kind) ?? 'words'
   const epoch = one.item.epoch ?? 1
-  const doc = core.made(one.entry.id, shape, epoch, seedOf(shape, one.entry.id, epoch, one.file), one.file ? 1 : 0)
+  core.made(one.entry.id, shape, epoch, seedOf(shape, one.entry.id, epoch, one.file), one.file ? 1 : 0)
   core.wanted(space.id).set(one.entry.id, { docSeq: one.item.docSeq ?? 0, epoch })
-  changes.push(...core.docChanges(doc))
 }
 async function reconcile(
   core: Core,
@@ -392,7 +391,7 @@ async function reconcile(
   const remote = fileOfUpdates(shape, update)
   const local = one.file
   const doc = core.made(one.entry.id, shape, epoch, update, seq)
-  doc.pulled = one.item.docSeq ?? 0
+  doc.pulledTo(one.item.docSeq ?? 0)
   core.wanted(space.id).delete(one.entry.id)
   const changes: Change[] = []
   const take = (to: string) => {
@@ -414,9 +413,9 @@ async function reconcile(
       const times = { local: core.world.now(), remote: 0 }
       const judged = judge(shape, ancestor, local, remote, times)
       if (judged.resolution === null) {
-        changes.push(...core.holdChanges(doc, { t: 'file', base: ancestor, local }, null))
+        core.hold(doc, { t: 'file', base: ancestor, local }, null)
       } else {
-        changes.push(...keepLosers(core, space, one.entry.id, judged.lost, local, remote))
+        keepLosers(core, space, one.entry.id, judged.lost, local, remote)
         take(judged.resolution)
       }
     } else if (local.includes(remote)) {
@@ -425,10 +424,9 @@ async function reconcile(
       const path = await writeCopy(core, space, one.entry.name, folderOf(one.entry.local_path), local)
       changes.push(...(await made(core, space, { path, folder: false, text: local })).changes)
     } else if (!remote.includes(local)) {
-      changes.push(...core.holdChanges(doc, { t: 'file', base: remote, local }, null))
+      core.hold(doc, { t: 'file', base: remote, local }, null)
     }
   }
-  changes.push(...core.docChanges(doc), ...(await wrote(core, one.entry, local)))
   if (!core.isHeld(one.entry.id)) changes.push(...(await project(core, space, one.entry, doc)))
   return changes
 }
@@ -454,9 +452,9 @@ export async function mirrorsFrom(
   for (const space of core.spaces.values()) {
     if (!done(space.id)) continue
     const listing = listings?.get(space.id)
-    const { cursor, notes } = listing
-      ? await proven(core, space, listing)
-      : { cursor: 0, notes: await confirmed(core, space) }
+    const { cursor, notes } = await core.use(async () =>
+      listing ? await proven(core, space, listing) : { cursor: 0, notes: await confirmed(core, space) },
+    )
     out[space.row.root] = {
       spaceId: space.id,
       root: space.row.root,

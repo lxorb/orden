@@ -92,8 +92,7 @@ import {
   localFirst,
   localSpaceId,
 } from './local'
-import { flushAll } from './pass'
-import { deviceOfSyncStore, forgetSyncStore, openSyncStore, put } from './store'
+import { type Change, deviceOfSyncStore, forgetSyncStore, openSyncStore, put } from './store'
 import { eachDue, reachable, sentAll } from './rounds'
 import { Cadence, FALLBACK, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
@@ -309,7 +308,7 @@ class Runner {
         store,
       )
       try {
-        await engine.core.commit(flushAll(engine.core))
+        await engine.flush()
         const reached = new Set(account().spaces.map((one) => one.id))
         const found = await mirrorsAsSent(engine.core, (id) => engine.core.firsts.has(id) && reached.has(id))
         if (!Object.keys(found).length) return
@@ -798,7 +797,7 @@ class Runner {
           if (!space || account().lockedSpaces?.includes(id)) return
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            if (!(await localFirst(engine.core, space, carried))) {
+            if (!(await engine.core.use(() => localFirst(engine.core, space, carried)))) {
               offline = true
               return
             }
@@ -808,7 +807,8 @@ class Runner {
           } else if (!(await this.firstDone(engine, id))) {
             const v1 = await wholeV1(space.row.root, this.accountId ? (v1Spaces(this.accountId).get(id) ?? null) : null)
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            if (!(await firstPass(engine.core, space, v1, carried, [carriedGone(space.row.root)]))) {
+            const done = [carriedGone(space.row.root)]
+            if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried, done)))) {
               offline = true
               await engine.core.commit([
                 ...engine.core.forgetSpace(id),
@@ -894,7 +894,7 @@ class Runner {
     this.reconciledAt = Date.now()
     const core = engine.core
     const roots = workspace().spaces.map((space) => space.root)
-    const changes: Parameters<typeof core.commit>[0][number][] = []
+    const changes: Change[] = []
     for (const root of roots) {
       if ([...core.spaces.values()].some((space) => samePath(space.row.root, root))) continue
       changes.push(...core.addSpace(localSpaceId(Math.random), root, 'owner'))
@@ -910,7 +910,7 @@ class Runner {
     if (account().token !== token) return
     this.reconciledAt = Date.now()
     const core = engine.core
-    const changes: Parameters<typeof core.commit>[0][number][] = []
+    const changes: Change[] = []
     const pairing: SyncPairing = {
       pairs: () =>
         [...core.spaces.values()].map((space) => ({

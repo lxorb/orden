@@ -74,7 +74,8 @@ export async function leaving(
   const at = async (local: string) => {
     entry.local_path = local
     space.changed()
-    await core.commit([...core.letGoChanges(entry.id), put('entries', { ...entry })])
+    core.letGo(entry.id)
+    await core.commit(core.entryChanges([entry]))
   }
   await at('')
   try {
@@ -489,5 +490,6 @@ async function readOnlyHere(core: Core, space: SpaceState, entry: EntryRow, was:
 }
 function holdFile(core: Core, entry: EntryRow, mine: string, at = core.world.now()): Change[] {
   const conflict = { t: 'blob', mine, theirs: entry.file_key ?? '', at } as const
-  return [...core.holdBlobChanges(entry.id, conflict), put('entries', { ...entry })]
+  core.holdBlob(entry.id, conflict)
+  return core.entryChanges([entry])
 }

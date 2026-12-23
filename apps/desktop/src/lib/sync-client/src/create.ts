@@ -7,7 +7,7 @@ import { type Doc, MINE } from './docs'
 import { holdsDocument, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
 import { foldedOut } from './ingest'
-import { project, wrote } from './project'
+import { project, wrote, wroteNow } from './project'
 import { wordsToKeep } from './world'
 import { GONE_KEPT, goneRow, outgoingBytes } from './records'
 import type { Absent } from '../../platform/src/api'
@@ -88,6 +88,8 @@ export interface Made {
 export async function made(core: Core, space: SpaceState, what: Made): Promise<{ id: string; changes: Change[] }> {
   if (inForeignCopy(what.path) || hiddenPath(what.path) || !(await space.disk.here()))
     return { id: freshId(core), changes: [] }
+  const text = what.text ?? ''
+  const digest = await core.world.digest(unixLines(text))
   const changes: Change[] = []
   const parent = folderFor(core, space, folderOf(what.path), changes)
   const name = nameOf(what.path)
@@ -124,11 +126,9 @@ export async function made(core: Core, space: SpaceState, what: Made): Promise<{
   const shape = shapeOf(kind)
   if (shape) {
     const doc = core.made(id, shape, 1)
-    const text = what.text ?? ''
     if (text) doc.write((live) => turn(shape, live, '', text, MINE))
     doc.flush()
-    changes.push(...core.docChanges(doc))
-    changes.push(...(await wrote(core, entry, text)))
+    changes.push(...wroteNow(core, entry, unixLines(text), digest))
   } else {
     changes.push(put('entries', { ...entry }))
   }
@@ -223,8 +223,7 @@ export function described(core: Core, space: SpaceState, patches: ReadonlyMap<st
   space.changed()
   return changes
 }
-export function dropUnmade(core: Core, space: SpaceState, ids: Iterable<string>): Change[] {
-  const changes: Change[] = []
+export function dropUnmade(core: Core, space: SpaceState, ids: Iterable<string>): void {
   for (const id of ids) {
     const entry = space.entries.get(id)
     if (entry?.seq !== null || entry.local_path || entry.deleted) continue
@@ -235,10 +234,8 @@ export function dropUnmade(core: Core, space: SpaceState, ids: Iterable<string>)
         : record.t === 'merge' && (record.merge.mine === id || record.merge.into === id),
     )
     if (named) continue
-    space.entries.delete(id)
-    changes.push(remove('entries', id), ...core.forgetChanges(id))
+    core.drop(space, id)
   }
-  return changes
 }
 export function unsynced(core: Core, space: SpaceState, entry: EntryRow): Change[] {
   const changes: Change[] = []
@@ -246,8 +243,8 @@ export function unsynced(core: Core, space: SpaceState, entry: EntryRow): Change
     entry.local_path = ''
     changes.push(put('entries', { ...entry }))
   }
-  changes.push(...core.letGoChanges(entry.id))
-  if (entry.kind !== 'folder') changes.push(...core.forgetChanges(entry.id))
+  core.letGo(entry.id)
+  if (entry.kind !== 'folder') core.forget(entry.id)
   changes.push(...deleted(core, space, entry.id, space.row.cursor, 'person'))
   space.changed()
   return changes
@@ -302,15 +299,15 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
   for (const one of gone) {
     one.local_path = ''
     changes.push(put('entries', { ...one }))
-    if (one.kind !== 'folder') changes.push(...core.binChanges(one.id))
-    changes.push(...core.letGoChanges(one.id))
+    if (one.kind !== 'folder') core.bin(one.id)
+    core.letGo(one.id)
   }
   for (const id of pruned) {
     const binned = core.binned.has(id) && ![...space.gone.values()].some((went) => went.paths.has(id))
-    if (binned) changes.push(...core.forgetChanges(id))
+    if (binned) core.forget(id)
   }
   changes.push(...deleted(core, space, entry.id, seen, by))
-  changes.push(...dropUnmade(core, space, pruned))
+  dropUnmade(core, space, pruned)
   space.changed()
   return changes
 }
@@ -443,8 +440,8 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     if (entry.kind === 'file') core.touched.add(entry.id)
     const kept = await core.unbinned(entry.id)
     if (kept) {
-      const since = await movedOn(core, space, entry, kept.doc, hashes.get(entry.id))
-      changes.push(...kept.changes, ...(since ?? (await foldedOut(core, space, entry))))
+      const since = await movedOn(core, space, entry, kept, hashes.get(entry.id))
+      changes.push(...(since ?? (await foldedOut(core, space, entry))))
     } else if (holdsDocument(entry.kind)) {
       const doc = await core.doc(entry.id)
       if (!doc) core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
@@ -458,10 +455,11 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
       const shape = shapeOf(entry.kind)
       if (shape && !core.hasDoc(entry.id)) {
         const text = (await wordsToKeep(space.disk, core.world.join(space.row.root, at)))?.text ?? ''
+        const digest = await core.world.digest(unixLines(text))
         const doc = core.made(entry.id, shape, 1)
         if (text) doc.write((live) => turn(shape, live, '', text, MINE))
         doc.flush()
-        changes.push(...core.docChanges(doc), ...(await wrote(core, entry, text)))
+        changes.push(...wroteNow(core, entry, unixLines(text), digest))
       }
       const deleting = space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete')
       if (folded && !deleting && space.shown().entries.get(entry.id)?.deleted === false) continue

@@ -36,7 +36,7 @@ export async function unsentRoots(
 }
 export function unsentIn(core: Core, space: SpaceState): boolean {
   if (space.outbox.length) return true
-  for (const doc of core.docs.values()) doc.flush()
+  core.flush()
   for (const entry of space.entries.values()) {
     if (core.hasPending(entry.id) || core.isHeld(entry.id) || core.touched.has(entry.id)) return true
   }

@@ -27,6 +27,7 @@ import { MemoryStore } from './memory-store'
 import { put, scan, StoreError, type Change } from './store'
 import { firstKey, GONE_KEPT, numbersRow, rootKey, wantedRow } from './records'
 import type { World } from './world'
+import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 import * as Y from 'yjs'
@@ -414,7 +415,7 @@ describe('an open note', () => {
     expect(workspace.openNotes.map((open) => open.note)).toEqual([card?.note])
     const part = await attach(one.engine, PLAN, card!.note, () => true)
     expect(card?.note.latest).toBe(theirs)
-    expect((await one.engine.core.doc(PLAN))?.text()).toBe(theirs)
+    expect((await noteOf(one.engine, PLAN))?.text()).toBe(theirs)
     part?.()
     card?.release()
   })
@@ -536,7 +537,7 @@ describe('an open note', () => {
     const one = await device()
     const note = new SharedDoc(`Typed first. ${SEEDED[0]?.text ?? ''}`)
     await attach(one.engine, PLAN, { live: note, latest: note.text.toString(), onDisk: SEEDED[0]!.text }, () => true)
-    expect((await one.engine.core.doc(PLAN))?.text()).toBe(note.text.toString())
+    expect((await noteOf(one.engine, PLAN))?.text()).toBe(note.text.toString())
   })
   test('another device’s words arrive as the edit they are, and nothing typed here moves', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -778,7 +779,7 @@ describe('an open note held apart from its document (#543)', () => {
     const { one, note, part, theirs, mine } = await heldApart()
     expect(one.engine.core.isHeld(PLAN)).toBe(true)
     note.edit([{ from: mine.length, to: mine.length, insert: '!' }])
-    expect((await one.engine.core.doc(PLAN))?.text()).toBe(theirs)
+    expect((await noteOf(one.engine, PLAN))?.text()).toBe(theirs)
     expect(note.text.toString()).toBe(`${mine}!`)
     part?.()
   })
@@ -787,7 +788,7 @@ describe('an open note held apart from its document (#543)', () => {
     note.edit([{ from: mine.length, to: mine.length, insert: 'Typed while asked.' }])
     await one.engine.held.answer(PLAN, 'mine')
     await settled()
-    const doc = await one.engine.core.doc(PLAN)
+    const doc = await noteOf(one.engine, PLAN)
     expect(doc?.text()).toBe(`${mine}Typed while asked.`)
     note.edit([{ from: 0, to: 0, insert: '> ' }])
     expect(doc?.text()).toBe(`> ${mine}Typed while asked.`)
@@ -799,7 +800,7 @@ describe('an open note held apart from its document (#543)', () => {
     await settled()
     expect(note.text.toString()).toBe(theirs)
     note.edit([{ from: theirs.length, to: theirs.length, insert: 'After.' }])
-    expect((await one.engine.core.doc(PLAN))?.text()).toBe(`${theirs}After.`)
+    expect((await noteOf(one.engine, PLAN))?.text()).toBe(`${theirs}After.`)
     part?.()
   })
 })
@@ -829,7 +830,7 @@ describe('a meeting classified off this thread', () => {
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
     expect(asked).toBeGreaterThan(0)
-    const text = (await here.engine.core.doc(PLAN))?.text() ?? ''
+    const text = (await noteOf(here.engine, PLAN))?.text() ?? ''
     expect(text).toBe(`Meanwhile. From here. ${SEEDED[0]?.text ?? ''} From there.`)
     expect(await textOn(account, PLAN)).toBe(text)
   })
@@ -853,12 +854,12 @@ describe('a held note', () => {
     await here.engine.pass(SPACE)
     expect(here.engine.core.isHeld(PLAN)).toBe(true)
     expect(here.engine.held.notes.map((one) => one.name)).toEqual(['Plan'])
-    const mine = (await here.engine.core.doc(PLAN))?.text()
+    const mine = (await noteOf(here.engine, PLAN))?.text()
     here.routes.length = 0
     await there.engine.foreign(`${ROOT}/Plan.md`)
     await here.engine.pass(SPACE)
     expect(here.routes).not.toContain('push')
-    expect((await here.engine.core.doc(PLAN))?.text()).toBe(mine)
+    expect((await noteOf(here.engine, PLAN))?.text()).toBe(mine)
     expect(await textOn(account, PLAN)).toContain('Friday')
     await here.engine.held.answer(PLAN, 'mine')
     await here.engine.pass(SPACE)
@@ -984,7 +985,7 @@ describe('a push the account refuses', () => {
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(3)
     expect(told).toHaveLength(1)
-    expect((await one.engine.core.doc(PLAN))?.text().startsWith('kept ')).toBe(true)
+    expect((await noteOf(one.engine, PLAN))?.text().startsWith('kept ')).toBe(true)
   })
   test('in a space this device may only read puts the edit in Recently deleted, and takes the owner’s words again (#2249)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -1406,7 +1407,7 @@ describe('a move to another space', () => {
     await here.engine.moved(`${ROOT}/Trip`, `${WORK_ROOT}/Trip`)
     expect(held(here, WORK)).toEqual(['Trip folder', 'Trip/Map.md note'])
     const map = here.engine.entryAt(`${WORK_ROOT}/Trip/Map.md`)
-    expect((await here.engine.core.doc(map?.id ?? ''))?.text()).toBe('')
+    expect((await noteOf(here.engine, map?.id ?? ''))?.text()).toBe('')
   })
   test('a file nobody made a note of that does not read is made a note without words there, not a folder, and never written over', async () => {
     const here = await twoSpaces()
@@ -1416,7 +1417,7 @@ describe('a move to another space', () => {
     await here.engine.moved(`${ROOT}/Latin.md`, `${WORK_ROOT}/Latin.md`)
     expect(held(here, WORK)).toEqual(['Latin.md note'])
     const latinNote = here.engine.entryAt(`${WORK_ROOT}/Latin.md`)
-    expect((await here.engine.core.doc(latinNote?.id ?? ''))?.text()).toBe('')
+    expect((await noteOf(here.engine, latinNote?.id ?? ''))?.text()).toBe('')
     expect(here.disk.bytes.get(`${WORK_ROOT}/Latin.md`)).toEqual(latin)
   })
   test('a folder nobody made a note of is made a folder there only when the disk is sure it is one', async () => {
@@ -1869,10 +1870,10 @@ describe('another program’s unreadable canvas', () => {
     await one.disk.typed(path, good)
     await one.engine.created(path, false, good)
     const id = one.engine.entryAt(path)?.id ?? ''
-    expect((await one.engine.core.doc(id))?.text()).toContain('keep me')
+    expect((await noteOf(one.engine, id))?.text()).toContain('keep me')
     await one.disk.typed(path, good.slice(0, -12))
     await one.engine.foreign(path)
-    expect((await one.engine.core.doc(id))?.text()).toContain('keep me')
+    expect((await noteOf(one.engine, id))?.text()).toContain('keep me')
   })
   test('keeps words written into it, and says once that they do not sync', async () => {
     const one = await device()
@@ -1895,7 +1896,7 @@ describe('another program’s unreadable canvas', () => {
       { path, text: '{"title":"x"}' },
     ])
     expect(told).toEqual(['Board'])
-    expect((await one.engine.core.doc(id))?.text()).toContain('keep me')
+    expect((await noteOf(one.engine, id))?.text()).toContain('keep me')
   })
   test('nor is one emptied for a moment by a save', async () => {
     const one = await device()
@@ -1909,7 +1910,7 @@ describe('another program’s unreadable canvas', () => {
     const id = one.engine.entryAt(path)?.id ?? ''
     await one.disk.typed(path, '')
     await one.engine.foreign(path)
-    expect((await one.engine.core.doc(id))?.text()).toContain('keep me')
+    expect((await noteOf(one.engine, id))?.text()).toContain('keep me')
   })
 })
 describe('a note opened through another spelling of its space folder (#2460)', () => {
@@ -1999,7 +2000,7 @@ describe('a note the disk will not read', () => {
     expect(told).toEqual([note.name])
     state.refused = false
     await one.engine.pass(SPACE)
-    const words = (await one.engine.core.doc(note.id))?.text() ?? ''
+    const words = (await noteOf(one.engine, note.id))?.text() ?? ''
     expect(words).toContain('saved by another program')
     expect(words).toContain('and the desk wrote this')
     expect(one.disk.files.get(path)).toContain('and the desk wrote this')
@@ -2028,7 +2029,7 @@ describe('a note the disk will not read', () => {
     expect(told).toEqual([note.name])
     state.refused = false
     await one.engine.pass(SPACE)
-    expect((await one.engine.core.doc(note.id))?.text()).toContain('caf\u00e9')
+    expect((await noteOf(one.engine, note.id))?.text()).toContain('caf\u00e9')
   })
   test('nor is one that is simply not there taken for one that will not read', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -2299,14 +2300,14 @@ describe('a note the account has started again on a new epoch', () => {
   }
   test('keeps its words while the account will not yet give the new epoch', async () => {
     const { one } = await restarted('refused')
-    const doc = await one.engine.core.doc(PLAN)
+    const doc = await noteOf(one.engine, PLAN)
     expect(doc?.text()).toBe(SEEDED[0]?.text)
     expect(one.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
   })
   test('takes the new epoch whole once the account gives it', async () => {
     const { one, asked } = await restarted('answered')
     expect(asked[1]).toMatchObject({ id: PLAN, epoch: 2 })
-    const doc = await one.engine.core.doc(PLAN)
+    const doc = await noteOf(one.engine, PLAN)
     expect(doc?.epoch).toBe(2)
     expect(doc?.text()).toBe(await textOn(one.account, PLAN))
     expect(one.disk.files.get(`${ROOT}/Plan.md`)).toBe(await textOn(one.account, PLAN))

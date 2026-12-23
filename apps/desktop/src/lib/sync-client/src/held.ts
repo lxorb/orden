@@ -143,15 +143,16 @@ export class HeldList implements HeldNotes {
     if (!mine && entry.local_path) {
       await space.disk.keep(core.world.join(space.row.root, entry.local_path), local)
     }
-    const changes = keepLosers(core, space, id, { local: !mine, remote: mine }, local, remote)
+    keepLosers(core, space, id, { local: !mine, remote: mine }, local, remote)
     if (against.t === 'moved') doc.took(against.update, against.seq)
     doc.write((live) => turn(doc.shape, live, asked.whole, mine ? asked.mine : asked.theirs, MINE))
     doc.flush()
     if (against.t === 'file') {
       core.answers.set(id, { asked: against.local, chosen: mine ? asked.mine : asked.theirs, landed: false })
     }
-    if (against.t === 'merge') changes.push(...core.forgetChanges(against.from))
-    await core.commit([...changes, ...core.letGoChanges(id), ...core.docChanges(doc)])
+    if (against.t === 'merge') core.forget(against.from)
+    core.letGo(id)
+    await core.commit()
     await chosen(core, space, entry, doc)
     const answered = core.answers.get(id)
     if (answered && !holding.saved) answered.landed = true
@@ -187,7 +188,8 @@ export class HeldList implements HeldNotes {
         copy = to
       }
     }
-    changes.push(...core.letGoChanges(entry.id), put('entries', { ...entry }))
+    core.letGo(entry.id)
+    changes.push(put('entries', { ...entry }))
     await core.commit(changes)
     return copy
   }

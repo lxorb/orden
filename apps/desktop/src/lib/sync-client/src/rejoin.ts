@@ -3,7 +3,6 @@ import { type Doc, MINE } from './docs'
 import { inline } from './classify'
 import { fileOfUpdates, judge, turn } from './kinds'
 import type { SpaceState } from './places'
-import type { Change } from './store'
 
 export async function rejoin(
   core: Core,
@@ -13,7 +12,7 @@ export async function rejoin(
   seq: number,
   at: number,
   by: string | null,
-): Promise<{ changes: Change[]; held: boolean }> {
+): Promise<'held' | 'joined'> {
   const read = () => ({
     shape: doc.shape,
     base: doc.confirmedText(),
@@ -34,16 +33,15 @@ export async function rejoin(
     core.classified.push({ id: doc.id, base, local, remote, times, merged, held })
   }
   if (judged.resolution === null) {
-    return { changes: core.holdChanges(doc, { t: 'moved', update, seq, at }, by), held: true }
+    core.hold(doc, { t: 'moved', update, seq, at }, by)
+    return 'held'
   }
-  const changes: Change[] = []
   doc.took(update, seq)
   const resolution = judged.resolution
   doc.write((live) => turn(doc.shape, live, merged, resolution, MINE))
   doc.flush()
-  changes.push(...keepLosers(core, space, doc.id, judged.lost, local, remote))
-  changes.push(...core.docChanges(doc))
-  return { changes, held: false }
+  keepLosers(core, space, doc.id, judged.lost, local, remote)
+  return 'joined'
 }
 export function typedSince(
   core: Core,
@@ -52,7 +50,7 @@ export function typedSince(
   { chosen }: Answer,
   base: string,
   words: string,
-): Change[] {
+): void {
   const now = doc.text()
   const times = { local: 0, remote: 1 }
   const typed = judge(doc.shape, base, words, chosen, times)
@@ -60,7 +58,7 @@ export function typedSince(
   const local = [typed, met].some((one) => one.resolution === null || one.lost.local)
   doc.write((live) => turn(doc.shape, live, now, met.resolution ?? now, MINE))
   doc.flush()
-  return [...keepLosers(core, space, doc.id, { local, remote: false }, words, now), ...core.docChanges(doc)]
+  keepLosers(core, space, doc.id, { local, remote: false }, words, now)
 }
 export function keepLosers(
   core: Core,
@@ -69,17 +67,7 @@ export function keepLosers(
   lost: { local: boolean; remote: boolean },
   local: string,
   remote: string,
-): Change[] {
-  const changes: Change[] = []
+): void {
   const texts = [...(lost.local ? [local] : []), ...(lost.remote ? [remote] : [])]
-  for (const text of texts) {
-    const { one, change } = core.outgoing(
-      space,
-      { t: 'keep', keep: { id, text, device: core.device } },
-      space.row.cursor,
-    )
-    space.outbox.push(one)
-    changes.push(change, core.counterRow())
-  }
-  return changes
+  for (const text of texts) core.keeping(space, { t: 'keep', keep: { id, text, device: core.device } })
 }

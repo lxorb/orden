@@ -1,5 +1,5 @@
 import * as Y from 'yjs'
-import { fileOf, fileOfUpdates, type Shape } from './kinds'
+import { fileOf, fileOfUpdates, type Shape, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
 import type { DocRow } from './store'
 
@@ -22,7 +22,6 @@ export class Doc {
   unsaved: Uint8Array[] = []
   private roomed: Uint8Array[] = []
   live: Y.Doc | null = null
-  dirty = false
   replaced: ((doc: Y.Doc) => void) | null = null
   touched: (() => void) | null = null
   private constructor(
@@ -36,7 +35,9 @@ export class Doc {
     public seq: number,
     public pulled: number,
     public flight: Flight | null,
+    private behind: boolean,
     private readonly now: () => number,
+    private readonly changed: (doc: Doc) => void,
   ) {}
   static fresh(
     id: string,
@@ -44,14 +45,13 @@ export class Doc {
     epoch: number,
     client: number,
     now: () => number,
+    changed: (doc: Doc) => void,
     confirmed: Uint8Array = EMPTY,
     seq = 0,
   ): Doc {
-    const doc = new Doc(id, shape, epoch, client, confirmed, [], 0, seq, 0, null, now)
-    doc.dirty = true
-    return doc
+    return new Doc(id, shape, epoch, client, confirmed, [], 0, seq, 0, null, true, now, changed)
   }
-  static fromRow(row: DocRow, numbers: DocNumbers, shape: Shape, now: () => number): Doc {
+  static fromRow(row: DocRow, numbers: DocNumbers, shape: Shape, now: () => number, changed: (doc: Doc) => void): Doc {
     return new Doc(
       row.id,
       shape,
@@ -63,7 +63,9 @@ export class Doc {
       numbers.seq,
       numbers.pulled,
       numbers.flight,
+      numbers.behind === true,
       now,
+      changed,
     )
   }
   row(): DocRow {
@@ -84,6 +86,7 @@ export class Doc {
       pulled: this.pulled,
       pending: this.pending.length > 0,
       flight: this.flight,
+      ...(this.behind ? { behind: true } : {}),
     }
   }
   get hasPending(): boolean {
@@ -101,13 +104,14 @@ export class Doc {
     return doc
   }
   private heard(update: Uint8Array, origin: unknown) {
+    if (origin !== LOADED) this.behind = true
     if (origin === HERE || origin === MINE) {
       this.unsaved.push(update)
       this.pendingAt = Math.max(this.pendingAt, this.now())
       this.touched?.()
     } else if (origin === ROOM) {
       this.roomed.push(update)
-      this.dirty = true
+      this.changed(this)
     }
   }
   close() {
@@ -148,7 +152,7 @@ export class Doc {
     if (!this.unsaved.length) return false
     this.pending.push(merged(this.unsaved))
     this.unsaved = []
-    this.dirty = true
+    this.changed(this)
     const carried = this.flight?.count ?? 0
     if (this.pending.length > MOST_CHUNKS) {
       this.pending = [...this.pending.slice(0, carried), merged(this.pending.slice(carried))]
@@ -159,7 +163,7 @@ export class Doc {
     if (!this.flight) {
       if (!this.pending.length) return null
       this.flight = { push: newId(), count: this.pending.length }
-      this.dirty = true
+      this.changed(this)
     }
     return { push: this.flight.push, update: merged(this.pending.slice(0, this.flight.count)) }
   }
@@ -169,12 +173,12 @@ export class Doc {
     this.pending = this.pending.slice(count)
     this.flight = null
     this.seq = seq
-    this.dirty = true
+    this.changed(this)
   }
   land() {
     if (!this.flight) return
     this.flight = null
-    this.dirty = true
+    this.changed(this)
   }
   acked(seq: number, sv: Uint8Array) {
     let covered = 0
@@ -190,13 +194,23 @@ export class Doc {
       if (this.flight) this.flight = null
     }
     this.seq = Math.max(this.seq, seq)
-    this.dirty = true
+    this.changed(this)
   }
   took(update: Uint8Array, seq: number) {
     this.confirmed = merged([this.confirmedNow(), update])
     this.seq = seq
-    this.dirty = true
+    this.behind = true
+    this.changed(this)
     if (this.live) Y.applyUpdateV2(this.live, update, PULLED)
+  }
+  filed(words: string) {
+    if (!this.behind || unixLines(this.text()) !== words) return
+    this.behind = false
+    this.changed(this)
+  }
+  pulledTo(docSeq: number) {
+    this.pulled = docSeq
+    this.changed(this)
   }
   write(change: (doc: Y.Doc) => void) {
     const doc = this.open()
@@ -211,7 +225,8 @@ export class Doc {
     this.seq = seq
     this.epoch = epoch
     this.client = client
-    this.dirty = true
+    this.behind = true
+    this.changed(this)
     if (!this.live) return
     this.live.destroy()
     this.live = null
@@ -224,6 +239,6 @@ export class Doc {
   rotate(client: number) {
     this.client = client
     if (this.live) this.live.clientID = client
-    this.dirty = true
+    this.changed(this)
   }
 }

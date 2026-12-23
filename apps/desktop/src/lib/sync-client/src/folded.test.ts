@@ -40,7 +40,7 @@ async function settled(disk: MemoryDisk, rows: EntryRow[]) {
     isHeld: () => false,
     touched: new Set<string>(),
     inHand: new Map<string, number>(),
-    forgetChanges: () => [],
+    forget: () => undefined,
     entryChanges: () => [],
     commit: () => Promise.resolve(),
     events: {},

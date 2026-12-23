@@ -670,12 +670,14 @@ export class Engine implements AskedEngine {
     return this.core.use(async () => {
       const space = this.core.spaceOf(id)
       if (!space) return
-      await this.core.commit(keepLosers(this.core, space, id, lost, local, remote))
+      keepLosers(this.core, space, id, lost, local, remote)
+      await this.core.commit()
     })
   }
   async typedSince(doc: Doc, answer: Answer, base: string, words: string): Promise<void> {
     const space = this.core.spaceOf(doc.id)
-    if (space) await this.core.commit(typedSince(this.core, space, doc, answer, base, words))
+    if (space) typedSince(this.core, space, doc, answer, base, words)
+    await this.core.commit()
   }
   saves(id: string): void {
     const holding = this.core.held.get(id)
@@ -686,14 +688,15 @@ export class Engine implements AskedEngine {
       const space = this.core.spaceOf(doc.id)
       const entry = space?.entries.get(doc.id)
       doc.flush()
-      await this.core.commit(this.core.docChanges(doc))
+      await this.core.commit()
       if (space && entry && !this.core.isHeld(doc.id)) {
         await this.core.commit(await project(this.core, space, entry, doc))
       }
     })
   }
   holdFile(doc: Doc, base: string, local: string): Promise<void> {
-    return this.core.commit(this.core.holdChanges(doc, { t: 'file', base, local }, null))
+    this.core.hold(doc, { t: 'file', base, local }, null)
+    return this.core.commit()
   }
   pause(): Promise<void> {
     return this.core.use(() => this.paused())
@@ -702,7 +705,6 @@ export class Engine implements AskedEngine {
     const changes: Change[] = []
     for (const doc of [...this.core.docs.values()]) {
       if (this.core.pinned.has(doc.id) || !doc.flush()) continue
-      changes.push(...this.core.docChanges(doc))
       const space = this.core.spaceOf(doc.id)
       const entry = space?.entries.get(doc.id)
       if (space && entry) changes.push(...(await project(this.core, space, entry, doc)))
@@ -743,8 +745,8 @@ export class Engine implements AskedEngine {
       doc.flush()
       const by = this.core.by.get(id) ?? null
       const met = await rejoin(this.core, space, doc, update, doc.seq, this.core.world.now(), by)
-      await this.core.commit(met.changes)
-      return met.held ? 'hold' : 'go'
+      await this.core.commit()
+      return met === 'held' ? 'hold' : 'go'
     })
   }
   acked(id: string, seq: number, sv: Uint8Array): Promise<void> {
@@ -753,7 +755,7 @@ export class Engine implements AskedEngine {
       if (!doc) return
       doc.flush()
       doc.acked(seq, sv)
-      await this.core.commit(this.core.docChanges(doc))
+      await this.core.commit()
     })
   }
   joins(id: string): boolean {
@@ -777,10 +779,8 @@ export class Engine implements AskedEngine {
   letGo(id: string): Promise<void> {
     return this.core.use(async () => {
       this.core.pinned.delete(id)
-      const doc = this.core.docs.get(id)
-      if (!doc) return
-      doc.flush()
-      await this.core.commit(this.core.dirtyChanges())
+      this.core.docs.get(id)?.flush()
+      await this.core.commit()
     })
   }
   flush(): Promise<void> {
@@ -793,8 +793,8 @@ export class Engine implements AskedEngine {
     })
   }
   private async writtenDown(): Promise<void> {
-    for (const doc of this.core.docs.values()) doc.flush()
-    await this.core.commit(this.core.dirtyChanges())
+    this.core.flush()
+    await this.core.commit()
   }
   stop() {
     this.core.life += 1

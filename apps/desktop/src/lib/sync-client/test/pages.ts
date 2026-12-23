@@ -8,6 +8,7 @@ import { type Windows, windows } from '../../platform/src/api'
 import { acrossStarting, workspace } from '../../workspace/src/api'
 import { get, MemoryDisk, MemoryStore, runner } from '../src/api'
 import { memoryStorage } from './memory-storage'
+import { noteOf } from './note-of'
 import { owesWords, settled } from './owes'
 import { locksOf } from './window-pair'
 
@@ -160,7 +161,7 @@ export function pagesAndTheEngine({ others, follower, opening, worlds, joining }
         await runner.passNow()
       }
       expect(engine().core.isHeld(id)).toBe(false)
-      const doc = (await engine().core.doc(id))?.text() ?? ''
+      const doc = (await noteOf(engine(), id))?.text() ?? ''
       const written = (await engine().core.store.read([get('written', id)]))[0]?.text
       const shown = pages.flatMap((page) => (page.shown.length ? [page.text] : []))
       expect([disk.files.get(PATH), written, ...shown].filter((text) => text !== doc)).toEqual([])
@@ -219,7 +220,7 @@ export function pagesAndTheEngine({ others, follower, opening, worlds, joining }
       await it.shows(page)
       if (page.owes) await page.saves()
       await runner.passNow()
-      const doc = (await engine().core.doc(id ?? ''))?.text()
+      const doc = (await noteOf(engine(), id ?? ''))?.text()
       expect([page.text, it.disk.files.get(PATH), doc]).toEqual(Array(3).fill(`${next}${LATER}`))
     }
   })

@@ -83,13 +83,10 @@ function fixture(bytes: string, role = 'owner') {
     isHeld: (id: string) => held.has(id),
     hasPending: () => false,
     inHand: new Set<string>(),
-    forgetChanges: () => [],
-    letGoChanges: () => [],
+    forget: () => undefined,
+    letGo: () => undefined,
     entryChanges: () => [],
-    holdBlobChanges: (id: string) => {
-      held.add(id)
-      return []
-    },
+    holdBlob: (id: string) => held.add(id),
     commit: (changes: Change[]) => {
       committed.push(...changes)
       return Promise.resolve()

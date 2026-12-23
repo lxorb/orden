@@ -5,6 +5,7 @@ import { carriedIds, carriedRows, isLocal, localFirst, localSpaceId } from './lo
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import type { World } from './world'
+import { noteOf } from '../test/note-of'
 
 const ROOT = '/device/space'
 interface Here {
@@ -95,7 +96,7 @@ describe('a space used signed out', () => {
     expect(notes?.parent).toBe(work?.id)
     expect(space.outbox).toEqual([])
     expect(here.engine.core.hasPending(plan?.id ?? '')).toBe(false)
-    expect((await here.engine.core.doc(notes?.id ?? ''))?.text()).toBe('eggs')
+    expect((await noteOf(here.engine, notes?.id ?? ''))?.text()).toBe('eggs')
     expect(here.asked).toEqual([])
     expect(here.engine.waiting(here.space)).toBe(false)
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe('ship it')
@@ -114,7 +115,7 @@ describe('a space used signed out', () => {
     await here.engine.pass(here.space)
     const latinNote = spaceOf(here).at('Latin.md')
     expect(latinNote?.kind).toBe('note')
-    expect((await here.engine.core.doc(latinNote?.id ?? ''))?.text()).toBe('')
+    expect((await noteOf(here.engine, latinNote?.id ?? ''))?.text()).toBe('')
     expect(here.disk.bytes.get(`${ROOT}/Latin.md`)).toEqual(latin)
   })
   test('keeps an entry its id through a rename and a move, and the disk where they put it', async () => {
@@ -147,7 +148,7 @@ describe('a space used signed out', () => {
     here.engine.stop()
     const again = await here.launch()
     expect(again.core.spaces.get(here.space)?.at('Plan.md')?.id).toBe(id)
-    expect((await again.core.doc(id))?.text()).toBe('ship it today')
+    expect((await noteOf(again, id))?.text()).toBe('ship it today')
     await again.pass(here.space)
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe('ship it today')
   })
@@ -193,7 +194,7 @@ describe('a space used signed out', () => {
     expect(idea?.id).not.toBe(made)
     expect(idea?.parent).toBe(work)
     expect(spaceOf(here).isLive(idea?.id ?? '')).toBe(true)
-    expect((await here.engine.core.doc(idea?.id ?? ''))?.text()).toBe('words')
+    expect((await noteOf(here.engine, idea?.id ?? ''))?.text()).toBe('words')
     expect(here.disk.files.get(`${ROOT}/Work/Idea.md`)).toBe('words')
     expect(spaceOf(here).outbox).toEqual([])
   })

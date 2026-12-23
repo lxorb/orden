@@ -69,7 +69,7 @@ export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   const life = core.life
   const alive = () => core.life === life
   const passed = unpassed()
-  await core.commit(flushAll(core))
+  core.flush()
   await core.commit(unstackedNames(core, space))
   if (!alive()) return passed
   if (!(await sendKeeps(core, space, alive, passed))) return passed
@@ -100,10 +100,6 @@ export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   if (unsettled) throw unsettled.error
   passed.finished = !passed.unanswered.size
   return passed
-}
-export function flushAll(core: Core): Change[] {
-  for (const doc of core.docs.values()) doc.flush()
-  return core.dirtyChanges()
 }
 async function ask(core: Core, space: SpaceState, route: Parameters<Core['world']['account']['ask']>[0], body: object) {
   return await core.world.account.ask(route, body, space.id)
@@ -185,7 +181,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       }
     }
     space.outbox = queue
-    changes.push(...unmade(core, space, waiting, folded))
+    unmade(core, space, waiting, folded)
     const batch = nextOps(space, making)
     for (const one of batch) {
       if (one.record.t !== 'op') continue
@@ -379,14 +375,14 @@ function unplaced(space: SpaceState, batch: readonly Outboxed[], error: Refused)
 function changesOf(core: Core, space: SpaceState, batch: readonly Outboxed[]): Change[] {
   return [...batch.map((one) => put('outbox', one.row)), ...core.orderChanges(space)]
 }
-function unmade(core: Core, space: SpaceState, waiting: readonly Outboxed[], folded: readonly Op[]): Change[] {
+function unmade(core: Core, space: SpaceState, waiting: readonly Outboxed[], folded: readonly Op[]): void {
   const left = new Set(folded.map((op) => op.id))
   const ids = waiting.flatMap(({ record }) =>
     record.t === 'op' && (record.op.t === 'create' || record.op.t === 'mkdir') && !left.has(record.op.id)
       ? [record.op.id]
       : [],
   )
-  return dropUnmade(core, space, ids)
+  dropUnmade(core, space, ids)
 }
 export async function refused(core: Core, space: SpaceState, op: Op, why: string, base?: string): Promise<Change[]> {
   if (op.t === 'delete' && why === 'edited') {
@@ -410,8 +406,8 @@ export async function refused(core: Core, space: SpaceState, op: Op, why: string
   if (why === 'gone' && carried(op) && remaking(space, op.id))
     return enqueue(core, space, { ...op, op: core.nextId('o') })
   if ((op.t === 'create' || op.t === 'mkdir') && why === 'role') {
-    space.entries.delete(op.id)
-    return [remove('entries', op.id), ...core.forgetChanges(op.id)]
+    core.drop(space, op.id)
+    return []
   }
   if (op.t === 'create' && why === 'gone' && op.parent !== null) {
     const again: Op = { ...op, op: core.nextId('o'), parent: null, seen: space.row.cursor }
@@ -433,16 +429,15 @@ export async function madeAnew(core: Core, space: SpaceState, id: string): Promi
   const seen = holdsDocument(entry.kind) ? await space.disk.look(full) : null
   if (seen && seen.kind !== 'text') return []
   const text = seen?.text
-  space.entries.delete(id)
+  core.drop(space, id)
   space.changed()
-  const changes: Change[] = [remove('entries', id), ...core.forgetChanges(id)]
   const again = await made(core, space, {
     path,
     folder: entry.kind === 'folder',
     ...(entry.kind === 'folder' ? {} : { kind: entry.kind as Exclude<EntryKind, 'folder'> }),
     ...(text === undefined ? {} : { text: unixLines(text) }),
   })
-  return [...changes, ...again.changes]
+  return again.changes
 }
 async function remade(core: Core, space: SpaceState, id: string): Promise<Change[]> {
   const entry = space.entries.get(id)
@@ -566,7 +561,6 @@ function sure(space: SpaceState): EntryRow[] {
 }
 export async function settleDisk(core: Core, space: SpaceState, sending = false) {
   if (!(await space.disk.here())) return
-  const forgets: Change[] = []
   const emptied = [...space.emptied].join('\n')
   const moved = await settle(space, {
     disk: space.disk,
@@ -583,7 +577,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
       if (heard && was.kind === 'text') await core.commit(await foldedOut(core, space, entry))
       return was
     },
-    forget: (id) => forgets.push(...core.forgetChanges(id)),
+    forget: (id) => core.forget(id),
     busy: (id) => core.inHand.has(id),
   })
   const wanted = space.paths()
@@ -593,7 +587,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
     const doc = await core.doc(entry.id)
     if (doc) placed.push(...(await project(core, space, entry, doc)))
   }
-  await core.commit([...core.entryChanges(moved), ...forgets, ...placed])
+  await core.commit([...core.entryChanges(moved), ...placed])
   if (moved.length) core.events.placed?.({ moved: moved.length })
   if (space.emptied.size && (await space.disk.here()))
     await emptiedGone(space, space.disk, (root, path) => core.world.join(root, path))
@@ -625,8 +619,7 @@ async function cameBackUnsent(core: Core, space: SpaceState): Promise<Change[]> 
     const entry = space.entries.get(id)
     const unsent = entry && space.isLive(id) ? await core.unbinned(id) : null
     if (!entry || !unsent) continue
-    changes.push(...unsent.changes)
-    if (!entry.local_path) changes.push(...(await project(core, space, entry, unsent.doc)))
+    if (!entry.local_path) changes.push(...(await project(core, space, entry, unsent)))
   }
   return changes
 }
@@ -694,16 +687,16 @@ async function pullDocs(
         continue
       }
       const epoch = anew.get(one.id)
+      const docSeq = wanted.get(one.id)?.docSeq ?? 0
       if (doc && epoch !== undefined) {
         doc.restart(one.update, one.seq, epoch, core.freshClient())
-        doc.pulled = 0
+        doc.pulledTo(docSeq)
       } else {
         doc ??= core.made(one.id, shape, wanted.get(one.id)?.epoch ?? 1)
         doc.took(one.update, one.seq)
+        doc.pulledTo(Math.max(doc.pulled, docSeq))
       }
-      doc.pulled = Math.max(doc.pulled, wanted.get(one.id)?.docSeq ?? 0)
       wanted.delete(one.id)
-      changes.push(...core.docChanges(doc))
       try {
         changes.push(...(await foldedThenProjected(core, space, entry, doc)))
       } catch (error) {
@@ -727,12 +720,11 @@ async function mergeDays(core: Core, space: SpaceState) {
     const { mine, into, create, after } = one.record.merge
     const changes: Change[] = []
     const ours = await core.doc(mine)
-    const words = ours?.text() ?? null
     const done = () => {
       space.outbox = space.outbox.filter((other) => other !== one)
       changes.push(remove('outbox', one.row.op_id))
     }
-    if (words === null) {
+    if (!ours) {
       done()
       await core.commit(changes)
       continue
@@ -752,19 +744,20 @@ async function mergeDays(core: Core, space: SpaceState) {
     }
     const theirs = await core.doc(into)
     if (!theirs || !target || core.hasPending(into) || core.isHeld(into)) continue
-    const handed = core.pinned.has(mine) ? null : await handedOver(core, space, mine)
-    if (!handed) continue
-    changes.push(...handed, ...handedOn(space, mine, into))
+    if (core.pinned.has(mine) || !(await offDisk(core, space, mine))) continue
+    if (core.pinned.has(mine) || !core.current(ours) || !core.current(theirs) || core.isHeld(into)) continue
+    const words = ours.text()
+    core.drop(space, mine)
+    changes.push(...handedOn(space, mine, into))
     const base = create.mergeable?.text ?? ''
     const remote = theirs.text()
     if (target.parent === null && carriedOwn(target.name)) {
       const resolution = withTasksOf(remote, words)
       theirs.write((live) => turn(theirs.shape, live, remote, resolution, MINE))
       theirs.flush()
-      changes.push(...core.docChanges(theirs))
       changes.push(...(await project(core, space, target, theirs)))
     } else {
-      const times = { local: ours?.pendingAt ?? 0, remote: theirs.pendingAt }
+      const times = { local: ours.pendingAt, remote: theirs.pendingAt }
       const judged = judge(theirs.shape, base, words, remote, times)
       const held = judged.resolution === null
       core.classified.push({
@@ -778,13 +771,12 @@ async function mergeDays(core: Core, space: SpaceState) {
       })
       if (judged.resolution === null) {
         const conflict = { t: 'merge', base, local: words, from: mine } as const
-        changes.push(...core.holdChanges(theirs, conflict, core.by.get(into) ?? null))
+        core.hold(theirs, conflict, core.by.get(into) ?? null)
       } else {
         const resolution = judged.resolution
-        changes.push(...keepLosers(core, space, into, judged.lost, words, remote))
+        keepLosers(core, space, into, judged.lost, words, remote)
         theirs.write((live) => turn(theirs.shape, live, remote, resolution, MINE))
         theirs.flush()
-        changes.push(...core.docChanges(theirs))
         changes.push(...(await project(core, space, target, theirs)))
       }
     }
@@ -793,24 +785,28 @@ async function mergeDays(core: Core, space: SpaceState) {
     await core.commit(changes)
   }
 }
-async function handedOver(core: Core, space: SpaceState, mine: string): Promise<Change[] | null> {
-  const path = space.entries.get(mine)?.local_path
-  if (path) {
-    const full = core.world.join(space.row.root, path)
-    const seen = await space.disk.look(full)
-    if (seen.kind === 'unread') return null
-    if (seen.kind === 'text') {
-      if ((await core.world.digest(unixLines(seen.text))) !== space.entries.get(mine)?.written_hash) return null
-      try {
-        await space.disk.remove(full, seen)
-      } catch (error) {
-        if (error instanceof ChangedSince) return null
-        throw error
-      }
-    }
+async function offDisk(core: Core, space: SpaceState, mine: string): Promise<boolean> {
+  const entry = space.entries.get(mine)
+  if (!entry?.local_path) return true
+  const path = entry.local_path
+  const full = core.world.join(space.row.root, path)
+  const seen = await space.disk.look(full)
+  if (seen.kind !== 'text') return seen.kind === 'gone'
+  if ((await core.world.digest(unixLines(seen.text))) !== entry.written_hash || entry.local_path !== path) return false
+  const at = async (local: string) => {
+    entry.local_path = local
+    space.changed()
+    await core.commit(core.entryChanges([entry]))
   }
-  space.entries.delete(mine)
-  return [remove('entries', mine), ...core.forgetChanges(mine)]
+  await at('')
+  try {
+    await space.disk.remove(full, seen)
+    return true
+  } catch (error) {
+    await at(path)
+    if (error instanceof ChangedSince) return false
+    throw error
+  }
 }
 function pushable(core: Core, entry: EntryRow): boolean {
   if (!Core.isDocument(entry) || entry.seq === null) return false
@@ -853,7 +849,6 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
   while (at < due.length) {
     const going: PushDoc[] = []
     const docs = new Map<string, Doc>()
-    const before: Change[] = []
     let bytes = 0
     while (at < due.length && going.length < PUSH_BATCH) {
       const entry = due[at]
@@ -872,7 +867,6 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
         at += 1
         doc.land()
         if (entry) refusedAgain(core, entry, 'large')
-        before.push(...core.docChanges(doc))
         continue
       }
       if (going.length && bytes + out.update.byteLength > PUSH_BYTES) break
@@ -888,13 +882,12 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
         update: out.update,
         at: doc.pendingAt,
       })
-      before.push(...core.docChanges(doc))
     }
     if (!going.length) {
-      if (before.length) await core.commit(before)
+      await core.commit()
       continue
     }
-    await core.commit([...before, core.counterRow()])
+    await core.commit([core.counterRow()])
     if (!alive()) return null
     const reply = await ask(core, space, 'push', { docs: going })
     if (!alive() || reply === null) return null
@@ -914,7 +907,6 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       if ('refused' in one) {
         doc.land()
         refusedAgain(core, entry, one.refused)
-        changes.push(...core.docChanges(doc))
         continue
       }
       refusals.get(core)?.delete(one.id)
@@ -925,14 +917,13 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
         doc.land()
         if (!core.isHeld(one.id)) {
           const by = core.by.get(one.id) ?? null
-          changes.push(...(await rejoin(core, space, doc, one.moved, one.seq, one.at, by)).changes)
-          if (!core.isHeld(one.id)) changes.push(...(await project(core, space, entry, doc)))
+          const met = await rejoin(core, space, doc, one.moved, one.seq, one.at, by)
+          if (met === 'joined') changes.push(...(await project(core, space, entry, doc)))
         }
       } else {
         doc.land()
         changes.push(...(await newEpoch(core, space, entry, doc, one.epoch)))
       }
-      changes.push(...core.docChanges(doc))
     }
     await core.commit(changes)
     if (!alive()) return null
@@ -945,7 +936,7 @@ async function readOnly(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
   const theirs = doc.text()
   const lost = entry.local_path !== '' && local.trim() !== '' && local !== theirs
   if (lost) await setAside(core, space, entry.local_path, local, theirs)
-  return [...core.docChanges(doc), ...(await project(core, space, entry, doc))]
+  return await project(core, space, entry, doc)
 }
 async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, epoch: number): Promise<Change[]> {
   const reply = await ask(core, space, 'pull', {
@@ -972,12 +963,12 @@ async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
     ...(judged.merged === undefined ? {} : { merged: judged.merged }),
   })
   if (judged.resolution === null) {
-    return core.holdChanges(doc, { t: 'file', base, local }, core.by.get(doc.id) ?? null)
+    core.hold(doc, { t: 'file', base, local }, core.by.get(doc.id) ?? null)
+    return []
   }
   const resolution = judged.resolution
-  const changes = keepLosers(core, space, doc.id, judged.lost, local, remote)
+  keepLosers(core, space, doc.id, judged.lost, local, remote)
   doc.write((live) => turn(doc.shape, live, remote, resolution, MINE))
   doc.flush()
-  changes.push(...core.docChanges(doc), ...(await project(core, space, entry, doc)))
-  return changes
+  return await project(core, space, entry, doc)
 }

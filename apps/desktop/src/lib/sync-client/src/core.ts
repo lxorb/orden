@@ -56,7 +56,19 @@ import {
   firstOf,
   type Early,
 } from './records'
-import { clear, get, put, remove, scan, type Change, type EntryRow, type HeldRow, type SyncStore } from './store'
+import {
+  clear,
+  get,
+  patch,
+  put,
+  remove,
+  scan,
+  type Change,
+  type EntryRow,
+  type HeldRow,
+  type SyncStore,
+  type TableName,
+} from './store'
 import type { RootMark, SeenRoot } from '../../platform/src/api'
 import type { Diskless } from './root-disk'
 import type { World } from './world'
@@ -108,7 +120,6 @@ export class Core {
   readonly pinned = new Set<string>()
   readonly held = new Map<string, Holding>()
   readonly answers = new Map<string, Answer>()
-  readonly writtenNow = new Map<string, string>()
   private readonly sent = new Map<string, readonly string[]>()
   readonly wants = new Map<string, Wants>()
   readonly firsts = new Set<string>()
@@ -133,6 +144,7 @@ export class Core {
   life = 0
   private writing: Promise<unknown> = Promise.resolve()
   private refused: Change[] = []
+  private readonly due = new Map<string, () => Change>()
   private counter = 0
   private lastMade = 0
   private constructor(
@@ -176,6 +188,7 @@ export class Core {
       if (root) roots.set(...root)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
+      if (read?.numbers.behind) core.unfolded.add(read.id)
       const sent = sentOf(row)
       if (sent) core.sent.set(sent.id, sent.sent)
       const binned = binnedOf(row)
@@ -240,28 +253,45 @@ export class Core {
     }
     return core
   }
-  commit(changes: readonly Change[]): Promise<void> {
+  private owe(table: TableName, key: string, now: () => Change): void {
+    this.due.set(`${table}/${key}`, now)
+  }
+  private oweEntry(id: string): void {
+    this.owe('entries', id, () => {
+      const entry = this.entry(id)
+      return entry ? patch('entries', id, { written_hash: entry.written_hash }) : remove('entries', id)
+    })
+  }
+  private entryNow(change: Change): Change {
+    if (change.t !== 'put' || change.table !== 'entries') return change
+    const entry = this.entry(change.row.id)
+    return entry ? put('entries', { ...entry }) : remove('entries', change.row.id)
+  }
+  commit(changes: readonly Change[] = []): Promise<void> {
     const wanted = this.wantChanges()
-    if (!changes.length && !wanted.length && !this.refused.length) {
+    if (!changes.length && !wanted.length && !this.refused.length && !this.due.size) {
       return this.writing.then(() => undefined)
     }
     const next = this.writing.then(async () => {
+      const rows = [...this.refused, ...changes, ...wanted]
+      if (!rows.length && !this.due.size) return
       if (this.clean) {
         await this.store.cleanExit(false)
         this.clean = false
       }
-      const batch = [...this.refused, ...changes, ...wanted]
+      const handed = rows.map((one) => this.entryNow(one))
+      const due = [...this.due]
+      const written = [...handed, ...due.map(([, now]) => now())]
       this.refused = []
       try {
-        await this.store.write(batch)
+        await this.store.write(written)
       } catch (error) {
-        this.refused = batch
+        this.refused = handed
         throw error
       }
-      for (const one of batch) {
+      for (const [row, now] of due) if (this.due.get(row) === now) this.due.delete(row)
+      for (const one of written) {
         if (one.t === 'delete' && one.table === 'held' && !this.held.has(one.key)) this.events.free?.({ id: one.key })
-        if (one.t !== 'put' || one.table !== 'written') continue
-        if (this.writtenNow.get(one.row.id) === one.row.text) this.writtenNow.delete(one.row.id)
       }
     })
     this.writing = next.catch(() => undefined)
@@ -302,8 +332,8 @@ export class Core {
     if (!space) return []
     const changes: Change[] = []
     for (const entry of space.entries.values()) {
-      changes.push(...this.letGoChanges(entry.id))
-      if (this.hasDoc(entry.id) || this.binned.has(entry.id)) changes.push(...this.forgetChanges(entry.id))
+      this.letGo(entry.id)
+      if (this.hasDoc(entry.id) || this.binned.has(entry.id)) this.forget(entry.id)
     }
     this.spaces.delete(spaceId)
     for (const id of new Set([...space.keeping.used.keys(), ...space.keeping.used.dirty])) {
@@ -408,6 +438,7 @@ export class Core {
     return this.docs.has(id) || this.numbers.has(id)
   }
   async doc(id: string): Promise<Doc | null> {
+    if (!this.busy) throw new Error('a note is read outside use')
     const held = this.docs.get(id)
     if (held) return held
     const numbers = this.numbers.get(id)
@@ -417,95 +448,109 @@ export class Core {
     const again = this.docs.get(id)
     if (again) return again
     if (!row) return null
-    const doc = Doc.fromRow(row, numbers, shape, () => this.world.now())
+    const doc = Doc.fromRow(row, numbers, shape, () => this.world.now(), this.changed)
     this.adopt(doc)
     return doc
   }
   made(id: string, shape: Shape, epoch: number, confirmed?: Uint8Array, seq = 0): Doc {
-    const doc = Doc.fresh(id, shape, epoch, this.freshClient(), () => this.world.now(), confirmed, seq)
+    const doc = Doc.fresh(id, shape, epoch, this.freshClient(), () => this.world.now(), this.changed, confirmed, seq)
     this.generations.set(id, this.generation)
     this.adopt(doc)
+    this.changed(doc)
     return doc
   }
   private adopt(doc: Doc) {
     this.docs.set(doc.id, doc)
-    this.numbers.set(doc.id, doc.numbers())
     if ((this.generations.get(doc.id) ?? 0) < this.generation) {
-      doc.rotate(this.freshClient())
       this.generations.set(doc.id, this.generation)
+      doc.rotate(this.freshClient())
     }
   }
-  docChanges(doc: Doc): Change[] {
-    doc.dirty = false
-    this.numbers.set(doc.id, doc.numbers())
-    return [
-      put('docs', doc.row()),
-      put('meta', numbersRow(doc.id, doc.numbers())),
-      put('meta', { key: `${GEN}${doc.id}`, value: this.generations.get(doc.id) ?? 0 }),
-    ]
+  private readonly changed = (doc: Doc): void => {
+    const { id } = doc
+    if (!this.current(doc)) return
+    this.numbers.set(id, doc.numbers())
+    const generation = this.generations.get(id) ?? 0
+    this.owe('docs', id, () => put('docs', doc.row()))
+    this.owe('meta', numbersKey(id), () => put('meta', numbersRow(id, doc.numbers())))
+    this.owe('meta', `${GEN}${id}`, () => put('meta', { key: `${GEN}${id}`, value: generation }))
   }
-  dirtyChanges(): Change[] {
-    const out: Change[] = []
-    for (const doc of this.docs.values()) if (doc.dirty) out.push(...this.docChanges(doc))
-    return out
+  flush(): void {
+    for (const doc of this.docs.values()) doc.flush()
+  }
+  async written(id: string): Promise<string | null> {
+    const [row] = await this.store.read([get('written', id)])
+    const due = this.due.get(`written/${id}`)?.()
+    if (!due) return row?.text ?? null
+    return due.t === 'put' && due.table === 'written' ? due.row.text : null
   }
   sentTo(id: string): readonly string[] {
     return this.sent.get(id) ?? []
   }
-  sends(id: string, words: string): Change[] {
+  sends(id: string, words: string): void {
     const sent = this.sentTo(id)
-    if (sent.at(-1) === words) return []
-    return this.sentChanges(id, [...sent.filter((one) => one !== words), words].slice(-SENT_KEPT))
+    if (sent.at(-1) === words) return
+    this.sentNow(id, [...sent.filter((one) => one !== words), words].slice(-SENT_KEPT))
   }
-  landed(id: string, words: string): Change[] {
-    this.writtenNow.set(id, words)
+  landed(id: string, words: string): void {
+    this.docs.get(id)?.filed(words)
+    this.owe('written', id, () => put('written', { id, text: words }))
+    this.oweEntry(id)
     const answer = this.answers.get(id)
     if (answer && words !== answer.asked) answer.landed = true
     const sent = this.sentTo(id)
     const at = sent.indexOf(words)
-    return this.sentChanges(id, at < 0 ? [] : sent.slice(at + 1))
+    this.sentNow(id, at < 0 ? [] : sent.slice(at + 1))
   }
-  private sentChanges(id: string, sent: readonly string[]): Change[] {
-    if (!sent.length) return this.sent.delete(id) ? [remove('meta', sentKey(id))] : []
-    this.sent.set(id, sent)
-    return [put('meta', sentRow(id, sent))]
+  private sentNow(id: string, sent: readonly string[]): void {
+    if (sent.length) this.sent.set(id, sent)
+    else if (!this.sent.delete(id)) return
+    this.owe('meta', sentKey(id), () => (sent.length ? put('meta', sentRow(id, sent)) : remove('meta', sentKey(id))))
   }
-  forgetChanges(id: string): Change[] {
-    this.writtenNow.delete(id)
-    const changes = [remove('docs', id), remove('written', id), ...this.sentChanges(id, []), ...this.closedChanges(id)]
-    if (this.binned.delete(id)) changes.push(remove('meta', binnedKey(id)))
-    return changes
+  forget(id: string): void {
+    this.closed(id)
+    this.owe('docs', id, () => remove('docs', id))
+    this.owe('written', id, () => remove('written', id))
+    this.sentNow(id, [])
+    if (this.binned.delete(id)) this.owe('meta', binnedKey(id), () => remove('meta', binnedKey(id)))
   }
-  private closedChanges(id: string): Change[] {
+  drop(space: SpaceState, id: string): void {
+    space.entries.delete(id)
+    this.forget(id)
+    this.oweEntry(id)
+  }
+  private closed(id: string): void {
     this.docs.get(id)?.close()
     this.docs.delete(id)
     this.numbers.delete(id)
     this.generations.delete(id)
     this.pinned.delete(id)
-    return [remove('meta', numbersKey(id)), remove('meta', `${GEN}${id}`)]
+    this.owe('meta', numbersKey(id), () => remove('meta', numbersKey(id)))
+    this.owe('meta', `${GEN}${id}`, () => remove('meta', `${GEN}${id}`))
   }
-  binChanges(id: string): Change[] {
-    const doc = this.docs.get(id)
-    doc?.flush()
-    const numbers = doc?.numbers() ?? this.numbers.get(id)
-    if (!numbers || (!numbers.pending && this.held.get(id)?.against.t !== 'file')) return this.forgetChanges(id)
+  bin(id: string): void {
+    this.docs.get(id)?.flush()
+    const numbers = this.numbers.get(id)
+    if (!numbers || (!numbers.pending && this.held.get(id)?.against.t !== 'file')) {
+      this.forget(id)
+      return
+    }
+    this.closed(id)
     this.binned.set(id, numbers)
-    return [
-      ...(doc ? [put('docs', doc.row())] : []),
-      ...this.closedChanges(id),
-      put('meta', { key: binnedKey(id), value: JSON.stringify(numbers) }),
-    ]
+    this.owe('meta', binnedKey(id), () => put('meta', { key: binnedKey(id), value: JSON.stringify(numbers) }))
   }
-  async unbinned(id: string): Promise<{ doc: Doc; changes: Change[] } | null> {
+  async unbinned(id: string): Promise<Doc | null> {
     if (!this.binned.has(id)) return null
-    await this.commit([])
+    await this.commit()
     const numbers = this.binned.get(id)
     if (!numbers || this.hasDoc(id)) return null
     this.binned.delete(id)
     this.numbers.set(id, numbers)
     const doc = await this.doc(id)
-    if (!doc) this.numbers.delete(id)
-    return doc && { doc, changes: [...this.docChanges(doc), remove('meta', binnedKey(id))] }
+    this.owe('meta', binnedKey(id), () => remove('meta', binnedKey(id)))
+    if (doc) this.changed(doc)
+    else this.numbers.delete(id)
+    return doc
   }
   hasPending(id: string): boolean {
     const doc = this.docs.get(id)
@@ -540,7 +585,7 @@ export class Core {
   }
   private release() {
     for (const [id, doc] of this.docs) {
-      if (this.pinned.has(id) || doc.dirty || doc.unsaved.length) continue
+      if (this.pinned.has(id) || this.due.has(`docs/${id}`) || doc.unsaved.length) continue
       doc.close()
       this.docs.delete(id)
     }
@@ -557,24 +602,31 @@ export class Core {
     const one: Outboxed = { row, record }
     return { one, change: put('outbox', row) }
   }
-  holdChanges(doc: Doc, conflict: Conflict, by: string | null): Change[] {
-    const kept = doc.flush() ? this.docChanges(doc) : []
-    return [...kept, ...this.holding(doc.id, { ...conflict, asked: doc.asked(conflict) }, by)]
+  keeping(space: SpaceState, record: Outgoing): void {
+    const { one } = this.outgoing(space, record, space.row.cursor)
+    const { op_id } = one.row
+    space.outbox.push(one)
+    this.owe('outbox', op_id, () => (space.outbox.includes(one) ? put('outbox', one.row) : remove('outbox', op_id)))
+    this.owe('meta', COUNTER, () => this.counterRow())
   }
-  holdBlobChanges(id: string, against: BlobConflict): Change[] {
-    return this.holding(id, against, this.by.get(id) ?? null)
+  hold(doc: Doc, conflict: Conflict, by: string | null): void {
+    doc.flush()
+    this.holding(doc.id, { ...conflict, asked: doc.asked(conflict) }, by)
   }
-  private holding(id: string, against: Against, device: string | null): Change[] {
+  holdBlob(id: string, against: BlobConflict): void {
+    this.holding(id, against, this.by.get(id) ?? null)
+  }
+  private holding(id: string, against: Against, device: string | null): void {
     const row = { id, remote: againstBytes(against), remote_sv: new Uint8Array(), device, at: this.world.now() }
     this.held.set(id, { row, against })
     this.answers.delete(id)
+    this.owe('held', id, () => put('held', row))
     this.events.held?.()
-    return [put('held', row)]
   }
-  letGoChanges(id: string): Change[] {
-    if (!this.held.delete(id)) return []
+  letGo(id: string): void {
+    if (!this.held.delete(id)) return
+    this.owe('held', id, () => remove('held', id))
     this.events.held?.()
-    return [remove('held', id)]
   }
   isHeld(id: string): boolean {
     return this.held.has(id)

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
+import { noteOf } from '../test/note-of'
 import { type FreshDevice, freshDevice } from '../test/sim-device'
 import { firstPass } from './migrate'
 
@@ -193,7 +194,7 @@ describe('a note found at the first pass that does not read as words (lxorb/orde
     await here.engine.pass('sim')
     const latinNote = here.space().at('Latin.md')
     expect(latinNote?.kind).toBe('note')
-    expect((await here.engine.core.doc(latinNote?.id ?? ''))?.text()).toBe('')
+    expect((await noteOf(here.engine, latinNote?.id ?? ''))?.text()).toBe('')
     expect((await account.view()).entries.some((one) => one.name === 'Latin.md')).toBe(false)
     expect(here.disk.bytes.get(full(here, 'Latin.md'))).toEqual(latin)
   })

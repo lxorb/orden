@@ -3,7 +3,7 @@ import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
 import { isLocal } from './local'
 import { folderOf, hiddenPath, joined, nameOf, type SpaceState } from './places'
-import { readFine, readRefused, wantAgain, wrote } from './project'
+import { readFine, readRefused, wantAgain, wroteNow } from './project'
 import type { RootDisk } from './root-disk'
 import type { Change, EntryRow } from './store'
 
@@ -77,9 +77,9 @@ export async function arrived(core: Core, space: SpaceState, standing: readonly 
     }
     if (doc && doc.text() !== text && !against) {
       if (older) wantAgain(core, space, entry, doc)
-      else changes.push(...core.holdChanges(doc, { t: 'file', base: doc.text(), local: text }, null))
+      else core.hold(doc, { t: 'file', base: doc.text(), local: text }, null)
     }
-    changes.push(...(await wrote(core, entry, text)))
+    changes.push(...wroteNow(core, entry, text, hash))
   }
   return changes
 }

@@ -5,21 +5,18 @@ import type { Core } from './core'
 import { MINE } from './docs'
 import { usedChanges } from './keeping'
 import { holdsDocument, judge, readable, turn, unixLines } from './kinds'
-import { project, readFine, readRefused, saidUnsynced, wrote } from './project'
+import { project, readFine, readRefused, saidUnsynced, wroteNow } from './project'
 import { keepLosers, typedSince } from './rejoin'
 import type { SpaceState } from './places'
 import { LEFT } from './root-disk'
-import { get, type Change, type EntryRow } from './store'
+import type { Change, EntryRow } from './store'
 
-export async function writtenOf(core: Core, id: string): Promise<string | null> {
-  const [row] = await core.store.read([get('written', id)])
-  return core.writtenNow.get(id) ?? row?.text ?? null
-}
 export async function hashWritten(core: Core, entries: readonly EntryRow[]): Promise<void> {
   for (const entry of entries) {
     if (entry.written_hash !== null) continue
-    const text = await writtenOf(core, entry.id)
-    if (text !== null) entry.written_hash = await core.world.digest(text)
+    const text = await core.written(entry.id)
+    const digest = text === null ? null : await core.world.digest(text)
+    entry.written_hash ??= digest
   }
 }
 async function unsynced(core: Core, space: SpaceState, entry: EntryRow, full: string, read: string): Promise<void> {
@@ -73,11 +70,12 @@ export function foldIn(core: Core, space: SpaceState, entry: EntryRow): Promise<
 }
 export async function foldedOut(core: Core, space: SpaceState, entry: EntryRow): Promise<Change[]> {
   const changes = await foldIn(core, space, entry)
-  const doc = changes.length && !core.isHeld(entry.id) ? await core.doc(entry.id) : null
+  const owed = changes.length || core.numbers.get(entry.id)?.behind
+  const doc = owed && !core.isHeld(entry.id) ? await core.doc(entry.id) : null
   return doc ? [...changes, ...(await project(core, space, entry, doc))] : changes
 }
 async function knownOf(core: Core, id: string): Promise<string[]> {
-  const written = await writtenOf(core, id)
+  const written = await core.written(id)
   return [...(written === null ? [] : [written]), ...core.sentTo(id)]
 }
 function nearest(known: readonly string[], file: string): string | undefined {
@@ -103,10 +101,9 @@ export function landing(
   })
 }
 async function sending(core: Core, space: SpaceState, id: string, words: string): Promise<void> {
-  const doc = core.docs.get(id)
-  const changes = [...usedChanges(core, space, id, words.length), ...core.sends(id, words)]
-  if (doc?.flush()) changes.push(...core.docChanges(doc))
-  await core.commit(changes).catch((error: unknown) => {
+  core.docs.get(id)?.flush()
+  core.sends(id, words)
+  await core.commit(usedChanges(core, space, id, words.length)).catch((error: unknown) => {
     log('error', `sync: ${id} is written before its record - ${String(error)}`)
   })
 }
@@ -117,7 +114,8 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   if (!entry.local_path || core.isHeld(entry.id)) return []
   if (entry.written_hash === UNPROVEN) return await judgedAnew(core, space, [entry])
-  const full = core.world.join(space.row.root, entry.local_path)
+  const { local_path: path, written_hash: before } = entry
+  const full = core.world.join(space.row.root, path)
   const seen = await space.disk.look(full)
   if (seen === LEFT) core.unfolded.add(entry.id)
   else if (seen.kind === 'unread') readRefused(core, entry)
@@ -127,11 +125,16 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const file = unixLines(read)
   const doc = await core.doc(entry.id)
   if (!doc) return []
+  const written = await core.written(entry.id)
+  const known = await knownOf(core, entry.id)
+  const digest = await core.world.digest(file)
+  if (!core.current(doc) || entry.local_path !== path || entry.written_hash !== before || core.isHeld(entry.id)) {
+    core.unfolded.add(entry.id)
+    return []
+  }
   const ours = doc.text()
-  const written = await writtenOf(core, entry.id)
   const answer = core.answers.get(entry.id)
   const asked = answer && !answer.landed ? answer.asked : null
-  const known = await knownOf(core, entry.id)
   const ancestor = nearest(asked === null ? known : [...known, asked], file) ?? ours
   if (file !== ancestor && file !== ours && !readable(doc.shape, file)) {
     await unsynced(core, space, entry, full, read)
@@ -139,14 +142,15 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   readFine(core, entry.id)
   if (file === written) return []
-  if (file === ancestor || file === ours) return await wrote(core, entry, file)
+  if (file === ancestor || file === ours) return wroteNow(core, entry, file, digest)
   if (ancestor === ours) {
     doc.write((live) => turn(doc.shape, live, ancestor, file, MINE))
     doc.flush()
-    return [...core.docChanges(doc), ...(await wrote(core, entry, file))]
+    return wroteNow(core, entry, file, digest)
   }
   if (answer && ancestor === asked) {
-    return [...typedSince(core, space, doc, answer, ancestor, file), ...(await wrote(core, entry, file))]
+    typedSince(core, space, doc, answer, ancestor, file)
+    return wroteNow(core, entry, file, digest)
   }
   const times = { local: core.world.now(), remote: doc.pendingAt }
   const judged = judge(doc.shape, ancestor, file, ours, times)
@@ -163,12 +167,12 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     })
   }
   if (judged.resolution === null) {
-    return core.holdChanges(doc, { t: 'file', base: ancestor, local: file }, null)
+    core.hold(doc, { t: 'file', base: ancestor, local: file }, null)
+    return []
   }
   const resolution = judged.resolution
-  const changes = keepLosers(core, space, entry.id, judged.lost, file, ours)
+  keepLosers(core, space, entry.id, judged.lost, file, ours)
   doc.write((live) => turn(doc.shape, live, ours, resolution, MINE))
   doc.flush()
-  changes.push(...core.docChanges(doc), ...(await wrote(core, entry, file)))
-  return changes
+  return wroteNow(core, entry, file, digest)
 }

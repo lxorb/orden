@@ -71,26 +71,30 @@ function askedAbout(engine: Engine, id: string, mine: string): boolean {
   const against = engine.core.held.get(id)?.against
   return against?.t === 'file' && against.local === mine
 }
-export async function meetWords(
+export function meetWords(
   engine: Engine,
   id: string,
   doc: Doc,
   mine: string,
   base: Base,
 ): Promise<'joined' | 'asked' | 'waits'> {
-  await engine.foldWritten(id)
-  if (mine === doc.text()) return 'joined'
-  if (!engine.core.isHeld(id)) await agree(engine, id, { live: ELSEWHERE, latest: mine }, doc, base)()
-  if (!engine.core.isHeld(id)) return 'joined'
-  return askedAbout(engine, id, mine) ? 'asked' : 'waits'
+  return engine.core.use(async () => {
+    await engine.foldWritten(id)
+    if (mine === doc.text()) return 'joined'
+    if (!engine.core.isHeld(id)) await agree(engine, id, { live: ELSEWHERE, latest: mine }, doc, base)()
+    if (!engine.core.isHeld(id)) return 'joined'
+    return askedAbout(engine, id, mine) ? 'asked' : 'waits'
+  })
 }
 export type Handed = 'taken' | 'waits' | 'none'
-export async function handed(engine: Engine, id: string, mine: string, base: Base): Promise<Handed> {
-  const doc = engine.joins(id) ? await engine.core.doc(id) : null
-  if (!doc) return 'none'
-  if ((await meetWords(engine, id, doc, mine, base)) === 'waits') return 'waits'
-  await engine.written(doc)
-  return 'taken'
+export function handed(engine: Engine, id: string, mine: string, base: Base): Promise<Handed> {
+  return engine.core.use(async () => {
+    const doc = engine.joins(id) ? await engine.core.doc(id) : null
+    if (!doc) return 'none'
+    if ((await meetWords(engine, id, doc, mine, base)) === 'waits') return 'waits'
+    await engine.written(doc)
+    return 'taken'
+  })
 }
 export async function attach(
   engine: Engine,

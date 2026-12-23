@@ -15,6 +15,7 @@ import { InternalFolder } from './folder'
 import { MemoryBytes } from './memory'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
+import { noteOf } from '../../../sync-client/test/note-of'
 
 const watch = vi.hoisted(() => ({ roots: [] as string[][], scans: [] as string[] }))
 vi.mock('../../../crate/src/api', async (original) => ({
@@ -178,10 +179,10 @@ describe('the engine over a space Orden keeps', () => {
     await settled()
     const ideas = here.entryAt(`${root}/Work/Ideas.md`)
     expect(ideas?.kind).toBe('note')
-    expect((await here.core.doc(ideas?.id ?? ''))?.text()).toBe('eggs')
+    expect((await noteOf(here, ideas?.id ?? ''))?.text()).toBe('eggs')
     await webInvoke('write_note', { path: `${root}/Work/Ideas.md`, content: 'eggs and ham' })
     await settled()
-    expect((await here.core.doc(ideas?.id ?? ''))?.text()).toBe('eggs and ham')
+    expect((await noteOf(here, ideas?.id ?? ''))?.text()).toBe('eggs and ham')
     await webInvoke('rename_note', { from: `${root}/Work`, to: `${root}/Done` })
     await settled()
     expect(here.entryAt(`${root}/Done/Ideas.md`)?.id).toBe(ideas?.id)

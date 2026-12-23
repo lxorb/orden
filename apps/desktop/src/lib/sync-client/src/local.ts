@@ -4,7 +4,7 @@ import { judgeRoot } from '../../platform/src/api'
 import { Core } from './core'
 import { kindOfName, made } from './create'
 import { holdsDocument, unixLines } from './kinds'
-import { flushAll, madeAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
+import { madeAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
 import type { SpaceState } from './places'
 import { get, put, remove, scan, type Change, type SyncStore } from './store'
 import { wordsToKeep } from './world'
@@ -70,7 +70,8 @@ export async function localPass(core: Core, space: SpaceState): Promise<Passed> 
   const life = core.life
   const alive = () => core.life === life
   const passed = unpassed()
-  await core.commit(flushAll(core))
+  core.flush()
+  await core.commit()
   if (!alive()) return passed
   for (let round = 0; round < ROUNDS && space.outbox.some((one) => !round || one.record.t === 'op'); round += 1) {
     await core.commit(await applied(core, space))
@@ -133,7 +134,6 @@ async function refusedHere(core: Core, space: SpaceState, op: Op, why: string): 
   return await madeAnew(core, space, op.id)
 }
 async function confirmed(core: Core, space: SpaceState): Promise<number> {
-  const changes: Change[] = []
   let count = 0
   for (const entry of space.entries.values()) {
     if (!Core.isDocument(entry) || !space.isLive(entry.id)) continue
@@ -143,10 +143,9 @@ async function confirmed(core: Core, space: SpaceState): Promise<number> {
     doc.flush()
     if (!doc.outgoing(() => core.nextId('p'))) continue
     doc.confirmFlight(doc.seq + 1)
-    changes.push(...core.docChanges(doc))
     count += 1
   }
-  if (count) await core.commit([...changes, core.counterRow()])
+  if (count) await core.commit([core.counterRow()])
   return count
 }
 const CARRIED = 'carried:'

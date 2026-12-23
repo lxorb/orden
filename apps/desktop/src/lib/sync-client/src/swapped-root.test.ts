@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { providePort } from '@orden/contracts'
 import { ONE, recentLog, rootIdentity, rootIdOf } from '../../platform/src/api'
+import { noteOf } from '../test/note-of'
 import { firstPass, freshDevice, mirrorsFrom, restarted, saidIn, type V1Space } from '../test/sim-device'
 import { watchFolders } from './api'
 
@@ -824,9 +825,10 @@ describe.each([
       await one.pass()
     }
     const docs = async () => {
-      const { core } = one.engine()
       const live = [...one.space().entries.values()].filter((entry) => entry.kind === 'note' && !entry.deleted)
-      const texts = live.map(async (entry) => [entry.name, (await core.doc(entry.id))?.text() ?? ''] as const)
+      const texts = live.map(
+        async (entry) => [entry.name, (await noteOf(one.engine(), entry.id))?.text() ?? ''] as const,
+      )
       return (await Promise.all(texts)).sort(([a], [b]) => (a < b ? -1 : 1))
     }
     const go = async (next: Drive) => {

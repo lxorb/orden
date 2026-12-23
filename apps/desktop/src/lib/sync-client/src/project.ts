@@ -6,13 +6,17 @@ import type { Doc } from './docs'
 import { unixLines } from './kinds'
 import type { SpaceState } from './places'
 import { LEFT } from './root-disk'
-import { put, type Change, type EntryRow } from './store'
+import type { Change, EntryRow } from './store'
 
 export async function wrote(core: Core, entry: EntryRow, text: string): Promise<Change[]> {
   const words = unixLines(text)
-  entry.written_hash = await core.world.digest(words)
+  return wroteNow(core, entry, words, await core.world.digest(words))
+}
+export function wroteNow(core: Core, entry: EntryRow, words: string, digest: string): Change[] {
+  entry.written_hash = digest
   core.events.file?.({ id: entry.id, text: words })
-  return [put('written', { id: entry.id, text: words }), put('entries', { ...entry }), ...core.landed(entry.id, words)]
+  core.landed(entry.id, words)
+  return core.entryChanges([entry])
 }
 const READS_TO_TELL = 3
 export function saidUnsynced(core: Core, entry: EntryRow): void {
@@ -54,13 +58,15 @@ export async function project(core: Core, space: SpaceState, entry: EntryRow, do
   const holder = space.at(path)
   if (holder && holder !== entry) return []
   const text = doc.text()
+  const words = unixLines(text)
+  const digest = await core.world.digest(words)
   const { local_path: local, written_hash: written } = entry
   const full = core.world.join(space.row.root, path)
   const seen = await space.disk.look(full)
   if (seen === LEFT) wantAgain(core, space, entry, doc)
   if (seen === LEFT || (entry.local_path || space.placeOf(entry.id)) !== path) return []
   const was = seen.kind === 'text' ? seen.text : null
-  const same = was !== null && unixLines(was) === unixLines(text)
+  const same = was !== null && unixLines(was) === words
   if (!local && !same && was !== null) return []
   if (!local && !same && seen.kind === 'unread') {
     notWritten(core, space, entry, doc, new Error('its place on the disk will not read'))
@@ -72,8 +78,9 @@ export async function project(core: Core, space: SpaceState, entry: EntryRow, do
   }
   if (same) {
     entry.local_path = path
-    const digest = await core.world.digest(unixLines(text))
-    return written === digest && local ? [] : await wrote(core, entry, text)
+    if (written !== digest || !local) return wroteNow(core, entry, words, digest)
+    doc.filed(words)
+    return []
   }
   if (was !== null && local && written !== null) {
     if ((await core.world.digest(unixLines(was))) !== written) {
@@ -95,7 +102,7 @@ export async function project(core: Core, space: SpaceState, entry: EntryRow, do
   }
   if (core.unwrittenFor.delete(entry.id)) readFine(core, entry.id)
   entry.local_path = path
-  return await wrote(core, entry, text)
+  return wroteNow(core, entry, words, digest)
 }
 export async function setAside(
   core: Core,

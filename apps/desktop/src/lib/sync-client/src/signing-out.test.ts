@@ -44,7 +44,14 @@ function engineWithOneSpace() {
   }
   const space = { id: 's1', row: { root: '/Notes', role: 'owner' }, entries: new Map() }
   return {
-    core: { spaces: new Map([['s1', space]]), firsts: new Set(['s1']), store, isHeld: () => false, world: {} },
+    core: {
+      spaces: new Map([['s1', space]]),
+      firsts: new Set(['s1']),
+      store,
+      isHeld: () => false,
+      world: {},
+      use: (run: () => Promise<unknown>) => run(),
+    },
     quit: () => Promise.resolve(),
     stop: () => undefined,
   }

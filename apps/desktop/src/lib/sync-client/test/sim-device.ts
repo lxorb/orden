@@ -128,7 +128,7 @@ export class EngineDevice implements DeviceAdapter {
     await store.write(changes)
     await store.cleanExit(true)
   }
-  private world(): World {
+  protected world(): World {
     return {
       disk: this.disk,
       account: {
@@ -395,8 +395,7 @@ export class EngineDevice implements DeviceAdapter {
         if (!id || !path) return
         const doc = await engine.core.doc(id)
         if (!doc) return
-        const { writtenOf } = await import('../src/ingest')
-        const ancestor = (await writtenOf(engine.core, id)) ?? doc.text()
+        const ancestor = (await engine.core.written(id)) ?? doc.text()
         const file = withoutWords(withWords(ancestor, action.at, action.words), 1 - action.at, action.cut)
         await this.disk.typed(this.full(path), file)
         await engine.foreign(this.full(path))

@@ -6,6 +6,7 @@ import type { NoteDoc } from '../../documents/src/api'
 import type { Said } from '../../platform/src/api'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { memoryStorage } from '../test/memory-storage'
+import { noteOf } from '../test/note-of'
 import { forgiven, owesWords, settled } from '../test/owes'
 import { freshDevice } from '../test/sim-device'
 import { locksOf } from '../test/window-pair'
@@ -177,7 +178,7 @@ describe('what a window owes', () => {
     locks.free('orden-sync:a')
     const next = await leading('a', store, worlds.made())
     expect(next.engine.entryAt('/s/b.md')?.id).toBe(id)
-    expect((await next.engine.core.doc(id ?? ''))?.text()).toBe('words typed')
+    expect((await noteOf(next.engine, id ?? ''))?.text()).toBe('words typed')
   })
 })
 describe('the engine’s window', () => {
@@ -427,7 +428,7 @@ describe('a note open in the engine’s window', () => {
   }
   const reaches = async ({ id, engine, disk }: Awaited<ReturnType<typeof heldMeanwhile>>) => {
     await runner.passNow()
-    await vi.waitFor(async () => expect((await engine.core.doc(id))?.text()).toBe('words typed'))
+    await vi.waitFor(async () => expect((await noteOf(engine, id))?.text()).toBe('words typed'))
     expect(disk.files.get('/s/a.md')).toBe('words typed')
   }
   test('gets the words another window saved while its relay was being held', async () => {
