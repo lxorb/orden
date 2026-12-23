@@ -82,7 +82,7 @@ def a_timer_starts_switches_and_stops(browser: Any) -> None:
     fits(DRIVE, page, "Now")
     page.evaluate(
         "() => { const put = IDBObjectStore.prototype.put; window.ordenDiskBack = () => { IDBObjectStore.prototype.put = put };"
-        " IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError') } }"
+        " IDBObjectStore.prototype.put = function (...given) { const asked = put.apply(this, given); this.transaction.abort(); return asked } }"
     )
     page.locator("[data-track-stop]").tap()
     page.locator("[data-own-notice]", has_text="Time records were not kept.").wait_for()
