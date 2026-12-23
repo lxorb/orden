@@ -285,3 +285,28 @@ function join(kind: 'all' | 'any', parts: Query[]): Query {
   return { kind, of: parts }
 }
 export const parseQuery = (source: string): Query => new Parser(source).parse()
+type Words = Extract<Query, { kind: 'text' | 'content' }>
+export function phrased(query: Query): Query {
+  if (query.kind === 'scope') return { ...query, of: phrased(query.of) }
+  if (query.kind === 'any') return { ...query, of: query.of.map(phrased) }
+  if (query.kind !== 'all') return query
+  const out: Query[] = []
+  for (let at = 0; at < query.of.length; at++) {
+    const one = query.of[at]
+    if (!one) continue
+    const words = one.kind === 'scope' && (one.unit === 'line' || aKindOfLine(one.unit)) ? one.of : one
+    if (words.kind !== 'text' && words.kind !== 'content') {
+      out.push(phrased(one))
+      continue
+    }
+    let text = words.text
+    for (let next = query.of[at + 1]; followsAs(next, words); next = query.of[++at + 1]) {
+      text += ` ${next.text}`
+    }
+    const phrase: Query = { ...words, text }
+    out.push(one.kind === 'scope' ? { ...one, of: phrase } : phrase)
+  }
+  return { ...query, of: out }
+}
+const followsAs = (next: Query | undefined, words: Words): next is Words =>
+  (next?.kind === 'text' || next?.kind === 'content') && next.fold === words.fold
