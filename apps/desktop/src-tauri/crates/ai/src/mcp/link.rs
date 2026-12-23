@@ -19,8 +19,9 @@ const APPROVAL_LOOK: Duration = Duration::from_millis(400);
 const ASK_WAIT_MS: u64 = 120_000;
 const HELPER_WAIT: Duration = Duration::from_secs(9 * 60);
 const WINDOW_WAIT: Duration = Duration::from_secs(5);
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
+    #[default]
     Connecting,
     Asked,
     Refused,
@@ -28,7 +29,7 @@ pub enum Standing {
     Unreachable(String),
     Paired,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Seen {
     pub standing: Standing,
     pub grant: Option<Grant>,
@@ -40,11 +41,9 @@ enum Refusal {
 }
 #[derive(Default)]
 struct Held {
-    standing: Option<Standing>,
+    seen: Seen,
     endpoint: Option<Endpoint>,
     kept: Option<Kept>,
-    grant: Option<Grant>,
-    window: Option<BTreeSet<String>>,
 }
 pub struct Link {
     dir: Option<PathBuf>,
@@ -76,28 +75,22 @@ impl Link {
         self.held.held()
     }
     fn seen_now(&self) -> Seen {
-        let held = self.held();
-        Seen {
-            standing: held.standing.clone().unwrap_or(Standing::Connecting),
-            grant: held.grant.clone(),
-            window: held.window.clone(),
-        }
+        self.held().seen.clone()
     }
     pub fn seen(&self, patience: Duration, through_asking: bool) -> Seen {
         let started = Instant::now();
         let mut held = self.held();
-        while match held.standing {
-            None | Some(Standing::Connecting) => true,
-            Some(Standing::Asked) => through_asking,
-            Some(_) => false,
+        while match held.seen.standing {
+            Standing::Connecting => true,
+            Standing::Asked => through_asking,
+            _ => false,
         } {
             let Some(left) = patience.checked_sub(started.elapsed()) else {
                 break;
             };
             held = self.changed.wait_timeout(held, left).unwrap_or_else(PoisonError::into_inner).0;
         }
-        drop(held);
-        self.seen_now()
+        held.seen.clone()
     }
     fn change(&self, change: impl FnOnce(&mut Held)) {
         change(&mut self.held());
@@ -105,7 +98,7 @@ impl Link {
         (self.heard)();
     }
     fn settle(&self, standing: Standing) {
-        self.change(|held| held.standing = Some(standing));
+        self.change(|held| held.seen.standing = standing);
     }
     fn ended(&self, standing: Standing) -> bool {
         self.settle(standing);
@@ -127,7 +120,7 @@ impl Link {
     fn reach(&self, dir: &Path, endpoint: Endpoint) {
         self.change(|held| {
             held.endpoint = Some(endpoint.clone());
-            held.window = None;
+            held.seen.window = None;
         });
         if self.pair(dir, &endpoint) {
             self.ask_window(&endpoint, WINDOW_WAIT);
@@ -144,7 +137,7 @@ impl Link {
                     Ok(grant) => {
                         self.change(|held| {
                             held.kept = Some(kept);
-                            held.grant = Some(grant);
+                            held.seen.grant = Some(grant);
                         });
                         return true;
                     }
@@ -205,7 +198,7 @@ impl Link {
             Ok(grant) => {
                 self.change(|held| {
                     held.kept = Some(Kept { agent: grant.id.clone(), token });
-                    held.grant = Some(grant);
+                    held.seen.grant = Some(grant);
                 });
                 true
             }
@@ -228,7 +221,7 @@ impl Link {
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
                     .collect();
-                return self.change(|held| held.window = Some(verbs));
+                return self.change(|held| held.seen.window = Some(verbs));
             }
             if started.elapsed() >= patience {
                 return;
@@ -280,8 +273,8 @@ impl Link {
         };
         match grant_of(&endpoint, &kept.token, &self.session) {
             Ok(grant) => {
-                if self.held().grant.as_ref() != Some(&grant) {
-                    self.change(|held| held.grant = Some(grant));
+                if self.held().seen.grant.as_ref() != Some(&grant) {
+                    self.change(|held| held.seen.grant = Some(grant));
                 }
             }
             Err(Refusal::Unknown) => self.removed(),
@@ -294,8 +287,8 @@ impl Link {
         }
         self.change(|held| {
             held.kept = None;
-            held.grant = None;
-            held.standing = Some(Standing::Removed);
+            held.seen.grant = None;
+            held.seen.standing = Standing::Removed;
         });
     }
     pub fn call(&self, verb: &str, args: &Value, thread: Option<&str>) -> Outcome {
