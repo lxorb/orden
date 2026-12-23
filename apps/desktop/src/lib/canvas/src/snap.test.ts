@@ -4,7 +4,7 @@ import { snapMove, snapPoint, snapResize } from './snap'
 
 const box = (x: number, y: number, width = 100, height = 100) => ({ x, y, width, height })
 test('in open space a card, an edge and a corner land on the grid', () => {
-  expect(snapMove(box(103, 47), [box(500, 0)])).toEqual({ dx: -3, dy: -7, guides: [] })
+  expect(snapMove(box(103, 47), [box(500, 900)])).toEqual({ dx: -3, dy: -7, guides: [] })
   expect(snapMove(box(GRID * 3, GRID * 2), [])).toEqual({ dx: 0, dy: 0, guides: [] })
   expect(snapPoint({ x: 103, y: 47 }, [])).toEqual({ dx: -3, dy: -7, guides: [] })
 })
