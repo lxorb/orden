@@ -101,16 +101,11 @@ impl Held {
     }
 }
 pub fn allowed(asking: &Asking<'_>) -> bool {
-    let mut all = held();
-    let found =
-        all.iter_mut().find(|one| one.answers(asking) && one.spendable(asking.call.as_ref()));
-    match found {
-        Some(one) => {
-            one.spent = Spent::By(asking.call.clone());
-            true
-        }
-        None => false,
-    }
+    held()
+        .iter_mut()
+        .find(|one| one.answers(asking) && one.spendable(asking.call.as_ref()))
+        .map(|one| one.spent = Spent::By(asking.call.clone()))
+        .is_some()
 }
 pub struct Asking<'a> {
     pub built_in: bool,
@@ -274,10 +269,7 @@ pub fn answer_telling(
     Ok(approval)
 }
 pub fn status(agent: &str, id: &str) -> Option<Approval> {
-    held()
-        .iter()
-        .find(|one| one.approval.id == id && one.approval.agent == agent)
-        .map(|one| one.approval.clone())
+    any(id).filter(|one| one.agent == agent)
 }
 pub fn any(id: &str) -> Option<Approval> {
     held().iter().find(|one| one.approval.id == id).map(|one| one.approval.clone())
@@ -290,29 +282,21 @@ pub fn pending(agent: Option<&str>) -> Vec<Approval> {
         .map(|one| one.approval.clone())
         .collect()
 }
-pub fn ended_in(thread: &str) -> Vec<Approval> {
+fn lapsed(over: impl Fn(&Held) -> bool) -> Vec<Approval> {
     held()
         .iter_mut()
-        .filter(|one| {
-            one.approval.answer == ApprovalAnswer::Pending
-                && one.approval.thread.as_deref() == Some(thread)
-        })
+        .filter(|one| one.approval.answer == ApprovalAnswer::Pending && over(one))
         .map(|one| {
             one.approval.answer = ApprovalAnswer::Expired;
             one.approval.clone()
         })
         .collect()
 }
+pub fn ended_in(thread: &str) -> Vec<Approval> {
+    lapsed(|one| one.approval.thread.as_deref() == Some(thread))
+}
 pub fn expire(app: &AppHandle) {
-    let expired: Vec<Approval> = held()
-        .iter_mut()
-        .filter(|one| one.approval.answer == ApprovalAnswer::Pending && one.at.elapsed() >= EXPIRES)
-        .map(|one| {
-            one.approval.answer = ApprovalAnswer::Expired;
-            one.approval.clone()
-        })
-        .collect();
-    for approval in expired {
+    for approval in lapsed(|one| one.at.elapsed() >= EXPIRES) {
         told(app)(Event::Answered { approval });
     }
 }
