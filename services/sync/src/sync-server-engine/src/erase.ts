@@ -6,6 +6,7 @@ import {
   mailer,
   note,
   now,
+  pokeFor,
   releaseDomain,
   type User,
 } from '../../sync-server/src/api'
@@ -228,6 +229,8 @@ export async function eraseAccount(env: Env, user: User): Promise<void> {
     .bind(user.id)
     .all<{ chat_id: string; who: string }>()
   const { results: ending } = await bound(env, THEIR_TERMS_LIVE, values).all<Ended>()
+  const { results: owned } = await bound(env, OWNED, values).all<{ id: string }>()
+  const pokes = await Promise.all(owned.map(({ id }) => pokeFor(env, id, 0)))
   const handed = await handedOn(env, user, at)
   await env.DB.batch([
     bound(env, `insert or ignore into leftovers (what, since) values ('${ERASING}' || ?1, ?3)`, values),
@@ -244,6 +247,7 @@ export async function eraseAccount(env: Env, user: User): Promise<void> {
   ])
   for (const { domain } of domains) await releaseDomain(env, domain)
   try {
+    await Promise.all(pokes.map((tell) => tell()))
     await closeRooms(env, open)
     await hooks().chats.closeChats(env, chatting)
     await hooks().machines.tellEnded(env, ending, null)

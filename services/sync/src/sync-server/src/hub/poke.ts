@@ -21,15 +21,16 @@ export function laterOf(context: Context): Later {
     return { waitUntil: (work) => void work }
   }
 }
+export async function pokeFor(env: Env, spaceId: string, seq: number, from = ''): Promise<() => Promise<void>> {
+  const { results } = await env.DB.prepare(REACHING).bind(spaceId).all<{ id: string }>()
+  const ids = results.map((one) => one.id)
+  return () =>
+    tellHubs(env, ids, 'poke', { 'x-orden-space': spaceId, 'x-orden-seq': String(seq), 'x-orden-from': from })
+}
 async function poking(env: Env, spaceId: string, seq: number, from: string): Promise<void> {
   try {
-    const { results } = await env.DB.prepare(REACHING).bind(spaceId).all<{ id: string }>()
-    await tellHubs(
-      env,
-      results.map((one) => one.id),
-      'poke',
-      { 'x-orden-space': spaceId, 'x-orden-seq': String(seq), 'x-orden-from': from },
-    )
+    const tell = await pokeFor(env, spaceId, seq, from)
+    await tell()
   } catch (error) {
     note(`poke ${spaceId}`, error, null)
   }

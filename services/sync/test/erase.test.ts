@@ -371,6 +371,19 @@ describe('deleting one of two accounts', () => {
     expect(erased).toEqual([LEAVING.id])
     expect(env.db.prepare('select count(*) as many from leftovers').get()).toEqual({ many: 0 })
   })
+  test('tells the members of its spaces at once that they are gone (lxorb/orden-issues#2544)', async () => {
+    const running = hubs(env)
+    env.HUB = running.HUB
+    env.db
+      .prepare(
+        `insert or ignore into space_members (space_id, email, item, role, created_at, joined_at)
+         values (?, ?, '', 'write', 1, 1)`,
+      )
+      .run(LEAVING.space, STAYING.email)
+    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    const poked = running.asked.filter((one) => one.ask === 'poke' && one.id === STAYING.id)
+    expect(poked.map((one) => one.headers.get('x-orden-space'))).toContain(LEAVING.space)
+  })
   test('sends everybody in its chats away at once, though the chats are emptied later', async () => {
     const asked: { chat: string; ask: string; who: string | null }[] = []
     env.CHATS = {
