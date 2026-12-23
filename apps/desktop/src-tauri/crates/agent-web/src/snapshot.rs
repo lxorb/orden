@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 
 use serde_json::Value;
 
+use crate::page::list_in;
 use orden_agents::verbs::Match;
 use orden_base::letters::shortened;
 
@@ -32,63 +33,43 @@ struct Node<'a> {
 }
 impl<'a> Node<'a> {
     fn ignored(&self) -> bool {
-        self.raw.get("ignored").and_then(Value::as_bool) == Some(true)
+        self.raw["ignored"] == true
     }
     fn role(&self) -> String {
-        let raw = self.raw.pointer("/role/value").and_then(Value::as_str).unwrap_or_default();
-        spoken_role(raw)
+        spoken_role(self.raw["role"]["value"].as_str().unwrap_or_default())
     }
-    fn name_points_at(&self) -> Vec<u64> {
-        self.raw
-            .pointer("/name/sources")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .flat_map(|source| {
-                [
-                    source.pointer("/attributeValue/relatedNodes"),
-                    source.pointer("/nativeSourceValue/relatedNodes"),
-                ]
-            })
-            .flatten()
-            .filter_map(Value::as_array)
-            .flatten()
-            .filter_map(|one| one.get("backendDOMNodeId").and_then(Value::as_u64))
-            .collect()
+    fn name_points_at(&self) -> impl Iterator<Item = u64> + 'a {
+        list_in(self.raw, "/name/sources")
+            .iter()
+            .flat_map(|source| [&source["attributeValue"], &source["nativeSourceValue"]])
+            .flat_map(|value| list_in(value, "/relatedNodes"))
+            .filter_map(|one| one["backendDOMNodeId"].as_u64())
     }
     fn name(&self) -> &'a str {
-        self.raw.pointer("/name/value").and_then(Value::as_str).unwrap_or_default()
+        self.raw["name"]["value"].as_str().unwrap_or_default()
     }
     fn value(&self) -> Option<String> {
-        match self.raw.pointer("/value/value")? {
+        match &self.raw["value"]["value"] {
             Value::String(text) => Some(text.clone()),
             Value::Null => None,
             other => Some(other.to_string()),
         }
     }
     fn backend(&self) -> Option<u64> {
-        self.raw.get("backendDOMNodeId").and_then(Value::as_u64)
+        self.raw["backendDOMNodeId"].as_u64()
     }
-    fn children(&self) -> Vec<&'a str> {
-        self.raw
-            .get("childIds")
-            .and_then(Value::as_array)
-            .map(|ids| ids.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default()
+    fn children(&self) -> impl Iterator<Item = &'a str> {
+        list_in(self.raw, "/childIds").iter().filter_map(Value::as_str)
     }
-    fn property(&self, name: &str) -> Option<&'a Value> {
-        self.raw
-            .get("properties")?
-            .as_array()?
-            .iter()
-            .find(|one| one.get("name").and_then(Value::as_str) == Some(name))?
-            .pointer("/value/value")
+    fn property(&self, name: &str) -> &'a Value {
+        let mut all = list_in(self.raw, "/properties").iter();
+        all.find(|one| one["name"] == *name).map_or(&Value::Null, |one| &one["value"]["value"])
     }
 }
 pub fn holds_words(raw: &Value) -> bool {
     let node = Node { raw };
     (node.value().is_some_and(|value| !value.is_empty()) && node.role() != "slider")
-        || node.property("editable").is_some()
+        || !node.property("editable").is_null()
 }
 fn spoken_role(raw: &str) -> String {
     match raw {
@@ -153,48 +134,27 @@ fn short_url(url: &str, origin: &str) -> String {
     }
 }
 fn states(node: &Node<'_>, role: &str, origin: &str) -> String {
+    const SAID: [&str; 10] = [
+        "focused", "disabled", "checked", "pressed", "expanded", "selected", "required",
+        "readonly", "invalid", "level",
+    ];
     let mut out = String::new();
-    let on = |name: &str| node.property(name).and_then(Value::as_bool) == Some(true);
-    if on("focused") {
-        out.push_str(" [focused]");
+    for name in SAID {
+        let _ = match (name, node.property(name)) {
+            ("checked" | "pressed", Value::String(state)) => match state.as_str() {
+                "true" => write!(out, " [{name}]"),
+                "mixed" => write!(out, " [{name}=mixed]"),
+                _ => Ok(()),
+            },
+            ("invalid", Value::String(state)) if state != "false" => write!(out, " [invalid]"),
+            ("expanded", Value::Bool(false)) => write!(out, " [expanded=false]"),
+            ("level", Value::Number(level)) => write!(out, " [level={level}]"),
+            (name, Value::Bool(true)) => write!(out, " [{name}]"),
+            _ => Ok(()),
+        };
     }
-    if on("disabled") {
-        out.push_str(" [disabled]");
-    }
-    match node.property("checked").and_then(Value::as_str) {
-        Some("true") => out.push_str(" [checked]"),
-        Some("mixed") => out.push_str(" [checked=mixed]"),
-        _ => {}
-    }
-    match node.property("pressed").and_then(Value::as_str) {
-        Some("true") => out.push_str(" [pressed]"),
-        Some("mixed") => out.push_str(" [pressed=mixed]"),
-        _ => {}
-    }
-    match node.property("expanded").and_then(Value::as_bool) {
-        Some(true) => out.push_str(" [expanded]"),
-        Some(false) => out.push_str(" [expanded=false]"),
-        None => {}
-    }
-    if on("selected") {
-        out.push_str(" [selected]");
-    }
-    if on("required") {
-        out.push_str(" [required]");
-    }
-    if on("readonly") {
-        out.push_str(" [readonly]");
-    }
-    if node.property("invalid").and_then(Value::as_str).is_some_and(|one| one != "false") {
-        out.push_str(" [invalid]");
-    }
-    if let Some(level) = node.property("level").and_then(Value::as_u64) {
-        let _ = write!(out, " [level={level}]");
-    }
-    if role == "link" {
-        if let Some(url) = node.property("url").and_then(Value::as_str) {
-            let _ = write!(out, " [url={}]", short_url(url, origin));
-        }
+    if let Some(url) = node.property("url").as_str().filter(|_| role == "link") {
+        let _ = write!(out, " [url={}]", short_url(url, origin));
     }
     out
 }
@@ -202,16 +162,10 @@ fn value_of(node: &Node<'_>, role: &str, secret: bool) -> String {
     if !has_value(role) {
         return String::new();
     }
-    let Some(value) = node.value().filter(|one| !one.is_empty()) else {
-        return String::new();
-    };
-    if secret {
-        return " [filled]".into();
-    }
-    if value.trim().is_empty() {
-        String::new()
-    } else {
-        format!(" [value={}]", quoted(&value))
+    match node.value() {
+        Some(value) if secret && !value.is_empty() => " [filled]".into(),
+        Some(value) if !value.trim().is_empty() => format!(" [value={}]", quoted(&value)),
+        _ => String::new(),
     }
 }
 fn masked(value: &str) -> bool {
@@ -228,41 +182,20 @@ struct Forest<'a> {
 }
 impl<'a> Forest<'a> {
     fn new(parts: &'a [Part], secret: &'a HashSet<(String, u64)>) -> Self {
-        let by_id = parts
+        let id_of = |raw: &'a Value| raw["nodeId"].as_str();
+        let by_id: Vec<HashMap<&'a str, &'a Value>> = parts
             .iter()
-            .map(|part| {
-                part.nodes
-                    .iter()
-                    .filter_map(|node| Some((node.get("nodeId")?.as_str()?, node)))
-                    .collect()
-            })
+            .map(|part| part.nodes.iter().filter_map(|raw| Some((id_of(raw)?, raw))).collect())
             .collect();
-        let hung = parts
-            .iter()
-            .enumerate()
-            .filter_map(|(at, part)| part.owner.map(|owner| (owner, at)))
-            .collect();
-        let mut forest = Forest {
-            parts,
-            by_id,
-            hung,
-            secret,
-            echoes: HashMap::new(),
-            echoes_by_backend: HashMap::new(),
-        };
+        let owned = parts.iter().enumerate();
+        let hung = owned.filter_map(|(at, part)| Some((part.owner?, at))).collect();
+        let (echoes, echoes_by_backend) = (HashMap::new(), HashMap::new());
+        let mut forest = Forest { parts, by_id, hung, secret, echoes, echoes_by_backend };
         for (at, part) in parts.iter().enumerate() {
-            let parents: HashMap<&str, &str> = part
+            let parents: HashMap<&str, &'a Value> = part
                 .nodes
                 .iter()
-                .flat_map(|raw| {
-                    let id = raw.get("nodeId").and_then(Value::as_str).unwrap_or_default();
-                    raw.get("childIds")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(move |child| (child, id))
-                })
+                .flat_map(|raw| Node { raw }.children().map(move |child| (child, raw)))
                 .collect();
             for raw in &part.nodes {
                 let node = Node { raw };
@@ -273,35 +206,27 @@ impl<'a> Forest<'a> {
                 else {
                     continue;
                 };
-                let mut id = raw.get("nodeId").and_then(Value::as_str);
-                while let Some(one) = id {
-                    forest.echoes.entry((at, one)).or_default().push(value.clone());
-                    if let Some(backend) =
-                        forest.by_id[at].get(one).and_then(|held| Node { raw: held }.backend())
-                    {
-                        forest
-                            .echoes_by_backend
-                            .entry((at, backend))
-                            .or_default()
-                            .push(value.clone());
+                let mut next = Some(raw);
+                while let Some((one, id)) = next.and_then(|one| Some((one, id_of(one)?))) {
+                    forest.echoes.entry((at, id)).or_default().push(value.clone());
+                    if let Some(backend) = (Node { raw: one }).backend() {
+                        let echoes = forest.echoes_by_backend.entry((at, backend)).or_default();
+                        echoes.push(value.clone());
                     }
-                    id = parents.get(one).copied();
+                    next = parents.get(id).copied();
                 }
             }
         }
         forest
     }
     fn secret(&self, part: usize, node: &Node<'_>) -> bool {
-        let named = node.backend().is_some_and(|backend| {
-            self.parts
-                .get(part)
-                .is_some_and(|one| self.secret.contains(&(one.prefix.clone(), backend)))
-        });
-        named || node.value().is_some_and(|value| masked(&value))
+        let prefix = &self.parts[part].prefix;
+        node.backend().is_some_and(|one| self.secret.contains(&(prefix.clone(), one)))
+            || node.value().is_some_and(|value| masked(&value))
     }
     fn said_of<'n>(&self, part: usize, node: &Node<'n>) -> Cow<'n, str> {
         let mut said = Cow::Borrowed(node.name());
-        let id = node.raw.get("nodeId").and_then(Value::as_str);
+        let id = node.raw["nodeId"].as_str();
         let mut echoes: Vec<&String> =
             id.and_then(|id| self.echoes.get(&(part, id))).into_iter().flatten().collect();
         for backend in node.name_points_at() {
@@ -319,15 +244,12 @@ impl<'a> Forest<'a> {
         let nodes = &self.parts.get(part)?.nodes;
         nodes.iter().find(|node| node.get("parentId").is_none()).or_else(|| nodes.first())
     }
+    fn hung_on(&self, part: usize, node: &Node<'_>) -> Option<(usize, &'a Value)> {
+        let under = *self.hung.get(&(part, node.backend()?))?;
+        Some((under, self.root(under)?))
+    }
     fn child(&self, part: usize, id: &str) -> Option<&'a Value> {
         self.by_id.get(part)?.get(id).copied()
-    }
-    fn backend(&self, part: usize, backend: u64) -> Option<&'a Value> {
-        self.parts
-            .get(part)?
-            .nodes
-            .iter()
-            .find(|node| node.get("backendDOMNodeId").and_then(Value::as_u64) == Some(backend))
     }
 }
 pub fn render(parts: &[Part], asked: &Asked<'_>) -> Written {
@@ -340,7 +262,7 @@ pub fn render(parts: &[Part], asked: &Asked<'_>) -> Written {
         origin: asked.origin,
     };
     let start = match asked.under {
-        Some((prefix, backend)) => found_in(parts, &forest, prefix, backend),
+        Some((prefix, backend)) => found_in(parts, prefix, backend),
         None => forest.root(0).map(|root| (0, root)),
     };
     if let Some((part, node)) = start {
@@ -361,22 +283,15 @@ pub fn render(parts: &[Part], asked: &Asked<'_>) -> Written {
     }
     Written { text: writer.text.trim_end().to_string(), truncated: writer.truncated }
 }
-fn found_in<'a>(
-    parts: &[Part],
-    forest: &Forest<'a>,
-    prefix: &str,
-    backend: u64,
-) -> Option<(usize, &'a Value)> {
-    parts
-        .iter()
-        .enumerate()
-        .filter(|(_, part)| part.prefix == prefix)
-        .find_map(|(at, _)| forest.backend(at, backend).map(|node| (at, node)))
+fn found_in<'a>(parts: &'a [Part], prefix: &str, backend: u64) -> Option<(usize, &'a Value)> {
+    let mut held = parts.iter().enumerate().filter(|(_, part)| part.prefix == prefix);
+    held.find_map(|(at, part)| {
+        let mut nodes = part.nodes.iter();
+        nodes.find(|node| node["backendDOMNodeId"] == backend).map(|node| (at, node))
+    })
 }
 pub fn holds(parts: &[Part], prefix: &str, backend: u64) -> bool {
-    let none = HashSet::new();
-    let forest = Forest::new(parts, &none);
-    found_in(parts, &forest, prefix, backend).is_some()
+    found_in(parts, prefix, backend).is_some()
 }
 struct Writer<'a> {
     text: String,
@@ -444,7 +359,7 @@ impl Writer<'_> {
             return;
         }
         let children: Vec<&Value> =
-            node.children().into_iter().filter_map(|id| forest.child(part, id)).collect();
+            node.children().filter_map(|id| forest.child(part, id)).collect();
         let mut said: Vec<String> =
             if quiet { around.said.to_vec() } else { vec![name.trim().to_string()] };
         said.extend(children.iter().filter_map(|child| {
@@ -461,13 +376,9 @@ impl Writer<'_> {
         for child in children {
             self.walk(forest, part, child, &within);
         }
-        if let Some(backend) = node.backend() {
-            if let Some(&under) = forest.hung.get(&(part, backend)) {
-                if let Some(root) = forest.root(under) {
-                    let framed = Around { depth: inner, skip: true, said: &[], in_list: false };
-                    self.walk(forest, under, root, &framed);
-                }
-            }
+        if let Some((under, root)) = forest.hung_on(part, &node) {
+            let framed = Around { depth: inner, skip: true, said: &[], in_list: false };
+            self.walk(forest, under, root, &framed);
         }
     }
 }
@@ -566,12 +477,8 @@ fn searched(
             search(forest, part, child, holding, wanted, found);
         }
     }
-    if let Some(backend) = node.backend() {
-        if let Some(&under) = forest.hung.get(&(part, backend)) {
-            if let Some(root) = forest.root(under) {
-                search(forest, under, root, None, wanted, found);
-            }
-        }
+    if let Some((under, root)) = forest.hung_on(part, &node) {
+        search(forest, under, root, None, wanted, found);
     }
 }
 pub fn parse_ref(reference: &str) -> Option<(Option<usize>, u64)> {
