@@ -62,7 +62,9 @@ def synced(browser) -> None:
     space = WORKER.request("/v1/spaces", token, {"name": "Home"})["space"]["id"]
     WORKER.request(f"/v1/spaces/{space}/notes", token, {"path": "Work/Plan.md", "content": "# Plan\n"})
     def opened(page: Any) -> None:
-        DRIVE.wait_for(page, "window.ordenApp?.workspace?.spaces?.some((one) => one.name === 'Home')", "Home")
+        home = "window.ordenApp?.workspace?.spaces?.find((one) => one.name === 'Home')"
+        DRIVE.wait_for(page, f"!!{home}", "Home")
+        page.evaluate(f"() => window.ordenApp.workspace.showSpace({home}.id)")
     def on_account() -> list[str]:
         held = WORKER.query(f"select icon, icons from spaces where id = '{space}'")[0]
         return [held["icon"], json.loads(held["icons"] or "{}").get("Work")]

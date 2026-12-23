@@ -53,7 +53,8 @@ class Online(harness.Worker):
         return [self.account(f"{name.lower()}@example.com", name) for name in names]
 
     def space(self, token: str, name: str, notes: Mapping[str, str]) -> tuple[str, dict[str, str]]:
-        space = self.request("/v1/spaces", token, {"name": name})["space"]["id"]
+        held = [one["id"] for one in self.request("/v1/spaces", token)["spaces"] if one["name"] == name]
+        space = held[0] if held else self.request("/v1/spaces", token, {"name": name})["space"]["id"]
         made = {
             path: self.request(f"/v1/spaces/{space}/notes", token, {"path": path, "content": words})["note"]["id"]
             for path, words in notes.items()
