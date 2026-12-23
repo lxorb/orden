@@ -1,5 +1,5 @@
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
-import { bare } from '../plain'
+import { bare, readsAsNumber } from '../plain'
 import { member } from '../rollup'
 import { type Node, parseExpression } from './parse'
 
@@ -23,8 +23,8 @@ export function renamedLiteral(source: string, property: string, from: string, t
   const spans: Span[] = []
   const take = (node: Node) => {
     if (node.type === 'list') node.items.forEach(take)
-    else if (node.type === 'literal' && node.value === from && node.at !== undefined)
-      spans.push([node.at, node.end ?? node.at, JSON.stringify(to)])
+    else if (node.type === 'literal' && node.value !== null && String(node.value) === from)
+      spans.push([node.at, node.end, typeof node.value === 'number' && readsAsNumber(to) ? to : JSON.stringify(to)])
   }
   const walk = (node: Node): void => {
     if (node.type === 'binary' && COMPARE.has(node.op)) {
@@ -120,11 +120,11 @@ export function placedUnder(source: string, under: string, moved = unmoved): str
     return source
   }
   const spans = placeLiterals(tree).flatMap((node): Span[] => {
-    if (node.type !== 'literal' || typeof node.value !== 'string' || node.at === undefined) return []
+    if (node.type !== 'literal' || typeof node.value !== 'string') return []
     const written = node.value.replace(/^\/+/, '')
     const now = moved(written)
     if (!folder && now === written) return []
-    return [[node.at, node.end ?? node.at, JSON.stringify(folder ? (now ? `${folder}/${now}` : folder) : now)]]
+    return [[node.at, node.end, JSON.stringify(folder ? (now ? `${folder}/${now}` : folder) : now)]]
   })
   return respelled(source, spans)
 }

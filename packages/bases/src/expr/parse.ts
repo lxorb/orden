@@ -1,7 +1,7 @@
 import { BasesError } from '../errors'
 
 export type Node =
-  | { type: 'literal'; value: null | boolean | number | string; at?: number; end?: number }
+  | { type: 'literal'; value: null | boolean | number | string; at: number; end: number }
   | { type: 'regex'; pattern: string; flags: string }
   | { type: 'list'; items: Node[] }
   | { type: 'object'; entries: [string, Node][] }
@@ -213,22 +213,23 @@ export function parseExpression(source: string): Node {
   }
   const primary = (): Node => {
     const token = next()
+    const literal = (value: null | boolean | number | string): Node => ({
+      type: 'literal',
+      value,
+      at: token.at,
+      end: token.at + token.text.length,
+    })
     switch (token.kind) {
       case 'number':
-        return { type: 'literal', value: Number(token.value) }
+        return literal(Number(token.value))
       case 'string':
-        return {
-          type: 'literal',
-          value: String(token.value),
-          at: token.at,
-          end: token.at + token.text.length,
-        }
+        return literal(String(token.value))
       case 'regex':
         return { type: 'regex', pattern: token.text, flags: String(token.value) }
       case 'name':
-        if (token.text === 'true') return { type: 'literal', value: true }
-        if (token.text === 'false') return { type: 'literal', value: false }
-        if (token.text === 'null') return { type: 'literal', value: null }
+        if (token.text === 'true') return literal(true)
+        if (token.text === 'false') return literal(false)
+        if (token.text === 'null') return literal(null)
         return { type: 'name', name: token.text, at: token.at }
       case 'punct':
         if (token.text === '(') {

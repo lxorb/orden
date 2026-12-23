@@ -4,7 +4,7 @@ export { lineOfTask, taskHash } from './task-hash'
 export { doneCopyId, tick, tickedOver } from './occurrence'
 export { answer, blankView, cellValue, groupName, orderId, placeOfKey, rowId } from './answer'
 export { readBase, writeBase } from './base-file'
-export { bare, held } from './plain'
+export { bare, held, readsAsNumber } from './plain'
 export { refusedPattern } from './expr/pattern'
 export { addDays, dayNumber, onClock, rewritten, todayOf, weekday } from './dates'
 export {

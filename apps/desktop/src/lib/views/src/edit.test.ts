@@ -25,6 +25,9 @@ test('an option renamed in the filters only comparisons of the renamed property 
   expect(renamed.views[1]?.filters).toEqual({
     and: ['"Backlog" == status', 'status.contains("Backlog") && tags.contains("Low")', 'note["status"] != "Backlog"'],
   })
+  const numbered = readBase(`filters: 'prio == 1 || [1, 2].contains(size) || prio == "1"'`)
+  expect(renamedGroup(numbered, 'prio', '1', '4').filters).toBe('prio == 4 || [1, 2].contains(size) || prio == "4"')
+  expect(renamedGroup(numbered, 'prio', '1', 'low').filters).toMatch(/^prio == "low" /)
 })
 test('a change made to a list on the screen lands on the thing that was shown, wherever the file holds it now', () => {
   const sort = (property: string) => ({ property, direction: 'ASC' as const })

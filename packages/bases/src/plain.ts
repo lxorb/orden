@@ -5,6 +5,8 @@ export const held = <T>(record: Readonly<Record<string, T>> | undefined, key: st
   record && Object.hasOwn(record, key) ? record[key] : undefined
 export const word = (value: unknown): string | undefined =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : undefined
+export const readsAsNumber = (words: string): boolean =>
+  Number.isFinite(Number(words)) && String(Number(words)) === words
 export const wordsAt = (value: unknown): Record<string, string> =>
   isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, word(one) ?? ''])) : {}
 export const rest = (value: Plain, known: readonly string[]): Plain =>
