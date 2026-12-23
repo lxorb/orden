@@ -68,7 +68,7 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     settled(to);
     Ok(())
 }
-pub(crate) fn settled(entry: &Path) {
+pub fn settled(entry: &Path) {
     crate::pours::replaced(entry);
     if let Some(folder) = entry.parent() {
         settled_in(folder);
@@ -211,7 +211,11 @@ fn moved_by<E: From<String>>(
     copy: impl FnOnce(&Path, &Path) -> Result<(), E>,
 ) -> Result<(), E> {
     match rename(source, target) {
-        Ok(()) => return Ok(()),
+        Ok(()) => {
+            let (from, to) = (source.parent(), target.parent());
+            to.into_iter().chain(from.filter(|one| Some(*one) != to)).for_each(settled_in);
+            return Ok(());
+        }
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {}
         Err(error) => return Err(cannot(verb, source, &error).into()),
     }

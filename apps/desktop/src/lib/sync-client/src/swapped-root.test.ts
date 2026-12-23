@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { providePort } from '@orden/contracts'
 import { ONE, recentLog, rootIdentity, rootIdOf } from '../../platform/src/api'
+import type { RootDisk } from './root-disk'
 import { noteOf } from '../test/note-of'
 import { firstPass, freshDevice, mirrorsFrom, restarted, saidIn, type V1Space } from '../test/sim-device'
 import { watchFolders } from './api'
@@ -694,7 +695,7 @@ test('a recorded root that left is waited for by a pass alone, and the log says 
 test('the disk of a space says nothing of another root and changes nothing in it', async () => {
   const one = await world()
   expect(await firstPass(one.engine().core, one.space(), null)).toBe(true)
-  const { disk, unheld } = one.space()
+  const { disk } = one.space()
   const note = `${one.root}/Note 1.md`
   one.mount({ id: 'copy', files: new Map([[note, 'older words\n']]), folders: new Set() })
   expect(await disk.look(note)).toEqual({ kind: 'unread' })
@@ -702,12 +703,12 @@ test('the disk of a space says nothing of another root and changes nothing in it
   expect(await disk.absent(`${one.root}/Nothing.md`, ONE)).toBeNull()
   const was = { kind: 'text', text: 'older words\n' } as const
   for (const change of [
-    () => unheld.write(note, 'words', was),
-    () => unheld.move(note, `${one.root}/Moved.md`, 'file'),
-    () => unheld.remove(note, was),
-    () => unheld.mkdir(`${one.root}/Folder`),
+    (hands: RootDisk) => hands.write(note, 'words', was),
+    (hands: RootDisk) => hands.move(note, `${one.root}/Moved.md`, 'file'),
+    (hands: RootDisk) => hands.remove(note, was),
+    (hands: RootDisk) => hands.mkdir(`${one.root}/Folder`),
   ])
-    await expect(change()).rejects.toThrow('is not there')
+    await expect(one.space().changes('one', { t: 'make', to: 'Note 1.md' }, change)).rejects.toThrow('is not there')
   expect([...one.disk.files]).toEqual([[note, 'older words\n']])
   expect([...one.disk.folders]).toEqual([one.root])
 })
