@@ -5,8 +5,8 @@ pub struct Note {
     pub path: String,
     pub title: String,
     pub text: String,
-    pub created: i64,
-    pub modified: i64,
+    pub created: u64,
+    pub modified: u64,
 }
 #[derive(Serialize, Debug)]
 pub struct Media {
@@ -25,48 +25,38 @@ pub struct Read {
 }
 #[tauri::command(async)]
 pub fn read_apple_notes() -> Result<Read, String> {
-    #[cfg(target_os = "macos")]
-    {
-        mac::read()
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Err("Apple Notes keeps its notes on a Mac, and this is not one".to_string())
-    }
+    mac::read()
 }
 #[tauri::command(async)]
 pub fn read_apple_media(at: String) -> Result<tauri::ipc::Response, String> {
-    #[cfg(target_os = "macos")]
-    {
-        mac::base()
-            .and_then(|base| crate::obsidian_vaults::bytes_in(&base, &at))
-            .map(tauri::ipc::Response::new)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Err(format!("{at} is kept on a Mac, and this is not one"))
-    }
+    mac::media(&at).map(tauri::ipc::Response::new)
 }
 #[tauri::command]
 pub async fn open_full_disk_access() -> Result<(), String> {
-    orden_base::lane::off_the_runtime(|| -> Result<(), String> {
-        #[cfg(target_os = "macos")]
-        {
-            mac::open_setting()
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            Err("Full Disk Access is a setting a Mac has".to_string())
-        }
-    })
-    .await
+    orden_base::lane::off_the_runtime(mac::open_setting).await
+}
+#[cfg(not(target_os = "macos"))]
+mod mac {
+    pub fn read() -> Result<super::Read, String> {
+        Err("Apple Notes keeps its notes on a Mac, and this is not one".to_string())
+    }
+    pub fn media(at: &str) -> Result<Vec<u8>, String> {
+        Err(format!("{at} is kept on a Mac, and this is not one"))
+    }
+    pub fn open_setting() -> Result<(), String> {
+        Err("Full Disk Access is a setting a Mac has".to_string())
+    }
 }
 #[cfg(target_os = "macos")]
 mod mac {
     use std::collections::{HashMap, HashSet};
+    use std::fmt::Write as _;
+    use std::io::ErrorKind;
     use std::path::{Path, PathBuf};
+    use std::time::Duration;
 
     use orden_base::carry::copy_file;
+    use rusqlite::types::FromSql;
     use rusqlite::{Connection, OpenFlags};
 
     use super::{Media, Note, Read};
@@ -74,6 +64,8 @@ mod mac {
 
     const NO_ACCESS: &str = "no access";
     const NO_DATABASE: &str = "no database";
+    const SETTING: &str =
+        "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles";
     const CONTAINER: &str = "Library/Group Containers/group.com.apple.notes";
     const DATABASE: &str = "NoteStore.sqlite";
     const ALONGSIDE: [&str; 2] = ["NoteStore.sqlite-wal", "NoteStore.sqlite-shm"];
@@ -84,551 +76,329 @@ mod mac {
     const INTERNAL: &str = "com.apple.notes.inlinetextattachment.link";
     const CARD: &str = "public.url";
     const TABLE: &str = "com.apple.notes.table";
-    const DRAWINGS: [&str; 3] = ["com.apple.paper", "com.apple.drawing", "com.apple.drawing.2"];
     const SCAN: &str = "com.apple.notes.gallery";
     const MARKED_SCAN: &str = "com.apple.paper.doc.scan";
     const PICTURES: [&str; 9] =
         ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "bmp"];
-    pub fn base() -> Result<PathBuf, String> {
-        let home = std::env::var_os("HOME").ok_or_else(|| "there is no home folder".to_string())?;
-        Ok(PathBuf::from(home).join(CONTAINER))
+    fn base() -> Result<PathBuf, String> {
+        let home = std::env::var_os("HOME").ok_or("there is no home folder")?;
+        Ok(Path::new(&home).join(CONTAINER))
     }
     pub fn read() -> Result<Read, String> {
         read_from(&base()?)
     }
+    pub fn media(at: &str) -> Result<Vec<u8>, String> {
+        crate::obsidian_vaults::bytes_in(&base()?, at)
+    }
     pub fn open_setting() -> Result<(), String> {
-        orden_base::outside::command("open")
-            .arg("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")
-            .spawn()
-            .map(|_| ())
+        orden_base::outside::open(SETTING)
             .map_err(|error| format!("that setting would not open: {error}"))
     }
     pub fn read_from(base: &Path) -> Result<Read, String> {
         let copied = copy_out(base)?;
-        let db = Connection::open_with_flags(
-            copied.path().join(DATABASE),
-            OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .map_err(|error| format!("that database would not open: {error}"))?;
-        let keys = keys(&db)?;
-        let known = columns(&db, "ziccloudsyncingobject")?;
-        let folders = folders(&db, &keys)?;
-        let rows = notes(&db, &keys, &known)?;
-        let mut read = Read::default();
-        let mut where_notes_went = HashMap::new();
+        read_store(&copied.path().join(DATABASE), base)
+            .map_err(|error| format!("that database would not be read: {error}"))
+    }
+    fn read_store(database: &Path, base: &Path) -> rusqlite::Result<Read> {
+        let db = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let folders = folders(&db)?;
+        let mut found = Found::new(&db, base, roots(&db)?);
         let mut taken = HashSet::new();
         let mut kept = Vec::new();
-        for row in rows {
+        for row in notes(&db)? {
             if row.locked {
-                read.locked += 1;
-                continue;
+                found.read.locked += 1;
+            } else if folders.get(&row.folder).is_some_and(|one| one.kind == TRASH) {
+                found.read.binned += 1;
+            } else if let Some(place) = place_of(&row, &folders, &mut taken) {
+                found.notes.insert(row.identifier.to_uppercase(), place.clone());
+                kept.push((row, place));
             }
-            if folders.get(&row.folder).is_some_and(|one| one.kind == TRASH) {
-                read.binned += 1;
-                continue;
-            }
-            let Some(place) = place_of(&row, &folders, &mut taken) else {
-                continue;
-            };
-            where_notes_went.insert(row.identifier.to_uppercase(), place.clone());
-            kept.push((row, place));
         }
-        let roots = roots(&db, &keys)?;
-        let mut found = Found::new(&db, base, roots, where_notes_went, known);
         for (row, place) in kept {
             let text = apple_text::markdown(&row.body, &mut found);
-            let title = apple_text::title(&row.body).unwrap_or_else(|| row.title.clone());
-            read.notes.push(Note {
+            found.read.notes.push(Note {
                 path: format!("{place}.md"),
-                title,
+                title: row.title,
                 text,
-                created: unix(row.created),
-                modified: unix(row.modified),
+                created: row.created,
+                modified: row.modified,
             });
         }
-        found.report(&mut read);
-        Ok(read)
+        Ok(found.read)
     }
     fn copy_out(base: &Path) -> Result<tempfile::TempDir, String> {
         let copied =
             tempfile::tempdir().map_err(|error| format!("no temporary folder: {error}"))?;
-        if let Err(error) = copy_file(&base.join(DATABASE), &copied.path().join(DATABASE)) {
-            return Err(refusal(base, error));
-        }
+        let copy = |name: &str| copy_file(&base.join(name), &copied.path().join(name));
+        copy(DATABASE).map_err(|error| match error.kind() {
+            ErrorKind::NotFound if base.is_dir() => NO_DATABASE.to_string(),
+            ErrorKind::NotFound | ErrorKind::PermissionDenied => NO_ACCESS.to_string(),
+            _ => format!("that database would not be read: {error}"),
+        })?;
         for name in ALONGSIDE {
-            let _ = copy_file(&base.join(name), &copied.path().join(name));
+            let _ = copy(name);
         }
         Ok(copied)
     }
-    fn refusal(base: &Path, error: std::io::Error) -> String {
-        match error.kind() {
-            std::io::ErrorKind::NotFound if base.is_dir() => NO_DATABASE.to_string(),
-            std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => {
-                NO_ACCESS.to_string()
-            }
-            _ => format!("that database would not be read: {error}"),
-        }
-    }
-    fn unix(seconds: f64) -> i64 {
-        let shifted = seconds + FROM_2001;
-        if seconds <= 0.0 || !shifted.is_finite() {
+    fn unix(seconds: f64) -> u64 {
+        if seconds <= 0.0 {
             return 0;
         }
-        whole(shifted)
+        Duration::try_from_secs_f64(seconds + FROM_2001).map_or(0, |since| since.as_secs())
     }
-    #[allow(clippy::cast_possible_truncation)]
-    fn whole(seconds: f64) -> i64 {
-        seconds.trunc() as i64
-    }
-    fn keys(db: &Connection) -> Result<HashMap<String, i64>, String> {
-        let mut statement = db
-            .prepare("SELECT z_name, z_ent FROM z_primarykey")
-            .map_err(|error| format!("that database is not Notes': {error}"))?;
-        let rows = statement
-            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
-            .map_err(|error| format!("that database is not Notes': {error}"))?;
-        let mut found = HashMap::new();
-        for row in rows {
-            let (name, ent) =
-                row.map_err(|error| format!("that database is not Notes': {error}"))?;
-            found.insert(name, ent);
-        }
-        Ok(found)
-    }
-    fn columns(db: &Connection, table: &str) -> Result<HashSet<String>, String> {
-        let mut statement = db
-            .prepare(&format!("PRAGMA table_info({table})"))
-            .map_err(|error| format!("that database would not be read: {error}"))?;
-        let rows = statement
-            .query_map([], |row| row.get::<_, String>(1))
-            .map_err(|error| format!("that database would not be read: {error}"))?;
-        let mut found = HashSet::new();
-        for row in rows {
-            let name = row.map_err(|error| format!("that database would not be read: {error}"))?;
-            found.insert(name.to_lowercase());
-        }
-        Ok(found)
+    fn rows<T>(
+        db: &Connection,
+        query: &str,
+        read: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<Vec<T>> {
+        let mut statement = db.prepare(query)?;
+        let rows = statement.query_map([], read)?;
+        rows.collect()
     }
     struct Folder {
         title: String,
         parent: Option<i64>,
         kind: i64,
-        first: bool,
     }
-    fn folders(
-        db: &Connection,
-        keys: &HashMap<String, i64>,
-    ) -> Result<HashMap<i64, Folder>, String> {
-        let ent = keys.get("ICFolder").copied().unwrap_or(0);
-        let mut statement = db
-            .prepare(
-                "SELECT z_pk, ztitle2, zparent, zfoldertype, zidentifier
-                 FROM ziccloudsyncingobject WHERE z_ent = ?1",
-            )
-            .map_err(|error| format!("those folders would not be read: {error}"))?;
-        let rows = statement
-            .query_map([ent], |row| {
-                let identifier = row.get::<_, Option<String>>(4)?.unwrap_or_default();
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    Folder {
-                        title: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                        parent: row.get::<_, Option<i64>>(2)?,
-                        kind: row.get::<_, Option<i64>>(3)?.unwrap_or(0),
-                        first: identifier.starts_with("DefaultFolder"),
-                    },
-                ))
-            })
-            .map_err(|error| format!("those folders would not be read: {error}"))?;
-        let mut found = HashMap::new();
-        for row in rows {
-            let (id, folder) =
-                row.map_err(|error| format!("those folders would not be read: {error}"))?;
-            found.insert(id, folder);
-        }
-        Ok(found)
+    fn folders(db: &Connection) -> rusqlite::Result<HashMap<i64, Folder>> {
+        let query = "SELECT z_pk, COALESCE(ztitle2, ''), zparent, COALESCE(zfoldertype, 0),
+                            COALESCE(zidentifier, '')
+                     FROM ziccloudsyncingobject
+                     WHERE z_ent = (SELECT z_ent FROM z_primarykey WHERE z_name = 'ICFolder')";
+        let found = rows(db, query, |row| {
+            let (title, identifier): (String, String) = (row.get(1)?, row.get(4)?);
+            let first = identifier.starts_with("DefaultFolder");
+            let title = if first { String::new() } else { title.replace('/', " ") };
+            Ok((row.get(0)?, Folder { title, parent: row.get(2)?, kind: row.get(3)? }))
+        })?;
+        Ok(found.into_iter().collect())
     }
     struct Row {
         title: String,
         folder: i64,
         identifier: String,
-        created: f64,
-        modified: f64,
+        created: u64,
+        modified: u64,
         locked: bool,
         body: Body,
     }
-    fn notes(
-        db: &Connection,
-        keys: &HashMap<String, i64>,
-        known: &HashSet<String>,
-    ) -> Result<Vec<Row>, String> {
-        let ent = keys.get("ICNote").copied().unwrap_or(0);
-        let created = first_of(known, &["zcreationdate3", "zcreationdate2", "zcreationdate1"]);
-        let modified = first_of(known, &["zmodificationdate1", "zmodificationdate"]);
-        let locked =
-            if known.contains("zispasswordprotected") { "note.zispasswordprotected" } else { "0" };
+    fn notes(db: &Connection) -> rusqlite::Result<Vec<Row>> {
+        let known = rows(db, "PRAGMA table_info(ziccloudsyncingobject)", |row| {
+            row.get::<_, String>(1).map(|name| name.to_lowercase())
+        })?;
+        let known: HashSet<String> = known.into_iter().collect();
+        let first_of = |names: &[&str]| {
+            let held = names.iter().filter(|name| known.contains(**name));
+            let held: Vec<String> = held.map(|name| format!("note.{name}, ")).collect();
+            format!("COALESCE({}0, 0)", held.concat())
+        };
         let query = format!(
-            "SELECT note.ztitle1, note.zfolder, note.zidentifier, {created}, {modified},
-                    {locked}, data.zdata
+            "SELECT note.ztitle1, COALESCE(note.zfolder, 0), COALESCE(note.zidentifier, ''),
+                    {}, {}, {}, data.zdata
              FROM zicnotedata AS data
              JOIN ziccloudsyncingobject AS note ON note.z_pk = data.znote
-             WHERE note.z_ent = ?1 AND note.ztitle1 IS NOT NULL"
+             WHERE note.z_ent = (SELECT z_ent FROM z_primarykey WHERE z_name = 'ICNote')
+               AND note.ztitle1 IS NOT NULL",
+            first_of(&["zcreationdate3", "zcreationdate2", "zcreationdate1"]),
+            first_of(&["zmodificationdate1", "zmodificationdate"]),
+            first_of(&["zispasswordprotected"]),
         );
-        let mut statement = db
-            .prepare(&query)
-            .map_err(|error| format!("those notes would not be read: {error}"))?;
-        let rows = statement
-            .query_map([ent], |row| {
-                Ok(Row {
-                    title: row.get::<_, Option<String>>(0)?.unwrap_or_default(),
-                    folder: row.get::<_, Option<i64>>(1)?.unwrap_or(0),
-                    identifier: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                    created: row.get::<_, Option<f64>>(3)?.unwrap_or(0.0),
-                    modified: row.get::<_, Option<f64>>(4)?.unwrap_or(0.0),
-                    locked: row.get::<_, Option<i64>>(5)?.unwrap_or(0) != 0,
-                    body: row
-                        .get::<_, Option<Vec<u8>>>(6)?
-                        .as_deref()
-                        .and_then(apple_text::decode)
-                        .unwrap_or_default(),
-                })
+        rows(db, &query, |row| {
+            let data: Option<Vec<u8>> = row.get(6)?;
+            let body = data.as_deref().and_then(apple_text::decode).unwrap_or_default();
+            let title = row.get(0)?;
+            Ok(Row {
+                title: apple_text::title(&body).unwrap_or(title),
+                folder: row.get(1)?,
+                identifier: row.get(2)?,
+                created: unix(row.get(3)?),
+                modified: unix(row.get(4)?),
+                locked: row.get(5)?,
+                body,
             })
-            .map_err(|error| format!("those notes would not be read: {error}"))?;
-        let mut found = Vec::new();
-        for row in rows {
-            found.push(row.map_err(|error| format!("those notes would not be read: {error}"))?);
-        }
-        Ok(found)
-    }
-    fn first_of(known: &HashSet<String>, names: &[&str]) -> String {
-        let mut said: Vec<String> = names
-            .iter()
-            .filter(|name| known.contains(**name))
-            .map(|name| format!("note.{name}"))
-            .collect();
-        match said.len() {
-            0 => "0".to_string(),
-            1 => said.remove(0),
-            _ => format!("COALESCE({})", said.join(", ")),
-        }
+        })
     }
     fn place_of(
         row: &Row,
         folders: &HashMap<i64, Folder>,
         taken: &mut HashSet<String>,
     ) -> Option<String> {
-        let mut parts = Vec::new();
+        let name = row.title.replace('/', " ");
+        let mut parts = vec![if name.trim().is_empty() { "Untitled" } else { name.as_str() }];
         let mut walked = HashSet::new();
         let mut at = Some(row.folder);
-        while let Some(id) = at {
-            if !walked.insert(id) {
-                break;
-            }
-            let Some(one) = folders.get(&id) else { break };
+        while let Some(one) = at.filter(|id| walked.insert(*id)).and_then(|id| folders.get(&id)) {
             if one.kind == SMART {
                 return None;
             }
-            if !one.first && !one.title.is_empty() {
-                parts.push(one.title.replace('/', " "));
+            if !one.title.is_empty() {
+                parts.push(&one.title);
             }
             at = one.parent;
         }
         parts.reverse();
-        let name = apple_text::title(&row.body).unwrap_or_else(|| row.title.clone());
-        let name = name.replace('/', " ");
-        parts.push(if name.trim().is_empty() { "Untitled".to_string() } else { name });
-        Some(stepped(parts.join("/"), taken))
+        Some(free(&parts.join("/"), "", taken))
     }
-    fn stepped(path: String, taken: &mut HashSet<String>) -> String {
-        let mut said = path.clone();
-        let mut at = 1;
-        while !taken.insert(said.to_lowercase()) {
-            at += 1;
-            said = format!("{path} {at}");
-        }
-        said
+    fn free(stem: &str, tail: &str, taken: &mut HashSet<String>) -> String {
+        let counted = (2_u32..).map(|at| format!("{stem} {at}{tail}"));
+        let mut names = std::iter::once(format!("{stem}{tail}")).chain(counted);
+        names.find(|one| taken.insert(one.to_lowercase())).unwrap_or_default()
     }
-    fn roots(db: &Connection, keys: &HashMap<String, i64>) -> Result<Vec<PathBuf>, String> {
-        let ent = keys.get("ICAccount").copied().unwrap_or(0);
-        let mut statement = db
-            .prepare("SELECT zidentifier FROM ziccloudsyncingobject WHERE z_ent = ?1")
-            .map_err(|error| format!("those accounts would not be read: {error}"))?;
-        let rows = statement
-            .query_map([ent], |row| row.get::<_, Option<String>>(0))
-            .map_err(|error| format!("those accounts would not be read: {error}"))?;
-        let mut roots = Vec::new();
-        for row in rows {
-            let said = row.map_err(|error| format!("those accounts would not be read: {error}"))?;
-            if let Some(uuid) = said {
-                roots.push(Path::new("Accounts").join(uuid));
-            }
-        }
+    fn roots(db: &Connection) -> rusqlite::Result<Vec<PathBuf>> {
+        let query = "SELECT zidentifier FROM ziccloudsyncingobject
+                     WHERE z_ent = (SELECT z_ent FROM z_primarykey WHERE z_name = 'ICAccount')
+                       AND zidentifier IS NOT NULL";
+        let accounts = Path::new("Accounts");
+        let mut roots = rows(db, query, |row| Ok(accounts.join(row.get::<_, String>(0)?)))?;
         roots.push(PathBuf::new());
         Ok(roots)
     }
+    type File = (String, String);
     struct Found<'a> {
         db: &'a Connection,
         base: &'a Path,
         roots: Vec<PathBuf>,
         notes: HashMap<String, String>,
-        known: HashSet<String>,
-        media: Vec<Media>,
-        written: HashMap<String, String>,
+        shown: HashMap<String, String>,
         taken: HashSet<String>,
         in_table: bool,
-        drawn: u32,
-        tables: u32,
-        missing: u32,
+        read: Read,
     }
     impl<'a> Found<'a> {
-        fn new(
-            db: &'a Connection,
-            base: &'a Path,
-            roots: Vec<PathBuf>,
-            notes: HashMap<String, String>,
-            known: HashSet<String>,
-        ) -> Self {
+        fn new(db: &'a Connection, base: &'a Path, roots: Vec<PathBuf>) -> Self {
             Self {
                 db,
                 base,
                 roots,
-                notes,
-                known,
-                media: Vec::new(),
-                written: HashMap::new(),
+                notes: HashMap::new(),
+                shown: HashMap::new(),
                 taken: HashSet::new(),
                 in_table: false,
-                drawn: 0,
-                tables: 0,
-                missing: 0,
+                read: Read::default(),
             }
         }
-        fn report(self, read: &mut Read) {
-            read.media = self.media;
-            read.drawn = self.drawn;
-            read.tables = self.tables;
-            read.missing = self.missing;
-        }
-        fn column(&self, id: &str, name: &str) -> Option<String> {
-            if !self.known.contains(&name.to_lowercase()) {
-                return None;
-            }
+        fn column<T: FromSql>(&self, id: &str, name: &str) -> Option<T> {
             let query =
                 format!("SELECT {name} FROM ziccloudsyncingobject WHERE zidentifier = ?1 LIMIT 1");
-            self.db.query_row(&query, [id], |row| row.get::<_, Option<String>>(0)).ok().flatten()
+            self.db.query_row(&query, [id], |row| row.get(0)).ok()
+        }
+        fn segment(&self, id: &str, name: &str) -> Option<String> {
+            segment(&self.column::<String>(id, name)?)
+        }
+        fn media(&self, id: &str, name: &str) -> Option<String> {
+            let own = "media.z_pk = ziccloudsyncingobject.zmedia";
+            let query =
+                format!("(SELECT media.{name} FROM ziccloudsyncingobject AS media WHERE {own})");
+            self.segment(id, &query)
         }
         fn words(&self, id: &str) -> Option<String> {
-            self.column(id, "zalttext").map(|words| apple_text::as_words(&words))
+            self.column::<String>(id, "zalttext").map(|words| apple_text::as_words(&words))
         }
         fn link(&self, id: &str) -> Option<String> {
-            let said = self.column(id, "ztokencontentidentifier")?;
-            let uuid = said.rsplit('/').next().unwrap_or(said.as_str());
-            let uuid = uuid.split('?').next().unwrap_or(uuid).to_uppercase();
+            let said: String = self.column(id, "ztokencontentidentifier")?;
+            let uuid = said.rsplit('/').next()?.split('?').next()?.to_uppercase();
             let path = self.notes.get(&uuid)?;
-            let name = path.rsplit('/').next().unwrap_or(path.as_str()).to_string();
-            Some(format!("[{}]({}.md)", label(&name), target(path)))
+            Some(format!("[{}]({}.md)", label(path.rsplit('/').next()?), target(path)))
         }
         fn card(&self, id: &str) -> Option<String> {
-            let url = self.column(id, "zurlstring")?;
+            let url: String = self.column(id, "zurlstring")?;
             let title = self.column(id, "ztitle").unwrap_or_else(|| url.clone());
             Some(format!("[{}]({})", label(&title), apple_text::destination(&url)))
-        }
-        fn file(&mut self, id: &str) -> Option<String> {
-            if let Some(path) = self.written.get(id) {
-                return Some(shown(path));
-            }
-            let (name, at) = self.media_row(id)?;
-            let Some(at) = self.on_disk(&[Path::new("Media").join(&at)]) else {
-                self.missing += 1;
-                return None;
-            };
-            Some(shown(&self.keep(id, &name, at)))
-        }
-        fn on_disk(&self, candidates: &[PathBuf]) -> Option<String> {
-            let here = |at: &PathBuf| self.base.join(at).is_file();
-            let mut places =
-                self.roots.iter().flat_map(|root| candidates.iter().map(|one| root.join(one)));
-            places.find(here)?.into_os_string().into_string().ok()
-        }
-        fn keep(&mut self, id: &str, name: &str, at: String) -> String {
-            let path = format!("assets/{}", free(name, &mut self.taken));
-            self.media.push(Media { path: path.clone(), at });
-            self.written.insert(id.to_string(), path.clone());
-            path
-        }
-        fn merged(&self, id: &str) -> Option<Vec<u8>> {
-            if !self.known.contains("zmergeabledata1") {
-                return None;
-            }
-            self.db
-                .query_row(
-                    "SELECT zmergeabledata1 FROM ziccloudsyncingobject WHERE zidentifier = ?1 LIMIT 1",
-                    [id],
-                    |row| row.get::<_, Option<Vec<u8>>>(0),
-                )
-                .ok()
-                .flatten()
         }
         fn table(&mut self, id: &str) -> Option<String> {
             if std::mem::replace(&mut self.in_table, true) {
                 return None;
             }
-            let table = self.merged(id).and_then(|data| apple_text::table(&data, self));
+            let data: Option<Vec<u8>> = self.column(id, "zmergeabledata1");
+            let table = data.and_then(|data| apple_text::table(&data, self));
             self.in_table = false;
             Some(format!("\n\n{}\n\n", table?))
         }
-        fn drawing(&mut self, id: &str) -> Option<String> {
-            if let Some(path) = self.written.get(id) {
-                return Some(shown(path));
-            }
-            let own = segment(id);
-            if own.is_empty() {
-                return None;
-            }
-            let generation = self
-                .column(id, "zfallbackimagegeneration")
-                .map(|one| segment(&one))
-                .unwrap_or_default();
-            let mut candidates = Vec::new();
-            if !generation.is_empty() {
-                candidates.push(
-                    Path::new("FallbackImages")
-                        .join(&own)
-                        .join(&generation)
-                        .join("FallbackImage.png"),
-                );
-            }
-            candidates.push(Path::new("FallbackImages").join(format!("{own}.jpg")));
-            candidates.push(Path::new("FallbackImages").join(format!("{own}.png")));
-            let at = candidates.iter().find_map(|one| self.on_disk(std::slice::from_ref(one)))?;
-            let extension =
-                Path::new(&at).extension().and_then(|one| one.to_str()).unwrap_or("png");
-            let name = format!("Drawing.{extension}");
-            Some(shown(&self.keep(id, &name, at)))
-        }
         fn scan(&mut self, id: &str) -> Option<String> {
-            let pages = apple_text::gallery(&self.merged(id)?);
-            let shown: Vec<String> =
-                pages.iter().filter_map(|page| self.scanned_page(page)).collect();
-            if shown.is_empty() {
-                return None;
+            let data: Vec<u8> = self.column(id, "zmergeabledata1")?;
+            let mut shown = Vec::new();
+            for page in apple_text::gallery(&data) {
+                let find = |found: &mut Self| found.page(&page).or_else(|| found.file(&page));
+                shown.extend(self.kept(&page, find));
             }
-            Some(format!("\n\n{}\n\n", shown.join("\n\n")))
+            (!shown.is_empty()).then(|| format!("\n\n{}\n\n", shown.join("\n\n")))
         }
-        fn scanned_page(&mut self, id: &str) -> Option<String> {
-            if let Some(path) = self.written.get(id) {
-                return Some(shown(path));
+        fn kept(
+            &mut self,
+            id: &str,
+            find: impl FnOnce(&mut Self) -> Option<File>,
+        ) -> Option<String> {
+            if let Some(shown) = self.shown.get(id) {
+                return Some(shown.clone());
             }
-            let own = segment(id);
-            let size = self
-                .db
-                .query_row(
-                    "SELECT zsizewidth, zsizeheight FROM ziccloudsyncingobject WHERE zidentifier = ?1 LIMIT 1",
-                    [id],
-                    |row| Ok((row.get::<_, Option<f64>>(0)?, row.get::<_, Option<f64>>(1)?)),
-                )
-                .ok();
-            if let (false, Some((Some(width), Some(height)))) = (own.is_empty(), size) {
-                let preview = Path::new("Previews").join(format!(
-                    "{own}-1-{}x{}-0.jpeg",
-                    measure(width),
-                    measure(height)
-                ));
-                if let Some(at) = self.on_disk(&[preview]) {
-                    return Some(shown(&self.keep(id, "Scan Page.jpg", at)));
-                }
-            }
-            self.file(id)
+            let (name, at) = find(self)?;
+            let dot = name.rfind('.');
+            let (stem, tail) =
+                dot.and_then(|dot| name.split_at_checked(dot)).unwrap_or((&name, ""));
+            let path = format!("assets/{}", free(stem, tail, &mut self.taken));
+            let shown = shown(&path);
+            self.read.media.push(Media { path, at });
+            self.shown.insert(id.to_string(), shown.clone());
+            Some(shown)
         }
-        fn marked_scan(&mut self, id: &str) -> Option<String> {
-            if let Some(path) = self.written.get(id) {
-                return Some(shown(path));
-            }
-            let own = segment(id);
-            let generation = self
-                .column(id, "zfallbackpdfgeneration")
-                .map(|one| segment(&one))
-                .unwrap_or_default();
-            if own.is_empty() {
-                return None;
-            }
-            let mut at = Path::new("FallbackPDFs").join(&own);
-            if !generation.is_empty() {
-                at.push(&generation);
-            }
-            at.push("FallbackPDF.pdf");
-            let at = self.on_disk(&[at])?;
-            Some(shown(&self.keep(id, "Scan.pdf", at)))
+        fn on_disk(&self, at: &Path) -> Option<String> {
+            let mut places = self.roots.iter().map(|root| root.join(at));
+            let here = places.find(|one| self.base.join(one).is_file())?;
+            here.into_os_string().into_string().ok()
         }
-        fn media_row(&self, id: &str) -> Option<(String, PathBuf)> {
-            let media = self
-                .db
-                .query_row(
-                    "SELECT zmedia FROM ziccloudsyncingobject WHERE zidentifier = ?1 LIMIT 1",
-                    [id],
-                    |row| row.get::<_, Option<i64>>(0),
-                )
-                .ok()
-                .flatten()?;
-            let generation =
-                if self.known.contains("zgeneration1") { "zgeneration1" } else { "''" };
-            let query = format!(
-                "SELECT zidentifier, zfilename, {generation}
-                 FROM ziccloudsyncingobject WHERE z_pk = ?1"
-            );
-            let (folder, name, generation) = self
-                .db
-                .query_row(&query, [media], |row| {
-                    Ok((
-                        row.get::<_, Option<String>>(0)?.unwrap_or_default(),
-                        row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                        row.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                    ))
-                })
-                .ok()?;
-            let (folder, name, generation) =
-                (segment(&folder), segment(&name), segment(&generation));
-            if name.is_empty() || folder.is_empty() {
-                return None;
-            }
-            let mut at = PathBuf::from(folder);
-            if !generation.is_empty() {
-                at.push(generation);
-            }
-            at.push(&name);
-            Some((name, at))
+        fn file(&mut self, id: &str) -> Option<File> {
+            let folder = Path::new("Media").join(self.media(id, "zidentifier")?);
+            let name = self.media(id, "zfilename")?;
+            let generation = self.media(id, "zgeneration1").unwrap_or_default();
+            let at = self.on_disk(&folder.join(generation).join(&name));
+            self.read.missing += u32::from(at.is_none());
+            Some((name, at?))
+        }
+        fn drawing(&self, id: &str) -> Option<File> {
+            let own = segment(id)?;
+            let images = Path::new("FallbackImages");
+            let drawn = self.segment(id, "zfallbackimagegeneration");
+            let drawn =
+                drawn.map(|one| (images.join(&own).join(one).join("FallbackImage.png"), "png"));
+            let flat = ["jpg", "png"].map(|kind| (images.join(format!("{own}.{kind}")), kind));
+            let mut candidates = drawn.into_iter().chain(flat);
+            candidates.find_map(|(at, kind)| Some((format!("Drawing.{kind}"), self.on_disk(&at)?)))
+        }
+        fn page(&self, id: &str) -> Option<File> {
+            let own = segment(id)?;
+            let width: f64 = self.column(id, "zsizewidth")?;
+            let height: f64 = self.column(id, "zsizeheight")?;
+            let preview = format!("Previews/{own}-1-{width}x{height}-0.jpeg");
+            Some(("Scan Page.jpg".to_string(), self.on_disk(Path::new(&preview))?))
+        }
+        fn marked_scan(&self, id: &str) -> Option<File> {
+            let own = Path::new("FallbackPDFs").join(segment(id)?);
+            let generation = self.segment(id, "zfallbackpdfgeneration").unwrap_or_default();
+            let at = self.on_disk(&own.join(generation).join("FallbackPDF.pdf"))?;
+            Some(("Scan.pdf".to_string(), at))
         }
     }
     impl Parts for Found<'_> {
         fn attachment(&mut self, id: &str, uti: &str) -> Option<String> {
-            if uti == INTERNAL {
-                return self.link(id).or_else(|| self.words(id));
-            }
-            if uti.starts_with(INLINE) {
-                return self.words(id);
-            }
-            if uti == CARD {
-                return self.card(id);
-            }
-            if uti == TABLE {
-                let table = self.table(id);
-                self.tables += u32::from(table.is_none());
-                return table;
-            }
-            let drawn = if DRAWINGS.contains(&uti) {
-                Some(self.drawing(id))
-            } else if uti == SCAN {
-                Some(self.scan(id))
-            } else if uti == MARKED_SCAN {
-                Some(self.marked_scan(id))
-            } else {
-                None
+            let drawn = match uti {
+                INTERNAL => return self.link(id).or_else(|| self.words(id)),
+                _ if uti.starts_with(INLINE) => return self.words(id),
+                CARD => return self.card(id),
+                TABLE => {
+                    let table = self.table(id);
+                    self.read.tables += u32::from(table.is_none());
+                    return table;
+                }
+                "com.apple.paper" | "com.apple.drawing" | "com.apple.drawing.2" => {
+                    self.kept(id, |found| found.drawing(id))
+                }
+                SCAN => self.scan(id),
+                MARKED_SCAN => self.kept(id, |found| found.marked_scan(id)),
+                _ => return self.kept(id, |found| found.file(id)),
             };
-            if let Some(drawn) = drawn {
-                self.drawn += u32::from(drawn.is_none());
-                return drawn;
-            }
-            self.file(id)
+            self.read.drawn += u32::from(drawn.is_none());
+            drawn
         }
     }
     fn shown(path: &str) -> String {
@@ -640,18 +410,14 @@ mod mac {
         format!("[{}]({})", label(name), target(path))
     }
     fn label(words: &str) -> String {
-        let said = words
-            .replace('\\', "\\\\")
-            .replace('[', "\\[")
-            .replace(']', "\\]")
-            .replace(['\n', '\r'], " ");
-        let mut out = String::with_capacity(said.len());
-        let mut chars = said.chars().peekable();
+        let mut out = String::with_capacity(words.len());
+        let mut chars = words.chars().peekable();
         while let Some(one) = chars.next() {
-            if one == '<' && apple_text::opens_tag(chars.peek().copied()) {
+            let tag = one == '<' && apple_text::opens_tag(chars.peek().copied());
+            if tag || matches!(one, '\\' | '[' | ']') {
                 out.push('\\');
             }
-            out.push(one);
+            out.push(if matches!(one, '\n' | '\r') { ' ' } else { one });
         }
         out
     }
@@ -659,48 +425,21 @@ mod mac {
         let mut out = String::with_capacity(path.len());
         for one in path.chars() {
             match one {
-                '%' => out.push_str("%25"),
-                ' ' => out.push_str("%20"),
-                '(' => out.push_str("%28"),
-                ')' => out.push_str("%29"),
-                '#' => out.push_str("%23"),
-                ':' => out.push_str("%3A"),
-                '<' => out.push_str("%3C"),
-                '>' => out.push_str("%3E"),
+                '%' | ' ' | '(' | ')' | '#' | ':' | '<' | '>' => {
+                    let _ = write!(out, "%{:02X}", u32::from(one));
+                }
                 '\n' | '\r' => {}
                 _ => out.push(one),
             }
         }
         out
     }
-    fn measure(points: f64) -> String {
-        if points.fract().abs() < f64::EPSILON {
-            format!("{points:.0}")
-        } else {
-            points.to_string()
-        }
-    }
     const FORBIDDEN: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
-    fn segment(name: &str) -> String {
-        let last = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        let said: String = last
-            .chars()
-            .map(|one| if FORBIDDEN.contains(&one) || one.is_control() { ' ' } else { one })
-            .collect();
-        said.trim().trim_matches('.').trim().to_string()
-    }
-    fn free(name: &str, taken: &mut HashSet<String>) -> String {
-        let (stem, extension) = match name.rsplit_once('.') {
-            Some((stem, extension)) => (stem.to_string(), format!(".{extension}")),
-            None => (name.to_string(), String::new()),
-        };
-        let mut said = name.to_string();
-        let mut at = 1;
-        while !taken.insert(said.to_lowercase()) {
-            at += 1;
-            said = format!("{stem} {at}{extension}");
-        }
-        said
+    fn segment(name: &str) -> Option<String> {
+        let last = name.rsplit(['/', '\\']).next()?;
+        let said = last.replace(|one: char| FORBIDDEN.contains(&one) || one.is_control(), " ");
+        let said = said.trim().trim_matches('.').trim();
+        (!said.is_empty()).then(|| said.to_string())
     }
     #[cfg(test)]
     mod tests {
@@ -708,18 +447,21 @@ mod mac {
 
         #[test]
         fn a_name_in_the_store_is_a_name_and_not_a_path() {
-            assert_eq!(segment("photo.png"), "photo.png");
-            assert_eq!(segment("Some paper (2).pdf"), "Some paper (2).pdf");
-            assert_eq!(segment("../../../.ssh/authorized_keys"), "authorized_keys");
-            assert_eq!(segment(r"..\..\Windows\win.ini"), "win.ini");
-            assert_eq!(segment("/etc/passwd"), "passwd");
-            assert_eq!(segment(r"C:\Windows\win.ini"), "win.ini");
-            assert_eq!(segment("C:/Windows/win.ini"), "win.ini");
-            assert_eq!(segment("a\nb.png"), "a b.png");
-            assert_eq!(segment(".."), "");
-            assert_eq!(segment("..."), "");
-            assert_eq!(segment("/"), "");
-            assert_eq!(segment(""), "");
+            for (name, kept) in [
+                ("photo.png", "photo.png"),
+                ("Some paper (2).pdf", "Some paper (2).pdf"),
+                ("../../../.ssh/authorized_keys", "authorized_keys"),
+                (r"..\..\Windows\win.ini", "win.ini"),
+                ("/etc/passwd", "passwd"),
+                (r"C:\Windows\win.ini", "win.ini"),
+                ("C:/Windows/win.ini", "win.ini"),
+                ("a\nb.png", "a b.png"),
+            ] {
+                assert_eq!(segment(name).as_deref(), Some(kept));
+            }
+            for name in ["..", "...", "/", ""] {
+                assert_eq!(segment(name), None);
+            }
         }
         #[test]
         fn a_link_to_a_note_holds_whatever_its_title_says() {
@@ -748,15 +490,9 @@ mod mac {
         }
         fn attachment(db: &rusqlite::Connection, uti: &str) -> Option<String> {
             use crate::apple_text::Parts;
-            use std::collections::HashMap;
             use std::path::Path;
 
-            let known = ["zidentifier", "zalttext", "zurlstring", "ztitle", "zmergeabledata1"]
-                .into_iter()
-                .map(String::from)
-                .collect();
-            let mut found = super::Found::new(db, Path::new(""), Vec::new(), HashMap::new(), known);
-            found.attachment("A", uti)
+            super::Found::new(db, Path::new(""), Vec::new()).attachment("A", uti)
         }
         #[test]
         fn a_cards_title_is_words_and_not_markup() {
