@@ -165,7 +165,7 @@ export class Saving {
     let landed: () => void = () => undefined
     const write: Write = { note, to: null, late: false, done: new Promise<void>((go) => (landed = go)) }
     this.step(note, { kind: 'sent', write })
-    void inTime(write.done, TOLD_AFTER).then((back) => back || this.step(note, { kind: 'late', write }))
+    unawaited(inTime(write.done, TOLD_AFTER).then((back) => back || this.step(note, { kind: 'late', write })))
     const said = await run(write).catch((error: unknown) => this.missed(note, error))
     const made = said.kind === 'written' && said.fresh && this.steps.get(note)?.placed === true
     this.step(note, { kind: 'back', write, said, dirty: note.path !== null && note.dirty })

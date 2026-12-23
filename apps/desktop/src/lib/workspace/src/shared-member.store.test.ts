@@ -45,10 +45,10 @@ test('words a member has not saved stay when what the guest typed can be merged 
   const base = `# Plan\n\n${line}\n`
   workspace.openShared(trip, base)
   workspace.active?.note.live.replace(base.replace(line, 'Seven red hens cross a road at noon'))
-  held.disk!.files.set(path, base.replace(line, 'Nobody has seen any animals here since March'))
+  disk.files.set(path, base.replace(line, 'Nobody has seen any animals here since March'))
   await workspace.openEntry(path)
   expect(workspace.tabs.map((one) => one.path)).toEqual([null, path])
-  held.disk!.files.set(path, base)
+  disk.files.set(path, base)
   workspace.active?.note.replace(`${base}\nnot saved yet\n`)
   await workspace.openEntry(path)
   expect(workspace.active?.note.latest).toBe('# Plan\n\nSeven red hens cross a road at noon\n\nnot saved yet\n')
