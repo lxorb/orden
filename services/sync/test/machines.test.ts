@@ -914,6 +914,33 @@ describe('a machine', () => {
     expect(laptop.closedWith?.code).toBe(4401)
     expect(phone.closedWith).toBeNull()
   })
+  test('a machine lets in and wakes for who may be there at that moment', async () => {
+    const running = await machine(env, ID, user)
+    const token = await session(OWNER)
+    const login = await sha256(token)
+    const waiting = await join(running, { who: user, owns: true, role: 'owner', login })
+    const reader = await join(running, { who: idOf(READER), role: 'read' })
+    env.db.prepare('delete from sessions where token_hash = ?').run(login)
+    env.db.prepare('delete from space_members where email = ?').run(READER)
+    await say(running, waiting, { t: 'hello', cols: 80, rows: 24 })
+    const late = await join(running, { who: idOf(READER), role: 'read' })
+    const again = await join(running, { who: user, owns: true, role: 'owner', login }, 'yes')
+    expect([waiting, reader, late, again].map((one) => one.closedWith?.code)).toEqual([4401, 4403, 4403, 4401])
+    expect(await running.machine.state()).toBe('asleep')
+    expect(running.host.calls).toEqual([])
+  })
+  test('a start closes whoever may no longer be there before the machine is up', async () => {
+    const running = await machine(env, ID, user)
+    const reader = await join(running, { who: idOf(READER), role: 'read' })
+    env.db.prepare('delete from space_members where email = ?').run(READER)
+    const start = running.host.start.bind(running.host)
+    running.host.start = async (...given) => {
+      expect(reader.closedWith?.code).toBe(4403)
+      await start(...given)
+    }
+    await running.machine.wake()
+    expect(await running.machine.state()).toBe('awake')
+  })
   test('and the minute closes a socket whose sign-in has ended, even when nobody said', async () => {
     const laptopToken = await session(OWNER)
     const phoneToken = await session(OWNER)

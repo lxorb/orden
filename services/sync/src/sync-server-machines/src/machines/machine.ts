@@ -311,6 +311,8 @@ export class Machine implements DurableObject {
     if (news?.ended) this.say(server, news.ended)
     if (this.diskSaid) this.say(server, { t: 'note', note: 'disk' })
     this.people(viewer.session)
+    await this.recheck()
+    if (server.readyState !== OPEN) return
     const me = await this.me()
     if (me) {
       await audit(this.env, me.id, 'open', {
@@ -402,7 +404,8 @@ export class Machine implements DurableObject {
     this.tell({ t: 'want', session: viewer.session, since: since ?? 0 })
     if (!this.link) aside('machine recover', this.recover())
     if (viewer.owns && (await this.state()) === 'asleep' && (await this.mayWake()) === null) {
-      await this.wake()
+      await this.recheck()
+      if (socket.readyState === OPEN) await this.wake()
     }
   }
   private admitted(socket: WebSocket, viewer: Viewer, size: number): boolean {
@@ -903,6 +906,7 @@ export class Machine implements DurableObject {
       .bind(me.id)
       .first<Booted>()
     const host = await this.host()
+    await this.recheck()
     await this.setState('starting')
     const now = Date.now()
     const at: { step: Step } = { step: 'start' }
