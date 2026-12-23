@@ -138,18 +138,16 @@ async function backedUp(from: string, name: string): Promise<string> {
 }
 let turn: Promise<unknown> = Promise.resolve()
 const CONVERTING_LOCK = 'orden:converting'
-function oneAtATime<T>(run: () => Promise<T>): Promise<T> {
-  const locked = async (): Promise<T> => {
+export function convertSpace(ws: HoldsSpaces, id: string, told: Told = quiet): Promise<boolean> {
+  const locked = async (): Promise<boolean> => {
     const locks = locksHere()
-    if (!locks || !(await locksWork(locks))) return run()
-    return locks.request(CONVERTING_LOCK, run) as Promise<T>
+    if (locks && (await locksWork(locks))) return locks.request(CONVERTING_LOCK, () => converting(ws, id, told))
+    log('warn', `${id} stays a folder for now: another window could be moving it in, and no lock would tell`)
+    return false
   }
   const mine = turn.then(locked, locked)
   turn = mine.catch(() => undefined)
   return mine
-}
-export function convertSpace(ws: HoldsSpaces, id: string, told: Told = quiet): Promise<boolean> {
-  return oneAtATime(() => converting(ws, id, told))
 }
 async function begun(from: string): Promise<{ taken: string[]; folder: string | null; backup: string | null }> {
   const taken: string[] = []
