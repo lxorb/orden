@@ -16,7 +16,6 @@ export interface Entering {
   refused: () => void
   shut: (signedOut: boolean) => void
   demoted?: () => void
-  holds: () => boolean
 }
 export abstract class JoinedRoom {
   protected readonly door: RoomDoor
@@ -73,9 +72,6 @@ export abstract class JoinedRoom {
     this.scheme = scheme
     this.showPresent()
   }
-  protected holds(): boolean {
-    return !this.left && this.entering.holds()
-  }
   protected rebuilt(): void {
     // Nothing for a room that keeps nothing across a rebuild.
   }
@@ -103,9 +99,7 @@ export abstract class WordsRoom extends JoinedRoom {
   shown() {
     this.showPresent()
   }
-  protected shows(): boolean {
-    return this.holds()
-  }
+  protected abstract shows(): boolean
   protected nobody() {
     this.note.announce([setPeers.of([])])
   }

@@ -33,7 +33,7 @@ describe('the notes that are in rooms', () => {
       })),
     ).toEqual([
       { key: 'k1', noteId: 'id-a', version: 3, hash: 'h' },
-      { key: 'k3', noteId: 'shared-c', version: 0, hash: null },
+      { key: 'k3', noteId: 'shared-c', version: 0, hash: '' },
     ])
     expect(inRooms(open, null).map((one) => one.key)).toEqual(['k3'])
   })

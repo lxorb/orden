@@ -59,7 +59,6 @@ function joining(note: InstanceType<typeof NoteDoc>, server: Server, hash: strin
     scheme: 'dark',
     onPeers: () => undefined,
     digest: (text: string) => Promise.resolve(text),
-    holds: () => true,
     gone: () => undefined,
     refused: () => undefined,
     shut: () => undefined,
