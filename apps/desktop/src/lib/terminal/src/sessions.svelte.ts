@@ -8,7 +8,7 @@ import Unplug from 'lucide/dist/esm/icons/unplug.mjs'
 import { untrack } from 'svelte'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER } from '../../ui-kit/src/api'
-import { identifier, localDate, platform, samePath, waited, whenQuiet } from '../../platform/src/api'
+import { identifier, invoke, localDate, platform, samePath, waited, whenQuiet } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
@@ -58,6 +58,7 @@ const MOST_RETRIES = 40
 const STEADY = 10_000
 const ENDED_BY_WINDOWS = 0xc0000000
 const STILL_TYPING = 1000
+const STARTING = 20_000
 function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   if (platform() !== 'windows') return undefined
   const os = (window as { __TAURI_OS_PLUGIN_INTERNALS__?: { version?: string } }).__TAURI_OS_PLUGIN_INTERNALS__
@@ -440,7 +441,7 @@ class Session implements Fronted, Taker {
   }
   agentBlocked(): { why: string; lasting: boolean } | null {
     if (!this.online) {
-      if (!this.current) return { why: 'its shell is not running', lasting: false }
+      if (!this.current) return { why: 'its shell is not running', lasting: this.closed }
       return this.writer ? null : { why: 'it is typed into in another window', lasting: true }
     }
     const holder = this.arrival.holder
@@ -910,6 +911,17 @@ class Session implements Fronted, Taker {
 export type { Session }
 export async function usageOfTab(tab: Tab): Promise<Usage | null> {
   return (await sessions.get(tab.id)?.usage()) ?? null
+}
+export async function typeInto(tab: Tab, line: string): Promise<boolean> {
+  if (!workspace.tabs.some((one) => one.id === tab.id)) return false
+  const session = sessionOf(tab)
+  await session.ready(STARTING, new AbortController().signal)
+  const id = session.agentBlocked() ? undefined : session.runningPty
+  if (id === undefined) return false
+  return await invoke('pty_write', { id, data: line, binary: false }).then(
+    () => true,
+    () => false,
+  )
 }
 export async function goTo(tabId: string, folder: string): Promise<boolean> {
   return (await sessions.get(tabId)?.goTo(folder)) ?? false

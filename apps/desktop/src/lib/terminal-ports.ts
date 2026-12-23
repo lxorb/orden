@@ -1,7 +1,6 @@
 import { providePort } from '@orden/contracts'
-import { invoke, platform, waited } from './platform/src/api'
+import { platform } from './platform/src/api'
 
-const STARTING = 20_000
 if (__ORDEN_APP__ === 'orden') {
   providePort('terminal.previews', {
     scrollback: (tab) => import('./terminal/src/api').then((one) => one.scrollbackOf(tab)),
@@ -40,23 +39,10 @@ if (__ORDEN_APP__ === 'orden') {
   })
   providePort('terminal.lines', {
     typeIn: async (line, pick) => {
-      const { openTerminal, shells, ptyOf } = await terminal()
+      const { openTerminal, sessions, shells } = await terminal()
       const shell = pick(await shells.ask(), shells.chosen)
-      const tab = shell && (await openTerminal(shell.id, { folder: null }))
-      if (!tab) return false
-      const started = Date.now()
-      while (Date.now() - started < STARTING) {
-        const pty = ptyOf(tab.id)
-        const typed =
-          pty !== undefined &&
-          (await invoke('pty_write', { id: pty, data: line, binary: false }).then(
-            () => true,
-            () => false,
-          ))
-        if (typed) return true
-        await waited(150)
-      }
-      return false
+      const tab = shell ? await openTerminal(shell.id, { folder: null }) : null
+      return tab !== null && (await sessions()).typeInto(tab, line)
     },
   })
 }

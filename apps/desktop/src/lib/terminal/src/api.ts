@@ -13,7 +13,7 @@ export { historyOf, moveHistory } from './history'
 export { setTerminalIcon } from './icon'
 export { openTerminal }
 export { shellRows } from './open'
-export { ptyOf, shellRunning } from './running'
+export { shellRunning } from './running'
 export type { Session } from './sessions.svelte'
 export { shells } from './shells.svelte'
 export { readSpec, writeSpec } from './spec'
