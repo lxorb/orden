@@ -38,6 +38,8 @@ export type Editor =
   | 'button'
   | 'none'
 export const bare = (property: string): string => (property.startsWith('note.') ? property.slice(5) : property)
+export const isWhen = (property: string | undefined): boolean =>
+  property === 'formula.when' || property === 'formula.ordenWhen'
 export function isNoteProperty(property: string): boolean {
   return !/^(file|formula|task|this)\./.test(property)
 }
@@ -352,11 +354,4 @@ export function reverseOffers(
     }
   }
   return [...found].map(([property, name]) => ({ property, name: name || property }))
-}
-export function parentOf(row: Row, context: Context): string | null {
-  if (row.kind !== 'note') return null
-  const said = row.note.parent
-  const link = (Array.isArray(said) ? said[0] : said) ?? null
-  if (!isLinkValue(link)) return null
-  return context.resolve?.(link.target, row) ?? null
 }

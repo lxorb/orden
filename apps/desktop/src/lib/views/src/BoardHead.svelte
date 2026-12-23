@@ -8,7 +8,6 @@
     sums = [],
     muted = false,
     circle = false,
-    about,
     canAdd = true,
     onmenu,
     oncount,
@@ -20,7 +19,6 @@
     sums?: readonly string[]
     muted?: boolean
     circle?: boolean
-    about?: string | undefined
     canAdd?: boolean
     onmenu: (event: MouseEvent) => void
     oncount: (event: MouseEvent) => void
@@ -53,7 +51,6 @@
     </button>
   {/if}
 </div>
-{#if about}<p class="about">{about}</p>{/if}
 
 <style>
   .head {
@@ -119,16 +116,6 @@
     background: var(--surface-3);
     color: var(--muted-strong);
     font-size: var(--text-xs);
-  }
-  .about {
-    margin: 0;
-    padding: 0 var(--space-3) var(--space-1);
-    overflow: hidden;
-    color: var(--muted);
-    font-family: var(--font-ui);
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .count {
     flex: none;

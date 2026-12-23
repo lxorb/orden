@@ -2,9 +2,6 @@ import { type DateWordOptions, dateWords, weekdayFrom } from './date-words'
 import { BasesError } from './errors'
 import type { Filter } from './types'
 
-export interface TodoistOptions extends DateWordOptions {
-  isNote?: (name: string) => boolean
-}
 const quote = (text: string) => JSON.stringify(text)
 function wildcard(name: string): string | null {
   if (!name.includes('*')) return null
@@ -18,7 +15,7 @@ function named(value: string, name: string): string {
   const pattern = wildcard(name)
   return pattern ? `${pattern}.matches(${value})` : `${value}.lower() == ${quote(name.toLowerCase())}`
 }
-function onDate(field: string, op: '==' | '<' | '>', words: string, options: TodoistOptions, at: number): string {
+function onDate(field: string, op: '==' | '<' | '>', words: string, options: DateWordOptions, at: number): string {
   const date = dateWords(words, options)
   if (!date) throw new BasesError(`"${words.trim()}" is not a date`, at)
   if (date.clock) {
@@ -27,7 +24,7 @@ function onDate(field: string, op: '==' | '<' | '>', words: string, options: Tod
   }
   return `${field} ${op} ${date.expression}`
 }
-function term(raw: string, options: TodoistOptions, at: number): string {
+function term(raw: string, options: DateWordOptions, at: number): string {
   const text = raw.trim()
   const lower = text.toLowerCase()
   switch (lower) {
@@ -130,7 +127,7 @@ function term(raw: string, options: TodoistOptions, at: number): string {
   }
   if (text.startsWith('#')) {
     const name = text.slice(1).trim()
-    if (name.includes('*') || options.isNote?.(name)) return named('file.basename', name)
+    if (name.includes('*')) return named('file.basename', name)
     return `task.hasTag(${quote(name)})`
   }
   if (text.startsWith('@') || text.startsWith('%')) {
@@ -176,7 +173,7 @@ function tokens(source: string): Token[] {
   flush()
   return out
 }
-function parseList(list: Token[], options: TodoistOptions): Filter {
+function parseList(list: Token[], options: DateWordOptions): Filter {
   let at = 0
   const peek = () => list[at]
   const isOp = (text: string) => {
@@ -224,7 +221,7 @@ function parseList(list: Token[], options: TodoistOptions): Filter {
   if (rest) throw new BasesError(`Unexpected "${rest.text}"`, rest.at)
   return filter
 }
-export function fromTodoist(source: string, options: TodoistOptions = {}): Filter[] {
+export function fromTodoist(source: string, options: DateWordOptions = {}): Filter[] {
   const lists: Token[][] = [[]]
   let depth = 0
   for (const token of tokens(source)) {

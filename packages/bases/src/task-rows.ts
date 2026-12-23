@@ -1,5 +1,5 @@
 import { readTask } from '@orden/markdown/task-line'
-import { type ScannedTask, scanRows, type Stamp } from './scan'
+import type { ScannedTask, Stamp } from './scan'
 import { taskHash } from './task-hash'
 import type { FileInfo, Row, TaskRow, Value } from './types'
 
@@ -76,7 +76,3 @@ export function taskRowsOf(
   }
   return rows
 }
-const scannedTaskRows = (space: string, path: string, tasks: readonly ScannedTask[]): Row[] =>
-  taskRowsOf(space, path, tasks, fileInfo({ path, stamp: null, tags: [], links: [] }), {})
-export const taskRowsOfText = (space: string, path: string, text: string): Row[] =>
-  scannedTaskRows(space, path, scanRows(text).tasks)

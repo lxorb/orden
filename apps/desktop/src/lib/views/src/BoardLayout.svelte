@@ -4,7 +4,7 @@
   import Hash from 'lucide/dist/esm/icons/hash.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { keyElsewhere, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
-  import { type Answer, groupName, type Group, orderId, type Row, rowId, type Value, isWhen } from '@orden/bases'
+  import { type Answer, groupName, type Group, orderId, type Row, rowId, type Value } from '@orden/bases'
   import { tick, untrack } from 'svelte'
   import { asOneUndo, writeRow } from './act'
   import AddRow from './AddRow.svelte'
@@ -33,7 +33,7 @@
   import { cardEntries, columnEntries, optionFor, renameOption } from './board-menus'
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
-  import { editorOf, displayName, keyWritten } from './columns'
+  import { editorOf, displayName, isWhen, keyWritten } from './columns'
   import { dragging, droppable, placeAmong, type Point } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
@@ -47,24 +47,16 @@
     setSummary,
   } from './edit'
   import { claimsGesture, drawer, isFinger, notices, rightDrawer } from '../../workspace/src/api'
-  import { laneKeys, withEveryDay, withinDays } from './list-items'
+  import { laneKeys } from './list-items'
   import type { Kit } from './kit'
   import { holdsLists, optionsAt } from './options'
-  import { dayHead, groupLabel, noteNames, propertyName, summaryName } from './words'
+  import { groupLabel, noteNames, propertyName, summaryName } from './words'
   import { reorderDrag } from './reorder-drag'
   import { ADD_MARK } from './marks'
   import { focusSoon } from './focus-soon'
   import { cardPlace, keepFocus } from './keep-focus'
 
-  const {
-    kit,
-    days,
-    adding = 0,
-  }: {
-    kit: Kit
-    days?: { from: string; through: string } | undefined
-    adding?: number
-  } = $props()
+  const { kit, adding = 0 }: { kit: Kit; adding?: number } = $props()
   const live = $derived(kit.live)
   const view = $derived(live.view)
   const base = $derived(live.base)
@@ -83,13 +75,8 @@
   const lists = $derived(property?.startsWith('note.') ? holdsLists(live.rows, property) : false)
   let pending = $state.raw<Pending[]>([])
   let shuffled = $state.raw<{ column: string; order: string[] } | null>(null)
-  const answered = $derived(
-    days
-      ? withinDays(withEveryDay(live.answer?.groups ?? [], days.from, days.through), days.from, days.through)
-      : (live.answer?.groups ?? []),
-  )
   const groups = $derived.by(() => {
-    const placed = withPending(answered, pending)
+    const placed = withPending(live.answer?.groups ?? [], pending)
     return shuffled ? withOrder(placed, shuffled.column, shuffled.order, orderId) : placed
   })
   const shownGroups = $derived(
@@ -127,10 +114,9 @@
   )
   const height = $derived(cardHeight(lines, viewport.touch))
   const nothing = $derived(
-    property && !days ? `No ${propertyName(property, base ? displayName(base, property) : undefined)}` : 'None',
+    property ? `No ${propertyName(property, base ? displayName(base, property) : undefined)}` : 'None',
   )
   function columnName(group: Group): string {
-    if (days) return dayHead(group.key, live.today)
     if (isWhen(property)) return groupLabel(property, group.key, live.today)
     if (group.key === null || group.key === '') return nothing
     return groupLabel(property, group.key, live.today, noteCounts)
@@ -168,7 +154,7 @@
       icon: EyeOff,
       run: () => kit.change((one, at) => setHidden(one, at, name, true)),
     }
-    if (!property || days) {
+    if (!property) {
       menu.show(event, [hide], { title: columnName(group) })
       return
     }
@@ -528,7 +514,7 @@
     const by = property
     if (value && by) kit.change((one) => addOption(one, by, value))
   }
-  const groupable = $derived(!days && grows && property?.startsWith('note.') === true)
+  const groupable = $derived(grows && property?.startsWith('note.') === true)
 </script>
 
 {#snippet card(row: Row, group: Group, lane: string | null)}

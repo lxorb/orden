@@ -1,13 +1,11 @@
 import { describe, expect, test, vi } from 'vitest'
-import { compileFilter } from './filter'
+import { scopeFor } from './expr/compile'
+import { compileFilters } from './filter'
 import { contextAt, taskRow } from './fixtures/rows'
 import { fromTodoist } from './todoist'
 import type { Filter, Row } from './types'
 
-const options = {
-  today: '2026-10-04',
-  isNote: (name: string) => ['work', 'thesis'].includes(name.toLowerCase()),
-}
+const options = { today: '2026-10-04' }
 const TREES: [string, Filter[]][] = [
   ['today', ['task.date == today()']],
   ['overdue', ['task.deadline < today()']],
@@ -33,7 +31,6 @@ const TREES: [string, Filter[]][] = [
   ['p1', ['task.priority == 1']],
   ['p4', ['task.priority >= 4']],
   ['No priority', ['task.priority >= 4']],
-  ['#Work', ['file.basename.lower() == "work"']],
   ['#errands', ['task.hasTag("errands")']],
   ['##Work', ['file.inFolder("Work") || file.basename.lower() == "work"']],
   [
@@ -49,7 +46,7 @@ const TREES: [string, Filter[]][] = [
     '#Work & /Meetings',
     [
       {
-        and: ['file.basename.lower() == "work"', 'task.section && task.section.lower() == "meetings"'],
+        and: ['task.hasTag("Work")', 'task.section && task.section.lower() == "meetings"'],
       },
     ],
   ],
@@ -105,7 +102,7 @@ describe("Todoist's documented filters", () => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(new Date(2027, 0, 1, 0, 30))
-      expect(fromTodoist('date: Jan 3', { isNote: options.isNote })).toEqual(['task.date == date("2027-01-03")'])
+      expect(fromTodoist('date: Jan 3')).toEqual(['task.date == date("2027-01-03")'])
     } finally {
       vi.useRealTimers()
       if (zone === undefined) delete process.env.TZ
@@ -125,7 +122,7 @@ describe('what a filter it compiles to keeps', () => {
   const context = contextAt()
   const kept = (source: string) =>
     rows
-      .filter((row) => fromTodoist(source, options).some((filter) => compileFilter(filter)(row, context)))
+      .filter((row) => fromTodoist(source, options).some((one) => compileFilters(one).test(scopeFor(row, context))))
       .map((row) => row.task?.text)
   test.each<[string, (string | undefined)[]]>([
     ['today', ['Write report', 'Call']],
@@ -133,13 +130,13 @@ describe('what a filter it compiles to keeps', () => {
     ['no date', ['Someday']],
     ['7 days', ['Write report', 'Paint', 'Call']],
     ['p1', ['Write report']],
-    ['#Work', ['Write report', 'Old thing']],
+    ['##Work', ['Write report', 'Old thing']],
     ['/Meetings', ['Write report']],
     ['%email', ['Old thing']],
     ['assigned to: me', ['Paint']],
     ['search: paint', ['Paint']],
     ['today | overdue', ['Write report', 'Call', 'Pay rent']],
-    ['!#Work & !no date', ['Paint', 'Call', 'Pay rent']],
+    ['!##Work & !no date', ['Paint', 'Call', 'Pay rent']],
     ['date before: +4 hours', ['Old thing', 'Write report', 'Call', 'Pay rent'].sort()],
   ])('%s keeps %j', (source, expected) => {
     expect(kept(source).sort()).toEqual([...expected].sort())

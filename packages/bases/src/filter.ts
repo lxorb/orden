@@ -1,9 +1,8 @@
 import { compile } from './expr/compile'
 import { type Scope, truthy } from './expr/runtime'
-import type { Context, Filter, Row } from './types'
-import { scopeFor } from './expr/compile'
+import type { Filter } from './types'
 
-export interface CompiledFilter {
+interface CompiledFilter {
   test: (scope: Scope) => boolean
   local: boolean
   clock: boolean
@@ -47,10 +46,6 @@ export function compileFilters(...filters: (Filter | undefined)[]): CompiledFilt
   if (!present.length) return ALWAYS
   if (present.length === 1 && present[0] !== undefined) return compileOne(present[0])
   return compileOne({ and: present })
-}
-export function compileFilter(filter: Filter): (row: Row, context: Context) => boolean {
-  const compiled = compileOne(filter)
-  return (row, context) => compiled.test(scopeFor(row, context))
 }
 export function readFilter(raw: unknown): Filter | null {
   if (typeof raw === 'string') return raw

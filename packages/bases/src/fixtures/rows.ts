@@ -1,5 +1,6 @@
 import { readTask } from '@orden/markdown/task-line'
-import { noteValues, taskHash } from '../note-values'
+import { noteValues } from '../note-values'
+import { taskHash } from '../task-hash'
 import type { Context, FileInfo, Row, TaskRow, Value } from '../types'
 
 function fileAt(path: string, extra: Partial<FileInfo> = {}): FileInfo {

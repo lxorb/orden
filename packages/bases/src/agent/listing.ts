@@ -1,83 +1,8 @@
 import { answer, cellValue, groupName } from '../answer'
-import { type BuiltinName, builtinView } from '../builtins'
 import { BasesError } from '../errors'
-import { type TodoistOptions, fromTodoist } from '../todoist'
-import type { Answer, Base, Context, Filter, Row, Value } from '../types'
+import type { Answer, Base, Context, Row, Value } from '../types'
 import { AgentError, type TaskOut, taskOut } from './tasks'
 
-const VIEWS = ['todos', 'inbox', 'today', 'upcoming', 'logbook'] as const
-const everything = (filters?: Filter): Base => ({
-  formulas: {},
-  properties: {},
-  summaries: {},
-  views: [
-    {
-      type: 'list',
-      name: '',
-      ...(filters === undefined ? {} : { filters }),
-      order: [],
-      sort: [{ property: 'task.date', direction: 'ASC' }],
-      summaries: {},
-      orden: { rows: 'tasks', kept: {} },
-      options: {},
-    },
-  ],
-  orden: { properties: {}, kept: {} },
-  kept: {},
-})
-function narrowed(base: Base, filter: Filter): Base {
-  const [view, ...rest] = base.views
-  if (!view) return everything(filter)
-  return {
-    ...base,
-    views: [{ ...view, filters: view.filters === undefined ? filter : { and: [view.filters, filter] } }, ...rest],
-  }
-}
-export interface ListAsk {
-  view?: string
-  filter?: string
-  base?: { base: Base; view?: string }
-  limit?: number
-  inboxes?: { space: string; path: string }[]
-  isNote?: TodoistOptions['isNote']
-}
-export function listTasks(rows: readonly Row[], ask: ListAsk, context: Context): { total: number; tasks: TaskOut[] } {
-  let base: Base
-  let view: string | undefined
-  if (ask.base) {
-    base = ask.base.base
-    view = ask.base.view
-  } else if (ask.view) {
-    const name = ask.view.trim().toLowerCase()
-    if (!(VIEWS as readonly string[]).includes(name)) {
-      throw new AgentError('bad_arguments', `view is ${VIEWS.join(', ')} or a .base path`)
-    }
-    base = builtinView(name as BuiltinName, { inboxes: ask.inboxes ?? [] })
-  } else {
-    base = everything()
-  }
-  let lists: Filter[] = []
-  if (ask.filter?.trim()) {
-    try {
-      lists = fromTodoist(ask.filter, { ...(ask.isNote ? { isNote: ask.isNote } : {}) })
-    } catch (error) {
-      throw new AgentError('bad_arguments', `filter: ${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
-  const seen = new Set<Row>()
-  const out: Row[] = []
-  for (const one of lists.length ? lists.map((filter) => narrowed(base, filter)) : [base]) {
-    for (const group of answered(one, view, rows, context).groups) {
-      for (const row of group.rows) {
-        if (row.kind !== 'task' || seen.has(row)) continue
-        seen.add(row)
-        out.push(row)
-      }
-    }
-  }
-  const limit = Math.min(Math.max(0, Math.floor(ask.limit ?? 50)), 500)
-  return { total: out.length, tasks: out.slice(0, limit).map(taskOut) }
-}
 function answered(base: Base, view: string | undefined, rows: readonly Row[], context: Context): Answer {
   try {
     return answer(base, view, rows, context)
@@ -104,7 +29,7 @@ interface NoteOut {
   space: string
   [column: string]: unknown
 }
-export interface QueryOut {
+interface QueryOut {
   total: number
   groups: { key: string; rows: (TaskOut | NoteOut)[]; summaries?: Record<string, unknown> }[]
   summaries?: Record<string, unknown>
