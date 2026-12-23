@@ -15,7 +15,7 @@ import time
 from typing import Any
 from devtools import Session, targets
 from fresh_app import ended, fresh
-from native_app import INNER, App, config_of, endpoint, forward
+from native_app import INNER, App, children, config_of, endpoint, forward
 
 PAGE = (
     "<!doctype html><title>page</title><body style='margin:0;height:100vh'><textarea style='width:90vw;height:90vh'></textarea>"
@@ -134,6 +134,41 @@ def crash(debug: int, url: str) -> str:
                 tools.close()
             return ""
     return f"no page at {url or 'the window'} among {[one.get('url') for one in targets(debug)]}"
+def let_go(pid: int) -> int:
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    ended_well = 0
+    for one in (child for child, kind in children(pid) if kind == "renderer"):
+        handle = kernel.OpenProcess(0x1, False, one)
+        if handle:
+            ended_well += bool(kernel.TerminateProcess(handle, 0))
+            kernel.CloseHandle(handle)
+    return ended_well
+def moved(app: App, tab: str, debug: int, port: int) -> str:
+    over = f"return orden.pages.of({json.dumps(tab)}).life.at === 'over'"
+    hosts = ["127.0.0.1", "localhost"]
+    for turn in range(1, 7):
+        here, there = (f"http://{hosts[one % 2]}:{port}/page" for one in (turn - 1, turn))
+        page = next((one for one in targets(debug) if one.get("type") == "page" and str(one.get("url")).startswith(here)), None)
+        if page is None:
+            return f"no page at {here} among {[one.get('url') for one in targets(debug)]}"
+        since = time.monotonic()
+        tools = Session(page)
+        try:
+            tools._socket.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": f"location.href = {json.dumps(there)}"}}))
+            if not page_heard("ready", since, 30):
+                return f"the page never arrived at {there}"
+        finally:
+            tools.close()
+        time.sleep(1.5)
+        if app.eval(over):
+            return f"a page that went on to another site was taken for one that ended, at move {turn}"
+    time.sleep(5)
+    return "a page that went on to another site was taken for one that ended" if app.eval(over) else ""
 def launch(exe: pathlib.Path, config: pathlib.Path, spaces: pathlib.Path, debug: int) -> tuple[subprocess.Popen[bytes], App]:
     fresh(config)
     secret = secrets.token_hex(32)
@@ -174,6 +209,19 @@ def main() -> int:
         tab = opened(app, f"{url}/page")
         if not page_heard("ready", started, 30):
             raise SystemExit("the page never said it was ready")
+        strayed = moved(app, tab, debug, site.server_address[1])
+        if strayed:
+            wrong.append(strayed)
+        closing = opened(app, f"http://localhost:{site.server_address[1]}/page")
+        time.sleep(2)
+        app.eval(f"orden.workspace.close({json.dumps(closing)}); return true")
+        time.sleep(5)
+        said = [one for name, one in reports(args.identifier).items() if name not in before]
+        if said:
+            wrong.append(f"a page that went on to another site or a tab that was closed left reports of pages that ended: {[(one.get('summary'), one.get('reason')) for one in said]}")
+        app.eval(f"orden.workspace.activate({json.dumps(tab)}); return true")
+        if app.until(f"const p = orden.pages.of({json.dumps(tab)}); return p.live && p.shown && p.sent && p.sent.visible ? true : null", 20) is not True:
+            raise SystemExit("the first tab was never shown again")
         box = app.eval(f"return orden.pages.of({json.dumps(tab)}).sent.pane")
         inner = app.eval(INNER)
         if not isinstance(box, dict) or not isinstance(inner, dict):
@@ -226,6 +274,14 @@ def main() -> int:
         if app.until("return orden.workspace ? true : null", 60) is not True:
             wrong.append("the window's own page never came back after its renderer ended")
         print(f"the window came back with the web tab: {app.eval(f'return orden.workspace.tabs.some((one) => one.id === {json.dumps(tab)})')}", flush=True)
+        if sys.platform == "win32":
+            time.sleep(10)
+            app.eval("window.__before = true; return true")
+            if not let_go(process.pid):
+                raise SystemExit("no page's process could be ended")
+            if app.until("return orden.workspace && !window.__before ? true : null", 60) is not True:
+                wrong.append("the window's own page never came back after the engine let its process go")
+            time.sleep(4)
         before = set(reports(args.identifier))
         if sys.platform == "win32":
             for turn in range(KILLS):
