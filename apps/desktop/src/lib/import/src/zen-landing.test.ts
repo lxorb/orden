@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { toBase64 } from '../../platform/src/bytes'
 import { writeShortcut } from '@orden/scan/shortcut'
 import type { Planned } from './plan'
+import type { Arriving } from './run.svelte'
 import { mozLz4Of, SIDEBAR } from './zen.fixture'
 import { ZEN_1_17, ZEN_1_17_PLACES } from './zen-versions.fixture'
 
@@ -36,23 +37,20 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 vi.mock('./apply', () => ({
+  UNWRITABLE: 'unwritable',
   applyImport: (plan: { files: Planned[] }, target: { root: string }) => {
     written.push({ root: target.root, files: plan.files })
     for (const file of plan.files) {
       if (file.kind === 'note') disk.set(`${target.root}/${file.path}`, file.text)
     }
-    return Promise.resolve({
-      paths: plan.files.map((file) => `${target.root}/${file.path}`),
-      stepped: 0,
-    })
+    return Promise.resolve(
+      plan.files.map((file) => ({ from: file.path, file, path: `${target.root}/${file.path}`, fresh: true })),
+    )
   },
 }))
 const readOnly = new Set<string>()
 vi.mock('../../sharing/src/api', () => ({
   canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
-}))
-vi.mock('../../ui-kit/src/busy.svelte', () => ({
-  busy: { failed: (said: string) => void done.push(`said ${said}`) },
 }))
 vi.mock('../../workspace/src/api', () => {
   let active: string | null = null
@@ -91,12 +89,15 @@ vi.mock('../../workspace/src/api', () => {
   }
 })
 const { landZen } = await import('./zen-landing')
+const arriving = (): Arriving => ({ made: [], landed: [], failed: [], lost: [] })
+let told = arriving()
 const PROFILE = {
   name: 'Default (release)',
   path: '/zen/profile',
   files: ['zen-sessions-backup/clean.jsonlz4', 'zen-sessions.jsonlz4'],
 }
 beforeEach(() => {
+  told = arriving()
   sidebar = SIDEBAR
   firefoxSession = null
   places = null
@@ -109,7 +110,7 @@ beforeEach(() => {
 })
 describe('Zen brought into Orden', () => {
   test('makes a space of every Zen space, in its order, with its icon and Essentials', async () => {
-    const first = await landZen(PROFILE)
+    const first = await landZen(PROFILE, told)
     expect(first.name).toBe('Home')
     expect(spaces.map((one) => one.name)).toEqual(['Home', 'Work', 'Reading'])
     expect(written.map((one) => [one.root, one.files.length])).toEqual([
@@ -122,11 +123,11 @@ describe('Zen brought into Orden', () => {
     expect(done).toContain('icon Home 🏡 null')
     expect(done).toContain('icon Work briefcase blue')
     expect(done).toContain('folder icon /spaces/Work/Docs book')
-    expect(done).toContain('said Containers stay in Zen')
+    expect(told.lost).toContain('Containers stay in Zen')
     expect(marks).toEqual([{ kind: 'note', path: 'Mail.url', text: '' }])
   })
   test('brings only what is new the second time, into the spaces it made', async () => {
-    await landZen(PROFILE)
+    await landZen(PROFILE, told)
     disk.set(
       '/spaces/Work/Board.url',
       writeShortcut('https://board.example.com/sprint', 'Board', new Date(), 'https://board.example.com/'),
@@ -134,7 +135,7 @@ describe('Zen brought into Orden', () => {
     disk.set('/spaces/Work/b - Search.url', writeShortcut('https://other.example.com/', 'b', new Date()))
     written.length = 0
     done.length = 0
-    await landZen(PROFILE)
+    await landZen(PROFILE, told)
     expect(spaces.map((one) => one.name)).toEqual(['Home', 'Work', 'Reading'])
     expect(written.map((one) => [one.root, one.files.map((file) => file.path)])).toEqual([
       ['/spaces/Work', ['b - Search.url']],
@@ -143,13 +144,13 @@ describe('Zen brought into Orden', () => {
     expect(marks).toHaveLength(1)
   })
   test('does not bring a tab again whose title changed, beside the shortcut it made of it', async () => {
-    await landZen(PROFILE)
+    await landZen(PROFILE, told)
     const board = disk.get('/spaces/Work/Board.url') ?? ''
     disk.delete('/spaces/Work/Board.url')
     disk.set('/spaces/Work/Board (3).url', board)
     disk.set('/spaces/Work/Docs/Board.url', writeShortcut('https://elsewhere.example.com/', 'B', new Date()))
     written.length = 0
-    await landZen(PROFILE)
+    await landZen(PROFILE, told)
     expect(written).toEqual([])
   })
   test('finds the space it made again where the name it asked for was not a folder name', async () => {
@@ -157,14 +158,14 @@ describe('Zen brought into Orden', () => {
       ...SIDEBAR,
       spaces: SIDEBAR.spaces.map((one) => (one.name === 'Work' ? { ...one, name: 'Work: Client' } : one)),
     }
-    await landZen(PROFILE)
+    await landZen(PROFILE, told)
     written.length = 0
-    await landZen(PROFILE)
+    await landZen(PROFILE, told)
     expect(spaces.map((one) => one.name)).toEqual(['Home', 'Work Client', 'Reading'])
     expect(written).toEqual([])
   })
   test("says so when none of the profile's files can be read", async () => {
-    await expect(landZen({ ...PROFILE, files: ['sessionstore.jsonlz4'] })).rejects.toThrow(
+    await expect(landZen({ ...PROFILE, files: ['sessionstore.jsonlz4'] }, told)).rejects.toThrow(
       'Zen’s tabs could not be read.',
     )
     expect(spaces).toEqual([])
@@ -173,16 +174,17 @@ describe('Zen brought into Orden', () => {
 test('a Zen up to 1.17 brought into Orden takes its spaces and its Essentials out of Places, which its session lacks', async () => {
   firefoxSession = ZEN_1_17
   places = ZEN_1_17_PLACES
-  const first = await landZen({ ...PROFILE, files: ['sessionstore.jsonlz4', 'places.sqlite'] })
+  const first = await landZen({ ...PROFILE, files: ['sessionstore.jsonlz4', 'places.sqlite'] }, told)
   expect(first.name).toBe('Home')
   expect(spaces.map((one) => one.name)).toEqual(['Home', 'Work'])
   expect(marks.map((one) => one.path)).toEqual(['Mail.url', 'Calendar.url', 'Chat.url'])
 })
-test('a space of the same name shared to be read is passed over, while the rest still land', async () => {
+test('a space of the same name shared to be read is told as not written, while the rest still land', async () => {
   spaces.push({ id: 'Work', name: 'Work', root: '/spaces/Work' })
   readOnly.add('/spaces/Work')
-  const first = await landZen(PROFILE)
+  const first = await landZen(PROFILE, told)
   expect(first.name).toBe('Home')
   expect(written.map((one) => one.root)).toEqual(['/spaces/Home'])
+  expect(told.failed).toEqual([{ path: 'Work', why: 'unwritable' }])
   expect(done.filter((one) => one.includes('/spaces/Work') || one.includes('Work '))).toEqual([])
 })

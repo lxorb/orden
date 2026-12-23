@@ -9,6 +9,7 @@ let timeless: string | null = null
 const recorded: unknown[] = []
 const said = new Map<string, string>()
 const onDisk = new Set<string>()
+const kept = new Map<string, Uint8Array>()
 const listed = new Map<string, string[]>()
 const timed: Record<string, unknown>[] = []
 const disk = { folds: false }
@@ -20,7 +21,11 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'file_stamp') {
       return Promise.resolve(onDisk.has(String(args.path)) ? { modified: 1, len: 1 } : null)
     }
-    if (command === 'path_exists') return Promise.resolve(onDisk.has(String(args.path)))
+    if (command === 'path_exists') return Promise.resolve(onDisk.has(String(args.path)) || kept.has(String(args.path)))
+    if (command === 'read_file') {
+      const bytes = kept.get(String(args.path))
+      return bytes ? Promise.resolve(bytes.slice().buffer) : Promise.reject(new Error('nothing there'))
+    }
     if ((command === 'read_note' || command === 'read_asset') && onDisk.has(String(args.path))) {
       return Promise.resolve('')
     }
@@ -40,6 +45,7 @@ vi.mock('../../platform/src/tauri', () => ({
       let name = wanted
       for (let number = 2; held(name) !== null; number += 1) name = wanted.replace(/(\.[^./]*)$/, ` ${number}$1`)
       said.set(name, String(args.content))
+      kept.set(name, new TextEncoder().encode(String(args.content)))
       wrote.push({ command, path: name })
       return Promise.resolve(name.slice(name.lastIndexOf('/') + 1))
     }
@@ -48,6 +54,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'set_file_times') timed.push(args)
     wrote.push({ command, path: String(args.path) })
     if (command === 'write_bytes' && typeof args.fresh === 'string') {
+      kept.set(String(args.path), args.bytes as Uint8Array)
       return Promise.resolve(freshAnswer(args))
     }
     return Promise.resolve()
@@ -93,11 +100,13 @@ beforeEach(() => {
   timeless = null
   readOnly.clear()
   onDisk.clear()
+  kept.clear()
   listed.clear()
   said.clear()
   described.length = 0
   timed.length = 0
 })
+const pathsOf = (landed: readonly { path: string }[]) => landed.map((one) => one.path)
 const planOf = (files: Planned[]): ImportPlan => ({ format: 'markdown', files, lost: [] })
 const note = (path: string, text: string): Planned => ({ kind: 'note', path, text })
 const file = (path: string): Planned => ({ kind: 'file', path, bytes: Uint8Array.from([1]) })
@@ -109,12 +118,11 @@ function textAt(files: readonly Planned[], path: string): string {
 describe('where an import lands', () => {
   test('is inside the folder it was given', () => {
     const stamped = restamped(planOf([note('A.md', '# A'), file('assets/x.png')]), new Set(), 'In')
-    expect(stamped.files.map((one) => one.path)).toEqual(['In/A.md', 'In/assets/x.png'])
-    expect(stamped.stepped).toBe(0)
+    expect(stamped.map((one) => one.path)).toEqual(['In/A.md', 'In/assets/x.png'])
   })
   test('is the space itself when no folder was named', () => {
     const stamped = restamped(planOf([note('A.md', '# A')]), new Set(), '')
-    expect(stamped.files[0]?.path).toBe('A.md')
+    expect(stamped[0]?.path).toBe('A.md')
   })
   test('has a wikilink written from the top of the vault name its note from the top of the space', () => {
     const plan = planOf([
@@ -122,24 +130,23 @@ describe('where an import lands', () => {
       file('Trips/Map.png'),
       note('Home.md', 'See [[/Projects/Plan]], [[/Projects/Plan#Goals|goals]] and ![[/Trips/Map.png]].'),
     ])
-    expect(textAt(restamped(plan, new Set(), 'Inbox').files, 'Inbox/Home.md')).toBe(
+    expect(textAt(restamped(plan, new Set(), 'Inbox'), 'Inbox/Home.md')).toBe(
       'See [[/Inbox/Projects/Plan]], [[/Inbox/Projects/Plan#Goals|goals]] and ![[/Inbox/Trips/Map.png]].',
     )
-    expect(textAt(restamped(plan, new Set(['inbox/projects/plan.md']), 'Inbox').files, 'Inbox/Home.md')).toBe(
+    expect(textAt(restamped(plan, new Set(['inbox/projects/plan.md']), 'Inbox'), 'Inbox/Home.md')).toBe(
       'See [[/Inbox/Projects/Plan 2]], [[/Inbox/Projects/Plan 2#Goals|goals]] and ![[/Inbox/Trips/Map.png]].',
     )
   })
   test('keeps a wikilink from the top that names nothing in the vault as it was written', () => {
     const stamped = restamped(planOf([note('Home.md', 'See [[/Elsewhere/Plan]].')]), new Set(), 'Inbox')
-    expect(textAt(stamped.files, 'Inbox/Home.md')).toBe('See [[/Elsewhere/Plan]].')
+    expect(textAt(stamped, 'Inbox/Home.md')).toBe('See [[/Elsewhere/Plan]].')
   })
 })
 describe('a name that is already taken', () => {
   test('steps aside rather than writing over what is there', () => {
     const taken = new Set(['a.md'])
     const stamped = restamped(planOf([note('A.md', '# A')]), taken, '')
-    expect(stamped.files[0]?.path).toBe('A 2.md')
-    expect(stamped.stepped).toBe(1)
+    expect(stamped[0]?.path).toBe('A 2.md')
   })
   test('and the links inside the import follow it', () => {
     const taken = new Set(['kit.md'])
@@ -148,13 +155,13 @@ describe('a name that is already taken', () => {
       taken,
       '',
     )
-    expect(stamped.files.map((one) => one.path)).toEqual(['Trip.md', 'Kit 2.md'])
-    expect(textAt(stamped.files, 'Trip.md')).toBe('See [[Kit 2]] and [[Kit 2|the kit]].')
+    expect(stamped.map((one) => one.path)).toEqual(['Trip.md', 'Kit 2.md'])
+    expect(textAt(stamped, 'Trip.md')).toBe('See [[Kit 2]] and [[Kit 2|the kit]].')
   })
   test('a picture that steps aside is still the picture the note shows', () => {
     const taken = new Set(['assets/shot.png'])
     const stamped = restamped(planOf([note('Trip.md', '![](assets/shot.png)'), file('assets/shot.png')]), taken, '')
-    expect(textAt(stamped.files, 'Trip.md')).toBe('![](assets/shot%202.png)')
+    expect(textAt(stamped, 'Trip.md')).toBe('![](assets/shot%202.png)')
   })
   test('a picture a reference names follows it', () => {
     const taken = new Set(['assets/shot.png'])
@@ -163,7 +170,7 @@ describe('a name that is already taken', () => {
       taken,
       '',
     )
-    expect(textAt(stamped.files, 'Trip.md')).toBe('![shot][s]\n\n[s]: assets/shot%202.png\n')
+    expect(textAt(stamped, 'Trip.md')).toBe('![shot][s]\n\n[s]: assets/shot%202.png\n')
   })
   test('a wikilink escaped with a backslash is words, and stays as it was', () => {
     const taken = new Set(['plan.md'])
@@ -172,7 +179,7 @@ describe('a name that is already taken', () => {
       taken,
       '',
     )
-    expect(textAt(stamped.files, 'Help.md')).toBe('Write \\[[Plan]] to link the plan: [[Plan 2]].\n')
+    expect(textAt(stamped, 'Help.md')).toBe('Write \\[[Plan]] to link the plan: [[Plan 2]].\n')
   })
   test('a picture a vault embeds by its name follows it, its size and all', () => {
     const taken = new Set(['brain/photo.png', 'brain/home.md'])
@@ -181,8 +188,8 @@ describe('a name that is already taken', () => {
       taken,
       'Brain',
     )
-    expect(stamped.files.map((one) => one.path)).toEqual(['Brain/Home 2.md', 'Brain/photo 2.png'])
-    expect(textAt(stamped.files, 'Brain/Home 2.md')).toBe('Look: ![[photo 2.png]] and ![[photo 2.png|300]]\n')
+    expect(stamped.map((one) => one.path)).toEqual(['Brain/Home 2.md', 'Brain/photo 2.png'])
+    expect(textAt(stamped, 'Brain/Home 2.md')).toBe('Look: ![[photo 2.png]] and ![[photo 2.png|300]]\n')
   })
   test('a link from a note in a folder follows it too', () => {
     const taken = new Set(['assets/shot.png'])
@@ -191,7 +198,7 @@ describe('a name that is already taken', () => {
       taken,
       '',
     )
-    expect(textAt(stamped.files, 'Deep/Trip.md')).toBe('![](../assets/shot%202.png)')
+    expect(textAt(stamped, 'Deep/Trip.md')).toBe('![](../assets/shot%202.png)')
   })
   test('a link written as an example in code stays as it was written', () => {
     const guide = 'Type `[[Plan]]` to link, or [[Plan]].\n\n```\n[[Plan]] and ![](shot.png)\n```\n'
@@ -200,7 +207,7 @@ describe('a name that is already taken', () => {
       new Set(['plan.md', 'shot.png']),
       '',
     )
-    expect(textAt(stamped.files, 'Guide.md')).toBe(
+    expect(textAt(stamped, 'Guide.md')).toBe(
       'Type `[[Plan]]` to link, or [[Plan 2]].\n\n```\n[[Plan]] and ![](shot.png)\n```\n',
     )
   })
@@ -214,7 +221,7 @@ describe('a name that is already taken', () => {
       new Set(['plan.md']),
       '',
     )
-    const canvas = stamped.files.find((one) => one.path === 'Board.canvas')
+    const canvas = stamped.find((one) => one.path === 'Board.canvas')
     expect(canvas?.kind === 'file' && new TextDecoder().decode(canvas.bytes)).toBe(
       board.replace('Plan.md', 'Plan 2.md'),
     )
@@ -238,7 +245,7 @@ describe('a name that is already taken', () => {
       new Set(['vault/plan.md']),
       'Vault',
     )
-    const canvas = stamped.files.find((one) => one.path === 'Vault/Boards/Board.canvas')
+    const canvas = stamped.find((one) => one.path === 'Vault/Boards/Board.canvas')
     expect(JSON.parse(canvas?.kind === 'file' ? new TextDecoder().decode(canvas.bytes) : '{}')).toEqual({
       nodes: [
         { id: 'a', type: 'file', file: 'Vault/Plan 2.md' },
@@ -269,7 +276,7 @@ describe('a name that is already taken', () => {
       new Set(),
       'Vault',
     )
-    const landed = stamped.files.find((one) => one.path === 'Vault/Projects.base')
+    const landed = stamped.find((one) => one.path === 'Vault/Projects.base')
     expect(landed?.kind === 'file' && new TextDecoder().decode(landed.bytes)).toBe(
       base
         .replace('"Projects")', '"Vault/Projects")')
@@ -281,7 +288,7 @@ describe('a name that is already taken', () => {
     const said = (folder: string) =>
       `# Home\n\n\`\`\`base\nfilters: file.inFolder("${folder}")\n\`\`\`\n\n    file.inFolder("Projects")\n`
     const stamped = restamped(planOf([note('Home.md', said('Projects'))]), new Set(), 'Vault')
-    expect(textAt(stamped.files, 'Vault/Home.md')).toBe(said('Vault/Projects'))
+    expect(textAt(stamped, 'Vault/Home.md')).toBe(said('Vault/Projects'))
   })
   test('a base drawn in a note written with Windows line ends still filters the folders it filtered', async () => {
     const said = (folder: string) => `# Home\r\n\r\n\`\`\`base\r\nfilters: file.inFolder("${folder}")\r\n\`\`\`\r\n`
@@ -301,14 +308,14 @@ describe('a name that is already taken', () => {
       new Set(['tasks.md', 'tasks/buy milk.md']),
       '',
     )
-    expect(stamped.files.map((one) => one.path)).toEqual([
+    expect(stamped.map((one) => one.path)).toEqual([
       'Home.md',
       'Tasks 2/Buy milk.md',
       'Tasks 2.md',
       'Tasks 2/Sub.md',
       'Tasks 2/Sub/Deep.md',
     ])
-    expect(textAt(stamped.files, 'Home.md')).toBe('See [[Tasks 2]] and [[Buy milk]].')
+    expect(textAt(stamped, 'Home.md')).toBe('See [[Tasks 2]] and [[Buy milk]].')
   })
   test('a base that filters a folder follows the folder when it steps aside', () => {
     const base = (folder: string) =>
@@ -329,11 +336,11 @@ describe('a name that is already taken', () => {
         folder,
       )
       const inside = (path: string) => (folder ? `${folder}/${path}` : path)
-      const landed = stamped.files.find((one) => one.path === inside('Tasks.base'))
+      const landed = stamped.find((one) => one.path === inside('Tasks.base'))
       const other = (text: string) => (folder ? text.replace('"Other"', `"${folder}/Other"`) : text)
-      expect(stamped.files.map((one) => one.path)).toContain(inside('Tasks 2/Buy milk.md'))
+      expect(stamped.map((one) => one.path)).toContain(inside('Tasks 2/Buy milk.md'))
       expect(landed?.kind === 'file' && new TextDecoder().decode(landed.bytes)).toBe(other(base(inside('Tasks 2'))))
-      expect(textAt(stamped.files, inside('Home.md'))).toBe(other(drawn(inside('Tasks 2'))))
+      expect(textAt(stamped, inside('Home.md'))).toBe(other(drawn(inside('Tasks 2'))))
     }
   })
   test('a link that names the folder follows the folder when it steps aside', () => {
@@ -347,9 +354,7 @@ describe('a name that is already taken', () => {
       new Set(['tasks.md']),
       '',
     )
-    expect(textAt(stamped.files, 'Home.md')).toBe(
-      'See [[Tasks 2/Buy milk]], [[Tasks 2/Sub/Deep|deep]] and [[Sub/Deep]].',
-    )
+    expect(textAt(stamped, 'Home.md')).toBe('See [[Tasks 2/Buy milk]], [[Tasks 2/Sub/Deep|deep]] and [[Sub/Deep]].')
   })
   test('a markdown link written from the top follows its note when it steps aside', () => {
     const stamped = restamped(
@@ -360,9 +365,7 @@ describe('a name that is already taken', () => {
       new Set(['projects/plan.md']),
       '',
     )
-    expect(textAt(stamped.files, 'Notes/Day.md')).toBe(
-      'See [p](Projects/Plan%202.md) and [q](../Projects/Plan%202.md).',
-    )
+    expect(textAt(stamped, 'Notes/Day.md')).toBe('See [p](Projects/Plan%202.md) and [q](../Projects/Plan%202.md).')
   })
   test('a folder the space already fills moves its folder note aside with it', () => {
     const stamped = restamped(
@@ -370,27 +373,27 @@ describe('a name that is already taken', () => {
       new Set(['tasks/old.md']),
       'In',
     )
-    expect(stamped.files.map((one) => one.path)).toEqual(['In/Tasks.md', 'In/Tasks/Buy milk.md'])
+    expect(stamped.map((one) => one.path)).toEqual(['In/Tasks.md', 'In/Tasks/Buy milk.md'])
     const filled = restamped(
       planOf([note('Tasks.md', '# Tasks'), note('Tasks/Buy milk.md', '# Buy milk')]),
       new Set(['tasks/old.md']),
       '',
     )
-    expect(filled.files.map((one) => one.path)).toEqual(['Tasks 2.md', 'Tasks 2/Buy milk.md'])
+    expect(filled.map((one) => one.path)).toEqual(['Tasks 2.md', 'Tasks 2/Buy milk.md'])
   })
   test('two of the import1s own notes cannot land on one name', () => {
     const taken = new Set(['a.md', 'a 2.md'])
     const stamped = restamped(planOf([note('A.md', 'one'), note('A.md', 'two')]), taken, '')
-    expect(stamped.files.map((one) => one.path)).toEqual(['A 3.md', 'A 4.md'])
+    expect(stamped.map((one) => one.path)).toEqual(['A 3.md', 'A 4.md'])
   })
   test('counts as taken whatever the case of the name', () => {
     const stamped = restamped(planOf([note('Plan.md', 'x')]), new Set(['PLAN.MD']), '')
-    expect(stamped.files[0]?.path).toBe('Plan 2.md')
+    expect(stamped[0]?.path).toBe('Plan 2.md')
   })
   test('counts as taken however its accents are composed', () => {
     const decomposed = 'Cafe\u0301.md'
     const stamped = restamped(planOf([note(decomposed, 'x')]), new Set(['caf\u00e9.md']), '')
-    expect(stamped.files[0]?.path).toBe('Cafe\u0301 2.md')
+    expect(stamped[0]?.path).toBe('Cafe\u0301 2.md')
   })
 })
 async function vaultLanded(taken: string[], ...files: [string, string?][]): Promise<Planned[]> {
@@ -399,7 +402,7 @@ async function vaultLanded(taken: string[], ...files: [string, string?][]): Prom
   const sources = [['.obsidian/app.json', '{}'] as const, ...files].map(([path, body]) =>
     sourceOf(path, new TextEncoder().encode(body ?? 'x')),
   )
-  return restamped(await readAs('obsidian', sources), new Set(taken), 'Inbox').files
+  return restamped(await readAs('obsidian', sources), new Set(taken), 'Inbox')
 }
 describe('a vault landed beside notes of the same name', () => {
   test('keeps a link to the root Plan on it when only Projects/Plan steps aside', async () => {
@@ -544,7 +547,7 @@ describe('a vault landed in a folder of a space that holds notes of the same nam
       new Set(['Archive/Daily/Plan.md']),
       '',
     )
-    const text = textAt(out.files, 'Daily/Note.md')
+    const text = textAt(out, 'Daily/Note.md')
     const index = spaceIndex(['Archive/Daily/Plan.md', 'Daily/Note.md', 'Projects/Plan.md'], [], 'Daily/Note.md')
     const target = decodeURIComponent(/\]\(<?([^)>]+)>?\)/.exec(text)?.[1] ?? '')
     expect(resolveRelative(index, target)?.path).toBe('Projects/Plan.md')
@@ -559,7 +562,7 @@ describe('a vault landed in a folder of a space that holds notes of the same nam
       new Set(['Daily/Plan.md', 'Daily/cat.png']),
       '',
     )
-    const text = textAt(out.files, 'Daily/Day.md')
+    const text = textAt(out, 'Daily/Day.md')
     const index = spaceIndex(['Plan.md', 'Daily/Plan.md', 'Daily/Day.md'], ['cat.png', 'Daily/cat.png'], 'Daily/Day.md')
     const targets = [...text.matchAll(/\]\(<?([^)>]+)>?\)/g)].map((one) => decodeURIComponent(one[1] ?? ''))
     expect(resolveRelative(index, targets[0] ?? '')?.path).toBe('Plan.md')
@@ -575,7 +578,7 @@ describe('a vault landed in a folder of a space that holds notes of the same nam
       new Set(['Plan.md', 'cat 1.png']),
       'Inbox',
     )
-    const text = textAt(out.files, 'Inbox/Daily/Day.md')
+    const text = textAt(out, 'Inbox/Daily/Day.md')
     const index = spaceIndex(
       ['Plan.md', 'Inbox/Projects/Plan.md', 'Inbox/Daily/Day.md'],
       ['cat 1.png', 'Inbox/Trips/cat 1.png'],
@@ -596,7 +599,7 @@ describe('a vault landed in a folder of a space that holds notes of the same nam
       new Set(['Archive/Old/Deep/Plan.md']),
       'Inbox',
     )
-    expect(textAt(out.files, 'Inbox/Daily/Day.md')).toBe('See [it](Plan.md).')
+    expect(textAt(out, 'Inbox/Daily/Day.md')).toBe('See [it](Plan.md).')
   })
   test('has a link by name reach the note it came with, not a web shortcut of that name', () => {
     const out = restamped(
@@ -604,7 +607,7 @@ describe('a vault landed in a folder of a space that holds notes of the same nam
       new Set(['GitHub.url']),
       'Vault',
     )
-    const text = textAt(out.files, 'Vault/Daily/Day.md')
+    const text = textAt(out, 'Vault/Daily/Day.md')
     const index = spaceIndex(['GitHub.url', 'Vault/GitHub.md', 'Vault/Daily/Day.md'], [], 'Vault/Daily/Day.md')
     expect(text).toBe('See [[Vault/GitHub|GitHub]].')
     expect(resolveNote(index, targetsIn(text)[0] ?? '')?.path).toBe('Vault/GitHub.md')
@@ -620,14 +623,14 @@ describe('a vault landed in a folder of a space that holds notes of the same nam
       [],
       'Daily/Projects/Day.md',
     )
-    const text = textAt(stamped.files, 'Daily/Projects/Day.md')
+    const text = textAt(stamped, 'Daily/Projects/Day.md')
     expect(text).toBe('See [[/Projects/Ideas|Projects/Ideas]].')
     expect(resolveNote(index, targetsIn(text)[0] ?? '')?.path).toBe('Projects/Ideas.md')
   })
 })
 describe('a vault landed in a folder named like one of its own folders', () => {
   const landedIn = (files: Planned[], folder: string, from: string, taken: string[] = []) => {
-    const out = restamped(planOf(files), new Set(taken), folder).files
+    const out = restamped(planOf(files), new Set(taken), folder)
     const paths = [...taken, ...out.map((one) => one.path)]
     const index = spaceIndex(
       paths.filter((path) => path.endsWith('.md')),
@@ -700,13 +703,13 @@ test('two notes an import holds apart but the disk holds as one both land, each 
   disk.folds = true
   onDisk.add('/Space/Vault/\u03c3.md')
   said.set('/Space/Vault/\u03c3.md', 'there')
-  const { paths } = await applyImport(
+  const landed = await applyImport(
     planOf([note('\u03b1\u03c2.md', 'one'), note('\u03b1\u03c3.md', 'two'), note('\u03c2.md', 'mine')]),
     { root: '/Space', folder: 'Vault' },
   )
   expect([...said.values()].sort()).toEqual(['mine', 'one', 'there', 'two'])
-  expect(new Set(paths).size).toBe(3)
-  expect(paths.every((path) => said.has(path))).toBe(true)
+  expect(new Set(pathsOf(landed)).size).toBe(3)
+  expect(pathsOf(landed).every((path) => said.has(path))).toBe(true)
 })
 describe('a note whose first heading is its name', () => {
   test('lands without it, since its title is its name, and any other heading stays', async () => {
@@ -747,7 +750,7 @@ describe('the times a note was written', () => {
       root: '/Space',
       folder: '',
     })
-    expect(landed.paths).toEqual(['/Space/Old.md'])
+    expect(pathsOf(landed)).toEqual(['/Space/Old.md'])
     expect(said.get('/Space/Old.md')).toBe('Old words')
   })
 })
@@ -759,12 +762,11 @@ describe('an import into a space that already holds an earlier copy', () => {
       planOf([note('Home.md', 'Look: ![[photo.png]]\n'), file('photo.png'), file('.obsidian/app.json')]),
       { root: '/Space', folder: 'Brain' },
     )
-    expect(landed.paths).toEqual([
+    expect(pathsOf(landed)).toEqual([
       '/Space/Brain/Home.md',
       '/Space/Brain/photo 2.png',
       '/Space/Brain/.obsidian/app 2.json',
     ])
-    expect(landed.stepped).toBe(2)
   })
   test('has the note follow the picture that stepped aside', async () => {
     onDisk.add('/Space/Brain/photo.png')
@@ -782,22 +784,58 @@ describe('an import into a space that already holds an earlier copy', () => {
       root: '/Other',
       folder: 'Brain',
     })
-    expect(landed.paths).toEqual(['/Other/Brain/Home 3.md'])
+    expect(pathsOf(landed)).toEqual(['/Other/Brain/Home 3.md'])
+  })
+})
+describe('an import made again into the same folder', () => {
+  const again = () =>
+    applyImport(
+      planOf([
+        note('Tasks.md', 'All'),
+        note('Tasks/Trip.md', 'See [[Kit]].'),
+        note('Kit.md', 'Tent'),
+        file('photo.png'),
+      ]),
+      { root: '/Space', folder: 'In' },
+    )
+  test('finds what already landed, writes only what is missing, and claims nothing it did not write', async () => {
+    const first = await again()
+    said.delete('/Space/In/Kit.md')
+    kept.delete('/Space/In/Kit.md')
+    listed.set('/Space', ['In/Tasks.md', 'In/Tasks/Trip.md', 'In/Tasks/Mine.md'])
+    wrote.length = recorded.length = 0
+    const second = await again()
+    expect(pathsOf(second)).toEqual(pathsOf(first))
+    expect(second.map((one) => one.fresh)).toEqual([false, false, true, false])
+    expect(wrote.map((one) => one.path)).toEqual(['/Space/In/Kit.md'])
+    expect(recorded).toMatchObject([{ paths: ['/Space/In/Kit.md'] }])
+  })
+  test('lands beside a note written in since, with every link to it, and leaves that note as it is', async () => {
+    await again()
+    const mine = new TextEncoder().encode('Tent and stove')
+    kept.set('/Space/In/Kit.md', mine)
+    expect(pathsOf(await again())).toEqual([
+      '/Space/In/Tasks.md',
+      '/Space/In/Tasks/Trip 2.md',
+      '/Space/In/Kit 2.md',
+      '/Space/In/photo.png',
+    ])
+    expect(kept.get('/Space/In/Kit.md')).toBe(mine)
+    expect(said.get('/Space/In/Tasks/Trip 2.md')).toBe('See [[Kit 2]].')
   })
 })
 describe('a notebook and its paper', () => {
   test('a PDF named as a notebook’s paper steps aside from the note already there', () => {
     const stamped = restamped(planOf([file('Report.pages.pdf')]), new Set(['Report.pages']), '')
-    expect(stamped.files[0]?.path).toBe('Report.pages 2.pdf')
-    expect(stamped.stepped).toBe(1)
+    expect(stamped[0]?.path).toBe('Report.pages 2.pdf')
   })
   test('a notebook steps aside from a PDF already there under its paper’s name', () => {
     const stamped = restamped(planOf([file('Report.pages')]), new Set(['report.pages.pdf']), '')
-    expect(stamped.files[0]?.path).toBe('Report 2.pages')
+    expect(stamped[0]?.path).toBe('Report 2.pages')
   })
   test('a note and its paper that come together stay together', () => {
     const stamped = restamped(planOf([file('Report.pages.pdf'), file('Report.pages')]), new Set(['Report.pages']), '')
-    expect(stamped.files.map((one) => one.path)).toEqual(['Report 2.pages.pdf', 'Report 2.pages'])
+    expect(stamped.map((one) => one.path)).toEqual(['Report 2.pages.pdf', 'Report 2.pages'])
   })
   test('a pair inside a folder note’s folder goes with the folder, and stays a pair', () => {
     const stamped = restamped(
@@ -805,11 +843,7 @@ describe('a notebook and its paper', () => {
       new Set(['Tasks.md']),
       '',
     )
-    expect(stamped.files.map((one) => one.path)).toEqual([
-      'Tasks 2/Report.pages.pdf',
-      'Tasks 2.md',
-      'Tasks 2/Report.pages',
-    ])
+    expect(stamped.map((one) => one.path)).toEqual(['Tasks 2/Report.pages.pdf', 'Tasks 2.md', 'Tasks 2/Report.pages'])
   })
   test('a PDF steps aside from a notebook the file list does not show', async () => {
     onDisk.add('/Other/Report.pages')
@@ -817,7 +851,7 @@ describe('a notebook and its paper', () => {
       root: '/Other',
       folder: '',
     })
-    expect(landed.paths).toEqual(['/Other/Report.pages 2.pdf'])
+    expect(pathsOf(landed)).toEqual(['/Other/Report.pages 2.pdf'])
   })
 })
 describe('a path no space would take', () => {
@@ -841,7 +875,7 @@ describe('a path no space would take', () => {
       { command: 'write_note', path: '/Work/In/Plan.md' },
       { command: 'write_bytes', path: '/Work/In/assets/x.png' },
     ])
-    expect(landed.paths).toEqual(['/Work/In/Plan.md', '/Work/In/assets/x.png'])
+    expect(pathsOf(landed)).toEqual(['/Work/In/Plan.md', '/Work/In/assets/x.png'])
   })
   test('and tells the link index about each of them, a picture as much as a note', async () => {
     await applyImport(planOf([note('Plan.md', '# Plan'), file('assets/x.png')]), {

@@ -149,5 +149,5 @@ export async function landShared(
   const plan = sharedPlan(shared, bytes, new Date(), stored, into, shared.title)
   if (!plan.files.length) return null
   const landed = await busy.run('Importing', () => applyImport(plan, { root, folder: '' }))
-  return landed.paths[0] ?? null
+  return landed[0]?.path ?? null
 }

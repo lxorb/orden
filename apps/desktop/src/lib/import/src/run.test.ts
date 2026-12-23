@@ -391,6 +391,19 @@ test('a file beside an export that its format does not read is listed as skipped
   expect(run.rows).toContainEqual({ kind: 'skipped', path: 'Map.png' })
 })
 describe('a browser brought in', () => {
+  test('that fails partway takes its spaces away again and says why', async () => {
+    const run = new ImportRun({
+      label: 'Safari',
+      land: async (told) => {
+        told.made.push((await ws.addSpace('Safari')) as never)
+        throw new Error('the disk is full')
+      },
+    })
+    await run.start()
+    expect(busy.trouble).toBe('the disk is full')
+    expect(ws.deleted).toEqual(['new'])
+  })
+  const page = (path: string) => ({ from: path, path, file: { kind: 'note' as const, path, text: '' }, fresh: true })
   test('lists the pages it landed, and cancelled takes it all back', async () => {
     const HELD = { id: 'held', name: 'Held', root: '/spaces/Held' }
     ws.spaces.push(HELD)
@@ -400,7 +413,7 @@ describe('a browser brought in', () => {
       land: async (told) => {
         const space = await ws.addSpace('Safari')
         told.made.push(space as never)
-        told.paths.push(`${ROOT}/Favourites/Home.url`, `${HELD.root}/Read later.url`)
+        told.landed.push(page(`${ROOT}/Favourites/Home.url`), page(`${HELD.root}/Read later.url`))
         told.lost.push('Saved tab groups stay in Safari')
         return space as never
       },

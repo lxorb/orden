@@ -1,6 +1,6 @@
 import type { BrowserId } from '@orden/contracts'
 import type { Space } from '../../workspace/src/api'
-import type { Landed } from './run.svelte'
+import type { Arriving } from './run.svelte'
 import { arcSidebar } from './arc'
 import { droppedLine, withMarks } from './browser-extras'
 import { BROWSER_NAMES, browserFile, type BrowserProfile } from './browsers'
@@ -30,7 +30,7 @@ const KEPT: Partial<Record<BrowserId, (browser: string) => string>> = {
   opera: WORKSPACES,
   'opera-gx': WORKSPACES,
 }
-export async function landBrowser(profile: BrowserProfile, several: boolean, told?: Landed): Promise<Space> {
+export async function landBrowser(profile: BrowserProfile, several: boolean, told: Arriving): Promise<Space> {
   const browser = BROWSER_NAMES[profile.browser]
   const name = several ? `${browser} (${profile.name})` : browser
   const firefox = profile.browser === 'firefox'

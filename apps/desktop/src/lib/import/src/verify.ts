@@ -14,15 +14,19 @@ async function holds(path: string, wanted: Uint8Array): Promise<boolean> {
     if (piece.length < PIECE) return true
   }
 }
-async function sameAs(file: Planned, path: string): Promise<boolean> {
-  if (file.kind === 'file') return holds(path, file.bytes)
-  if (await holds(path, encoder.encode(file.text))) return true
-  const lifted = (await import('@orden/scan/own-keys')).ownKeysTaken(file.text)
-  return lifted !== null && holds(path, encoder.encode(lifted.text))
+export async function sameAs(file: Planned, path: string): Promise<boolean | null> {
+  try {
+    if (file.kind === 'file') return await holds(path, file.bytes)
+    if (await holds(path, encoder.encode(file.text))) return true
+    const lifted = (await import('@orden/scan/own-keys')).ownKeysTaken(file.text)
+    return lifted !== null && (await holds(path, encoder.encode(lifted.text)))
+  } catch {
+    return null
+  }
 }
 export async function verified(file: Planned, path: string): Promise<string | null> {
   if (file.kind === 'file' && file.pages) return null
-  const same = await sameAs(file, path).catch(() => null)
+  const same = await sameAs(file, path)
   if (same === null) return 'Could not be read back after it was written.'
   if (!same) return 'What was written differs from the source.'
   if (!file.times) return null

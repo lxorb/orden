@@ -15,12 +15,12 @@ import { writeFile } from '../../file-writes/src/api'
 import type { Tab } from '../../documents/src/api'
 import { busy, message } from '../../ui-kit/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
-import { applyImport } from './apply'
+import { applyImport, type Landed, UNWRITABLE } from './apply'
 import { arrive } from './arrive'
 import { type Kept, keptText } from './kept'
 import { isHidden } from './names'
 import { obsidianLinks, vaultMark } from './obsidian'
-import type { FormatId, ImportPlan, Planned } from './plan'
+import type { FormatId, ImportPlan, Trouble } from './plan'
 import {
   failedRows,
   failing,
@@ -29,8 +29,8 @@ import {
   overall,
   type Phase,
   type Row,
-  skippedRows,
   tabName,
+  skippedRows,
   tallied,
   timeLeft,
 } from './progress'
@@ -57,13 +57,14 @@ export interface Bring extends Told {
   into?: Into
   read: () => Promise<{ sources: Source[] } | { plan: ImportPlan }>
 }
-export interface Landed {
+export interface Arriving {
   made: Space[]
-  paths: string[]
+  landed: Landed[]
+  failed: Trouble[]
   lost: string[]
 }
 export interface Landing extends Told {
-  land: (landed: Landed) => Promise<Space>
+  land: (arriving: Arriving) => Promise<Space>
 }
 export type Brought = Bring | Landing
 const NOTHING = 'Nothing in there can be read as notes.'
@@ -84,8 +85,8 @@ export class ImportRun {
   private stopped = false
   private halted = () => this.stopped
   private tab: Tab | null = null
-  private made: Space[] = []
-  private paths: string[] = []
+  private readonly made: Space[] = []
+  private readonly landed: Landed[] = []
   private under = ''
   private readonly from = workspace.activeSpaceId
   private settled: Promise<void> = Promise.resolve()
@@ -125,12 +126,12 @@ export class ImportRun {
     } catch (error) {
       if (this.halted()) return
       log('warn', `import: ${String(error)}`)
-      this.error = message(error, 'That import could not be written.')
+      this.error = message(error, UNWRITABLE)
       this.noAccess = isRecord(error) && error.noAccess === true
       this.enter('failed')
       if (!this.tab) {
-        runs.delete(this.id)
         busy.failed(this.error)
+        await this.undone().catch(quietly)
       }
     } finally {
       clearInterval(ticking)
@@ -154,38 +155,37 @@ export class ImportRun {
     if (this.halted()) return
     if (!plan.files.length) throw new Error([NOTHING, ...plan.lost].join(' '))
     this.rows = [...failedRows(plan.failed ?? []), ...skippedRows(plan.skipped ?? []), ...lostRows(plan.lost)]
-    const landed = await this.written(plan, bring.into?.folder ?? '')
+    await this.written(plan, bring.into?.folder ?? '')
     if (this.halted()) return
-    await this.checked(landed)
+    await this.checked()
     if (this.halted()) return
     this.enter('review')
   }
   private async landing(bring: Landing) {
-    const landed: Landed = { made: [], paths: [], lost: [] }
-    const first = await busy.run('Importing', () => bring.land(landed))
-    this.made = landed.made
-    this.paths = landed.paths
+    const arriving: Arriving = { made: this.made, landed: this.landed, failed: [], lost: [] }
+    const first = await busy.run('Importing', () => bring.land(arriving))
     if (workspace.activeSpaceId !== first.id) await workspace.showSpace(first.id)
     this.space = first
     this.under = first.root
     this.open()
     this.rows = [
-      ...landed.paths.map((path): Row => ({ kind: SHORTCUT.test(path) ? 'notes' : 'files', path: shown(path) })),
-      ...lostRows(landed.lost),
+      ...this.landed.map(({ path }): Row => ({ kind: SHORTCUT.test(path) ? 'notes' : 'files', path: shown(path) })),
+      ...failedRows(arriving.failed),
+      ...lostRows(arriving.lost),
     ]
     this.enter('review')
   }
   private async land(name: string) {
     const space = await workspace.addSpace(name)
-    if (!space) throw new Error('That import could not be written.')
-    this.made = [space]
+    if (!space) throw new Error(UNWRITABLE)
+    this.made.push(space)
     this.space = space
     this.under = space.root
     this.open()
   }
   private async join(into: Into) {
     const space = workspace.spaces.find((one) => samePath(one.root, into.root))
-    if (!space) throw new Error('That import could not be written.')
+    if (!space) throw new Error(UNWRITABLE)
     if (workspace.activeSpaceId !== space.id) await workspace.showSpace(space.id)
     this.space = space
     this.under = into.kept ? `${space.root}/${into.kept}` : space.root
@@ -218,31 +218,31 @@ export class ImportRun {
     const mark = await vaultMark(sources)
     if (mark !== null) await writeFile(`${this.under}/${VAULT_MARK}`, mark, 'any').catch(quietly)
   }
-  private async written(plan: ImportPlan, folder: string): Promise<[Planned, string][]> {
+  private async written(plan: ImportPlan, folder: string) {
     const space = this.space
-    if (!space) return []
+    if (!space) return
     this.enter('writing', plan.files.length)
-    const landed: [Planned, string][] = []
     await applyImport(
       plan,
       { root: space.root, folder },
       {
         stopped: this.halted,
-        onLanded: (file, path) => {
-          landed.push([file, path])
-          this.paths.push(path)
-          this.rows = [...this.rows, { kind: file.kind === 'note' ? 'notes' : 'files', path: file.path }]
-          this.current = file.path
+        onLanded: (one) => {
+          this.landed.push(one)
+          this.rows = [...this.rows, { kind: one.file.kind === 'note' ? 'notes' : 'files', path: one.file.path }]
+          this.current = one.file.path
+          this.done += 1
         },
-        onFailed: (file, why) => (this.rows = [...this.rows, { kind: 'failed', path: file.path, why }]),
-        onWritten: (done) => (this.done = done),
+        onFailed: (trouble) => {
+          this.rows = [...this.rows, ...failedRows([trouble])]
+          this.done += 1
+        },
       },
     )
-    return landed
   }
-  private async checked(landed: readonly [Planned, string][]) {
-    this.enter('checking', landed.length)
-    for (const [file, path] of landed) {
+  private async checked() {
+    this.enter('checking', this.landed.length)
+    for (const { file, path } of this.landed) {
       if (this.halted()) return
       this.current = file.path
       const why = await verified(file, path)
@@ -284,9 +284,12 @@ export class ImportRun {
   async cancel() {
     this.stopped = true
     await this.settled
+    await this.undone()
+  }
+  private async undone() {
     runs.delete(this.id)
     const made = this.made
-    const elsewhere = this.paths.filter((path) => !spaceHolding(made, path))
+    const elsewhere = this.landed.filter((one) => one.fresh && !spaceHolding(made, one.path)).map((one) => one.path)
     if (elsewhere.length) await takenBack(elsewhere, this.under)
     if (this.tab && !made.some((space) => space.id === this.space?.id)) workspace.close(this.tab.id, false)
     for (const space of made) await workspace.deleteSpace(space.id)

@@ -8,6 +8,7 @@ import * as chromium from './chromium.fixture'
 import { BOOKMARKS, SESSION } from './firefox.fixture'
 import * as safariFiles from './safari.fixture'
 import type { Planned } from './plan'
+import type { Arriving } from './run.svelte'
 import { mozLz4Of } from './zen.fixture'
 
 const files = new Map<string, unknown>()
@@ -18,7 +19,6 @@ let marksOf: Record<string, string> = {}
 const asked: string[] = []
 const written: { root: string; files: Planned[] }[] = []
 const spaces: { id: string; name: string; root: string }[] = []
-const said: string[] = []
 const marks: { path: string }[] = []
 const packed = (value: unknown) => toBase64(mozLz4Of(new TextEncoder().encode(JSON.stringify(value))))
 vi.mock('../../platform/src/tauri', () => ({
@@ -51,16 +51,13 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 vi.mock('./apply', () => ({
+  UNWRITABLE: 'unwritable',
   applyImport: (plan: { files: Planned[] }, target: { root: string }) => {
     written.push({ root: target.root, files: plan.files })
-    return Promise.resolve({
-      paths: plan.files.map((file) => `${target.root}/${file.path}`),
-      stepped: 0,
-    })
+    return Promise.resolve(
+      plan.files.map((file) => ({ from: file.path, file, path: `${target.root}/${file.path}`, fresh: true })),
+    )
   },
-}))
-vi.mock('../../ui-kit/src/busy.svelte', () => ({
-  busy: { failed: (line: string) => void said.push(line) },
 }))
 providePort('web.pages', {
   ...webPages(),
@@ -102,6 +99,8 @@ const ENGINES = {
   engines: [{ id: 'ddg', _name: 'DuckDuckGo', _isConfigEngine: true, _metaData: {} }],
   metaData: { appDefaultEngineId: 'google', defaultEngineId: 'ddg' },
 }
+const arriving = (): Arriving => ({ made: [], landed: [], failed: [], lost: [] })
+let told = arriving()
 const FIREFOX: BrowserProfile = {
   browser: 'firefox',
   name: 'default-release',
@@ -122,13 +121,13 @@ beforeEach(() => {
   asked.length = 0
   written.length = 0
   spaces.length = 0
-  said.length = 0
+  told = arriving()
   marks.length = 0
 })
 describe('a Firefox profile brought into Orden', () => {
   test('is a space of its tabs, its pinned tab an Essential, its bookmarks a folder', async () => {
     files.set('sessionstore.jsonlz4', packed(SESSION))
-    const space = await landBrowser(FIREFOX, false)
+    const space = await landBrowser(FIREFOX, false, told)
     expect(space.name).toBe('Firefox')
     const paths = written[0]?.files.map((one) => one.path) ?? []
     expect(paths).toContain('Mail.url')
@@ -136,13 +135,13 @@ describe('a Firefox profile brought into Orden', () => {
     expect(paths).toContain('Saved groups/Trip/Hotel.url')
     expect(paths).toContain('Bookmarks/Bookmarks toolbar/Work/Board.url')
     expect(marks).toEqual([{ kind: 'note', path: 'Mail.url', text: '' }])
-    expect(said).toEqual(['Containers stay in Firefox 2 pages not on the web stay behind'])
+    expect(told.lost).toEqual(['Containers stay in Firefox', '2 pages not on the web stay behind'])
     expect(asked[0]).toBe('read_browser_file sessionstore-backups/recovery.jsonlz4')
   })
   test("wears its sites' marks and brings only its tabs and bookmarks, never its history", async () => {
     files.set('sessionstore.jsonlz4', packed(SESSION))
     marksOf = { 'https://mail.example.com/': 'data:image/png;base64,iVBORw0KGgo=' }
-    await landBrowser({ ...FIREFOX, files: [...FIREFOX.files, 'favicons.sqlite'] }, false)
+    await landBrowser({ ...FIREFOX, files: [...FIREFOX.files, 'favicons.sqlite'] }, false, told)
     const mail = written[0]?.files.find((one) => one.path === 'Mail.url')
     expect(mail?.kind === 'note' && readShortcut(mail.text)?.icon).toBe('data:image/png;base64,iVBORw0KGgo=')
     expect(asked.some((one) => one.includes('history'))).toBe(false)
@@ -150,20 +149,20 @@ describe('a Firefox profile brought into Orden', () => {
   test('leaves the search engine here alone and says nothing of the one the browser had', async () => {
     files.set('sessionstore.jsonlz4', packed(SESSION))
     files.set('search.json.mozlz4', packed(ENGINES))
-    await landBrowser({ ...FIREFOX, files: [...FIREFOX.files, 'search.json.mozlz4'] }, false)
+    await landBrowser({ ...FIREFOX, files: [...FIREFOX.files, 'search.json.mozlz4'] }, false, told)
     expect(asked.some((one) => one.includes('search.json'))).toBe(false)
-    expect(said.join(' ')).not.toMatch(/search/i)
+    expect(told.lost.join(' ')).not.toMatch(/search/i)
   })
   test("takes the day's copy of the bookmarks where the database cannot be read", async () => {
     places = null
     files.set('bookmarkbackups/bookmarks-2026-10-17.jsonlz4', packed(BOOKMARKS))
-    await landBrowser(FIREFOX, true)
+    await landBrowser(FIREFOX, true, told)
     expect(spaces.map((one) => one.name)).toEqual(['Firefox (default-release)'])
     expect(written[0]?.files.map((one) => one.path)).toContain('Bookmarks/Bookmarks menu/Recipes.url')
   })
   test('says so when nothing of the profile can be read', async () => {
     places = null
-    await expect(landBrowser(FIREFOX, false)).rejects.toThrow('Nothing could be read out of Firefox.')
+    await expect(landBrowser(FIREFOX, false, told)).rejects.toThrow('Nothing could be read out of Firefox.')
     expect(spaces).toEqual([])
   })
 })
@@ -181,21 +180,24 @@ describe('a Chrome profile brought into Orden', () => {
   test('is a space of its tabs and groups, its pinned tab an Essential, its bookmarks a folder', async () => {
     files.set('Bookmarks', bookmarksFile())
     files.set('Sessions/Session_13436813666016900', chromium.SESSION)
-    const space = await landBrowser(CHROME, false)
+    const space = await landBrowser(CHROME, false, told)
     expect(space.name).toBe('Chrome')
     const paths = written[0]?.files.map((one) => one.path) ?? []
     expect(paths).toContain('mail.example.com.url')
     expect(paths).toContain('Docs/docs.example.com guide.url')
     expect(paths).toContain('Bookmarks/Bookmarks bar/Work/Board.url')
     expect(marks).toEqual([{ kind: 'note', path: 'mail.example.com.url', text: '' }])
-    expect(said).toEqual(['1 page not on the web stays behind Saved tab groups and the reading list stay in Chrome'])
+    expect(told.lost).toEqual([
+      '1 page not on the web stays behind',
+      'Saved tab groups and the reading list stay in Chrome',
+    ])
   })
   test('leaves the search engine here alone, whatever its Preferences say', async () => {
     files.set('Bookmarks', bookmarksFile())
     files.set('Preferences', toBase64(new TextEncoder().encode(JSON.stringify(PREFERENCES))))
-    await landBrowser({ ...CHROME, files: [...CHROME.files, 'Preferences'] }, false)
+    await landBrowser({ ...CHROME, files: [...CHROME.files, 'Preferences'] }, false, told)
     expect(asked.some((one) => one.includes('Preferences'))).toBe(false)
-    expect(said.join(' ')).not.toMatch(/search/i)
+    expect(told.lost.join(' ')).not.toMatch(/search/i)
   })
   test("brings the Google account's bookmarks a signed-in profile keeps apart", async () => {
     const account = {
@@ -206,20 +208,20 @@ describe('a Chrome profile brought into Orden', () => {
       },
     }
     files.set('AccountBookmarks', toBase64(new TextEncoder().encode(JSON.stringify(account))))
-    await landBrowser({ ...CHROME, files: ['AccountBookmarks', ...CHROME.files] }, false)
+    await landBrowser({ ...CHROME, files: ['AccountBookmarks', ...CHROME.files] }, false, told)
     const paths = written[0]?.files.map((one) => one.path) ?? []
     expect(paths).toEqual(['Bookmarks/Bookmarks bar/Wiki.url'])
   })
   test('brings the bookmarks alone where the session is encrypted, and says so', async () => {
     files.set('Bookmarks', bookmarksFile())
     files.set('Sessions_Encrypted/Session_2', toBase64(chromium.LOCKED))
-    await landBrowser(CHROME, false)
+    await landBrowser(CHROME, false, told)
     const paths = written[0]?.files.map((one) => one.path) ?? []
     expect(paths.every((path) => path.startsWith('Bookmarks/'))).toBe(true)
-    expect(said).toEqual([
-      'Chrome keeps its open tabs locked, so only its bookmarks came. ' +
-        '1 page not on the web stays behind ' +
-        'Saved tab groups and the reading list stay in Chrome',
+    expect(told.lost).toEqual([
+      'Chrome keeps its open tabs locked, so only its bookmarks came.',
+      '1 page not on the web stays behind',
+      'Saved tab groups and the reading list stay in Chrome',
     ])
   })
 })
@@ -233,16 +235,16 @@ describe('an Arc profile brought into Orden', () => {
   test('is a space for each of its spaces, its Favorites the Essentials', async () => {
     arc = ARC
     files.set('Sessions/Session_13436813666016900', chromium.SESSION)
-    const space = await landBrowser(ARC_PROFILE, false)
+    const space = await landBrowser(ARC_PROFILE, false, told)
     expect(space.name).toBe('Personal')
     expect(spaces.map((one) => one.name)).toEqual(['Personal', 'Work'])
     expect(marks.map((one) => one.path)).toEqual(['Inbox.url', 'Calendar.url'])
-    expect(said).toEqual(['Easels and notes stay in Arc'])
+    expect(told.lost).toEqual(['Easels and notes stay in Arc'])
     expect(asked).not.toContain('read_browser_file Sessions/Session_13436813666016900')
   })
   test('is read as any Chromium where Arc keeps no sidebar', async () => {
     files.set('Sessions/Session_13436813666016900', chromium.SESSION)
-    const space = await landBrowser(ARC_PROFILE, false)
+    const space = await landBrowser(ARC_PROFILE, false, told)
     expect(space.name).toBe('Arc')
   })
 })
@@ -255,18 +257,18 @@ const SAFARI: BrowserProfile = {
 describe('Safari brought into Orden', () => {
   test('is a space of its tab groups, its pinned tab, its bookmarks and its Reading List', async () => {
     safari = { bookmarks: safariFiles.BOOKMARKS, tabs: safariFiles.TABS, session: null }
-    const space = await landBrowser(SAFARI, false)
+    const space = await landBrowser(SAFARI, false, told)
     expect(space.name).toBe('Safari')
     const paths = written[0]?.files.map((one) => one.path) ?? []
     expect(paths).toContain('Cars/One.url')
     expect(paths).toContain('Bookmarks/Favorites/Work/Wiki.url')
     expect(paths).toContain('Reading List/A long read.url')
     expect(marks).toEqual([{ kind: 'note', path: 'Mail.url', text: '' }])
-    expect(said).toEqual(['1 page not on the web stays behind'])
+    expect(told.lost).toEqual(['1 page not on the web stays behind'])
   })
   test('opens Full Disk Access and says why where macOS kept the files back', async () => {
     safari = 'no access'
-    await expect(landBrowser(SAFARI, false)).rejects.toThrow(
+    await expect(landBrowser(SAFARI, false, told)).rejects.toThrow(
       'macOS keeps Safari’s tabs and bookmarks behind Full Disk Access. Turn Orden on there, then ask again.',
     )
     expect(asked).toContain('open_full_disk_access undefined')

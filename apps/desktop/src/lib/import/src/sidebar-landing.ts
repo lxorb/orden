@@ -1,18 +1,17 @@
-import { busy } from '../../ui-kit/src/api'
 import { folderOf, relativeTo, joinPath, safeName, withinSpace, readText } from '../../platform/src/api'
 import { readShortcut } from '@orden/scan/shortcut'
 import { type Space, workspace } from '../../workspace/src/api'
-import { applyImport } from './apply'
+import { applyImport, UNWRITABLE } from './apply'
 import { nameKey } from './names'
-import type { Planned } from './plan'
-import type { Landed } from './run.svelte'
+import type { Planned, Trouble } from './plan'
+import type { Arriving } from './run.svelte'
 import type { SpacePlan } from './sidebar-plan'
 
 export async function landSpaces(
   spaces: readonly SpacePlan[],
   lost: readonly string[],
   none: string,
-  told?: Landed,
+  told: Arriving,
 ): Promise<Space> {
   const landed: Space[] = []
   for (const plan of spaces) {
@@ -20,29 +19,27 @@ export async function landSpaces(
     if (space) landed.push(space)
   }
   const [first] = landed
-  if (!first) throw new Error(none)
-  if (told) told.lost.push(...lost)
-  else if (lost.length) busy.failed(lost.join(' '))
+  if (!first) throw new Error(told.failed.length ? UNWRITABLE : none)
+  told.lost.push(...lost)
   return first
 }
-async function landSpace(plan: SpacePlan, told?: Landed): Promise<Space | null> {
+async function landSpace(plan: SpacePlan, told: Arriving): Promise<Space | null> {
   const held = workspace.spaces.find((one) => nameKey(safeName(one.name) ?? '') === nameKey(safeName(plan.name) ?? ''))
   const { canWriteAt } = await import('../../sharing/src/api')
-  if (held && !canWriteAt(held.root)) return null
+  if (held && !canWriteAt(held.root)) {
+    told.failed.push({ path: plan.name, why: UNWRITABLE })
+    return null
+  }
   const space = held ?? (await workspace.addSpace(plan.name))
-  if (!space) throw new Error('That import could not be written.')
-  if (!held) told?.made.push(space)
+  if (!space) throw new Error(UNWRITABLE)
+  if (!held) told.made.push(space)
   if (workspace.activeSpaceId !== space.id) await workspace.selectSpace(space.id)
   const root = space.root
   const files = held ? await unseen(root, plan.files) : plan.files
-  const landed = files.length ? await applyImport({ files }, { root, folder: '' }) : { paths: [] }
-  told?.paths.push(...landed.paths)
-  const went = new Map(
-    files.map((file, at) => {
-      const path = landed.paths[at]
-      return [file.path, path ? relativeTo(root, path) : file.path]
-    }),
-  )
+  const onFailed = (trouble: Trouble) => void told.failed.push(trouble)
+  const landed = files.length ? await applyImport({ files }, { root, folder: '' }, { onFailed }) : []
+  told.landed.push(...landed)
+  const went = new Map(landed.map((one) => [one.from, relativeTo(root, one.path)]))
   const at = (folder: string) => (folder ? joinPath(root, folder) : root)
   if (!held) {
     for (const [folder, names] of Object.entries(plan.order)) {
@@ -57,6 +54,7 @@ async function landSpace(plan: SpacePlan, told?: Landed): Promise<Space | null> 
     if (!workspace.folderIcons.iconOf(at(folder))) workspace.setFolderIcon(at(folder), icon)
   }
   const marks = plan.bookmarks
+    .filter((path) => went.has(path) || !files.some((one) => one.path === path))
     .map((path) => ({ kind: 'note' as const, path: went.get(path) ?? path, text: '' }))
     .filter((mark) => !workspace.bookmarks.has(mark))
   if (marks.length) workspace.bookmarks.toggleAll(marks)

@@ -17,65 +17,70 @@ import { holderOf, pairOf, paperOf } from '@orden/markdown/pages'
 import { workspace } from '../../workspace/src/api'
 import { writeFresh, writeNewNote } from '../../file-writes/src/api'
 import { nameKey } from './names'
-import type { ImportPlan, Planned } from './plan'
+import type { ImportPlan, Planned, Trouble } from './plan'
+import { sameAs } from './verify'
 import { troubleOf } from './trouble'
 import type { Times } from './sources'
 import { baseFollowed, basesFollowed, calledBy, canvasFollowed, isBase, isCanvas, linksFollowed } from './rewrite'
 
-type Written = Pick<ImportPlan, 'files'>
+type Files = Pick<ImportPlan, 'files'>
 export interface ImportTarget {
   root: string
   folder: string
 }
 export interface Landed {
-  paths: string[]
-  stepped: number
+  from: string
+  file: Planned
+  path: string
+  fresh: boolean
 }
 export interface Writing {
-  onWritten?: (done: number, total: number) => void
-  onLanded?: (file: Planned, path: string) => void
-  onFailed?: (file: Planned, why: string) => void
+  onLanded?: (one: Landed) => void
+  onFailed?: (trouble: Trouble) => void
   stopped?: () => boolean
 }
-export async function applyImport(plan: Written, target: ImportTarget, options: Writing = {}): Promise<Landed> {
+export async function applyImport(plan: Files, target: ImportTarget, options: Writing = {}): Promise<Landed[]> {
   const { canWriteAt } = await import('../../sharing/src/api')
   const into = target.folder ? joinPath(target.root, target.folder) : target.root
   if (!canWriteAt(into)) throw new Error(UNWRITABLE)
-  const { files, stepped } = await restampedOnDisk(plan, target)
-  const paths: string[] = []
+  const { files, standing } = await placedOnDisk(plan, target)
+  const landed: Landed[] = []
   const wrote: Record<string, string> = {}
-  let done = 0
   try {
-    for (const planned of files) {
+    for (const [at, file] of files.entries()) {
       if (options.stopped?.()) break
-      const path = joinPath(target.root, planned.path)
-      const file = untitled(planned, path)
+      const from = plan.files[at]?.path ?? file.path
+      const there = standing.get(file)
+      const wanted = joinPath(target.root, file.path)
       try {
-        const made = file.kind === 'note' ? await writeNewNote(path, file.text) : await writeFresh(path, file.bytes)
-        if (file.kind === 'note') wrote[made] = await sha256(file.text)
+        const made =
+          there ?? (file.kind === 'note' ? await writeNewNote(wanted, file.text) : await writeFresh(wanted, file.bytes))
+        if (file.kind === 'note' && !there) wrote[made] = await sha256(file.text)
         if (file.times) await stamped(made, file.times)
-        paths.push(...(file.kind === 'file' && file.pages ? await asPages(made) : [made]))
-        options.onLanded?.(file, made)
+        const path = file.kind === 'file' && file.pages ? ((await workspace.pageNoteForPdf(made)) ?? made) : made
+        const one = { from, file, path, fresh: !there }
+        landed.push(one)
+        options.onLanded?.(one)
       } catch (error) {
         if (!options.onFailed) throw error
-        options.onFailed(file, troubleOf(error, path, 'Could not be written.'))
+        options.onFailed({ path: file.path, why: troubleOf(error, wanted, 'Could not be written.') })
       }
-      done += 1
-      options.onWritten?.(done, files.length)
     }
   } finally {
-    if (paths.length) await landed(paths, wrote)
+    const fresh = landed.filter((one) => one.fresh).map((one) => one.path)
+    if (fresh.length) await told(fresh, wrote)
   }
-  return { paths, stepped }
+  return landed
 }
-const untitled = (file: Planned, path: string): Planned =>
-  file.kind === 'note' && isMarkdownPath(path) ? { ...file, text: bodyFor(shownName(nameOf(path)), file.text) } : file
+const untitled = (file: Planned): Planned =>
+  file.kind === 'note' && isMarkdownPath(file.path)
+    ? { ...file, text: bodyFor(shownName(nameOf(file.path)), file.text) }
+    : file
 const stamped = (path: string, { modified, created }: Times) =>
   invoke('set_file_times', { path, modified, created }).catch((error: unknown) => {
     log('warn', `import: ${path} keeps the time it was written, not its own: ${String(error)}`)
   })
-const asPages = async (path: string): Promise<string[]> => [(await workspace.pageNoteForPdf(path)) ?? path]
-async function landed(paths: string[], wrote: Record<string, string>) {
+async function told(paths: string[], wrote: Record<string, string>) {
   workspace.undone.record({ kind: 'import', paths, wrote })
   for (const path of paths) await workspace.fileCame(path, 'file')
   await workspace.loadTree()
@@ -92,33 +97,50 @@ function judged(files: readonly Planned[]): Planned[] {
     return { ...file, path: inside }
   })
 }
-const UNWRITABLE = 'That import could not be written.'
+export const UNWRITABLE = 'That import could not be written.'
 const ESCAPING = 'That import would have landed outside the space, so nothing was written.'
-async function restampedOnDisk(plan: Written, target: ImportTarget): Promise<{ files: Planned[]; stepped: number }> {
+interface Placed {
+  files: Planned[]
+  standing: ReadonlyMap<Planned, string>
+}
+async function placedOnDisk(plan: Files, target: ImportTarget): Promise<Placed> {
+  const at = (path: string) => joinPath(target.root, path)
   const taken = await takenIn(target)
-  const there = new Map<string, boolean>()
-  for (;;) {
-    const stamped = restamped(plan, taken, target.folder)
-    const files = judged(stamped.files)
-    const coming = new Set(files.map((file) => nameKey(file.path)))
-    const partner = (path: string) => {
-      const other = pairOf(path)
-      return other !== null && !coming.has(nameKey(other)) ? other : null
-    }
-    const asked = files.flatMap((file) => {
-      const other = partner(file.path)
-      return other === null ? [file.path] : [file.path, other]
-    })
-    const asking = [...new Set(asked)].filter((path) => !there.has(path))
-    const answers = await Promise.all(asking.map((path) => onDisk(joinPath(target.root, path))))
-    asking.forEach((path, at) => there.set(path, answers[at] === true))
-    const held = files.filter((file) => {
-      const other = partner(file.path)
-      return there.get(file.path) === true || (other !== null && there.get(other) === true)
-    })
-    if (!held.length) return { files, stepped: stamped.stepped }
-    for (const file of held) taken.add(file.path)
+  const asked = new Map<string, Promise<boolean>>()
+  const there = (path: string) => {
+    const known = asked.get(path) ?? onDisk(at(path))
+    asked.set(path, known)
+    return known
   }
+  let mine: ReadonlySet<string> | null = null
+  for (;;) {
+    const files = judged(restamped(plan, taken, target.folder, mine)).map(untitled)
+    const coming = new Set(files.map((file) => nameKey(file.path)))
+    const standing = new Map<Planned, string>()
+    const strangers: string[] = []
+    await Promise.all(
+      files.map(async (file) => {
+        const pair = pairOf(file.path)
+        const held = await there(file.path)
+        if (mine === null || mine.has(nameKey(file.path))) {
+          const same = await standsAt(file, at(file.path), held)
+          if (same) return void standing.set(file, same)
+        }
+        if (held || (pair !== null && !coming.has(nameKey(pair)) && (await there(pair)))) strangers.push(file.path)
+      }),
+    )
+    const settled = !taken.size || standing.size === mine?.size
+    if (!strangers.length && settled) return { files, standing }
+    for (const path of strangers) taken.add(path)
+    mine = new Set([...standing.keys()].map((file) => nameKey(file.path)))
+  }
+}
+async function standsAt(file: Planned, path: string, held: boolean): Promise<string | null> {
+  if (file.kind === 'file' && file.pages) {
+    const note = path.replace(/\.pdf$/i, '.pages')
+    if ((await onDisk(note)) && (await sameAs(file, paperOf(note)))) return note
+  }
+  return held && (await sameAs(file, path)) ? path : null
 }
 async function takenIn(target: ImportTarget): Promise<Set<string>> {
   const taken = new Set<string>()
@@ -150,12 +172,14 @@ async function filesIn(root: string): Promise<Entry[]> {
   return files
 }
 export function restamped(
-  plan: Written,
+  plan: Files,
   taken: ReadonlySet<string>,
   folder: string,
-): { files: Planned[]; stepped: number } {
+  mine: ReadonlySet<string> | null = new Set(),
+): Planned[] {
   const under = folder.replace(/^\/+|\/+$/g, '')
-  const there = new Set([...taken].map(nameKey))
+  const ours = (path: string) => mine === null || mine.has(nameKey(path))
+  const there = new Set([...taken].filter((path) => !ours(path)).map(nameKey))
   const held = new Set(there)
   const moved = new Map<string, string>()
   const placed = new Map<Planned, string>()
@@ -188,7 +212,10 @@ export function restamped(
     .sort((one, two) => one.path.split('/').length - two.path.split('/').length)
   for (const file of folderNotes) {
     const wanted = into(inside(file.path))
-    const free = freePath(wanted, (candidate) => clashes(candidate) || holds(candidate.replace(/\.md$/i, '')))
+    const free = freePath(
+      wanted,
+      (candidate) => clashes(candidate) || (!ours(candidate) && holds(candidate.replace(/\.md$/i, ''))),
+    )
     held.add(nameKey(free))
     notes.set(file, free)
     folders.set(nameKey(inside(file.path).replace(/\.md$/i, '')), free.replace(/\.md$/i, ''))
@@ -217,7 +244,7 @@ export function restamped(
   }
   const paths = plan.files.map((file) => file.path)
   const space = calledBy([...taken, ...placed.values()])
-  const files = plan.files.map((file) => {
+  return plan.files.map((file) => {
     const was = file.path
     const now = placed.get(file) ?? was
     if (file.kind === 'file') {
@@ -230,9 +257,8 @@ export function restamped(
       return { ...file, path: now, bytes }
     }
     const linked =
-      moved.size || under || there.size ? linksFollowed(file.text, was, moved, paths, under, space) : file.text
+      moved.size || under || taken.size ? linksFollowed(file.text, was, moved, paths, under, space) : file.text
     const text = moved.size || under ? basesFollowed(linked, under, stepped) : linked
     return { ...file, path: now, text }
   })
-  return { files, stepped: moved.size }
 }
