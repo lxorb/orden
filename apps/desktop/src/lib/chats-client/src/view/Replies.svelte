@@ -53,7 +53,7 @@
     shown = now
     if (!now.length || !follow) return
     following = true
-    queueMicrotask(() => scroller?.scrollTo({ top: scroller.scrollHeight }))
+    queueMicrotask(() => following && scroller?.scrollTo({ top: scroller.scrollHeight }))
   })
   const items = $derived(
     rowsOf({
@@ -64,6 +64,14 @@
       dayOf,
     }).filter((item) => item.kind === 'message'),
   )
+  const flashing = $derived(items.find((one) => one.key === page.flashed)?.key)
+  $effect(() => {
+    const row = flashing ? rowOf(flashing) : null
+    if (!row || !scroller) return
+    const above = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    scroller.scrollTop += above - (scroller.clientHeight - row.offsetHeight) / 2
+    following = atBottom(scroller)
+  })
   const canPost = $derived(may(page.view.role, 'post', page.view.meta.posting))
   $effect(() => closeOnBack(!pushed, onclose))
   let held = $state.raw<Message | null>(null)
@@ -142,7 +150,7 @@
         {space}
         column={width - 96}
         lit={false}
-        flashed={false}
+        flashed={page.flashed === message.id}
         {arrivedAfter}
         {canPost}
         inReplies

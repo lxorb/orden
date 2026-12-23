@@ -72,7 +72,9 @@ export class ChatPage {
   }
   async jump(message: string): Promise<void> {
     if (!this.view.messages.some((one) => one.id === message)) {
-      if (!(await this.view.jump(message))) return
+      const found = await this.view.jump(message)
+      if (!found) return
+      if (found.parent && !found.alsoToChat) this.replying = found.parent
     }
     this.flashed = message
   }

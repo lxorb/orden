@@ -54,7 +54,6 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- measurements, read when a window is built
   const measured = new Map<string, number>()
   let anchor: Anchor | null = null
-  let target: { key: string; where: 'line' | 'centre' } | null = null
   let arrivedAfter = $state(Number.MAX_SAFE_INTEGER)
   const role = $derived(page.view.role)
   const canPost = $derived(may(role, 'post', page.view.meta.posting))
@@ -108,22 +107,19 @@
     observer.disconnect()
     clearTimeout(glideEnds)
   })
-  function settle() {
+  function settle(aim?: { key: string; where: 'line' | 'centre' }) {
     const box = scroller
     if (!box || !page.ready) return
     const { heights, index, keys } = layout
-    if (target) {
-      const at = index.get(target.key)
-      if (at !== undefined) {
-        const rowTop = heights.top(at)
-        const y =
-          target.where === 'centre' ? rowTop - room / 2 + heights.heightOf(at) / 2 : rowTop - Math.min(120, room * 0.25)
-        box.scrollTop = Math.max(0, y)
-        stuck = atBottom(box)
-        pin.at = stuck ? box.scrollTop : Number.POSITIVE_INFINITY
-        anchor = { key: target.key, offset: rowTop - box.scrollTop }
-        target = null
-      }
+    const at = aim && index.get(aim.key)
+    if (aim && at !== undefined) {
+      const rowTop = heights.top(at)
+      const y =
+        aim.where === 'centre' ? rowTop - room / 2 + heights.heightOf(at) / 2 : rowTop - Math.min(120, room * 0.25)
+      box.scrollTop = Math.max(0, y)
+      stuck = atBottom(box)
+      pin.at = stuck ? box.scrollTop : Number.POSITIVE_INFINITY
+      anchor = { key: aim.key, offset: rowTop - box.scrollTop }
     } else if (stuck) {
       if (!gliding) {
         box.scrollTop = box.scrollHeight
@@ -140,7 +136,6 @@
     untrack(() => {
       if (held.items !== shownItems && ownSent(shownItems, held.items, page.me)) {
         stuck = true
-        target = null
         lit = null
       }
       shownItems = held.items
@@ -154,35 +149,25 @@
     opened = true
     untrack(() => {
       arrivedAfter = page.entry?.lastSeq ?? 0
-      if (layout.index.has('new')) {
-        target = { key: 'new', where: 'line' }
-        stuck = false
-      }
-      settle()
+      settle({ key: 'new', where: 'line' })
     })
   })
+  const flashing = $derived(page.flashed !== null && layout.index.has(page.flashed) ? page.flashed : null)
   $effect(() => {
-    const id = page.flashed
-    if (!id) return
-    untrack(() => {
-      target = { key: id, where: 'centre' }
-      settle()
-    })
-    const done = setTimeout(() => (page.flashed = null), 1400)
-    return () => clearTimeout(done)
+    const id = flashing
+    if (id) untrack(() => settle({ key: id, where: 'centre' }))
   })
   $effect(() => {
     const id = page.editing && !page.editing.replies ? page.editing.id : null
-    if (!id) return
-    untrack(() => {
-      const at = layout.index.get(id)
-      if (at === undefined) return
-      const rowTop = layout.heights.top(at)
-      if (rowTop >= top && rowTop + layout.heights.heightOf(at) <= top + room) return
-      target = { key: id, where: 'centre' }
-      settle()
-    })
+    if (id) untrack(() => inSight(id))
   })
+  function inSight(id: string) {
+    const at = layout.index.get(id)
+    if (at === undefined) return
+    const rowTop = layout.heights.top(at)
+    if (rowTop >= top && rowTop + layout.heights.heightOf(at) <= top + room) return
+    settle({ key: id, where: 'centre' })
+  }
   function onscroll() {
     const box = scroller
     if (!box) return
@@ -242,9 +227,7 @@
     return count
   }
   export function toNew(): void {
-    if (newAt === undefined) return
-    target = { key: 'new', where: 'line' }
-    settle()
+    settle({ key: 'new', where: 'line' })
   }
   function felt() {
     pin.felt = performance.now()
@@ -284,13 +267,7 @@
     const next = messages[Math.min(messages.length - 1, Math.max(0, (at === -1 ? messages.length : at) + by))]
     if (!next) return
     lit = next.id
-    target = { key: next.id, where: 'centre' }
-    const row = layout.index.get(next.id)
-    if (row !== undefined) {
-      const rowTop = layout.heights.top(row)
-      if (rowTop >= top && rowTop + layout.heights.heightOf(row) <= top + room) target = null
-    }
-    if (target) settle()
+    inSight(next.id)
   }
   function onKey(event: KeyboardEvent) {
     if (event.target !== scroller || event.altKey || event.ctrlKey || event.metaKey) return

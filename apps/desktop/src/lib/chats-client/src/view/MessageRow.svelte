@@ -3,6 +3,7 @@
   import { chatLinkOf } from '@orden/chats/links'
   import { decodeTarget } from '@orden/markdown/links'
   import type { Shown } from '../shapes'
+  import { onDestroy } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { downloadStarted, savesHere } from '../../../downloads/src/api'
   import { dur, fade, fly, localNumber, scale, slide } from '../../../platform/src/api'
@@ -59,6 +60,10 @@
     onmenu: (event: MouseEvent, message: Message) => void
     onfiles: (message: Message, index: number) => void
   } = $props()
+  function unflash() {
+    if (flashed) page.flashed = null
+  }
+  onDestroy(unflash)
   const name = $derived(nameOf(message.author, page.members, space))
   const files = $derived(sortFiles(message.files))
   const quoted = $derived(message.quote === undefined ? null : page.messages.find((one) => one.id === message.quote))
@@ -139,6 +144,7 @@
   class:editing
   data-message={message.id}
   oncontextmenu={(event) => onmenu(event, message)}
+  onanimationend={(event) => event.target === event.currentTarget && unflash()}
   in:fly={{
     y: rises ? 6 : 0,
     duration: dur(rises ? 180 : 0),
@@ -350,7 +356,6 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .message.flash {
-      animation: none;
       background: var(--accent-soft);
     }
   }

@@ -60,7 +60,7 @@
   "apps/desktop/src/lib/chats-client/src/view/Composer.svelte": 2,
   "apps/desktop/src/lib/chats-client/src/view/Recorder.svelte": 1,
   "apps/desktop/src/lib/chats-client/src/view/Replies.svelte": 1,
-  "apps/desktop/src/lib/chats-client/src/view/Timeline.svelte": 2,
+  "apps/desktop/src/lib/chats-client/src/view/Timeline.svelte": 1,
   "apps/desktop/src/lib/chats-client/src/view/grow.ts": 1,
   "apps/desktop/src/lib/chats-client/src/view/moderate.svelte.ts": 1,
   "apps/desktop/src/lib/chats-client/src/view/reminders.svelte.ts": 1,

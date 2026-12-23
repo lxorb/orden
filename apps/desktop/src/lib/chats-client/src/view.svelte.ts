@@ -114,12 +114,12 @@ class Listing {
       this.keepNewest()
     })
   }
-  async latest(): Promise<void> {
+  async latest(limit = OPENING): Promise<void> {
     await this.loadingWith(async () => {
-      const rows = await this.filled({ limit: OPENING }, (some) => some.length >= OPENING)
+      const rows = await this.filled({ limit }, (some) => some.length >= limit)
       this.window = rows
       this.atEnd = true
-      this.atStart = rows.length < OPENING && this.complete()
+      this.atStart = rows.length < limit && this.complete()
     })
   }
   protected async around(seq: number): Promise<void> {
@@ -186,7 +186,7 @@ class Replies extends Listing {
     super(chat, host, parentId)
   }
   async open(): Promise<void> {
-    await this.latest()
+    await this.latest(MOST_HELD)
     await this.drawParent()
   }
   override heard(change: Change): void {
@@ -266,20 +266,15 @@ export class View extends Listing {
       }
     })
   }
-  async jump(message: string): Promise<boolean> {
+  async jump(message: string): Promise<Message | null> {
     const engine = this.host.engine
     let [kept] = await this.host.cache.messages(this.chat, [message])
     for (let pages = 0; !kept && pages < 500 && (await engine.fill(this.chat)); pages++) {
       ;[kept] = await this.host.cache.messages(this.chat, [message])
     }
-    if (!kept) return false
-    let seq = kept.message.seq
-    if (!isMain(kept.message) && kept.message.parent) {
-      const [parent] = await this.host.cache.messages(this.chat, [kept.message.parent])
-      seq = parent?.message.seq ?? seq
-    }
-    await this.around(seq)
-    return true
+    if (!kept) return null
+    if (isMain(kept.message)) await this.around(kept.message.seq)
+    return kept.message
   }
   seenAgain(): void {
     void this.draw()
