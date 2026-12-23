@@ -1,4 +1,4 @@
-import { openMicrophone } from './recorder/microphone'
+import { closeMicrophone, openMicrophone } from './recorder/microphone'
 import { RATE, resampled } from './recorder/wav'
 
 const BLOCK = 2048
@@ -12,7 +12,7 @@ export async function capture(heard: (samples: Float32Array) => void, full: () =
   try {
     return await listening(stream, heard, full)
   } catch (error) {
-    for (const track of stream.getTracks()) track.stop()
+    closeMicrophone(stream)
     throw error
   }
 }
@@ -68,7 +68,7 @@ async function listening(
       source.disconnect()
       processor.disconnect()
       mute.disconnect()
-      for (const track of stream.getTracks()) track.stop()
+      closeMicrophone(stream)
       void context.close().catch(() => undefined)
     },
   }

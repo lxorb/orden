@@ -57,3 +57,17 @@ describe('a recording that grows past what one may hold', () => {
     expect(tracks.stopped).toBe(1)
   })
 })
+test('a microphone that opens after the wait for it was given up is closed again', async () => {
+  vi.useFakeTimers()
+  stubbed()
+  let open: (stream: unknown) => void = () => undefined
+  const opening = new Promise((done) => (open = done))
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => opening } })
+  const refused = expect(listen(() => undefined)).rejects.toThrow('That microphone could not be opened.')
+  await vi.runAllTimersAsync()
+  await refused
+  open({ getTracks: () => [{ stop: () => (tracks.stopped += 1) }] })
+  await vi.runAllTimersAsync()
+  vi.useRealTimers()
+  expect(tracks.stopped).toBe(1)
+})
