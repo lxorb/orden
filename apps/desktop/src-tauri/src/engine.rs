@@ -257,20 +257,13 @@ mod tests {
             let text = std::fs::read_to_string(&path).unwrap_or_default();
             let text = text.split("#[cfg(test)]").next().unwrap_or_default();
             for (at, _) in text.match_indices(".with_webview(") {
-                let call = &text[at + ".with_webview(".len()..];
-                let mut depth = 1usize;
-                let end = call
-                    .char_indices()
-                    .find(|&(_, one)| {
-                        match one {
-                            '(' => depth += 1,
-                            ')' => depth -= 1,
-                            _ => {}
-                        }
-                        depth == 0
-                    })
-                    .map_or(call.len(), |(end, _)| end);
-                let call = &call[..end];
+                let (_, from) = text.split_at_checked(at).expect("a call");
+                let mut depth = 0;
+                let call = from.split_inclusive(['(', ')']).take_while(|part| {
+                    depth += if part.ends_with('(') { 1 } else { -1 };
+                    depth != 0
+                });
+                let call: String = call.collect();
                 if call.contains("web_worlds::cleared(") || call.contains("web_worlds::sent(") {
                     inside.push(path.display().to_string());
                 }
@@ -292,8 +285,9 @@ mod tests {
             let text = text.split("#[cfg(test)]").next().unwrap_or_default();
             for (at, _) in text.match_indices("engine::add_child(") {
                 checked += 1;
-                let after = &text[at..text.len().min(at + 400)];
-                if !after.contains(".hide()") || !text[..at].contains(".focused(false)") {
+                let (before, from) = text.split_at_checked(at).expect("a call");
+                let hidden = from.find(".hide()").is_some_and(|by| by < 400);
+                if !hidden || !before.contains(".focused(false)") {
                     seen.push(path.display().to_string());
                 }
             }

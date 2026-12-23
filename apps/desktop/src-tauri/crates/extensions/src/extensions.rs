@@ -741,9 +741,11 @@ mod tests {
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
         let removing = code.split("pub async fn extensions_remove(").nth(1).unwrap_or_default();
         let removing = removing.split("\n}\n").next().unwrap_or_default();
-        let asked = removing.find("let done = everywhere(").expect("every web data asked");
-        let forgot = removing.find("library::forget(&root, &id)").expect("the folder gone");
-        assert!(asked < forgot && !removing[asked..forgot].contains('?'), "{removing}");
+        let (_, asked) =
+            removing.split_once("let done = everywhere(").expect("every web data asked");
+        let (between, _) =
+            asked.split_once("library::forget(&root, &id)").expect("the folder gone");
+        assert!(!between.contains('?'), "{removing}");
     }
     #[test]
     fn a_web_data_is_aligned_with_a_change_only_once_orden_has_kept_it() {
@@ -789,22 +791,16 @@ mod tests {
             let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
             for call in calls {
                 for (at, _) in code.match_indices(call) {
-                    let open = at + call.find('(').unwrap_or_default();
+                    let (before, from) = code.split_at_checked(at).expect("a call");
                     let mut depth = 0;
-                    let close = code[open..]
-                        .char_indices()
-                        .find(|&(_, one)| {
-                            depth += match one {
-                                '(' => 1,
-                                ')' => -1,
-                                _ => 0,
-                            };
-                            depth == 0
-                        })
-                        .map_or(open, |(by, _)| open + by + 1);
-                    let after = code[close..].trim_start();
+                    let after = from.split_inclusive(['(', ')']).skip_while(|part| {
+                        depth += if part.ends_with('(') { 1 } else { -1 };
+                        depth != 0
+                    });
+                    let after: String = after.skip(1).collect();
+                    let after = after.trim_start();
                     if swallows.iter().any(|one| after.starts_with(one)) {
-                        let name = code[..at].rsplit("fn ").next().unwrap_or_default();
+                        let name = before.rsplit("fn ").next().unwrap_or_default();
                         let name = name.split(['(', '<']).next().unwrap_or_default();
                         swallowed.push(name.to_owned());
                     }

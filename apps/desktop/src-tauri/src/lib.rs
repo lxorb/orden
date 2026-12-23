@@ -1,4 +1,3 @@
-#![cfg_attr(test, allow(clippy::string_slice))]
 #[cfg(target_os = "linux")]
 mod appearance;
 #[cfg(desktop)]
@@ -971,8 +970,8 @@ mod tests {
     fn the_data_folder_is_claimed_and_carried_before_the_engine_reads_it() {
         let source = std::fs::read_to_string(crate::app_dir().join("src").join("lib.rs"))
             .expect("the app's source");
-        let run = &source[source.find("pub fn run() {").expect("run")..];
-        let run = &run[..run.find("\n}\n").expect("the end of run")];
+        let (_, run) = source.split_once("pub fn run() {").expect("run");
+        let (run, _) = run.split_once("\n}\n").expect("the end of run");
         let at = |word: &str| run.find(word).unwrap_or_else(|| panic!("run() calls {word}"));
         assert!(at("claimed(") < at("carry_home("));
         assert!(at("carry_home(") < at("carry_storage("));
@@ -1071,11 +1070,12 @@ mod space_locks {
         "spaces_root(",
     ];
     fn calls(body: &str, name: &str) -> bool {
-        body.match_indices(name)
-            .any(|(at, _)| !body[..at].ends_with(|one: char| one.is_alphanumeric() || one == '_'))
+        let mut before: Vec<&str> = body.split(name).collect();
+        before.pop();
+        before.iter().any(|one| !one.ends_with(|one: char| one.is_alphanumeric() || one == '_'))
     }
-    fn ended(rest: &str) -> usize {
-        rest.find("\n}\n").map_or(rest.len(), |at| at + 2)
+    fn body_of(rest: &str) -> &str {
+        rest.split_once("\n}\n").map_or(rest, |(body, _)| body)
     }
     fn commands() -> Vec<(String, String, String)> {
         let mut found = Vec::new();
@@ -1084,17 +1084,10 @@ mod space_locks {
                 continue;
             }
             let source = std::fs::read_to_string(&path).expect("a source");
-            let mut rest = source.as_str();
-            while let Some(at) = rest.find("#[tauri::command") {
-                rest = &rest[at..];
-                let Some(named) = rest.find("fn ") else { break };
-                let name: String = rest[named + 3..]
-                    .chars()
-                    .take_while(|one| one.is_alphanumeric() || *one == '_')
-                    .collect();
-                let end = ended(rest);
-                found.push((file.clone(), name, rest[named.min(end)..end].to_string()));
-                rest = &rest[end..];
+            for rest in source.split("#[tauri::command").skip(1) {
+                let Some((_, named)) = rest.split_once("fn ") else { break };
+                let name = named.chars().take_while(|one| one.is_alphanumeric() || *one == '_');
+                found.push((file.clone(), name.collect(), body_of(named).to_owned()));
             }
         }
         found
@@ -1144,9 +1137,8 @@ mod space_locks {
             .filter(|&&(file, name, lock, times)| {
                 let (_, path) = sources.iter().find(|(one, _)| one == file).expect("a source");
                 let source = std::fs::read_to_string(path).expect("a source");
-                let at = source.find(&format!("fn {name}(")).expect("the writer");
-                let rest = &source[at..];
-                rest[..ended(rest)].matches(lock).count() < times
+                let (_, rest) = source.split_once(&format!("fn {name}(")).expect("the writer");
+                body_of(rest).matches(lock).count() < times
             })
             .collect();
         assert!(late.is_empty(), "writes a space without its lock: {late:#?}");

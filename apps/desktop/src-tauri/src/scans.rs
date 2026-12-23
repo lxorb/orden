@@ -103,9 +103,9 @@ fn nothing_takes_the_keyboard_or_the_front_past_the_guard() {
                 continue;
             }
             let named = asks_the_system.iter().any(|call| {
-                code.match_indices(call).any(|(from, _)| {
-                    !code[..from].ends_with(|c: char| c.is_alphanumeric() || c == '_')
-                })
+                code.split(call)
+                    .zip(code.split(call).skip(1))
+                    .any(|(before, _)| !before.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
             });
             if code.contains(".set_focus(") || named {
                 found.push(format!("{name}:{}", at + 1));
