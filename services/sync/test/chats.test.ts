@@ -1595,6 +1595,16 @@ describe('chats', () => {
       expect(after.chats).toMatchObject([{ id: chat, category: null, place: null }])
       expect(after.categories.map((one) => one.name)).toEqual(['There'])
     })
+    test('changes that meet keep both, and no chat is filed into a category that is gone', async () => {
+      const chat = await newChat()
+      const id = await projects()
+      env.justBefore(/^\s*update chat_categories/, () => env.db.exec("update chat_categories set name = 'Work'"))
+      expect(await change('owner', id, { place: 7 }, 'PATCH')).toBe(200)
+      expect((await listing('owner')).categories).toMatchObject([{ name: 'Work', place: 7 }])
+      env.justBefore(/^\s*update chats set category_id/, () => env.db.exec('delete from chat_categories'))
+      expect((await patch('owner', chat, { category: id })).status).toBe(404)
+      expect((await listing('owner')).chats).toMatchObject([{ id: chat, category: null }])
+    })
     test('a chat made for a category of its own space stands in it from the start (lxorb/orden-issues#2606)', async () => {
       const foreign = (await category('owner', 'There', await newSpace('owner'))).json.category.id
       const id = await projects()

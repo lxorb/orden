@@ -19,6 +19,7 @@ export interface CategoryRow {
   name: string
   place: number
 }
+const CATEGORY = 'id, space_id as space, name, place'
 const NO_SUCH_CATEGORY = 'no such category'
 const CHATS_OFF = 'chats are off in this space'
 const TOO_MANY = `a space holds at most ${MOST_CATEGORIES} categories`
@@ -47,8 +48,7 @@ export async function categoriesFor(
   const more = await among<CategoryRow>(
     env,
     missing,
-    `select id, space_id as space, name, place from chat_categories
-      where id in (select value from json_each(?1))`,
+    `select ${CATEGORY} from chat_categories where id in (select value from json_each(?1))`,
   )
   return [...results, ...more].sort((one, other) => one.place - other.place)
 }
@@ -72,9 +72,7 @@ export async function writable(context: Context<App>, space: string) {
   return { space: reached }
 }
 async function held(env: Env, id: string): Promise<CategoryRow | null> {
-  return await env.DB.prepare('select id, space_id as space, name, place from chat_categories where id = ?')
-    .bind(id)
-    .first<CategoryRow>()
+  return await env.DB.prepare(`select ${CATEGORY} from chat_categories where id = ?`).bind(id).first<CategoryRow>()
 }
 const placeOf = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && Math.abs(value) < 1e12 ? value : null
@@ -86,21 +84,15 @@ export async function makeCategory(context: Context<App>): Promise<Response> {
   const reached = await writable(context, sent.space)
   if (reached.refused) return reached.refused
   const env = context.env
-  const counted = await env.DB.prepare(
-    'select count(*) as many, coalesce(max(place), 0) as last from chat_categories where space_id = ?',
+  const category = await env.DB.prepare(
+    `insert into chat_categories (id, space_id, name, place, created_at)
+     select ?1, ?2, ?3, coalesce(?4, max(place) + 1, 1), ?5 from chat_categories where space_id = ?2
+     having count(*) < ?6
+     returning ${CATEGORY}`,
   )
-    .bind(reached.space.id)
-    .first<{ many: number; last: number }>()
-  if ((counted?.many ?? 0) >= MOST_CATEGORIES) return context.json({ error: TOO_MANY }, 409)
-  const category: CategoryRow = {
-    id: `k_${newId().replaceAll('-', '')}`,
-    space: reached.space.id,
-    name,
-    place: placeOf(sent.place) ?? (counted?.last ?? 0) + 1,
-  }
-  await env.DB.prepare('insert into chat_categories (id, space_id, name, place, created_at) values (?, ?, ?, ?, ?)')
-    .bind(category.id, category.space, category.name, category.place, now())
-    .run()
+    .bind(`k_${newId().replaceAll('-', '')}`, reached.space.id, name, placeOf(sent.place), now(), MOST_CATEGORIES)
+    .first<CategoryRow>()
+  if (!category) return context.json({ error: TOO_MANY }, 409)
   await toldOfCategories(env, category.space)
   return context.json({ category }, 201)
 }
@@ -111,12 +103,19 @@ export async function changeCategory(context: Context<App>): Promise<Response> {
   const reached = await writable(context, found.space)
   if (reached.refused) return reached.refused
   const sent = await objectBody(context)
-  const name = sent?.name === undefined ? found.name : categoryNameOf(sent.name)
-  const place = sent?.place === undefined ? found.place : placeOf(sent.place)
-  if (!sent || name === null || place === null) return context.json({ error: 'a name or a place' }, 400)
-  await env.DB.prepare('update chat_categories set name = ?, place = ? where id = ?').bind(name, place, found.id).run()
+  const name = categoryNameOf(sent?.name)
+  const place = placeOf(sent?.place)
+  if (!sent || (sent.name !== undefined && name === null) || (sent.place !== undefined && place === null)) {
+    return context.json({ error: 'a name or a place' }, 400)
+  }
+  const category = await env.DB.prepare(
+    `update chat_categories set name = coalesce(?, name), place = coalesce(?, place) where id = ? returning ${CATEGORY}`,
+  )
+    .bind(name, place, found.id)
+    .first<CategoryRow>()
+  if (!category) return context.json({ error: NO_SUCH_CATEGORY }, 404)
   await toldOfCategories(env, found.space)
-  return context.json({ category: { ...found, name, place } })
+  return context.json({ category })
 }
 export async function dropCategory(context: Context<App>): Promise<Response> {
   const env = context.env
@@ -141,15 +140,16 @@ export async function fileChat(
   if (reached.refused) return reached.refused
   const category = sent.category
   if (category !== null && typeof category !== 'string') return context.json({ error: 'a category or null' }, 400)
-  if (category !== null) {
-    const found = await held(env, category)
-    if (found?.space !== chat.space) return context.json({ error: NO_SUCH_CATEGORY }, 404)
-  }
-  const place = sent.place === undefined || sent.place === null ? null : placeOf(sent.place)
-  if (sent.place !== undefined && sent.place !== null && place === null) {
-    return context.json({ error: 'a place is a number' }, 400)
-  }
-  await env.DB.prepare('update chats set category_id = ?, place = ? where id = ?').bind(category, place, chat.id).run()
+  const place = placeOf(sent.place)
+  if ((sent.place ?? null) !== null && place === null) return context.json({ error: 'a place is a number' }, 400)
+  const filed = await env.DB.prepare(
+    `update chats set category_id = ?1, place = ?2
+      where id = ?3
+        and (?1 is null or exists (select 1 from chat_categories where id = ?1 and space_id = chats.space_id))`,
+  )
+    .bind(category, place, chat.id)
+    .run()
+  if (!filed.meta.changes) return context.json({ error: NO_SUCH_CATEGORY }, 404)
   await toldOfCategories(env, chat.space)
   return context.json({ category, place })
 }
