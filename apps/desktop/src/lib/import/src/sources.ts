@@ -1,5 +1,6 @@
 import type { PickedFile } from '@orden/contracts'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
+import { invoke } from '../../platform/src/api'
 import { tidyPath } from '../../ui-controls/src/api'
 
 export interface Times {
@@ -13,6 +14,8 @@ export interface Source {
   bytes: () => Promise<Uint8Array>
 }
 const DEEPEST = 3
+export const bytesFrom = async (command: string, args: Record<string, unknown>): Promise<Uint8Array> =>
+  new Uint8Array(await invoke<ArrayBuffer | number[]>(command, args))
 export const sourceOf = (path: string, bytes: Uint8Array): Source =>
   lazily(tidyPath(path), () => Promise.resolve(bytes))
 export function pickedFolder(picked: readonly PickedFile[]): string | null {

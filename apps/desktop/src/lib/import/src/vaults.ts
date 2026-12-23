@@ -1,5 +1,5 @@
-import { fromBase64, invoke, isDesktop } from '../../platform/src/api'
-import { type Source, lazily } from './sources'
+import { invoke, isDesktop } from '../../platform/src/api'
+import { bytesFrom, lazily, type Source } from './sources'
 
 export interface Vault {
   name: string
@@ -24,13 +24,10 @@ export async function vaultSources(vault: Vault): Promise<Source[]> {
     lazily(
       file.path,
       () =>
-        invoke<string>('read_obsidian_file', { vault: vault.path, path: file.path }).then(
-          fromBase64,
-          (error: unknown) => {
-            const why = String(error).split(': ').pop()
-            throw new Error(`${file.path} could not be read${why ? `: ${why}` : '.'}`)
-          },
-        ),
+        bytesFrom('read_obsidian_file', { vault: vault.path, path: file.path }).catch((error: unknown) => {
+          const why = String(error).split(': ').pop()
+          throw new Error(`${file.path} could not be read${why ? `: ${why}` : '.'}`)
+        }),
       file.modified ? { modified: file.modified, ...(file.created ? { created: file.created } : {}) } : undefined,
     ),
   )

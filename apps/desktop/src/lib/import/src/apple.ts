@@ -1,11 +1,11 @@
 import { findLinks } from '@orden/markdown/links'
-import { fromBase64 } from '../../platform/src/api'
+import { invoke } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { folderPlan } from './folder'
 import { dayOf, type Meta } from './meta'
 import { Names, safeParts } from './names'
 import type { ImportPlan } from './plan'
-import { sourceOf, type Source } from './sources'
+import { bytesFrom, lazily, sourceOf, type Source } from './sources'
 import { counted } from './counted'
 
 interface AppleNote {
@@ -17,7 +17,7 @@ interface AppleNote {
 }
 interface AppleMedia {
   path: string
-  bytes: string
+  at: string
 }
 export interface AppleNotes {
   notes: readonly AppleNote[]
@@ -37,7 +37,6 @@ export function notesFault(error: unknown): { noAccess: boolean; said: string } 
   return { noAccess: false, said: message(error, 'Those notes could not be read.') }
 }
 export async function readMacNotes(): Promise<ImportPlan> {
-  const { invoke } = await import('../../platform/src/api')
   return planFor(await invoke<AppleNotes>('read_apple_notes'))
 }
 export async function planFor(read: AppleNotes): Promise<ImportPlan> {
@@ -52,7 +51,7 @@ export async function planFor(read: AppleNotes): Promise<ImportPlan> {
       meta: { date: dayOf(note.created), updated: dayOf(note.modified) },
     })
   }
-  for (const one of read.media) sources.push(sourceOf(one.path, fromBase64(one.bytes)))
+  for (const one of read.media) sources.push(lazily(one.path, () => bytesFrom('read_apple_media', { at: one.at })))
   const plan = await folderPlan(sources, {
     format: 'apple-notes',
     place: (source) => {

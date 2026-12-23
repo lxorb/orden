@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { toBase64 } from '../../platform/src/bytes'
 import { planFor, type AppleNotes } from './apple'
 import { detect, readAs } from './read'
 import { sourceOf, type Source } from './sources'
@@ -30,7 +29,7 @@ function read(): AppleNotes {
         modified: 0,
       },
     ],
-    media: [{ path: 'assets/photo.png', bytes: toBase64(new Uint8Array([1, 2, 3])) }],
+    media: [{ path: 'assets/photo.png', at: 'Accounts/One/Media/photo.png' }],
     locked: 2,
     binned: 1,
     drawn: 3,

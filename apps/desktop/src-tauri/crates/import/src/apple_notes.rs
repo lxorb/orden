@@ -11,7 +11,7 @@ pub struct Note {
 #[derive(Serialize, Debug)]
 pub struct Media {
     pub path: String,
-    pub bytes: String,
+    pub at: String,
 }
 #[derive(Serialize, Default, Debug)]
 pub struct Read {
@@ -34,6 +34,19 @@ pub fn read_apple_notes() -> Result<Read, String> {
         Err("Apple Notes keeps its notes on a Mac, and this is not one".to_string())
     }
 }
+#[tauri::command(async)]
+pub fn read_apple_media(at: String) -> Result<tauri::ipc::Response, String> {
+    #[cfg(target_os = "macos")]
+    {
+        mac::base()
+            .and_then(|base| crate::obsidian_vaults::bytes_in(&base, &at))
+            .map(tauri::ipc::Response::new)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err(format!("{at} is kept on a Mac, and this is not one"))
+    }
+}
 #[tauri::command]
 pub async fn open_full_disk_access() -> Result<(), String> {
     orden_base::lane::off_the_runtime(|| -> Result<(), String> {
@@ -53,8 +66,6 @@ mod mac {
     use std::collections::{HashMap, HashSet};
     use std::path::{Path, PathBuf};
 
-    use base64::engine::general_purpose::STANDARD;
-    use base64::Engine;
     use orden_base::carry::copy_file;
     use rusqlite::{Connection, OpenFlags};
 
@@ -78,10 +89,12 @@ mod mac {
     const MARKED_SCAN: &str = "com.apple.paper.doc.scan";
     const PICTURES: [&str; 9] =
         ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "bmp"];
-    pub fn read() -> Result<Read, String> {
+    pub fn base() -> Result<PathBuf, String> {
         let home = std::env::var_os("HOME").ok_or_else(|| "there is no home folder".to_string())?;
-        let base = PathBuf::from(home).join(CONTAINER);
-        read_from(&base)
+        Ok(PathBuf::from(home).join(CONTAINER))
+    }
+    pub fn read() -> Result<Read, String> {
+        read_from(&base()?)
     }
     pub fn open_setting() -> Result<(), String> {
         orden_base::outside::command("open")
@@ -120,8 +133,8 @@ mod mac {
             where_notes_went.insert(row.identifier.to_uppercase(), place.clone());
             kept.push((row, place));
         }
-        let roots = roots(&db, &keys, base)?;
-        let mut found = Found::new(&db, roots, where_notes_went, known);
+        let roots = roots(&db, &keys)?;
+        let mut found = Found::new(&db, base, roots, where_notes_went, known);
         for (row, place) in kept {
             let text = apple_text::markdown(&row.body, &mut found);
             let title = apple_text::title(&row.body).unwrap_or_else(|| row.title.clone());
@@ -335,11 +348,7 @@ mod mac {
         }
         said
     }
-    fn roots(
-        db: &Connection,
-        keys: &HashMap<String, i64>,
-        base: &Path,
-    ) -> Result<Vec<PathBuf>, String> {
+    fn roots(db: &Connection, keys: &HashMap<String, i64>) -> Result<Vec<PathBuf>, String> {
         let ent = keys.get("ICAccount").copied().unwrap_or(0);
         let mut statement = db
             .prepare("SELECT zidentifier FROM ziccloudsyncingobject WHERE z_ent = ?1")
@@ -351,14 +360,15 @@ mod mac {
         for row in rows {
             let said = row.map_err(|error| format!("those accounts would not be read: {error}"))?;
             if let Some(uuid) = said {
-                roots.push(base.join("Accounts").join(uuid));
+                roots.push(Path::new("Accounts").join(uuid));
             }
         }
-        roots.push(base.to_path_buf());
+        roots.push(PathBuf::new());
         Ok(roots)
     }
     struct Found<'a> {
         db: &'a Connection,
+        base: &'a Path,
         roots: Vec<PathBuf>,
         notes: HashMap<String, String>,
         known: HashSet<String>,
@@ -372,12 +382,14 @@ mod mac {
     impl<'a> Found<'a> {
         fn new(
             db: &'a Connection,
+            base: &'a Path,
             roots: Vec<PathBuf>,
             notes: HashMap<String, String>,
             known: HashSet<String>,
         ) -> Self {
             Self {
                 db,
+                base,
                 roots,
                 notes,
                 known,
@@ -424,20 +436,21 @@ mod mac {
                 return Some(shown(path));
             }
             let (name, at) = self.media_row(id)?;
-            let Some(bytes) = self.on_disk(&[Path::new("Media").join(&at)]) else {
+            let Some(at) = self.on_disk(&[Path::new("Media").join(&at)]) else {
                 self.missing += 1;
                 return None;
             };
-            Some(shown(&self.keep(id, &name, bytes)))
+            Some(shown(&self.keep(id, &name, at)))
         }
-        fn on_disk(&self, candidates: &[PathBuf]) -> Option<Vec<u8>> {
-            self.roots.iter().find_map(|root| {
-                candidates.iter().find_map(|one| std::fs::read(root.join(one)).ok())
-            })
+        fn on_disk(&self, candidates: &[PathBuf]) -> Option<String> {
+            let here = |at: &PathBuf| self.base.join(at).is_file();
+            let mut places =
+                self.roots.iter().flat_map(|root| candidates.iter().map(|one| root.join(one)));
+            places.find(here)?.into_os_string().into_string().ok()
         }
-        fn keep(&mut self, id: &str, name: &str, bytes: Vec<u8>) -> String {
+        fn keep(&mut self, id: &str, name: &str, at: String) -> String {
             let path = format!("assets/{}", free(name, &mut self.taken));
-            self.media.push(Media { path: path.clone(), bytes: STANDARD.encode(bytes) });
+            self.media.push(Media { path: path.clone(), at });
             self.written.insert(id.to_string(), path.clone());
             path
         }
@@ -482,12 +495,11 @@ mod mac {
             }
             candidates.push(Path::new("FallbackImages").join(format!("{own}.jpg")));
             candidates.push(Path::new("FallbackImages").join(format!("{own}.png")));
-            let (at, bytes) = candidates
-                .iter()
-                .find_map(|one| Some((one, self.on_disk(std::slice::from_ref(one))?)))?;
-            let extension = at.extension().and_then(|one| one.to_str()).unwrap_or("png");
+            let at = candidates.iter().find_map(|one| self.on_disk(std::slice::from_ref(one)))?;
+            let extension =
+                Path::new(&at).extension().and_then(|one| one.to_str()).unwrap_or("png");
             let name = format!("Drawing.{extension}");
-            Some(shown(&self.keep(id, &name, bytes)))
+            Some(shown(&self.keep(id, &name, at)))
         }
         fn scan(&mut self, id: &str) -> Option<String> {
             let pages = apple_text::gallery(&self.merged(id)?);
@@ -517,8 +529,8 @@ mod mac {
                     measure(width),
                     measure(height)
                 ));
-                if let Some(bytes) = self.on_disk(&[preview]) {
-                    return Some(shown(&self.keep(id, "Scan Page.jpg", bytes)));
+                if let Some(at) = self.on_disk(&[preview]) {
+                    return Some(shown(&self.keep(id, "Scan Page.jpg", at)));
                 }
             }
             self.file(id)
@@ -540,8 +552,8 @@ mod mac {
                 at.push(&generation);
             }
             at.push("FallbackPDF.pdf");
-            let bytes = self.on_disk(&[at])?;
-            Some(shown(&self.keep(id, "Scan.pdf", bytes)))
+            let at = self.on_disk(&[at])?;
+            Some(shown(&self.keep(id, "Scan.pdf", at)))
         }
         fn media_row(&self, id: &str) -> Option<(String, PathBuf)> {
             let media = self
@@ -730,13 +742,14 @@ mod mac {
         }
         fn attachment(db: &rusqlite::Connection, uti: &str) -> Option<String> {
             use crate::apple_text::Parts;
+            use std::collections::HashMap;
+            use std::path::Path;
 
             let known = ["zidentifier", "zalttext", "zurlstring", "ztitle"]
                 .into_iter()
                 .map(String::from)
                 .collect();
-            let mut found =
-                super::Found::new(db, Vec::new(), std::collections::HashMap::new(), known);
+            let mut found = super::Found::new(db, Path::new(""), Vec::new(), HashMap::new(), known);
             found.attachment("A", uti)
         }
         #[test]
@@ -795,8 +808,11 @@ mod mac {
             let read = read_from(&fixture()).expect("the fixture reads");
             let note = note(&read, "Work/Ideas.md");
             assert!(note.text.contains("![](assets/photo.png)"), "{}", note.text);
-            let photos = read.media.iter().filter(|one| one.path == "assets/photo.png").count();
-            assert_eq!(photos, 1);
+            let photos: Vec<_> =
+                read.media.iter().filter(|one| one.path == "assets/photo.png").collect();
+            let [photo] = photos[..] else { panic!("{photos:?}") };
+            let bytes = crate::obsidian_vaults::bytes_in(&fixture(), &photo.at).expect("a photo");
+            assert!(!bytes.is_empty());
         }
         #[test]
         fn a_link_to_another_note_points_at_where_that_note_went() {
