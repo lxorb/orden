@@ -3,12 +3,11 @@
   import { cubicOut } from 'svelte/easing'
   import { layer, message } from '../../../ui-kit/src/api'
   import { dur, fly } from '../../../platform/src/api'
-  import type { Thread } from '../../../ai-providers/src/api'
-  import { checkpoints, review, type ReviewPanel } from '../chat-parts'
+  import { checkpoints, review } from '../chat-parts'
   import type { Choice } from '../chat-parts'
   import Tally from './Tally.svelte'
 
-  const { sheet }: { sheet: { thread: Thread; panel: ReviewPanel; turn: string | null } } = $props()
+  const { sheet, focused }: { sheet: NonNullable<typeof review.sheet>; focused: boolean } = $props()
   const thread = $derived(sheet.thread)
   const messages = $derived(checkpoints(thread.turns))
   let picked = $state<string | null>(null)
@@ -63,8 +62,8 @@
     picked = null
   }
   const close = () => review.closeRewind()
-  $effect(() => layer(true, close, undefined, null))
-  $effect(() => layer(picked !== null && sheet.turn === null, toList, undefined, null))
+  $effect(() => layer(focused, close, undefined, null))
+  $effect(() => layer(focused && picked !== null && sheet.turn === null, toList, undefined, null))
   function keys(event: KeyboardEvent) {
     const digit = Number(event.key)
     if (event.key === 'ArrowDown') lit = Math.min(rows - 1, lit + 1)
