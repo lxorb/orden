@@ -733,10 +733,11 @@ class Chat implements Panel {
     this.editing = null
     void editMessage(thread, turn, words, this)
   }
-  release(): void {
+  fill(thread: Thread, text: string): void {
+    if (thread !== this.open) return
     this.editing = null
     this.holding = null
-    this.taken()
+    this.text = text
   }
   taken(): void {
     this.text = ''
@@ -1287,16 +1288,37 @@ class Chat implements Panel {
   compact(focus?: string): void {
     void this.compacted(focus)
   }
-  private async compacted(focus?: string): Promise<Stop | undefined> {
-    const thread = this.open
-    const provider = this.provider
-    if (!thread?.turns.length || !provider || this.answers(thread)) return
+  async alone(thread: Thread, work: (signal: AbortSignal) => Promise<Stop>): Promise<Stop | undefined> {
+    if (this.answers(thread)) return
+    const held = !!this.queued[thread.id]?.length
     const stopper = this.begin(thread, null)
     if (!(await this.claimed(thread))) {
       this.yielded(thread)
       return
     }
-    const { signal } = stopper
+    let stop: Stop = 'end'
+    try {
+      stop = await work(stopper.signal)
+    } catch (error) {
+      if (!stopper.signal.aborted) throw error
+      stop = 'stopped'
+    } finally {
+      await this.ended(thread, stopper, { stop, turn: null, usage: null }, !held, false)
+    }
+    return stop
+  }
+  private async compacted(focus?: string): Promise<Stop | undefined> {
+    const thread = this.open
+    const provider = this.provider
+    if (!thread?.turns.length || !provider) return
+    return await this.alone(thread, (signal) => this.compacting(thread, provider, focus, signal))
+  }
+  private async compacting(
+    thread: Thread,
+    provider: Provider,
+    focus: string | undefined,
+    signal: AbortSignal,
+  ): Promise<Stop> {
     const halted = new Promise<Stop>((resolve) => {
       if (signal.aborted) resolve('stopped')
       signal.addEventListener('abort', () => resolve('stopped'), { once: true })
@@ -1316,7 +1338,6 @@ class Chat implements Panel {
         at: Date.now(),
         parts: [{ kind: 'notice', code: 'stopped', text: '' }],
       })
-    await this.ended(thread, stopper, { stop, turn: null, usage: null }, true, false)
     return stop
   }
   openContext(): void {

@@ -703,6 +703,29 @@ describe('the field while a message is changed', () => {
     done()
     await waitFor(() => expect(sentWords()).toEqual(['second']))
   })
+  test('a message sent while the chat is rewound is asked after it, and the field of another chat is left alone', async () => {
+    const chat = await asked()
+    const thread = chat.thread!
+    engine.send.mockClear()
+    let done: () => void = () => undefined
+    const rewinding = chat.alone(thread, async () => {
+      await new Promise<void>((resolve) => (done = resolve))
+      thread.turns.splice(0)
+      chat.fill(thread, 'first')
+      return 'end'
+    })
+    chat.text = 'second'
+    chat.submit(around)
+    await settled()
+    expect(sentWords()).toEqual([])
+    expect(await chat.alone(thread, () => Promise.resolve('end'))).toBeUndefined()
+    chat.newThread()
+    chat.text = 'elsewhere'
+    done()
+    await rewinding
+    await waitFor(() => expect(sentWords()).toEqual(['second']))
+    expect(chat.text).toBe('elsewhere')
+  })
   test('Stop ends a compaction at once, whatever its engine does, and says so (lxorb/orden-issues#2031)', async () => {
     const chat = await asked()
     const signals: AbortSignal[] = []
@@ -766,8 +789,8 @@ describe('the field while a message is changed', () => {
   test('keeps a held queued message unsent in its place when a rewind takes the field', async () => {
     const chat = await asked()
     await heldAfterAnswer(chat)
-    chat.release()
-    expect([chat.holding, chat.text]).toEqual([null, ''])
+    chat.fill(chat.thread!, 'first')
+    expect([chat.holding, chat.text]).toEqual([null, 'first'])
     expect(chat.queue.map((one) => one.text)).toEqual(['second'])
     await settled()
     expect(sentWords()).toEqual(['first'])
@@ -775,7 +798,7 @@ describe('the field while a message is changed', () => {
   type Chat = Awaited<ReturnType<typeof asked>>
   test.each([
     ['archived', async (chat: Chat, id: string) => chat.archive(id)],
-    ['given to a rewind', async (chat: Chat) => chat.release()],
+    ['given to a rewind', async (chat: Chat) => chat.fill(chat.thread!, '')],
     [
       'left where its provider is gone',
       async (chat: Chat) => {

@@ -19,7 +19,6 @@ const fake = vi.hoisted(() => ({
   arriving: new Map<string, string>(),
   rewound: [] as string[],
   held: new Map<string, Thread>(),
-  summing: (): void => undefined,
 }))
 vi.mock('../store/setup', () => ({
   engineOf: () => Promise.resolve({ rewound: (thread: Thread) => fake.rewound.push(thread.id) }),
@@ -115,12 +114,7 @@ vi.mock('../chat/sends', () => ({
   onSent: () => () => undefined,
 }))
 vi.mock('../../../agent-docs/src/presence', () => ({ showAgent: () => undefined }))
-vi.mock('./summary', () => ({
-  summarized: () => {
-    fake.summing()
-    return Promise.resolve('summary')
-  },
-}))
+vi.mock('./summary', () => ({ summarized: () => Promise.resolve('summary') }))
 vi.mock('../../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../../file-writes/src/api')>()),
   writeIfAbsent: (path: string, words: string) => {
@@ -168,6 +162,18 @@ function aThread(mode: Thread['mode'] = 'approve'): Thread & { provider: string 
   }
   fake.held.set(thread.id, thread)
   return thread
+}
+const panelOf = () => {
+  const panel = {
+    text: '',
+    send: vi.fn(),
+    touched: vi.fn(),
+    alone: vi.fn((_: Thread, work: (signal: AbortSignal) => Promise<'end'>) => work(new AbortController().signal)),
+    fill: (_: Thread, text: string) => {
+      panel.text = text
+    },
+  }
+  return panel
 }
 async function message(
   thread: Thread,
@@ -223,7 +229,7 @@ describe('a rewind', () => {
     fake.desk = deskWith({ 'a.md': 'one', 'b.md': 'two', 'c.md': 'three' }, ['a.md', 'b.md', 'c.md'])
     fake.documents = Object.values(fake.desk.panes).map((pane) => pane.note)
     const thread = aThread()
-    const panel = { send: vi.fn(), text: '', touched: vi.fn(), release: vi.fn() }
+    const panel = panelOf()
     await message(thread, 'first', [{ path: 'a.md', at: { quote: 'one' }, replace: 'ONE' }])
     await message(thread, 'second', [
       { path: 'a.md', at: { start: true }, replace: '' },
@@ -239,9 +245,8 @@ describe('a rewind', () => {
     expect(thread.turns.map((one) => one.id)).toEqual(['first', 'first-answer'])
     expect(panel.text).toBe('second')
     expect(panel.touched).toHaveBeenCalledWith(thread)
-    expect(panel.release).toHaveBeenCalledTimes(1)
     await review.putBack(thread, panel)
-    expect(panel.release).toHaveBeenCalledTimes(2)
+    expect(panel.text).toBe('')
     expect(fake.desk.panes['b.md']?.text).toBe('> TWO')
     expect(fake.desk.panes['c.md']?.text).toBe('THREE')
     expect(thread.turns).toHaveLength(4)
@@ -280,11 +285,7 @@ describe('a rewind', () => {
     )
     const { readOutside } = await import('../chat/transcript')
     expect(readOutside(thread.turns)).toBe(true)
-    const meanwhile: Turn = { id: 'meanwhile', role: 'you', at: 9, parts: [], draft: { text: 'And?', attachments: [] } }
-    fake.summing = () => void thread.turns.push(meanwhile)
     await review.rewind(thread, 'second', 'summarize-from', null)
-    fake.summing = () => undefined
-    expect(thread.turns.at(-1)).toBe(meanwhile)
     expect(thread.turns.some((one) => one.id === 'second-answer')).toBe(false)
     expect(readOutside(thread.turns)).toBe(true)
   })
@@ -414,9 +415,14 @@ describe('a local session', () => {
     const thread = aThread()
     await message(thread, 'first', [])
     await message(thread, 'second', [])
-    const send = vi.fn()
-    await review.edit(thread, 'second', 'again', { send, text: '' })
-    expect(send).toHaveBeenCalledExactlyOnceWith('again', thread)
+    const panel = panelOf()
+    panel.alone.mockResolvedValueOnce('end')
+    await review.edit(thread, 'second', 'again', panel)
+    expect(panel.send).not.toHaveBeenCalled()
+    expect(panel.text).toBe('again')
+    expect(thread.turns).toHaveLength(4)
+    await review.edit(thread, 'second', 'again', panel)
+    expect(panel.send).toHaveBeenCalledExactlyOnceWith('again', thread)
     expect(fake.rewound).toEqual([thread.id])
     await message(thread, 'third', [])
     await review.rewind(thread, 'third', 'conversation', null)
@@ -427,7 +433,7 @@ describe('a local session', () => {
     const thread = aThread()
     await message(thread, 'first', [])
     await message(thread, 'second', [])
-    await review.edit(thread, 'second', 'again', { send: vi.fn(), text: '' })
+    await review.edit(thread, 'second', 'again', panelOf())
     await message(thread, 'other', [])
     fake.rewound = []
     expect(switchBranch(thread, 'other', -1)).toBe(true)
@@ -437,7 +443,6 @@ describe('a local session', () => {
 })
 describe('a rewind over a thread that did things in any order', () => {
   const FILES = { 'A.md': 'original' }
-  const panel = () => ({ send: vi.fn(), text: '', touched: vi.fn(), release: vi.fn() })
   const row = (id: string, verb: string, args: object, answer: object): Turn['parts'][number] => {
     clock += 10
     return {
@@ -615,7 +620,7 @@ describe('a rewind over a thread that did things in any order', () => {
   test('edited and then moved: conversation cut too', async () => {
     fake.desk = deskWith({ 'Heron.md': 'A heron strikes' })
     const thread = aThread()
-    const asked = panel()
+    const asked = panelOf()
     await running(thread, [
       () => acts.edit(thread, 'Heron.md', 'strikes', 'STRIKES'),
       () => acts.move('Heron.md', 'Bird.md'),
@@ -642,7 +647,7 @@ describe('a rewind over a thread that did things in any order', () => {
   test('a note that has gone: the rest goes back, the conversation is cut, and it says so', async () => {
     fake.desk = deskWith({ 'a.md': 'one', 'b.md': 'two' })
     const thread = aThread()
-    const asked = panel()
+    const asked = panelOf()
     await running(thread, [
       () => acts.edit(thread, 'a.md', 'one', 'ONE'),
       () => acts.edit(thread, 'b.md', 'two', 'TWO'),
@@ -664,7 +669,7 @@ describe('a rewind over a thread that did things in any order', () => {
   })
   test('a Redo that fails part way keeps what is left of it to try again', async () => {
     const thread = aThread()
-    const asked = panel()
+    const asked = panelOf()
     await running(thread, [() => acts.move('A.md', 'B.md'), () => acts.make('A.md', 'new')])
     await review.rewind(thread, 'go', 'both', asked)
     fake.unwritable.add('/space/A.md')

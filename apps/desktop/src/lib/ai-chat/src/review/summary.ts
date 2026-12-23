@@ -16,14 +16,14 @@ function transcriptOf(turns: readonly Turn[]): string {
   }
   return lines.join('\n\n')
 }
-export async function summarized(thread: Thread, turns: readonly Turn[]): Promise<string> {
+export async function summarized(thread: Thread, turns: readonly Turn[], signal: AbortSignal): Promise<string> {
   const provider = ai.provider(thread.provider)
   if (!provider) throw new Error('That provider is not set up yet.')
   const messages: Message[] = [
     { role: 'system', content: KEEP },
     { role: 'user', content: transcriptOf(turns) },
   ]
-  const summary = await complete({ provider, model: thread.model, messages })
+  const summary = await complete({ provider, model: thread.model, messages, signal })
   if (!summary.trim()) throw new Error('No answer')
   return summary.trim()
 }
