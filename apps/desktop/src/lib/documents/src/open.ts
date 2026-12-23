@@ -57,6 +57,7 @@ export class OpenDocuments {
   }
   unhold(gone: (note: NoteDoc) => boolean) {
     for (const one of [...this.glances]) if (gone(one.note)) this.glances.delete(one)
+    for (const tab of this.building) if (gone(tab.note)) this.building.delete(tab)
   }
   glancedAt(note: NoteDoc): boolean {
     return [...this.glances].some((one) => one.note === note)
@@ -71,6 +72,9 @@ export class OpenDocuments {
   put(tab: Tab): Tab {
     this.building.add(tab)
     return tab
+  }
+  comesBack(note: NoteDoc): boolean {
+    return [...this.building].some((tab) => tab.note === note)
   }
   still(tab: Tab | null): Tab | null {
     return tab && this.building.has(tab) ? tab : null
@@ -118,7 +122,6 @@ export class OpenDocuments {
       const gone = ({ path }: Place) => path !== null && within(op.path, path) !== null
       for (const place of this.coming.keys()) if (gone(place)) place.path = null
       for (const tab of this.showing()) if (gone(tab)) close(tab.id)
-      for (const tab of this.building) if (gone(tab) && !tab.dirty) this.building.delete(tab)
       this.unhold(gone)
       for (const note of this.all) if (gone(note)) note.path = null
       return

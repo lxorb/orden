@@ -605,7 +605,10 @@ class Workspace {
         if (account.who !== null || account.noAccountForSure) untrack(() => unawaited(this.sharedFor()))
       })
     })
-    this.fileOps.follow((op) => op.op === 'removed' && op.heard && this.keepUnsavedUnder(op.path))
+    this.fileOps.follow((op) => {
+      if (op.op === 'removed')
+        this.keepUnsavedUnder(op.path, (note) => op.heard === true || this.opened.comesBack(note))
+    })
     this.fileOps.follow((op) => {
       if (op.op === 'moved' && op.kind !== 'space') this.showsMove(op.from, op.to, true)
     })
@@ -1019,17 +1022,20 @@ class Workspace {
             }),
           )
         }
-        const read: { tab?: Tab } = {}
-        const note = await this.opened.opening(at, async (path) => {
+        const own: { read?: true; tab?: Tab } = {}
+        const read = async (path: string) => {
+          own.read = true
           const now = { ...draft, path, name: path === at ? draft.name : nameOf(path) }
           const land = draft.dirty ? await this.wordsBack(now) : await this.fromFile(now, await ahead.noteAhead(path))
           return () => {
             const note = land()
-            if (note) read.tab = view(note)
+            if (note) own.tab = view(note)
             return note
           }
-        })
-        if (read.tab) return read.tab
+        }
+        let note = await this.opened.opening(at, read)
+        if (!note && !own.read) note = await this.opened.opening(at, read)
+        if (own.tab) return own.tab
         if (note) return meet(note)
         return draft.dirty ? view(this.wordsAlone(draft)) : null
       }
@@ -1519,9 +1525,9 @@ class Workspace {
     if (here !== undefined) return here
     return await this.adoptSpace('Notes')
   }
-  keepUnsavedUnder(path: string) {
+  keepUnsavedUnder(path: string, which: (note: NoteDoc) => boolean = () => true) {
     for (const note of this.documents) {
-      if (note.path !== null && within(path, note.path) !== null && note.holdsOwn) this.keepAsDraft(note)
+      if (note.path !== null && within(path, note.path) !== null && note.holdsOwn && which(note)) this.keepAsDraft(note)
     }
   }
   fileWentFrom(note: NoteDoc) {
@@ -1877,8 +1883,8 @@ class Workspace {
     const said = readWebFile(opening, text)
     if (said === null && /\.webloc$/i.test(opening.trim())) return () => unread(opening, 'there')
     if (!isDesktop && (said || viewport.touch)) {
-      if (said) await openExternal(said.url)
       return () => {
+        if (said) unawaited(openExternal(said.url))
         this.remember(opening)
         return null
       }
