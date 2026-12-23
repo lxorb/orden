@@ -1,5 +1,5 @@
 import { held, readied } from './doors.svelte'
-export { closeOnBack } from './backstack.svelte'
+export { closeOnBack, layer } from './backstack.svelte'
 export { type Screen, Screens } from './back-screens.svelte'
 export { atBackEdge, BACK_EDGE, pullOf, pulls, swipes, turnOf, type Turned, wheelPixels } from './gestures'
 export { busy } from './busy.svelte'
@@ -112,7 +112,6 @@ export {
   trim,
 } from './menu.svelte'
 export { attachmentsMissing, Left, message } from './message'
-export { layer } from './layer'
 export { overlays } from './overlays'
 export { hang, layerHolds, partView, portal } from './portal'
 export { prompt } from './prompt.svelte'

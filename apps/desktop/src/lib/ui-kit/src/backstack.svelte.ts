@@ -1,3 +1,5 @@
+import { untrack } from 'svelte'
+import { overlays } from './overlays'
 import { viewport } from './viewport.svelte'
 
 interface Layer {
@@ -74,4 +76,16 @@ const backstack = new BackStack()
 export function closeOnBack(open: boolean, close: () => void, under = false): (() => void) | undefined {
   if (!open || !viewport.touch) return
   return backstack.open(close, under)
+}
+type Rest = Parameters<typeof overlays.show> extends [unknown, ...infer More] ? More : never
+export function layer(open: boolean, close: () => void, ...rest: Rest): (() => void) | undefined {
+  if (!open) return
+  return untrack(() => {
+    const uncover = overlays.show(close, ...rest)
+    const stay = closeOnBack(true, close)
+    return () => {
+      uncover()
+      stay?.()
+    }
+  })
 }
