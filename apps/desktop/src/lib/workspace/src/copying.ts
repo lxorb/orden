@@ -114,16 +114,15 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> 
   await ws.fileCame(path, entry.is_dir ? 'folder' : 'file', null)
 }
 async function notesCopied(ws: HoldsOpen, entry: Entry, path: string) {
-  const { numbersAt, withoutIds } = await services().rowsCopied()
-  const numbered = numbersAt(path)
-  if (!numbered && samePath(parent(entry.path), parent(path))) return
+  const withoutIds = await (await services().rowsCopied()).idsLeftOut(path)
+  if (!withoutIds && samePath(parent(entry.path), parent(path))) return
   const { protection } = await import('../../protect/src/api')
   for (const note of filesOf(entry).filter((one) => isMarkdownPath(one.path))) {
     const at = path + note.path.slice(entry.path.length)
     const read = await look(at)
     if (read.kind !== 'text') continue
     const { text } = read
-    const kept = (numbered ? withoutIds(at, text) : null) ?? text
+    const kept = withoutIds?.(at, text) ?? text
     const words = (await links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined)) ?? kept
     if (words === text || protection.locked(at)) continue
     await changeText(ws, at, turned(text, words)).catch((error: unknown) => {

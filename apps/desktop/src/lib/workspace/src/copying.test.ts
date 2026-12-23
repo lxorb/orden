@@ -45,9 +45,8 @@ const { serveWorkspace } = await import('./services')
 serveWorkspace({
   rowsCopied: () =>
     Promise.resolve({
-      numbersAt: (path: string) => path.startsWith('/s/Bugs/'),
-      withoutIds: (path: string, text: string) =>
-        path.startsWith('/s/Bugs/') && /^id: BUG-/m.test(text) ? text.replace(/^id: .*\n/m, '') : null,
+      idsLeftOut: (into: string) =>
+        Promise.resolve(into.startsWith('/s/Bugs/') ? (_, text) => text.replace(/^id: BUG-.*\n/m, '') : null),
     }),
 })
 const { copyRows } = await import('./copying')

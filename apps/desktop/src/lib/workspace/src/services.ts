@@ -6,8 +6,7 @@ import type { workspace } from './workspace.svelte'
 type Workspace = typeof workspace
 type Archiving = Extract<FileAction, { kind: 'archive' | 'unarchive' }>
 interface RowsCopied {
-  readonly numbersAt: (path: string) => boolean
-  readonly withoutIds: (path: string, text: string) => string | null
+  readonly idsLeftOut: (into: string) => Promise<((path: string, text: string) => string | null) | null>
 }
 interface PaperFollowing {
   readonly paperMoved: (from: string, to: string) => void
@@ -97,7 +96,7 @@ let served: WorkspaceServices = {
   explorerStep: none,
   mayEnd: () => Promise.resolve(() => undefined),
   terminalMoved: none,
-  rowsCopied: () => Promise.resolve({ numbersAt: () => false, withoutIds: () => null }),
+  rowsCopied: () => Promise.resolve({ idsLeftOut: () => Promise.resolve(null) }),
   chatsCarried: () => Promise.resolve(none),
   mayCarryBetween: () => true,
   papers: () => Promise.resolve({ paperMoved: () => undefined, paperGone: () => undefined }),

@@ -1,10 +1,9 @@
 import { isBaseTarget } from '@orden/markdown/links'
 import { untrack } from 'svelte'
-import { links } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
 import { basesOn } from '../../gates/src/api'
 import { workspace } from '../../workspace/src/api'
-import { basesAre, heardChange, readHeld, repeatTemplates } from './running'
+import { basesAre, heardChange, repeatTemplates } from './running'
 
 $effect.root(() => {
   $effect(() => {
@@ -18,9 +17,6 @@ $effect.root(() => {
       for (const tab of open) workspace.close(tab.id, false)
     })
   })
-})
-links.hearSaves((path) => {
-  if (basesOn() && /\.base$/i.test(path)) void readHeld(path)
 })
 rows.watch(heardChange)
 const repeat = () => void repeatTemplates().catch(() => undefined)

@@ -4,7 +4,7 @@ export const loadViewTab = () => import('./ViewTab.svelte')
 export const startRunner = (): Promise<void> => import('./runner.svelte').then(() => undefined)
 export const baseOpening = () => import('./open')
 export const baseMounting = () => import('./mount')
-export const rowsCopied = () => import('./copied')
+export const rowsCopied = () => import('./running')
 const todosEntry = () => import('./todos-entry')
 export const createDatabase: typeof import('./new-database').createDatabase = (...args) =>
   import('./new-database').then((one) => one.createDatabase(...args))

@@ -30,23 +30,19 @@ vi.mock('../../rows/src/rows.svelte', () => ({
   },
 }))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
-const { readHeld } = await import('./running')
-const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')
-hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
-const { withoutIds } = await import('./copied')
+const { basesAre, idsLeftOut } = await import('./running')
+basesAre(['/s/Notes/Bugs.base', '/s/Notes/Reading.base'])
+const copied = async (path: string, text: string) => (await idsLeftOut(path))?.(path, text) ?? null
 test("a copy is written without the ids its space's bases number by, and nothing else", async () => {
-  await readHeld('/s/Notes/Bugs.base')
-  expect(withoutIds('/s/Notes/Bugs/2025/A.md', '---\nid: BUG-2\nstatus: Doing\n---\nText\n')).toBe(
+  expect(await copied('/s/Notes/Bugs/2025/A.md', '---\nid: BUG-2\nstatus: Doing\n---\nText\n')).toBe(
     '---\nstatus: Doing\n---\nText\n',
   )
-  expect(withoutIds('/s/Notes/A.md', '---\nid: TASK-2\n---\n')).toBeNull()
-  expect(withoutIds('/s/Notes/A.md', '---\nstatus: Doing\n---\n')).toBeNull()
-  expect(withoutIds('/s/Other/A.md', '---\nid: BUG-2\n---\n')).toBeNull()
+  expect(await copied('/s/Notes/A.md', '---\nid: TASK-2\n---\n')).toBeNull()
+  expect(await copied('/s/Notes/A.md', '---\nstatus: Doing\n---\n')).toBeNull()
+  expect(await copied('/s/Other/A.md', '---\nid: BUG-2\n---\n')).toBeNull()
 })
 test('a copy that lands outside every base keeps its id', async () => {
-  await readHeld('/s/Notes/Bugs.base')
-  await readHeld('/s/Notes/Reading.base')
-  expect(withoutIds('/s/Notes/Archive/A.md', '---\nid: BUG-2\n---\n')).toBeNull()
-  expect(withoutIds('/s/Notes/Papers/Smith.md', '---\nid: 2019\n---\n')).toBeNull()
-  expect(withoutIds('/s/Notes/Lit/Smith.md', '---\nid: 2019\ntitle: S\n---\n')).toBe('---\ntitle: S\n---\n')
+  expect(await copied('/s/Notes/Archive/A.md', '---\nid: BUG-2\n---\n')).toBeNull()
+  expect(await copied('/s/Notes/Papers/Smith.md', '---\nid: 2019\n---\n')).toBeNull()
+  expect(await copied('/s/Notes/Lit/Smith.md', '---\nid: 2019\ntitle: S\n---\n')).toBe('---\ntitle: S\n---\n')
 })
