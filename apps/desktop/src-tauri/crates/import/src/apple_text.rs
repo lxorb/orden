@@ -5,7 +5,6 @@ use flate2::read::{GzDecoder, ZlibDecoder};
 
 const OBJECT: char = '\u{fffc}';
 const SOFT: char = '\u{2028}';
-const PLAIN: i32 = -1;
 const TITLE: i32 = 0;
 const HEADING: i32 = 1;
 const SUBHEADING: i32 = 2;
@@ -22,23 +21,28 @@ const SUB: i32 = -1;
 const STEP: &str = "  ";
 const DEEPEST: u32 = 32;
 const MOST_BYTES: u64 = 64 * 1024 * 1024;
-struct Run {
-    length: usize,
-    style: i32,
-    indent: u32,
-    done: Option<bool>,
-    quote: bool,
+#[derive(Default, PartialEq)]
+struct Marks {
     weight: i32,
     underlined: bool,
-    struck: i32,
+    struck: bool,
     baseline: i32,
-    emphasis: i32,
+    emphasis: bool,
     link: Option<String>,
+}
+#[derive(Default)]
+struct Run {
+    length: usize,
+    style: Option<i32>,
+    indent: usize,
+    done: bool,
+    quote: bool,
+    marks: Marks,
     attachment: Option<(String, String)>,
 }
-impl Default for Run {
-    fn default() -> Self {
-        DEFAULT
+impl Run {
+    fn listed(&self) -> bool {
+        matches!(self.style, Some(DOTTED | DASHED | NUMBERED | CHECKBOX))
     }
 }
 #[derive(Default)]
@@ -62,53 +66,40 @@ fn held(bytes: &[u8], number: u32) -> Option<&[u8]> {
     })
 }
 pub fn title(body: &Body) -> Option<String> {
-    let text = String::from_utf16_lossy(&body.text);
-    for line in text.split(['\n', SOFT]) {
-        let said = line.replace(OBJECT, "").trim().to_string();
-        if !said.is_empty() {
-            return Some(said);
-        }
-    }
-    None
+    let text = String::from_utf16_lossy(&body.text).replace(OBJECT, "");
+    let first = text.split(['\n', SOFT]).map(str::trim).find(|said| !said.is_empty());
+    first.map(String::from)
 }
 pub fn markdown(body: &Body, parts: &mut dyn Parts) -> String {
     let mut out = String::new();
     let mut fenced = false;
-    let mut counted = 0_u32;
-    let mut levels: Vec<(i32, u32)> = Vec::new();
+    let mut counts: Vec<u32> = Vec::new();
+    let plain = Run::default();
     let fence = fence_for(&body.text);
     for line in lines_of(body) {
-        let run = line.run().unwrap_or(&DEFAULT);
-        let code = line.run().map_or(fenced, |one| one.style == CODE);
+        let run = line.pieces.first().map(|(run, _)| *run);
+        let code = run.map_or(fenced, |one| one.style == Some(CODE));
+        let run = run.unwrap_or(&plain);
         if code != fenced {
             out.push_str(&fence);
-            out.push('\n');
             fenced = code;
         }
         if !line.soft {
-            let listed = matches!(run.style, DOTTED | DASHED | NUMBERED | CHECKBOX);
-            let depth = usize::try_from(run.indent).unwrap_or(0);
-            if listed {
-                levels.truncate(depth + 1);
-                levels.resize(depth + 1, (PLAIN, 0));
-            } else {
-                levels.clear();
+            counts.resize(if run.listed() { run.indent + 1 } else { 0 }, 0);
+            if let Some(count) = counts.last_mut() {
+                *count = if run.style == Some(NUMBERED) { *count + 1 } else { 0 };
             }
-            counted = match levels.get_mut(depth) {
-                Some(level) if listed => {
-                    let next =
-                        if level.0 == NUMBERED && run.style == NUMBERED { level.1 + 1 } else { 1 };
-                    *level = (run.style, next);
-                    next
-                }
-                _ => 1,
-            };
         }
-        let words = inline(&line, parts, fenced);
+        let words = line.pieces.iter().map(|(run, said)| match &run.attachment {
+            Some((id, uti)) => parts.attachment(id, uti).unwrap_or_default(),
+            None if fenced => said.replace(OBJECT, ""),
+            None => marked(&run.marks, said),
+        });
+        let words: String = words.collect();
         if fenced {
             out.push_str(&words);
         } else {
-            out.push_str(&prefix(run, line.soft, counted));
+            out.push_str(&prefix(run, line.soft, counts.last().copied().unwrap_or(0)));
             let said = words.trim_start_matches(|one: char| one.is_whitespace() && one != '\n');
             let first = line.pieces.iter().find(|(run, said)| {
                 run.attachment.is_some() || !said.replace(OBJECT, "").trim().is_empty()
@@ -120,196 +111,110 @@ pub fn markdown(body: &Body, parts: &mut dyn Parts) -> String {
     }
     if fenced {
         out.push_str(&fence);
-        out.push('\n');
     }
     tidy(&out)
 }
 fn fence_for(text: &[u16]) -> String {
-    let backtick = u16::from(b'`');
-    let mut longest = 0_usize;
-    let mut here = 0_usize;
-    for one in text {
-        here = if *one == backtick { here + 1 } else { 0 };
-        longest = longest.max(here);
-    }
-    "`".repeat(longest.max(2) + 1)
+    let ticks = text.split(|one| *one != u16::from(b'`')).map(<[u16]>::len);
+    format!("{}\n", "`".repeat(ticks.max().unwrap_or(0).max(2) + 1))
 }
-const DEFAULT: Run = Run {
-    length: 0,
-    style: PLAIN,
-    indent: 0,
-    done: None,
-    quote: false,
-    weight: 0,
-    underlined: false,
-    struck: 0,
-    baseline: 0,
-    emphasis: 0,
-    link: None,
-    attachment: None,
-};
+#[derive(Default)]
 struct Line<'a> {
     pieces: Vec<(&'a Run, String)>,
     soft: bool,
 }
-impl<'a> Line<'a> {
-    fn run(&self) -> Option<&'a Run> {
-        self.pieces.first().map(|(run, _)| *run)
-    }
-}
 fn lines_of(body: &Body) -> Vec<Line<'_>> {
-    let mut lines = vec![Line { pieces: Vec::new(), soft: false }];
-    let mut at = 0_usize;
+    let mut lines = Vec::new();
+    let mut line = Line::default();
+    let mut rest = body.text.as_slice();
     for run in &body.runs {
-        let end = at.saturating_add(run.length).min(body.text.len());
-        let said = String::from_utf16_lossy(&body.text[at..end]);
-        at = end;
-        let mut first = true;
-        let mut soft = false;
-        for part in said.split_inclusive(['\n', SOFT]) {
-            if !first {
-                lines.push(Line { pieces: Vec::new(), soft });
-            }
-            first = false;
-            soft = part.ends_with(SOFT);
+        let (said, after) = rest.split_at(run.length.min(rest.len()));
+        rest = after;
+        for part in String::from_utf16_lossy(said).split_inclusive(['\n', SOFT]) {
             let words = part.trim_end_matches(['\n', SOFT]);
-            if let Some(line) = lines.last_mut() {
-                if !words.is_empty() {
-                    line.pieces.push((run, words.to_string()));
+            match line.pieces.last_mut() {
+                Some((held, said))
+                    if held.attachment.is_none()
+                        && run.attachment.is_none()
+                        && held.marks == run.marks =>
+                {
+                    said.push_str(words);
                 }
+                _ if words.is_empty() => {}
+                _ => line.pieces.push((run, words.to_string())),
             }
-        }
-        if said.ends_with('\n') || said.ends_with(SOFT) {
-            lines.push(Line { pieces: Vec::new(), soft: said.ends_with(SOFT) });
+            if words.len() < part.len() {
+                let next = Line { pieces: Vec::new(), soft: part.ends_with(SOFT) };
+                lines.push(std::mem::replace(&mut line, next));
+            }
         }
     }
-    if lines.last().is_some_and(|line| line.pieces.is_empty()) {
-        lines.pop();
+    if !line.pieces.is_empty() {
+        lines.push(line);
     }
     lines
 }
 fn prefix(run: &Run, soft: bool, counted: u32) -> String {
-    let step = usize::try_from(run.indent).unwrap_or(0);
-    let pad = STEP.repeat(step);
+    let pad = STEP.repeat(run.indent);
     let quote = if run.quote { "> " } else { "" };
-    if soft {
-        let listed = matches!(run.style, DOTTED | DASHED | NUMBERED | CHECKBOX);
-        return format!("{quote}{pad}{}", if listed { STEP } else { "" });
-    }
     match run.style {
-        TITLE => format!("{quote}# "),
-        HEADING => format!("{quote}## "),
-        SUBHEADING => format!("{quote}### "),
-        DOTTED | DASHED => format!("{quote}{pad}- "),
-        NUMBERED => format!("{quote}{pad}{counted}. "),
-        CHECKBOX => {
-            let box_ = if run.done == Some(true) { 'x' } else { ' ' };
-            format!("{quote}{pad}- [{box_}] ")
-        }
+        _ if soft => format!("{quote}{pad}{}", if run.listed() { STEP } else { "" }),
+        Some(TITLE) => format!("{quote}# "),
+        Some(HEADING) => format!("{quote}## "),
+        Some(SUBHEADING) => format!("{quote}### "),
+        Some(DOTTED | DASHED) => format!("{quote}{pad}- "),
+        Some(NUMBERED) => format!("{quote}{pad}{counted}. "),
+        Some(CHECKBOX) => format!("{quote}{pad}- [{}] ", if run.done { 'x' } else { ' ' }),
         _ => format!("{quote}{pad}"),
     }
 }
-fn inline(line: &Line, parts: &mut dyn Parts, code: bool) -> String {
-    let mut out = String::new();
-    let mut pending: Option<(&Run, String)> = None;
-    for (run, said) in &line.pieces {
-        if let Some((id, uti)) = &run.attachment {
-            if let Some((held, words)) = pending.take() {
-                out.push_str(&written(held, &words, code));
-            }
-            if let Some(words) = parts.attachment(id, uti) {
-                out.push_str(&words);
-            }
-            continue;
-        }
-        match &mut pending {
-            Some((held, words)) if same_marks(held, run) => words.push_str(said),
-            _ => {
-                if let Some((held, words)) = pending.take() {
-                    out.push_str(&written(held, &words, code));
-                }
-                pending = Some((run, said.clone()));
-            }
-        }
-    }
-    if let Some((held, words)) = pending {
-        out.push_str(&written(held, &words, code));
-    }
-    out
-}
-fn written(run: &Run, said: &str, code: bool) -> String {
-    if code {
-        return said.replace(OBJECT, "");
-    }
-    wrapped(run, said)
-}
-fn same_marks(one: &Run, other: &Run) -> bool {
-    one.weight == other.weight
-        && one.underlined == other.underlined
-        && (one.struck != 0) == (other.struck != 0)
-        && one.baseline == other.baseline
-        && one.link == other.link
-        && (one.emphasis != 0) == (other.emphasis != 0)
-}
-fn wrapped(run: &Run, said: &str) -> String {
+fn marked(marks: &Marks, said: &str) -> String {
     let said = said.replace(OBJECT, "");
     let words = said.trim();
     if words.is_empty() {
         return said;
     }
     let (before, after) = said.split_once(words).unwrap_or_default();
-    let mut marked = escaped(words);
-    marked = match run.weight {
-        BOLD => format!("**{marked}**"),
-        ITALIC => format!("*{marked}*"),
-        BOLD_ITALIC => format!("***{marked}***"),
-        _ => marked,
+    let weight = match marks.weight {
+        BOLD => "**",
+        ITALIC => "*",
+        BOLD_ITALIC => "***",
+        _ => "",
     };
-    if run.struck != 0 {
-        marked = format!("~~{marked}~~");
-    }
-    if run.underlined {
-        marked = format!("<u>{marked}</u>");
-    }
-    marked = match run.baseline {
-        SUPER => format!("^{marked}^"),
-        SUB => format!("~{marked}~"),
-        _ => marked,
+    let struck = if marks.struck { "~~" } else { "" };
+    let (under, end) = if marks.underlined { ("<u>", "</u>") } else { ("", "") };
+    let raised = match marks.baseline {
+        SUPER => "^",
+        SUB => "~",
+        _ => "",
     };
-    if let Some(link) = &run.link {
-        if link != &marked {
-            marked = format!("[{marked}]({})", destination(link));
-        }
+    let lit = if marks.emphasis { "==" } else { "" };
+    let words = escaped(words);
+    let mut words = format!("{raised}{under}{struck}{weight}{words}{weight}{struck}{end}{raised}");
+    if let Some(link) = marks.link.as_ref().filter(|link| **link != words) {
+        words = format!("[{words}]({})", destination(link));
     }
-    if run.emphasis != 0 {
-        marked = format!("=={marked}==");
-    }
-    format!("{before}{marked}{after}")
+    format!("{before}{lit}{words}{lit}{after}")
 }
 fn escaped(words: &str) -> String {
-    let chars: Vec<char> = words.chars().collect();
+    let word = |side: Option<char>| side.is_some_and(char::is_alphanumeric);
+    let blank = |side: Option<char>| side.is_some_and(char::is_whitespace);
     let mut out = String::with_capacity(words.len());
-    let mut mid = false;
-    for (at, &one) in chars.iter().enumerate() {
-        let before = at.checked_sub(1).and_then(|back| chars.get(back)).copied();
-        let after = chars.get(at + 1).copied();
-        let word = |side: Option<char>| side.is_some_and(char::is_alphanumeric);
-        let blank = |side: Option<char>| side.is_some_and(char::is_whitespace);
+    let mut before = None;
+    let mut chars = words.chars();
+    while let Some(one) = chars.next() {
+        let after = chars.clone().next();
         let escape = match one {
             '\\' => after.is_none_or(|next| next.is_ascii_punctuation()),
             '_' => !(word(before) && word(after)),
-            '*' => !(mid && blank(before) && blank(after)),
+            '*' | '$' => !(blank(before) && blank(after)),
             '=' => before == Some(one) || after == Some(one),
             '%' => before == Some(one),
-            '$' => !(blank(before) && blank(after)),
             '~' | '^' => !blank(after),
             '<' => opens_tag(after),
             '&' => {
-                let named = chars[at + 1..]
-                    .iter()
-                    .take_while(|next| next.is_ascii_alphanumeric() || **next == '#')
-                    .count();
-                named > 0 && chars.get(at + 1 + named) == Some(&';')
+                let name = |next: char| next.is_ascii_alphanumeric() || next == '#';
+                after.is_some_and(name) && chars.as_str().trim_start_matches(name).starts_with(';')
             }
             '[' | ']' | '`' => true,
             _ => false,
@@ -318,51 +223,37 @@ fn escaped(words: &str) -> String {
             out.push('\\');
         }
         out.push(one);
-        mid |= !one.is_whitespace();
+        before = Some(one);
     }
     out
 }
 fn opened(words: &str) -> String {
-    let blank_or_end = |rest: &str| rest.chars().next().is_none_or(char::is_whitespace);
+    let ends = |rest: &str| rest.chars().next().is_none_or(char::is_whitespace);
     let title = words.trim_start_matches('#');
-    if (1..=6).contains(&(words.len() - title.len())) && blank_or_end(title) {
-        return format!("\\{words}");
-    }
     let rest = words.trim_start_matches(|one: char| one.is_ascii_digit());
     let digits = words.strip_suffix(rest).unwrap_or_default();
-    if !digits.is_empty() {
-        if rest.strip_prefix(['.', ')']).is_some_and(blank_or_end) {
-            return format!("{digits}\\{rest}");
-        }
-        return words.to_string();
+    if !digits.is_empty() && rest.strip_prefix(['.', ')']).is_some_and(ends) {
+        return format!("{digits}\\{rest}");
     }
-    let block = words.starts_with('>')
-        || words.strip_prefix('-').is_some_and(|rest| blank_or_end(rest) || rest.starts_with('-'))
-        || words.strip_prefix('+').is_some_and(blank_or_end);
-    if block {
-        return format!("\\{words}");
-    }
-    words.to_string()
+    let block = ((1..=6).contains(&(words.len() - title.len())) && ends(title))
+        || words.starts_with('>')
+        || words.strip_prefix('-').is_some_and(|rest| ends(rest) || rest.starts_with('-'))
+        || words.strip_prefix('+').is_some_and(ends);
+    format!("{}{words}", if block { "\\" } else { "" })
 }
 pub fn opens_tag(next: Option<char>) -> bool {
     next.is_some_and(|next| next.is_ascii_alphabetic() || matches!(next, '/' | '!' | '?'))
 }
 pub fn as_words(words: &str) -> String {
     let mut out = String::with_capacity(words.len());
-    let mut slashes = 0_usize;
     let mut chars = words.chars().peekable();
     while let Some(one) = chars.next() {
-        if one == '\\' {
-            slashes += 1;
-            continue;
+        if one == '<' && opens_tag(chars.peek().copied()) {
+            let slashes = out.len() - out.trim_end_matches('\\').len();
+            out.extend(std::iter::repeat_n('\\', slashes + 1));
         }
-        let opens = one == '<' && opens_tag(chars.peek().copied());
-        let kept = if opens { slashes * 2 + 1 } else { slashes };
-        out.extend(std::iter::repeat_n('\\', kept));
-        slashes = 0;
         out.push(one);
     }
-    out.extend(std::iter::repeat_n('\\', slashes));
     out
 }
 pub fn destination(link: &str) -> String {
@@ -374,33 +265,23 @@ pub fn destination(link: &str) -> String {
 }
 fn tidy(markdown: &str) -> String {
     let mut out = String::new();
-    let mut blank = 0_u32;
+    let mut blank = false;
     let mut fence: Option<usize> = None;
     for line in markdown.lines() {
         let ticks = line.len() - line.trim_start_matches('`').len();
-        if let Some(opened) = fence {
-            out.push_str(line);
+        let ended = line.trim_end();
+        let said = if fence.is_some() { line } else { ended };
+        let empty = fence.is_none() && ended.is_empty();
+        if !(blank && empty) {
+            out.push_str(said);
             out.push('\n');
-            if ticks >= opened && line.trim_end().len() == ticks {
-                fence = None;
-            }
-            blank = 0;
-            continue;
         }
-        if ticks >= 3 {
-            fence = Some(ticks);
-        }
-        let said = line.trim_end();
-        if said.is_empty() {
-            blank += 1;
-            if blank > 1 {
-                continue;
-            }
-        } else {
-            blank = 0;
-        }
-        out.push_str(said);
-        out.push('\n');
+        blank = empty;
+        fence = match fence {
+            Some(opened) if ticks >= opened && ended.len() == ticks => None,
+            None if ticks >= 3 => Some(ticks),
+            held => held,
+        };
     }
     out.trim().to_string()
 }
@@ -724,13 +605,13 @@ fn run_of(bytes: &[u8]) -> Run {
         match (number, value) {
             (1, Value::Number(said)) => run.length = usize::try_from(said).unwrap_or(0),
             (2, Value::Bytes(said)) => paragraph_of(said, &mut run),
-            (5, Value::Number(said)) => run.weight = signed(said),
-            (6, Value::Number(said)) => run.underlined = said != 0,
-            (7, Value::Number(said)) => run.struck = signed(said),
-            (8, Value::Number(said)) => run.baseline = signed(said),
-            (9, Value::Bytes(said)) => run.link = Some(text_of(said)),
+            (5, Value::Number(said)) => run.marks.weight = signed(said),
+            (6, Value::Number(said)) => run.marks.underlined = said != 0,
+            (7, Value::Number(said)) => run.marks.struck = signed(said) != 0,
+            (8, Value::Number(said)) => run.marks.baseline = signed(said),
+            (9, Value::Bytes(said)) => run.marks.link = Some(text_of(said)),
             (12, Value::Bytes(said)) => run.attachment = attachment_of(said),
-            (14, Value::Number(said)) => run.emphasis = signed(said),
+            (14, Value::Number(said)) => run.marks.emphasis = signed(said) != 0,
             _ => {}
         }
     }
@@ -739,11 +620,11 @@ fn run_of(bytes: &[u8]) -> Run {
 fn paragraph_of(bytes: &[u8], run: &mut Run) {
     for (number, value) in Fields::new(bytes) {
         match (number, value) {
-            (1, Value::Number(said)) => run.style = signed(said),
+            (1, Value::Number(said)) => run.style = Some(signed(said)),
             (4, Value::Number(said)) => {
-                run.indent = u32::try_from(said).unwrap_or(0).min(DEEPEST);
+                run.indent = u32::try_from(said).map_or(0, |deep| deep.min(DEEPEST) as usize);
             }
-            (5, Value::Bytes(said)) => run.done = Some(ticked(said)),
+            (5, Value::Bytes(said)) => run.done = ticked(said),
             (8, Value::Number(said)) => run.quote = said != 0,
             _ => {}
         }
