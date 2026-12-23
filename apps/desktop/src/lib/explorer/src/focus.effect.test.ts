@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Listing } from './commands'
+import { listing } from '../test/listing'
 import { settle } from '../../../../test/effects/settle'
 
 const BOX = '/home/me/Box'
@@ -9,23 +10,7 @@ vi.mock('./commands', () => ({
   CHANGED: 'explorer://changed',
   FOUND: 'explorer://found',
   PROGRESS: 'explorer://progress',
-  listFolder: (path: string): Promise<Listing> =>
-    Promise.resolve({
-      path,
-      parent: null,
-      own: false,
-      refused: [],
-      cut: false,
-      entries: (path === BOX ? disk : []).map((name) => ({
-        name,
-        kind: 'file' as const,
-        folder: false,
-        size: 1,
-        modified: 0,
-        created: 0,
-        hidden: false,
-      })),
-    }),
+  listFolder: (path: string): Promise<Listing> => Promise.resolve(listing(path, path === BOX ? disk : [])),
   watchFolder: () => Promise.resolve(),
   unwatchFolder: () => Promise.resolve(),
   listPlaces: () => Promise.resolve([{ kind: 'home', path: '/home/me', name: null }]),

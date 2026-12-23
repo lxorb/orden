@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listing } from './commands'
+import { listing } from '../test/listing'
 
-const DISK: Record<string, { name: string; hidden?: boolean }[]> = {
-  '/home/me/Downloads': [{ name: 'a.pdf' }, { name: '.cache', hidden: true }],
+const DISK: Record<string, string[]> = {
+  '/home/me/Downloads': ['a.pdf', '.cache'],
 }
 const opened: string[] = []
 const picked: string[] = []
@@ -11,22 +12,7 @@ vi.mock('./commands', () => ({
   listFolder: (path: string): Promise<Listing> => {
     const names = DISK[path]
     if (!names) return Promise.reject(new Error(`${path}: Permission denied`))
-    return Promise.resolve({
-      path,
-      parent: null,
-      own: false,
-      refused: [],
-      cut: false,
-      entries: names.map(({ name, hidden = false }) => ({
-        name,
-        kind: 'file',
-        folder: false,
-        size: 1,
-        modified: 0,
-        created: 0,
-        hidden,
-      })),
-    })
+    return Promise.resolve(listing(path, names))
   },
 }))
 vi.mock('./open', () => ({
