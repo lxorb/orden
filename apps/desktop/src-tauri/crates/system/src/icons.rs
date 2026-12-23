@@ -286,6 +286,29 @@ pub mod tests {
         assert_eq!(&rgba[..4], &[255, 255, 255, 127]);
     }
     #[test]
+    fn every_kind_of_png_is_read_as_colours_with_alpha() {
+        for (kind, bytes, rgba) in [
+            (png::ColorType::Grayscale, &[7, 200][..], [7, 7, 7, 255, 200, 200, 200, 255]),
+            (png::ColorType::GrayscaleAlpha, &[7, 50, 200, 255], [7, 7, 7, 50, 200, 200, 200, 255]),
+            (png::ColorType::Rgb, &[1, 2, 3, 4, 5, 6], [1, 2, 3, 255, 4, 5, 6, 255]),
+            (png::ColorType::Rgba, &[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]),
+            (png::ColorType::Indexed, &[1, 0], [4, 5, 6, 10, 1, 2, 3, 255]),
+        ] {
+            let mut out = Vec::new();
+            let mut encoder = png::Encoder::new(&mut out, 2, 1);
+            encoder.set_color(kind);
+            encoder.set_depth(png::BitDepth::Eight);
+            if kind == png::ColorType::Indexed {
+                encoder.set_palette(vec![1, 2, 3, 4, 5, 6]);
+                encoder.set_trns(vec![255, 10]);
+            }
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(bytes).unwrap();
+            writer.finish().unwrap();
+            assert_eq!(read_png(&out), Some((rgba.to_vec(), 2, 1)), "{kind:?}");
+        }
+    }
+    #[test]
     fn is_nothing_for_what_is_not_a_png() {
         assert_eq!(png_url(b"GIF89a"), None);
         assert_eq!(png_size(b""), None);
