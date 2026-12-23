@@ -43,102 +43,66 @@ import {
 import { type InboxChange, inboxFits, inboxStamp, mergedInbox, newer } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { askedSpace, HIDDEN, hiddenPath, marked, putNote, type Space, spaceSource, wordsAt } from './tools'
+import { boolean, clearable, integer, object, string, strings, tool } from './tool'
 import type { TokenRow } from './tokens'
 import { zoneOf } from './zone'
 
 const MOST_READ = 2000
-const string = { type: 'string' }
-const clearable = { type: ['string', 'null'] }
 export const TASK_TOOLS = [
-  {
-    name: 'list_tasks',
-    description:
-      "The account's todos, open ones unless `done` is true; `label` narrows to one label. Each todo's `id` is what update_task takes.",
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        label: string,
-        done: { type: 'boolean' },
-        limit: { type: 'integer' },
-      },
+  tool(
+    'list_tasks',
+    "The account's todos, open ones unless `done` is true; `label` narrows to one label. Each todo's `id` is what update_task takes.",
+    { label: string, done: boolean, limit: integer },
+  ),
+  tool(
+    'add_task',
+    'Add a todo: `title`, and optionally `description`, `labels`, `start` and `deadline` as YYYY-MM-DD, `startTime` and `deadlineTime` on those days as HH:MM, `priority` 0 (none) to 3 (high), `repeat` as a rule like "every month on the 1st" or "every! 10 days" to count from when it is done.',
+    {
+      title: string,
+      description: string,
+      labels: strings,
+      start: string,
+      startTime: string,
+      deadline: string,
+      deadlineTime: string,
+      priority: integer,
+      repeat: string,
     },
-  },
-  {
-    name: 'add_task',
-    description:
-      'Add a todo: `title`, and optionally `description`, `labels`, `start` and `deadline` as YYYY-MM-DD, `startTime` and `deadlineTime` on those days as HH:MM, `priority` 0 (none) to 3 (high), `repeat` as a rule like "every month on the 1st" or "every! 10 days" to count from when it is done.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        title: string,
-        description: string,
-        labels: { type: 'array', items: string },
-        start: string,
-        startTime: string,
-        deadline: string,
-        deadlineTime: string,
-        priority: { type: 'integer' },
-        repeat: string,
-      },
-      required: ['title'],
+    ['title'],
+  ),
+  tool(
+    'update_task',
+    'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was. A repeating todo without a date is named by an empty `occurrence`.',
+    {
+      id: string,
+      done: boolean,
+      title: string,
+      description: string,
+      labels: strings,
+      addLabels: strings,
+      removeLabels: strings,
+      occurrence: string,
+      start: clearable,
+      startTime: clearable,
+      deadline: clearable,
+      deadlineTime: clearable,
+      priority: integer,
+      repeat: clearable,
     },
-  },
-  {
-    name: 'update_task',
-    description:
-      'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was. A repeating todo without a date is named by an empty `occurrence`.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        id: string,
-        done: { type: 'boolean' },
-        title: string,
-        description: string,
-        labels: { type: 'array', items: string },
-        addLabels: { type: 'array', items: string },
-        removeLabels: { type: 'array', items: string },
-        occurrence: string,
-        start: clearable,
-        startTime: clearable,
-        deadline: clearable,
-        deadlineTime: clearable,
-        priority: { type: 'integer' },
-        repeat: clearable,
-      },
-      required: ['id'],
-    },
-  },
-  {
-    name: 'query_base',
-    description:
-      'A view of a base as rows: its groups, the columns it shows and its summaries. `path` of a .base file, or the base as `yaml`.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { space: string, path: string, yaml: string, view: string },
-      required: ['space'],
-    },
-  },
-  {
-    name: 'add_row',
-    description:
-      'Make a note as a row of a base: in the folder its filters look in, with the tags and values they ask for, from its template, then `properties`.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        space: string,
-        base: string,
-        view: string,
-        title: string,
-        properties: { type: 'object' },
-      },
-      required: ['space', 'base'],
-    },
-  },
+    ['id'],
+  ),
+  tool(
+    'query_base',
+    'A view of a base as rows: its groups, the columns it shows and its summaries. `path` of a .base file, or the base as `yaml`.',
+    { space: string, path: string, yaml: string, view: string },
+    ['space'],
+  ),
+  tool(
+    'add_row',
+    'Make a note as a row of a base: in the folder its filters look in, with the tags and values they ask for, from its template, then `properties`.',
+    { space: string, base: string, view: string, title: string, properties: object },
+    ['space', 'base'],
+  ),
 ]
 type Args = Record<string, unknown>
 class Said extends Error {}
@@ -221,12 +185,8 @@ async function readBaseAt(env: Env, space: Space & Writable, asked: string) {
     throw new Said(`${path} does not read: ${String(error)}`)
   }
 }
-async function spaceOf(
-  env: Env,
-  token: TokenRow,
-  args: Args,
-  seen: Space[],
-): Promise<Space & { shut: Shut; zone: string; me: string }> {
+type Asked = Space & { shut: Shut; zone: string; me: string }
+async function spaceOf(env: Env, token: TokenRow, args: Args, seen: Space[]): Promise<Asked> {
   const asked = await askedSpace(env, token.user_id, args)
   if (typeof asked === 'string') throw new Said(asked)
   const [shut, zone] = await Promise.all([shutFor(env, token.user_id), zoneOf(env, token.user_id)])
@@ -234,12 +194,7 @@ async function spaceOf(
   seen.push(space)
   return space
 }
-async function writableSpace(
-  env: Env,
-  token: TokenRow,
-  args: Args,
-  seen: Space[],
-): Promise<Space & { shut: Shut; zone: string; me: string }> {
+async function writableSpace(env: Env, token: TokenRow, args: Args, seen: Space[]): Promise<Asked> {
   mayWrite(token)
   const space = await spaceOf(env, token, args, seen)
   if (space.role === 'read') throw new Said(`${space.name} was shared with you to read, not to write.`)
@@ -268,8 +223,8 @@ function todoOf(id: string, fields: Fields): Todo | null {
   if (fields.kind !== 'todo' || fields.gone === true || typeof fields.title !== 'string') return null
   const priority = fields.priority
   const days = {
-    start: typeof fields.start === 'string' && DAY.test(fields.start) ? fields.start : null,
-    deadline: typeof fields.deadline === 'string' && DAY.test(fields.deadline) ? fields.deadline : null,
+    start: isDay(fields.start) ? fields.start : null,
+    deadline: isDay(fields.deadline) ? fields.deadline : null,
   }
   return {
     id,
@@ -296,20 +251,16 @@ async function heldTodos(env: Env, userId: string): Promise<Map<string, Fields>>
   }
   return out
 }
-function dayArg(args: Args, name: string): string | null | undefined {
+const isDay = (value: unknown): value is string => typeof value === 'string' && DAY.test(value)
+function clearedOr(args: Args, name: string, is: (value: unknown) => value is string, what: string) {
   const value = args[name]
   if (value === undefined) return undefined
   if (value === null || value === '') return null
-  if (typeof value !== 'string' || !DAY.test(value)) throw new Said(`${name} is a day as YYYY-MM-DD.`)
+  if (!is(value)) throw new Said(`${name} is ${what}.`)
   return value
 }
-function timeArg(args: Args, name: string): string | null | undefined {
-  const value = args[name]
-  if (value === undefined) return undefined
-  if (value === null || value === '') return null
-  if (!isClock(value)) throw new Said(`${name} is a time as HH:MM.`)
-  return value
-}
+const dayArg = (args: Args, name: string) => clearedOr(args, name, isDay, 'a day as YYYY-MM-DD')
+const timeArg = (args: Args, name: string) => clearedOr(args, name, isClock, 'a time as HH:MM')
 function patchOf(args: Args, was?: Todo): Fields {
   const patch: Fields = {}
   const title = words(args, 'title')
@@ -410,11 +361,7 @@ async function add(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   const patch = patchOf(args)
   if (typeof patch.title !== 'string') throw new Said('A todo needs a title.')
   const held = await heldTodos(env, token.user_id)
-  let order = 0
-  for (const [id, fields] of held) {
-    const one = todoOf(id, fields)
-    if (one && one.order > order) order = one.order
-  }
+  const order = [...held].reduce((most, [id, fields]) => Math.max(most, todoOf(id, fields)?.order ?? 0), 0)
   const id = newTodoId()
   const fields: Fields = {
     kind: 'todo',
@@ -538,9 +485,6 @@ const RUNS: Record<string, (env: Env, token: TokenRow, args: Args, seen: Space[]
   query_base: query,
   add_row: addRow,
 }
-function refusalOf(error: unknown): string | null {
-  return error instanceof Said || error instanceof AgentError ? error.message : null
-}
 function sourceOf(seen: readonly Space[]): string | null {
   const sources = [...new Set(seen.map(spaceSource).filter((one) => one !== null))]
   return sources.length ? sources.join(', ') : null
@@ -553,8 +497,7 @@ export async function callTaskTool(env: Env, token: TokenRow, name: string, args
     const answer = JSON.stringify(await run(env, token, args, seen))
     return marked(sourceOf(seen), answer)
   } catch (error) {
-    const said = refusalOf(error)
-    if (said !== null) return marked(sourceOf(seen), said)
+    if (error instanceof Said || error instanceof AgentError) return marked(sourceOf(seen), error.message)
     throw error
   }
 }

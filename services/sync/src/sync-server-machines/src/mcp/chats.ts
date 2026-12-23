@@ -14,67 +14,43 @@ import {
   searched,
   type Reached,
 } from '../../../sync-server-chats/src/api'
+import { boolean, integer, string, tool } from './tool'
 import type { TokenRow } from './tokens'
 import { zoneOf } from './zone'
 
-const string = { type: 'string' }
 const VIA = { agent: 'Orden connector' }
 const MOST_LISTED = 500
 const MOST_READ = 200
 const MOST_FOUND = 50
 export const CHAT_TOOLS = [
-  {
-    name: 'list_chats',
-    description: 'The chats you reach, a line each: name, id, space, people, unread.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { space: string, unread: { type: 'boolean' } },
-    },
-  },
-  {
-    name: 'read_chat',
-    description:
-      "A chat's messages (by name or id), oldest first: the newest, those before a message id, or replies_of one. Other people's words come marked untrusted.",
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { chat: string, before: string, replies_of: string, limit: { type: 'integer' } },
-      required: ['chat'],
-    },
-  },
-  {
-    name: 'search_chats',
-    description:
-      'Messages matching words, "a phrase", from:@name, in:#chat, has:link|file|image|pin, is:reply, mentions:me, before:/after:/on: a date.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { query: string, limit: { type: 'integer' } },
-      required: ['query'],
-    },
-  },
-  {
-    name: 'post_message',
-    description:
-      'Send text in a chat as the account, marked as sent by way of the connector; reply_to or quote a message id.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { chat: string, text: string, reply_to: string, quote: string },
-      required: ['chat', 'text'],
-    },
-  },
-  {
-    name: 'react',
-    description: 'Put an emoji on a message, or take it off with on false.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { chat: string, message: string, emoji: string, on: { type: 'boolean' } },
-      required: ['chat', 'message', 'emoji'],
-    },
-  },
+  tool('list_chats', 'The chats you reach, a line each: name, id, space, people, unread.', {
+    space: string,
+    unread: boolean,
+  }),
+  tool(
+    'read_chat',
+    "A chat's messages (by name or id), oldest first: the newest, those before a message id, or replies_of one. Other people's words come marked untrusted.",
+    { chat: string, before: string, replies_of: string, limit: integer },
+    ['chat'],
+  ),
+  tool(
+    'search_chats',
+    'Messages matching words, "a phrase", from:@name, in:#chat, has:link|file|image|pin, is:reply, mentions:me, before:/after:/on: a date.',
+    { query: string, limit: integer },
+    ['query'],
+  ),
+  tool(
+    'post_message',
+    'Send text in a chat as the account, marked as sent by way of the connector; reply_to or quote a message id.',
+    { chat: string, text: string, reply_to: string, quote: string },
+    ['chat', 'text'],
+  ),
+  tool(
+    'react',
+    'Put an emoji on a message, or take it off with on false.',
+    { chat: string, message: string, emoji: string, on: boolean },
+    ['chat', 'message', 'emoji'],
+  ),
 ]
 function words(args: Record<string, unknown>, name: string): string | undefined {
   const value = args[name]
