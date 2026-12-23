@@ -32,11 +32,12 @@ import { testWorld, through } from '../test/test-world'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 
 const watch = vi.hoisted(() => vi.fn())
+const onDisk = vi.hoisted(() => vi.fn<() => Promise<unknown[]>>(() => Promise.resolve([])))
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   watchSpaces: watch,
   unwatchSpaces: () => Promise.resolve(),
-  scanSpace: () => Promise.resolve([]),
+  scanSpace: onDisk,
 }))
 const told = vi.hoisted(() => vi.fn())
 vi.mock('../../notify/src/api', () => ({ notify: told }))
@@ -1545,7 +1546,12 @@ describe('the folder watcher', () => {
       for (const hear of heard) hear({ root: ROOT, changes, scan: false, gone: false })
       await settled()
     }
-    return { say, moves, stop: () => watched.stop() }
+    const look = async (path: string) => {
+      onDisk.mockResolvedValueOnce([{ path, dir: false, size: 1, mtime: 1, id: null }])
+      for (const hear of heard) hear({ root: ROOT, changes: [], scan: true, gone: false })
+      await settled()
+    }
+    return { say, look, moves, stop: () => watched.stop() }
   }
   const removed = (path: string): SpaceChange => ({ kind: 'removed', path, dir: false, id: null })
   const created = (path: string) => ({
@@ -1574,6 +1580,27 @@ describe('the folder watcher', () => {
     ])
     expect(here.engine.entryAt(`${ROOT}/Goals.md`)?.id).toBe(PLAN)
   })
+  test.each(['a change', 'a look at the whole space'])(
+    'hears by %s of a note put back beside a taken name only once it is told whose it is (lxorb/orden-issues#2587)',
+    async (how) => {
+      const here = await device()
+      const { say, look, stop } = await listening(here.engine)
+      const [taken, beside] = [`${ROOT}/Plan.md`, `${ROOT}/Plan 2.md`]
+      const words = (await here.disk.read(taken)) ?? ''
+      await here.disk.remove(taken)
+      await here.engine.removed(taken, 'trash-1')
+      await here.disk.typed(taken, 'another note')
+      await here.engine.created(taken, false, 'another note')
+      await here.engine.making(taken, async () => {
+        await here.disk.typed(beside, words)
+        await (how === 'a change' ? say(created(beside)) : look(beside))
+        await here.engine.restored(beside, 'trash-1')
+      })
+      await settled()
+      stop()
+      expect(here.engine.entryAt(beside)?.id).toBe(PLAN)
+    },
+  )
   test('reads a message that comes late against the disk as it is now (#1068)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
