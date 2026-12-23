@@ -225,11 +225,13 @@ export class PassStore {
     const keyring = this.keyring?.keyring
     if (!keyring) return false
     this.error = null
+    const session = this.opened
     try {
       const found = await this.openedBy(keyring, way)
       if (!found) return false
       const opened = await this.keptKeyring(keyring, found, way.password)
       const all = await openAll(opened)
+      if (session.aborted) return false
       this.hold(all.held, all.vaults, all.items)
       this.mustChangePassword = way.recovery !== undefined
       return true
@@ -385,8 +387,10 @@ export class PassStore {
       })
       held.vaults.delete(id)
       for (const one of inside) held.items.delete(one.row.id)
-      this.vaults = this.vaults.filter((vault) => vault.id !== id)
-      this.items = this.items.filter((item) => item.vault !== id)
+      this.show(held, {
+        vaults: this.vaults.filter((vault) => vault.id !== id),
+        items: this.items.filter((item) => item.vault !== id),
+      })
       if (this.settings.defaultVault === id) this.setSetting('defaultVault', null)
     })
   }
@@ -430,7 +434,7 @@ export class PassStore {
       await write({ items: gone.map((row) => tombstoneOf(row, at)), dropVersions: gone })
       for (const id of removed) held.items.delete(id)
       await (await files()).forgottenItemFiles(deviceRows, removed)
-      this.items = without(this.items, removed)
+      this.show(held, { items: without(this.items, removed) })
     })
   }
   emptyTrash(): Promise<void> {
@@ -621,6 +625,7 @@ export class PassStore {
     }
   }
   adoptAccountPass(password: string): Promise<boolean> {
+    const session = this.opened
     return this.serial(async () => {
       const account = await accountKeyringOf(deviceRows)
       if (!account) return false
@@ -639,7 +644,7 @@ export class PassStore {
       this.keyring = row
       this.conflict = false
       const all = await openAll(opened)
-      this.hold(all.held, all.vaults, all.items)
+      if (!session.aborted) this.hold(all.held, all.vaults, all.items)
       return true
     })
   }
@@ -718,6 +723,11 @@ export class PassStore {
   }
   private stillHeld(held: Held): void {
     if (unlocked.get(this) !== held) throw new Error('pass: Pass was locked')
+  }
+  private show(held: Held, now: { vaults?: Vault[]; items?: Item[] }): void {
+    if (unlocked.get(this) !== held) return
+    if (now.vaults) this.vaults = now.vaults
+    if (now.items) this.items = now.items
   }
   private hold(held: Held, vaults: Vault[], items: Item[]): void {
     unlocked.set(this, held)
@@ -806,7 +816,7 @@ export class PassStore {
     await write({ vaults: [row] })
     held.vaults.set(id, { key, row })
     const vault = vaultOf(row, meta)
-    this.vaults = [...this.vaults, vault]
+    this.show(held, { vaults: [...this.vaults, vault] })
     return vault
   }
   private async changeVault(id: string, given: Partial<VaultMeta>): Promise<void> {
@@ -826,7 +836,7 @@ export class PassStore {
     await write({ vaults: [row] })
     held.vaults.set(id, { key: box.key, row })
     const vault = vaultOf(row, meta)
-    this.vaults = this.vaults.map((one) => (one.id === id ? vault : one))
+    this.show(held, { vaults: this.vaults.map((one) => (one.id === id ? vault : one)) })
   }
   private async importedInto(vault: string, imported: ImportedVault, now: number): Promise<Put[]> {
     const current = this.vaults.find((one) => one.id === vault)
@@ -874,7 +884,7 @@ export class PassStore {
     this.stillHeld(held)
     await write(sealed.change)
     for (const one of sealed.held) held.items.set(one.row.id, one)
-    this.items = withMade(this.items, sealed.made)
+    this.show(held, { items: withMade(this.items, sealed.made) })
     return sealed.made
   }
 }
