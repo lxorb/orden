@@ -53,4 +53,7 @@
     --screen-bottom: var(--touch-bottom);
     z-index: var(--z-screen);
   }
+  :global(:root:not([data-touch])) .sheet {
+    overflow: visible;
+  }
 </style>
