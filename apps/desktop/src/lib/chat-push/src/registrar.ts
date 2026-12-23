@@ -32,7 +32,7 @@ export function registrar(world: PushWorld): { settle: () => Promise<boolean> } 
     if (mine?.token === token && !fresh) return false
     if (mine && mine.token !== token) await world.remove(me.session, mine.id).catch(() => undefined)
     const zone = world.zone()
-    let owed = false
+    let owed = true
     const id = await world
       .register(me.session, { kind: 'fcm', token, app: world.app, ...(zone ? { zone } : {}) })
       .catch((error: unknown) => {

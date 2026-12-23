@@ -1,6 +1,7 @@
 import { account, request, type SignIn } from '../../accounts/src/api'
 import {
   answer,
+  inFront,
   isRecord,
   isString,
   keepJson,
@@ -39,7 +40,7 @@ export function watchPush(app: string): void {
     },
     zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
   })
-  const retry = retrying(() => void settle().then((owed) => (owed ? retry.again() : retry.rest())))
+  const retry = retrying(() => void settle().then((owed) => (owed ? retry.again() : retry.rest())), { after: inFront })
   answer('__ordenPushToken', retry.now)
   $effect.root(() => {
     $effect(() => {
