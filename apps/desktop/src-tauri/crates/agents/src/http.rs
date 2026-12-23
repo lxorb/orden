@@ -337,7 +337,7 @@ fn reachable(app: &AppHandle, grant: Option<&Grant>, url: &Url) -> Result<(), An
     let Reach::Ask { site, always } = decided(grant, url, before)? else {
         return Ok(());
     };
-    let key = approvals::key("http", None, Some(&site));
+    let key = approvals::key("http", &[&site]);
     let summary = format!("Send requests to {site}");
     if let Some(answer) = approvals::unless_allowed(
         app,

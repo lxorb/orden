@@ -307,9 +307,9 @@ fn sorted(value: &Value) -> Value {
         other => other.clone(),
     }
 }
-fn outside_key(exposed: &str, args: &Value) -> String {
+fn outside_key(exposed: &str, args: &Value) -> approvals::Key {
     let said = hashed(&sorted(args).to_string());
-    format!("{exposed}:{}", within(&said, 32))
+    approvals::key(exposed, &[within(&said, 32)])
 }
 fn piece(words: &str) -> Value {
     json!({ "type": "text", "text": words })
@@ -562,7 +562,7 @@ mod tests {
         Caller::Agent(Box::new(in_a.clone())).sign(&mut said).expect("signed");
         assert_eq!(said["thread"], "lent-a");
         let asked = |grant: &Grant, kinds: &[String]| {
-            let key = "edit_note:lent.md".to_owned();
+            let key = approvals::key("edit_note", &["lent.md"]);
             let asking = Asking::of(grant, Category::Writing, "Edit lent.md".into(), key);
             approvals::ask_with(asking, kinds, |_| {})
         };

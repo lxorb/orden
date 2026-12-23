@@ -210,7 +210,7 @@ pub fn pair_client(app: &AppHandle, caller: &Caller, pair: &verbs::Pair) -> Answ
     if client.is_empty() || client.chars().count() > 60 {
         return Answer::error(Code::BadArguments, "a client's name is 1 to 60 characters");
     }
-    let key = approvals::key("agent_pair", None, Some(&client));
+    let key = approvals::key("agent_pair", &[&client]);
     let wait = Duration::from_millis(pair.wait_ms.unwrap_or(0)).min(LONGEST_PAIRING_WAIT);
     let started = Instant::now();
     loop {

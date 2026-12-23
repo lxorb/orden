@@ -331,8 +331,8 @@ struct Doing<'a, 'p> {
     page: &'a Page<'p>,
 }
 impl<'a, 'p> Doing<'a, 'p> {
-    fn key(&self, verb: &str, what: Option<&str>) -> String {
-        approvals::key(verb, Some(self.place.id()), what)
+    fn key(&self, verb: &str, what: Option<&str>) -> approvals::Key {
+        approvals::key(verb, &[self.place.id(), what.unwrap_or_default()])
     }
     fn press(self, verb: &str, what: &str) -> OnePress<'a, 'p> {
         OnePress {
@@ -343,7 +343,13 @@ impl<'a, 'p> Doing<'a, 'p> {
             answered: std::cell::RefCell::new(Vec::new()),
         }
     }
-    fn judged(&self, facts: &Facts, act: Act, key: &str, times: u8) -> Result<(), Answer> {
+    fn judged(
+        &self,
+        facts: &Facts,
+        act: Act,
+        key: &approvals::Key,
+        times: u8,
+    ) -> Result<(), Answer> {
         if let Caller::Agent(grant) = self.caller {
             self.page.may_act_in(facts)?;
             let url = self.page.url();
@@ -364,7 +370,7 @@ impl<'a, 'p> Doing<'a, 'p> {
         category: Category,
         summary: String,
         url: &str,
-        key: &str,
+        key: &approvals::Key,
     ) -> Result<(), Answer> {
         approvals::unless_allowed(self.app, self.asking(grant, category, summary, url, key))
             .map_or(Ok(()), Err)
@@ -375,15 +381,15 @@ impl<'a, 'p> Doing<'a, 'p> {
         category: Category,
         summary: String,
         url: &str,
-        key: &str,
+        key: &approvals::Key,
     ) -> Asking<'g> {
         Asking {
             site: policy::host_of(url).map(|host| policy::site_of(&host)),
             tab: Some(self.place.id().to_string()),
-            ..Asking::of(grant, category, summary, key.to_string())
+            ..Asking::of(grant, category, summary, key.clone())
         }
     }
-    fn shown(&self, grant: &Grant, own: &Tab, summary: String, key: &str) {
+    fn shown(&self, grant: &Grant, own: &Tab, summary: String, key: &approvals::Key) {
         approvals::granted(
             self.app,
             self.asking(grant, Category::Showing, summary, &own.url, key),
@@ -471,7 +477,7 @@ fn steady(words: &str) -> String {
 }
 struct OnePress<'a, 'p> {
     doing: Doing<'a, 'p>,
-    key: String,
+    key: approvals::Key,
     graver_only: bool,
     times: u8,
     answered: std::cell::RefCell<Vec<String>>,

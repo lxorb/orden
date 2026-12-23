@@ -182,6 +182,7 @@ pub fn agents_ask(
     agent: String,
     category: Category,
     summary: String,
+    verb: String,
     key: String,
     site: Option<String>,
     thread: Option<String>,
@@ -197,6 +198,7 @@ pub fn agents_ask(
     grant.call = call;
     let free =
         !grant.asks(category) || site.as_deref().is_some_and(|site| grant.always(site, category));
+    let key = approvals::key(&verb, &[&key]);
     let asking = Asking { site, ..Asking::of(&grant, category, summary, key) };
     if approvals::allowed(&asking) || free {
         return Answer::ok(verbs::Nothing {});

@@ -281,13 +281,11 @@ fn question(
     let folder = asked_about(grant, asked.op, path, to);
     let key = approvals::key(
         "files",
-        None,
-        Some(&format!(
-            "{}:{}:{}",
+        &[
             op_word(asked.op),
-            path.display(),
-            to.map_or_else(String::new, |one| one.display().to_string())
-        )),
+            &path.display().to_string(),
+            &to.map_or_else(String::new, |one| one.display().to_string()),
+        ],
     );
     approvals::unless_allowed(
         app,

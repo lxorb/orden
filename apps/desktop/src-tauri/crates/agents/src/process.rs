@@ -393,11 +393,8 @@ fn question(
     let category = asked_as(grant, free)?;
     let key = approvals::key(
         "process",
-        None,
-        Some(
-            &serde_json::to_string(&Process { timeout_ms: None, ..asked.clone() })
-                .unwrap_or_default(),
-        ),
+        &[&serde_json::to_string(&Process { timeout_ms: None, ..asked.clone() })
+            .unwrap_or_default()],
     );
     approvals::unless_allowed(app, Asking::of(grant, category, summary(program, asked), key))
 }

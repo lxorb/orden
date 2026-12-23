@@ -1,5 +1,7 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
-use orden_agents::approvals::{answer_telling, ask_with, kind_of, unless_allowed_telling, Asking};
+use orden_agents::approvals::{
+    answer_telling, ask_with, key, kind_of, unless_allowed_telling, Asking,
+};
 use orden_agents::grants::{kept_kind, Chat, Grant, Scope, Threads};
 use orden_agents::verbs::{Answer, ApprovalAnswer, Category, Event};
 use orden_agents::{is_thread, may_ask_the_window, session_of, Caller};
@@ -47,7 +49,8 @@ fn a_call_reaches_the_window_as_the_agent_and_thread_its_token_holds_never_as_it
     assert_eq!(reader["verb"], "edit_note");
 }
 fn asked(grant: &Grant, heard: &mut Vec<Event>) -> Option<String> {
-    let asking = Asking::of(grant, Category::Writing, "Edit a.md".into(), "edit_note:a.md".into());
+    let asking =
+        Asking::of(grant, Category::Writing, "Edit a.md".into(), key("edit_note", &["a.md"]));
     match unless_allowed_telling(asking, |event| heard.push(event)) {
         Some(Answer::NeedsApproval { approval, .. }) => Some(approval),
         Some(other) => panic!("{other:?}"),
@@ -96,14 +99,18 @@ fn an_always_in_a_thread_covers_every_call_of_its_kind_in_that_thread_and_no_oth
         |_| {},
     )
     .expect("answered");
-    let again = |grant: &Grant, key: &str| {
+    let again = |grant: &Grant| {
         let kinds =
             threads.get(grant.thread.as_deref().unwrap_or_default()).cloned().unwrap_or_default();
-        ask_with(Asking::of(grant, Category::Writing, "Edit".into(), key.into()), &kinds, |_| {})
-            .is_some()
+        ask_with(
+            Asking::of(grant, Category::Writing, "Edit".into(), key("edit_note", &["b.md"])),
+            &kinds,
+            |_| {},
+        )
+        .is_some()
     };
-    assert!(!again(&x, "edit_note:b.md"));
-    assert!(again(&y, "edit_note:b.md"));
+    assert!(!again(&x));
+    assert!(again(&y));
 }
 #[test]
 fn a_question_keeps_its_first_answer_and_a_later_one_changes_nothing_and_tells_nothing() {

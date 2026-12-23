@@ -136,7 +136,7 @@ fn question(app: &AppHandle, grant: &Grant, op: SystemOp, target: &Target) -> Op
         return None;
     }
     let word = if op == SystemOp::Reveal { "reveal" } else { "open" };
-    let key = approvals::key("system", None, Some(&format!("{word}:{target}")));
+    let key = approvals::key("system", &[word, &target.to_string()]);
     let summary = if op == SystemOp::Reveal {
         format!("Show {target} in the file manager")
     } else {
