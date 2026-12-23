@@ -751,7 +751,7 @@ mod tests {
         let here = "\u{1b}]7770;tmux\u{7}";
         assert!(said.contains(here), "tmux did not say it is here: {said:?}");
         assert!(listed(), "no tmux session of its own");
-        let link = i32::try_from(first.pid().expect("a pid")).expect("a pid");
+        let link = i32::try_from(first.shell().expect("a pid")).expect("a pid");
         std::process::Command::new("kill")
             .args(["-9", &link.to_string()])
             .status()

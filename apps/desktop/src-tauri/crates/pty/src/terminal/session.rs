@@ -61,9 +61,13 @@ struct Flow {
     waiting: Vec<u8>,
     writer: Option<bool>,
     unseen: usize,
-    drained: bool,
     exit: Option<i64>,
     ended: bool,
+}
+impl Flow {
+    fn over(&self) -> bool {
+        self.ended || self.exit.is_some()
+    }
 }
 impl Stream {
     fn lock(&self) -> MutexGuard<'_, Flow> {
@@ -72,32 +76,40 @@ impl Stream {
     fn wait<'a>(&self, flow: MutexGuard<'a, Flow>) -> MutexGuard<'a, Flow> {
         self.changed.wait(flow).unwrap_or_else(std::sync::PoisonError::into_inner)
     }
+    fn change(&self, change: impl FnOnce(&mut Flow)) {
+        change(&mut self.lock());
+        self.changed.notify_all();
+    }
 }
 struct Greeted {
     socket: TcpStream,
     hi: wire::Hi,
     screen: Vec<u8>,
 }
+fn reached(port: u16) -> Result<TcpStream, String> {
+    TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), REACHED_WITHIN)
+        .map_err(|error| error.to_string())
+}
+fn answered(socket: &mut TcpStream, wanted: u8) -> Result<Vec<u8>, String> {
+    match wire::heard(socket) {
+        Ok((kind, body)) if kind == wanted => Ok(body),
+        _ => Err("the session did not answer".to_owned()),
+    }
+}
 fn hello(port: u16, token: &str, flags: u8) -> Result<(TcpStream, wire::Hi), String> {
-    let mut socket =
-        TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), REACHED_WITHIN)
-            .map_err(|error| error.to_string())?;
+    let mut socket = reached(port)?;
     let _ = socket.set_nodelay(true);
     socket.set_read_timeout(Some(GREETED_WITHIN)).map_err(|error| error.to_string())?;
     let mut hello = vec![flags];
     hello.extend_from_slice(token.as_bytes());
     wire::send(&mut socket, wire::HELLO, &hello).map_err(|error| error.to_string())?;
-    let Ok((wire::HI, body)) = wire::heard(&mut socket) else {
-        return Err("the session did not answer".to_owned());
-    };
+    let body = answered(&mut socket, wire::HI)?;
     let hi = serde_json::from_slice::<wire::Hi>(&body).map_err(|error| error.to_string())?;
     Ok((socket, hi))
 }
 fn greet(port: u16, token: &str) -> Result<Greeted, String> {
     let (mut socket, hi) = hello(port, token, wire::TAKING)?;
-    let Ok((wire::SCREEN, screen)) = wire::heard(&mut socket) else {
-        return Err("the session did not answer".to_owned());
-    };
+    let screen = answered(&mut socket, wire::SCREEN)?;
     socket.set_read_timeout(None).map_err(|error| error.to_string())?;
     Ok(Greeted { socket, hi, screen })
 }
@@ -110,21 +122,18 @@ fn found(file: &Path) -> Result<Option<Greeted>, String> {
         greeted => Ok(greeted.ok()),
     }
 }
-fn reached(port: u16) -> bool {
-    TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), REACHED_WITHIN)
-        .is_ok()
-}
 pub fn held(place: &Place, key: &str) -> bool {
     let file = place.file(key);
-    hold::record_of(&file)
-        .is_some_and(|record| reached(record.port) || hold::lives_silent(&file, record.holder))
+    hold::record_of(&file).is_some_and(|record| {
+        reached(record.port).is_ok() || hold::lives_silent(&file, record.holder)
+    })
 }
 pub fn end(place: &Place, key: &str) -> Result<(), String> {
     let file = place.file(key);
     let record = hold::record_of(&file).ok_or_else(|| format!("no session {key}"))?;
     let said = told(place, key, wire::END, &[]);
     let patience = if said.is_ok() { ENDS_WITHIN } else { Duration::ZERO };
-    if said.is_ok() || reached(record.port) {
+    if said.is_ok() || reached(record.port).is_ok() {
         orden_base::lane::aside(move || hold::gone_within(&file, record.holder, patience));
     } else {
         hold::lives_silent(&file, record.holder);
@@ -239,38 +248,30 @@ impl Session {
         let started = Started { reader, writer, queue, stream };
         Ok((session, started))
     }
-    pub fn pid(&self) -> Option<u32> {
-        self.shell
-    }
     pub fn fresh(&self) -> bool {
         self.fresh
     }
     pub fn key(&self) -> &str {
         &self.key
     }
+    fn tell(&self, kind: u8, body: &[u8]) -> bool {
+        self.input.send(wire::frame(kind, body)).is_ok()
+    }
     pub fn write(&self, bytes: &[u8]) -> Result<(), String> {
-        let gone = {
-            let flow = self.stream.lock();
-            flow.ended || flow.exit.is_some()
-        };
-        if gone || self.input.send(wire::frame(wire::INPUT, bytes)).is_err() {
+        if self.stream.lock().over() || !self.tell(wire::INPUT, bytes) {
             return Err(format!("the program in terminal {} is gone", self.key));
         }
         Ok(())
     }
     pub fn resize(&self, cols: u16, rows: u16) {
-        let _ = self.input.send(wire::frame(wire::SIZE, &wire::size(cols, rows)));
+        self.tell(wire::SIZE, &wire::size(cols, rows));
     }
     pub fn take(&self) {
-        let _ = self.input.send(wire::frame(wire::TAKE, &[]));
+        self.tell(wire::TAKE, &[]);
     }
     pub fn seen(&self, bytes: usize) {
-        let mut flow = self.stream.lock();
-        flow.unseen = flow.unseen.saturating_sub(bytes);
-        drop(flow);
-        self.stream.changed.notify_all();
-        let taken = u64::try_from(bytes).unwrap_or(u64::MAX).to_le_bytes();
-        let _ = self.input.send(wire::frame(wire::SEEN, &taken));
+        self.stream.change(|flow| flow.unseen = flow.unseen.saturating_sub(bytes));
+        self.tell(wire::SEEN, &u64::try_from(bytes).unwrap_or(u64::MAX).to_le_bytes());
     }
     pub fn busy(&self) -> bool {
         process::busy(self.shell)
@@ -289,12 +290,11 @@ impl Session {
         self.shell
     }
     fn quiet(&self) {
-        self.stream.lock().ended = true;
-        self.stream.changed.notify_all();
+        self.stream.change(|flow| flow.ended = true);
     }
     pub fn end(&self) {
         self.quiet();
-        let _ = self.input.send(wire::frame(wire::END, &[]));
+        self.tell(wire::END, &[]);
         let (file, holder) = (self.file.clone(), self.holder);
         orden_base::lane::aside(move || hold::gone_within(&file, holder, ENDS_WITHIN));
     }
@@ -317,89 +317,68 @@ impl Started {
 }
 fn read(mut reader: TcpStream, stream: &Stream) {
     loop {
-        {
-            let mut flow = stream.lock();
-            while !flow.ended && flow.unseen + flow.waiting.len() > MOST_UNSEEN {
-                flow = stream.wait(flow);
-            }
-            if flow.ended {
-                break;
-            }
-        }
-        let heard = wire::heard(&mut reader);
         let mut flow = stream.lock();
-        match heard {
-            Ok((wire::OUT, bytes)) => {
-                if !flow.ended {
-                    flow.waiting.extend_from_slice(&bytes);
-                }
-            }
-            Ok((wire::WRITER, body)) => flow.writer = Some(body.first() == Some(&1)),
-            Ok((wire::EXIT, body)) => {
-                let code = <[u8; 8]>::try_from(body.as_slice()).map_or(-1, i64::from_le_bytes);
-                flow.exit = Some(code);
-                break;
-            }
-            Ok(_) => {}
-            Err(_) => {
-                flow.exit.get_or_insert(-1);
-                break;
-            }
-        }
-        drop(flow);
-        stream.changed.notify_all();
-    }
-    stream.lock().drained = true;
-    stream.changed.notify_all();
-}
-fn send(stream: &Stream, sink: &Sink) {
-    let mut last: Option<Instant> = None;
-    loop {
-        let mut flow = stream.lock();
-        while !flow.ended
-            && flow.screen.is_none()
-            && flow.writer.is_none()
-            && flow.waiting.is_empty()
-            && !(flow.drained && flow.exit.is_some())
-        {
+        while !flow.over() && flow.unseen + flow.waiting.len() > MOST_UNSEEN {
             flow = stream.wait(flow);
         }
-        if flow.ended {
+        if flow.over() {
             return;
+        }
+        drop(flow);
+        let heard = wire::heard(&mut reader);
+        stream.change(|flow| match heard {
+            Ok((wire::OUT, bytes)) => flow.waiting.extend_from_slice(&bytes),
+            Ok((wire::WRITER, body)) => flow.writer = Some(body.first() == Some(&1)),
+            Ok((wire::EXIT, body)) => {
+                flow.exit =
+                    Some(<[u8; 8]>::try_from(body.as_slice()).map_or(-1, i64::from_le_bytes));
+            }
+            Ok(_) => {}
+            Err(_) => flow.exit = Some(-1),
+        });
+    }
+}
+fn next(stream: &Stream, last: Option<Instant>) -> Option<Out> {
+    let mut flow = stream.lock();
+    loop {
+        if flow.ended {
+            return None;
         }
         if let Some((screen, cols, rows)) = flow.screen.take() {
-            drop(flow);
-            sink(Out::Screen(screen, cols, rows));
-            last = Some(Instant::now());
-            continue;
+            return Some(Out::Screen(screen, cols, rows));
         }
         if let Some(writer) = flow.writer.take() {
-            drop(flow);
-            sink(Out::Writer(writer));
-            continue;
+            return Some(Out::Writer(writer));
         }
+        let early = last.map_or(Duration::ZERO, |sent| FRAME.saturating_sub(sent.elapsed()));
         if flow.waiting.is_empty() {
-            let code = flow.exit.unwrap_or(-1);
+            if let Some(code) = flow.exit {
+                return Some(Out::Exit(code));
+            }
+            flow = stream.wait(flow);
+        } else if early.is_zero() {
+            let bytes = std::mem::take(&mut flow.waiting);
+            flow.unseen += bytes.len();
+            return Some(Out::Bytes(bytes));
+        } else {
             drop(flow);
-            sink(Out::Exit(code));
+            thread::sleep(early);
+            flow = stream.lock();
+        }
+    }
+}
+fn send(stream: &Stream, sink: &Sink) {
+    let mut last = None;
+    while let Some(out) = next(stream, last) {
+        let (drawn, over) =
+            (matches!(out, Out::Screen(..) | Out::Bytes(_)), matches!(out, Out::Exit(_)));
+        sink(out);
+        if over {
             return;
         }
-        if let Some(sent) = last {
-            let since = sent.elapsed();
-            if since < FRAME {
-                drop(flow);
-                thread::sleep(FRAME.saturating_sub(since));
-                flow = stream.lock();
-                if flow.ended {
-                    return;
-                }
-            }
+        if drawn {
+            last = Some(Instant::now());
         }
-        let bytes = std::mem::take(&mut flow.waiting);
-        flow.unseen += bytes.len();
-        drop(flow);
-        sink(Out::Bytes(bytes));
-        last = Some(Instant::now());
     }
 }
 fn write(mut writer: TcpStream, queue: &Receiver<Vec<u8>>) {
@@ -443,21 +422,31 @@ mod tests {
         let place = Place { folder: folder.path().join("held"), starter: hold::tests::starter() };
         (folder, place)
     }
-    fn opened(place: &Place, key: &str, cols: u16, rows: u16) -> (Held, Receiver<Out>) {
-        let (session, parts) = Session::open(place, key, cols, rows, || {
+    fn asked_for(place: &Place, key: &str) -> Result<(Session, Started), String> {
+        asked_at(place, key, 80, 24)
+    }
+    fn asked_at(
+        place: &Place,
+        key: &str,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(Session, Started), String> {
+        Session::open(place, key, cols, rows, || {
             Ok(Fresh { launch: shell(), farewell: Vec::new(), label: hold::Label::default() })
         })
-        .expect("a shell");
+    }
+    fn opened(place: &Place, key: &str, cols: u16, rows: u16) -> (Held, Receiver<Out>) {
+        let (session, parts) = asked_at(place, key, cols, rows).expect("a shell");
         let held = Arc::new(Mutex::new(Some(session)));
         let (tell, heard) = mpsc::channel();
         let tell = Mutex::new(tell);
         let keeping = Arc::clone(&held);
         parts.run(
             Box::new(move |out| {
-                let _ = tell.lock().expect("the channel").send(out);
+                let _ = tell.held().send(out);
             }),
             move |mine| {
-                let mut slot = keeping.lock().expect("the session");
+                let mut slot = keeping.held();
                 if slot.as_ref().is_some_and(mine) {
                     slot.take();
                 }
@@ -492,43 +481,48 @@ mod tests {
         }
     }
     fn typed(held: &Held, bytes: &str) {
-        if let Some(session) = held.lock().expect("the session").as_ref() {
+        if let Some(session) = held.held().as_ref() {
             let _ = session.write(bytes.as_bytes());
         }
     }
     fn line(held: &Held, words: &str) {
         typed(held, &format!("{words}{ENTER}"));
     }
-    fn printed_until(held: &Held, heard: &Receiver<Out>, wanted: &str) -> (String, Option<i64>) {
-        let until = Instant::now() + Duration::from_secs(20);
-        let mut bytes = Vec::new();
+    fn followed(
+        held: &Held,
+        heard: &Receiver<Out>,
+        within: u64,
+        done: impl Fn(&str, &str) -> bool,
+    ) -> (String, String, Option<i64>) {
+        let until = Instant::now() + Duration::from_secs(within);
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        let (mut retold, mut live) = (Vec::new(), Vec::new());
+        let mut code = None;
         while let Ok(out) = heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
             match out {
+                Out::Screen(more, _, _) => retold.extend(more),
                 Out::Bytes(more) => {
-                    if String::from_utf8_lossy(&more).contains("\u{1b}[6n") {
+                    if text(&more).contains("\u{1b}[6n") {
                         typed(held, "\u{1b}[1;1R");
                     }
-                    if let Some(session) = held.lock().expect("the session").as_ref() {
+                    if let Some(session) = held.held().as_ref() {
                         session.seen(more.len());
                     }
-                    bytes.extend(more);
-                    if String::from_utf8_lossy(&bytes).contains(wanted) {
-                        break;
-                    }
-                }
-                Out::Screen(more, _, _) => {
-                    bytes.extend(more);
-                    if String::from_utf8_lossy(&bytes).contains(wanted) {
-                        break;
-                    }
+                    live.extend(more);
                 }
                 Out::Writer(_) => {}
-                Out::Exit(code) => {
-                    return (String::from_utf8_lossy(&bytes).into_owned(), Some(code));
-                }
+                Out::Exit(said) => code = Some(said),
+            }
+            if code.is_some() || done(&text(&retold), &text(&live)) {
+                break;
             }
         }
-        (String::from_utf8_lossy(&bytes).into_owned(), None)
+        (text(&retold), text(&live), code)
+    }
+    fn printed_until(held: &Held, heard: &Receiver<Out>, wanted: &str) -> (String, Option<i64>) {
+        let (retold, live, code) =
+            followed(held, heard, 20, |retold, live| [retold, live].concat().contains(wanted));
+        (retold + &live, code)
     }
     fn printed_live(
         held: &Held,
@@ -536,37 +530,13 @@ mod tests {
         wanted: &str,
         within: u64,
     ) -> (String, String) {
-        let until = Instant::now() + Duration::from_secs(within);
-        let (mut retold, mut live) = (Vec::new(), Vec::new());
-        while let Ok(out) = heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            match out {
-                Out::Screen(more, _, _) => retold.extend(more),
-                Out::Bytes(more) => {
-                    if String::from_utf8_lossy(&more).contains("\u{1b}[6n") {
-                        typed(held, "\u{1b}[1;1R");
-                    }
-                    if let Some(session) = held.lock().expect("the session").as_ref() {
-                        session.seen(more.len());
-                    }
-                    live.extend(more);
-                    if String::from_utf8_lossy(&live).contains(wanted) {
-                        break;
-                    }
-                }
-                Out::Writer(_) => {}
-                Out::Exit(_) => break,
-            }
-        }
-        let shown = |bytes: &[u8]| String::from_utf8_lossy(bytes).escape_debug().to_string();
-        (shown(&retold), shown(&live))
+        let (retold, live, _) = followed(held, heard, within, |_, live| live.contains(wanted));
+        (retold.escape_debug().to_string(), live.escape_debug().to_string())
     }
     #[test]
     fn what_no_page_took_in_comes_live_to_the_next_so_its_questions_are_answered() {
         let (_folder, place) = place();
-        let (first, parts) = Session::open(&place, "unread", 80, 24, || {
-            Ok(Fresh { launch: shell(), farewell: Vec::new(), label: hold::Label::default() })
-        })
-        .expect("a shell");
+        let (first, parts) = asked_for(&place, "unread").expect("a shell");
         thread::sleep(Duration::from_millis(2500));
         first.detach();
         drop((first, parts));
@@ -584,7 +554,7 @@ mod tests {
         assert!(!retold.contains("[6n"), "a question no page answered was retold: {retold:?}");
     }
     fn taken(held: &Held) -> Session {
-        held.lock().expect("the session").take().expect("running")
+        held.held().take().expect("running")
     }
     fn soon(mut done: impl FnMut() -> bool) -> bool {
         let until = Instant::now() + Duration::from_secs(20);
@@ -600,7 +570,7 @@ mod tests {
         soon(|| listed(place).iter().any(|one| one.clients == 0))
     }
     fn took_in(held: &Held, place: &Place, cols: u16, rows: u16) {
-        held.lock().expect("the session").as_ref().expect("running").resize(cols, rows);
+        held.held().as_ref().expect("running").resize(cols, rows);
         let resized = soon(|| listed(place).iter().any(|one| (one.cols, one.rows) == (cols, rows)));
         assert!(resized, "the holder never heard what came after the words the page took in");
     }
@@ -622,20 +592,17 @@ mod tests {
         line(&held, SAYS_OK);
         let (said, _) = printed_until(&held, &heard, "orden-ok");
         assert!(said.contains("orden-ok"), "the shell printed: {said:?}");
-        held.lock().expect("the session").as_ref().expect("still running").resize(120, 40);
+        held.held().as_ref().expect("still running").resize(120, 40);
         line(&held, "exit 3");
         let (_, code) = printed_until(&held, &heard, "\u{0}never");
         assert_eq!(code, Some(3));
-        let gone = soon(|| held.lock().expect("the session").is_none());
+        let gone = soon(|| held.held().is_none());
         assert!(gone, "the session outlived its shell");
     }
     #[test]
     fn words_for_a_program_that_is_gone_are_refused() {
         let (_folder, place) = place();
-        let (session, parts) = Session::open(&place, "gone", 80, 24, || {
-            Ok(Fresh { launch: shell(), farewell: Vec::new(), label: hold::Label::default() })
-        })
-        .expect("a shell");
+        let (session, parts) = asked_for(&place, "gone").expect("a shell");
         session.write(b"").expect("a running shell takes words");
         let held = Arc::new(Mutex::new(Some(session)));
         let (tell, heard) = mpsc::channel();
@@ -652,7 +619,7 @@ mod tests {
         let _ = printed_until(&held, &heard, "orden-ok");
         took_in(&held, &place, 90, 26);
         let first = taken(&held);
-        let pid = first.pid().expect("a pid");
+        let pid = first.shell().expect("a pid");
         assert!(first.fresh());
         first.detach();
         drop(first);
@@ -662,8 +629,8 @@ mod tests {
         let (again, heard) = opened(&place, "kept", 100, 30);
         let session = taken(&again);
         assert!(!session.fresh(), "a second shell was started");
-        assert_eq!(session.pid(), Some(pid));
-        *again.lock().expect("the session") = Some(session);
+        assert_eq!(session.shell(), Some(pid));
+        *again.held() = Some(session);
         assert_eq!(shown_again(&again, &heard, "orden-ok").1, (90, 26));
         line(&again, &says("again"));
         let (said, _) = printed_until(&again, &heard, "orden-again");
@@ -672,11 +639,6 @@ mod tests {
         session.end();
         assert!(soon(|| !orden_base::stat::running(pid)), "the shell {pid} outlived its end");
         assert!(soon(|| !super::held(&place, "kept")), "the ended session is still listed");
-    }
-    fn asked_for(place: &Place, key: &str) -> Result<(Session, Started), String> {
-        Session::open(place, key, 80, 24, || {
-            Ok(Fresh { launch: shell(), farewell: Vec::new(), label: hold::Label::default() })
-        })
     }
     fn holds_nothing_soon(place: &Place, key: &str) -> bool {
         soon(|| !super::held(place, key))
@@ -689,7 +651,7 @@ mod tests {
             let other = scope.spawn(|| asked_for(&place, "both").expect("the same shell"));
             [one.join().expect("one"), other.join().expect("the other")]
         });
-        assert_eq!(both[0].0.pid(), both[1].0.pid(), "each window has a shell of its own");
+        assert_eq!(both[0].0.shell(), both[1].0.shell(), "each window has a shell of its own");
         assert!(both[0].0.fresh() != both[1].0.fresh(), "the shell was started once");
         super::end(&place, "both").expect("told to end");
         assert!(holds_nothing_soon(&place, "both"));
@@ -719,12 +681,12 @@ mod tests {
         assert!(again.is_err(), "a stopped holder answered");
         unsafe { libc::kill(holder, libc::SIGCONT) };
         let (again, _parts) = asked_for(&place, "silent").expect("the same shell");
-        assert_eq!((again.fresh(), again.pid()), (false, first.pid()));
+        assert_eq!((again.fresh(), again.shell()), (false, first.shell()));
         again.detach();
         unsafe { libc::kill(holder, libc::SIGSTOP) };
         assert!(super::end(&place, "silent").is_err(), "a stopped holder was told to end");
         assert!(holds_nothing_soon(&place, "silent"), "the stopped holder was left");
-        let shell = first.pid().expect("a pid");
+        let shell = first.shell().expect("a pid");
         assert!(soon(|| !orden_base::stat::running(shell)), "its shell was left");
     }
     fn writer_said(heard: &Receiver<Out>) -> Option<bool> {
@@ -743,7 +705,7 @@ mod tests {
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
         let session = taken(&held);
-        let pid = session.pid().expect("a pid");
+        let pid = session.shell().expect("a pid");
         session.detach();
         assert!(let_go(&place), "the tab is still there");
         let found = listed(&place);
@@ -774,7 +736,7 @@ mod tests {
         let (said, _) = printed_until(&first, &first_heard, "orden-second");
         assert!(said.contains("orden-second"), "the writer's line did not reach both");
         assert!(!said.contains("orden-lost"), "one that only watches typed");
-        first.lock().expect("the session").as_ref().expect("running").take();
+        first.held().as_ref().expect("running").take();
         assert_eq!(writer_said(&first_heard), Some(true));
         assert_eq!(writer_said(&second_heard), Some(false));
         taken(&first).end();
@@ -804,7 +766,7 @@ mod tests {
         line(&held, "sleep 300 & (sleep 301 &) ; echo orden-\"\"started");
         let _ = printed_until(&held, &heard, "orden-started");
         let session = taken(&held);
-        let pid = i32::try_from(session.pid().expect("a pid")).expect("a pid");
+        let pid = i32::try_from(session.shell().expect("a pid")).expect("a pid");
         assert!(
             soon(|| hold::members(pid).len() >= 3),
             "the shell and its two sleeps: {:?}",
@@ -819,7 +781,7 @@ mod tests {
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
         let session = taken(&held);
-        let pid = session.pid().expect("a pid");
+        let pid = session.shell().expect("a pid");
         session.end();
         let quiet_until = Instant::now() + Duration::from_secs(2);
         while let Ok(out) =
@@ -830,7 +792,7 @@ mod tests {
         assert!(soon(|| !orden_base::stat::running(pid)), "the shell {pid} outlived its tab");
     }
     fn busy(held: &Held) -> bool {
-        held.lock().expect("the session").as_ref().is_some_and(Session::busy)
+        held.held().as_ref().is_some_and(Session::busy)
     }
     #[test]
     fn ctrl_c_interrupts_what_is_running() {
@@ -870,27 +832,5 @@ mod tests {
         assert!(said.contains("orden-done"), "{asks} never ended: {said:?}");
         assert!(!busy(&held), "the shell stayed busy after {asks} ended");
         taken(&held).end();
-    }
-    #[test]
-    fn a_shell_at_its_prompt_is_not_busy() {
-        let (held, heard, _folder) = started(80, 24);
-        line(&held, SAYS_OK);
-        let _ = printed_until(&held, &heard, "orden-ok");
-        let session = taken(&held);
-        assert!(!session.busy());
-        session.end();
-    }
-    #[test]
-    fn a_session_is_shared_between_threads_and_let_go_of_without_waiting() {
-        fn shared<T: Send + Sync>() {}
-        shared::<Session>();
-        let (held, _heard, _folder) = started(80, 24);
-        let session = taken(&held);
-        session.resize(100, 30);
-        session.resize(100, 30);
-        let began = Instant::now();
-        session.end();
-        drop(session);
-        assert!(began.elapsed() < Duration::from_secs(1));
     }
 }

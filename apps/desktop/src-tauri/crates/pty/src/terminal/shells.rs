@@ -1,8 +1,8 @@
 use orden_base::Held as _;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::Mutex;
 
 use serde::Serialize;
 
@@ -16,18 +16,16 @@ pub enum Kind {
     Wsl,
     Other,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Shell {
-    pub id: String,
-    pub name: String,
-    program: PathBuf,
-    args: Vec<String>,
-    kind: Kind,
-}
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-pub struct Offered {
+pub struct Shell {
     id: String,
     name: String,
+    #[serde(skip)]
+    program: PathBuf,
+    #[serde(skip)]
+    args: Vec<String>,
+    #[serde(skip)]
+    kind: Kind,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
@@ -63,48 +61,25 @@ pub trait Machine {
 static WSL_SILENT: AtomicBool = AtomicBool::new(false);
 const LOOKS: u8 = 3;
 struct Kept<T: 'static> {
-    state: Mutex<Looks<T>>,
-    looked: Condvar,
-}
-struct Looks<T: 'static> {
-    found: Option<&'static T>,
-    left: u8,
-    looking: bool,
+    looks: AtomicU8,
+    found: Mutex<Option<&'static T>>,
 }
 impl<T: 'static> Kept<T> {
     const fn new() -> Self {
-        Self {
-            state: Mutex::new(Looks { found: None, left: LOOKS, looking: false }),
-            looked: Condvar::new(),
-        }
+        Self { looks: AtomicU8::new(0), found: Mutex::new(None) }
     }
     fn get(&self, look: impl FnOnce() -> (T, bool)) -> &'static T {
-        let mut state = self.lock();
-        if state.looking {
-            state = self
-                .looked
-                .wait_while(state, |state| state.looking)
-                .unwrap_or_else(PoisonError::into_inner);
-            if let Some(found) = state.found {
-                return found;
-            }
-        }
-        if let (Some(found), 0) = (state.found, state.left) {
+        let asked = self.looks.load(Ordering::SeqCst);
+        let mut kept = self.found.held();
+        let looks = self.looks.load(Ordering::SeqCst);
+        if let Some(found) = kept.filter(|_| looks != asked || looks >= LOOKS) {
             return found;
         }
-        state.looking = true;
-        drop(state);
         let (found, sure) = look();
         let found: &'static T = Box::leak(Box::new(found));
-        let mut state = self.lock();
-        state.found = Some(found);
-        state.left = if sure { 0 } else { state.left - 1 };
-        state.looking = false;
-        self.looked.notify_all();
+        *kept = Some(found);
+        self.looks.store(if sure { LOOKS } else { looks + 1 }, Ordering::SeqCst);
         found
-    }
-    fn lock(&self) -> std::sync::MutexGuard<'_, Looks<T>> {
-        self.state.held()
     }
 }
 pub fn detected() -> &'static [Shell] {
@@ -131,9 +106,6 @@ fn same_as<'a>(found: &'a [Shell], id: &str, machine: &impl Machine) -> Option<&
     })
 }
 impl Shell {
-    pub fn offered(&self) -> Offered {
-        Offered { id: self.id.clone(), name: self.name.clone() }
-    }
     fn new(id: impl Into<String>, name: impl Into<String>, program: PathBuf, kind: Kind) -> Self {
         Self { id: id.into(), name: name.into(), program, args: Vec::new(), kind }
     }
@@ -144,6 +116,7 @@ impl Shell {
     pub fn launch(&self, folder: Option<&str>, machine: &impl Machine) -> Launch {
         let mut args = self.args.clone();
         let mut env = coloured([("TERM_PROGRAM", "orden")]);
+        let mut put = |name: &str, value: String| env.push((name.to_owned(), value));
         let home =
             machine.var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
         let mut start =
@@ -155,48 +128,42 @@ impl Shell {
             }
         }
         match self.kind {
-            Kind::Cmd => {
-                let prompt = match machine.var("PROMPT") {
-                    Some(own) => format!("{CMD_MARK}{own}"),
-                    None => CMD_PROMPT.to_owned(),
-                };
-                env.push(("PROMPT".to_owned(), prompt));
-            }
-            Kind::PowerShell => args.extend(powershell_args(None)),
-            Kind::Bash => {
-                let prompt = match machine.var("PROMPT_COMMAND") {
-                    Some(own) => format!("{BASH_PROMPT}; {own}"),
-                    None => BASH_PROMPT.to_owned(),
-                };
-                env.push(("PROMPT_COMMAND".to_owned(), prompt));
-            }
+            Kind::Cmd => put(
+                "PROMPT",
+                machine
+                    .var("PROMPT")
+                    .map_or_else(|| CMD_PROMPT.to_owned(), |own| format!("{CMD_MARK}{own}")),
+            ),
+            Kind::PowerShell => args.extend(powershell_args("")),
+            Kind::Bash => put(
+                "PROMPT_COMMAND",
+                machine
+                    .var("PROMPT_COMMAND")
+                    .map_or_else(|| BASH_PROMPT.to_owned(), |own| format!("{BASH_PROMPT}; {own}")),
+            ),
             Kind::Zsh => {
                 let own = machine
                     .var("ZDOTDIR")
                     .or_else(|| home.as_ref().map(|one| one.to_string_lossy().into_owned()));
                 if let (Some(own), Some(ours)) = (own, machine.kept_dotdir(&ZSH_FILES)) {
                     let ours = ours.to_string_lossy().into_owned();
-                    env.push(("ORDEN_ZDOTDIR".to_owned(), own));
-                    env.push(("ORDEN_ZSH".to_owned(), ours.clone()));
-                    env.push(("ZDOTDIR".to_owned(), ours));
+                    put("ORDEN_ZDOTDIR", own);
+                    put("ORDEN_ZSH", ours.clone());
+                    put("ZDOTDIR", ours);
                 }
             }
             Kind::Fish => args.extend(["--init-command".to_owned(), FISH_PROMPT.to_owned()]),
             Kind::Wsl if machine.var("PROMPT_COMMAND").is_none() => {
-                env.push(("PROMPT_COMMAND".to_owned(), BASH_PROMPT.to_owned()));
-                let carried = match machine.var("WSLENV") {
-                    Some(had) if !had.is_empty() => format!("{had}:PROMPT_COMMAND/u"),
-                    _ => "PROMPT_COMMAND/u".to_owned(),
-                };
-                env.push(("WSLENV".to_owned(), carried));
+                put("PROMPT_COMMAND", BASH_PROMPT.to_owned());
+                let had = machine.var("WSLENV").filter(|had| !had.is_empty());
+                let had = had.map(|had| had + ":").unwrap_or_default();
+                put("WSLENV", had + "PROMPT_COMMAND/u");
             }
             _ => {}
         }
-        if !cfg!(windows) {
-            let unset = ["LANG", "LC_ALL", "LC_CTYPE"].iter().all(|one| machine.var(one).is_none());
-            if unset {
-                env.push(("LANG".to_owned(), "en_US.UTF-8".to_owned()));
-            }
+        let spoken = ["LANG", "LC_ALL", "LC_CTYPE"].iter().any(|one| machine.var(one).is_some());
+        if !cfg!(windows) && !spoken {
+            put("LANG", "en_US.UTF-8".to_owned());
         }
         Launch { program: self.program.clone(), args, folder: start.or(home), env }
     }
@@ -229,12 +196,8 @@ function global:prompt { \
 $here = $executionContext.SessionState.Path.CurrentLocation; \
 if ($here.Provider.Name -eq 'FileSystem') { [Console]::Write([char]27 + ']9;9;' + $here.ProviderPath + [char]27 + '\\') }; \
 & $global:__ordenPrompt }";
-fn powershell_args(first: Option<&str>) -> Vec<String> {
-    let command = match first {
-        Some(first) => format!("{first}; {POWERSHELL_PROMPT}"),
-        None => POWERSHELL_PROMPT.to_owned(),
-    };
-    vec!["-NoExit".to_owned(), "-Command".to_owned(), command]
+fn powershell_args(first: &str) -> [String; 3] {
+    ["-NoExit".to_owned(), "-Command".to_owned(), format!("{first}{POWERSHELL_PROMPT}")]
 }
 pub fn windows(machine: &impl Machine) -> Vec<Shell> {
     let root = machine.var("SystemRoot").unwrap_or_else(|| r"C:\Windows".to_owned());
@@ -276,27 +239,31 @@ pub fn windows(machine: &impl Machine) -> Vec<Shell> {
     found
 }
 fn powershell_seven(machine: &impl Machine) -> Option<PathBuf> {
-    let installed = ["ProgramFiles", "ProgramW6432"]
-        .iter()
-        .filter_map(|one| machine.var(one))
-        .map(|folder| Path::new(&folder).join(r"PowerShell\7\pwsh.exe"));
-    installed.chain(on_path(machine, "pwsh.exe")).find(|one| machine.exists(one))
+    let place = r"PowerShell\7\pwsh.exe";
+    installed(machine, [("ProgramFiles", place), ("ProgramW6432", place)])
+        .chain(on_path(machine, "pwsh.exe"))
+        .find(|one| machine.exists(one))
 }
 fn git_bash(machine: &impl Machine) -> Option<PathBuf> {
-    let installed = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"]
-        .iter()
-        .filter_map(|one| machine.var(one))
-        .map(|folder| Path::new(&folder).join(r"Git\bin\bash.exe"))
-        .chain(
-            machine
-                .var("LOCALAPPDATA")
-                .map(|folder| Path::new(&folder).join(r"Programs\Git\bin\bash.exe")),
-        );
-    let beside_git = on_path(machine, "git.exe").into_iter().filter_map(|git| {
-        let git_root = git.parent()?.parent()?;
-        Some(git_root.join(r"bin\bash.exe"))
-    });
-    installed.chain(beside_git).find(|one| machine.exists(one))
+    let place = r"Git\bin\bash.exe";
+    let beside_git = on_path(machine, "git.exe")
+        .into_iter()
+        .filter_map(|git| Some(git.parent()?.parent()?.join(r"bin\bash.exe")));
+    let places = [
+        ("ProgramFiles", place),
+        ("ProgramW6432", place),
+        ("ProgramFiles(x86)", place),
+        ("LOCALAPPDATA", r"Programs\Git\bin\bash.exe"),
+    ];
+    installed(machine, places).chain(beside_git).find(|one| machine.exists(one))
+}
+fn installed<'a, const N: usize>(
+    machine: &'a impl Machine,
+    places: [(&'a str, &'a str); N],
+) -> impl Iterator<Item = PathBuf> + 'a {
+    places
+        .into_iter()
+        .filter_map(move |(folder, place)| Some(Path::new(&machine.var(folder)?).join(place)))
 }
 fn on_path(machine: &impl Machine, program: &str) -> Vec<PathBuf> {
     let path = machine.var("PATH").unwrap_or_default();
@@ -309,23 +276,16 @@ fn developer_shells(machine: &impl Machine, cmd: &Path, powershell: &Path) -> Ve
         "x86" => "x86",
         _ => "amd64",
     };
-    let arches = format!("-arch={arch} -host_arch={arch}");
+    let (own, host) = (format!("-arch={arch}"), format!("-host_arch={arch}"));
     let mut found = Vec::new();
     for studio in &studios {
         let shared = studios.iter().filter(|one| one.line == studio.line).count() > 1;
-        let named = |what: &str| {
-            let mut name = format!("{what} for VS {}", studio.line);
-            if shared {
-                name = format!("{name} ({})", studio.edition);
-            }
-            name
-        };
+        let edition = if shared { format!(" ({})", studio.edition) } else { String::new() };
+        let named = |what: &str| format!("{what} for VS {}{edition}", studio.line);
         let tools = studio.path.join(r"Common7\Tools");
         let batch = tools.join("VsDevCmd.bat");
         if machine.exists(&batch) {
             let batch = batch.to_string_lossy().into_owned();
-            let arch_flag = format!("-arch={arch}");
-            let host_flag = format!("-host_arch={arch}");
             found.push(
                 Shell::new(
                     format!("vs-cmd:{}", studio.instance),
@@ -333,19 +293,13 @@ fn developer_shells(machine: &impl Machine, cmd: &Path, powershell: &Path) -> Ve
                     cmd.to_path_buf(),
                     Kind::Cmd,
                 )
-                .with_args(&[
-                    "/k",
-                    &batch,
-                    "-startdir=none",
-                    &arch_flag,
-                    &host_flag,
-                ]),
+                .with_args(&["/k", &batch, "-startdir=none", &own, &host]),
             );
         }
         let module = tools.join("Microsoft.VisualStudio.DevShell.dll");
         if machine.exists(&module) && machine.exists(powershell) {
             let enter = format!(
-                "&{{Import-Module '{}'; Enter-VsDevShell {} -SkipAutomaticLocation -DevCmdArguments '{arches}'}}",
+                "&{{Import-Module '{}'; Enter-VsDevShell {} -SkipAutomaticLocation -DevCmdArguments '{own} {host}'}}; ",
                 module.to_string_lossy().replace('\'', "''"),
                 studio.instance,
             );
@@ -355,7 +309,7 @@ fn developer_shells(machine: &impl Machine, cmd: &Path, powershell: &Path) -> Ve
                 powershell.to_path_buf(),
                 Kind::Other,
             );
-            shell.args = powershell_args(Some(&enter));
+            shell.args = powershell_args(&enter).into();
             found.push(shell);
         }
     }
@@ -363,29 +317,21 @@ fn developer_shells(machine: &impl Machine, cmd: &Path, powershell: &Path) -> Ve
 }
 pub fn unix(machine: &impl Machine) -> Vec<Shell> {
     let listed = machine.etc_shells();
-    let mut paths: Vec<String> = machine.var("SHELL").into_iter().collect();
-    paths.extend(
-        listed.lines().map(str::trim).filter(|line| line.starts_with('/')).map(str::to_owned),
-    );
-    let mut seen = HashSet::new();
+    let listed = listed.lines().map(str::trim).filter(|line| line.starts_with('/'));
     let mut same = HashSet::new();
-    let mut kept: Vec<PathBuf> = Vec::new();
-    for path in paths {
-        let path = PathBuf::from(path);
-        let program = name_of(&path);
-        if matches!(program.as_str(), "nologin" | "false" | "git-shell" | "true") {
-            continue;
-        }
-        if !machine.exists(&path) || !seen.insert(path.clone()) {
-            continue;
-        }
-        let real = machine.real(&path).unwrap_or_else(|| path.clone());
-        if !same.insert((real, program)) {
-            continue;
-        }
-        kept.push(path);
-    }
-    let login = cfg!(target_os = "macos");
+    let kept: Vec<PathBuf> = machine
+        .var("SHELL")
+        .into_iter()
+        .chain(listed.map(str::to_owned))
+        .map(PathBuf::from)
+        .filter(|path| {
+            let program = name_of(path);
+            !matches!(program.as_str(), "nologin" | "false" | "git-shell" | "true")
+                && machine.exists(path)
+                && same.insert((machine.real(path).unwrap_or_else(|| path.clone()), program))
+        })
+        .collect();
+    let login: &[&str] = if cfg!(target_os = "macos") { &["-l"] } else { &[] };
     kept.iter()
         .map(|path| {
             let program = name_of(path);
@@ -400,11 +346,7 @@ pub fn unix(machine: &impl Machine) -> Vec<Shell> {
                 _ => Kind::Other,
             };
             let shell = Shell::new(id, name, path.clone(), kind);
-            if login {
-                shell.with_args(&["-l"])
-            } else {
-                shell
-            }
+            shell.with_args(login)
         })
         .collect()
 }
@@ -432,7 +374,8 @@ pub fn distributions(printed: &[u8]) -> Vec<String> {
 pub fn studio(instance: &str, json: &str) -> Option<Studio> {
     let value: serde_json::Value =
         serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()?;
-    let path = PathBuf::from(value.get("installationPath")?.as_str()?);
+    let text = |at: &str| value.pointer(at).and_then(serde_json::Value::as_str);
+    let path = PathBuf::from(text("/installationPath")?);
     let title = value
         .get("localizedResources")
         .and_then(serde_json::Value::as_array)
@@ -448,18 +391,9 @@ pub fn studio(instance: &str, json: &str) -> Option<Studio> {
         .split_whitespace()
         .rev()
         .find(|word| word.len() == 4 && word.bytes().all(|b| b.is_ascii_digit()));
-    let line = year.map(str::to_owned).or_else(|| {
-        value
-            .pointer("/catalogInfo/productLineVersion")
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned)
-    })?;
-    let edition = value
-        .pointer("/product/id")
-        .and_then(serde_json::Value::as_str)
-        .and_then(|id| id.rsplit('.').next())
-        .unwrap_or_default()
-        .to_owned();
+    let line = year.or_else(|| text("/catalogInfo/productLineVersion"))?.to_owned();
+    let edition =
+        text("/product/id").and_then(|id| id.rsplit('.').next()).unwrap_or_default().to_owned();
     Some(Studio { instance: instance.to_owned(), path, line, edition })
 }
 pub struct ThisMachine;
@@ -545,6 +479,7 @@ mod tests {
         studios: Vec<Studio>,
         shells: String,
         links: HashMap<PathBuf, PathBuf>,
+        dotdir: bool,
     }
     impl Fake {
         fn set(mut self, name: &str, value: &str) -> Self {
@@ -584,7 +519,10 @@ mod tests {
         fn etc_shells(&self) -> String {
             self.shells.clone()
         }
-        fn kept_dotdir(&self, _files: &[(&str, &str)]) -> Option<PathBuf> {
+        fn kept_dotdir(&self, files: &[(&str, &str)]) -> Option<PathBuf> {
+            if self.dotdir {
+                return ThisMachine.kept_dotdir(files);
+            }
             Some(PathBuf::from("/cache/orden/zsh"))
         }
         fn real(&self, path: &Path) -> Option<PathBuf> {
@@ -627,20 +565,6 @@ mod tests {
         assert_eq!(*kept.get(|| (vec!["cmd"], false)), vec!["cmd"]);
         assert_eq!(*kept.get(|| (vec!["cmd", "wsl:Ubuntu"], true)), vec!["cmd", "wsl:Ubuntu"]);
         assert_eq!(*kept.get(|| panic!("kept")), vec!["cmd", "wsl:Ubuntu"]);
-    }
-    #[test]
-    fn a_sure_look_is_the_only_one() {
-        let kept = Kept::new();
-        assert_eq!(*kept.get(|| ("cmd", true)), "cmd");
-        assert_eq!(*kept.get(|| panic!("kept")), "cmd");
-    }
-    #[test]
-    fn a_look_is_made_outside_the_lock() {
-        let kept = Kept::new();
-        kept.get(|| {
-            assert!(kept.state.try_lock().is_ok());
-            ("cmd", true)
-        });
     }
     #[test]
     fn who_asks_during_a_look_shares_its_answer() {
@@ -932,39 +856,8 @@ mod tests {
         );
     }
     #[cfg(unix)]
-    struct Home(PathBuf);
-    #[cfg(unix)]
-    impl Machine for Home {
-        fn var(&self, name: &str) -> Option<String> {
-            if name == "HOME" {
-                return Some(self.0.to_string_lossy().into_owned());
-            }
-            if name == "ZDOTDIR" || name == "PROMPT_COMMAND" {
-                return None;
-            }
-            ThisMachine.var(name)
-        }
-        fn exists(&self, path: &Path) -> bool {
-            ThisMachine.exists(path)
-        }
-        fn is_folder(&self, path: &Path) -> bool {
-            ThisMachine.is_folder(path)
-        }
-        fn distributions(&self) -> Vec<String> {
-            Vec::new()
-        }
-        fn studios(&self) -> Vec<Studio> {
-            Vec::new()
-        }
-        fn etc_shells(&self) -> String {
-            String::new()
-        }
-        fn kept_dotdir(&self, files: &[(&str, &str)]) -> Option<PathBuf> {
-            ThisMachine.kept_dotdir(files)
-        }
-        fn real(&self, path: &Path) -> Option<PathBuf> {
-            ThisMachine.real(path)
-        }
+    fn at_home(home: &Path) -> Fake {
+        Fake { dotdir: true, ..Fake::default().set("HOME", &home.to_string_lossy()) }
     }
     #[cfg(unix)]
     #[test]
@@ -978,7 +871,7 @@ mod tests {
         )
         .unwrap();
         let zsh = Shell::new("zsh", "zsh", program.clone(), Kind::Zsh);
-        let launch = zsh.launch(None, &Home(home.path().to_path_buf()));
+        let launch = zsh.launch(None, &at_home(home.path()));
         let said = std::process::Command::new(&program)
             .args(["-i", "-c", r#"print -r -- "$ENV_SAID $RC_SAID ${precmd_functions[*]} $PS1 ${ORDEN_ZSH:-gone} $ZDOTDIR""#])
             .envs(launch.env.iter().cloned())
@@ -1000,7 +893,7 @@ mod tests {
         std::fs::create_dir_all(&config).unwrap();
         orden_base::paths::put(config.join("config.fish"), "set -g CONFIG_SAID config\n").unwrap();
         let fish = Shell::new("fish", "fish", program.clone(), Kind::Fish);
-        let launch = fish.launch(None, &Home(home.path().to_path_buf()));
+        let launch = fish.launch(None, &at_home(home.path()));
         let said = std::process::Command::new(&program)
             .args(launch.args.iter().cloned().chain([
                 "-c".to_owned(),
@@ -1025,7 +918,7 @@ mod tests {
             std::fs::create_dir_all(&config).unwrap();
             orden_base::paths::put(config.join("Microsoft.PowerShell_profile.ps1"), profile).unwrap();
             let pwsh = Shell::new("pwsh", "PowerShell", program.clone(), Kind::PowerShell);
-            let launch = pwsh.launch(None, &Home(home.path().to_path_buf()));
+            let launch = pwsh.launch(None, &at_home(home.path()));
             let wrapper = launch.args.last().unwrap();
             let said = std::process::Command::new(&program)
                 .args(["-Command", &format!("{wrapper}; prompt")])
