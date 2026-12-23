@@ -7,7 +7,7 @@ import type { Content, Item, Login } from '@orden/pass/types'
 import { hostOf, isSecurePage, normalizeUrl, rank, siteOf } from '@orden/pass/urls'
 import type { FillTarget, FormKind, PassForm, PassForms, PassFrame, PassMark, PassSubmitted } from './channel'
 import { fill, onForms, onMark, onSubmitted } from './channel'
-import type { FillChoice } from './fill-bubble'
+import type { FillChoice, PassBubble } from './fill-bubble'
 import { passBubbles } from './fill-bubbles.svelte'
 import { aliasValues, cardValues, generatedValues, identityValues, loginValues } from './fill-values'
 import { subtitleOf } from './list'
@@ -199,13 +199,20 @@ export class Autofill {
     for (const tab of new Set(tabs)) this.forget(tab)
   }
   forget(tab: string): void {
-    this.stop(tab)
+    this.drop(tab)
     this.frames.delete(tab)
+  }
+  private drop(tab: string): void {
+    this.stop(tab)
     this.offers.delete(tab)
     this.saves.delete(tab)
     this.flows.delete(tab)
     this.typed.delete(tab)
     passBubbles.clear(tab)
+  }
+  private showUntilLocked(bubble: PassBubble): void {
+    this.store.opened.addEventListener('abort', () => this.drop(bubble.tab), { once: true })
+    passBubbles.show(bubble)
   }
   async heardForms(said: PassForms): Promise<void> {
     if (!placed(said)) return
@@ -247,7 +254,7 @@ export class Autofill {
     if (saving.do === 'none') return
     const update = saving.do === 'update' ? saving.id : null
     this.saves.set(said.tab, { origin: said.origin, username, password, update })
-    passBubbles.show({
+    this.showUntilLocked({
       kind: 'save',
       tab: said.tab,
       site: titleOf(said.origin),
@@ -292,7 +299,7 @@ export class Autofill {
     const settings = this.store.settings
     const suggests = settings.suggest && !this.paused(frame.origin, 'suggest')
     this.offers.set(frame.tab, { frame, form })
-    passBubbles.show({
+    this.showUntilLocked({
       kind: 'choose',
       tab: frame.tab,
       site: titleOf(frame.origin),
@@ -396,7 +403,7 @@ export class Autofill {
         ? { ...flow, steps: [...flow.steps, step] }
         : { item: login.id, started: now, steps: [step], ended: false }
     this.flows.set(tab, next)
-    passBubbles.show({ kind: 'signing', tab, name: shownName(login.content) })
+    this.showUntilLocked({ kind: 'signing', tab, name: shownName(login.content) })
     this.schedule(tab, this.pause, () => void this.stepTaken(next, frame, form))
   }
   private async stepTaken(flow: Flow, frame: PassFrame, form: PassForm): Promise<void> {
