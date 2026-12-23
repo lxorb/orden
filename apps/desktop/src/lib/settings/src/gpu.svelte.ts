@@ -1,3 +1,4 @@
+import { sayNotice } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { prompt } from '../../ui-kit/src/api'
 import { invoke } from '../../platform/src/api'
@@ -14,8 +15,13 @@ class Gpu {
     return this.read().catch(() => undefined)
   }
   async set(on: boolean) {
-    this.on = on
-    await invoke('gpu_choose', { on })
+    try {
+      await invoke('gpu_choose', { on })
+      this.on = on
+    } catch (error) {
+      sayNotice(String(error))
+      return
+    }
     const now = await prompt.confirm({
       title: `Restart Orden?`,
       confirmLabel: 'Restart now',
