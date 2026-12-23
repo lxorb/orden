@@ -29,6 +29,7 @@ test('a note opened from its link as a guest, then by its path as a member, is o
   expect(plans()).toHaveLength(1)
   expect(plans()[0]?.path).toBe(PATH)
   expect(workspace.active?.path).toBe(PATH)
+  expect([plans()[0]?.note.latest, plans()[0]?.dirty]).toEqual(['# Plan\n\nwords\n\nmore from the guest\n', true])
 })
 test('and the other way round, opened by its path first, its link shows that same tab', async () => {
   await workspace.openEntry(PATH)
