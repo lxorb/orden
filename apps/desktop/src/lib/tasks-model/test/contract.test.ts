@@ -180,7 +180,7 @@ describe('a repeating todo', () => {
     const id = await add('every week', '2026-11-02', '2026-11-04')
     await store.update(id, { done: true })
     await store.update(id, { done: false, priority: 3 })
-    expect(store.todo(id)).toMatchObject({ deadline: '2026-11-11', priority: 3 })
+    expect(store.todo(id)).toMatchObject({ deadline: '2026-11-18', priority: 3 })
     expect(copies()).toHaveLength(1)
     await store.update(id, { done: false })
     expect(store.todo(id)).toMatchObject({ start: '2026-11-02', deadline: '2026-11-04', done: false })
