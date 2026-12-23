@@ -1,10 +1,11 @@
 import { type FileInfo, noteValues, type Row, type TaskRow, taskHash, type Value } from '@orden/bases'
 import { readTask } from '@orden/markdown/task-line'
 
-function fileAt(path: string, extra: Partial<FileInfo> = {}): FileInfo {
+function fileAt(path: string, space: string, extra: Partial<FileInfo> = {}): FileInfo {
   const name = path.slice(path.lastIndexOf('/') + 1)
   const dot = name.lastIndexOf('.')
   return {
+    space,
     name,
     basename: dot === -1 ? name : name.slice(0, dot),
     path,
@@ -26,9 +27,9 @@ export const noteRow = (
   space = 'Notes',
 ): Row => ({
   kind: 'note',
-  space,
+  root: `/${space}`,
   path,
-  file: fileAt(path, file),
+  file: fileAt(path, space, file),
   note: typeof note === 'string' ? noteValues(note) : note,
 })
 export function taskRow(
@@ -41,12 +42,13 @@ export function taskRow(
   if (!fields) throw new Error(`not a task: ${line}`)
   const task: TaskRow = { ...fields, section: more.section ?? [], indent: more.indent ?? 0 }
   if (more.parent !== undefined) task.parent = more.parent
+  const space = more.space ?? 'Notes'
   return {
     kind: 'task',
-    space: more.space ?? 'Notes',
+    root: `/${space}`,
     path,
     anchor: { line: at, hash: taskHash(fields.text) },
-    file: fileAt(path),
+    file: fileAt(path, space),
     note: {},
     task,
   }

@@ -34,7 +34,7 @@ const priorityOut = (priority: Priority) => (priority < NO_PRIORITY ? priority :
 export function taskOut(row: Row): TaskOut {
   const task = row.task
   const at = `${row.path}#${row.anchor?.line ?? 0}:${row.anchor?.hash ?? ''}`
-  const out: TaskOut = { at, space: row.space, text: task?.text ?? '' }
+  const out: TaskOut = { at, space: row.file.space, text: task?.text ?? '' }
   if (!task) return out
   if (task.status !== ' ') out.status = task.status
   const priority = priorityOut(task.priority)

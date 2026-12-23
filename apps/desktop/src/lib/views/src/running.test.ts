@@ -25,7 +25,7 @@ vi.mock('./automate', () => ({
     ran.push(bases)
     return {
       writes: writing.pairs,
-      moves: plan.folder ? [{ row: { space: 'Shared', path: 'Inbox/a.md' }, folder: plan.folder }] : [],
+      moves: plan.folder ? [{ row: { root: '/s/Shared', path: 'Inbox/a.md' }, folder: plan.folder }] : [],
       notices: [],
     }
   },
@@ -111,7 +111,7 @@ test('a base somebody else could have written runs under the guard any other rea
   ran.length = 0
   try {
     await readHeld('/s/Shared/Tasks.base')
-    heard('Shared', 'Inbox/a.md', [])
+    heard('/s/Shared', 'Inbox/a.md', [])
     await new Promise((done) => setTimeout(done, 150))
   } finally {
     trusted.yes = true
@@ -124,20 +124,20 @@ test('a protected base while it is shut runs nothing, and runs again once it is 
   shut.add('/s/Shared/Tasks.base')
   try {
     await readHeld('/s/Shared/Tasks.base')
-    heard('Shared', 'Inbox/a.md', [])
+    heard('/s/Shared', 'Inbox/a.md', [])
     await new Promise((done) => setTimeout(done, 150))
     expect(ran.at(-1) ?? []).toEqual([])
   } finally {
     shut.clear()
   }
-  heard('Shared', 'Inbox/a.md', [])
+  heard('/s/Shared', 'Inbox/a.md', [])
   await new Promise((done) => setTimeout(done, 150))
   expect(ran.at(-1)).toHaveLength(1)
 })
 describe("a base's automation that moves a note", () => {
   async function changed() {
     await readHeld('/s/Shared/Tasks.base')
-    heard('Shared', 'Inbox/a.md', [])
+    heard('/s/Shared', 'Inbox/a.md', [])
     await new Promise((done) => setTimeout(done, 150))
   }
   test('moves it into the folder the base names', async () => {
@@ -155,10 +155,10 @@ describe("a base's automation that writes a note", () => {
   async function changed(path: string, change: { note?: object }) {
     await readHeld('/s/Shared/Tasks.base')
     writing.pairs = [
-      { row: { space: 'Shared', path }, change },
-      { row: { space: 'Shared', path: 'Inbox/other.md' }, change: { note: {} } },
+      { row: { root: '/s/Shared', path }, change },
+      { row: { root: '/s/Shared', path: 'Inbox/other.md' }, change: { note: {} } },
     ]
-    heard('Shared', path, [])
+    heard('/s/Shared', path, [])
     await new Promise((done) => setTimeout(done, 150))
     writing.pairs = []
   }
@@ -218,21 +218,20 @@ describe("a repeating template's note", () => {
   })
 })
 describe('a note renamed or moved', () => {
-  const was = { kind: 'note', space: 'Shared', path: 'Inbox/old.md', note: { status: 'Doing' } }
+  const was = { kind: 'note', root: '/s/Shared', path: 'Inbox/old.md', note: { status: 'Doing' } }
   const now = { ...was, path: 'Inbox/a.md' }
   const settle = () => new Promise((done) => setTimeout(done, 150))
-  const change = { root: '/s/Shared', space: 'Shared', path: 'Inbox/a.md' }
-  const from = { space: 'Shared', path: 'Inbox/old.md', rows: [was] as never }
+  const change = { root: '/s/Shared', path: 'Inbox/a.md' }
+  const from = { root: '/s/Shared', path: 'Inbox/old.md', rows: [was] as never }
   test('is looked at with the rows it had where it was, not as a note just made', async () => {
     plan.folder = '../Private'
     await readHeld('/s/Shared/Tasks.base')
     heardChange({
       root: '/s/Shared',
-      space: 'Shared',
       path: 'Inbox/a.md',
       removed: [],
       added: [now] as never,
-      from: { space: 'Shared', path: 'Inbox/old.md', rows: [was] as never },
+      from: { root: '/s/Shared', path: 'Inbox/old.md', rows: [was] as never },
     })
     await settle()
     expect(before).toEqual([[was]])
@@ -289,10 +288,9 @@ describe('a note renamed or moved', () => {
 })
 test('a note saved before its space is first read is not looked at as a note just made, since what it was is not known yet', async () => {
   await readHeld('/s/Shared/Tasks.base')
-  const row = { kind: 'note', space: 'Shared', path: 'Bugs/Old.md', note: { status: 'Done' } }
+  const row = { kind: 'note', root: '/s/Shared', path: 'Bugs/Old.md', note: { status: 'Done' } }
   heardChange({
     root: '/s/Shared',
-    space: 'Shared',
     path: 'Bugs/Old.md',
     removed: [],
     added: [row] as never,
@@ -306,10 +304,10 @@ test('notes that reach a numbered base at about the same time are looked at one 
   writing.most = 0
   let release: () => void = () => undefined
   writing.hold = new Promise<void>((done) => (release = done))
-  writing.pairs = [{ row: { space: 'Shared', path: 'Bugs/Written.md' }, change: {} }]
+  writing.pairs = [{ row: { root: '/s/Shared', path: 'Bugs/Written.md' }, change: {} }]
   await readHeld('/s/Shared/Tasks.base')
-  heard('Shared', 'Bugs/A.md', [])
-  heard('Shared', 'Bugs/B.md', [])
+  heard('/s/Shared', 'Bugs/A.md', [])
+  heard('/s/Shared', 'Bugs/B.md', [])
   await new Promise((done) => setTimeout(done, 150))
   expect(before).toHaveLength(1)
   release()

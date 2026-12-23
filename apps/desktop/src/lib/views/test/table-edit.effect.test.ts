@@ -66,7 +66,8 @@ function rowsAre(next: readonly Row[]) {
   flushSync()
 }
 function rowsIn(path: string, text: string, kind: Row['kind']): Row[] {
-  return rowsOf('Notes', { ...scanNote(path, text), ...scanRows(text), stamp: null }).filter((row) => row.kind === kind)
+  const read = { ...scanNote(path, text), ...scanRows(text), stamp: null }
+  return rowsOf({ root: '/space', name: 'Notes' }, read).filter((row) => row.kind === kind)
 }
 const priced = (path: string, price: number) => {
   const [row] = rowsIn(path, `---\nprice: ${price}\n---\n`, 'note')

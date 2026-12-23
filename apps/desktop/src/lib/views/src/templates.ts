@@ -42,7 +42,7 @@ export function templatePath(link: string, space = workspace.activeSpace): strin
   const notes = samePath(root, workspace.activeSpace?.root)
     ? workspace.notes.map((one) => ({ relative: relativeTo(root, one.path), name: one.name }))
     : rows
-        .of(space.name)
+        .of(root)
         .filter((row) => row.kind === 'note')
         .map((row) => ({ relative: row.path, name: `${row.file.basename}.md` }))
   const byPath = notes.find((one) => one.relative.replace(/\.md$/i, '').toLowerCase() === wanted)

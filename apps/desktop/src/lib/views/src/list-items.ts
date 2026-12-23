@@ -1,6 +1,6 @@
 import { type Group, groupName, orderId, type Row, rowId } from '@orden/bases'
 
-export const rowKey = (row: Row): string => `${row.space}:${rowId(row)}`
+export const rowKey = (row: Row): string => `${row.root}:${rowId(row)}`
 export function distinctKeys(): (row: Row, group: string) => string {
   const given = new Set<string>()
   return (row, group) => {
@@ -14,7 +14,7 @@ interface Placed {
   id: string
   row?: Row
 }
-const nameOf = ({ id, row }: Placed): string => (row ? `${row.space}\n${orderId(row)}` : id)
+const nameOf = ({ id, row }: Placed): string => (row ? `${row.root}\n${orderId(row)}` : id)
 export function placeOf(chosen: Placed, among: readonly Placed[], lines: readonly Placed[]): number {
   const name = nameOf(chosen)
   const at = lines.findIndex((line) => line.id === chosen.id)

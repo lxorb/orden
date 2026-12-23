@@ -13,8 +13,9 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
   },
 }))
 const { contextFor } = await import('./context')
+const MINE = { root: '/mine', name: 'Mine' }
 const rows = noteRowsOf(
-  'Mine',
+  MINE,
   'Errands.md',
   '- [ ] Mine [assignee:: Emil]\n- [ ] Also mine [assignee:: emil]\n- [ ] Theirs [assignee:: Ada]\n- [ ] Nobody’s\n',
 )
@@ -36,14 +37,14 @@ describe('a view’s tasks assigned to me (#1254)', () => {
   })
 })
 test('the notes that link to a note are gathered in time that grows with the notes, however many link to one', () => {
-  const index = noteRowsOf('Mine', 'Index.md', '# Index\n')
+  const index = noteRowsOf(MINE, 'Index.md', '# Index\n')
   const days = new Map<number, ReturnType<typeof noteRowsOf>>()
   const daily = (count: number) => {
     const known = days.get(count)
     if (known) return known
     const made = [
       ...index,
-      ...Array.from({ length: count }, (_, at) => noteRowsOf('Mine', `Day ${at}.md`, 'See [[Index]]\n')).flat(),
+      ...Array.from({ length: count }, (_, at) => noteRowsOf(MINE, `Day ${at}.md`, 'See [[Index]]\n')).flat(),
     ]
     days.set(count, made)
     return made
@@ -63,11 +64,11 @@ test('the notes that link to a note are gathered in time that grows with the not
 })
 describe('a link in a base', () => {
   const rows = [
-    ...noteRowsOf('Mine', 'Plan.md', '# Top plan\n'),
-    ...noteRowsOf('Mine', 'Work/Plan.md', '# Work plan\n'),
-    ...noteRowsOf('Mine', 'Work/Journal.md', 'See [[Plan]]\n'),
-    ...noteRowsOf('Mine', 'Other.md', 'See [[Work/Plan]]\n'),
-    ...noteRowsOf('Mine', 'Work/Notes.md', 'See [the plan](../Plan.md)\n'),
+    ...noteRowsOf(MINE, 'Plan.md', '# Top plan\n'),
+    ...noteRowsOf(MINE, 'Work/Plan.md', '# Work plan\n'),
+    ...noteRowsOf(MINE, 'Work/Journal.md', 'See [[Plan]]\n'),
+    ...noteRowsOf(MINE, 'Other.md', 'See [[Work/Plan]]\n'),
+    ...noteRowsOf(MINE, 'Work/Notes.md', 'See [the plan](../Plan.md)\n'),
   ]
   const note = (path: string) => {
     const found = rows.find((one) => one.kind === 'note' && one.path === path)
@@ -88,7 +89,7 @@ describe('a link in a base', () => {
 })
 describe('the links a base follows', () => {
   const build = (files: Record<string, string>) => {
-    const rows = Object.entries(files).flatMap(([path, text]) => noteRowsOf('Mine', path, text))
+    const rows = Object.entries(files).flatMap(([path, text]) => noteRowsOf(MINE, path, text))
     const note = (path: string) => {
       const found = rows.find((one) => one.kind === 'note' && one.path === path)
       if (!found) throw new Error(`no row for ${path}`)
@@ -137,7 +138,7 @@ describe('the links a base follows', () => {
       const known = made.get(count)
       if (known) return known
       const rows = Array.from({ length: count }, (_, at) =>
-        noteRowsOf('Mine', `Project ${at}/Index.md`, 'See [[Index]]\n'),
+        noteRowsOf(MINE, `Project ${at}/Index.md`, 'See [[Index]]\n'),
       ).flat()
       made.set(count, rows)
       return rows

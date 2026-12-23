@@ -5,9 +5,9 @@ import { scanRows } from '../scan'
 import { AgentError, clockOf, editedBase, filledTemplate, queryBase, rowPlace, rowWords, withProperties } from '.'
 
 const context = { today: '2026-10-04', now: '2026-10-04T09:00:00' }
-function rowsOfText(space: string, path: string, text: string) {
+function rowsOfText(name: string, path: string, text: string) {
   const { front, tasks } = scanRows(text)
-  return rowsOf(space, { path, front, tasks, stamp: null, tags: [], links: [] })
+  return rowsOf({ root: `/${name}`, name }, { path, front, tasks, stamp: null, tags: [], links: [] })
 }
 const TABLE = 'views:\n  - type: table\n    name: All\n'
 describe('a base as an agent reads it', () => {

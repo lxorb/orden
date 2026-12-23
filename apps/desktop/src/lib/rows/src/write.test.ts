@@ -7,11 +7,7 @@ import { scanRows } from '@orden/bases/scan'
 import { changed } from './write'
 
 const rowsFor = (text: string): Row[] =>
-  rowsOf('Space', {
-    ...scanNote('Plan.md', text),
-    ...scanRows(text),
-    stamp: null,
-  })
+  rowsOf({ root: '/space', name: 'Space' }, { ...scanNote('Plan.md', text), ...scanRows(text), stamp: null })
 const noteRow = (text: string) => {
   const [found] = rowsFor(text)
   if (!found) throw new Error('no note row')

@@ -343,8 +343,8 @@ export function reverseOffers(
   all: readonly Row[],
   context: Context,
 ): ReverseOffer[] {
-  const keyOf = (space: string, path: string) => `${space}\n${path}`
-  const here = new Set(shown.map((row) => keyOf(row.space, row.path)))
+  const keyOf = (root: string, path: string) => `${root}\n${path}`
+  const here = new Set(shown.map((row) => keyOf(row.root, row.path)))
   const taken = new Set(Object.values(base.formulas).flatMap((source) => readReverse(source) ?? []))
   const found = new Map<string, string>()
   for (const row of all) {
@@ -354,7 +354,7 @@ export function reverseOffers(
       const targets = (Array.isArray(value) ? value : [value]).flatMap((one) => (isLinkValue(one) ? [one.target] : []))
       const points = targets.some((target) => {
         const path = context.resolve?.(target, row)
-        return path != null && here.has(keyOf(row.space, path))
+        return path != null && here.has(keyOf(row.root, path))
       })
       if (points) found.set(key, row.file.folder.split('/').pop() ?? key)
     }

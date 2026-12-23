@@ -38,7 +38,7 @@ export function checklists(rows: readonly Row[]): Map<string, { done: number; to
   }
   return out
 }
-export const noteKey = (row: Pick<Row, 'space' | 'path'>): string => `${row.space}\n${row.path}`
+export const noteKey = (row: Pick<Row, 'root' | 'path'>): string => `${row.root}\n${row.path}`
 export function isDoneGroup(base: Base | null, property: string | undefined, key: Value): boolean {
   if (property === 'task.status') return typeof key === 'string' && key.toLowerCase() === 'x'
   if (property === 'task.done') return key === true

@@ -46,11 +46,8 @@ const { cardEntries } = await import('./board-menus')
 const PATH = '/space/Daily.md'
 const NOTE = '# Daily\n\n- [ ] call bob\n  - [ ] find number\n- [ ] buy milk\n\nNotes stay.\n'
 function taskRow(text: string, words: string): Row {
-  const found = rowsOf('Space', {
-    ...scanNote('Daily.md', text),
-    ...scanRows(text),
-    stamp: null,
-  }).find((row) => row.task?.text === words)
+  const read = { ...scanNote('Daily.md', text), ...scanRows(text), stamp: null }
+  const found = rowsOf({ root: '/space', name: 'Space' }, read).find((row) => row.task?.text === words)
   if (!found) throw new Error(`no task ${words}`)
   return found
 }

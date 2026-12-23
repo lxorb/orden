@@ -30,6 +30,7 @@ export interface FileInfo {
   name: string
   basename: string
   path: string
+  space: string
   folder: string
   ext: string
   size: number
@@ -50,7 +51,7 @@ export interface TaskRow extends TaskFields {
 }
 export interface Row {
   kind: 'note' | 'task'
-  space: string
+  root: string
   path: string
   anchor?: { line: number; hash: string }
   file: FileInfo
@@ -137,7 +138,7 @@ export interface Context {
   zone?: string
   this?: Row
   resolve?: (target: string, from: Row) => string | null
-  row?: (path: string, space: string) => Row | undefined
+  row?: (path: string, root: string) => Row | undefined
   backlinks?: (row: Row) => string[]
   me?: string
   search?: string

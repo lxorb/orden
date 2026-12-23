@@ -475,11 +475,11 @@ vi.mock('../src/lib/tasks-model/src/api', async (original) => {
 })
 vi.mock('../src/lib/rows/src/rows.svelte', async () => {
   const { noteRowsOf } = await import('@orden/scan/rows')
-  const of = (name: string) => {
-    const root = SPACES.find((one) => one.name === name)?.root ?? ''
+  const of = (root: string) => {
+    const name = SPACES.find((one) => one.root === root)?.name ?? ''
     return [...files]
       .filter(([at]) => at.startsWith(`${root}/`) && at.endsWith('.md'))
-      .flatMap(([at, text]) => noteRowsOf(name, at.slice(root.length + 1), text))
+      .flatMap(([at, text]) => noteRowsOf({ root, name }, at.slice(root.length + 1), text))
       .filter((row) => row.kind !== 'task')
   }
   return { rows: { shown: of, ready: true, of } }

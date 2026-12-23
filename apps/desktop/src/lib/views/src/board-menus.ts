@@ -187,7 +187,7 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
       icon: CopyPlus,
       run: () => {
         if (row.task) void duplicateTask(row)
-        else if (path) void workspace.duplicate(path)
+        else void workspace.duplicate(path)
       },
     },
     {
@@ -205,7 +205,7 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
       danger: true,
       run: () => {
         if (row.task) void deleteTask(row)
-        else if (path) void workspace.remove(path, false)
+        else void workspace.remove(path, false)
       },
     },
   ]

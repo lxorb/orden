@@ -9,7 +9,7 @@ import Cell from './Cell.svelte'
 
 const TABLE = 'views:\n  - type: table\n'
 function rowOf(path: string, text: string, kind: Row['kind'] = 'note'): Row {
-  const rows = rowsOf('Notes', { ...scanNote(path, text), ...scanRows(text), stamp: null })
+  const rows = rowsOf({ root: '/space', name: 'Notes' }, { ...scanNote(path, text), ...scanRows(text), stamp: null })
   const found = rows.find((row) => row.kind === kind)
   if (!found) throw new Error(`no row in ${text}`)
   return found

@@ -5,14 +5,10 @@ import { rowsOf } from './note-rows'
 import type { Row } from './types'
 
 const note = (path: string, front: string | null, links: string[] = []) =>
-  rowsOf('S', {
-    path,
-    front,
-    tasks: [],
-    stamp: null,
-    tags: [],
-    links: links.map((target) => ({ target, embed: false })),
-  })
+  rowsOf(
+    { root: '/s', name: 'S' },
+    { path, front, tasks: [], stamp: null, tags: [], links: links.map((target) => ({ target, embed: false })) },
+  )
 const paths = (base: ReturnType<typeof readBase>, rows: Row[], self?: Row) =>
   answer(base, 0, rows, {
     today: '2026-11-15',

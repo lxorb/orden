@@ -12,7 +12,7 @@ interface FileRead {
   tags: readonly string[]
   links: readonly { target: string; embed: boolean }[]
 }
-export function fileInfo(read: FileRead): FileInfo {
+export function fileInfo(read: FileRead, space: string): FileInfo {
   const name = read.path.slice(read.path.lastIndexOf('/') + 1)
   const dot = name.lastIndexOf('.')
   const slash = read.path.lastIndexOf('/')
@@ -20,6 +20,7 @@ export function fileInfo(read: FileRead): FileInfo {
     name,
     basename: dot > 0 ? name.slice(0, dot) : name,
     path: read.path,
+    space,
     folder: slash === -1 ? '' : read.path.slice(0, slash),
     ext: dot > 0 ? name.slice(dot + 1) : '',
     size: read.stamp?.size ?? 0,
@@ -35,7 +36,7 @@ function targets(links: FileRead['links'], embeds: boolean): string[] {
   return out.length ? out : NONE
 }
 export function taskRowsOf(
-  space: string,
+  root: string,
   path: string,
   tasks: readonly ScannedTask[],
   file: FileInfo,
@@ -66,7 +67,7 @@ export function taskRowsOf(
     })
     rows.push({
       kind: 'task',
-      space,
+      root,
       path,
       anchor: { line: scanned.line, hash: taskHash(fields.text) },
       file,

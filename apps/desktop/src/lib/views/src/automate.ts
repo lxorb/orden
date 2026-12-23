@@ -16,7 +16,7 @@ import type { RowChange } from '../../rows/src/api'
 
 export interface HeldBase {
   name: string
-  space: string
+  root: string
   base: Base
 }
 export interface Planned {
@@ -46,9 +46,9 @@ export function planned(
   const set = (row: Row, values: Record<string, Value | null>) => sets.set(row, { ...sets.get(row), ...values })
   const out: Planned = { writes: [], moves: [], notices: [] }
   for (const held of bases) {
-    if (held.space !== after.space || !inBase(held.base, after, context)) continue
-    const moved = before !== undefined && (before.path !== after.path || before.space !== after.space)
-    const was = moved && !(before.space === held.space && inBase(held.base, before, context)) ? undefined : before
+    if (held.root !== after.root || !inBase(held.base, after, context)) continue
+    const moved = before !== undefined && (before.path !== after.path || before.root !== after.root)
+    const was = moved && !(before.root === held.root && inBase(held.base, before, context)) ? undefined : before
     const effect = fired(readAutomations(held.base), was, after, filling)
     if (effect) {
       if (Object.keys(effect.set).length) set(after, effect.set)

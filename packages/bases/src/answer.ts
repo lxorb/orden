@@ -184,7 +184,7 @@ export function compileView(base: Base, which?: string | number): CompiledView {
     rows.forEach((row, at) => {
       if (kinds === 'notes' && row.kind !== 'note') return
       if (kinds === 'tasks' && row.kind !== 'task') return
-      spaces.add(row.space)
+      spaces.add(row.root)
       if (!showCompleted && row.task && (row.task.done || row.task.cancelled)) return
       const one = factsOf(row)
       if (!one.pass) return
@@ -276,7 +276,7 @@ export function compileView(base: Base, which?: string | number): CompiledView {
       }
       for (const one of members) {
         const said = settled(keyOf(one.facts))
-        const key = spaced && typeof said === 'string' ? spacedPath(one.row.space, said) : said
+        const key = spaced && typeof said === 'string' ? spacedPath(one.row.file.space, said) : said
         if (fanOut && Array.isArray(key)) {
           const each = key.filter((member) => member !== null && groupName(member) !== '')
           if (!each.length) into(null, one)

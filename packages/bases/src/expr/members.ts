@@ -54,7 +54,7 @@ export function fileField(row: Row, name: string, scope: Scope): Val {
     case 'file':
       return new FileRef(row)
     case 'space':
-      return row.space
+      return file.space
     case 'shared':
       return file.shared ?? false
     default:

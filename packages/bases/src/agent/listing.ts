@@ -53,7 +53,7 @@ export function queryBase(
     } else {
       for (const [key, value] of Object.entries(row.note)) values[key] = plainValue(value)
     }
-    return { ...values, path: row.path, space: row.space }
+    return { ...values, path: row.path, space: row.file.space }
   }
   const summed = (summaries: Record<string, Value>) =>
     Object.keys(summaries).length

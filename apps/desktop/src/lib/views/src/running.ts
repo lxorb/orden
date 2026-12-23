@@ -70,17 +70,17 @@ export function basesAre(paths: readonly string[]) {
   for (const path of paths) if (!held.has(path)) void readHeld(path)
 }
 const running = (): boolean => held.size > 0
-const heldIn = (space: string, led = false): HeldBase[] =>
+const heldIn = (root: string, led = false): HeldBase[] =>
   [...held.entries()].flatMap(([path, one]) => {
     if ((led && !leading.has(path)) || protection.locked(path)) return []
-    const base = one.space === space ? guardedAt(one.base, path) : null
+    const base = one.root === root ? guardedAt(one.base, path) : null
     return base ? [{ ...one, base }] : []
   })
 const ours = new Set<string>()
 const waiting = new Map<
   string,
   {
-    space: string
+    root: string
     path: string
     removed: readonly Row[]
     timer?: ReturnType<typeof setTimeout>
@@ -89,7 +89,7 @@ const waiting = new Map<
 >()
 const SETTLE = 80
 const lastRun = new Map<string, Promise<void>>()
-const keyOf = (space: string, path: string) => `${space}\n${path}`
+const keyOf = (root: string, path: string) => `${root}\n${path}`
 export async function readHeld(path: string): Promise<void> {
   const space = spaceHolding(workspace.spaces, path)
   try {
@@ -98,7 +98,7 @@ export async function readHeld(path: string): Promise<void> {
     if (base && basesOn() && space && (base.orden.id || readAutomations(base).length)) {
       held.set(path, {
         name: shownName(nameOf(path)),
-        space: space.name,
+        root: space.root,
         base,
       })
       lead(path)
@@ -109,19 +109,18 @@ export async function readHeld(path: string): Promise<void> {
   }
   forget(path)
 }
-const rowsOf = (space: string, path: string): readonly Row[] => rows.of(space).filter((row) => row.path === path)
 function numbering(path: string) {
   const space = spaceHolding(workspace.spaces, path)
-  const bases = space ? heldIn(space.name).filter((one) => one.base.orden.id) : []
+  const bases = space ? heldIn(space.root).filter((one) => one.base.orden.id) : []
   return { space, bases }
 }
 function withoutIds(path: string, text: string): string | null {
   const { space, bases } = numbering(path)
   const relative = space && within(space.root, path, space.root)
   if (!space || !relative || !bases.length) return null
-  const row = noteRowsOf(space.name, relative, text).find((one) => one.kind === 'note')
+  const row = noteRowsOf(space, relative, text).find((one) => one.kind === 'note')
   if (!row) return null
-  const context = contextFor({ rows: rows.of(space.name), today: todayHere(), now: nowHere() })
+  const context = contextFor({ rows: rows.of(space.root), today: todayHere(), now: nowHere() })
   const gone: Record<string, null> = {}
   for (const one of bases) {
     const id = one.base.orden.id
@@ -131,17 +130,17 @@ function withoutIds(path: string, text: string): string | null {
   return Object.keys(gone).length ? withProperties(text, gone) : null
 }
 leaveIdsBy({ numbers: (path) => numbering(path).bases.length > 0, without: withoutIds })
-async function run(space: string, path: string, removed: readonly Row[]) {
-  const bases = heldIn(space, true)
-  const root = workspace.spaces.find((one) => one.name === space)?.root
-  if (!bases.length || root === undefined || !canWriteAt(root)) return
-  const all = rows.of(space)
+async function run(root: string, path: string, removed: readonly Row[]) {
+  const bases = heldIn(root, true)
+  if (!bases.length || !canWriteAt(root)) return
+  const all = rows.of(root)
   const today = todayHere()
   const context = contextFor({ rows: all, today, now: nowHere() })
-  const plan = planned(bases, removed, rowsOf(space, path), all, context, clockHere())
-  const changing = ({ space, path }: Row) => ours.add(keyOf(space, path))
+  const own = all.filter((row) => row.path === path)
+  const plan = planned(bases, removed, own, all, context, clockHere())
+  const changing = ({ root, path }: Row) => ours.add(keyOf(root, path))
   if (await writeEach(plan.writes, changing)) await joinLast(workspace.undone)
-  else for (const { row } of plan.writes) ours.delete(keyOf(row.space, row.path))
+  else for (const { row } of plan.writes) ours.delete(keyOf(row.root, row.path))
   for (const move of plan.moves) {
     const said = move.folder.replace(/^\/+|\/+$/g, '')
     const inside = said ? insideOnly(said) : ''
@@ -159,44 +158,44 @@ async function run(space: string, path: string, removed: readonly Row[]) {
 export function heardChange(change: RowsChange) {
   if (change.path === null || change.firstRead || !running()) return
   if (!change.added.some((row) => row.kind === 'note')) return
-  if (change.from) heard(change.space, change.path, change.from.rows, change.from)
+  if (change.from) heard(change.root, change.path, change.from.rows, change.from)
   else {
     const at = insideSpace(change.root, change.path)
-    heard(change.space, change.path, change.removed, undefined, landing(at) ? at : undefined)
+    heard(change.root, change.path, change.removed, undefined, landing(at) ? at : undefined)
   }
 }
-function settling(key: string, space: string, path: string, before: readonly Row[]) {
+function settling(key: string, root: string, path: string, before: readonly Row[]) {
   waiting.set(key, {
-    space,
+    root,
     path,
     removed: before,
     timer: setTimeout(() => {
       waiting.delete(key)
-      const prior = lastRun.get(space)
+      const prior = lastRun.get(root)
       const one: Promise<void> = (prior ?? Promise.resolve())
         .catch(() => undefined)
-        .then(() => run(space, path, before))
+        .then(() => run(root, path, before))
         .finally(() => {
-          if (lastRun.get(space) === one) lastRun.delete(space)
+          if (lastRun.get(root) === one) lastRun.delete(root)
         })
-      lastRun.set(space, one)
+      lastRun.set(root, one)
     }, SETTLE),
   })
 }
 onLanded(() => {
   for (const [key, one] of waiting) {
-    if (one.at !== undefined && !landing(one.at)) settling(key, one.space, one.path, one.removed)
+    if (one.at !== undefined && !landing(one.at)) settling(key, one.root, one.path, one.removed)
   }
 })
 export function heard(
-  space: string,
+  root: string,
   path: string,
   removed: readonly Row[],
-  from?: { space: string; path: string },
+  from?: { root: string; path: string },
   at?: string,
 ) {
-  const key = keyOf(space, path)
-  const left = from && keyOf(from.space, from.path)
+  const key = keyOf(root, path)
+  const left = from && keyOf(from.root, from.path)
   const there = left === undefined ? undefined : waiting.get(left)
   if (left !== undefined && there) {
     clearTimeout(there.timer)
@@ -206,8 +205,8 @@ export function heard(
   const was = waiting.get(key)
   if (was) clearTimeout(was.timer)
   const before = there?.removed ?? (from ? removed : (was?.removed ?? removed))
-  if (at === undefined) settling(key, space, path, before)
-  else waiting.set(key, { space, path, removed: before, at })
+  if (at === undefined) settling(key, root, path, before)
+  else waiting.set(key, { root, path, removed: before, at })
 }
 const MAKING = 'orden:repeat-templates'
 const MAKING_PATIENCE = 60_000
@@ -222,7 +221,7 @@ async function makeRepeats(turn: Turn) {
   if (!space || !rows.ready || !canWriteAt(space.root)) return
   const folder = joinPath(space.root, await templatesFolder(space.root))
   const today = todayHere()
-  for (const row of rows.of(space.name)) {
+  for (const row of rows.of(space.root)) {
     if (row.kind !== 'note' || typeof row.note.repeat !== 'string') continue
     const path = insideSpace(space.root, row.path)
     if (within(folder, path, space.root) === null || workspace.documentAt(path) || protection.locked(path)) continue

@@ -45,7 +45,7 @@ export function fileOf(value: Val, scope: Scope): Row | null {
     if (!from) return null
     const path =
       typeof value === 'string' ? reachedFrom(value, from, scope.context) : linkPath(value, from, scope.context)
-    return path ? (scope.context.row?.(path, from.space) ?? null) : null
+    return path ? (scope.context.row?.(path, from.root) ?? null) : null
   }
   return null
 }

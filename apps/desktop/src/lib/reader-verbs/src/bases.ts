@@ -68,7 +68,7 @@ export async function queryBaseAt(
   const yaml = said(args, 'yaml')
   const base = yaml === null ? (await baseToAnswer(call, place, need(args, 'path'))).base : readYaml(yaml)
   const rows = await rowsStore()
-  const seenRows = rows.of(place.space.name).filter((row) => seen(insideSpace(place.space.root, row.path)))
+  const seenRows = rows.of(place.space.root).filter((row) => seen(insideSpace(place.space.root, row.path)))
   try {
     const answer = queried(base, said(args, 'view') ?? undefined, seenRows, {
       ...(await contextOf()),

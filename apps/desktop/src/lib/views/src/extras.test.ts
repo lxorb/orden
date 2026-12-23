@@ -23,7 +23,7 @@ orden:
     - when: added
       set: { status: To do }
 `)
-const held = [{ name: 'Bugs', space: 'Notes', base }]
+const held = [{ name: 'Bugs', root: '/Notes', base }]
 function plan(removed: Row[], added: Row[], all: Row[]) {
   const context = contextFor({ rows: all, today: TODAY, now: `${TODAY}T09:30:00` })
   return planned(held, removed, added, all, context, filling)
@@ -43,7 +43,7 @@ orden:
     const heavy = noteRow('Bugs/Old.md', 'id: BUG-7\nheavy: true')
     const made = noteRow('Bugs/New.md', 'status: x')
     const context = contextFor({ rows: [heavy, made], today: TODAY, now: `${TODAY}T09:30:00` })
-    const out = planned([{ name: 'Bugs', space: 'Notes', base: guarded }], [], [made], [heavy, made], context, filling)
+    const out = planned([{ name: 'Bugs', root: '/Notes', base: guarded }], [], [made], [heavy, made], context, filling)
     expect(out.writes).toEqual([])
   })
 })
@@ -97,7 +97,7 @@ orden:
     const doing = noteRow('Tasks/A.md', 'status: Doing')
     const done = noteRow('Tasks/A.md', 'status: Done')
     const context = contextFor({ rows: [done], today: TODAY, now: `${TODAY}T09:30:00` })
-    const out = planned([{ name: 'Done', space: 'Notes', base: doneBase }], [doing], [done], [done], context, filling)
+    const out = planned([{ name: 'Done', root: '/Notes', base: doneBase }], [doing], [done], [done], context, filling)
     expect(out.writes).toEqual([{ row: done, change: { note: { finished: { kind: 'date', iso: TODAY } } } }])
   })
   test('an edit that brings a note back into a base does not set it to what an added note is', () => {
@@ -112,7 +112,7 @@ orden:
     const archived = noteRow('P/A.md', 'status: Archived')
     const doing = noteRow('P/A.md', 'status: Doing')
     const context = contextFor({ rows: [doing], today: TODAY, now: `${TODAY}T09:30:00` })
-    const live1 = [{ name: 'Live', space: 'Notes', base: live }]
+    const live1 = [{ name: 'Live', root: '/Notes', base: live }]
     expect(planned(live1, [archived], [doing], [doing], context, filling).writes).toEqual([])
   })
   test('a note outside the base is none of its business', () => {

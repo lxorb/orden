@@ -98,7 +98,7 @@ export async function addRow(call: Call): Promise<AgentAnswer> {
   const looksIn = (where.folder ?? folderOf(relative)).trim().replace(/^\/+/, '')
   const folder = looksIn === '' || looksIn === '.' ? '' : judgedForWriting(looksIn)
   const rows = await bases.rowsStore()
-  const template = await templateOf(call, place, where.template, rows.of(place.space.name))
+  const template = await templateOf(call, place, where.template, rows.of(place.space.root))
   const name = judgedForWriting(noteName(maybe(call, 'title') ?? 'Untitled'))
   const path = await freshPath(place, folder, name)
   unlocked(onDisk(place, path), path)

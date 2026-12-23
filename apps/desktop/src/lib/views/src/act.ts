@@ -8,10 +8,7 @@ import { type Said, undoToast } from '../../undo-toast/src/api'
 import { duplicatedTask, withoutTask } from './task-block'
 
 type After = (now: string) => string | null
-export function notePath(row: Row): string | null {
-  const space = workspace.spaces.find((one) => one.name === row.space)
-  return space ? insideSpace(space.root, row.path) : null
-}
+export const notePath = (row: Row): string => insideSpace(row.root, row.path)
 async function rewrite(notes: Iterable<[path: string, after: After]>, said?: Said): Promise<boolean> {
   const changes = [...notes].map(([path, after]) => ({
     path,
@@ -43,7 +40,6 @@ export async function writeEach(
   const notes = new Map<string, After>()
   for (const { row, change } of pairs) {
     const path = notePath(row)
-    if (path === null) continue
     const before = notes.get(path) ?? ((now) => now)
     notes.set(path, (now) => {
       const next = before(now)
@@ -62,9 +58,8 @@ async function rewriteTask(
   said?: Said,
 ): Promise<boolean> {
   const { anchor } = row
-  const path = notePath(row)
-  if (!row.task || !anchor || path === null) return false
-  return rewrite([[path, (now) => after(now, anchor)]], said)
+  if (!row.task || !anchor) return false
+  return rewrite([[notePath(row), (now) => after(now, anchor)]], said)
 }
 export const deleteTask = (row: Row): Promise<boolean> => rewriteTask(row, withoutTask, 'deleted')
 export const duplicateTask = (row: Row): Promise<boolean> => rewriteTask(row, duplicatedTask)

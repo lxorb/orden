@@ -15,10 +15,10 @@ export interface NewNote {
   template?: string | null
   open?: boolean
 }
-function idFor(base: Base, space: { name: string }): Record<string, string> {
+function idFor(base: Base, space: { root: string }): Record<string, string> {
   const id = base.orden.id
   if (!id) return {}
-  const mine = rows.of(space.name)
+  const mine = rows.of(space.root)
   const context = contextFor({ rows: mine, today: todayHere(), now: nowHere() })
   const own = rowsInBase(base, mine, context)
   return own.partial ? {} : { [id.property]: nextId(own.rows, id.property, id.prefix) }

@@ -3,21 +3,16 @@ import { type ScannedNote, type SpaceLinks, scanNote } from '@orden/scan/note'
 import { insideSpace, isMarkdownPath, pathKey, samePath, within } from '../../platform/src/api'
 import { scanRows } from '@orden/bases/scan'
 import { type FileOp } from '../../file-ops/src/api'
-import { movedRows, type NoteRead, rowsOf } from '@orden/bases/rows'
+import { movedRows, type NoteRead, rowsOf, type SpaceAt } from '@orden/bases/rows'
 import { noteRowsOf, readOf } from '@orden/scan/rows'
 
 export { noteRowsOf }
-export interface SpaceName {
-  root: string
-  name: string
-}
 export interface RowsChange {
   root: string
-  space: string
   path: string | null
   removed: readonly Row[]
   added: readonly Row[]
-  from?: { space: string; path: string; rows: readonly Row[] }
+  from?: { root: string; path: string; rows: readonly Row[] }
   firstRead?: true
 }
 export type RowsListener = (change: RowsChange) => void
@@ -39,9 +34,7 @@ export interface OnDisk {
 const CHUNK = 250
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
-interface Held {
-  root: string
-  name: string
+interface Held extends SpaceAt {
   files: Map<string, Row[]>
   flat: Row[] | null
   reading: boolean
@@ -55,25 +48,19 @@ export class RowsStore {
   private readonly queue: Held[] = []
   private draining = false
   constructor(private readonly host: Host) {}
-  of(space?: string): readonly Row[] {
-    if (space === undefined) return [...this.spaces.values()].flatMap((held) => this.flat(held))
-    const held = [...this.spaces.values()].find((one) => one.name === space || samePath(one.root, space))
+  of(root?: string): readonly Row[] {
+    if (root === undefined) return [...this.spaces.values()].flatMap((held) => this.flat(held))
+    const held = this.spaces.get(pathKey(root))
     return held ? this.flat(held) : []
   }
-  openOf(space: string | undefined, locked: (path: string) => boolean): readonly Row[] {
-    return this.of(space).filter((row) => {
-      const root = this.rootOf(row)
-      return root === null || !locked(insideSpace(root, row.path))
-    })
+  openOf(root: string | undefined, locked: (path: string) => boolean): readonly Row[] {
+    return this.of(root).filter((row) => !locked(insideSpace(row.root, row.path)))
   }
   at(path: string): readonly Row[] {
     const held = this.holding(path)
     if (!held) return []
     const relative = within(held.root, path, held.root)
     return relative === null ? [] : (held.files.get(pathKey(relative, held.root)) ?? [])
-  }
-  rootOf(row: Row): string | null {
-    return [...this.spaces.values()].find((one) => one.name === row.space)?.root ?? null
   }
   get ready(): boolean {
     return [...this.spaces.values()].every((one) => !one.reading) && !this.queue.length
@@ -98,7 +85,7 @@ export class RowsStore {
       stop()
     }
   }
-  spacesAre(spaces: readonly SpaceName[]) {
+  spacesAre(spaces: readonly SpaceAt[]) {
     for (const [key, held] of this.spaces) {
       if (!spaces.some((one) => samePath(one.root, held.root))) this.forget(key)
     }
@@ -108,7 +95,7 @@ export class RowsStore {
         this.add(space)
         continue
       }
-      if (held.name !== space.name) this.rename(held, space.name)
+      if (held.name !== space.name || held.root !== space.root) this.place(held, space)
     }
   }
   saved(path: string, content: string, onDisk: OnDisk | null = null) {
@@ -153,7 +140,7 @@ export class RowsStore {
   }
   private rowsIn(held: Held, read: NoteRead): Row[] {
     const meta = this.host.meta?.(held.root, read.path) ?? null
-    const rows = rowsOf(held.name, {
+    const rows = rowsOf(held, {
       ...read,
       tasks: (this.host.list?.(held.root, read.path) ?? true) ? read.tasks : [],
       meta,
@@ -184,7 +171,6 @@ export class RowsStore {
     const path = after[0]?.path ?? before[0]?.path ?? key
     const told: RowsChange = {
       root: held.root,
-      space: held.name,
       path,
       removed: before,
       added: after,
@@ -192,10 +178,10 @@ export class RowsStore {
     }
     this.tell(from ? { ...told, from } : told)
   }
-  private add(space: SpaceName) {
+  private add({ root, name }: SpaceAt) {
     const held: Held = {
-      root: space.root,
-      name: space.name,
+      root,
+      name,
       files: new Map(),
       flat: null,
       reading: true,
@@ -203,7 +189,7 @@ export class RowsStore {
       since: [],
       vault: false,
     }
-    this.spaces.set(pathKey(space.root), held)
+    this.spaces.set(pathKey(root), held)
     this.queue.push(held)
     void this.drain()
   }
@@ -212,25 +198,22 @@ export class RowsStore {
     if (!held) return
     this.spaces.delete(key)
     const removed = this.flat(held)
-    this.tell({ root: held.root, space: held.name, path: null, removed, added: [] })
+    this.tell({ root: held.root, path: null, removed, added: [] })
   }
-  private rename(held: Held, name: string) {
+  private place(held: Held, { root, name }: SpaceAt) {
     const removed = this.flat(held)
+    held.root = root
     held.name = name
-    for (const [key, rows] of held.files)
-      held.files.set(
-        key,
-        rows.map((row) => ({ ...row, space: name })),
-      )
+    held.files = placedIn(held.files, held)
     held.flat = null
-    this.tell({ root: held.root, space: name, path: null, removed, added: this.flat(held) })
+    this.spaces.set(pathKey(root), held)
+    this.tell({ root, path: null, removed, added: this.flat(held) })
   }
   private spaceMoved(from: string, to: string) {
     const held = this.spaces.get(pathKey(from))
     if (!held) return
     this.spaces.delete(pathKey(from))
-    held.root = to
-    this.spaces.set(pathKey(to), held)
+    this.place(held, { root: to, name: held.name })
   }
   private gone(path: string) {
     const held = this.holding(path)
@@ -268,8 +251,8 @@ export class RowsStore {
       this.edit(
         now,
         pathKey(moved, now.root),
-        (saved) => (saved?.length ? bornWhen(saved, rows) : movedRows(rows, moved, now.name)),
-        { space: was.name, path, rows },
+        (saved) => (saved?.length ? bornWhen(saved, rows) : movedRows(rows, moved, now)),
+        { root: was.root, path, rows },
       )
     }
     return true
@@ -349,11 +332,11 @@ export class RowsStore {
     for (const change of held.since) change(files)
     held.since = []
     const removed = this.flat(held)
-    held.files = files
+    held.files = placedIn(files, held)
     held.flat = null
     held.reading = false
     held.known = true
-    this.tell({ root: held.root, space: held.name, path: null, removed, added: this.flat(held) })
+    this.tell({ root: held.root, path: null, removed, added: this.flat(held) })
   }
   private async notesOf(held: Held): Promise<readonly ScannedNote[]> {
     const open = this.host.open()
@@ -364,6 +347,13 @@ export class RowsStore {
     }
     return (await this.host.scan(held.root))?.notes ?? []
   }
+}
+function placedIn(files: ReadonlyMap<string, Row[]>, at: SpaceAt): Map<string, Row[]> {
+  const placed = (rows: Row[]) => {
+    const [row] = rows
+    return !row || (row.root === at.root && row.file.space === at.name) ? rows : movedRows(rows, row.path, at)
+  }
+  return new Map([...files].map(([key, rows]) => [key, placed(rows)]))
 }
 function bornWhen(saved: readonly Row[], had: readonly Row[]): Row[] {
   const first = saved[0]

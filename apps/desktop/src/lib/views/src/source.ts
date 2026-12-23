@@ -6,9 +6,7 @@ import { noteText, replaceInNotes, workspace } from '../../workspace/src/api'
 import type { Shown, Source } from './live.svelte'
 import { drawnFences } from './drawn-fences'
 
-function spaceOf(path: string): { name: string; root: string } | null {
-  return spaceHolding(workspace.spaces, path)
-}
+const spaceOf = (path: string): { root: string } | null => spaceHolding(workspace.spaces, path)
 export function rowAt(path: string | null): Row | undefined {
   if (path === null) return undefined
   return rows.at(path).find((one) => one.kind === 'note')
@@ -28,7 +26,7 @@ const watchFile = (path: string) => (changed: () => void) =>
   })
 export function fileSource(path: string, view?: string, self?: () => Row | undefined): Source {
   return {
-    scope: spaceOf(path)?.name ?? null,
+    scope: spaceOf(path)?.root ?? null,
     path,
     view,
     ...(self ? { self } : {}),
@@ -65,7 +63,7 @@ export function fenceSource(code: string, path: string | null, stranger = false)
   const space = path === null ? workspace.activeSpace : spaceOf(path)
   let fixed = true
   return {
-    scope: space?.name ?? null,
+    scope: space?.root ?? null,
     path,
     stranger,
     fixed: () => fixed,

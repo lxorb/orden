@@ -31,7 +31,7 @@ function within(folder: string, target: string): string {
   }
   return parts.join('/')
 }
-const keyOf = (space: string, path: string) => `${space}\n${path}`
+const keyOf = (root: string, path: string) => `${root}\n${path}`
 function before(one: Held, other: Held): boolean {
   const depth = (held: Held) => held.row.path.split('/').length
   return depth(one) - depth(other) < 0 || (depth(one) === depth(other) && one.row.path < other.row.path)
@@ -57,7 +57,7 @@ function nearestOf(found: readonly Held[], here: string): Row | undefined {
 function reached(look: Lookups, target: string, from: Row): Row | undefined {
   const written = (target.split('#')[0] ?? target).trim().replace(/\\/g, '/')
   if (!written) return undefined
-  const exact = (path: string) => look.folded.get(keyOf(from.space, comparable(path)))
+  const exact = (path: string) => look.folded.get(keyOf(from.root, comparable(path)))
   const here = folderOf(from.path)
   if (/^\.\.?\//.test(written)) return exact(within(here, written))
   if (written.startsWith('/')) return exact(within('', written))
@@ -70,11 +70,11 @@ function reached(look: Lookups, target: string, from: Row): Row | undefined {
   const matches = (folded: string) => folded === wanted || folded.endsWith(`/${wanted}`)
   const beside = exact(here ? `${here}/${name}` : name)
   if (beside && matches(comparable(beside.path))) return beside
-  const cached = keyOf(from.space, wanted)
+  const cached = keyOf(from.root, wanted)
   let best = look.shallowest.get(cached)
   if (best === undefined) {
     let found: Held | undefined
-    for (const held of look.byName.get(keyOf(from.space, name)) ?? []) {
+    for (const held of look.byName.get(keyOf(from.root, name)) ?? []) {
       if (matches(held.folded) && (!found || before(held, found))) found = held
     }
     best = found?.row ?? null
@@ -95,11 +95,11 @@ function lookups(rows: readonly Row[]): Lookups {
   for (const row of rows) {
     if (row.kind !== 'note') continue
     const folded = comparable(row.path)
-    look.byPath.set(keyOf(row.space, row.path), row)
-    if (!look.folded.has(keyOf(row.space, folded))) look.folded.set(keyOf(row.space, folded), row)
-    gathered(look.byName, keyOf(row.space, lastOf(folded)), { row, folded })
+    look.byPath.set(keyOf(row.root, row.path), row)
+    if (!look.folded.has(keyOf(row.root, folded))) look.folded.set(keyOf(row.root, folded), row)
+    gathered(look.byName, keyOf(row.root, lastOf(folded)), { row, folded })
     for (const alias of aliasesOf(row)) {
-      gathered(look.byAlias, keyOf(row.space, comparable(alias)), { row, folded })
+      gathered(look.byAlias, keyOf(row.root, comparable(alias)), { row, folded })
     }
   }
   for (const row of rows) {
@@ -108,7 +108,7 @@ function lookups(rows: readonly Row[]): Lookups {
     for (const target of row.file.links) {
       if (SCHEME.test(target)) continue
       const found = reached(look, target, row)
-      if (found) reaches.add(keyOf(found.space, found.path))
+      if (found) reaches.add(keyOf(found.root, found.path))
     }
     for (const key of reaches) gathered(look.linking, key, row.path)
   }
@@ -119,7 +119,7 @@ export function linkContext(rows: readonly Row[]): LinkContext {
   const look = () => (made ??= lookups(rows))
   return {
     resolve: (target, from) => (SCHEME.test(target) ? null : (reached(look(), target, from)?.path ?? null)),
-    row: (path, space) => look().byPath.get(keyOf(space, path)),
-    backlinks: (row) => look().linking.get(keyOf(row.space, row.path)) ?? [],
+    row: (path, root) => look().byPath.get(keyOf(root, path)),
+    backlinks: (row) => look().linking.get(keyOf(row.root, row.path)) ?? [],
   }
 }

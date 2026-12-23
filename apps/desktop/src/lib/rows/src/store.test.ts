@@ -71,7 +71,7 @@ function rig(
   }
 }
 const tasks = (rows: readonly Row[]) =>
-  rows.filter((row) => row.kind === 'task').map((row) => `${row.space}:${row.path}:${row.task?.text}`)
+  rows.filter((row) => row.kind === 'task').map((row) => `${row.file.space}:${row.path}:${row.task?.text}`)
 describe('the rows of every space', () => {
   test('take what the account says of a note kept away', async () => {
     const { store, answer, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] Ship it\n' })
@@ -161,7 +161,7 @@ describe('the rows of every space', () => {
     answer(HOME)
     await settled()
     expect(tasks(store.of())).toEqual(['Work:Plan.md:Ship it', 'Home:Errands.md:Descale'])
-    expect(store.of('Home')[1]?.task?.section).toEqual(['Kitchen'])
+    expect(store.of(HOME)[1]?.task?.section).toEqual(['Kitchen'])
     expect(store.of(HOME)).toBe(store.of(HOME))
     expect(store.ready).toBe(true)
   })
@@ -219,7 +219,7 @@ describe('the rows of every space', () => {
     void store.follow(moved(`${WORK}/Projects/Launch.md`, `${WORK}/Projects/Launch v2.md`))
     const there = heard.find((one) => one.path === 'Projects/Launch v2.md')
     expect(there?.added).toHaveLength(1)
-    expect(there?.from).toMatchObject({ space: 'Work', path: 'Projects/Launch.md' })
+    expect(there?.from).toMatchObject({ root: WORK, path: 'Projects/Launch.md' })
     expect(there?.from?.rows[0]?.note).toEqual({ status: 'Doing' })
     heard.length = 0
     void store.follow(moved(`${WORK}/Projects`, `${WORK}/Archive/Projects`, 'folder'))
@@ -265,8 +265,7 @@ describe('the rows of every space', () => {
     await settled()
     void store.follow(moved(`${WORK}/Plan.md`, `${HOME}/Plan.md`))
     expect(tasks(store.of())).toEqual(['Home:Plan.md:Go'])
-    const [, other] = store.of()
-    expect(other && store.rootOf(other)).toBe(HOME)
+    expect(store.of()[1]?.root).toBe(HOME)
   })
   test('what happens while a space is being read is done again over what it brings back', async () => {
     const { store, disk, answer, settled } = rig({
@@ -321,7 +320,19 @@ describe('the rows of every space', () => {
     const row = store.of().find((one) => one.path === 'Notiz.md')
     expect(row?.file.size).toBe(new TextEncoder().encode('Grüße 😀\n').length)
   })
-  test('a space renamed keeps its rows under its new name, and one gone takes them', async () => {
+  test('two spaces of one name keep their notes apart, each row saying the root of its own', async () => {
+    const { store, answer, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] Mine\n', [`${HOME}/Plan.md`]: '' }, WORK)
+    store.spacesAre([
+      { root: WORK, name: 'Home' },
+      { root: HOME, name: 'Home' },
+    ])
+    await settled()
+    answer(HOME)
+    await settled()
+    expect(store.of().map((row) => row.root)).toEqual([WORK, WORK, HOME])
+    expect(store.of(HOME).map((row) => [row.root, row.file.space, row.path])).toEqual([[HOME, 'Home', 'Plan.md']])
+  })
+  test('a space renamed keeps its rows under its new name and root, and one gone takes them', async () => {
     const { store, heard, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] Go\n' }, WORK)
     store.spacesAre([{ root: WORK, name: 'Work' }])
     await settled()
@@ -329,7 +340,7 @@ describe('the rows of every space', () => {
     expect(tasks(store.of())).toEqual(['Job:Plan.md:Go'])
     expect(heard.at(-1)?.path).toBeNull()
     void store.follow({ op: 'moved', from: WORK, to: '/spaces/Job', kind: 'space', root: null })
-    expect(store.at('/spaces/Job/Plan.md')).toHaveLength(2)
+    expect(store.at('/spaces/Job/Plan.md').map((row) => row.root)).toEqual(['/spaces/Job', '/spaces/Job'])
     store.spacesAre([])
     expect(store.of()).toEqual([])
     expect(heard.at(-1)?.removed).toHaveLength(2)
@@ -376,7 +387,7 @@ test('a space’s AGENTS.md makes its rows like any note, at the top and in a fo
   await settled()
   answer(WORK)
   await settled()
-  const said = [...new Set(store.of('Work').map((row) => row.file.path))].sort()
+  const said = [...new Set(store.of(WORK).map((row) => row.file.path))].sort()
   expect(said).toEqual(['AGENTS.md', 'sub/AGENTS.md'])
 })
 test('the rows a view shows leave out every note that is protected and shut, and only those', async () => {
@@ -390,5 +401,5 @@ test('the rows a view shows leave out every note that is protected and shut, and
   await settled()
   const shut = (path: string) => path.startsWith(`${WORK}/Diary/`)
   expect(tasks(store.openOf(undefined, shut))).toEqual(['Work:Plan.md:Ship it'])
-  expect(tasks(store.openOf('Work', () => false))).toHaveLength(2)
+  expect(tasks(store.openOf(WORK, () => false))).toHaveLength(2)
 })

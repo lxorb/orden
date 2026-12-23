@@ -1,6 +1,7 @@
 import { BUTTON, groupName, type Row, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
 import { canWriteAt } from '../../sharing/src/api'
+import { rootedAt } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { notePath, writeRow } from './act'
 import { addNote } from './add'
@@ -40,18 +41,12 @@ function walkOf(live: LiveView): string[] {
   const hidden = layout === 'kanban' ? (live.view?.orden.hidden ?? []) : []
   for (const group of live.answer?.groups ?? []) {
     if (hidden.includes(groupName(group.key))) continue
-    for (const row of group.rows) {
-      const path = notePath(row)
-      if (path !== null) seen.add(path)
-    }
+    for (const row of group.rows) seen.add(notePath(row))
   }
   return [...seen]
 }
 export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, compact: boolean): Kit {
-  const writes = (row: Row) => {
-    const path = notePath(row)
-    return path === null || canWriteAt(path)
-  }
+  const writes = (row: Row) => canWriteAt(notePath(row))
   const reachable = () => {
     const at = live.writtenAt
     return at === null || canWriteAt(at)
@@ -75,9 +70,8 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
     },
     open(row, how = 'aside') {
       const path = notePath(row)
-      if (path === null) return
       const line = row.anchor?.line ?? 0
-      const away = compact ? workspace.spaces.find((one) => one.name === row.space) : undefined
+      const away = compact ? rootedAt(workspace.spaces, row.root) : undefined
       const there = away && away.id !== workspace.activeSpaceId ? workspace.selectSpace(away.id) : Promise.resolve()
       const opening = there.then(() =>
         how === 'aside' ? import('./peek').then((one) => one.peek(path, walkOf(live))) : workspace.open(path),

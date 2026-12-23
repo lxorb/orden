@@ -32,7 +32,7 @@ export async function baseRowsOf(
     const batch = notes.slice(at, at + AT_ONCE)
     const bodies = await Promise.all(batch.map((one) => noteText(env, space.id, one)))
     batch.forEach((one, index) => {
-      const read = noteRowsOf(space.name, one.path, bodies[index] ?? '', {
+      const read = noteRowsOf({ root: space.id, name: space.name }, one.path, bodies[index] ?? '', {
         stamp: { size: one.size, mtime: one.updated_at, ctime: 0 },
         meta: metaFromText(one.meta) ?? null,
       })

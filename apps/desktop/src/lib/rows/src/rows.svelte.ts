@@ -36,9 +36,9 @@ $effect.root(() => {
   })
 })
 export const rows = {
-  of: (space?: string): readonly Row[] => store.of(space),
-  shown: (space?: string): readonly Row[] =>
-    protection.any ? store.openOf(space, (path) => protection.locked(path)) : store.of(space),
+  of: (root?: string): readonly Row[] => store.of(root),
+  shown: (root?: string): readonly Row[] =>
+    protection.any ? store.openOf(root, (path) => protection.locked(path)) : store.of(root),
   at: (path: string): readonly Row[] => store.at(path),
   watch: (listener: RowsListener): (() => void) => store.watch(listener),
   settled: (listener: () => void): (() => void) => store.settled(listener),
