@@ -64,7 +64,7 @@ export class ChatPage {
     this.view.members.map((one) => ({ who: one.who, name: one.name ?? 'Deleted account' })),
   )
   get ready(): boolean {
-    return this.view.messages.length > 0 || !this.view.loading
+    return this.view.ready
   }
   readonly items: Item<Shown>[] = $derived.by(() =>
     rowsOf({

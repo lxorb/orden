@@ -45,6 +45,18 @@ class SlowCache extends MemoryCache {
     return rows
   }
 }
+class SlowAccount extends Account {
+  gate: Promise<void> | null = null
+  override remote(...asked: Parameters<Account['remote']>) {
+    const remote = super.remote(...asked)
+    const state: typeof remote.state = async (chat, before) => {
+      const page = await remote.state(chat, before)
+      if (before !== undefined) await this.gate
+      return page
+    }
+    return { ...remote, state }
+  }
+}
 function said(account: Account, count: number, who: Who = 'user:ben') {
   const next = random(count)
   for (let at = 0; at < count; at++) {
@@ -112,6 +124,25 @@ describe('a chat’s window', () => {
     await paging
     expect(view.messages.map((one) => one.seq)).toEqual(Array.from({ length: 1000 }, (_, at) => 101 + at))
     expect(view.atEnd).toBe(false)
+  })
+  test('shows what comes while the account is slow to answer for older ones, which then have what changed in them meanwhile (lxorb/orden-issues#2580)', async () => {
+    const account = new SlowAccount()
+    said(account, 200)
+    const { view, engine } = await opened(account)
+    let answer: () => void = () => undefined
+    account.gate = new Promise((done) => (answer = done))
+    const asked = vi.spyOn(account, 'stateBefore')
+    const paging = view.older()
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled())
+    const target = account.log.flatMap((one) => (one.kind === 'post' && one.seq === 100 ? [one.message] : []))[0] ?? ''
+    account.place('user:ben', { kind: 'edit', id: 'e1', target, body: 'mended' })
+    said(account, 1, 'user:cleo')
+    await engine.sync(CHAT)
+    expect(view.messages.at(-1)?.author).toBe('user:cleo')
+    answer()
+    await paging
+    expect(view.messages).toHaveLength(201)
+    expect(view.messages[99]?.body).toBe('mended')
   })
   test.each(['older', 'newer'] as const)('%s ones read before a jump to the end are left out', async (way) => {
     const account = new Account()

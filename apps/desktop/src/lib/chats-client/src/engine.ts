@@ -42,6 +42,7 @@ export class ChatEngine {
   private outbox: OwedRow[] = []
   private readonly placed = new Map<string, number>()
   private readonly lines = new Map<string, Promise<unknown>>()
+  private readonly fills = new Map<string, { since: Logged[]; done: Promise<boolean> }>()
   private readonly sending = new Set<string>()
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly tries = new Map<string, number>()
@@ -141,11 +142,10 @@ export class ChatEngine {
   sync(id: string): Promise<void> {
     return this.line(id, async () => {
       if (this.halted()) return
-      const chat = this.chatOf(id)
+      let chat: CachedChat | null = this.chatOf(id)
       const head = chat.row?.lastSeq ?? 0
-      if ((chat.seq === 0 && !chat.complete) || head - chat.seq > MOST_BEHIND) {
-        if (!(await this.firstCopy(chat))) return
-      }
+      if ((chat.seq === 0 && !chat.complete) || head - chat.seq > MOST_BEHIND) chat = await this.firstCopy(chat)
+      if (!chat) return
       for (let pages = 0; pages < PAGES_A_TURN && !this.stopped; pages++) {
         const page = await this.remote.events(id, chat.seq)
         if (!page) return
@@ -170,11 +170,10 @@ export class ChatEngine {
   }
   async recopy(): Promise<void> {
     await Promise.all(
-      [...this.chats.values()].map((chat) =>
-        this.line(chat.id, () => {
-          chat.seq = 0
-          chat.older = null
-          chat.complete = false
+      [...this.chats.keys()].map((id) =>
+        this.line(id, () => {
+          const chat = this.chats.get(id)
+          if (chat) this.chats.set(id, { ...chat, seq: 0, older: null, complete: false })
           return Promise.resolve()
         }),
       ),
@@ -186,14 +185,13 @@ export class ChatEngine {
     if (chat.row) chat.row = { ...chat.row, lastSeq: Math.max(chat.row.lastSeq, seq) }
     void this.sync(id)
   }
-  private async firstCopy(chat: CachedChat): Promise<boolean> {
-    const page = await this.remote.state(chat.id)
-    if (!page || this.halted()) return false
+  private async firstCopy(was: CachedChat): Promise<CachedChat | null> {
+    const page = await this.remote.state(was.id)
+    if (!page || this.halted() || this.chats.get(was.id) !== was) return null
     const kept = keptOf(page, page.messages)
-    chat.seq = page.seq
-    chat.older = page.next
-    chat.complete = page.next === null
-    if (chat.row) chat.row = { ...chat.row, meta: page.meta }
+    const row = was.row && { ...was.row, meta: page.meta }
+    const chat = { ...was, seq: page.seq, older: page.next, complete: page.next === null, row }
+    this.chats.set(chat.id, chat)
     await this.cache.write([
       { t: 'forget', chat: chat.id },
       { t: 'chat', chat: { ...chat } },
@@ -201,16 +199,27 @@ export class ChatEngine {
     ])
     this.settle(chat)
     this.say({ t: 'messages', chat: chat.id, kept, gone: [], arrived: [] })
-    return true
+    return chat
   }
   fill(id: string): Promise<boolean> {
+    const going = this.fills.get(id)
+    if (going) return going.done
+    const since: Logged[] = []
+    const done = this.filled(this.chatOf(id), since).finally(() => this.fills.delete(id))
+    this.fills.set(id, { since, done })
+    return done
+  }
+  private async filled(chat: CachedChat, since: readonly Logged[]): Promise<boolean> {
+    const { id } = chat
+    if (this.halted() || chat.complete || (chat.seq === 0 && chat.older === null)) return false
+    const page = await this.remote.state(id, chat.older ?? undefined)
+    if (!page) return false
     return this.line(id, async () => {
-      const chat = this.chatOf(id)
-      if (this.halted() || chat.complete || (chat.seq === 0 && chat.older === null)) return false
-      const page = await this.remote.state(id, chat.older ?? undefined)
-      if (!page) return false
-      const ids = page.messages.map((one) => one.id)
-      const have = new Set((await this.cache.messages(id, ids)).map((one) => one.message.id))
+      if (this.halted()) return false
+      const ids = new Set(page.messages.map((one) => one.id))
+      const missed = since.some((event) => event.seq > page.seq && mayChange(event, ids))
+      if (this.chats.get(id) !== chat || missed) return true
+      const have = new Set((await this.cache.messages(id, [...ids])).map((one) => one.message.id))
       if (this.halted()) return false
       const fresh = page.messages.filter((one) => !have.has(one.id))
       const kept = keptOf(page, fresh)
@@ -243,6 +252,7 @@ export class ChatEngine {
       }
     }
     chat.seq = seq
+    this.fills.get(id)?.since.push(...fresh)
     const last = fresh.at(-1)
     if (chat.row && last && seq > chat.row.lastSeq) {
       chat.row = {
@@ -502,6 +512,10 @@ function needsOf(event: Event): string[] {
   const post = event.kind === 'schedule' ? event.post : event.kind === 'post' ? event : null
   if (post) return [post.parent, post.quote].filter((one): one is string => one !== undefined)
   return 'target' in event ? [event.target] : []
+}
+function mayChange(event: Logged, ids: ReadonlySet<string>): boolean {
+  if (event.kind === 'post') return event.parent !== undefined && ids.has(event.parent)
+  return event.kind === 'delete' || ('target' in event && ids.has(event.target))
 }
 function keptOf(page: StatePage, messages: readonly Message[]): Kept[] {
   return messages.map((message) => ({ message, upto: page.seq }))

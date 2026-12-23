@@ -9,6 +9,7 @@ export interface Span {
   readonly atStart: boolean
   readonly atEnd: boolean
 }
+export const UNREAD: Span = { rows: [], atStart: false, atEnd: false }
 export const firstOf = ({ rows }: Span): number | undefined => rows[0]?.message.seq
 export const lastOf = ({ rows }: Span): number | undefined => rows.at(-1)?.message.seq
 export function newestOf(span: Span): Span {
