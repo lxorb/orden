@@ -288,6 +288,7 @@ jobs:
           SEEDS: ${{ inputs.seeds }}
         run: |
           failed=0
+          if [ "$RUNNER_OS" = Linux ]; then python3 -m pip install --quiet --break-system-packages python-xlib; fi
           for seed in ${SEEDS:-2416}; do
             drive=(scripts/pane-front-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --switches "${SWITCHES:-120}" --seed "$seed")
             case "$RUNNER_OS" in
