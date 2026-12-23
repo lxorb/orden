@@ -1,4 +1,4 @@
-import { providePort, type SyncHostPort } from '@orden/contracts'
+import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { ONE, rootIdentity } from '../../platform/src/api'
 import type { SpaceState } from './places'
@@ -46,10 +46,6 @@ providePort('backend.web', {
     return Promise.reject(new Error(`${command} is not here`))
   },
 })
-const host: Pick<SyncHostPort, 'invokeArriving'> = {
-  invokeArriving: (command) => Promise.reject(new Error(`${command} is not here`)),
-}
-providePort('sync.host', host as SyncHostPort)
 const ROOT = '/home/me/.local/share/so.orden.Orden/Spaces/Two'
 const engine = {
   core: {

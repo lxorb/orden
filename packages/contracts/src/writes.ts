@@ -19,7 +19,7 @@ export interface WriteGate {
   refuses(path: string): 'read' | 'unguarded' | null
   holdsSpaceAt(path: string): boolean
 }
-export interface ArrivedWrites {
+interface ArrivedWrites {
   now(path: string, content: string, was: Was): Promise<unknown>
 }
 export interface WritePorts {

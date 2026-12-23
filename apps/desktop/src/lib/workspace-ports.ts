@@ -21,7 +21,6 @@ import {
 import { sync } from './sync-store/src/api'
 import { workspace } from './workspace/src/api'
 import { serveWorkspace } from './workspace/src/services'
-import { openTodoNote } from './todo-notes'
 
 providePort('files.bytes', { write: writeBytes })
 serveWorkspace({
@@ -108,7 +107,6 @@ if (__ORDEN_APP__ === 'orden') {
       return workspace.tabs
     },
   })
-  providePort('todos.notes', { open: openTodoNote })
   providePort('time.open', {
     show: (spec) => {
       const open = workspace.singleHere('time')

@@ -1,4 +1,5 @@
-import { portOf, whenPortProvided } from '@orden/contracts'
+import { whenPortProvided } from '@orden/contracts'
+import { forget, keep, storedText } from '../../platform/src/api'
 import { openTodoDisk } from './disk'
 import { followingMoves } from './relink'
 import { todoServer } from './server'
@@ -19,24 +20,22 @@ const browserWorld: StoreWorld = {
 }
 export const todos = new TodoStore(browserWorld)
 function device(): string {
-  const storage = portOf('sync.storage')
-  const held = storage.ok ? storage.value.text(DEVICE) : null
+  const held = storedText(DEVICE)
   if (held) return held
   const made = crypto.randomUUID().replace(/-/g, '')
-  if (storage.ok) storage.value.keepText(DEVICE, made)
+  keep(DEVICE, made)
   return made
 }
 function ownerOf(token: string | null, user: { id: string } | null): string | null {
-  const storage = portOf('sync.storage')
   if (token === null) {
-    if (storage.ok) storage.value.forget(OWNER)
+    forget(OWNER)
     return null
   }
   if (user) {
-    if (storage.ok) storage.value.keepText(OWNER, user.id)
+    keep(OWNER, user.id)
     return user.id
   }
-  return storage.ok ? storage.value.text(OWNER) : null
+  return storedText(OWNER)
 }
 let started = false
 let firstOpened: () => void = () => undefined

@@ -89,8 +89,6 @@ export const showQuickAdd = (prefill?: QuickAddPrefill): void => provided['quick
 export const iconChoosing = () => provided['icons.choice'] ?? null
 export const keyPressed = (id: string, event: KeySeen): boolean => provided.keys?.pressed(id, event) ?? false
 export const keyHint = (id: string): string | undefined => provided.keys?.hint(id)
-export const todoNotes = () => provided['todos.notes'] ?? null
-export const todoAi = () => provided['todos.ai'] ?? null
 export const timePlaces = () => provided['time.places'] ?? NO_TIME_PLACES
 export function showTime(spec: string): boolean {
   provided['time.open']?.show(spec)

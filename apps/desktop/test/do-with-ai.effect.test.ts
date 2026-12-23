@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto'
 import { providePort, type SyncWorkspacePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { chatStore, todoWithAi } from '../src/lib/ai-chat/src/api'
-import { addTask, todos, type Todo } from '../src/lib/tasks-model/src/api'
+import { chatStore } from '../src/lib/ai-chat/src/api'
+import { addTask, todos } from '../src/lib/tasks-model/src/api'
 import { TodosBoard, TodosPanel } from '../src/lib/tasks-views/src/api'
 import { prompt } from '../src/lib/ui-kit/src/api'
 
@@ -19,9 +19,6 @@ providePort('sync.account', {
   askBeforeLeaving: () => undefined,
 })
 providePort('sync.workspace', { activeSpace: { id: 'home', name: 'Home' } } as unknown as SyncWorkspacePort)
-providePort('todos.ai', {
-  run: async (todo, space) => (await todoWithAi()).doWithAi(todo as Todo, space),
-})
 const { chat } = await chatStore()
 const started = vi.spyOn(chat, 'startAside').mockImplementation(() => Promise.reject(new Error('not here')))
 let close: (() => void) | undefined

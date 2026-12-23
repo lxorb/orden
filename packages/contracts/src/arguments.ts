@@ -1,6 +1,6 @@
 type Said = Readonly<Record<string, unknown>>
 const isSaid = (value: unknown): value is Said => typeof value === 'object' && value !== null && !Array.isArray(value)
-export interface AgentArgument {
+interface AgentArgument {
   readonly type?: string | readonly string[]
   readonly items?: { readonly type?: string }
   readonly description?: string

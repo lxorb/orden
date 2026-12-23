@@ -2,14 +2,14 @@ import type { SidebarPanelId } from './shell'
 import type { MenuMark } from './tab-kinds'
 
 export type SidebarPartId = SidebarPanelId | 'scratchpad'
-export type SidebarMenuItem = {
+type SidebarMenuItem = {
   readonly label: string
   readonly icon?: MenuMark
   readonly dot?: string
   readonly checked?: boolean
   readonly run: () => void
 } & ({ readonly icon: MenuMark } | { readonly dot: string })
-export type SidebarMenuEntry = SidebarMenuItem | null
+type SidebarMenuEntry = SidebarMenuItem | null
 export interface SidebarTool {
   readonly id: string
   readonly label: string

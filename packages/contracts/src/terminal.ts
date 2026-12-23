@@ -1,9 +1,9 @@
 import type { TabMenuEntry } from './tab-kinds'
 
-export interface TerminalShell {
+interface TerminalShell {
   readonly id: string
 }
-export interface TerminalLinesPort {
+interface TerminalLinesPort {
   readonly typeIn: (
     line: string,
     pick: (shells: readonly TerminalShell[], chosen: TerminalShell | undefined) => TerminalShell | undefined,
@@ -24,7 +24,7 @@ interface TerminalJudgePort {
     folder: string,
   ) => Promise<boolean>
 }
-export type KeyOwner = 'app' | 'shell'
+type KeyOwner = 'app' | 'shell'
 export interface TerminalKeyRow {
   readonly ids: readonly string[]
   readonly keys: string

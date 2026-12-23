@@ -1,42 +1,7 @@
 import { providePort } from '@orden/contracts'
 import { account, api, ApiError, BASE, fromServer, request } from './accounts/src/api'
-import {
-  forget,
-  keep,
-  keepJson,
-  BYTES_WITHIN,
-  fetchInTime,
-  stored,
-  storedText,
-  invoke,
-  invokeArriving,
-  isDesktop,
-  isNative,
-  joinPath,
-  platform,
-  waited,
-} from './platform/src/api'
+import { BYTES_WITHIN, fetchInTime } from './platform/src/api'
 
-providePort('sync.host', {
-  get isNative() {
-    return isNative
-  },
-  get isDesktop() {
-    return isDesktop
-  },
-  platform: () => platform(),
-  invoke: (command, args) => invoke(command, args),
-  invokeArriving: (command, args) => invokeArriving(command, args),
-  joinPath: (dir, relative) => joinPath(dir, relative),
-})
-providePort('sync.storage', {
-  text: (name) => storedText(name),
-  json: (key) => stored(key),
-  keepText: (name, value) => keep(name, value),
-  keepJson: (key, value) => keepJson(key, value),
-  forget: (name) => forget(name),
-})
-providePort('sync.clock', { now: () => Date.now(), waited: (ms) => waited(ms) })
 providePort('sync.account', {
   get token() {
     return account.token

@@ -38,8 +38,6 @@ import {
   iconChoosing,
   keyHint,
   keyPressed,
-  todoAi,
-  todoNotes,
   timePlaces,
   NO_TIME_PLACES,
   runCommand,
@@ -134,20 +132,21 @@ describe('a write refused', () => {
 })
 describe('ports', () => {
   it('answers a missing port with a result, not a throw, and the bound one once provided', () => {
-    expect(portProvided('sync.clock')).toBe(false)
-    const missing = portOf('sync.clock')
+    expect(portProvided('time.open')).toBe(false)
+    const missing = portOf('time.open')
     expect(missing.ok).toBe(false)
     if (!missing.ok) expect(missing.error.kind).toBe('missing')
-    const heard: number[] = []
-    whenPortProvided('sync.clock', (clock) => heard.push(clock.now()))
+    const heard: unknown[] = []
+    whenPortProvided('time.open', (port) => heard.push(port))
     expect(heard).toEqual([])
-    const unbind = providePort('sync.clock', { now: () => 7, waited: () => Promise.resolve() })
-    expect(heard).toEqual([7])
-    whenPortProvided('sync.clock', (clock) => heard.push(clock.now() + 1))
-    expect(heard).toEqual([7, 8])
-    expect(needPort('sync.clock').now()).toBe(7)
+    const port = { show: () => undefined }
+    const unbind = providePort('time.open', port)
+    expect(heard).toEqual([port])
+    whenPortProvided('time.open', (again) => heard.push(again))
+    expect(heard).toEqual([port, port])
+    expect(portOf('time.open')).toEqual({ ok: true, value: port })
     unbind()
-    expect(portProvided('sync.clock')).toBe(false)
+    expect(portProvided('time.open')).toBe(false)
   })
   it('opens the time tracker where an app says how, and sees no place in an app with no workspace', () => {
     expect(showTime('{}')).toBe(false)
@@ -161,11 +160,9 @@ describe('ports', () => {
     expect(shown).toEqual(['{"range":"day"}'])
     expect(showTime('{}')).toBe(false)
   })
-  it('takes no key and opens no note of a todo in an app that has neither shortcuts nor a workspace', () => {
+  it('takes no key in an app that has no shortcuts', () => {
     expect(keyPressed('tree.delete', { key: 'Delete' })).toBe(false)
     expect(keyHint('tree.delete')).toBeUndefined()
-    expect(todoNotes()).toBe(null)
-    expect(todoAi()).toBe(null)
     const unbind = providePort('keys', {
       pressed: (id, event) => id === 'tree.delete' && event.key === 'Delete',
       hint: () => 'Del',
@@ -184,19 +181,20 @@ describe('ports', () => {
     expect(said).toEqual(['That image does not fit in your storage.'])
   })
   it('throws for a needed port nothing bound, naming it, and hands over the bound one', () => {
-    expect(() => needPort('sync.clock')).toThrow("no module has provided the port 'sync.clock' yet")
-    const clock = { now: () => 3, waited: () => Promise.resolve() }
-    const unbind = providePort('sync.clock', clock)
-    expect(needPort('sync.clock')).toBe(clock)
+    expect(() => needPort('time.open')).toThrow("no module has provided the port 'time.open' yet")
+    const port = { show: () => undefined }
+    const unbind = providePort('time.open', port)
+    expect(needPort('time.open')).toBe(port)
     unbind()
   })
   it('lets a later binding replace an earlier one, and an old unbind leave the new one alone', () => {
-    const first = providePort('sync.clock', { now: () => 1, waited: () => Promise.resolve() })
-    const second = providePort('sync.clock', { now: () => 2, waited: () => Promise.resolve() })
+    const later = { show: () => undefined }
+    const first = providePort('time.open', { show: () => undefined })
+    const second = providePort('time.open', later)
     first()
-    expect(needPort('sync.clock').now()).toBe(2)
+    expect(needPort('time.open')).toBe(later)
     second()
-    expect(portProvided('sync.clock')).toBe(false)
+    expect(portProvided('time.open')).toBe(false)
   })
 })
 describe('agent verbs', () => {

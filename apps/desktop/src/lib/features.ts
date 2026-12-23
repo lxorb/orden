@@ -22,7 +22,6 @@ import { askPart, loadRewriteSheet, rewritingStore } from './ai-chat/src/api'
 import { outlinePart } from './pages/src/api'
 import { scratchpadPart } from './scratchpad/src/api'
 import { iconChoice } from './icon-picker/src/api'
-import type { Todo } from './tasks-model/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
 import { loadSavePlace } from './save-place/src/api'
@@ -119,10 +118,6 @@ registerSurfaces({
   links: () => import('./links-panel/src/api').then((one) => one.loadLinksPanel()),
 })
 if (__AI__) registerSidebarPart(askPart)
-if (__AI__)
-  providePort('todos.ai', {
-    run: async (todo, space) => (await (await import('./ai-chat/src/api')).todoWithAi()).doWithAi(todo as Todo, space),
-  })
 registerSidebarPart(outlinePart)
 registerSidebarPart(scratchpadPart)
 if (__ORDEN_APP__ === 'orden')
@@ -171,12 +166,6 @@ providePort('commands.app', {
     const { appCommands } = await import('./commands/src/api')
     return appCommands(view as Parameters<typeof appCommands>[0])
   },
-})
-providePort('editor.menu', {
-  show: (event: MouseEvent, view, path) =>
-    void Promise.all([import('./editor-menu/src/api'), commandRowsLoaded()]).then(([one]) =>
-      one.showEditorMenu(event, view as Parameters<typeof one.showEditorMenu>[1], path),
-    ),
 })
 if (__AI__) registerCommandRows('ai-accounts', async () => (await import('./ai-providers/src/api')).accountRows)
 registerCommandRows('record', async () => (await import('./dictation/src/api')).recordRows)

@@ -2,34 +2,15 @@ import type { Entry, ItemMeta, MetaPatch } from './item'
 import type { Bookmark } from './bookmark'
 import type { SpaceRole } from './user'
 
-export interface SyncHostPort {
-  readonly isNative: boolean
-  readonly isDesktop: boolean
-  platform(): string
-  invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>
-  invokeArriving<T>(command: string, args?: Record<string, unknown>): Promise<T>
-  joinPath(dir: string, relative: string): string
-}
-export interface SyncStoragePort {
-  text(key: string): string | null
-  json(key: string): unknown
-  keepText(key: string, value: string): boolean
-  keepJson(key: string, value: unknown): boolean
-  forget(key: string): void
-}
-export interface SyncClockPort {
-  now(): number
-  waited(ms?: number): Promise<void>
-}
-export interface SyncRemoteSpace {
+interface SyncRemoteSpace {
   readonly id: string
   readonly name: string
   readonly role: SpaceRole
 }
-export interface SyncUser {
+interface SyncUser {
   readonly id: string
 }
-export interface SyncAccountPort {
+interface SyncAccountPort {
   readonly token: string | null
   readonly user: SyncUser | null
   readonly spaces: readonly SyncRemoteSpace[]
@@ -41,7 +22,7 @@ export interface SyncAccountPort {
   forgetWithSession(clear: (kept: boolean) => void): void
   askBeforeLeaving(ask: () => Promise<boolean>): void
 }
-export interface SyncRemoteNote {
+interface SyncRemoteNote {
   readonly id: string
   readonly path: string
   readonly seq: number
@@ -108,22 +89,22 @@ export interface SyncPositioned {
     names: readonly string[],
   ): { drawn: readonly string[]; done: Promise<unknown> } | null
 }
-export interface SyncDescribing {
+interface SyncDescribing {
   describedIn(root: string): Readonly<Record<string, ItemMeta>> | null
   describe(root: string, patches: Readonly<Record<string, MetaPatch>>): Promise<string[] | null>
 }
-export interface SyncWriteHearing {
+interface SyncWriteHearing {
   there(path: string): Promise<boolean>
   made(path: string): Promise<void>
   changed?(path: string): Promise<void>
   wrote(path: string, content: string): void
 }
-export interface SyncSpace {
+interface SyncSpace {
   readonly id: string
   readonly name: string
   readonly root: string
 }
-export interface SyncRootMove {
+interface SyncRootMove {
   readonly from: string
   readonly to: string
 }
@@ -137,7 +118,7 @@ export interface SyncNote {
   readonly live: object
   reads: boolean
 }
-export interface SyncOpenNote<Note extends SyncNote = SyncNote> {
+interface SyncOpenNote<Note extends SyncNote = SyncNote> {
   readonly key: string
   readonly path: string
   readonly note: Note
@@ -211,7 +192,7 @@ export interface SyncPairing {
   share(root: string, shared: boolean): void
   unsent?(root: string): Promise<boolean>
 }
-export interface SyncPairingPort {
+interface SyncPairingPort {
   pairSpaces(token: string, pairing: SyncPairing): Promise<void>
 }
 interface HubDevicePort {
@@ -220,9 +201,6 @@ interface HubDevicePort {
 }
 export interface SyncPorts {
   readonly 'hub.device': HubDevicePort
-  readonly 'sync.host': SyncHostPort
-  readonly 'sync.storage': SyncStoragePort
-  readonly 'sync.clock': SyncClockPort
   readonly 'sync.account': SyncAccountPort
   readonly 'sync.api': SyncApiPort
   readonly 'sync.workspace': SyncWorkspacePort

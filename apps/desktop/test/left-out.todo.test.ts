@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { keyHint, keyPressed, portProvided, todoNotes } from '@orden/contracts'
+import { keyHint, keyPressed, portProvided } from '@orden/contracts'
 import { memoryStorage } from './disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -16,11 +16,10 @@ const { isOwnLink } = await import('../src/lib/platform/src/api')
 test('Orden Todo is the todos of the account: no time tracker, no keys, no pairing', () => {
   expect([__ORDEN_APP__, todosOn(), timeOn()]).toEqual(['todo', true, false])
   expect([keyPressed('tree.delete', { key: 'Delete' }), keyHint('tree.delete')]).toEqual([false, undefined])
-  const ports = ['sync.account', 'sync.storage', 'sync.pairing', 'keys'] as const
-  expect(ports.map((one) => portProvided(one))).toEqual([true, true, false, false])
+  const ports = ['sync.account', 'sync.pairing', 'keys'] as const
+  expect(ports.map((one) => portProvided(one))).toEqual([true, false, false])
 })
 test('a note linked from a todo there opens in Orden Notes, by a link only Orden takes', async () => {
-  expect(todoNotes()).toBe(null)
   await openNote('Trip plans#Packing')
   expect(opened).toEqual(['orden://open?path=Trip%20plans'])
   expect(

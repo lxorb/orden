@@ -1,4 +1,4 @@
-export interface BackendPort {
+interface BackendPort {
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>
 }
 export interface BackendPorts {

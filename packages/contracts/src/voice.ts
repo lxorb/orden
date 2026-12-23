@@ -1,7 +1,7 @@
 export interface VoiceRecording {
   stop(): Promise<void>
 }
-export interface VoicePort {
+interface VoicePort {
   record(piece: (bytes: ArrayBuffer, extension: string) => void): Promise<VoiceRecording>
   wordsIn(bytes: ArrayBuffer): Promise<string>
 }

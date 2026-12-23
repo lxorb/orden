@@ -13,7 +13,7 @@ interface TabMenuRow {
   readonly more?: () => Promise<TabMenuEntry[]>
   readonly run: () => void
 }
-export type TabMenuItem = TabMenuRow & ({ readonly icon: MenuMark } | { readonly dot: string })
+type TabMenuItem = TabMenuRow & ({ readonly icon: MenuMark } | { readonly dot: string })
 export type TabMenuEntry = TabMenuItem | null
 export interface TabUsage {
   readonly cpu: number
@@ -28,7 +28,7 @@ export interface TabStream {
   readonly rtt: number | null
   readonly encoder: string | null
 }
-export interface TabFacts {
+interface TabFacts {
   readonly host: string | null
   readonly usage: TabUsage | null
   readonly stream: TabStream | null

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { portOf } from '@orden/contracts'
+  import { commandRowsLoaded } from '@orden/contracts'
   import { onDestroy } from 'svelte'
   import {
     createEditor,
@@ -166,12 +166,12 @@
     })
     editor = view
     if (readOnly) setReadOnlyMode(view, true)
-    const textMenu = portOf('editor.menu')
     const menu = (event: MouseEvent) => {
-      if (!textMenu.ok) return
       event.preventDefault()
       event.stopPropagation()
-      textMenu.value.show(event, view, canvasPath)
+      void Promise.all([import('../../editor-menu/src/api'), commandRowsLoaded()]).then(([{ showEditorMenu }]) =>
+        showEditorMenu(event, view, canvasPath),
+      )
     }
     const focused = () => views.hold(view)
     const blurred = (event: FocusEvent) => {
@@ -181,7 +181,7 @@
       })
     }
     const pressed = (event: PointerEvent) => {
-      if (textMenu.ok && event.button === 2) event.stopPropagation()
+      if (event.button === 2) event.stopPropagation()
     }
     host.addEventListener('contextmenu', menu)
     host.addEventListener('pointerdown', pressed)

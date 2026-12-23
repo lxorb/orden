@@ -7,7 +7,7 @@ export interface SettingsWindowPort {
   readonly space: string | null
   show(section?: SettingsSectionId, space?: string | null): void
 }
-export interface SettingsAskPort {
+interface SettingsAskPort {
   ask(system: string, said: string): Promise<string | null>
 }
 export interface SettingsPorts {
