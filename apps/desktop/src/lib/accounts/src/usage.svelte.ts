@@ -1,7 +1,7 @@
 import { account } from './account.svelte'
 import { api } from './client'
 
-export const NEARLY_FULL = 0.9
+const NEARLY_FULL = 0.9
 class Usage {
   used = $state(0)
   limit = $state(0)
