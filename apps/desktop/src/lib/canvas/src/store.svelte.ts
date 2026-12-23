@@ -21,6 +21,8 @@ import type { NoteDoc, Tab } from '../../documents/src/api'
 
 const PADDING = 48
 const WRITE_DELAY = 1_200
+const WRITE_AT_MOST = 10_000
+const LATE_DELAY = 50
 const PRINTED_AT_ONCE = 10_000
 const FEW_PICKED = 16
 export interface Sighted {
@@ -64,8 +66,21 @@ export class CanvasStore implements PlaneSurface {
   readonly note: NoteDoc
   private readonly history: CanvasHistory
   private at = -1
-  holding = false
-  private readonly writing = afterQuiet(() => (this.holding ? this.writing() : this.commit()), WRITE_DELAY)
+  #holding = false
+  #late = false
+  set holding(on: boolean) {
+    const lifted = this.#holding && !on
+    this.#holding = on
+    if (lifted && this.#late) this.writing()
+  }
+  private readonly writing = afterQuiet(
+    () => {
+      this.#late = this.#holding
+      if (!this.#late) this.commit()
+    },
+    () => (this.#late ? LATE_DELAY : WRITE_DELAY),
+    WRITE_AT_MOST,
+  )
   private during: string | null = null
   private wrote: Written | null = null
   private opened: { canvas: Canvas; revision: number } | null = null

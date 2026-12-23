@@ -182,16 +182,21 @@ describe('a gesture that edits as it goes', () => {
     store.undo()
     expect(ids(store.canvas)).toEqual(['a', 'b'])
   })
-  test('writes the file when the drag has gone quiet rather than on every point', () => {
+  test('is in the file within ten seconds of writing without a rest, and never while the pen is down', () => {
     vi.useFakeTimers()
     try {
       const { store, note } = opened()
-      const before = note.text
-      draw(store, { ...store.canvas, nodes: [card('a')] }, 'rub:1')
-      expect(ids(store.canvas)).toEqual(['a'])
-      expect(note.text).toBe(before)
-      vi.advanceTimersByTime(1300)
-      expect(ids(readCanvas(note.text))).toEqual(['a'])
+      const written = vi.spyOn(note, 'replace')
+      for (let stroke = 0; stroke < 12; stroke++) {
+        store.holding = true
+        const before = written.mock.calls.length
+        vi.advanceTimersByTime(900)
+        expect(written).toHaveBeenCalledTimes(before)
+        store.holding = false
+        draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card(`s${stroke}`)] })
+        vi.advanceTimersByTime(100)
+      }
+      expect(written).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
