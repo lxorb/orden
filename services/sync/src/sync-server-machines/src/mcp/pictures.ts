@@ -1,22 +1,18 @@
 import { base64Of, type Env, pictureHash } from '../../../sync-server/src/api'
 import { accountById } from '../../../sync-server-accounts/src/api'
 import { blobKey, seesPicture, shownInPublic } from '../../../sync-server-engine/src/api'
+import { string, tool } from './tool'
 import type { TokenRow } from './tokens'
 
 const SHOWN = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 const MOST_BYTES = 4 * 1024 * 1024
 export const PICTURE_TOOLS = [
-  {
-    name: 'read_picture',
-    description:
-      'Look at a picture a note shows. Give its address as the note writes it, such as https://orden.so/i/<hash>.png.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { address: { type: 'string' } },
-      required: ['address'],
-    },
-  },
+  tool(
+    'read_picture',
+    'Look at a picture a note shows. Give its address as the note writes it, such as https://orden.so/i/<hash>.png.',
+    { address: string },
+    ['address'],
+  ),
 ]
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 const said = (text: string): Content[] => [{ type: 'text', text }]
