@@ -1,4 +1,4 @@
-import { CodeBlocks, WORDS } from '@orden/markdown/fences'
+import { CodeBlocks, HEADING, WORDS } from '@orden/markdown/fences'
 import { type FrontMatterBlock, frontMatterBlock, valueClosesAt } from '@orden/markdown/front-matter'
 import { codeSpans, inCode, TAG_NAME, tagAt } from '@orden/markdown/tags'
 
@@ -176,7 +176,6 @@ function readInline(body: string, front: FrontMatterBlock | null, out: TagUse[])
   }
 }
 const OPENS_BLOCK = /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|>|#{1,6}(?:[ \t]|$))/
-const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/
 function blocksOf(body: string, at: number): [number, number][] {
   const out: [number, number][] = []
   const code = new CodeBlocks()

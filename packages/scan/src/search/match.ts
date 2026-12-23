@@ -1,7 +1,7 @@
 import { frontMatterBlock, frontMatterKeys, frontMatterList } from '@orden/markdown/front-matter'
 import { searchBacktracksWildly } from '@orden/markdown/pattern-cost'
 import { taskAt } from '@orden/markdown/tasks'
-import { CodeBlocks, WORDS } from '@orden/markdown/fences'
+import { CodeBlocks, HEADING, WORDS } from '@orden/markdown/fences'
 import { lineAt, lineStarts } from './lines'
 import { isEmpty, type Query, type Unit } from './query'
 import { tagPath, tagsIn } from './tags'
@@ -39,7 +39,6 @@ export interface Hit {
 const LINE = 200
 const shownLine = (raw: string): string => Array.from(raw.trim()).slice(0, LINE).join('')
 export const shownWhole = (text: string): boolean => Array.from(text).length < LINE
-const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/
 export interface Work {
   notes: number
   regions: number

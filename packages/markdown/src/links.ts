@@ -487,7 +487,7 @@ export const slugify = (text: string): string =>
     .trim()
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s+/g, '-') || 'section'
-const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(.*)\r?$/
+const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]/
 const HEADING_LINE = /^[ \t]{0,3}#{1,6}((?:[ \t].*)?)\r?$/
 const CLOSING_HASHES = /[ \t]+#+[ \t]*$/
 export const isHeading = (line: string): boolean => HEADING.test(line)
@@ -517,7 +517,6 @@ export interface HeadingRow {
   line: number
   from: number
 }
-const ATX = /^[ \t]{0,3}(#{1,6})[ \t]/
 const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*\r?$/
 const NOT_PROSE =
   /^(?: {4}|\t|[ \t]*(?:[>|]|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\r?$))| {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*\r?$)/
@@ -531,7 +530,7 @@ export function headingRows(text: string): HeadingRow[] {
       prose = []
       continue
     }
-    const atx = ATX.exec(row.text)
+    const atx = HEADING.exec(row.text)
     const under = UNDERLINE.exec(row.text)
     const first = prose?.[0]
     if (atx) {
@@ -777,7 +776,7 @@ function looseListStart(rows: readonly Lined[], first: number): number {
   }
   return start
 }
-export const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/
+export const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]/
 export function openFenceIn(rows: readonly Lined[], first: number, last: number): boolean {
   const { runOf, unclosed } = layoutOf(rows)
   for (let line = first; line <= last; line++) {

@@ -1,6 +1,6 @@
 import { COVER_KEY } from '@orden/markdown/cover'
 import { frontMatterList, frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
-import { blockIds, findLinks, headingsOf, type LinkKind } from '@orden/markdown/links'
+import { blockIds, findLinks, headingsOf, headingText, isHeading, type LinkKind } from '@orden/markdown/links'
 import type { ScannedTask, Stamp } from '@orden/bases/scan'
 import { tagsIn } from './search/tags'
 import { readWebFile } from './shortcut'
@@ -102,20 +102,15 @@ function contextAt(text: string, at: number): string {
     .trim()
     .slice(0, CONTEXT)
 }
-const BARE_HEADING = /^ {0,3}#{1,6}[ \t](.*)$/
 const loose = (words: string): string =>
   words
     .replace(/[<>:"/\\|?* -]/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[.\s]+|[.\s]+$/g, '')
 export function saysNothing(content: string, name: string): boolean {
-  const lines = stripFrontMatter(content)
-    .split(/\r?\n/)
+  const [first, ...rest] = stripFrontMatter(content)
+    .split('\n')
     .filter((line) => line.trim() !== '')
-  if (lines.length === 0) return true
-  if (lines.length > 1) return false
-  const heading = BARE_HEADING.exec(lines[0] ?? '')
-  if (heading === null) return false
-  const words = (heading[1] ?? '').trim().replace(/#+$/, '').trim()
-  return loose(name) !== '' && loose(words) === loose(name)
+  if (first === undefined) return true
+  return rest.length === 0 && isHeading(first) && loose(name) !== '' && loose(headingText(first)) === loose(name)
 }
