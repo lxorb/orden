@@ -501,9 +501,11 @@ export class InternalFolder {
   }
   save(): Promise<void> {
     const { gen } = this
+    let tried = false
     return this.op(() =>
       this.change(() => {
-        if (this.gen !== gen) throw new ChangedSince(this.name)
+        if (tried || this.gen !== gen) throw new ChangedSince(this.name)
+        tried = true
         return []
       }),
     )

@@ -1,3 +1,4 @@
+import { ChangedSince } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { type InternalBytes, InternalFolder, type InternalWorld } from './folder'
 import { MemoryBytes, sharedWindows } from './memory'
@@ -123,6 +124,17 @@ describe('a folder Orden keeps', () => {
     bytes.writeSlot = () => Promise.resolve(false)
     await expect(folder.write('Plan.md', 'two')).rejects.toThrow('changes each time it is written')
     expect(bytes.blobs.size).toBe(1)
+  })
+  test('files taken in are not said to be saved when the slot was not as it was read', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    await folder.adopt('Plan.md', new TextEncoder().encode('one'))
+    const land = bytes.writeSlot.bind(bytes)
+    bytes.writeSlot = () => {
+      bytes.writeSlot = land
+      return Promise.resolve(false)
+    }
+    await expect(folder.save()).rejects.toThrow(ChangedSince)
   })
   test('an index that landed though its write said it failed names a file that is there', async () => {
     const bytes = new MemoryBytes()
