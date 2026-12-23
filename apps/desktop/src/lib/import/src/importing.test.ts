@@ -60,4 +60,16 @@ describe('a folder picked whole', () => {
     expect(importing.folder).toBe('Vault')
     expect(importing.plan?.files.map((one) => one.path).sort()).toEqual(['Home.md', 'Sub/Leaf.md'])
   })
+  test('that finishes reading after the sheet was closed changes nothing', async () => {
+    const { importing } = await import('./importing.svelte')
+    importing.forget()
+    let resolve: (bytes: ArrayBuffer) => void = () => undefined
+    const promise = new Promise<ArrayBuffer>((done) => (resolve = done))
+    const slow = importing.take([{ ...inFolder('Late/Home.md', ''), arrayBuffer: () => promise }])
+    expect(importing.stage).toBe('reading')
+    importing.close()
+    resolve(new TextEncoder().encode('# Home').buffer)
+    await slow
+    expect([importing.stage, importing.plan, importing.folder]).toEqual(['waiting', null, ''])
+  })
 })

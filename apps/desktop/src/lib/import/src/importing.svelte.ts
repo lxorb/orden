@@ -15,6 +15,17 @@ import { safeName } from './names'
 import type { Rows } from './table'
 
 export type Stage = 'waiting' | 'reading' | 'ready'
+interface Read {
+  plan: ImportPlan
+  folder?: string
+  sources?: Source[]
+}
+interface Fault {
+  said: string
+  noAccess?: boolean
+}
+const unreadable = (error: unknown): Fault => ({ said: message(error, 'That export could not be read.') })
+const named = (plan: ImportPlan): Read => ({ plan, folder: nameOfFormat(plan.format), sources: [] })
 class Importing {
   open = $state(false)
   stage = $state<Stage>('waiting')
@@ -27,6 +38,7 @@ class Importing {
   rows = $state<Rows>('table')
   noAccess = $state(false)
   private sources: Source[] = []
+  private turn: object | null = null
   readonly counts = $derived<Counts>(this.plan ? counts(this.plan) : { notes: 0, files: 0, folders: 0, bytes: 0 })
   readonly spaceName = $derived(rootedAt(workspace.spaces, this.root)?.name ?? '')
   show() {
@@ -39,6 +51,7 @@ class Importing {
     if (this.stage === 'reading') this.forget()
   }
   forget() {
+    this.turn = null
     this.stage = 'waiting'
     this.noAccess = false
     this.sources = []
@@ -48,76 +61,56 @@ class Importing {
     this.folder = ''
     this.rows = 'table'
   }
-  async take(picked: readonly PickedFile[]) {
-    if (!picked.length) return
-    this.stage = 'reading'
-    this.error = null
-    this.root ??= landing()
-    try {
-      this.sources = await sourcesFrom(insideFolder(picked))
-      this.format = await detect(this.sources)
-      if (!this.format) {
-        this.stage = 'waiting'
-        this.error = 'Nothing in there can be read as notes.'
-        return
-      }
-      this.folder = folderNameFor(picked, this.format)
-      await this.reread()
-    } catch (error) {
-      this.stage = 'waiting'
-      this.error = message(error, 'That export could not be read.')
-    }
-  }
-  async readMac() {
+  private async reading(read: () => Promise<Read>, fault: (error: unknown) => Fault): Promise<void> {
+    const turn = (this.turn = {})
     this.stage = 'reading'
     this.error = null
     this.noAccess = false
-    this.sources = []
-    const apple = await macNotes()
     try {
-      const plan = await apple.readMacNotes()
-      this.format = plan.format
-      this.folder = nameOfFormat(plan.format)
+      const { plan, folder, sources } = await read()
+      if (this.turn !== turn) return
       this.plan = plan
+      this.format = plan.format
+      if (folder !== undefined) this.folder = folder
+      if (sources) this.sources = sources
       this.stage = 'ready'
+      if (this.sources.length && tooMuch(counts(plan).bytes)) this.error = 'That export is too big to read in one go.'
     } catch (error) {
-      const fault = apple.notesFault(error)
+      if (this.turn !== turn) return
+      const { said, noAccess } = fault(error)
       this.stage = 'waiting'
-      this.noAccess = fault.noAccess
-      this.error = fault.said
+      this.error = said
+      this.noAccess = noAccess === true
     }
+  }
+  async take(picked: readonly PickedFile[]) {
+    if (!picked.length) return
+    this.root ??= landing()
+    await this.reading(async () => {
+      const sources = await sourcesFrom(insideFolder(picked))
+      const format = await detect(sources)
+      if (!format) throw new Error('Nothing in there can be read as notes.')
+      const plan = await readAs(format, sources, { rows: this.rows })
+      return { plan, folder: folderNameFor(picked, format), sources }
+    }, unreadable)
+  }
+  async readMac() {
+    const apple = await macNotes()
+    await this.reading(async () => named(await apple.readMacNotes()), apple.notesFault)
   }
   async readTodoist(token: string, completed: boolean) {
     const said = token.trim()
     if (!said) return
-    this.stage = 'reading'
-    this.error = null
-    this.sources = []
-    try {
-      const todoist = await todoistAccount()
-      const account = await todoist.readTodoistAccount(fetch, said, { completed })
-      const plan = todoist.planOf(account)
-      this.format = plan.format
-      this.folder = nameOfFormat(plan.format)
-      this.plan = plan
-      this.stage = 'ready'
-    } catch (error) {
-      this.stage = 'waiting'
-      this.error = message(error, 'Todoist could not be reached.')
-    }
+    await this.reading(
+      async () => {
+        const todoist = await todoistAccount()
+        return named(todoist.planOf(await todoist.readTodoistAccount(fetch, said, { completed })))
+      },
+      (error) => ({ said: message(error, 'Todoist could not be reached.') }),
+    )
   }
   async openAccess() {
     await invoke('open_full_disk_access').catch(() => undefined)
-  }
-  async reread() {
-    if (!this.format) return
-    this.stage = 'reading'
-    const plan = await readAs(this.format, this.sources, { rows: this.rows })
-    this.plan = plan
-    this.stage = 'ready'
-    if (tooMuch(counts(plan).bytes)) {
-      this.error = 'That export is too big to read in one go.'
-    }
   }
   readonly needsPandoc = $derived(this.format === 'pandoc')
   async readWithPandoc() {
@@ -157,7 +150,7 @@ class Importing {
   setRows(rows: Rows) {
     if (this.rows === rows) return
     this.rows = rows
-    void this.reread()
+    void this.reading(async () => ({ plan: await readAs('table', this.sources, { rows }) }), unreadable)
   }
   async chooseTarget() {
     const targets = moveTargets({
