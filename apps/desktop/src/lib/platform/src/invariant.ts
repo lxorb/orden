@@ -6,6 +6,8 @@ export type Invariant =
   | 'a layer is hidden only by itself or by leaving'
   | 'a write names its place plainly'
   | 'everything over a web page that shows is a layer'
+  | 'one answer at a time in a chat'
+  | 'one object for each chat'
 const said = new Set<Invariant>()
 export function stands(holds: boolean, name: Invariant): boolean {
   if (holds) return true
