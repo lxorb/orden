@@ -11,6 +11,7 @@ const STORE = 'drafts'
 const OWED = ''
 type Words = Pick<Draft, 'kind' | 'name' | 'path' | 'dirty' | 'space' | 'lent' | 'doc' | 'base' | 'unsent'> & {
   share: string
+  at?: number
 }
 interface Owed {
   share: typeof OWED
@@ -55,6 +56,7 @@ const read = <Result>(request: IDBRequest<Result>): Promise<Result> =>
   })
 const rowsOf = (key: string) => IDBKeyRange.bound([key], [key, []])
 let landed = new Map<string, Words | null>()
+const saved = new Map<string, number>()
 let newest: Said | null = null
 let count = 0
 let turn: Promise<unknown> = Promise.resolve()
@@ -80,9 +82,13 @@ function wordsOf(value: unknown): Words | null {
     return null
   return value as unknown as Words
 }
-function copied({ kind, name, path, dirty, space, lent, doc, base, unsent, share }: Words): Words {
+function rowOf(share: string): Words | null {
+  const row = landed.get(share)
+  return row && (row.at ?? 0) >= (saved.get(share) ?? 0) ? row : null
+}
+function copied({ kind, name, path, dirty, space, lent, doc, base, unsent, share }: Words, at: number): Words {
   const apart = { lent: lent && { ...lent }, unsent: unsent && { ...unsent } }
-  return { kind, name, path, dirty, space, doc, base, share, ...apart }
+  return { kind, name, path, dirty, space, doc, base, share, at, ...apart }
 }
 function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {
   let whole = true
@@ -91,19 +97,22 @@ function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {
   const naming = (_name: string, value: unknown): unknown => {
     if (value === settled) return [...landed.keys()].filter((share) => !words.has(share))
     const draft = wordsOf(value)
-    if (!draft) return value
+    if (!draft)
+      return isRecord(value) && isString(value.share) && isString(value.name) ? { ...value, since: at } : value
     const { share } = draft
-    if (!words.has(share)) words.set(share, copied(draft))
-    const there = landed.get(share)
+    if (!words.has(share)) words.set(share, copied(draft, at))
+    const there = rowOf(share)
+    const since = saved.get(share)
     if (!same(there, draft)) {
-      const last = there && sizeOf(draft) > SHORT && same(words.get(share), draft)
-      if (!last && !given.has(value)) {
+      const earlier = !refused && (there !== null || draft.path !== null)
+      const apart = earlier && sizeOf(draft) > SHORT && same(words.get(share), draft)
+      if (!apart && !given.has(value)) {
         inside.push(draft)
-        return value
+        return { ...draft, since }
       }
       whole = false
     }
-    return { ...draft, doc: undefined, base: undefined, unsent: undefined }
+    return { ...draft, doc: undefined, base: undefined, unsent: undefined, since }
   }
   const kept = amend(key, () => ({ version: VERSION, ...state, at, settled }), { naming, quiet })
   return { kept, sure: kept && whole, inside }
@@ -111,7 +120,7 @@ function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {
 async function settle(said: Said, done: boolean): Promise<boolean> {
   if (said !== newest) return false
   const { key, words } = said
-  const news = [...words.values()].filter((one) => !same(landed.get(one.share), one))
+  const news = [...words.values()].filter((one) => !same(rowOf(one.share), one))
   const settled = [...landed.keys()].filter((share) => !words.has(share))
   if (done && !news.length && !settled.length) return true
   for (const { share } of news) landed.set(share, null)
@@ -122,7 +131,7 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
       const still = (was?.owed ?? []).filter((share) => !settled.includes(share))
       owe(store, key, new Set([...still, ...words.keys()]), said.at)
     })
-    landed = new Map(words)
+    landed = new Map([...words].map(([share, one]) => [share, news.includes(one) ? one : (landed.get(share) ?? null)]))
     refused = false
   } catch (error) {
     if (!refused) log('error', `session: the store of unwritten words refused - ${String(error)}`)
@@ -139,25 +148,26 @@ function comesBack({ key, words }: Said): boolean {
   const { inside, done } = named(key)
   const gone = refused ? done.settled : []
   return [...words.values()].every(
-    (one) => !gone.includes(one.share) && same(inside.get(one.share) ?? landed.get(one.share), one),
+    (one) => !gone.includes(one.share) && same(inside.get(one.share) ?? rowOf(one.share), one),
   )
 }
 export function writeSession(key: string, state: object): Promise<boolean> {
   const said: Said = { at: ++count, key, state, words: new Map(), given: new Set(), done: Promise.resolve(false) }
   newest = said
   const { sure, inside } = writeDown(said, true)
+  for (const share of [...saved.keys(), ...landed.keys()]) if (!said.words.has(share)) saved.set(share, said.at)
   const settled = turn.then(() => settle(said, sure && !inside.length))
   turn = settled
   said.done = settled.then((own) => (newest && said !== newest ? newest.done : own))
   return sure ? Promise.resolve(true) : said.done
 }
 function named(key: string) {
-  const names = new Set<string>()
+  const names = new Map<string, number>()
   const pointers: { share: string }[] = []
   const inside = new Map<string, Words>()
   const session = parsed(storedText(key), (_name, value: unknown) => {
     if (!isRecord(value) || !isString(value.share) || !isString(value.name)) return value
-    names.add(value.share)
+    names.set(value.share, isNumber(value.since) ? value.since : 0)
     if (value.doc === undefined) pointers.push(value as { share: string })
     else inside.set(value.share, value as unknown as Words)
     return value
@@ -179,10 +189,11 @@ async function heldOf(store: IDBObjectStore, key: string, { names, done }: Retur
   const { owed, at = 0 } = all.find((one) => 'owed' in one) ?? none
   const settled = done.at > at ? done.settled : []
   const rows = all.filter((one) => !('owed' in one)) as Words[]
-  const unnamed = rows.filter(({ share }) => !names.has(share))
+  const isNamed = ({ share, at = 0 }: Words) => at >= (names.get(share) ?? Infinity)
+  const unnamed = rows.filter((one) => !isNamed(one))
   return {
-    rows: new Map(rows.filter(({ share }) => names.has(share)).map((one) => [one.share, one])),
-    lost: unnamed.filter(({ share }) => owed.includes(share) && !settled.includes(share)),
+    rows: new Map(rows.filter(isNamed).map((one) => [one.share, one])),
+    lost: unnamed.filter(({ share }) => owed.includes(share) && !settled.includes(share) && !names.has(share)),
     unnamed,
     at,
   }
@@ -202,6 +213,7 @@ export async function ownSession(key: string): Promise<unknown> {
   const session = named(key)
   const { waits, filled } = session
   count = session.done.at
+  for (const [share, since] of session.names) saved.set(share, since)
   const reading = database.landed(STORE, 'readonly', (store) => heldOf(store, key, session))
   const known = reading.then((held) => {
     landed = held.rows
