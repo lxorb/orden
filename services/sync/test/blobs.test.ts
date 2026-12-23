@@ -129,7 +129,7 @@ describe('bytes under a hash that is not theirs', () => {
     expect(rowsOf(hash)).toHaveLength(1)
   })
   test('as a diagram with its fence, are kept only under the name that fence makes, which is no file’s name', async () => {
-    const space = (env.db.prepare('select id from spaces limit 1').get() as { id: string }).id
+    const space = (env.db.prepare('select id from spaces where user_id = ?').get(userOf(ME)) as { id: string }).id
     const fence = { space, language: 'mermaid', scheme: 'light', code: 'graph TD\n  A --> B' }
     const key = await diagramKey(space, fence.language, fence.code, 'light')
     const put = async (hash: string, said: Record<string, string>, as = token) => {
