@@ -1,3 +1,4 @@
+import { providePort } from '@orden/contracts'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const { workspace } = await import('../../workspace/src/api')
@@ -12,7 +13,7 @@ afterEach(() => {
   unlocks.lockAll()
   workspace.protection.set(ROOT, SHUT, null)
 })
-test('a protected template that is shut is neither offered nor lends its words to a new note', async () => {
+test('a protected template that is shut is not offered, and a new note asking for it is not made and says why', async () => {
   vi.spyOn(workspace, 'activeSpace', 'get').mockReturnValue({ id: 's', name: 'S', root: ROOT })
   vi.spyOn(workspace, 'notes', 'get').mockReturnValue([
     { name: 'Diary.md', path: SHUT },
@@ -22,7 +23,11 @@ test('a protected template that is shut is neither offered nor lends its words t
   workspace.protection.set(ROOT, SHUT, 'password')
   unlocks.lockAll()
   expect((await templates()).map((one) => one.path)).toEqual([OPEN])
-  expect(await templateWords(SHUT, 'Today')).toBe('')
+  const said: string[] = []
+  const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+  expect(await templateWords(SHUT, 'Today')).toBeNull()
+  told()
+  expect(said).toEqual(['Diary is protected'])
   unlocks.unlock([LOCK])
   expect((await templates()).map((one) => one.path)).toEqual([SHUT, OPEN])
   expect(await templateWords(SHUT, 'Today')).toContain('what nobody may read')
