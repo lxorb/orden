@@ -45,6 +45,7 @@ function treeOf(paths: Iterable<string>): Entry {
 const bytes = new Map<string, Uint8Array>()
 const times = new Map<string, number>()
 const closed: string[] = []
+const emptied: string[] = []
 const ws = {
   tree: null as Entry | null,
   activeSpaceId: 'old' as string | null,
@@ -124,6 +125,7 @@ vi.mock('../../platform/src/tauri', () => ({
       if (held && garbled && path.endsWith(garbled)) return Promise.resolve(new Uint8Array([1, 2, 3]).buffer)
       return held ? Promise.resolve(held.slice().buffer) : Promise.reject(new Error('gone'))
     }
+    if (command === 'remove_empty_folder') emptied.push(path)
     if (command === 'set_file_times') times.set(path, Number(args.modified))
     if (command === 'file_stamp') return Promise.resolve(times.has(path) ? { modified: times.get(path) } : null)
     if (typeof args.fresh === 'string') return Promise.resolve(freshAnswer(args))
@@ -399,17 +401,21 @@ test('a file beside an export that its format does not read is listed as skipped
   expect(run.rows).toContainEqual({ kind: 'skipped', path: 'Map.png' })
 })
 describe('a browser brought in', () => {
-  test('that fails partway takes its spaces away again and says why', async () => {
+  test('that fails partway takes back its spaces and pages, no space it did not make, and says why', async () => {
+    emptied.length = ws.binned.length = ws.deleted.length = 0
     const run = new ImportRun({
       label: 'Safari',
       land: async (told) => {
         told.made.push((await ws.addSpace('Safari')) as never)
+        told.landed.push(page('/spaces/Old/Later/Home.url'))
         throw new Error('the disk is full')
       },
     })
     await run.start()
     expect(busy.trouble).toBe('the disk is full')
     expect(ws.deleted).toEqual(['new'])
+    expect(ws.binned).toEqual(['/spaces/Old/Later/Home.url'])
+    expect(emptied).toEqual(['/spaces/Old/Later'])
   })
   const page = (path: string) => ({ from: path, path, file: { kind: 'note' as const, path, text: '' }, fresh: true })
   test('lists the pages it landed, and cancelled takes it all back', async () => {
