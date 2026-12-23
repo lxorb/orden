@@ -22,7 +22,7 @@
     if (space.id !== workspace.activeSpaceId) void workspace.showSpace(space.id)
   }
   function about(event: MouseEvent, space: Space) {
-    menu.show(event, spaceMenu(space), { title: space.name })
+    menu.show(event, spaceMenu(space, close), { title: space.name })
   }
   function aboutShared(event: MouseEvent, item: SharedItem) {
     menu.show(

@@ -81,10 +81,17 @@ async function nudgeSpace(space: Space, by: -1 | 1) {
   if (!next) return
   await (by === -1 ? moveSpace(space.id, next.id) : moveSpace(next.id, space.id))
 }
-export function spaceMenu(space: Space): MenuEntry[] {
+export function spaceMenu(space: Space, leave?: () => void): MenuEntry[] {
   const theirs = roleOf(space.root) !== 'owner'
   return trim([
-    { label: 'Settings', icon: Settings, run: () => settingsWindow().show('space', space.root) },
+    {
+      label: 'Settings',
+      icon: Settings,
+      run: () => {
+        leave?.()
+        settingsWindow().show('space', space.root)
+      },
+    },
     ...(canTrustAgain(space)
       ? [{ label: 'Trust this space again', icon: ShieldCheck, run: () => void trustAgain(space) }]
       : []),
