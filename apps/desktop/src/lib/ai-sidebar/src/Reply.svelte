@@ -32,9 +32,8 @@
     sources: Source[]
     last: boolean
     live: boolean
-    ongoto?: ((line: number) => void) | undefined
   }
-  const { turn, sources, last, live, ongoto }: Props = $props()
+  const { turn, sources, last, live }: Props = $props()
   const words = $derived(turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join(''))
   const blocks = $derived(blocksOf(turn.parts))
   const fold = $derived(foldOf(blocks, live))
@@ -55,8 +54,9 @@
     if (!root) return
     const ask = tabAsk(press)
     if (viewport.drawer) workspace.closePanel('right')
-    await workspace.open(insideSpace(root, source.path), howFor(ask))
-    if (ask !== 'behind') ongoto?.(source.line)
+    const path = insideSpace(root, source.path)
+    await workspace.open(path, howFor(ask))
+    if (ask !== 'behind') workspace.goto = { path, line: source.line }
   }
   function cite(number: number, event: MouseEvent) {
     const source = sources[number - 1]
