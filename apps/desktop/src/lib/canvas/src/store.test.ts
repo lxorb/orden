@@ -28,7 +28,6 @@ const { CanvasStore } = await import('./store.svelte')
 const { blankCanvas, readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
 const { canvasMenu, run } = await import('./actions')
 const { locking, withWidth, wordsChanged } = await import('../../plane/src/api')
-const { pens } = await import('./pens.svelte')
 type Canvas = import('@orden/markdown/canvas').Canvas
 type CanvasNode = import('@orden/markdown/canvas').CanvasNode
 type Shared = import('@orden/markdown/plane').SharedPlane
@@ -269,24 +268,6 @@ test('picked ink given another width (#432) widens every picked stroke, and one 
   expect(store.canvas.ink.map((one) => one.size)).toEqual([6, 6, 2])
   store.undo()
   expect(store.canvas.ink.map((one) => one.size)).toEqual([2, 2, 2])
-})
-describe('the stroke eraser', () => {
-  const line = (y: number) => ({
-    id: `at${y}`,
-    tool: 'pen' as const,
-    color: 'ink' as const,
-    size: 2,
-    points: [0, 40].map((x) => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 })),
-  })
-  test('takes a line as far off as its width reaches, and leaves one further off', () => {
-    const { store } = opened()
-    draw(store, { ...store.canvas, ink: [line(8), line(20)] })
-    run.rub(store, [{ x: 20, y: 0 }], pens.eraser.stroke)
-    expect(store.canvas.ink.map((stroke) => stroke.id)).toEqual(['at8', 'at20'])
-    pens.rubbing({ strokeRub: 10 })
-    run.rub(store, [{ x: 20, y: 0 }], pens.eraser.stroke)
-    expect(store.canvas.ink.map((stroke) => stroke.id)).toEqual(['at20'])
-  })
 })
 describe('a plane that is in a room', () => {
   test('sends what it changed to the room rather than remembering it here', () => {
@@ -754,18 +735,6 @@ describe('something locked in place', () => {
     expect(store.canvas.nodes[0]?.locked).toBeUndefined()
     store.undo()
     expect(store.canvas.nodes[0]?.locked).toBe(true)
-  })
-  test('is left alone by both erasers rubbing over it', () => {
-    const { store } = opened()
-    const points = [0, 200].map((x) => ({ x, y: 30, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }))
-    const ink = [{ id: 'ink', tool: 'pen' as const, color: 'ink', size: 2, points }]
-    draw(store, locking({ ...store.canvas, nodes: [card('a')], ink }, ['a'], true))
-    const before = store.canvas.nodes
-    run.cut(store, [{ x: 100, y: 30 }], 20)
-    run.rub(store, [{ x: 10, y: 30 }], 20)
-    run.rub(store, [{ x: 190, y: 30 }], 20)
-    expect(store.canvas.ink).toEqual([])
-    expect(store.canvas.nodes).toBe(before)
   })
 })
 describe('a plane with something on it this app does not read', () => {

@@ -15,7 +15,7 @@ import {
   type View,
   wipe,
 } from '../../plane/src/api'
-import { changed, InkGrid } from './ink-grid'
+import { changed, InkGrid, keyOf } from './ink-grid'
 
 export const TILE = 512
 export const BLEED = 1
@@ -66,9 +66,6 @@ interface Spot {
   across: number
   down: number
 }
-const SPAN = 2 ** 21
-const HALF = 2 ** 20
-const keyOf = (across: number, down: number): number => (across + HALF) * SPAN + (down + HALF)
 function sameOrder(was: ReadonlyMap<string, number>, now: ReadonlyMap<string, number>): boolean {
   let last = -1
   for (const kind of now.keys()) {
@@ -202,7 +199,11 @@ export class InkTiles {
     for (const spot of wanted) {
       const tile = level.tiles.get(keyOf(spot.across, spot.down))
       if (!tile?.patches.length) continue
-      this.#repairAll(level, tile, palette)
+      for (const patch of tile.patches) {
+        this.#repair(level, tile, patch, this.#grid.near(this.#plane(level, tile, patch)), palette)
+      }
+      tile.patches = []
+      tile.adds = []
     }
   }
   #discard(level: Level) {
@@ -351,11 +352,11 @@ export class InkTiles {
       if (tile && !tile.stale) continue
       const members = this.#grid.near(this.#plane(level, spot, WHOLE))
       if (members.length > FILLED_A_FRAME / 2) {
-        this.#piecemeal(level, spot, tile)
+        this.#begun(level, spot, [...PIECES])
         continue
       }
       if (!ready(members) || !affords(members.length)) continue
-      this.#paintTile(level, spot, tile, members, palette)
+      this.#paintTile(level, this.#begun(level, spot, []), members, palette)
       spent += members.length
     }
     let left = false
@@ -370,35 +371,14 @@ export class InkTiles {
     }
     return left
   }
-  #piecemeal(level: Level, spot: Spot, held: Tile | undefined) {
-    const tile: Tile = held ?? {
-      across: spot.across,
-      down: spot.down,
-      surface: null,
-      stale: false,
-      patches: [],
-      adds: [],
-      used: this.#repaints,
-    }
-    level.tiles.set(keyOf(spot.across, spot.down), tile)
-    tile.stale = false
-    tile.adds = []
-    tile.patches = [...PIECES]
+  #begun(level: Level, { across, down }: Spot, patches: Patch[]): Tile {
+    const key = keyOf(across, down)
+    const { surface = null, used = this.#repaints } = level.tiles.get(key) ?? {}
+    const tile: Tile = { across, down, surface, used, patches, stale: false, adds: [] }
+    level.tiles.set(key, tile)
+    return tile
   }
-  #paintTile(level: Level, spot: Spot, held: Tile | undefined, members: readonly InkStroke[], palette: Palette) {
-    const tile: Tile = held ?? {
-      across: spot.across,
-      down: spot.down,
-      surface: null,
-      stale: false,
-      patches: [],
-      adds: [],
-      used: this.#repaints,
-    }
-    level.tiles.set(keyOf(spot.across, spot.down), tile)
-    tile.stale = false
-    tile.patches = []
-    tile.adds = []
+  #paintTile(level: Level, tile: Tile, members: readonly InkStroke[], palette: Palette) {
     if (!members.length) {
       this.#release(level, tile)
       return
@@ -415,16 +395,6 @@ export class InkTiles {
     outlinePicked(ctx, members, this.#picked, level.line, palette)
     fillInk(ctx, members, palette, this.#rank)
     plain(ctx)
-  }
-  #repairAll(
-    level: Level,
-    tile: Tile,
-    palette: Palette,
-    members = tile.patches.map((patch) => this.#grid.near(this.#plane(level, tile, patch))),
-  ) {
-    tile.patches.forEach((patch, at) => this.#repair(level, tile, patch, members[at] ?? [], palette))
-    tile.patches = []
-    tile.adds = []
   }
   #repair(level: Level, tile: Tile, patch: Patch, members: readonly InkStroke[], palette: Palette) {
     const ctx = this.#surfaceOf(level, tile)

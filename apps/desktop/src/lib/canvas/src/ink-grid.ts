@@ -8,7 +8,7 @@ const HALF = 2 ** 20
 function cellOf(value: number): number {
   return Math.max(-HALF, Math.min(HALF - 1, Math.floor(value / CELL)))
 }
-const keyOf = (across: number, down: number): number => (across + HALF) * SPAN + (down + HALF)
+export const keyOf = (across: number, down: number): number => (across + HALF) * SPAN + (down + HALF)
 const MOST_CELLS = 1024
 const cellsUnder = (box: Box): number =>
   (cellOf(box.x + box.width) - cellOf(box.x) + 1) * (cellOf(box.y + box.height) - cellOf(box.y) + 1)

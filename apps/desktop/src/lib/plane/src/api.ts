@@ -24,7 +24,6 @@ export {
   removed,
   renewed,
   resizedPick,
-  rubbedOut,
   rubbedStroke,
   sized,
   type TextNode,

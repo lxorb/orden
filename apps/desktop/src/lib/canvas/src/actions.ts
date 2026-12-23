@@ -61,7 +61,6 @@ import {
   reattached,
   rectBetween,
   removed,
-  rubbedOut,
   snapped,
   strokeBox,
   strokesInLasso,
@@ -169,12 +168,6 @@ export const run = {
   },
   eraseAll(store: CanvasStore) {
     store.edit((canvas) => (canvas.ink.length ? { ...canvas, ink: [] } : canvas))
-  },
-  rub(store: CanvasStore, ats: readonly Point[], reach: number, run?: string) {
-    store.edit((canvas) => rubbedOut(canvas, ats, reach, true), run)
-  },
-  cut(store: CanvasStore, ats: readonly Point[], reach: number, run?: string) {
-    store.edit((canvas) => rubbedOut(canvas, ats, reach, false), run)
   },
   lasso(store: CanvasStore, points: readonly Point[], partly = false, cards = false) {
     const ink = strokesInLasso(store.canvas.ink, points, partly)

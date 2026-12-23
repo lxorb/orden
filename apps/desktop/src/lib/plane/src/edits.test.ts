@@ -11,7 +11,6 @@ import {
   reattached,
   removed,
   resizedPick,
-  rubbedOut,
   sized,
   subset,
   wordsChanged,
@@ -212,7 +211,6 @@ test('giving things what they already have is no change, so undo gets no empty s
     movedBy(canvas, ['g', 'a', 's'], 0, 0),
     movedBy(canvas, [], 40, 40),
     resizedPick(canvas, ['a'], 'se', 0, 0),
-    rubbedOut(canvas, [{ x: 500, y: 500 }], 5, true),
   ])
     expect(stamped(canvas, after, 1)).toBe(canvas)
   expect(stamped(canvas, withEnds(canvas, ['said'], true, true), 1).at).toEqual({ said: 1 })
@@ -339,27 +337,6 @@ describe('locking in place (#643)', () => {
     expect(locked.nodes[0]).toEqual({ ...card('a'), locked: true })
     expect(locked.nodes[1]).toBe(before.nodes[1])
     expect(locking(locked, ['a'], false).nodes[0]).toEqual(card('a'))
-  })
-})
-describe('rubbing out along a way', () => {
-  const line = (id: string, y: number): InkStroke => ({
-    id,
-    tool: 'pen',
-    color: 'ink',
-    size: 2,
-    points: [0, 100].map((x) => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 })),
-  })
-  const plane = { ...canvasOf([]), ink: [line('a', 0), line('b', 50)] }
-  const way = [10, 40, 70].map((x) => ({ x, y: 0 }))
-  test('cuts at every point of the way at once, as one cut after another would', () => {
-    const once = rubbedOut(plane, way, 5, false)
-    const oneByOne = way.reduce((canvas, at) => rubbedOut(canvas, [at], 5, false), plane)
-    expect(once.ink.map((stroke) => stroke.points)).toEqual(oneByOne.ink.map((stroke) => stroke.points))
-    expect(once.ink.filter((stroke) => stroke.id === 'b')).toEqual([plane.ink[1]])
-    expect(once.ink.length).toBe(5)
-  })
-  test('takes the whole strokes it passes over', () => {
-    expect(rubbedOut(plane, way, 5, true).ink).toEqual([plane.ink[1]])
   })
 })
 describe('words given a size or an alignment', () => {

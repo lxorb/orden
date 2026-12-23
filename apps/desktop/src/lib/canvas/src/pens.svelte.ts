@@ -41,8 +41,8 @@ export const LEAST_WIDTH = 0.5
 export const MOST_WIDTH = 30
 export const LEAST_RUB = 2
 export const MOST_RUB = 64
-export const RUB = 10
-export const STROKE_RUB = 2
+const RUB = 10
+const STROKE_RUB = 2
 export function drawnWidth(size: number, scale: number): number {
   return penWidth.does === 'screen' ? Math.max(0.1, Math.round((size / scale) * 100) / 100) : size
 }

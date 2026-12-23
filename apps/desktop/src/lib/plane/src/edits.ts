@@ -222,11 +222,6 @@ export function reattached(canvas: Canvas, id: string, end: 'from' | 'to', node:
 export function withStroke(canvas: Canvas, stroke: InkStroke): Canvas {
   return { ...canvas, ink: [...canvas.ink, stroke] }
 }
-export function rubbedOut(canvas: Canvas, ats: readonly Point[], reach: number, whole: boolean): Canvas {
-  const way = bounds(ats.map((at) => ({ ...at, width: 0, height: 0 })))
-  if (!way) return canvas
-  return { ...canvas, ink: canvas.ink.flatMap((stroke) => rubbedStroke(stroke, ats, reach, whole, way)) }
-}
 export function rubbedStroke(
   stroke: InkStroke,
   ats: readonly Point[],
