@@ -613,7 +613,8 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
     const reached = goals()
     const moved = carrier(was, now)
     expect(await move(was, now)).toBe(Object.keys(after).length)
-    links.notesMoved(at(was), at(now))
+    const folder = !was.includes('.')
+    await links.notesMoved(at(was), at(now), folder)
     expect(disk).toEqual({
       ...Object.fromEntries(Object.entries(before).map(([one, text]) => [moved(one), text])),
       ...after,
@@ -626,7 +627,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
     )
     await asReadAnew()
     await move(now, was)
-    links.notesMoved(at(now), at(was))
+    await links.notesMoved(at(now), at(was), folder)
     expect(goals()).toEqual(reached)
   })
   test('a note that cannot be written keeps its link, and the rest are rewritten and told of', async () => {
@@ -668,7 +669,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
       if (path === 'T1.md') save('T0.md', '[[Diary/A]] [[Foo]]')
     }
     await move('Journal', 'Diary')
-    links.notesMoved(at('Journal'), at('Diary'))
+    await links.notesMoved(at('Journal'), at('Diary'), true)
     expect(disk).toMatchObject({ 'T0.md': '[[Diary/A]] [[Foo]]', 'T1.md': '[[Diary/A]] more' })
     await asReadAnew()
   })
@@ -686,7 +687,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
       'Area/Work/New.md': '[o](../../Other.md)',
       'Other.md': '[n](Area/Work/New.md) and [[Area/Work/New]]',
     })
-    links.notesMoved(at('Projects'), at('Area/Work'))
+    await links.notesMoved(at('Projects'), at('Area/Work'), true)
     await asReadAnew()
   })
   test('a note merged into another takes its links along, and what is saved or deleted meanwhile stands', async () => {
@@ -748,7 +749,7 @@ describe('the index says what a fresh read of the space says', () => {
   }
   const relocated = (was: string, now: string) => {
     rename(was, now)
-    links.notesMoved(at(was), at(now))
+    return links.notesMoved(at(was), at(now), !was.includes('.'))
   }
   const put = (path: string) => {
     disk[path] = ''

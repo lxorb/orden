@@ -1,85 +1,70 @@
 import { expect, test, vi } from 'vitest'
 
-const io = vi.hoisted(() => ({ held: null as (() => void)[] | null }))
-const said = (path: string) => `disk-${path.replace('/w/', '').replace(/\W/g, '-')}`
-const wordsOf = (path: string, tag: string) =>
-  path.endsWith('.md') ? `#${tag}` : JSON.stringify({ nodes: [], edges: [], orden: { version: 1, icon: tag } })
-const NOTES = ['A.md', 'B.md', 'Sub/C.md', 'Sup/C.md']
-const PLANES = ['P.canvas', 'K.pages', 'Sub/Q.canvas', 'Sup/Q.canvas']
-const late = async <T>(answer: T): Promise<T> => {
+const io = vi.hoisted(() => ({ disk: new Map<string, string>(), held: null as (() => void)[] | null, later: false }))
+const late = async <T>(look: () => T): Promise<T> => {
+  const said = io.later ? null : { now: look() }
   await new Promise<void>((go) => (io.held ? io.held.push(go) : go()))
-  return answer
+  return said ? said.now : look()
 }
+const listed = (root: string) =>
+  [...io.disk].flatMap(([path, words]) => (path.startsWith(`${root}/`) ? [[path.slice(root.length + 1), words]] : []))
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   isNative: true,
   keptShaped: () => false,
-  onDisk: () => late(true),
-  staysInItsSpace: (path: string) => late(path !== '/w/Out.md'),
-  readText: (path: string) => late(path === '/w/B.md' ? null : wordsOf(path, said(path))),
-  look: (path: string) => late({ kind: 'text', text: wordsOf(path, said(path)) }),
+  onDisk: (path: string) => late(() => io.disk.has(path)),
+  staysInItsSpace: (path: string) => late(() => listed(path).length > 0 || io.disk.has(path)),
+  readText: (path: string) => late(() => io.disk.get(path) ?? null),
+  look: (path: string) =>
+    late(() => (io.disk.has(path) ? { kind: 'text', text: io.disk.get(path) } : { kind: 'gone' })),
   invoke: async (command: string, { root }: { root: string }) => {
     if (command !== 'scan_links') return null
-    if (root === '/w/Sup') return late(null)
-    const { scanNote } = await import('@orden/scan/note')
-    const { scanCanvas } = await import('@orden/scan/canvas')
-    const inside = (all: string[]) =>
-      all.flatMap((path) => (`/w/${path}`.startsWith(`${root}/`) ? [`/w/${path}`.slice(root.length + 1)] : []))
-    const words = (path: string) => wordsOf(path, said(`${root}/${path}`))
-    const notes = inside(NOTES).map((path) => scanNote(path, words(path)))
-    const planes = inside(PLANES).map((path) => scanCanvas(path, words(path)))
-    return late({ notes: [...notes, ...planes], files: inside(PLANES), away: inside(['Out.md']) })
+    const { indexed } = await import('@orden/scan/indexed')
+    return late(() => {
+      const all = listed(root) as [string, string][]
+      const notes = all.flatMap(([path, words]) => indexed(path, words, { size: 1, mtime: 1, ctime: 1 }) ?? [])
+      return { notes, files: all.flatMap(([path]) => (path.endsWith('.md') ? [] : [path])), away: [] }
+    })
   },
 }))
 vi.mock('../../crate/src/api', () => ({
   scanSpace: () =>
-    late([...NOTES, ...PLANES].map((path) => ({ path: `/w/${path}`, dir: false, size: 1, mtime: 1, mark: 'm' }))),
+    late(() => listed('/w').map(([path, mark]) => ({ path: `/w/${path}`, dir: false, size: 1, mtime: 1, mark }))),
 }))
 const { spaceLinks } = await import('./api')
-const { scanNote } = await import('@orden/scan/note')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
 type Links = ReturnType<typeof spaceLinks>
-type Act = (links: Links) => unknown
-const calm = async () => {
-  for (let turn = 0; turn < 8; turn++) await new Promise((go) => setImmediate(go))
-}
+const PLACES = ['', 'Sub/', 'Sup/', 'Sub/In/'].map((folder) => `/w/${folder}`)
+const NAMES = ['A.md', 'B.md', 'P.canvas', 'K.pages', 'pic.png']
+const wordsOf = (path: string, tag: string) =>
+  path.endsWith('.md') ? `#${tag}` : JSON.stringify({ nodes: [], edges: [], orden: { version: 1, icon: tag } })
 function dice(seed: number) {
   let state = seed
   return (most: number) => (state = (state * 48271) % 2147483647) % most
 }
-function actsOf(roll: (most: number) => number, catches: boolean): Act[] {
-  const one = <T>(all: readonly T[]): T => all[roll(all.length)]!
-  const moves = [
-    ['A.md', 'B.md'],
-    ['B.md', 'A.md'],
-    ['A.md', 'Sub/C.md'],
-    ['Sub', 'Sup'],
-    ['Sup', 'Sub'],
-    ['P.canvas', 'Sub/Q.canvas'],
-  ] as const
-  const acts = Array.from({ length: 3 + roll(8) }, (_, at): Act => {
-    const path = `/w/${one([...NOTES, ...PLANES, 'Out.md'])}`
-    const plane = `/w/${one(PLANES)}`
-    const [from, to] = one(moves)
-    return one<Act>([
-      (links) => links.noteSaved(path, wordsOf(path, `said-${at}`)),
-      (links) => links.noteSaved(path, wordsOf(path, `said-${at}`)),
-      (links) => links.canvasRead(plane, wordsOf(plane, `said-${at}`)),
-      (links) => links.noteGone(path),
-      (links) => links.noteGone('/w/Sub'),
-      (links) => links.notesMoved(`/w/${from}`, `/w/${to}`),
-      (links) => links.cameBack(path, false),
-      (links) => links.cameBack('/w/K.pages.pdf', false),
-      (links) => links.cameBack('/w/Sub', true),
-      (links) => links.cameBack('/w/Sup', true),
-      (links) => links.indexed('/w', [scanNote('A.md', `#said-${at}`)]),
-      (links) => links.fileWritten('/w', 'pic.png'),
-      (links) => links.named('/w', PLANES),
-    ])
-  })
-  if (catches) acts.splice(roll(acts.length), 0, (links) => links.catchUp('/w'))
-  return acts
+function changed(roll: (most: number) => number, tag: string): ((links: Links) => unknown) | null {
+  const one = (all: readonly string[]) => all[roll(all.length)]!
+  const path = one(PLACES) + one(NAMES)
+  const words = wordsOf(path, tag)
+  const kind = roll(5)
+  if (kind === 0) return (links) => links.catchUp('/w')
+  if (kind === 1) {
+    io.disk.delete(path)
+    return (links) => links.noteGone(path)
+  }
+  if (kind < 4) {
+    io.disk.set(path, words)
+    return (links) => (kind === 2 ? links.noteSaved(path, words) : links.cameBack(path, false))
+  }
+  const folder = roll(2) === 0
+  const from = folder ? one(['/w/Sub', '/w/Sup', '/w/Sub/In']) : path
+  const to = folder ? one(['/w/Sub', '/w/Sup', '/w/New']) : `${one(PLACES)}${roll(9)}${path.replace(/.*\//, '')}`
+  const goes = [...io.disk].filter(([held]) => held === from || held.startsWith(`${from}/`))
+  if (!goes.length || `${to}/`.startsWith(`${from}/`) || io.disk.has(to) || listed(to).length) return null
+  for (const [held] of goes) io.disk.delete(held)
+  for (const [held, said] of goes) io.disk.set(to + held.slice(from.length), said)
+  return (links) => links.follow({ op: 'moved', kind: folder ? 'folder' : 'file', from, to, root: '/w' })
 }
 const state = (links: Links) => ({
   notes: links
@@ -88,29 +73,27 @@ const state = (links: Links) => ({
     .sort(),
   files: links.index(null).files,
 })
-test('answers that come late, in any order, leave the index as if each had come at once', async () => {
-  for (let seed = 1; seed <= 400; seed++) {
+test('whatever is saved, moved or deleted while answers are on their way, the index ends as the disk', async () => {
+  for (let seed = 1; seed <= 150; seed++) {
     const roll = dice(seed)
-    const catches = seed % 2 === 0
-    const acts = actsOf(roll, catches)
     io.held = null
-    const calmly = spaceLinks()
-    await calmly.build('/w')
-    for (const act of acts) {
-      act(calmly)
-      await calm()
+    io.later = roll(2) === 0
+    io.disk.clear()
+    for (const path of PLACES.flatMap((place) => NAMES.map((name) => place + name)))
+      if (roll(2)) io.disk.set(path, wordsOf(path, 'first'))
+    const links = spaceLinks()
+    if (roll(2)) await links.build('/w')
+    const waiting: (() => void)[] = (io.held = [])
+    const asked: unknown[] = links.rootOf() === null ? [links.build('/w')] : []
+    for (let left = 1 + roll(10); left || waiting.length;) {
+      if (left && (roll(2) || !waiting.length)) asked.push(changed(roll, `${left--}`)?.(links))
+      else waiting.splice(roll(waiting.length), 1)[0]?.()
+      await vi.dynamicImportSettled()
     }
-    const waiting: (() => void)[] = []
-    const late = spaceLinks()
-    if (catches) await late.build('/w')
-    io.held = waiting
-    const building = { done: catches }
-    if (!catches) void late.build('/w').then(() => (building.done = true))
-    for (let next = 0; next < acts.length || waiting.length || !building.done;) {
-      if (next < acts.length && (roll(2) || !waiting.length)) acts[next++]?.(late)
-      else waiting.splice(roll(waiting.length || 1), 1)[0]?.()
-      await calm()
-    }
-    expect(state(late), `seed ${seed}`).toEqual(state(calmly))
+    await Promise.all(asked)
+    io.held = null
+    const fresh = spaceLinks()
+    await fresh.build('/w')
+    expect(state(links), `seed ${seed}`).toEqual(state(fresh))
   }
 }, 60_000)

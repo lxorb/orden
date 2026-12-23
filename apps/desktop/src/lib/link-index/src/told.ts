@@ -38,126 +38,115 @@ export function carried(was: string, now: string): (path: string) => string | nu
     return path === paper ? paperOf(now) : null
   }
 }
+type Carry = (path: string) => string | null
 interface Kind<Item> {
   pathOf: (item: Item) => string
   at: (item: Item, path: string) => Item
+  same: (one: Item, other: Item) => boolean
   list: (items: Item[]) => readonly Item[]
 }
 const NOTES: Kind<ScannedNote> = {
   pathOf: (note) => note.path,
   at: (note, path) => ({ ...note, path, name: noteName(path) }),
+  same: (one, other) =>
+    (isCanvasTarget(one.path) || isPagesTarget(one.path)) && JSON.stringify(one) === JSON.stringify(other),
   list: (notes) => notes,
 }
-const FILES: Kind<string> = { pathOf: (path) => path, at: (_, path) => path, list: (files) => files.sort() }
-type KeyOf = (path: string) => string
+const FILES: Kind<string> = {
+  pathOf: (path) => path,
+  at: (_, path) => path,
+  same: () => true,
+  list: (files) => files.sort(),
+}
 class Shelf<Item> {
   private listed: readonly Item[] | null = null
+  private readonly held = new Map<string, { item: Item; at: number }>()
   constructor(
-    private readonly keyOf: KeyOf,
+    private readonly keyOf: (path: string) => string,
     private readonly kind: Kind<Item>,
-    private readonly held = new Map<string, Item>(),
   ) {}
-  copy(): Shelf<Item> {
-    const copy = new Shelf(this.keyOf, this.kind, new Map(this.held))
-    copy.listed = this.listed
-    return copy
-  }
   list(): readonly Item[] {
-    return (this.listed ??= this.kind.list([...this.held.values()]))
+    return (this.listed ??= this.kind.list(Array.from(this.held.values(), (one) => one.item)))
   }
   get(path: string): Item | undefined {
-    return this.held.get(this.keyOf(path))
+    return this.held.get(this.keyOf(path))?.item
   }
-  put(item: Item): void {
-    this.held.set(this.keyOf(this.kind.pathOf(item)), item)
-    this.listed = null
+  put(item: Item, at: number): void {
+    const key = this.keyOf(this.kind.pathOf(item))
+    const known = this.held.get(key)
+    if (known && known.at > at) return
+    const same = known !== undefined && this.kind.same(known.item, item)
+    this.held.set(key, { item: same ? known.item : item, at })
+    if (!same) this.listed = null
   }
-  carry(to: (path: string) => string | null): void {
-    const were = [...this.held].map(([key, item]) => ({ key, item, was: this.kind.pathOf(item) }))
-    const staying = new Set(were.filter(({ was }) => to(was) === was).map(({ key }) => key))
-    if (staying.size === were.length) return
-    this.held.clear()
-    for (const { key, item, was } of were) {
-      const now = to(was)
-      if (now === was) this.held.set(key, item)
-      else if (now !== null && !staying.has(this.keyOf(now))) this.held.set(this.keyOf(now), this.kind.at(item, now))
+  carry(to: Carry, until = Infinity): void {
+    const going = [...this.held].filter(
+      ([, { item, at }]) => at <= until && to(this.kind.pathOf(item)) !== this.kind.pathOf(item),
+    )
+    for (const [key] of going) this.held.delete(key)
+    for (const [, { item, at }] of going) {
+      const now = to(this.kind.pathOf(item))
+      if (now !== null && !this.get(now)) this.held.set(this.keyOf(now), { item: this.kind.at(item, now), at })
     }
-    this.listed = null
+    if (going.length) this.listed = null
   }
 }
-export class Held {
-  constructor(
-    keyOf: KeyOf,
-    readonly notes = new Shelf(keyOf, NOTES),
-    readonly files = new Shelf(keyOf, FILES),
-    public away: readonly string[] = [],
-  ) {}
-  copy(keyOf: KeyOf): Held {
-    return new Held(keyOf, this.notes.copy(), this.files.copy(), this.away)
-  }
-  leadsAway(path: string): boolean {
-    return this.away.some((one) => path === one || path.startsWith(`${one}/`))
-  }
-  carry(to: (path: string) => string | null): void {
-    this.away = this.away.flatMap((path) => to(path) ?? [])
-    this.notes.carry(to)
-    this.files.carry(to)
-  }
-}
-export type Change = (held: Held) => void
 export interface Found {
   notes?: readonly ScannedNote[]
   files?: readonly string[]
+  gone?: readonly string[]
   away?: readonly string[]
 }
-export const found =
-  ({ notes = [], files = [], away = [] }: Found): Change =>
-  (held) => {
-    held.away = [...new Set([...held.away, ...away])]
-    for (const note of notes) {
-      const plane = isCanvasTarget(note.path) || isPagesTarget(note.path)
-      const known = plane && JSON.stringify(held.notes.get(note.path)) === JSON.stringify(note)
-      if (!known && !held.leadsAway(note.path)) held.notes.put(note)
-    }
-    for (const path of files) if (path && !isChatTarget(path) && !held.files.get(path)) held.files.put(path)
-  }
-export const gone = (path: string): Change => {
-  const inside = carried(path, path)
-  return (held) => held.carry((one) => (inside(one) === null ? one : null))
-}
-export const moved = (was: string, now: string): Change => {
-  const carry = carried(was, now)
-  return (held) => held.carry((path) => carry(path) ?? path)
-}
-export const ledAway =
-  (path: string): Change =>
-  (held) => {
-    gone(path)(held)
-    held.away = [...held.away, path]
-  }
+const covers = (about: string, path: string): boolean => about === '' || carried(about, about)(path) !== null
 export class Told {
-  held: Held
-  private settled: Held
-  private readonly said: { change: Change | null; answered: boolean }[] = []
-  constructor(private readonly keyOf: KeyOf) {
-    this.held = this.settled = new Held(keyOf)
+  readonly notes: Shelf<ScannedNote>
+  readonly files: Shelf<string>
+  private away: readonly string[] = []
+  private now = 0
+  private readonly asked = new Map<number, string>()
+  private moves: { at: number; places: readonly string[] }[] = []
+  constructor(keyOf: (path: string) => string) {
+    this.notes = new Shelf(keyOf, NOTES)
+    this.files = new Shelf(keyOf, FILES)
   }
-  say(change: Change): void {
-    if (this.said.length) this.said.push({ change, answered: true })
-    change(this.held)
+  leadsAway(path: string): boolean {
+    return this.away.some((one) => covers(one, path))
   }
-  ask(): (change: Change | null) => void {
-    const word: (typeof this.said)[number] = { change: null, answered: false }
-    if (!this.said.length) this.held = this.settled.copy(this.keyOf)
-    this.said.push(word)
-    return (change) => {
-      Object.assign(word, { change, answered: true })
-      while (this.said[0]?.answered) this.said.shift()?.change?.(this.settled)
-      if (!this.said.length) this.held = this.settled
-      else if (change) {
-        this.held = this.settled.copy(this.keyOf)
-        for (const one of this.said) one.change?.(this.held)
+  knows(path: string): boolean {
+    if ([...this.asked.values()].some((one) => covers(one, path) || covers(path, one))) return false
+    return [...this.notes.list().map((note) => note.path), ...this.files.list()].some((one) => covers(path, one))
+  }
+  carry(was: string, now: string | null): void {
+    const there = carried(was, now ?? was)
+    const to = (path: string) => (there(path) === null ? path : now && there(path))
+    this.now++
+    if (this.asked.size) this.moves.push({ at: this.now, places: now === null ? [was] : [was, now] })
+    this.away = this.away.filter((path) => to(path) === path)
+    this.notes.carry(to)
+    this.files.carry(to)
+  }
+  say({ notes = [], files = [], gone = [], away = [] }: Found, at = ++this.now): void {
+    const places = this.moves.flatMap((one) => (one.at > at ? one.places : []))
+    const stands = (path: string) => !places.some((one) => covers(one, path))
+    const lost = new Set(gone.filter(stands))
+    if (lost.size) this.notes.carry((path) => (lost.has(path) ? null : path), at)
+    for (const path of away.filter(stands)) {
+      this.away = [...this.away, path]
+      for (const shelf of [this.notes, this.files]) shelf.carry((one) => (covers(path, one) ? null : one))
+    }
+    for (const note of notes) if (stands(note.path) && !this.leadsAway(note.path)) this.notes.put(note, at)
+    for (const path of files) if (path && !isChatTarget(path) && stands(path)) this.files.put(path, at)
+  }
+  ask(about: string): (found: Found | null) => void {
+    const at = ++this.now
+    this.asked.set(at, about)
+    return (found) => {
+      this.asked.delete(at)
+      if (found) {
+        this.away = this.away.filter((one) => one !== about)
+        this.say(found, at)
       }
+      if (!this.asked.size) this.moves = []
     }
   }
 }
