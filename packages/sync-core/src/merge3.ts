@@ -338,7 +338,7 @@ function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], ot
   })
 }
 export function analyse(base: string, local: string, remote: string): Analysis {
-  return remembering(() => analysed(base, local, remote))
+  return remembering(() => analysed(base, local, edits(base, local, 'semantic'), edits(base, remote, 'semantic')))
 }
 function keptIn(base: string, side: readonly Edit[]): Uint8Array {
   const out = new Uint8Array(base.length).fill(1)
@@ -365,13 +365,14 @@ function splitAt(base: string, edit: Edit, kept: Uint8Array): Edit[] {
   upTo(edit.to, edit.insert.length)
   return out
 }
-function analysed(base: string, local: string, remote: string): Analysis {
-  const wholeMine = edits(base, local, 'semantic')
-  const wholeTheirs = edits(base, remote, 'semantic')
-  const keptByThem = keptIn(base, wholeTheirs)
-  const kept = keptIn(base, wholeMine).map((one, at) => one & (keptByThem[at] ?? 0))
-  const roughMine = wholeMine.flatMap((edit) => splitAt(base, edit, kept))
-  const roughTheirs = wholeTheirs.flatMap((edit) => splitAt(base, edit, kept))
+function analysedApart(base: string, local: string, remote: string): Analysis {
+  const [mine, theirs] = [edits(base, local, 'semantic'), edits(base, remote, 'semantic')]
+  const keptByThem = keptIn(base, theirs)
+  const kept = keptIn(base, mine).map((one, at) => one & (keptByThem[at] ?? 0))
+  const split = (side: readonly Edit[]) => side.flatMap((edit) => splitAt(base, edit, kept))
+  return analysed(base, local, split(mine), split(theirs))
+}
+function analysed(base: string, local: string, roughMine: readonly Edit[], roughTheirs: readonly Edit[]): Analysis {
   const finerMine = apart(base, roughMine, roughTheirs)
   const theirs = heldBy(base, apart(base, roughTheirs, roughMine), finerMine, local)
   const mine = heldBy(base, finerMine, theirs, applied(base, theirs))
@@ -550,7 +551,7 @@ export function ancestorOf(root: string, account: string, ...sides: readonly str
   return out
 }
 export function mergedOn(base: string, local: string, remote: string): string {
-  const analysis = analyse(base, local, remote)
+  const analysis = remembering(() => analysedApart(base, local, remote))
   const mine = [...analysis.alone.local, ...analysis.meetings.flatMap((one) => one.local)]
   const theirs = [...analysis.alone.remote, ...analysis.meetings.flatMap((one) => one.remote)]
   const placed = new Map([...theirs].reverse().map((edit) => [`${edit.from}:${edit.to}`, edit]))

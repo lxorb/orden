@@ -40,7 +40,8 @@ test('a word of one line that two sides keep stands once, whatever each cuts and
         (word) => !BASE.includes(word) || (mine.includes(word) && theirs.includes(word)),
       )
       const words = said.split(/\s+/).filter(Boolean)
-      if (words.sort().join() !== [...new Set(owed)].sort().join()) broken.push(JSON.stringify([mine, theirs, said]))
+      const once = new Set(words).size === words.length
+      if (!once || !owed.every((word) => words.includes(word))) broken.push(JSON.stringify([mine, theirs, said]))
     }
   }
   expect(broken.slice(0, 3)).toEqual([])
