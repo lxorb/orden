@@ -45,8 +45,13 @@ const told = (kind: 'created' | 'removed', path: string): SpaceChange => ({
   mtime: 1,
   id: null,
 })
+const files = new MemoryDisk()
+const hears = async (...changes: SpaceChange[]) => {
+  disk.heard({ root: '/s', changes, scan: false, gone: false })
+  await new Promise((done) => setTimeout(done, 30))
+}
+const note = { kind: 'file', root: '/s' } as const
 test('what another window does to a note keeps its id, however early the disk is heard of (lxorb/orden-issues#2670)', async () => {
-  const files = new MemoryDisk()
   const store = new MemoryStore('device-a')
   opening.store = () => store.open()
   opening.world = () => testWorld(files)
@@ -60,11 +65,6 @@ test('what another window does to a note keeps its id, however early the disk is
   await files.typed('/s/Plan.md', 'words')
   const id = await engine.created('/s/Plan.md', false, 'words')
   void second.start()
-  const hears = async (...changes: SpaceChange[]) => {
-    disk.heard({ root: '/s', changes, scan: false, gone: false })
-    await new Promise((done) => setTimeout(done, 30))
-  }
-  const note = { kind: 'file', root: '/s' } as const
   await second.doer({ op: 'moved', from: '/s/Plan.md', to: '/s/Goals.md', ...note }, async () => {
     await files.move('/s/Plan.md', '/s/Goals.md')
     await hears(told('removed', '/s/Plan.md'), told('created', '/s/Goals.md'))
@@ -84,4 +84,20 @@ test('what another window does to a note keeps its id, however early the disk is
     await second.follow({ op: 'created', path: '/s/Goals 2.md', back: 'trash-1', ...note })
   })
   await vi.waitFor(() => expect(engine.entryAt('/s/Goals 2.md')?.id).toBe(id))
+})
+test('a note to be one with other devices’ is that still when another window made it and the disk is heard of first', async () => {
+  const day = '/s/2026-12-23.md'
+  await files.typed(day, 'words')
+  await hears(told('created', day))
+  const id = runner.engine?.entryAt(day)?.id
+  expect(id).toBeDefined()
+  runner.mergeable(day)
+  await second.follow({ op: 'created', path: day, ...note })
+  await hears(told('created', day))
+  await vi.waitFor(() => {
+    const makes = runner.engine?.core.spaces
+      .get('s1')
+      ?.outbox.flatMap(({ record }) => (record.t === 'op' && record.op.t === 'create' ? [record.op] : []))
+    expect(makes?.find((one) => one.id === id)?.mergeable).toEqual({ text: '' })
+  })
 })
