@@ -206,7 +206,7 @@ impl WebTabs {
         self.opening.held().insert(tab.to_string())
     }
     fn claimed<'a>(&'a self, tab: &'a str) -> Option<Claim<'a>> {
-        self.claim(tab).then_some(Claim { tabs: self, tab })
+        self.claim(tab).then(|| Claim { tabs: self, tab })
     }
     fn built(&self, tab: &str) {
         self.opening.held().remove(tab);
@@ -1350,6 +1350,7 @@ mod tests {
     fn a_build_given_up_on_the_way_gives_the_tab_back() {
         fn build(tabs: &WebTabs) -> Result<(), String> {
             let _claim = tabs.claimed("a").ok_or("busy")?;
+            assert!(tabs.claimed("a").is_none());
             assert!(!tabs.claim("a"));
             Err("the store could not be had".to_string())
         }
