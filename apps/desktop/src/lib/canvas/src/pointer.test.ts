@@ -98,10 +98,49 @@ function play(inputs: readonly Input[], where: Context, from: Machine = start())
     effects.push(...next.effects)
   }
   const strokes = effects.flatMap((one) => (one.do === 'stroke' ? [one.stroke] : []))
-  return { machine, effects, gesture: machine.gesture, verbs: effects.map((one) => one.do), strokes }
+  const { press } = machine
+  return { machine, effects, press, gesture: press?.gesture ?? null, verbs: effects.map((one) => one.do), strokes }
 }
 const spaced = play([{ kind: 'space', down: true }], context()).machine
 const INK = ['draw', 'erase', 'lasso'] as const
+
+test('every gesture, however it began and whatever ends it, leaves the machine as it was before', () => {
+  const hits = [{}, { node: 'a' }, { edge: 'e' }, { handle: 'se' }, { port: { id: 'a', side: 'top' } }] as const
+  const more = [{ endpoint: { id: 'e', end: 'to' } }, { ink: 'turn' }, { page: { on: 'words', pans: true } }] as const
+  const other = touch({ id: 2, at: at(100) })
+  const pinched = [other, move(at(9)), up(at(100), { id: 2 })]
+  const begun = new Set<string | undefined>()
+  for (const tool of ['select', 'hand', 'rect', ...INK] as const) {
+    for (const pointer of ['mouse', 'pen', 'touch'] as const) {
+      for (const hit of [...hits, ...more]) {
+        for (const way of [[], [move(at(30))], [held], [held, move(at(30))], [other], pinched]) {
+          for (const last of [up(at(30)), cancel(), { kind: 'doubt', id: 1 } as const]) {
+            const where = context({ tool, picked: ['a'] })
+            const { machine, gesture } = play([down({ pointer, ...on(hit) }), ...way], where)
+            begun.add(gesture?.kind)
+            const ends = [last, cancel(), up(at(100), { id: 2 })]
+            expect(play(ends, where, machine).machine).toEqual(start())
+          }
+        }
+      }
+    }
+  }
+  const all = [
+    'pan',
+    'choose',
+    'armed',
+    'pinch',
+    'drag',
+    'resize',
+    'band',
+    'connect',
+    'reconnect',
+    'pull',
+    ...INK,
+    'ink',
+  ]
+  expect([...begun].filter(Boolean).sort()).toEqual(all.sort())
+})
 
 describe('the arrow', () => {
   test.each([
@@ -272,7 +311,7 @@ describe('a pan', () => {
   test.each([1, 2, 3, 30])('of 60 px, %i px at a time, is no tap and no long press', (by) => {
     const way = Array.from({ length: 60 / by }, (_one, one) => move(HERE, { screen: at((one + 1) * by) }))
     const { machine, verbs } = play([touch(), ...way], context({ picked: ['a'] }))
-    expect(machine.driver?.rest).toBeNull()
+    expect(machine.press?.rest).toBeNull()
     expect(play([held, up(HERE)], context(), machine).effects).toEqual([])
     expect(new Set(verbs)).toEqual(new Set(['leave', 'pan']))
   })
@@ -331,7 +370,7 @@ describe('on a notebook page', () => {
   test('printed words are the browser’s under a mouse, chosen by a pen at once and by a finger that holds', () => {
     const words = page({ on: 'words', pans: true })
     const mouse = play([down(words)], context())
-    expect([mouse.gesture, mouse.machine.driver, mouse.effects]).toEqual([null, null, []])
+    expect([mouse.press, mouse.effects]).toEqual([null, []])
     const chosen = [
       { do: 'choose', at: at(9) },
       { do: 'chosen', at: at(9) },
@@ -367,7 +406,7 @@ describe('on a notebook page', () => {
         }
       }
       const inside = play([down({ pointer, ...page({}, { node: 'a' }) })], context({ editing: 'a' }))
-      expect([inside.effects, inside.machine.driver]).toEqual([[], null])
+      expect([inside.effects, inside.press]).toEqual([[], null])
     }
   })
 })
@@ -399,10 +438,7 @@ describe('two fingers', () => {
     expect(effects.reduce((all, one) => all + (one.do === 'pan' ? one.dx : 0), 0)).toBe(20)
     const one = play([up(at(100), { id: 2 }), held, up(HERE)], where, both)
     expect(one.effects).toEqual([])
-    expect(play([up(at(100), { id: 2 })], where, both).machine).toMatchObject({
-      gesture: { kind: 'pan' },
-      driver: { id: 1 },
-    })
+    expect(play([up(at(100), { id: 2 })], where, both).press).toMatchObject({ id: 1, gesture: { kind: 'pan' } })
   })
   test('turn the view with them past the deadband, and not when a pinch is held a little crooked', () => {
     const turned = (degrees: number) => {
@@ -443,7 +479,7 @@ describe('a pen and a finger', () => {
   test('a contact that turns out to be a pen starts over with its tool, unless it has already done something', () => {
     const where = context({ tool: 'draw', penSeen: true })
     const late = play([touch(), penned()], where)
-    expect(late.machine.driver?.kind).toBe('pen')
+    expect(late.press?.kind).toBe('pen')
     expect(late.gesture).toMatchObject({ kind: 'draw', stroke: { points: [ink(3, 4)] } })
     for (const tool of INK) expect(play([touch(), penned()], { ...where, tool }).gesture?.kind).toBe(tool)
     expect(play([touch(), move(at(80)), penned()], where).gesture?.kind).toBe('pan')
@@ -467,9 +503,9 @@ describe('a pen and a finger', () => {
     const where = context({ tool: 'draw' })
     const doubt = (id = 1): Input => ({ kind: 'doubt', id })
     const lost = play([pen(), move(at(9)), doubt()], where)
-    expect([lost.verbs, lost.machine.driver?.doubted]).toEqual([['leave'], true])
+    expect([lost.verbs, lost.press?.doubted]).toEqual([['leave'], true])
     const back = play([move(at(12))], where, lost.machine)
-    expect([back.gesture?.kind, back.machine.driver?.doubted]).toEqual(['draw', undefined])
+    expect([back.gesture?.kind, back.press?.doubted]).toEqual(['draw', undefined])
     for (const end of [cancel(), pen({ id: 2 })]) expect(play([end], where, lost.machine).verbs[0]).toBe('stroke')
     expect(play([touch(), move(at(9)), doubt()], where).gesture).toBeNull()
     expect(play([touch({ id: 2 }), doubt(3)], where).gesture?.kind).toBe('draw')
