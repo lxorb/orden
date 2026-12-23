@@ -30,11 +30,13 @@ export async function appendTo(path: string, text: string): Promise<boolean> {
 export function mayRecordInto(path: string): boolean {
   return canWriteAt(path) && viewFor(path)?.state.readOnly !== true
 }
-export async function noteToRecordInto(): Promise<NoteDoc | null> {
+export function notePathOpen(): string | null {
   const open = workspace.active
-  if (open?.kind === 'note' && open.path && isMarkdownPath(open.path)) {
-    return mayRecordInto(open.path) ? open.note : null
-  }
+  return open?.kind === 'note' && open.path && isMarkdownPath(open.path) ? open.path : null
+}
+export async function noteToRecordInto(): Promise<NoteDoc | null> {
+  const open = notePathOpen()
+  if (open) return mayRecordInto(open) ? (workspace.active?.note ?? null) : null
   if (!workspace.activeSpace || !canWriteAt(workspace.activeSpace.root)) return null
   await workspace.createNote(undefined, `${recordingNoteName(new Date())}.md`)
   return workspace.active?.note ?? null
