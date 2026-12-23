@@ -310,6 +310,7 @@ mod engine {
 
     use super::Place;
     use crate::engine::devtools;
+    use crate::web_worlds::world_in;
 
     const PATIENCE: Duration = Duration::from_secs(5);
     const MOST_KNOWN: usize = 2048;
@@ -340,9 +341,6 @@ mod engine {
         session: Option<&str>,
         params: &Value,
     ) {
-        if params.get("name").and_then(Value::as_str) != Some(super::BINDING) {
-            return;
-        }
         let (Some(payload), Some(context)) = (
             params.get("payload").and_then(Value::as_str),
             params.get("executionContextId").and_then(Value::as_i64),
@@ -410,9 +408,6 @@ mod engine {
     }
     fn session_asked(session: &str) -> Option<&str> {
         (!session.is_empty()).then_some(session)
-    }
-    fn world_in(frame: &str) -> Value {
-        json!({ "frameId": frame, "worldName": crate::web_worlds::WORLD })
     }
     fn frames_learned(view: &Webview, tab: &str, session: &str) {
         let Ok(tree) =
