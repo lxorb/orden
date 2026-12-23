@@ -10,7 +10,7 @@ import {
   type Results,
   type StatePage,
 } from '@orden/chats/wire'
-import { roomDelay } from '../../platform/src/api'
+import { retrying, type Retrying } from '../../platform/src/api'
 import {
   type CacheChange,
   type CachedChat,
@@ -45,8 +45,7 @@ export class ChatEngine {
   private readonly lines = new Map<string, Promise<unknown>>()
   private readonly fills = new Map<string, { since: Logged[]; done: Promise<boolean> }>()
   private readonly sending = new Set<string>()
-  private readonly retries = new Map<string, ReturnType<typeof setTimeout>>()
-  private readonly tries = new Map<string, number>()
+  private readonly retries = new Map<string, Retrying>()
   private readonly listeners = new Set<(change: Change) => void>()
   private stopped = false
   constructor(
@@ -65,7 +64,7 @@ export class ChatEngine {
   }
   stop(): void {
     this.stopped = true
-    for (const timer of this.retries.values()) clearTimeout(timer)
+    for (const retry of this.retries.values()) retry.rest()
     this.retries.clear()
   }
   private say(change: Change): void {
@@ -395,8 +394,6 @@ export class ChatEngine {
   async flush(chat: string): Promise<void> {
     if (this.sending.has(chat) || this.stopped) return
     this.sending.add(chat)
-    clearTimeout(this.retries.get(chat))
-    this.retries.delete(chat)
     let placedAny = false
     let later = false
     try {
@@ -465,23 +462,17 @@ export class ChatEngine {
       this.sending.delete(chat)
     }
     if (later) this.again(chat)
-    else this.tries.delete(chat)
+    else this.retries.get(chat)?.rest()
     if (!placedAny) return
     const held = this.chats.get(chat)
     if (held) this.settle(held)
     await this.sync(chat)
   }
   private again(chat: string): void {
-    if (this.stopped || this.retries.has(chat)) return
-    const tries = (this.tries.get(chat) ?? 0) + 1
-    this.tries.set(chat, tries)
-    this.retries.set(
-      chat,
-      setTimeout(() => {
-        this.retries.delete(chat)
-        void this.flush(chat)
-      }, roomDelay(tries)),
-    )
+    if (this.stopped) return
+    const retry = this.retries.get(chat) ?? retrying(() => void this.flush(chat))
+    this.retries.set(chat, retry)
+    retry.again()
   }
   private settle(chat: CachedChat): void {
     const done = this.outbox
