@@ -227,8 +227,9 @@
   })
   $effect(() => () => cancelAnimationFrame(thinning))
   const gesture = $derived(machine.gesture)
-  const drag = $derived(gesture?.kind === 'drag' ? gesture : null)
-  const sizing = $derived(gesture?.kind === 'resize' ? gesture : null)
+  const pulled = $derived(gesture && 'dx' in gesture && (gesture.dx || gesture.dy) ? gesture : null)
+  const drag = $derived(pulled?.kind === 'drag' ? pulled : null)
+  const sizing = $derived(pulled?.kind === 'resize' ? pulled : null)
   const inking = $derived(gesture?.kind === 'ink' ? gesture : null)
   const pulling = $derived(gesture?.kind === 'pull' ? gesture : null)
   const rewiring = $derived(gesture?.kind === 'reconnect' ? gesture : null)
@@ -642,7 +643,6 @@
     window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 900)
   }
   let gestures = 0
-  let cloning: string | null = null
   const putting = () => ({ colour: tools.colour })
   function send(input: Input) {
     const sketch = sketched
@@ -703,8 +703,7 @@
         break
       case 'move':
       case 'resize':
-        store.edit(sketch, cloning ?? undefined)
-        cloning = null
+        store.edit(sketch, `drag:${gestures}`)
         break
       case 'ink': {
         carriedInk = {
@@ -725,7 +724,6 @@
         break
       case 'clone':
         run.leaveCopy(store, `drag:${gestures}`)
-        cloning = `drag:${gestures}`
         break
       case 'pull':
         void pull(store, effect.tool, effect.from, aiming ?? effect.to, putting())

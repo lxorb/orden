@@ -101,15 +101,7 @@ export type Effect =
   | { do: 'clear' }
   | { do: 'edit'; id: string; at: Point }
   | { do: 'leave' }
-  | { do: 'move'; ids: string[]; dx: number; dy: number }
-  | {
-      do: 'resize'
-      ids: string[]
-      handle: HandleId
-      dx: number
-      dy: number
-      aspect: boolean
-    }
+  | { do: 'move' | 'resize'; ids: string[]; dx: number; dy: number }
   | { do: 'clone' }
   | {
       do: 'connect'
@@ -153,7 +145,7 @@ type Gesture =
       angle: number
       turning: boolean
     }
-  | { kind: 'drag'; ids: string[]; screen: Point; dx: number; dy: number; writes?: string }
+  | { kind: 'drag'; ids: string[]; screen: Point; dx: number; dy: number; writes?: string; copies?: boolean }
   | {
       kind: 'resize'
       ids: string[]
@@ -195,6 +187,8 @@ export const start = (): Machine => ({
   caught: false,
 })
 export const SLOP = 3
+const pulledTo = (from: Point, to: Point, scale = 1): Point =>
+  Math.hypot(to.x - from.x, to.y - from.y) * scale > SLOP ? to : from
 export const FORGIVING = 8
 const TWO_FINGERS = 250
 export interface Step {
@@ -625,11 +619,10 @@ function select(machine: Machine, input: Down, context: Context): Step {
       ? [...context.picked]
       : [hit.node]
   if (!ids.length) return { machine: { ...machine, driver: null }, effects }
-  if (input.alt) effects.push({ do: 'clone' })
   return {
     machine: {
       ...machine,
-      gesture: { kind: 'drag', ids, screen: input.screen, dx: 0, dy: 0, ...writes },
+      gesture: { kind: 'drag', ids, screen: input.screen, dx: 0, dy: 0, ...writes, copies: input.alt },
     },
     effects,
   }
@@ -688,17 +681,14 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
       }
     }
     case 'drag':
-    case 'resize':
-      return {
-        machine: {
-          ...machine,
-          gesture: {
-            ...one,
-            ...planeDelta(input.screen.x - one.screen.x, input.screen.y - one.screen.y, context),
-          },
-        },
-        effects: [],
+    case 'resize': {
+      const to = pulledTo(one.screen, input.screen)
+      const gesture = { ...one, ...planeDelta(to.x - one.screen.x, to.y - one.screen.y, context) }
+      if (gesture.kind === 'resize' || !gesture.copies || to === one.screen) {
+        return { machine: { ...machine, gesture }, effects: [] }
       }
+      return { machine: { ...machine, gesture: { ...gesture, copies: false } }, effects: [{ do: 'clone' }] }
+    }
     case 'band': {
       const band = { ...one, to: input.at }
       return {
@@ -757,7 +747,7 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
       }
     }
     case 'ink':
-      return { machine, effects: [inkEffect(one, input.at)] }
+      return { machine, effects: [inkEffect(one, pulledTo(one.from, input.at, context.scale))] }
   }
 }
 function inkEffect(one: Extract<Gesture, { kind: 'ink' }>, at: Point): Effect {
@@ -814,29 +804,11 @@ function onUp(machine: Machine, input: Extract<Input, { kind: 'up' }>, context: 
       return { machine: rest, effects: one.moved ? [] : [{ do: 'clear' }] }
     case 'pinch':
       return { machine: rest, effects: [] }
-    case 'drag': {
-      if (Math.hypot(one.dx, one.dy) * context.scale <= SLOP) {
-        return { machine: rest, effects: one.writes ? [{ do: 'edit', id: one.writes, at: input.at }] : [] }
-      }
-      return { machine: rest, effects: [{ do: 'move', ids: one.ids, dx: one.dx, dy: one.dy }] }
-    }
+    case 'drag':
     case 'resize': {
-      if (Math.hypot(one.dx, one.dy) * context.scale <= SLOP) {
-        return { machine: rest, effects: one.writes ? [{ do: 'edit', id: one.writes, at: input.at }] : [] }
-      }
-      return {
-        machine: rest,
-        effects: [
-          {
-            do: 'resize',
-            ids: one.ids,
-            handle: one.handle,
-            dx: one.dx,
-            dy: one.dy,
-            aspect: one.aspect,
-          },
-        ],
-      }
+      const { ids, dx, dy, writes } = one
+      if (dx || dy) return { machine: rest, effects: [{ do: one.kind === 'drag' ? 'move' : 'resize', ids, dx, dy }] }
+      return { machine: rest, effects: writes ? [{ do: 'edit', id: writes, at: input.at }] : [] }
     }
     case 'band':
       return { machine: rest, effects: [] }
