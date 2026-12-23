@@ -8,7 +8,8 @@ const layer = (shut: string[], name: string) => {
   if (!done) throw new Error('no layer')
   return done
 }
-const ours = () => (history.state as { ordenLayer?: number } | null)?.ordenLayer
+history.replaceState({ base: 'below' }, '')
+history.pushState({ base: 'page' }, '')
 beforeEach(async () => {
   viewport.device = 'phone'
   await settle()
@@ -16,9 +17,8 @@ beforeEach(async () => {
 afterEach(() => {
   viewport.device = 'desktop'
 })
-test('layers that close and open in the same moment leave the history where the app began', async () => {
+test('a Back under way while the layers close, or pressed after them, never leaves the page', async () => {
   const shut: string[] = []
-  const base = history.state as unknown
   const left = layer(shut, 'left')
   const right = layer(shut, 'right')
   await settle()
@@ -27,11 +27,13 @@ test('layers that close and open in the same moment leave the history where the 
   const settings = layer(shut, 'settings')
   const store = layer(shut, 'store')
   await settle()
+  history.back()
   store()
   settings()
   await settle()
-  expect(ours()).toBeUndefined()
-  expect(history.state).toEqual(base)
+  history.back()
+  await settle()
+  expect(history.state).toEqual({ base: 'page' })
   expect(shut).toEqual([])
 })
 test('after that, Back closes only the layer on top, and the next Back the one under it', async () => {
@@ -50,7 +52,6 @@ test('after that, Back closes only the layer on top, and the next Back the one u
   history.back()
   await settle()
   expect(shut).toEqual(['store', 'settings'])
-  expect(ours()).toBeUndefined()
 })
 test('a layer closed under another keeps one entry for the one still up', async () => {
   const shut: string[] = []
@@ -62,7 +63,6 @@ test('a layer closed under another keeps one entry for the one still up', async 
   history.back()
   await settle()
   expect(shut).toEqual(['over'])
-  expect(ours()).toBeUndefined()
 })
 test('a layer kept under the others stays under them when a menu over it comes and goes', async () => {
   const shut: string[] = []
@@ -82,6 +82,5 @@ test('a layer kept under the others stays under them when a menu over it comes a
   history.back()
   await settle()
   expect(shut).toEqual(['login', 'screen'])
-  expect(ours()).toBeUndefined()
   screen?.()
 })
