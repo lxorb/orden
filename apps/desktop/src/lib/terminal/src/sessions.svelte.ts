@@ -98,7 +98,7 @@ function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
 export interface Asking extends Both {
   key: string
   label: string
-  pressed: PressedKey
+  event: KeyboardEvent
 }
 const labelOf = (id: string) => BY_ID.get(id)?.label() ?? id
 function pressedOf(event: KeyboardEvent): PressedKey {
@@ -108,6 +108,7 @@ function pressedOf(event: KeyboardEvent): PressedKey {
     ctrl: event.ctrlKey,
     shift: event.shiftKey,
     alt: event.altKey,
+    meta: event.metaKey,
     repeat: false,
     down: true,
   }
@@ -1209,7 +1210,7 @@ class Session {
           ...both,
           key: shortcuts.hint(both.id) ?? '',
           label: labelOf(both.id),
-          pressed: pressedOf(event),
+          event,
         }
       return false
     }
@@ -1240,28 +1241,22 @@ class Session {
       return
     }
     shells.setWay(asked.id, way)
-    const { pressed } = asked
-    const stroke = {
-      key: pressed.key,
-      ctrlKey: pressed.ctrl,
-      metaKey: false,
-      altKey: pressed.alt,
-      shiftKey: pressed.shift,
-    }
-    const route = way === 'app' ? appRoute(asked.id) : shellRoute(stroke, shortcuts.platform)
+    const { event } = asked
+    const route = way === 'app' ? appRoute(asked.id) : shellRoute(event, shortcuts.platform)
     if (route === 'app') {
-      webPages().replayKey(pressed)
+      webPages().replayKey(pressedOf(event))
       return
     }
     this.focus()
     if (route === 'shell') {
-      const typed = typedBy(stroke)
+      const typed = typedBy(event)
       if (typed !== null) this.term.input(typed, true)
-    } else if (route !== 'paste' && route !== 'ask') this.act(route)
+    } else if (route !== 'ask') this.act(route)
   }
-  private act(route: Exclude<Route, 'shell' | 'app' | 'paste' | 'ask'>) {
+  private act(route: Exclude<Route, 'shell' | 'app' | 'ask'>) {
     const acts: Record<typeof route, () => unknown> = {
       copy: () => this.copyChosen(),
+      paste: () => this.pasteFromMenu(),
       find: () => (this.finding = true),
       'select-all': () => this.term.selectAll(),
       clear: () => this.clear(),
