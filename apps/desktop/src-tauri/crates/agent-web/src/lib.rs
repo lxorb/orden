@@ -70,7 +70,7 @@ fn run(app: &AppHandle, caller: &Caller, session: &str, verb: Verb) -> Answer {
                 caller.id(),
                 limits::Counted::Calls,
                 caller.limits().calls,
-                || stop::cancelled(since),
+                since,
             ) {
                 Err(()) => return Answer::error(Code::Stopped, "the reader pressed the stop"),
                 Ok(true) => said_waiting(app, caller, session, "calls"),
@@ -100,7 +100,7 @@ fn count_navigation(caller: &Caller, since: stop::Since) -> Result<(), Answer> {
         caller.id(),
         limits::Counted::Navigations,
         caller.limits().navigations,
-        || stop::cancelled(since),
+        since,
     ) {
         Err(()) => Err(Answer::error(Code::Stopped, "the reader pressed the stop")),
         Ok(_) => Ok(()),

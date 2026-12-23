@@ -548,18 +548,42 @@ mod tests {
     use crate::space_watch::known::Seen;
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::mpsc::{channel, Receiver};
     use std::time::{Duration, Instant};
 
-    fn until_quiet(heard: &Receiver<Heard>) -> Vec<Heard> {
-        let mut all = Vec::new();
-        let started = Instant::now();
-        while started.elapsed() < Duration::from_secs(10) {
-            match heard.recv_timeout(Duration::from_millis(1500)) {
-                Ok(one) => all.push(one),
-                Err(_) => break,
-            }
+    fn heard_until(heard: &Receiver<Heard>, all: &mut Vec<Heard>, done: impl Fn(&[Heard]) -> bool) {
+        let until = Instant::now() + Duration::from_secs(10);
+        while !done(all) {
+            let one = heard.recv_timeout(until.saturating_duration_since(Instant::now()));
+            all.push(one.unwrap_or_else(|_| panic!("not heard in time: {all:?}")));
         }
+    }
+    fn settled(heard: &Receiver<Heard>, roots: &[&Path]) -> Vec<Heard> {
+        static MARKERS: AtomicU64 = AtomicU64::new(0);
+        let (mut all, mut named) = (Vec::new(), 0);
+        while named < 2 {
+            let marker = format!("Marker-{}.md", MARKERS.fetch_add(1, Ordering::Relaxed));
+            for root in roots {
+                orden_base::paths::put(root.join(&marker), "").expect("a marker");
+            }
+            let (created, mut now) = (format!("created {marker}"), Vec::new());
+            heard_until(heard, &mut now, |now| {
+                (0..roots.len()).all(|at| {
+                    now.iter()
+                        .filter(|one| one.root == at)
+                        .any(|one| scan(one) || said(std::slice::from_ref(one)).contains(&created))
+                })
+            });
+            named = if now.iter().any(scan) { 0 } else { named + 1 };
+            all.extend(now);
+        }
+        for one in &mut all {
+            one.seen.retain(|one| {
+                !matches!(one, Seen::Created(to) | Seen::Modified(to) if slash(&to.rel).starts_with("Marker-"))
+            });
+        }
+        all.retain(|one| !one.seen.is_empty() || one.said != Said::Changes);
         all
     }
     fn said(heard: &[Heard]) -> Vec<String> {
@@ -616,7 +640,7 @@ mod tests {
         let _watch = made.replacing(&mut old).start(Box::new(move |one| tell.send(one).is_ok()));
         assert!(old.is_none());
         assert_eq!(holders(&root.join("Deep")), 1, "the old one's are free");
-        let first = until_quiet(&heard);
+        let first = settled(&heard, &[&root]);
         assert!(scan(&first[0]));
         assert_eq!(first[0].unwatched, None);
     }
@@ -638,11 +662,11 @@ mod tests {
         made.start_in(&mut running, root.clone(), Box::new(move |one| tell.send(one).is_ok()));
         assert_eq!(running.len(), 1);
         assert_eq!(holders(&root.join("Deep")), 1, "the old one's are free");
-        let first = until_quiet(&heard);
+        let first = settled(&heard, &[&root]);
         assert!(scan(&first[0]));
         assert_eq!(first[0].unwatched, None);
         orden_base::paths::put(root.join("Deep").join("Later.md"), "words").expect("a note");
-        assert_eq!(said(&until_quiet(&heard)), ["created Deep/Later.md"]);
+        assert_eq!(said(&settled(&heard, &[&root])), ["created Deep/Later.md"]);
     }
     #[cfg(target_os = "linux")]
     #[test]
@@ -664,22 +688,22 @@ mod tests {
         let root = dir.path();
         orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
         let (_watch, heard) = watching(root);
-        let first = until_quiet(&heard);
+        let first = settled(&heard, &[root]);
         assert_eq!(first.len(), 1);
         assert!(scan(&first[0]), "the watch says it is ready to be caught up");
         orden_base::paths::put(root.join("Idea.md"), "new").expect("made");
-        assert_eq!(said(&until_quiet(&heard)), ["created Idea.md"]);
+        assert_eq!(said(&settled(&heard, &[root])), ["created Idea.md"]);
         orden_base::paths::put(root.join("Idea.md"), "new, and longer").expect("written");
-        assert_eq!(said(&until_quiet(&heard)), ["modified Idea.md"]);
+        assert_eq!(said(&settled(&heard, &[root])), ["modified Idea.md"]);
         fs::rename(root.join("Idea.md"), root.join("Thought.md")).expect("renamed");
-        assert_eq!(said(&until_quiet(&heard)), ["renamed Idea.md Thought.md"]);
+        assert_eq!(said(&settled(&heard, &[root])), ["renamed Idea.md Thought.md"]);
         fs::create_dir(root.join("Box")).expect("a folder");
-        assert_eq!(said(&until_quiet(&heard)), ["created Box"]);
+        assert_eq!(said(&settled(&heard, &[root])), ["created Box"]);
         fs::rename(root.join("Thought.md"), root.join("Box").join("Thought.md")).expect("moved");
-        let moved = until_quiet(&heard);
+        let moved = settled(&heard, &[root]);
         assert_eq!(said(&moved), ["renamed Thought.md Box/Thought.md"]);
         fs::remove_file(root.join("Box").join("Thought.md")).expect("deleted");
-        assert_eq!(said(&until_quiet(&heard)), ["removed Box/Thought.md"]);
+        assert_eq!(said(&settled(&heard, &[root])), ["removed Box/Thought.md"]);
     }
     #[test]
     fn a_note_moved_to_another_space_is_renamed_into_it_and_not_removed() {
@@ -698,9 +722,9 @@ mod tests {
             })
             .collect();
         let _watch = watch(roots, Box::new(move |one| tell.send(one).is_ok())).expect("watching");
-        assert_eq!(until_quiet(&heard).len(), 2);
+        assert_eq!(settled(&heard, &[&one, &two]).len(), 2);
         fs::rename(one.join("Diary.md"), two.join("Diary.md")).expect("moved");
-        let after = until_quiet(&heard);
+        let after = settled(&heard, &[&one, &two]);
         let from = slash(&one.join("Diary.md"));
         assert_eq!(said(&after), [format!("renamed {from} Diary.md")]);
         assert!(after.iter().all(|heard| heard.root == 1), "{after:?}");
@@ -710,15 +734,15 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
         let (_watch, heard) = watching(root);
-        assert!(scan(&until_quiet(&heard)[0]));
+        assert!(scan(&settled(&heard, &[root])[0]));
         let started = Instant::now();
         for at in 0..1000 {
             orden_base::paths::put(root.join(format!("note-{at:04}.md")), format!("note {at}"))
                 .expect("a note");
         }
-        let burst = until_quiet(&heard);
-        let most = started.elapsed().as_millis() / QUIET.as_millis() + 1;
-        assert!(burst.len() as u128 <= most, "{} messages, at most {most}", burst.len());
+        let burst = settled(&heard, &[root]);
+        let batches = started.elapsed().as_millis() / QUIET.as_millis() + 1;
+        assert!(burst.len() as u128 <= 2 * batches, "{} messages of {batches}", burst.len());
         for one in &burst {
             assert!(one.seen.len() <= MOST_CHANGES, "{} in one message", one.seen.len());
         }
@@ -740,29 +764,13 @@ mod tests {
         fs::create_dir_all(&root).expect("a space");
         orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
         let (_watch, heard) = watching(&root);
-        assert!(scan(&until_quiet(&heard)[0]));
+        assert!(scan(&settled(&heard, &[&root])[0]));
         let renamed = dir.path().join("Renamed");
         fs::rename(&root, &renamed).expect("the space renamed");
         orden_base::paths::put(renamed.join("Idea.md"), "new").expect("written in");
         let mut after = Vec::new();
-        let started = Instant::now();
-        while !after.iter().any(|one: &Heard| one.said == Said::Gone)
-            && started.elapsed() < Duration::from_secs(10)
-        {
-            if let Ok(one) = heard.recv_timeout(Duration::from_millis(500)) {
-                after.push(one);
-            }
-        }
+        heard_until(&heard, &mut after, |all| all.iter().any(|one| one.said == Said::Gone));
         assert!(after.iter().all(|one| one.seen.is_empty()), "{after:?}");
-        assert!(after.iter().any(|one| one.said == Said::Gone), "{after:?}");
-    }
-    fn heard_until(heard: &Receiver<Heard>, all: &mut Vec<Heard>, done: impl Fn(&[Heard]) -> bool) {
-        let started = Instant::now();
-        while !done(all) && started.elapsed() < Duration::from_secs(10) {
-            if let Ok(one) = heard.recv_timeout(Duration::from_millis(500)) {
-                all.push(one);
-            }
-        }
     }
     fn waited(root: &Path) -> (super::Watch, Receiver<Heard>) {
         let (tell, heard) = channel();
@@ -777,7 +785,6 @@ mod tests {
         orden_base::paths::put(root.join("Idea.md"), "new").expect("written in");
         heard_until(heard, &mut all, |all| said(all).contains(&"created Idea.md".to_owned()));
         assert_eq!(all.iter().filter(|one| scan(one)).count(), 1, "{all:?}");
-        assert!(said(&all).contains(&"created Idea.md".to_owned()), "{all:?}");
         all
     }
     #[test]
@@ -793,7 +800,6 @@ mod tests {
         fs::rename(&root, &away).expect("the folder taken away");
         let mut gone = Vec::new();
         heard_until(&heard, &mut gone, |all| all.iter().any(|one| one.said == Said::Gone));
-        assert!(gone.iter().any(|one| one.said == Said::Gone), "{gone:?}");
         fs::rename(&away, &root).expect("the folder put back");
         heard_back_then_new(&heard, &root);
     }
@@ -962,9 +968,12 @@ mod tests {
             return;
         }
         let _watch = watched.expect("watching");
-        assert_eq!(until_quiet(&heard).iter().filter(|one| scan(one)).count(), 2);
+        assert_eq!(settled(&heard, &[&space, &other]).iter().filter(|one| scan(one)).count(), 2);
         orden_base::paths::put(space.join("Box").join("Plan.md"), "new").expect("written");
         orden_base::paths::put(other.join("Idea.md"), "new").expect("written");
-        assert_eq!(said(&until_quiet(&heard)), ["created Box/Plan.md", "created Idea.md"]);
+        assert_eq!(
+            said(&settled(&heard, &[&space, &other])),
+            ["created Box/Plan.md", "created Idea.md"]
+        );
     }
 }

@@ -653,7 +653,6 @@ mod tests {
         });
         looking.recv().expect("the look");
         let second = orden_base::lane::beside(|| *kept.get(|| panic!("a second look")));
-        std::thread::yield_now();
         finish.send(()).expect("the look");
         assert_eq!(*first.join(), "cmd");
         assert_eq!(second.join(), "cmd");

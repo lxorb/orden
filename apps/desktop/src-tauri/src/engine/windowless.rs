@@ -126,13 +126,13 @@ impl orden_agent_web::engines::Windowless for Windowless {
         session: Option<&str>,
         method: &str,
         params: &Value,
-    ) -> Result<cdp::Answering, String> {
+        answered: cdp::Answered,
+    ) -> Result<(), String> {
         let host = self.page.host().ok_or("the page has closed")?;
         if self.page.lost.load(Ordering::SeqCst) && !loads(method) {
             return Err(LOST.into());
         }
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let (answered, answer) = sync_channel(1);
         self.page.waiting.held().insert(id, answered);
         let page = Arc::clone(&self.page);
         let bytes = asking(i64::from(id), method, params, session).to_string().into_bytes();
@@ -147,7 +147,7 @@ impl orden_agent_web::engines::Windowless for Windowless {
             self.page.waiting.held().remove(&id);
             return Err("the engine's thread could not be reached".into());
         }
-        Ok(answer)
+        Ok(())
     }
     fn hear(&self, heard: orden_agent_web::engines::Heard) {
         self.page.hearing.held().push(Arc::from(heard));
@@ -158,7 +158,7 @@ impl orden_agent_web::engines::Windowless for Windowless {
 }
 impl Windowless {
     pub fn tell(&self, method: &str, params: &Value) {
-        let _ = self.ask(None, method, params);
+        let _ = self.ask(None, method, params, sync_channel(1).0);
     }
 }
 pub(crate) fn shared(label: &str) -> Option<Arc<dyn orden_agent_web::engines::Windowless>> {
@@ -433,7 +433,7 @@ fn heard(page: &Arc<Page>, message: &Value) {
 }
 fn send(page: &Arc<Page>, session: Option<&str>, method: &str, params: &Value) {
     let found = Windowless { label: page.owner.label.clone(), page: Arc::clone(page) };
-    let _ = found.ask(session, method, params);
+    let _ = found.ask(session, method, params, sync_channel(1).0);
 }
 fn settle(page: &Arc<Page>, number: Option<u64>, said: Said) {
     let held = {

@@ -199,7 +199,6 @@ fn second_launch(app: &AppHandle, one: &Heard, argv: &[String], pdfs: Vec<std::p
 }
 pub fn page_up(app: &AppHandle, label: &str) -> bool {
     app.try_state::<Pending>().is_some_and(|pending| pending.is_listening(label))
-        && !orden_crashes::stall::page_gone(label)
 }
 fn without_ours(argv: &[String]) -> Vec<String> {
     argv.iter()

@@ -1,6 +1,6 @@
 use orden_base::Held as _;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -23,46 +23,39 @@ pub fn call_in(
     params: &Value,
     patience: Duration,
 ) -> Result<Value, String> {
-    asked(view, session, method, params)?
-        .recv_timeout(patience)
-        .map_err(|_| format!("{method}: the page did not answer"))?
+    let (answered, answer) = sync_channel(1);
+    asked(view, session, method, params, answered)?;
+    heard_within(&answer, method, patience)
 }
-pub fn call_until(
+pub fn call_unless_a_dialog(
     view: &View,
     session: Option<&str>,
     method: &str,
     params: &Value,
-    give_up: impl Fn() -> bool,
-) -> Result<Option<Value>, String> {
-    let answer = asked(view, session, method, params)?;
-    let started = Instant::now();
-    loop {
-        match answer.recv_timeout(Duration::from_millis(25)) {
-            Ok(said) => return said.map(Some),
-            Err(RecvTimeoutError::Disconnected) => {
-                return Err(format!("{method}: the page did not answer"));
-            }
-            Err(RecvTimeoutError::Timeout) => {
-                if give_up() {
-                    return Ok(None);
-                }
-                if started.elapsed() >= PATIENCE {
-                    return Err(format!("{method}: the page did not answer"));
-                }
-            }
-        }
-    }
+) -> Result<Value, String> {
+    let (answered, answer) = sync_channel(1);
+    let answered = Arc::new(answered);
+    asked(view, session, method, params, SyncSender::clone(&answered))?;
+    crate::quiet::answers_too(&view.label(), &answered);
+    heard_within(&answer, method, PATIENCE)
 }
-pub type Answering = Receiver<Result<Value, String>>;
+fn heard_within(
+    answer: &Receiver<Result<Value, String>>,
+    method: &str,
+    patience: Duration,
+) -> Result<Value, String> {
+    answer.recv_timeout(patience).map_err(|_| format!("{method}: the page did not answer"))?
+}
+pub type Answered = SyncSender<Result<Value, String>>;
 fn asked(
     view: &View,
     session: Option<&str>,
     method: &str,
     params: &Value,
-) -> Result<Answering, String> {
+    answered: Answered,
+) -> Result<(), String> {
     match view {
         View::Webview(view) => {
-            let (answered, answer) = sync_channel(1);
             let (view, session, method, params) =
                 (view.clone(), session.map(str::to_string), method.to_string(), params.clone());
             orden_base::lane::aside(move || {
@@ -75,9 +68,9 @@ fn asked(
                 );
                 let _ = answered.try_send(said);
             });
-            Ok(answer)
+            Ok(())
         }
-        View::Windowless(page) => page.ask(session, method, params),
+        View::Windowless(page) => page.ask(session, method, params, answered),
     }
 }
 #[derive(Clone, Debug)]

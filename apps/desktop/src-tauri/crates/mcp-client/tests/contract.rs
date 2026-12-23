@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use orden_base::watched::Watched;
 use orden_mcp_client::exposed::exposed;
 use orden_mcp_client::import::{self, Shape};
 use orden_mcp_client::kept;
@@ -197,8 +198,8 @@ fn a_web_server_that_is_not_there_says_so() {
 }
 #[derive(Default)]
 struct Shared {
-    secrets: Mutex<BTreeMap<String, String>>,
-    said: Mutex<Vec<(String, State)>>,
+    secrets: Watched<BTreeMap<String, String>>,
+    said: Watched<Vec<(String, State)>>,
     opened: Mutex<Vec<String>>,
     locked: AtomicBool,
     copies_forgotten: AtomicBool,
@@ -212,14 +213,13 @@ impl Host for Fake {
         if self.1.locked.load(Ordering::SeqCst) {
             return Err("the keyring is locked".to_owned());
         }
-        Ok(self.1.secrets.lock().expect("secrets").get(name).cloned())
+        Ok(self.1.secrets.seen().get(name).cloned())
     }
     fn keep(&self, name: &str, secret: Option<&str>) -> Result<(), String> {
-        let mut secrets = self.1.secrets.lock().expect("secrets");
-        match secret {
+        self.1.secrets.change(|secrets| match secret {
             Some(secret) => secrets.insert(name.to_owned(), secret.to_owned()),
             None => secrets.remove(name),
-        };
+        });
         Ok(())
     }
     fn forget_copies(&self) -> Result<(), String> {
@@ -227,7 +227,7 @@ impl Host for Fake {
         Ok(())
     }
     fn said(&self, id: &str, state: State) {
-        self.1.said.lock().expect("said").push((id.to_owned(), state));
+        self.1.said.change(|said| said.push((id.to_owned(), state)));
     }
     fn open(&self, url: &str) -> Result<(), String> {
         self.1.opened.lock().expect("opened").push(url.to_owned());
@@ -296,7 +296,7 @@ fn a_saved_server_keeps_its_secret_apart_starts_and_offers_its_tools() {
     assert_eq!(hub.wait("fake-tools", LONG), State::Ready);
     let kept = std::fs::read_to_string(&file).expect("the list");
     assert!(!kept.contains("s3cret-value"));
-    assert!(shared.secrets.lock().expect("secrets")["mcp-fake-tools"].contains("s3cret-value"));
+    assert!(shared.secrets.seen()["mcp-fake-tools"].contains("s3cret-value"));
     let view = hub.views().expect("views").remove(0);
     assert_eq!(view.state, State::Ready);
     assert_eq!(view.secrets_set, ["FAKE_SECRET"]);
@@ -316,7 +316,7 @@ fn a_saved_server_keeps_its_secret_apart_starts_and_offers_its_tools() {
     let added = hub.call("fake-tools", "add", json!({ "a": 1, "b": 2 })).expect("added");
     assert_eq!(said(&added), "3");
     assert!(hub.call("fake-tools", "shout", json!({ "text": "x" })).is_err());
-    let heard = shared.said.lock().expect("said").clone();
+    let heard = shared.said.seen().clone();
     assert!(heard.contains(&("fake-tools".to_owned(), State::Starting)));
     assert!(heard.contains(&("fake-tools".to_owned(), State::Ready)));
     hub.stop_all();
@@ -368,7 +368,7 @@ fn secrets_given_are_merged_and_names_no_longer_used_are_dropped() {
     server.on = false;
     let view = hub.save(server, Some(with_env(&[("A", "one"), ("B", "two")]))).expect("saved");
     let stored = || -> Secrets {
-        serde_json::from_str(&shared.secrets.lock().expect("secrets")["mcp-merge"]).expect("stored")
+        serde_json::from_str(&shared.secrets.seen()["mcp-merge"]).expect("stored")
     };
     let view = hub.save(view.server, None).expect("kept");
     assert_eq!(stored().env, with_env(&[("A", "one"), ("B", "two")]).env);
@@ -382,7 +382,7 @@ fn secrets_given_are_merged_and_names_no_longer_used_are_dropped() {
     let mut server = view.server;
     server.transport = stdio(&[]);
     hub.save(server, None).expect("emptied");
-    assert!(!shared.secrets.lock().expect("secrets").contains_key("mcp-merge"));
+    assert!(!shared.secrets.seen().contains_key("mcp-merge"));
 }
 #[test]
 fn a_server_that_falls_over_is_started_again() {
@@ -390,13 +390,11 @@ fn a_server_that_falls_over_is_started_again() {
     hub.save(new_server("Crashy", stdio(&[])), None).expect("saved");
     assert_eq!(hub.wait("crashy", LONG), State::Ready);
     let _ = hub.call("crashy", "crash", json!({}));
-    let readies =
-        || shared.said.lock().expect("said").iter().filter(|one| one.1 == State::Ready).count();
-    let started = Instant::now();
-    while readies() < 2 && started.elapsed() < LONG {
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    assert_eq!(readies(), 2);
+    assert!(shared.said.until(LONG, |said| said
+        .iter()
+        .filter(|one| one.1 == State::Ready)
+        .count()
+        == 2));
     assert_eq!(said(&hub.call("crashy", "echo", json!({ "text": "back" })).expect("echo")), "back");
     hub.stop_all();
 }
@@ -411,7 +409,7 @@ fn switching_off_stops_and_removing_forgets_the_secret() {
     assert!(hub.call("gone", "echo", json!({})).is_err());
     hub.remove("gone").expect("removed");
     assert!(hub.views().expect("views").is_empty());
-    assert!(shared.secrets.lock().expect("secrets").is_empty());
+    assert!(shared.secrets.seen().is_empty());
     assert!(shared.copies_forgotten.load(Ordering::SeqCst));
 }
 #[test]
@@ -423,7 +421,7 @@ fn secrets_that_cannot_be_read_are_never_taken_for_none_and_written_over() {
         .save(server, Some(with_headers(&[("x-fake-secret", "made-up")])))
         .expect("saved")
         .server;
-    let before = shared.secrets.lock().expect("secrets").clone();
+    let before = shared.secrets.seen().clone();
     assert!(before["mcp-web"].contains("made-up"));
     shared.locked.store(true, Ordering::SeqCst);
     let mut renamed = saved.clone();
@@ -439,12 +437,12 @@ fn secrets_that_cannot_be_read_are_never_taken_for_none_and_written_over() {
     hub.switch("web", true).expect("on");
     assert_eq!(hub.wait("web", LONG), State::Failed);
     shared.locked.store(false, Ordering::SeqCst);
-    assert_eq!(*shared.secrets.lock().expect("secrets"), before);
-    shared.secrets.lock().expect("secrets").insert("mcp-web".to_owned(), "not json".to_owned());
+    assert_eq!(*shared.secrets.seen(), before);
+    shared.secrets.change(|secrets| secrets.insert("mcp-web".to_owned(), "not json".to_owned()));
     assert!(hub.save(saved, None).is_err());
-    assert_eq!(shared.secrets.lock().expect("secrets")["mcp-web"], "not json");
+    assert_eq!(shared.secrets.seen()["mcp-web"], "not json");
     hub.remove("web").expect("removed");
-    assert!(shared.secrets.lock().expect("secrets").is_empty());
+    assert!(shared.secrets.seen().is_empty());
 }
 #[test]
 fn a_restart_waits_for_the_server_and_a_failure_hides_the_secret() {
@@ -653,7 +651,7 @@ fn every_source_is_found_where_it_keeps_its_servers_and_imports_once() {
     assert_eq!(views[0].server.from.as_deref(), Some("claude-code"));
     assert!(views[0].server.on);
     assert!(!views[1].server.on);
-    assert!(shared.secrets.lock().expect("secrets")["mcp-linear"].contains("yes"));
+    assert!(shared.secrets.seen()["mcp-linear"].contains("yes"));
     let again = hub.scan(&places, &no_env);
     let events = again
         .iter()
@@ -680,13 +678,6 @@ fn signed_server(port: u16) -> Server {
         Transport::Http { url: format!("http://127.0.0.1:{port}/mcp"), headers: Vec::new() },
     )
 }
-fn until(what: impl Fn() -> bool) -> bool {
-    let started = Instant::now();
-    while !what() && started.elapsed() < LONG {
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    what()
-}
 fn view_of(hub: &Hub, id: &str) -> ServerView {
     hub.views().expect("views").into_iter().find(|one| one.server.id == id).expect(id)
 }
@@ -703,7 +694,7 @@ fn an_oauth_server_asks_for_a_sign_in_and_works_once_signed_in() {
     let view = hub.sign_in("signed").expect("signed in");
     assert_eq!((view.state, view.sign_in), (State::Ready, SignIn::SignedIn));
     assert_eq!(shared.opened.lock().expect("opened").len(), 1);
-    assert!(shared.secrets.lock().expect("secrets")["mcp-signed"].contains("access-1"));
+    assert!(shared.secrets.seen()["mcp-signed"].contains("access-1"));
     assert!(!std::fs::read_to_string(&file).expect("the list").contains("access-"));
     assert!(!serde_json::to_string(&view).expect("json").contains("access-"));
     let echoed = hub.call("signed", "echo", json!({ "text": "in" })).expect("echoed");
@@ -713,7 +704,7 @@ fn an_oauth_server_asks_for_a_sign_in_and_works_once_signed_in() {
     hub.sign_out("signed").expect("signed out");
     assert_eq!(hub.wait("signed", LONG), State::Failed);
     assert_eq!(view_of(&hub, "signed").sign_in, SignIn::Needed);
-    assert!(!shared.secrets.lock().expect("secrets")["mcp-signed"].contains("access-"));
+    assert!(!shared.secrets.seen()["mcp-signed"].contains("access-"));
     hub.stop_all();
 }
 #[test]
@@ -732,7 +723,7 @@ fn a_token_that_runs_out_is_refreshed_before_and_after_the_server_says_so() {
     assert_eq!(said(&hub.call("signed", "echo", json!({ "text": "b" })).expect("b")), "b");
     assert_eq!(refreshed(), before + 2);
     let latest = format!("access-{}", before + 3);
-    assert!(until(|| shared.secrets.lock().expect("secrets")["mcp-signed"].contains(&latest)));
+    assert!(shared.secrets.until(LONG, |secrets| secrets["mcp-signed"].contains(&latest)));
     hub.stop_all();
 }
 #[test]
@@ -744,10 +735,11 @@ fn a_revoked_sign_in_asks_again_and_a_restart_signs_in() {
     hub.sign_in("signed").expect("signed in");
     fetched("POST", &format!("http://127.0.0.1:{}/revoke", server.1));
     assert!(hub.call("signed", "echo", json!({ "text": "x" })).is_err());
-    assert!(until(|| {
-        let view = view_of(&hub, "signed");
-        view.state == State::Failed && view.sign_in == SignIn::Needed
-    }));
+    let failed =
+        |said: &Vec<(String, State)>| said.last().is_some_and(|one| one.1 == State::Failed);
+    assert!(shared.said.until(LONG, failed));
+    let view = view_of(&hub, "signed");
+    assert_eq!((view.state, view.sign_in), (State::Failed, SignIn::Needed));
     let view = hub.restart("signed").expect("restarted");
     assert_eq!((view.state, view.sign_in), (State::Ready, SignIn::SignedIn));
     assert_eq!(shared.opened.lock().expect("opened").len(), 2);
@@ -770,7 +762,7 @@ fn an_imported_client_signs_in_without_registering_and_keeps_its_secret_apart() 
     let pick = Pick { source: "claude-code".to_owned(), name: "preset".to_owned() };
     hub.import(&places, &no_env, &[pick]).expect("imported");
     assert!(!std::fs::read_to_string(&file).expect("the list").contains("preset-secret-1"));
-    assert!(shared.secrets.lock().expect("secrets")["mcp-preset"].contains("preset-secret-1"));
+    assert!(shared.secrets.seen()["mcp-preset"].contains("preset-secret-1"));
     assert_eq!(hub.wait("preset", LONG), State::Failed);
     assert_eq!(hub.sign_in("preset").expect("signed in").state, State::Ready);
     assert_eq!(stats(server.1)["registered"], 0);

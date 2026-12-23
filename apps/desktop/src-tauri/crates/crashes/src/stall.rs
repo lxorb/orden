@@ -1,5 +1,4 @@
 use orden_base::Held as _;
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -332,10 +331,6 @@ fn pumps(thread: u32, within: Duration) -> Answer {
     }
 }
 pub fn watch_page(_app: &AppHandle, _webview: &tauri::Webview, _whose: &'static str) {}
-static GONE: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-pub fn page_gone(label: &str) -> bool {
-    GONE.held().contains(label)
-}
 #[cfg(test)]
 mod tests {
     use super::{doing, held, last_run, late_page, marked, now_doing, seconds, Answer, Late};

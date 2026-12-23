@@ -3,14 +3,13 @@ use std::fs;
 use std::io::{Read, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{sync_channel, SyncSender};
-use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::verbs::Answer;
 use orden_base::paths::{config_dir, made, write_privately};
-use orden_base::Held as _;
+use orden_base::watched::Watched;
 
 const TAKES: Duration = Duration::from_millis(1500);
 const ASKED: &str = "orden://automation";
@@ -37,73 +36,85 @@ struct Kept {
     pid: u32,
 }
 #[derive(Default)]
-struct Asks {
-    answers: HashMap<u64, SyncSender<String>>,
-    asked: HashMap<u64, String>,
-    heard: HashSet<String>,
-    pages: HashMap<String, u64>,
-}
+pub struct Waiting(Watched<Windows>);
 #[derive(Default)]
-pub struct Waiting(Mutex<Asks>, Condvar);
-impl Waiting {
-    fn listens(&self, label: &str) {
-        self.0.held().heard.insert(label.to_owned());
-        self.1.notify_all();
-    }
-    fn page_started(&self, label: &str) {
-        *self.0.held().pages.entry(label.to_owned()).or_default() += 1;
-        self.listens(label);
-    }
-    fn page_of(&self, label: &str) -> u64 {
-        self.0.held().pages.get(label).copied().unwrap_or_default()
-    }
-    fn ask_of(&self, id: u64, label: &str) {
-        self.0.held().asked.insert(id, label.to_owned());
-    }
-    fn claim(&self, id: u64, label: &str) -> bool {
-        let ours = self.0.held().asked.get(&id).is_some_and(|one| one == label);
-        let taken = ours && !self.gave_up(id);
-        self.listens(label);
-        taken
-    }
-    fn gave_up(&self, id: u64) -> bool {
-        self.0.held().asked.remove(&id).is_none()
-    }
-    fn taken_within(&self, id: u64, patience: Duration) -> bool {
-        let still = |all: &mut Asks| all.asked.contains_key(&id);
-        drop(self.1.wait_timeout_while(self.0.held(), patience, still));
-        self.gave_up(id)
-    }
-    fn passed_over(&self, label: &str, page: u64) {
-        let mut all = self.0.held();
-        if all.pages.get(label).copied().unwrap_or_default() == page {
-            all.heard.remove(label);
+struct Windows {
+    listening: HashSet<String>,
+    asks: HashMap<u64, Ask>,
+}
+#[derive(Debug, PartialEq, Eq)]
+enum Ask {
+    Of(String),
+    Taken(String),
+    Answered(String),
+    Lost,
+}
+impl Windows {
+    fn forget(&mut self, label: &str) {
+        self.listening.remove(label);
+        for ask in self.asks.values_mut() {
+            if matches!(ask, Ask::Of(window) | Ask::Taken(window) if window == label) {
+                *ask = Ask::Lost;
+            }
         }
     }
+}
+impl Waiting {
+    fn page_started(&self, label: &str) {
+        self.0.change(|windows| {
+            windows.forget(label);
+            windows.listening.insert(label.to_owned());
+        });
+    }
     pub fn forget(&self, label: &str) {
-        self.0.held().heard.remove(label);
+        self.0.change(|windows| windows.forget(label));
     }
     pub fn hears(&self, label: &str) -> bool {
-        self.0.held().heard.contains(label)
+        self.0.seen().listening.contains(label)
+    }
+    fn claim(&self, id: u64, label: &str) -> bool {
+        self.0.change(|windows| {
+            windows.listening.insert(label.to_owned());
+            let asked = windows.asks.get_mut(&id).filter(|ask| **ask == Ask::Of(label.to_owned()));
+            asked.map(|ask| *ask = Ask::Taken(label.to_owned())).is_some()
+        })
+    }
+    fn answered(&self, id: u64, said: String) {
+        self.0.change(|windows| {
+            if let Some(ask @ Ask::Taken(_)) = windows.asks.get_mut(&id) {
+                *ask = Ask::Answered(said);
+            }
+        });
+    }
+    fn taken_within(&self, id: u64, patience: Duration) -> bool {
+        self.0.until(patience, |windows| !matches!(windows.asks.get(&id), Some(Ask::Of(_))));
+        self.0.change(|windows| {
+            if let Some(Ask::Of(silent)) = windows.asks.get(&id) {
+                windows.listening.remove(silent);
+                windows.asks.remove(&id);
+            }
+            matches!(windows.asks.get(&id), Some(Ask::Taken(_) | Ask::Answered(_)))
+        })
+    }
+    fn answer_within(&self, id: u64, patience: Duration) -> Result<String, String> {
+        self.0.until(patience, |windows| !matches!(windows.asks.get(&id), Some(Ask::Taken(_))));
+        match self.0.change(|windows| windows.asks.remove(&id)) {
+            Some(Ask::Answered(said)) => Ok(said),
+            Some(Ask::Taken(_)) => Err("the window did not answer".to_owned()),
+            _ => Err("the window reloaded before it answered: look before asking again".to_owned()),
+        }
     }
     fn listener_within(
         &self,
         patience: Duration,
-        windows: impl Fn() -> Vec<String>,
+        open: impl Fn() -> Vec<String>,
     ) -> Option<String> {
-        let deadline = Instant::now() + patience;
-        let mut all = self.0.held();
-        loop {
-            if let Some(found) = windows().into_iter().find(|one| all.heard.contains(one)) {
-                return Some(found);
-            }
-            let left = deadline.checked_duration_since(Instant::now())?;
-            all = self
-                .1
-                .wait_timeout(all, left.min(Duration::from_millis(250)))
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
-        }
+        let mut found = None;
+        self.0.until(patience, |windows| {
+            found = open().into_iter().find(|one| windows.listening.contains(one));
+            found.is_some()
+        });
+        found
     }
 }
 pub fn start(app: &AppHandle) {
@@ -168,9 +179,7 @@ pub fn automation_claim(
 }
 #[tauri::command]
 pub fn automation_result(waiting: tauri::State<'_, Waiting>, id: u64, result: serde_json::Value) {
-    if let Some(send) = waiting.0.held().answers.remove(&id) {
-        let _ = send.try_send(result.to_string());
-    }
+    waiting.answered(id, result.to_string());
 }
 fn remember(app: &AppHandle, port: u16) -> Result<Kept, String> {
     let dir = config_dir(app)?;
@@ -316,7 +325,6 @@ fn answering_order(app: &AppHandle) -> Vec<String> {
     let mut labels: Vec<String> = orden_base::labels::document_windows(app)
         .iter()
         .map(|one| one.label().to_owned())
-        .filter(|one| !orden_crashes::stall::page_gone(one))
         .collect();
     labels.sort_by_key(|one| (one != "main", one.clone()));
     labels
@@ -352,12 +360,12 @@ pub fn declared_wait(verb: &str, args: &serde_json::Value) -> Duration {
 fn listening_patience(left: Duration) -> Duration {
     left.min(PATIENCE)
 }
-fn answer_within(left: Duration) -> Duration {
+fn working_within(left: Duration) -> Duration {
     left.saturating_sub(DELIVERY.min(left / 4))
 }
 fn stamped(asked: &mut serde_json::Value, deadline: Instant) {
     let left = deadline.saturating_duration_since(Instant::now());
-    let within = orden_base::clock::millis(answer_within(left));
+    let within = orden_base::clock::millis(working_within(left));
     if let Some(body) = asked.as_object_mut() {
         body.insert("within_ms".to_owned(), serde_json::Value::from(within));
     }
@@ -375,7 +383,6 @@ fn ask_the_window_within(
     };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     body.insert("id".to_owned(), serde_json::Value::from(id));
-    let (send, answered) = sync_channel::<String>(1);
     let waiting = app.state::<Waiting>();
     let deadline = Instant::now() + patience;
     let Some(window) =
@@ -383,7 +390,6 @@ fn ask_the_window_within(
     else {
         return Err("the window is not listening yet".to_owned());
     };
-    waiting.0.held().answers.insert(id, send);
     let outcome = asked_of_one(
         &waiting,
         id,
@@ -396,11 +402,8 @@ fn ask_the_window_within(
                 .map_err(|error| format!("the window could not be asked: {error}"))
         },
     )
-    .and_then(|window| {
-        let page = waiting.page_of(&window);
-        awaited(&answered, deadline, || waiting.hears(&window) && waiting.page_of(&window) == page)
-    });
-    waiting.0.held().answers.remove(&id);
+    .and_then(|()| waiting.answer_within(id, deadline.saturating_duration_since(Instant::now())));
+    waiting.0.change(|windows| windows.asks.remove(&id));
     outcome
 }
 fn asked_of_one(
@@ -411,45 +414,20 @@ fn asked_of_one(
     deadline: Instant,
     windows: impl Fn() -> Vec<String>,
     emit: impl Fn(&str, &serde_json::Value) -> Result<(), String>,
-) -> Result<String, String> {
+) -> Result<(), String> {
     let mut window = first;
     loop {
-        let page = waiting.page_of(&window);
-        waiting.ask_of(id, &window);
+        waiting.0.change(|windows| windows.asks.insert(id, Ask::Of(window.clone())));
         stamped(asked, deadline);
         emit(&window, asked)?;
         let left = deadline.saturating_duration_since(Instant::now());
         if waiting.taken_within(id, left.min(TAKES)) {
-            return Ok(window);
+            return Ok(());
         }
-        waiting.passed_over(&window, page);
         let left = deadline.saturating_duration_since(Instant::now());
         window = waiting
             .listener_within(listening_patience(left), &windows)
             .ok_or_else(|| "the window did not answer".to_owned())?;
-    }
-}
-fn awaited(
-    answered: &std::sync::mpsc::Receiver<String>,
-    deadline: Instant,
-    still_there: impl Fn() -> bool,
-) -> Result<String, String> {
-    use std::sync::mpsc::RecvTimeoutError;
-
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match answered.recv_timeout(left.min(Duration::from_millis(100))) {
-            Ok(said) => return Ok(said),
-            Err(RecvTimeoutError::Timeout) if left.is_zero() => {
-                return Err("the window did not answer".to_owned());
-            }
-            Err(RecvTimeoutError::Timeout) if still_there() => {}
-            Err(_) => {
-                return Err(
-                    "the window reloaded before it answered: look before asking again".to_owned()
-                );
-            }
-        }
     }
 }
 fn say(stream: &mut TcpStream, status: u16, body: &str) -> std::io::Result<()> {
@@ -571,9 +549,9 @@ fn same_secret(said: Option<&str>, secret: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        asked_of_one, awaited, find, is_json, is_local, listening_patience, parse_head,
-        read_request, reason, refused, same_secret, stamped, window_patience, Admitted, Kept,
-        Request, Waiting, DELIVERY, MOST_AT_ONCE, MOST_BYTES, PATIENCE, SECRET_BYTES, SLOWEST,
+        asked_of_one, find, is_json, is_local, listening_patience, parse_head, read_request,
+        reason, refused, same_secret, stamped, window_patience, Admitted, Ask, Kept, Request,
+        Waiting, DELIVERY, MOST_AT_ONCE, MOST_BYTES, PATIENCE, SECRET_BYTES, SLOWEST,
         TERMINAL_STARTING,
     };
     #[test]
@@ -590,7 +568,6 @@ mod tests {
     }
     use orden_base::words::hex;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::mpsc::sync_channel;
     use std::time::{Duration, Instant};
 
     #[test]
@@ -753,47 +730,44 @@ mod tests {
     }
     #[test]
     fn a_request_before_the_window_listens_waits_for_it() {
+        const LONG: Duration = Duration::from_secs(30);
         let open = || vec!["main".to_owned()];
         let waiting = std::sync::Arc::new(Waiting::default());
         assert!(waiting.listener_within(std::time::Duration::from_millis(10), open).is_none());
         let asking = waiting.clone();
+        let (looks, looked) = std::sync::mpsc::channel();
         let asked = orden_base::lane::beside(move || {
-            asking.listener_within(std::time::Duration::from_secs(30), open)
+            asking.listener_within(LONG, || {
+                looks.send(()).expect("the test");
+                open()
+            })
         });
-        waiting.listens("main");
+        looked.recv().expect("a look");
+        let listened = Instant::now();
+        waiting.page_started("main");
         assert_eq!(asked.join().as_deref(), Some("main"));
+        assert!(listened.elapsed() < LONG / 2, "not woken");
         assert_eq!(
             waiting.listener_within(std::time::Duration::ZERO, open).as_deref(),
             Some("main")
         );
     }
+    fn asked(waiting: &Waiting, id: u64) {
+        waiting.0.change(|windows| windows.asks.insert(id, Ask::Of("main".to_owned())));
+    }
     #[test]
     fn a_request_is_taken_once_by_the_window_it_is_asked_of() {
         let waiting = Waiting::default();
-        waiting.ask_of(7, "main");
+        asked(&waiting, 7);
         assert!(!waiting.claim(7, "orden-2"));
         assert!(waiting.claim(7, "main"));
         assert!(!waiting.claim(7, "main"));
-        waiting.ask_of(8, "main");
-        assert!(!waiting.gave_up(8), "still asked");
-        waiting.claim(8, "main");
-        assert!(waiting.gave_up(8), "taken in time");
-        waiting.ask_of(9, "main");
-        assert!(!waiting.gave_up(9));
-        waiting.forget("main");
-        assert!(!waiting.claim(9, "main"), "too late");
+        assert!(waiting.taken_within(7, Duration::ZERO), "taken in time");
+        asked(&waiting, 8);
+        assert!(!waiting.taken_within(8, Duration::ZERO), "still asked");
+        assert!(!waiting.hears("main"));
+        assert!(!waiting.claim(8, "main"), "too late");
         assert!(waiting.hears("main"), "but alive");
-    }
-    #[test]
-    fn a_new_page_is_a_new_page() {
-        let waiting = Waiting::default();
-        waiting.page_started("main");
-        let page = waiting.page_of("main");
-        assert_eq!(waiting.page_of("main"), page);
-        waiting.claim(1, "main");
-        assert_eq!(waiting.page_of("main"), page, "a claim is no new page");
-        waiting.page_started("main");
-        assert_ne!(waiting.page_of("main"), page);
     }
     #[test]
     fn a_verb_that_waits_is_waited_for_past_the_longest_wait_it_takes() {
@@ -880,15 +854,24 @@ mod tests {
         }
     }
     #[test]
-    fn a_window_that_reloads_while_asked_is_not_waited_out() {
-        let later = Instant::now() + Duration::from_secs(30);
-        let (send, answered) = sync_channel::<String>(1);
-        let started = Instant::now();
-        assert!(awaited(&answered, later, || false).expect_err("no answer").contains("reloaded"));
-        assert!(started.elapsed() < Duration::from_secs(5));
-        send.send("said".to_owned()).expect("sent");
-        assert_eq!(awaited(&answered, later, || false).as_deref(), Ok("said"));
-        drop(send);
+    fn a_taken_request_ends_by_its_answer_or_by_its_page_going() {
+        let waiting = Waiting::default();
+        let taken = |id| {
+            asked(&waiting, id);
+            assert!(waiting.claim(id, "main"));
+        };
+        let ended = |id| waiting.answer_within(id, Duration::ZERO);
+        taken(0);
+        assert!(ended(0).expect_err("no answer").contains("did not answer"));
+        taken(1);
+        waiting.answered(1, "said".to_owned());
+        assert_eq!(ended(1).as_deref(), Ok("said"));
+        for goes in [Waiting::forget as fn(&Waiting, &str), Waiting::page_started] {
+            taken(2);
+            goes(&waiting, "main");
+            waiting.answered(2, "late".to_owned());
+            assert!(ended(2).expect_err("no answer").contains("reloaded"));
+        }
     }
     #[test]
     fn a_window_that_reloads_before_it_takes_a_request_is_asked_again_and_still_heard() {
@@ -912,7 +895,7 @@ mod tests {
                 Ok(())
             },
         );
-        assert_eq!(taken.as_deref(), Ok("main"));
+        assert_eq!(taken, Ok(()));
         assert_eq!(asks.load(Ordering::SeqCst), 2);
         assert!(waiting.hears("main"));
     }
@@ -921,9 +904,9 @@ mod tests {
         let open = || vec!["main".to_owned(), "orden-2".to_owned(), "orden-3".to_owned()];
         let waiting = Waiting::default();
         let now = std::time::Duration::ZERO;
-        waiting.listens("orden-2");
+        waiting.page_started("orden-2");
         assert_eq!(waiting.listener_within(now, open).as_deref(), Some("orden-2"));
-        waiting.listens("main");
+        waiting.page_started("main");
         assert_eq!(waiting.listener_within(now, open).as_deref(), Some("main"));
         waiting.forget("main");
         assert!(!waiting.hears("main"));

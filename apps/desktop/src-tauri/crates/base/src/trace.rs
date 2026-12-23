@@ -8,6 +8,7 @@ use tauri::AppHandle;
 
 use crate::clock;
 use crate::paths::log_dir;
+use crate::watched::Watched;
 use crate::Held as _;
 
 const SWITCH: &str = "ORDEN_TRACE_STARTUP";
@@ -21,38 +22,14 @@ static STARTED: LazyLock<(Instant, u64)> = LazyLock::new(|| (Instant::now(), clo
 static BEFORE: LazyLock<Duration> = LazyLock::new(|| before_main().unwrap_or(Duration::ZERO));
 static MARKS: Mutex<Vec<Mark>> = Mutex::new(Vec::new());
 static FOLLOWED: OnceLock<PathBuf> = OnceLock::new();
-static LAUNCHED: OnceLock<Instant> = OnceLock::new();
-const LOOK_EVERY: Duration = Duration::from_millis(50);
-#[derive(Debug, PartialEq, Eq)]
-enum Launch {
-    Wait(Duration),
-    Ready,
-    Late,
-}
-fn launch(
-    launched: Option<Instant>,
-    now: Instant,
-    up: Duration,
-    after: Duration,
-    most: Duration,
-) -> Launch {
-    match launched {
-        Some(at) => match (at + after).checked_duration_since(now) {
-            Some(left) if !left.is_zero() => Launch::Wait(left),
-            _ => Launch::Ready,
-        },
-        None if up >= most => Launch::Late,
-        None => Launch::Wait(LOOK_EVERY),
-    }
-}
+static LAUNCHED: Watched<Option<Instant>> = Watched::new(None);
 pub fn after_launch(after: Duration, most: Duration) -> bool {
-    loop {
-        match launch(LAUNCHED.get().copied(), Instant::now(), STARTED.0.elapsed(), after, most) {
-            Launch::Wait(left) => std::thread::sleep(left),
-            Launch::Ready => return true,
-            Launch::Late => return false,
-        }
+    LAUNCHED.until(most.saturating_sub(STARTED.0.elapsed()), Option::is_some);
+    let launched = *LAUNCHED.seen();
+    if let Some(at) = launched {
+        std::thread::sleep((at + after).saturating_duration_since(Instant::now()));
     }
+    launched.is_some()
 }
 struct Mark {
     step: String,
@@ -179,7 +156,7 @@ fn push_with(step: &str, at: Duration, cpu: Option<Duration>) {
 }
 #[tauri::command(async)]
 pub fn trace_startup(app: AppHandle, origin: f64, steps: Vec<Said>, facts: Option<String>) {
-    let _ = LAUNCHED.set(Instant::now());
+    LAUNCHED.change(|at| *at.get_or_insert_with(Instant::now));
     let shift = offset(origin);
     for said in steps {
         let at = span_of(said.at);
@@ -282,20 +259,19 @@ fn before_main() -> Option<Duration> {
 #[cfg(test)]
 mod tests {
     use super::{
-        launch, line, millis, offset, page, push, said, span_of, Launch, Mark, COLUMN, MARKS,
+        after_launch, line, millis, offset, page, push, said, span_of, Mark, COLUMN, LAUNCHED,
+        MARKS,
     };
     use std::time::{Duration, Instant};
 
     #[test]
     fn a_page_waits_for_the_launch_and_its_settling_and_no_longer_than_the_most() {
-        let now = Instant::now();
-        let (after, most) = (Duration::from_secs(2), Duration::from_secs(30));
-        let up = Duration::from_secs(3);
-        assert_eq!(launch(None, now, up, after, most), Launch::Wait(Duration::from_millis(50)));
-        assert_eq!(launch(None, now, most, after, most), Launch::Late);
-        assert_eq!(launch(Some(now), now, up, after, most), Launch::Wait(after));
-        let settled = now.checked_sub(after).expect("a clock that ran two seconds");
-        assert_eq!(launch(Some(settled), now, up, after, most), Launch::Ready);
+        const SETTLES: Duration = Duration::from_millis(50);
+        assert!(!after_launch(SETTLES, Duration::ZERO));
+        let up = Instant::now();
+        LAUNCHED.change(|at| *at = Some(up));
+        assert!(after_launch(SETTLES, Duration::ZERO));
+        assert!(up.elapsed() >= SETTLES);
     }
 
     fn only(marks: Vec<Mark>) -> String {

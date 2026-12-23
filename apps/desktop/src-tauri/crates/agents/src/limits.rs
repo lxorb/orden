@@ -3,6 +3,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::stop::{self, Since};
+
 const MINUTE: Duration = Duration::from_secs(60);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Counted {
@@ -43,12 +45,7 @@ impl Counts {
 }
 static COUNTS: Mutex<Option<Counts>> = Mutex::new(None);
 #[allow(clippy::result_unit_err)]
-pub fn wait_for_room(
-    agent: &str,
-    what: Counted,
-    most: u32,
-    stopped: impl Fn() -> bool,
-) -> Result<bool, ()> {
+pub fn wait_for_room(agent: &str, what: Counted, most: u32, since: Since) -> Result<bool, ()> {
     let mut first = false;
     loop {
         let wait = {
@@ -64,10 +61,9 @@ pub fn wait_for_room(
         let Some(wait) = wait else {
             return Ok(first);
         };
-        if stopped() {
+        if stop::cancelled_within(since, wait) {
             return Err(());
         }
-        std::thread::sleep(wait.min(Duration::from_millis(250)));
     }
 }
 #[cfg(test)]

@@ -40,7 +40,8 @@ pub trait Windowless: Send + Sync {
         session: Option<&str>,
         method: &str,
         params: &Value,
-    ) -> Result<crate::cdp::Answering, String>;
+        answered: crate::cdp::Answered,
+    ) -> Result<(), String>;
     fn hear(&self, heard: Heard);
     fn answer_dialog(&self, said: crate::quiet::Said);
 }

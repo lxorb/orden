@@ -740,15 +740,19 @@ mod tests {
         let (held, heard, _folder) = started(80, 24);
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
-        let long = if cfg!(windows) { "ping -n 30 127.0.0.1" } else { "sleep 30" };
+        let (long, running) = if cfg!(windows) {
+            ("ping -n 30 127.0.0.1", "127.0.0.1:")
+        } else {
+            ("sh -c 'echo orden-''running; exec sleep 30'", "orden-running")
+        };
         line(&held, long);
-        assert!(soon(|| busy(&held)), "{long} was not running");
-        let stopped = soon(|| {
-            typed(&held, "\u{3}");
-            thread::sleep(Duration::from_millis(500));
-            !busy(&held)
-        });
-        assert!(stopped, "Ctrl+C did not stop {long}");
+        let _ = printed_until(&held, &heard, running);
+        assert!(busy(&held), "{long} was not running");
+        typed(&held, "\u{3}");
+        line(&held, &says("back"));
+        let (said, _) = printed_until(&held, &heard, "orden-back");
+        assert!(said.contains("orden-back"), "Ctrl+C did not stop {long}: {said:?}");
+        assert!(!busy(&held), "the shell is back but still busy");
         taken(&held).end();
     }
     #[test]
@@ -756,10 +760,18 @@ mod tests {
         let (held, heard, _folder) = started(80, 24);
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
-        let short = if cfg!(windows) { "ping -n 4 127.0.0.1 > NUL" } else { "sleep 3" };
-        line(&held, short);
-        assert!(soon(|| busy(&held)), "{short} was not running");
-        assert!(soon(|| !busy(&held)), "the shell stayed busy after {short} ended");
+        let (asks, asking, then, answer) = if cfg!(windows) {
+            ("choice /c ab", "[A,B]", "&", "a")
+        } else {
+            ("sh -c 'echo orden-''asking; read answer'", "orden-asking", ";", ENTER)
+        };
+        line(&held, &format!("{asks} {then} {}", says("done")));
+        let _ = printed_until(&held, &heard, asking);
+        assert!(busy(&held), "{asks} was not running");
+        typed(&held, answer);
+        let (said, _) = printed_until(&held, &heard, "orden-done");
+        assert!(said.contains("orden-done"), "{asks} never ended: {said:?}");
+        assert!(!busy(&held), "the shell stayed busy after {asks} ended");
         taken(&held).end();
     }
     #[test]

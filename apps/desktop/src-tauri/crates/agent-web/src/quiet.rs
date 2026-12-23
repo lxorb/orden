@@ -1,12 +1,13 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
 use tauri::AppHandle;
 
-use crate::cdp;
+use crate::cdp::{self, Answered};
 use orden_agents::verbs::{Dialog, Download, DownloadState};
 
 pub const DIALOG_PATIENCE: Duration = Duration::from_secs(30);
@@ -22,7 +23,12 @@ struct Held {
     dialog: Dialog,
     since: Instant,
 }
-static DIALOGS: Mutex<Option<HashMap<String, Held>>> = Mutex::new(None);
+#[derive(Default)]
+struct Dialogs {
+    held: HashMap<String, Held>,
+    asked: Vec<(String, Weak<Answered>)>,
+}
+static DIALOGS: LazyLock<Mutex<Dialogs>> = LazyLock::new(Mutex::default);
 static DOWNLOADS: Mutex<Vec<(String, Download)>> = Mutex::new(Vec::new());
 #[derive(Clone, Debug, Default)]
 pub struct Said {
@@ -67,7 +73,7 @@ pub struct Owner {
     pub label: String,
 }
 pub fn dialog_of(label: &str) -> Option<Dialog> {
-    DIALOGS.held().as_ref()?.get(label).map(|held| Dialog {
+    DIALOGS.held().held.get(label).map(|held| Dialog {
         open_ms: orden_base::clock::millis(held.since.elapsed()),
         ..held.dialog.clone()
     })
@@ -80,15 +86,24 @@ pub fn answer_dialog(label: &str, said: Said) -> Result<(), String> {
     Ok(())
 }
 pub fn hold(label: &str, dialog: Dialog) {
-    DIALOGS
-        .held()
-        .get_or_insert_with(HashMap::new)
-        .insert(label.to_string(), Held { dialog, since: Instant::now() });
+    let mut dialogs = DIALOGS.held();
+    dialogs.held.insert(label.to_string(), Held { dialog, since: Instant::now() });
+    let asked = dialogs.asked.iter().filter(|(of, _)| of == label);
+    asked.filter_map(|(_, answered)| answered.upgrade()).for_each(|one| nothing(&one));
+}
+pub fn answers_too(label: &str, answered: &Arc<Answered>) {
+    let mut dialogs = DIALOGS.held();
+    dialogs.asked.retain(|(_, one)| one.strong_count() > 0);
+    dialogs.asked.push((label.to_string(), Arc::downgrade(answered)));
+    if dialogs.held.contains_key(label) {
+        nothing(answered);
+    }
+}
+fn nothing(answered: &Answered) {
+    let _ = answered.try_send(Ok(Value::Null));
 }
 pub fn release(label: &str) {
-    if let Some(all) = DIALOGS.held().as_mut() {
-        all.remove(label);
-    }
+    DIALOGS.held().held.remove(label);
 }
 pub fn destination(app: &AppHandle, agent: &str, suggested: &str) -> Option<PathBuf> {
     let name = std::path::Path::new(suggested)
@@ -162,8 +177,35 @@ pub fn forget(app: &AppHandle, label: &str) {
 }
 #[cfg(test)]
 mod tests {
-    use super::{certificates, signing_in, Said, STUBS};
-    use orden_agents::verbs::{AnswerDialog, DialogKind};
+    use super::{answers_too, certificates, hold, release, signing_in, Said, STUBS};
+    use orden_agents::verbs::{AnswerDialog, Dialog, DialogKind};
+    use serde_json::Value;
+    use std::sync::{mpsc::sync_channel, Arc};
+
+    #[test]
+    fn a_dialog_answers_every_call_its_page_is_asked_before_and_while_it_is_held() {
+        let ask = |label: &str| {
+            let (answered, answer) = sync_channel(1);
+            let answered = Arc::new(answered);
+            answers_too(label, &answered);
+            (answered, answer)
+        };
+        let (before, other) = (ask("held"), ask("other"));
+        assert!(before.1.try_recv().is_err());
+        let dialog = Dialog {
+            kind: DialogKind::Alert,
+            message: "Hello".into(),
+            default_text: None,
+            url: String::new(),
+            open_ms: 0,
+        };
+        hold("held", dialog);
+        assert_eq!(before.1.try_recv(), Ok(Ok(Value::Null)));
+        assert_eq!(ask("held").1.try_recv(), Ok(Ok(Value::Null)));
+        assert!(other.1.try_recv().is_err());
+        release("held");
+        assert!(ask("held").1.try_recv().is_err());
+    }
 
     #[test]
     fn a_certificate_is_the_one_named_or_the_first() {

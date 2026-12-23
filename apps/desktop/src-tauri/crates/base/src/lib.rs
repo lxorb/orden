@@ -31,6 +31,7 @@ pub mod trace;
 pub mod trees;
 #[cfg(desktop)]
 pub mod usage;
+pub mod watched;
 pub mod words;
 
 #[cfg(mobile)]

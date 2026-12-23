@@ -1,14 +1,16 @@
 use orden_base::family::{self, Family};
 use orden_base::real::{held_at, real_spelling, space_roots, Held};
+use orden_base::watched::Watched;
 use orden_base::Held as _;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::io::Write as _;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use tauri::{AppHandle, Manager as _};
 
@@ -24,6 +26,7 @@ const MOST_READ_WAIT: u64 = 30_000;
 const MOST_OUTPUT: usize = 100_000;
 const KEPT: usize = 1_000_000;
 const MOST_RUNNING: usize = 8;
+const STOPPED: &str = "the reader pressed the stop";
 const DRAINING: Duration = Duration::from_secs(1);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static STARTED: Mutex<Vec<Arc<Started>>> = Mutex::new(Vec::new());
@@ -44,9 +47,7 @@ struct Started {
     child: Mutex<Option<Child>>,
     family: Family,
     input: Mutex<Option<Feed>>,
-    killed: AtomicBool,
-    said: Mutex<Said>,
-    heard: Condvar,
+    said: Watched<Said>,
 }
 struct Feed {
     words: mpsc::Sender<Vec<u8>>,
@@ -86,6 +87,7 @@ struct Said {
     out: Stream,
     err: Stream,
     open: u8,
+    killed: bool,
     ended: bool,
     code: Option<i32>,
 }
@@ -140,13 +142,13 @@ impl Started {
     fn of(&self, caller: &Caller) -> bool {
         self.agent == caller.id() && self.thread.as_deref() == caller.thread()
     }
-    fn said(&self) -> MutexGuard<'_, Said> {
-        self.said.held()
+    fn said(&self) -> impl Deref<Target = Said> + '_ {
+        self.said.seen()
     }
     fn end(&self) {
         let held = self.child.held();
         if held.is_some() {
-            self.killed.store(true, Ordering::SeqCst);
+            self.said.change(|said| said.killed = true);
             self.family.end();
         }
     }
@@ -161,26 +163,8 @@ impl Started {
             exit: said.code,
         }
     }
-    fn wait(&self, patience: Duration, since: Option<Since>, done: impl Fn(&Said) -> bool) -> bool {
-        let until = Instant::now() + patience;
-        let mut said = self.said();
-        loop {
-            if done(&said) {
-                return false;
-            }
-            if since.is_some_and(stop::cancelled) {
-                return true;
-            }
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return false;
-            }
-            said = self
-                .heard
-                .wait_timeout(said, left.min(Duration::from_millis(100)))
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
-        }
+    fn stopped(&self, since: Since) -> bool {
+        stop::cancelled(since) || stop::stopped_for(&self.agent)
     }
 }
 pub fn answer(
@@ -208,7 +192,7 @@ pub fn answer(
                 ProcessOp::Write => written(&one, asked),
                 _ => {
                     one.end();
-                    one.wait(DRAINING, None, |said| said.ended);
+                    one.said.until(DRAINING, |said| said.ended);
                     Answer::ok(state(&one))
                 }
             },
@@ -236,7 +220,7 @@ fn state(one: &Started) -> ProcessDone {
         id: Some(one.id.clone()),
         running: !said.ended,
         exit: said.code,
-        ended: one.killed.load(Ordering::SeqCst).then_some(Ended::Killed),
+        ended: said.killed.then_some(Ended::Killed),
         ..ProcessDone::default()
     }
 }
@@ -285,27 +269,25 @@ fn begin(app: &AppHandle, caller: &Caller, session: &str, asked: &Process, since
             format!("{MOST_RUNNING} of your programs are running: kill one first"),
         );
     }
-    let kept = asked.op == ProcessOp::Start;
-    let one = match spawned(caller, session, &found, asked, &cwd, kept) {
+    let one = match spawned(caller, session, &found, asked, &cwd, since) {
         Ok(one) => one,
-        Err(why) => return Answer::error(Code::Failed, why),
+        Err(refused) => return refused,
     };
-    if kept {
+    if one.kept {
         return Answer::ok(state(&one));
     }
     ran(&one, asked, since)
 }
 fn ran(one: &Arc<Started>, asked: &Process, since: Since) -> Answer {
     let patience = Duration::from_millis(asked.timeout_ms.unwrap_or(WAIT).min(MOST_WAIT));
-    let stopped = one.wait(patience, Some(since), |said| said.ended);
-    let timed_out = !stopped && !one.said().ended;
-    if stopped || timed_out {
+    let timed_out = !one.said.until(patience, |said| said.ended || said.killed);
+    if !one.said().ended {
         one.end();
-        one.wait(DRAINING, None, |said| said.ended);
+        one.said.until(DRAINING, |said| said.ended);
     }
     started().retain(|kept| !Arc::ptr_eq(kept, one));
-    if stopped {
-        return Answer::error(Code::Stopped, "the reader pressed the stop");
+    if one.stopped(since) {
+        return Answer::error(Code::Stopped, STOPPED);
     }
     let said = one.said();
     let (out, out_cut) = said.out.end();
@@ -325,8 +307,9 @@ fn ran(one: &Arc<Started>, asked: &Process, since: Since) -> Answer {
 fn read(one: &Arc<Started>, asked: &Process, since: Since) -> Answer {
     let cursor = asked.since.unwrap_or(0);
     let patience = Duration::from_millis(asked.wait_ms.unwrap_or(0).min(MOST_READ_WAIT));
-    if one.wait(patience, Some(since), |said| said.out.total() > cursor || said.ended) {
-        return Answer::error(Code::Stopped, "the reader pressed the stop");
+    one.said.until(patience, |said| said.out.total() > cursor || said.ended || said.killed);
+    if one.stopped(since) {
+        return Answer::error(Code::Stopped, STOPPED);
     }
     let mut done = state(one);
     let said = one.said();
@@ -501,8 +484,9 @@ fn spawned(
     program: &Path,
     asked: &Process,
     cwd: &Path,
-    kept: bool,
-) -> Result<Arc<Started>, String> {
+    since: Since,
+) -> Result<Arc<Started>, Answer> {
+    let kept = asked.op == ProcessOp::Start;
     let mut command = orden_base::outside::command(program);
     command
         .args(&asked.args)
@@ -512,8 +496,9 @@ fn spawned(
         .stdin(if kept || asked.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let (mut child, family) = family::spawn(&mut command)
-        .map_err(|why| format!("{} would not start: {why}", program.display()))?;
+    let (mut child, family) = family::spawn(&mut command).map_err(|why| {
+        Answer::error(Code::Failed, format!("{} would not start: {why}", program.display()))
+    })?;
     let input = child.stdin.take();
     let out = child.stdout.take();
     let err = child.stderr.take();
@@ -530,19 +515,19 @@ fn spawned(
         child: Mutex::new(Some(child)),
         family,
         input: Mutex::new(None),
-        killed: AtomicBool::new(false),
-        said: Mutex::new(Said {
+        said: Watched::new(Said {
             open: u8::from(out.is_some()) + u8::from(err.is_some()),
             ..Said::default()
         }),
-        heard: Condvar::new(),
     });
     let closing = {
         let mut all = started();
         let closing = if CLOSING.load(Ordering::SeqCst) {
-            Some("Orden is quitting")
+            Some((Code::Failed, "Orden is quitting"))
         } else if one.lease.as_ref().is_some_and(Lease::ended) {
-            Some("the token this call came with is withdrawn")
+            Some((Code::Failed, "the token this call came with is withdrawn"))
+        } else if one.stopped(since) {
+            Some((Code::Stopped, STOPPED))
         } else {
             None
         };
@@ -571,9 +556,9 @@ fn spawned(
     }
     let waiting = Arc::clone(&one);
     orden_base::lane::aside(move || reap(&waiting));
-    if let Some(why) = closing {
+    if let Some((code, why)) = closing {
         one.end();
-        return Err(why.to_owned());
+        return Err(Answer::error(code, why));
     }
     Ok(one)
 }
@@ -582,38 +567,21 @@ fn listen(one: Arc<Started>, mut pipe: impl std::io::Read + Send + 'static, apar
         let mut chunk = [0_u8; 8192];
         loop {
             let read = pipe.read(&mut chunk).unwrap_or(0);
-            let mut said = one.said();
+            one.said.change(|said| match (read, apart) {
+                (0, _) => said.open = said.open.saturating_sub(1),
+                (_, true) => said.err.push(&chunk[..read]),
+                (_, false) => said.out.push(&chunk[..read]),
+            });
             if read == 0 {
-                said.open = said.open.saturating_sub(1);
-                drop(said);
-                one.heard.notify_all();
                 return;
             }
-            if apart {
-                said.err.push(&chunk[..read]);
-            } else {
-                said.out.push(&chunk[..read]);
-            }
-            drop(said);
-            one.heard.notify_all();
         }
     });
 }
 fn reap(one: &Started) {
     let code = family::reaped(&one.child);
-    let until = Instant::now() + DRAINING;
-    let mut said = one.said();
-    while said.open > 0 {
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            break;
-        }
-        said = one.heard.wait_timeout(said, left).unwrap_or_else(PoisonError::into_inner).0;
-    }
-    said.ended = true;
-    said.code = code;
-    drop(said);
-    one.heard.notify_all();
+    one.said.until(DRAINING, |said| said.open == 0);
+    one.said.change(|said| (said.ended, said.code) = (true, code));
 }
 pub fn end_all(agent: Option<&str>) {
     end_where(|one| agent.is_none_or(|agent| one.agent == agent));
@@ -662,6 +630,8 @@ pub fn keep_only(connected: &[String]) {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+    #[cfg(unix)]
+    use std::time::Instant;
 
     #[test]
     fn a_free_run_still_asks_as_writing_when_every_change_is_confirmed() {
@@ -833,13 +803,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_program_runs_and_a_started_one_is_read_written_and_killed() {
-        let cwd = std::env::temp_dir();
-        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut run = process(ProcessOp::Run, "sh");
         run.args = vec!["-c".into(), "read x; echo out $x; echo err >&2; exit 3".into()];
         run.stdin = Some("hi\n".into());
-        let one = spawned(&by("tester", None), "s1", &found, &run, &cwd, false).expect("ran");
-        assert!(!one.wait(Duration::from_secs(10), None, |said| said.ended));
+        let one = begun(&by("tester", None), "s1", &run).expect("ran");
+        assert!(one.said.until(Duration::from_secs(10), |said| said.ended));
         let said = one.said();
         assert!(said.ended);
         assert_eq!(said.code, Some(3));
@@ -848,19 +816,18 @@ mod tests {
         drop(said);
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "while read x; do echo got $x; done".into()];
-        let kept = spawned(&by("tester", None), "s1", &found, &start, &cwd, true).expect("started");
-        let other =
-            spawned(&by("someone-else", None), "s1", &found, &start, &cwd, true).expect("started");
+        let kept = begun(&by("tester", None), "s1", &start).expect("started");
+        let other = begun(&by("someone-else", None), "s1", &start).expect("started");
         let mut write = process(ProcessOp::Write, "sh");
         write.stdin = Some("one\n".into());
         assert_eq!(written(&kept, &write).status(), "ok");
-        assert!(!kept.wait(Duration::from_secs(10), None, |said| said.out.total() > 0));
+        assert!(kept.said.until(Duration::from_secs(10), |said| said.out.total() > 0));
         let (output, next, _) = kept.said().out.after(0);
         assert_eq!(output, "got one\n");
         assert_eq!(kept.said().out.after(next).0, "");
         end_all(Some("tester"));
-        assert!(!kept.wait(Duration::from_secs(10), None, |said| said.ended));
-        assert!(kept.killed.load(Ordering::SeqCst));
+        assert!(kept.said.until(Duration::from_secs(10), |said| said.ended));
+        assert!(kept.said().killed);
         assert!(started().iter().all(|one| one.agent != "tester"));
         assert!(!other.said().ended);
         end_all(Some("someone-else"));
@@ -868,22 +835,44 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_thread_ended_ends_only_the_programs_its_calls_started() {
-        let cwd = std::env::temp_dir();
-        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
-        let mine = spawned(&by("threads", Some("thread-x")), "s1", &found, &start, &cwd, true)
-            .expect("started");
-        let other = spawned(&by("threads", Some("thread-y")), "s1", &found, &start, &cwd, true)
-            .expect("started");
-        let bare =
-            spawned(&by("threads", None), "s1", &found, &start, &cwd, true).expect("started");
+        let stopping = by("threads", Some("thread-x"));
+        let since = stop::since_for(&stopping);
+        let mine = begun(&stopping, "s1", &start).expect("started");
+        let other = begun(&by("threads", Some("thread-y")), "s1", &start).expect("started");
+        let bare = begun(&by("threads", None), "s1", &start).expect("started");
+        let reading = {
+            let (mine, mut asked) = (Arc::clone(&mine), process(ProcessOp::Read, "sh"));
+            asked.wait_ms = Some(MOST_READ_WAIT);
+            orden_base::lane::beside(move || read(&mine, &asked, since))
+        };
+        let asked_at = Instant::now();
         stop::ended("thread-x");
-        assert!(!mine.wait(Duration::from_secs(10), None, |said| said.ended));
-        assert!(mine.killed.load(Ordering::SeqCst));
+        let refused = |one: &Answer| matches!(one, Answer::Error { code: Code::Stopped, .. });
+        assert!(refused(&reading.join()));
+        assert!(asked_at.elapsed() < Duration::from_millis(MOST_READ_WAIT / 2));
+        let late = begun_since(&stopping, "s1", &start, since);
+        assert!(late.is_err_and(|one| refused(&one)), "started past the stop");
+        assert!(mine.said.until(Duration::from_secs(10), |said| said.ended));
+        assert!(mine.said().killed);
         assert!(!other.said().ended && !bare.said().ended);
-        assert!(!other.killed.load(Ordering::SeqCst) && !bare.killed.load(Ordering::SeqCst));
+        assert!(!other.said().killed && !bare.said().killed);
         end_all(Some("threads"));
+    }
+    #[cfg(unix)]
+    fn begun(caller: &Caller, session: &str, asked: &Process) -> Result<Arc<Started>, Answer> {
+        begun_since(caller, session, asked, stop::since_for(caller))
+    }
+    #[cfg(unix)]
+    fn begun_since(
+        caller: &Caller,
+        session: &str,
+        asked: &Process,
+        since: Since,
+    ) -> Result<Arc<Started>, Answer> {
+        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
+        spawned(caller, session, &found, asked, &std::env::temp_dir(), since)
     }
     #[cfg(unix)]
     fn by(agent: &str, thread: Option<&str>) -> Caller {
@@ -894,8 +883,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_withdrawn_token_ends_the_programs_its_calls_started_and_starts_none() {
-        let cwd = std::env::temp_dir();
-        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
         let lent = |lease: &Lease| {
@@ -905,28 +892,24 @@ mod tests {
             Caller::Agent(Box::new(grant))
         };
         let (ending, staying) = (Lease::default(), Lease::default());
-        let mine = spawned(&lent(&ending), "s1", &found, &start, &cwd, true).expect("started");
-        let other = spawned(&lent(&staying), "s1", &found, &start, &cwd, true).expect("started");
-        let bare = spawned(&by("leasing", Some("lease-t")), "s1", &found, &start, &cwd, true)
-            .expect("started");
+        let mine = begun(&lent(&ending), "s1", &start).expect("started");
+        let other = begun(&lent(&staying), "s1", &start).expect("started");
+        let bare = begun(&by("leasing", Some("lease-t")), "s1", &start).expect("started");
         ending.end();
-        assert!(!mine.wait(Duration::from_secs(10), None, |said| said.ended));
-        assert!(mine.killed.load(Ordering::SeqCst));
-        assert!(!other.killed.load(Ordering::SeqCst) && !bare.killed.load(Ordering::SeqCst));
-        let late = spawned(&lent(&ending), "s1", &found, &start, &cwd, true);
-        assert!(late.is_err_and(|why| why.contains("withdrawn")));
+        assert!(mine.said.until(Duration::from_secs(10), |said| said.ended));
+        assert!(mine.said().killed);
+        assert!(!other.said().killed && !bare.said().killed);
+        let late = begun(&lent(&ending), "s1", &start);
+        assert!(late.is_err_and(|why| format!("{why:?}").contains("withdrawn")));
         assert_eq!(started().iter().filter(|one| one.agent == "leasing").count(), 2);
         end_all(Some("leasing"));
     }
     #[cfg(unix)]
     #[test]
     fn a_thread_reaches_only_the_programs_its_own_calls_started() {
-        let cwd = std::env::temp_dir();
-        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
-        let theirs = spawned(&by("reaching", Some("reach-b")), "s1", &found, &start, &cwd, true)
-            .expect("started");
+        let theirs = begun(&by("reaching", Some("reach-b")), "s1", &start).expect("started");
         let caller = |thread: Option<&str>| {
             let mut grant = Grant::own("reaching".into(), "Reaching");
             grant.set_thread(thread.map(str::to_owned));
@@ -940,35 +923,31 @@ mod tests {
             assert!(own(other, &asked).is_err());
             end_session(other, "s1");
         }
-        assert!(!theirs.said().ended && !theirs.killed.load(Ordering::SeqCst));
+        assert!(!theirs.said().ended && !theirs.said().killed);
         assert!(kept_by(&owner).iter().any(|one| Arc::ptr_eq(one, &theirs)));
         assert!(own(&owner, &asked).is_ok_and(|one| Arc::ptr_eq(&one, &theirs)));
         end_session(&owner, "s1");
-        assert!(!theirs.wait(Duration::from_secs(10), None, |said| said.ended));
-        assert!(theirs.killed.load(Ordering::SeqCst));
+        assert!(theirs.said.until(Duration::from_secs(10), |said| said.ended));
+        assert!(theirs.said().killed);
     }
     #[cfg(unix)]
     #[test]
     fn a_session_that_leaves_ends_only_the_programs_it_started() {
-        let cwd = std::env::temp_dir();
-        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
-        let first =
-            spawned(&by("leaving", None), "s1", &found, &start, &cwd, true).expect("started");
-        let second =
-            spawned(&by("leaving", None), "s2", &found, &start, &cwd, true).expect("started");
+        let first = begun(&by("leaving", None), "s1", &start).expect("started");
+        let second = begun(&by("leaving", None), "s2", &start).expect("started");
         let leaving = Caller::Agent(Box::new(Grant::own("leaving".into(), "Leaving")));
         end_session(&leaving, "s2");
-        assert!(!second.wait(Duration::from_secs(10), None, |said| said.ended));
-        assert!(second.killed.load(Ordering::SeqCst));
+        assert!(second.said.until(Duration::from_secs(10), |said| said.ended));
+        assert!(second.said().killed);
         assert!(!first.said().ended);
-        assert!(!first.killed.load(Ordering::SeqCst));
+        assert!(!first.said().killed);
         assert!(started().iter().any(|one| Arc::ptr_eq(one, &first)));
         end_session(&leaving, "s3");
         assert!(!first.said().ended);
         end_all(Some("leaving"));
-        assert!(!first.wait(Duration::from_secs(10), None, |said| said.ended));
+        assert!(first.said.until(Duration::from_secs(10), |said| said.ended));
     }
     #[cfg(unix)]
     #[test]
@@ -978,7 +957,7 @@ mod tests {
             let status = std::process::Command::new(std::env::current_exe().expect("the tests"))
                 .args([
                     "--exact",
-                    "agents::process::tests::a_started_program_ends_with_orden_and_none_starts_after",
+                    "process::tests::a_started_program_ends_with_orden_and_none_starts_after",
                     "--test-threads=1",
                 ])
                 .env(CHILD, "1")
@@ -989,23 +968,18 @@ mod tests {
             assert!(status.success(), "a program outlived the quit");
             return;
         }
-        let cwd = std::env::temp_dir();
-        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
-        let kept =
-            spawned(&by("quitting", None), "s1", &found, &start, &cwd, true).expect("started");
+        let kept = begun(&by("quitting", None), "s1", &start).expect("started");
         end_for_good();
-        assert!(!kept.wait(Duration::from_secs(10), None, |said| said.ended));
-        assert!(kept.killed.load(Ordering::SeqCst));
-        assert!(spawned(&by("quitting", None), "s1", &found, &start, &cwd, true).is_err());
+        assert!(kept.said.until(Duration::from_secs(10), |said| said.ended));
+        assert!(kept.said().killed);
+        assert!(begun(&by("quitting", None), "s1", &start).is_err());
         assert!(started().is_empty());
     }
     #[cfg(unix)]
     #[test]
     fn a_write_to_a_program_that_is_not_reading_does_not_wait_for_it() {
-        let cwd = std::env::temp_dir();
-        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         let folder = tempfile::tempdir().expect("a temp folder");
         let gate = folder.path().join("written");
@@ -1016,8 +990,7 @@ mod tests {
                 .into(),
             gate.to_string_lossy().into_owned(),
         ];
-        let kept =
-            spawned(&by("not-reading", None), "s1", &found, &start, &cwd, true).expect("started");
+        let kept = begun(&by("not-reading", None), "s1", &start).expect("started");
         let mut write = process(ProcessOp::Write, "sh");
         write.stdin = Some("x".repeat(512 << 10));
         assert_eq!(written(&kept, &write).status(), "ok");
@@ -1031,7 +1004,7 @@ mod tests {
         let mut close = process(ProcessOp::Write, "sh");
         close.close = true;
         assert_eq!(written(&kept, &close).status(), "ok");
-        assert!(!kept.wait(Duration::from_secs(20), None, |said| said.ended));
+        assert!(kept.said.until(Duration::from_secs(20), |said| said.ended));
         assert_eq!(kept.said().out.end().0.trim(), (512 << 10).to_string());
         end_all(Some("not-reading"));
     }

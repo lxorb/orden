@@ -1,45 +1,60 @@
+use orden_base::watched::Watched;
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use tauri::AppHandle;
 
 use crate::shell::tell;
 use crate::verbs::Event;
 
-static GENERATION: AtomicU64 = AtomicU64::new(0);
+static TURNS: Watched<Turns> = Watched::new(Turns { all: 0, threads: BTreeMap::new() });
 static STOPPED: AtomicBool = AtomicBool::new(false);
 static HALTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-static THREADS: Mutex<BTreeMap<String, Turns>> = Mutex::new(BTreeMap::new());
-static NEXT_THREAD: AtomicU64 = AtomicU64::new(1);
-#[derive(Clone, Copy)]
 struct Turns {
-    id: u64,
+    all: u64,
+    threads: BTreeMap<String, Turn>,
+}
+struct Turn {
+    id: usize,
     ended: u64,
+}
+impl Turns {
+    fn of(&mut self, thread: &str) -> &mut Turn {
+        let id = self.threads.len();
+        self.threads.entry(thread.to_owned()).or_insert(Turn { id, ended: 0 })
+    }
+    fn past(&self, since: Since) -> bool {
+        self.all != since.all
+            || since.thread.is_some_and(|(id, ended)| {
+                self.threads.values().any(|turn| turn.id == id && turn.ended != ended)
+            })
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Since {
     all: u64,
-    thread: Option<(u64, u64)>,
+    thread: Option<(usize, u64)>,
 }
 pub fn generation() -> Since {
-    Since { all: GENERATION.load(Ordering::SeqCst), thread: None }
-}
-fn turns_of<R>(thread: &str, then: impl FnOnce(&mut Turns) -> R) -> R {
-    let mut all = THREADS.held();
-    let fresh = || Turns { id: NEXT_THREAD.fetch_add(1, Ordering::SeqCst), ended: 0 };
-    then(all.entry(thread.to_owned()).or_insert_with(fresh))
+    Since { all: TURNS.seen().all, thread: None }
 }
 pub fn since_for(caller: &crate::Caller) -> Since {
-    let thread = caller.thread().map(|thread| turns_of(thread, |turns| (turns.id, turns.ended)));
+    let thread = caller.thread().map(|thread| {
+        TURNS.change(|turns| {
+            let turn = turns.of(thread);
+            (turn.id, turn.ended)
+        })
+    });
     Since { thread, ..generation() }
 }
 pub fn cancelled(since: Since) -> bool {
-    GENERATION.load(Ordering::SeqCst) != since.all
-        || since.thread.is_some_and(|(id, ended)| {
-            THREADS.held().values().any(|turns| turns.id == id && turns.ended != ended)
-        })
+    TURNS.seen().past(since)
+}
+pub fn cancelled_within(since: Since, patience: Duration) -> bool {
+    TURNS.until(patience, |turns| turns.past(since))
 }
 pub fn end_thread(app: &AppHandle, thread: &str) {
     ended(thread);
@@ -49,7 +64,7 @@ pub fn end_thread(app: &AppHandle, thread: &str) {
     tell(app, Event::Ended { thread: thread.to_owned() });
 }
 pub fn ended(thread: &str) {
-    turns_of(thread, |turns| turns.ended += 1);
+    TURNS.change(|turns| turns.of(thread).ended += 1);
     crate::process::end_thread(thread);
 }
 pub fn stopped() -> bool {
@@ -72,7 +87,7 @@ pub fn quitting() {
     crate::process::end_for_good();
 }
 pub fn stop(app: &AppHandle) -> bool {
-    GENERATION.fetch_add(1, Ordering::SeqCst);
+    TURNS.change(|turns| turns.all += 1);
     let again = STOPPED.swap(true, Ordering::SeqCst);
     crate::process::end_all(None);
     if again {
@@ -100,10 +115,16 @@ mod tests {
 
     #[test]
     fn a_call_is_cancelled_by_the_count_moving_on() {
-        let started = generation();
-        assert!(!cancelled(started));
-        GENERATION.fetch_add(1, Ordering::SeqCst);
-        assert!(cancelled(started));
+        let mut turns = Turns { all: 0, threads: BTreeMap::new() };
+        let one = turns.of("one").id;
+        let started = [None, Some((one, 0)), Some((turns.of("two").id, 0))]
+            .map(|thread| Since { all: 0, thread });
+        let past = |turns: &Turns| started.map(|since| turns.past(since));
+        assert_eq!(past(&turns), [false; 3]);
+        turns.of("one").ended += 1;
+        assert_eq!(past(&turns), [false, true, false]);
+        turns.all += 1;
+        assert_eq!(past(&turns), [true; 3]);
     }
     #[test]
     fn one_agent_stopped_is_that_agent_and_nobody_else() {

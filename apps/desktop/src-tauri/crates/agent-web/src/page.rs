@@ -499,10 +499,7 @@ impl Page<'_> {
         cdp::heard(&self.label)
     }
     fn ask(&self, session: Option<&str>, method: &str, params: &Value) -> Result<Value, String> {
-        cdp::call_until(self.view, session, method, params, || {
-            crate::quiet::dialog_of(&self.label).is_some()
-        })
-        .map(Option::unwrap_or_default)
+        cdp::call_unless_a_dialog(self.view, session, method, params)
     }
     fn call(&self, method: &str, params: &Value) -> Result<Value, Answer> {
         self.ask(None, method, params).map_err(failed)
