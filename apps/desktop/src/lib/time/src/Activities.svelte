@@ -1,17 +1,14 @@
 <script lang="ts">
-  import Archive from 'lucide/dist/esm/icons/archive.mjs'
-  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
-  import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
-  import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
   import Target from 'lucide/dist/esm/icons/target.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { tick } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../platform/src/api'
   import { iconChoosing } from '@orden/contracts'
-  import { accentIdFor, ownColour } from '../../theme/src/api'
+  import { ownColour } from '../../theme/src/api'
   import { Sheet, Swatches } from '../../ui-controls/src/api'
   import { DIVIDER, hang, menu, layer, prompt, Reorder, Twist } from '../../ui-kit/src/api'
+  import { archiving, GOALS, moves, named } from './activity-acts'
   import ActivityMark from './ActivityMark.svelte'
   import { lasting } from './days'
   import { lengthIn } from './goals'
@@ -20,13 +17,11 @@
   import { time } from './time.svelte'
 
   const { open, onclose }: { open: boolean; onclose: () => void } = $props()
-  let named = $state('')
+  let adding = $state('')
   let adder = $state<HTMLInputElement | null>(null)
   let showArchived = $state(false)
   let colouring = $state.raw<{ id: string; from: HTMLElement } | null>(null)
   let swatchLayer = $state<HTMLElement | null>(null)
-  const live = $derived(time.activities.filter((one) => !one.archived))
-  const archived = $derived(time.activities.filter((one) => one.archived))
   const reorder = new Reorder((id, to) => time.moveActivity(id, to))
   const swatches = $derived(tintSwatches())
   $effect(() => {
@@ -40,18 +35,13 @@
     ),
   )
   function added() {
-    const name = named.trim()
-    if (name) time.addActivity(name, accentIdFor(name))
-    named = ''
+    if (adding.trim()) time.addActivity(adding)
+    adding = ''
   }
-  function renamed(activity: Activity, field: HTMLInputElement) {
-    if (field.value.trim()) time.changeActivity(activity.id, { name: field.value })
-    else field.value = activity.name
-  }
-  async function askGoal(activity: Activity, per: Per) {
+  async function askGoal(activity: Activity, per: Per, title: string) {
     const was = time.goalFor(activity.id, per)
     const said = await prompt.ask({
-      title: per === 'day' ? 'Daily goal' : 'Weekly goal',
+      title,
       value: was ? lasting(was.ms) : '',
       placeholder: '1:30',
       confirmLabel: 'Save',
@@ -59,36 +49,25 @@
     const ms = said === null ? null : lengthIn(said)
     if (ms !== null) time.setGoal(activity.id, per, ms)
   }
-  function move(activity: Activity, by: number) {
-    const at = live.findIndex((one) => one.id === activity.id)
-    if (at >= 0) time.moveActivity(activity.id, at + by)
-  }
   function more(event: MouseEvent, activity: Activity) {
     event.preventDefault()
-    const goal = (per: Per) => time.goalFor(activity.id, per)
-    const at = live.findIndex((one) => one.id === activity.id)
     menu.show(
       event,
       [
         ...(activity.archived
           ? []
           : [
-              ...(['day', 'week'] as const).map((per) => ({
-                label: per === 'day' ? 'Daily goal' : 'Weekly goal',
+              ...GOALS.map(({ per, label }) => ({
+                label,
                 icon: Target,
-                checked: goal(per) !== null,
-                run: () => void askGoal(activity, per),
+                checked: time.goalFor(activity.id, per) !== null,
+                run: () => void askGoal(activity, per, label),
               })),
               DIVIDER,
-              ...(at > 0 ? [{ label: 'Move up', icon: ArrowUp, run: () => move(activity, -1) }] : []),
-              ...(at < live.length - 1 ? [{ label: 'Move down', icon: ArrowDown, run: () => move(activity, 1) }] : []),
+              ...moves(activity),
               DIVIDER,
             ]),
-        {
-          label: activity.archived ? 'Unarchive' : 'Archive',
-          icon: activity.archived ? ArchiveRestore : Archive,
-          run: () => time.changeActivity(activity.id, { archived: !activity.archived }),
-        },
+        archiving(activity),
         { label: 'Delete', icon: Trash2, danger: true, run: () => time.removeActivity(activity.id) },
       ],
       { title: activity.name },
@@ -135,7 +114,7 @@
       class="orden-title-field naming"
       aria-label="Name"
       value={activity.name}
-      onchange={(event) => renamed(activity, event.currentTarget)}
+      onchange={(event) => named(activity, event.currentTarget)}
       onkeydown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur()
       }}
@@ -179,23 +158,23 @@
       <svg class="orden-field-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
       <input
         bind:this={adder}
-        bind:value={named}
+        bind:value={adding}
         aria-label="New activity"
         placeholder="Add an activity"
         data-activity-add
       />
     </label>
   </form>
-  {#if live.length}
+  {#if time.live.length}
     <ul class="list" data-time-sheet use:reorder.list>
-      {#each live as activity (activity.id)}
+      {#each time.live as activity (activity.id)}
         {@render row(activity)}
       {/each}
     </ul>
   {:else}
     <p class="empty">No activities yet. Add one above, or start one from the timer.</p>
   {/if}
-  {#if archived.length}
+  {#if time.archived.length}
     <button
       type="button"
       class="orden-row is-short fold"
@@ -205,11 +184,11 @@
     >
       <span class="twist"><Twist open={showArchived} /></span>
       <span class="orden-row-label">Archived</span>
-      <span class="orden-row-meta">{archived.length}</span>
+      <span class="orden-row-meta">{time.archived.length}</span>
     </button>
     {#if showArchived}
       <ul class="list">
-        {#each archived as activity (activity.id)}
+        {#each time.archived as activity (activity.id)}
           {@render row(activity)}
         {/each}
       </ul>

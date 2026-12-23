@@ -9,6 +9,7 @@
   import { length, nameOf, tintOf } from '../look'
   import Pie from '../Pie.svelte'
   import { rangeTotals } from '../schedule'
+  import { RANGES } from '../spec'
   import { time } from '../time.svelte'
   import { watchedMinutes } from '../watched.svelte'
   import {
@@ -40,14 +41,6 @@
     onpick: (drill: { activity: string; from: number; to: number }) => void
     onplaces: (span: { from: number; to: number }) => void
   } = $props()
-  type Kind = StatsRange['kind']
-  const RANGES: readonly { id: Kind; label: string }[] = [
-    { id: 'day', label: 'Day' },
-    { id: 'week', label: 'Week' },
-    { id: 'month', label: 'Month' },
-    { id: 'year', label: 'Year' },
-    { id: 'custom', label: 'Custom' },
-  ]
   const today = $derived(midnightOf(now))
   const span = $derived(spanOf(range, today))
   const from = $derived(span[0])
