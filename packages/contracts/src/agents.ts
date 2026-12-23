@@ -38,11 +38,6 @@ interface AgentQuestion {
 export interface AgentAsked extends AgentQuestion {
   readonly id: string
 }
-export interface AgentHeard {
-  readonly kind: string
-  readonly agent?: string | null
-  readonly thread?: string | null
-}
 export interface AgentReaderPort {
   knows(agent: string, id: string, thread?: string): Promise<boolean>
   waiting(agent: string, thread?: string): Promise<number>
@@ -51,7 +46,6 @@ export interface AgentReaderPort {
   heard(id: string, patience: number, signal: AbortSignal): Promise<{ answer: string | null } | null>
   asked(on: (question: AgentAsked) => void): Promise<() => void>
   gone(id: string, signal: AbortSignal): Promise<void>
-  hear(on: (heard: AgentHeard) => void): Promise<() => void>
 }
 interface AgentMarksPort {
   keepMarksOf(agents: ReadonlySet<string>): void
