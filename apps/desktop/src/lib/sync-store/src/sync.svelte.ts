@@ -291,9 +291,8 @@ class Sync {
     const listed = account.spaces.find((one) => one.id === mirror.spaceId)
     const { manages } = await import('../../sync-client/src/api')
     if (listed && !manages(listed)) return
-    const { holder, sendName } = await import('../../space-owed/src/api')
-    const accountId = holder()
-    if (token && accountId) await sendName(token, accountId, mirror.spaceId, name)
+    const owes = await owing(token)
+    if (owes) await owes.sendName(owes.token, owes.who, mirror.spaceId, name)
   }
   async moved(from: string, to: string) {
     const token = account.token
@@ -337,18 +336,14 @@ class Sync {
       this.mirrors = without(this.mirrors, this.keyAt(root) ?? root)
       this.save()
     }
-    const { endSpace, holder } = await import('../../space-owed/src/api')
-    const accountId = holder()
-    if (!token || account.token !== token || !accountId || (!theirs && !mine)) return
-    await endSpace(token, accountId, spaceId, theirs ? 'leave' : 'delete')
+    const owes = theirs || mine ? await owing(token) : null
+    if (owes) await owes.endSpace(owes.token, owes.who, spaceId, theirs ? 'leave' : 'delete')
   }
   async pushIcon(root: string, icon: string | null, tint: string | null = null) {
-    const token = account.token
     const spaceId = this.remoteIdFor(root)
-    const { holder, sendIcon } = await import('../../space-owed/src/api')
-    const accountId = holder()
-    if (!token || account.token !== token || !accountId || spaceId === null) return
-    await sendIcon(token, accountId, spaceId, { icon, tint })
+    const owes = await owing(account.token)
+    if (!owes || spaceId === null) return
+    await owes.sendIcon(owes.token, owes.who, spaceId, { icon, tint })
     await account.loadSpaces().catch(() => undefined)
   }
   async pushBookmarks(root: string) {
@@ -468,15 +463,13 @@ class Sync {
     this.save()
   }
   async pushSpaceOrder() {
-    const token = account.token
-    const { holder, sendOrder } = await import('../../space-owed/src/api')
-    const accountId = holder()
-    if (!token || account.token !== token || !accountId) return
+    const owes = await owing(account.token)
+    if (!owes) return
     const order = workspace()
       .spaces.map((space) => this.remoteIdFor(space.root))
       .filter((id): id is string => !!id)
     if (!order.length) return
-    await sendOrder(token, accountId, order)
+    await owes.sendOrder(owes.token, owes.who, order)
     await account.loadSpaces().catch(() => undefined)
   }
   remoteIdFor(root: string): string | null {
@@ -677,6 +670,11 @@ function withoutCaches(mirrors: Record<string, Mirror>): Record<string, Mirror> 
     out[root] = { ...mirror, notes: {}, files: {}, dropped: true }
   }
   return out
+}
+async function owing(token: string | null) {
+  const owed = await import('../../space-owed/src/api')
+  const who = owed.holder()
+  return token && who && account.token === token ? { ...owed, token, who } : null
 }
 function known(): Promise<void> {
   if (account.signedIn || !account.token) return Promise.resolve()
