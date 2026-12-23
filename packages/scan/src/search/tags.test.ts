@@ -3,7 +3,8 @@ import { tagCuts, tagsIn, tagSpans, tagUses } from './tags'
 
 const replaced = (body: string, spans: readonly { from: number; to: number }[], words: string) =>
   [...spans].reverse().reduce((text, { from, to }) => text.slice(0, from) + words + text.slice(to), body)
-const LIST = '---\ntags: [\n  work, # mine\n  # a comment\n  "b",\n  c,\n]\nz: 1\n---\nrest\n'
+const LIST =
+  '---\ntags: [\n  work, # mine\n  # a comment\n  "b",\n  #\tnone\n  #\u3000none\n  c, #\n  d,\n]\nz: 1\n---\nrest\n'
 
 test('a tag sits where its name does, hash not included', () => {
   expect(tagUses('a #work here')).toEqual([{ tag: 'work', from: 3, to: 7 }])
@@ -17,6 +18,8 @@ test.each([
   ['#İstanbul trip and #İstanbul/old', 'İstanbul', '#NEW trip and #NEW/old'],
   ['    #include <stdio.h>\n', 'include', '    #include <stdio.h>\n'],
   [LIST, 'work', LIST.replace('work', 'NEW')],
+  [LIST, 'none', LIST],
+  [LIST, 'd', LIST.replace('d,', 'NEW,')],
   [LIST, 'b', LIST.replace('"b"', '"NEW"')],
   [LIST.replaceAll('\n', '\r\n'), 'c', LIST.replace('c,', 'NEW,').replaceAll('\n', '\r\n')],
 ])('%j with %s renamed is %j', (body, path, after) => {
@@ -42,7 +45,7 @@ test.each([
 test('a tag cut from a list over several lines takes no comment with it', () => {
   for (const note of [LIST, LIST.replaceAll('\n', '\r\n')]) {
     const after = replaced(note, tagCuts(note, 'b'), '')
-    expect(tagsIn(after)).toEqual(['#work', '#c'])
+    expect(tagsIn(after)).toEqual(['#work', '#c', '#d'])
     expect(after).toContain('# a comment')
   }
 })
