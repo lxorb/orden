@@ -1,5 +1,4 @@
 import { oneOf, recordIn, type Fields } from '@orden/pass/shape'
-import { keepJson, stored } from '../../platform/src/api'
 
 const LOCK_WAYS = ['password', 'pin', 'device'] as const
 export type LockWay = (typeof LOCK_WAYS)[number]
@@ -53,8 +52,8 @@ function flagsIn(value: Fields): Partial<PassSettings> {
   const given = flags.map(([name]) => [name, value[name]] as const)
   return Object.fromEntries(given.filter(([, one]) => typeof one === 'boolean'))
 }
-export function readSettings(): PassSettings {
-  const value = recordIn(stored(SETTINGS_KEY)) ?? {}
+export function settingsIn(saved: unknown): PassSettings {
+  const value = recordIn(saved) ?? {}
   return {
     ...DEFAULT_SETTINGS,
     ...flagsIn(value),
@@ -64,7 +63,4 @@ export function readSettings(): PassSettings {
     defaultVault: typeof value.defaultVault === 'string' ? value.defaultVault : null,
     paused: pausedSitesIn(value.paused),
   }
-}
-export function keepSettings(settings: PassSettings): void {
-  keepJson(SETTINGS_KEY, settings)
 }

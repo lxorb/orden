@@ -742,7 +742,7 @@
   "apps/desktop/src/lib/pass-sync/src/note-html.test.ts": 1,
   "apps/desktop/src/lib/pass-sync/src/own-vaults.test.ts": 1,
   "apps/desktop/src/lib/pass-sync/src/settings.windows.effect.test.ts": 1,
-  "apps/desktop/src/lib/pass-sync/src/store-files.test.ts": 7,
+  "apps/desktop/src/lib/pass-sync/src/store-files.test.ts": 6,
   "apps/desktop/src/lib/pass-sync/src/store-stretch.test.ts": 3,
   "apps/desktop/src/lib/pass-sync/src/store-sync.test.ts": 5,
   "apps/desktop/src/lib/pass-sync/src/store.test.ts": 2,

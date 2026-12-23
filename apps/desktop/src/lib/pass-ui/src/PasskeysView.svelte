@@ -18,10 +18,9 @@
       danger: true,
     })
     if (!sure) return
-    await pass.update(item.id, {
-      ...content,
-      passkeys: content.passkeys.filter((one) => one.id !== id),
-    })
+    await pass.update(item.id, (now) =>
+      now.kind === 'login' ? { ...now, passkeys: now.passkeys.filter((one) => one.id !== id) } : now,
+    )
   }
 </script>
 

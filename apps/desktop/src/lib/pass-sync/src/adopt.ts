@@ -1,53 +1,49 @@
-import { newKey } from '@orden/pass/crypto'
-import { sealItem, type Opened } from '@orden/pass/keys'
-import type { Folder, Item, Vault, VaultMeta } from '@orden/pass/types'
-import type { Change, ItemRow, VaultRow } from './local'
-import { envelopeOf, newId, pendingRow, tombstoneOf } from './rows'
-import { FIRST_KEY_VERSION, madeVaultRow } from './vault-made'
+import type { Opened } from '@orden/pass/keys'
+import type { Folder } from '@orden/pass/types'
+import type { KeyringRow as AccountKeyring } from '@orden/pass/wire'
+import type { Change } from './local'
+import { envelopeOf, heldWith, isAllHeld, nothingHeld, rowsOn, sealPuts, tombstoneOf, type Held } from './rows'
+import { accountKeyringMeta, cursorMeta, keyringBaseMeta, type DeviceRows } from './synced'
+import { newVaultRow } from './vault-made'
 
-function foldersOf(vaults: readonly Vault[]): Folder[] {
+function foldersOf({ vaults }: Held): Folder[] {
   const seen = new Map<string, Folder>()
-  for (const vault of vaults) for (const one of vault.folders) seen.set(one.id, one)
+  for (const { vault } of vaults.values()) for (const one of vault.folders) seen.set(one.id, one)
   return [...seen.values()]
 }
-export interface Before {
-  vaults: readonly VaultRow[]
-  items: readonly ItemRow[]
+async function carried(rows: DeviceRows, held: Held, opened: Opened, name: string): Promise<Change> {
+  if (!held.items.size) return {}
+  const vault = await newVaultRow(opened, { name, color: 'purple', icon: 'home', folders: foldersOf(held) })
+  const { vaults } = await heldWith(nothingHeld(opened), { vaults: [vault] })
+  const puts = [...held.items.values()].map(({ item }) => ({
+    vault: vault.id,
+    id: item.id,
+    envelope: envelopeOf(item),
+  }))
+  const { change } = await sealPuts(rows, { ...held, vaults: new Map([...held.vaults, ...vaults]) }, puts)
+  return { ...change, vaults: [vault], items: change.items.filter((row) => !row.deleted) }
 }
 export async function adoptedChange(
-  before: Before,
-  items: readonly Item[],
-  vaults: readonly Vault[],
-  account: Opened,
+  rows: DeviceRows,
+  held: Held,
+  { keyring, rev }: AccountKeyring,
+  opened: Opened,
   name: string,
 ): Promise<Change> {
   const at = Date.now()
-  const old = before.items.filter((row) => !row.deleted)
-  const change: Required<Change> = {
-    vaults: before.vaults.map((row) => ({ ...row, pending: false, deleted: true })),
-    items: before.items.map((row) =>
-      row.deleted ? { ...row, pending: false } : { ...tombstoneOf(row, at), pending: false },
-    ),
-    versions: [],
-    dropVersions: old,
+  const before = await rowsOn(rows)
+  if (!isAllHeld(held, before)) {
+    throw new Error('pass: something on this device could not be opened, so nothing was changed')
   }
-  if (!items.length) return change
-  const id = newId()
-  const key = newKey()
-  const meta: VaultMeta = {
-    v: 1,
-    name,
-    description: '',
-    color: 'purple',
-    icon: 'home',
-    folders: foldersOf(vaults),
-    hidePasswordsFromViewers: false,
+  const { vaults = [], items = [], ...change } = await carried(rows, held, opened, name)
+  return {
+    ...change,
+    keyring: { keyring, rev, pending: false },
+    vaults: [...before.vaults.map((row) => ({ ...row, pending: false, deleted: true })), ...vaults],
+    items: [
+      ...before.items.map((row) => ({ ...(row.deleted ? row : tombstoneOf(row, at)), pending: false })),
+      ...items,
+    ],
+    meta: [keyringBaseMeta(rev), accountKeyringMeta(null), cursorMeta(null)],
   }
-  change.vaults.push(await madeVaultRow(account, id, key, meta))
-  const first = { keyVersion: FIRST_KEY_VERSION, rev: 1, at }
-  for (const item of items) {
-    const sealed = await sealItem(key, id, item.id, envelopeOf(item), first)
-    change.items.push(pendingRow({ vault: id, id: item.id }, first, sealed))
-  }
-  return change
 }

@@ -1,9 +1,9 @@
 import { base64, randomBytes, unbase64 } from '@orden/pass/bytes'
-import { newKey, openText, seal, WrongSecret } from '@orden/pass/crypto'
+import { openText, seal, WrongSecret } from '@orden/pass/crypto'
 import { openForDevice, pinIn, sealForDevice } from '@orden/pass/device'
-import { newEnvelope, vaultMetaIn } from '@orden/pass/envelope'
+import { newEnvelope } from '@orden/pass/envelope'
 import { exportCsv, exportJson, sealExport } from '@orden/pass/export'
-import type { Imported, ImportedVault } from '@orden/pass/import/types'
+import type { Imported } from '@orden/pass/import/types'
 import { kdfParamsIn, PASSWORD_KDF, PIN_KDF, type KdfParams } from '@orden/pass/kdf'
 import type { Keyring } from '@orden/pass/keyring'
 import type { Opened } from '@orden/pass/keys'
@@ -15,7 +15,6 @@ import {
   openedWith,
   openWithPassword,
   openWithRecovery,
-  sealVault,
   withSigner,
 } from '@orden/pass/keys'
 import { activeLogins } from '@orden/pass/monitor'
@@ -27,46 +26,45 @@ import { account } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceCan, deviceSays, Relock } from '../../protect/src/api'
 import { passOn } from '../../gates/src/api'
-import { forget, heardElsewhere, secrets, storedText } from '../../platform/src/api'
+import { forget, Kept, secrets, storedText, whenQuiet } from '../../platform/src/api'
 import { adoptedChange } from './adopt'
 import type { AliasAccount } from './alias-account'
 import type { Picked } from './attachments'
 import { copySecret } from './clipboard'
 import type { FileApi } from './file-api'
 import { deviceRows } from './device-rows'
-import type { DeviceRow, KeyringRow, VaultRow } from './local'
+import { forgottenAttachment, forgottenItemFiles } from './file-queue'
+import type { Change, DeviceRow, Done, KeyringRow, Meta, VaultRow } from './local'
 import {
   clearPinTries,
+  inPassTurn,
   KEPT_AFTER_DELETE,
+  onWrittenElsewhere,
   readDevice,
   readItems,
   readKeyring,
   readMeta,
-  readVaults,
   spendPinTry,
-  write,
   writeDevice,
-  writeKeyring,
-  writeMeta,
 } from './local'
 import { ownVaults } from './own-vaults'
-import type { Held, HeldVault, Put } from './rows'
+import type { Held, HeldItem, Put } from './rows'
 import {
-  emptyHeld,
   envelopeOf,
-  folderFor,
+  heldItem,
   heldVault,
+  heldWith,
+  importedPuts,
   metaOf,
   newId,
-  openAll,
+  nothingHeld,
+  openedAll,
   openVersions,
+  rowsOn,
   sealPuts,
   tombstoneOf,
-  vaultOf,
-  withMade,
-  without,
 } from './rows'
-import { keepSettings, readSettings, SETTINGS_KEY, type LockWay, type PassSettings } from './settings'
+import { SETTINGS_KEY, settingsIn, type LockWay, type PassSettings } from './settings'
 import { codeOf, confirmedPerson, type Person } from './people'
 import {
   acceptedInvite,
@@ -84,10 +82,9 @@ import {
   trustBackfilled,
 } from './share'
 import type { Signed } from './share-call'
-import { shownAfter, type Shown } from './shown'
-import { accountKeyringOf, keepAdopted } from './synced'
+import { accountKeyringOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
-import { madeVaultRow } from './vault-made'
+import { changedVaultRow, newVaultRow } from './vault-made'
 import { useNativeStretcher } from './stretcher'
 
 export type { LockWay, PassSettings } from './settings'
@@ -104,6 +101,8 @@ const LEFT_BEHIND = 'orden:pass-left-behind'
 const HIBP = 'hibp'
 const ALIAS = 'alias'
 const SEALED_HERE = [HIBP, ALIAS]
+const CATCH_UP = 300
+const CATCH_UP_BY = 2_000
 let kdf: KdfParams = PASSWORD_KDF
 let pinKdf: KdfParams = PIN_KDF
 export function configurePass(given: { kdf?: KdfParams; pinKdf?: KdfParams }): void {
@@ -139,6 +138,42 @@ async function ensuredDeviceSecret(): Promise<Uint8Array<ArrayBuffer>> {
   await withKeychain((one) => one.writeSecret(DEVICE_SECRET, base64(made)))
   return made
 }
+async function keyringNow(): Promise<KeyringRow> {
+  const row = await readKeyring()
+  if (!row) throw new Error('pass: Pass is not set up on this device')
+  return row
+}
+function changedKeyring({ rev }: KeyringRow, keyring: Keyring): Change {
+  return { keyring: { keyring, rev: rev + 1, pending: true } }
+}
+async function movedSealed(from: Opened, to: Opened): Promise<Meta[]> {
+  const moved: Meta[] = []
+  for (const name of SEALED_HERE) {
+    const sealed = await readMeta(name)
+    if (typeof sealed !== 'string') continue
+    const text = await openText(from.root, sealed, 'local', name).catch(() => null)
+    moved.push([name, text === null ? null : await seal(to.root, text, 'local', name)])
+  }
+  return moved
+}
+async function puttingOne(held: Held, put: Put): Promise<{ change: Change; answer: Item }> {
+  const { change, made } = await sealPuts(deviceRows, held, [put])
+  const [answer] = made
+  if (!answer) throw new Error('pass: the item was not written')
+  return { change, answer }
+}
+async function removing(gone: readonly HeldItem[]): Promise<Change> {
+  const at = Date.now()
+  const rows = gone.map((one) => one.row)
+  const files = await forgottenItemFiles(
+    deviceRows,
+    rows.map((row) => row.id),
+  )
+  return { items: rows.map((row) => tombstoneOf(row, at)), dropVersions: rows, ...files }
+}
+function inPlace<T>(was: T[], now: T[]): T[] {
+  return was.length === now.length && was.every((one, at) => one === now[at]) ? was : now
+}
 const EXPORT_ENDS = { sealed: '.sealed.json', json: '.json', csv: '.csv' }
 function exportName(format: keyof typeof EXPORT_ENDS): string {
   return `orden-pass-${new Date().toISOString().slice(0, 10)}${EXPORT_ENDS[format]}`
@@ -147,7 +182,7 @@ export class PassStore {
   state = $state<PassState>('loading')
   vaults = $state.raw<Vault[]>([])
   items = $state.raw<Item[]>([])
-  settings = $state.raw<PassSettings>(readSettings())
+  private readonly kept = new Kept(SETTINGS_KEY, settingsIn)
   pinTries = $state(PIN_TRIES)
   leftBehind = $state(storedText(LEFT_BEHIND) === '1')
   canDevice = $state(false)
@@ -158,28 +193,26 @@ export class PassStore {
   trustProblem = $state<string | null>(null)
   fileSource: () => Promise<FileApi | null> = async () => (await files()).accountFiles()
   aliasesStopped: Promise<void> = Promise.resolve()
-  private keyring: KeyringRow | null = null
   private heardFor = $state<string | null>(null)
   private watchingAccount = false
-  private device: DeviceRow | null = null
   private queue: Promise<unknown> = Promise.resolve()
   private unlocking: Promise<unknown> = Promise.resolve()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is listening; nothing renders from it
   private readonly listeners = new Set<() => void>()
   private session = new AbortController()
   private readonly relock = new Relock(
+    'orden:pass-lock',
     () => this.settings.relockAfter,
-    () => this.lock(),
+    () => this.shut(),
   )
+  get settings(): PassSettings {
+    return this.kept.value
+  }
   async start(): Promise<void> {
     const [keyring, device] = await Promise.all([readKeyring(), readDevice()])
-    this.keyring = keyring
-    this.device = device
     this.canPin = await withKeychain((one) => Promise.resolve(one.secretsGuarded()))
     this.canDevice = this.canPin && (await deviceCan())
-    const way = device?.seal.way ?? 'password'
-    if (this.settings.lock !== way) this.setSetting('lock', way)
-    this.pinTries = PIN_TRIES - (device?.seal.way === 'pin' ? device.seal.tries : 0)
+    this.sawDevice(device)
     this.relock.watch()
     if (unlocked.has(this)) return
     this.state = keyring ? 'locked' : this.waitsForAccount() ? 'loading' : 'new'
@@ -202,7 +235,6 @@ export class PassStore {
         const waiting = this.waitsForAccount()
         const state = this.state
         untrack(() => {
-          if (this.keyring) return
           if (state === 'loading' && !waiting) this.state = 'new'
           if (state === 'new' && waiting) this.state = 'loading'
         })
@@ -210,27 +242,35 @@ export class PassStore {
     })
   }
   async setup(password: string): Promise<string> {
-    if (this.keyring) throw new Error('pass: Pass is already set up on this device')
     const made = await newKeyring(password, kdf)
-    const row: KeyringRow = { keyring: made.keyring, rev: 1, pending: true }
-    await writeKeyring(row)
-    this.keyring = row
-    this.hold(emptyHeld(made.opened), [], [])
-    await this.serial(() => this.makeVault({ name: 'Personal', color: 'purple', icon: 'home' }))
+    await this.told(
+      this.turn(async () => {
+        if (await readKeyring()) throw new Error('pass: Pass is already set up on this device')
+        const row = await newVaultRow(made.opened, { name: 'Personal', color: 'purple', icon: 'home' })
+        return {
+          change: { keyring: { keyring: made.keyring, rev: 1, pending: true }, vaults: [row] },
+          opens: nothingHeld(made.opened),
+          answer: undefined,
+        }
+      }),
+    )
     return made.recovery
   }
   async unlock(way: Unlock): Promise<boolean> {
-    const keyring = this.keyring?.keyring
-    if (!keyring) return false
     this.error = null
     const session = this.opened
     try {
-      const found = await this.openedBy(keyring, way)
+      const keyring = (await readKeyring())?.keyring
+      const found = keyring ? await this.openedBy(keyring, way) : null
       if (!found) return false
-      const opened = await this.keptKeyring(keyring, found, way.password)
-      const all = await openAll(deviceRows, opened)
-      if (session.aborted) return false
-      this.hold(all.held, all.vaults, all.items)
+      const done = await this.turn(async () => {
+        const row = await readKeyring()
+        if (row?.keyring.pub !== found.pair.pub || session.aborted) return { answer: null }
+        const { opened, change } = await this.signedKeyring(row, found.root, way.password)
+        return { change, opens: await openedAll(deviceRows, opened), answer: change }
+      })
+      if (!done || session.aborted) return false
+      if (done.keyring) this.changed()
       this.mustChangePassword = way.recovery !== undefined
       return true
     } catch (error) {
@@ -253,10 +293,12 @@ export class PassStore {
     return this.session.signal
   }
   lock(): void {
+    this.relock.lock()
+  }
+  private shut(): void {
     this.session.abort()
     this.session = new AbortController()
     unlocked.delete(this)
-    this.relock.settle()
     this.items = []
     this.vaults = []
     this.mustChangePassword = false
@@ -282,25 +324,26 @@ export class PassStore {
     }
   }
   async changePassword(old: string, password: string): Promise<boolean> {
-    const { opened } = this.held()
-    const row = this.keyring
-    if (!row || password === '') return false
-    if (!this.mustChangePassword && !(await this.confirmPassword(old))) return false
-    await this.keepKeyring(row, await changePassword(row.keyring, opened, password, kdf))
-    this.mustChangePassword = false
-    return true
+    if (password === '') return false
+    const done = await this.serial(async ({ opened }) => {
+      if (!this.mustChangePassword && !(await this.confirmPassword(old))) return { answer: false }
+      const now = await keyringNow()
+      return { change: changedKeyring(now, await changePassword(now.keyring, opened, password, kdf)), answer: true }
+    })
+    if (done) this.mustChangePassword = false
+    return done
   }
   async newRecovery(password: string): Promise<string | null> {
-    const { opened } = this.held()
-    const row = this.keyring
-    if (!row || !(await this.confirmPassword(password))) return null
-    const made = await newRecovery(row.keyring, opened)
-    await this.keepKeyring(row, made.keyring)
-    return made.recovery
+    return await this.serial(async ({ opened }) => {
+      if (!(await this.confirmPassword(password))) return { answer: null }
+      const now = await keyringNow()
+      const made = await newRecovery(now.keyring, opened)
+      return { change: changedKeyring(now, made.keyring), answer: made.recovery }
+    })
   }
   async confirmPassword(password: string): Promise<boolean> {
-    const keyring = this.keyring?.keyring
-    return !!keyring && (await this.openedByPassword(keyring, password)) !== null
+    const row = await readKeyring()
+    return row !== null && (await this.openedByPassword(row.keyring, password)) !== null
   }
   async hibpKey(): Promise<string> {
     const { opened } = this.held()
@@ -313,9 +356,7 @@ export class PassStore {
     }
   }
   async setHibpKey(key: string): Promise<void> {
-    const { opened } = this.held()
-    const trimmed = key.trim()
-    await writeMeta(HIBP, trimmed === '' ? null : await seal(opened.root, trimmed, 'local', HIBP))
+    await this.keepSealed(HIBP, key.trim())
   }
   async aliasProvider(): Promise<AliasAccount | null> {
     const { opened } = this.held()
@@ -329,90 +370,90 @@ export class PassStore {
     }
   }
   async setAliasProvider(account: AliasAccount | null): Promise<void> {
-    const { opened } = this.held()
     const key = account?.key.trim() ?? ''
-    const text = account && key !== '' ? JSON.stringify({ ...account, key }) : null
-    await writeMeta(ALIAS, text === null ? null : await seal(opened.root, text, 'local', ALIAS))
+    await this.keepSealed(ALIAS, account && key !== '' ? JSON.stringify({ ...account, key }) : '')
+  }
+  private keepSealed(name: string, text: string): Promise<void> {
+    return this.serial(async ({ opened }) => ({
+      change: { meta: [[name, text === '' ? null : await seal(opened.root, text, 'local', name)]] },
+      answer: undefined,
+    }))
   }
   attach(id: string, picked: Picked): Promise<Item> {
-    return this.serial(async () => {
-      const held = this.held()
-      const item = this.item(id)
-      const box = held.items.get(id)
-      if (!box) throw new Error('pass: no such item')
-      const attachment = await (await files()).keptAttachment(deviceRows, box.key, id, picked)
-      this.stillHeld(held)
+    return this.serial(async (held) => {
+      const { key, item } = heldItem(held, id)
+      const { attachment, files: parts, waiting } = await (await files()).sealedAttachment(deviceRows, key, id, picked)
       const attachments = [...item.attachments, attachment]
       const envelope = { ...envelopeOf(item), attachments, modified: Date.now() }
-      return await this.putOne({ vault: item.vault, id, envelope })
+      const { change, answer } = await puttingOne(held, { vault: item.vault, id, envelope })
+      return { change: { ...change, files: parts, meta: [waiting] }, answer }
     })
   }
   detach(id: string, file: string): Promise<Item> {
-    return this.serial(async () => {
-      const item = this.item(id)
+    return this.serial(async (held) => {
+      const { item } = heldItem(held, id)
       const attachments = item.attachments.filter((one) => one.id !== file)
       const envelope = { ...envelopeOf(item), attachments, modified: Date.now() }
-      const made = await this.putOne({ vault: item.vault, id, envelope })
-      await (await files()).forgottenAttachment(deviceRows, item.vault, id, file)
-      return made
+      const { change, answer } = await puttingOne(held, { vault: item.vault, id, envelope })
+      return { change: { ...change, ...(await forgottenAttachment(deviceRows, item.vault, id, file)) }, answer }
     })
   }
   async fileBytes(id: string, file: string): Promise<Uint8Array<ArrayBuffer>> {
-    const item = this.item(id)
+    const { key, item } = heldItem(this.held(), id)
     const attachment = item.attachments.find((one) => one.id === file)
-    const box = this.held().items.get(id)
-    if (!attachment || !box) throw new Error('pass: no such file')
-    return await (await files()).openedAttachment(box.key, item, attachment, this.fileSource)
+    if (!attachment) throw new Error('pass: no such file')
+    return await (await files()).openedAttachment(key, item, attachment, this.fileSource)
   }
   createVault(meta: Partial<VaultMeta>): Promise<Vault> {
-    return this.serial(() => this.makeVault(meta))
+    return this.serial(async (held) => {
+      const row = await newVaultRow(held.opened, meta)
+      const change = { vaults: [row] }
+      return { change, answer: heldVault(await heldWith(held, change), row.id).vault }
+    })
   }
   updateVault(id: string, meta: Partial<Omit<VaultMeta, 'folders'>>): Promise<void> {
-    return this.serial(() => this.changeVault(id, meta))
+    return this.changeVault(id, () => meta)
   }
   changeFolders(id: string, change: (folders: Folder[]) => Folder[]): Promise<void> {
-    return this.serial(() => {
-      const folders = this.vaults.find((one) => one.id === id)?.folders ?? []
-      return this.changeVault(id, { folders: change(folders) })
+    return this.changeVault(id, ({ folders }) => ({ folders: change(folders) }))
+  }
+  private changeVault(id: string, make: (now: Vault) => Partial<VaultMeta>): Promise<void> {
+    return this.serial(async (held) => {
+      const box = heldVault(held, id)
+      return { change: { vaults: [await changedVaultRow(box, make(box.vault))] }, answer: undefined }
     })
   }
-  deleteVault(id: string): Promise<void> {
-    return this.serial(async () => {
-      const held = this.held()
-      const box = this.heldVault(id)
+  async deleteVault(id: string): Promise<void> {
+    await this.serial(async (held) => {
+      const { row } = heldVault(held, id)
       if (held.vaults.size <= 1) throw new Error('pass: the last vault cannot be deleted')
-      const at = Date.now()
       const inside = [...held.items.values()].filter((one) => one.row.vault === id)
-      const row: VaultRow = { ...box.row, rev: box.row.rev + 1, pending: true, deleted: true }
-      await write({
-        vaults: [row],
-        items: inside.map((one) => tombstoneOf(one.row, at)),
-        dropVersions: inside.map((one) => one.row),
-      })
-      held.vaults.delete(id)
-      for (const one of inside) held.items.delete(one.row.id)
-      this.show(held, {
-        vaults: this.vaults.filter((vault) => vault.id !== id),
-        items: this.items.filter((item) => item.vault !== id),
-      })
-      if (this.settings.defaultVault === id) this.setSetting('defaultVault', null)
+      const change = await removing(inside)
+      return {
+        change: { ...change, vaults: [{ ...row, rev: row.rev + 1, pending: true, deleted: true }] },
+        answer: undefined,
+      }
     })
+    if (this.settings.defaultVault === id) this.setSetting('defaultVault', null)
   }
   moveAll(from: string, to: string): Promise<void> {
-    const ids = this.items.filter((item) => item.vault === from).map((item) => item.id)
-    return this.move(ids, to, null)
+    return this.moveThose((item) => item.vault === from, to, null)
   }
   create(vault: string, content: Content, folder: string | null = null): Promise<Item> {
-    return this.serial(async () => {
+    return this.serial((held) => {
       const envelope = { ...newEnvelope(content, Date.now()), folder }
-      return await this.putOne({ vault, id: newId(), envelope, fresh: true })
+      return puttingOne(held, { vault, id: newId(), envelope, fresh: true })
     })
   }
-  update(id: string, content: Content): Promise<Item> {
-    return this.change(id, (envelope) => ({ ...envelope, content, modified: Date.now() }))
+  update(id: string, make: (now: Content) => Content): Promise<Item> {
+    return this.serial(async (held) => {
+      const { item } = heldItem(held, id)
+      const envelope = { ...envelopeOf(item), content: make(item.content), modified: Date.now() }
+      return await puttingOne(held, { vault: item.vault, id, envelope })
+    })
   }
   duplicate(id: string): Promise<Item> {
-    const item = this.item(id)
+    const { item } = heldItem(this.held(), id)
     const content = { ...item.content, title: `Copy of ${item.content.title}` }
     return this.create(item.vault, content, item.folder)
   }
@@ -429,30 +470,29 @@ export class PassStore {
     await this.changeAll(ids, (envelope) => (envelope.trashed === null ? null : { ...envelope, trashed: null }))
   }
   remove(ids: string[]): Promise<void> {
-    return this.serial(async () => {
-      const held = this.held()
-      const gone = ids.flatMap((id) => held.items.get(id)?.row ?? [])
-      if (!gone.length) return
-      const at = Date.now()
-      const removed = gone.map((row) => row.id)
-      await write({ items: gone.map((row) => tombstoneOf(row, at)), dropVersions: gone })
-      for (const id of removed) held.items.delete(id)
-      await (await files()).forgottenItemFiles(deviceRows, removed)
-      this.show(held, { items: without(this.items, removed) })
-    })
+    return this.removeThose((item) => ids.includes(item.id))
   }
   emptyTrash(): Promise<void> {
-    return this.remove(this.items.filter((item) => item.trashed !== null).map((item) => item.id))
+    return this.removeThose((item) => item.trashed !== null)
+  }
+  private removeThose(which: (item: Item) => boolean): Promise<void> {
+    return this.serial(async (held) => {
+      const gone = [...held.items.values()].filter((one) => which(one.item))
+      return { change: await removing(gone), answer: undefined }
+    })
   }
   move(ids: string[], vault: string, folder: string | null = null): Promise<void> {
-    return this.serial(async () => {
-      this.heldVault(vault)
-      const puts = ids.flatMap((id) => {
-        const item = this.items.find((one) => one.id === id)
-        if (!item || (item.vault === vault && item.folder === folder)) return []
-        return [{ vault, id, envelope: { ...envelopeOf(item), folder } }]
+    return this.moveThose((item) => ids.includes(item.id), vault, folder)
+  }
+  private moveThose(which: (item: Item) => boolean, vault: string, folder: string | null): Promise<void> {
+    return this.serial(async (held) => {
+      heldVault(held, vault)
+      const puts = [...held.items.values()].flatMap(({ item }) => {
+        if (!which(item) || (item.vault === vault && item.folder === folder)) return []
+        return [{ vault, id: item.id, envelope: { ...envelopeOf(item), folder } }]
       })
-      await this.put(puts)
+      const { change } = await sealPuts(deviceRows, held, puts)
+      return { change, answer: undefined }
     })
   }
   async pin(id: string, on: boolean): Promise<void> {
@@ -466,42 +506,46 @@ export class PassStore {
     await this.changeAll([id], (envelope) => ({ ...envelope, used: at }))
   }
   async history(id: string): Promise<Item[]> {
-    return await openVersions(deviceRows, this.heldVault(this.item(id).vault), id)
+    const held = this.held()
+    return await openVersions(deviceRows, heldVault(held, heldItem(held, id).item.vault), id)
   }
   async restoreVersion(id: string, rev: number): Promise<Item> {
     const version = (await this.history(id)).find((one) => one.rev === rev)
     if (!version) throw new Error('pass: no such version')
-    return await this.update(id, version.content)
+    return await this.update(id, () => version.content)
   }
   clearHistory(id: string): Promise<void> {
-    return this.serial(async () => {
-      const item = this.item(id)
-      await write({ dropVersions: [{ vault: item.vault, id }] })
-    })
-  }
-  heardSettings(): void {
-    const was = this.settings.relockAfter
-    this.settings = { ...readSettings(), lock: this.settings.lock }
-    if (this.settings.relockAfter !== was) this.relock.rearm()
+    return this.serial((held) =>
+      Promise.resolve({ change: { dropVersions: [heldItem(held, id).row] }, answer: undefined }),
+    )
   }
   setSetting<K extends keyof PassSettings>(key: K, value: PassSettings[K]): void {
-    this.settings = { ...this.settings, [key]: value }
-    keepSettings(this.settings)
+    this.kept.change((now) => ({ ...now, [key]: value }))
   }
   async copy(text: string): Promise<void> {
     await copySecret(text, this.settings.clipboardClear)
   }
   importItems(imported: Imported, into: string): Promise<{ added: number }> {
-    return this.serial(async () => {
+    return this.serial(async (held) => {
       const now = Date.now()
+      const given = imported.vaults.filter((one) => one.items.length)
+      const vaults: VaultRow[] = []
       const puts: Put[] = []
-      for (const one of imported.vaults) {
-        if (!one.items.length) continue
-        const vault = into === 'new' ? (await this.makeVault({ name: one.name })).id : into
-        puts.push(...(await this.importedInto(vault, one, now)))
+      if (into === 'new') {
+        for (const one of given) {
+          const id = newId()
+          const folders: Folder[] = []
+          puts.push(...importedPuts(id, folders, one, now))
+          vaults.push(await newVaultRow(held.opened, { name: one.name, folders }, id))
+        }
+      } else {
+        const box = heldVault(held, into)
+        const folders = [...box.vault.folders]
+        puts.push(...given.flatMap((one) => importedPuts(into, folders, one, now)))
+        if (folders.length !== box.vault.folders.length) vaults.push(await changedVaultRow(box, { folders }))
       }
-      await this.put(puts)
-      return { added: puts.length }
+      const { change } = await sealPuts(deviceRows, await heldWith(held, { vaults }), puts)
+      return { change: { ...change, vaults }, answer: { added: puts.length } }
     })
   }
   async exportAll(
@@ -555,10 +599,9 @@ export class PassStore {
     await roleGiven(await this.sharing(), vault, email, role)
     this.changed()
   }
-  removeMember(vault: string, email: string): Promise<void> {
-    return this.serial(async () => {
-      await removedMember(await this.sharing(), vault, email)
-    })
+  async removeMember(vault: string, email: string): Promise<void> {
+    await removedMember(await this.sharing(), vault, email)
+    this.changed()
   }
   async leave(vault: string): Promise<void> {
     if (this.vaults.find((one) => one.id === vault)?.role === 'owner') {
@@ -596,11 +639,10 @@ export class PassStore {
     return found
   }
   restoreDeleted(item: Item): Promise<Item> {
-    return this.serial(async () => {
+    return this.serial(async (held) => {
       const envelope = { ...envelopeOf(item), attachments: [], trashed: null, modified: Date.now() }
-      const made = await this.putOne({ vault: item.vault, id: newId(), envelope, fresh: true })
-      await write({ dropVersions: [{ vault: item.vault, id: item.id }] })
-      return made
+      const { change, answer } = await puttingOne(held, { vault: item.vault, id: newId(), envelope, fresh: true })
+      return { change: { ...change, dropVersions: [{ vault: item.vault, id: item.id }] }, answer }
     })
   }
   async inviteMeta(invite: Invite): Promise<VaultMeta | null> {
@@ -610,44 +652,28 @@ export class PassStore {
     this.listeners.add(run)
     return () => this.listeners.delete(run)
   }
-  exclusive<T>(run: (held: Held | null) => Promise<T>): Promise<T> {
-    return this.queued(() => run(unlocked.get(this) ?? null))
+  exclusive<T>(run: (held: Held | null) => Promise<Done<T>>): Promise<T> {
+    return this.turn(run, false)
   }
-  shown(update: Shown): void {
-    if (this.state !== 'open') return
-    const next = shownAfter(this.vaults, this.items, update)
-    this.vaults = next.vaults
-    this.items = next.items
+  async catchUp(): Promise<void> {
+    await this.turn(() => Promise.resolve({ answer: undefined }))
   }
-  tookKeyring(row: KeyringRow): void {
-    this.keyring = row
-    if (this.state === 'new' || (this.state === 'loading' && this.watchingAccount)) {
-      this.state = 'locked'
-    }
-  }
-  adoptAccountPass(password: string): Promise<boolean> {
-    const session = this.opened
-    return this.serial(async () => {
-      const account = await accountKeyringOf(deviceRows)
-      if (!account) return false
-      const opened = await this.openedByPassword(account.keyring, password)
-      if (!opened) return false
-      const local = await this.localOpened(password)
-      if (!local) return false
-      const before = { vaults: await readVaults(), items: await readItems() }
-      const name = 'From this device'
-      await write(await adoptedChange(before, local.items, local.vaults, opened, name))
-      const row: KeyringRow = { keyring: account.keyring, rev: account.rev, pending: false }
-      await writeKeyring(row)
-      await keepAdopted(deviceRows, account.rev)
-      await this.movedSealed(local.opened, opened)
-      await this.forgetDevice()
-      this.keyring = row
-      this.conflict = false
-      const all = await openAll(deviceRows, opened)
-      if (!session.aborted) this.hold(all.held, all.vaults, all.items)
-      return true
-    })
+  async adoptAccountPass(password: string): Promise<boolean> {
+    const done = await this.told(
+      this.turn(async (now) => {
+        const account = await accountKeyringOf(deviceRows)
+        const opened = account && (await this.openedByPassword(account.keyring, password))
+        const held = opened && (now ?? (await this.openedLocally(password)))
+        if (!held) return { answer: false }
+        const change = await adoptedChange(deviceRows, held, account, opened, 'From this device')
+        const meta = [...(change.meta ?? []), ...(await movedSealed(held.opened, opened))]
+        return { change: { ...change, meta }, opens: nothingHeld(opened), answer: true }
+      }),
+    )
+    if (!done) return false
+    this.conflict = false
+    await this.forgetDevice()
+    return true
   }
   private async openedByPassword(keyring: Keyring, password: string): Promise<Opened | null> {
     try {
@@ -657,54 +683,82 @@ export class PassStore {
       throw error
     }
   }
-  private async localOpened(password: string): Promise<{ opened: Opened; vaults: Vault[]; items: Item[] } | null> {
-    const held = unlocked.get(this)
-    if (held) return { opened: held.opened, vaults: this.vaults, items: this.items }
-    const keyring = this.keyring?.keyring
-    const opened = keyring ? await this.openedByPassword(keyring, password) : null
-    if (!opened) return null
-    const all = await openAll(deviceRows, opened)
-    return { opened, vaults: all.vaults, items: all.items }
-  }
-  private async movedSealed(from: Opened, to: Opened): Promise<void> {
-    for (const name of SEALED_HERE) {
-      const sealed = await readMeta(name)
-      if (typeof sealed !== 'string') continue
-      try {
-        const text = await openText(from.root, sealed, 'local', name)
-        await writeMeta(name, await seal(to.root, text, 'local', name))
-      } catch {
-        await writeMeta(name, null)
-      }
-    }
+  private async openedLocally(password: string): Promise<Held | null> {
+    const row = await readKeyring()
+    const opened = row ? await this.openedByPassword(row.keyring, password) : null
+    return opened && (await openedAll(deviceRows, opened))
   }
   private async sharing(): Promise<Sharing> {
     const held = this.held()
     const { api, email } = await signed()
     return { api, held, rows: deviceRows, email: emailOf(email) }
   }
-  private async keptKeyring(keyring: Keyring, found: Opened, password: string | undefined): Promise<Opened> {
-    const signing = await withSigner(keyring, found)
-    const resealed =
-      password !== undefined && isOldPasswordSeal(signing.keyring)
-        ? await changePassword(signing.keyring, signing.opened, password, kdfParamsIn(keyring.password) ?? kdf)
-        : signing.keyring
-    const row = this.keyring
-    if (row && resealed !== keyring) await this.keepKeyring(row, resealed)
-    return signing.opened
+  private async signedKeyring(
+    row: KeyringRow,
+    root: Opened['root'],
+    password: string | undefined,
+  ): Promise<{ opened: Opened; change: Change }> {
+    const { keyring } = row
+    const signing = await withSigner(keyring, await openedWith(keyring, root))
+    const old =
+      password !== undefined && isOldPasswordSeal(keyring) && (await this.openedByPassword(keyring, password)) !== null
+    const resealed = old
+      ? await changePassword(signing.keyring, signing.opened, password, kdfParamsIn(keyring.password) ?? kdf)
+      : signing.keyring
+    return { opened: signing.opened, change: resealed === keyring ? {} : changedKeyring(row, resealed) }
   }
-  private serial<T>(run: () => Promise<T>): Promise<T> {
-    const next = this.queued(run)
+  private serial<T>(run: (held: Held) => Promise<Done<T>>): Promise<T> {
+    return this.told(
+      this.turn(async (held) => {
+        if (!held) throw new Error('pass: Pass is locked')
+        const done = await run(held)
+        if (unlocked.get(this) !== held) throw new Error('pass: Pass was locked')
+        return done
+      }),
+    )
+  }
+  private told<T>(next: Promise<T>): Promise<T> {
     void next.then(
       () => this.changed(),
       () => undefined,
     )
     return next
   }
-  private queued<T>(run: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(run, run)
+  private turn<T>(run: (held: Held | null) => Promise<Done<T> & { opens?: Held }>, whole = true): Promise<T> {
+    const next = this.queue.then(async () => {
+      const session = this.opened
+      const { held, opens, change, answer } = await inPassTurn(async () => {
+        const now = await this.caughtUp(whole)
+        return { held: now, ...(await run(now)) }
+      })
+      const from = opens ?? held
+      const now = from && change ? await heldWith(from, change) : from
+      if (now && !session.aborted) {
+        this.show(now)
+        if (opens) this.nowOpen()
+      }
+      if (change?.keyring) this.tookKeyring()
+      return answer
+    })
     this.queue = next.catch(() => undefined)
     return next
+  }
+  private async caughtUp(whole: boolean): Promise<Held | null> {
+    const keyring = (await readKeyring())?.keyring
+    if (keyring) this.tookKeyring()
+    const held = unlocked.get(this)
+    if (!held) return null
+    if (keyring?.pub !== held.opened.pair.pub) {
+      this.shut()
+      return null
+    }
+    const now = await heldWith(held, whole ? await rowsOn(deviceRows) : { vaults: await deviceRows.vaults() })
+    if (unlocked.get(this) !== held) return null
+    this.show(now)
+    return now
+  }
+  private tookKeyring(): void {
+    if (this.state === 'new' || (this.state === 'loading' && this.watchingAccount)) this.state = 'locked'
   }
   private changed(): void {
     for (const run of this.listeners) run()
@@ -714,32 +768,24 @@ export class PassStore {
     if (!held) throw new Error('pass: Pass is locked')
     return held
   }
-  private heldVault(id: string): HeldVault {
-    return heldVault(this.held(), id)
-  }
-  private item(id: string): Item {
-    const item = this.items.find((one) => one.id === id)
-    if (!item) throw new Error('pass: no such item')
-    return item
-  }
-  private stillHeld(held: Held): void {
-    if (unlocked.get(this) !== held) throw new Error('pass: Pass was locked')
-  }
-  private show(held: Held, now: { vaults?: Vault[]; items?: Item[] }): void {
-    if (unlocked.get(this) !== held) return
-    if (now.vaults) this.vaults = now.vaults
-    if (now.items) this.items = now.items
-  }
-  private hold(held: Held, vaults: Vault[], items: Item[]): void {
+  private show(held: Held): void {
     unlocked.set(this, held)
-    this.vaults = vaults
-    this.items = items
+    this.vaults = inPlace(
+      this.vaults,
+      [...held.vaults.values()].map((one) => one.vault),
+    )
+    this.items = inPlace(
+      this.items,
+      [...held.items.values()].map((one) => one.item),
+    )
+  }
+  private nowOpen(): void {
     this.state = 'open'
     if (this.leftBehind) {
       forget(LEFT_BEHIND)
       this.leftBehind = false
     }
-    this.relock.watch()
+    this.relock.opened()
   }
   private async openedBy(keyring: Keyring, way: Unlock): Promise<Opened | null> {
     if (way.password !== undefined) return await openWithPassword(keyring, way.password)
@@ -754,7 +800,7 @@ export class PassStore {
     return next
   }
   private async openedByOnePin(keyring: Keyring, pin: string): Promise<Opened | null> {
-    if (this.device?.seal.way !== 'pin') return null
+    if ((await readDevice())?.seal.way !== 'pin') return null
     const secret = await deviceSecret()
     if (!secret) return null
     const device = await spendPinTry()
@@ -776,7 +822,7 @@ export class PassStore {
     return await openedWith(keyring, root)
   }
   private async openedByDevice(keyring: Keyring): Promise<Opened | null> {
-    const device = this.device
+    const device = await readDevice()
     if (device?.seal.way !== 'device') return null
     if (!(await deviceSays('Unlock Pass'))) return null
     const secret = await deviceSecret()
@@ -796,99 +842,22 @@ export class PassStore {
     this.sawDevice(row)
   }
   private sawDevice(row: DeviceRow | null): void {
-    this.device = row
-    this.setSetting('lock', row?.seal.way ?? 'password')
+    const way = row?.seal.way ?? 'password'
+    if (this.settings.lock !== way) this.setSetting('lock', way)
     this.pinTries = PIN_TRIES - (row?.seal.way === 'pin' ? Math.min(row.seal.tries, PIN_TRIES) : 0)
   }
-  private async keepKeyring(was: KeyringRow, keyring: Keyring): Promise<void> {
-    const row: KeyringRow = { keyring, rev: was.rev + 1, pending: true }
-    await writeKeyring(row)
-    this.keyring = row
-    this.changed()
-  }
-  private async makeVault(given: Partial<VaultMeta>): Promise<Vault> {
-    const held = this.held()
-    const meta = vaultMetaIn({ ...given, v: 1 })
-    if (!meta) throw new Error('pass: unreadable vault')
-    const id = newId()
-    const key = newKey()
-    const row: VaultRow = await madeVaultRow(held.opened, id, key, meta)
-    this.stillHeld(held)
-    await write({ vaults: [row] })
-    held.vaults.set(id, { key, row })
-    const vault = vaultOf(row, meta)
-    this.show(held, { vaults: [...this.vaults, vault] })
-    return vault
-  }
-  private async changeVault(id: string, given: Partial<VaultMeta>): Promise<void> {
-    const held = this.held()
-    const box = this.heldVault(id)
-    const current = this.vaults.find((vault) => vault.id === id)
-    if (!current) throw new Error('pass: no such vault')
-    const meta = vaultMetaIn({ ...metaOf(current), ...given, v: 1 })
-    if (!meta) throw new Error('pass: unreadable vault')
-    const row: VaultRow = {
-      ...box.row,
-      rev: box.row.rev + 1,
-      meta: await sealVault(box.key, id, meta),
-      pending: true,
-    }
-    this.stillHeld(held)
-    await write({ vaults: [row] })
-    held.vaults.set(id, { key: box.key, row })
-    const vault = vaultOf(row, meta)
-    this.show(held, { vaults: this.vaults.map((one) => (one.id === id ? vault : one)) })
-  }
-  private async importedInto(vault: string, imported: ImportedVault, now: number): Promise<Put[]> {
-    const current = this.vaults.find((one) => one.id === vault)
-    if (!current) throw new Error('pass: no such vault')
-    const folders = [...current.folders]
-    const puts = imported.items.map((one) => {
-      const created = one.created ?? now
-      const envelope: Envelope = {
-        ...newEnvelope(one.content, created),
-        modified: one.modified ?? created,
-        pinned: one.pinned,
-        trashed: one.trashed ? now : null,
-        folder: folderFor(folders, one.folder),
-      }
-      return { vault, id: newId(), envelope, fresh: true as const }
-    })
-    if (folders.length !== current.folders.length) await this.changeVault(vault, { folders })
-    return puts
-  }
-  private change(id: string, next: (envelope: Envelope) => Envelope): Promise<Item> {
-    return this.serial(async () => {
-      const item = this.item(id)
-      return await this.putOne({ vault: item.vault, id, envelope: next(envelopeOf(item)) })
-    })
-  }
   private changeAll(ids: string[], next: (envelope: Envelope) => Envelope | null): Promise<Item[]> {
-    return this.serial(async () => {
+    return this.serial(async (held) => {
       const puts = ids.flatMap((id) => {
-        const item = this.items.find((one) => one.id === id)
+        const item = held.items.get(id)?.item
         const envelope = item ? next(envelopeOf(item)) : null
         return item && envelope ? [{ vault: item.vault, id, envelope }] : []
       })
-      return await this.put(puts)
+      const { change, made } = await sealPuts(deviceRows, held, puts)
+      return { change, answer: made }
     })
-  }
-  private async putOne(put: Put): Promise<Item> {
-    const [made] = await this.put([put])
-    if (!made) throw new Error('pass: the item was not written')
-    return made
-  }
-  private async put(puts: readonly Put[]): Promise<Item[]> {
-    if (!puts.length) return []
-    const held = this.held()
-    const sealed = await sealPuts(deviceRows, held, puts, this.items)
-    this.stillHeld(held)
-    await write(sealed.change)
-    for (const one of sealed.held) held.items.set(one.row.id, one)
-    this.show(held, { items: withMade(this.items, sealed.made) })
-    return sealed.made
   }
 }
 export const pass = new PassStore()
 useNativeStretcher()
-heardElsewhere([SETTINGS_KEY], () => pass.heardSettings())
+onWrittenElsewhere(whenQuiet(() => void pass.catchUp().catch(() => undefined), CATCH_UP, CATCH_UP_BY))

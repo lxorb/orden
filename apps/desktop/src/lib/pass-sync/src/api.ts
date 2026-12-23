@@ -23,6 +23,7 @@ export { fieldShape, groupsOf, HIDDEN_IDENTITY, IDENTITY_FIRST, newField, newSec
 export { LINK_LIVES, type LinkLife } from './link-make'
 export { createLink, links, removeExpired, removeLink } from './links'
 export { listed, type Scope, SORTS, subtitleOf, TYPE_FILTERS } from './list'
+export { mergedFields } from './merge'
 export { aliasOptions, providedAlias } from './new-alias'
 export { newItemEntries } from './new-items'
 export { noteHtml } from './note-html'

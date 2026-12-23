@@ -1,3 +1,5 @@
+import type { Change, Meta } from './local'
+
 export interface FileWaiting {
   item: string
   file: string
@@ -6,7 +8,6 @@ export interface FileWaiting {
 }
 export interface QueueRows {
   read(key: string): Promise<unknown>
-  keep(key: string, value: unknown): Promise<void>
 }
 const WAITING = 'files-waiting'
 function waitingIn(value: unknown): FileWaiting | null {
@@ -20,27 +21,37 @@ function waitingIn(value: unknown): FileWaiting | null {
 const same = (a: FileWaiting, b: FileWaiting) => a.item === b.item && a.file === b.file && a.gone === b.gone
 export async function waitingFiles(rows: QueueRows): Promise<FileWaiting[]> {
   const kept = await rows.read(WAITING)
-  if (!Array.isArray(kept)) return []
-  return kept.flatMap((one) => waitingIn(one) ?? [])
+  return Array.isArray(kept) ? kept.flatMap((one) => waitingIn(one) ?? []) : []
 }
-async function changed(rows: QueueRows, next: (all: FileWaiting[]) => FileWaiting[]): Promise<void> {
+async function changed(rows: QueueRows, next: (all: FileWaiting[]) => FileWaiting[]): Promise<Meta> {
   const after = next(await waitingFiles(rows))
-  await rows.keep(WAITING, after.length ? after : null)
+  return [WAITING, after.length ? after : null]
 }
-export async function queuedUpload(rows: QueueRows, item: string, file: string, parts: number): Promise<void> {
-  await changed(rows, (all) => [...all, { item, file, parts, gone: null }])
+export function queuedUpload(rows: QueueRows, item: string, file: string, parts: number): Promise<Meta> {
+  return changed(rows, (all) => [...all, { item, file, parts, gone: null }])
 }
-export async function queuedRemoval(rows: QueueRows, vault: string, item: string, file: string): Promise<void> {
-  await changed(rows, (all) => {
+export function settledWaiting(rows: QueueRows, done: FileWaiting): Promise<Meta> {
+  return changed(rows, (all) => all.filter((one) => !same(one, done)))
+}
+export async function forgottenAttachment(
+  rows: QueueRows,
+  vault: string,
+  item: string,
+  file: string,
+): Promise<Pick<Change, 'dropFiles' | 'meta'>> {
+  const waiting = await changed(rows, (all) => {
     const upload = all.some((one) => one.item === item && one.file === file && one.gone === null)
     const rest = all.filter((one) => !(one.item === item && one.file === file))
     return upload ? rest : [...rest, { item, file, parts: 1, gone: vault }]
   })
+  return { dropFiles: [{ item, file }], meta: [waiting] }
 }
-export async function settledWaiting(rows: QueueRows, done: FileWaiting): Promise<void> {
-  await changed(rows, (all) => all.filter((one) => !same(one, done)))
-}
-export async function droppedWaiting(rows: QueueRows, items: readonly string[]): Promise<void> {
+export async function forgottenItemFiles(
+  rows: QueueRows,
+  items: Iterable<string>,
+): Promise<Required<Pick<Change, 'dropFiles' | 'meta'>>> {
   const gone = new Set(items)
-  await changed(rows, (all) => all.filter((one) => one.gone !== null || !gone.has(one.item)))
+  if (!gone.size) return { dropFiles: [], meta: [] }
+  const waiting = await changed(rows, (all) => all.filter((one) => one.gone !== null || !gone.has(one.item)))
+  return { dropFiles: [...gone].map((item) => ({ item })), meta: [waiting] }
 }

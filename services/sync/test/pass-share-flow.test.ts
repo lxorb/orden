@@ -130,6 +130,7 @@ describe('removing a member', () => {
     }))
     expect(a.rows.versionRows.length).toBeGreaterThan(0)
     expect(await k.removedMember(sharing(a, ada), vault, bob.email)).toBe(2)
+    expect(await synced(a, ada)).toBe('synced')
     const box = a.held!.vaults.get(vault)!
     expect(box.row.keyVersion).toBe(2)
     for (const version of a.rows.versionRows.filter((one) => one.vault === vault)) {

@@ -31,18 +31,19 @@ function pinnedIn(value: unknown): Pinned | null {
   if (!(signPub === null || isSignPub(signPub))) return null
   return { pub, signPub, confirmed }
 }
-async function pinsOf(rows: DeviceRows): Promise<Map<string, Pinned>> {
+function pinsIn(kept: unknown): Map<string, Pinned> {
   const pins = new Map<string, Pinned>()
-  for (const [email, one] of Object.entries(recordIn(await rows.read(PEOPLE)) ?? {})) {
+  for (const [email, one] of Object.entries(recordIn(kept) ?? {})) {
     const pinned = pinnedIn(one)
     if (pinned) pins.set(email, pinned)
   }
   return pins
 }
+async function pinsOf(rows: DeviceRows): Promise<Map<string, Pinned>> {
+  return pinsIn(await rows.read(PEOPLE))
+}
 async function keepPin(rows: DeviceRows, email: string, pin: Pinned): Promise<void> {
-  const pins = await pinsOf(rows)
-  pins.set(email, pin)
-  await rows.keep(PEOPLE, Object.fromEntries(pins))
+  await rows.change(PEOPLE, (kept) => Object.fromEntries(pinsIn(kept).set(email, pin)))
 }
 function sameKey(pin: PersonKey, key: PersonKey): boolean {
   return pin.pub === key.pub && pin.signPub === key.signPub

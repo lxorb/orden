@@ -9,7 +9,7 @@ import { NotHere } from './attachments'
 import { deviceRows } from './device-rows'
 import type { FileApi } from './file-api'
 import { waitingFiles } from './file-queue'
-import { forgetLocal, readFileParts, readMeta } from './local'
+import { forgetLocal, inPassTurn, readFileParts, readMeta } from './local'
 import { configurePass, PassStore } from './store.svelte'
 
 const FAST = { m: 64, t: 1, p: 1 }
@@ -93,8 +93,7 @@ describe('a file attached to an item', () => {
     const after = await store.attach(item.id, picked(new Uint8Array([3, 1, 4])))
     const id = after.attachments[0]?.id ?? ''
     const parts = await readFileParts(item.id, id)
-    const { dropFileParts } = await import('./local')
-    await dropFileParts(item.id, id)
+    await inPassTurn(() => Promise.resolve({ change: { dropFiles: [{ item: item.id, file: id }] } }))
     await expect(store.fileBytes(item.id, id)).rejects.toBeInstanceOf(NotHere)
     const asked: string[] = []
     const remote: FileApi = {

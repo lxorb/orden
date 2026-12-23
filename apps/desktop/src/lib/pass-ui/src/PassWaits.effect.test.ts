@@ -2,7 +2,7 @@ import { newKeyring } from '@orden/pass/keys'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { closed, draw, landed, target, until } from '../test/drawn'
-import { FAST, PASSWORD, pass } from '../test/opened'
+import { pass } from '../test/opened'
 import type { Account } from '../../accounts/src/routes'
 import { idle } from '../../../../test/effects/settle'
 
@@ -54,8 +54,10 @@ describe('Pass before the account has answered', () => {
     setupSeen = 0
     await idle(200)
     expect(setupSeen).toBe(0)
-    const made = await newKeyring(PASSWORD, FAST)
-    pass.tookKeyring({ keyring: made.keyring, rev: 1, pending: false })
+    const { keyring } = await newKeyring('hers', { m: 64, t: 1, p: 1 })
+    await pass.exclusive(() =>
+      Promise.resolve({ change: { keyring: { keyring, rev: 1, pending: false } }, answer: null }),
+    )
     pass.accountHeard('grace')
     await until(() => pass.state === 'locked', 'the lock')
     await idle(200)
