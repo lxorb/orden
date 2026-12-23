@@ -167,34 +167,15 @@ fn sha512_of(path: &Path) -> io::Result<String> {
     }
     Ok(base64::engine::general_purpose::STANDARD.encode(hash.finalize()))
 }
-fn octal(field: &[u8]) -> u64 {
-    let text: String =
-        field.iter().take_while(|one| **one != 0).map(|one| char::from(*one)).collect();
-    u64::from_str_radix(text.trim(), 8).unwrap_or(0)
-}
 pub fn unpacked(tgz: &Path, wanted: &str, out: &Path) -> io::Result<()> {
-    let mut tar = GzDecoder::new(fs::File::open(tgz)?);
-    let mut head = [0u8; 512];
-    loop {
-        tar.read_exact(&mut head)?;
-        let name: String =
-            head[..100].iter().take_while(|one| **one != 0).map(|one| char::from(*one)).collect();
-        if name.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("{wanted} is not in the package"),
-            ));
+    let mut package = tar::Archive::new(GzDecoder::new(fs::File::open(tgz)?));
+    for one in package.entries()? {
+        let mut one = one?;
+        if *one.path_bytes() == *wanted.as_bytes() {
+            return io::copy(&mut one, &mut fs::File::create(out)?).map(|_| ());
         }
-        let size = octal(&head[124..136]);
-        let padded = size.div_ceil(512) * 512;
-        if name == wanted {
-            let mut file = fs::File::create(out)?;
-            io::copy(&mut (&mut tar).take(size), &mut file)?;
-            file.flush()?;
-            return Ok(());
-        }
-        io::copy(&mut (&mut tar).take(padded), &mut io::sink())?;
     }
+    Err(io::Error::new(io::ErrorKind::NotFound, format!("{wanted} is not in the package")))
 }
 #[cfg(unix)]
 fn runnable(path: &Path) -> io::Result<()> {
@@ -323,23 +304,13 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     fn tgz(files: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut tar = Vec::new();
+        let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), flate2::Compression::fast()));
         for (name, body) in files {
-            let mut head = [0u8; 512];
-            head[..name.len()].copy_from_slice(name.as_bytes());
-            head[100..108].copy_from_slice(b"0000755\0");
-            let size = format!("{:011o}\0", body.len());
-            head[124..136].copy_from_slice(size.as_bytes());
-            head[156] = b'0';
-            head[257..263].copy_from_slice(b"ustar\0");
-            tar.extend_from_slice(&head);
-            tar.extend_from_slice(body);
-            tar.resize(tar.len().div_ceil(512) * 512, 0);
+            let mut head = tar::Header::new_ustar();
+            head.set_size(body.len() as u64);
+            tar.append_data(&mut head, name, *body).expect("tar");
         }
-        tar.resize(tar.len() + 1024, 0);
-        let mut gz = GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        gz.write_all(&tar).expect("gz");
-        gz.finish().expect("gz")
+        tar.into_inner().and_then(GzEncoder::finish).expect("gz")
     }
     fn sha(bytes: &[u8]) -> String {
         base64::engine::general_purpose::STANDARD.encode(Sha512::digest(bytes))
