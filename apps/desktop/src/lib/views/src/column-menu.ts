@@ -161,7 +161,7 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
   const reverse = reverseOffers(base, shown, live.rows, live.context).map((offer) => ({
     label: `← ${offer.name}`,
     icon: Link,
-    run: () => kit.change((b, at) => addFormula(b, at, live.rows, offer.name, reverseFormula(offer.property))),
+    run: () => kit.change((b, at) => addFormula(b, at, live.rows, offer.name, reverseFormula(offer.property)).base),
   }))
   const ids = base.orden.id
     ? []

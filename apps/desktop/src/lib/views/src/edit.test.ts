@@ -61,16 +61,16 @@ views:
 `
   const before = readBase(said('formula.Pages', 'formula.Pages', 'Pages'))
   const after = readBase(said('formula.Two times', 'formula["Two times"]', 'Two times'))
-  expect(renameFormula(before, 'Pages', 'Two times')).toEqual(after)
+  expect(renameFormula(before, 'Pages', 'Two times').base).toEqual(after)
 })
 test('a formula that gets a name in use keeps what is called so already', () => {
   const taken = readBase(`formulas: { A: '(formula).B', B: '2' }
 properties: { formula.A: { displayName: One }, 'formula.B 2': { displayName: Left over } }
 orden: { properties: { A: { format: euro }, 'B 2': { format: percent } } }
 `)
-  const renamed = renameFormula(taken, 'A', 'B')
+  const renamed = renameFormula(taken, 'A', 'B').base
   expect(renamed.formulas).toEqual({ 'B 2': '(formula).B', B: '2' })
   expect(renamed.properties['formula.B 2']?.displayName).toBe('One')
   expect(renamed.orden.properties['B 2']?.format).toBe('percent')
-  expect(renameFormula(taken, 'B', 'C d').formulas.A).toBe('(formula)["C d"]')
+  expect(renameFormula(taken, 'B', 'C d').base.formulas.A).toBe('(formula)["C d"]')
 })

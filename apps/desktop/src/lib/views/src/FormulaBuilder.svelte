@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { cellValue, compile, GLOBALS } from '@orden/bases'
+  import { type Base, cellValue, compile, GLOBALS } from '@orden/bases'
   import { valueText } from './chips'
   import { knownProperties } from './columns'
-  import { addFormula, freeFormulaName, renameFormula, setFormula } from './edit'
+  import { addFormula, type Named, renameFormula, setFormula } from './edit'
   import type { Kit } from './kit'
 
   const { kit, column }: { kit: Kit; column?: string | undefined } = $props()
@@ -49,6 +49,10 @@
       field?.setSelectionRange(caret, caret)
     })
   }
+  function named(done: Named): Base {
+    made = done.name
+    return done.base
+  }
   function write() {
     if (!base || !typed.trim() || !reads) return
     const source = typed.trim()
@@ -57,15 +61,13 @@
       return
     }
     const rows = live.rows
-    made = freeFormulaName(base, 'Formula')
-    kit.change((one, at) => addFormula(one, at, rows, 'Formula', source))
+    kit.change((one, at) => named(addFormula(one, at, rows, 'Formula', source)))
   }
   function rename(words: string) {
     const next = words.trim()
-    if (!base || name === undefined || !next || next === name) return
+    if (name === undefined || !next || next === name) return
     const old = name
-    made = freeFormulaName(setFormula(base, old, null), next)
-    kit.change((one) => renameFormula(one, old, next))
+    kit.change((one) => named(renameFormula(one, old, next)))
   }
 </script>
 

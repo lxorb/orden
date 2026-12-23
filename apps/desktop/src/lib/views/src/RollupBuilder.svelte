@@ -2,7 +2,7 @@
   import { readReverse, readRollup, type Rollup, ROLLUPS, rollupFormula } from '@orden/bases'
   import { Select } from '../../ui-controls/src/api'
   import { relationsOf } from './columns'
-  import { addFormula, freeFormulaName, renameFormula, setFormula } from './edit'
+  import { addFormula, renameFormula, setFormula } from './edit'
   import type { Kit } from './kit'
   import { propertyName, summaryName } from './words'
 
@@ -44,16 +44,17 @@
     checked: summaryName('Checked'),
     percent: 'Percent ticked',
   }
-  let picked = $state.raw<{ relation?: string; property?: string; calc?: Rollup }>({})
-  const relation = $derived(picked.relation ?? was?.relation ?? relations[0]?.value ?? '')
-  const property = $derived(picked.property ?? was?.property ?? '')
-  const calc = $derived(picked.calc ?? was?.calc ?? 'count')
+  let uncounted = $state('')
+  const relation = $derived(was?.relation ?? relations[0]?.value ?? '')
+  const property = $derived(was?.property ?? uncounted)
+  const calc = $derived(was?.calc ?? 'count')
   const autoName = (spec: { relation: string; property?: string | undefined; calc: Rollup }) =>
     [propertyName(spec.relation), spec.property, NAMES[spec.calc]].filter(Boolean).join(' ')
-  function pick(next: typeof picked) {
-    picked = { ...picked, ...next }
-    if (!relation || !base) return
-    const spec = property && calc !== 'count' ? { relation, property, calc } : { relation, calc: 'count' as const }
+  function pick(next: { relation?: string; property?: string; calc?: Rollup }) {
+    const all = { relation, property, calc, ...next }
+    uncounted = all.property
+    if (!all.relation) return
+    const spec = all.property && all.calc !== 'count' ? all : { relation: all.relation, calc: 'count' as const }
     const source = rollupFormula(spec)
     const old = target?.startsWith('formula.') && editing !== null ? target.slice(8) : null
     if (old !== null && (was === null || old !== autoName(was))) {
@@ -61,13 +62,15 @@
       return
     }
     const wanted = autoName(spec)
-    made = `formula.${freeFormulaName(old === null ? base : setFormula(base, old, null), wanted)}`
     const rows = live.rows
-    kit.change((one, at) =>
-      old === null
-        ? addFormula(one, at, rows, wanted, source)
-        : renameFormula(setFormula(one, old, source), old, wanted),
-    )
+    kit.change((one, at) => {
+      const done =
+        old === null
+          ? addFormula(one, at, rows, wanted, source)
+          : renameFormula(setFormula(one, old, source), old, wanted)
+      made = `formula.${done.name}`
+      return done.base
+    })
   }
 </script>
 

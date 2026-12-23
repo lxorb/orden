@@ -171,12 +171,16 @@ export const setFormula = (base: Base, name: string, source: string | null): Bas
   ...base,
   formulas: having(base.formulas, { [name]: source ?? undefined }),
 })
-export function addFormula(base: Base, at: number, rows: readonly Row[], wanted: string, source: string): Base {
-  const name = freeFormulaName(base, wanted)
-  return showColumn(setFormula(base, name, source), at, rows, `formula.${name}`)
+export interface Named {
+  base: Base
+  name: string
 }
-export function renameFormula(base: Base, from: string, wanted: string): Base {
-  if (held(base.formulas, from) === undefined) return base
+export function addFormula(base: Base, at: number, rows: readonly Row[], wanted: string, source: string): Named {
+  const name = freeFormulaName(base, wanted)
+  return { base: showColumn(setFormula(base, name, source), at, rows, `formula.${name}`), name }
+}
+export function renameFormula(base: Base, from: string, wanted: string): Named {
+  if (held(base.formulas, from) === undefined) return { base, name: from }
   const to = freeFormulaName(setFormula(base, from, null), wanted)
   const [was, now] = [`formula.${from}`, `formula.${to}`]
   const said = (source: string) => renamedFormula(source, from, to)
@@ -189,7 +193,8 @@ export function renameFormula(base: Base, from: string, wanted: string): Base {
   const formulas = Object.entries(base.formulas).map(([name, source]) => [name === from ? to : name, said(source)])
   const named = { ...next, views, formulas: Object.fromEntries(formulas) as Record<string, string> }
   const format = formatOf(base, was)
-  return format === undefined || formatOf(base, now) !== undefined ? named : setProperty(named, to, { format })
+  const kept = format === undefined || formatOf(base, now) !== undefined
+  return { base: kept ? named : setProperty(named, to, { format }), name: to }
 }
 export function setProperty(base: Base, key: string, change: Changes<OrdenProperty>): Base {
   const next = having(held(base.orden.properties, key) ?? { kept: {} }, change)
@@ -209,7 +214,7 @@ export const addOption = (base: Base, property: string, value: string): Base =>
   setOptions(base, property, (now) =>
     now.some((one) => one.value === value) ? now : [...now, { value, tone: String((now.length % 6) + 1) }],
   )
-export const freeFormulaName = (base: Base, wanted: string): string =>
+const freeFormulaName = (base: Base, wanted: string): string =>
   freeName(Object.keys(base.formulas), wanted.trim() || 'Formula')
 export function setDisplayName(base: Base, column: string, words: string): Base {
   const key = bare(column)
