@@ -1,9 +1,8 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { localDate } from '../../platform/src/api'
   import { fly, LAYER } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
   import { settingsWindow } from '@orden/contracts'
   import { openExternal } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
@@ -30,7 +29,7 @@
       .filter(Boolean)
       .map((text) => ({ text, link: /^https?:\/\//.test(text) })),
   )
-  let layer = $state<HTMLElement>()
+  let box = $state<HTMLElement>()
   let width = $state(0)
   let height = $state(0)
   const place = $derived.by(() => {
@@ -43,8 +42,7 @@
     return { left, top }
   })
   const close = () => card.close()
-  $effect(() => (shown ? overlays.show(close, () => [layer]) : undefined))
-  $effect(() => closeOnBack(!!shown, close))
+  $effect(() => layer(!!shown, close, () => [box]))
   $effect(() => {
     if (!shown) return
     const id = shown.id
@@ -56,7 +54,7 @@
   {#key shown.id}
     <div
       class="card orden-layer"
-      bind:this={layer}
+      bind:this={box}
       bind:clientWidth={width}
       bind:clientHeight={height}
       style:left="{place.left}px"
