@@ -29,7 +29,7 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
   const id = maybe(call, 'id')
   if (id !== null) {
     if (!(await reader.knows(agent.id, id, thread))) throw new Refused('bad_arguments', `there is no question ${id}`)
-    return heard(reader, call, id, patience)
+    return untilStopped(call, (stopped) => heard(reader, id, patience, stopped))
   }
   const kind = need(call, 'kind')
   const message = need(call, 'message')
@@ -59,38 +59,44 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
       `the reader has ${MOST_OPEN} of your questions open: ask about one by its id first`,
     )
   }
-  const asked = await reader.ask({
-    agent: agent.id,
-    ...(thread ? { thread } : {}),
-    kind,
-    message,
-    choices: kind === 'choice' ? choices : [],
-    placeholder,
+  return untilStopped(call, async (stopped) => {
+    const asked = await reader.ask({
+      agent: agent.id,
+      ...(thread ? { thread } : {}),
+      kind,
+      message,
+      choices: kind === 'choice' ? choices : [],
+      placeholder,
+    })
+    show({
+      title: agent.name,
+      body: message,
+      tag: `ask-${asked}`,
+      opened: () => openAgentSession(agent.id),
+      ...(kind === 'text'
+        ? {
+            reply: {
+              placeholder: placeholder ?? '',
+              send: 'Send',
+              replied: (words: string) => reader.answer(asked, words),
+            },
+          }
+        : {}),
+    })
+    return heard(reader, asked, patience, stopped)
   })
-  show({
-    title: agent.name,
-    body: message,
-    tag: `ask-${asked}`,
-    opened: () => openAgentSession(agent.id),
-    ...(kind === 'text'
-      ? {
-          reply: {
-            placeholder: placeholder ?? '',
-            send: 'Send',
-            replied: (words: string) => reader.answer(asked, words),
-          },
-        }
-      : {}),
-  })
-  return heard(reader, call, asked, patience)
 }
-async function heard(reader: AgentReaderPort, call: Call, id: string, patience: number): Promise<AgentAnswer> {
-  const said = await untilStopped(call, async (stopped) => {
-    const answer = await reader.heard(id, patience, stopped)
-    if (answer !== null || !stopped.aborted) return answer
+async function heard(
+  reader: AgentReaderPort,
+  id: string,
+  patience: number,
+  stopped: AbortSignal,
+): Promise<AgentAnswer> {
+  const said = await reader.heard(id, patience, stopped)
+  if (said === null && stopped.aborted) {
     reader.answer(id, null)
     throw stopRefused(`question ${id} was put away`)
-  })
+  }
   if (said === null) return done({ id, waiting: true })
   return said.answer === null ? done({ id, dismissed: true }) : done({ id, answer: said.answer })
 }
