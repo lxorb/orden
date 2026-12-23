@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager as _};
 
 use orden_base::carry::{entries_of, rename_new};
@@ -12,9 +13,10 @@ use orden_base::paths::{
     self, cannot, config_dir, data_dir, folded, kept_folder, lies, made, made_private, space_root,
     spaces_dir, write_atomically, Place, HIGHLIGHTS, ORIGIN,
 };
-use orden_base::{logs, pours};
+use orden_base::{logs, pours, Held as _};
 
 const KEEP: usize = 40;
+static KEEPING: Mutex<()> = Mutex::new(());
 #[derive(Serialize)]
 pub struct Snapshot {
     taken_at: u64,
@@ -62,6 +64,7 @@ pub(crate) fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), Strin
     if content.trim().is_empty() {
         return Ok(());
     }
+    let _one = KEEPING.held();
     let mut existing = snapshot_files(dir)?;
     let last = existing.last();
     if last.is_some_and(|one| fs::read_to_string(one).is_ok_and(|body| body == content)) {
@@ -256,6 +259,18 @@ mod tests {
         assert_eq!(words(&now)[..3], moments.map(|at| at.to_string_lossy().into_owned()));
         assert_eq!(words(&now).len(), 7);
         assert!(!was.exists());
+    }
+    #[test]
+    fn versions_kept_at_once_are_all_kept() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (here, later) = (dir.path(), clock::now() + DAY);
+        orden_base::paths::put(here.join(format!("{later}.md")), "ahead").expect("a version");
+        std::thread::scope(|all| {
+            for at in 0..8 {
+                all.spawn(move || keep_in(here, "/notes/a.md", &at.to_string()).expect("kept"));
+            }
+        });
+        assert_eq!(snapshot_files(here).expect("the files").len(), 9);
     }
     const NOW: u64 = 1_773_500_400_000;
     fn kept(taken: &[u64], days: u64) -> Vec<u64> {
