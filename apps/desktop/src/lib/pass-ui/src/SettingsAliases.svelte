@@ -3,6 +3,7 @@
   import { message } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { type AliasAccount, aliasClient, type AliasOptions, type AliasService, pass } from '../../pass-sync/src/api'
+  import { Doing } from './doing.svelte'
   import Glyph from './Glyph.svelte'
 
   const NAMES: Record<AliasService, string> = { simplelogin: 'SimpleLogin', addy: 'addy.io' }
@@ -10,9 +11,9 @@
   let read = $state(false)
   let provider = $state<AliasService>('simplelogin')
   let key = $state('')
-  let testing = $state(false)
+  const UNREACHED = 'The alias service could not be reached.'
+  const doing = new Doing()
   let said = $state<string | null>(null)
-  let wrong = $state<string | null>(null)
   let options = $state.raw<AliasOptions | null>(null)
   const providers = $derived((Object.keys(NAMES) as AliasService[]).map((one) => ({ value: one, label: NAMES[one] })))
   $effect(() => {
@@ -37,46 +38,36 @@
         if (current) options = found
       })
       .catch((error: unknown) => {
-        if (current) wrong = message(error, 'The alias service could not be reached.')
+        if (current) doing.wrong = message(error, UNREACHED)
       })
     return () => {
       current = false
     }
   })
-  async function test(): Promise<boolean> {
-    testing = true
+  async function test() {
     said = null
-    wrong = null
-    try {
-      const boxes = await aliasClient(provider, key.trim()).mailboxes()
-      said = `Connected. ${String(boxes.length)} mailboxes.`
-      return true
-    } catch (error) {
-      wrong = message(error, 'The alias service could not be reached.')
-      return false
-    } finally {
-      testing = false
-    }
+    const boxes = await aliasClient(provider, key.trim()).mailboxes()
+    said = `Connected. ${String(boxes.length)} mailboxes.`
   }
-  async function connect(event: SubmitEvent) {
+  async function keep(next: AliasAccount | null) {
+    await pass.setAliasProvider(next)
+    account = next
+  }
+  function connect(event: SubmitEvent) {
     event.preventDefault()
-    if (!(await test())) return
-    const next: AliasAccount = { provider, key: key.trim(), mailbox: null, suffix: null }
-    await pass.setAliasProvider(next)
-    account = next
-    key = ''
+    void doing.run(async () => {
+      await test()
+      await keep({ provider, key: key.trim(), mailbox: null, suffix: null })
+      key = ''
+    }, UNREACHED)
   }
-  async function disconnect() {
-    await pass.setAliasProvider(null)
-    account = null
+  function disconnect() {
     said = null
-    wrong = null
+    void doing.run(() => keep(null), UNREACHED)
   }
-  async function chose(change: Partial<Pick<AliasAccount, 'mailbox' | 'suffix'>>) {
-    if (!account) return
-    const next = { ...account, ...change }
-    await pass.setAliasProvider(next)
-    account = next
+  function chose(change: Partial<Pick<AliasAccount, 'mailbox' | 'suffix'>>) {
+    const now = account
+    if (now) void doing.run(() => keep({ ...now, ...change }), UNREACHED)
   }
 </script>
 
@@ -85,7 +76,7 @@
     <div class="orden-setting row">
       <span class="mark"><Glyph icon={AtSign} /></span>
       <span class="name">{NAMES[account.provider]}</span>
-      <button class="orden-chip" type="button" onclick={() => void disconnect()}>Disconnect</button>
+      <button class="orden-chip" type="button" onclick={disconnect}>Disconnect</button>
     </div>
     {#if options}
       {#if options.mailboxes.length}
@@ -95,7 +86,7 @@
             label="Default mailbox"
             value={account.mailbox ?? options.mailboxes.find((one) => one.isDefault)?.id ?? ''}
             options={options.mailboxes.map((one) => ({ value: one.id, label: one.email }))}
-            onchange={(value: string) => void chose({ mailbox: value })}
+            onchange={(value: string) => chose({ mailbox: value })}
           />
         </div>
       {/if}
@@ -108,14 +99,14 @@
               options.suffixes[0]?.label ??
               ''}
             options={options.suffixes.map((one) => ({ value: one.label, label: one.label }))}
-            onchange={(value: string) => void chose({ suffix: value })}
+            onchange={(value: string) => chose({ suffix: value })}
           />
         </div>
       {/if}
     {/if}
   </div>
 {:else if read}
-  <form class="card pass-stack" onsubmit={(event) => void connect(event)}>
+  <form class="card pass-stack" onsubmit={connect}>
     <div class="orden-setting row">
       <span class="name">Alias service</span>
       <Select
@@ -134,16 +125,19 @@
         aria-label="API key"
         bind:value={key}
       />
-      <button class="orden-chip" type="button" disabled={!key.trim() || testing} onclick={() => void test()}
-        >Test connection</button
+      <button
+        class="orden-chip"
+        type="button"
+        disabled={!key.trim() || doing.busy}
+        onclick={() => void doing.run(test, UNREACHED)}>Test connection</button
       >
-      <button class="orden-button" type="submit" disabled={!key.trim() || testing}>Connect</button>
+      <button class="orden-button" type="submit" disabled={!key.trim() || doing.busy}>Connect</button>
     </div>
   </form>
-  <p class="line">Aliases hide your email address: mail sent to an alias is forwarded to your mailbox.</p>
+  <p class="pass-quiet">Aliases hide your email address: mail sent to an alias is forwarded to your mailbox.</p>
 {/if}
-{#if said}<p class="line" role="status">{said}</p>{/if}
-{#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
+{#if said}<p class="pass-quiet" role="status">{said}</p>{/if}
+{#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
 
 <style>
   .card {
@@ -168,10 +162,5 @@
   .key input {
     flex: 1;
     min-width: 0;
-  }
-  .line {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
 </style>
