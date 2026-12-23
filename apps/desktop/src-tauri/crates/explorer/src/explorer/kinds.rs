@@ -1,3 +1,4 @@
+use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -15,11 +16,11 @@ pub fn icon(ending: &str) -> Option<String> {
         return None;
     }
     let known = KNOWN.get_or_init(Mutex::default);
-    if let Some(found) = known.lock().ok()?.get(&ending) {
+    if let Some(found) = known.held().get(&ending) {
         return found.clone();
     }
     let found = drawn(&ending);
-    known.lock().ok()?.insert(ending, found.clone());
+    known.held().insert(ending, found.clone());
     found
 }
 fn sane(ending: &str) -> bool {

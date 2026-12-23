@@ -106,7 +106,7 @@ test('a free name is only a first try: no file both picks a name and writes plai
     'workspace/src/placing.ts': 'writeFile rewrites a same-site shortcut on purpose (over)',
     'workspace/src/saving.svelte.ts': 'the save of a draft writes only where nothing is, and steps on when refused',
   }
-  const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\bconflictPath\(/
+  const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\b(conflictPath|keptBeside)\(/
   const writes =
     /\bwrite(File|Bytes|InTurn|Taking|Down)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })

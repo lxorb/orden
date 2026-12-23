@@ -195,30 +195,25 @@ impl Drop for Claim<'_> {
 }
 impl WebTabs {
     fn claim(&self, tab: &str) -> bool {
-        self.opening.lock().is_ok_and(|mut busy| busy.insert(tab.to_string()))
+        self.opening.held().insert(tab.to_string())
     }
     fn claimed<'a>(&'a self, tab: &'a str) -> Option<Claim<'a>> {
         self.claim(tab).then_some(Claim { tabs: self, tab })
     }
     fn built(&self, tab: &str) {
-        if let Ok(mut busy) = self.opening.lock() {
-            busy.remove(tab);
-        }
+        self.opening.held().remove(tab);
     }
     fn restore(&self, tab: &str, urls: Vec<String>, at: usize) {
-        if let Ok(mut kept) = self.kept.lock() {
-            if urls.len() < 2 {
-                kept.remove(tab);
-            } else {
-                let at = at.min(urls.len() - 1);
-                kept.insert(tab.to_string(), Kept { urls, at });
-            }
+        let mut kept = self.kept.held();
+        if urls.len() < 2 {
+            kept.remove(tab);
+        } else {
+            let at = at.min(urls.len() - 1);
+            kept.insert(tab.to_string(), Kept { urls, at });
         }
     }
     fn steps(&self, tab: &str, engine: Option<crate::engine::Entries>) -> Steps {
-        let Ok(mut kept) = self.kept.lock() else {
-            return steps_of(engine, None);
-        };
+        let mut kept = self.kept.held();
         let steps = steps_of(engine, kept.get(tab));
         if !steps.kept {
             kept.remove(tab);
@@ -226,16 +221,12 @@ impl WebTabs {
         steps
     }
     fn stepped(&self, tab: &str, at: usize) {
-        if let Ok(mut kept) = self.kept.lock() {
-            if let Some(one) = kept.get_mut(tab) {
-                one.at = at;
-            }
+        if let Some(one) = self.kept.held().get_mut(tab) {
+            one.at = at;
         }
     }
     fn forget(&self, tab: &str) {
-        if let Ok(mut kept) = self.kept.lock() {
-            kept.remove(tab);
-        }
+        self.kept.held().remove(tab);
     }
 }
 fn engine_history_now(view: &Webview) -> Option<crate::engine::Entries> {
@@ -269,9 +260,7 @@ fn in_order(telling: Telling) {
         });
         Mutex::new(sender)
     });
-    if let Ok(sender) = sender.lock() {
-        let _ = sender.send(telling);
-    }
+    let _ = sender.held().send(telling);
 }
 fn tell(told: Telling) {
     let Telling { app, view, url, title, loading } = told;
@@ -588,9 +577,7 @@ fn reporting(
     let noting = seen.clone();
     let builder = builder.on_page_load(move |view, payload| {
         let loading = matches!(payload.event(), PageLoadEvent::Started);
-        if let Ok(mut last) = noting.lock() {
-            payload.url().as_str().clone_into(&mut last);
-        }
+        payload.url().as_str().clone_into(&mut noting.held());
         say(&sending, &view, payload.url().as_str(), None, loading);
         if loading {
             return;
@@ -633,7 +620,7 @@ fn reporting(
 fn address_now(view: &Webview, seen: &Mutex<String>) -> String {
     {
         let _ = view;
-        seen.lock().map(|last| last.clone()).unwrap_or_default()
+        seen.held().clone()
     }
 }
 fn listening(app: &AppHandle, label: &str, onward: Option<(Url, String)>) {
@@ -1252,7 +1239,7 @@ mod tests {
         assert!(!tabs.steps("t", Some(engine(&[BLANK, "https://a.example/"], 1))).kept);
         tabs.restore("u", owned(&["https://a.example/"]), 0);
         assert!(!tabs.steps("u", None).kept);
-        assert!(tabs.kept.lock().expect("kept").get("u").is_none());
+        assert!(tabs.kept.held().get("u").is_none());
     }
     #[test]
     fn orden_s_page_scripts_leave_the_page_s_world_alone() {

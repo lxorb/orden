@@ -10,6 +10,7 @@ use tauri::AppHandle;
 use crate::verbs::Category;
 use orden_base::kept::Start;
 use orden_base::paths::config_dir;
+use orden_base::Held as _;
 
 const TOKEN_BYTES: usize = 32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -394,9 +395,9 @@ impl Grants {
         say: &dyn Fn(&str),
         with: impl FnOnce(&mut File) -> T,
     ) -> Result<T, String> {
-        let loaded = self.0.lock().map_err(|_| BUSY.to_string())?.is_some();
+        let loaded = self.0.held().is_some();
         let fresh = (!loaded).then(|| read_carried(dir));
-        let mut held = self.0.lock().map_err(|_| BUSY.to_string())?;
+        let mut held = self.0.held();
         if held.is_none() {
             let (read, trouble) = self.told_once(fresh.ok_or(BUSY)?, say)?;
             if let Some(trouble) = trouble {
@@ -412,7 +413,7 @@ impl Grants {
         say: &dyn Fn(&str),
         change: impl FnOnce(&mut File) -> Result<T, String>,
     ) -> Result<T, String> {
-        let writing = self.1.lock().map_err(|_| BUSY.to_string())?;
+        let writing = self.1.held();
         let mut next = self.with_at(dir, say, |held| held.clone())?;
         let made = KEPT.update(dir, |file| {
             let made = change(&mut next)?;
@@ -566,8 +567,7 @@ pub fn cached(id: &str) -> Option<Grant> {
         .get()?
         .grants
         .0
-        .lock()
-        .ok()?
+        .held()
         .as_ref()?
         .agents
         .iter()

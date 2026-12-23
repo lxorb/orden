@@ -82,7 +82,7 @@ impl Watching {
         folder: &Path,
         hear: &mut Option<H>,
     ) -> Result<(), String> {
-        let mut held = self.0.lock().map_err(|_| "the watcher is stuck".to_owned())?;
+        let mut held = self.0.held();
         if held.is_none() {
             let hear = hear.take().ok_or_else(|| "the watcher could not be made".to_owned())?;
             let watcher =
@@ -107,9 +107,7 @@ impl Watching {
     }
     fn remove(&self, owner: &str, folder: &Path) {
         let folder = orden_base::paths::folded(folder);
-        let Ok(mut held) = self.0.lock() else {
-            return;
-        };
+        let mut held = self.0.held();
         let mine = {
             let mut ledger = self.owned();
             let mine = ledger.get_mut(owner).and_then(|folders| {
@@ -126,9 +124,7 @@ impl Watching {
         }
     }
     pub fn end_where(&self, owner: &str) {
-        let Ok(mut held) = self.0.lock() else {
-            return;
-        };
+        let mut held = self.0.held();
         let folders = self.owned().remove(owner).unwrap_or_default();
         if let Some((watcher, counts)) = held.as_mut() {
             for folder in &folders {

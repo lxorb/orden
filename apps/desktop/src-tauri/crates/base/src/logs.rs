@@ -80,7 +80,7 @@ fn append(path: &Path, line: &str) -> Result<(), String> {
         made(dir)?;
     }
     if fs::metadata(path).map_or(0, |one| one.len()) > MAX_BYTES {
-        let _ = fs::rename(path, path.with_extension("log.1"));
+        let _ = crate::carry::replace(path, &path.with_extension("log.1"));
     }
     let mut file = fs::OpenOptions::new()
         .create(true)

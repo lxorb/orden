@@ -40,9 +40,9 @@ import {
   writeFront,
 } from '../../sync-server/src/api'
 import { mergeCanvasFiles } from '@orden/markdown/canvas-merge'
-import { metaText, isName, LONGEST_NAME, shortened, type ItemMeta } from '@orden/sync-core'
+import { metaText, isName, type ItemMeta } from '@orden/sync-core'
 import { isPagesTarget } from '@orden/markdown/links'
-import { conflictPath, freePath, numbered } from '@orden/markdown/paths'
+import { freePath, keptBeside } from '@orden/markdown/paths'
 import { byOf, keepDone } from './activity'
 import { allows, atLeast, keepMarks, reachedItem, reachedSpace, refusal, spaceOf } from './spaces/space'
 import { ingestInto, sharedTreeMoved, writtenPastRoom } from './rooms'
@@ -211,29 +211,28 @@ export function noteAt(env: Env, spaceId: string, path: string): Promise<Note | 
     .bind(spaceId, path)
     .first<Note>()
 }
-export async function noteBeside(env: Env, note: Note, content: string, by = ''): Promise<Note | null> {
+export async function noteBeside(env: Env, note: Note, content: string, by = ''): Promise<Note> {
   const hash = await sha256(content)
   const kept = await env.DB.prepare('select * from notes where space_id = ? and hash = ? and id != ? and deleted = 0')
     .bind(note.space_id, hash, note.id)
     .first<Note>()
-  if (kept) return kept
-  const beside = besidePath(note.path)
-  for (let counter = 1; counter <= 20; counter += 1) {
-    const path = numbered(beside, counter)
-    if (await noteAt(env, note.space_id, path)) continue
-    return await addNote(env, note.space_id, path, content, by, undefined, undefined, note.made_by ?? null)
+  if (kept) {
+    const key = noteKey(kept.space_id, kept.id)
+    if (!(await env.NOTES.head(key))) await env.NOTES.put(key, content)
+    return kept
   }
-  return null
+  const parts = note.path.split('/')
+  const path = parts.slice(0, -1).every(isName) ? note.path : (parts.at(-1) ?? '')
+  return await keptBeside(path, async (at) => {
+    if (await noteAt(env, note.space_id, at)) return null
+    try {
+      return await addNote(env, note.space_id, at, content, by, undefined, undefined, note.made_by ?? null)
+    } catch (wrong) {
+      if (wrong instanceof NoteTaken) return null
+      throw wrong
+    }
+  })
 }
-function besidePath(path: string): string {
-  const parts = path.split('/')
-  const name = parts.pop() ?? path
-  const place = parts.every(isName) ? parts : []
-  const made = (named: string) => conflictPath([...place, named].join('/'))
-  const over = nameLength(made(name)) + ' 20'.length - LONGEST_NAME
-  return over <= 0 ? made(name) : made(shortened(name, over, 'note'))
-}
-const nameLength = (path: string) => path.length - path.lastIndexOf('/') - 1
 export interface Saving {
   vouches?: boolean
   unvouched?: readonly string[]

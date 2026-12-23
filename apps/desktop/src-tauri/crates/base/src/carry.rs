@@ -31,15 +31,40 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
         done => done,
     }
 }
+pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)?;
+    settled(to);
+    Ok(())
+}
+pub(crate) fn settled(entry: &Path) {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    let Some(folder) = entry.parent() else { return };
+    if let Err(error) = synced(folder) {
+        SAID.call_once(|| crate::logs::note("warn", &cannot("sync", folder, &error)));
+    }
+}
+fn synced(folder: &Path) -> io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    #[cfg(not(windows))]
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        use windows::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
+
+        options.write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0);
+    }
+    options.open(folder)?.sync_all()
+}
 fn renamed_into_claim(from: &Path, to: &Path) -> io::Result<()> {
     if fs::symlink_metadata(from)?.is_dir() {
         if fs::symlink_metadata(to).is_ok() {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
-        return fs::rename(from, to);
+        return replace(from, to);
     }
     drop(fs::File::create_new(to)?);
-    fs::rename(from, to).inspect_err(|_| {
+    replace(from, to).inspect_err(|_| {
         if fs::symlink_metadata(to).is_ok_and(|left| left.len() == 0) {
             let _ = fs::remove_file(to);
         }
@@ -331,7 +356,7 @@ impl Drop for Unreadable {
 mod tests {
     use super::{
         copy_all, copy_whole, every, into_itself, move_whole, moved_by, plainly, rename_new,
-        renamed_into_claim, renamed_unless_taken, taken_away, unreadable, Links,
+        renamed_into_claim, renamed_unless_taken, synced, taken_away, unreadable, Links,
     };
     use crate::paths::link_to;
     use std::fs;
@@ -340,6 +365,10 @@ mod tests {
 
     fn across(_: &Path, _: &Path) -> io::Result<()> {
         Err(io::ErrorKind::CrossesDevices.into())
+    }
+    #[test]
+    fn a_folder_is_synced_on_every_system() {
+        synced(tempfile::tempdir().expect("a folder").path()).expect("synced");
     }
     fn trip(dir: &Path) -> std::path::PathBuf {
         let trip = dir.join("Trip");

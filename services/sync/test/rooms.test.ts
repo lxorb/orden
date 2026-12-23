@@ -179,6 +179,26 @@ describe('a room', () => {
       const beside = await call(env, `/v1/notes/${notes[0]?.id}`, { token })
       expect(beside.json.content).toBe('# Together\nfrom the other device\n')
     })
+    test('is not settled over while its copy cannot be written, and both are there once it can (lxorb/orden-issues#2495)', async () => {
+      const put = env.NOTES.put.bind(env.NOTES)
+      const { made, state, inside } = await overwritten()
+      const theirs = '# Together\nfrom a third device\n'
+      const now = (await call(env, `/v1/notes/${noteId}`, { token })).json.note.version
+      await call(env, `/v1/notes/${noteId}`, {
+        token,
+        method: 'PUT',
+        body: { path: 'together.md', content: theirs, baseVersion: now },
+      })
+      await say(made, state, inside.socket, inside.type(inside.words.length, 'last\n'))
+      env.NOTES.put = () => Promise.reject(new Error('the store is away'))
+      await expect(made.alarm()).rejects.toThrow('the store is away')
+      expect((await call(env, `/v1/notes/${noteId}`, { token })).json.content).toBe(theirs)
+      env.NOTES.put = put
+      await made.alarm()
+      expect((await call(env, `/v1/notes/${noteId}`, { token })).json.content).toMatch(/last\n$/)
+      const { results } = await env.DB.prepare("select id from notes where path like '% 2.md'").all<{ id: string }>()
+      expect((await call(env, `/v1/notes/${results[0]?.id}`, { token })).json.content).toBe(theirs)
+    })
     test('and the room&apos;s own words are what the note ends up holding', async () => {
       await overwritten()
       const read = await call(env, `/v1/notes/${noteId}`, { token })

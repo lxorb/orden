@@ -1,10 +1,11 @@
 pub const NOT_ANSWERING: &str = "that page is not answering";
 pub fn said(app: &tauri::AppHandle) {
+    use orden_base::Held as _;
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
-    let Ok(mut last) = LAST.lock() else { return };
+    let mut last = LAST.held();
     if last.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
         return;
     }

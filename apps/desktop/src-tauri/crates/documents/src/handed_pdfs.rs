@@ -24,10 +24,10 @@ impl Handed {
         said
     }
     fn holds(&self, path: &Path) -> bool {
-        self.0.lock().is_ok_and(|held| held.iter().any(|one| same_path(one, path)))
+        self.0.held().iter().any(|one| same_path(one, path))
     }
     fn listed(&self) -> Vec<PathBuf> {
-        self.0.lock().map(|held| held.clone()).unwrap_or_default()
+        self.0.held().clone()
     }
     fn load(&self, kept: impl FnOnce() -> Result<Vec<PathBuf>, String>) {
         let mut loaded = self.1.held();

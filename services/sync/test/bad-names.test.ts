@@ -146,16 +146,16 @@ test('a copy kept beside a note named near the limit, or under a bad folder, sti
   })
   const held = await env.DB.prepare('select * from notes where id = ?').bind(made.json.note.id).first<Note>()
   const copy = await noteBeside(env, held!, 'other words')
-  expect(cleanPath(copy?.path ?? '')).toBe(copy?.path)
+  expect(cleanPath(copy.path)).toBe(copy.path)
   const second = await noteBeside(env, held!, 'more other words')
-  expect(second?.path).not.toBe(copy?.path)
-  expect(cleanPath(second?.path ?? '')).toBe(second?.path)
+  expect(second.path).not.toBe(copy.path)
+  expect(cleanPath(second.path)).toBe(second.path)
   const lost = await noteBeside(
     env,
     { ...held!, path: '../../Other/pwn.md', id: 'e'.repeat(32) },
     'words under a bad folder',
   )
-  expect(lost?.path.startsWith('pwn')).toBe(true)
+  expect(lost.path.startsWith('pwn')).toBe(true)
   expect((await feed()).read).not.toBeNull()
 })
 test('an answer to a change of such a note is read, and names it as the feed does', async () => {

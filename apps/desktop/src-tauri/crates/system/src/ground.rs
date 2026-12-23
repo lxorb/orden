@@ -3,16 +3,17 @@ use tauri::utils::config::Color;
 use tauri::{AppHandle, Manager};
 
 use orden_base::paths::{config_dir, made, write_atomically};
+use orden_base::Held as _;
 
 const FILE: &str = "ground.txt";
 const MOST: usize = 64;
 static WORN: std::sync::Mutex<Option<Color>> = std::sync::Mutex::new(None);
 pub fn worn() -> Option<Color> {
-    WORN.lock().ok().and_then(|held| *held)
+    *WORN.held()
 }
 fn wear(ground: Option<Color>) -> Option<Color> {
-    if let (Some(colour), Ok(mut held)) = (ground, WORN.lock()) {
-        *held = Some(colour);
+    if ground.is_some() {
+        *WORN.held() = ground;
     }
     ground
 }

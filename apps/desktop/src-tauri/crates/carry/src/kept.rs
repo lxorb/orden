@@ -65,8 +65,7 @@ fn kept_folder(app: &AppHandle) -> Result<PathBuf, String> {
 fn to_writer(app: &AppHandle, key: String, said: Said) -> Result<(), String> {
     let folder = kept_folder(app)?;
     kept_writer()
-        .lock()
-        .map_err(|_| "the writer is gone".to_string())?
+        .held()
         .send(Write { folder, key, said })
         .map_err(|_| "the writer is gone".to_string())
 }

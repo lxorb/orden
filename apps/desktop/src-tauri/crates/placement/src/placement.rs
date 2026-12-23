@@ -10,6 +10,7 @@ use tauri::{
 };
 
 use orden_base::paths::{config_dir, made, write_atomically};
+use orden_base::Held as _;
 
 const FILE: &str = "window.json";
 const STAYS: f64 = 64.0;
@@ -150,9 +151,7 @@ fn place(app: &AppHandle, width: f64, height: f64) -> Option<Placement> {
 }
 fn remember(app: &AppHandle, placed: Placement) {
     if let Some(kept) = app.try_state::<Placements>() {
-        if let Ok(mut remembered) = kept.remembered.lock() {
-            *remembered = Some(placed);
-        }
+        *kept.remembered.held() = Some(placed);
     }
 }
 fn first_place(app: &AppHandle, width: f64, height: f64) -> Option<Placement> {
@@ -453,12 +452,10 @@ fn follow(window: &Window) {
     };
     let maximized = window.is_maximized().unwrap_or(false);
     let bounds = if maximized { None } else { bounds(window) };
-    let Ok(mut windows) = kept.windows.lock() else {
-        return;
-    };
-    windows
+    kept.windows
+        .held()
         .entry(window.label().to_owned())
-        .or_insert_with(|| Followed::starting(kept.remembered.lock().ok().and_then(|was| *was)))
+        .or_insert_with(|| Followed::starting(*kept.remembered.held()))
         .saw(bounds, maximized);
 }
 fn bounds(window: &Window) -> Option<Placement> {
@@ -484,11 +481,7 @@ fn keep(window: &Window) {
     let Some(kept) = window.try_state::<Placements>() else {
         return;
     };
-    let placed = kept
-        .windows
-        .lock()
-        .ok()
-        .and_then(|windows| windows.get(window.label()).and_then(Followed::placement));
+    let placed = kept.windows.held().get(window.label()).and_then(Followed::placement);
     let Some(placed) = placed else {
         return;
     };

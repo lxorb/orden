@@ -8,6 +8,7 @@ use tauri::AppHandle;
 
 use crate::clock;
 use crate::paths::log_dir;
+use crate::Held as _;
 
 const SWITCH: &str = "ORDEN_TRACE_STARTUP";
 const FILE: &str = "startup-trace.log";
@@ -79,7 +80,7 @@ pub fn follow(identifier: &str) {
         return;
     }
     let Some(dir) = dirs::config_dir().map(|one| one.join(identifier)) else { return };
-    let Ok(marks) = MARKS.lock() else { return };
+    let marks = MARKS.held();
     let mut so_far = String::new();
     for one in &*marks {
         let _ = writeln!(so_far, "{}", one.step);
@@ -104,7 +105,7 @@ pub fn write(app: &AppHandle) {
         let _ = fs::remove_file(&path);
     }
     let written = {
-        let Ok(marks) = MARKS.lock() else { return };
+        let marks = MARKS.held();
         let version = app.package_info().version.to_string();
         format!("{}{}", page(&marks, &version), line(&marks, &version))
     };
@@ -164,7 +165,7 @@ fn push(step: &str, at: Duration) {
     push_with(step, at, cpu());
 }
 fn push_with(step: &str, at: Duration, cpu: Option<Duration>) {
-    let Ok(mut marks) = MARKS.lock() else { return };
+    let mut marks = MARKS.held();
     let mark = Mark { step: step.to_owned(), at, cpu };
     let place = marks.partition_point(|held| held.at <= mark.at);
     if let Some(path) = FOLLOWED.get() {
@@ -183,10 +184,8 @@ pub fn trace_startup(app: AppHandle, origin: f64, steps: Vec<Said>, facts: Optio
         let at = at.saturating_add(shift).saturating_add(*BEFORE);
         push_with(&format!("window: {}", said.step), at, None);
     }
-    let told = MARKS.lock().ok().map(|marks| said(&marks, facts.as_deref()));
-    if let Some(told) = told {
-        crate::logs::say(&app, "info", &told);
-    }
+    let told = said(&MARKS.held(), facts.as_deref());
+    crate::logs::say(&app, "info", &told);
     write(&app);
 }
 const SAID: [(&str, &str); 7] = [

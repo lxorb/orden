@@ -1,3 +1,5 @@
+import { diskName } from './disk-names'
+
 const FORBIDDEN = /[\\/]|\p{Cc}/gu
 export const withoutForbidden = (name: string): string => name.replace(FORBIDDEN, ' ')
 export function numbered(path: string, counter: number): string {
@@ -43,8 +45,18 @@ export function unstacked(path: string): string {
   const stacked = STACKED.exec(stem)
   return stacked ? `${folder}${stacked[1]}${extension}` : path
 }
-export function conflictPath(path: string, on = new Date()): string {
-  const stamp = on.toISOString().slice(0, 10)
-  const extension = /\.[^./\\]+$/u.exec(path)?.[0] ?? ''
-  return `${path.slice(0, path.length - extension.length)} (from another device ${stamp})${extension}`
+const LONGEST_NAME = 255
+const lengthOnDisk = (name: string): number => new TextEncoder().encode(diskName(name)).length
+export function conflictPath(path: string, counter = 1, on = new Date()): string {
+  const [, folder = '', name = '', extension = ''] = /^(.*[\\/])?(.*?)(\.[^.\\/]{1,16})?$/su.exec(path) ?? []
+  const ending = numbered(` (from another device ${on.toISOString().slice(0, 10)})${extension}`, counter)
+  const stem = Array.from(name)
+  while (lengthOnDisk(stem.join('') + ending) > LONGEST_NAME) stem.pop()
+  return folder + stem.join('') + ending
+}
+export async function keptBeside<T>(path: string, keep: (at: string) => Promise<T | null>): Promise<T> {
+  for (let counter = 1; ; counter += 1) {
+    const kept = await keep(conflictPath(path, counter))
+    if (kept !== null) return kept
+  }
 }

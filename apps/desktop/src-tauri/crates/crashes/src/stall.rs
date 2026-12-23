@@ -19,34 +19,27 @@ const PAGE: &str = "main";
 static PAGE_UP: AtomicBool = AtomicBool::new(false);
 pub struct Doing(());
 pub fn doing(what: &str) -> Doing {
-    if let Ok(mut held) = DOING.lock() {
-        held.push(what.to_owned());
-    }
+    DOING.held().push(what.to_owned());
     Doing(())
 }
 impl Drop for Doing {
     fn drop(&mut self) {
-        if let Ok(mut held) = DOING.lock() {
-            held.pop();
-        }
+        DOING.held().pop();
     }
 }
 pub fn doing_now() -> Option<String> {
-    let held = DOING.lock().ok()?;
+    let held = DOING.held();
     (!held.is_empty()).then(|| held.iter().rev().cloned().collect::<Vec<_>>().join(" < "))
 }
 pub fn each_doing_now(mut each: impl FnMut(&str)) {
-    if let Ok(held) = DOING.try_lock() {
+    if let Some(held) = DOING.held_now() {
         for one in held.iter().rev() {
             each(one);
         }
     }
 }
 fn now_doing() -> String {
-    DOING.lock().ok().filter(|held| !held.is_empty()).map_or_else(
-        || "nothing of Orden's own".to_owned(),
-        |held| held.iter().rev().cloned().collect::<Vec<_>>().join(" < "),
-    )
+    doing_now().unwrap_or_else(|| "nothing of Orden's own".to_owned())
 }
 pub fn start(app: &AppHandle) {
     let app = app.clone();

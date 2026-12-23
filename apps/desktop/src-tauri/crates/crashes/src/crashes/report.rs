@@ -115,7 +115,7 @@ pub fn crumbs() -> Vec<Crumb> {
     CRUMBS.held().iter().cloned().collect()
 }
 pub fn crumbs_now() -> Option<std::sync::MutexGuard<'static, VecDeque<Crumb>>> {
-    CRUMBS.try_lock().ok()
+    CRUMBS.held_now()
 }
 pub fn shape(kinds: BTreeMap<String, u32>) {
     *KINDS.held() = kinds;
@@ -191,10 +191,7 @@ fn path_of(dir: &Path, id: &str, ongoing: bool) -> PathBuf {
 pub fn keep_in(dir: &Path, report: &Report, ongoing: bool) -> Result<(), String> {
     orden_base::paths::made(dir)?;
     let text = serde_json::to_vec(report).map_err(|error| error.to_string())?;
-    let target = path_of(dir, &report.id, ongoing);
-    let partial = target.with_extension("part");
-    fs::write(&partial, text).map_err(|error| error.to_string())?;
-    fs::rename(&partial, &target).map_err(|error| error.to_string())?;
+    orden_base::paths::write_atomically(&path_of(dir, &report.id, ongoing), &text)?;
     if !ongoing {
         let _ = fs::remove_file(path_of(dir, &report.id, true));
         prune(dir, MOST_KEPT, KEPT_DAYS);

@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, Webview};
@@ -46,11 +45,6 @@ fn read(path: &Path) -> Option<History> {
     }
     serde_json::from_slice(&bytes).ok()
 }
-fn scratch(path: &Path) -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let turn = NEXT.fetch_add(1, Ordering::Relaxed);
-    path.with_extension(format!("{turn}.part"))
-}
 fn write(path: &Path, history: &History) -> Result<(), String> {
     if history.text.len() > MOST_TEXT {
         return Err("a terminal's history is kept to two megabytes".to_owned());
@@ -58,12 +52,7 @@ fn write(path: &Path, history: &History) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| "a history has a folder".to_owned())?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let bytes = serde_json::to_vec(history).map_err(|error| error.to_string())?;
-    let part = scratch(path);
-    fs::write(&part, bytes).map_err(|error| error.to_string())?;
-    fs::rename(&part, path).map_err(|error| {
-        let _ = fs::remove_file(&part);
-        error.to_string()
-    })
+    orden_base::paths::write_atomically(path, &bytes)
 }
 fn prune(folder: &Path) {
     let Ok(listed) = fs::read_dir(folder) else {
@@ -77,7 +66,7 @@ fn prune(folder: &Path) {
                 let when = entry.metadata().and_then(|one| one.modified()).ok();
                 kept.push((when, path));
             }
-            Some("part") if is_stale(&entry) => {
+            Some("part" | "tmp") if is_stale(&entry) => {
                 let _ = fs::remove_file(&path);
             }
             _ => {}

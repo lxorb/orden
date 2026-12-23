@@ -1,8 +1,10 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::Path;
-use std::sync::{mpsc, Mutex, PoisonError};
+use std::sync::{mpsc, Mutex};
 use std::time::Duration;
+
+use crate::Held as _;
 
 pub const FILE: &str = "app.lock";
 pub const STARTING: &str = "app-starting.lock";
@@ -42,11 +44,11 @@ impl DataFolder {
         let Self::Held(holder) = self else {
             return Ok(());
         };
-        let mut starting = holder.starting.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut starting = holder.starting.held();
         if starting.is_none() {
             return Ok(());
         }
-        if let Some(ready) = holder.ready.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        if let Some(ready) = holder.ready.held().as_ref() {
             locked(ready)?;
         }
         starting.take();
@@ -54,8 +56,7 @@ impl DataFolder {
     }
     pub fn leaving(&self) {
         if let Self::Held(holder) = self {
-            if let Some(ready) = holder.ready.lock().unwrap_or_else(PoisonError::into_inner).take()
-            {
+            if let Some(ready) = holder.ready.held().take() {
                 let _ = ready.unlock();
             }
         }

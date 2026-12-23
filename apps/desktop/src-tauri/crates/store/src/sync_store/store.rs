@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use super::tables::{table, Table};
 use super::wire::{from_sql, to_sql, Change, Parts, Query, MOST_PARTS};
+use orden_base::carry::replace;
 use orden_base::paths::{cannot, made};
 
 const MIGRATIONS: [&str; 1] = [include_str!("1.sql")];
@@ -345,7 +346,7 @@ fn mark_clean(conn: &Connection, clean: bool) -> Result<bool, rusqlite::Error> {
 pub fn set_aside(path: &Path) -> Result<(), Refused> {
     let aside = with_suffix(path, ".damaged");
     let _ = fs::remove_file(&aside);
-    fs::rename(path, &aside).map_err(|error| Refused::Other(cannot("set aside", path, &error)))?;
+    replace(path, &aside).map_err(|error| Refused::Other(cannot("set aside", path, &error)))?;
     for suffix in ["-wal", "-shm"] {
         let _ = fs::remove_file(with_suffix(path, suffix));
     }
