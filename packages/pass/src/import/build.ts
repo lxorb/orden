@@ -238,31 +238,10 @@ export function itemOf(content: Content, parts: Partial<Omit<ImportedItem, 'cont
   const { created = null, modified = null, pinned = false, trashed = false, folder } = parts
   return { content, created, modified, pinned, trashed, folder: folder?.trim() || null }
 }
+const CHOICES = ['kind', 'brand', 'provider', 'enabled', 'security', 'template']
 function isEmptyContent(content: Content): boolean {
-  if (content.title !== '' || content.note !== '' || content.fields.length > 0) return false
-  switch (content.kind) {
-    case 'login':
-      return (
-        content.email === '' &&
-        content.username === '' &&
-        content.password === '' &&
-        content.totp === '' &&
-        content.websites.length === 0 &&
-        content.passkeys.length === 0
-      )
-    case 'card':
-      return content.number === '' && content.holder === '' && content.code === ''
-    case 'identity':
-      return Object.keys(content.values).length === 0 && content.sections.length === 0
-    case 'note':
-      return true
-    case 'alias':
-      return content.address === ''
-    case 'custom':
-    case 'ssh':
-    case 'wifi':
-      return content.sections.length === 0
-  }
+  const written: [string, unknown][] = Object.entries(content).filter(([key]) => !CHOICES.includes(key))
+  return written.every(([, value]) => Object.keys(value ?? {}).length === 0)
 }
 export class Collector {
   private readonly vaults = new Map<string, ImportedItem[]>()
