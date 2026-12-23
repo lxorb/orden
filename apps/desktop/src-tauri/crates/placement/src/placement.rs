@@ -251,58 +251,11 @@ pub fn built_away<R: Runtime, M: Manager<R>>(
     (x, y): (f64, f64),
 ) -> tauri::Result<WebviewWindow<R>> {
     let building = building.visible(false).focused(false).skip_taskbar(true).always_on_bottom(true);
-    #[cfg(windows)]
-    let window = created_away::during(|| building.build())?;
-    #[cfg(not(windows))]
     let window = building.build()?;
     crate::top_edge::mind(&window.as_ref().window());
     moved_as_it_is(&window, LogicalPosition::new(x, y))?;
     window.show()?;
     Ok(window)
-}
-#[cfg(windows)]
-mod created_away {
-    use std::cell::Cell;
-
-    use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
-    use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, CBT_CREATEWNDW, HCBT_CREATEWND,
-        HHOOK, WH_CBT, WS_CHILD,
-    };
-
-    const PARKED: i32 = -32_000;
-    thread_local! {
-        static ASKING: Cell<bool> = const { Cell::new(false) };
-    }
-    #[allow(unsafe_code)]
-    unsafe extern "system" fn creating(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-        if u32::try_from(code) == Ok(HCBT_CREATEWND) && ASKING.get() {
-            unsafe {
-                let told = lparam.0 as *const CBT_CREATEWNDW;
-                if let Some(creating) = told.as_ref().and_then(|told| told.lpcs.as_mut()) {
-                    if u32::from_ne_bytes(creating.style.to_ne_bytes()) & WS_CHILD.0 == 0 {
-                        creating.x = PARKED;
-                        creating.y = PARKED;
-                    }
-                }
-            }
-        }
-        unsafe { CallNextHookEx(HHOOK::default(), code, wparam, lparam) }
-    }
-    #[allow(unsafe_code)]
-    pub fn during<T>(making: impl FnOnce() -> T) -> T {
-        let hook = unsafe {
-            SetWindowsHookExW(WH_CBT, Some(creating), HINSTANCE::default(), GetCurrentThreadId())
-        };
-        ASKING.set(true);
-        let made = making();
-        ASKING.set(false);
-        if let Ok(hook) = hook {
-            let _ = unsafe { UnhookWindowsHookEx(hook) };
-        }
-        made
-    }
 }
 pub fn built<R: Runtime, M: Manager<R>>(
     building: WebviewWindowBuilder<'_, R, M>,
