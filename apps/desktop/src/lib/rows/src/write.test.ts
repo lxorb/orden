@@ -1,42 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Row } from '@orden/bases'
+import { lineOfTask, type Row, type Value } from '@orden/bases'
 import { readTask } from '@orden/markdown/task-line'
 import { rowsOf } from '@orden/bases/rows'
 import { scanNote } from '@orden/scan/note'
 import { scanRows } from '@orden/bases/scan'
-import { withLook } from '../../../../test/look'
+import { changed } from './write'
 
-const disk = new Map<string, string>()
-const sent: string[] = []
-vi.mock('../../platform/src/tauri', () => ({
-  invoke: withLook((command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    if (command === 'read_note') {
-      const held = disk.get(path)
-      return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
-    }
-    if (command === 'snapshot_note') sent.push(`keep ${path}`)
-    if (command === 'write_note' && typeof args?.content === 'string') {
-      disk.set(path, args.content)
-      sent.push(`write ${path}`)
-    }
-    return Promise.resolve('')
-  }),
-}))
-vi.mock('../../link-index/src/api', () => ({
-  links: { noteSaved: (path: string) => void sent.push(`saved ${path}`) },
-}))
-vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-const share = vi.hoisted(() => ({ readOnly: false }))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => !share.readOnly }))
-const { changed, writeRow } = await import('./write')
-const { lineOfTask: taskLine } = await import('@orden/bases')
-const { FileActions } = await import('../../file-undo/src/api')
-const { NoteDoc } = await import('../../documents/src/api')
-const { meetAcross } = await import('../../documents/src/api')
-meetAcross((await import('../../../../test/writes-as-told')).writesAsTold)
-type HoldsNotes = import('../../workspace/src/note-text').HoldsNotes
-const PATH = '/space/Plan.md'
 const rowsFor = (text: string): Row[] =>
   rowsOf('Space', {
     ...scanNote('Plan.md', text),
@@ -53,33 +22,7 @@ const taskRow = (text: string, words: string) => {
   if (!found) throw new Error(`no task ${words}`)
   return found
 }
-function holding(text: string, open?: string) {
-  disk.clear()
-  disk.set(PATH, text)
-  const note =
-    open === undefined
-      ? null
-      : new NoteDoc({ kind: 'note', path: PATH, name: 'Plan.md', text: open, dirty: true }, () => undefined)
-  const ws = {
-    activeSpace: { id: 's', name: 'Space', root: '/space' },
-    notes: [{ path: PATH }],
-    documents: note ? [note] : [],
-    documentAt: (path: string) => (note && path === PATH ? note : null),
-    undone: new FileActions(),
-    tags: [],
-    flush: () => undefined,
-    loadTree: () => Promise.resolve(),
-    persist: () => undefined,
-    saveNow: (one: NonNullable<typeof note>, path: string) => {
-      disk.set(path, one.latest)
-      return Promise.resolve({ kind: 'written', words: one.latest })
-    },
-  }
-  return { ws: ws as unknown as HoldsNotes, note, undone: ws.undone }
-}
 beforeEach(() => {
-  sent.length = 0
-  share.readOnly = false
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 9, 7, 10, 0))
 })
@@ -112,117 +55,57 @@ describe('a property written from a view', () => {
       "---\nstatus: open\nscores: [1, 10, true, null, '2']\n---\n# Plan\n",
     )
   })
-  test('takes a chip off a list and writes the other members as the note has them', () => {
-    const text =
-      '---\nrelated: ["[[Projects/Alpha]]", "[[Beta|B]]", "[[Gamma]]"]\ndue: [2026-10-24, 2026-11-02]\nflags: [true, false, 1234.5]\n---\n# N\n'
+  const listOf = (row: Row, key: string): Value[] => {
+    const held = row.note[key]
+    return Array.isArray(held) ? held : held === undefined ? [] : [held]
+  }
+  const without = (text: string, key: string, at: number) => {
     const row = noteRow(text)
-    expect(changed(text, row, { list: { related: { remove: 1 } } })).toBe(
-      '---\nrelated: ["[[Projects/Alpha]]", "[[Gamma]]"]\ndue: [2026-10-24, 2026-11-02]\nflags: [true, false, 1234.5]\n---\n# N\n',
-    )
-    expect(changed(text, row, { list: { due: { remove: 1 } } })).toBe(
-      '---\nrelated: ["[[Projects/Alpha]]", "[[Beta|B]]", "[[Gamma]]"]\ndue: [2026-10-24]\nflags: [true, false, 1234.5]\n---\n# N\n',
-    )
-    expect(changed(text, row, { list: { flags: { remove: 0 } } })).toBe(
-      '---\nrelated: ["[[Projects/Alpha]]", "[[Beta|B]]", "[[Gamma]]"]\ndue: [2026-10-24, 2026-11-02]\nflags: [false, 1234.5]\n---\n# N\n',
-    )
-  })
-  test('puts a chip on a list with the other members as the note has them', () => {
-    const text = '---\ndue: [2026-10-24, 2026-11-02]\nflags: [true, false, 1234.5]\n---\n# N\n'
+    return changed(text, row, { note: { [key]: listOf(row, key).filter((_, index) => index !== at) } })
+  }
+  const withOne = (text: string, key: string, value: Value) => {
     const row = noteRow(text)
-    expect(changed(text, row, { list: { due: { add: '2026-12-01' } } })).toBe(
-      '---\ndue: [2026-10-24, 2026-11-02, 2026-12-01]\nflags: [true, false, 1234.5]\n---\n# N\n',
+    return changed(text, row, { note: { [key]: [...listOf(row, key), value] } })
+  }
+  test('takes a member off a list and puts one on, the others exactly as the note has them', () => {
+    const line = (list: string) => `---\nids: ${list}\ntitle: t\n---\n# N\n`
+    const crlf = (text: string) => text.replace(/\n/g, '\r\n')
+    const links = '["[[Projects/Alpha]]", "[[Beta|B]]", "[[Gamma]]"]'
+    expect(without(line(links), 'ids', 1)).toBe(line('["[[Projects/Alpha]]", "[[Gamma]]"]'))
+    expect(without(line('[1234567890123456789, 5, 1.10, 2.0, 007, -0]'), 'ids', 1)).toBe(
+      line('[1234567890123456789, 1.10, 2.0, 007, -0]'),
     )
-    expect(changed(text, row, { list: { flags: { add: '3' } } })).toBe(
-      '---\ndue: [2026-10-24, 2026-11-02]\nflags: [true, false, 1234.5, 3]\n---\n# N\n',
+    expect(withOne(line('[2026-10-24, true, "x"]'), 'ids', '2026-12-01')).toBe(
+      line('[2026-10-24, true, "x", 2026-12-01]'),
     )
-    expect(changed('---\ntags: a\n---\n', row, { list: { tags: { add: 'b' } } })).toBe('---\ntags: [a, b]\n---\n')
-    expect(changed('---\ntags: a\n---\n', row, { list: { links: { add: 'b' } } })).toBe(
-      '---\ntags: a\nlinks: [b]\n---\n',
-    )
-    expect(changed(text, row, { list: { flags: { add: '1234.5' } } })).toBe(text)
-    const mapped = '---\nexport:\n  paper: A4\n---\n'
-    expect(changed(mapped, row, { list: { export: { add: 'b' } } })).toBeNull()
+    expect(withOne(line('a'), 'ids', 'b')).toBe(line('[a, b]'))
+    expect(withOne(crlf(line('[007, "x"]')), 'ids', 'z')).toBe(crlf(line('[007, "x", z]')))
   })
-  test('puts a chip on or takes one off a list in a block the rows cannot draw', () => {
-    const commented = '---\n# kept\ntags: [a, "b"]\n---\n# N\n'
-    const row = noteRow(commented)
-    expect(changed(commented, row, { list: { tags: { add: 'z' } } })).toBe('---\n# kept\ntags: [a, "b", z]\n---\n# N\n')
-    expect(changed(commented, row, { list: { tags: { remove: 0 } } })).toBe('---\n# kept\ntags: ["b"]\n---\n# N\n')
+  test('edits a list in a block the rows cannot draw, or refuses where that would lose what the block says', () => {
     const scalar = '---\nsummary: |\n  Line one.\n  Line two.\ntags:\n  - a\n  - 007\nafter: x\n---\n'
-    expect(changed(scalar, row, { list: { tags: { add: 'z' } } })).toBe(
+    expect(withOne(scalar, 'tags', 'z')).toBe(
       '---\nsummary: |\n  Line one.\n  Line two.\ntags: [a, 007, z]\nafter: x\n---\n',
     )
-    expect(changed(scalar, row, { list: { tags: { remove: 1 } } })).toBe(
-      '---\nsummary: |\n  Line one.\n  Line two.\ntags: [a]\nafter: x\n---\n',
-    )
-    expect(changed('---\n# kept\ntitle: x\n---\n', row, { list: { tags: { add: 'z' } } })).toBe(
-      '---\n# kept\ntitle: x\ntags: [z]\n---\n',
-    )
-  })
-  test('puts a chip on the list a note writes in another case, in its own spelling', () => {
-    const row = noteRow('---\ntags: [a]\n---\n')
-    const flow = '---\nTags: [x, y]\n---\nbody\n'
-    expect(changed(flow, row, { list: { tags: { add: 'z' } } })).toBe('---\nTags: [x, y, z]\n---\nbody\n')
-    expect(changed(flow, row, { list: { tags: { remove: 0 } } })).toBe('---\nTags: [y]\n---\nbody\n')
-    const block = '---\nTags:\n  - x\n  - y\ntitle: a\n---\nbody\n'
-    expect(changed(block, row, { list: { tags: { add: 'z' } } })).toBe('---\nTags: [x, y, z]\ntitle: a\n---\nbody\n')
-    const commented = '---\n# kept\nTags:\n  - x\n  - 007\n---\nbody\n'
-    expect(changed(commented, row, { list: { tags: { add: 'z' } } })).toBe(
-      '---\n# kept\nTags: [x, 007, z]\n---\nbody\n',
-    )
-    expect(changed('---\nTags: [007, x]\n---\n', row, { note: { tags: [7, 'x', 'z'] } })).toBe(
-      '---\nTags: [007, x, z]\n---\n',
-    )
-    expect(changed('---\nTags: [x]\ntags: [y]\n---\n', row, { list: { tags: { add: 'z' } } })).toBe(
-      '---\nTags: [x]\ntags: [y, z]\n---\n',
-    )
-  })
-  test('edits a list in a note whose lines end in CRLF', () => {
-    const row = noteRow('---\ntags: [a]\n---\n')
-    const crlf = (text: string) => text.replace(/\n/g, '\r\n')
-    for (const lead of ['', '# kept\n']) {
-      const flow = crlf(`---\n${lead}ids: [007, 1.10, "x", a]\ntitle: t\n---\nbody\n`)
-      expect(changed(flow, row, { list: { ids: { add: 'z' } } }), lead).toBe(
-        crlf(`---\n${lead}ids: [007, 1.10, "x", a, z]\ntitle: t\n---\nbody\n`),
-      )
-      expect(changed(flow, row, { list: { ids: { remove: 3 } } }), lead).toBe(
-        crlf(`---\n${lead}ids: [007, 1.10, "x"]\ntitle: t\n---\nbody\n`),
-      )
-      expect(changed(flow, row, { note: { ids: [7, 1.1, 'x', 'b'] } }), lead).toBe(
-        crlf(`---\n${lead}ids: [007, 1.10, "x", b]\ntitle: t\n---\nbody\n`),
-      )
-      const block = crlf(`---\n${lead}ids:\n  - 007\n  - "x"\ntitle: t\n---\nbody\n`)
-      expect(changed(block, row, { list: { ids: { add: 'z' } } }), lead).toBe(
-        crlf(`---\n${lead}ids: [007, "x", z]\ntitle: t\n---\nbody\n`),
-      )
-    }
-  })
-  test('refuses a chip it cannot write without losing what the block says', () => {
-    const row = noteRow('---\ntags: [a]\n---\n')
     for (const text of [
       '---\n# kept\ntags:\n  - a # why\n  - b\n---\n',
       '---\n# kept\ntags: [a\n---\n',
       '---\n# kept\ntags:\n  - - a\n---\n',
       '---\n# kept\ntags: [a]\ntags: [b]\n---\n',
+      '---\ntags:\n  paper: A4\n---\n',
     ]) {
-      expect(changed(text, row, { list: { tags: { add: 'z' } } }), text).toBeNull()
-      expect(changed(text, row, { list: { tags: { remove: 0 } } }), text).toBeNull()
+      expect(withOne(text, 'tags', 'z'), text).toBeNull()
     }
   })
-  test('rewrites a list with the members it did not change exactly as written', () => {
-    const text = '---\nids: [1234567890123456789, 5, 1.10, 2.0, 007, -0]\n---\n# N\n'
-    const row = noteRow(text)
-    const after = '---\nids: [1234567890123456789, 1.10, 2.0, 007, -0]\n---\n# N\n'
-    expect(changed(text, row, { list: { ids: { remove: 1 } } })).toBe(after)
-    const ids = row.note.ids
-    expect(Array.isArray(ids)).toBe(true)
-    const kept = Array.isArray(ids) ? ids.filter((_, at) => at !== 1) : []
-    expect(changed(text, row, { note: { ids: kept } })).toBe(after)
-    expect(
-      changed('---\ntags: [1.10, a, "[[B]]"]\n---\n', row, {
-        note: { tags: [1.1, 'b', { kind: 'link', target: 'B' }] },
-      }),
-    ).toBe('---\ntags: [1.10, b, "[[B]]"]\n---\n')
+  test('writes the list a note spells in another case, in its own spelling', () => {
+    expect(withOne('---\nTags: [x, 007]\n---\nbody\n', 'tags', 'z')).toBe('---\nTags: [x, 007, z]\n---\nbody\n')
+    expect(withOne('---\nTags: [x]\ntags: [y]\n---\n', 'tags', 'z')).toBe('---\nTags: [x]\ntags: [y, z]\n---\n')
+  })
+  test('a list the note changed since the row was read keeps that change', () => {
+    const row = noteRow('---\ntags: [a, b]\n---\n')
+    const now = '---\ntags: [b, c]\n---\n'
+    expect(changed(now, row, { note: { tags: ['a', 'b', 'z'] } })).toBe('---\ntags: [b, c, z]\n---\n')
+    expect(changed(now, row, { note: { tags: ['a'] } })).toBe('---\ntags: [c]\n---\n')
+    expect(changed(now, row, { note: { tags: null } })).toBe('---\ntags: [c]\n---\n')
   })
   test('opens a block in a note that has none', () => {
     expect(changed('# Plan\n', note, { note: { priority: 2 } })).toBe('---\npriority: 2\n---\n# Plan\n')
@@ -240,7 +123,7 @@ describe('a task field written from a view', () => {
     const moved = `Two new lines\nabove it\n${text}`
     const after = changed(moved, row, { task: { priority: 1 } }) ?? ''
     expect(readTask(after.split('\n')[4] ?? '')?.priority).toBe(1)
-    expect(taskLine(moved, row.anchor ?? { line: 0, hash: '' })?.from).toBe(moved.indexOf('- [ ] Water'))
+    expect(lineOfTask(moved, row.anchor ?? { line: 0, hash: '' })?.from).toBe(moved.indexOf('- [ ] Water'))
   })
   test('writes nothing for a task that is no longer there', () => {
     const row = taskRow(text, 'Call the bank')
@@ -265,35 +148,5 @@ describe('a task field written from a view', () => {
     const crlf = text.replace(/\n/g, '\r\n')
     const row = taskRow(text, 'Call the bank')
     expect(changed(crlf, row, { task: { scheduled: '2026-10-05' } })?.split('\r\n')).toHaveLength(4)
-  })
-})
-describe('the write itself', () => {
-  test('a note nobody has open is written once, kept first, and is one thing to undo', async () => {
-    const text = '- [ ] Go\n'
-    const { ws, undone } = holding(text)
-    expect(await writeRow(ws, PATH, taskRow(text, 'Go'), { task: { done: true } })).toBe(true)
-    expect(readTask(disk.get(PATH) ?? '')?.done).toBe(true)
-    expect(sent).toEqual([`keep ${PATH}`, `write ${PATH}`, `saved ${PATH}`])
-    expect(undone.last?.kind).toBe('replace')
-  })
-  test('a note open with unsaved words keeps them, and takes the edit in its own document', async () => {
-    const { ws, note } = holding('- [ ] Go\n', '- [ ] Go\nwords typed since\n')
-    expect(await writeRow(ws, PATH, taskRow('- [ ] Go\n', 'Go'), { task: { done: true } })).toBe(true)
-    expect(note?.text).toBe('- [x] Go\nwords typed since\n')
-    expect(disk.get(PATH)).toBe('- [x] Go\nwords typed since\n')
-  })
-  test('a note in a space shared to be read is not written, and answers so', async () => {
-    const text = '- [ ] Go\n'
-    const { ws, undone } = holding(text)
-    share.readOnly = true
-    expect(await writeRow(ws, PATH, taskRow(text, 'Go'), { task: { done: true } })).toBe(false)
-    expect(disk.get(PATH)).toBe(text)
-    expect(undone.last).toBeUndefined()
-  })
-  test('a change the note already says writes nothing', async () => {
-    const text = '---\nstatus: open\n---\n'
-    const { ws } = holding(text)
-    expect(await writeRow(ws, PATH, noteRow(text), { note: { status: 'open' } })).toBe(false)
-    expect(sent).toEqual([])
   })
 })

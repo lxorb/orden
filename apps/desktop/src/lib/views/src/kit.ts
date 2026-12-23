@@ -1,9 +1,8 @@
 import { type Base, BUTTON, groupName, type Row, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { insideSpace } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { dropRow, writeRow } from './act'
+import { notePath, writeRow } from './act'
 import { addNote } from './add'
 import { dropInto } from './drop'
 import { keyWritten } from './columns'
@@ -29,10 +28,6 @@ export interface Kit {
   add(group?: { property: string; key: Value }, template?: string | null): void
   change(edit: (base: Base, at: number) => Base, unlocking?: boolean, at?: number): void
   changed(edit: (base: Base, at: number) => Base, show?: number, at?: number): Promise<boolean>
-}
-export function notePath(row: Row): string | null {
-  const space = workspace.spaces.find((one) => one.name === row.space)
-  return space ? insideSpace(space.root, row.path) : null
 }
 function walkOf(live: LiveView): string[] {
   const seen = new Set<string>()
@@ -99,8 +94,8 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
       const by = property ?? live.view?.groupBy?.property
       if (by === undefined || !writes(row)) return
       const written = live.base ? keyWritten(live.base, by, key, live.rows) : key
-      const drop = dropInto(by, written, row, from ?? null)
-      if (drop) void dropRow(row, drop)
+      const change = dropInto(by, written, row, from ?? null)
+      if (change) void writeRow(row, change)
     },
     add(group, template) {
       const base = live.base

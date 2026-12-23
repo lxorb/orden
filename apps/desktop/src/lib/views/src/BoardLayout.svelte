@@ -6,7 +6,7 @@
   import { keyElsewhere, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
   import { type Answer, groupName, type Group, orderId, type Row, rowId, type Value, isWhen } from '@orden/bases'
   import { tick, untrack } from 'svelte'
-  import { asOneUndo, dropRow } from './act'
+  import { asOneUndo, writeRow } from './act'
   import AddRow from './AddRow.svelte'
   import {
     cardHeight,
@@ -35,7 +35,7 @@
   import { EDITOR_ICONS } from './column-menu'
   import { editorOf, displayName, keyWritten } from './columns'
   import { dragging, droppable, placeAmong, type Point } from './drag.svelte'
-  import { dropInto, inTurn } from './drop'
+  import { dropInto, inOne } from './drop'
   import { placeColumn, prunedOrder, setHidden, setManualOrder, setProperty, setSort, setSummary } from './edit'
   import { claimsGesture, drawer, isFinger, notices, rightDrawer } from '../../workspace/src/api'
   import { laneKeys, withEveryDay, withinDays } from './list-items'
@@ -274,8 +274,8 @@
       toLane !== undefined && sub !== undefined && from.lane !== lane
         ? dropInto(sub, written(sub, toLane), row, laneOf(from.lane))
         : null
-    const drops = inTurn([first, second])
-    if (!drops.length) return
+    const change = inOne(first, second)
+    if (!change) return
     const card = cardKey(row)
     const moving: Pending = {
       card,
@@ -296,7 +296,7 @@
       let wrote = false as boolean
       const before = live.answer
       await asOneUndo([
-        ...drops.map((drop) => async () => (wrote = await dropRow(row, drop))),
+        async () => (wrote = await writeRow(row, change)),
         () => (wrote && keepOrder ? writeOrder(name, order) : Promise.resolve(false)),
       ])
       if (wrote) {

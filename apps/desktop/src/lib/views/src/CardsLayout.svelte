@@ -2,10 +2,11 @@
   import { cellValue, groupName, type Row, rowId } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { notePicture } from '../../link-index/src/api'
+  import { notePath } from './act'
   import { valueText } from './chips'
   import { displayName } from './columns'
   import { draggable, droppable } from './drag.svelte'
-  import { notePath, type Kit } from './kit'
+  import type { Kit } from './kit'
   import { isLinkValue } from './values'
   import { groupLabel, noteNames, propertyName } from './words'
 

@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Property } from '@orden/markdown/properties'
-  import { type ListItem, withItem, withoutItem } from '@orden/markdown/property-edits'
   import { Cross } from '../../ui-kit/src/api'
   import { DateField, Select, TimeField } from '../../ui-controls/src/api'
 
@@ -9,18 +8,16 @@
     writable,
     choices = null,
     onwrite,
-    onitems,
-    onchip,
-    onsearch,
+    onadd,
+    onremove,
     autofocus = false,
   }: {
     property: Property
     writable: boolean
     choices?: readonly string[] | null
     onwrite: (value: string | null) => void
-    onitems: (items: ListItem[]) => void
-    onchip?: ((change: { add: string } | { remove: number }) => void) | undefined
-    onsearch?: ((text: string) => void) | undefined
+    onadd: (said: string) => void
+    onremove: (at: number) => void
     autofocus?: boolean
   } = $props()
   const uid = $props.id()
@@ -33,45 +30,28 @@
   const day = $derived(property.value.slice(0, 10))
   const clock = $derived(property.value.slice(11, 16))
   function addItem(field: HTMLInputElement) {
-    const said = field.value
+    const said = field.value.trim()
     field.value = ''
-    if (onchip) {
-      if (said.trim()) onchip({ add: said.trim() })
-      return
-    }
-    const items = withItem(property, said)
-    if (items) onitems(items)
+    if (said && !property.items.includes(said)) onadd(said)
   }
-  const tagged = $derived(/^tags?$/i.test(property.key))
   function focusOnMount(node: HTMLElement) {
     if (autofocus) node.focus()
   }
 </script>
 
 <span class="value">
-  {#if property.kind === 'list' || property.kind === 'map'}
+  {#if property.kind === 'list'}
     {#each property.items as item, at (`${at}:${item}`)}
       <span class="chip">
-        {#if tagged && onsearch}
-          <button class="chip-word" onclick={() => onsearch(`tag:${item}`)}>{item}</button>
-        {:else}
-          {item}
-        {/if}
-        {#if writable && property.kind === 'list'}
-          <button
-            class="chip-off"
-            title="Remove"
-            aria-label="Remove"
-            onclick={() => {
-              if (onchip) return onchip({ remove: at })
-              const items = withoutItem(property, item)
-              if (items) onitems(items)
-            }}><Cross small /></button
+        {item}
+        {#if writable}
+          <button class="chip-off" title="Remove" aria-label="Remove" onclick={() => onremove(at)}
+            ><Cross small /></button
           >
         {/if}
       </span>
     {/each}
-    {#if writable && property.kind === 'list'}
+    {#if writable}
       <input
         class="field add"
         placeholder="Add"
@@ -195,16 +175,12 @@
     font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
-  .chip-word,
   .chip-off {
     padding: 0;
     border: 0;
     background: none;
-    color: inherit;
     font: inherit;
     cursor: default;
-  }
-  .chip-off {
     display: grid;
     place-items: center;
     line-height: 1;
@@ -218,9 +194,6 @@
     stroke-width: 1.4;
   }
   @media (hover: hover) {
-    .chip-word:hover {
-      color: var(--accent);
-    }
     .chip:hover .chip-off {
       opacity: 1;
     }
