@@ -928,11 +928,11 @@ pub fn close_page(app: &AppHandle, label: &str) {
     crate::web_follow::unfollow(label);
     crate::web_cut::uncut(label);
     crate::web_drawing::forget(label);
-    crate::web_typed::forget(label);
     crate::engine::devtools::let_go_of(label);
     if crate::downloads::linger(app, label) {
         let _ = view.hide();
     } else {
+        crate::web_typed::forget(label);
         let _ = view.close();
     }
 }
