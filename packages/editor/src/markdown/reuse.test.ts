@@ -65,6 +65,11 @@ describe('parsing again after an edit', () => {
     const after = edited(before, before.doc.length - 1, 0, 'q')
     expect(itemAt(after.tree, inside)).toBe(itemAt(before.tree, inside))
   })
+  test('reads a table that lost its second line, far down a note, as words', () => {
+    const start = `${'word '.repeat(46)}\n\npara\n| a | b |\n`
+    const after = edited(read(`${start}| - | - |\n| c | d |`), start.length, '| - | - |\n'.length, '')
+    expect(shape(after.tree)).toBe(shape(read(`${start}| c | d |`).tree))
+  })
   test('reads as a note opened anew does, at every key typed, cut and taken back', () => {
     const random = seeded(7)
     const piece = () => PIECES[random(PIECES.length)] ?? ''
