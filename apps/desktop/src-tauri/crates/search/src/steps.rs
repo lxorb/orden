@@ -5,7 +5,8 @@ use std::sync::Arc;
 use crate::pattern::Node;
 
 const MOST_STEPS: usize = 10_000;
-const MOST_HELD: usize = 4 << 20;
+const MOST_HELD: usize = 1 << 20;
+const LARGEST_TABLE: usize = 1 << 28;
 
 pub(crate) type Letters = [(char, char)];
 enum Step {
@@ -17,22 +18,26 @@ enum Step {
     Keep(usize),
     Clear(Range<usize>),
     Moved(usize),
-    Split(usize, usize),
+    Split { split: usize, first: usize, second: usize },
     Jump(usize),
     Look { not: bool, after: usize },
     Done,
 }
-pub(crate) struct Machine {
+pub(crate) struct Pattern {
     steps: Vec<Step>,
     slots: usize,
+    splits: usize,
     fold: bool,
 }
-impl Machine {
-    pub(crate) fn of(node: &Node, groups: &[&str], fold: bool) -> Option<Machine> {
-        let mut machine = Machine { steps: Vec::new(), slots: 2 * groups.len(), fold };
-        machine.emit(node, false, groups)?;
-        machine.add(Step::Done)?;
-        Some(machine)
+impl Pattern {
+    pub(crate) fn of(node: &Node, groups: &[&str], fold: bool) -> Option<Pattern> {
+        let mut made = Pattern { steps: Vec::new(), slots: 2 * groups.len(), splits: 0, fold };
+        made.emit(node, false, groups)?;
+        made.add(Step::Done)?;
+        if made.steps.iter().any(|step| matches!(step, Step::Called { .. })) {
+            made.splits = 0;
+        }
+        Some(made)
     }
     fn add(&mut self, step: Step) -> Option<usize> {
         let at = self.steps.len();
@@ -44,9 +49,13 @@ impl Machine {
             *held = step;
         }
     }
+    fn split(&mut self, at: usize, first: usize, second: usize) {
+        self.put(at, Step::Split { split: self.splits, first, second });
+        self.splits += 1;
+    }
     fn emit(&mut self, node: &Node, back: bool, groups: &[&str]) -> Option<()> {
         match node {
-            Node::One(_, letters) => self.add(Step::One { letters: Arc::clone(letters), back })?,
+            Node::One(letters) => self.add(Step::One { letters: Arc::clone(letters), back })?,
             Node::Start => self.add(Step::Start)?,
             Node::End => self.add(Step::End)?,
             Node::Border(is) => self.add(Step::Border(*is))?,
@@ -102,7 +111,7 @@ impl Machine {
                 let after = self.steps.len();
                 for at in splits {
                     let (first, second) = if *lazy { (after, at + 1) } else { (at + 1, after) };
-                    self.put(at, Step::Split(first, second));
+                    self.split(at, first, second);
                 }
                 after
             }
@@ -122,7 +131,7 @@ impl Machine {
             }
             if let Some(split) = split {
                 let end = self.add(Step::Done)?;
-                self.put(split, Step::Split(split + 1, end + 1));
+                self.split(split, split + 1, end + 1);
                 ends.push(end);
             }
         }
@@ -132,13 +141,19 @@ impl Machine {
         }
         Some(())
     }
-    pub(crate) fn search(&self, text: &str, budget: &Cell<usize>) -> Vec<Range<usize>> {
+    pub(crate) fn spans(&self, text: &str, budget: &Cell<usize>) -> Vec<Range<usize>> {
+        let left = budget.replace(0);
+        let table = self.splits.saturating_mul(text.len() + 1);
+        if left == 0 || table > LARGEST_TABLE {
+            return Vec::new();
+        }
         let mut run = Run {
-            machine: self,
+            pattern: self,
             text,
             slots: vec![None; self.slots],
             held: Vec::new(),
-            left: budget.replace(0),
+            failed: vec![0; table.div_ceil(64)],
+            left,
         };
         let mut found = Vec::new();
         let mut from = 0;
@@ -158,25 +173,27 @@ impl Machine {
 }
 enum Held {
     Slot(usize, Option<usize>),
-    Try(usize, usize),
+    Try { split: usize, second: usize, at: usize },
+    Tried { split: usize, at: usize },
     Look { not: bool, after: usize, at: usize },
 }
 struct Spent;
 struct Run<'a> {
-    machine: &'a Machine,
+    pattern: &'a Pattern,
     text: &'a str,
     slots: Vec<Option<usize>>,
     held: Vec<Held>,
+    failed: Vec<u64>,
     left: usize,
 }
 impl Run<'_> {
     fn end(&mut self, start: usize) -> Result<Option<usize>, Spent> {
-        let machine = self.machine;
+        let pattern = self.pattern;
         let (mut step, mut at) = (0, start);
         loop {
             self.spend(1)?;
             let on = (step + 1, at);
-            let next = match machine.steps.get(step) {
+            let next = match pattern.steps.get(step) {
                 Some(Step::One { letters, back }) => self
                     .past(at, *back)
                     .filter(|(letter, _)| holds(letters, *letter))
@@ -199,9 +216,13 @@ impl Run<'_> {
                     Some(on)
                 }
                 Some(Step::Moved(slot)) => (self.slot(*slot) != Some(at)).then_some(on),
-                Some(Step::Split(first, second)) => {
-                    self.held.push(Held::Try(*second, at));
-                    Some((*first, at))
+                Some(&Step::Split { split, first, second }) => {
+                    let (word, bit) = self.place(split, at);
+                    let open = self.failed.get(word).is_none_or(|failed| failed & bit == 0);
+                    open.then(|| {
+                        self.held.push(Held::Try { split, second, at });
+                        (first, at)
+                    })
                 }
                 Some(Step::Jump(to)) => Some((*to, at)),
                 Some(Step::Look { not, after }) => {
@@ -223,6 +244,10 @@ impl Run<'_> {
                 None => return Ok(None),
             }
         }
+    }
+    fn place(&self, split: usize, at: usize) -> (usize, u64) {
+        let place = at * self.pattern.splits + split;
+        (place / 64, 1 << (place % 64))
     }
     fn spend(&mut self, steps: usize) -> Result<(), Spent> {
         self.left = self.left.saturating_sub(steps);
@@ -260,7 +285,7 @@ impl Run<'_> {
     }
     fn same(&self, one: char, other: char) -> bool {
         one == other
-            || (self.machine.fold
+            || (self.pattern.fold
                 && (one.to_lowercase().eq(other.to_lowercase())
                     || one.to_uppercase().eq(other.to_uppercase())))
     }
@@ -294,7 +319,16 @@ impl Run<'_> {
         while let Some(one) = self.held.pop() {
             match one {
                 Held::Slot(slot, was) => self.restore(slot, was),
-                Held::Try(step, at) => return Some((step, at)),
+                Held::Try { split, second, at } => {
+                    self.held.push(Held::Tried { split, at });
+                    return Some((second, at));
+                }
+                Held::Tried { split, at } => {
+                    let (word, bit) = self.place(split, at);
+                    if let Some(failed) = self.failed.get_mut(word) {
+                        *failed |= bit;
+                    }
+                }
                 Held::Look { not: true, after, at } => return Some((after, at)),
                 Held::Look { .. } => {}
             }

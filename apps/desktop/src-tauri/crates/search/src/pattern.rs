@@ -1,18 +1,15 @@
-use std::cell::Cell;
 use std::ops::Range;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use regex_syntax::hir::{Class, HirKind};
 
-use crate::steps::{Letters, Machine};
+use crate::steps::Letters;
+pub(crate) use crate::steps::Pattern;
 
-const PATIENCE: Duration = Duration::from_secs(2);
 const LEAST_BUDGET: usize = 250_000;
 const STEPS_PER_BYTE: usize = 200;
 const MOST_BUDGET: usize = 100_000_000;
 const LONGEST_SOURCE: usize = 4096;
-const LARGEST_PROGRAM: usize = 4 << 20;
 const DEEPEST: usize = 64;
 const WORD: &str = "0-9A-Za-z_";
 const SPACE: &str =
@@ -21,10 +18,6 @@ const WITHIN_A_LINE: &str = "[^\n\r\u{2028}\u{2029}]";
 const LOOKS: [(&str, bool, bool); 4] =
     [("?=", false, false), ("?!", false, true), ("?<=", true, false), ("?<!", true, true)];
 
-pub(crate) enum Pattern {
-    Linear(regex::Regex),
-    Backtracking(Machine),
-}
 impl Pattern {
     pub(crate) fn compile(source: &str, fold: bool) -> Option<Pattern> {
         if source.len() > LONGEST_SOURCE {
@@ -35,38 +28,14 @@ impl Pattern {
         if !from.left.is_empty() {
             return None;
         }
-        let Some(said) = node.linear() else {
-            return Machine::of(&node, &from.groups, fold).map(Pattern::Backtracking);
-        };
-        let built = regex::RegexBuilder::new(&said)
-            .case_insensitive(fold)
-            .size_limit(LARGEST_PROGRAM)
-            .build();
-        built.ok().map(Pattern::Linear)
-    }
-    pub(crate) fn spans(&self, text: &str, budget: &Cell<usize>) -> Vec<Range<usize>> {
-        match self {
-            Pattern::Linear(one) => {
-                let begun = Instant::now();
-                let mut found = Vec::new();
-                for hit in one.find_iter(text) {
-                    found.push(hit.range());
-                    if begun.elapsed() > PATIENCE {
-                        budget.set(0);
-                        break;
-                    }
-                }
-                found
-            }
-            Pattern::Backtracking(machine) => machine.search(text, budget),
-        }
+        Pattern::of(&node, &from.groups, fold)
     }
 }
 pub(crate) fn budget_for(text: usize) -> usize {
     text.saturating_mul(STEPS_PER_BYTE).saturating_add(LEAST_BUDGET).min(MOST_BUDGET)
 }
 pub(crate) enum Node<'a> {
-    One(String, Arc<Letters>),
+    One(Arc<Letters>),
     Start,
     End,
     Border(bool),
@@ -86,29 +55,6 @@ pub(crate) enum Node<'a> {
         inside: Range<usize>,
         within: Box<Node<'a>>,
     },
-}
-impl Node<'_> {
-    fn linear(&self) -> Option<String> {
-        Some(match self {
-            Node::One(said, _) => said.clone(),
-            Node::Start => r"\A".to_owned(),
-            Node::End => r"\z".to_owned(),
-            Node::Border(true) => r"(?-u:\b)".to_owned(),
-            Node::Border(false) => r"(?-u:\B)".to_owned(),
-            Node::Either(branches) => {
-                let said = |branch: &Vec<Node>| branch.iter().map(Node::linear).collect();
-                let all: Option<Vec<String>> = branches.iter().map(said).collect();
-                format!("(?:{})", all?.join("|"))
-            }
-            Node::Group(_, within) => within.linear()?,
-            Node::Repeat { least, most, lazy, within, .. } => {
-                let most = most.map_or(String::new(), |most| most.to_string());
-                let lazy = if *lazy { "?" } else { "" };
-                format!("{}{{{least},{most}}}{lazy}", within.linear()?)
-            }
-            Node::Called(_) | Node::Named(_) | Node::Look { .. } => return None,
-        })
-    }
 }
 fn literal(c: char) -> String {
     if c.is_ascii() && !c.is_ascii_alphanumeric() {
@@ -159,8 +105,7 @@ impl<'a> Reader<'a> {
             '[' => self.class()?,
             c => literal(c),
         };
-        let letters = letters_of(&said, self.fold)?;
-        Some(Node::One(said, letters))
+        letters_of(&said, self.fold).map(Node::One)
     }
     fn group(&mut self) -> Option<Node<'a>> {
         let look = LOOKS.into_iter().find(|(said, ..)| self.eat(said));
@@ -393,6 +338,10 @@ mod tests {
             (r"(a)|b\1", "b", &["b"]),
             (r"(?:(a)|b)*\1c", "abc", &["abc"]),
             (r"(?=(a*))(?:\1b|)*$", "aab", &["aab", ""]),
+            ("(?:b?(?:|a))*", "ba", &["ba", ""]),
+            ("(?:b?(?:q|(?:|a)))*", "ba", &["ba", ""]),
+            ("(?:|a){0,2}", "a", &["a", ""]),
+            ("(?:(?=(?:a|ab)*c)a|b)+", "abac", &["aba"]),
         ];
         for &(source, text, hits) in cases {
             assert_eq!(found(source, false, text), hits, "{source} in {text:?}");
@@ -429,17 +378,37 @@ mod tests {
         assert!(Pattern::compile("(?!b)(((){999}){999}){999}", false).is_none());
     }
     #[test]
-    fn a_pattern_that_cannot_finish_gives_up_and_leaves_no_budget() {
-        let prose = "the quick brown fox foo\n".repeat(1_250);
-        let line = prose.replace('\n', " ");
+    fn a_pattern_that_calls_no_group_takes_steps_in_line_with_the_text() {
         for (source, text) in [
-            ("(a|b|ab)*(?!d)c", "ab".repeat(28).as_str()),
-            (r"(?=[\s\S]*zzz)foo", &prose),
-            (r"(?:\w+ (?!.*zzz))*Q", &line),
+            ("(a|b|ab)*c", "ab"),
+            ("(a*)*b", "a"),
+            (".*foo", "fo"),
+            ("[^x]*[^y]*x", "a"),
+            ("a.*[^a]|a", "a"),
+            (r"(?=[\s\S]*zzz)foo", "quick foo\n"),
+            (r"(?:\w+ (?!.*zzz))*Q", "quick foo "),
+            (r"(?<=q\w*)!", "abc"),
+        ] {
+            let pattern = Pattern::compile(source, false).expect("a fine pattern");
+            let steps = |many: usize| {
+                let budget = Cell::new(usize::MAX);
+                pattern.spans(&text.repeat(many), &budget);
+                usize::MAX - budget.get()
+            };
+            assert!(steps(4_000) < 3 * steps(2_000), "{source}");
+            assert!(steps(4_000) < budget_for(4_000 * text.len()), "{source}");
+        }
+    }
+    #[test]
+    fn a_pattern_that_cannot_finish_gives_up_and_leaves_no_budget() {
+        for (source, text) in [
+            (r"(a|b|ab)*\1c", "ab".repeat(28)),
+            (r"(\w)\1.*\1!", "a".repeat(20_000)),
+            ("a{0,999}!", "a".repeat(300_000)),
         ] {
             let pattern = Pattern::compile(source, false).expect("a fine pattern");
             let budget = Cell::new(budget_for(text.len()));
-            assert!(pattern.spans(text, &budget).is_empty(), "{source}");
+            assert!(pattern.spans(&text, &budget).is_empty(), "{source}");
             assert_eq!(budget.get(), 0, "{source}");
             assert!(pattern.spans("abc foo zzz", &budget).is_empty(), "{source}");
         }
