@@ -23,7 +23,7 @@ export function listen(): () => void {
       channel?.postMessage({
         kind: 'world',
         lang: region(),
-        smart: quickAdd.smart,
+        smart: quickAdd.smart.on,
       } satisfies Said)
     } else if (said.kind === 'task') {
       void added(said.id, said.entry, said.open).then((ok) =>
@@ -39,7 +39,7 @@ export function listen(): () => void {
     }
     stopKey = $effect.root(() => {
       $effect(() => {
-        const key = quickAdd.anywhere ? accelerator(shortcuts.keyFor('app.quick-add'), shortcuts.platform) : null
+        const key = quickAdd.anywhere.on ? accelerator(shortcuts.keyFor('app.quick-add'), shortcuts.platform) : null
         untrack(() => {
           void invoke<string | null>('quick_add_key', { key })
             .then((now) => (quickAdd.held = now !== null))
