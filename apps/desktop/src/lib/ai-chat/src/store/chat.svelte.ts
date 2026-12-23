@@ -1095,7 +1095,7 @@ class Chat implements Panel {
     if (thread.own?.turns) {
       if (ended.stop === 'end' && !stopper.signal.aborted) delete thread.own.turns
       else {
-        const why = cutShort(ended)
+        const why = stopper.signal.aborted ? null : cutShort(ended)
         if (why) ended.error = why
         ended.turn = null
         engine.rewound?.(thread)

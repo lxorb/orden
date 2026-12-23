@@ -680,11 +680,11 @@ async function fileOf(space: string, id: string): Promise<{ thread: Thread; valu
   return thread && { thread, value, text }
 }
 export async function threadCopy(space: string, id: string): Promise<Thread | null> {
-  const thread = owedThread(id) ?? (await fileOf(space, id))?.thread
-  if (!thread) return null
-  const copy = copied(thread)
-  putFields(copy, asked.get(id)?.fields ?? {})
-  return copy
+  const here = owedThread(id)
+  if (here) return copied(here)
+  const file = await fileOf(space, id)
+  if (file) putFields(file.thread, asked.get(id)?.fields ?? {})
+  return file?.thread ?? null
 }
 export async function readThread(space: string, id: string): Promise<Thread | null> {
   const kept = keeps.get(id)
