@@ -54,10 +54,10 @@ export function placeBefore(categories: readonly ChatCategory[], moving: string,
 async function makeCategory(space: string | null, name = ''): Promise<void> {
   if (name && !(space && (await store().makeCategory(space, name)))) busy.failed(`${name} could not be made.`)
 }
-async function renameCategory(id: string, name = ''): Promise<void> {
-  const was = store().categories.find((one) => one.id === id)?.name
-  if (!was || !name || name === was || (await store().changeCategory(id, { name }))) return
-  busy.failed(`${was} could not be renamed.`)
+async function renameCategory(id: string, was: string, name = ''): Promise<void> {
+  if (!name || name === was) return
+  const there = store().categories.some((one) => one.id === id)
+  if (!there || !(await store().changeCategory(id, { name }))) busy.failed(`${was} could not be renamed.`)
 }
 export async function named(asked: Naming | null, typed: string): Promise<void> {
   if (!asked || chatsView.naming !== asked) return
@@ -69,9 +69,9 @@ export async function named(asked: Naming | null, typed: string): Promise<void> 
     case 'new category':
       return makeCategory(asked.space, name)
     case 'chat':
-      return renamed(store().entry(asked.id), name)
+      return renamed(asked.id, asked.was, name)
     case 'category':
-      return renameCategory(asked.id, name)
+      return renameCategory(asked.id, asked.was, name)
   }
 }
 async function makeChatThere(category: string | null): Promise<void> {
@@ -96,11 +96,11 @@ function startCategory(space: string | null): void {
     void prompt.ask({ title: 'New category', placeholder: 'Name' }).then((typed) => makeCategory(space, typed?.trim()))
 }
 function startRename({ id, name }: ChatCategory): void {
-  if (!host().remote) chatsView.naming = { what: 'category', id }
+  if (!host().remote) chatsView.naming = { what: 'category', id, was: name }
   else
     void prompt
       .ask({ title: 'Rename', value: name, confirmLabel: 'Rename' })
-      .then((typed) => renameCategory(id, typed?.trim()))
+      .then((typed) => renameCategory(id, name, typed?.trim()))
 }
 export function makeChatIn(category: string | null): void {
   if (host().remote) void makeChatThere(category)

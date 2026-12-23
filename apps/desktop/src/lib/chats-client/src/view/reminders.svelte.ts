@@ -115,6 +115,7 @@ export class Reminders {
     clearTimeout(this.timer)
     this.session.abort()
     this.session = new AbortController()
+    this.last = Promise.resolve(null)
     this.told = []
     this.asking = []
     this.rung = {}

@@ -9,6 +9,7 @@ import { notificationsRow } from '../bell'
 import { mayDelete, mayDeleteChat } from '../deleting'
 import type { ChatEntry } from '../shapes'
 import { chatsView } from './chats-view.svelte'
+import { store } from './source.svelte'
 
 interface Acts {
   writable: boolean
@@ -20,7 +21,7 @@ function actsOn(entry: ChatEntry): Acts | null {
   if (path)
     return {
       writable: host().canWrite(path),
-      rename: () => (chatsView.naming = { what: 'chat', id: entry.id }),
+      rename: () => (chatsView.naming = { what: 'chat', id: entry.id, was: entry.name ?? 'The chat' }),
       remove: () => void deleted(path),
     }
   const remote = host().remote
@@ -53,6 +54,9 @@ async function removedThere(entry: ChatEntry): Promise<void> {
   if (!(await mayDeleteChat(entry))) return
   if (!(await host().remote?.remove(entry))) busy.failed(`${entry.name ?? 'The chat'} could not be deleted.`)
 }
-export async function renamed(entry: ChatEntry | null, name: string): Promise<void> {
-  if (entry?.path && name && name !== entry.name) await host().rename(entry.path, `${name}.chat`)
+export async function renamed(id: string, was: string, name: string): Promise<void> {
+  if (!name || name === was) return
+  const path = store().entry(id)?.path
+  if (path) await host().rename(path, `${name}.chat`)
+  else busy.failed(`${was} could not be renamed.`)
 }
