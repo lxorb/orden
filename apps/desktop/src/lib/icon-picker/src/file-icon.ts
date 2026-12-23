@@ -1,24 +1,24 @@
 import { frontMatterEdits } from '@orden/markdown/front-matter'
 import { isCanvasTarget, isChatTarget, isPagesTarget, isTermTarget, isWebTarget } from '@orden/markdown/links'
 import { oneEdit, type TextEdit } from '@orden/markdown/edits'
-import { isFolderNote } from '../../tree/src/api'
+import { folderOfNote } from '../../tree/src/api'
 import { ICON_COLOUR_KEY, ICON_KEY, readTint, message } from '../../ui-kit/src/api'
 import { changeOf } from '@orden/scan/search/replace'
 import { sayNotice } from '@orden/contracts'
-import { folderOf, isMarkdownPath } from '../../platform/src/api'
+import { isMarkdownPath } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
 export async function setFileIcon(path: string, value: string | null, tint: string | null = null): Promise<void> {
   const colour = value === null ? null : readTint(tint)
   if (isMarkdownPath(path)) {
-    if (isFolderNote(path)) workspace.setFolderIcon(folderOf(path), null)
+    const folder = folderOfNote(workspace.spaces, path)
+    if (folder) workspace.setFolderIcon(folder, null)
     workspace.itemMeta.set(path, { [ICON_KEY]: value, [ICON_COLOUR_KEY]: colour })
     await withoutOwnKeys(path, [ICON_KEY, ICON_COLOUR_KEY])
     return
   }
   const before = await workspace.noteText(path)
   if (before === null) return
-  if (isFolderNote(path)) workspace.setFolderIcon(folderOf(path), null)
   const edit = isWebTarget(path)
     ? await webIconEdit(path, before, value, colour)
     : isChatTarget(path)

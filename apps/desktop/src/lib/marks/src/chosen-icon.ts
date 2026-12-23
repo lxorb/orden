@@ -3,13 +3,13 @@ import { isOwnPage } from '@orden/scan/own-pages'
 import type { ItemMeta } from '@orden/sync-core'
 import { webPages } from '@orden/contracts'
 import type { FileMark } from './file-mark'
-import { folderNote, isFolderNote } from '../../tree/src/api'
+import { folderNote, folderOfNote } from '../../tree/src/api'
 import { brandIcon, ICON_COLOUR_KEY, ICON_KEY, readIcon, siteBrand } from '../../ui-kit/src/api'
 import { elsewhere, links } from '../../link-index/src/api'
 import { folderOf, isMarkdownPath, samePath, withinSpace } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
-const mapKey = (path: string): string => (isFolderNote(path) ? folderOf(path) : path)
+const mapKey = (path: string): string => folderOfNote(workspace.spaces, path) ?? path
 function awayIn(path: string): string | null {
   let home: string | null = null
   for (const space of workspace.spaces) {
