@@ -1,16 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
-import { hash32, seedPlane } from '@orden/sync-core'
+import { seedPlane } from '@orden/sync-core'
 import * as Y from 'yjs'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { attachPlane } from './binding'
 import { Engine } from './engine'
 import { MemoryDisk } from './memory-disk'
-import { MemoryStore } from './memory-store'
-import { numbersRow, wantedRow } from './records'
-import { put } from './store'
-import type { World } from './world'
+import { documentRows, entryRow, seededStore, spaceRows } from '../test/sim-device'
+import { testWorld } from '../test/test-world'
 
 const ROOT = '/device/space'
 const SPACE = 'space'
@@ -22,53 +20,15 @@ function plane(...nodes: Canvas['nodes']): Canvas {
   return readCanvas(writeCanvas({ nodes, edges: [], ink: [], at: {}, gone: {} }))
 }
 async function device(on: Canvas) {
-  const store = new MemoryStore('d0')
-  const seeding = store.open()
-  const confirmed = seedPlane(ID, 1, on)
-  await seeding.write([
-    put('spaces', { space_id: SPACE, root: ROOT, cursor: 1, role: 'owner', store: null }),
-    put('meta', wantedRow(SPACE, new Map())),
-    put('entries', {
-      id: ID,
-      space_id: SPACE,
-      kind: 'canvas',
-      parent: null,
-      name: 'Board.canvas',
-      local_path: 'Board.canvas',
-      file_key: null,
-      written_hash: null,
-      mtime: null,
-      size: null,
-      seq: 1,
-      deleted: false,
-    }),
-    put('docs', {
-      id: ID,
-      epoch: 1,
-      client_id: hash32('d0', ID),
-      confirmed,
-      confirmed_sv: Y.encodeStateVectorFromUpdateV2(confirmed),
-      pending: null,
-      pending_at: null,
-    }),
-    put('meta', numbersRow(ID, { seq: 1, pulled: 1, pending: false, flight: null })),
-    put('written', { id: ID, text: writeCanvas(on) }),
+  const text = writeCanvas(on)
+  const board = entryRow({ id: ID, space_id: SPACE, kind: 'canvas', name: 'Board.canvas' })
+  const store = await seededStore('d0', [
+    ...spaceRows(SPACE, ROOT, 1),
+    ...documentRows(board, seedPlane(ID, 1, on), text),
   ])
-  await seeding.cleanExit(true)
   const disk = new MemoryDisk()
-  await disk.typed(`${ROOT}/Board.canvas`, writeCanvas(on))
-  const world: World = {
-    disk,
-    account: { ask: () => Promise.resolve(null) },
-    name: 'd0',
-    now: () => 1000,
-    random: Math.random,
-    digest: (text) => Promise.resolve(String(hash32('a', text))),
-    join: (root, path) => `${root}/${path}`,
-    foldsCase: true,
-    platform: 'other',
-  }
-  return { store, engine: await Engine.start(world, store.open()) }
+  await disk.typed(`${ROOT}/Board.canvas`, text)
+  return { store, engine: await Engine.start(testWorld(disk), store.open()) }
 }
 function surface(canvas: Canvas): PlaneSurface & { heard: Canvas[] } {
   const made = {

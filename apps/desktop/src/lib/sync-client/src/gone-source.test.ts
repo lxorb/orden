@@ -3,11 +3,11 @@ import { MemoryDisk } from './memory-disk'
 import { settleDisk } from './pass'
 import { SpaceState } from './places'
 import type { EntryRow } from './store'
+import { entryRow, spaceRow } from '../test/sim-device'
 
 const ROOT = '/r'
 function row(id: string, kind: string, parent: string | null, name: string, local: string): EntryRow {
-  const at = { file_key: null, written_hash: null, mtime: null, size: null, deleted: false }
-  return { id, space_id: 's', kind, parent, name, local_path: local, seq: 1, ...at }
+  return entryRow({ id, kind, parent, name, local_path: local })
 }
 function setUp(rows: EntryRow[], files: Record<string, string>) {
   const disk = new MemoryDisk()
@@ -18,7 +18,7 @@ function setUp(rows: EntryRow[], files: Record<string, string>) {
     if (!(await disk.exists(from))) throw new Error('nothing to rename')
     return move(from, to)
   }
-  const space = new SpaceState({ space_id: 's', root: ROOT, cursor: 9, role: 'owner', store: null }, rows, [], 'd', {
+  const space = new SpaceState(spaceRow('s', ROOT, 9), rows, [], 'd', {
     platform: 'linux',
     foldsCase: false,
     disk,

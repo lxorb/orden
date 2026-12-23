@@ -3,21 +3,10 @@ import { MemoryDisk } from './memory-disk'
 import { settle, SpaceState } from './places'
 import type { Op } from '@orden/sync-core'
 import type { EntryRow } from './store'
+import { entryRow, spaceRow } from '../test/sim-device'
 
-const row = (id: string, kind: string, parent: string | null, name: string, local: string) => ({
-  id,
-  space_id: 's',
-  kind,
-  parent,
-  name,
-  local_path: local,
-  file_key: null,
-  written_hash: null,
-  mtime: null,
-  size: null,
-  seq: 1,
-  deleted: false,
-})
+const row = (id: string, kind: string, parent: string | null, name: string, local: string) =>
+  entryRow({ id, kind, parent, name, local_path: local })
 const looks =
   (disk: MemoryDisk, root = '/r') =>
   (one: EntryRow) =>
@@ -35,13 +24,10 @@ describe('a folder renamed while a note was moved into it', () => {
       const inside = row('I', 'note', 'X', 'in.md', 'B/in.md')
       const note = row('N', 'note', 'X', 'N.md', 'N.md')
       const entries = order === 'the note first' ? [note, folder, inside] : [folder, note, inside]
-      const space = new SpaceState(
-        { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
-        entries,
-        [],
-        'd',
-        { platform: 'linux', foldsCase: true } as never,
-      )
+      const space = new SpaceState(spaceRow('s', '/r', 9), entries, [], 'd', {
+        platform: 'linux',
+        foldsCase: true,
+      } as never)
       const how = {
         disk,
         join: (a: string, b: string) => `${a}/${b}`,
@@ -70,13 +56,10 @@ describe('a folder moved into a new folder that took its old name', () => {
     const fresh = row('P', 'folder', null, 'Projects', '')
     const old = row('O', 'folder', 'P', 'Old', 'Projects')
     const plan = row('N', 'note', 'O', 'plan.md', 'Projects/plan.md')
-    const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
-      [fresh, old, plan],
-      [],
-      'd',
-      { platform: 'linux', foldsCase: true } as never,
-    )
+    const space = new SpaceState(spaceRow('s', '/r', 9), [fresh, old, plan], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+    } as never)
     await settle(space, {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
@@ -106,13 +89,10 @@ describe('a move the disk refuses', () => {
     }
     const pdf = row('P', 'file', null, 'X.pages.pdf', 'X.pdf')
     const note = row('N', 'note', null, 'b.md', 'a.md')
-    const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
-      [pdf, note],
-      [],
-      'd',
-      { platform: 'linux', foldsCase: true } as never,
-    )
+    const space = new SpaceState(spaceRow('s', '/r', 9), [pdf, note], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+    } as never)
     await settle(space, {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
@@ -138,13 +118,10 @@ describe('a delete or a new folder the disk refuses', () => {
     const pdf = { ...row('P', 'file', null, 'X.pdf', 'X.pdf'), deleted: true }
     const note = row('N', 'note', null, 'b.md', 'a.md')
     const forgotten: string[] = []
-    const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
-      [pdf, note],
-      [],
-      'd',
-      { platform: 'linux', foldsCase: true } as never,
-    )
+    const space = new SpaceState(spaceRow('s', '/r', 9), [pdf, note], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+    } as never)
     await settle(space, {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
@@ -169,13 +146,10 @@ describe('a delete or a new folder the disk refuses', () => {
     const folder = row('F', 'folder', null, 'F', '')
     const into = row('A', 'note', 'F', 'a.md', 'a.md')
     const other = row('C', 'note', null, 'd.md', 'c.md')
-    const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
-      [folder, into, other],
-      [],
-      'd',
-      { platform: 'linux', foldsCase: true } as never,
-    )
+    const space = new SpaceState(spaceRow('s', '/r', 9), [folder, into, other], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+    } as never)
     await settle(space, {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
@@ -207,7 +181,7 @@ describe('a file waiting aside', () => {
       const mover = row('E', 'note', null, 'a.md', 'c.md')
       const folder = row('F', 'folder', null, 'a:b', '')
       const space = new SpaceState(
-        { space_id: 's', root: '/spaces/Shared', cursor: 9, role: 'write', store: null },
+        spaceRow('s', '/spaces/Shared', 9, 'write'),
         [mover, holder, folder],
         [],
         'd',
@@ -234,7 +208,7 @@ describe('what a space holds at a path', () => {
       return seed % most
     }
     const names = ['a.md', 'A.md', 'b.md', 'Ä.md', 'Ä.md', 'f/a.md', 'F/A.md', 'f/g/b.md', 'F/G', '']
-    const space = new SpaceState({ space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null }, [], [], 'd', {
+    const space = new SpaceState(spaceRow('s', '/r', 9), [], [], 'd', {
       platform: 'linux',
       foldsCase: true,
     } as never)
@@ -287,7 +261,7 @@ describe('what a space holds at a path', () => {
 describe('an ask for what a space holds at a path', () => {
   test('does not walk every entry, so a sync of many notes is not slowed by each one', () => {
     const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
+      spaceRow('s', '/r', 9),
       Array.from({ length: 2000 }, (_, at) => row(`e${String(at)}`, 'note', null, 'x.md', `Note ${String(at)}.md`)),
       [],
       'd',
@@ -321,13 +295,10 @@ describe('a tree of many folders gone from the account', () => {
         )
       }
     }
-    const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
-      rows.reverse(),
-      [],
-      'd',
-      { platform: 'linux', foldsCase: true } as never,
-    )
+    const space = new SpaceState(spaceRow('s', '/r', 9), rows.reverse(), [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+    } as never)
     const top = space.entries.get('top')
     if (top) space.put(top, { deleted: true })
     space.changed()
@@ -353,7 +324,7 @@ describe('a tree of many folders gone from the account', () => {
 describe('a folder the tree shows with nothing of it on this disk', () => {
   test('is the folder a note made or moved there goes into, not a new one of the same name', () => {
     const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
+      spaceRow('s', '/r', 9),
       [row('W', 'folder', null, 'Work', ''), row('N', 'note', 'W', 'away.md', '')],
       [],
       'd',
@@ -365,20 +336,17 @@ describe('a folder the tree shows with nothing of it on this disk', () => {
   })
   test('is not one that is gone', () => {
     const gone = { ...row('W', 'folder', null, 'Work', ''), deleted: true }
-    const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
-      [gone],
-      [],
-      'd',
-      { platform: 'linux', foldsCase: true } as never,
-    )
+    const space = new SpaceState(spaceRow('s', '/r', 9), [gone], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+    } as never)
     expect(space.folderAt('Work')).toBeUndefined()
   })
 })
 describe('two entries of one name beside one that holds its number', () => {
   test('numbers the second past the number the other holds, never onto it (#1630)', () => {
     const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
+      spaceRow('s', '/r', 9),
       [
         row('a', 'file', null, 'App.application', 'App.application'),
         row('b', 'file', null, 'App.application', ''),
@@ -398,7 +366,7 @@ describe('two entries of one name beside one that holds its number', () => {
 describe('the names a space shows for what the account holds', () => {
   const named = (root: string, platform: string) => {
     const entries = [row('Q', 'note', null, 'What? Now.md', ''), row('C', 'note', null, 'Q1: costs.md', '')]
-    const space = new SpaceState({ space_id: 's', root, cursor: 9, role: 'owner', store: null }, entries, [], 'd', {
+    const space = new SpaceState(spaceRow('s', root, 9), entries, [], 'd', {
       platform,
       foldsCase: true,
     } as never)
@@ -417,7 +385,7 @@ describe('the names a space shows for what the account holds', () => {
 describe('an answer to a folder op', () => {
   const space = (rows: EntryRow[], outbox: Op[] = []) =>
     new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
+      spaceRow('s', '/r', 9),
       rows,
       outbox.map((op) => ({ row: {} as never, record: { t: 'op', op } })),
       'd',
@@ -465,13 +433,10 @@ describe('a note wanted at the name of the folder it was left in', () => {
     disk.files.set('/r/Old/Ideas.md', 'i')
     const folder = row('F', 'folder', null, 'work', 'Old')
     const note = row('N', 'note', null, 'Old', 'Old/Ideas.md')
-    const space = new SpaceState(
-      { space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null },
-      [folder, note],
-      [],
-      'd',
-      { platform: 'linux', foldsCase: true } as never,
-    )
+    const space = new SpaceState(spaceRow('s', '/r', 9), [folder, note], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+    } as never)
     space.emptied.add('work')
     const how = {
       disk,

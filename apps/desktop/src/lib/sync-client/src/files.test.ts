@@ -9,23 +9,11 @@ import { settleDisk } from './pass'
 import { MemoryDisk } from './memory-disk'
 import { SpaceState, Unsent } from './places'
 import type { EntryRow } from './store'
+import { entryRow, spaceRow } from '../test/sim-device'
 
 const ROOT = '/r'
 function row(id: string, name: string, local: string, key: string): EntryRow {
-  return {
-    id,
-    space_id: 's',
-    kind: 'file',
-    parent: null,
-    name,
-    local_path: local,
-    file_key: key,
-    written_hash: local ? key : null,
-    mtime: null,
-    size: null,
-    seq: 1,
-    deleted: false,
-  }
+  return entryRow({ id, kind: 'file', name, local_path: local, file_key: key, written_hash: local ? key : null })
 }
 function fixture(bytes: string, role = 'owner') {
   const disk = new MemoryDisk()
@@ -63,13 +51,7 @@ function fixture(bytes: string, role = 'owner') {
       },
     },
   }
-  const space = new SpaceState(
-    { space_id: 's', root: ROOT, cursor: 9, role, store: null },
-    [entry],
-    [],
-    'd',
-    world as never,
-  )
+  const space = new SpaceState(spaceRow('s', ROOT, 9, role), [entry], [], 'd', world as never)
   const held = new Set<string>()
   const core = {
     touched: new Unsent(),
@@ -326,13 +308,7 @@ describe('a file that comes down into a folder not yet where the app shows it (l
     await disk.mkdir(`${ROOT}/Work`)
     const folder = { ...row('w', 'Plans', 'Work', ''), kind: 'folder', file_key: null, written_hash: null }
     Object.assign(entry, { parent: 'w' })
-    const space = new SpaceState(
-      { space_id: 's', root: ROOT, cursor: 9, role: 'owner', store: null },
-      [folder, entry],
-      [],
-      'd',
-      core.world as never,
-    )
+    const space = new SpaceState(spaceRow('s', ROOT, 9), [folder, entry], [], 'd', core.world as never)
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(entry.local_path).toBe('Work/App.application')
     expect([...disk.folders].sort()).toEqual([ROOT, `${ROOT}/Work`])

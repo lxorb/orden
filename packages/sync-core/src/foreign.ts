@@ -1,4 +1,4 @@
-export type ForeignTool = 'Proton' | 'Dropbox' | 'OneDrive' | 'Syncthing' | 'Nextcloud' | 'ownCloud' | 'Seafile'
+type ForeignTool = 'Proton' | 'Dropbox' | 'OneDrive' | 'Syncthing' | 'Nextcloud' | 'ownCloud' | 'Seafile'
 export interface ForeignCopy {
   tool: ForeignTool
   original: string

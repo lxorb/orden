@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { spaceRow } from '../test/sim-device'
 import { put } from './store'
 
 let kept: Map<string, string>
@@ -33,7 +34,7 @@ test('the first change still to be sent asks, and a change the account already h
   await import('../../sync-ports')
   const { openWeb } = await import('./browser-store')
   const store = await openWeb('kept-account')
-  await store.write([put('spaces', { space_id: 's', root: 'r', cursor: 0, role: null, store: null })])
+  await store.write([put('spaces', spaceRow('s', 'r'))])
   expect(asked).toBe(0)
   await store.write([put('outbox', { op_id: 'o', space_id: 's', op: new Uint8Array([1]), seen: 1, made_at: 2 })])
   await vi.waitFor(() => expect(asked).toBe(1))

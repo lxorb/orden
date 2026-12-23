@@ -24,12 +24,14 @@ vi.mock('./cadence', async (importOriginal) => {
   return { ...original, nextPassIn }
 })
 vi.mock('./app-world', async () => {
-  const { memoryWorld } = await import('./memory-world')
-  return { appWorld: () => memoryWorld({ list: () => Promise.resolve(folder.listed) }) }
+  const { MemoryDisk } = await import('./memory-disk')
+  const { testWorld } = await import('../test/test-world')
+  return { appWorld: () => testWorld(new MemoryDisk(), { list: () => Promise.resolve(folder.listed) }) }
 })
 crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
 vi.stubGlobal('localStorage', memoryStorage())
 const { get, MemoryStore, put, runner, scan } = await import('./api')
+const { entryRow, spaceRow } = await import('../test/sim-device')
 const { account } = await import('../../accounts/src/account.svelte')
 describe('the engine kept signed out', () => {
   beforeEach(async () => {
@@ -86,29 +88,12 @@ describe('the engine kept signed out', () => {
     const local = new MemoryStore('local')
     crate.mems.set('local', local)
     const id = '7d'.repeat(16)
-    await local.open().write([
-      put('spaces', {
-        space_id: 'local-9',
-        root: '/Vault/Notes',
-        cursor: 1,
-        role: 'owner',
-        store: null,
-      }),
-      put('entries', {
-        id,
-        space_id: 'local-9',
-        kind: 'note',
-        parent: null,
-        name: 'Plan.md',
-        local_path: 'Plan.md',
-        file_key: null,
-        written_hash: null,
-        mtime: null,
-        size: null,
-        seq: 1,
-        deleted: false,
-      }),
-    ])
+    await local
+      .open()
+      .write([
+        put('spaces', spaceRow('local-9', '/Vault/Notes', 1)),
+        put('entries', entryRow({ id, space_id: 'local-9', name: 'Plan.md' })),
+      ])
     const { noteRootsMoved, rootsMoved } = await import('../../workspace/src/roots-moved')
     noteRootsMoved([{ from: '/Vault/Notes', to: '/Spaces/Notes' }])
     const { workspace } = await import('../../workspace/src/api')
@@ -131,25 +116,14 @@ describe('the engine kept signed out', () => {
     const local = new MemoryStore('local')
     crate.mems.set('local', local)
     const id = '4e'.repeat(16)
-    await local.open().write([
-      put('spaces', { space_id: 'local-4', root: '/Drive/Notes', cursor: 1, role: 'owner', store: null }),
-      put('entries', {
-        id,
-        space_id: 'local-4',
-        kind: 'note',
-        parent: null,
-        name: 'Plan.md',
-        local_path: 'Plan.md',
-        file_key: null,
-        written_hash: null,
-        mtime: null,
-        size: null,
-        seq: 1,
-        deleted: false,
-      }),
-      put('meta', { key: mountKey('local-4'), value: 'drive' }),
-      put('meta', { key: 'first:local-4', value: 1 }),
-    ])
+    await local
+      .open()
+      .write([
+        put('spaces', spaceRow('local-4', '/Drive/Notes', 1)),
+        put('entries', entryRow({ id, space_id: 'local-4', name: 'Plan.md' })),
+        put('meta', { key: mountKey('local-4'), value: 'drive' }),
+        put('meta', { key: 'first:local-4', value: 1 }),
+      ])
     const { workspace } = await import('../../workspace/src/api')
     workspace.changeSpaces(() => [])
     const kept = async () => {
@@ -181,8 +155,8 @@ describe('the engine kept signed out', () => {
     await local
       .open()
       .write([
-        put('spaces', { space_id: 'local-6', root: '/Spaces/Notes', cursor: 1, role: 'owner', store: null }),
-        put('spaces', { space_id: 'local-7', root: '/Spaces/Ideas', cursor: 1, role: 'owner', store: null }),
+        put('spaces', spaceRow('local-6', '/Spaces/Notes', 1)),
+        put('spaces', spaceRow('local-7', '/Spaces/Ideas', 1)),
       ])
     const { workspace } = await import('../../workspace/src/api')
     workspace.changeSpaces(() => [{ id: 'w7', name: 'Ideas', root: '/Spaces/Ideas' }])
@@ -206,23 +180,12 @@ describe('the engine kept signed out', () => {
     const local = new MemoryStore('local')
     crate.mems.set('local', local)
     const id = '3c'.repeat(16)
-    await local.open().write([
-      put('spaces', { space_id: 'local-1', root: '/Notes', cursor: 1, role: 'owner', store: null }),
-      put('entries', {
-        id,
-        space_id: 'local-1',
-        kind: 'note',
-        parent: null,
-        name: 'Plan.md',
-        local_path: 'Plan.md',
-        file_key: null,
-        written_hash: null,
-        mtime: null,
-        size: null,
-        seq: 1,
-        deleted: false,
-      }),
-    ])
+    await local
+      .open()
+      .write([
+        put('spaces', spaceRow('local-1', '/Notes', 1)),
+        put('entries', entryRow({ id, space_id: 'local-1', name: 'Plan.md' })),
+      ])
     Object.assign(account, { user: { id: 'u2', syncVersion: 2 } })
     await Promise.all([runner.dropLocal(), runner.start()])
     expect(crate.log).toContain('forget local')
@@ -237,23 +200,12 @@ describe('the engine kept signed out', () => {
     const kept = new MemoryStore('u3')
     crate.mems.set('u3', kept)
     const id = '5f0c1d7e-2b8a-4c1e-9d3f-0a1b2c3d4e5f'
-    await kept.open().write([
-      put('spaces', { space_id: 's3', root: '/Notes', cursor: 1, role: 'owner', store: null }),
-      put('entries', {
-        id,
-        space_id: 's3',
-        kind: 'note',
-        parent: null,
-        name: 'Plan.md',
-        local_path: 'Plan.md',
-        file_key: null,
-        written_hash: null,
-        mtime: null,
-        size: null,
-        seq: 1,
-        deleted: false,
-      }),
-    ])
+    await kept
+      .open()
+      .write([
+        put('spaces', spaceRow('s3', '/Notes', 1)),
+        put('entries', entryRow({ id, space_id: 's3', name: 'Plan.md' })),
+      ])
     Object.assign(account, { user: { id: 'u3', syncVersion: 2 } })
     await runner.start()
     await runner.signedOut('u3')

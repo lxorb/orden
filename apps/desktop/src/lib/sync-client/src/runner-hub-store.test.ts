@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { locksOf } from '../test/window-pair'
 import { crate, crateStore, deviceOfStore } from './memory-crate'
+import { entryRow, spaceRow } from '../test/sim-device'
+import { locksOf } from '../test/window-pair'
 vi.mock('./store', (original) => crateStore(original as never))
 const asks = { hang: false, tokens: [] as (() => string | null)[] }
 vi.mock('./app-world', async () => {
-  const { memoryWorld } = await import('./memory-world')
+  const { MemoryDisk } = await import('./memory-disk')
+  const { testWorld } = await import('../test/test-world')
   return {
     appWorld: (token: () => string | null) => {
       asks.tokens.push(token)
-      return memoryWorld({ account: { ask: () => (asks.hang ? new Promise(() => undefined) : Promise.resolve(null)) } })
+      const ask = () => (asks.hang ? new Promise<null>(() => undefined) : Promise.resolve(null))
+      return testWorld(new MemoryDisk(), { account: { ask } })
     },
   }
 })
@@ -75,21 +78,8 @@ describe('the hub asking the device id', () => {
     const id = '3c'.repeat(16)
     const seed = local.open()
     await seed.write([
-      put('spaces', { space_id: 'local-1', root: '/Notes', cursor: 1, role: 'owner', store: null }),
-      put('entries', {
-        id,
-        space_id: 'local-1',
-        kind: 'note',
-        parent: null,
-        name: 'Plan.md',
-        local_path: 'Plan.md',
-        file_key: null,
-        written_hash: null,
-        mtime: null,
-        size: null,
-        seq: 1,
-        deleted: false,
-      }),
+      put('spaces', spaceRow('local-1', '/Notes', 1)),
+      put('entries', entryRow({ id, space_id: 'local-1', name: 'Plan.md' })),
     ])
     await seed.close()
     await storeHere('u1')
@@ -241,10 +231,7 @@ describe('the device id read beside the store', () => {
     const mem = await storeHere('u1')
     const { put } = await import('./store')
     const kept = mem.open()
-    await kept.write([
-      put('spaces', { space_id: 's1', root: '/Notes', cursor: 1, role: 'owner', store: null }),
-      put('meta', { key: 'first:s1', value: '1' }),
-    ])
+    await kept.write([put('spaces', spaceRow('s1', '/Notes', 1)), put('meta', { key: 'first:s1', value: '1' })])
     await kept.cleanExit(true)
     await kept.close()
     const a = await aWindow()
