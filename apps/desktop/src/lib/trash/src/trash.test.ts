@@ -1,4 +1,4 @@
-import { providePort, WriteRefused } from '@orden/contracts'
+import { providePort, type SyncFileOp, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { freshAnswer } from '../../../../test/disk'
@@ -25,7 +25,6 @@ function onlyTrashed(): Entry {
 }
 let counter = 0
 const calls: string[] = []
-const heard: string[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: withLook((command: string, args?: Record<string, unknown>) => answered(command, args)),
@@ -344,13 +343,13 @@ describe('signed out', () => {
     await workspace.remove('/space/Idea.md', false)
     deviceTrash = []
     calls.length = 0
-    const { hearNoteWrites } = await import('../../platform/src/api')
-    const deaf = hearNoteWrites((path) => heard.push(path))
+    const told: SyncFileOp[] = []
+    const deaf = workspace.fileOps.follow((op) => told.push(op))
     await workspace.undoFileAction()
     deaf()
     expect(calls).toContain('write_note')
     expect(notes.get('/space/Idea.md')).toBe('# Idea')
-    expect(heard).toContain('/space/Idea.md')
+    expect(told).toMatchObject([{ op: 'created', path: '/space/Idea.md', putBack: true }])
     expect(workspace.undone.stack).toEqual([])
   })
   test('an undo that could not happen stays on the stack to be tried again', async () => {
