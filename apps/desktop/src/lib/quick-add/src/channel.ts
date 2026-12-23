@@ -1,5 +1,6 @@
 import type { Entry } from './entry'
 import { isRecord } from '../../platform/src/api'
+import { isPriority } from '../../tasks-model/src/api'
 
 export const CHANNEL = 'orden-quick-add'
 export const ANSWERING = 'orden-quick-add-answering'
@@ -12,12 +13,12 @@ const isString = (value: unknown): value is string => typeof value === 'string'
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString)
 const optional = (value: unknown, check: (one: unknown) => boolean) => value === undefined || check(value)
 function isEntry(value: unknown): value is Entry {
-  if (!isRecord(value) || !isString(value.text) || !isRecord(value.fields)) return false
-  const { fields } = value
+  if (!isRecord(value) || !isString(value.title)) return false
+  const days = ['start', 'startTime', 'deadline', 'deadlineTime', 'repeat']
   return (
-    strings(fields.tags) &&
-    ['due', 'time', 'recurrence', 'deadline', 'deadlineTime'].every((key) => optional(fields[key], isString)) &&
-    optional(fields.priority, (one) => one === 1 || one === 2 || one === 3 || one === 4) &&
+    strings(value.labels) &&
+    days.every((key) => optional(value[key], (one) => one === null || isString(one))) &&
+    optional(value.priority, isPriority) &&
     optional(value.description, isString)
   )
 }

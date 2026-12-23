@@ -39,7 +39,7 @@ export { followingMoves } from './relink'
 export { TodoStore, type StoreWorld } from './store.svelte'
 export { MemoryTodoDisk, MemoryTodoServer, type TodoServer } from './records'
 export { startTodos, todos } from './start.svelte'
-export { addEntry, addTask, listed, priorityOf, tickTask } from './actions'
+export { addEntry, addTask, listed, tickTask } from './actions'
 export {
   type Board,
   type BoardChange,

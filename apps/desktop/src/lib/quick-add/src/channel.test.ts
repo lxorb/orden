@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { addingOnce, asking, heard, type Said } from './channel'
 
 describe('what the global window and the app say', () => {
-  const task = { text: 'Call mum', fields: { tags: ['family'], due: '2026-11-20' } }
+  const task = { title: 'Call mum', labels: ['family'], start: '2026-11-20' }
   test('is heard when it is one of ours', () => {
     expect(heard({ kind: 'hello' })).toEqual({ kind: 'hello' })
     expect(heard({ kind: 'task', id: 'a3', entry: task, open: false })).toEqual({
@@ -21,14 +21,14 @@ describe('what the global window and the app say', () => {
   test('and nothing else is', () => {
     expect(heard(null)).toBeNull()
     expect(heard('task')).toBeNull()
-    expect(heard({ kind: 'task', id: '1', entry: { text: 1, fields: {} }, open: false })).toBeNull()
+    expect(heard({ kind: 'task', id: '1', entry: { title: 1, labels: [] }, open: false })).toBeNull()
     expect(heard({ kind: 'task', entry: task, open: false })).toBeNull()
     expect(heard({ kind: 'added', id: 1, ok: true })).toBeNull()
     expect(
       heard({
         kind: 'task',
         id: '1',
-        entry: { ...task, fields: { ...task.fields, priority: 9 } },
+        entry: { ...task, priority: 9 },
         open: true,
       }),
     ).toBeNull()
@@ -36,7 +36,7 @@ describe('what the global window and the app say', () => {
   })
 })
 describe('a task the app was slow to answer for', () => {
-  const task = { text: 'Call mum', fields: { tags: [] } }
+  const task = { title: 'Call mum', labels: [] }
   afterEach(() => {
     vi.useRealTimers()
   })
@@ -48,7 +48,7 @@ describe('a task the app was slow to answer for', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(await first).toBe(false)
     const again = asked.ask(task, false)
-    const other = asked.ask({ ...task, text: 'Call dad' }, false)
+    const other = asked.ask({ ...task, title: 'Call dad' }, false)
     const [one, two, three] = sent.map((said) => (said.kind === 'task' ? said.id : ''))
     expect(two).toBe(one)
     expect(three).not.toBe(one)

@@ -6,27 +6,24 @@ import Clock from 'lucide/dist/esm/icons/clock.mjs'
 import Flag from 'lucide/dist/esm/icons/flag.mjs'
 import Hash from 'lucide/dist/esm/icons/hash.mjs'
 import { addDays, weekday } from '@orden/bases'
-import type { Priority } from '@orden/markdown/task-line'
+import type { Priority } from '../../tasks-model/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { dayWords } from './labels'
 
-export interface When {
-  due?: string | undefined
-  time?: string | undefined
-}
 const weekendOf = (today: string) => addDays(today, (6 - weekday(today) + 7) % 7)
-export type Ask = (kind: 'date' | 'time', value: string | undefined) => Promise<string | null>
+export type Ask = (kind: 'date' | 'time', value: string | null) => Promise<string | null>
 export function dayRows(
-  current: When,
+  current: string | null,
+  time: string | null,
   today: string,
-  set: (when: { due: string | null; time?: string | null }) => void,
+  set: (day: string | null, time: string | null) => void,
   ask: Ask,
 ): MenuEntry[] {
-  const day = (due: string) => ({
-    label: dayWords(due, today),
+  const day = (one: string) => ({
+    label: dayWords(one, today),
     icon: CalendarDays,
-    checked: current.due === due,
-    run: () => set({ due }),
+    checked: current === one,
+    run: () => set(one, time),
   })
   const weekend = weekendOf(today)
   return [
@@ -39,23 +36,23 @@ export function dayRows(
       label: 'Pick a date…',
       icon: CalendarSearch,
       asks: true,
-      run: () => void ask('date', current.due).then((due) => due && set({ due })),
+      run: () => void ask('date', current).then((one) => one && set(one, time)),
     },
     {
       label: 'Set a time…',
       icon: Clock,
       asks: true,
-      run: () => void ask('time', current.time).then((time) => time && set({ due: current.due ?? today, time })),
+      run: () => void ask('time', time).then((one) => one && set(current ?? today, one)),
     },
-    ...(current.due ? [DIVIDER, { label: 'No date', icon: CalendarX, run: () => set({ due: null, time: null }) }] : []),
+    ...(current ? [DIVIDER, { label: 'No date', icon: CalendarX, run: () => set(null, null) }] : []),
   ]
 }
 export const priorityRows = (current: Priority, set: (priority: Priority) => void): MenuEntry[] =>
-  ([1, 2, 3, 4] as const).map((level) => ({
-    label: `Priority ${level}`,
+  ([3, 2, 1, 0] as const).map((priority) => ({
+    label: `Priority ${String(4 - priority)}`,
     icon: Flag,
-    checked: current === level,
-    run: () => set(level),
+    checked: current === priority,
+    run: () => set(priority),
   }))
 export function tagRows(
   current: readonly string[],

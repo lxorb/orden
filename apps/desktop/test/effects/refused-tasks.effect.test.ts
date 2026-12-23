@@ -47,7 +47,7 @@ test('a task on its way is handed over once, and what is typed after it stays', 
   const handed: string[] = []
   let answer!: (taken: boolean) => void
   draw((entry) => {
-    handed.push(entry.text)
+    handed.push(entry.title)
     return new Promise((resolve) => (answer = resolve))
   })
   type('Call Ada')
@@ -62,7 +62,7 @@ test('a task on its way is handed over once, and what is typed after it stays', 
 })
 test('every line pasted becomes a task of its own', async () => {
   const handed: string[] = []
-  draw((entry) => handed.push(entry.text) > 0)
+  draw((entry) => handed.push(entry.title) > 0)
   const event = new Event('paste', { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'Milk\nCall Ada' } })
   field().dispatchEvent(event)

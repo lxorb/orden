@@ -44,7 +44,7 @@ describe('the day a todo starts on', () => {
       title: 'Pay rent',
       labels: [],
       start,
-      chips: [{ kind: 'when', from: 9, to: 9 + day.length }],
+      chips: [{ kind: 'when', says: ['start'], from: 9, to: 9 + day.length }],
     })
   })
   test.each([

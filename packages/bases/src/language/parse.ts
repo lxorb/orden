@@ -1,6 +1,5 @@
 import { TAG_NAME } from '@orden/markdown/tags'
 import { tagsIn } from '@orden/markdown/task-line'
-import type { Priority, Remind } from '@orden/markdown/task-line'
 import { addDays } from '../dates'
 import { nextDate, ruleText } from '../recurrence'
 import { TODO_LIMITS } from '../todo-changes'
@@ -15,30 +14,21 @@ interface Span {
   from: number
   to: number
 }
-interface Chip extends Span {
-  kind: 'when' | 'repeat' | 'priority' | 'tag' | 'deadline'
-}
-export interface QuickFields {
-  due?: string
-  time?: string
-  recurrence?: string
-  priority?: Priority
-  tags: string[]
-  assignee?: string
-  remind: Remind[]
-  deadline?: string
-  deadlineTime?: string
-  duration?: number
-}
-export interface TypedTodo {
-  title: string
-  labels: string[]
+interface Said {
   start?: string
   startTime?: string
   deadline?: string
   deadlineTime?: string
   priority?: 0 | 1 | 2 | 3
   repeat?: string
+}
+interface Chip extends Span {
+  kind: 'when' | 'repeat' | 'priority' | 'tag' | 'deadline'
+  says: readonly (keyof Said)[]
+}
+export interface TypedTodo extends Said {
+  title: string
+  labels: string[]
   chips: Chip[]
 }
 const GRAMMARS: Record<string, Grammar> = { en: EN, 'en-us': EN_US, de: DE }
@@ -53,6 +43,7 @@ function grammarsFor(langs: readonly string[]): Grammar[] {
 }
 interface Found {
   kind: Chip['kind']
+  says: Chip['says']
   at: number
   end: number
   slots: readonly string[]
@@ -65,6 +56,7 @@ const PRIORITY = /^p([1-4])$/i
 function deadline(at: number, end: number, day: string, time: string | undefined): Found {
   return {
     kind: 'deadline',
+    says: time ? ['deadline', 'deadlineTime'] : ['deadline'],
     at,
     end,
     slots: ['deadline'],
@@ -97,6 +89,7 @@ function markAt(words: readonly Word[], at: number): Found | null {
   if (name && isLabel(name)) {
     return {
       kind: 'tag',
+      says: [],
       at,
       end: at + 1,
       slots: [`tag ${at}`],
@@ -108,7 +101,14 @@ function markAt(words: readonly Word[], at: number): Found | null {
   const level = key === '!!!' ? '1' : PRIORITY.exec(key)?.[1]
   if (!level) return null
   const priority = (4 - Number(level)) as 0 | 1 | 2 | 3
-  return { kind: 'priority', at, end: at + 1, slots: ['priority'], apply: (into) => (into.priority = priority) }
+  return {
+    kind: 'priority',
+    says: ['priority'],
+    at,
+    end: at + 1,
+    slots: ['priority'],
+    apply: (into) => (into.priority = priority),
+  }
 }
 function repeatsAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Found | null {
   const repeat = repeatAt(words, at, g, clock)
@@ -118,6 +118,7 @@ function repeatsAt(words: readonly Word[], at: number, g: Grammar, clock: Clock)
   const time = repeat.time ?? said?.time
   return {
     kind: 'repeat',
+    says: ['repeat', ...(first ? (['start'] as const) : []), ...(time ? (['startTime'] as const) : [])],
     at,
     end: said?.end ?? repeat.end,
     slots: ['repeat'],
@@ -142,6 +143,7 @@ function foundAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): 
   if (g.deadlineWords.has(bare(words[at]))) return deadline(at, end, day, time)
   return {
     kind: 'when',
+    says: time ? ['start', 'startTime'] : ['start'],
     at,
     end,
     passed: day < clock.today,
@@ -189,7 +191,7 @@ export function parseTodo(
     }
   }
   const chosen = standing(found)
-  const chips = chosen.map((one) => ({ kind: one.kind, ...spanOf(one) }))
+  const chips = chosen.map((one) => ({ kind: one.kind, says: one.says, ...spanOf(one) }))
   const out: TypedTodo = { title: wordsLeft(text, chips), labels: [], chips }
   for (const one of chosen) if (one.kind !== 'repeat') one.apply(out)
   for (const one of chosen) if (one.kind === 'repeat') one.apply(out)

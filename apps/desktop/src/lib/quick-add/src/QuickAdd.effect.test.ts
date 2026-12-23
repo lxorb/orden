@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { priorityOf, priorityTone } from '../../tasks-model/src/api'
+import { priorityTone } from '../../tasks-model/src/api'
 import type { Entry } from './entry'
 
 const QuickAdd = (await import('./QuickAdd.svelte')).default
@@ -41,6 +41,19 @@ function press(key: string) {
   field().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
   flushSync()
 }
+async function pick(name: string, said: string) {
+  const controls = [...target.querySelectorAll<HTMLButtonElement>('button.control')]
+  controls.find((one) => (one.ariaLabel ?? one.textContent).includes(name))?.click()
+  flushSync()
+  const row = await vi.waitFor(() => {
+    const rows = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
+    const found = rows.find((one) => one.textContent.includes(said))
+    if (!found) throw new Error('no row')
+    return found
+  })
+  row.click()
+  flushSync()
+}
 async function add(): Promise<Entry | undefined> {
   target.querySelector<HTMLButtonElement>('button.add')?.click()
   await vi.waitFor(() => expect(handed).toHaveLength(1))
@@ -70,28 +83,28 @@ test('a line read as a todo lights its chips and adds the todo they say', async 
   type('Buy milk #home p1 tomorrow {30 nov}')
   expect(chips()).toEqual(['#home', 'p1', 'tomorrow', '{30 nov}'])
   const entry = await add()
-  expect(entry?.text).toBe('Buy milk')
-  expect(entry?.fields.tags).toEqual(['home'])
-  expect(priorityOf(entry?.fields.priority)).toBe(3)
-  expect(entry?.fields.due).toBe('2026-11-20')
-  expect(entry?.fields.deadline).toBe('2026-11-30')
+  expect(entry).toEqual({
+    title: 'Buy milk',
+    labels: ['home'],
+    priority: 3,
+    start: '2026-11-20',
+    deadline: '2026-11-30',
+  })
 })
 test('a todo typed with every repeats from its first day', async () => {
   shown()
   type('Water plants every day')
   expect(chips()).toEqual(['every day'])
   const entry = await add()
-  expect(entry?.text).toBe('Water plants')
-  expect(entry?.fields.recurrence).toBe('every day')
-  expect(entry?.fields.due).toBe('2026-11-19')
+  expect(entry).toMatchObject({ title: 'Water plants', repeat: 'every day', start: '2026-11-19' })
 })
 test('a time beside a day is added with it', async () => {
   shown()
   type('Call mum tomorrow 13:00 by 30 nov 18:00')
   expect(chips()).toEqual(['tomorrow 13:00', 'by 30 nov 18:00'])
-  expect((await add())?.fields).toMatchObject({
-    due: '2026-11-20',
-    time: '13:00',
+  expect(await add()).toMatchObject({
+    start: '2026-11-20',
+    startTime: '13:00',
     deadline: '2026-11-30',
     deadlineTime: '18:00',
   })
@@ -100,7 +113,7 @@ test('a time with no day beside it stays in the title', async () => {
   shown()
   type('call at 4pm')
   expect(chips()).toEqual([])
-  expect((await add())?.text).toBe('call at 4pm')
+  expect((await add())?.title).toBe('call at 4pm')
 })
 test('a chip turned back into words by Backspace is added as words', async () => {
   shown()
@@ -109,8 +122,52 @@ test('a chip turned back into words by Backspace is added as words', async () =>
   press('Backspace')
   expect(chips()).toEqual([])
   const entry = await add()
-  expect(entry?.text).toBe('Call mum tomorrow')
-  expect(entry?.fields.due).toBeUndefined()
+  expect(entry?.title).toBe('Call mum tomorrow')
+  expect(entry?.start).toBeUndefined()
+})
+test('a day or priority typed after one was picked is the one the todo gets', async () => {
+  shown('Call mum')
+  await pick('Priority', 'Priority 3')
+  await pick('Start date', 'Today')
+  type('Call mum tomorrow p1')
+  expect(chips()).toEqual(['tomorrow', 'p1'])
+  expect(await add()).toMatchObject({ title: 'Call mum', start: '2026-11-20', priority: 3 })
+})
+test('a time typed in a repeat after a day was picked is kept with that day', async () => {
+  shown('Gym')
+  await pick('Start date', 'Tomorrow')
+  type('Gym every monday at 17:00')
+  expect(await add()).toMatchObject({ start: '2026-11-20', startTime: '17:00', repeat: 'every week on Monday' })
+})
+test('a pick takes every word against it out of the line', async () => {
+  shown('Lunch p1 today with Ann monday p2')
+  await pick('Priority', 'Priority 3')
+  await pick('Mon', 'Tomorrow')
+  expect(field().value).toBe('Lunch with Ann')
+  expect(await add()).toMatchObject({ title: 'Lunch with Ann', start: '2026-11-20', priority: 1 })
+})
+test('a pick leaves the words turned back by Backspace as words', async () => {
+  shown()
+  type('Ship p1 Black friday')
+  press('Backspace')
+  type('Ship p1 Black friday offers p2')
+  await pick('Priority', 'Priority 3')
+  const entry = await add()
+  expect(entry).toMatchObject({ title: 'Ship Black friday offers', priority: 1 })
+  expect(entry?.start).toBeUndefined()
+})
+test('No date takes a repeat with its time along, and a later repeat has its own day', async () => {
+  shown('Gym every monday at 17:00')
+  await pick('Mon', 'No date')
+  expect(field().value).toBe('Gym')
+  type('Gym every friday at 18:00')
+  expect(await add()).toMatchObject({ start: '2026-11-20', startTime: '18:00', repeat: 'every week on Friday' })
+})
+test('a label typed twice and taken out in the menu leaves the other words', async () => {
+  shown('Buy #home milk #home and bread')
+  await pick('Labels', '#home')
+  expect(field().value).toBe('Buy milk and bread')
+  expect((await add())?.labels).toEqual([])
 })
 test('a label offered after # is taken with Enter, which adds nothing yet', async () => {
   shown()
@@ -120,23 +177,14 @@ test('a label offered after # is taken with Enter, which adds nothing yet', asyn
   press('Enter')
   expect(handed).toEqual([])
   expect(field().value).toBe('Buy bread #home ')
-  expect((await add())?.fields.tags).toEqual(['home'])
+  expect((await add())?.labels).toEqual(['home'])
 })
 test.each([
   ['Start date', 'true'],
   ['Deadline', null],
 ])('%s picks from a calendar whose passed days say disabled: %s', async (name, disabled) => {
   shown('Call Ann')
-  target.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)?.click()
-  flushSync()
-  const row = await vi.waitFor(() => {
-    const found = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((one) =>
-      one.textContent.includes('Pick a date'),
-    )
-    if (!found) throw new Error('no row')
-    return found
-  })
-  row.click()
+  await pick(name, 'Pick a date')
   const passed = await vi.waitFor(() => {
     const found = document.querySelector('[data-day="2026-11-18"]')
     if (!found) throw new Error('no calendar')

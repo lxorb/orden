@@ -3,7 +3,7 @@ import { addEntry, type Todo } from '../../tasks-model/src/api'
 import type { Entry } from './entry'
 
 export async function addTask(entry: Entry, options: { open?: boolean } = {}): Promise<Todo | null> {
-  const landed = await addEntry(entry)
-  if (landed && options.open) await runCommand('views.todos')
-  return landed
+  const added = await addEntry(entry)
+  if (added && options.open) await runCommand('views.todos')
+  return added
 }

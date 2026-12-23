@@ -12,7 +12,6 @@ import {
   occurrenceField,
   occurrenceOf,
   occurrenceSeen,
-  priorityOf,
   shownTodos,
   SORTS,
   sortedTodos,
@@ -1032,7 +1031,4 @@ test('two copies of a todo join to the same one whichever comes first, and a fie
       for (const three of copies) expect(joined(joined(one, two), three)).toEqual(joined(one, joined(two, three)))
     }
   }
-})
-test('a priority said in a quick add: the first is the highest and none is plain', () => {
-  expect(([1, 2, 3, undefined] as const).map((one) => priorityOf(one))).toEqual([3, 2, 1, 0])
 })

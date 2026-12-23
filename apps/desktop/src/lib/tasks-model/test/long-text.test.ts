@@ -16,9 +16,9 @@ describe('a task added from text longer than a title', () => {
   })
   test('from quick add keeps the whole text ahead of the description typed under it', async () => {
     const made = await quickAdd({
-      text: paragraph,
+      title: paragraph,
       description: 'notes',
-      fields: { tags: [] },
+      labels: [],
     })
     expect(made?.title.length).toBeLessThanOrEqual(LIMITS.title)
     expect(made?.description).toBe(`${paragraph}\n\nnotes`)
@@ -42,9 +42,9 @@ describe('a task added from long text cut where a character of two halves stands
   })
   test('from quick add with a long description typed under it is kept, cut to fit', async () => {
     const made = await quickAdd({
-      text: paragraph,
+      title: paragraph,
       description: 'n'.repeat(LIMITS.description),
-      fields: { tags: [] },
+      labels: [],
     })
     expect(made?.description.startsWith(`${paragraph}\n\nnnn`)).toBe(true)
     expect(made?.description.length).toBeLessThanOrEqual(LIMITS.description)

@@ -19,20 +19,10 @@ export interface Typing {
   add(adds: Adds): Promise<boolean>
   empty(): boolean
 }
-export function typedPatch(read: TypedTodo): TodoPatch {
-  return {
-    labels: read.labels,
-    ...(read.start === undefined ? {} : { start: read.start }),
-    ...(read.startTime === undefined ? {} : { startTime: read.startTime }),
-    ...(read.deadline === undefined ? {} : { deadline: read.deadline }),
-    ...(read.deadlineTime === undefined ? {} : { deadlineTime: read.deadlineTime }),
-    ...(read.priority === undefined ? {} : { priority: read.priority }),
-    ...(read.repeat === undefined ? {} : { repeat: read.repeat }),
-  }
-}
-export function addTodo(shown: Shown, read: TypedTodo, patch: TodoPatch = typedPatch(read)): Promise<Result<Todo>> {
-  const labels = [...new Set([...(shown.filter.label === null ? [] : [shown.filter.label]), ...(patch.labels ?? [])])]
-  return todos.add({ ...titledOf(read.title), ...patch, labels })
+export function addTodo(shown: Shown, read: TypedTodo, into: TodoPatch = {}): Promise<Result<Todo>> {
+  const { label } = shown.filter
+  const labels = [...(label === null ? [] : [label]), ...(into.labels ?? []), ...read.labels]
+  return todos.add({ ...into, ...read, ...titledOf(read.title), labels })
 }
 const refusal = (made: Result<unknown> | undefined): string | null =>
   !made || made.ok ? null : made.error.kind === 'missing' ? 'the todo was not kept' : made.error.message

@@ -1,7 +1,6 @@
-import type { Priority as QuickPriority } from '@orden/markdown/task-line'
 import { momentOf, shownTodos, sortedTodos } from './query'
 import { openTodos, todos } from './start.svelte'
-import { fittedDescription, occurrenceField, titledOf, type Priority, type Todo } from './todo'
+import { fittedDescription, occurrenceField, titledOf, type Todo, type TodoPatch } from './todo'
 
 interface TaskOut {
   at: string
@@ -12,12 +11,6 @@ interface TaskOut {
   priority?: number
   repeat?: string
   occurrence?: string
-}
-export function priorityOf(quick: QuickPriority | undefined): Priority {
-  if (quick === 1) return 3
-  if (quick === 2) return 2
-  if (quick === 3) return 1
-  return 0
 }
 const taskOut = (todo: Todo): TaskOut => ({
   at: todo.id,
@@ -42,46 +35,14 @@ export async function addTask(text: string, options: { typed?: boolean } = {}): 
     import('../../platform/src/api'),
   ])
   const read = parseTodo(said, [region()], new Date())
-  const made = await todos.add({
-    ...titledOf(read.title.trim() || said),
-    labels: read.labels,
-    start: read.start ?? null,
-    startTime: read.startTime ?? null,
-    deadline: read.deadline ?? null,
-    deadlineTime: read.deadlineTime ?? null,
-    priority: read.priority ?? 0,
-    repeat: read.repeat ?? null,
-  })
+  const made = await todos.add({ ...read, ...titledOf(read.title.trim() || said) })
   return made.ok ? { id: made.value.id } : null
 }
-export interface Asked {
-  readonly text: string
-  readonly description?: string
-  readonly fields: {
-    readonly tags: readonly string[]
-    readonly due?: string
-    readonly time?: string
-    readonly deadline?: string
-    readonly deadlineTime?: string
-    readonly priority?: QuickPriority
-    readonly recurrence?: string
-  }
-}
-export async function addEntry(entry: Asked): Promise<Todo | null> {
+export async function addEntry(entry: TodoPatch & { title: string }): Promise<Todo | null> {
   await openTodos()
-  const titled = titledOf(entry.text)
-  const { due = null, time = null, deadline = null, deadlineTime = null } = entry.fields
-  const made = await todos.add({
-    title: titled.title,
-    description: fittedDescription([titled.description, entry.description].filter(Boolean).join('\n\n')),
-    labels: entry.fields.tags,
-    start: due,
-    startTime: due === null ? null : time,
-    deadline,
-    deadlineTime: deadline === null ? null : deadlineTime,
-    priority: priorityOf(entry.fields.priority),
-    repeat: entry.fields.recurrence ?? null,
-  })
+  const { title, description: whole } = titledOf(entry.title)
+  const description = fittedDescription([whole, entry.description].filter(Boolean).join('\n\n'))
+  const made = await todos.add({ ...entry, title, description })
   return made.ok ? made.value : null
 }
 export async function tickTask(id: string, done: boolean, seen?: string | null): Promise<boolean> {

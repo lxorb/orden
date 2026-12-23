@@ -15,7 +15,7 @@
   import { tick, untrack } from 'svelte'
   import { dur, fly, onceHidden, slide } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { addTodo, doWithAi, patchTodo, removeTodo, typedPatch, type Typing } from './acts'
+  import { addTodo, doWithAi, patchTodo, removeTodo, type Typing } from './acts'
   import { Carrying, columnPreview } from './carrying.svelte'
   import Filters from './Filters.svelte'
   import ChipPick from './ChipPick.svelte'
@@ -84,10 +84,8 @@
     await tick()
     columnInput?.focus()
   }
-  function addToColumn(key: string, read: TypedTodo) {
-    const patch = columnPatch(shown.grouping, key, shown.today) ?? {}
-    return addTodo(shown, read, { ...patch, ...typedPatch(read), labels: [...(patch.labels ?? []), ...read.labels] })
-  }
+  const addToColumn = (key: string, read: TypedTodo) =>
+    addTodo(shown, read, columnPatch(shown.grouping, key, shown.today) ?? {})
 </script>
 
 <div class="board" class:bare data-todos-board>

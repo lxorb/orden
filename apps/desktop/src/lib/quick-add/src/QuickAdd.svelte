@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Priority } from '@orden/markdown/task-line'
   import { parseTodo, type TypedTodo } from '@orden/bases/language'
   import { todayOf } from '@orden/bases'
   import type { MenuEntry } from '../../ui-kit/src/api'
@@ -9,15 +8,15 @@
   import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
   import Tag from 'lucide/dist/esm/icons/tag.mjs'
   import Target from 'lucide/dist/esm/icons/target.mjs'
-  import { onMount, tick, untrack } from 'svelte'
+  import { flushSync, onMount, tick, untrack } from 'svelte'
   import type { Dictates } from '../../dictation/src/api'
   import { ChipInput, DateAsk, longPaste, type Spot, suggestions, type Token } from '../../ui-controls/src/api'
   import type { Provider } from '../../ai-providers/src/api'
   import type { QuickAddPrefill } from '@orden/contracts'
-  import type { Entry, Fields } from './entry'
+  import type { Entry } from './entry'
   import { pastedLines, without } from './field'
   import Glyph from './Glyph.svelte'
-  import { priorityOf, priorityTone } from '../../tasks-model/src/api'
+  import { priorityTone, type TodoPatch } from '../../tasks-model/src/api'
   import { dayWords } from './labels'
   import Picker from './Picker.svelte'
   import { type Ask, dayRows, priorityRows, tagRows } from './pickers'
@@ -46,34 +45,19 @@
   let text = $state(untrack(() => prefill.text ?? ''))
   let description = $state<string | null>(untrack(() => prefill.description ?? null))
   let keep = $state.raw<Spot[]>([])
-  let picked = $state<{
-    due?: string | null
-    time?: string | null
-    priority?: Priority
-    deadline?: string | null
-    deadlineTime?: string | null
-    tags?: string[]
-  }>({})
+  let picked = $state.raw<TodoPatch>({})
+  let labels = $state.raw<readonly string[]>([])
   let input = $state<HTMLInputElement>()
   let words = $state<HTMLTextAreaElement>()
   let asking = $state.raw<{ rows: MenuEntry[]; at: DOMRect } | null>(null)
   let pasted = $state<string[] | null>(null)
   const today = $derived(todayOf())
   const read = $derived(smart ? parseTodo(text, langs, new Date(), { keep }) : plainTodo(text))
-  const fields = $derived.by((): Fields => {
-    const out: Fields = { ...todoFields(read), tags: read.labels }
-    if (picked.due === null) delete out.due
-    else if (picked.due !== undefined) out.due = picked.due
-    if (picked.time === null) delete out.time
-    else if (picked.time !== undefined) out.time = picked.time
-    if (picked.deadline === null) delete out.deadline
-    else if (picked.deadline !== undefined) out.deadline = picked.deadline
-    if (picked.deadlineTime === null) delete out.deadlineTime
-    else if (picked.deadlineTime !== undefined) out.deadlineTime = picked.deadlineTime
-    if (picked.priority !== undefined) out.priority = picked.priority
-    if (picked.tags !== undefined) out.tags = [...picked.tags, ...read.labels]
-    out.tags = [...new Set(out.tags)]
-    return out
+  const fields = $derived.by((): Entry => {
+    const { chips, ...typed } = read
+    const said = new Set<string>(chips.flatMap((one) => one.says))
+    const picks = Object.entries(picked).filter(([key, value]) => value !== null && !said.has(key))
+    return { ...typed, ...Object.fromEntries(picks), labels: [...new Set([...labels, ...read.labels])] }
   })
   const dictation = () => import('../../dictation/src/api')
   let speech = $state.raw<Awaited<ReturnType<typeof dictation>> | null>(null)
@@ -108,11 +92,6 @@
   })
   const offers = (token: Token) =>
     suggestions(token.query, tags).map((tag) => ({ value: tag, label: `${token.sign}${tag}`, kind: 'tag' }))
-  function dropChip(kind: string) {
-    const chip = read.chips.find((one) => one.kind === kind)
-    if (!chip) return
-    text = without(text, chip)
-  }
   function ask(event: MouseEvent, rows: MenuEntry[]) {
     const target = event.currentTarget
     if (!(target instanceof HTMLElement)) return
@@ -127,7 +106,7 @@
     done: (value: string | null) => void
   } | null>(null)
   $effect(() => onpicking?.(asking !== null || choosing !== null))
-  const choose = (kind: 'date' | 'time', value: string | undefined, fromToday = false): ReturnType<Ask> =>
+  const choose = (kind: 'date' | 'time', value: string | null, fromToday = false): ReturnType<Ask> =>
     new Promise((settle) => {
       choosing = {
         kind,
@@ -140,77 +119,52 @@
         },
       }
     })
-  function askDay(event: MouseEvent) {
-    ask(
-      event,
-      dayRows(
-        fields,
-        today,
-        (when) => {
-          dropChip('when')
-          picked = {
-            ...picked,
-            due: when.due,
-            ...(when.time === undefined ? {} : { time: when.time }),
-          }
-          input?.focus()
-        },
-        (kind, value) => choose(kind, value, true),
-      ),
+  function cut(chip: Spot) {
+    text = without(text, chip)
+    flushSync()
+  }
+  function pick(patch: TodoPatch) {
+    const against = () => read.chips.find((one) => one.says.some((key) => key in patch && patch[key] !== read[key]))
+    let rest: TodoPatch = {}
+    for (let chip = against(); chip; chip = against()) {
+      rest = { ...Object.fromEntries(chip.says.map((key) => [key, read[key]])), ...rest }
+      cut(chip)
+    }
+    picked = { ...picked, ...rest, ...patch }
+    input?.focus()
+  }
+  const whenRows = () =>
+    dayRows(
+      fields.start ?? null,
+      fields.startTime ?? null,
+      today,
+      (start, startTime) => pick({ start, startTime, ...(start === null ? { repeat: null } : {}) }),
+      (kind, value) => choose(kind, value, true),
     )
-  }
-  function askDeadline(event: MouseEvent) {
-    ask(
-      event,
-      dayRows(
-        { due: fields.deadline, time: fields.deadlineTime },
-        today,
-        (when) => {
-          dropChip('deadline')
-          picked = {
-            ...picked,
-            deadline: when.due,
-            ...(when.time === undefined ? {} : { deadlineTime: when.time }),
-          }
-          input?.focus()
-        },
-        choose,
-      ),
+  const deadlineRows = () =>
+    dayRows(
+      fields.deadline ?? null,
+      fields.deadlineTime ?? null,
+      today,
+      (deadline, deadlineTime) => pick({ deadline, deadlineTime }),
+      choose,
     )
-  }
-  function askPriority(event: MouseEvent) {
-    ask(
-      event,
-      priorityRows(fields.priority ?? 4, (priority) => {
-        dropChip('priority')
-        picked = { ...picked, priority }
-        input?.focus()
-      }),
-    )
-  }
-  function askTags(event: MouseEvent) {
-    ask(
-      event,
-      tagRows(fields.tags, tags, (next) => {
-        for (const chip of read.chips.filter((one) => one.kind === 'tag')) {
-          const tag = text.slice(chip.from + 1, chip.to)
-          if (!next.includes(tag)) text = without(text, chip)
-        }
-        picked = { ...picked, tags: next }
-        input?.focus()
-      }),
-    )
-  }
-  function entryOf(said: string, own: Fields): Entry | null {
-    if (!said) return null
-    const entry: Entry = { text: said, fields: own }
-    if (description?.trim()) entry.description = description
-    return entry
-  }
+  const flagRows = () => priorityRows(fields.priority ?? 0, (priority) => pick({ priority }))
+  const labelRows = () =>
+    tagRows(fields.labels, tags, (next) => {
+      for (const chip of read.chips.filter((one) => one.kind === 'tag').reverse()) {
+        const tag = text.slice(chip.from + 1, chip.to)
+        if (!next.includes(tag)) cut(chip)
+      }
+      labels = next
+      input?.focus()
+    })
+  const described = (entry: Entry): Entry => (description?.trim() ? { ...entry, description } : entry)
   function clear() {
     text = ''
     keep = []
     picked = {}
+    labels = []
     description = null
     input?.focus()
   }
@@ -225,9 +179,8 @@
     }
   }
   async function submit(open: boolean) {
-    const entry = entryOf(read.title, fields)
-    if (!entry || thinking || sending) return
-    await handOver(entry, open, text)
+    if (!read.title || thinking || sending) return
+    await handOver(described(fields), open, text)
   }
   async function submitAi(asked: Provider) {
     if (thinking || sending) return
@@ -238,10 +191,7 @@
       .catch(() => null)
     thinking = false
     if (!made) return submit(false)
-    const tagged = [...new Set([...fields.tags, ...made.fields.tags])]
-    const entry = entryOf(made.text, { ...fields, ...made.fields, tags: tagged })
-    if (!entry) return
-    await handOver(entry, false, typed)
+    await handOver(described({ ...fields, ...made, labels: [...fields.labels, ...made.labels] }), false, typed)
   }
   async function submitEach() {
     if (sending) return
@@ -250,11 +200,9 @@
     sending = true
     try {
       for (const [index, line] of lines.entries()) {
-        const said = smart ? parseTodo(line, langs, new Date()) : null
-        const own: Fields = said ? { ...fields, ...todoFields(said) } : fields
-        if (said) own.tags = [...new Set([...fields.tags, ...said.labels])]
-        const entry = entryOf(said ? said.title || line : line, own)
-        if (entry && (await onsubmit(entry, false)) === false) {
+        const said = smart ? parseTodo(line, langs, new Date()) : plainTodo(line)
+        const labels = [...fields.labels, ...said.labels]
+        if ((await onsubmit(described({ ...fields, ...said, title: said.title || line, labels }), false)) === false) {
           pasted = lines.slice(index)
           return
         }
@@ -266,19 +214,6 @@
   }
   function plainTodo(said: string): TypedTodo {
     return { title: said.trim(), labels: [], chips: [] }
-  }
-  function quickPriority(level: 0 | 1 | 2 | 3): Priority {
-    return (4 - level) as Priority
-  }
-  function todoFields(said: TypedTodo): Partial<Fields> {
-    const out: Partial<Fields> = {}
-    if (said.start !== undefined) out.due = said.start
-    if (said.startTime !== undefined) out.time = said.startTime
-    if (said.deadline !== undefined) out.deadline = said.deadline
-    if (said.deadlineTime !== undefined) out.deadlineTime = said.deadlineTime
-    if (said.priority !== undefined) out.priority = quickPriority(said.priority)
-    if (said.repeat !== undefined) out.recurrence = said.repeat
-    return out
   }
   const LONG_TITLE = 10_000
   function onpaste(event: ClipboardEvent) {
@@ -384,36 +319,42 @@
       <button
         type="button"
         class="control"
-        class:set={fields.due !== undefined}
-        onclick={askDay}
-        aria-label={fields.due === undefined ? 'Start date' : undefined}
+        class:set={fields.start}
+        onclick={(event) => ask(event, whenRows())}
+        aria-label={fields.start ? undefined : 'Start date'}
       >
-        <Glyph icon={fields.recurrence ? Repeat : Calendar} />
-        {#if fields.due !== undefined}<span>{dayWords(fields.due, today, fields.time)}</span>{/if}
+        <Glyph icon={fields.repeat ? Repeat : Calendar} />
+        {#if fields.start}<span>{dayWords(fields.start, today, fields.startTime)}</span>{/if}
       </button>
       <button
         type="button"
         class="control"
-        class:set={fields.deadline !== undefined}
-        onclick={askDeadline}
-        aria-label={fields.deadline === undefined ? 'Deadline' : undefined}
+        class:set={fields.deadline}
+        onclick={(event) => ask(event, deadlineRows())}
+        aria-label={fields.deadline ? undefined : 'Deadline'}
       >
         <Glyph icon={Target} />
-        {#if fields.deadline !== undefined}<span>{dayWords(fields.deadline, today, fields.deadlineTime)}</span>{/if}
+        {#if fields.deadline}<span>{dayWords(fields.deadline, today, fields.deadlineTime)}</span>{/if}
       </button>
       <button
         type="button"
         class="control"
-        class:set={(fields.priority ?? 4) < 4}
-        style:color={priorityTone(priorityOf(fields.priority))}
-        onclick={askPriority}
+        class:set={fields.priority}
+        style:color={priorityTone(fields.priority ?? 0)}
+        onclick={(event) => ask(event, flagRows())}
         aria-label="Priority"
       >
         <Glyph icon={Flag} />
       </button>
-      <button type="button" class="control" class:set={fields.tags.length > 0} onclick={askTags} aria-label="Labels">
+      <button
+        type="button"
+        class="control"
+        class:set={fields.labels.length > 0}
+        onclick={(event) => ask(event, labelRows())}
+        aria-label="Labels"
+      >
         <Glyph icon={Tag} />
-        {#if fields.tags.length}<span>{fields.tags.length}</span>{/if}
+        {#if fields.labels.length}<span>{fields.labels.length}</span>{/if}
       </button>
       {#if provider}
         <button
