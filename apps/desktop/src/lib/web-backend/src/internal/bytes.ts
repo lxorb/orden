@@ -1,4 +1,4 @@
-import type { Read, WroteOver } from '@orden/contracts'
+import { type Read, sentWas, type WroteOver } from '@orden/contracts'
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
@@ -30,10 +30,14 @@ export function folderBytes(folder: string): InternalBytes {
   }
   const bytesAt = (path: string, piece?: Piece) =>
     invoke<ArrayBuffer>('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
+  const look = async (path: string) => {
+    const read = await invoke<Read>('look_note', { path })
+    if (read.kind === 'unread' && !read.token) throw new Error(`${path} cannot be opened`)
+    return read
+  }
   return {
     readText: async (key) => {
-      const read = await invoke<Read>('look_note', { path: at(key) })
-      if (read.kind === 'unread' && !read.token) throw new Error(`${at(key)} cannot be opened`)
+      const read = await look(at(key))
       return read.kind === 'text' ? read.text : null
     },
     async rewrite(from, key, text) {
@@ -46,10 +50,10 @@ export function folderBytes(folder: string): InternalBytes {
     read: (key, piece) => bytesAt(at(key), piece),
     write: (key, bytes) => invoke<undefined>('write_bytes', { path: at(key), bytes }),
     remove: (key) => invoke<undefined>('delete_note', { path: at(key) }),
-    slot: (one) => bytesAt(slot(one)),
-    async writeSlot(one, text) {
-      await invoke('delete_note', { path: slot(one) }).catch(() => undefined)
-      await invoke('write_note', { path: slot(one), content: text })
+    slot: (one) => look(slot(one)),
+    async writeSlot(one, text, was) {
+      const write = { path: slot(one), bytes: new TextEncoder().encode(text), was: sentWas(was) }
+      return (await invoke<WroteOver>('write_bytes', write)) !== 'changed'
     },
     where: at,
   }

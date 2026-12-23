@@ -1,3 +1,4 @@
+import type { Read, Was } from '@orden/contracts'
 import { shaped, unmarked } from '../web/store'
 import type { InternalBytes, InternalWorld, Piece } from './folder'
 
@@ -39,16 +40,16 @@ export class MemoryBytes implements InternalBytes {
     this.blobs.delete(key)
     return Promise.resolve()
   }
-  slot(at: 0 | 1) {
+  slot(at: 0 | 1): Promise<Read> {
     if (this.locked.has(at)) return Promise.reject(new Error('the file is in use'))
     const text = this.slots[at]
-    return Promise.resolve(text == null ? null : new TextEncoder().encode(text))
+    return Promise.resolve(text == null ? { kind: 'gone' } : { kind: 'text', text, token: text })
   }
-  writeSlot(at: 0 | 1, text: string) {
-    this.slots[at] = null
+  writeSlot(at: 0 | 1, text: string, was: Was) {
     if (this.failSlots) return Promise.reject(new Error('the disk is full'))
+    if ((this.slots[at] ?? 'none') !== (was === 'none' ? was : was.token)) return Promise.resolve(false)
     this.slots[at] = text
-    return Promise.resolve()
+    return Promise.resolve(true)
   }
   where(key: string) {
     return `/spaces/.orden/one/entries/${key}`
@@ -56,7 +57,6 @@ export class MemoryBytes implements InternalBytes {
 }
 export function sharedWindows(late = false) {
   let lock: Promise<unknown> = Promise.resolve()
-  let newest = 0
   const listeners = new Set<(message: unknown) => void>()
   const waiting: (() => void)[] = []
   let keys = 0
@@ -66,20 +66,10 @@ export function sharedWindows(late = false) {
       return {
         now: () => (clock += 1),
         key: () => `k${String((keys += 1))}`,
-        exclusive<T>(
-          _name: string,
-          then: (turn: { write<W>(work: () => Promise<W>): Promise<W> }) => Promise<T>,
-        ): Promise<T> {
-          const run = () => then({ write: (work) => work() })
-          const turn = lock.then(run, run)
+        exclusive<T>(_name: string, then: () => Promise<T>): Promise<T> {
+          const turn = lock.then(then, then)
           lock = turn.catch(() => undefined)
           return turn
-        },
-        newest: {
-          read: () => newest,
-          write: (gen) => {
-            newest = Math.max(newest, gen)
-          },
         },
         channel(_name, heard) {
           const own = (message: unknown) => {

@@ -247,17 +247,10 @@ class FoldingDisk extends Watched {
 async function store(bytes = new MemoryBytes(), foldsCase = false) {
   let keys = 0
   let clock = 1000
-  let turns: Promise<unknown> = Promise.resolve()
   const folder = await InternalFolder.open('/spaces/.orden/Notes', bytes, {
     now: () => (clock += 1),
     key: () => `k${String((keys += 1))}`,
     foldsCase,
-    exclusive(_name, then) {
-      const run = () => then({ write: (work) => work() })
-      const turn = turns.then(run, run)
-      turns = turn.catch(() => undefined)
-      return turn
-    },
   })
   open.push(folder)
   return folder

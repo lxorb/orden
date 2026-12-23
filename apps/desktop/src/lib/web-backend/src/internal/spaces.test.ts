@@ -71,6 +71,8 @@ const disk = vi.hoisted(() => {
         files.set(path, args.content as string)
         return undefined
       case 'write_bytes': {
+        const was = args.was as 'none' | { token: string } | undefined
+        if (was && String(files.get(path) ?? 'none') !== (was === 'none' ? was : was.token)) return 'changed'
         mkdirs(parentOf(path))
         files.set(
           path,
@@ -89,9 +91,9 @@ const disk = vi.hoisted(() => {
         const held = files.get(path)
         if (held === undefined) return { kind: 'gone' }
         try {
-          return { kind: 'text', text: crate('read_note', args), token: 'looked' }
+          return { kind: 'text', text: crate('read_note', args), token: String(held) }
         } catch {
-          return { kind: 'unread', token: 'looked' }
+          return { kind: 'unread', token: String(held) }
         }
       }
       case 'read_file': {
@@ -801,7 +803,7 @@ describe('a kept space whose index cannot be read', () => {
       for (const at of one.locked) locked.add(`${folder}/.index.${String(at)}.json`)
     }
     const inUse = (command: string, args: Record<string, unknown>) => {
-      if (/^read_(note|file)$/.test(command) && locked.has(String(args.path))) throw new Error('the file is in use')
+      if (command === 'look_note' && locked.has(String(args.path))) throw new Error('the file is in use')
     }
     const root = (name: string) => `/spaces/.orden/${name}/${name}`
     const refused = async (name: string, why: string) => {
@@ -847,7 +849,7 @@ describe('a kept space whose index reads again', () => {
       JSON.stringify({ index: 1, gen: 1, paths: { 'Plan.md': entry }, trash: [] }),
     )
     const inUse = (command: string, args: Record<string, unknown>) => {
-      if (command === 'read_file' && String(args.path).endsWith('.index.0.json')) throw new Error('the file is in use')
+      if (command === 'look_note' && String(args.path).endsWith('.index.0.json')) throw new Error('the file is in use')
     }
     const scans: boolean[] = []
     const stop = await tapped(inUse, async () => {
@@ -862,17 +864,6 @@ describe('a kept space whose index reads again', () => {
     expect(tree.children.map((one) => one.name)).toEqual(['Plan.md'])
     expect(scans).toEqual([true])
     stop?.()
-  })
-})
-describe('the newest index a kept space has had', () => {
-  test('is never set back by a window that wrote an older one', async () => {
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    const newest = 'orden:internal-index:/spaces/.orden/Plans'
-    await put(`${made.path}/Plan.md`, 'one')
-    said.set(newest, '9')
-    await put(`${made.path}/Plan.md`, 'two')
-    expect(said.get(newest)).toBe('9')
-    expect(await read(`${made.path}/Plan.md`)).toBe('two')
   })
 })
 describe('a file in a kept space that will not read for a moment', () => {
