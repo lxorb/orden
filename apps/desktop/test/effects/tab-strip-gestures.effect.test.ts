@@ -25,17 +25,6 @@ Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     return this.classList.contains('tabs') ? STRIP : 0
   },
 })
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    pause: () => undefined,
-    play: () => undefined,
-    finished: new Promise(() => undefined),
-    currentTime: 0,
-    startTime: 0,
-    playState: 'running',
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = () => undefined
 const { agentMarks, workspace } = await import('../../src/lib/workspace/src/api')

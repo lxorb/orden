@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
+import '../../sync-base-ports'
 import { addTask, type Board, type Todo, todos } from '../../tasks-model/src/api'
 import { linkNotes, patchTodo, removeTodo } from '../src/acts'
 import { Carrying, columnPreview } from '../src/carrying.svelte'

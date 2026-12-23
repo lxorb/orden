@@ -24,12 +24,6 @@ window.matchMedia = ((query: string) => ({
   addEventListener: () => undefined,
   removeEventListener: () => undefined,
 })) as unknown as typeof window.matchMedia
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    finished: Promise.resolve(),
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 const { workspace } = await import('../../src/lib/workspace/src/api')
 await (await (await import('../../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')

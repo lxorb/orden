@@ -1,21 +1,15 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { code, walk } from '../../../../test/files'
 import { outsFor } from '../src/outs'
 import { saidOf, whenOf, wordsIn } from '../src/said'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-function sources(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name)
-    if (statSync(path).isDirectory()) return sources(path)
-    return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
-  })
-}
 describe('the module stands on its own', () => {
   test('reaches only the modules it declares', () => {
-    const reached = sources(SRC).flatMap((file) =>
+    const reached = walk(SRC, code).flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(/from '\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map((found) => found[1]),
     )
     const declared = JSON.parse(readFileSync(join(HERE, 'module.json'), 'utf8')).dependsOn as string[]

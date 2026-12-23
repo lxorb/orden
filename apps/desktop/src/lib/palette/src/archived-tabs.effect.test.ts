@@ -1,17 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { expect, test } from 'vitest'
 
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    pause: () => undefined,
-    play: () => undefined,
-    finished: Promise.resolve(),
-    currentTime: 0,
-    startTime: 0,
-    playState: 'finished',
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
 const { spaceSets, workspace } = await import('../../workspace/src/api')
 const { default: Palette } = await (await import('./api')).loadPalette()

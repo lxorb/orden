@@ -1,18 +1,12 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
+import { code, walk } from '../../../../test/files'
 import { portOf, providePort, type SyncFileOp, workspaceNotes } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, readsWords, serveLinks, spaceLinks } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-function sources(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name)
-    if (statSync(path).isDirectory()) return sources(path)
-    return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
-  })
-}
 const notesOn = (disk: Map<string, string>) =>
   providePort('workspace.notes', {
     ...workspaceNotes(),
@@ -25,7 +19,7 @@ const notesOn = (disk: Map<string, string>) =>
     },
   })
 const reachedApis = () =>
-  sources(SRC).flatMap((file) =>
+  walk(SRC, code).flatMap((file) =>
     [...readFileSync(file, 'utf8').matchAll(/(?:from |import\()'\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map(
       (found) => found[1],
     ),
@@ -40,7 +34,7 @@ test('the module stands on its own reads the workspace, the search, the reading 
     'sharing',
     'ui-kit',
   ])
-  const text = sources(SRC)
+  const text = walk(SRC, code)
     .map((file) => readFileSync(file, 'utf8'))
     .join('\n')
   expect(text).not.toMatch(/(?:from |import\()'[^']*workspace/)

@@ -1,22 +1,16 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
+import { code, walk } from '../../../../test/files'
 import { commandRowsLoaded, registerCommand, registerCommandRows } from '@orden/contracts'
 
 const { appCommands, blockCommands, blockRows, paletteCommands, runRow } = await import('../src/api')
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-function sources(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name)
-    if (statSync(path).isDirectory()) return sources(path)
-    return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
-  })
-}
 const row = (id: string, label: string, run: () => void = () => undefined) => ({ id, label, run })
 describe('the module stands on its own', () => {
   test('no file under src names a feature or a content module: their rows and runs are registered', () => {
-    const named = sources(SRC).filter((file) =>
+    const named = walk(SRC, code).filter((file) =>
       /\/(?:agent-docs|agents|ai-chat|ai-providers|chats-client|dictation|export|import|pages|pass-sync|plane|scratchpad|terminal|time|views|web-tab)\/src\//.test(
         readFileSync(file, 'utf8'),
       ),

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
+import '../../sync-base-ports'
 import { addTask, todos } from '../../tasks-model/src/api'
 import { TodosBoard, TodosPanel } from '../src/api'
 

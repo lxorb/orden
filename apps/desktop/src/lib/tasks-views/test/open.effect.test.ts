@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { registerCommand } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test } from 'vitest'
+import '../../sync-base-ports'
 import { TodosPanel } from '../src/api'
 
 let close: (() => void) | undefined

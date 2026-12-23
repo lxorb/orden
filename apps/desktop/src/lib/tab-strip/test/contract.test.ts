@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { code, walk } from '../../../../test/files'
 import { registerTabKind, tabKindParts } from '@orden/contracts'
 
 const { tabMenus, unloadTabs } = await import('../src/api')
@@ -9,16 +10,9 @@ const { twins } = await import('../src/twins')
 const { wheelAlong } = await import('../src/wheel')
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-function sources(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name)
-    if (statSync(path).isDirectory()) return sources(path)
-    return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
-  })
-}
 describe('the module stands on its own', () => {
   test('no file under src names a feature: web pages go through the port, other kinds through the registry', () => {
-    const named = sources(SRC).filter((file) =>
+    const named = walk(SRC, code).filter((file) =>
       /\/(?:web-tab|terminal|apps|online-terms)\/src\//.test(readFileSync(file, 'utf8')),
     )
     expect(named).toEqual([])

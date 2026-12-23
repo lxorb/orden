@@ -26,17 +26,6 @@ vi.mock('../../surfaces/src/api', async (importOriginal) => {
     tabSurfaces: { ...real.tabSurfaces, terminal: counted, web: counted, time: counted, pass: counted },
   }
 })
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    pause: () => undefined,
-    play: () => undefined,
-    finished: Promise.resolve(),
-    currentTime: 0,
-    startTime: 0,
-    playState: 'finished',
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()

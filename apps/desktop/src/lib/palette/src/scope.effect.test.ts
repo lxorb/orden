@@ -42,17 +42,6 @@ vi.mock('../../commands/src/api', async (importOriginal) => {
     ],
   }
 })
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    pause: () => undefined,
-    play: () => undefined,
-    finished: Promise.resolve(),
-    currentTime: 0,
-    startTime: 0,
-    playState: 'finished',
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
 const { acrossStarting, spaceSets, workspace } = await import('../../workspace/src/api')
 await (await acrossStarting()).startAcross()

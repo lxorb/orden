@@ -1,21 +1,15 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
+import { code, walk } from '../../../../test/files'
 import { registerCommand } from '@orden/contracts'
 
 const { BY_ID, CATEGORIES, runEntry, SHORTCUTS, shortcuts } = await import('../src/api')
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-function sources(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name)
-    if (statSync(path).isDirectory()) return sources(path)
-    return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
-  })
-}
 describe('the module stands on its own', () => {
   test('no file under src names a feature or the tab strip: their shortcuts run as registered commands', () => {
-    const named = sources(SRC).filter((file) =>
+    const named = walk(SRC, code).filter((file) =>
       /\/(?:web-tab|ai-chat|scratchpad|time|agents|explorer|pass-sync|tab-strip)\/src\//.test(
         readFileSync(file, 'utf8'),
       ),

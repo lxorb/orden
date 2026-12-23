@@ -10,13 +10,6 @@ vi.mock('../../surfaces/src/api', async (importOriginal) => {
   const counted = () => import('../test/Counted.svelte').then((one) => one.default)
   return { ...real, tabSurfaces: { ...real.tabSurfaces, terminal: counted } }
 })
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    finished: Promise.resolve(),
-    playState: 'finished',
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
