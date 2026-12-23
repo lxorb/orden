@@ -1,4 +1,4 @@
-import { isPassId, MOST_ITEMS, MOST_VERSIONS } from '@orden/pass/wire'
+import { isPassId, type ItemRow, MOST_ITEMS, MOST_VERSIONS, type Version } from '@orden/pass/wire'
 import { Hono } from 'hono'
 import {
   type App,
@@ -14,7 +14,7 @@ import { holdsSql, rotated, vaultFor } from './access'
 import { filesGone } from './files'
 import { type Sealed, sealedIn } from './item-body'
 import { NO_SUCH_ITEM, NOT_AN_ITEM, STALE, TOO_MANY_ITEMS } from './refusals'
-import { ITEM_COLUMNS, type ItemDb, itemRowOf, versionOf, type VersionDb } from './rows'
+import { ITEM_COLUMNS, type ItemDb, itemRowOf } from './rows'
 import { bump, SEQ } from './seq'
 import { tellVault } from './tell'
 
@@ -28,10 +28,11 @@ export function restGone(db: D1Database, vault: string, id: string): D1PreparedS
     db.prepare(`delete from pass_links where vault_id = ?1 and item_id = ?2 and ${GONE}`).bind(vault, id),
   ]
 }
-export async function itemOf(env: Env, vault: string, id: string): Promise<ItemDb | null> {
-  return await env.DB.prepare(`select ${ITEM_COLUMNS} from pass_items where vault_id = ? and id = ?`)
+export async function itemOf(env: Env, vault: string, id: string): Promise<ItemRow | null> {
+  const row = await env.DB.prepare(`select ${ITEM_COLUMNS} from pass_items where vault_id = ? and id = ?`)
     .bind(vault, id)
     .first<ItemDb>()
+  return row && itemRowOf(row)
 }
 function writeOf(db: D1Database, vault: string, id: string, sent: Sealed, at: number, email: string) {
   if (sent.rev === 0) {
@@ -116,7 +117,7 @@ items.put('/items/:vault/:id', async (context) => {
     if (after instanceof Response) return after
     if (sent.keyVersion !== after.key_version) return rotated(context, after)
     if ((current?.rev ?? 0) === sent.rev) return context.json({ error: TOO_MANY_ITEMS }, 409)
-    return context.json({ error: STALE, current: current && itemRowOf(current) }, 409)
+    return context.json({ error: STALE, current }, 409)
   }
   await tellVault(context, vault)
   return context.json({ rev: sent.rev + 1, at })
@@ -149,7 +150,7 @@ items.delete('/items/:vault/:id', async (context) => {
     if (after instanceof Response) return after
     const current = await itemOf(context.env, vault, id)
     if (!current) return context.json({ error: NO_SUCH_ITEM }, 404)
-    return context.json({ error: STALE, current: itemRowOf(current) }, 409)
+    return context.json({ error: STALE, current }, 409)
   }
   await tellVault(context, vault)
   return context.json({ rev: rev + 1 })
@@ -160,12 +161,12 @@ items.get('/items/:vault/:id/versions', async (context) => {
   const held = await vaultFor(context, vault, 'viewer')
   if (held instanceof Response) return held
   const current = await itemOf(context.env, vault, id)
-  if (current?.deleted_at !== null) return context.json({ error: NO_SUCH_ITEM }, 404)
+  if (current?.deleted !== false) return context.json({ error: NO_SUCH_ITEM }, 404)
   const { results } = await context.env.DB.prepare(
-    `select rev, key, body, key_version, at from pass_versions
+    `select rev, key, body, key_version as keyVersion, at from pass_versions
       where vault_id = ? and id = ? order by rev desc limit ?`,
   )
     .bind(vault, id, MOST_VERSIONS)
-    .all<VersionDb>()
-  return context.json({ versions: results.map(versionOf) })
+    .all<Version>()
+  return context.json({ versions: results })
 })
