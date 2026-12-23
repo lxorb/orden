@@ -95,7 +95,12 @@
   const words = $derived(node.type === 'text' ? node.text : node.type === 'shape' ? (node.text ?? '') : source?.text)
   const markup = $derived(trusted && !(node.type === 'file' && source?.escapeHtml !== false))
   const drawnFrom = $derived(node.type === 'file' ? (source?.path ?? canvasPath) : canvasPath)
-  const html = $derived(words ? cardHtml(words, drawnFrom, markup) : '')
+  const drawnHtml = $derived(words ? cardHtml(words, drawnFrom, markup) : '')
+  const html = $derived(
+    node.type === 'text' && node.bare
+      ? drawnHtml.replace(/(<\/(?:p|ul|ol)>\s*<p)(?=[\s>])/g, '$1 data-gap=""')
+      : drawnHtml,
+  )
   const drawing = $derived.by(() => {
     if (node.type !== 'shape') return null
     const points = shapePath(node).map((one) => ({ x: one.x - node.x, y: one.y - node.y }))
@@ -512,7 +517,7 @@
   .node.bare .card :global(:is(p, ul, ol, h1, h2, h3)) {
     margin-block: 0;
   }
-  .node.bare .card :global(:is(p, ul, ol) + p) {
+  .node.bare .card :global(p[data-gap]) {
     margin-top: 1.55em;
   }
   .node.bare .card,
