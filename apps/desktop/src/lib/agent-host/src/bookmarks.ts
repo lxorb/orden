@@ -1,7 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
 import type { Bookmark } from '@orden/contracts'
 import type { AgentAnswer } from '../../automation/src/api'
-import { notePath } from '../../platform/src/api'
 import { MOST_BOOKMARKS, sameBookmark } from '../../space-kept/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
@@ -14,6 +13,7 @@ import {
   short,
   Refused,
   judged,
+  markdownNote,
   type Place,
   placeOf,
   sharedSource,
@@ -25,11 +25,7 @@ async function bookmarkOf(call: Call, place: Place): Promise<Bookmark> {
   if (query !== null) return { kind: 'search', path: '', text: short('query', query) }
   const path = judged(need(call, 'path'))
   const heading = maybe(call, 'heading')
-  if (heading !== null) {
-    const note = notePath(path)
-    if (note === null) throw new Refused('bad_arguments', `${path} is not a markdown note`)
-    return { kind: 'heading', path: note, text: heading }
-  }
+  if (heading !== null) return { kind: 'heading', path: markdownNote(path), text: heading }
   const entry = await entryIn(place, path)
   if (!entry) throw new Refused('no_such_file', `there is nothing at ${path}`)
   return { kind: entry.is_dir ? 'folder' : 'note', path, text: '' }

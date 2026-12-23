@@ -23,26 +23,24 @@ import {
   placeFor,
 } from '../../agent-verbs/src/api'
 
-const ASKS: Record<string, Category> = {
-  share: 'publishing',
-  'share-note': 'publishing',
-  'window-frame': 'settings',
-  'custom-css': 'settings',
-  snippets: 'settings',
-  source: 'settings',
-  punctuation: 'settings',
-  numbers: 'settings',
-  'line-numbers': 'settings',
-  rtl: 'settings',
-  'equation-numbers': 'settings',
-  wider: 'settings',
-  narrower: 'settings',
-  looser: 'settings',
-  tighter: 'settings',
-  'zoom-in': 'settings',
-  'zoom-out': 'settings',
-  'zoom-reset': 'settings',
-}
+const SETTINGS = new Set([
+  'window-frame',
+  'custom-css',
+  'snippets',
+  'source',
+  'punctuation',
+  'numbers',
+  'line-numbers',
+  'rtl',
+  'equation-numbers',
+  'wider',
+  'narrower',
+  'looser',
+  'tighter',
+  'zoom-in',
+  'zoom-out',
+  'zoom-reset',
+])
 const WINDOW = new Set(['new-window', 'close-window', 'update', 'logs', 'themes-folder'])
 const MAKES_NOTE = new Set([
   'new-canvas',
@@ -119,13 +117,14 @@ function movesTheView(id: string): boolean {
 function scopesOf(id: string): readonly Scope[] | null {
   if (movesTheView(id)) return []
   if (isExport(id)) return ['notes.read']
-  if (ASKS[id] || asksOfSetting(id)) return ['workspace']
+  if (categoryOf(id)) return ['workspace']
   if (NOTE_TREE.has(id)) return ['tree']
   if (NOTE_WRITES.has(id) || /^(edit|format|paragraph)\./.test(id)) return ['notes.write']
   return null
 }
-function asksOfSetting(id: string): boolean {
-  return /^(theme|scheme|accent):/.test(id)
+function categoryOf(id: string): Category | null {
+  if (id === 'share' || id === 'share-note') return 'publishing'
+  return SETTINGS.has(id) || /^(theme|scheme|accent):/.test(id) ? 'settings' : null
 }
 export async function runCommand(call: Call): Promise<AgentAnswer> {
   placeFor(call, null)
@@ -157,7 +156,7 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   if (undoes(id)) await everySpaceInReach(call, id)
   if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
   await keptOut(call, id, scopes ?? [])
-  const category = ASKS[id] ?? (asksOfSetting(id) ? 'settings' : null)
+  const category = categoryOf(id)
   const ofApp = category === 'settings' && id !== 'source'
   const on = ofApp ? call : { ...call, args: { ...call.args, tab: workspace.active?.id } }
   await permitted(on, category, found.label)
@@ -185,7 +184,8 @@ async function keptOut(call: Call, id: string, scopes: readonly Scope[]): Promis
     everywhere: protection.agentsMayAllOf(),
   })
   if (kept) throw new Refused('protected', kept)
-  await reachesNothingShut(call, id, scopes)
+  const note = workspace.active?.path
+  if (note && (isExport(id) || scopes.includes('notes.write'))) await readable(call, note, 'The note in front')
 }
 async function everySpaceInReach(call: Call, id: string): Promise<void> {
   const agent = call.caller.agent
@@ -193,11 +193,6 @@ async function everySpaceInReach(call: Call, id: string): Promise<void> {
     throw new Refused('no_such_space', `${id} reaches every space, and you reach only some`)
   }
   await nothingLockedWaits(null)
-}
-async function reachesNothingShut(call: Call, id: string, scopes: readonly Scope[]): Promise<void> {
-  const note = workspace.active?.path
-  const touches = isExport(id) || scopes.includes('notes.write')
-  if (note && touches) await readable(call, note, 'The note in front')
 }
 async function withPath(call: Call, found: Command, path: string): Promise<AgentAnswer> {
   const { caller } = call

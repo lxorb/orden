@@ -26,6 +26,7 @@ import {
   judged,
   homeOfTab,
   judgedForWriting,
+  markdownNote,
   onDisk,
   type Place,
   placeFor,
@@ -99,10 +100,7 @@ function noteNamed(call: Call, writing: boolean): Named {
 function noteAtPath(call: Call, writing: boolean): Named {
   const place = placeOf(call)
   const asked = need(call, 'path')
-  const safe = writing ? judgedForWriting(asked) : judged(asked)
-  const relative = notePath(safe)
-  if (relative === null) throw new Refused('bad_arguments', `${safe} is not a markdown note`)
-  return { place, relative }
+  return { place, relative: markdownNote(writing ? judgedForWriting(asked) : judged(asked)) }
 }
 function namedOnce(call: Call, relative: string | null): void {
   const path = maybe(call, 'path')
@@ -122,35 +120,24 @@ async function picturesFor(named: Judged, texts: string[]): Promise<Carried> {
   return carryPictures(named.place, notePathOf(named), texts, read?.text ?? '')
 }
 const PICTURED = ['replace', 'insert_before', 'insert_after'] as const
-function editsCarried(edits: unknown, carried: Carried): unknown {
-  if (!Array.isArray(edits) || !carried.moved.size) return edits
+function editsWith(edits: unknown, change: (words: string) => string): unknown {
+  if (!Array.isArray(edits)) return edits
   return edits.map((edit: unknown) => {
     if (!isRecord(edit)) return edit
-    const out: Record<string, unknown> = { ...edit }
-    for (const key of PICTURED) {
-      const words = out[key]
-      if (typeof words === 'string') out[key] = moved(words, carried)
-    }
+    const out = { ...edit }
+    for (const key of PICTURED) if (typeof out[key] === 'string') out[key] = change(out[key])
     return out
   })
 }
 function editTexts(edits: unknown): string[] {
-  if (!Array.isArray(edits)) return []
-  return edits.flatMap((edit: unknown) =>
-    isRecord(edit)
-      ? PICTURED.flatMap((key) => {
-          const words = edit[key]
-          return typeof words === 'string' ? [words] : []
-        })
-      : [],
-  )
+  const texts: string[] = []
+  editsWith(edits, (words) => {
+    texts.push(words)
+    return words
+  })
+  return texts
 }
-function ifRev(call: Call): string | undefined {
-  return maybe(call, 'if_rev') ?? undefined
-}
-function wordsSent(call: Call): string | null {
-  return text(call, 'content')
-}
+const ifRev = (call: Call) => maybe(call, 'if_rev') ?? undefined
 export async function readNote(call: Call): Promise<AgentAnswer> {
   const named = await noteOf(call)
   const { place, relative } = named
@@ -181,7 +168,7 @@ export async function editNote(call: Call): Promise<AgentAnswer> {
   const { place, relative } = named
   await permitted(call, null, `Edit ${shownPath(relative)} in ${place.space.name}`)
   const carried = await picturesFor(named, editTexts(call.args.edits))
-  const edits = editsCarried(call.args.edits, carried)
+  const edits = editsWith(call.args.edits, (words) => moved(words, carried))
   return done({
     ...(await noteEdited(call, note, edits, ifRev(call))),
     ...pictureNotes(carried),
@@ -197,7 +184,7 @@ async function putIn(call: Call, note: Writing, words: string, change: Change) {
 async function sent(call: Call, doing: string, change: Change): Promise<AgentAnswer> {
   const note = await noteWriting(call)
   const named = judgedNote(note)
-  const said = wordsSent(call)
+  const said = text(call, 'content')
   if (said === null) throw new Refused('bad_arguments', 'say the content')
   await permitted(call, null, `${doing} ${shownPath(named.relative)} in ${named.place.space.name}`)
   const carried = await picturesFor(named, [said])
@@ -290,7 +277,7 @@ export async function createNote(call: Call): Promise<AgentAnswer> {
   const { place, relative } = judgedNote(await notePathWriting(call))
   await nothingAt(onDisk(place, relative), relative)
   await permitted(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
-  const said = wordsSent(call) ?? ''
+  const said = text(call, 'content') ?? ''
   const carried = await carryPictures(place, onDisk(place, relative), [said], '')
   const answer = await made(place, relative, moved(said, carried), flag(call, 'open') ? call : null)
   return done({ ...answer, space: place.space.id, ...pictureNotes(carried) })
