@@ -5,7 +5,7 @@ import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
 import { untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
 import { mendSharedCopies } from './shared-copies'
-import { log, samePath, invoke, isNative, readText } from '../../platform/src/api'
+import { log, samePath, invoke, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '../../space-owed/src/api'
 
@@ -57,9 +57,6 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   await workspace.spacesKnown()
   const seeded = seedSpaceRoot()
   const theirs = (root: string) => leftByAnother(root, who)
-  if (!isNative && workspace.spaces.some((space) => theirs(space.root))) {
-    await workspace.loadSpaces()
-  }
   const mirrors = pairing.pairs()
   const owes = holder()
   const ending = owes === null ? new Set<string>() : await endsSettled(token, owes)

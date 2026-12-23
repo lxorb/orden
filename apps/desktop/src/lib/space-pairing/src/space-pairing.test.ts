@@ -79,12 +79,6 @@ vi.mock('../../workspace/src/api', () => ({
     get restored() {
       return world.restored
     },
-    loadSpaces: () => {
-      for (const one of world.onDisk) {
-        if (!world.spaces.some((space) => space.root === one.root)) world.spaces.push(one)
-      }
-      return Promise.resolve()
-    },
     spacesKnown: async () => {
       if (world.restored) return
       await world.reading
