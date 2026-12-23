@@ -33,10 +33,6 @@ class Scratchpad {
     const { kind } = await changeText(workspace, path, (now) => joined(now, words))
     if (kind === 'left') throw new Error(`${path} would not read`)
   }
-  async replace(before: string, edits: readonly Edit[]): Promise<boolean> {
-    const { kind } = await changeText(workspace, await this.where(), (now) => (now === before ? [...edits] : null))
-    return kind !== 'left'
-  }
   async onDisk(): Promise<string> {
     const path = await this.where()
     const open = workspace.documentAt(path)
