@@ -3,6 +3,7 @@ import { createSubscriber } from 'svelte/reactivity'
 import { decodeTarget } from '@orden/markdown/links'
 import { folderOf } from './space-paths'
 import { assetUrl, joinPath } from './tauri'
+import { fetchInTime } from './timing'
 
 const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const KEPT = /^(?:https?:)?\/\/(?:www\.|api\.)?(?:nibeditor\.com|orden\.so)\/i\/([\da-f]{64}(?:\.\w+)?)$/i
@@ -139,7 +140,7 @@ export async function pictureBytes(src: string): Promise<Blob | null> {
     if (known) return known
     if (fetcher && ready()) return await asked(hash)
   }
-  const response = await fetch(src).catch(() => null)
+  const response = await fetchInTime(src).catch(() => null)
   return response?.ok ? await response.blob() : null
 }
 export function markPicture(hash: string, note: string | null): void {
