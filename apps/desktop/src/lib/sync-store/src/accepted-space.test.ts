@@ -19,7 +19,9 @@ const { account } = await import('../../accounts/src/api')
 const { firstEngineFor } = await import('./first-engine.svelte')
 test('a space the account was let into is paired at the next pass, not a minute later (lxorb/orden-issues#1973)', async () => {
   account.token = 'session'
-  const engine = firstEngineFor({ id: 'u1', email: 'one@example.com', name: 'One' })
+  const user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 1 } as const
+  account.user = user
+  const engine = firstEngineFor(user)
   account.loadSpaces = () => Promise.resolve()
   engine.run = () => Promise.resolve(false)
   await engine.passNow()

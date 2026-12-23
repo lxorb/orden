@@ -79,7 +79,7 @@ async function begun(at: string) {
       },
     }),
   )
-  account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
+  account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 1 }
   sync.start()
 }
 afterEach(() => {

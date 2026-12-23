@@ -196,6 +196,7 @@ class Holder {
   readonly signIn = $derived(this.token ? new SignIn(this.token, () => this.token) : null)
   readonly me = $derived(this.user ? this.signIn : null)
   readonly unreached = $derived(!!this.token && !this.user && !this.guest)
+  private readonly owesEngine = $derived(!!this.token && !this.guest && this.user?.syncVersion === undefined)
   readonly known = $derived<Known | null>(this.user ?? (this.unreached ? (this.held?.known ?? null) : null))
   readonly name = $derived(this.known ? called(this.known) : (this.guest?.name ?? null))
   readonly syncable = $derived(this.signedIn && !this.settling)
@@ -223,7 +224,7 @@ class Holder {
     if (typeof window !== 'undefined') window.addEventListener('online', () => this.backOnline())
   }
   private backOnline() {
-    if (this.unreached && !this.restoring && this.token) this.askAgain(this.token, 0)
+    if (this.owesEngine && !this.restoring && this.token) this.askAgain(this.token, 0)
   }
   private async heardSession() {
     const stored = storedText(STORAGE_KEY)
@@ -375,6 +376,7 @@ class Holder {
     this.step = 'email'
     this.email = ''
     arriving.begin()
+    this.askLater(token)
     await this.loadSpaces().catch(() => undefined)
   }
   settled() {
@@ -449,17 +451,18 @@ class Holder {
   }
   private asking?: ReturnType<typeof setTimeout>
   private askLater(token: string, tries = 0) {
+    if (this.token !== token) return
     clearTimeout(this.asking)
+    if (!this.owesEngine) return
     this.asking = setTimeout(
       () => {
-        if (this.token !== token || this.user || this.guest) return
-        this.askAgain(token, tries + 1)
+        if (this.token === token && this.owesEngine) this.askAgain(token, tries + 1)
       },
       pollDelay(tries, false),
     )
   }
   private askAgain(token: string, tries: number) {
-    void this.asked(token).then((done) => done || this.askLater(token, tries))
+    void this.asked(token).then(() => this.askLater(token, tries))
   }
   private forget(kept = false, accountGone = false, pressed = false) {
     const user = this.known?.id ?? null

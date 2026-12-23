@@ -6,7 +6,7 @@ import { record } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
 import { needPort, providePort, whenPortProvided } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
-import { firstEngineFor } from './first-engine.svelte'
+import { firstEngineFor, onFirst } from './first-engine.svelte'
 import { owing } from './owing'
 import type { Light, Status } from './status'
 
@@ -51,7 +51,6 @@ class Sync {
     const mine = this.generation
     this.leaveLocal()
     const stopping = this.leaveEngine()
-    this.by = null
     if (!stopping) {
       this.begin()
       return
@@ -61,6 +60,7 @@ class Sync {
     })
   }
   private begin() {
+    this.by = null
     const { user, guest } = account
     if (!user) {
       if (guest) this.startSecond(null)
@@ -87,8 +87,9 @@ class Sync {
     }
   }
   private beginFor(user: Account) {
-    if (user.syncVersion === 2 || storedText(VERSION) === '2') this.startSecond(user)
-    else this.startFirst(user)
+    if (user.syncVersion === undefined) this.light.status = 'offline'
+    else if (onFirst(user) && storedText(VERSION) !== '2') this.startFirst(user)
+    else this.startSecond(user)
   }
   private leaveEngine(): Promise<unknown> | null {
     const { first, engine } = this
@@ -97,7 +98,7 @@ class Sync {
     this.by = null
     return engine.stop()
   }
-  private startFirst(user: Account) {
+  private startFirst(user: Parameters<typeof firstEngineFor>[0]) {
     const first = firstEngineFor(user)
     this.by = { first, engine: null }
     first.start()
@@ -109,9 +110,9 @@ class Sync {
       await startup.turn('rooms')
       const { runner } = await import('../../sync-client/src/api')
       if (mine !== this.generation || !account.signedIn) return
-      if (user && user.syncVersion !== 2) {
+      if (user && onFirst(user)) {
         this.light.status = 'offline'
-        if (!(await runner.walkBack(() => mine === this.generation))) return
+        if (!(await runner.walkBack(() => mine === this.generation)) || mine !== this.generation) return
         keep(VERSION, '1')
         this.startFirst(user)
         return
