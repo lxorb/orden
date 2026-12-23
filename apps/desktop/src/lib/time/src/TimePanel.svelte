@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { midnightOf } from '../../platform/src/api'
+  import { dayOf } from '../../platform/src/api'
   import { scrollbar } from '../../ui-kit/src/api'
   import ActivityFind from './ActivityFind.svelte'
   import ActivityLayer from './ActivityLayer.svelte'
   import ActivityMark from './ActivityMark.svelte'
   import Activities from './Activities.svelte'
   import Blocks from './Blocks.svelte'
-  import { daysAfter, ticking as tickingText } from './days'
+  import { spanAt, ticking as tickingText } from './days'
   import { clock, length, nameOf, tintOf } from './look'
   import { managing } from './manage.svelte'
   import { showTimeMenu } from './menu'
@@ -19,8 +19,7 @@
   const me = crypto.randomUUID()
   const ticker = ticking()
   const now = $derived(ticker.now)
-  const today = $derived(midnightOf(now))
-  const tomorrow = $derived(daysAfter(today, 1))
+  const [today, tomorrow] = $derived(spanAt('day', dayOf(now)))
   const minutes = watchedMinutes(() => [today, tomorrow])
   $effect(() => {
     void time.exchange()

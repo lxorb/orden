@@ -1,25 +1,24 @@
 <script lang="ts">
   import { ADD_MARK } from '../../../phone-kit/src/api'
-  import { midnightOf } from '../../../platform/src/api'
+  import { dayOf } from '../../../platform/src/api'
   import { BottomSheet, tick } from '../../../ui-controls/src/api'
   import { arrive, longPress } from '../../../ui-kit/src/api'
   import ActivityFind from '../ActivityFind.svelte'
   import ActivityMark from '../ActivityMark.svelte'
   import { isOwn } from '../counted'
-  import { daysAfter, piecesIn, ticking as tickingText } from '../days'
+  import { piecesIn, spanAt, ticking as tickingText } from '../days'
   import { clock, length, nameOf, tintOf } from '../look'
   import { rangeTotals } from '../schedule'
   import { time } from '../time.svelte'
   import { activityMenu } from './activity-menu'
 
-  const { now, onday, onedit }: { now: number; onday: (at?: number) => void; onedit: (activity: string) => void } =
+  const { now, onday, onedit }: { now: number; onday: (day?: string) => void; onedit: (activity: string) => void } =
     $props()
   const MOST_RECENT = 5
   const MOST_TILES = 11
   const STOP_MARK = 'M3.5 3.5h6v6h-6z'
   let adding = $state(false)
-  const today = $derived(midnightOf(now))
-  const tomorrow = $derived(daysAfter(today, 1))
+  const [today, tomorrow] = $derived(spanAt('day', dayOf(now)))
   const running = $derived(time.running[0] ?? null)
   const tiles = $derived(time.live.slice(0, MOST_TILES))
   const pieces = $derived(
@@ -128,7 +127,7 @@
           class="orden-row block"
           style:--tint={tintOf(piece.span.activity)}
           data-track-recent={piece.span.id}
-          onclick={() => onday(piece.from)}
+          onclick={() => onday(dayOf(piece.from))}
         >
           <ActivityMark activity={piece.span.activity} size={20} />
           <span class="orden-row-label" dir="auto">{nameOf(piece.span.activity, 'Not set')}</span>

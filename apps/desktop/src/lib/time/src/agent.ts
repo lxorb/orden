@@ -20,10 +20,11 @@ import {
 } from '../../agent-verbs/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { timeOn } from '../../gates/src/api'
+import { dayOf } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { keyNamed, loadIcons, LUCIDE, readIcon, readTint, writtenIcon } from '../../ui-kit/src/api'
 import { placesOf } from './counted'
-import { endOf, piecesIn, type Range, startOf } from './days'
+import { piecesIn, type Range, spanAt } from './days'
 import { type Activity, activityName, type Lane, LANES, type Per, type Span } from './records'
 import {
   mergeBlocks,
@@ -81,8 +82,8 @@ function stretchOf(call: Call, range: Range | 'custom' = 'day'): { from: number;
     if (!(to > from)) throw new Refused('bad_arguments', 'to comes after from')
     return { from, to }
   }
-  const from = startOf(range, momentOf(call, 'at') ?? Date.now())
-  return { from, to: endOf(range, from) }
+  const [from, to] = spanAt(range, dayOf(momentOf(call, 'at') ?? Date.now()))
+  return { from, to }
 }
 function listedStretch(call: Call): { from: number; to: number } {
   return momentOf(call, 'from') === null && momentOf(call, 'to') === null

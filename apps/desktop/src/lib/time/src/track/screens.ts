@@ -13,7 +13,6 @@ export const loadData = () => import('./data')
 export { readSpec } from '../spec'
 export { ticking } from '../watched.svelte'
 export { undone } from '../edit'
-export type { StatsRange } from './range'
 import { time } from '../time.svelte'
 export { watchTrack } from './bridge.svelte'
 export const reminders = {

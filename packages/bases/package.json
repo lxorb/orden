@@ -9,6 +9,7 @@
     "./agent": "./src/agent/index.ts",
     "./agent-error": "./src/agent/error.ts",
     "./answer": "./src/answer.ts",
+    "./dates": "./src/dates.ts",
     "./language": "./src/language/index.ts",
     "./links": "./src/link-context.ts",
     "./occurrence": "./src/occurrence.ts",

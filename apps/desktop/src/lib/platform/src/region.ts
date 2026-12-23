@@ -1,3 +1,5 @@
+import { todayOf } from '@orden/bases/dates'
+
 const dates = new Map<string, Intl.DateTimeFormat>()
 const numbers = new Map<string, Intl.NumberFormat>()
 let read: { system: string; region: string } | null = null
@@ -50,17 +52,13 @@ export function localNumber(value: number, options: Intl.NumberFormatOptions = {
   }
   return made.format(value)
 }
-export function dayOf(at: number | Date = new Date()): string {
-  const date = typeof at === 'number' ? new Date(at) : at
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
-}
-export function midnightOf(at: number): number {
+export const dayOf = (at: number | Date = new Date()): string => todayOf(new Date(at))
+export function clockOf(at: number | Date = new Date()): string {
   const date = new Date(at)
-  date.setHours(0, 0, 0, 0)
-  return date.getTime()
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
+export const instantAt = (day: string, clock = '00:00'): number => new Date(`${day}T${clock}`).getTime()
+export const midnightOf = (at: number): number => instantAt(dayOf(at))
 export function elapsed(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds))
   const minutes = Math.floor(whole / 60) % 60

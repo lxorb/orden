@@ -18,13 +18,13 @@ export interface TimeTabHeld {
   readonly note: { replace(text: string, undoable: boolean): void }
 }
 export type TimeRange =
-  | { readonly kind: 'day' | 'week' | 'month' | 'year'; readonly at: number | null }
-  | { readonly kind: 'custom'; readonly from: number; readonly to: number }
+  | { readonly kind: 'day' | 'week' | 'month' | 'year'; readonly at: string | null }
+  | { readonly kind: 'custom'; readonly from: string; readonly to: string }
 export interface TimeSpecSeen {
   readonly range: string
-  readonly from: number | null
-  readonly to: number | null
-  readonly day: number | null
+  readonly from: string | null
+  readonly to: string | null
+  readonly day: string | null
 }
 export interface TimePlacesPort {
   readonly space: TimeSpaceSeen | null
