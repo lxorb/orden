@@ -20,6 +20,7 @@ import { message, prompt } from '../../ui-kit/src/api'
 import { rooms } from '../../collab/src/api'
 import {
   everyInFront,
+  InOrder,
   isRecord,
   joinPath,
   Kept,
@@ -575,24 +576,27 @@ class SharedWithYou {
     return true
   }
   private looking = new Map<string, Promise<SharedTree | null>>()
-  private ask(id: string, signIn: SignIn): Promise<SharedTree | null> {
+  ask(id: string, signIn: SignIn): Promise<SharedTree | null> {
     const asked = api.sharedTree(signIn, id).catch(() => null)
     this.looking.set(id, asked)
     void asked.then((tree) => {
       if (this.looking.get(id) !== asked) return
       this.looking.delete(id)
-      if (tree && !this.trees[id]) this.trees = { ...this.trees, [id]: tree }
+      if (tree) this.trees = { ...this.trees, [id]: tree }
     })
     return asked
   }
-  private async lookTrees(items: readonly SharedItem[], signIn: SignIn, open: ReadonlySet<string>) {
-    const listed = this.listed
-    const found = await Promise.all(items.map(async (item) => [item.id, await this.ask(item.id, signIn)] as const))
-    if (listed !== this.listed) return
-    const trees: Record<string, SharedTree> = {}
-    for (const [id, tree] of found) if (tree) trees[id] = tree
-    this.trees = trees
-    if (found.some(([, tree]) => !tree)) return
+  private async lookTrees(
+    items: readonly SharedItem[],
+    signIn: SignIn,
+    open: ReadonlySet<string>,
+    newest: () => boolean,
+  ) {
+    const found = await Promise.all(items.map((item) => this.ask(item.id, signIn)))
+    if (!newest()) return
+    const kept = new Set(items.map((item) => item.id))
+    this.trees = Object.fromEntries(Object.entries(this.trees).filter(([id]) => kept.has(id)))
+    if (found.some((tree) => !tree)) return
     for (const id of open) if (!this.rootOf(id)) workspaceView().closeShared(id)
   }
   async treeOf(item: SharedItem): Promise<SharedTree | null> {
@@ -614,7 +618,7 @@ class SharedWithYou {
     return import('./shared-tree').then((one) => one.follow(this, fromId, target, keep))
   }
   private asking: (() => void) | undefined
-  private listed = 0
+  private readonly listings = new InOrder()
   mayWrite(id: string): boolean {
     return this.rootOf(id)?.role === 'write'
   }
@@ -633,13 +637,13 @@ class SharedWithYou {
       this.forget()
       return
     }
-    const listed = this.listed
+    const newest = this.listings.ask()
     const open = openShared()
     try {
       const { shared } = await api.shared(signIn)
-      if (listed !== this.listed) return
+      if (!newest()) return
       this.items = shared
-      unawaited(this.lookTrees(shared, signIn, open))
+      unawaited(this.lookTrees(shared, signIn, open, newest))
       if (shared.length) this.keepAsking()
       else this.stop()
     } catch {
@@ -652,7 +656,7 @@ class SharedWithYou {
   }
   forget() {
     this.stop()
-    this.listed += 1
+    this.listings.past()
     this.items = []
     this.looking.clear()
     this.trees = {}
@@ -682,11 +686,12 @@ class SharedWithYou {
   async leave(item: SharedItem) {
     const { signIn } = account
     if (!signIn) return
-    this.listed += 1
+    this.listings.past()
     this.items = this.items.filter((one) => one.id !== item.id)
     for (const { id } of [item, ...this.below(item)]) workspaceView().closeShared(id)
     try {
       await api.leaveShared(signIn, item.id)
+      this.listings.past()
     } catch {
       await this.load()
     }

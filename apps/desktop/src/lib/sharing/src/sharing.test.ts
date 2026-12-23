@@ -1154,6 +1154,16 @@ describe('whether a file can be shared from here', () => {
   })
 })
 describe('the files other people shared with you', () => {
+  test('an answer about them never puts an older one back', async () => {
+    const [one, two] = [sharedFile('n1', 'Plans/meeting.md', 'Ada'), sharedFile('n2', 'Plans/next.md', 'Ada')]
+    Object.assign(world, { shared: [one], holding: true })
+    const older = sharedWithYou.load()
+    Object.assign(world, { shared: [one, two], holding: false })
+    await sharedWithYou.load()
+    await land()
+    await older
+    expect(sharedWithYou.items).toEqual([one, two])
+  })
   test('arrive grouped under whoever shared them, in the order they came', async () => {
     world.shared = [
       sharedFile('n1', 'Plans/meeting.md', 'Ada'),
