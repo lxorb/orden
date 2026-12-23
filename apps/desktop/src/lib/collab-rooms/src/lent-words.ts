@@ -20,26 +20,17 @@ function wordsAt(doc: Y.Doc, clocks: Clocks): string {
   const said = doc.getText(TEXT).toDelta(at) as { insert?: unknown }[]
   return said.map(({ insert }) => (typeof insert === 'string' ? insert : '')).join('')
 }
-function added(base: string, words: string): Map<number, string[]> {
-  const at = new Map<number, string[]>()
-  let line = 0
-  for (const { change, text } of lineDiff(base, words)) {
-    if (change !== 'added') line++
-    else
-      at.set(line, at.get(line) ?? [])
-        .get(line)
-        ?.push(text)
-  }
-  return at
-}
 function withShared(base: string, mine: string, theirs: string): string {
-  const [here, there] = [added(base, mine), added(base, theirs)]
-  const shared = (line: number) =>
-    lineDiff(here.get(line)?.join('\n') ?? '', there.get(line)?.join('\n') ?? '')
-      .filter(({ change }) => change === 'same')
-      .map(({ text }) => text)
-  const lines = base ? base.split('\n') : []
-  return [...lines.flatMap((line, at) => [...shared(at), line]), ...shared(lines.length)].join('\n')
+  const fresh = new Set(lineDiff(base, theirs).map(({ change, after }) => (change === 'added' ? after : undefined)))
+  const shared = new Set(
+    lineDiff(mine, theirs).map(({ change, before, after }) =>
+      change === 'same' && after !== undefined && fresh.has(after) ? before : undefined,
+    ),
+  )
+  return lineDiff(base, mine)
+    .filter(({ change, after }) => change !== 'added' || (after !== undefined && shared.has(after)))
+    .map(({ text }) => text)
+    .join('\n')
 }
 export class LentWords implements Carrying {
   doc = new Y.Doc()

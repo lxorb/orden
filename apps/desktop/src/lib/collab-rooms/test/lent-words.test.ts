@@ -6,7 +6,8 @@ import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { CarriedRoom, LentWords } from '../src/api'
 
-const START = 'first line\nsecond line\nthird line\n'
+const ERASED = 'third line\n'
+const START = `first line\nsecond line\n${ERASED}`
 const STEP2 = 1
 const count = (text: string, word: string) => text.split(word).length - 1
 class Line {
@@ -82,6 +83,7 @@ class Window {
   readonly typed: string[] = []
   private live = new SharedDoc(START)
   private lent = this.lentFrom({ read: START })
+  private met = vi.spyOn(this.lent, 'met')
   private room: CarriedRoom | null = null
   constructor(
     private readonly name: string,
@@ -120,11 +122,16 @@ class Window {
       this.typed.push(word ?? '')
     }
   }
+  erase() {
+    this.dirty = true
+    const at = this.words.indexOf(ERASED)
+    this.live.edit([{ from: at, to: at + ERASED.length, insert: '' }])
+  }
   connect() {
     if (!this.room) this.enter()
-    while (!Line.made.has(this.name)) vi.advanceTimersToNextTimer()
+    if (!Line.made.has(this.name)) window.dispatchEvent(new Event('online'))
     const line = Line.made.get(this.name)
-    if (!line) return
+    if (!line) throw new Error(`${this.name} has no line`)
     Line.made.delete(this.name)
     this.line = line
     line.readyState = Line.OPEN
@@ -143,7 +150,7 @@ class Window {
     for (const message of line.said.splice(0)) this.server.takes(message, line)
     for (const message of line.coming.splice(0)) {
       line.onmessage?.({ data: message.slice().buffer })
-      for (let turn = 0; turn < 8; turn++) await Promise.resolve()
+      await this.met.mock.results.at(-1)?.value
     }
   }
   restart() {
@@ -152,13 +159,14 @@ class Window {
     this.close()
     this.live = new SharedDoc(words)
     this.lent = this.lentFrom(unsent)
+    this.met = vi.spyOn(this.lent, 'met')
     expect([this.words, this.dirty, this.lent.unsent()]).toEqual([words, dirty, unsent])
   }
   close() {
     this.leave()
   }
 }
-type Step = `${'type' | 'connect' | 'cut' | 'hear' | 'restart'} ${0 | 1}` | 'store' | 'anew'
+type Step = `${'type' | 'erase' | 'connect' | 'cut' | 'hear' | 'restart'} ${0 | 1}` | 'store' | 'anew'
 class World {
   private readonly server = new Server()
   private readonly windows = [new Window('a', this.server), new Window('b', this.server)] as const
@@ -167,6 +175,7 @@ class World {
     const [what, whose] = step.split(' ')
     const window = this.windows[whose === '1' ? 1 : 0]
     if (what === 'type') window.type()
+    else if (what === 'erase') window.erase()
     else if (what === 'connect') window.connect()
     else if (what === 'cut') window.cut()
     else if (what === 'hear') await window.hear()
@@ -200,7 +209,11 @@ class World {
       if (round % 3 === 2) this.server.stores()
     }
     const { words } = this.server
-    const all = [...START.trim().split('\n'), ...this.windows.flatMap(({ typed }) => typed)]
+    const lines = START.trim().split('\n')
+    const all = [
+      ...lines.filter((line) => line !== 'third line' || words.includes(line)),
+      ...this.windows.flatMap(({ typed }) => typed),
+    ]
     expect(all.filter((word) => count(words, word) !== 1)).toEqual([])
     expect(words.length).toBe(all.reduce((sum, word) => sum + word.length + 1, 0))
     expect(this.windows.map((one) => [one.words, one.dirty])).toEqual([
@@ -219,6 +232,7 @@ const HERE: [string, Step[]][] = [
   ['words typed in both before a room answered', ['type 0', 'type 1']],
   ['two windows in the room', JOINED],
   ['words sent but not stored', [...JOINED, 'type 0', 'hear 0']],
+  ['a line erased beside words sent but not stored', [...JOINED, 'type 0', 'hear 0', 'erase 1', 'hear 1']],
   ['words typed in both without a line', [...APART, 'type 0', 'type 1']],
   [
     'a line that came back while the other window wrote',
@@ -227,7 +241,8 @@ const HERE: [string, Step[]][] = [
 ]
 beforeAll(() => {
   vi.stubGlobal('WebSocket', Line)
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  vi.stubGlobal('window', new EventTarget())
+  vi.useFakeTimers()
 })
 afterAll(() => {
   vi.useRealTimers()
