@@ -2,17 +2,7 @@ import { providePort, unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
-import {
-  isNumber,
-  isRecord,
-  isString,
-  Kept,
-  recordOf,
-  storedText,
-  invoke,
-  isDesktop,
-  without,
-} from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept, recordOf, storedText, invoke, isDesktop } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
 import type { NotArrived } from './heard'
 import { Latest } from './latest'
@@ -42,7 +32,6 @@ function stores(): Promise<typeof import('./web-data.svelte')> {
 function dropped(): Promise<typeof import('./dropped')> {
   return import('./dropped')
 }
-export const given = new Kept('orden:web-data-dropped', (said) => recordOf(said, isString))
 function pagePermissions(): Promise<typeof import('./permissions.svelte')> {
   return import('./permissions.svelte')
 }
@@ -195,14 +184,7 @@ export class Page {
   landed: string | null = null
   titled = false
   space: string | null = null
-  private belongs: string | null = null
-  get own(): string | null {
-    return this.belongs
-  }
-  set own(own: string | null) {
-    this.belongs = own
-    if (own !== null && own in given.now) given.change((held) => without(held, own))
-  }
+  own: string | null = null
   get home(): string | null {
     return this.inPrivate ? null : this.own
   }
