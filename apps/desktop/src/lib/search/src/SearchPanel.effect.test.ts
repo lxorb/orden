@@ -3,6 +3,11 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { Hit } from '@orden/scan/search/match'
 import { taskHash } from '@orden/bases'
 
+let still = false
+vi.mock('../../platform/src/api', async (real) => ({
+  ...(await real<object>()),
+  dur: (ms: number) => (still ? 0 : ms),
+}))
 const { search } = await import('./panel.svelte')
 const { workspace } = await import('../../workspace/src/api')
 const SearchPanel = (await import('./SearchPanel.svelte')).default
@@ -37,6 +42,24 @@ test('a paper found on more than one page shows a row for each page', () => {
   const rows = [...into.querySelectorAll('.orden-row-meta')].map((row) => row.textContent)
   expect(rows).toEqual(['Page 1', 'Page 2'])
 })
+test.each([false, true])(
+  'the field to replace with has the keyboard, and gives it back (stillness %s)',
+  async (now) => {
+    still = now
+    vi.spyOn(workspace, 'activeSpace', 'get').mockReturnValue({ id: 's', name: 's', root: '/space' })
+    const into = panel()
+    const [field] = into.querySelectorAll<HTMLInputElement>('input.query')
+    field?.focus()
+    search.replacing = true
+    flushSync()
+    const replacing = document.activeElement
+    expect(replacing).not.toBe(field)
+    expect(replacing?.matches('input.query')).toBe(true)
+    replacing?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    flushSync()
+    expect(document.activeElement).toBe(field)
+  },
+)
 test.each([
   ['whole' as const, [], ['Nothing found']],
   ['whole' as const, [page(1)], []],

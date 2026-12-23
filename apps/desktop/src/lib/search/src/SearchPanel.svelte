@@ -25,11 +25,21 @@
   void searchWarmth().then((one) => (warm = one))
   const writable = $derived(canWriteAt(workspace.activeSpace?.root ?? ''))
   let field = $state<HTMLInputElement>()
+  let replacing = $state<HTMLInputElement>()
   $effect(() => {
     if (!field) return
     const end = field.value.length
     field.setSelectionRange(end, end)
     caret = end
+  })
+  let panel = $state<HTMLElement>()
+  const replaces = $derived(search.replacing && writable)
+  const here = () => panel?.contains(document.activeElement)
+  $effect(() => {
+    if (replaces && here()) replacing?.focus()
+  })
+  $effect.pre(() => {
+    if (replaces) return () => here() && field?.focus()
   })
   let focused = $state(false)
   let shut = $state(false)
@@ -188,7 +198,7 @@
   }
 </script>
 
-<div class="find" data-search={warm?.said}>
+<div bind:this={panel} class="find" data-search={warm?.said}>
   <div class="row">
     <div class="box">
       <svg class="orden-field-mark mag" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
@@ -278,9 +288,10 @@
     {/if}
   </div>
 
-  {#if search.replacing && writable}
+  {#if replaces}
     <div class="row" transition:fly={{ y: -6, duration: dur(130), easing: cubicOut }}>
       <input
+        bind:this={replacing}
         class="orden-field query"
         value={search.replacement}
         oninput={(event) => (search.replacement = event.currentTarget.value)}
