@@ -38,7 +38,7 @@ import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
 import { type Absent, judgeDrive, judgeRoot, rootIdOf, tooMany, UNTOLD_ROOT } from '../../platform/src/api'
 import { type Change, type EntryRow, type SyncStore } from './store'
-import { type World, wordsToKeep } from './world'
+import { ChangedSince, type World, wordsToKeep } from './world'
 
 type Listeners = { [T in keyof EngineEvents]: Set<(event: EngineEvents[T]) => void> }
 export interface Starting {
@@ -409,17 +409,17 @@ export class Engine implements AskedEngine {
   async moving(from: string, to: string, run: () => Promise<void>): Promise<void> {
     const was = this.placed(from)
     const now = this.placed(to)
+    const entry = was?.space.at(was.path)
     if (was && was.space !== now?.space) {
-      await this.leaving(was, run)
+      await this.leaving(was, entry?.id, run)
       return
     }
-    const entry = was?.space.at(was.path)
     if (!was || !now || !entry || was.space !== now.space || inForeignCopy(now.path) || (await this.heldPaper(to))) {
       await run()
       return
     }
     const { space } = was
-    const release = this.handle(atOrUnder(space, was.path), [from, to])
+    const release = await this.handle(was, entry.id, [from, to])
     const name = space.shown().entries.get(entry.id)?.name
     try {
       await this.core.use(() => this.core.commit(intended(this.core, space, entry, now.path)))
@@ -437,11 +437,11 @@ export class Engine implements AskedEngine {
     }
     await this.core.use(() => this.settle(space))
   }
-  private async leaving(was: Placed, run: () => Promise<void>): Promise<void> {
+  private async leaving(was: Placed, id: string | undefined, run: () => Promise<void>): Promise<void> {
     const { space } = was
     const here = await this.core.use(() => this.bring(space, awayUnder(space, was.path)))
     if (!here) throw new Error(`${was.path} is not all on this device, and the account could not be reached`)
-    const release = this.handle(atOrUnder(space, was.path), [])
+    const release = await this.handle(was, id, [])
     try {
       await run()
     } finally {
@@ -450,7 +450,7 @@ export class Engine implements AskedEngine {
   }
   async removing(path: string, run: () => Promise<unknown>): Promise<void> {
     const placed = this.placed(path)
-    const release = this.handle(placed ? atOrUnder(placed.space, placed.path) : [], [path])
+    const release = await this.handle(placed, placed?.space.at(placed.path)?.id, [path])
     try {
       const hash = placed && !this.core.firsts.has(placed.space.id) ? await this.hashAt(placed.space, path) : ''
       const back = await run()
@@ -459,12 +459,13 @@ export class Engine implements AskedEngine {
       release()
     }
   }
-  private handle(entries: readonly EntryRow[], paths: readonly string[]): () => void {
+  private async handle(placed: Placed | null, id: string | undefined, paths: readonly string[]): Promise<() => void> {
     const { inHand, handPaths } = this.core
+    const entries = placed ? atOrUnder(placed.space, placed.path) : []
     for (const entry of entries) inHand.set(entry.id, (inHand.get(entry.id) ?? 0) + 1)
     const held = paths.map((one) => this.normed(one))
     handPaths.push(...held)
-    return () => {
+    const release = () => {
       for (const entry of entries) {
         const left = (inHand.get(entry.id) ?? 1) - 1
         if (left) inHand.set(entry.id, left)
@@ -475,6 +476,15 @@ export class Engine implements AskedEngine {
         if (at >= 0) handPaths.splice(at, 1)
       }
     }
+    if (placed) {
+      const { space, path } = placed
+      await Promise.all(entries.flatMap((entry) => space.settling.get(entry.id) ?? []))
+      if (space.at(path)?.id !== id) {
+        release()
+        throw new ChangedSince(path)
+      }
+    }
+    return release
   }
   private normed(path: string): string {
     return norm(this.placed(path)?.space.row.root ?? path, path)

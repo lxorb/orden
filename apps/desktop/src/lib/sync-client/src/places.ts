@@ -150,7 +150,7 @@ export class SpaceState {
   readonly unsure = new Set<string>()
   readonly rootId: RootId | null = null
   readonly left: RootId | undefined
-  readonly settling = new Set<string>()
+  readonly settling = new Map<string, Promise<unknown>>()
   private shownCache: TreeState | null = null
   private pathsCache: Map<string, string> | null = null
   private placedCache: Map<string, { folder: string; names: string[] }> | null = null
@@ -593,8 +593,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     const from = entry.local_path
     const ids = [entry, ...(entry.kind === 'folder' ? space.inside(from) : [])].map((one) => one.id)
     if (!from || from === to || ids.some(busy)) return false
-    for (const id of ids) space.settling.add(id)
-    const done = await (async () => {
+    const move = (async () => {
       await how.disk.move(full(from), full(to), entry.kind === 'folder' ? 'folder' : 'file')
       carry(space, entry, to, moved)
       for (const one of [...space.emptied].filter((path) => inside(from, path))) {
@@ -608,6 +607,8 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       .finally(() => {
         for (const id of ids) space.settling.delete(id)
       })
+    for (const id of ids) space.settling.set(id, move)
+    const done = await move
     if (!done) await lostFrom(entry, from)
     return done
   }

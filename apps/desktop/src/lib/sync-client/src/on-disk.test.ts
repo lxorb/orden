@@ -33,6 +33,29 @@ function onDisk(device: FreshDevice): string[] {
     .sort()
 }
 describe('the files on a device are what the app shows (lxorb/orden-issues#2043)', () => {
+  test('a note deleted while sync moves it away takes no other note that lands at its path', async () => {
+    const { here, there } = await two()
+    await move(there, 'Plan.md', 'Plans.md')
+    await move(there, 'Ideas.md', 'Plan.md')
+    await passes(there)
+    const at = full(here, 'Plan.md')
+    const moves = here.disk.move.bind(here.disk)
+    let removal: Promise<void> | undefined
+    here.disk.move = async (from, to) => {
+      await moves(from, to)
+      removal ??= expect(
+        here.engine.removing(at, async () => {
+          await passing
+          await here.disk.remove(at)
+        }),
+      ).rejects.toThrow('changed since it was read')
+    }
+    const passing = here.engine.pass('sim')
+    await passing
+    await removal
+    await passes(here, there)
+    for (const one of [here, there]) expect(onDisk(one)).toEqual(['Plan.md', 'Plans.md'])
+  })
   test('a note restored after its folder was renamed leaves no empty folder of the old name', async () => {
     const { here, there } = await two()
     await mkdir(here, 'Work')

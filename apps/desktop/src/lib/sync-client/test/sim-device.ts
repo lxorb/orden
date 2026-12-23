@@ -1,3 +1,4 @@
+import { ChangedSince } from '@orden/contracts'
 import { byPosition, nameKey, seedUpdate, textops, frame, unframe } from '@orden/sync-core'
 import {
   type Action,
@@ -322,12 +323,16 @@ export class EngineDevice implements DeviceAdapter {
         const target = this.chosen(this.live(engine), action.target)
         const path = target ? this.pathOf(engine, target.id) : null
         if (!target || !path) return
-        await this.saved(engine)
-        const back = await this.trashed(engine, target.id, path)
-        await engine.removing(this.full(path), async () => {
-          await this.disk.remove(this.full(path))
-          return back
-        })
+        await engine
+          .removing(this.full(path), async () => {
+            await this.saved(engine)
+            const back = await this.trashed(engine, target.id, path)
+            await this.disk.remove(this.full(path))
+            return back
+          })
+          .catch((error: unknown) => {
+            if (!(error instanceof ChangedSince)) throw error
+          })
         return
       }
       case 'restore': {
