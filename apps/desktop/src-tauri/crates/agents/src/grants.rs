@@ -1148,7 +1148,7 @@ mod tests {
         let one = hashed("token");
         assert!(same(&one, &one.clone()));
         assert!(!same(&one, &hashed("tokem")));
-        assert!(!same(&one, &one[..63]));
+        assert!(!same(&one, one.get(..63).expect("63 letters")));
         assert_eq!(one.len(), 64);
         assert_ne!(one, "token");
     }
