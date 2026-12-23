@@ -85,16 +85,10 @@ export function watchPhone(todos: () => readonly Todo[], today: () => string, re
       drawn = shown
     })
   }, 600)
+  const seen = () => [reminders.before, today(), todos()]
   const stop = $effect.root(() => {
     $effect(() => {
-      const seen = [
-        reminders.before,
-        today(),
-        ...todos().map((one) =>
-          [one.id, one.title, one.start, one.startTime, one.deadline, one.deadlineTime, one.done].join('\n'),
-        ),
-      ]
-      if (seen.length) tell()
+      if (seen().length) tell()
     })
   })
   return () => {
