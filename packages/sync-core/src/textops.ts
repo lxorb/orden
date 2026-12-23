@@ -1,11 +1,11 @@
 import type * as Y from 'yjs'
-import { edits } from './diff'
+import { edits, type Tidy } from './diff'
 
-export function textops(text: Y.Text, from: string, to: string, origin?: unknown): number {
+export function textops(text: Y.Text, from: string, to: string, origin?: unknown, tidy: Tidy = 'operations'): number {
   if (text.length !== from.length) {
     throw new Error(`textops: the shared text is ${text.length} long, not ${from.length}`)
   }
-  const changes = edits(from, to, 'operations')
+  const changes = edits(from, to, tidy)
   if (!changes.length) return 0
   let count = 0
   const apply = () => {
