@@ -41,7 +41,7 @@
   let layout: Layout | null = null
   let radii = new Float64Array(0)
   let lit = new Uint8Array(0)
-  let hiding = new Uint8Array(0)
+  let shown = new Uint8Array(0)
   let tint = new Int8Array(0)
   let camera: Camera = { x: 0, y: 0, scale: 1 }
   let colours: GraphColours | null = null
@@ -51,8 +51,7 @@
   let hovered = -1
   let frame = 0
   let touched = false
-  let panning = $state(false)
-  let holding: string | null = null
+  let drag = $state.raw<'none' | 'pan' | { node: string }>('none')
   let clicked: string | null = null
   let lastX = 0
   let lastY = 0
@@ -67,9 +66,7 @@
   })
   let carding = $state(false)
   let at = $state<number | null>(null)
-  let playing = $state(false)
-  let started = 0
-  let startedAt = 0
+  let playing = $state.raw<{ from: number; since: number } | null>(null)
   const settings = $derived(workspace.graphSettings.here)
   const asked = $derived(whole ? settings.filter.trim() : '')
   const filter = $derived<Keeps | null>(asked ? graphFilter(parseQuery(asked)) : null)
@@ -185,7 +182,7 @@
     const keeps = filter
     const sized = settings.sized
     const count = nodes.length
-    if (hiding.length !== count) hiding = new Uint8Array(count)
+    if (shown.length !== count) shown = new Uint8Array(count)
     if (tint.length !== count) tint = new Int8Array(count)
     if (radii.length !== count) radii = new Float64Array(count)
     const cut = at
@@ -193,10 +190,10 @@
     for (let one = 0; one < count; one++) {
       const node = nodes[one]
       if (!node) continue
-      const made = node.path === null ? 0 : (dates.get(node.path) ?? 0)
+      const made = dates.get(node.path ?? '') ?? 0
       const yet = cut === null || made === 0 || made <= cut
       const kept = !keeps || keeps(node)
-      hiding[one] = yet && kept && (orphans || node.degree > 0) ? 1 : 0
+      shown[one] = node.path !== null && yet && kept && (orphans || node.degree > 0) ? 1 : 0
       radii[one] = radiusOf(sized ? node.degree : 0)
       let colour = -1
       for (const group of colours) {
@@ -206,17 +203,14 @@
       }
       tint[one] = colour
     }
-    for (let one = 0; one < count; one++) {
-      if (nodes[one]?.path === null) hiding[one] = 0
-    }
     for (const edge of edges) {
-      if (nodes[edge.a]?.path === null && hiding[edge.b]) hiding[edge.a] = 1
-      if (nodes[edge.b]?.path === null && hiding[edge.a]) hiding[edge.b] = 1
+      if (nodes[edge.a]?.path === null && shown[edge.b]) shown[edge.a] = 1
+      if (nodes[edge.b]?.path === null && shown[edge.a]) shown[edge.b] = 1
     }
   }
   function frameGraph() {
     if (!layout) return
-    camera = framing(layout.x, layout.y, graph.nodes.length, width, height, PADDING, hiding)
+    camera = framing(layout.x, layout.y, graph.nodes.length, width, height, PADDING, shown)
   }
   function resize() {
     const element = host
@@ -254,40 +248,23 @@
     }
     const until = performance.now() + A_FRAME
     while (!arrangement.settled && performance.now() < until) arrangement.tick()
-    if (playing) step()
+    if (playing) step(playing)
     if (!arrangement.settled || playing) schedule()
     if (!touched) frameGraph()
     draw()
   }
-  function step() {
-    const one = span
-    if (!one) {
-      playing = false
-      return
-    }
-    const gone = (performance.now() - started) / A_LAPSE
-    const next = startedAt + (one.to - one.from) * gone
-    if (next >= one.to) {
-      at = null
-      playing = false
-      return
-    }
-    at = next
+  function step({ from, since }: { from: number; since: number }) {
+    const gone = (performance.now() - since) / A_LAPSE
+    const next = span && from + (span.to - span.from) * gone
+    if (span && next !== null && next < span.to) at = next
+    else at = playing = null
   }
   function play() {
-    const one = span
-    if (!one) return
-    if (playing) {
-      playing = false
-      return
-    }
-    startedAt = at ?? one.from
-    started = performance.now()
-    playing = true
+    playing = playing || !span ? null : { from: at ?? span.from, since: performance.now() }
     schedule()
   }
   function scrub(moment: number) {
-    playing = false
+    playing = null
     at = moment >= (span?.to ?? 0) ? null : moment
     schedule()
   }
@@ -327,7 +304,7 @@
       current: currentAt,
       hovered,
       lit,
-      shown: hiding,
+      shown,
       tint,
       arrows: settings.arrows,
       lines: settings.lines,
@@ -355,7 +332,7 @@
       event.clientX - box.left,
       event.clientY - box.top,
       undefined,
-      hiding,
+      shown,
     )
   }
   function onPointerDown(event: PointerEvent) {
@@ -372,8 +349,7 @@
     fingers.press(event.pointerId, { x: event.clientX, y: event.clientY })
     clicked = null
     if (fingers.pinching) {
-      holding = null
-      panning = false
+      drag = 'none'
       travelled = Infinity
       return
     }
@@ -381,8 +357,8 @@
     lastX = event.clientX
     lastY = event.clientY
     travelled = 0
-    holding = graph.nodes[nodeUnder(event)]?.id ?? null
-    panning = holding === null
+    const node = graph.nodes[nodeUnder(event)]
+    drag = node ? { node: node.id } : 'pan'
   }
   function onPointerMove(event: PointerEvent) {
     const surface = canvas
@@ -402,34 +378,30 @@
       return
     }
     if (fingers.lead !== null && fingers.lead !== event.pointerId) return
-    if ((holding !== null || panning) && event.buttons === 0) {
-      holding = null
-      panning = false
+    if (drag !== 'none' && event.buttons === 0) {
+      drag = 'none'
       fingers.lift(event.pointerId)
       if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId)
     }
-    if (holding !== null && layout) {
-      travelled += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY)
+    if (drag !== 'none') {
+      const dx = event.clientX - lastX
+      const dy = event.clientY - lastY
+      travelled += Math.abs(dx) + Math.abs(dy)
       lastX = event.clientX
       lastY = event.clientY
-      if (travelled > A_CLICK) {
+      if (drag === 'pan') {
+        touched = true
+        camera = panned(camera, dx, dy)
+        if (event.pointerType !== 'mouse') coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
+        schedule()
+      } else if (travelled > A_CLICK) {
         touched = true
         const box = surface.getBoundingClientRect()
         const point = graphPoint(camera, width, height, event.clientX - box.left, event.clientY - box.top)
-        const held = indexOf(holding)
-        if (held >= 0) layout.hold(held, point.x, point.y)
+        const held = indexOf(drag.node)
+        if (held >= 0) layout?.hold(held, point.x, point.y)
         schedule()
       }
-      return
-    }
-    if (panning) {
-      touched = true
-      camera = panned(camera, event.clientX - lastX, event.clientY - lastY)
-      if (event.pointerType !== 'mouse') coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
-      travelled += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY)
-      lastX = event.clientX
-      lastY = event.clientY
-      schedule()
       return
     }
     const node = nodeUnder(event)
@@ -443,20 +415,20 @@
     const leading = fingers.lead === event.pointerId
     const left = fingers.lift(event.pointerId)
     if (left) {
-      holding = null
-      panning = true
+      drag = 'pan'
       lastX = left.x
       lastY = left.y
       return
     }
     if (!leading && fingers.lead !== null) return
-    const wasHolding = holding
-    const wasClick = travelled <= A_CLICK
-    holding = null
-    panning = false
-    if (event.type === 'pointerup') coast.release(event.pointerId, event.timeStamp)
-    else coast.forget()
-    if (event.type === 'pointerup' && wasHolding !== null && wasClick) open(indexOf(wasHolding), tabAsk(event))
+    const was = drag
+    drag = 'none'
+    if (event.type !== 'pointerup') {
+      coast.forget()
+      return
+    }
+    coast.release(event.pointerId, event.timeStamp)
+    if (typeof was === 'object' && travelled <= A_CLICK) open(indexOf(was.node), tabAsk(event))
   }
   function onDoubleClick(event: MouseEvent) {
     if (clicked && tabAsk(event) === 'plain') onopen?.(clicked, {})
@@ -501,7 +473,7 @@
 <div class="graph" tabindex="-1" bind:this={host}>
   <canvas
     bind:this={canvas}
-    class:panning
+    class:panning={drag === 'pan'}
     aria-label="Graph"
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
@@ -521,7 +493,7 @@
       open={carding}
       {span}
       at={at ?? span?.to ?? 0}
-      {playing}
+      playing={playing !== null}
       onopen={(next: boolean) => (carding = next)}
       onplay={play}
       onscrub={scrub}
