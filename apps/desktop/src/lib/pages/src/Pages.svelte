@@ -90,7 +90,7 @@
     placesOnPaper,
     textsOf,
   } from '../../pdf/src/api'
-  import { caretAt, type Chosen, chooseTo, chosenIn, wordAround } from './choose'
+  import { caretAt, type Chosen, chooseTo, chosenIn, letGo, wordAround } from './choose'
   import { inSight } from './sight'
   import { PagesStore } from './store.svelte'
   import { rooms } from '../../collab/src/api'
@@ -238,7 +238,7 @@
     apply,
     menu: menuAt,
     drop: () => {
-      if (chosenIn(host)) getSelection()?.removeAllRanges()
+      letGo(host)
       menu.hide()
     },
   })
@@ -515,11 +515,10 @@
     const { target } = event
     if (target instanceof Element && target.closest('.orden-scrollbar')) return
     stopSnapping()
-    pointing.down(event)
-    if (!pointing.gesture) return
+    if (!pointing.down(event)) return
     store.halt()
     if (target instanceof Element && target.closest('.words.live')) event.preventDefault()
-    if (pointing.gesture.kind !== 'choose' && chosenIn(host)) getSelection()?.removeAllRanges()
+    if (pointing.gesture?.kind !== 'choose') letGo(host)
   }
   const pickedWidth = $derived.by(() => {
     const stroke = canvas.ink.find((one) => store.isPicked(one.id))
@@ -783,7 +782,7 @@
     }
     if (event.key === 'Escape') {
       store.clearPicked()
-      if (chosenIn(host)) getSelection()?.removeAllRanges()
+      letGo(host)
     }
   }
   function chooseAllWords() {

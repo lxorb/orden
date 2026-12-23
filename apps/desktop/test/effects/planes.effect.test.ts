@@ -181,6 +181,27 @@ describe.each(['canvas', 'pages'] as const)('on a %s', (kind) => {
     expect(store.canvas.nodes.some((node) => node.id === 'a')).toBe(true)
   })
 })
+test('a press on the words of a page is the browser’s, also while a text is written, and one beside lets go of them', () => {
+  open('pages')
+  const layer = host.querySelector('.sheet')!.appendChild(document.createElement('div'))
+  layer.className = 'words live'
+  const words = layer.appendChild(document.createElement('div'))
+  words.textContent = 'the kestrel'
+  Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: words.firstChild, offset: 2 }) })
+  onTestFinished(() => void Reflect.deleteProperty(document, 'caretPositionFromPoint'))
+  for (const editing of [null, 'x']) {
+    getSelection()?.selectAllChildren(layer)
+    for (const [on, kept] of [
+      [words, 'the kestrel'],
+      [plane(), ''],
+    ] as const) {
+      store.editing = editing
+      pointer('pointerdown', 1, 'mouse', 300, 300, 1, on)
+      expect(String(getSelection())).toBe(kept)
+      pointer('pointerup', 1, 'mouse', 300, 300, 0, on)
+    }
+  }
+})
 describe('on a canvas', () => {
   beforeEach(() => open('canvas'))
   const twice = () => {

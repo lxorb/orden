@@ -155,7 +155,7 @@ export class Pointing {
     const { x, y } = screenPoint(this.#on.store.camera, width, height, point)
     return { x: (rect?.left ?? 0) + x, y: (rect?.top ?? 0) + y }
   }
-  send(input: Input, event?: PointerEvent) {
+  send(input: Input, event?: PointerEvent): boolean {
     const on = this.#on
     const { store } = on
     const [sketch, aim] = [on.sketch(), on.aim()]
@@ -180,6 +180,7 @@ export class Pointing {
       this.#apply(effect.do === 'pull' && aim ? { ...effect, to: aim } : effect, sketch, event)
     }
     if (this.machine.caught && !store.picked.length) this.machine = { ...this.machine, caught: false }
+    return this.machine.gesture !== null || next.effects.some((one) => one.do !== 'leave')
   }
   #apply(effect: Effect, sketch: Sketch, event?: PointerEvent) {
     const { store, pan, apply, menu: show } = this.#on
@@ -269,29 +270,30 @@ export class Pointing {
     const t = Math.max(0, Math.round(event.timeStamp - began))
     return { ...this.planeAt(event), ...penFelt(event, this.#stylus), t }
   }
-  readonly down = (event: PointerEvent) => {
+  readonly down = (event: PointerEvent): boolean => {
     const { pointerId: id, timeStamp: time, clientX, clientY } = event
     const { kind, asks } = kindOf(event)
     const pen = kind === 'pen'
     this.#stylus.saw(event)
-    if (this.#contacts.echo(event)) return
+    if (this.#contacts.echo(event)) return false
     const stills = this.#coast.stop()
     this.lastPen = pen
     if (event.button === 2 && !pen) {
       if (this.#right.down(event)) this.#capture(id)
-      return
+      return false
     }
     const at = this.planeAt(event)
     this.arrow = { clientX, clientY }
     this.#contacts.came(id, { pen, asks })
     if (pen) hand.sawPen()
-    this.send({
+    const answered = this.send({
       ...{ kind: 'down', id, pointer: kind, at, screen: this.screenAt(event), time, asks, button: event.button },
       ...{ shift: event.shiftKey, adds: event.ctrlKey || event.metaKey, alt: event.altKey, stills },
       ...{ sample: this.#sample(event, time), hit: this.#on.hit(at, kind === 'touch', event.target) },
     })
     if (this.machine.driver?.id === id) this.#capture(id)
     else if (!this.machine.driver) this.#contacts.went(id)
+    return answered
   }
   #repairPen(event: PointerEvent, at: Point) {
     const { pointerId: id, timeStamp: time } = event
