@@ -346,7 +346,6 @@
   "packages/editor/src/title-grows.test.ts": 2,
   "packages/editor/src/wikilink/complete.test.ts": 1,
   "packages/markdown/src/door.test.ts": 4,
-  "packages/pass/src/breach.test.ts": 1,
   "services/machine/src/coalesce.test.ts": 5,
   "services/machine/src/server.test.ts": 1,
   "services/machine/src/watchdog.test.ts": 1,

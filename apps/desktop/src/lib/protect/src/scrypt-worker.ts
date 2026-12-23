@@ -1,16 +1,11 @@
-import { type Cost, scrypt } from './scrypt'
+import { scrypt } from './scrypt'
+import type { Asked } from './scrypt-off'
 
-interface Asked {
-  id: number
-  password: Uint8Array<ArrayBuffer>
-  salt: Uint8Array<ArrayBuffer>
-  cost: Cost
-  length: number
-}
 self.onmessage = (event: MessageEvent<Asked>) => {
   const { id, password, salt, cost, length } = event.data
-  scrypt(password, salt, cost, length).then(
-    (key) => self.postMessage({ id, key }),
-    (error: unknown) => self.postMessage({ id, error: String(error) }),
-  )
+  try {
+    self.postMessage({ id, key: scrypt(password, salt, cost, length) })
+  } catch (error) {
+    self.postMessage({ id, error: String(error) })
+  }
 }
