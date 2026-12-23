@@ -25,6 +25,7 @@ interface SharedItem {
   path: string
   updated_at: number
   role: Given
+  folder: number | null
   space_id: string
   space_name: string
   vault: string | null
@@ -37,6 +38,7 @@ export function presentItem(item: SharedItem) {
     path: item.path,
     name: itemName(item.path),
     role: item.role,
+    folder: item.folder === 1,
     updatedAt: item.updated_at,
     owner: { name: personName({ name: item.owner_name, email: item.owner_email }) },
     space: { id: item.space_id, name: item.space_name, vault: item.vault !== null },
@@ -46,7 +48,7 @@ export const sharedWithMe = new Hono<App>()
 sharedWithMe.get('/', async (context) => {
   const [seats, me] = seatsOf(context.get('who'))
   const { results } = await context.env.DB.prepare(
-    `select n.id, n.path, n.updated_at, m.role,
+    `select n.id, n.path, n.updated_at, m.role, n.shares_folder = n.folder_id as folder,
             sp.id as space_id, sp.name as space_name, sp.vault, u.name as owner_name, u.email as owner_email
        from ${seats} m
        join notes n on n.id = m.item and n.deleted = 0 and not ${webNoteIn('n')}

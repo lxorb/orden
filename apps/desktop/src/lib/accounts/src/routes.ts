@@ -101,6 +101,7 @@ export interface SharedItem {
   path: string
   name: string
   role: GivenRole
+  folder?: boolean
   updatedAt: number
   owner: { name: string }
   space: { id: string; name: string; vault?: boolean }
@@ -156,6 +157,7 @@ export interface RemoteSpace {
   chats?: boolean
   people?: string[]
   sharedItems?: string[]
+  sharedWithFolder?: string[]
   onceShared?: boolean
   onceSharedItems?: string[]
   linkedItems?: string[]

@@ -38,6 +38,7 @@ interface SpaceView {
   shared: boolean
   chats: boolean
   sharedItems: string[]
+  sharedWithFolder?: string[]
   onceShared?: boolean
   onceSharedItems?: string[]
   linkedItems?: string[]

@@ -94,12 +94,14 @@ async function tokenLeadsTo(env: Env, token: string): Promise<Leads | null> {
 async function landedOn(env: Env, { space, item, path, role: offered }: Leads, role: Given | 'owner') {
   if (!item || path === null) return { space: presentSpace(space, env, role, true) }
   const owner = await ownerOf(env, space)
+  const width = env.DB.prepare('select shares_folder = folder_id as folder from notes where id = ?').bind(item)
   return {
     item: presentItem({
       id: item,
       path,
       updated_at: now(),
       role: role === 'owner' ? offered : role,
+      folder: (await width.first<{ folder: number | null }>())?.folder ?? null,
       space_id: space.id,
       space_name: space.name,
       vault: space.vault ?? null,

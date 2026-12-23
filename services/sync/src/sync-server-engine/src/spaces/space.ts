@@ -198,26 +198,33 @@ export async function trustAgain(env: Env, spaceId: string): Promise<void> {
 export const MOST_ITEMS = 200
 const OPEN_LINKS = `select space_id, item from space_links
    where space_id in (select value from json_each(?1)) and item <> '' and mode = 'open'`
-async function itemsIn(env: Env, spaceIds: readonly string[], other: string): Promise<Map<string, string[]>> {
-  const found = await among<{ space_id: string; item: string }>(env, spaceIds, `${OPEN_LINKS} union ${other}`)
+const ITEMS_SHARED = `${OPEN_LINKS}
+  union select space_id, item from space_members where space_id in (select value from json_each(?1)) and item <> ''
+  union select space_id, item from guest_members
+   where space_id in (select value from json_each(?1)) and item <> '' and joined_at is not null`
+async function itemsIn(env: Env, spaceIds: readonly string[], sql: string): Promise<Map<string, string[]>> {
+  const found = await among<{ space_id: string; item: string }>(env, spaceIds, sql)
   const out = new Map<string, string[]>()
   for (const { space_id, item } of found) out.set(space_id, [...(out.get(space_id) ?? []), item].slice(0, MOST_ITEMS))
   return out
 }
 export function itemsSharedIn(env: Env, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
+  return itemsIn(env, spaceIds, ITEMS_SHARED)
+}
+export function itemsWithFolderIn(env: Env, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
   return itemsIn(
     env,
     spaceIds,
-    `select space_id, item from space_members where space_id in (select value from json_each(?1)) and item <> ''
-     union select space_id, item from guest_members
-      where space_id in (select value from json_each(?1)) and item <> '' and joined_at is not null`,
+    `select x.space_id, x.item from (${ITEMS_SHARED}) x
+       cross join notes n on n.id = x.item and n.shares_folder = n.folder_id`,
   )
 }
 export function itemsLinkedIn(env: Env, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
   return itemsIn(
     env,
     spaceIds,
-    'select space_id, note_id as item from published_notes where space_id in (select value from json_each(?1))',
+    `${OPEN_LINKS} union
+     select space_id, note_id as item from published_notes where space_id in (select value from json_each(?1))`,
   )
 }
 export async function notesAmong(env: Env, spaceIds: readonly string[]): Promise<Map<string, number>> {

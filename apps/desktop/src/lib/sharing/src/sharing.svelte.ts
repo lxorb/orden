@@ -459,27 +459,23 @@ export function managesSpace(root: string): boolean {
 export function canShare(space: WorkspaceSpace): boolean {
   return !!account.user && !!remoteIdFor(space.root) && managesSpace(space.root)
 }
-function sharedRootsAt(path: string): { root: string; id: string; space: string }[] {
+function sharedRootsAt(path: string): { root: string; id: string; space: string; folder: boolean | undefined }[] {
   const holder = spaceHolding(workspaceView().spaces, path)
   const space = holder ? remoteIdFor(holder.root) : null
-  const items = holder ? (remoteOf(holder.root)?.sharedItems ?? []) : []
+  const remote = holder ? remoteOf(holder.root) : null
   if (!space) return []
-  return items.flatMap((id) => {
+  return (remote?.sharedItems ?? []).flatMap((id) => {
     const at = syncStore()?.pathOf(id)
-    return at ? [{ root: at, id, space }] : []
+    return at ? [{ root: at, id, space, folder: remote?.sharedWithFolder?.includes(id) }] : []
   })
 }
 export async function mayLeaveShared(paths: readonly string[], intoFolder: string): Promise<boolean | null> {
-  const { coveringRoots } = await import('./subtree')
+  const { covers } = await import('./subtree')
   for (const path of paths) {
-    const roots = sharedRootsAt(path)
-    const before = coveringRoots(
-      path,
-      roots.map((one) => one.root),
+    const to = joinPath(intoFolder, nameOf(path))
+    const lost = sharedRootsAt(path).find(
+      ({ root, folder }) => root !== path && covers(root, path, folder) && !covers(root, to, folder),
     )
-    if (!before.length) continue
-    const after = coveringRoots(joinPath(intoFolder, nameOf(path)), before)
-    const lost = roots.find((one) => before.includes(one.root) && !after.includes(one.root) && one.root !== path)
     if (!lost) continue
     const people = account.me
       ? await api
@@ -566,7 +562,7 @@ class SharedWithYou {
   }
   mayMake(item: SharedItem): boolean {
     const folder = item.path.slice(0, item.path.lastIndexOf('/'))
-    return item.role === 'write' && !!folder && headsAt(item.path, folder)
+    return item.role === 'write' && !!folder && (item.folder ?? headsAt(item.path, folder))
   }
   makeNote(item: SharedItem): Promise<void> {
     return import('./shared-tree').then((one) => one.makeNote(this, item))

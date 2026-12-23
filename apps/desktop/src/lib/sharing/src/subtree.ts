@@ -10,13 +10,8 @@ export function headsFolder(note: string): string | null {
   const name = withoutExtension(nameOf(path))
   return nameOf(folder) === name || INDEX.test(name) ? folder : null
 }
-export function covers(root: string, path: string): boolean {
+export function covers(root: string, path: string, withFolder = headsFolder(root) !== null): boolean {
   const from = slashes(root)
   const to = slashes(path)
-  if (from === to) return true
-  const folder = headsFolder(from)
-  return folder !== null && to.startsWith(`${folder}/`)
-}
-export function coveringRoots(path: string, roots: readonly string[]): string[] {
-  return roots.filter((root) => covers(root, path))
+  return from === to || (withFolder && to.startsWith(`${folderOf(from)}/`))
 }

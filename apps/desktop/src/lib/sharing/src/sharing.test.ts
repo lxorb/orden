@@ -1425,7 +1425,10 @@ describe('a shared note with subnotes', () => {
     await sharedWithYou.load()
     await vi.waitFor(() => expect(sharedWithYou.trees.w).toBeDefined())
     const [read, write, alone] = world.shared as [SharedItem, SharedItem, SharedItem]
-    expect([read, write, alone].map((one) => sharedWithYou.mayMake(one))).toEqual([false, true, false])
+    const renamed = { ...write, path: 'Work/Intro.md', folder: true }
+    const narrow = { ...write, folder: false }
+    const may = [read, write, alone, renamed, narrow].map((one) => sharedWithYou.mayMake(one))
+    expect(may).toEqual([false, true, false, true, false])
     world.asked = []
     await sharedWithYou.makeNote(read)
     await sharedWithYou.makeNote(alone)

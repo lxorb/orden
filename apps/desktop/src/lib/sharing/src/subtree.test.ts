@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { covers, coveringRoots, headsFolder } from './subtree'
+import { covers, headsFolder } from './subtree'
 
 describe('a shared note covers the notes below it', () => {
   test('a folder note heads its folder, any other note heads nothing', () => {
@@ -32,9 +32,8 @@ describe('a shared note covers the notes below it', () => {
     expect(covers('/s/A/B.md', '/s/A/B/C.md')).toBe(false)
     expect(covers('/s/A.md', '/s/A/B.md')).toBe(false)
   })
-  test('lists the roots above a note', () => {
-    const roots = ['/s/A/A.md', '/s/A/C/C.md', '/s/B.md']
-    expect(coveringRoots('/s/A/C/x.md', roots)).toEqual(['/s/A/A.md', '/s/A/C/C.md'])
-    expect(coveringRoots('/s/B/x.md', roots)).toEqual([])
+  test('covers what its share says, whatever it is called', () => {
+    expect(covers('/s/A/B.md', '/s/A/C/x.md', true)).toBe(true)
+    expect(covers('/s/A/A.md', '/s/A/B.md', false)).toBe(false)
   })
 })

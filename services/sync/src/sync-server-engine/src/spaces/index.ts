@@ -28,6 +28,7 @@ import {
   TOO_MANY_SPACES,
   itemsLinkedIn,
   itemsSharedIn,
+  itemsWithFolderIn,
   notesAmong,
   onceSharedAmong,
   presentSpace,
@@ -85,6 +86,7 @@ spaces.get('/', async (context) => {
   const own = results.filter((one) => one.user_id === mine).map((one) => one.id)
   const shared = await sharedAmong(context.env, own)
   const items = await itemsSharedIn(context.env, own)
+  const withFolder = await itemsWithFolderIn(context.env, own)
   const once = await onceSharedAmong(context.env, own)
   const linked = await itemsLinkedIn(context.env, every)
   const together = results.filter((one) => one.user_id !== mine || shared.has(one.id)).map((one) => one.id)
@@ -106,6 +108,7 @@ spaces.get('/', async (context) => {
           one.role !== 'owner' && one.admin === 1,
           marks.get(one.id) ?? [],
         ),
+        sharedWithFolder: withFolder.get(one.id) ?? [],
         people: faces.get(one.id) ?? [],
         onceShared: once.spaces.has(one.id),
         onceSharedItems: once.items.get(one.id) ?? [],

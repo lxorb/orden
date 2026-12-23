@@ -273,11 +273,18 @@ describe('moves and renames', () => {
     ]
     const shown = async () =>
       (await call<{ subnotes: number }>(env, `/v1/spaces/${space}/share?item=${note}`, { token: owner })).json.subnotes
+    const said = async () => {
+      const theirs = await call<{ shared: { id: string; folder: boolean }[] }>(env, '/v1/shared', {
+        token: holders.friend,
+      })
+      const ours = (await call(env, '/v1/spaces', { token: owner })).json.spaces.find((one) => one.id === space)
+      return [theirs.json.shared.find((one) => one.id === note)?.folder, ours?.sharedWithFolder?.includes(note)]
+    }
     const before = await shown()
     await moveTo(note, 'A/Intro.md')
-    expect([await seen(), await shown()]).toEqual([[200, 200, 200], before])
+    expect([await seen(), await shown(), await said()]).toEqual([[200, 200, 200], before, [true, true]])
     await moveTo(note, 'Private/Intro.md')
-    expect([await seen(), await shown()]).toEqual([[200, 404, 404], 0])
+    expect([await seen(), await shown(), await said()]).toEqual([[200, 404, 404], 0, [false, false]])
   })
   test('a deleted folder note takes the subnotes with it', async () => {
     await ask(owner, 'DELETE', `/v1/notes/${at('A/A.md')}`)
