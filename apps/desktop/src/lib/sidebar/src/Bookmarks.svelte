@@ -351,7 +351,6 @@
 
       <ul class="list">
         {#each rows as row (`${row.mark.kind}:${row.mark.path}:${row.mark.text}`)}
-          {@const lands = landing?.at === row.at}
           {@const text = row.label}
           <li>
             <button
@@ -359,8 +358,8 @@
               class:is-quiet={row.mark.kind === 'folder'}
               class:is-on={row.active}
               class:is-unloaded={row.unloaded}
-              class:above={lands && !landing.after}
-              class:below={lands && landing.after}
+              data-reorder={row.at}
+              data-drop={landing?.at === row.at ? (landing.after ? 'after' : 'before') : undefined}
               data-at={row.at}
               {...letterOf(row)}
               draggable="true"
@@ -428,22 +427,6 @@
   }
   .row.is-unloaded > :global(.mark) {
     opacity: 0.45;
-  }
-  .row.above::before,
-  .row.below::after {
-    content: '';
-    position: absolute;
-    left: 4px;
-    right: 4px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
-  }
-  .row.above::before {
-    top: -1px;
-  }
-  .row.below::after {
-    bottom: -1px;
   }
   svg {
     fill: none;
