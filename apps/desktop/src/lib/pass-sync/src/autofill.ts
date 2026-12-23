@@ -24,10 +24,6 @@ const STEP_PAUSE = 700
 const SIGNING_SHOWN = 4000
 const TYPED_KEPT = FLOW_WINDOW
 const LOGIN_FORMS: ReadonlySet<FormKind> = new Set(['login', 'username', 'password', 'totp', 'signup', 'change'])
-interface Held {
-  frame: PassFrame
-  forms: PassForm[]
-}
 interface Offer {
   frame: PassFrame
   form: PassForm
@@ -42,6 +38,14 @@ interface Typed {
   origin: string
   username: string
   at: number
+}
+interface TabHeld {
+  forms: Map<string, PassForm[]>
+  offer?: Offer | undefined
+  save?: PendingSave | undefined
+  flow?: Flow
+  typed?: Typed
+  timer?: ReturnType<typeof setTimeout>
 }
 function originOf(url: string): string | null {
   try {
@@ -77,12 +81,7 @@ function titleOf(origin: string): string {
 }
 const NOTHING_PAUSED = Object.fromEntries(PAUSES.map((one) => [one, false])) as Paused
 export class Autofill {
-  private readonly frames = new Map<string, Map<string, Held>>()
-  private readonly offers = new Map<string, Offer>()
-  private readonly saves = new Map<string, PendingSave>()
-  private readonly flows = new Map<string, Flow>()
-  private readonly typed = new Map<string, Typed>()
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly tabs = new Map<string, TabHeld>()
   private session: AbortSignal | null = null
   private readonly hearing = [
     door(() => onForms((said) => void (passOn() && this.heardForms(said)))),
@@ -97,6 +96,11 @@ export class Autofill {
     this.store = store
     this.now = now
     this.pause = pause
+  }
+  private at(tab: string): TabHeld {
+    const held = this.tabs.get(tab) ?? { forms: new Map<string, PassForm[]>() }
+    this.tabs.set(tab, held)
+    return held
   }
   async start(): Promise<void> {
     await Promise.all(this.hearing.map((hear) => hear()))
@@ -125,20 +129,26 @@ export class Autofill {
     if (made?.content.kind === 'alias') await filled(offer, aliasValues(offer.form, made.content.address), false)
   }
   private offerTaken(tab: string): Offer | undefined {
-    const offer = this.offers.get(tab)
-    this.offers.delete(tab)
+    const held = this.at(tab)
+    const { offer } = held
+    held.offer = undefined
     passBubbles.clear(tab, 'choose')
     return offer
   }
   reoffer(tab: string): void {
-    const offer = this.offers.get(tab)
+    const { offer } = this.at(tab)
     if (!offer || this.store.state !== 'open') return
     this.offer(offer.frame, offer.form)
   }
-  async save(tab: string): Promise<void> {
-    const pending = this.saves.get(tab)
-    this.saves.delete(tab)
+  private saveTaken(tab: string): PendingSave | undefined {
+    const held = this.at(tab)
+    const { save } = held
+    held.save = undefined
     passBubbles.clear(tab, 'save')
+    return save
+  }
+  async save(tab: string): Promise<void> {
+    const pending = this.saveTaken(tab)
     if (!pending || this.store.state !== 'open') return
     if (pending.update !== null) {
       const item = this.store.items.find((one) => one.id === pending.update)
@@ -161,9 +171,7 @@ export class Autofill {
     await this.store.create(vault, content)
   }
   never(tab: string): void {
-    const pending = this.saves.get(tab)
-    this.saves.delete(tab)
-    passBubbles.clear(tab, 'save')
+    const pending = this.saveTaken(tab)
     const host = pending ? hostOf(pending.origin) : null
     if (host === null) return
     const paused = this.store.settings.paused
@@ -173,62 +181,51 @@ export class Autofill {
     })
   }
   stop(tab: string): void {
-    this.ended(tab, this.flows.get(tab))
+    this.ended(tab, this.at(tab).flow)
   }
   dismiss(tab: string): void {
-    const shown = passBubbles.of(tab)
-    if (shown?.kind === 'signing') {
+    if (passBubbles.of(tab)?.kind === 'signing') {
       this.stop(tab)
       return
     }
-    this.offers.delete(tab)
-    this.saves.delete(tab)
+    this.offerTaken(tab)
+    this.saveTaken(tab)
     passBubbles.clear(tab)
   }
   quiet(): void {
-    for (const tab of this.tabs()) this.forget(tab)
-  }
-  private tabs(): Set<string> {
-    const kept = [this.frames, this.offers, this.saves, this.flows, this.timers]
-    return new Set(kept.flatMap((one) => [...one.keys()]))
+    for (const tab of [...this.tabs.keys()]) this.forget(tab)
   }
   forget(tab: string): void {
     this.drop(tab)
-    this.frames.delete(tab)
+    this.tabs.delete(tab)
   }
   private drop(tab: string): void {
-    this.stop(tab)
-    this.offers.delete(tab)
-    this.saves.delete(tab)
-    this.flows.delete(tab)
-    this.typed.delete(tab)
+    const { forms, timer } = this.at(tab)
+    clearTimeout(timer)
+    this.tabs.set(tab, { forms })
     passBubbles.clear(tab)
   }
   private showUntilLocked(bubble: PassBubble): void {
     const session = this.store.opened
     if (this.session !== session) {
       this.session = session
-      session.addEventListener('abort', () => this.tabs().forEach((tab) => this.drop(tab)), { once: true })
+      session.addEventListener('abort', () => [...this.tabs.keys()].forEach((tab) => this.drop(tab)), { once: true })
     }
     passBubbles.show(bubble)
   }
   async heardForms(said: PassForms): Promise<void> {
     if (!placed(said)) return
-    const held = this.frames.get(said.tab) ?? new Map<string, Held>()
-    this.frames.set(said.tab, held)
-    if (said.forms.length === 0) held.delete(said.frame)
-    else held.set(said.frame, { frame: said, forms: said.forms })
+    this.at(said.tab).forms.set(said.frame, said.forms)
     await this.signIn(said)
   }
   async heardMark(said: PassMark): Promise<void> {
     if (!placed(said)) return
-    const form = this.frames
-      .get(said.tab)
-      ?.get(said.frame)
-      ?.forms.find((one) => one.form === said.form)
+    const form = this.at(said.tab)
+      .forms.get(said.frame)
+      ?.find((one) => one.form === said.form)
     if (!form || !this.fillsOn(said.origin, form.kind)) return
     await this.ready()
-    this.offers.set(said.tab, { frame: said, form })
+    this.at(said.tab).offer = { frame: said, form }
     if (this.store.state !== 'open') {
       passBubbles.show({ kind: 'unlock', tab: said.tab })
       return
@@ -238,9 +235,7 @@ export class Autofill {
   async heardSubmitted(said: PassSubmitted): Promise<void> {
     if (!placed(said)) return
     const now = this.now()
-    if (said.username) {
-      this.typed.set(said.tab, { origin: said.origin, username: said.username, at: now })
-    }
+    if (said.username) this.at(said.tab).typed = { origin: said.origin, username: said.username, at: now }
     const password = said.newPassword ?? said.password
     if (!password) return
     await this.ready()
@@ -252,14 +247,9 @@ export class Autofill {
     const saving = savingOf(this.loginsFor(said).filter(own), username, password, old)
     if (saving.do === 'none') return
     const update = saving.do === 'update' ? saving.id : null
-    this.saves.set(said.tab, { origin: said.origin, username, password, update })
-    this.showUntilLocked({
-      kind: 'save',
-      tab: said.tab,
-      site: titleOf(said.origin),
-      username,
-      update: update !== null,
-    })
+    this.at(said.tab).save = { origin: said.origin, username, password, update }
+    const site = titleOf(said.origin)
+    this.showUntilLocked({ kind: 'save', tab: said.tab, site, username, update: update !== null })
   }
   private ready(): Promise<void> {
     return this.store.state === 'loading' ? this.opened() : Promise.resolve()
@@ -277,10 +267,8 @@ export class Autofill {
     return kind !== 'totp' || (settings.autofillTotp && !this.paused(origin, 'totp'))
   }
   private typedOn(tab: string, origin: string, now: number): string | null {
-    const typed = this.typed.get(tab)
-    if (!typed || now - typed.at > TYPED_KEPT || siteOf(typed.origin) !== siteOf(origin)) {
-      return null
-    }
+    const { typed } = this.at(tab)
+    if (!typed || now - typed.at > TYPED_KEPT || siteOf(typed.origin) !== siteOf(origin)) return null
     return typed.username
   }
   private loginsFor(frame: PassFrame): LoginItem[] {
@@ -297,7 +285,7 @@ export class Autofill {
       : []
     const settings = this.store.settings
     const suggests = settings.suggest && !this.paused(frame.origin, 'suggest')
-    this.offers.set(frame.tab, { frame, form })
+    this.at(frame.tab).offer = { frame, form }
     this.showUntilLocked({
       kind: 'choose',
       tab: frame.tab,
@@ -337,26 +325,17 @@ export class Autofill {
     }
   }
   private schedule(tab: string, after: number, then: () => void): void {
-    this.unschedule(tab)
-    this.timers.set(
-      tab,
-      setTimeout(() => {
-        this.timers.delete(tab)
-        then()
-      }, after),
-    )
-  }
-  private unschedule(tab: string): void {
-    const timer = this.timers.get(tab)
-    if (timer !== undefined) clearTimeout(timer)
-    this.timers.delete(tab)
+    const held = this.at(tab)
+    clearTimeout(held.timer)
+    held.timer = setTimeout(then, after)
   }
   private signInForm(frame: PassForms): PassForm | null {
     return frame.forms.find((one) => isSignInKind(one.kind) && one.fields.some((field) => field.visible)) ?? null
   }
   private ended(tab: string, flow: Flow | undefined): void {
-    if (flow) this.flows.set(tab, { ...flow, ended: true })
-    this.unschedule(tab)
+    const held = this.at(tab)
+    if (flow) held.flow = { ...flow, ended: true }
+    clearTimeout(held.timer)
     passBubbles.clear(tab, 'signing')
   }
   private async signIn(frame: PassForms): Promise<void> {
@@ -368,7 +347,7 @@ export class Autofill {
     if (this.paused(frame.origin, 'autoLogin') || !this.fillsOn(frame.origin, form.kind)) return
     const tab = frame.tab
     const logins = this.loginsFor(frame)
-    const known = this.flows.get(tab) ?? null
+    const known = this.at(tab).flow
     const flow = known && logins.some((one) => one.id === known.item) ? known : null
     const step: Step = { page: pageOf(frame.url), kind: form.kind }
     const now = this.now()
@@ -394,13 +373,13 @@ export class Autofill {
       go === 'continue' && flow
         ? { ...flow, steps: [...flow.steps, step] }
         : { item: login.id, started: now, steps: [step], ended: false }
-    this.flows.set(tab, next)
+    this.at(tab).flow = next
     this.showUntilLocked({ kind: 'signing', tab, name: shownName(login.content) })
     this.schedule(tab, this.pause, () => void this.stepTaken(next, frame, form))
   }
   private async stepTaken(flow: Flow, frame: PassFrame, form: PassForm): Promise<void> {
     const tab = frame.tab
-    if (this.flows.get(tab) !== flow) return
+    if (this.at(tab).flow !== flow) return
     const item = this.store.items.find((one) => one.id === flow.item)
     if (!item || !isLoginItem(item) || this.now() - flow.started > FLOW_WINDOW) {
       this.ended(tab, flow)
