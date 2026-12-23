@@ -207,6 +207,16 @@ describe('a folded block', () => {
     await expect.poll(() => view.contentDOM.querySelectorAll(drawn).length).toBe(1)
     expect(view.dom.querySelectorAll('.orden-folded')).toHaveLength(1)
   })
+  test('shuts where its words now are, when the note changes while it is shutting', async () => {
+    const view = noteView('intro\n\n# A‸\nwords\n\n# B\nend')
+    const moved = { finished: Promise.resolve(), cancel: () => undefined }
+    view.contentDOM.style.setProperty('--dur-base', '150ms')
+    for (const line of view.contentDOM.children) Object.assign(line, { animate: () => moved })
+    foldAtCaret(view)
+    expect(foldLines(view.state)).toEqual([])
+    view.dispatch({ changes: { from: 0, insert: 'more\n' } })
+    await expect.poll(() => foldLines(view.state)).toEqual([[4, 5]])
+  })
   test.each<[string, string, 1 | -1, string, FoldLines[]]>([
     ['- one\n- two‸\n  - child\n- three', 'three', -1, '- one\n- three\n- two\n  - child', [[3, 4]]],
     ['- one\n- two‸\n  - child', 'two', 1, '- one\n- two\n  - child', [[2, 3]]],

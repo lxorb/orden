@@ -30,7 +30,12 @@ const shutting = StateField.define<Shutting | null>({
       if (effect.is(startShut)) return effect.value
       if (effect.is(stopShut)) return null
     }
-    return transaction.docChanged ? null : value
+    if (!value || !transaction.docChanged) return value
+    const { changes } = transaction
+    const ranges = value.ranges
+      .map(({ from, to }) => ({ from: changes.mapPos(from, 1), to: changes.mapPos(to, -1) }))
+      .filter(({ from, to }) => from < to)
+    return { ...value, ranges }
   },
 })
 export function shuttingAt(state: EditorState, from: number, to: number): boolean {
@@ -156,18 +161,19 @@ export function shutFolds(target: FoldTarget, ranges: readonly FoldRange[], care
     ...caret,
   })
   const moves = moving.flatMap((range) => boxesOf(view, range))
-  const land = (effects: StateEffect<unknown>[]) => view.dispatch({ effects })
+  const land = () => {
+    const now = view.state.field(shutting, false)
+    if (now?.id !== id) return
+    view.dispatch({ effects: [...now.ranges.map((range) => foldEffect.of(range)), stopShut.of(null)] })
+  }
   if (!moves.length) {
-    land([...moving.map((range) => foldEffect.of(range)), stopShut.of(null)])
+    land()
     return
   }
   const animations = animate(moves, true, ms, easing)
   view.plugin(running)?.hold(id, animations)
   Promise.all(animations.map((one) => one.finished))
-    .then(() => {
-      if (view.state.field(shutting, false)?.id !== id) return
-      land([...moving.map((range) => foldEffect.of(range)), stopShut.of(null)])
-    })
+    .then(land)
     .catch(() => undefined)
 }
 export function openFolds(target: FoldTarget, ranges: readonly FoldRange[]): void {
