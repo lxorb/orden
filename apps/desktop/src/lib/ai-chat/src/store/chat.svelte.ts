@@ -586,16 +586,18 @@ class Chat implements Panel {
     if (event.type === 'turn') {
       this.changed.add(event.turn.id)
       if (event.turn.role === 'you') {
-        delete thread.own?.turns
+        if (!answerIn(thread.own?.turns)) delete thread.own?.turns
         if (event.turn.steered) this.tookSteered(thread, event.turn.draft?.text ?? '')
         else {
           this.step(thread.id, { type: 'asked' })
           if (thread === this.open) this.redraw()
         }
       } else {
+        if (event.turn.parts.some(answers)) delete thread.own?.turns
         this.answeringIn(thread, event.turn)
       }
     } else if (event.type === 'part') {
+      if (answers(event.part)) delete thread.own?.turns
       this.changed.add(event.turn)
       if (event.part.kind === 'tool' && event.part.state === 'asking') {
         this.answered(thread)
@@ -995,11 +997,11 @@ class Chat implements Panel {
     return stopper
   }
   private readonly closing = new Map<string, Promise<void>>()
-  private ended(thread: Thread, stopper: AbortController, ended: Ended, onward = true, replied = true): Promise<void> {
+  private ended(thread: Thread, stopper: AbortController, ended: Ended, onward = true): Promise<void> {
     const { id } = thread
     const stopped = stopper.signal.aborted
     takeBack(thread)
-    if (replied && !stopped && thread.turns.at(-1)?.role === 'model') thread.answered = Date.now()
+    if (ended.turn && !stopped) thread.answered = Date.now()
     const done: Promise<void> = this.finished(thread, stopped ? { ...ended, stop: 'stopped' } : ended).finally(() => {
       unclaimAnswer(id)
       if (this.closing.get(id) === done) this.closing.delete(id)
@@ -1087,6 +1089,13 @@ class Chat implements Panel {
       stopper.signal,
     )
     if (ended.turn) ended.turn.took = Date.now() - ended.turn.at
+    if (thread.own?.turns) {
+      if (ended.stop === 'end' && !stopper.signal.aborted) delete thread.own.turns
+      else {
+        ended.turn = null
+        engine.rewound?.(thread)
+      }
+    }
     return ended
   }
   private next(thread: Thread): void {
@@ -1370,7 +1379,7 @@ class Chat implements Panel {
       if (!stopper.signal.aborted) throw error
     } finally {
       if (stopper.signal.aborted) stop = 'stopped'
-      await this.ended(thread, stopper, { stop, turn: null, usage: null }, !held, false)
+      await this.ended(thread, stopper, { stop, turn: null, usage: null }, !held)
     }
     return stop
   }
@@ -1573,6 +1582,11 @@ $effect.root(() => {
   })
 })
 answerThreadSpaces((id) => chat.threadOf(id)?.space ?? chat.every.find((one) => one.id === id)?.space ?? null)
+const answers = (part: Part): boolean => part.kind === 'text' || part.kind === 'tool'
+const answerIn = (turns: readonly Turn[] = []): boolean => {
+  const asked = turns.map((one) => one.role === 'you' && !one.steered).lastIndexOf(true)
+  return turns.slice(asked + 1).some((one) => one.parts.some(answers))
+}
 function refused(error: unknown): Ended {
   return { stop: 'error', error: message(error, 'The model did not answer.'), turn: null, usage: null }
 }

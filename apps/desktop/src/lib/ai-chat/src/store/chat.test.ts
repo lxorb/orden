@@ -1351,6 +1351,11 @@ describe('the panel’s chats and their helpers (#1062)', () => {
 })
 describe('a chat’s unread mark (#1064)', () => {
   test('comes with an answer, goes once seen, and both outlast a restart', async () => {
+    engine.send.mockImplementationOnce((thread, draft, on) => {
+      answerTurns(thread, draft)
+      on({ type: 'turn', turn: thread.turns.at(-1)! })
+      return Promise.resolve()
+    })
     const chat = await opened()
     chat.text = 'how far is the moon'
     chat.submit({ front: null, selection: '' })
