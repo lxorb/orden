@@ -1,30 +1,16 @@
-import { type Env, inRounds, type People, under } from '../../../sync-server/src/api'
+import { type Env, inRounds, under } from '../../../sync-server/src/api'
 import { askMachine } from './ask'
 
-export async function machinesRevoked(
-  env: Env,
-  spaceId: string,
-  people: People,
-  role: 'none' | 'read',
-  item = '',
-): Promise<void> {
+export async function machinesRevoked(env: Env, spaceId: string, item: string): Promise<void> {
   if (!env.MACHINES) return
   const { results } = await env.DB.prepare(
-    `select t.machine as machine, t.user_id as owner, group_concat(t.term) as terms
+    `select distinct t.machine as machine
        from term_sessions t join notes n on n.id = t.term and t.term <> t.session
-      where n.space_id = ?1 and t.ended_at is null and (?2 = '' or ${under('?1', '?2', 't.term')})
-      group by t.machine, t.user_id`,
+      where n.space_id = ?1 and t.ended_at is null and (?2 = '' or ${under('?1', '?2', 't.term')})`,
   )
     .bind(spaceId, item)
-    .all<{ machine: string; owner: string; terms: string }>()
-  await inRounds(results, (one) =>
-    askMachine(env, one.machine, 'revoke', {
-      'x-orden-user': one.owner,
-      'x-orden-who': people === 'everyone' ? '' : people.join(','),
-      'x-orden-role': role,
-      'x-orden-terms': one.terms,
-    }),
-  )
+    .all<{ machine: string }>()
+  await inRounds(results, ({ machine }) => askMachine(env, machine, 'revoke'))
 }
 export async function machinesSignedOut(env: Env, who: string): Promise<void> {
   if (!env.MACHINES) return

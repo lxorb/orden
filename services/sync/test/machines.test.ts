@@ -393,8 +393,7 @@ describe('the door', () => {
     expect(out.status).toBeLessThan(300)
     const revoked = door.asked.find((one) => one.headers.get('x-orden-machine') === 'revoke')
     expect(revoked?.id).toBe(term.machine)
-    expect(revoked?.headers.get('x-orden-who')).toBe(idOf(WRITER))
-    expect(revoked?.headers.get('x-orden-terms')).toBe('term-1')
+    expect([...(revoked?.headers.keys() ?? [])].sort()).toEqual(['x-orden-id', 'x-orden-machine'])
   })
   test('Settings’ list is every session with what the machine says of it, and those no row names', async () => {
     const { owner, term } = await made()
@@ -957,8 +956,24 @@ describe('a machine', () => {
     expect(laptop.closedWith?.code).toBe(4401)
     expect(phone.closedWith).toBeNull()
   })
-  const revoke = (running: Running, who: string, role: string) =>
-    tell(running, 'revoke', { 'x-orden-who': who, 'x-orden-role': role, 'x-orden-terms': 'term-1' })
+  test.each(['revoke', 'signedout'])(
+    'a machine told %s that cannot ask sends everybody back to the door',
+    async (told) => {
+      const running = await machine(env, ID, user)
+      const owner = await join(running, {
+        who: user,
+        owns: true,
+        role: 'owner',
+        login: await sha256(await session(OWNER)),
+      })
+      const reader = await join(running, { who: idOf(READER), role: 'read' })
+      env.justBefore(/sessions/, () => {
+        throw new Error('the database is away')
+      })
+      expect((await tell(running, told)).status).toBe(204)
+      expect([owner, reader].map((one) => one.closedWith?.code)).toEqual([1012, 1012])
+    },
+  )
   test('revocation closes a socket at once, and a guest of the whole space never stays', async () => {
     const running = await machine(env, ID, user)
     const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
@@ -969,10 +984,10 @@ describe('a machine', () => {
       typing: 'writers',
     })
     env.db.prepare('delete from space_members where email = ?').run(WRITER)
-    await revoke(running, idOf(WRITER), 'none')
+    await tell(running, 'revoke')
     expect(writer.closedWith?.code).toBe(4403)
     env.db.prepare("update guest_members set role = 'read' where guest_id = 'guest-write'").run()
-    await revoke(running, 'guest-write', 'read')
+    await tell(running, 'revoke')
     expect(guest.closedWith?.code).toBe(4403)
   })
   test('a space that ended closes everybody’s socket but the owner’s', async () => {
@@ -981,7 +996,7 @@ describe('a machine', () => {
     const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
     const reader = await join(running, { who: idOf(READER), role: 'read' })
     env.db.prepare("update spaces set deleted = 1 where id = 'space-1'").run()
-    await revoke(running, '', 'none')
+    await tell(running, 'revoke')
     expect([writer, reader].map((one) => one.closedWith?.code)).toEqual([4403, 4403])
     expect(owner.closedWith).toBeNull()
   })
@@ -995,11 +1010,11 @@ describe('a machine', () => {
          values ('space-1', ?, 'term-1', 'read', 1, 1)`,
       )
       .run(WRITER)
-    await revoke(running, idOf(WRITER), 'read')
+    await tell(running, 'revoke')
     expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
     env.db.prepare("delete from space_members where email = ? and item = 'term-1'").run(WRITER)
     env.justBefore(/^with pairs/, () => void say(running, writer, { t: 'size', cols: 120, rows: 40 }))
-    await revoke(running, idOf(WRITER), 'none')
+    await tell(running, 'revoke')
     expect(writer.closedWith).toBeNull()
     expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
     expect(writer.deserializeAttachment()).toMatchObject({ cols: 120, rows: 40 })
