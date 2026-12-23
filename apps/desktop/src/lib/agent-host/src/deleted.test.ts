@@ -1,20 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 import type { TrashItem } from '../../trash/src/api'
+import { serveSyncStore } from '../../../../test/sync-store'
 
-function memoryStorage(): Storage {
-  const store = new Map<string, string>()
-  return {
-    get length() {
-      return store.size
-    },
-    key: (index) => [...store.keys()][index] ?? null,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => void store.set(key, value),
-    removeItem: (key) => void store.delete(key),
-    clear: () => store.clear(),
-  }
-}
+const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 const restored: string[] = []
 const items: TrashItem[] = []
@@ -35,6 +24,7 @@ vi.mock('../../agent-verbs/src/api', async (original) => ({
   reachable: () => [{ root: '/s/Work', name: 'Work' }],
   asked: async () => null,
 }))
+serveSyncStore({ remoteIdFor: (root) => (root === '/s/Work' ? 'w1' : null) })
 const { recentlyDeleted } = await import('./deleted')
 const device = (id: string, from: string): TrashItem => ({
   id: `device:${id}`,
@@ -52,7 +42,7 @@ const account = (id: string, path: string): TrashItem => ({
   ref: id,
   kind: 'note',
   name: path.split('/').pop() ?? path,
-  detail: ['Work', ...path.split('/').slice(0, -1)].join(' / '),
+  detail: 'Renamed since',
   deletedAt: 1,
   purgeAt: 2,
   source: 'account',
@@ -72,21 +62,21 @@ beforeEach(() => {
   restored.length = 0
   items.length = 0
 })
-describe('an agent putting back what was deleted', () => {
-  test('cannot put back a locked note, whose lock would come back after it', async () => {
-    items.push(device('t1', 'Work/Diary.md'))
+describe('an item of Recently deleted belongs to its space by id, not by name, and', () => {
+  test('is not put back while it is a locked note, whose lock would come back after it', async () => {
+    items.push(device('t1', '/s/Work/Diary.md'))
     bury({ t1: { '': 'password' } })
     await expect(putBack('device:t1')).rejects.toMatchObject({ code: 'protected' })
     expect(restored).toEqual([])
   })
-  test('cannot put back a note that went with a locked folder', async () => {
+  test('is not put back when it went with a locked folder', async () => {
     items.push(account('n1', 'Private/Deep/Diary.md'))
     bury({ '/s/Work\nPrivate\nb1': { '': 'device' } })
     await expect(putBack('note:n1')).rejects.toMatchObject({ code: 'protected' })
     expect(restored).toEqual([])
   })
-  test('puts back what no lock waits for', async () => {
-    items.push(device('t2', 'Work/Plan.md'), account('n2', 'Open/Note.md'))
+  test('is put back when no lock waits for it', async () => {
+    items.push(device('t2', '/s/Work/Plan.md'), account('n2', 'Open/Note.md'))
     bury({ t9: { '': 'password' }, '/s/Work\nPrivate\nb1': { '': 'device' } })
     await putBack('device:t2')
     await putBack('note:n2')
