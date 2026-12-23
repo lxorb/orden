@@ -517,7 +517,7 @@ class Workspace {
   right = $state<Panel[]>(panels.rightFrom(undefined))
   rightPanel = $state<Panel | null>(null)
   lastRight: Panel | null = null
-  private lastLeft = $state<Panel>('tree')
+  lastLeft = $state<Panel>('tree')
   previewTabId = $state<string | null>(null)
   private besideLast: { opener: string; tab: string } | null = null
   private choosing: { id: string; used: readonly string[] } | null = null
@@ -859,7 +859,7 @@ class Workspace {
     this.setsRead = state.sets
     this.right = panels.rightFrom(state.right, state.known)
     if (!this.panelChosen) {
-      this.panel = panels.leftPanelFrom(state.panel, this.rightHere)
+      this.showLeft(panels.leftPanelFrom(state.panel, this.rightHere))
       this.rightPanel = viewport.touch && this.panel ? null : (state.rightPanel ?? null)
     }
     this.lastRight ??= state.lastRight ?? null
@@ -1198,7 +1198,7 @@ class Workspace {
     this.tabs = [...made, ...aside]
     if (!asked) this.arriving = null
     this.panes.restore(frame, layout.focused)
-    if (asked || !this.panelChosen) this.panel = panels.leftPanelFrom(layout.panel, this.rightHere)
+    if (asked || !this.panelChosen) this.showLeft(panels.leftPanelFrom(layout.panel, this.rightHere))
     this.panelChosen = false
     for (const tab of rescued) {
       if (made.some((one) => one.note === tab.note)) continue
@@ -3534,15 +3534,18 @@ class Workspace {
   }
   private set sides(asked: Sides) {
     const next = viewport.touch ? panels.oneAtATime(this.sides, asked) : asked
-    this.panel = next.panel
+    this.showLeft(next.panel)
     this.rightPanel = next.rightPanel
-    if (next.panel) this.lastLeft = next.panel
     if (!this.phone) this.right = next.right
     if (next.rightPanel) this.lastRight = next.rightPanel
     const pad = services().scratchpad
     if (pad.on && !next.covered) pad.hide()
     this.panelChosen = true
     this.persist()
+  }
+  private showLeft(panel: Panel | null) {
+    this.panel = panel
+    if (panel) this.lastLeft = panel
   }
   private get phone(): boolean {
     return viewport.device === 'phone'

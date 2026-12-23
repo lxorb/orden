@@ -122,12 +122,10 @@
   const offered = (id: Panel) =>
     workspace.fills(id) && (id !== 'chats' || chatsShownIn()) && (id !== 'time' || timeOn())
   const open = $derived(padHere ? workspace.rightShows !== null : workspace.openOn(side) !== null)
-  let lastShown: Panel = untrack(() => workspace.openOn(side)) ?? 'tree'
   const showing = $derived.by((): Panel | 'scratchpad' => {
     if (side === 'right' && padHere && pad?.open?.()) return 'scratchpad'
     const open = workspace.openOn(side)
-    const chosen = open ?? (side === 'right' ? (workspace.nextRight ?? lastShown) : lastShown)
-    if (open) lastShown = open
+    const chosen = open ?? (side === 'right' ? workspace.nextRight : workspace.lastLeft) ?? 'tree'
     const twin = !open && workspace.openOn(side === 'left' ? 'right' : 'left') === chosen
     if (!twin && offered(chosen)) return chosen
     return mine.find((one) => one.id !== 'scratchpad' && !(twin && one.id === chosen))?.id ?? chosen
