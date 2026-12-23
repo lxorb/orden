@@ -29,7 +29,7 @@ impl Download {
         self.state == State::Going || (self.state == State::Cancelled && !self.ended)
     }
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Download {
     id: u64,
     tab: String,
@@ -44,59 +44,21 @@ pub struct Download {
     #[serde(skip)]
     ended: bool,
 }
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Kept {
-    id: u64,
-    tab: String,
-    url: String,
-    name: String,
-    state: State,
-    received: u64,
-    total: Option<u64>,
-    path: PathBuf,
-}
-fn kept(list: &[Download]) -> Vec<Kept> {
-    let ended: Vec<&Download> =
-        list.iter().filter(|one| matches!(one.state, State::Done | State::Failed)).collect();
-    ended[ended.len().saturating_sub(KEPT)..]
-        .iter()
-        .map(|one| Kept {
-            id: one.id,
-            tab: one.tab.clone(),
-            url: one.url.clone(),
-            name: one.name.clone(),
-            state: one.state,
-            received: one.received,
-            total: one.total,
-            path: one.path.clone(),
-        })
-        .collect()
-}
-static ENDED: orden_base::kept::Kept<Vec<Kept>> =
+static ENDED: orden_base::kept::Kept<Vec<Download>> =
     orden_base::kept::Kept::new("downloads.json", |_, _| Vec::new());
-fn joined(earlier: &mut Vec<Kept>, list: &[Download]) {
-    let now = kept(list);
-    earlier.retain(|one| now.iter().all(|other| other.id != one.id));
-    earlier.extend(now);
+fn joined(earlier: &mut Vec<Download>, list: &[Download]) {
+    earlier.retain(|one| list.iter().all(|other| other.id != one.id));
+    let ended = list.iter().filter(|one| matches!(one.state, State::Done | State::Failed));
+    earlier.extend(ended.cloned());
     earlier.drain(..earlier.len().saturating_sub(KEPT));
 }
-fn read_kept(kept: Vec<Kept>, there: impl Fn(&Path) -> bool) -> Vec<Download> {
-    kept.into_iter()
-        .filter(|one| matches!(one.state, State::Done | State::Failed))
-        .filter(|one| one.state != State::Done || there(&one.path))
-        .map(|one| Download {
-            id: one.id,
-            tab: one.tab,
-            url: one.url,
-            name: one.name,
-            state: one.state,
-            received: one.received,
-            total: one.total,
-            path: one.path,
-            page: String::new(),
-            ended: true,
-        })
-        .collect()
+fn read_kept(kept: Vec<Download>, there: impl Fn(&Path) -> bool) -> Vec<Download> {
+    let shown = |one: &Download| match one.state {
+        State::Done => there(&one.path),
+        State::Failed => true,
+        State::Going | State::Cancelled => false,
+    };
+    kept.into_iter().filter(shown).collect()
 }
 #[derive(Default)]
 pub struct Downloads {
@@ -537,7 +499,7 @@ pub fn follow(view: &tauri::Webview, app: &AppHandle, window: &str) {
 #[cfg(test)]
 mod tests {
     use super::{
-        clean_name, free_path, joined, kept, read_kept, split_extension, Download, Downloads, State,
+        clean_name, free_path, joined, read_kept, split_extension, Download, Downloads, State,
     };
     use orden_base::letters::{plain_name, spelled_out};
     use std::collections::HashSet;
@@ -568,19 +530,22 @@ mod tests {
         list.push(one(35, State::Going, "/d/35.pdf"));
         list.push(one(36, State::Cancelled, "/d/36.pdf"));
         list.push(one(37, State::Failed, "/d/37.pdf"));
-        let saved = kept(&list);
+        let mut saved = Vec::new();
+        joined(&mut saved, &list);
         assert_eq!(saved.len(), 30);
         assert_eq!(saved.first().map(|one| one.id), Some(6));
         assert_eq!(saved.last().map(|one| one.id), Some(37));
-        let mut earlier = kept(&[one(1, State::Done, "/d/1.pdf"), one(37, State::Done, "/d/x")]);
+        let mut earlier = vec![one(1, State::Done, "/d/1.pdf"), one(37, State::Done, "/d/x")];
         joined(&mut earlier, &list);
         assert_eq!(earlier, saved);
         joined(&mut earlier, &[one(38, State::Done, "/d/38.pdf")]);
         assert_eq!(earlier.iter().map(|one| one.id).collect::<Vec<_>>()[27..], [34, 37, 38]);
         let gone = PathBuf::from("/d/6.pdf");
+        let said = serde_json::to_string(&saved).expect("a file");
+        let saved = serde_json::from_str(&said).expect("the file read back");
         let read = read_kept(saved, |path| path != gone.as_path());
         assert_eq!(read.len(), 29);
-        assert!(read.iter().all(|one| one.id != 6 && one.ended));
+        assert!(read.iter().all(|one| one.id != 6 && !one.writing()));
         assert!(read.iter().any(|one| one.id == 37 && one.state == State::Failed));
         let downloads = Downloads { held: std::sync::Mutex::new(read), ..Downloads::default() };
         assert_eq!(downloads.saved(37).ok(), None);
