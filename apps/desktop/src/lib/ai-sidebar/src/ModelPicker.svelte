@@ -25,7 +25,8 @@
   const prefixOf = (id: string) => id.slice(0, Math.max(0, id.indexOf('/')))
   const groups = $derived(openCode ? [...new Set(listed.map((one) => prefixOf(one.id)).filter(Boolean))] : [])
   const said = (one: ModelInfo): string => `${one.keeps ?? ''} ${policySource}.`
-  let asking = $state.raw<ModelInfo | null>(null)
+  let asked = $state.raw<{ chat: string; provider: string; model: ModelInfo } | null>(null)
+  const asking = $derived(asked && asked.chat === head?.id ? asked.model : null)
   let agree = $state<HTMLElement>()
   let named = $state<Record<string, string>>({})
   let chosen = $state<string | null>(null)
@@ -78,8 +79,8 @@
   function pick(id: string | undefined) {
     const info = shown.find((one) => one.id === id)
     chat.popover = null
-    if (info?.keeps && info.id !== head?.model && !keeping.seen.includes(info.id)) {
-      asking = info
+    if (head && provider && info?.keeps && info.id !== head.model && !keeping.seen.includes(info.id)) {
+      asked = { chat: head.id, provider: provider.id, model: info }
       requestAnimationFrame(() => agree?.focus())
       return
     }
@@ -87,15 +88,14 @@
     chat.focus()
   }
   function agreed() {
-    const info = asking
-    asking = null
-    if (!info || !provider) return
-    keeping.saw(info.id)
-    void chat.chooseModel(provider.id, info.id)
+    if (!asked || !asking) return
+    keeping.saw(asking.id)
+    void chat.chooseModel(asked.provider, asking.id)
+    asked = null
     chat.focus()
   }
   function another() {
-    asking = null
+    asked = null
     chat.popover = 'model'
   }
   function onKey(event: KeyboardEvent) {
@@ -228,7 +228,7 @@
         if (event.key !== 'Escape') return
         event.preventDefault()
         event.stopPropagation()
-        asking = null
+        asked = null
         chat.focus()
       }}
       transition:fly={{ y: 6, duration: dur(150), easing: cubicOut }}
