@@ -905,7 +905,7 @@ describe('the tree', () => {
   test('a search that did not read everything says so after what it found, and is no answer without', async () => {
     try {
       ended = 'slow'
-      const rows = await resultOf<unknown[]>('search_notes', { query: 'diary', space: 'Home' })
+      const rows = await resultOf<unknown[]>('search_notes', { query: 'soup', space: 'Home' })
       expect(rows.length).toBeGreaterThan(1)
       expect(rows.at(-1)).toBe('Pattern too slow to search')
       expect(await code('search_notes', { query: 'no such words' })).toBe('bad_arguments')
