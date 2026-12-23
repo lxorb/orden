@@ -622,8 +622,10 @@ export async function findParents(space: string): Promise<number> {
     const parent = above.reduce((best, one) => (depth(one) > depth(best) ? one : best))
     const title = threads.get(parent)?.title
     if (title !== undefined && child.title === title && !child.title.startsWith('↳')) continue
-    child.parent = parent
-    await keepThread(child)
+    const now = await latestThread(space, id)
+    if (!now) continue
+    now.parent = parent
+    await keepThread(now)
     wrote++
   }
   return wrote
