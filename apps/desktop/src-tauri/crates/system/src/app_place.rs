@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-fn bundle_of(exe: &Path) -> Option<PathBuf> {
+#[must_use]
+pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
     let macos = exe.parent()?;
     let contents = macos.parent()?;
     let bundle = contents.parent()?;

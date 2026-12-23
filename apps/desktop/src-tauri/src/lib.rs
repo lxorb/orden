@@ -277,6 +277,7 @@ macro_rules! desktop_commands {
             orden_carry::old_home::drop_after_move,
             orden_system::default_browser::default_browser,
             orden_system::default_browser::make_default_browser,
+            lifecycle::restart,
             lifecycle::update_install_over,
             lifecycle::update_may_install,
             lifecycle::update_settled,
@@ -506,13 +507,12 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_process::init())
         .manage(launch::Pending::default())
         .manage(launch::restart_env());
     #[cfg(desktop)]
     let builder = lifecycle::managed(builder);
     #[cfg(desktop)]
-    trace::mark("plugins: updater, dialog, process");
+    trace::mark("plugins: updater, dialog");
     let builder = links_out_and_in(builder);
     trace::mark("plugins: opener, os, deep link");
     let builder = builder

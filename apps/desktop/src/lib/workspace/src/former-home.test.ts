@@ -10,12 +10,7 @@ const homes = vi.hoisted(() => ({
   waiting: false,
   dumped: null as string | null,
 }))
-const relaunched = vi.hoisted(() => ({ count: 0 }))
-vi.mock('@tauri-apps/plugin-process', () => ({
-  relaunch: async () => {
-    relaunched.count++
-  },
-}))
+const relaunched = () => asked.filter((one) => one.command === 'restart').length
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args?: unknown) => {
@@ -127,7 +122,6 @@ beforeEach(() => {
   homes.said = []
   homes.waiting = false
   homes.dumped = null
-  relaunched.count = 0
 })
 describe.each([
   ['a Mac', mac],
@@ -173,7 +167,7 @@ describe('a browser profile an early start made beside the old one', () => {
     homes.said = [mac.base]
     homes.waiting = true
     expect(await start()).toBe(true)
-    expect(relaunched.count).toBe(1)
+    expect(relaunched()).toBe(1)
     expect(homes.dumped).not.toBeNull()
     localStorage.clear()
     oldProfile(mac)
@@ -193,7 +187,7 @@ describe('a browser profile an early start made beside the old one', () => {
     homes.dumped = '{}'
     localStorage.setItem('orden:font', 'Lato')
     expect(await start()).toBe(false)
-    expect(relaunched.count).toBe(0)
+    expect(relaunched()).toBe(0)
     expect(JSON.parse(homes.dumped)).toEqual({ 'orden:font': 'Lato' })
   })
 })

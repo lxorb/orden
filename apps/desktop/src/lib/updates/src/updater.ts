@@ -81,8 +81,7 @@ export async function restartToUpdate(install = true) {
   await settled()
   if (install && !installed && !(await installStaged())) return
   try {
-    const { relaunch } = await import('@tauri-apps/plugin-process')
-    await relaunch()
+    await invoke('restart')
   } catch {
     // Nothing sensible to do: the update is installed either way, and the next
     // launch picks it up.

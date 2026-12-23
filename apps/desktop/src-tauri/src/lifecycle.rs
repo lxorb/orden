@@ -1,12 +1,14 @@
 use orden_base::Held as _;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Condvar, Mutex, Once, PoisonError};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, ExitRequestApi, Manager, RunEvent, WindowEvent};
 
 use crate::launch;
 use orden_base::labels::document_windows;
+use stage::{Stage, Then};
+
+mod stage;
 
 const QUIT: &str = "orden://quit";
 const UPDATE_SETTLE: &str = "orden://update-settle";
@@ -14,28 +16,16 @@ const SETTLE_WAIT: Duration = Duration::from_secs(10);
 const QUIT_WITHIN: Duration = Duration::from_secs(10);
 const INSTALL_WITHIN: Duration = Duration::from_secs(600);
 const LOG_WITHIN: Duration = Duration::from_secs(1);
-pub struct Quitting(AtomicU8, AtomicBool, Once);
-impl Default for Quitting {
-    fn default() -> Self {
-        Self(AtomicU8::new(RUNNING), AtomicBool::new(false), Once::new())
-    }
-}
-const RUNNING: u8 = 0;
-const ASKING: u8 = 1;
-const LEAVING: u8 = 2;
+#[derive(Default)]
+pub struct Quitting(Mutex<Stage>);
 impl Quitting {
-    fn now(&self) -> u8 {
-        self.0.load(Ordering::SeqCst)
+    fn now(&self) -> Stage {
+        *self.0.held()
     }
-    fn asks(&self) -> bool {
-        self.0.compare_exchange(RUNNING, ASKING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
-    }
-    fn installs_nothing(&self) {
-        orden_crashes::crashes::crash_leaving();
-        self.1.store(true, Ordering::SeqCst);
-    }
-    fn may_install(&self) -> bool {
-        !self.1.load(Ordering::SeqCst)
+    fn turn(&self, next: impl FnOnce(Stage) -> Stage) -> (Stage, Stage) {
+        let mut stage = self.0.held();
+        let was = std::mem::replace(&mut *stage, next(*stage));
+        (was, *stage)
     }
 }
 #[derive(Default)]
@@ -109,13 +99,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { has_visible_windows: false, .. } => launch::reopen(app),
-        RunEvent::ExitRequested { code, api, .. } => {
-            #[cfg(target_os = "macos")]
-            if code == Some(tauri::RESTART_EXIT_CODE) {
-                front_to_the_next();
-            }
-            exit_requested(app, code, &api);
-        }
+        RunEvent::ExitRequested { code, api, .. } => exit_requested(app, code, &api),
         RunEvent::Exit => {
             orden_crashes::crashes::ended_well();
             orden_pty::terminal::end_all(app);
@@ -124,6 +108,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_mcp_client::stop_all();
             orden_agents::stop::quitting();
             orden_reminders::notices::clear_all(app);
+            start_again(app);
         }
         RunEvent::WindowEvent {
             event: WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }),
@@ -146,7 +131,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_ai::ai_cli::window_gone(app, &label);
             let now = state(app).now();
             let documents = document_windows(app).len();
-            if now == ASKING && documents == 0 {
+            if matches!(now, Stage::Asking(_)) && documents == 0 {
                 leave(app);
             }
             let tray = orden_agents::shell::in_tray();
@@ -160,8 +145,8 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         _ => {}
     }
 }
-fn helpers_stay(mac: bool, now: u8, documents: usize, tray: bool) -> bool {
-    mac || tray || documents > 0 || now != RUNNING
+fn helpers_stay(mac: bool, now: Stage, documents: usize, tray: bool) -> bool {
+    mac || tray || documents > 0 || now != Stage::Running
 }
 fn let_helpers_go(app: &AppHandle) {
     for (label, window) in app.windows() {
@@ -170,17 +155,17 @@ fn let_helpers_go(app: &AppHandle) {
         }
     }
 }
-fn installer_may_start(closing: bool, now: u8, others: usize) -> bool {
-    !closing || now == ASKING || others == 0
+fn installer_may_start(closing: bool, now: Stage, others: usize) -> bool {
+    !closing || matches!(now, Stage::Asking(_)) || others == 0
 }
-fn installs(quitting: &Quitting, windows: bool, installer: impl FnOnce() -> bool) -> bool {
-    quitting.may_install() && (!windows || installer())
+fn installs(now: Stage, windows: bool, installer: impl FnOnce() -> bool) -> bool {
+    now.installs() && (!windows || installer())
 }
 #[tauri::command]
 pub fn update_may_install(webview: tauri::Webview, closing: bool) -> bool {
     let app = webview.app_handle();
     let installer = app.state::<Installer>();
-    installs(&state(app), cfg!(windows), || {
+    installs(state(app).now(), cfg!(windows), || {
         let mut others = listening(app);
         others.retain(|other| other != webview.label());
         let others =
@@ -218,10 +203,18 @@ fn listening(app: &AppHandle) -> Vec<String> {
         .collect()
 }
 pub fn quit(app: &AppHandle) {
-    if !state(app).asks() {
+    quit_and(app, Then::Install);
+}
+#[tauri::command]
+pub fn restart(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    front_to_the_next();
+    quit_and(&app, Then::Again);
+}
+fn quit_and(app: &AppHandle, then: Then) {
+    if turn(app, |stage| stage.asked(then)) != Stage::Running {
         return;
     }
-    ends_in_time(app);
     orden_placement::placement::note_every_window(app);
     let windows = document_windows(app);
     if windows.is_empty() {
@@ -306,7 +299,7 @@ mod asked_to_quit {
         let Some(app) = APP.get() else {
             return NOW;
         };
-        if super::state(app).now() == super::LEAVING {
+        if matches!(super::state(app).now(), super::Stage::Leaving(_)) {
             return NOW;
         }
         if let_go_early() {
@@ -314,7 +307,7 @@ mod asked_to_quit {
             return CANCEL;
         }
         super::quit(app);
-        if super::state(app).now() == super::LEAVING {
+        if matches!(super::state(app).now(), super::Stage::Leaving(_)) {
             return NOW;
         }
         WAITING.store(true, Ordering::SeqCst);
@@ -388,25 +381,30 @@ fn asked_to_end(app: &AppHandle) {
     let _heard = orden_crashes::crashes::asked_to_end(move || quit_as_the_system_asks(&app));
 }
 pub fn quit_as_the_system_asks(app: &AppHandle) {
-    ends_in_time(app);
     orden_base::logs::say(app, "info", "lifecycle: asked to end by the system, quitting");
-    state(app).installs_nothing();
-    quit(app);
+    quit_and(app, Then::End);
 }
-fn turn(app: &AppHandle, to: u8) {
-    state(app).0.store(to, Ordering::SeqCst);
-    ends_in_time(app);
-}
-fn ends_in_time(app: &AppHandle) {
-    let last = app.clone();
-    state(app).2.call_once(|| {
-        app.state::<orden_base::one_app::DataFolder>().says(orden_base::one_app::ENDING);
+fn turn(app: &AppHandle, next: impl FnOnce(Stage) -> Stage) -> Stage {
+    let (was, now) = state(app).turn(next);
+    if was == Stage::Running {
+        let last = app.clone();
         orden_crashes::crashes::end_within(QUIT_WITHIN, move || last_words(&last));
-    });
+        app.state::<orden_base::one_app::DataFolder>().says(orden_base::one_app::ENDING);
+    }
+    if !now.installs() {
+        orden_crashes::crashes::crash_leaving();
+    }
+    was
+}
+fn start_again(app: &AppHandle) {
+    let ends = |stage: Stage| if stage.starts_again() { Stage::Leaving(Then::End) } else { stage };
+    if state(app).turn(ends).0.starts_again() {
+        launch::again(app);
+    }
 }
 fn last_words(app: &AppHandle) {
     app.state::<Installer>().take_once_over(INSTALL_WITHIN);
-    let left = if state(app).now() == LEAVING {
+    let left = if matches!(state(app).now(), Stage::Leaving(_)) {
         "for the engine to end"
     } else {
         "for a window to close, and what it had not written yet is lost"
@@ -415,9 +413,10 @@ fn last_words(app: &AppHandle) {
     let said =
         format!("lifecycle: the quit did not end within {within} s, so Orden ended waiting {left}");
     orden_base::logs::say_and_wait(app, "error", &said, LOG_WITHIN);
+    start_again(app);
 }
 fn leave(app: &AppHandle) {
-    turn(app, LEAVING);
+    turn(app, Stage::left);
     #[cfg(target_os = "macos")]
     if asked_to_quit::answer(app, true) {
         return;
@@ -426,15 +425,12 @@ fn leave(app: &AppHandle) {
 }
 fn exit_requested(app: &AppHandle, code: Option<i32>, api: &ExitRequestApi) {
     match on_exit(code, state(app).now(), cfg!(target_os = "macos")) {
-        Exit::Pass => turn(app, LEAVING),
+        Exit::Pass => {
+            turn(app, Stage::left);
+        }
         Exit::Stay => api.prevent_exit(),
         Exit::Ask => {
             api.prevent_exit();
-            quit(app);
-        }
-        Exit::Restart => {
-            api.prevent_exit();
-            state(app).installs_nothing();
             quit(app);
         }
     }
@@ -443,46 +439,41 @@ fn state(app: &AppHandle) -> tauri::State<'_, Quitting> {
     app.state::<Quitting>()
 }
 pub fn leaving(app: &AppHandle) -> bool {
-    app.try_state::<Quitting>().is_some_and(|quitting| matches!(quitting.now(), ASKING | LEAVING))
+    app.try_state::<Quitting>().is_some_and(|quitting| quitting.now() != Stage::Running)
 }
 #[derive(Debug, PartialEq, Eq)]
 enum Exit {
     Pass,
     Stay,
     Ask,
-    Restart,
 }
-fn on_exit(code: Option<i32>, now: u8, mac: bool) -> Exit {
-    if now == LEAVING {
-        return Exit::Pass;
-    }
-    match code {
-        Some(tauri::RESTART_EXIT_CODE) if now == ASKING => Exit::Stay,
-        Some(tauri::RESTART_EXIT_CODE) => Exit::Restart,
-        None if now == ASKING || !mac => Exit::Pass,
-        None => Exit::Stay,
-        Some(_) if mac => Exit::Ask,
-        Some(_) => Exit::Pass,
+fn on_exit(code: Option<i32>, now: Stage, mac: bool) -> Exit {
+    match (now, code) {
+        (Stage::Running, None) if mac => Exit::Stay,
+        (Stage::Running | Stage::Asking(_), Some(_)) if mac => Exit::Ask,
+        _ => Exit::Pass,
     }
 }
 #[cfg(test)]
 mod tests {
     use super::{
-        helpers_stay, installer_may_start, installs, on_exit, Exit, Installer, Quitting, ASKING,
-        LEAVING, RUNNING,
+        helpers_stay, installer_may_start, installs, on_exit, Exit, Installer, Stage::Running, Then,
     };
     use std::sync::Arc;
     use std::time::Duration;
 
+    const ASKING: super::Stage = super::Stage::Asking(Then::Install);
+    const LEAVING: super::Stage = super::Stage::Leaving(Then::Install);
+
     #[test]
     fn only_the_last_window_closing_starts_the_installer() {
-        assert!(!installer_may_start(true, RUNNING, 1));
-        assert!(installer_may_start(true, RUNNING, 0));
+        assert!(!installer_may_start(true, Running, 1));
+        assert!(installer_may_start(true, Running, 0));
     }
     #[test]
     fn a_quit_or_a_restart_starts_the_installer_with_windows_open() {
         assert!(installer_may_start(true, ASKING, 2));
-        assert!(installer_may_start(false, RUNNING, 2));
+        assert!(installer_may_start(false, Running, 2));
     }
     #[test]
     fn the_installer_is_started_once() {
@@ -563,16 +554,16 @@ mod tests {
     }
     #[test]
     fn a_mac_app_outlives_its_last_window() {
-        assert_eq!(on_exit(None, RUNNING, true), Exit::Stay);
+        assert_eq!(on_exit(None, Running, true), Exit::Stay);
     }
     #[test]
     fn elsewhere_the_last_window_still_ends_the_app() {
-        assert_eq!(on_exit(None, RUNNING, false), Exit::Pass);
-        assert_eq!(on_exit(Some(0), RUNNING, false), Exit::Pass);
+        assert_eq!(on_exit(None, Running, false), Exit::Pass);
+        assert_eq!(on_exit(Some(0), Running, false), Exit::Pass);
     }
     #[test]
     fn quitting_on_a_mac_asks_every_window_first() {
-        assert_eq!(on_exit(Some(0), RUNNING, true), Exit::Ask);
+        assert_eq!(on_exit(Some(0), Running, true), Exit::Ask);
         assert_eq!(on_exit(Some(0), ASKING, true), Exit::Ask);
     }
     #[test]
@@ -583,33 +574,19 @@ mod tests {
     }
     #[test]
     fn the_last_window_closing_takes_quick_add_with_it_where_no_tray_keeps_the_app() {
-        assert!(!helpers_stay(false, RUNNING, 0, false));
-        assert!(helpers_stay(false, RUNNING, 1, false));
-        assert!(helpers_stay(false, RUNNING, 0, true));
-        assert!(helpers_stay(true, RUNNING, 0, false));
+        assert!(!helpers_stay(false, Running, 0, false));
+        assert!(helpers_stay(false, Running, 1, false));
+        assert!(helpers_stay(false, Running, 0, true));
+        assert!(helpers_stay(true, Running, 0, false));
         assert!(helpers_stay(false, LEAVING, 0, false));
     }
     #[test]
-    fn a_quit_the_system_asked_for_installs_no_update_it_could_cut_off() {
-        let asked = Quitting::default();
-        asked.installs_nothing();
-        for windows in [false, true] {
-            assert!(!installs(&asked, windows, || true));
-        }
-    }
-    #[test]
-    fn a_quit_a_person_asked_for_installs_as_its_installer_says() {
-        let person = Quitting::default();
-        assert!(installs(&person, false, || false));
-        assert!(installs(&person, true, || true));
-        assert!(!installs(&person, true, || false));
-    }
-    #[test]
-    fn a_restart_closes_every_window_first_as_a_quit_does() {
-        for mac in [false, true] {
-            assert_eq!(on_exit(Some(tauri::RESTART_EXIT_CODE), RUNNING, mac), Exit::Restart);
-            assert_eq!(on_exit(Some(tauri::RESTART_EXIT_CODE), ASKING, mac), Exit::Stay);
-            assert_eq!(on_exit(Some(tauri::RESTART_EXIT_CODE), LEAVING, mac), Exit::Pass);
+    fn an_update_is_installed_as_its_installer_says_and_only_where_the_quit_installs() {
+        for (windows, says, done) in
+            [(false, false, true), (true, true, true), (true, false, false)]
+        {
+            assert_eq!(installs(ASKING, windows, || says), done);
+            assert!(!installs(super::Stage::Asking(Then::End), windows, || says));
         }
     }
 }

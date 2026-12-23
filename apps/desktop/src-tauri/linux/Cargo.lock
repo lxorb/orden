@@ -3691,7 +3691,6 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-opener",
  "tauri-plugin-os",
- "tauri-plugin-process",
  "tauri-plugin-updater",
  "tauri-runtime",
  "tauri-runtime-cef",
@@ -6246,16 +6245,6 @@ dependencies = [
  "tauri",
  "tauri-plugin 3.0.0-alpha.4",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "tauri-plugin-process"
-version = "3.0.0-alpha.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd60a494f144af72d33e43640ca37f876101b513f647cca45fc346810bc76831"
-dependencies = [
- "tauri",
- "tauri-plugin 3.0.0-alpha.4",
 ]
 
 [[package]]

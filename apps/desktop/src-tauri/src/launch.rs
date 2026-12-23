@@ -158,19 +158,37 @@ pub fn begin(app: &AppHandle, one: Heard) {
 }
 #[cfg(target_os = "macos")]
 pub fn started(app: &AppHandle, start: orden_base::one_app::Start) {
-    use std::process::Stdio;
-    let child = tauri::process::current_binary(&app.env()).and_then(|orden| {
-        orden_base::outside::command(orden)
-            .args(start.argv.iter().skip(1))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-    });
+    let child = tauri::process::current_binary(&app.env())
+        .and_then(|orden| another(orden_base::outside::command(orden), start.argv.iter().skip(1)));
     match child {
         Ok(child) => orden_base::printed::left_running(child),
         Err(_) => begin(app, Heard { start, ticket: None }),
     }
+}
+pub fn again(app: &AppHandle) {
+    let env = app.env();
+    let started = tauri::process::current_binary(&env).and_then(|orden| {
+        let next = match orden_system::app_place::bundle_of(&orden) {
+            Some(bundle) => {
+                let mut open = orden_base::outside::command("/usr/bin/open");
+                open.arg("-n").arg(bundle).arg("--args");
+                open
+            }
+            None => orden_base::outside::command(orden),
+        };
+        another(next, env.args_os.iter().skip(1))
+    });
+    if let Err(error) = started {
+        let said = format!("lifecycle: Orden could not start again: {error}");
+        orden_base::logs::say(app, "error", &said);
+    }
+}
+fn another(
+    mut orden: std::process::Command,
+    args: impl Iterator<Item = impl AsRef<std::ffi::OsStr>>,
+) -> std::io::Result<std::process::Child> {
+    use std::process::Stdio;
+    orden.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
 }
 fn second_launch(app: &AppHandle, one: &Heard, argv: &[String], pdfs: Vec<std::path::PathBuf>) {
     let done = || one.ticket.iter().for_each(Ticket::done);

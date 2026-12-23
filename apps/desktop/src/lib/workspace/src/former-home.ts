@@ -23,11 +23,6 @@ function everything(storage: Storage): Record<string, string> {
   }
   return out
 }
-async function relaunched(): Promise<boolean> {
-  const { relaunch } = await import('@tauri-apps/plugin-process')
-  await relaunch()
-  return true
-}
 export async function finishFormerHome(former: Former | null = formerSaid()): Promise<boolean> {
   if (former === null) return false
   const { invoke } = await import('../../platform/src/api')
@@ -38,7 +33,9 @@ export async function finishFormerHome(former: Former | null = formerSaid()): Pr
       () => true,
       () => false,
     )
-    return kept && !former.dumped && relaunched()
+    if (!kept || former.dumped) return false
+    await invoke('restart')
+    return true
   }
   if (former.after !== null) await invoke('drop_after_move').catch(() => undefined)
   if (!former.carried) return false
