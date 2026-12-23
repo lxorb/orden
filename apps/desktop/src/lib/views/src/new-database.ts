@@ -1,48 +1,39 @@
-import { type Base, writeBase } from '@orden/bases'
 import { folderNotePath } from '../../tree/src/api'
 import { basesOn } from '../../gates/src/api'
 import { asked, invoke, samePath, joinPath, shownName } from '../../platform/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { workspace } from '../../workspace/src/api'
 
-function databaseBase(status: string, view: string, shown: string): Base {
-  return {
-    filters: { and: ['file.folder == this.file.folder', 'file.path != this.file.path'] },
-    formulas: {},
-    properties: shown.toLowerCase() === status ? {} : { [`note.${status}`]: { displayName: shown, kept: {} } },
-    summaries: {},
-    views: [
-      {
-        type: 'kanban',
-        name: view,
-        order: [`note.${status}`],
-        sort: [],
-        summaries: {},
-        groupBy: { property: `note.${status}`, direction: 'ASC' },
-        orden: { kept: {}, noneFirst: true, cardSize: 'medium' },
-        options: {},
-      },
-    ],
-    orden: {
-      properties: {
-        [status]: {
-          options: [
-            { value: 'Not started', group: 'todo' },
-            { value: 'In progress', group: 'doing', tone: '5' },
-            { value: 'Done', group: 'done', tone: '4' },
-          ],
-          kept: {},
-        },
-      },
-      kept: {},
-    },
-    kept: {},
-  }
-}
-export function databaseNote(): string {
-  const base = databaseBase('status', 'Board', 'Status')
-  return `\`\`\`base\n${writeBase(base).trimEnd()}\n\`\`\`\n`
-}
+export const DATABASE_NOTE = `\`\`\`base
+filters:
+  and:
+    - file.folder == this.file.folder
+    - file.path != this.file.path
+views:
+  - type: kanban
+    name: Board
+    order:
+      - note.status
+    groupBy:
+      property: note.status
+      direction: ASC
+    orden:
+      cardSize: medium
+      noneFirst: true
+orden:
+  properties:
+    status:
+      options:
+        - value: Not started
+          group: todo
+        - value: In progress
+          group: doing
+          tone: '5'
+        - value: Done
+          group: done
+          tone: '4'
+\`\`\`
+`
 async function freeFolder(dir: string, wanted: string): Promise<string> {
   let name = wanted
   for (;;) {
@@ -64,7 +55,7 @@ export async function createDatabase(folder?: string, named?: string): Promise<v
   const wanted = joinPath(dir, await freeFolder(dir, databaseName(named)))
   const path = await asked(async () => {
     const made = folderNotePath(await invoke<string>('fresh_folder', { path: wanted }))
-    await writeIfAbsent(made, databaseNote())
+    await writeIfAbsent(made, DATABASE_NOTE)
     return made
   })
   if (path === null) return

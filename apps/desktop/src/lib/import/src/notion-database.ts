@@ -1,4 +1,4 @@
-import { type Base, type PropertyConfig, writeBase } from '@orden/bases'
+import { blankView, type PropertyConfig, readBase, writeBase } from '@orden/bases'
 import { recordsOf } from './csv'
 import { numberIn, type Property } from './meta'
 import { pageLink, safeName, withoutNotionId } from './names'
@@ -111,24 +111,11 @@ export function baseBlock(database: Database, keyOf: (column: string) => string)
     keys.push(key)
     if (key !== column) properties[`note.${key}`] = { displayName: column, kept: {} }
   }
-  const base: Base = {
+  const words = writeBase({
+    ...readBase(''),
     filters: { and: ['file.folder + ".md" == this.file.path'] },
-    formulas: {},
     properties,
-    summaries: {},
-    views: [
-      {
-        type: 'table',
-        name: 'Table',
-        order: ['file.name', ...keys.map((one) => `note.${one}`)],
-        sort: [],
-        summaries: {},
-        orden: { kept: {} },
-        options: {},
-      },
-    ],
-    orden: { properties: {}, kept: {} },
-    kept: {},
-  }
-  return `\`\`\`base\n${writeBase(base).trimEnd()}\n\`\`\``
+    views: [{ ...blankView('table', 'Table'), order: ['file.name', ...keys.map((one) => `note.${one}`)] }],
+  })
+  return `\`\`\`base\n${words.trimEnd()}\n\`\`\``
 }

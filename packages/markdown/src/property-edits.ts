@@ -59,18 +59,8 @@ export function writeList(source: string, key: string, items: readonly ListItem[
   const after = `${source.slice(0, found.from)}${lines}${source.slice(found.to)}`
   return oneEdit(source, after)
 }
-export function withItem(property: Property, item: string): ListItem[] | null {
-  const said = item.trim()
-  if (!said || property.items.includes(said)) return null
-  return [...listItems(property), typedItem(said)]
-}
 export function typedItem(said: string): ListItem {
   if (said === 'true' || said === 'false') return said === 'true'
   if (/^-?\d+(?:\.\d+)?$/.test(said) && String(Number(said)) === said) return Number(said)
   return said
-}
-export function withoutItem(property: Property, item: string): ListItem[] | null {
-  if (!property.items.includes(item)) return null
-  const items = listItems(property)
-  return items.filter((_, at) => property.items[at] !== item)
 }

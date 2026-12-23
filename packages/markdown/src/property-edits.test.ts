@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { readProperties } from './properties'
-import { withItem, withoutItem, writeList, writeProperty, writtenList } from './property-edits'
+import { listItems, typedItem, writeList, writeProperty, writtenList } from './property-edits'
 
 const NOTE = '---\ntitle: A note\ndone: false\ncount: 3\ntags: [one, two]\n---\n\nWords.\n'
 const applied = (source: string, edit: { from: number; to: number; insert: string } | null) =>
@@ -15,9 +15,18 @@ const typed = (note: string, key: string, value: string) =>
 const gone = (note: string, key: string) => applied(note, writeProperty(note, key, null))
 const listed = (note: string, key: string, items: string[]) => applied(note, writeList(note, key, items))
 const added = (note: string, key: string, chip: string) =>
-  applied(note, writeList(note, key, withItem(rowOf(note, key), chip) ?? []))
-const taken = (note: string, key: string, chip: string) =>
-  applied(note, writeList(note, key, withoutItem(rowOf(note, key), chip) ?? []))
+  applied(note, writeList(note, key, [...listItems(rowOf(note, key)), typedItem(chip)]))
+const taken = (note: string, key: string, chip: string) => {
+  const row = rowOf(note, key)
+  return applied(
+    note,
+    writeList(
+      note,
+      key,
+      listItems(row).filter((_, at) => row.items[at] !== chip),
+    ),
+  )
+}
 
 describe('a value typed into a row', () => {
   test.each([
@@ -119,9 +128,5 @@ describe('a chip', () => {
     ['["a, b", c]', 'a, b', '[c]'],
   ])('off %s, %j, leaves %s', (list, chip, after) => {
     expect(taken(`---\nk: ${list}\n---\n`, 'k', chip)).toBe(`---\nk: ${after}\n---\n`)
-  })
-  test('there already, empty, or not there to take changes nothing', () => {
-    const tags = rowOf(NOTE, 'tags')
-    expect([withItem(tags, 'one'), withItem(tags, '  '), withoutItem(tags, 'three')]).toEqual([null, null, null])
   })
 })

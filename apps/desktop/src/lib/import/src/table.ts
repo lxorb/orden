@@ -1,6 +1,6 @@
 import { plainWords } from '@orden/markdown/escapes'
 import { recordsOf } from './csv'
-import { type Base, writeBase } from '@orden/bases'
+import { blankView, readBase, writeBase } from '@orden/bases'
 import { dayOf, freeKey, noteText, type Meta, propertyName, titleHeading } from './meta'
 import { Names, safeName, withoutNotionId } from './names'
 import type { ImportPlan, Planned } from './plan'
@@ -141,26 +141,11 @@ function baseOf(folder: string, columns: readonly string[], rows: readonly Recor
     .filter((one) => !rows.some((row) => (row[one] ?? '').includes('\n')))
     .filter((one) => one !== title || rows.some((row) => renamedRow(row[one] ?? '')))
     .map((one) => keys.get(one) ?? '')
-  const base: Base = {
+  return writeBase({
+    ...readBase(''),
     filters: {
       or: [`file.folder == ${JSON.stringify(folder)}`, `file.folder.endsWith(${JSON.stringify(`/${folder}`)})`],
     },
-    formulas: {},
-    properties: {},
-    summaries: {},
-    views: [
-      {
-        type: 'table',
-        name: 'Table',
-        order: ['file.name', ...new Set(order.map((one) => `note.${one}`))],
-        sort: [],
-        summaries: {},
-        orden: { kept: {} },
-        options: {},
-      },
-    ],
-    orden: { properties: {}, kept: {} },
-    kept: {},
-  }
-  return writeBase(base)
+    views: [{ ...blankView('table', 'Table'), order: ['file.name', ...new Set(order.map((one) => `note.${one}`))] }],
+  })
 }

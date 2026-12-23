@@ -1,11 +1,10 @@
 import { answer, groupName, readBase } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
 import { noteRow } from './fixture'
-import { databaseName, databaseNote } from './new-database'
+import { DATABASE_NOTE, databaseName } from './new-database'
 
 describe('a new database', () => {
-  const words = databaseNote()
-  const base = readBase(words.replace(/^```base\n/, '').replace(/```\n$/, ''))
+  const base = readBase(DATABASE_NOTE.replace(/^```base\n/, '').replace(/```\n$/, ''))
   const own = noteRow('Plans/Plans.md', '')
   const rows = [
     own,
