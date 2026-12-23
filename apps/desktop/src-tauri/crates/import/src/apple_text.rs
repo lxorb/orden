@@ -787,7 +787,7 @@ fn inflate(data: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{decode, markdown, tidy, title, Parts};
 
     struct Named;
@@ -1179,6 +1179,22 @@ mod tests {
             &["com.apple.notes.ICTable", "com.apple.CRDT.NSUUID"],
             &[r0, r1, c0, c1],
         )
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn a_table_that_holds(id: &str) -> Vec<u8> {
+        let within = bytes(12, &attachment(id, "com.apple.notes.table"));
+        let objects = [
+            map(0, &[(0, object(1)), (1, object(2)), (2, object(3))]),
+            ordered(&[b"row"], &[(4, 4)]),
+            ordered(&[b"column"], &[(5, 5)]),
+            dictionary(&[(5, 6)]),
+            map(1, &[(3, number(2, 0))]),
+            map(1, &[(3, number(2, 1))]),
+            dictionary(&[(4, 7)]),
+            cell("\u{fffc}", &[within]),
+        ];
+        let keys = ["crRows", "crColumns", "cellColumns"];
+        merged(&objects, &keys, &["com.apple.notes.ICTable"], &[b"row", b"column"])
     }
     #[test]
     fn a_table_is_a_markdown_table_with_its_columns_where_they_are_drawn() {

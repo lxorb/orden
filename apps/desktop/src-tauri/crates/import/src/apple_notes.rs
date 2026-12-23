@@ -375,6 +375,7 @@ mod mac {
         media: Vec<Media>,
         written: HashMap<String, String>,
         taken: HashSet<String>,
+        in_table: bool,
         drawn: u32,
         tables: u32,
         missing: u32,
@@ -396,6 +397,7 @@ mod mac {
                 media: Vec::new(),
                 written: HashMap::new(),
                 taken: HashSet::new(),
+                in_table: false,
                 drawn: 0,
                 tables: 0,
                 missing: 0,
@@ -468,9 +470,12 @@ mod mac {
                 .flatten()
         }
         fn table(&mut self, id: &str) -> Option<String> {
-            let data = self.merged(id)?;
-            let table = apple_text::table(&data, self)?;
-            Some(format!("\n\n{table}\n\n"))
+            if std::mem::replace(&mut self.in_table, true) {
+                return None;
+            }
+            let table = self.merged(id).and_then(|data| apple_text::table(&data, self));
+            self.in_table = false;
+            Some(format!("\n\n{}\n\n", table?))
         }
         fn drawing(&mut self, id: &str) -> Option<String> {
             if let Some(path) = self.written.get(id) {
@@ -729,7 +734,8 @@ mod mac {
             let db = rusqlite::Connection::open_in_memory().expect("a database");
             db.execute_batch(
                 "CREATE TABLE ziccloudsyncingobject \
-                 (zidentifier TEXT, zalttext TEXT, zurlstring TEXT, ztitle TEXT)",
+                 (zidentifier TEXT, zalttext TEXT, zurlstring TEXT, ztitle TEXT, \
+                 zmergeabledata1 BLOB)",
             )
             .expect("a table");
             db.execute("INSERT INTO ziccloudsyncingobject (zidentifier) VALUES ('A')", [])
@@ -745,7 +751,7 @@ mod mac {
             use std::collections::HashMap;
             use std::path::Path;
 
-            let known = ["zidentifier", "zalttext", "zurlstring", "ztitle"]
+            let known = ["zidentifier", "zalttext", "zurlstring", "ztitle", "zmergeabledata1"]
                 .into_iter()
                 .map(String::from)
                 .collect();
@@ -775,6 +781,14 @@ mod mac {
                 attachment(&db, "com.apple.notes.inlinetextattachment.hashtag").as_deref(),
                 Some("#plans \\<img src=x onerror=alert(1)> \\\\\\</b>")
             );
+        }
+        #[test]
+        fn a_table_that_holds_itself_is_read_once() {
+            let db = store(&[]);
+            let table = crate::apple_text::tests::a_table_that_holds("A");
+            db.execute("UPDATE ziccloudsyncingobject SET zmergeabledata1 = ?1", [table])
+                .expect("a table");
+            assert_eq!(attachment(&db, super::TABLE).as_deref(), Some("\n\n|  |\n| --- |\n\n"));
         }
         fn fixture() -> std::path::PathBuf {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/apple-notes")
