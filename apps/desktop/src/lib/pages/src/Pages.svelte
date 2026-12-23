@@ -31,6 +31,8 @@
     CanvasNode,
     CanvasPicked,
     CanvasRubbing,
+    clips,
+    copyPicked,
     drawnWidth,
     type Found,
     freeScroll,
@@ -40,9 +42,13 @@
     InkIndex,
     inks,
     kindOf,
+    LEAST_TEXT,
     matches,
     middleDrag,
+    nudged,
+    pasteText,
     pens,
+    putWords,
     RightPan,
     Rubbing,
     rubReach,
@@ -54,6 +60,7 @@
     type Tool,
     toolPressed,
     tools,
+    typing,
     writeText,
   } from '../../canvas/src/api'
   import PagesPage from './PagesPage.svelte'
@@ -88,9 +95,11 @@
     pickedBox,
     type Point,
     readPalette,
+    rectBetween,
     inkOnPaper,
     isPaper,
     liveOnPaper,
+    loneText,
     onPaper,
     paperInk,
     rubbedBetween,
@@ -103,9 +112,10 @@
     Stylus,
     tidied,
     withStroke,
+    withWidth,
   } from '../../plane/src/api'
   import { freshId, type InkPoint, type InkStroke, type Pattern, type Spacing } from '@orden/markdown/canvas'
-  import { copyText, tick } from '../../ui-controls/src/api'
+  import { copyText, SideGrips, tick } from '../../ui-controls/src/api'
   import { pageAt, reshaped } from '@orden/markdown/pages'
   import { forReader, samePath } from '../../platform/src/api'
   import {
@@ -483,6 +493,7 @@
     | { kind: 'drag'; id: number; from: Point; offset: Point; moved: boolean; writes?: { id: string; at: Point } }
     | { kind: 'pinch'; ids: [number, number]; screens: [Point, Point]; apart: number }
     | { kind: 'choose'; id: number; held: Chosen }
+    | { kind: 'words'; id: number; from: Point; to: Point; screen: Point }
   let gesture = $state.raw<Gesture | null>(null)
   $effect(() => {
     store.holding = gesture !== null
@@ -701,8 +712,8 @@
       return
     }
     if (tool === 'words') {
-      event.preventDefault()
-      writeText(store, point, { x: event.clientX, y: event.clientY })
+      const screen = { x: event.clientX, y: event.clientY }
+      gesture = { kind: 'words', id: event.pointerId, from: point, to: point, screen }
       return
     }
     if (tool === 'draw') {
@@ -769,8 +780,8 @@
   })
   const ROOM = 72
   const overPicked = $derived.by(() => {
-    const box = caught
-    if (!box || gesture || store.editing !== null) return null
+    const box = caught ?? pickedBox(canvas, pickedThings)
+    if (!box || gesture || store.editing !== null || !writable) return null
     const left = width / 2 + (box.x + box.width / 2 - camera.x) * camera.scale
     const above = height / 2 + (box.y - camera.y) * camera.scale
     const under = height / 2 + (box.y + box.height - camera.y) * camera.scale
@@ -778,23 +789,24 @@
     return { at: { x: left, y: below ? under : above }, below }
   })
   const pickedColour = $derived.by(() => {
+    const card = cards.find((one) => store.isPicked(one.id))
+    if (card) return card.color ?? null
     const first = canvas.ink.find((one) => store.isPicked(one.id))
     return !first || first.color === DEFAULT_INK ? null : first.color
   })
   function colourPicked(colour: string | null) {
-    run.colour(store, colour ?? DEFAULT_INK)
+    run.colour(store, colour ?? (cards.some((one) => store.isPicked(one.id)) ? null : DEFAULT_INK))
   }
-  const inkPicked = (): boolean => writable && canvas.ink.some((one) => store.pickedSet.has(one.id))
+  const pickedThings = $derived.by(() => {
+    const paged = new Set(pages.map((page) => page.id))
+    return store.picked.filter((id) => !paged.has(id))
+  })
+  const lone = $derived(writable ? loneText(canvas, store.picked) : null)
   function duplicatePicked() {
     if (writable) run.duplicate(store)
   }
   function deletePicked() {
-    if (!writable) return
-    const paged = new Set(pages.map((page) => page.id))
-    run.remove(
-      store,
-      store.picked.filter((id) => !paged.has(id)),
-    )
+    if (writable) run.remove(store, pickedThings)
   }
   async function runCommandRow(id: string) {
     const { runRow } = await import('../../commands/src/api')
@@ -807,7 +819,7 @@
   })
   function pagesMenu(point: Point): MenuEntry[] {
     const page = pageAt(pages, point)
-    const ink = inkPicked()
+    const picked = writable && pickedThings.length > 0
     const chosen = chosenIn(host)
     const groups: MenuEntry[][] = [
       chosen
@@ -820,7 +832,7 @@
             },
           ]
         : [],
-      ink
+      picked
         ? [
             {
               label: 'Duplicate',
@@ -1016,6 +1028,10 @@
       gesture = { ...one, points: [...one.points, point] }
       return
     }
+    if (one.kind === 'words') {
+      gesture = { ...one, to: point }
+      return
+    }
     if (one.kind === 'armed') {
       if (event.pointerId !== one.id) return
       if (Math.hypot(event.clientX - one.screen.x, event.clientY - one.screen.y) <= A_TWITCH) return
@@ -1136,6 +1152,11 @@
       tools.done()
       return
     }
+    if (one.kind === 'words') {
+      if (tapped([one.from, one.to], camera.scale)) writeText(store, one.from, one.screen)
+      else putWords(store, rectBetween(one.from, one.to))
+      return
+    }
     if (one.kind === 'lasso') {
       const ink = strokesInLasso(canvas.ink, one.points)
       store.pickAll(one.cards ? [...cardsInLasso(cards, one.points), ...ink] : ink)
@@ -1238,9 +1259,11 @@
     store.scrollBy(by, notched)
     scrolledBy(by)
   }
-  const typing = (target: EventTarget | null): boolean =>
-    target instanceof HTMLElement &&
-    (target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
+  function onpaste(event: ClipboardEvent) {
+    if (!writable || !clips(store, event)) return
+    const at = pointing && pageAt(pages, pointing) ? pointing : { x: camera.x, y: camera.y }
+    pasteText(store, event, at, true)
+  }
   function keyed(event: KeyboardEvent) {
     if (store.editing !== null || typing(event.target)) return
     if (shortcuts.pressed('canvas.find', event)) {
@@ -1283,9 +1306,13 @@
       store.redo()
       return
     }
-    if (shortcuts.pressed('canvas.duplicate', event) && inkPicked()) {
+    if (shortcuts.pressed('canvas.duplicate', event) && pickedThings.length) {
       event.preventDefault()
       duplicatePicked()
+      return
+    }
+    if (writable && pickedThings.length && nudged(store, event)) {
+      event.preventDefault()
       return
     }
     if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -1353,6 +1380,9 @@
   )}
   {ondblclick}
   {oncontextmenu}
+  oncopy={(event) => !chosenIn(host) && copyPicked(store, event, pickedThings)}
+  oncut={(event) => writable && !chosenIn(host) && copyPicked(store, event, pickedThings) && deletePicked()}
+  {onpaste}
   use:middleDrag
   use:longPress={held}
   style:cursor={!viewport.touch && tools.which === 'lasso' ? 'crosshair' : undefined}
@@ -1413,6 +1443,28 @@
         onleave={() => (store.editing = null)}
       />
     {/each}
+
+    {#if lone && !gesture}
+      <SideGrips
+        box={lone}
+        {unit}
+        least={LEAST_TEXT}
+        onwide={(wide: { x: number; width: number }, pull: string) =>
+          store.edit((canvas) => withWidth(canvas, lone.id, wide), pull)}
+      />
+    {/if}
+
+    {#if gesture?.kind === 'words' && !tapped([gesture.from, gesture.to], camera.scale)}
+      {@const wide = rectBetween(gesture.from, gesture.to)}
+      <div
+        class="pulling"
+        style:left="{wide.x}px"
+        style:top="{wide.y}px"
+        style:width="{wide.width}px"
+        style:height="{wide.height}px"
+        style:border-width="{unit}px"
+      ></div>
+    {/if}
 
     {#if store.hands.length}
       <CanvasHands
@@ -1518,5 +1570,10 @@
   }
   .column.moving {
     will-change: transform;
+  }
+  .pulling {
+    position: absolute;
+    border: 1px dashed var(--accent);
+    pointer-events: none;
   }
 </style>
