@@ -40,7 +40,6 @@ function waysOf(value: unknown): Record<string, Way> {
   const out: Record<string, Way> = {}
   for (const [given, way] of Object.entries(isObject(value) ? value : {})) {
     const key = fitted(given)
-    if (Object.keys(out).length >= MOST_PER_SPACE) break
     const path = key === '' || (key.length <= LONGEST_PATH && lockable(key))
     if (path && isWay(way)) out[key] = way
   }
@@ -50,7 +49,6 @@ function readProtected(raw: string | null | undefined): Protected {
   const held = objectIn(raw) ?? {}
   const spaces: Record<string, Record<string, Way>> = {}
   for (const [id, ways] of Object.entries(isObject(held.spaces) ? held.spaces : {})) {
-    if (Object.keys(spaces).length >= MOST_SPACES) break
     const kept = waysOf(ways)
     if (SPACE_ID.test(id) && Object.keys(kept).length) spaces[id] = kept
   }
@@ -99,24 +97,28 @@ export async function programShut(env: Env, who: Whoever & { program?: true }): 
 }
 const TOO_MUCH = 'that is more than an account protects'
 const TOO_MANY_SPACES = `at most ${MOST_SPACES} spaces hold something protected`
+const TOO_MANY_WAYS = `at most ${MOST_PER_SPACE} notes and folders of one space are protected`
 const BUSY = 'what is protected changed meanwhile, try again'
 const TRIES = 8
 interface Refusal {
   error: string
   status: 413 | 503
 }
-async function rewrite(
-  env: Env,
-  userId: string,
-  change: (held: Protected) => Protected | Refusal,
-): Promise<Protected | Refusal> {
+function overLimit({ spaces }: Protected, written: string): string | null {
+  const ways = Object.values(spaces)
+  if (ways.length > MOST_SPACES) return TOO_MANY_SPACES
+  if (ways.some((one) => Object.keys(one).length > MOST_PER_SPACE)) return TOO_MANY_WAYS
+  return byteLength(written) > MOST_BYTES ? TOO_MUCH : null
+}
+async function rewrite(env: Env, userId: string, change: (held: Protected) => Protected): Promise<Protected | Refusal> {
   for (let tried = 0; tried < TRIES; tried++) {
     const raw = await rawFor(env, userId)
     const held = readProtected(raw)
     const next = change(held)
-    if ('error' in next || next === held) return next
+    if (next === held) return next
     const written = JSON.stringify(next)
-    if (byteLength(written) > MOST_BYTES) return { error: TOO_MUCH, status: 413 }
+    const error = overLimit(next, written)
+    if (error) return { error, status: 413 }
     const done = await env.DB.prepare('update users set protected = ?1 where id = ?2 and protected is ?3')
       .bind(written, userId, raw)
       .run()
@@ -143,11 +145,12 @@ export async function protectLikewise(
     const ways = { ...held.spaces[spaceId] }
     for (const { from, to } of adding) {
       const way = ways[from]
-      if (way && Object.keys(ways).length < MOST_PER_SPACE) ways[to] = way
+      if (way) ways[to] = way
     }
     return { ...held, spaces: { ...held.spaces, [spaceId]: ways } }
   })
-  return 'error' in next ? 0 : added
+  if ('error' in next) throw new Error(next.error)
+  return added
 }
 function mergedWays(
   held: Record<string, Way>,
@@ -158,7 +161,7 @@ function mergedWays(
   for (const [key, way] of Object.entries(sent)) {
     if (base[key] !== way) out[key] = way
   }
-  return waysOf(out)
+  return out
 }
 export const protectedRoutes = new Hono<App>()
 protectedRoutes.get('/', async (context) => {
@@ -186,10 +189,7 @@ protectedRoutes.put('/spaces/:id', async (context) => {
   const next = await rewrite(context.env, context.get('user').id, (held) => {
     const ways = base ? mergedWays(held.spaces[id] ?? {}, base, sent) : sent
     const spaces = Object.fromEntries(Object.entries(held.spaces).filter(([one]) => one !== id))
-    if (Object.keys(ways).length) {
-      if (Object.keys(spaces).length >= MOST_SPACES) return { error: TOO_MANY_SPACES, status: 413 }
-      spaces[id] = ways
-    }
+    if (Object.keys(ways).length) spaces[id] = ways
     return { ...held, spaces }
   })
   if ('error' in next) return context.json({ error: next.error }, next.status)

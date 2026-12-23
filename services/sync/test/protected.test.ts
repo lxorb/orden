@@ -69,16 +69,21 @@ describe('what a reader protected', () => {
     expect((await read()).json.spaces).toEqual({ s1: { Work: 'device' } })
   })
   test('holds up to 2000 note keys in a space, past the old 400 and 64 KB (#2625)', async () => {
-    const many = Object.fromEntries(
-      Array.from({ length: 2001 }, (_, i) => [
-        `Notes from the old folder/${String(i).padStart(4, '0')} entry.md`,
-        'password',
-      ]),
-    )
-    expect((await ways('s1', many)).status).toBe(200)
-    const kept = ((await read()).json as unknown as { spaces: Record<string, Record<string, string>> }).spaces.s1 ?? {}
-    expect(Object.keys(kept)).toHaveLength(2000)
-    expect(JSON.stringify(kept).length).toBeGreaterThan(64 * 1024)
+    const many = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          `Notes from the old folder/${String(i).padStart(4, '0')} entry.md`,
+          'password',
+        ]),
+      )
+    const full = many(2000)
+    expect((await ways('s1', full)).status).toBe(200)
+    expect(JSON.stringify(full).length).toBeGreaterThan(64 * 1024)
+    for (const answer of [await ways('s1', many(2001)), await since('s1', {}, { Diary: 'password' })]) {
+      expect(answer.status).toBe(413)
+      expect(answer.json.error).toBe('at most 2000 notes and folders of one space are protected')
+    }
+    expect((await read()).json.spaces).toEqual({ s1: full })
   })
   test('still refuses more than 256 KB in all', async () => {
     const long = (space: number) =>
