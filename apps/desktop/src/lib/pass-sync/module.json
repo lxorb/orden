@@ -5,6 +5,7 @@
     "contracts",
     "accounts",
     "files-out",
+    "held-database",
     "markdown",
     "pass",
     "pass-links",
