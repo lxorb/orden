@@ -1,8 +1,7 @@
 import { focusEditorRegion } from '@orden/contracts'
 import { chorded } from './keys'
-import { spelled, type Spelling } from './list-keys'
+import { spelled, type Spelling, stepped } from './list-keys'
 import { overlays } from './overlays'
-import { stepped } from './lit.svelte'
 
 interface LongList {
   count: () => number

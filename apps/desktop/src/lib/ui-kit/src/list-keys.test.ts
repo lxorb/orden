@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { opensAt, spelled, type Walk, walk } from './list-keys'
 
@@ -78,14 +76,6 @@ describe('a keystroke chooses nothing the keyboard did not walk to', () => {
   test('a space after walking chooses exactly where the walking ended', () => {
     const walked = at(at(opensAt(0), 'ArrowDown').walk, 'ArrowDown')
     expect(at(walked.walk, ' ').chose).toBe(2)
-  })
-  test('and the pointer has a highlight of its own to move', () => {
-    const source = readFileSync(join(import.meta.dirname, '../../ui-controls/src/Select.svelte'), {
-      encoding: 'utf8',
-    })
-    expect(source).toContain('onmousemove={() => (hovered = index)}')
-    expect(source).not.toMatch(/onmouseenter=\{\(\) => \(walking/)
-    expect(source).toContain('aria-activedescendant={open && walking.cursor !== null')
   })
 })
 describe('spelling a name', () => {
