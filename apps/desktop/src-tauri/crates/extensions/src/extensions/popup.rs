@@ -10,15 +10,8 @@ use tauri::{
     Rect as Bounds, Url, Webview, WebviewBuilder, WebviewUrl,
 };
 
-static SHOWN: Mutex<Option<String>> = Mutex::new(None);
+static SHOWN: Mutex<Option<(String, PhysicalPosition<f64>)>> = Mutex::new(None);
 static WANTED: Mutex<Option<String>> = Mutex::new(None);
-static PLACED: Mutex<Option<(String, PhysicalPosition<f64>)>> = Mutex::new(None);
-fn place_at(label: &str, at: PhysicalPosition<f64>) {
-    *PLACED.held() = Some((label.to_owned(), at));
-}
-fn placed_at(label: &str) -> Option<PhysicalPosition<f64>> {
-    PLACED.held().as_ref().filter(|(one, _)| one == label).map(|(_, at)| *at)
-}
 fn laid(rect: &Rect) -> bool {
     [rect.x, rect.y, rect.width, rect.height].iter().all(|one| one.is_finite())
         && rect.width > 0.0
@@ -34,14 +27,11 @@ fn is_wanted(label: &str) -> bool {
     WANTED.held().as_deref() == Some(label)
 }
 const KIND: &str = "extension-popup";
-fn taken() -> Option<String> {
-    SHOWN.held().take()
-}
 fn is_shown(label: &str) -> bool {
-    SHOWN.held().as_deref() == Some(label)
+    SHOWN.held().as_ref().is_some_and(|(one, _)| one == label)
 }
 fn shown(app: &AppHandle) -> Option<Webview> {
-    let label = SHOWN.held().clone()?;
+    let (label, _) = SHOWN.held().clone()?;
     app.get_webview(&label)
 }
 const SAID: &str = "orden://extension-popup";
@@ -143,7 +133,7 @@ async fn opened(
             orden_web::web_tabs::open_as_tab(&opening, &holder, &asking, &url);
         }
         let (app, label) = (opening.clone(), going.clone());
-        let _ = opening.run_on_main_thread(move || went(&app, &label));
+        let _ = opening.run_on_main_thread(move || went(&app, &label, Said::Closed));
         tauri::webview::NewWindowResponse::Deny
     });
     let window = webview.window();
@@ -168,7 +158,6 @@ async fn opened(
         }
         let scale = orden_web::page_scale::of(&window);
         let at = PhysicalPosition::new(rect.x * scale, rect.y * scale);
-        place_at(&label, at);
         let made = orden_web::engine::add_child(
             &window,
             builder,
@@ -177,7 +166,7 @@ async fn opened(
         )
         .map_err(|error| format!("that popup could not be opened: {error}"));
         let made = made.map(|view| {
-            *SHOWN.held() = Some(label.clone());
+            *SHOWN.held() = Some((label.clone(), at));
             sent(&building, &view, &address, over);
             ControlFlow::Break(Some(label))
         });
@@ -195,7 +184,9 @@ pub fn extension_popup_place(app: AppHandle, rect: Rect) {
         let _doing = orden_crashes::stall::doing("extension_popup_place");
         let scale = orden_web::page_scale::of(&view.window());
         let at = PhysicalPosition::new(rect.x * scale, rect.y * scale);
-        place_at(view.label(), at);
+        if let Some((_, placed)) = SHOWN.held().as_mut() {
+            *placed = at;
+        }
         let size = PhysicalSize::new(
             pixels(rect.width.max(1.0) * scale),
             pixels(rect.height.max(1.0) * scale),
@@ -223,7 +214,7 @@ pub fn app_reloaded(app: &AppHandle, window: &str) {
     }
 }
 fn closed(app: &AppHandle) {
-    let Some(label) = taken() else {
+    let Some((label, _)) = SHOWN.held().take() else {
         return;
     };
     orden_web::engine::devtools::let_go_of(&label);
@@ -233,10 +224,10 @@ fn closed(app: &AppHandle) {
     let _doing = orden_crashes::stall::doing("extension popup: closing");
     let _ = view.close();
 }
-fn went(app: &AppHandle, label: &str) {
+fn went(app: &AppHandle, label: &str, said: Said) {
     if is_shown(label) {
         closed(app);
-        let _ = app.emit(SAID, Said::Closed);
+        let _ = app.emit(SAID, said);
     }
 }
 fn refused(url: &Url) -> bool {
@@ -262,9 +253,8 @@ fn failed(app: &AppHandle, view: &Webview, id: &str, data: &orden_web::engine::W
     let problem = why(code.as_deref());
     super::went(id, data, Some(problem.clone()));
     super::changed(app);
-    let _ = app.emit(SAID, Said::Failed { problem });
     let (closing, label) = (app.clone(), view.label().to_owned());
-    let _ = app.run_on_main_thread(move || went(&closing, &label));
+    let _ = app.run_on_main_thread(move || went(&closing, &label, Said::Failed { problem }));
 }
 fn blank() -> Result<Url, String> {
     "about:blank".parse().map_err(|_| "no blank page to start from".to_string())
@@ -313,7 +303,7 @@ fn sent(app: &AppHandle, view: &Webview, address: &Url, over: Option<(Webview, S
                 && closes_itself(params.get("name").and_then(serde_json::Value::as_str))
             {
                 let (closing, label) = (app.clone(), label.clone());
-                let _ = app.run_on_main_thread(move || went(&closing, &label));
+                let _ = app.run_on_main_thread(move || went(&closing, &label, Said::Closed));
             }
         });
         if !is_shown(view.label()) {
@@ -345,7 +335,7 @@ fn measure(app: &AppHandle, view: &Webview) {
         let width = if width < NO_WIDTH { FLUID } else { width };
         let width = physical(width.clamp(SMALLEST, WIDEST), ratio).max(shown.0);
         if width != shown.0 {
-            resized(app, view.label(), PhysicalSize::new(width, shown.1));
+            resized(app, view.label(), (width, shown.1), None);
             std::thread::sleep(Duration::from_millis(30));
         }
         let Some((_, height, ratio)) = laid_out(view) else {
@@ -356,10 +346,8 @@ fn measure(app: &AppHandle, view: &Webview) {
             continue;
         }
         shown = wanted;
-        resized(app, view.label(), PhysicalSize::new(shown.0, shown.1));
-        let ui = orden_web::page_scale::of(&view.window());
-        let (width, height) = panel(shown, ui);
-        let _ = app.emit(SAID, Said::Size { width, height });
+        let (width, height) = panel(shown, orden_web::page_scale::of(&view.window()));
+        resized(app, view.label(), shown, Some(Said::Size { width, height }));
     }
 }
 fn physical(css: f64, ratio: f64) -> u32 {
@@ -376,17 +364,15 @@ fn sane(ratio: f64) -> f64 {
         1.0
     }
 }
-fn resized(app: &AppHandle, label: &str, size: PhysicalSize<u32>) {
+fn resized(app: &AppHandle, label: &str, (width, height): (u32, u32), said: Option<Said>) {
     let (sizing, label) = (app.clone(), label.to_owned());
     let _ = app.run_on_main_thread(move || {
-        if let Some(view) = shown(&sizing).filter(|view| view.label() == label) {
-            match placed_at(&label) {
-                Some(at) => {
-                    let _ = view.set_bounds(bounds(at, size));
-                }
-                None => {
-                    let _ = view.set_size(size);
-                }
+        let shown = SHOWN.held().clone().filter(|(one, _)| *one == label);
+        if let Some((at, view)) = shown.and_then(|(_, at)| Some((at, sizing.get_webview(&label)?)))
+        {
+            let _ = view.set_bounds(bounds(at, PhysicalSize::new(width, height)));
+            if let Some(said) = said {
+                let _ = sizing.emit(SAID, said);
             }
         }
     });
@@ -433,11 +419,10 @@ mod tests {
     #[test]
     fn the_popup_that_is_open_is_closed_once() {
         let (open, other) = (fresh_label(), fresh_label());
-        *SHOWN.held() = Some(open.clone());
+        *SHOWN.held() = Some((open.clone(), PhysicalPosition::new(1.0, 2.0)));
         assert!(is_shown(&open));
         assert!(!is_shown(&other));
-        assert_eq!(taken().as_deref(), Some(open.as_str()));
-        assert_eq!(taken(), None);
+        assert_eq!(SHOWN.held().take().map(|(label, _)| label), Some(open.clone()));
         assert!(!is_shown(&open));
     }
     #[test]
