@@ -1,13 +1,6 @@
-import { weekdayName } from '../dates'
-import { DAYS_DE, MONTHS_DE } from '../day-names'
+import { DAYS_DE, MONTHS_DE, named, numbered } from '../day-names'
 import type { Grammar } from './grammar'
 
-const everyDay = Object.fromEntries(
-  ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'].map((name, day) => [
-    `${name}s`,
-    `every ${weekdayName(day)}`,
-  ]),
-)
 export const DE: Grammar = {
   lang: 'de',
   today: ['heute'],
@@ -26,7 +19,7 @@ export const DE: Grammar = {
   endOfMonth: [['monatsende'], ['ende', 'des', 'monats'], ['zum', 'monatsende']],
   weekend: [['am', 'wochenende'], ['wochenende'], ['dieses', 'wochenende']],
   within: new Set(['in']),
-  units: {
+  units: named({
     tag: 'day',
     tage: 'day',
     tagen: 'day',
@@ -38,48 +31,51 @@ export const DE: Grammar = {
     jahr: 'year',
     jahre: 'year',
     jahren: 'year',
-  },
-  numbers: {
-    einer: 1,
-    einem: 1,
-    eine: 1,
-    ein: 1,
-    zwei: 2,
-    drei: 3,
-    vier: 4,
-    fünf: 5,
-    sechs: 6,
-    sieben: 7,
-    acht: 8,
-    neun: 9,
-    zehn: 10,
-  },
+  }),
+  numbers: numbered(1, [
+    'einer einem eine ein',
+    'zwei',
+    'drei',
+    'vier',
+    'fünf',
+    'sechs',
+    'sieben',
+    'acht',
+    'neun',
+    'zehn',
+  ]),
   dayWords: new Set(['am', 'bis']),
   deadlineWords: new Set(['bis']),
   timeWords: new Set(['um', '@']),
-  meridiem: {},
+  meridiem: new Map(),
   oclock: new Set(['uhr']),
-  times: { mittags: '12:00', mittag: '12:00', abends: '19:00', morgens: '09:00' },
-  partsOfDay: {
+  times: named({ mittags: '12:00', mittag: '12:00', abends: '19:00', morgens: '09:00' }),
+  partsOfDay: named({
     morgen: '09:00',
     vormittag: '10:00',
     mittag: '12:00',
     nachmittag: '15:00',
     abend: '19:00',
     nacht: '22:00',
-  },
+  }),
   every: new Set(['jeden', 'jede', 'jedes', 'alle']),
   everyDone: new Set(['jeden!', 'jede!', 'jedes!', 'alle!']),
   other: new Set(['zweite', 'zweiten', 'zweites', 'andere', 'anderen']),
   last: new Set(['letzten', 'letzte', 'letzter']),
-  rules: {
+  rules: named({
     täglich: 'every day',
     wöchentlich: 'every week',
     monatlich: 'every month',
     jährlich: 'every year',
     werktags: 'every weekday',
-    ...everyDay,
-  },
+    sonntags: 'every Sunday',
+    montags: 'every Monday',
+    dienstags: 'every Tuesday',
+    mittwochs: 'every Wednesday',
+    donnerstags: 'every Thursday',
+    freitags: 'every Friday',
+    samstags: 'every Saturday',
+  }),
   ofTheMonth: [
     ['des', 'monats'],
     ['im', 'monat'],
@@ -89,7 +85,7 @@ export const DE: Grammar = {
   workdays: new Set(['werktag', 'werktage', 'arbeitstag', 'arbeitstage']),
   weekends: new Set(['wochenende', 'wochenenden']),
   ordinal: /^(\d{1,2})\.$/,
-  ordinals: {
+  ordinals: named({
     erste: 1,
     ersten: 1,
     dritte: 3,
@@ -98,7 +94,7 @@ export const DE: Grammar = {
     vierten: 4,
     fünfte: 5,
     fünften: 5,
-  },
+  }),
   articles: new Set(['zum', 'den', 'dem']),
   monthFirst: false,
 }

@@ -49,7 +49,7 @@ const fullYear = (word: Word | undefined): number | undefined =>
 function countOf(word: Word | undefined, g: Grammar): number | null {
   const key = bare(word)
   if (/^\d{1,3}$/.test(key)) return Number(key)
-  return g.numbers[key] ?? null
+  return g.numbers.get(key) ?? null
 }
 function dayOfMonth(word: Word | undefined, g: Grammar): number | null {
   const key = word?.key ?? ''
@@ -81,7 +81,7 @@ export function dayAt(words: readonly Word[], at: number, g: Grammar, clock: Clo
   }
   const next = bare(words[at + 1])
   if (g.next.has(key) || g.coming.has(key)) {
-    const day = g.weekdays[next]
+    const day = g.weekdays.get(next)
     if (day !== undefined) return { end: at + 2, day: weekdayFrom(today, day, g.coming.has(key)) }
     if (!g.next.has(key)) return null
     if (g.week.has(next)) return { end: at + 2, day: weekdayFrom(today, 1, false) }
@@ -93,7 +93,7 @@ export function dayAt(words: readonly Word[], at: number, g: Grammar, clock: Clo
     if (g.year.has(next)) return { end: at + 2, day: `${Number(today.slice(0, 4)) + 1}-01-01` }
     return null
   }
-  const day = g.weekdays[key]
+  const day = g.weekdays.get(key)
   if (day !== undefined && (free || !g.shortDays.has(key) || g.context.has(bare(words[at - 1])))) {
     if (g.next.has(next) && g.week.has(bare(words[at + 2]))) {
       return { end: at + 3, day: addDays(weekdayFrom(today, 1, false), (day + 6) % 7) }
@@ -102,7 +102,7 @@ export function dayAt(words: readonly Word[], at: number, g: Grammar, clock: Clo
   }
   if (g.within.has(key)) {
     const count = countOf(words[at + 1], g)
-    const unit = g.units[bare(words[at + 2])]
+    const unit = g.units.get(bare(words[at + 2]))
     return count !== null && unit ? { end: at + 3, day: AFTER[unit](today, count) } : null
   }
   return writtenDate(words, at, g, today)
@@ -120,9 +120,9 @@ function writtenDate(words: readonly Word[], at: number, g: Grammar, today: stri
     const date = comingDate(today, month, day, yearOf(numeric[3] ?? ''))
     return date ? { end: at + 1, day: date } : null
   }
-  const named = g.months[bare(words[at])]
+  const named = g.months.get(bare(words[at]))
   const of = named === undefined && bare(words[at + 1]) === 'of' ? 1 : 0
-  const month = named ?? g.months[bare(words[at + 1 + of])]
+  const month = named ?? g.months.get(bare(words[at + 1 + of]))
   const day = dayOfMonth(words[named === undefined ? at : at + 1], g)
   if (day === null || month === undefined) return null
   const end = at + 2 + of
@@ -134,16 +134,15 @@ function timeAt(words: readonly Word[], at: number, g: Grammar, asked: boolean):
   const word = words[at]
   const key = word?.key ?? ''
   if (key === '') return null
-  const named = g.times[bare(word)]
+  const named = g.times.get(bare(word))
   if (named) return { end: at + 1, time: named }
   const glued = /^(\d{1,2})(?:[:.](\d{2}))?(a\.?m\.?|p\.?m\.?)$/.exec(key)
   const clock = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(key)
   const next = bare(words[at + 1])
-  const half = glued?.[3]?.replace(/\./g, '')
-  const meridiem = half ? g.meridiem[half] : (g.meridiem[next] ?? g.meridiem[`${next}.`])
+  const meridiem = g.meridiem.get(glued?.[3]?.replace(/\./g, '') ?? next)
   const hoursText = glued?.[1] ?? clock?.[1]
   if (hoursText === undefined) return null
-  if (glued && Object.keys(g.meridiem).length === 0) return null
+  if (glued && !meridiem) return null
   const hours = Number(hoursText)
   const minutes = Number(glued?.[2] ?? clock?.[2] ?? '0')
   if (minutes > 59) return null
@@ -173,13 +172,13 @@ export function timeInPart(words: readonly Word[], at: number, g: Grammar, part:
 }
 export function askedTime(words: readonly Word[], at: number, g: Grammar): SaidTime | null {
   if (g.timeWords.has(bare(words[at]))) return timeAt(words, at + 1, g, true)
-  const part = g.dayWords.has(bare(words[at])) ? g.partsOfDay[bare(words[at + 1])] : undefined
+  const part = g.dayWords.has(bare(words[at])) ? g.partsOfDay.get(bare(words[at + 1])) : undefined
   if (part) return { end: at + 2, time: part }
   return timeAt(words, at, g, false)
 }
 function askedDay(words: readonly Word[], at: number, g: Grammar, clock: Clock): SaidDay | null {
   if (g.dayWords.has(bare(words[at]))) {
-    if (g.partsOfDay[bare(words[at + 1])]) return null
+    if (g.partsOfDay.get(bare(words[at + 1]))) return null
     const day = dayAt(words, at + 1, g, clock, true) ?? monthDayAt(words, at + 1, g, clock.today)
     if (day) return day
   }

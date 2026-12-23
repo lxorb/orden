@@ -10,7 +10,7 @@ import {
   weekday,
   weekdayName,
 } from './dates'
-import { DAYS_EN, MONTHS_EN } from './day-names'
+import { DAYS_EN, MONTHS_EN, numbered } from './day-names'
 
 export interface Rule {
   every: number
@@ -22,21 +22,9 @@ export interface Rule {
   until?: string
   count?: number
 }
-const WORDS: Record<string, number> = {
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-  other: 2,
-}
-const dayOf = (word: string): number | undefined => DAYS_EN[word]
-const monthOf = (word: string): number | undefined => MONTHS_EN[word]
+const AMOUNTS = numbered(1, ['one', 'two other', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'])
+const dayOf = (word: string): number | undefined => DAYS_EN.get(word)
+const monthOf = (word: string): number | undefined => MONTHS_EN.get(word)
 function ordinal(word: string): number | null {
   const found = /^(\d+)(?:st|nd|rd|th)?$/.exec(word)
   if (found) return Number(found[1])
@@ -106,7 +94,7 @@ export function parseRule(written: string): Rule | null {
   let at = 0
   const peek = () => words[at] ?? ''
   const take = () => words[at++] ?? ''
-  const amount = WORDS[peek()] ?? (/^\d+$/.test(peek()) ? Number(peek()) : null)
+  const amount = AMOUNTS.get(peek()) ?? (/^\d+$/.test(peek()) ? Number(peek()) : null)
   if (amount !== null) {
     rule.every = amount
     at++

@@ -1,3 +1,4 @@
+import type { Named } from '../day-names'
 import type { Rule } from '../recurrence'
 
 export interface Grammar {
@@ -6,10 +7,10 @@ export interface Grammar {
   tomorrow: readonly string[]
   dayAfter: readonly (readonly string[])[]
   yesterday: readonly string[]
-  weekdays: Readonly<Record<string, number>>
+  weekdays: Named<number>
   shortDays: ReadonlySet<string>
   context: ReadonlySet<string>
-  months: Readonly<Record<string, number>>
+  months: Named<number>
   next: ReadonlySet<string>
   coming: ReadonlySet<string>
   week: ReadonlySet<string>
@@ -18,27 +19,27 @@ export interface Grammar {
   endOfMonth: readonly (readonly string[])[]
   weekend: readonly (readonly string[])[]
   within: ReadonlySet<string>
-  units: Readonly<Record<string, Rule['unit']>>
-  numbers: Readonly<Record<string, number>>
+  units: Named<Rule['unit']>
+  numbers: Named<number>
   dayWords: ReadonlySet<string>
   deadlineWords: ReadonlySet<string>
   timeWords: ReadonlySet<string>
-  meridiem: Readonly<Record<string, 'am' | 'pm'>>
+  meridiem: Named<'am' | 'pm'>
   oclock: ReadonlySet<string>
-  times: Readonly<Record<string, string>>
-  partsOfDay: Readonly<Record<string, string>>
+  times: Named<string>
+  partsOfDay: Named<string>
   every: ReadonlySet<string>
   everyDone: ReadonlySet<string>
   other: ReadonlySet<string>
   last: ReadonlySet<string>
-  rules: Readonly<Record<string, string>>
+  rules: Named<string>
   ofTheMonth: readonly (readonly string[])[]
   starting: ReadonlySet<string>
   until: ReadonlySet<string>
   workdays: ReadonlySet<string>
   weekends: ReadonlySet<string>
   ordinal: RegExp
-  ordinals: Readonly<Record<string, number>>
+  ordinals: Named<number>
   articles: ReadonlySet<string>
   monthFirst: boolean
 }
