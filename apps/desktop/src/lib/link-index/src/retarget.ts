@@ -1,7 +1,7 @@
 import { type NoteIndex, type NoteRef, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
 import {
-  isCanvasTarget,
   isPagesTarget,
+  isPlaneTarget,
   isTabFile,
   type LinkKind,
   parseWikilink,
@@ -173,7 +173,7 @@ export async function retargetIn(
       if (reaches) return null
       return there
     }
-    const plane = isCanvasTarget(note.path) || isPagesTarget(note.path)
+    const plane = isPlaneTarget(note.path)
     const rewrite = plane ? await import('./canvas-rewrite') : null
     const card = rewrite?.cardsMoving(note.path, cardTo) ?? null
     const worth = plane || note.links.some((link) => (named(link) || shifted) && to(link) !== null)

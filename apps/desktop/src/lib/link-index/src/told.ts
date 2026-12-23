@@ -1,5 +1,5 @@
 import type { ScannedNote } from '@orden/scan/note'
-import { isCanvasTarget, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
+import { isChatTarget, isPagesTarget, isPlaneTarget, paperOf } from '@orden/markdown/links'
 import { noteName } from '../../platform/src/api'
 
 export function carried(was: string, now: string): (path: string) => string | null {
@@ -87,8 +87,7 @@ export const found =
   (held) => {
     held.away = [...new Set([...held.away, ...away])]
     for (const note of notes) {
-      const plane = isCanvasTarget(note.path) || isPagesTarget(note.path)
-      const known = plane && JSON.stringify(held.notes.get(note.path)) === JSON.stringify(note)
+      const known = isPlaneTarget(note.path) && JSON.stringify(held.notes.get(note.path)) === JSON.stringify(note)
       if (!known && !held.leadsAway(note.path)) held.notes.put(note)
     }
     for (const path of files) if (path && !isChatTarget(path) && !held.files.get(path)) held.files.put(path)

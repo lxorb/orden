@@ -1,5 +1,5 @@
 import { frontMatterEdits } from '@orden/markdown/front-matter'
-import { isCanvasTarget, isChatTarget, isPagesTarget, isTermTarget, isWebTarget } from '@orden/markdown/links'
+import { isChatTarget, isPlaneTarget, isTermTarget, isWebTarget } from '@orden/markdown/links'
 import { oneEdit, type TextEdit } from '@orden/markdown/edits'
 import { isFolderNote } from '../../tree/src/api'
 import { ICON_COLOUR_KEY, ICON_KEY, readTint, message } from '../../ui-kit/src/api'
@@ -25,7 +25,7 @@ export async function setFileIcon(path: string, value: string | null, tint: stri
       ? await chatIconEdit(before, value, colour)
       : isTermTarget(path)
         ? await termIconEdit(before, value, colour)
-        : isCanvasTarget(path) || isPagesTarget(path)
+        : isPlaneTarget(path)
           ? (await import('@orden/markdown/canvas')).canvasIconEdit(before, value, colour)
           : null
   if (!edit) return
