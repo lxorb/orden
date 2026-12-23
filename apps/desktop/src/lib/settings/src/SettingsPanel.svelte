@@ -755,6 +755,7 @@
             class="orden-meter"
             class:is-full={usage.nearlyFull}
             role="progressbar"
+            aria-label="Storage"
             aria-valuemin={0}
             aria-valuemax={usage.limit}
             aria-valuenow={usage.used}
@@ -1245,6 +1246,13 @@
     height: 6px;
     border-radius: 50%;
     background: var(--accent-ink);
+  }
+  @media (forced-colors: active) {
+    .on > .ring,
+    .on > .said > .ring {
+      border-width: 5px;
+      border-color: Highlight;
+    }
   }
   .choices,
   .looks {
