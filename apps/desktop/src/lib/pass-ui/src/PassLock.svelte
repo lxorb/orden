@@ -1,11 +1,17 @@
 <script lang="ts">
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import { deviceName } from '../../protect/src/api'
+  import { LEFT_BEHIND, pass, PIN_TRIES, type Unlock } from '../../pass-sync/src/api'
   import Gate from './Gate.svelte'
-  import { pass, PIN_TRIES, type Unlock } from '../../pass-sync/src/api'
 
   const { focused = false }: { focused?: boolean } = $props()
-  type Way = 'password' | 'pin' | 'device' | 'recovery'
+  const WAYS = {
+    password: { name: 'Pass password', wrong: 'Wrong password' },
+    pin: { name: 'PIN', wrong: 'Wrong PIN' },
+    device: { name: '', wrong: 'Wrong password' },
+    recovery: { name: 'Recovery key', wrong: 'That recovery key does not open Pass' },
+  }
+  type Way = keyof typeof WAYS
   let way = $state<Way>(pass.settings.lock)
   let typed = $state('')
   let busy = $state(false)
@@ -48,23 +54,9 @@
     typed = ''
     wrong = false
   }
-  const wrongWord = $derived.by(() => {
-    return {
-      pin: 'Wrong PIN',
-      recovery: 'That recovery key does not open Pass',
-      password: 'Wrong password',
-      device: 'Wrong password',
-    }[way]
-  })
 </script>
 
-<Gate
-  icon={Lock}
-  title="Pass is locked"
-  line={pass.leftBehind
-    ? 'Some of Pass on this device could not be carried over from the previous version of Orden. What was synced comes back once Pass is open; changes made here and not yet synced are gone.'
-    : ''}
->
+<Gate icon={Lock} title="Pass is locked" line={pass.leftBehind ? LEFT_BEHIND : ''}>
   {#if way === 'device'}
     <button class="orden-button" type="button" disabled={busy} onclick={() => void opened()}>
       Use {deviceName()}
@@ -79,8 +71,8 @@
         inputmode={way === 'pin' ? 'numeric' : undefined}
         autocomplete={way === 'password' ? 'current-password' : 'off'}
         spellcheck="false"
-        placeholder={way === 'pin' ? 'PIN' : way === 'recovery' ? 'Recovery key' : 'Pass password'}
-        aria-label={way === 'pin' ? 'PIN' : way === 'recovery' ? 'Recovery key' : 'Pass password'}
+        placeholder={WAYS[way].name}
+        aria-label={WAYS[way].name}
         aria-invalid={wrong}
         oninput={() => (wrong = false)}
       />
@@ -89,12 +81,8 @@
       </button>
     </form>
   {/if}
-  {#if wrong}
-    <p class="wrong" role="alert">{wrongWord}</p>
-  {/if}
-  {#if pass.error}
-    <p class="wrong" role="alert">{pass.error}</p>
-  {/if}
+  {#if wrong}<p class="pass-wrong" role="alert">{WAYS[way].wrong}</p>{/if}
+  {#if pass.error}<p class="pass-wrong" role="alert">{pass.error}</p>{/if}
   {#if way === 'pin' && pass.pinTries < PIN_TRIES}
     <p class="tries">
       {pass.pinTries === 1 ? '1 try left' : `${pass.pinTries} tries left`}

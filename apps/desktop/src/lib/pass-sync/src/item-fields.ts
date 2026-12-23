@@ -1,4 +1,5 @@
 import { shortExpiry } from '@orden/pass/card'
+import { totpIn } from '@orden/pass/totp'
 import {
   IDENTITY_FIELDS,
   type Content,
@@ -26,6 +27,9 @@ export function newSection(name: string, fields: Field[] = []): Section {
 }
 export function fieldShape(kind: FieldKind): 'text' | 'hidden' | 'date' {
   return kind === 'totp' ? 'hidden' : kind
+}
+export function totpWrong(text: string): string | null {
+  return text.trim() !== '' && totpIn(text) === null ? 'This is not a 2FA secret or setup address.' : null
 }
 interface ShownField {
   id: string

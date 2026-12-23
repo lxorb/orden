@@ -1,19 +1,20 @@
 <script lang="ts">
   import { pinIn } from '@orden/pass/device'
-  import { deliver } from '../../files-out/src/api'
   import { deviceName } from '../../protect/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import ChangePassword from './ChangePassword.svelte'
-  import { copyField } from '../../pass-sync/src/api'
   import {
+    clearWord,
     CLIPBOARD_CLEAR,
     type ClipboardClear,
+    copyField,
     type LockWay,
+    pass,
     RELOCK_AFTER,
     type RelockAfter,
+    relockWord,
   } from '../../pass-sync/src/api'
-  import { clearWord, relockWord } from '../../pass-sync/src/api'
-  import { pass } from '../../pass-sync/src/api'
+  import ChangePassword from './ChangePassword.svelte'
+  import { downloadRecovery } from './recovery'
 
   let choosingPin = $state(false)
   let pin = $state('')
@@ -66,10 +67,6 @@
     wrong = ''
     askingRecovery = false
     recovery = made
-  }
-  function downloaded(code: string) {
-    const text = `Orden Pass recovery key\n\n${code}\n`
-    void deliver('Orden Pass recovery key', 'txt', 'Text', { text, mime: 'text/plain' }, undefined)
   }
 </script>
 
@@ -146,7 +143,7 @@
       <button class="orden-chip" type="button" onclick={() => recovery && void copyField('Recovery key', recovery)}
         >Copy</button
       >
-      <button class="orden-chip" type="button" onclick={() => recovery && downloaded(recovery)}>Download</button>
+      <button class="orden-chip" type="button" onclick={() => recovery && downloadRecovery(recovery)}>Download</button>
       <button class="orden-button" type="button" onclick={() => (recovery = null)}>I saved it</button>
     </div>
   {:else if askingRecovery}

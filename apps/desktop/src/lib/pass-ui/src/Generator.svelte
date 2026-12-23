@@ -3,19 +3,25 @@
   import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
   import { Select, Sheet } from '../../ui-controls/src/api'
   import { segmented } from '../../ui-kit/src/api'
-  import { copyField } from '../../pass-sync/src/api'
-  import { separatorLabel } from '../../pass-sync/src/api'
+  import {
+    copyField,
+    generated,
+    keepPrefs,
+    MODES,
+    type PassUi,
+    readPrefs,
+    separatorLabel,
+  } from '../../pass-sync/src/api'
   import GeneratedText from './GeneratedText.svelte'
-  import { generated, keepPrefs, MODES, readPrefs } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
   import StrengthMeter from './StrengthMeter.svelte'
   import SwitchRow from './SwitchRow.svelte'
-  import type { PassUi } from '../../pass-sync/src/api'
 
   const { ui }: { ui: PassUi } = $props()
   const asked = $derived(ui.sheet?.kind === 'generator' ? ui.sheet : null)
   const open = $derived(asked !== null)
   const prefs = $state(readPrefs())
+  const rule = $derived(prefs.mode === 'username' ? prefs.username : prefs.memorable)
   let turn = $state(0)
   let result = $state('')
   $effect(() => {
@@ -96,58 +102,29 @@
         />
         <SwitchRow label="Numbers" on={prefs.random.digits} onchange={(on: boolean) => (prefs.random.digits = on)} />
         <SwitchRow label="Symbols" on={prefs.random.symbols} onchange={(on: boolean) => (prefs.random.symbols = on)} />
-      {:else if prefs.mode === 'memorable'}
-        {@render slider('Words', prefs.memorable.words, MEMORABLE_WORDS, (next) => (prefs.memorable.words = next))}
-        <div class="choice">
-          <span class="name">Separator</span>
-          <Select
-            plain
-            value={prefs.memorable.separator}
-            options={separators}
-            onchange={(next: string) => {
-              prefs.memorable.separator = SEPARATORS.find((one) => one === next) ?? prefs.memorable.separator
-            }}
-          />
-        </div>
-        <SwitchRow
-          label="Capitalize"
-          on={prefs.memorable.capitalize}
-          onchange={(on: boolean) => (prefs.memorable.capitalize = on)}
-        />
-        <SwitchRow
-          label="Include numbers"
-          on={prefs.memorable.numbers}
-          onchange={(on: boolean) => (prefs.memorable.numbers = on)}
-        />
       {:else}
-        {@render slider('Words', prefs.username.words, MEMORABLE_WORDS, (next) => (prefs.username.words = next))}
+        {@render slider('Words', rule.words, MEMORABLE_WORDS, (next) => (rule.words = next))}
         <div class="choice">
           <span class="name">Separator</span>
           <Select
             plain
-            value={prefs.username.separator}
-            options={usernameSeparators}
+            value={rule.separator}
+            options={prefs.mode === 'username' ? usernameSeparators : separators}
             onchange={(next: string) => {
-              prefs.username.separator =
-                next === 'none' ? 'none' : (SEPARATORS.find((one) => one === next) ?? prefs.username.separator)
+              if (next === 'none') prefs.username.separator = next
+              else rule.separator = SEPARATORS.find((one) => one === next) ?? 'hyphen'
             }}
           />
         </div>
-        <SwitchRow
-          label="Capitalize"
-          on={prefs.username.capitalize}
-          onchange={(on: boolean) => (prefs.username.capitalize = on)}
-        />
-        <SwitchRow
-          label="Include numbers"
-          on={prefs.username.numbers}
-          onchange={(on: boolean) => (prefs.username.numbers = on)}
-        />
-        <SwitchRow
-          label="Letters as numbers"
-          on={prefs.username.leet}
-          onchange={(on: boolean) => (prefs.username.leet = on)}
-        />
+        <SwitchRow label="Capitalize" on={rule.capitalize} onchange={(on: boolean) => (rule.capitalize = on)} />
+        <SwitchRow label="Include numbers" on={rule.numbers} onchange={(on: boolean) => (rule.numbers = on)} />
+        {#if prefs.mode === 'username'}
+          <SwitchRow
+            label="Letters as numbers"
+            on={prefs.username.leet}
+            onchange={(on: boolean) => (prefs.username.leet = on)}
+          />
+        {/if}
       {/if}
     </div>
   </div>

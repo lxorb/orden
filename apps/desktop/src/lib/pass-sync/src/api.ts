@@ -14,12 +14,12 @@ export { copyField } from './copied'
 export { FIELD_ICONS, fieldKindIcon } from './field-icons'
 export { type FillChoice, type PassBubble } from './fill-bubble'
 export { passBubbles } from './fill-bubbles.svelte'
-export { folderOptions } from './folder-options'
+export { foldersInOrder } from './folder-options'
 export { generated, type GeneratorMode, keepPrefs, MODES, readPrefs } from './generator-prefs'
 export { KIND_ICONS, VAULT_ICON_MARKS, vaultColour } from './icons'
 export { importedFrom, isSealed } from './import-file'
 export { kindsOf, markOf, stepsOf } from './import-sources'
-export { fieldShape, groupsOf, HIDDEN_IDENTITY, IDENTITY_FIRST, newField, newSection } from './item-fields'
+export { fieldShape, groupsOf, HIDDEN_IDENTITY, IDENTITY_FIRST, newField, newSection, totpWrong } from './item-fields'
 export { LINK_LIVES, type LinkLife } from './link-make'
 export { createLink, links, removeExpired, removeLink } from './links'
 export { listed, type Scope, SORTS, subtitleOf, TYPE_FILTERS } from './list'
@@ -48,6 +48,7 @@ export {
   identityFieldName,
   identityGroupName,
   isExpired,
+  LEFT_BEHIND,
   lifeName,
   matchLabel,
   pauseWord,

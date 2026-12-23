@@ -29,8 +29,8 @@
     scopeName,
     sortName,
     pass,
+    type PassUi,
   } from '../../pass-sync/src/api'
-  import type { PassUi } from '../../pass-sync/src/api'
 
   const {
     ui,

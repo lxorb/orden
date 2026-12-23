@@ -9,7 +9,7 @@
     title,
     line = '',
     children,
-  }: { icon: IconNode; title: string; line?: string; children: Snippet } = $props()
+  }: { icon: IconNode; title: string; line?: string; children?: Snippet } = $props()
 </script>
 
 <div class="gate" in:fade={{ duration: dur(160) }}>
@@ -17,7 +17,7 @@
     <span class="mark"><Glyph {icon} /></span>
     <h2 class="pass-title">{title}</h2>
     {#if line}<p class="line">{line}</p>{/if}
-    {@render children()}
+    {@render children?.()}
   </div>
 </div>
 
@@ -62,11 +62,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-  }
-  .card :global(.wrong) {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--danger);
   }
   .card :global(.orden-action) {
     width: auto;

@@ -1,17 +1,13 @@
 <script lang="ts">
-  import type { Folder, Vault } from '@orden/pass/types'
   import FolderMark from 'lucide/dist/esm/icons/folder.mjs'
   import { Sheet } from '../../ui-controls/src/api'
   import Glyph from './Glyph.svelte'
-  import { pass, type PassUi } from '../../pass-sync/src/api'
+  import { foldersInOrder, pass, type PassUi } from '../../pass-sync/src/api'
   import VaultMark from './VaultMark.svelte'
 
   const { ui }: { ui: PassUi } = $props()
   const asked = $derived(ui.sheet?.kind === 'move' ? ui.sheet : null)
   const close = () => (ui.sheet = null)
-  function childrenOf(vault: Vault, parent: string | null): Folder[] {
-    return vault.folders.filter((one) => one.parent === parent).sort((a, b) => a.name.localeCompare(b.name))
-  }
   async function moved(vault: string, folder: string | null) {
     if (!asked) return
     const ids = asked.ids
@@ -20,21 +16,6 @@
     ui.picked = null
   }
 </script>
-
-{#snippet folders(vault: Vault, parent: string | null, depth: number)}
-  {#each childrenOf(vault, parent) as folder (folder.id)}
-    <button
-      class="orden-row"
-      type="button"
-      style:padding-inline-start="calc(var(--row-pad) + {depth} * var(--row-indent))"
-      onclick={() => void moved(vault.id, folder.id)}
-    >
-      <Glyph icon={FolderMark} class="orden-row-mark" />
-      <span class="orden-row-label">{folder.name}</span>
-    </button>
-    {@render folders(vault, folder.id, depth + 1)}
-  {/each}
-{/snippet}
 
 <Sheet
   open={asked !== null}
@@ -47,7 +28,17 @@
         <VaultMark color={vault.color} icon={vault.icon} mark={vault.mark} />
         <span class="orden-row-label">{vault.name}</span>
       </button>
-      {@render folders(vault, null, 1)}
+      {#each foldersInOrder(vault.folders) as folder (folder.id)}
+        <button
+          class="orden-row"
+          type="button"
+          style:padding-inline-start="calc(var(--row-pad) + {folder.depth + 1} * var(--row-indent))"
+          onclick={() => void moved(vault.id, folder.id)}
+        >
+          <Glyph icon={FolderMark} class="orden-row-mark" />
+          <span class="orden-row-label">{folder.name}</span>
+        </button>
+      {/each}
     {/each}
   </div>
 </Sheet>

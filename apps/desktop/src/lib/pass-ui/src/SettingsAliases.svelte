@@ -2,11 +2,8 @@
   import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
   import { message } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
-  import type { AliasAccount } from '../../pass-sync/src/api'
-  import type { AliasOptions, AliasService } from '../../pass-sync/src/api'
-  import { aliasClient } from '../../pass-sync/src/api'
+  import { type AliasAccount, aliasClient, type AliasOptions, type AliasService, pass } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
-  import { pass } from '../../pass-sync/src/api'
 
   const NAMES: Record<AliasService, string> = { simplelogin: 'SimpleLogin', addy: 'addy.io' }
   let account = $state.raw<AliasAccount | null>(null)

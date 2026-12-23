@@ -4,12 +4,10 @@
   import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { account } from '../../accounts/src/api'
   import { message, said } from '../../ui-kit/src/api'
+  import { expiresIn, isExpired, links, pass, removeExpired, removeLink, viewsWord } from '../../pass-sync/src/api'
   import Gate from './Gate.svelte'
   import Glyph from './Glyph.svelte'
   import ItemMark from './ItemMark.svelte'
-  import { expiresIn, isExpired, viewsWord } from '../../pass-sync/src/api'
-  import { links, removeExpired, removeLink } from '../../pass-sync/src/api'
-  import { pass } from '../../pass-sync/src/api'
 
   const signedIn = $derived(account.user !== null)
   let rows = $state.raw<LinkRow[] | null>(null)
@@ -57,13 +55,9 @@
 </script>
 
 {#if !signedIn}
-  <Gate icon={Link} title="Secure links" line={account.unreached ? 'Offline' : 'Sign in to share'}>
-    <span></span>
-  </Gate>
+  <Gate icon={Link} title="Secure links" line={account.unreached ? 'Offline' : 'Sign in to share'} />
 {:else if rows !== null && rows.length === 0 && !wrong}
-  <Gate icon={Link} title="Secure links" line="No secure links yet">
-    <span></span>
-  </Gate>
+  <Gate icon={Link} title="Secure links" line="No secure links yet" />
 {:else}
   <section class="links" aria-label="Secure links" data-scrolls>
     <header class="head">

@@ -23,27 +23,22 @@
   import { iconChoice } from '../../icon-picker/src/api'
   import { DIVIDER, menu, type MenuEntry, prompt, said, TRASH_X } from '../../ui-kit/src/api'
   import { QrCode } from '../../ui-controls/src/api'
+  import { groupsOf, hidesPasswords, mayEdit, noteHtml, openSite, pass, type PassUi } from '../../pass-sync/src/api'
   import AliasPanel from './AliasPanel.svelte'
   import AttachmentsView from './AttachmentsView.svelte'
   import FieldRow from './FieldRow.svelte'
   import Glyph from './Glyph.svelte'
-  import { groupsOf } from '../../pass-sync/src/api'
   import ItemMark from './ItemMark.svelte'
-  import { noteHtml } from '../../pass-sync/src/api'
   import PasskeysView from './PasskeysView.svelte'
-  import { hidesPasswords, mayEdit } from '../../pass-sync/src/api'
   import SshPrint from './SshPrint.svelte'
-  import { pass } from '../../pass-sync/src/api'
   import TotpRow from './TotpRow.svelte'
-  import type { PassUi } from '../../pass-sync/src/api'
   import VaultMark from './VaultMark.svelte'
-  import { openSite } from '../../pass-sync/src/api'
 
   const { ui, item, stepped = false }: { ui: PassUi; item: Item; stepped?: boolean } = $props()
   const content = $derived(item.content)
   const vault = $derived(pass.vaults.find((one) => one.id === item.vault) ?? null)
   const sealed = $derived(vault !== null && hidesPasswords(vault))
-  const linkable = $derived(vault !== null && mayEdit(vault))
+  const linkable = $derived(mayEdit(vault))
   const trashed = $derived(item.trashed !== null)
   const groups = $derived(groupsOf(content))
   const monitored = $derived(report(pass.items, ui.compromised))

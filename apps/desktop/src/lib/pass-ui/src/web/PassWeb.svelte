@@ -50,7 +50,7 @@
       <PassTab tab={null} focused {corner} />
     {/key}
   {:else if account.unreached}
-    <Gate icon={KeyRound} title="Orden Pass" line="Offline"><span></span></Gate>
+    <Gate icon={KeyRound} title="Orden Pass" line="Offline" />
   {:else}
     <Gate icon={KeyRound} title="Orden Pass">
       <button class="orden-button" type="button" onclick={() => (account.open = true)}> Sign in </button>

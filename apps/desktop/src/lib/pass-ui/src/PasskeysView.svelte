@@ -1,15 +1,14 @@
 <script lang="ts">
   import { Facts, prompt } from '../../ui-kit/src/api'
-  import { atLeast, type Item, type Login } from '@orden/pass/types'
+  import type { Item, Login } from '@orden/pass/types'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { localDate } from '../../platform/src/api'
   import Glyph from './Glyph.svelte'
-  import { pass } from '../../pass-sync/src/api'
+  import { mayEdit, pass } from '../../pass-sync/src/api'
 
   const { item, content }: { item: Item; content: Login } = $props()
-  const role = $derived(pass.vaults.find((one) => one.id === item.vault)?.role ?? 'viewer')
-  const editable = $derived(item.trashed === null && atLeast(role, 'editor'))
+  const editable = $derived(item.trashed === null && mayEdit(pass.vaults.find((one) => one.id === item.vault)))
   async function remove(id: string, site: string) {
     const sure = await prompt.confirm({
       until: pass.opened,

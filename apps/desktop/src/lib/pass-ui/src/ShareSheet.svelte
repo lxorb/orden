@@ -5,15 +5,21 @@
   import { unawaited } from '@orden/contracts'
   import { message, prompt, said } from '../../ui-kit/src/api'
   import { Select, Sheet } from '../../ui-controls/src/api'
+  import {
+    emailOf,
+    hidesPasswords,
+    INVITED_ROLES,
+    type InvitedRole,
+    mayHandOn,
+    mayManage,
+    pass,
+    type PassUi,
+    type Person,
+    roleName,
+    stateName,
+  } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
-  import type { Person } from '../../pass-sync/src/api'
-  import type { InvitedRole } from '../../pass-sync/src/api'
-  import { emailOf } from '../../pass-sync/src/api'
-  import { hidesPasswords, mayHandOn, mayManage } from '../../pass-sync/src/api'
-  import { INVITED_ROLES, roleName, stateName } from '../../pass-sync/src/api'
-  import { pass } from '../../pass-sync/src/api'
   import SwitchRow from './SwitchRow.svelte'
-  import type { PassUi } from '../../pass-sync/src/api'
   import VaultMark from './VaultMark.svelte'
 
   const { ui }: { ui: PassUi } = $props()

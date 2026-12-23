@@ -5,24 +5,27 @@
   import { untrack } from 'svelte'
   import { Cross, message } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
+  import {
+    type AliasAsk,
+    type Editing,
+    FIELD_ICONS,
+    foldersInOrder,
+    newField,
+    pass,
+    type PassUi,
+    type Picked,
+    providedAlias,
+  } from '../../pass-sync/src/api'
   import AddField from './AddField.svelte'
   import AliasEdit from './AliasEdit.svelte'
-  import type { AliasAsk } from '../../pass-sync/src/api'
-  import type { Picked } from '../../pass-sync/src/api'
   import AttachmentsEdit from './AttachmentsEdit.svelte'
   import CardEdit from './CardEdit.svelte'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
-  import { FIELD_ICONS } from '../../pass-sync/src/api'
   import FieldsEdit from './FieldsEdit.svelte'
-  import { folderOptions } from '../../pass-sync/src/api'
   import IdentityEdit from './IdentityEdit.svelte'
   import LoginEdit from './LoginEdit.svelte'
-  import { providedAlias } from '../../pass-sync/src/api'
-  import { newField } from '../../pass-sync/src/api'
   import OtherEdit from './OtherEdit.svelte'
-  import { pass } from '../../pass-sync/src/api'
-  import type { Editing, PassUi } from '../../pass-sync/src/api'
 
   const { ui }: { ui: PassUi } = $props()
   let source: Editing | null = null
@@ -62,7 +65,7 @@
   const vaults = $derived(pass.vaults.map((one) => ({ value: one.id, label: one.name })))
   const folders = $derived([
     { value: '', label: 'No folder' },
-    ...folderOptions(pass.vaults.find((one) => one.id === vault)?.folders ?? []).map((one) => ({
+    ...foldersInOrder(pass.vaults.find((one) => one.id === vault)?.folders ?? []).map((one) => ({
       value: one.id,
       label: `${' '.repeat(one.depth)}${one.name}`,
     })),
