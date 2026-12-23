@@ -1,7 +1,8 @@
+import { type Keyring, type Way, waysIn } from '@orden/pass/keyring'
 import { isCount, isFields } from '@orden/pass/shape'
 import type { Invite, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { inviteIn, keyringRowIn } from '@orden/pass/wire'
-import type { ItemRow, KeyringRow, Meta, VaultRow, VersionRow } from './local'
+import type { Change, ItemRow, KeyringRow, Meta, VaultRow, VersionRow } from './local'
 
 export interface DeviceRows {
   keyring(): Promise<KeyringRow | null>
@@ -33,6 +34,7 @@ const CURSOR = 'sync'
 const KEYRING = 'base:keyring'
 const ACCOUNT_KEYRING = 'account-keyring'
 const REPLACED = 'replaced'
+const SUPERSEDED = 'superseded'
 const INVITES = 'invites'
 const itemKey = (vault: string, id: string) => `base:item:${vault}:${id}`
 const vaultKey = (id: string) => `base:vault:${id}`
@@ -61,12 +63,23 @@ export async function vaultBaseOf(rows: DeviceRows, id: string): Promise<VaultBa
 export function vaultBaseMeta(id: string, base: VaultBase | null): Meta {
   return [vaultKey(id), base]
 }
-export async function keyringBaseOf(rows: DeviceRows): Promise<number> {
-  const raw = await rows.read(KEYRING)
-  return isCount(raw) ? raw : 0
+export async function keyringBaseOf(rows: DeviceRows): Promise<AccountKeyring | null> {
+  return keyringRowIn(await rows.read(KEYRING))
 }
-export function keyringBaseMeta(rev: number): Meta {
-  return [KEYRING, rev]
+export function keyringBaseMeta({ keyring, rev }: AccountKeyring): Meta {
+  return [KEYRING, { keyring, rev }]
+}
+export function changedKeyring(row: KeyringRow, keyring: Keyring): Change {
+  return {
+    keyring: { keyring, rev: row.rev + 1, pending: true },
+    meta: row.pending ? [] : [keyringBaseMeta(row)],
+  }
+}
+export async function supersededOf(rows: DeviceRows): Promise<Way[]> {
+  return waysIn(await rows.read(SUPERSEDED))
+}
+export function supersededMeta(ways: readonly Way[]): Meta {
+  return [SUPERSEDED, ways.length ? ways : null]
 }
 export async function accountKeyringOf(rows: DeviceRows): Promise<AccountKeyring | null> {
   return keyringRowIn(await rows.read(ACCOUNT_KEYRING))

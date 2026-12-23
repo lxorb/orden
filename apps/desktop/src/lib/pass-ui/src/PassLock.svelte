@@ -1,7 +1,7 @@
 <script lang="ts">
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import { deviceName } from '../../protect/src/api'
-  import { LEFT_BEHIND, pass, PIN_TRIES, type Unlock } from '../../pass-sync/src/api'
+  import { LEFT_BEHIND, pass, PIN_TRIES, supersededWord, type Unlock } from '../../pass-sync/src/api'
   import Gate from './Gate.svelte'
 
   const { focused = false }: { focused?: boolean } = $props()
@@ -56,7 +56,11 @@
   }
 </script>
 
-<Gate icon={Lock} title="Pass is locked" line={pass.leftBehind ? LEFT_BEHIND : ''}>
+<Gate
+  icon={Lock}
+  title="Pass is locked"
+  line={[...pass.superseded.map(supersededWord), ...(pass.leftBehind ? [LEFT_BEHIND] : [])].join(' ')}
+>
   {#if way === 'device'}
     <button class="orden-button" type="button" disabled={busy} onclick={() => void opened()}>
       Use {deviceName()}

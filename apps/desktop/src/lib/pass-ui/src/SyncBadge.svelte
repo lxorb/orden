@@ -5,7 +5,7 @@
   import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import Glyph from './Glyph.svelte'
-  import { pass, passSync, syncWord } from '../../pass-sync/src/api'
+  import { pass, passSync, supersededWord, syncWord } from '../../pass-sync/src/api'
 
   const { onadopt }: { onadopt: () => void } = $props()
   const ICONS = {
@@ -28,12 +28,12 @@
   )
 </script>
 
-{#if pass.trustProblem}
+{#each [...pass.superseded.map(supersededWord), pass.trustProblem].filter((one) => one !== null) as problem (problem)}
   <p class="sync is-wrong" data-trust role="alert">
     <Glyph icon={TriangleAlert} />
-    <span class="word">{pass.trustProblem}</span>
+    <span class="word">{problem}</span>
   </p>
-{/if}
+{/each}
 {#if word}
   {#if state === 'conflict'}
     <button class="sync is-pressable" type="button" data-sync={state} onclick={onadopt}>

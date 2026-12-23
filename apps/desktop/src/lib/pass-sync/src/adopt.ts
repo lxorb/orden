@@ -3,7 +3,7 @@ import type { Folder } from '@orden/pass/types'
 import type { KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import type { Change, Meta } from './local'
 import { envelopeOf, heldWith, nothingHeld, rowsOn, sealPuts, tombstoneOf, type Held } from './rows'
-import { accountKeyringMeta, cursorMeta, keyringBaseMeta, type DeviceRows } from './synced'
+import { accountKeyringMeta, cursorMeta, type DeviceRows } from './synced'
 import { newVaultRow } from './vault-made'
 
 function foldersOf({ vaults }: Held): Folder[] {
@@ -52,6 +52,6 @@ export async function adoptedChange(
       })),
       ...items,
     ],
-    meta: [...left, keyringBaseMeta(rev), accountKeyringMeta(null), cursorMeta(null)],
+    meta: [...left, accountKeyringMeta(null), cursorMeta(null)],
   }
 }

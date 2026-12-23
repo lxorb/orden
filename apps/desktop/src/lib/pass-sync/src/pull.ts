@@ -17,7 +17,6 @@ import {
   invitesMeta,
   itemBaseMeta,
   itemBaseOf,
-  keyringBaseMeta,
   replacedMeta,
   replacedOf,
   vaultBaseMeta,
@@ -212,12 +211,7 @@ export async function appliedChanges(
   }
   const signing = local?.keyring.sign?.pub
   const takes = theirs && !local?.pending && (signing === undefined || theirs.keyring.sign?.pub === signing)
-  const keyring: Change = takes
-    ? {
-        keyring: { keyring: theirs.keyring, rev: theirs.rev, pending: false },
-        meta: [keyringBaseMeta(theirs.rev)],
-      }
-    : {}
+  const keyring: Change = takes ? { keyring: { keyring: theirs.keyring, rev: theirs.rev, pending: false } } : {}
   const doing = applying(world, held, (keyring.keyring ?? local)?.keyring.pub ?? '')
   const { change } = doing
   const vaults = new Map((await rows.vaults()).map((one) => [one.id, one]))
@@ -232,7 +226,7 @@ export async function appliedChanges(
   const cursor = cursorMeta({ account: world.account, seq: changes.seq })
   const kept = [...(await replacedLocked(doing)), invitesMeta(changes.invites), cursor]
   return {
-    change: { ...change, ...keyring, dropFiles, meta: [...(keyring.meta ?? []), ...change.meta, ...meta, ...kept] },
+    change: { ...change, ...keyring, dropFiles, meta: [...change.meta, ...meta, ...kept] },
     answer: 'pulled',
   }
 }

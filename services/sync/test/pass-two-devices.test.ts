@@ -1,4 +1,6 @@
 import { blank } from '@orden/pass/envelope'
+import type { Keyring } from '@orden/pass/keyring'
+import type { Opened } from '@orden/pass/keys'
 import type { Content, Envelope, Item, Login, Vault } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import app from '../src'
@@ -6,8 +8,13 @@ import { signIn, type TestEnv, testEnv } from './harness'
 
 const FAST = { m: 64, t: 1, p: 1 }
 const PASSWORD = 'correct horse battery staple'
+interface KeyringRow {
+  keyring: Keyring
+  rev: number
+  pending: boolean
+}
 interface Rows {
-  keyringRow: { keyring: { pub: string }; rev: number; pending: boolean } | null
+  keyringRow: KeyringRow | null
   itemRows: Map<string, { vault: string; id: string; pending: boolean; deleted: boolean }>
   versionRows: { id: string; rev: number; key: string; body: string }[]
   write(change: unknown): void
@@ -36,8 +43,13 @@ interface Kit {
   fetchCall(fetcher: (request: Request) => Promise<Response>, base: string, token: string): unknown
   syncOnce(world: unknown): Promise<string>
   adoptedChange(rows: Rows, held: unknown, account: object, opened: unknown, name: string): Promise<unknown>
-  accountKeyringOf(rows: Rows): Promise<{ keyring: never; rev: number } | null>
-  openWithPassword(keyring: never, password: string): Promise<unknown>
+  accountKeyringOf(rows: Rows): Promise<{ keyring: Keyring; rev: number } | null>
+  openWithPassword(keyring: Keyring, password: string): Promise<Opened>
+  openWithRecovery(keyring: Keyring, code: string): Promise<Opened>
+  changePassword(keyring: Keyring, opened: Opened, password: string, params: typeof FAST): Promise<Keyring>
+  newRecovery(keyring: Keyring, opened: Opened): Promise<{ keyring: Keyring; recovery: string }>
+  changedKeyring(row: KeyringRow, keyring: Keyring): unknown
+  supersededOf(rows: Rows): Promise<string[]>
   openVersion(
     key: Uint8Array<ArrayBuffer>,
     vault: string,
@@ -88,6 +100,11 @@ function login(title: string, more: Partial<Login> = {}): Login {
   return { ...blank('login'), title, ...more }
 }
 const content = (device: Device, id: string) => device.item(id).content as Login
+async function keysOf(device: Device, password = PASSWORD): Promise<{ row: KeyringRow; opened: Opened }> {
+  const row = device.rows.keyringRow
+  if (!row) throw new Error('no keyring')
+  return { row, opened: await k.openWithPassword(row.keyring, password) }
+}
 async function twoDevices(): Promise<{ a: Device; b: Device; id: string }> {
   const a = new k.TestDevice(FAST)
   const personal = await a.setup(PASSWORD)
@@ -291,6 +308,31 @@ describe('Pass on two devices of one account', () => {
     expect(await synced(a)).toBe('synced')
     expect(content(a, mine)).toMatchObject({ title: 'Mail', password: 'local' })
     expect(a.item(mine).vault).toBe(a.vaultNamed('From this device').id)
+  })
+  test('keeps a password and a recovery key changed apart, and tells who lost the same change', async () => {
+    const { a, b } = await twoDevices()
+    const changed = async (device: Device, password: string, old?: string) => {
+      const { opened, row } = await keysOf(device, old)
+      device.rows.write(k.changedKeyring(row, await k.changePassword(row.keyring, opened, password, FAST)))
+    }
+    await changed(a, 'from a')
+    const { opened, row } = await keysOf(b)
+    const made = await k.newRecovery(row.keyring, opened)
+    b.rows.write(k.changedKeyring(row, made.keyring))
+    expect(await synced(a)).toBe('synced')
+    expect(await synced(b)).toBe('synced')
+    expect(await synced(a)).toBe('synced')
+    for (const device of [a, b]) {
+      const { keyring } = (await keysOf(device, 'from a')).row
+      await k.openWithRecovery(keyring, made.recovery)
+      expect(await k.supersededOf(device.rows)).toEqual([])
+    }
+    await changed(b, 'older from b', 'from a')
+    await changed(a, 'newer from a', 'from a')
+    expect(await synced(a)).toBe('synced')
+    expect(await synced(b)).toBe('synced')
+    expect(await k.supersededOf(b.rows)).toEqual(['password'])
+    expect(await b.unlock('newer from a')).toBe(true)
   })
   test('does not hand one account’s Pass to another', async () => {
     const { a } = await twoDevices()

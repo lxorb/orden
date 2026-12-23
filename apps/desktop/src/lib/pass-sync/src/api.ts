@@ -64,6 +64,7 @@ export {
   sortName,
   stateName,
   strengthWord,
+  supersededWord,
   syncWord,
   viewsWord,
 } from './words'

@@ -1,6 +1,7 @@
+import { mergedKeyring } from '@orden/pass/keyring'
 import { sealedRevOf, sealItem } from '@orden/pass/keys'
 import type { Envelope } from '@orden/pass/types'
-import type { ItemRow as WireItem } from '@orden/pass/wire'
+import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import type { Change, ItemRow, KeyringRow, VaultRow } from './local'
 import { attachmentsUnder } from './item-keys'
 import { mergedEnvelope } from './merge'
@@ -19,6 +20,7 @@ import {
   itemBaseOf,
   keyringBaseMeta,
   keyringBaseOf,
+  supersededMeta,
   vaultBaseMeta,
   vaultBaseOf,
   type DeviceRows,
@@ -32,7 +34,7 @@ async function pushedKeyring(world: SyncWorld): Promise<Pushed> {
   const { rows, api } = world
   let row = await rows.keyring()
   if (!row?.pending) return 'pushed'
-  let rev = await keyringBaseOf(rows)
+  let rev = (await keyringBaseOf(rows))?.rev ?? 0
   for (let tries = 0; tries < TRIES; tries++) {
     const answer = await api.putKeyring(row.keyring, rev)
     if (answer.ok) {
@@ -51,25 +53,25 @@ async function pushedKeyring(world: SyncWorld): Promise<Pushed> {
       )
       return 'conflict'
     }
-    if (current.keyring.at >= row.keyring.at) {
-      await tookTheirs(world, { keyring: current.keyring, rev: current.rev, pending: false })
-      return 'pushed'
-    }
+    row = await mergedRow(world, current)
     rev = current.rev
-    row = { ...row, rev }
   }
   return 'stuck'
 }
-async function tookTheirs(world: SyncWorld, theirs: KeyringRow): Promise<void> {
-  await world.exclusive(async () => {
+async function mergedRow(world: SyncWorld, theirs: AccountKeyring): Promise<KeyringRow> {
+  return await world.exclusive(async () => {
     const now = await world.rows.keyring()
-    if (now && now.keyring.at > theirs.keyring.at) return { answer: undefined }
-    return { change: { keyring: theirs, meta: [keyringBaseMeta(theirs.rev)] }, answer: undefined }
+    if (!now) throw new Error('pass: the keyring of this device is gone')
+    const was = await keyringBaseOf(world.rows)
+    const { keyring, lost } = mergedKeyring(was?.keyring ?? null, now.keyring, theirs.keyring)
+    const row = { keyring, rev: theirs.rev + 1, pending: true }
+    const meta = [keyringBaseMeta(theirs), ...(lost.length ? [supersededMeta(lost)] : [])]
+    return { change: { keyring: row, meta }, answer: row }
   })
 }
 async function settledKeyring(world: SyncWorld, sent: KeyringRow, rev: number): Promise<void> {
   await world.exclusive(async () => {
-    const meta = [keyringBaseMeta(rev), accountKeyringMeta(null)]
+    const meta = [keyringBaseMeta({ keyring: sent.keyring, rev }), accountKeyringMeta(null)]
     const now = await world.rows.keyring()
     const settled = now && JSON.stringify(now.keyring) === JSON.stringify(sent.keyring)
     return { change: { meta, ...(settled && { keyring: { ...now, rev, pending: false } }) }, answer: undefined }

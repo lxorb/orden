@@ -5,7 +5,7 @@ import { newEnvelope } from '@orden/pass/envelope'
 import { exportCsv, exportJson, sealExport } from '@orden/pass/export'
 import type { Imported } from '@orden/pass/import/types'
 import { kdfParamsIn, PASSWORD_KDF, PIN_KDF, type KdfParams } from '@orden/pass/kdf'
-import type { Keyring } from '@orden/pass/keyring'
+import type { Keyring, Way } from '@orden/pass/keyring'
 import type { Opened } from '@orden/pass/keys'
 import {
   changePassword,
@@ -87,7 +87,7 @@ import {
 } from './share'
 import type { Signed } from './share-call'
 import { mayEdit, mayManage, vaultForNew } from './share-rules'
-import { accountKeyringOf } from './synced'
+import { accountKeyringOf, changedKeyring, supersededMeta, supersededOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
 import { changedVaultRow, newVaultRow } from './vault-made'
 import { useNativeStretcher } from './stretcher'
@@ -157,9 +157,6 @@ async function keyringNow(): Promise<KeyringRow> {
   if (!row) throw new Error('pass: Pass is not set up on this device')
   return row
 }
-function changedKeyring({ rev }: KeyringRow, keyring: Keyring): Change {
-  return { keyring: { keyring, rev: rev + 1, pending: true } }
-}
 async function movedSealed(from: Opened, to: Opened): Promise<Meta[]> {
   const moved: Meta[] = []
   for (const name of SEALED_HERE) {
@@ -201,6 +198,7 @@ export class PassStore {
   readonly mustChangePassword = $derived(this.#open?.mustChangePassword ?? false)
   private readonly kept = new Kept(SETTINGS_KEY, settingsIn)
   pinTries = $state(PIN_TRIES)
+  superseded = $state.raw<readonly Way[]>([])
   leftBehind = $state(storedText(LEFT_BEHIND) === '1')
   canDevice = $state(false)
   canPin = $state(false)
@@ -230,6 +228,7 @@ export class PassStore {
     this.canPin = await withKeychain((one) => Promise.resolve(one.secretsGuarded()))
     this.canDevice = this.canPin && (await deviceCan())
     this.sawDevice(device)
+    this.superseded = await supersededOf(deviceRows)
     this.relock.watch()
     if (this.#open) return
     this.#door = { at: keyring ? 'locked' : this.waitsForAccount() ? 'loading' : 'new' }
@@ -285,7 +284,8 @@ export class PassStore {
         const { opened, change } = await this.signedKeyring(row, found.root, way.password)
         const all = await unlockedAll(deviceRows, opened)
         const byRecovery = way.recovery !== undefined
-        return { change: { ...all.change, ...change }, opens: all.opens, byRecovery, answer: change }
+        const meta = [...(all.change.meta ?? []), ...(change.meta ?? []), supersededMeta([])]
+        return { change: { ...all.change, ...change, meta }, opens: all.opens, byRecovery, answer: change }
       })
       if (!done || session.aborted) return false
       if (done.keyring) this.changed()
@@ -779,6 +779,7 @@ export class PassStore {
   private async caughtUp(whole: boolean): Promise<Held | null> {
     const keyring = (await readKeyring())?.keyring
     if (keyring) this.tookKeyring()
+    this.superseded = await supersededOf(deviceRows)
     const held = this.#open?.held
     if (!held) return null
     if (keyring?.pub !== held.opened.pair.pub) {
@@ -815,6 +816,7 @@ export class PassStore {
     }
   }
   private nowOpen(): void {
+    this.superseded = []
     if (this.leftBehind) {
       forget(LEFT_BEHIND)
       this.leftBehind = false

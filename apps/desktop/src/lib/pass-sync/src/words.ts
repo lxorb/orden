@@ -1,4 +1,5 @@
 import type { Separator } from '@orden/pass/generate'
+import type { Way } from '@orden/pass/keyring'
 import type { Flag } from '@orden/pass/monitor'
 import type { Strength } from '@orden/pass/strength'
 import type {
@@ -31,6 +32,10 @@ function counted(count: number, unit: string): string {
 }
 export const LEFT_BEHIND =
   'Some of Pass on this device could not be carried over from the previous version of Orden. What was synced comes back once Pass is open; changes made here and not yet synced are gone.'
+export const supersededWord = wordOf<Way>({
+  password: 'The Pass password was changed later on another device. Use that one.',
+  recovery: 'The recovery key was made later on another device. Use that one.',
+})
 export const strengthWord = wordOf<Strength>({ vulnerable: 'Vulnerable', weak: 'Weak', strong: 'Strong' })
 export const flagName = wordOf<Flag>({
   compromised: 'Compromised passwords',

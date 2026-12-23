@@ -8,7 +8,7 @@ import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstone
 import { replacedKept, rowsOn } from './rows'
 import type { PassApi } from './sync'
 import type { SyncWorld } from './sync-world'
-import type { DeviceRows } from './synced'
+import { changedKeyring, type DeviceRows } from './synced'
 import type { TrustProblem } from './trust-problem'
 import { newVaultRow } from './vault-made'
 
@@ -120,7 +120,7 @@ export class TestDevice {
     if (!was) return false
     try {
       const { keyring, opened } = await withSigner(was.keyring, await openWithPassword(was.keyring, password))
-      if (keyring !== was.keyring) await this.write({ keyring: { keyring, rev: was.rev, pending: true } })
+      if (keyring !== was.keyring) await this.write(changedKeyring(was, keyring))
       const { opens, change } = await unlockedAll(this.rows, opened)
       this.rows.write(change)
       this.held = opens
