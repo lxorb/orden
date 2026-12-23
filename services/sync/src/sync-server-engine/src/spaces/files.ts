@@ -11,7 +11,7 @@ import {
   type SpaceFile,
   staysInside,
 } from '../../../sync-server/src/api'
-import { fits, writeColumn } from './columns'
+import { fits, writeColumns } from './columns'
 import { atLeast, spaceOf } from './space'
 
 const MOST = 200
@@ -63,6 +63,6 @@ spaceFiles.put('/:id/files', atLeast('write'), async (context) => {
   const files = [...kept, ...already.filter((one) => !held.has(one.hash) && !named.has(one.path))]
   const written = JSON.stringify(files)
   if (!fits(written, 'files')) return context.json({ error: 'that is more files than a space keeps' }, 413)
-  await writeColumn(context.env, 'files', space.id, written)
+  await writeColumns(context.env, space, { files: written })
   return context.json({ files, missing })
 })

@@ -16,11 +16,11 @@ export function spaceFields() {
   const at = aSpace()
   return {
     at,
-    put: (field: Field, value: unknown, options: { as?: string | null; id?: string } = {}) =>
+    put: (field: Field, value: unknown, options: { as?: string | null; id?: string; was?: unknown } = {}) =>
       call(at.env, `/v1/spaces/${options.id ?? at.space}/${field === 'tints' ? 'icons' : field}`, {
         method: 'PUT',
         ...(options.as === null ? {} : { token: options.as ?? at.token }),
-        body: { ...(field === 'tints' ? { icons: {} } : {}), [field]: value },
+        body: { ...(field === 'tints' ? { icons: {} } : {}), [field]: value, was: options.was },
       }),
     listed: async (field: Field | 'icon' | 'updatedAt', as = at.token) =>
       (await call(at.env, '/v1/spaces', { token: as })).json.spaces.find((one) => one.id === at.space)?.[field],

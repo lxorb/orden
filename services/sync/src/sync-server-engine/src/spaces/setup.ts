@@ -12,10 +12,12 @@ import { byOf, type Done, keepDone } from '../activity'
 import {
   archivedOf,
   arrangedOf,
+  CHANGED_SINCE,
   excludedOf,
   fits,
   graphOf,
   iconsOf,
+  isBasedOn,
   isPlace,
   LONGEST_QUERY,
   MOST_ARCHIVED,
@@ -25,10 +27,14 @@ import {
   MOST_EXCLUDED,
   MOST_GROUPS,
   readArchived,
+  readArranged,
+  readExcluded,
+  readGraph,
+  readIcons,
   readTints,
   SORTS,
   tintsOf,
-  writeColumn,
+  writeColumns,
 } from './columns'
 import { atLeast, spaceOf } from './space'
 
@@ -51,11 +57,27 @@ function wrongList(sent: unknown): string | null {
   if (!Array.isArray(sent)) return 'excluded must be a list'
   return sent.length > MOST_EXCLUDED ? `a space leaves out at most ${MOST_EXCLUDED} paths` : null
 }
+async function keptOver(
+  context: Asked,
+  was: unknown,
+  written: Parameters<typeof writeColumns>[2],
+  seen: (space: Reached) => object,
+): Promise<Response | null> {
+  const space = spaceOf(context)
+  if (was === undefined) {
+    await writeColumns(context.env, space, written)
+    return null
+  }
+  if (isBasedOn(was, seen(space)) && (await writeColumns(context.env, space, written, true))) return null
+  const now = await context.env.DB.prepare('select * from spaces where id = ?').bind(space.id).first<Reached>()
+  return context.json({ error: CHANGED_SINCE, ...seen(now ?? space) }, 409)
+}
 export const setup = new Hono<App>()
 function column<T>(
   name: 'archived' | 'arranged' | 'excluded' | 'graph',
   wrong: (sent: unknown) => string | null,
   keep: (sent: unknown) => T,
+  read: (raw: string) => T,
   tooMuch: string,
   heard?: (context: Asked, before: Reached, kept: T) => Promise<void>,
 ) {
@@ -67,23 +89,26 @@ function column<T>(
     const kept = keep(body[name])
     const written = JSON.stringify(kept)
     if (!fits(written, name)) return context.json({ error: tooMuch }, 413)
-    await writeColumn(context.env, name, spaceOf(context).id, written)
+    const refused = await keptOver(context, body.was, { [name]: written }, (space) => ({ [name]: read(space[name]) }))
+    if (refused) return refused
     await heard?.(context, spaceOf(context), kept)
     return context.json({ [name]: kept })
   })
 }
-column('graph', wrongGraph, graphOf, 'that is more than a space keeps about its graph')
-column('excluded', wrongList, excludedOf, 'that is more paths than a space leaves out')
+column('graph', wrongGraph, graphOf, readGraph, 'that is more than a space keeps about its graph')
+column('excluded', wrongList, excludedOf, readExcluded, 'that is more paths than a space leaves out')
 column(
   'arranged',
   (sent) => wrongMap(sent, 'arranged', MOST_ARRANGED, `arranged holds at most ${MOST_ARRANGED} folders`),
   arrangedOf,
+  readArranged,
   'that is more arranged folders than a space holds',
 )
 column(
   'archived',
   (sent) => wrongMap(sent, 'archived', MOST_ARCHIVED, `a space keeps at most ${MOST_ARCHIVED} archived paths`),
   archivedOf,
+  readArchived,
   'that is more archived paths than a space holds',
   tellArchived,
 )
@@ -109,7 +134,7 @@ setup.put('/:id/sort', atLeast('write'), async (context) => {
   if (typeof sort !== 'string' || !SORTS.includes(sort)) {
     return context.json({ error: `sort is one of ${SORTS.join(', ')}` }, 400)
   }
-  await writeColumn(context.env, 'sort', spaceOf(context).id, sort === 'name' ? '' : sort)
+  await writeColumns(context.env, spaceOf(context), { sort: sort === 'name' ? '' : sort })
   return context.json({ sort })
 })
 setup.put('/:id/icons', atLeast('write'), async (context) => {
@@ -127,11 +152,13 @@ setup.put('/:id/icons', atLeast('write'), async (context) => {
   if (byteLength(written) + byteLength(writtenTints ?? '') > MOST_BYTES.icons) {
     return context.json({ error: 'that is more folder icons than a space holds' }, 413)
   }
-  await context.env.DB.prepare(
-    'update spaces set icons = ?1, tints = coalesce(?2, tints), updated_at = ?3 where id = ?4',
+  const refused = await keptOver(
+    context,
+    body.was,
+    { icons: written, ...(writtenTints === null ? {} : { tints: writtenTints }) },
+    (held) => ({ icons: readIcons(held.icons), tints: readTints(held.tints) }),
   )
-    .bind(written, writtenTints, now(), space.id)
-    .run()
+  if (refused) return refused
   return context.json({ icons, tints: tints ?? readTints(space.tints) })
 })
 setup.put('/:id/vault', atLeast('write'), async (context) => {

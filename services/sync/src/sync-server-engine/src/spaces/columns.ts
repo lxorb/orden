@@ -7,6 +7,7 @@ import {
   LONGEST_PATH,
   now,
   objectIn,
+  type Reached,
   staysInside,
 } from '../../../sync-server/src/api'
 
@@ -23,16 +24,24 @@ export const MOST_BYTES = {
 export function fits(written: string, column: keyof typeof MOST_BYTES): boolean {
   return byteLength(written) <= MOST_BYTES[column]
 }
-export async function writeColumn(
+type Column = 'archived' | 'arranged' | 'excluded' | 'files' | 'graph' | 'icons' | 'sort' | 'tints'
+export async function writeColumns(
   env: Env,
-  column: 'archived' | 'arranged' | 'excluded' | 'files' | 'graph' | 'sort',
-  spaceId: string,
-  written: string,
-): Promise<void> {
-  await env.DB.prepare(`update spaces set ${column} = ?, updated_at = ? where id = ?`)
-    .bind(written, now(), spaceId)
+  space: Reached,
+  written: Partial<Record<Column, string>>,
+  onlyOver = false,
+): Promise<boolean> {
+  const columns = Object.keys(written) as Column[]
+  const { meta } = await env.DB.prepare(
+    `update spaces set ${columns.map((one) => `${one} = ?`).join(', ')}, updated_at = ?
+      where id = ?${onlyOver ? columns.map((one) => ` and ${one} = ?`).join('') : ''}`,
+  )
+    .bind(...Object.values(written), now(), space.id, ...(onlyOver ? columns.map((one) => space[one]) : []))
     .run()
+  return meta.changes > 0
 }
+export const CHANGED_SINCE = 'that has changed since'
+export const isBasedOn = (was: unknown, held: object): boolean => JSON.stringify(was) === JSON.stringify(held)
 
 export const isPlace = (path: unknown): path is string =>
   typeof path === 'string' && path.length <= LONGEST_PATH && staysInside(path)

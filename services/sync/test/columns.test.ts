@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { staysInside } from '../src/sync-server/src/api'
 import { call, joined, signIn } from './harness'
 import { type Field, spaceFields } from './space-field'
@@ -243,6 +243,32 @@ describe.each(COLUMNS)('the $field of a space', ({ field, empty, whole, cleaned,
       expect(await listed(field)).toEqual(empty)
     }
   })
+})
+test.each([
+  ['archived', { 'a.md': 1 }, { 'b.md': 2 }],
+  ['arranged', { '': ['a.md'] }, { '': ['b.md'] }],
+  ['bookmarks', [{ kind: 'note', path: 'a.md', text: '' }], [{ kind: 'note', path: 'b.md', text: '' }]],
+  ['excluded', ['a'], ['b']],
+  ['graph', { filter: 'a' }, { filter: 'b' }],
+  ['tints', { a: 'teal' }, { b: 'violet' }],
+] as const)('a change to the %s made from an older list writes over nothing', async (field, one, other) => {
+  const based = async () => ({ ...(field === 'tints' ? { icons: {} } : {}), [field]: await listed(field) })
+  const first = await based()
+  expect((await put(field, one, { was: first })).status).toBe(200)
+  const late = await put(field, other, { was: first })
+  expect([late.status, late.json[field]]).toEqual([409, one])
+  const was = await based()
+  const { DB } = at.env
+  const prepare = DB.prepare.bind(DB)
+  const writes = field === 'bookmarks' ? 'insert into space_bookmarks' : 'update spaces set'
+  const table = field === 'bookmarks' ? 'space_bookmarks' : 'spaces'
+  vi.spyOn(DB, 'prepare').mockImplementation((sql) => {
+    if (sql.startsWith(writes)) at.env.db.prepare(`update ${table} set ${field} = ?`).run(JSON.stringify(other))
+    return prepare(sql)
+  })
+  const between = await put(field, one, { was })
+  expect([between.status, between.json[field]]).toEqual([409, other])
+  expect(await listed(field)).toEqual(other)
 })
 test('every one of the 400 folders a space dresses may wear a picture, and no more bytes than that', async () => {
   const all = named(400, picture(2048), (one) => `Projects/${one} folder`)

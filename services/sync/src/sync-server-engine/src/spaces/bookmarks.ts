@@ -13,7 +13,7 @@ import {
   staysInside,
   type Whoever,
 } from '../../../sync-server/src/api'
-import { fits } from './columns'
+import { CHANGED_SINCE, fits, isBasedOn } from './columns'
 import { atLeast, spaceOf } from './space'
 
 const MOST = 60
@@ -82,13 +82,25 @@ export const bookmarks = new Hono<App>().put('/:id/bookmarks', atLeast('read'), 
   const written = JSON.stringify(list)
   if (!fits(written, 'bookmarks')) return context.json({ error: 'that is more bookmarks than a space holds' }, 413)
   const space = spaceOf(context).id
-  const at = now()
-  await context.env.DB.batch([
-    context.env.DB.prepare(
-      `insert into space_bookmarks (space_id, holder, bookmarks, updated_at) values (?1, ?2, ?3, ?4)
-         on conflict (space_id, holder) do update set bookmarks = excluded.bookmarks, updated_at = excluded.updated_at`,
-    ).bind(space, personOf(context.get('who')), written, at),
-    context.env.DB.prepare('update spaces set updated_at = ? where id = ?').bind(at, space),
-  ])
-  return context.json({ bookmarks: list })
+  const holder = personOf(context.get('who'))
+  const held = async () => {
+    const row = await context.env.DB.prepare('select bookmarks from space_bookmarks where space_id = ? and holder = ?')
+      .bind(space, holder)
+      .first<{ bookmarks: string }>()
+    return row?.bookmarks ?? ''
+  }
+  const over = body.was === undefined ? null : await held()
+  if (over === null || isBasedOn(body.was, { bookmarks: readBookmarks(over) })) {
+    const at = now()
+    const [put] = await context.env.DB.batch([
+      context.env.DB.prepare(
+        `insert into space_bookmarks (space_id, holder, bookmarks, updated_at) values (?1, ?2, ?3, ?4)
+           on conflict (space_id, holder) do update set bookmarks = excluded.bookmarks, updated_at = excluded.updated_at
+             where ?5 is null or space_bookmarks.bookmarks = ?5`,
+      ).bind(space, holder, written, at, over),
+      context.env.DB.prepare('update spaces set updated_at = ? where id = ?').bind(at, space),
+    ])
+    if (put?.meta.changes) return context.json({ bookmarks: list })
+  }
+  return context.json({ error: CHANGED_SINCE, bookmarks: readBookmarks(await held()) }, 409)
 })
