@@ -63,6 +63,12 @@ describe('the store under sync', () => {
     await wrote(false)
     expect(store.items).toEqual([])
   })
+  test('opens although a row kept for the history cannot be read', async () => {
+    const store = await opened()
+    store.lock()
+    await kept(['replaced', [null, { vault: 3 }]])
+    expect(await store.unlock({ password: MINE })).toBe(true)
+  })
   test('a keyring taken from the account makes a new device ask for the password', async () => {
     const store = new PassStore()
     await store.start()

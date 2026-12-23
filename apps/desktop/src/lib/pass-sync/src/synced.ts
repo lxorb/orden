@@ -1,7 +1,7 @@
 import { type Keyring, type Way, waysIn } from '@orden/pass/keyring'
 import { isCount, isFields } from '@orden/pass/shape'
 import type { Invite, KeyringRow as AccountKeyring } from '@orden/pass/wire'
-import { inviteIn, keyringRowIn } from '@orden/pass/wire'
+import { inviteIn, itemRowIn, keyringRowIn } from '@orden/pass/wire'
 import type { Change, ItemRow, KeyringRow, Meta, VaultRow, VersionRow } from './local'
 
 export interface DeviceRows {
@@ -88,7 +88,12 @@ export function accountKeyringMeta(row: AccountKeyring | null): Meta {
   return [ACCOUNT_KEYRING, row]
 }
 export async function replacedOf(rows: DeviceRows): Promise<ItemRow[]> {
-  return ((await rows.read(REPLACED)) ?? []) as ItemRow[]
+  const raw = await rows.read(REPLACED)
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((one) => {
+    const row = itemRowIn(one)
+    return row ? [{ ...row, pending: false }] : []
+  })
 }
 export function replacedMeta(replaced: readonly ItemRow[]): Meta {
   return [REPLACED, replaced.length ? replaced : null]
