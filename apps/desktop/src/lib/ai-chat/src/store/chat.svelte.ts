@@ -784,11 +784,10 @@ class Chat implements Panel {
   private async run(thread: Thread, send: Queued): Promise<void> {
     const { text, chips, around, once } = send
     const provider = ai.provider(thread.provider)
+    let held = false
     const failed = (words: string): Ended => {
-      if (thread === this.open) {
-        this.trouble = words
-        if (!send.settle) this.giveBack(text)
-      }
+      if (thread === this.open) this.trouble = words
+      if (!send.settle) held = this.giveBack(thread, send) === 'queued'
       return { stop: 'error', error: words, turn: null, usage: null }
     }
     if (!provider) {
@@ -832,14 +831,19 @@ class Chat implements Panel {
       once?.signal?.removeEventListener('abort', stop)
       takeBack(thread)
       const onward = !stopper.signal.aborted
-      await this.finish(thread, onward, onward ? ended.stop : 'stopped', onward)
+      await this.finish(thread, onward, onward ? ended.stop : 'stopped', onward && !held)
     }
     send.settle?.(ended)
   }
-  private giveBack(text: string): void {
+  private giveBack(thread: Thread, send: Queued): 'composer' | 'queued' {
+    if (thread !== this.open) {
+      this.queued = { ...this.queued, [thread.id]: [send, ...(this.queued[thread.id] ?? [])] }
+      return 'queued'
+    }
     const now = this.text.trim()
-    if (now === text.trim()) return
-    this.text = now ? `${text}\n\n${this.text}` : text
+    if (now !== send.text.trim()) this.text = now ? `${send.text}\n\n${this.text}` : send.text
+    this.chips = [...send.chips, ...this.chips.filter((one) => !send.chips.includes(one))]
+    return 'composer'
   }
   private readonly unclaimed = new Set<string>()
   private async claimed(thread: Thread): Promise<boolean> {

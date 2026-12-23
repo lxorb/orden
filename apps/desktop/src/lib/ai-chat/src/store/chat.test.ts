@@ -515,12 +515,32 @@ describe('the field while a message is changed', () => {
     engine.send.mockClear()
     chat.submit(around)
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
+    const words = { kind: 'words', id: 'w', label: 'w', text: 'Herons stand' } as const
     chat.text = 'second'
+    chat.chips = [words]
     chat.submit(around)
     chat.text = 'typed since'
     answer()
     await waitFor(() => expect(chat.trouble).toBe('down'))
-    expect(chat.text).toBe('second\n\ntyped since')
+    expect([chat.text, chat.chips]).toEqual(['second\n\ntyped since', [words]])
+  })
+  test('keeps a message that could not be sent in the queue of its chat, once another chat is in front', async () => {
+    const chat = await asked()
+    const thread = chat.thread!
+    let refuse: (error: Error) => void = () => undefined
+    engine.send.mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = reject)))
+    engine.send.mockClear()
+    chat.text = 'and egrets?'
+    chat.submit({ front: null, selection: '' })
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
+    chat.newThread()
+    refuse(new Error('down'))
+    await waitFor(() => expect(chat.running).toEqual([]))
+    await settled()
+    expect([chat.text, chat.trouble]).toEqual(['', null])
+    await chat.openThread(thread.id, false)
+    expect(chat.queue.map((one) => one.text)).toEqual(['and egrets?'])
+    expect(engine.send).toHaveBeenCalledTimes(1)
   })
   let hearing: ((event: EngineEvent) => void) | null = null
   async function queuedBehind(chat: Awaited<ReturnType<typeof asked>>) {
