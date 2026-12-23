@@ -1,5 +1,6 @@
 import { writeProperty } from '@orden/markdown/property-edits'
 import { addDays, addMonths, dayNumber, formatDate, fromDayNumber } from './dates'
+import { scalarValue } from './note-values'
 import { nextDate, parseRule } from './recurrence'
 import type { Value } from './types'
 
@@ -33,6 +34,8 @@ export const fillTemplate = (text: string, filling: Filling): string =>
     if (format?.trim()) return formatDate(value, format.trim())
     return name === 'time' ? filling.time : iso
   })
+export const filledValues = (set: Record<string, string>, filling: Filling): Record<string, Value> =>
+  Object.fromEntries(Object.entries(set).map(([key, words]) => [key, scalarValue(fillTemplate(words, filling))]))
 const TEMPLATE_KEYS = ['repeat', 'made', 'folder'] as const
 export function withoutTemplateKeys(text: string): string {
   let out = text

@@ -1,4 +1,5 @@
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
+import { bare } from '../plain'
 import { type Node, parseExpression } from './parse'
 
 const COMPARE = new Set(['==', '!=', '<', '>', '<=', '>='])
@@ -11,66 +12,41 @@ function reads(node: Node, name: string): boolean {
 }
 const isNote = (node: Node) => node.type === 'name' && node.name === 'note'
 export function renamedLiteral(source: string, property: string, from: string, to: string): string {
-  const name = property.replace(/^note\./, '')
+  const name = bare(property)
   let tree: Node
   try {
     tree = parseExpression(source)
   } catch {
     return source
   }
-  const spans: [number, number][] = []
+  const spans: Span[] = []
   const take = (node: Node) => {
     if (node.type === 'list') node.items.forEach(take)
     else if (node.type === 'literal' && node.value === from && node.at !== undefined)
-      spans.push([node.at, node.end ?? node.at])
+      spans.push([node.at, node.end ?? node.at, to])
   }
   const walk = (node: Node): void => {
-    switch (node.type) {
-      case 'binary':
-        if (COMPARE.has(node.op)) {
-          if (reads(node.left, name)) take(node.right)
-          else if (reads(node.right, name)) take(node.left)
-        }
-        walk(node.left)
-        walk(node.right)
-        return
-      case 'call':
-        if (node.callee.type === 'member' && CONTAINS.has(node.callee.name) && reads(node.callee.object, name))
-          node.args.forEach(take)
-        walk(node.callee)
-        node.args.forEach(walk)
-        return
-      case 'logical':
-        walk(node.left)
-        walk(node.right)
-        return
-      case 'unary':
-        walk(node.argument)
-        return
-      case 'member':
-        walk(node.object)
-        return
-      case 'index':
-        walk(node.object)
-        walk(node.index)
-        return
-      case 'list':
-        node.items.forEach(walk)
-        return
-      case 'object':
-        node.entries.forEach(([, value]) => walk(value))
-        return
-      case 'literal':
-      case 'regex':
-      case 'name':
-        return
+    if (node.type === 'binary' && COMPARE.has(node.op)) {
+      if (reads(node.left, name)) take(node.right)
+      else if (reads(node.right, name)) take(node.left)
     }
+    if (
+      node.type === 'call' &&
+      node.callee.type === 'member' &&
+      CONTAINS.has(node.callee.name) &&
+      reads(node.callee.object, name)
+    )
+      node.args.forEach(take)
+    children(node).forEach(walk)
   }
   walk(tree)
-  return spans
-    .sort((one, other) => other[0] - one[0])
-    .reduce((text, [at, end]) => text.slice(0, at) + JSON.stringify(to) + text.slice(end), source)
+  return respelled(source, spans)
 }
+type Span = [at: number, end: number, value: string]
+const respelled = (source: string, spans: Span[]): string =>
+  spans
+    .sort((one, other) => other[0] - one[0])
+    .reduce((text, [at, end, value]) => text.slice(0, at) + JSON.stringify(value) + text.slice(end), source)
 const PLACES = new Set(['folder', 'path'])
 const isFile = (node: Node) => node.type === 'name' && node.name === 'file'
 const isPlace = (node: Node) => node.type === 'member' && PLACES.has(node.name) && isFile(node.object)
@@ -120,16 +96,14 @@ export function placedUnder(source: string, under: string, moved = unmoved): str
   } catch {
     return source
   }
-  const spans = placeLiterals(tree).flatMap((node): [number, number, string][] => {
+  const spans = placeLiterals(tree).flatMap((node): Span[] => {
     if (node.type !== 'literal' || typeof node.value !== 'string' || node.at === undefined) return []
     const written = node.value.replace(/^\/+/, '')
     const now = moved(written)
     if (!folder && now === written) return []
     return [[node.at, node.end ?? node.at, folder ? (now ? `${folder}/${now}` : folder) : now]]
   })
-  return spans
-    .sort((one, other) => other[0] - one[0])
-    .reduce((text, [at, end, value]) => text.slice(0, at) + JSON.stringify(value) + text.slice(end), source)
+  return respelled(source, spans)
 }
 export function baseUnder(yaml: string, under: string, moved = unmoved): string {
   const document = parseDocument(yaml)

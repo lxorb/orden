@@ -2,6 +2,7 @@ import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { type Property, readProperties } from '@orden/markdown/properties'
 import { isScalar, isSeq, parse, parseDocument, type Scalar, visit } from 'yaml'
 import { civil } from './dates'
+import { isPlain } from './plain'
 import type { Value } from './types'
 
 const WIKILINK = /^!?\[\[([^\]|#]*(?:#[^\]|]*)?)(?:\|([^\]]*))?\]\]$/
@@ -69,24 +70,21 @@ export function noteValues(text: string): Record<string, Value> {
   }
   const block = frontMatterBlock(source)
   if (!block) return {}
-  try {
-    const read: unknown = parse(source.slice(block.body.from, block.body.to), { schema: 'core' })
-    if (read === null || typeof read !== 'object' || Array.isArray(read)) return {}
-    return Object.fromEntries(Object.entries(read).map(([key, value]) => [key, fromYaml(value)]))
-  } catch {
+  const body = source.slice(block.body.from, block.body.to)
+  const readable = () =>
+    body
+      .split('\n')
+      .filter((line) => !/^[^\s#-]/.test(line) || /:(?:\s|$)/.test(line))
+      .join('\n')
+  for (const words of [() => body, readable]) {
     try {
-      const kept = source
-        .slice(block.body.from, block.body.to)
-        .split('\n')
-        .filter((line) => !/^[^\s#-]/.test(line) || /:(?:\s|$)/.test(line))
-        .join('\n')
-      const read: unknown = parse(kept, { schema: 'core' })
-      if (read === null || typeof read !== 'object' || Array.isArray(read)) return {}
-      return Object.fromEntries(Object.entries(read).map(([key, value]) => [key, fromYaml(value)]))
+      const read: unknown = parse(words(), { schema: 'core' })
+      return isPlain(read) ? Object.fromEntries(Object.entries(read).map(([key, value]) => [key, fromYaml(value)])) : {}
     } catch {
-      return {}
+      continue
     }
   }
+  return {}
 }
 export function listAsWritten(
   text: string,
@@ -101,8 +99,8 @@ export function listAsWritten(
   } catch {
     return null
   }
-  if (whole !== null && (typeof whole !== 'object' || Array.isArray(whole))) return null
-  const read = whole === null ? {} : (whole as Record<string, unknown>)
+  if (whole !== null && !isPlain(whole)) return null
+  const read = whole ?? {}
   const spelled = key in read ? key : (Object.keys(read).find((one) => one.toLowerCase() === key.toLowerCase()) ?? key)
   const held = read[spelled]
   const lines = body.split('\n')

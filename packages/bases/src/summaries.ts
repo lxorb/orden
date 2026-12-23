@@ -1,5 +1,6 @@
 import { msOf } from './dates'
 import { compile, scopeFor } from './expr/compile'
+import { average, deviation, median, numbersOf, total } from './expr/numbers'
 import { asDate, equal, settled, type Scope, sortCompare, type Val } from './expr/runtime'
 import type { Context, DateValue, Value } from './types'
 
@@ -20,36 +21,25 @@ export const DEFAULT_SUMMARIES = [
   'Unique',
 ] as const
 const isEmptyValue = (value: Val) => value === null || value === '' || (Array.isArray(value) && value.length === 0)
-const numbers = (values: readonly Val[]) => values.filter((one): one is number => typeof one === 'number')
 const dates = (values: readonly Val[]): DateValue[] =>
   values.map((one) => (typeof one === 'number' ? null : asDate(one))).filter((one) => one !== null)
 const least = (values: readonly number[]) => values.reduce((low, one) => Math.min(low, one), Infinity)
 const most = (values: readonly number[]) => values.reduce((high, one) => Math.max(high, one), -Infinity)
-function median(values: readonly number[]): number | null {
-  if (!values.length) return null
-  const sorted = [...values].sort((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-  return sorted.length % 2 ? (sorted[middle] ?? null) : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
-}
 function defaultSummary(name: string, values: readonly Val[], scope: Scope): Value | undefined {
-  const all = numbers(values)
-  const sum = all.reduce((total, one) => total + one, 0)
+  const all = numbersOf(values)
   switch (name) {
     case 'Average':
-      return all.length ? sum / all.length : null
+      return average(all)
     case 'Sum':
-      return sum
+      return total(all)
     case 'Min':
       return all.length ? least(all) : null
     case 'Max':
       return all.length ? most(all) : null
     case 'Median':
       return median(all)
-    case 'Stddev': {
-      if (!all.length) return null
-      const mean = sum / all.length
-      return Math.sqrt(all.reduce((total, one) => total + (one - mean) ** 2, 0) / all.length)
-    }
+    case 'Stddev':
+      return deviation(all)
     case 'Range': {
       const days = dates(values)
       if (!all.length && days.length) {

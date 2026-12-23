@@ -3,6 +3,7 @@ import { compile, formulaReader } from './expr/compile'
 import { refusing, underGuard } from './expr/pattern'
 import { fieldOf, type Scope, settled, sortCompare, text, type Val } from './expr/runtime'
 import { compileFilters } from './filter'
+import { bare } from './plain'
 import { summarize } from './summaries'
 import type { Answer, Base, Context, Group, Row, Sort, Value, View } from './types'
 import { BasesError } from './errors'
@@ -21,12 +22,8 @@ interface Getter {
 }
 const PLAIN_NAME = /^[A-Za-z_$][\w$]*$/
 function keyNamed(property: string): string | null {
-  const name = property.startsWith('note.')
-    ? property.slice(5)
-    : /^(file|formula|task|this)\./.test(property)
-      ? null
-      : property
-  return name === null || PLAIN_NAME.test(name) ? null : name
+  const name = bare(property)
+  return /^(file|formula|task|this)\./.test(property) || PLAIN_NAME.test(name) ? null : name
 }
 function getter(property: string): Getter {
   try {
@@ -62,7 +59,7 @@ function getter(property: string): Getter {
         },
       }
     }
-    const name = property.replace(/^note\./, '')
+    const name = bare(property)
     return {
       local: true,
       clock: false,
@@ -96,11 +93,8 @@ function byNoteName(a: string, b: string): number {
   const name = (path: string) => shownName(path.slice(path.lastIndexOf('/') + 1))
   return sortCompare(name(a), name(b)) || sortCompare(a, b)
 }
-function optionOrder(base: Base, property: string | undefined): string[] {
-  if (!property) return []
-  const key = property.replace(/^note\./, '')
-  return base.orden.properties[key]?.options?.map((option) => option.value) ?? []
-}
+const optionOrder = (base: Base, property: string): string[] =>
+  base.orden.properties[bare(property)]?.options?.map((option) => option.value) ?? []
 export interface CompiledView {
   view: View
   answer: (rows: readonly Row[], context: Context) => Answer
