@@ -1,17 +1,10 @@
 from __future__ import annotations
 import argparse
 import ctypes
-import http.server
 import json
-import os
 import pathlib
 import re
-import secrets
-import shutil
 import subprocess
-import sys
-import tempfile
-import threading
 import time
 from typing import Any
 import objc
@@ -25,8 +18,8 @@ from ApplicationServices import (
     kAXValueCFRangeType,
 )
 from Foundation import NSDictionary
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, forward
+from fresh_app import ended
+from native_app import Driven, box, run, to_screen, waited
 
 PAGE = b"""<!doctype html><title>pops</title>
 <style>
@@ -56,33 +49,9 @@ day.addEventListener('click', () => { try { day.showPicker() } catch {} })
 addEventListener('contextmenu', () => say())
 setInterval(say, 250)
 </script>"""
-SAID: dict[str, Any] = {}
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(PAGE)))
-        self.end_headers()
-        self.wfile.write(PAGE)
-    def do_POST(self) -> None:  # noqa: N802 - the standard library's name
-        body = self.rfile.read(int(self.headers.get("content-length") or 0))
-        try:
-            SAID.update(json.loads(body))
-        except ValueError:
-            pass
-        self.send_response(204)
-        self.end_headers()
-PLACE = """
-const one = orden.pages.each().find(([id]) => id === %s)?.[1]
-const i = window.__TAURI_INTERNALS__
-const at = await i.invoke('plugin:window|inner_position', { label: 'main' })
-const scale = await i.invoke('plugin:window|scale_factor', { label: 'main' })
-if (!one || !one.shown || !one.sent || !one.sent.visible || one.sent.away) return null
-const p = one.sent.pane
-return { x: at.x / scale + p.x, y: at.y / scale + p.y, width: p.width, height: p.height }
-"""
+class Said(dict[str, Any]):
+    append = dict.update
+SAID = Said()
 LAYER = """
 const one = [...document.querySelectorAll(%s)].find((each) => each.getBoundingClientRect().width > 0)
 if (!one) return null
@@ -141,15 +110,9 @@ def windows() -> dict[int, dict[str, Any]]:
         }
     return found
 def arrived(before: dict[int, dict[str, Any]], wanted: Any, seconds: float) -> dict[str, Any] | None:
-    stop = time.monotonic() + seconds
-    while time.monotonic() < stop:
-        for number, one in windows().items():
-            if number not in before and one["box"]["width"] > 4 and one["box"]["height"] > 4 and wanted(one):
-                return one
-        time.sleep(0.15)
-    return None
+    return waited(lambda: next((one for number, one in windows().items() if number not in before and one["box"]["width"] > 4 and one["box"]["height"] > 4 and wanted(one)), None), seconds, 0.15)
 def ax(one: Any, name: str) -> Any:
-    error, value = AXUIElementCopyAttributeValue(one, name, None)
+    error, value = (1, None) if one is None else AXUIElementCopyAttributeValue(one, name, None)
     return value if error == 0 else None
 def ax_rect(one: Any) -> Rect | None:
     found = re.findall(r"[xywh]:(-?[\d.]+)", f"{ax(one, 'AXPosition')} {ax(one, 'AXSize')}")
@@ -188,39 +151,27 @@ class Inputs:
         print(f"{name}: enabled and selected {told}, now {self.current()}", flush=True)
         return False
 class Drive:
-    def __init__(self, app: App, pid: int, web: str) -> None:
-        self.app, self.pid, self.web = app, pid, web
-        self.wrong: list[str] = []
+    def __init__(self, app: Driven, web: str) -> None:
+        self.app, self.pid, self.web, self.wrong = app, app.pid, web, app.wrong
         self.unverified: list[str] = []
         self.measured: list[dict[str, Any]] = []
-        self.ax_app = AXUIElementCreateApplication(pid)
+        self.ax_app = AXUIElementCreateApplication(app.pid)
         self.inputs = Inputs()
         self.typing = self.inputs.current()
     def place(self) -> Rect:
-        last, same, stop = None, 0, time.monotonic() + 30
-        while time.monotonic() < stop:
-            now = self.app.eval(PLACE % json.dumps(self.web))
-            same = same + 1 if isinstance(now, dict) and now == last else 0
-            last = now if isinstance(now, dict) else None
-            if same >= 3:
-                return now
-            time.sleep(0.3)
-        raise SystemExit(f"the page never settled in its pane: {last}")
+        last: list[dict[str, float]] = []
+        def still() -> bool | None:
+            last.append(box(self.app, self.web))
+            return True if last[-4:-1] == last[-1:] * 3 else None
+        if waited(still, 30, 0.3) is not True:
+            raise SystemExit(f"the page never settled in its pane: {last[-4:]}")
+        return rect(*to_screen(self.app)(last[-1]["x"], last[-1]["y"]), last[-1]["width"], last[-1]["height"])
     def said(self, wanted: Any, seconds: float = 3) -> dict[str, Any]:
-        stop = time.monotonic() + seconds
-        while time.monotonic() < stop:
-            if wanted(SAID):
-                break
-            time.sleep(0.1)
+        waited(lambda: True if wanted(SAID) else None, seconds, 0.1)
         return dict(SAID)
     def layer(self, selector: str, seconds: float = 3) -> Rect | None:
-        stop = time.monotonic() + seconds
-        while time.monotonic() < stop:
-            found = self.app.eval(LAYER % json.dumps(selector))
-            if isinstance(found, dict) and "x" in found:
-                return found
-            time.sleep(0.15)
-        return None
+        found = self.app.until(LAYER % json.dumps(selector), seconds, 0.15)
+        return found if isinstance(found, dict) and "x" in found else None
     def note(self, case: str, what: str, ok: bool | None, told: str) -> None:
         self.measured.append({"case": case, "what": what, "ok": ok, "told": told})
         print(f"{case}: {what}: {'right' if ok else 'WRONG' if ok is False else 'not measured'} ({told})", flush=True)
@@ -235,8 +186,7 @@ class Drive:
             press((origin[0] + page["width"] * 0.75, origin[1] + page["height"] * 0.6))
             time.sleep(0.3)
     def measure(self, case: str) -> None:
-        forward(self.app, self.pid)
-        time.sleep(0.5)
+        self.app.front()
         page = self.place()
         spot = (page["x"] + page["width"] * 0.75, page["y"] + 14)
         before = max((one[0] for one in SAID.get("moves") or []), default=0)
@@ -262,12 +212,9 @@ class Drive:
     def caret(self, case: str, field: Rect) -> None:
         press((field["x"] + field["width"] - 12, field["y"] + field["height"] / 2))
         self.said(lambda s: s.get("focus") == "field")
-        found, area, stop = None, None, time.monotonic() + 10
-        while time.monotonic() < stop:
-            found = ax(self.ax_app, "AXFocusedUIElement")
-            if found is not None and ax(found, "AXRole") == "AXTextField":
-                break
-            time.sleep(0.3)
+        area = None
+        waited(lambda: ax(ax(self.ax_app, "AXFocusedUIElement"), "AXRole") == "AXTextField" or None, 10)
+        found = ax(self.ax_app, "AXFocusedUIElement")
         if found is None or ax(found, "AXRole") != "AXTextField":
             self.note(case, "the field to a screen reader", None, f"the focused element is {ax(found, 'AXRole') if found is not None else 'nothing'}")
             return
@@ -290,7 +237,7 @@ class Drive:
                 tried.append(f"{name.rsplit('.', 1)[-1]} not chosen")
                 continue
             press((origin[0] + page["width"] * 0.75, origin[1] + page["height"] * 0.6))
-            forward(self.app, self.pid)
+            self.app.front()
             press((field["x"] + field["width"] - 12, field["y"] + field["height"] / 2))
             time.sleep(2)
             before = windows()
@@ -355,10 +302,9 @@ def told(script: str) -> str:
     return subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=30, check=False).stdout.strip()
 def took_front(seconds: float) -> bool | str:
     told('tell application "Finder"\nactivate\nmake new Finder window\nend tell')
-    stop = time.monotonic() + 10
-    while (front := told('tell application "System Events" to get name of first process whose frontmost is true')) != "Finder" and time.monotonic() < stop:
-        time.sleep(0.3)
-    if front != "Finder":
+    ask = 'tell application "System Events" to get name of first process whose frontmost is true'
+    waited(lambda: told(ask) == "Finder" or None, 10)
+    if (front := told(ask)) != "Finder":
         return f"Finder did not take the front: {front or 'nothing'} is in front"
     print(f"Finder took the front for {seconds:.0f} s", flush=True)
     time.sleep(seconds)
@@ -411,62 +357,33 @@ const now = orden.pages.each().find(([id]) => id === %(web)s)?.[1]?.sent?.pane
 return at && now && at.width === now.width && at.height === now.height && at.x !== now.x ? true : { at, now }
 """,
 }
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
+def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/pops"
-    config = config_of(args.identifier)
-    fresh(config)
+    site = app.site(PAGE, SAID)
     front = took_front(6)
     if front is not True:
         raise SystemExit(front)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-popups-spaces-"))
-    process = subprocess.Popen(
-        [str(args.exe.resolve())],
-        env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)},
-        stdout=open(args.out / "app.log", "wb"),
-        stderr=subprocess.STDOUT,
-    )
-    drive: Drive | None = None
-    try:
-        app = endpoint(config, process.pid, secret)
-        app.up()
-        web = app.eval(f"return orden.workspace.openPage({json.dumps(url)})")
-        if not isinstance(web, str):
-            raise SystemExit(f"no page opened: {web}")
-        drive = Drive(app, process.pid, web)
-        print(f"typing with {drive.typing}", flush=True)
-        AXUIElementSetAttributeValue(drive.ax_app, "AXManualAccessibility", True)
-        drive.measure("placed after another app took the front")
-        for case, code in STAGES.items():
-            said = took_front(6) if code is None else app.eval(code % {"web": json.dumps(web)})
-            if said is not True:
-                drive.wrong.append(f"{case}: the app could not be brought there: {said}")
-                continue
-            time.sleep(2.5 if "full" in case or "windowed" in case else 1)
-            drive.measure(case)
-    finally:
-        if drive is not None:
-            drive.inputs.pick(drive.typing)
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
+    app.output = open(args.out / "app.log", "wb")
+    app.start()
+    app.ends.append(lambda: ended(app.process, gentle=True))
+    web = json.dumps(app.opened(site.url + "pops"))
+    drive = Drive(app, json.loads(web))
+    app.ends.append(lambda: drive.inputs.pick(drive.typing))
+    print(f"typing with {drive.typing}", flush=True)
+    AXUIElementSetAttributeValue(drive.ax_app, "AXManualAccessibility", True)
+    drive.measure("placed after another app took the front")
+    for case, code in STAGES.items():
+        said = took_front(6) if code is None else app.eval(code % {"web": web})
+        if said is not True:
+            app.wrong.append(f"{case}: the app could not be brought there: {said}")
+            continue
+        time.sleep(2.5 if "full" in case or "windowed" in case else 1)
+        drive.measure(case)
     for one in drive.unverified:
         print(f"::warning::{one}", flush=True)
-    for one in drive.wrong:
-        print(f"::error::{one}", flush=True)
-    (args.out / "measured.json").write_text(json.dumps({"wrong": drive.wrong, "unverified": drive.unverified, "measured": drive.measured}, indent=1), encoding="utf-8")
-    print(f"{len(drive.wrong)} wrong, {len(drive.unverified)} not measured", flush=True)
-    return 1 if drive.wrong else 0
+    (args.out / "measured.json").write_text(json.dumps({"wrong": app.wrong, "unverified": drive.unverified, "measured": drive.measured}, indent=1), encoding="utf-8")
+    print(f"{len(app.wrong)} wrong, {len(drive.unverified)} not measured", flush=True)
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, asked)
