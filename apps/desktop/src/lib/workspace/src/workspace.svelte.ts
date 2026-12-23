@@ -88,6 +88,7 @@ import {
   keepVersion,
   picturesBeside,
   windowNumber,
+  without,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
@@ -249,6 +250,11 @@ const PLACEHOLDER: Record<NewKind, string> = {
   pages: 'Untitled.pages',
   web: 'Untitled.url',
   database: 'Untitled',
+}
+const BLANK = {
+  note: () => Promise.resolve(''),
+  canvas: () => import('@orden/markdown/canvas').then((one) => one.blankCanvas()),
+  pages: () => import('@orden/markdown/pages').then((one) => one.blankPages(modes.pagesPaper)),
 }
 export type { Heading } from '../../documents/src/api'
 const STORAGE_KEY = 'orden:workspace'
@@ -439,8 +445,7 @@ class Workspace {
     twin.paneId = tab.paneId
     twin.essential = tab.essential
     this.tabs = this.tabs.map((one) => (one === tab ? twin : one))
-    const rest = Object.fromEntries(Object.entries(this.tuckedBy).filter(([key]) => key !== id))
-    this.tuckedBy = { ...rest, [twin.id]: tab }
+    this.tuckedBy = { ...without(this.tuckedBy, id), [twin.id]: tab }
     if (this.previewTabId === id) this.previewTabId = null
     if (this.heldTabId === id) this.heldTabId = twin.id
     if (front) this.activeTabId = twin.id
@@ -449,15 +454,10 @@ class Workspace {
   }
   private twinMade(tab: Tab, other: { kind: TabKind; words: string; title: string }): Tab {
     const here = this.panes.at(tab.paneId) ? this.activeSpaceId : null
-    const note = this.document({
-      kind: other.kind,
-      path: null,
-      name: other.title,
-      text: other.words,
-      dirty: false,
-      home: tab.note.home ?? here,
-    })
-    return new Tab(note, tab.paneId)
+    return this.fresh(other.kind, other.title, other.words, tab.note.home ?? here, tab.paneId)
+  }
+  private fresh(kind: TabKind, name: string, text = '', home: string | null = null, paneId = this.panes.focusedId) {
+    return new Tab(this.document({ kind, path: null, name, text, dirty: false, home }), paneId)
   }
   untuck(id: string): void {
     if (this.dropTwin(id)) this.persist()
@@ -465,7 +465,7 @@ class Workspace {
   private dropTwin(id: string): boolean {
     const twin = this.tuckedBy[id]
     if (!twin) return false
-    this.tuckedBy = Object.fromEntries(Object.entries(this.tuckedBy).filter(([key]) => key !== id))
+    this.tuckedBy = without(this.tuckedBy, id)
     this.gone(twin)
     return true
   }
@@ -506,14 +506,7 @@ class Workspace {
     const url = pages.addressOf(keeper.id) ?? keeper.address ?? this.webAddressOf(keeper)
     tab.apart = apartOf(keeper)
     tab.behind = keeper.path ?? keeper.behind
-    tab.note = this.document({
-      kind: 'web',
-      path: null,
-      name: url ? plainOrigin(url) : 'New tab',
-      text: '',
-      dirty: false,
-      home: this.spaceOf(keeper.note),
-    })
+    tab.note = this.fresh('web', url ? plainOrigin(url) : 'New tab', '', this.spaceOf(keeper.note)).note
     tab.address = url ?? undefined
     pages.named(tab.id, url, pages.of(keeper.id).title || tab.note.name)
   }
@@ -1407,13 +1400,10 @@ class Workspace {
     })
   }
   async newCanvas() {
-    const { blankCanvas } = await import('@orden/markdown/canvas')
-    this.openUnsaved('canvas', blankCanvas())
+    this.openUnsaved('canvas', await BLANK.canvas())
   }
   async newPages() {
-    const { blankPages } = await import('@orden/markdown/pages')
-    const { modes } = await import('../../modes/src/api')
-    this.openUnsaved('pages', blankPages(modes.pagesPaper))
+    this.openUnsaved('pages', await BLANK.pages())
   }
   openUnsaved(
     kind: 'note' | 'canvas' | 'pages' | 'terminal' | 'explorer' | 'pass' | 'time' | 'settings' | 'import',
@@ -1422,15 +1412,7 @@ class Workspace {
     beside: string | null = null,
     activate = true,
   ): Tab {
-    const file = this.document({
-      kind,
-      path: null,
-      name,
-      text,
-      dirty: false,
-      home: this.activeSpaceId,
-    })
-    const tab = this.add(new Tab(file, this.panes.focusedId), activate, beside)
+    const tab = this.add(this.fresh(kind, name, text, this.activeSpaceId), activate, beside)
     if (activate) {
       this.showNote()
       this.dropScaffolding(tab)
@@ -1444,9 +1426,8 @@ class Workspace {
       this.activate(held.id)
       return held
     }
-    const note = this.document({ kind: 'note', path: null, name, text, dirty: false })
-    note.reads = true
-    const tab = this.add(new Tab(note, this.panes.focusedId))
+    const tab = this.add(this.fresh('note', name, text))
+    tab.note.reads = true
     tab.reading = true
     this.showNote()
     this.persist()
@@ -1672,16 +1653,7 @@ class Workspace {
     const paneId = this.panes.focusedId
     const existing = this.tabs.find((tab) => tab.kind === 'graph' && tab.paneId === paneId)
     if (existing) this.panes.activate(paneId, existing.id)
-    else {
-      const note = this.document({
-        kind: 'graph',
-        path: null,
-        name: 'Graph',
-        text: '',
-        dirty: false,
-      })
-      this.add(new Tab(note, paneId))
-    }
+    else this.add(this.fresh('graph', 'Graph'))
     this.persist()
   }
   private settingsAsked = false
@@ -1711,8 +1683,7 @@ class Workspace {
   }
   openChat(thread?: string, name = 'New chat'): string {
     const was = thread ? this.tabs.find((one) => this.isHere(one, 'chat') && one.address === thread) : null
-    const tab =
-      was ?? new Tab(this.document({ kind: 'chat', path: null, name, text: '', dirty: false }), this.panes.focusedId)
+    const tab = was ?? this.fresh('chat', name)
     if (was) this.panes.activate(was.paneId, was.id)
     else {
       tab.address = thread
@@ -1725,21 +1696,14 @@ class Workspace {
     unawaited(surfaceLoad('pages').catch(() => undefined))
     const path = this.spelled(asked)
     const held = isPagesTarget(path) ? path : await this.heldBy(path)
-    if (held) {
-      if (held !== path) this.lockedLikeItsPaper(held, path)
-      await this.openPages(held, page, how)
+    if (held && held !== path) this.lockedLikeItsPaper(held, path)
+    if (!held && !(await this.mayTurn(path))) {
+      await this.openFile('pdf', path, page, how)
       return
     }
-    if (!(await this.mayTurn(path))) {
-      await this.openPaper(path, page, how)
-      return
-    }
-    const pageNote = await this.pageNoteForPdf(path)
-    if (!pageNote) {
-      await unread(path)
-      return
-    }
-    await this.openPages(pageNote, page, how)
+    const pageNote = held ?? (await this.pageNoteForPdf(path))
+    if (pageNote) await this.openPages(pageNote, page, how)
+    else await unread(path)
   }
   private async heldBy(path: string): Promise<string | null> {
     return (await services().pdfPages()).heldBy(path, this.rootHolding(path))
@@ -1748,22 +1712,30 @@ class Workspace {
     const { canWriteAt } = await import('../../sharing/src/api')
     return canWriteAt(path)
   }
-  private async openPaper(path: string, page: number | null, how: OpenHow) {
+  private async openFile(kind: 'pdf' | 'canvas' | 'pages', path: string, page: number | null, how: OpenHow) {
     const tab = this.showTab(
       await this.opened.opening(path, async () => {
-        const text = await this.paperText(path)
-        if (text === null) return unread(path).then(() => null)
-        const file = this.document({ kind: 'pdf', path, name: nameOf(path), text, dirty: false })
-        const tab = new Tab(file, this.panes.focusedId)
-        if (page !== null) tab.page = page
-        this.arrive(tab, how)
-        this.remember(path)
-        this.persist()
-        return file
+        const read = await this.readAs(kind, path, null)
+        if (read.kind !== 'text') return unread(path).then(() => null)
+        if (kind !== 'pdf') {
+          await waited()
+          links.canvasRead(path, read.text)
+        }
+        return this.openedOn(kind, path, read.text, how, (tab) => {
+          if (page !== null) tab.page = page
+        })
       }),
       how,
     )
     if (tab && page !== null && tab.page !== page) this.gotoPage = { path, page }
+  }
+  private openedOn(kind: TabKind, path: string, text: string, how: OpenHow, dress: (tab: Tab) => void): NoteDoc {
+    const tab = new Tab(this.document({ kind, path, name: nameOf(path), text, dirty: false }), this.panes.focusedId)
+    dress(tab)
+    this.arrive(tab, how)
+    this.remember(path)
+    this.persist()
+    return tab.note
   }
   private async paperText(path: string): Promise<string | null> {
     const { asItself } = await services().pdfPages()
@@ -1799,8 +1771,7 @@ class Workspace {
     return { pdf, root: this.rootHolding(path), move }
   }
   async openCanvas(asked: string, how: OpenHow = {}) {
-    const path = this.spelled(asked)
-    this.showTab(await this.opened.opening(path, () => this.openPlane(path, how)), how)
+    await this.openFile('canvas', this.spelled(asked), null, how)
   }
   showTab(note: NoteDoc | null, how: OpenHow = {}): Tab | null {
     if (!note) return null
@@ -1865,20 +1836,6 @@ class Workspace {
     }
     this.previewTabId = tab.id
   }
-  private async openPlane(path: string, how: OpenHow): Promise<NoteDoc | null> {
-    const text = await readText(path)
-    if (text === null) return unread(path).then(() => null)
-    const { parseAhead } = await import('@orden/markdown/canvas')
-    if (!parseAhead(text)) return unread(path).then(() => null)
-    await waited()
-    const file = this.document({ kind: 'canvas', path, name: nameOf(path), text, dirty: false })
-    const tab = new Tab(file, this.panes.focusedId)
-    this.arrive(tab, how)
-    links.canvasRead(path, text)
-    this.remember(path)
-    this.persist()
-    return file
-  }
   async openWeb(asked: string, how: OpenHow = {}) {
     const path = this.spelled(asked)
     const held = this.opened.at(path)
@@ -1939,20 +1896,10 @@ class Workspace {
       this.remember(opening)
       return null
     }
-    const file = this.document({
-      kind: 'web',
-      path: opening,
-      name: nameOf(opening),
-      text: text ?? '',
-      dirty: false,
+    return this.openedOn('web', opening, text ?? '', how, (tab) => {
+      if (said) tab.address = said.url
+      webPages().named(tab.id, said?.url ?? null, said?.title ?? shownName(nameOf(opening)))
     })
-    const tab = new Tab(file, this.panes.focusedId)
-    if (said) tab.address = said.url
-    webPages().named(tab.id, said?.url ?? null, said?.title ?? shownName(nameOf(opening)))
-    this.arrive(tab, how)
-    this.remember(opening)
-    this.persist()
-    return file
   }
   async convertWebsites(): Promise<number> {
     const root = this.activeSpace?.root
@@ -1961,15 +1908,7 @@ class Workspace {
   }
   openWebsite(inPrivate = false) {
     if (viewport.touch) return
-    const file = this.document({
-      kind: 'web',
-      path: null,
-      name: 'New tab',
-      text: '',
-      dirty: false,
-      home: this.activeSpaceId,
-    })
-    const tab = new Tab(file, this.panes.focusedId)
+    const tab = this.fresh('web', 'New tab', '', this.activeSpaceId)
     tab.inPrivate = inPrivate
     webPages().privately(tab.id, inPrivate)
     this.add(tab)
@@ -1988,15 +1927,7 @@ class Workspace {
     const from = this.tabs.find((one) => one.id === opener)
     const pane = from?.paneId ?? this.panes.focusedId
     const source = from ?? this.active
-    const file = this.document({
-      kind: 'web',
-      path: null,
-      name: plainOrigin(url),
-      text: '',
-      dirty: false,
-      home: source ? this.spaceOf(source.note) : this.activeSpaceId,
-    })
-    const tab = new Tab(file, pane)
+    const tab = this.fresh('web', plainOrigin(url), '', source ? this.spaceOf(source.note) : this.activeSpaceId, pane)
     tab.address = url
     const pages = webPages()
     pages.named(tab.id, url, plainOrigin(url))
@@ -2081,8 +2012,7 @@ class Workspace {
   async openPages(asked: string, page: number | null = null, how: OpenHow = {}) {
     const path = this.spelled(asked)
     await this.holdPaperBeside(path)
-    const tab = this.showTab(await this.opened.opening(path, () => this.openDeck(path, page, how)), how)
-    if (tab && page !== null && tab.page !== page) this.gotoPage = { path, page }
+    await this.openFile('pages', path, page, how)
   }
   private async holdPaperBeside(path: string) {
     const pdf = path.replace(/\.pages$/i, '.pdf')
@@ -2095,30 +2025,24 @@ class Workspace {
         log('warn', `notebook beside its PDF: ${path} - ${String(error)}`)
       })
   }
-  private async openDeck(path: string, page: number | null, how: OpenHow): Promise<NoteDoc | null> {
-    const text = await readText(path)
-    if (text === null) return unread(path).then(() => null)
-    const { parseAhead } = await import('@orden/markdown/canvas')
-    if (!parseAhead(text)) return unread(path).then(() => null)
-    const file = this.document({ kind: 'pages', path, name: nameOf(path), text, dirty: false })
-    const tab = new Tab(file, this.panes.focusedId)
-    if (page !== null) tab.page = page
-    this.arrive(tab, how)
-    links.canvasRead(path, text)
-    this.remember(path)
-    this.persist()
-    return file
+  createNote(folder?: string, named?: string) {
+    return this.create('note', folder, named)
   }
-  async createPages(folder?: string, named?: string) {
+  createCanvas(folder?: string, named?: string) {
+    return this.create('canvas', folder, named)
+  }
+  createPages(folder?: string, named?: string) {
+    return this.create('pages', folder, named)
+  }
+  private async create(kind: keyof typeof BLANK, folder?: string, named?: string) {
     const dir = folder ?? this.activeSpace?.root
     if (!dir || !(await this.takesWritesAt(dir))) return
-    if (named === undefined && this.startNaming('pages', dir)) return
-    const { blankPages } = await import('@orden/markdown/pages')
-    const { modes } = await import('../../modes/src/api')
-    const name = await this.freeNameOnDisk(dir, named ?? PLACEHOLDER.pages)
-    await this.made(dir, 'pages', name, blankPages(modes.pagesPaper))
+    if (named === undefined && this.startNaming(kind, dir)) return
+    const text = await BLANK[kind]()
+    const name = await this.freeNameOnDisk(dir, named ?? PLACEHOLDER[kind])
+    await this.made(dir, kind, name, text, kind === 'note' && named === undefined)
   }
-  private async made(dir: string, kind: 'note' | 'canvas' | 'pages', name: string, text: string, titling = false) {
+  private async made(dir: string, kind: keyof typeof BLANK, name: string, text: string, titling = false) {
     const path = await asked(() => writeNewNote(joinPath(dir, name), text))
     if (path === null) return
     this.showEntry(this.freshEntry(path, false))
@@ -3184,13 +3108,6 @@ class Workspace {
   writeNoteText(path: string, before: string, after: string): Promise<boolean> {
     return text.writeNoteText(this, path, before, after)
   }
-  async createNote(folder?: string, named?: string) {
-    const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.takesWritesAt(dir))) return
-    if (named === undefined && this.startNaming('note', dir)) return
-    const name = await this.freeNameOnDisk(dir, named ?? PLACEHOLDER.note)
-    await this.made(dir, 'note', name, '', named === undefined)
-  }
   async noteFrom(text: string, folder?: string): Promise<string | null> {
     const dir = folder ?? this.activeSpace?.root
     if (!dir) return null
@@ -3202,14 +3119,6 @@ class Workspace {
     await this.loadTree()
     this.persist()
     return path
-  }
-  async createCanvas(folder?: string, named?: string) {
-    const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.takesWritesAt(dir))) return
-    if (named === undefined && this.startNaming('canvas', dir)) return
-    const { blankCanvas } = await import('@orden/markdown/canvas')
-    const name = await this.freeNameOnDisk(dir, named ?? PLACEHOLDER.canvas)
-    await this.made(dir, 'canvas', name, blankCanvas())
   }
   createInside(path: string, make = (folder: string): unknown => this.createNote(folder)): Promise<void> {
     return this.undone.step(async () => {
@@ -3286,11 +3195,9 @@ class Workspace {
     if (name === null) return
     const dir = folderOf(path)
     const space = this.spaces.find((one) => samePath(one.root, path))
-    if (making === 'canvas') await this.createCanvas(dir, name)
-    else if (making === 'pages') await this.createPages(dir, name)
-    else if (making === 'web') await this.createWebsite(dir, name)
+    if (making === 'web') await this.createWebsite(dir, name)
     else if (making === 'database') await (await tabKindLoaded('view')).make?.(dir, name)
-    else if (making) await this.createNote(dir, name)
+    else if (making) await this.create(making, dir, name)
     else if (space) await this.renameSpace(space.id, name)
     else await this.renameRow(path, name)
   }
@@ -3777,15 +3684,8 @@ class Workspace {
   private plainCopyOf(tab: Tab, paneId: string): Tab {
     const words = tab.kind === 'terminal' && tab.path === null ? shellWords(tab.doc) : null
     if (!words) return new Tab(tab.note, paneId)
-    const note = this.document({
-      kind: 'terminal',
-      path: null,
-      name: tab.note.name,
-      text: JSON.stringify({ ...words, key: '', via: undefined }),
-      dirty: false,
-      home: tab.note.home,
-    })
-    return new Tab(note, paneId)
+    const shell = JSON.stringify({ ...words, key: '', via: undefined })
+    return this.fresh('terminal', tab.note.name, shell, tab.note.home, paneId)
   }
   canDuplicateTab(tab: Tab): boolean {
     return !viewport.touch && tab.kind !== 'graph' && tab.kind !== 'chat' && !TAB_KINDS[tab.kind].single
