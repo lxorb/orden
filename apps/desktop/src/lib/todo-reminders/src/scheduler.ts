@@ -1,5 +1,5 @@
 import { oneAtATime } from '../../platform/src/api'
-import { type Reminder, remindersOf, samePlan, type Todo } from '../../tasks-model/src/api'
+import { cameDue, type Reminder, remindersOf, samePlan, type Todo } from '../../tasks-model/src/api'
 
 export const QUIET = 400
 const HORIZON = 21 * 86_400_000
@@ -14,7 +14,8 @@ export interface Host {
 export class Scheduler {
   private handed: readonly Reminder[] | null = null
   private pending: (() => void) | null = null
-  private readonly waiting = new Map<string, { one: Reminder; stop: () => void }>()
+  private system = false
+  private readonly waiting = new Map<string, () => void>()
   private readonly rung = new Set<string>()
   constructor(private readonly host: Host) {}
   changed(): void {
@@ -26,45 +27,42 @@ export class Scheduler {
   }
   stop(): void {
     this.pending?.()
-    for (const { stop } of this.waiting.values()) stop()
+    for (const stop of this.waiting.values()) stop()
     this.waiting.clear()
   }
   readonly pass = oneAtATime(() => this.run())
   private async run(): Promise<void> {
     const held = this.host.todos()
     if (held === null) return
-    const wanted = remindersOf(held, this.host.now(), this.host.before())
-    if (this.handed && samePlan(this.handed, wanted)) return
-    this.handed = wanted
-    const system = await this.host.hand(wanted).catch(() => {
-      if (this.handed === wanted) this.handed = null
-      return false
-    })
-    this.ring(system ? [] : wanted)
+    const now = this.host.now()
+    const before = this.host.before()
+    const wanted = [...cameDue(held, now, before), ...remindersOf(held, now, before)]
+    if (!this.handed || !samePlan(this.handed, wanted)) {
+      this.handed = wanted
+      this.system = await this.host.hand(wanted).catch(() => {
+        this.handed = null
+        return false
+      })
+    }
+    const due = (one: Reminder) => !this.rung.has(one.id) && (one.at > now || this.waiting.has(one.id))
+    this.ring(this.system ? [] : wanted.filter(due))
   }
   private ring(plan: readonly Reminder[]): void {
     const now = this.host.now()
-    for (const { one, stop } of this.waiting.values()) {
-      stop()
-      if (one.at <= now) this.show(one)
-    }
+    for (const stop of this.waiting.values()) stop()
     this.waiting.clear()
     for (const one of plan) {
       const wait = one.at - now
-      if (this.rung.has(one.id) || wait > HORIZON) continue
+      if (wait > HORIZON) continue
       const stop = this.host.later(
         () => {
           this.waiting.delete(one.id)
-          this.show(one)
+          this.rung.add(one.id)
+          this.host.show(one)
         },
         Math.max(wait, 0),
       )
-      this.waiting.set(one.id, { one, stop })
+      this.waiting.set(one.id, stop)
     }
-  }
-  private show(one: Reminder): void {
-    if (this.rung.has(one.id)) return
-    this.rung.add(one.id)
-    this.host.show(one)
   }
 }

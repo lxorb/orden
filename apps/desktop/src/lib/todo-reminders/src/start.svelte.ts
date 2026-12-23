@@ -25,7 +25,7 @@ const host: Host = {
   now: () => Date.now(),
   async hand(plan: readonly Reminder[]) {
     if (!isDesktop) {
-      if (plan.length) askToShow()
+      if (plan.some((one) => one.at > Date.now())) askToShow()
       return false
     }
     const reminders = plan.map((one) => ({ ...one, tomorrow: untilTomorrow(one.at) }))

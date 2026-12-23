@@ -3,6 +3,7 @@ import { occurrenceOf, type Todo } from './todo'
 
 export const REMIND_AT = 9
 export const REMINDERS_MOST = 64
+const LATE = 7 * 86_400_000
 export interface Reminder {
   id: string
   at: number
@@ -41,6 +42,8 @@ export function remindersOf(todos: readonly Todo[], now: number, before: number,
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))
     .slice(0, most)
 }
+export const cameDue = (todos: readonly Todo[], now: number, before: number): Reminder[] =>
+  remindersOf(todos, now - LATE, before, Infinity).filter((one) => one.at <= now)
 export function samePlan(a: readonly Reminder[], b: readonly Reminder[]): boolean {
   return (
     a.length === b.length &&

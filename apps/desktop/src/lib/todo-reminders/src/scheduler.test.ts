@@ -67,12 +67,23 @@ describe('the scheduler of todo reminders', () => {
     expect(shown).toEqual(['Water the plants'])
     scheduler.stop()
   })
-  test('leaves the ringing to the system when it took the plan', async () => {
+  test('leaves the ringing to the system, and never withdraws one because its moment came', async () => {
     system = true
     const scheduler = made()
     scheduler.changed()
-    await vi.advanceTimersByTimeAsync(180_000)
-    expect(handed[0]).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(QUIET)
+    vi.setSystemTime(NINE + 1)
+    scheduler.changed()
+    await vi.advanceTimersByTimeAsync(QUIET)
+    expect(handed.map((plan) => plan.map((one) => one.at))).toEqual([[NINE]])
+    held = [todo({}), todo({ id: 'tw2', deadline: '2026-12-05' })]
+    scheduler.changed()
+    await vi.advanceTimersByTimeAsync(QUIET)
+    expect(handed.at(-1)?.map((one) => one.path)).toEqual(['tw1', 'tw2'])
+    held = [todo({ done: true })]
+    scheduler.changed()
+    await vi.advanceTimersByTimeAsync(QUIET)
+    expect(handed.at(-1)).toEqual([])
     expect(shown).toEqual([])
     scheduler.stop()
   })
@@ -109,7 +120,7 @@ describe('the scheduler of todo reminders', () => {
     await vi.advanceTimersByTimeAsync(QUIET)
     vi.setSystemTime(NINE + 60_000)
     scheduler.changed()
-    await vi.advanceTimersByTimeAsync(QUIET)
+    await vi.advanceTimersByTimeAsync(QUIET + 1)
     expect(shown).toEqual(['Water the plants'])
     await vi.advanceTimersByTimeAsync(180_000)
     expect(shown).toEqual(['Water the plants'])

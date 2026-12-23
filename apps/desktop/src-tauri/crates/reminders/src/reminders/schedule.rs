@@ -20,7 +20,8 @@ pub fn make_so(
     let held = system.scheduled()?;
     let mut changes = Changes::default();
     for id in &held {
-        if moved.contains(id) || !wanted.iter().any(|(one, _)| &one.id == id && one.at > now) {
+        let kept = |one: &Planned| &one.id == id && (one.at <= now || !moved.contains(id));
+        if !wanted.iter().any(|(one, _)| kept(one)) {
             system.remove(id)?;
             changes.removed.push(id.clone());
         }
@@ -102,14 +103,14 @@ pub(super) mod tests {
         assert!(fake.asked.borrow().is_empty());
     }
     #[test]
-    fn a_moment_gone_is_not_handed_over_and_one_held_is_let_go() {
+    fn one_still_to_ring_though_its_moment_is_gone_stays_unless_the_plan_lets_it_go() {
         let fake = Fake::default();
         fake.held.borrow_mut().push("late".into());
-        let changes =
-            make_so(&fake, &wanted(&[("late", 900), ("past", 500)]), &[], &Words::default(), 1000)
-                .expect("the pass");
-        assert_eq!(changes.added, Vec::<String>::new());
-        assert_eq!(changes.removed, ["late"]);
+        fake.held.borrow_mut().push("done".into());
+        let plan = wanted(&[("past", 500), ("late", 900)]);
+        let changes = make_so(&fake, &plan, &["late".to_owned()], &Words::default(), 1000)
+            .expect("the pass");
+        assert_eq!(changes, Changes { added: Vec::new(), removed: vec!["done".into()] });
     }
     #[test]
     fn one_held_at_another_moment_is_set_again_at_its_own() {

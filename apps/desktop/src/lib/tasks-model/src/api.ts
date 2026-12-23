@@ -57,4 +57,4 @@ export {
   movedPatch,
   orderedColumns,
 } from './board'
-export { REMIND_AT, type Reminder, REMINDERS_MOST, remindersOf, samePlan } from './reminders'
+export { cameDue, REMIND_AT, type Reminder, REMINDERS_MOST, remindersOf, samePlan } from './reminders'
