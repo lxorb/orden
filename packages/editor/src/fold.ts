@@ -14,7 +14,8 @@ import {
   type Line,
   Prec,
   type StateCommand,
-  type Transaction,
+  type Text,
+  Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view'
@@ -363,9 +364,37 @@ const caretInSight = [
     },
   ]),
 ]
+const OVERWRITES = ['input.type', 'input.paste', 'delete.selection', 'delete.forward', 'delete.backward']
+const hiddenKept = EditorState.transactionFilter.of((made) => {
+  const overwrites = OVERWRITES.some((event) => made.isUserEvent(event))
+  if (!overwrites && !made.isUserEvent('input')) return made
+  const { doc } = made.startState
+  const folds = shutAfter(made)
+  const kept: FoldRange[] = []
+  const changes: { from: number; to: number; insert: Text }[] = []
+  made.changes.iterChanges((from, to, _fromB, _toB, insert) => {
+    const takes = overwrites || !insert.toString().trim()
+    const hidden = folds.find(
+      (one) => takes && from <= one.from && from >= doc.lineAt(one.from).from && (to === one.to || to === one.to + 1),
+    )
+    if (hidden) kept.push(hidden)
+    changes.push({ from, to: hidden?.from ?? to, insert })
+  })
+  if (!kept.length) return made
+  const set = made.startState.changes(changes)
+  const carets = changes.map(({ from, insert }) => EditorSelection.cursor(set.mapPos(from, -1) + insert.length))
+  return {
+    changes: set,
+    selection: EditorSelection.create(carets),
+    effects: kept.map(({ from, to }) => unfoldEffect.of({ from: set.mapPos(from, 1), to: set.mapPos(to, -1) })),
+    scrollIntoView: true,
+    userEvent: made.annotation(Transaction.userEvent) ?? 'input',
+  }
+})
 export const folding = (): Extension => [
   codeFolding({ placeholderDOM: placeholder }),
   Prec.high(caretInSight),
+  hiddenKept,
   hinges,
   foldMovement(),
 ]

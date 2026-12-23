@@ -225,6 +225,24 @@ describe('a folded block', () => {
     expect(shown(view.state)).toBe(wanted)
     expect(foldLines(view.state)).toEqual(folds)
   })
+  test.each([
+    ['words typed', '«# Plan\nhidden»\n# Later', 'input.type', 'x', 'x‸\nhidden\n# Later'],
+    ['words typed', '# «Plan\nhidden\n»# Later', 'input.type', 'x', '# x‸\nhidden\n# Later'],
+    ['a paste', '# «Plan\nhidden»', 'input.paste', 'New', '# New‸\nhidden'],
+    ['Enter', '# Pl«an\nhidden»\n# Later', 'input', '\n', '# Pl\n‸\nhidden\n# Later'],
+    ['Delete', '# «Plan\nhidden»\n# Later', 'delete.selection', '', '‸\nhidden\n# Later'],
+    ['Cut', '# «Plan\nhidden»\n# Later', 'delete.cut', '', '‸# Later'],
+    ['words typed', '«Lead\n\n# Plan\nhidden»\n# Later', 'input.type', 'x', 'x‸\n# Later'],
+  ])('%s over %j leaves what only the fold hides, and shows it', (_what, marked, userEvent, words, wanted) => {
+    const view = noteView(marked)
+    const { anchor, head } = view.state.selection.main
+    view.dispatch({ selection: { anchor: marked.replace('«', '').indexOf('Plan') } })
+    foldAtCaret(view)
+    view.dispatch({ selection: { anchor, head } })
+    view.dispatch(view.state.replaceSelection(words), { userEvent })
+    expect(shown(view.state)).toBe(wanted)
+    expect(foldLines(view.state)).toEqual([])
+  })
   test('opens when undo puts the caret at its hidden end', () => {
     const view = noteView('# Plan\nhidden‸\n# Later')
     typed(view, ' words')
