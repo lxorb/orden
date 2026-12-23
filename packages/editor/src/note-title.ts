@@ -1,5 +1,6 @@
+import { cursorDocStart, cursorPageUp, selectDocStart, selectPageUp } from '@codemirror/commands'
 import { EditorSelection, EditorState, type Extension, Facet, type SelectionRange, StateField } from '@codemirror/state'
-import { BlockType, Decoration, type DecorationSet, EditorView } from '@codemirror/view'
+import { BlockType, type Command, Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { element } from './element'
 import { OrdenWidget } from './live-preview/widget'
@@ -54,14 +55,15 @@ export function intoText(view: EditorView): void {
   view.focus()
   view.dispatch({ selection: { anchor: Math.min(anchor, view.state.doc.length) }, scrollIntoView: true })
 }
-export function upIntoTitle(view: EditorView): boolean {
-  const { main } = view.state.selection
-  if (!main.empty || view.state.doc.lineAt(main.head).number !== 1) return false
-  const here = view.coordsAtPos(main.head)
+function onFirstRow(view: EditorView): boolean {
+  const { head } = view.state.selection.main
+  if (view.state.doc.lineAt(head).number !== 1) return false
+  const here = view.coordsAtPos(head)
   const top = view.coordsAtPos(0)
-  if (here && top && here.top - top.top > 2) return false
-  return focusTitle(view)
+  return !here || !top || here.top - top.top <= 2
 }
+export const upIntoTitle = (view: EditorView): boolean =>
+  view.state.selection.main.empty && onFirstRow(view) && focusTitle(view)
 const behindHead = (range: SelectionRange): boolean => range.empty && range.head === 0 && range.assoc < 0
 const caretUnderHead = EditorState.transactionFilter.of((transaction) => {
   const picked = transaction.selection
@@ -82,7 +84,24 @@ const topShown = EditorView.scrollHandler.of((view, range) => {
   scroller.scrollTop = 0
   return true
 })
+const withHead =
+  (up: Command): Command =>
+  (view) => {
+    const went = up(view)
+    if (!onFirstRow(view)) return went
+    view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'end' }) })
+    return true
+  }
+const page = { run: withHead(cursorPageUp), shift: withHead(selectPageUp) }
+const start = { run: withHead(cursorDocStart), shift: withHead(selectDocStart) }
+const headKeys = keymap.of([
+  { key: 'PageUp', ...page },
+  { mac: 'Ctrl-ArrowUp', ...page },
+  { key: 'Mod-Home', ...start },
+  { mac: 'Cmd-ArrowUp', ...start },
+])
 export const noteTitle = (mount: TitleMount): Extension => [
+  headKeys,
   titleMount.of(mount),
   heads,
   measuring,

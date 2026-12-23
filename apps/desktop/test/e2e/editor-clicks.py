@@ -149,6 +149,19 @@ def top(page) -> None:
             page.keyboard.press(one)
             DRIVE.settled(page)
         rests(name)
+    for down, below in ((500, "40"), (46, "box.clientHeight + 12")):
+        page.evaluate(f"""async () => {{
+          const [view, box] = [window.orden, {BOX}]
+          box.scrollTop = {down}
+          await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)))
+          const x = view.contentDOM.getBoundingClientRect().left + 40
+          const at = view.posAtCoords({{ x, y: box.getBoundingClientRect().top + {below} }}, false)
+          view.dispatch({{ selection: {{ anchor: at }} }})
+        }}""")
+        for _ in range(2):
+            page.keyboard.press("PageUp")
+            DRIVE.settled(page)
+        rests(f"PageUp from {down} px down with the caret {below} px under the edge")
     page.locator(".orden-note-head [data-title]", has_text="Long").wait_for()
     DRIVE.reading(page)
     wheel("the wheel while reading")
