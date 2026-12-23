@@ -40,10 +40,9 @@ function siteInFront(): Place | null {
   const site = siteOf(tab.address)
   return site ? { key: site, name: site } : null
 }
-const shown = () => document.visibilityState === 'visible'
 const near = (): Sensed => ({
   idleMs: Date.now() - lastInput,
-  front: shown() && document.hasFocus(),
+  front: document.visibilityState === 'visible' && document.hasFocus(),
   app: null,
   lid: null,
   locked: null,
@@ -60,7 +59,7 @@ const sampler = new Sampler({
   seen: (sensed, at) => {
     if (leading && sensed.app) appIcons.seen(sensed.app)
     const here = (sensed.idleMs ?? 0) < AWAY && sensed.locked !== true && sensed.lid !== false
-    const front = here && (sensed.front ?? shown()) && document.hasFocus()
+    const front = here && sensed.front
     tracker.seen({
       at,
       places: here
