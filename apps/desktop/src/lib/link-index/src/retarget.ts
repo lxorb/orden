@@ -22,9 +22,8 @@ import {
   type Retargeting,
   stillReaches,
 } from './links.svelte'
-import { grouped } from './named'
 import { services } from './services'
-import { carried } from './told'
+import { carried, grouped } from './told'
 
 type Fragment = Pick<Wikilink, 'heading' | 'block'>
 const WHOLE: Fragment = { heading: null, block: null }
