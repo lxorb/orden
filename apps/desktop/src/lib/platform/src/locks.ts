@@ -332,13 +332,9 @@ export function heldForLife(name: string, run: () => Promise<unknown>, signal?: 
       await waited(ANSWERS_WITHIN)
       works = await locksWork(locks)
     }
-    try {
-      if (works) locks.request(name, signal ? { signal } : {}, go).catch(() => void go())
-      else void go()
-    } catch {
-      void go()
-    }
-  })()
+    if (works) await locks.request(name, signal ? { signal } : {}, go)
+    else void go()
+  })().catch(() => void go())
 }
 export async function holdIfFree(name: string): Promise<(() => void) | null> {
   const locks = locksHere()
