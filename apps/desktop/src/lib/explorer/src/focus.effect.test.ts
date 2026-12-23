@@ -88,6 +88,9 @@ test('a row put in the trash leaves the keyboard on the next row, so Ctrl+Z righ
     key('ArrowUp')
     await settle()
     expect(focusedName()).toBe('alpha.txt')
+    ;(document.activeElement as HTMLElement).blur()
+    key('z', { ctrlKey: true })
+    expect(undo).toHaveBeenCalledTimes(2)
   } finally {
     undo.mockRestore()
   }

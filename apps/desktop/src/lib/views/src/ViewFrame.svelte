@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { keyElsewhere, arrive } from '../../ui-kit/src/api'
+  import { arrive, tabKeys } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { workspace } from '../../workspace/src/api'
   import AddRow from './AddRow.svelte'
@@ -17,7 +17,7 @@
   import ViewHead from './ViewHead.svelte'
   import { layoutOf } from './words'
 
-  const { kit, title }: { kit: Kit; title: string } = $props()
+  const { kit, title, focused = false }: { kit: Kit; title: string; focused?: boolean } = $props()
   const live = $derived(kit.live)
   const layout = $derived(layoutOf(live.view?.type ?? 'table'))
   let adding = $state(false)
@@ -25,9 +25,8 @@
   const ghost = ghostOwner()
   onDestroy(ghost.release)
   dayWhileShown()
-  function keydown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+  function keydown(event: KeyboardEvent) {
     const target = event.target
-    if (keyElsewhere(event, event.currentTarget)) return
     if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return
     if (shortcuts.pressed('edit.undo', event)) {
       event.preventDefault()
@@ -57,8 +56,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="frame" class:compact={kit.compact} onkeydown={keydown}>
+<div class="frame" class:compact={kit.compact} {@attach tabKeys(() => focused, keydown)}>
   <ViewHead {kit} {title} onadd={add} />
   {#if adding}
     <div class="adding"><AddRow {kit} {asked} onclose={() => (adding = false)} /></div>

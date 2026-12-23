@@ -53,7 +53,7 @@ async function shown(base: string, first: readonly Row[]) {
   held = first
   reads(base)
   const ViewTab = (await loadViewTab()).default
-  made = mount(ViewTab, { target, props: { tab: { path: FILE, doc: '', shown: 'All' } as never } })
+  made = mount(ViewTab, { target, props: { tab: { path: FILE, doc: '', shown: 'All' } as never, focused: true } })
   await settle()
 }
 function rowsAre(next: readonly Row[]) {

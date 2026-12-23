@@ -7,7 +7,7 @@
   import { readViewSpec } from '../../tab-kinds/src/api'
   import ViewFrame from './ViewFrame.svelte'
 
-  const { tab }: { tab: Tab } = $props()
+  const { tab, focused }: { tab: Tab; focused: boolean } = $props()
   const which = $derived.by(() => {
     const spec = readViewSpec(tab.doc) ?? {}
     return JSON.stringify([spec.builtin, spec.space, spec.path, spec.tag, spec.view])
@@ -37,7 +37,7 @@
 
 <div class="view-tab" data-region="editor">
   {#key made}
-    <ViewFrame kit={made.kit} title={tab.shown} />
+    <ViewFrame kit={made.kit} title={tab.shown} {focused} />
   {/key}
 </div>
 

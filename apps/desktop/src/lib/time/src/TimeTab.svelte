@@ -5,7 +5,7 @@
   import { dayOf, dur, fly, localDate, midnightOf } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { DateField } from '../../ui-controls/src/api'
-  import { DIVIDER, hang, menu, overlays, segmented } from '../../ui-kit/src/api'
+  import { DIVIDER, hang, menu, overlays, segmented, tabKeys } from '../../ui-kit/src/api'
   import type { TimeTabHeld } from '@orden/contracts'
   import Activities from './Activities.svelte'
   import Blocks from './Blocks.svelte'
@@ -23,7 +23,6 @@
   import { ticking, watchedMinutes } from './watched.svelte'
 
   const { tab, focused }: { tab: TimeTabHeld; focused: boolean } = $props()
-  let root = $state<HTMLElement | null>(null)
   const me = crypto.randomUUID()
   const first = untrack(() => readSpec(tab.doc))
   let kind = $state<Kind>(first.range)
@@ -120,10 +119,7 @@
       : undefined,
   )
   function keyed(event: KeyboardEvent) {
-    const from = event.target
-    if (!focused || event.defaultPrevented || !(from instanceof Element)) return
-    if (from !== document.body && !root?.contains(from)) return
-    if (from.closest('input, textarea, select, [contenteditable]')) return
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
     const redo = shortcuts.pressed('edit.redo', event) || shortcuts.pressed('edit.redo.alt', event)
     if (!redo && !shortcuts.pressed('edit.undo', event)) return
     if (undone(redo)) event.preventDefault()
@@ -144,9 +140,7 @@
   ] as const
 </script>
 
-<svelte:window onkeydown={keyed} />
-
-<div class="tab" data-time-tab bind:this={root}>
+<div class="tab" data-time-tab {@attach tabKeys(() => focused, keyed)}>
   <div class="page">
     <NowCard {now} onmanage={manage} />
 

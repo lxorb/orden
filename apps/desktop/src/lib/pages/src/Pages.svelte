@@ -10,10 +10,10 @@
   import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs'
   import type { IconNode } from 'lucide'
   import {
-    keyElsewhere,
     longPress,
     said,
     surfaceScrollbar,
+    tabKeys,
     viewport,
     DIVIDER,
     menu,
@@ -1239,9 +1239,8 @@
   const typing = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement &&
     (target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
-  function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+  function keyed(event: KeyboardEvent) {
     if (store.editing !== null || typing(event.target)) return
-    if (keyElsewhere(event, event.currentTarget)) return
     if (shortcuts.pressed('canvas.find', event)) {
       event.preventDefault()
       finding = true
@@ -1331,7 +1330,6 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="pages"
   bind:this={host}
@@ -1345,8 +1343,11 @@
   {onpointercancel}
   onpointerleave={(event) => gone(event.pointerType === 'mouse')}
   {onwheel}
-  {onkeydown}
-  onkeyup={(event) => tools.released(event)}
+  {@attach tabKeys(
+    () => focused,
+    keyed,
+    (event) => tools.released(event),
+  )}
   {ondblclick}
   {oncontextmenu}
   use:middleDrag

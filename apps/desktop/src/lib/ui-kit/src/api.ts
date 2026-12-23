@@ -175,7 +175,7 @@ export const outsideDrops = () => import('./outside-drops')
 export const reloadWhen = () => import('./reload-when')
 export { escapeLeaves, fullscreen, holdsKeys, type KeyHolder } from './fullscreen.svelte'
 export { keyboardStays, staysOn, takesCaret } from './caret'
-export { keyElsewhere } from './layer-keys'
+export { keyElsewhere, tabKeys } from './layer-keys'
 export { default as Door } from './Door.svelte'
 export { default as Unloaded } from './Unloaded.svelte'
 export const toastDoor = readied(() => import('./Toast.svelte'))

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localNumber } from '../../platform/src/api'
-  import { keyElsewhere } from '../../ui-kit/src/api'
+  import { tabKeys } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { shortcuts } from '../../shortcuts/src/api'
   import { fileClipboard, workspace } from '../../workspace/src/api'
@@ -49,9 +49,8 @@
     const size = readableSize(picked.reduce((sum, one) => sum + one.size, 0))
     return picked.length === 1 ? `${all}, 1 selected (${size})` : `${all}, ${picked.length} selected (${size})`
   })
-  function onkey(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+  function onkey(event: KeyboardEvent) {
     if (event.defaultPrevented || event.target instanceof HTMLInputElement) return
-    if (keyElsewhere(event, event.currentTarget)) return
     const pressed = (id: string) => shortcuts.pressed(id, event)
     let run: (() => unknown) | null = null
     const chosen = view.chosen
@@ -93,8 +92,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="explorer" data-region="editor" onkeydown={onkey}>
+<div class="explorer" data-region="editor" {@attach tabKeys(() => focused, onkey)}>
   <ExplorerBar {view} bind:typing bind:filtering onleave={() => list?.focus()} />
   <div class="body">
     {#if explorerPrefs.places}

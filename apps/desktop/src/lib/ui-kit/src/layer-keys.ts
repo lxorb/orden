@@ -1,3 +1,7 @@
+import type { Attachment } from 'svelte/attachments'
+import { on } from 'svelte/events'
+import { overlays } from './overlays'
+
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]'
 const CONTROLS =
   'button:not([role]), a[href]:not([role]), summary:not([role]), select:not([role]), [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="slider"], [role="spinbutton"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
@@ -30,4 +34,28 @@ function keyForControl(event: Event, from: Element | null, host?: Element | null
 export function keyElsewhere(event: Event, host?: Element | null): boolean {
   const from = event.target instanceof Element ? event.target : null
   return keyFromLayer(from, host) || keyForControl(event, from, host)
+}
+type Hears = (event: KeyboardEvent) => void
+export function tabKeys(front: () => boolean, pressed: Hears, released?: Hears): Attachment<HTMLElement> {
+  const nowhere = (event: Event) => event.target === document.body
+  return (host) => {
+    const stops = [
+      on(host, 'keydown', (event) => {
+        if (!keyElsewhere(event, host)) pressed(event)
+      }),
+      on(window, 'keydown', (event) => {
+        if (nowhere(event) && front() && !event.defaultPrevented && !overlays.depth) pressed(event)
+      }),
+    ]
+    if (released)
+      stops.push(
+        on(host, 'keyup', released),
+        on(window, 'keyup', (event) => {
+          if (nowhere(event)) released(event)
+        }),
+      )
+    return () => {
+      for (const stop of stops) stop()
+    }
+  }
 }

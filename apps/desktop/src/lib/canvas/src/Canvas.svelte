@@ -1,11 +1,11 @@
 <script lang="ts">
   import {
-    keyElsewhere,
     carriedFiles,
     carriesFiles,
     dragged as draggedPaths,
     dropOver,
     isTreeDrag,
+    tabKeys,
     viewport,
     menu,
   } from '../../ui-kit/src/api'
@@ -1123,8 +1123,8 @@
     if (!(target instanceof HTMLElement)) return false
     return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
   }
-  function onKeyDown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
-    if (typing(event.target) || keyElsewhere(event, event.currentTarget)) return
+  function onKeyDown(event: KeyboardEvent) {
+    if (typing(event.target)) return
     if (event.key === ' ' && store.editing === null) {
       event.preventDefault()
       send({ kind: 'space', down: true })
@@ -1348,8 +1348,7 @@
   onpointerleave={(event) => gone(event.pointerType === 'mouse')}
   onclick={onTapClick}
   ondblclick={onDoubleClick}
-  onkeydown={onKeyDown}
-  onkeyup={onKeyUp}
+  {@attach tabKeys(() => focused, onKeyDown, onKeyUp)}
   onfocusout={onFocusOut}
   oncopy={onCopy}
   oncut={onCut}

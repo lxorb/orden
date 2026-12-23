@@ -3,7 +3,7 @@
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
   import { onMount, type Snippet, untrack } from 'svelte'
-  import { closeOnBack, reloading } from '../../ui-kit/src/api'
+  import { closeOnBack, reloading, tabKeys } from '../../ui-kit/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -136,8 +136,13 @@
   {/if}
 {/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="pass" bind:clientWidth={width} onkeydown={onkey} data-region="editor" data-columns={columns}>
+<div
+  class="pass"
+  bind:clientWidth={width}
+  data-region="editor"
+  data-columns={columns}
+  {@attach tabKeys(() => focused, onkey)}
+>
   {#if pass.state === 'locked'}
     <PassLock {focused} />
   {:else if recovery !== null}
