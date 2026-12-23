@@ -17,7 +17,7 @@ export const tasksReader: TasksReaderPort = {
   },
   updateTask: async (sent) => {
     const args = aliasedArgs('update_task', sent)
-    return __ORDEN_APP__ === 'orden' ? updateTodo(args, (await todoNamed(args)).id) : refused()
+    return __ORDEN_APP__ === 'orden' ? updateTodo(args, await todoNamed(args)) : refused()
   },
   queryBase: async (args) => {
     if (!basesOn()) {

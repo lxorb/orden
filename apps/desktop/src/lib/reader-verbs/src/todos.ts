@@ -110,24 +110,21 @@ export async function todoNamed(args: Said): Promise<Todo> {
   if (!was) throw new Refused('no_such_file', `there is no todo ${id}`)
   return was
 }
-export async function updateTodo(args: Said, id: string) {
-  const patch: TodoPatch = {
+export async function updateTodo(args: Said, { id, labels: had }: Todo) {
+  const { labels = had, ...patch }: TodoPatch = {
     ...patchOf(args),
     ...(args.done === undefined || args.done === null ? {} : { done: yes(args, 'done') }),
   }
-  const add = textsOf(args.addLabels)
-  const remove = textsOf(args.removeLabels)
-  const labelled = (now: Todo) => ({
-    ...patch,
-    labels: labelsChanged(now.labels, {
-      ...(patch.labels ? { labels: patch.labels } : {}),
-      ...(add ? { add } : {}),
-      ...(remove ? { remove } : {}),
-    }),
+  const wanted = labelsChanged(labels, {
+    add: textsOf(args.addLabels) ?? [],
+    remove: textsOf(args.removeLabels) ?? [],
   })
+  const add = wanted.filter((one) => !had.includes(one))
+  const remove = had.filter((one) => !wanted.includes(one))
+  const labelled = (now: Todo) => ({ ...patch, labels: labelsChanged(now.labels, { add, remove }) })
   const seen = args.occurrence === null ? undefined : whenArg(args, 'occurrence')
   if (seen && !/^\d{4}-\d{2}-\d{2}$/.test(seen)) throw new Refused('bad_arguments', 'occurrence is a day as YYYY-MM-DD')
-  const kept = await todos.update(id, add || remove ? labelled : patch, seen)
+  const kept = await todos.update(id, add.length || remove.length ? labelled : patch, seen)
   if (kept.ok) return todoOut(kept.value)
   if (kept.error.kind !== 'conflict') throw new Refused('bad_arguments', kept.error.message)
   throw new Refused('rev_changed', `${kept.error.message}; ${TICK_NOT_AGAIN}`)

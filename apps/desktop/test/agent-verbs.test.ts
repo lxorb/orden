@@ -1519,6 +1519,13 @@ describe('to-dos', () => {
     const whole = { labels: ['a', 'b'], addLabels: ['c', 'b'], removeLabels: ['b', 'a'] }
     expect(await todo('update_task', { id, ...whole })).toMatchObject({ labels: ['c', 'b'] })
   })
+  test('keep a label given while the reader was asked about the whole list an agent sent', async () => {
+    const { id } = await todo('add_task', { title: 'Pack', labels: ['home', 'trip'] })
+    beforeAnswer = () => void todos.update(id, (now) => ({ labels: [...now.labels, 'urgent'] }))
+    const asking = agent({ spaces: 'all', mode: 'confirm' })
+    const changed = await todo('update_task', { id, labels: ['trip', 'family'] }, asking)
+    expect(changed).toMatchObject({ labels: ['trip', 'urgent', 'family'] })
+  })
   test('that repeat are ticked once for the date the agent read, and a tick sent again is refused', async () => {
     const { id } = await todo('add_task', { title: 'Pay rent', deadline: '2099-11-15', repeat: 'every month' })
     const tick = { id, done: true, occurrence: '2099-11-15' }
