@@ -15,16 +15,40 @@ const DISK: Record<string, string[]> = {
 const opened: string[] = []
 const peeked: string[] = []
 const listedPaths: string[] = []
-vi.mock('./commands', () => ({
-  CHANGED: 'explorer://changed',
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<typeof import('../../platform/src/tauri')>()),
+  invoke: (command: string, args: Record<string, unknown> = {}) => {
+    switch (command) {
+      case 'explorer_rename': {
+        const path = String(args.path)
+        changed.push(`rename ${path} ${String(args.name)}`)
+        return Promise.resolve(`${path.slice(0, path.lastIndexOf('/'))}/${String(args.name)}`)
+      }
+      case 'explorer_trash': {
+        const paths = args.paths as string[]
+        changed.push(`trash ${paths.join(',')}`)
+        return Promise.resolve(paths.map((path) => ({ path, back: path, at: 1 })))
+      }
+      case 'explorer_make':
+        changed.push(`make ${String(args.folder)} ${String(args.name)}`)
+        return Promise.resolve(`${String(args.folder)}/${String(args.name)}`)
+      case 'explorer_transfer':
+        changed.push(`${String(args.how)} ${(args.sources as string[]).join(',')} ${String(args.folder)}`)
+        return Promise.resolve({ done: [], replaced: [], skipped: [], failed: [], cancelled: false })
+      default:
+        return Promise.resolve([])
+    }
+  },
+}))
+vi.mock('./commands', async (original) => ({
+  ...(await original<typeof import('./commands')>()),
   listFolder: (path: string): Promise<Listing> => {
     listedPaths.push(path)
     const names = DISK[path]
     if (!names) return Promise.reject(new Error(`${path}: No such file or directory`))
     return Promise.resolve(listing(path, names))
   },
-  watchFolder: () => Promise.resolve(),
-  unwatchFolder: () => Promise.resolve(),
+  watchFolder: () => () => undefined,
   listPlaces: () =>
     Promise.resolve([
       { kind: 'home', path: '/home/me', name: null },
@@ -34,19 +58,6 @@ vi.mock('./commands', () => ({
     opened.push(path)
     return Promise.resolve()
   },
-  renameTo: (path: string, name: string) => {
-    changed.push(`rename ${path} ${name}`)
-    return Promise.resolve(`${path.slice(0, path.lastIndexOf('/'))}/${name}`)
-  },
-  trashPaths: (paths: string[]) => {
-    changed.push(`trash ${paths.join(',')}`)
-    return Promise.resolve(paths.map((path) => ({ path, back: path, at: 1 })))
-  },
-  makeIn: (folder: string, name: string) => {
-    changed.push(`make ${folder} ${name}`)
-    return Promise.resolve(`${folder}/${name}`)
-  },
-  showInSystem: () => Promise.resolve(),
   factsOf: (path: string) =>
     Promise.resolve({
       path,
@@ -66,15 +77,6 @@ vi.mock('./commands', () => ({
     peeked.push(path)
     return Promise.resolve({ bytes: new TextEncoder().encode('hello'), cut: false })
   },
-  searchBelow: () => Promise.resolve({ found: 0, cut: false, cancelled: false }),
-  clashesIn: () => Promise.resolve([]),
-  transfer: (_job: string, sources: string[], folder: string, how: string) => {
-    changed.push(`${how} ${sources.join(',')} ${folder}`)
-    return Promise.resolve({ done: [], replaced: [], skipped: [], failed: [], cancelled: false })
-  },
-  FOUND: 'explorer://found',
-  PROGRESS: 'explorer://progress',
-  cancelJob: () => Promise.resolve(),
 }))
 const changed: string[] = []
 const { workspace } = await import('../../workspace/src/api')

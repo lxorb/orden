@@ -1,3 +1,9 @@
+const SPARE = 8
+export function linesDrawn(lines: number, line: number, top: number, height: number): [first: number, end: number] {
+  return [Math.max(0, Math.floor(top / line) - SPARE), Math.min(lines, Math.ceil((top + height) / line) + SPARE)]
+}
+export const between = (first: number, end: number): number[] =>
+  Array.from({ length: Math.max(0, end - first) }, (_, at) => first + at)
 export function stepped(key: string, at: number | null, count: number, columns: number, page: number): number | null {
   if (count <= 0) return null
   const last = count - 1

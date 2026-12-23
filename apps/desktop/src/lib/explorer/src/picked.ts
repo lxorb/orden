@@ -13,16 +13,13 @@ export function pickedAt(from: Picked, names: readonly string[], name: string, h
       return { ...from, cursor: name }
     case 'toggle': {
       const next = new Set(from.names)
-      if (next.has(name)) next.delete(name)
-      else next.add(name)
+      if (!next.delete(name)) next.add(name)
       return { names: next, cursor: name, anchor: name }
     }
     case 'range': {
       const anchor = from.anchor ?? from.cursor ?? name
-      const one = names.indexOf(anchor)
-      const other = names.indexOf(name)
-      if (one < 0 || other < 0) return pickedAt(from, names, name, 'one')
-      const [low, high] = one < other ? [one, other] : [other, one]
+      const [low = -1, high = -1] = [names.indexOf(anchor), names.indexOf(name)].sort((one, other) => one - other)
+      if (low < 0) return pickedAt(from, names, name, 'one')
       return { names: new Set(names.slice(low, high + 1)), cursor: name, anchor }
     }
   }
@@ -37,27 +34,23 @@ export const pickedAll = (from: Picked, names: readonly string[]): Picked => ({
   cursor: from.cursor ?? names[0] ?? null,
   anchor: from.anchor,
 })
-export function stillThere(from: Picked, names: readonly string[], before: readonly string[] = names): Picked {
+export function pickedAfter(
+  from: Picked,
+  before: readonly string[],
+  names: readonly string[],
+  rename: (name: string) => string | null = (name) => name,
+): Picked {
   const here = new Set(names)
-  const kept = new Set([...from.names].filter((one) => here.has(one)))
-  const anchor = from.anchor !== null && here.has(from.anchor) ? from.anchor : null
-  if (from.cursor === null || here.has(from.cursor)) return { names: kept, cursor: from.cursor, anchor }
-  const nearest = nearestOf(from.cursor, here, before)
-  if (nearest === null) return { names: kept, cursor: null, anchor }
-  return kept.size
-    ? { names: kept, cursor: nearest, anchor }
-    : { names: new Set([nearest]), cursor: nearest, anchor: nearest }
-}
-function nearestOf(gone: string, here: ReadonlySet<string>, before: readonly string[]): string | null {
-  const at = before.indexOf(gone)
-  if (at < 0) return null
-  const after = before.slice(at + 1).find((one) => here.has(one))
-  return (
-    after ??
-    before
-      .slice(0, at)
-      .reverse()
-      .find((one) => here.has(one)) ??
-    null
-  )
+  const now = (name: string | null) => {
+    const to = name === null ? null : rename(name)
+    return to !== null && here.has(to) ? to : null
+  }
+  const at = from.cursor === null ? -1 : before.indexOf(from.cursor)
+  const near = () =>
+    [...before.slice(at + 1), ...before.slice(0, Math.max(0, at)).reverse()].find((one) => here.has(one))
+  return {
+    names: new Set([...from.names].flatMap((one) => now(one) ?? [])),
+    cursor: now(from.cursor) ?? (at < 0 ? null : (near() ?? null)),
+    anchor: now(from.anchor),
+  }
 }

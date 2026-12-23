@@ -3,7 +3,7 @@ import { freePath } from '@orden/markdown/paths'
 import { message, prompt } from '../../ui-kit/src/api'
 import { fileAsking, fileClipboard, notices, SHARED_TO_READ, workspace } from '../../workspace/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { folderOf, nameOf, invoke, joinPath, samePath, within } from '../../platform/src/api'
+import { folderOf, nameOf, invoke, joinPath, within } from '../../platform/src/api'
 import type { Outside, OutsideStep, OutsideTicket } from '../../file-undo/src/api'
 import {
   type Clash,
@@ -15,17 +15,18 @@ import {
   peekAt,
   renameTo,
   transfer,
-  type Transferred,
   trashPaths,
   type Trashing,
 } from './commands'
 import { parentOf } from './crumbs'
+import { leftOf } from './follow'
 import { jobs, labelled } from './jobs.svelte'
 import { inASpace } from './open'
 import { crossing } from './renaming'
 import { undoOutside } from './undo'
 import type { ExplorerView } from './view.svelte'
 
+type Tell = (said: string) => void
 const MOST_BROUGHT = 48 * 1024 * 1024
 export function record(steps: readonly OutsideStep[]) {
   workspace.undone.record(...steps.map((step) => ({ kind: 'outside' as const, ...step })))
@@ -66,39 +67,24 @@ export async function newFolder(view: ExplorerView) {
       path = await makeIn(folder, 'New folder', false)
       record([{ op: 'made', path }])
     }
+    view.pickPath(path, true)
     await view.reload()
-    const name = nameOf(path)
-    if (!view.names.includes(name)) {
-      view.filter = ''
-      view.endSearch()
-    }
-    view.pick(name, 'one')
-    view.renaming = name
   } catch (error) {
     view.tell(message(error, 'could not make the folder'))
   }
 }
-export async function renamePath(view: ExplorerView, from: string, name: string) {
+export async function renamePath(view: ExplorerView, from: string, name: string, tell: Tell = view.tell) {
   const clean = name.trim()
   if (!clean || clean === nameOf(from) || !takesChanges(view)) return
   try {
-    let to: string
-    if (inASpace(from)) {
-      await workspace.rename(from, clean)
-      to = joinPath(folderOf(from), clean)
-    } else {
-      to = await renameTo(from, clean)
-      record([{ op: 'moved', from, to }])
-    }
-    const picked = view.search ? view.search.moved(from, to) : nameOf(to)
+    if (inASpace(from)) await workspace.rename(from, clean)
+    else record([{ op: 'moved', from, to: await renameTo(from, clean) }])
     await view.reload()
-    if (picked !== null) view.pick(picked, 'one')
   } catch (error) {
-    view.tell(message(error, 'could not rename this'))
+    tell(message(error, 'could not rename this'))
   }
 }
-const stayedSaid = (failed: readonly Failed[] | undefined): string | null =>
-  failed?.length ? failed.map((one) => one.why).join('; ') : null
+const stayedSaid = (failed: readonly Failed[]): string => failed.map((one) => one.why).join('; ')
 type Verb = 'Move' | 'Copy' | 'Duplicate' | 'Delete'
 async function mayChange(view: ExplorerView | null, verb: Verb, paths: readonly string[], to?: string) {
   const { mayChange: may, rowOf } = await fileAsking()
@@ -114,17 +100,17 @@ function commonFolder(paths: readonly string[]): string | null {
   const [first, ...rest] = new Set(paths.map((path) => folderOf(path)))
   return rest.length ? null : (first ?? null)
 }
-export async function trash(view: ExplorerView, paths: readonly string[], asked = false) {
+export async function trash(view: ExplorerView, paths: readonly string[], asked = false, tell: Tell = view.tell) {
   if (!paths.length || !takesChanges(view)) return
   const { inside, outside } = split(paths)
   if (!asked && outside.length && !(await mayChange(view, 'Delete', paths))) return
   await workspace.undone.batch(async () => {
     if (inside.length) await workspace.removeMany(inside, asked || outside.length > 0)
-    if (outside.length) await toTrash(outside, (said) => view.tell(said), !asked)
+    if (outside.length) await toTrash(outside, tell, !asked)
   })
   await view.reload()
 }
-async function toTrash(paths: readonly string[], tell: (said: string) => void, asks = true): Promise<string[]> {
+async function toTrash(paths: readonly string[], tell: Tell, asks = true): Promise<string[]> {
   try {
     const tickets = await trashPaths(paths)
     record(inTrash(tickets))
@@ -134,7 +120,7 @@ async function toTrash(paths: readonly string[], tell: (said: string) => void, a
     record(inTrash(went))
     const asking = asks ? binless : []
     const stayed = failed.filter((one) => !asking.includes(one.path))
-    if (stayed.length || !asking.length) tell(stayedSaid(stayed) ?? message(error, 'could not move this to the trash'))
+    if (stayed.length || !asking.length) tell(stayedSaid(stayed) || message(error, 'could not move this to the trash'))
     const gone = asking.length && (await sureForGood(asking)) ? await goneForGood(asking, tell) : []
     return [...went.map((one) => one.path), ...gone]
   }
@@ -146,33 +132,24 @@ const sureForGood = (paths: readonly string[]): Promise<boolean> =>
     confirmLabel: 'Delete for good',
     danger: true,
   })
-async function goneForGood(paths: readonly string[], tell: (said: string) => void): Promise<string[]> {
+async function goneForGood(paths: readonly string[], tell: Tell): Promise<string[]> {
   try {
-    await deleteForGood(paths)
-    return [...paths]
+    const stayed = await deleteForGood(paths)
+    if (stayed.length) tell(stayedSaid(stayed))
+    const kept = stayed.map((one) => one.path)
+    return leftOf(paths, kept)
   } catch (error) {
-    const stayed = Array.isArray(error) ? (error as Failed[]) : undefined
-    tell(stayedSaid(stayed) ?? message(error, 'could not delete this'))
-    return stayed
-      ? leftOf(
-          paths,
-          stayed.map((one) => one.path),
-        )
-      : []
+    tell(message(error, 'could not delete this'))
+    return []
   }
 }
-const leftOf = (paths: readonly string[], gone: readonly string[]): string[] =>
-  paths.filter((one) => !gone.some((path) => samePath(path, one)))
 export async function removeForGood(view: ExplorerView, paths: readonly string[]) {
   if (!paths.length || !takesChanges(view)) return
   const { inside, outside } = split(paths)
-  if (!outside.length) {
-    await trash(view, inside)
-    return
-  }
-  if (!(await sureForGood(outside))) return
-  await trash(view, inside, true)
-  await goneForGood(outside, (said) => view.tell(said))
+  if (outside.length && !(await sureForGood(outside))) return
+  await trash(view, inside, outside.length > 0)
+  if (!outside.length) return
+  await goneForGood(outside, view.tell)
   await view.reload()
 }
 export async function paste(view: ExplorerView, into?: string) {
@@ -188,26 +165,27 @@ export async function duplicate(view: ExplorerView, paths: readonly string[]) {
   const folder = view.listing?.path
   if (!folder || !paths.length || !takesChanges(view)) return
   if (!(await mayChange(view, 'Duplicate', paths))) return
-  const beside = new Map<string, string[]>()
-  for (const path of paths) {
-    const at = (view.search ? parentOf(path) : null) ?? folder
-    const some = beside.get(at)
-    if (some) some.push(path)
-    else beside.set(at, [path])
-  }
+  const placeOf = (path: string) => (view.search ? parentOf(path) : null) ?? folder
   await workspace.undone.batch(async () => {
-    for (const [at, some] of beside) await carry(view, some, at, 'copy', { asked: true })
+    for (const at of new Set(paths.map(placeOf))) {
+      const some = paths.filter((path) => placeOf(path) === at)
+      await carry(view, some, at, 'copy', { asked: true })
+    }
   })
 }
+const tellAnywhere: Tell = (said) => void notices().then(({ gateNote }) => gateNote.show(said))
 export async function carry(
   view: ExplorerView | null,
   sources: readonly string[],
   folder: string,
   how: 'copy' | 'move',
-  { fenced = false, asked = fenced }: { fenced?: boolean; asked?: boolean } = {},
+  {
+    fenced = false,
+    asked = fenced,
+    tell = view?.tell ?? tellAnywhere,
+  }: { fenced?: boolean; asked?: boolean; tell?: Tell } = {},
 ): Promise<string[]> {
   const { inside, outside } = split(sources)
-  const tell = (said: string) => (view ? view.tell(said) : void notices().then(({ gateNote }) => gateNote.show(said)))
   const into = inASpace(folder)
   const shared = into || how === 'copy' ? [] : inside.filter((one) => !canWriteAt(one))
   if (shared.length && !(await workspace.asksOwnCopy(shared.map((one) => nameOf(one))))) return [...sources]
@@ -248,44 +226,32 @@ async function across(
   sources: readonly string[],
   folder: string,
   { how, clash, staying, fenced }: Carrying,
-  tell: (said: string) => void,
+  tell: Tell,
 ): Promise<{ left: string[]; stayed: string[] }> {
-  let done: Transferred
   try {
-    done = await jobs.run(labelled(how, sources.length), (id) =>
+    const { done, replaced, failed } = await jobs.run(labelled(how, sources.length), (id) =>
       transfer(id, sources, folder, how, clash, staying, fenced),
     )
+    record([
+      ...replaced.map((ticket) => ({ op: 'replaced' as const, ticket })),
+      ...done.map(({ from, to, stayed }) => ({
+        op: how === 'move' && !stayed ? ('moved' as const) : ('copied' as const),
+        from,
+        to,
+      })),
+    ])
+    const [first] = failed
+    if (first) tell(`${nameOf(first.path)}: ${first.why}`)
+    const taken = done.map((one) => one.from)
+    return { left: leftOf(sources, taken), stayed: done.flatMap((one) => (one.stayed ? [one.from] : [])) }
   } catch (error) {
     tell(message(error, 'could not copy this'))
     return { left: [...sources], stayed: [] }
   }
-  record([
-    ...done.replaced.map((ticket) => ({ op: 'replaced' as const, ticket })),
-    ...done.done.map(({ from, to, stayed }) => ({
-      op: how === 'move' && !stayed ? ('moved' as const) : ('copied' as const),
-      from,
-      to,
-    })),
-  ])
-  const [failed] = done.failed
-  if (failed) tell(`${nameOf(failed.path)}: ${failed.why}`)
-  return {
-    left: leftOf(
-      sources,
-      done.done.map((one) => one.from),
-    ),
-    stayed: done.done.filter((one) => one.stayed).map((one) => one.from),
-  }
 }
 async function clashFor(names: readonly string[]): Promise<Clash | null> {
-  const [only, ...more] = names
   const answer = await prompt.choose({
-    title:
-      only !== undefined && !more.length
-        ? `${only} is already here`
-        : names.length === 1
-          ? '1 name is already here'
-          : `${names.length} names are already here`,
+    title: names.length === 1 ? `${names[0] ?? ''} is already here` : `${names.length} names are already here`,
     options: [
       { id: 'keep', label: 'Keep both', lands: true },
       { id: 'replace', label: 'Replace', danger: true },
@@ -294,7 +260,7 @@ async function clashFor(names: readonly string[]): Promise<Clash | null> {
   })
   return answer === 'keep' || answer === 'replace' || answer === 'skip' ? answer : null
 }
-async function bringInto(paths: readonly string[], folder: string, moving: boolean, tell: (said: string) => void) {
+async function bringInto(paths: readonly string[], folder: string, moving: boolean, tell: Tell) {
   const brought = new Map<string, PickedFile[]>()
   const partly = new Set<string>()
   const tops = takenNames([])
@@ -319,82 +285,70 @@ async function bringInto(paths: readonly string[], folder: string, moving: boole
   )
   return leftOf(paths, moving && whole.length ? await toTrash(whole, tell) : whole)
 }
-async function gather(path: string, under: string, into: PickedFile[]): Promise<boolean> {
+async function gather(path: string, top: string, into: PickedFile[]): Promise<boolean> {
   const listing = await listFolder(path).catch(() => null)
   if (!listing) {
-    into.push(broughtFile(path, under))
+    into.push(broughtFile(path, top))
     return true
   }
   let all = !listing.cut && listing.entries.length > 0
   for (const one of listing.entries) {
     const inner = joinPath(listing.path, one.name)
     if (one.kind === 'link') all = false
-    else if (one.folder) all = (await gather(inner, `${under}/${one.name}`, into)) && all
-    else into.push(broughtFile(inner, `${under}/${one.name}`))
+    else if (one.folder) all = (await gather(inner, `${top}/${one.name}`, into)) && all
+    else into.push(broughtFile(inner, `${top}/${one.name}`))
   }
   return all
 }
-function broughtFile(path: string, under: string): PickedFile {
-  const nested = under.includes('/')
-  return {
-    name: nameOf(under),
-    ...(nested ? { webkitRelativePath: under } : {}),
-    arrayBuffer: async () => {
-      const read = await peekAt(path, MOST_BROUGHT)
-      if (read.cut) throw new Error('This file is too large to bring into a space.')
-      return read.bytes.slice().buffer
-    },
-  }
+const broughtFile = (path: string, under: string): PickedFile => ({
+  name: nameOf(under),
+  ...(under.includes('/') ? { webkitRelativePath: under } : {}),
+  arrayBuffer: async () => {
+    const read = await peekAt(path, MOST_BROUGHT)
+    if (read.cut) throw new Error('This file is too large to bring into a space.')
+    return read.bytes.slice().buffer
+  },
+})
+interface Renaming {
+  from: string
+  name: string
 }
-export async function renameMany(view: ExplorerView, pairs: readonly { from: string; name: string }[]) {
+export async function renameMany(view: ExplorerView, pairs: readonly Renaming[]) {
   const moving = pairs.filter(({ from, name }) => nameOf(from) !== name)
   if (!moving.length || !takesChanges(view)) return
-  const folder = view.listing?.path ?? ''
-  if (inASpace(folder)) {
-    let failed: unknown = null
-    const went: { from: string; to: string }[] = []
-    await workspace.undone.batch(async () => {
-      for (const { from, name } of moving) {
-        await workspace.rename(from, name).then(
-          () => went.push({ from, to: joinPath(folderOf(from), name) }),
-          (error: unknown) => (failed ??= error),
-        )
-      }
-    })
-    if (failed !== null) view.tell(message(failed, 'could not rename this'))
-    view.search?.movedAll(went)
-    await view.reload()
-    return
-  }
+  const outside = inASpace(view.listing?.path ?? '') ? [] : moving
+  const listed = view.listing?.entries.map((one) => one.name) ?? []
+  const failed: unknown[] = []
+  const keep = (error: unknown) => void failed.push(error)
+  await workspace.undone.batch(async () => {
+    if (!outside.length) for (const { from, name } of moving) await workspace.rename(from, name).catch(keep)
+    if (outside.length) await renameOutside(outside, listed).catch(keep)
+  })
+  if (failed.length) view.tell(message(failed[0], 'could not rename this'))
+  await view.reload()
+}
+async function renameOutside(moving: readonly Renaming[], listed: readonly string[]) {
   const crosses = crossing(moving)
+  const taken = takenNames([...listed, ...moving.flatMap(({ from, name }) => [nameOf(from), name])])
   let done: Outside[] = []
-  const renamed = async (from: string, name: string) => {
+  const rename = async (from: string, name: string) => {
     const to = await renameTo(from, name)
     done.push({ kind: 'outside', op: 'moved', from, to })
     return to
   }
-  const taken = takenNames([
-    ...(view.listing?.entries ?? []).map((one) => one.name),
-    ...moving.flatMap(({ from, name }) => [nameOf(from), name]),
-  ])
   const aside = (from: string) => {
     const name = freeName(taken, nameOf(from))
     taken.add(name.toLowerCase())
-    return renamed(from, name)
+    return rename(from, name)
   }
-  const staged: { from: string; at: string; name: string }[] = []
-  const went: { from: string; to: string }[] = []
   try {
-    for (const { from, name } of moving) staged.push({ from, at: crosses ? await aside(from) : from, name })
-    for (const { from, at, name } of staged) went.push({ from, to: await renamed(at, name) })
+    const staged: Renaming[] = []
+    for (const { from, name } of moving) staged.push({ from: crosses ? await aside(from) : from, name })
+    for (const { from, name } of staged) await rename(from, name)
   } catch (error) {
-    if (crosses) {
-      went.length = 0
-      done = (await undoOutside(done.reverse())).reverse()
-    }
-    view.tell(message(error, 'could not rename this'))
+    if (crosses) done = (await undoOutside(done.reverse())).reverse()
+    throw error
+  } finally {
+    workspace.undone.record(...done)
   }
-  workspace.undone.record(...done)
-  view.search?.movedAll(went)
-  await view.reload()
 }

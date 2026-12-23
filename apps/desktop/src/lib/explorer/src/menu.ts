@@ -26,11 +26,20 @@ import { shortcuts } from '../../shortcuts/src/api'
 import { carry, changeable, duplicate, newFolder, otherFolder, paste, removeForGood, trash } from './changes'
 import { type Entry, openWithSystem } from './commands'
 import { inASpace, openFile, ordenOpens } from './open'
-import { places } from './places.svelte'
+import { pins } from './pins.svelte'
 import type { SortKey } from './order'
 import { explorerPrefs } from './prefs.svelte'
 import { viewOf, type ExplorerView } from './view.svelte'
 
+type Row = [when: unknown, label: string, icon: IconNode, run: () => unknown, shortcut?: string, danger?: 'danger']
+const rowsOf = (all: readonly (Row | typeof DIVIDER)[]): MenuEntry[] =>
+  all.flatMap((one) => {
+    if (one === DIVIDER) return [DIVIDER]
+    const [when, label, icon, run, shortcut, danger] = one
+    if (!when) return []
+    const hint = shortcut === undefined ? {} : { hint: shortcuts.hint(shortcut) }
+    return [{ label, icon, ...hint, ...(danger ? { danger: true } : {}), run: () => void run() }]
+  })
 const otherViews = (view: ExplorerView): ExplorerView[] =>
   workspace.panes.all.flatMap((pane) => {
     const tab = workspace.showing(pane.id)
@@ -40,154 +49,66 @@ export function rowMenu(view: ExplorerView, entry: Entry): MenuEntry[] {
   if (!view.picked.names.has(entry.name)) view.pick(entry.name, 'one')
   const paths = view.chosen
   const path = view.pathOf(entry.name)
+  const { folder } = entry
   const writes = changeable(view)
-  const other = otherFolder(otherViews(view))
+  const other = otherFolder(otherViews(view)) ?? ''
   const outside = paths.some((one) => !inASpace(one))
-  return [
-    {
-      label: 'Open',
-      icon: SquareArrowOutUpRight,
-      run: () => (entry.folder ? void view.go(path) : void openFile(path)),
-    },
-    ...(!entry.folder && ordenOpens(path)
-      ? [{ label: 'Open with the system app', icon: ExternalLink, run: () => void openWithSystem(path) }]
-      : []),
+  const rename = () => {
+    if (paths.length > 1) view.renamingMany = paths
+    else view.renaming = entry.name
+  }
+  return rowsOf([
+    [true, 'Open', SquareArrowOutUpRight, () => (folder ? view.go(path) : openFile(path))],
+    [!folder && ordenOpens(path), 'Open with the system app', ExternalLink, () => openWithSystem(path)],
     DIVIDER,
-    ...(writes
-      ? [
-          {
-            label: 'Cut',
-            icon: Scissors,
-            hint: shortcuts.hint('fixed.cut'),
-            run: () => fileClipboard.hold(paths, true),
-          },
-        ]
-      : []),
-    {
-      label: 'Copy',
-      icon: Copy,
-      hint: shortcuts.hint('fixed.copy'),
-      run: () => fileClipboard.hold(paths, false),
-    },
-    ...(writes && entry.folder && fileClipboard.paths.length
-      ? [
-          {
-            label: 'Paste',
-            icon: ClipboardPaste,
-            hint: shortcuts.hint('fixed.paste'),
-            run: () => void paste(view, path),
-          },
-        ]
-      : []),
-    ...(other
-      ? [
-          { label: 'Copy to the other pane', icon: Copy, run: () => void carry(view, paths, other, 'copy') },
-          ...(writes
-            ? [
-                {
-                  label: 'Move to the other pane',
-                  icon: FolderInput,
-                  run: () => void carry(view, paths, other, 'move'),
-                },
-              ]
-            : []),
-        ]
-      : []),
+    [writes, 'Cut', Scissors, () => fileClipboard.hold(paths, true), 'fixed.cut'],
+    [true, 'Copy', Copy, () => fileClipboard.hold(paths, false), 'fixed.copy'],
+    [writes && folder && fileClipboard.paths.length, 'Paste', ClipboardPaste, () => paste(view, path), 'fixed.paste'],
+    [other, 'Copy to the other pane', Copy, () => carry(view, paths, other, 'copy')],
+    [other && writes, 'Move to the other pane', FolderInput, () => carry(view, paths, other, 'move')],
     DIVIDER,
-    ...(writes
-      ? [
-          { label: 'Duplicate', icon: CopyPlus, run: () => void duplicate(view, paths) },
-          {
-            label: 'Rename',
-            icon: Pencil,
-            hint: shortcuts.hint('tree.rename'),
-            run: () => {
-              if (paths.length > 1) view.renamingMany = paths
-              else view.renaming = entry.name
-            },
-          },
-        ]
-      : []),
-    { label: 'Copy path', icon: Copy, run: () => void copyText(paths.join('\n')) },
-    ...(entry.folder && !places.isPinned(path)
-      ? [{ label: 'Pin to Places', icon: Pin, run: () => places.pin(path) }]
-      : []),
-    ...(writes
-      ? [
-          DIVIDER,
-          {
-            label: 'Move to Trash',
-            icon: Trash2,
-            hint: shortcuts.hint('tree.delete'),
-            danger: true,
-            run: () => void trash(view, paths),
-          },
-          ...(outside
-            ? [
-                {
-                  label: 'Delete for good',
-                  icon: TRASH_X,
-                  hint: shortcuts.hint('explorer.delete'),
-                  danger: true,
-                  run: () => void removeForGood(view, paths),
-                },
-              ]
-            : []),
-        ]
-      : []),
-  ]
+    [writes, 'Duplicate', CopyPlus, () => duplicate(view, paths)],
+    [writes, 'Rename', Pencil, rename, 'tree.rename'],
+    [true, 'Copy path', Copy, () => copyText(paths.join('\n'))],
+    [folder && !pins.has(path), 'Pin to Places', Pin, () => pins.pin(path)],
+    DIVIDER,
+    [writes, 'Move to Trash', Trash2, () => trash(view, paths), 'tree.delete', 'danger'],
+    [writes && outside, 'Delete for good', TRASH_X, () => removeForGood(view, paths), 'explorer.delete', 'danger'],
+  ])
 }
 export function roomMenu(view: ExplorerView): MenuEntry[] {
   const writes = changeable(view)
   return [
-    ...(writes
-      ? [
-          {
-            label: 'New folder',
-            icon: FolderPlus,
-            hint: shortcuts.hint('explorer.new-folder'),
-            run: () => void newFolder(view),
-          },
-          ...(fileClipboard.paths.length
-            ? [
-                {
-                  label: 'Paste',
-                  icon: ClipboardPaste,
-                  hint: shortcuts.hint('fixed.paste'),
-                  run: () => void paste(view),
-                },
-              ]
-            : []),
-          DIVIDER,
-        ]
-      : []),
+    ...rowsOf([
+      [writes, 'New folder', FolderPlus, () => newFolder(view), 'explorer.new-folder'],
+      [writes && fileClipboard.paths.length, 'Paste', ClipboardPaste, () => paste(view), 'fixed.paste'],
+      DIVIDER,
+    ]),
     {
       label: 'Hidden files',
       icon: Eye,
       hint: shortcuts.hint('explorer.hidden'),
       checked: explorerPrefs.hidden,
-      run: () => explorerPrefs.toggleHidden(),
+      run: () => explorerPrefs.toggle('hidden'),
     },
   ]
 }
-function sortKeysOf(view: ExplorerView): { key: SortKey; label: string; icon: IconNode }[] {
-  return [
-    { key: 'name', label: 'Name', icon: ArrowDownAZ },
-    { key: 'modified', label: 'Modified', icon: Clock },
-    { key: 'created', label: 'Created', icon: CalendarPlus },
-    { key: 'size', label: 'Size', icon: Ruler },
-    { key: 'kind', label: 'Kind', icon: Shapes },
-    ...(view.search ? [{ key: 'folder' as const, label: 'Folder', icon: Folder }] : []),
-  ]
-}
+const SORTS: [key: SortKey, label: string, icon: IconNode][] = [
+  ['name', 'Name', ArrowDownAZ],
+  ['modified', 'Modified', Clock],
+  ['created', 'Created', CalendarPlus],
+  ['size', 'Size', Ruler],
+  ['kind', 'Kind', Shapes],
+  ['folder', 'Folder', Folder],
+]
 export function sortMenu(view: ExplorerView): MenuEntry[] {
   const { key, down } = view.sort
   return [
-    ...sortKeysOf(view).map((one) => ({
-      label: one.label,
-      icon: one.icon,
-      checked: key === one.key,
-      run: () => explorerPrefs.sortOn(one.key),
+    ...SORTS.filter(([one]) => one !== 'folder' || view.search).map(([one, label, icon]) => ({
+      label,
+      icon,
+      checked: key === one,
+      run: () => explorerPrefs.sortOn(one),
     })),
     DIVIDER,
     { label: 'Ascending', icon: ArrowUpNarrowWide, checked: !down, run: () => explorerPrefs.sortTurned(false) },

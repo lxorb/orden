@@ -56,36 +56,33 @@
     onleave()
     if (folder) await view.go(folder)
   }
+  const filterShown = $derived(filtering || !!view.filter || !!view.search)
   let filterField = $state<HTMLInputElement>()
   $effect(() => {
     if (filtering) void tick().then(() => filterField?.focus())
   })
   function filterKey(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      view.searchBelow(view.filter)
-      onleave()
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      view.filter = ''
-      view.endSearch()
+    if (event.key === 'Enter') view.searchBelow(view.filter)
+    else if (event.key === 'Escape') {
+      view.showWhole()
       filtering = false
-      onleave()
-    } else if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      onleave()
-    }
+    } else if (event.key !== 'ArrowDown') return
+    event.preventDefault()
+    onleave()
   }
   function onkey(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      void go()
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
+    if (event.key === 'Enter') void go()
+    else if (event.key === 'Escape') {
       typing = false
       onleave()
-    }
+    } else return
+    event.preventDefault()
   }
+  const VIEWS: ['list' | 'grid' | 'columns', string, IconNode][] = [
+    ['list', 'List', List],
+    ['grid', 'Grid', LayoutGrid],
+    ['columns', 'Columns', Columns],
+  ]
 </script>
 
 {#snippet glyph(mark: IconNode)}
@@ -94,6 +91,17 @@
       <svelte:element this={tag} {...attrs} />
     {/each}
   </svg>
+{/snippet}
+{#snippet act(label: string, id: string, mark: IconNode, run: () => unknown, on?: boolean, off = false)}
+  <button
+    class="orden-glyph"
+    class:is-on={on}
+    {@attach shortcuts.tip(label, id)}
+    aria-label={label}
+    aria-pressed={on}
+    disabled={off}
+    onclick={run}>{@render glyph(mark)}</button
+  >
 {/snippet}
 
 <div class="bar">
@@ -104,20 +112,8 @@
     disabled={!view.canGoBack}
     onclick={() => view.back()}>{@render glyph(ArrowLeft)}</button
   >
-  <button
-    class="orden-glyph"
-    {@attach shortcuts.tip('Forward', 'app.forward')}
-    aria-label="Forward"
-    disabled={!view.canGoForward}
-    onclick={() => view.forward()}>{@render glyph(ArrowRight)}</button
-  >
-  <button
-    class="orden-glyph"
-    {@attach shortcuts.tip('Folder above', 'explorer.parent')}
-    aria-label="Folder above"
-    disabled={!view.canGoUp}
-    onclick={() => view.up()}>{@render glyph(ArrowUp)}</button
-  >
+  {@render act('Forward', 'app.forward', ArrowRight, () => view.forward(), undefined, !view.canGoForward)}
+  {@render act('Folder above', 'explorer.parent', ArrowUp, () => view.up(), undefined, !view.canGoUp)}
 
   {#if typing}
     <input
@@ -153,7 +149,7 @@
     </nav>
   {/if}
 
-  {#if filtering || view.filter || view.search}
+  {#if filterShown}
     <input
       bind:this={filterField}
       bind:value={view.filter}
@@ -165,13 +161,7 @@
       onkeydown={filterKey}
     />
   {/if}
-  <button
-    class="orden-glyph"
-    class:is-on={filtering || !!view.filter || !!view.search}
-    {@attach shortcuts.tip('Filter', 'explorer.filter')}
-    aria-label="Filter"
-    onclick={() => (filtering = !filtering)}>{@render glyph(Search)}</button
-  >
+  {@render act('Filter', 'explorer.filter', Search, () => (filtering = !filtering), filterShown)}
   <button
     class="orden-glyph sort"
     title="Sort"
@@ -179,54 +169,25 @@
     aria-haspopup="menu"
     onclick={(event) => menu.show(event, sortMenu(view))}>{@render glyph(ArrowUpDown)}</button
   >
-  <button
-    class="orden-glyph"
-    class:is-on={explorerPrefs.view === 'list'}
-    {@attach shortcuts.tip('List', 'explorer.list')}
-    aria-label="List"
-    aria-pressed={explorerPrefs.view === 'list'}
-    onclick={() => explorerPrefs.show('list')}>{@render glyph(List)}</button
-  >
-  <button
-    class="orden-glyph"
-    class:is-on={explorerPrefs.view === 'grid'}
-    {@attach shortcuts.tip('Grid', 'explorer.grid')}
-    aria-label="Grid"
-    aria-pressed={explorerPrefs.view === 'grid'}
-    onclick={() => explorerPrefs.show('grid')}>{@render glyph(LayoutGrid)}</button
-  >
-  <button
-    class="orden-glyph"
-    class:is-on={explorerPrefs.view === 'columns'}
-    {@attach shortcuts.tip('Columns', 'explorer.columns')}
-    aria-label="Columns"
-    aria-pressed={explorerPrefs.view === 'columns'}
-    onclick={() => explorerPrefs.show('columns')}>{@render glyph(Columns)}</button
-  >
-  <button
-    class="orden-glyph"
-    class:is-on={explorerPrefs.hidden}
-    {@attach shortcuts.tip('Hidden files', 'explorer.hidden')}
-    aria-label="Hidden files"
-    aria-pressed={explorerPrefs.hidden}
-    onclick={() => explorerPrefs.toggleHidden()}>{@render glyph(explorerPrefs.hidden ? Eye : EyeOff)}</button
-  >
+  {#each VIEWS as [kind, label, mark] (kind)}
+    {@render act(label, `explorer.${kind}`, mark, () => explorerPrefs.show(kind), explorerPrefs.view === kind)}
+  {/each}
+  {@render act(
+    'Hidden files',
+    'explorer.hidden',
+    explorerPrefs.hidden ? Eye : EyeOff,
+    () => explorerPrefs.toggle('hidden'),
+    explorerPrefs.hidden,
+  )}
   <button
     class="orden-glyph"
     class:is-on={explorerPrefs.places}
     title="Places"
     aria-label="Places"
     aria-pressed={explorerPrefs.places}
-    onclick={() => explorerPrefs.togglePlaces()}>{@render glyph(PanelLeft)}</button
+    onclick={() => explorerPrefs.toggle('places')}>{@render glyph(PanelLeft)}</button
   >
-  <button
-    class="orden-glyph"
-    class:is-on={explorerPrefs.preview}
-    {@attach shortcuts.tip('Preview', 'explorer.preview')}
-    aria-label="Preview"
-    aria-pressed={explorerPrefs.preview}
-    onclick={() => explorerPrefs.togglePreview()}>{@render glyph(PanelRight)}</button
-  >
+  {@render act('Preview', 'explorer.preview', PanelRight, () => explorerPrefs.toggle('preview'), explorerPrefs.preview)}
   {#if explorerOn()}
     <TurnButton
       label={turnLabel(view.tab)}

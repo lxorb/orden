@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { readSpec, type Spec, specMoved, steppedBack, steppedForward, wentTo, writeSpec } from './spec'
+import { linearly } from '../../../../../../scripts/growth'
+import { whereNow } from './follow'
+import { readSpec, type Spec, specAt, steppedBack, steppedForward, wentTo, writeSpec } from './spec'
 
 describe("a file explorer's words", () => {
   it('come back as they were written, and nothing else reads as one', () => {
@@ -29,11 +31,28 @@ describe("a file explorer's words", () => {
 describe('a move', () => {
   it('carries the folder and the way back and ahead along, and leaves the rest', () => {
     const spec: Spec = { folder: '/a/b/c', back: ['/a', '/a/b'], ahead: ['/ab', '/a/b/c/d'] }
-    expect(specMoved(spec, '/a/b', '/x')).toEqual({
+    expect(specAt(spec, whereNow([{ from: '/a/b', to: '/x' }]))).toEqual({
       folder: '/x/c',
       back: ['/a', '/x'],
       ahead: ['/ab', '/x/c/d'],
     })
-    expect(specMoved(spec, '/q', '/r')).toBeNull()
+  })
+  it('is followed through every one after it, and to nowhere once it went to the trash', () => {
+    const now = whereNow([
+      { from: '/a/one', to: '/a/aside' },
+      { from: '/a/two', to: '/a/one' },
+      { from: '/a/aside', to: '/a/two' },
+      { from: '/a/three', to: null },
+    ])
+    expect(['/a/one', '/a/two/in', '/a/three/in', '/a/four'].map(now)).toEqual(['/a/two', '/a/one/in', null, '/a/four'])
+  })
+  it('of ten thousand files is worked out once a file', () => {
+    const all = Array.from({ length: 10_000 }, (_, at) => ({ from: `/a/${at}`, to: `/b/${at}` }))
+    const moved = linearly((count) => {
+      const some = all.slice(0, count)
+      const now = whereNow(some)
+      return some.map(({ from }) => now(from))
+    }, 10_000)
+    expect(moved.at(-1)).toBe('/b/9999')
   })
 })
