@@ -32,7 +32,6 @@ vi.mock('../../file-writes/src/api', () => ({
   },
 }))
 vi.mock('./docs', () => ({ notes: { editNote: vi.fn() } }))
-vi.mock('./tree', () => ({ treeOf: async () => null }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 const { captureToNote } = await import('./capture')
 const caller = () =>

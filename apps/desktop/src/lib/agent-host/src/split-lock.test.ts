@@ -32,7 +32,6 @@ vi.stubGlobal('localStorage', memoryStorage())
 vi.mock('./tree', () => ({
   entryIn: () => Promise.resolve({ path: '/space/Finance/Bank.url', is_dir: false }),
   moveFile: vi.fn(),
-  treeOf: vi.fn(),
 }))
 const lent: unknown[] = []
 const { workspace } = await import('../../workspace/src/workspace.svelte')

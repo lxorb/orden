@@ -39,7 +39,7 @@ function kindOf(path: string): Kind {
 }
 const ROWS = 1000
 const MOST_ROWS = 5000
-export async function treeOf(place: Place): Promise<Entry | null> {
+async function treeOf(place: Place): Promise<Entry | null> {
   if (place.open) return workspace.wholeTree
   return invoke<Entry>('read_tree', {
     root: place.space.root,
