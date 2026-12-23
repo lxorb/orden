@@ -1,10 +1,10 @@
-import type { Entry } from '@orden/contracts'
+import { type Entry, SomeUnwritten } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isTagName } from '@orden/markdown/tags'
 import { taskAt } from '@orden/markdown/tasks'
 import { lineStarts } from '@orden/scan/search/lines'
-import { asked, isMarkdownPath, look, readText, withinSpace } from '../../platform/src/api'
+import { asked, isMarkdownPath, log, look, nameOf, readText, shownName, withinSpace } from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import { changeText, type HoldsOpen, type Make, unwritten } from '../../file-writes/src/api'
 import type { Space } from './workspace.svelte'
@@ -82,6 +82,7 @@ export interface Keeping {
   anyFile?: boolean
   throughLocks?: boolean
 }
+const MOST_NAMED = 5
 export async function replaceInNotes(
   ws: HoldsNotes,
   changes: readonly (Change | { path: string; make: Make })[],
@@ -98,10 +99,20 @@ export async function replaceInNotes(
   )
   if (!writable.length) return 0
   const done: Undone[] = []
+  const left: string[] = []
+  const missed = (path: string, why: string): null => {
+    log('warn', `${path} was not written: ${why}`)
+    left.push(shownName(nameOf(path)))
+    return null
+  }
   for (const one of writable) {
     const { path } = one
     const make: Make = 'make' in one ? one.make : (_now, past) => past(one.before, one.edits)
-    const wrote = await asked(() => changeText(ws, path, make, { keep: keeping.snapshot !== false }).catch(unwritten))
+    const writing = () => changeText(ws, path, make, { keep: keeping.snapshot !== false }).catch(unwritten)
+    const wrote = await (writable.length === 1
+      ? asked(writing)
+      : writing().catch((error: unknown) => missed(path, String(error))))
+    if (wrote?.kind === 'left' && 'edits' in one) missed(path, 'it says something else now')
     if (!wrote || wrote.kind === 'left' || wrote.kind === 'gone') continue
     if (wrote.before !== wrote.after || 'make' in one)
       done.push({ path, content: wrote.before, after: wrote.after, edits: wrote.back })
@@ -112,5 +123,9 @@ export async function replaceInNotes(
   ws.persist()
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()
+  if (left.length && writable.length > 1)
+    throw new SomeUnwritten(
+      `${left.length > MOST_NAMED ? `${left.length} notes` : left.join(', ')} could not be written.`,
+    )
   return done.length
 }

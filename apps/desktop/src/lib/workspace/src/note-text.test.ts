@@ -3,6 +3,7 @@ import { memoryStorage } from '../../../../test/disk'
 import type { Was } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
+import { changeOf } from '@orden/scan/search/replace'
 import { tokenOf, withLook } from '../../../../test/look'
 vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
@@ -158,6 +159,16 @@ describe('a replacement across the space', () => {
       })),
     )
     expect(ws.undone.stack).toHaveLength(1)
+  })
+  test('one note that will not be written stops no other, is named, and Undo knows the ones that were', async () => {
+    const { ws } = space({ [`${SPACE}/a.md`]: 'x', [`${SPACE}/b.md`]: 'x' })
+    vi.spyOn(disk, 'set').mockImplementationOnce(() => {
+      throw new Error('the disk is full')
+    })
+    const all = ['a', 'b'].map((name) => changeOf(`${SPACE}/${name}.md`, 'x', [{ from: 0, to: 1, insert: 'y' }]))
+    await expect(replaceInNotes(ws, all)).rejects.toThrow('a could not be written.')
+    expect([...disk.values()]).toEqual(['x', 'y'])
+    expect(ws.undone.stack).toMatchObject([{ notes: [{ path: `${SPACE}/b.md` }] }])
   })
   test('writes no file that is not a note, unless the caller says it may', async () => {
     const shortcut = '[InternetShortcut]\r\nOrden-Icon=star\r\n'

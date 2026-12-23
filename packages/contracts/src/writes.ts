@@ -15,6 +15,7 @@ export class WriteRefused extends Error {
     this.name = 'WriteRefused'
   }
 }
+export class SomeUnwritten extends Error {}
 export interface WriteGate {
   refuses(path: string): 'read' | 'unguarded' | null
   holdsSpaceAt(path: string): boolean
