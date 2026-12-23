@@ -157,7 +157,7 @@ def face_and_status(browser) -> None:
     page.keyboard.press("Escape")
     WORKER.opens(page, "plan.md")
     other = WORKER.at(browser, ben, "Plans", "plan.md")
-    DRIVE.wait_for(other, "window.ordenApp.rooms.carried.size > 0", "the shared note live")
+    WORKER.meet(page, other)
     WORKER.types(page, " together")
     DRIVE.wait_for(other, f"({FACE})('img.cm-orden-caret-face')", "the picture at the caret in the other window")
     WORKER.chats_on(ann, space)
