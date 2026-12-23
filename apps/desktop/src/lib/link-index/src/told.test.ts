@@ -116,6 +116,28 @@ test('whatever is saved, moved or deleted while answers are on their way, the in
     expect(state(links), `seed ${seed}`).toEqual(state(fresh))
   }
 }, 60_000)
+test('what is saved while a link that became a file is still asked about is not lost', async () => {
+  const path = '/w/A.md'
+  io.held = null
+  io.later = false
+  io.disk.clear()
+  io.out.clear()
+  io.out.add(path)
+  const links = spaceLinks()
+  await links.build('/w')
+  io.out.delete(path)
+  io.disk.set(path, '#first')
+  const waiting: (() => void)[] = (io.held = [])
+  const back = links.cameBack(path, false)
+  waiting.shift()?.()
+  await vi.waitFor(() => expect(waiting).toHaveLength(1))
+  io.disk.set(path, '#second')
+  links.noteSaved(path, '#second')
+  io.held = null
+  for (const answer of waiting) answer()
+  await back
+  await vi.waitFor(() => expect(state(links).notes).toEqual(['A.md second']))
+})
 test('a file found deleted goes, though its folder was asked about since and says nothing of it', () => {
   const told = new Told((path) => path)
   told.say({ files: ['Sup/a.png', 'Sup/b.png'] })
