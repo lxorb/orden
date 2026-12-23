@@ -237,6 +237,7 @@ export interface Naming {
   path: string
   appending: boolean
   making: NewKind | null
+  draft: string | null
 }
 const PLACEHOLDER: Record<NewKind, string> = {
   note: 'Untitled.md',
@@ -522,7 +523,7 @@ class Workspace {
   private besideLast: { opener: string; tab: string } | null = null
   private choosing: { id: string; used: readonly string[] } | null = null
   readonly essentialsComing: string[] = []
-  naming = $state.raw<Naming | null>(null)
+  private nowNaming = $state.raw<Naming | null>(null)
   treeOptions = $state<TreeOptions>(readTreeOptions())
   readonly undone = new FileActions()
   readonly closed = new ClosedTabs()
@@ -3135,50 +3136,51 @@ class Workspace {
     if (this.diskTree) walk(this.diskTree)
     return out
   }
+  get naming(): Naming | null {
+    return this.nowNaming
+  }
   startRenaming(path: string, appending = false) {
     const inHeader = this.spaces.some((space) => samePath(space.root, path))
     const listed = this.openOn(this.sideOf('tree')) === 'tree'
     if (!(inHeader ? this.panel !== null : listed)) return
-    this.cancelNaming()
-    this.naming = { path, appending, making: null }
+    this.leaveNaming()
+    this.nowNaming = { path, appending, making: null, draft: null }
   }
   canRenameFromTab(tab: Tab): boolean {
     return tab.kind === 'terminal' || (tab.path !== null && this.entryAt(tab.path) !== null)
   }
   startNaming(kind: NewKind, dir: string): boolean {
     if (this.panel !== 'tree' || !this.tree) return false
-    this.cancelNaming()
+    this.leaveNaming()
     const path = joinPath(dir, this.freeName(dir, PLACEHOLDER[kind]))
     this.showEntry(this.freshEntry(path, false))
     if (!samePath(dir, this.activeSpace?.root)) this.device.expand(dir)
-    this.naming = { path, appending: false, making: kind }
+    this.nowNaming = { path, appending: false, making: kind, draft: null }
     return true
   }
-  async makeNamed(name: string) {
-    const naming = this.naming
-    if (!naming?.making) return
-    this.naming = null
-    this.hideEntry(naming.path)
-    const dir = folderOf(naming.path)
-    if (naming.making === 'canvas') await this.createCanvas(dir, name)
-    else if (naming.making === 'pages') await this.createPages(dir, name)
-    else if (naming.making === 'web') await this.createWebsite(dir, name)
-    else if (naming.making === 'database') await (await tabKindLoaded('view')).make?.(dir, name)
-    else await this.createNote(dir, name)
+  async named(naming: Naming, name: string | null) {
+    if (this.nowNaming !== naming) return
+    this.nowNaming = null
+    const { path, making } = naming
+    if (making) this.hideEntry(path)
+    if (name === null) return
+    const dir = folderOf(path)
+    const space = this.spaces.find((one) => samePath(one.root, path))
+    if (making === 'canvas') await this.createCanvas(dir, name)
+    else if (making === 'pages') await this.createPages(dir, name)
+    else if (making === 'web') await this.createWebsite(dir, name)
+    else if (making === 'database') await (await tabKindLoaded('view')).make?.(dir, name)
+    else if (making) await this.createNote(dir, name)
+    else if (space) await this.renameSpace(space.id, name)
+    else await this.renameRow(path, name)
   }
-  cancelNaming() {
-    const naming = this.naming
-    this.naming = null
-    if (naming?.making) this.hideEntry(naming.path)
+  leaveNaming() {
+    if (this.nowNaming) void this.named(this.nowNaming, this.nowNaming.draft)
   }
   private keepNaming() {
-    const naming = this.naming
-    if (!naming) return
-    if (naming.making) {
-      this.showEntry(this.freshEntry(naming.path, false))
-    } else if (!entryAt(this.diskTree, naming.path)) {
-      this.naming = null
-    }
+    const naming = this.nowNaming
+    if (naming?.making) this.showEntry(this.freshEntry(naming.path, false))
+    else if (naming && !entryAt(this.diskTree, naming.path)) this.leaveNaming()
   }
   namesBeside(path: string): string[] {
     const folder = entryAt(this.diskTree, folderOf(path))
@@ -3208,7 +3210,10 @@ class Workspace {
     return import('./retitle').then((one) => one.retitle(this, path, typed))
   }
   renameRow(path: string, name: string): Promise<void> {
-    return import('./retitle').then((one) => one.renameRow(this, path, name))
+    const entry = this.entryAt(path)
+    const own = entry && folderNote(entry)
+    const file = own && isFolderNote(own.path) ? own.path : path
+    return import('./retitle').then((one) => one.renameRow(this, file, name))
   }
   private async renameFile(path: string, target: string, undoable: boolean, hold = false) {
     await inFlight(target, () => this.renamingFile(path, target, undoable, hold))
@@ -3216,7 +3221,6 @@ class Workspace {
   private async renamingFile(path: string, target: string, undoable: boolean, hold: boolean) {
     const kind = await kindOnDisk(path)
     this.showMove(path, target, kind)
-    if (undoable) this.naming = null
     try {
       await this.renameOnDisk(path, target, kind, hold ? { hold } : {})
     } catch (error) {

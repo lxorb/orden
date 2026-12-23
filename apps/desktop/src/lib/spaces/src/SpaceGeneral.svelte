@@ -2,10 +2,11 @@
   import { settingsWindow } from '@orden/contracts'
   import { iconChoice } from '../../icon-picker/src/api'
   import { canWriteAt, managesSpace } from '../../sharing/src/api'
-  import { commitSpaceName, settingsSpace } from './api'
+  import { settingsSpace } from './api'
   import SpaceBadge from './SpaceBadge.svelte'
   import { EditRow, EditSheet, Switch } from '../../ui-controls/src/api'
   import { chatsIn } from '../../gates/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { chatsShown, turnChats, turnsChats } from './space-chats.svelte'
 
   const space = $derived(settingsSpace(settingsWindow().space))
@@ -26,7 +27,7 @@
   function save() {
     const name = typed.trim()
     editing = false
-    if (space && names && name && name !== space.name) void commitSpaceName(space, name)
+    if (space && names && name && name !== space.name) void workspace.renameSpace(space.id, name)
   }
 </script>
 

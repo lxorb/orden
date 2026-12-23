@@ -2,6 +2,7 @@ import { nameOf, shownName } from '../../platform/src/api'
 export {
   type Entry,
   type Heading,
+  type Naming,
   type NewKind,
   type NoteDoc,
   paletteWords,

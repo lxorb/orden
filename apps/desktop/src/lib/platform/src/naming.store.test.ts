@@ -253,6 +253,11 @@ function rows(): string[] {
   if (workspace.tree) walk(workspace.tree)
   return out
 }
+const leave = () => workspace.leaveNaming()
+async function named(name: string) {
+  if (!workspace.naming) throw new Error('nothing is being named')
+  await workspace.named(workspace.naming, name)
+}
 beforeEach(async () => {
   disk.folds = false
   files.clear()
@@ -267,7 +272,7 @@ beforeEach(async () => {
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
-  workspace.naming = null
+  leave()
   workspace.panel = 'tree'
   await workspace.loadTree()
   sent.length = 0
@@ -279,6 +284,7 @@ describe('making a note', () => {
       path: '/space/Untitled.md',
       appending: false,
       making: 'note',
+      draft: null,
     })
     expect(rows()).toEqual(['/space/Work', '/space/Work/Plan.md', '/space/Beta.md', '/space/Untitled.md'])
     expect(writing()).toEqual([])
@@ -286,7 +292,7 @@ describe('making a note', () => {
   })
   test('and the name that is typed is what makes it, and opens it', async () => {
     await workspace.createNote()
-    await workspace.makeNamed('Second quarter.md')
+    await named('Second quarter.md')
     expect(files.get('/space/Second quarter.md')).toBe('')
     expect(workspace.naming).toBeNull()
     expect(workspace.active?.path).toBe('/space/Second quarter.md')
@@ -295,7 +301,7 @@ describe('making a note', () => {
   })
   test('while cancelling takes the row away again and makes nothing', async () => {
     await workspace.createNote()
-    workspace.cancelNaming()
+    leave()
     expect(workspace.naming).toBeNull()
     expect(rows()).not.toContain('/space/Untitled.md')
     expect(writing()).toEqual([])
@@ -325,7 +331,7 @@ describe('making a note inside a note', () => {
   })
   test('and the name that was typed makes the nested note', async () => {
     await workspace.createInside('/space/Beta.md')
-    await workspace.makeNamed('Monday.md')
+    await named('Monday.md')
     expect(files.has('/space/Beta/Monday.md')).toBe(true)
     expect(workspace.naming).toBeNull()
   })
@@ -399,7 +405,7 @@ describe('making a canvas', () => {
   test('is the same gesture, and the file is written once it has a name', async () => {
     await workspace.createCanvas()
     expect(workspace.naming).toMatchObject({ path: '/space/Untitled.canvas', making: 'canvas' })
-    await workspace.makeNamed('Board.canvas')
+    await named('Board.canvas')
     expect(files.has('/space/Board.canvas')).toBe(true)
     expect(workspace.active?.kind).toBe('canvas')
   })
@@ -437,8 +443,9 @@ describe('renaming a row that exists', () => {
       path: '/space/Beta.md',
       appending: false,
       making: null,
+      draft: null,
     })
-    await workspace.rename('/space/Beta.md', 'Gamma.md')
+    await named('Gamma.md')
     expect(files.has('/space/Gamma.md')).toBe(true)
     expect(files.has('/space/Beta.md')).toBe(false)
     expect(workspace.naming).toBeNull()
@@ -453,7 +460,7 @@ describe('renaming a row that exists', () => {
     workspace.startRenaming('/space')
     expect(workspace.naming?.path).toBe('/space')
     workspace.panel = null
-    workspace.naming = null
+    leave()
     workspace.startRenaming('/space')
     expect(workspace.naming).toBeNull()
   })
@@ -511,13 +518,13 @@ describe('making a website', () => {
   test('writes the name once, ending and all', async () => {
     await workspace.createWebsite()
     expect(workspace.naming?.path).toBe('/space/Untitled.url')
-    await workspace.makeNamed('Blog.url')
+    await named('Blog.url')
     expect([...files.keys()]).toContain('/space/Blog.url')
     expect([...files.keys()]).not.toContain('/space/Blog.url.url')
   })
   test('and the title inside it is the name, not the file name', async () => {
     await workspace.createWebsite()
-    await workspace.makeNamed('Blog.url')
+    await named('Blog.url')
     expect(files.get('/space/Blog.url')).toContain('Blog')
     expect(files.get('/space/Blog.url')).not.toContain('Blog.url')
   })

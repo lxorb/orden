@@ -55,7 +55,6 @@ await import('../../src/lib/sync-ports')
 const { account } = await import('../../src/lib/accounts/src/account.svelte')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { sync } = await import('../../src/lib/sync-store/src/api')
-const { commitSpaceName } = await import('../../src/lib/spaces/src/api')
 const { root, watch } = await import('./runes.svelte')
 let stop: (() => void) | undefined
 async function begun(at: string) {
@@ -99,7 +98,7 @@ test('the note is the account’s note at every moment of a space rename', async
   expect(answered).toEqual(['note-1'])
   const space = workspace.spaces[0]
   if (!space) throw new Error('the space')
-  await commitSpaceName(space, 'Renamed')
+  await workspace.renameSpace(space.id, 'Renamed')
   flushSync()
   expect(workspace.documents[0]?.path).toBe(`${NEW}/${NOTE}`)
   expect(answered).not.toContain(null)

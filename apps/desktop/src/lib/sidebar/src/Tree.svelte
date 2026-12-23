@@ -367,16 +367,6 @@
   function markPath(entry: Entry, own: Entry | null): string {
     return own?.path ?? entry.path
   }
-  interface Named {
-    row: string
-    file: string
-    making: boolean
-  }
-  const stillNaming = ({ row }: Named) => workspace.naming?.path === row
-  function commit(named: Named, name: string) {
-    if (!named.making) void workspace.renameRow(named.file, name)
-    else if (stillNaming(named)) void workspace.makeNamed(name)
-  }
   function startDrag(event: DragEvent, path: string) {
     if (!host.own) return
     const paths = workspace.dragPayload(path)
@@ -823,21 +813,16 @@
       style:--level={depth}
     >
       <FileMark mark={markOf(entry, own)} path={markPath(entry, own)} />
-      <NameField
-        of={{
-          row: entry.path,
-          file: own && isFolderNote(own.path) ? own.path : entry.path,
-          making: named.making !== null,
-        }}
-        value={nameToEdit(entry)}
-        extension={named.making === 'database' ? '' : extensionOf(entry.name, entry.is_dir)}
-        current={named.making ? undefined : entry.name}
-        taken={workspace.namesBeside(entry.path)}
-        appending={named.appending}
-        bind:wrong
-        oncommit={commit}
-        oncancel={(of: Named) => stillNaming(of) && workspace.cancelNaming()}
-      />
+      {#key named}
+        <NameField
+          naming={named}
+          value={nameToEdit(entry)}
+          extension={named.making === 'database' ? '' : extensionOf(entry.name, entry.is_dir)}
+          current={named.making ? undefined : entry.name}
+          taken={workspace.namesBeside(entry.path)}
+          bind:wrong
+        />
+      {/key}
       {#if nested.length}{@render twist(entry)}{/if}
     </div>
   {:else}

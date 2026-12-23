@@ -125,9 +125,6 @@ export function spaceMenu(space: Space, leave?: () => void): MenuEntry[] {
     },
   ])
 }
-export async function commitSpaceName(space: Space, name: string) {
-  await workspace.renameSpace(space.id, name)
-}
 export function shareSpace(space: Space) {
   settingsWindow().show('members', space.root)
 }

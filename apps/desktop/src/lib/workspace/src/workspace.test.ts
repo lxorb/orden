@@ -3360,7 +3360,7 @@ describe('what a tab s own menu does to the strip', () => {
     expect(workspace.openOn(workspace.sideOf('tree'))).toBe('tree')
     expect(workspace.isExpanded('/space/f')).toBe(true)
     expect(workspace.naming?.path).toBe('/space/f/b.md')
-    workspace.cancelNaming()
+    workspace.leaveNaming()
   })
   test('renames a folder s own note on the folder s row', async () => {
     workspace.tree = folder('/space', [folder('/space/f', [note('/space/f/f.md'), note('/space/f/c.md')])])
@@ -3368,7 +3368,7 @@ describe('what a tab s own menu does to the strip', () => {
     const id = await opened('/space/f/f.md')
     ops.renameFromTab(id('/space/f/f.md'))
     expect(workspace.naming?.path).toBe('/space/f')
-    workspace.cancelNaming()
+    workspace.leaveNaming()
   })
   test('offers no rename for a file with no row in the list', async () => {
     workspace.tree = folder('/space', [note('/space/a.md')])

@@ -692,7 +692,7 @@
                 class:dropping={rootDrop}
                 oncontextmenu={showSpaceMenu}
                 use:longPress={showSpaceMenu}
-                onclick={() => workspace.cancelNaming()}
+                onclick={() => workspace.leaveNaming()}
                 use:dropOver={overRoot}
                 ondragleave={() => dropTarget.clear()}
                 ondrop={dropOnRoot}

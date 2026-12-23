@@ -1,38 +1,27 @@
-<script lang="ts" generics="Named">
+<script lang="ts">
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { hang } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { faultSaid, nameFault, nameToCommit } from '../../platform/src/api'
   import { caretAtEnd, selectAll, selectStem } from '../../ui-kit/src/api'
+  import { type Naming, workspace } from '../../workspace/src/api'
 
   interface Props {
-    of: Named
+    naming: Naming
     value: string
     extension?: string
     current?: string | undefined
     taken?: readonly string[]
-    appending?: boolean
-    oncommit: (named: Named, name: string) => void
-    oncancel: (named: Named) => void
     wrong?: boolean
   }
   /* eslint-disable prefer-const, no-useless-assignment -- `wrong` is bindable: a
      $props() pattern cannot be split, and what reads it is the row outside */
-  let {
-    of,
-    value,
-    extension = '',
-    current,
-    taken = [],
-    appending = false,
-    oncommit,
-    oncancel,
-    wrong = $bindable(false),
-  }: Props = $props()
+  let { naming, value, extension = '', current, taken = [], wrong = $bindable(false) }: Props = $props()
   /* eslint-enable prefer-const, no-useless-assignment */
-  const named = untrack(() => of)
-  let typed = $state(untrack(() => value))
+  const mine = untrack(() => naming)
+  const was = untrack(() => value)
+  let typed = $state(was)
   const fault = $derived(nameFault({ typed, extension, taken, current }))
   const amiss = $derived(fault !== null && fault !== 'empty')
   $effect(() => {
@@ -42,29 +31,21 @@
     }
   })
   const reason = $derived(faultSaid(fault))
-  let settled = false
-  function leave() {
-    if (settled) return
-    settled = true
-    const name = nameToCommit({ typed, extension, taken, was: value, current })
-    if (name === null) oncancel(named)
-    else oncommit(named, name)
+  function type(text: string) {
+    typed = text
+    mine.draft = nameToCommit({ typed, extension, taken, was, current })
   }
-  function escape() {
-    if (settled) return
-    settled = true
-    oncancel(named)
-  }
+  const leave = () => void workspace.named(mine, mine.draft)
   function caret(node: HTMLInputElement) {
-    if (appending) return caretAtEnd(node)
-    const carries = extension !== '' && value.toLowerCase().endsWith(extension.toLowerCase())
+    if (mine.appending) return caretAtEnd(node)
+    const carries = extension !== '' && was.toLowerCase().endsWith(extension.toLowerCase())
     return carries ? selectStem(node) : selectAll(node)
   }
 </script>
 
 <span class="naming" class:wrong={amiss}>
   <input
-    bind:value={typed}
+    bind:value={() => typed, type}
     spellcheck="false"
     autocapitalize="off"
     autocorrect="off"
@@ -80,7 +61,7 @@
       } else if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        escape()
+        void workspace.named(mine, null)
       } else if (event.key === 'Tab') {
         event.preventDefault()
       }

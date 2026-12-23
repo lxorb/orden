@@ -1,66 +1,75 @@
+import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Disk } from '../../../../test/disk'
 import { elapse, settle } from '../../../../test/effects/settle'
 
-const Tree = (await import('./Tree.svelte')).default
-const SpaceSwitcher = (await import('./SpaceSwitcher.svelte')).default
-const { workspace } = await import('../../workspace/src/api')
-await import('./tree-lift')
+const disk = new Disk()
+const spaces: unknown[] = []
+providePort('backend.web', {
+  invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+    if (command !== 'rename_space') return (await disk.invoke(command, args)) as T
+    spaces.push(args)
+    throw new Error('in use')
+  },
+})
+const { Sidebar } = await import('./api')
+const { notices, workspace } = await import('../../workspace/src/api')
+const { failed } = await notices()
 HTMLElement.prototype.scrollIntoView = () => undefined
 document.elementsFromPoint = () => []
-
-const file = (path: string, is_dir = false) => ({
-  name: path.split('/').pop() ?? path,
-  path,
-  is_dir,
-  modified: 0,
-  created: 0,
-  children: [],
-})
-const drawn: ReturnType<typeof mount>[] = []
+let drawn: ReturnType<typeof mount>
 beforeEach(async () => {
+  disk.reset()
+  for (const folder of ['/a', '/a/Trip', '/b']) disk.folders.add(folder)
+  for (const path of ['/a/Plan.md', '/a/Other.md']) disk.files.set(path, path)
   workspace.changeSpaces(() => [
     { id: 'a', name: 'Home', root: '/a' },
     { id: 'b', name: 'Work', root: '/b' },
   ])
   workspace.activeSpaceId = 'a'
-  const tree = { ...file('/a', true), children: [file('/a/Plan.md'), file('/a/Trip', true)] }
-  workspace.tree = tree
-  drawn.push(mount(Tree, { target: document.body, props: { tree } }))
-  drawn.push(mount(SpaceSwitcher, { target: document.body }))
+  workspace.panel = 'tree'
+  await workspace.loadTree()
+  drawn = mount(Sidebar, { target: document.body, props: { side: 'left' } })
   await settle()
 })
 afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
-  workspace.naming = null
-  await Promise.all(drawn.splice(0).map((one) => unmount(one)))
+  await unmount(drawn)
 })
 function typed(name: string): HTMLInputElement {
   flushSync()
-  const field = document.querySelector<HTMLInputElement>('input')
+  const field = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')
   if (!field) throw new Error('nothing is being named')
   field.value = name
   field.dispatchEvent(new Event('input', { bubbles: true }))
   return field
 }
-test('a name typed for one space or file never reaches the one named or shown next', () => {
-  const space = vi.spyOn(workspace, 'renameSpace').mockResolvedValue()
-  const row = vi.spyOn(workspace, 'renameRow').mockResolvedValue()
-  const made = vi.spyOn(workspace, 'makeNamed').mockResolvedValue()
-  workspace.naming = { path: '/a', appending: false, making: null }
-  const spaceName = typed('House')
+const lands = (path: string) => vi.waitFor(() => expect([...disk.files.keys()]).toContain(path))
+test('a name typed for a file or a space reaches that one, and what is named next stays open', async () => {
+  let go: () => void = () => undefined
+  const before = new Promise<void>((done) => (go = done))
+  void workspace.undone.step(() => before)
+  workspace.startRenaming('/a/Plan.md')
+  typed('Route').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  workspace.startRenaming('/a/Other.md')
+  typed('Half')
+  go()
+  await lands('/a/Route.md')
+  await workspace.writesSettled()
+  expect(workspace.naming?.path).toBe('/a/Other.md')
+  workspace.startNaming('note', '/a')
+  await lands('/a/Half.md')
+  typed('Idea')
+  workspace.startRenaming('/a')
+  await lands('/a/Idea.md')
+  const field = typed('House')
   workspace.activeSpaceId = 'b'
-  spaceName.dispatchEvent(new Event('blur'))
-  expect(space).toHaveBeenCalledExactlyOnceWith('a', 'House')
-  workspace.naming = { path: '/a/Plan.md', appending: false, making: null }
-  const rowName = typed('Route')
-  const next = { path: '/a/Untitled.md', appending: false, making: 'note' as const }
-  workspace.naming = next
-  rowName.dispatchEvent(new Event('blur'))
-  expect(row).toHaveBeenCalledExactlyOnceWith('/a/Plan.md', 'Route.md')
-  expect(made).not.toHaveBeenCalled()
-  expect(workspace.naming).toBe(next)
+  field.dispatchEvent(new Event('blur'))
+  await vi.waitFor(() => expect(failed.now?.words).toBe('Not done'))
+  expect(spaces).toEqual([{ from: '/a', name: 'House' }])
+  expect([...disk.files.keys()].sort()).toEqual(['/a/Half.md', '/a/Idea.md', '/a/Route.md'])
 })
 test('a row lifted by a finger lands only in what is under the finger, never in what it passed', async () => {
   vi.useFakeTimers()

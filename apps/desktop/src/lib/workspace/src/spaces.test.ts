@@ -66,7 +66,6 @@ function store(spaces: Space[]) {
     },
     activeSpaceId: spaces[0]?.id ?? null,
     tree: null,
-    naming: { path: '/spaces/Work', appending: false, making: null },
     panel: null,
     notes: [],
     tabs: [],
@@ -231,13 +230,6 @@ describe('a space renamed', () => {
     await renameSpace(ws, 'w', 'Studio')
     expect(ws.spaces[0]).toEqual({ id: 'w', name: 'Studio', root: '/spaces/Studio' })
     expect(told).toEqual(['moved space /spaces/Work -> /spaces/Studio'])
-  })
-  test('and the field it was typed in is done with, whatever the folder answers', async () => {
-    const { ws } = store([WORK])
-    refuses = true
-    await renameSpace(ws, 'w', 'Studio')
-    expect(ws.naming).toBeNull()
-    expect(ws.spaces[0]?.name).toBe('Work')
   })
   test('and a name of nothing at all is not a rename', async () => {
     const { ws } = store([WORK])

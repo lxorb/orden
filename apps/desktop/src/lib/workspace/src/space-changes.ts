@@ -74,7 +74,6 @@ export async function addSpace(ws: HoldsSpaces, name: string) {
 export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space || !name.trim()) return
-  ws.naming = null
   const done = { moved: false }
   await ws.holdingUnder(space.root, async () => {
     const renamed = await invoke<{ name: string; path: string }>('rename_space', {
@@ -94,7 +93,11 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
     await ws.fileMoved(from, renamed.path, 'space')
     done.moved = true
   })
-  if (!done.moved) return
+  if (!done.moved) {
+    const { failed } = await import('./notices.svelte')
+    failed.tell('Not done', () => void renameSpace(ws, id, name))
+    return
+  }
   if (ws.activeSpaceId === id) await ws.loadTree()
   ws.persist()
 }

@@ -3,7 +3,7 @@ import { spacesAhead } from './ahead'
 import { account } from '../../accounts/src/api'
 import { identifier, samePath, invoke, isDesktop, isNative, stored } from '../../platform/src/api'
 import { listedWith } from '../../web-backend/src/api'
-import type { Naming, Space } from './workspace.svelte'
+import type { Space } from './workspace.svelte'
 import type { Tab } from '../../documents/src/api'
 
 export interface HoldsSpaces {
@@ -11,7 +11,6 @@ export interface HoldsSpaces {
   changeSpaces(make: (all: Space[]) => Space[]): void
   activeSpaceId: string | null
   tree: Entry | null
-  naming: Naming | null
   readonly notes: Entry[]
   readonly tabs: Tab[]
   setsRead: unknown

@@ -2,10 +2,10 @@
   import { arrive, leave, SharedMark, overlays, Door } from '../../ui-kit/src/api'
   import NameField from './NameField.svelte'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { chatsUnreadBesides, commitSpaceName, SpaceBadge } from '../../spaces/src/api'
+  import { chatsUnreadBesides, SpaceBadge } from '../../spaces/src/api'
   import { spacesMenu } from '../../surfaces/src/api'
   import { isShared } from '../../sharing/src/api'
-  import { type Space, workspace } from '../../workspace/src/api'
+  import { workspace } from '../../workspace/src/api'
 
   let open = $state(false)
   const here = $derived(workspace.activeSpace)
@@ -38,14 +38,9 @@
 {#if here && workspace.naming?.path === here.root}
   <div class="name" class:is-wrong={wrong}>
     {@render mark()}
-    <NameField
-      of={here}
-      value={here.name}
-      taken={otherSpaces}
-      bind:wrong
-      oncommit={(space: Space, typed: string) => void commitSpaceName(space, typed)}
-      oncancel={(space: Space) => workspace.naming?.path === space.root && workspace.cancelNaming()}
-    />
+    {#key workspace.naming}
+      <NameField naming={workspace.naming} value={here.name} taken={otherSpaces} bind:wrong />
+    {/key}
     <svg class="chevron" viewBox="0 0 13 13"><path d="M3.6 5.2 6.5 8.1l2.9-2.9" /></svg>
   </div>
 {:else}
