@@ -2,7 +2,7 @@
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
   import { onDestroy } from 'svelte'
   import { account } from '../../../accounts/src/api'
-  import { menu, overlays, prompt, reloading, said, Unloaded } from '../../../ui-kit/src/api'
+  import { menu, prompt, reloading, said, Unloaded } from '../../../ui-kit/src/api'
   import { SidebarFoot } from '../../../sidebar/src/api'
   import { contextMenu, feedbackSheet, promptSheet, signInSheet } from '../../../surfaces/src/api'
   import Gate from '../Gate.svelte'
@@ -32,15 +32,6 @@
     onsettings={() => void ui.goTo('settings')}
   />
 {/snippet}
-
-<svelte:window
-  onkeydown={(event: KeyboardEvent) => {
-    if (event.key === 'Escape') overlays.escape(event)
-  }}
-  onpointerdowncapture={(event: PointerEvent) => overlays.pressed(event)}
-  onclickcapture={(event: MouseEvent) => overlays.clicked(event)}
-  onblur={() => overlays.away()}
-/>
 
 <main class="pass-web" data-region="pass-web">
   {#if waiting}

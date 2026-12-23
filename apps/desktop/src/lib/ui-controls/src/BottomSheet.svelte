@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fade, fly } from '../../platform/src/api'
-  import { layer, overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { pullsAway } from './sheet-pull'
   import { trap } from './trap'
 
@@ -27,7 +27,6 @@
     data-covers
     data-lands={lands ? '' : undefined}
     tabindex="-1"
-    onkeydown={(event) => event.key === 'Escape' && overlays.escape(event)}
     use:trap
     use:pullsAway={onclose}
     transition:fly={{ y: 480, duration: dur(210), easing: cubicOut }}

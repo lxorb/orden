@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import app from '../../../App.svelte?raw'
 import crateSide from '../../../../src-tauri/crates/web/src/keyboard.rs?raw'
 import { settle } from '../../../../test/effects/settle'
 
@@ -117,11 +116,7 @@ describe('a site taking the keyboard', () => {
     const closed = vi.fn()
     const off = overlays.show(closed, () => [menu])
     menu.querySelector('button')?.focus()
-    expect(app).toContain('onblur={() => overlays.away()}')
-    const away = () => overlays.away()
-    window.addEventListener('blur', away)
     await pageTookIt()
-    window.removeEventListener('blur', away)
     expect(closed).toHaveBeenCalledTimes(1)
     expect(overlays.depth).toBe(0)
     off()

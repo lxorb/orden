@@ -66,6 +66,14 @@ class Overlays {
     if (entry.said === null) from.removeAttribute?.('aria-expanded')
     else from.setAttribute('aria-expanded', entry.said === 'true' ? 'false' : entry.said)
   }
+  hear(page: Pick<Window, 'addEventListener'>) {
+    page.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') this.escape(event)
+    })
+    page.addEventListener('pointerdown', (event) => this.pressed(event), true)
+    page.addEventListener('click', (event) => this.clicked(event), true)
+    page.addEventListener('blur', () => this.away())
+  }
   watch(tell: () => void): () => void {
     this.watchers.add(tell)
     return () => this.watchers.delete(tell)
@@ -179,3 +187,4 @@ function nodeOf(press: Pointed): Node | null {
   return typeof Node !== 'undefined' && press.target instanceof Node ? press.target : null
 }
 export const overlays = new Overlays()
+if (typeof window !== 'undefined' && 'addEventListener' in window) overlays.hear(window)
