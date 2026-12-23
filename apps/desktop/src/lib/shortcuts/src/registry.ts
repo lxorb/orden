@@ -1,13 +1,5 @@
-import {
-  type BindingSpec,
-  type EditorView,
-  imageBindings,
-  itemStartBindings,
-  ordenBindings,
-  standardBindings,
-  tableBindings,
-} from '@orden/editor'
-import { type ExportId, EXPORT_KEYS, labelOf } from '../../export-formats/src/api'
+import { type BindingSpec, canRun, editorBindings, type EditorView, runSpec } from '@orden/editor'
+import { canPrint, type ExportId, EXPORT_KEYS, labelOf, printable } from '../../export-formats/src/api'
 import {
   paneMoves,
   refreshing,
@@ -21,7 +13,8 @@ import { commandRows, commandRowsLoaded, searching, runCommand, settingsWindow, 
 import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
 import { closeWindow, invoke, isDesktop } from '../../platform/src/api'
-import type { Platform } from '../../ui-kit/src/api'
+import { protection } from '../../protect/src/api'
+import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
 import { type Toward, type Around, closeAfterLabel } from '../../panes/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
@@ -81,6 +74,8 @@ export interface Shortcut {
   shows?: string
   why?: () => string
   run?: (context: AppContext) => void
+  off?: (view?: EditorView) => boolean
+  ticked?: (view?: EditorView) => boolean
   desktop?: boolean
   shown?: () => boolean
 }
@@ -111,124 +106,15 @@ function fixed(id: string, label: string, key: string | null, why: string, extra
     ...extra,
   }
 }
-const EDITOR_ENTRIES: Record<string, [Category, string]> = {
-  'format.bold': ['format', 'Bold'],
-  'format.italic': ['format', 'Italic'],
-  'format.underline': ['format', 'Underline'],
-  'format.code': ['format', 'Code'],
-  'format.strikethrough': ['format', 'Strikethrough'],
-  'format.highlight': ['format', 'Highlight'],
-  'format.link': ['format', 'Link'],
-  'format.image': ['format', 'Image'],
-  'format.clear': ['format', 'Clear formatting'],
-  'format.comment': ['format', 'Comment'],
-  'paragraph.body': ['paragraph', 'Paragraph'],
-  'paragraph.heading-1': ['paragraph', 'Heading 1'],
-  'paragraph.heading-2': ['paragraph', 'Heading 2'],
-  'paragraph.heading-3': ['paragraph', 'Heading 3'],
-  'paragraph.heading-4': ['paragraph', 'Heading 4'],
-  'paragraph.heading-5': ['paragraph', 'Heading 5'],
-  'paragraph.heading-6': ['paragraph', 'Heading 6'],
-  'paragraph.heading-up': ['paragraph', 'One heading level up'],
-  'paragraph.heading-down': ['paragraph', 'One heading level down'],
-  'paragraph.table': ['paragraph', 'Table'],
-  'paragraph.code-block': ['paragraph', 'Code block'],
-  'paragraph.math-block': ['paragraph', 'Math block'],
-  'paragraph.chart': ['paragraph', 'Chart'],
-  'paragraph.quote': ['paragraph', 'Quote'],
-  'paragraph.ordered-list': ['paragraph', 'Numbered list'],
-  'paragraph.bullet-list': ['paragraph', 'Bulleted list'],
-  'paragraph.rule': ['paragraph', 'Horizontal rule'],
-  'paragraph.task-list': ['paragraph', 'Task list'],
-  'paragraph.task': ['paragraph', 'Tick the task'],
-  'paragraph.callout': ['paragraph', 'Callout'],
-  'paragraph.footnote': ['paragraph', 'Footnote'],
-  'paragraph.toc': ['paragraph', 'Table of contents'],
-  'view.fold': ['view', 'Fold'],
-  'view.fold-all': ['view', 'Fold everything'],
-  'view.fold-more': ['view', 'Fold more'],
-  'view.fold-less': ['view', 'Fold less'],
-  'view.unfold-all': ['view', 'Unfold everything'],
-  'edit.indent': ['edit', 'Indent'],
-  'edit.outdent': ['edit', 'Outdent'],
-  'edit.run-fence': ['edit', 'Run this code block'],
-  'edit.select-word': ['edit', 'Select the word, then the next'],
-  'edit.select-line': ['edit', 'Select the line'],
-  'edit.select-all-occurrences': ['edit', 'Select every one like it'],
-  'edit.expand-selection': ['edit', 'Expand the selection'],
-  'edit.shrink-selection': ['edit', 'Shrink the selection'],
-  'edit.cursor-above': ['edit', 'Add a cursor above'],
-  'edit.cursor-below': ['edit', 'Add a cursor below'],
-  'edit.copy-markdown': ['edit', 'Copy as markdown'],
-  'edit.paste-plain': ['edit', 'Paste as plain text'],
-  'edit.undo': ['edit', 'Undo'],
-  'edit.redo': ['edit', 'Redo'],
-  'edit.redo.alt': ['edit', 'Redo'],
-  'edit.select-all': ['edit', 'Select all'],
-  'edit.find': ['edit', 'Find'],
-  'edit.replace': ['edit', 'Replace'],
-  'edit.find-next': ['edit', 'Find next'],
-  'edit.find-next.alt': ['edit', 'Find next'],
-  'edit.find-previous': ['edit', 'Find previous'],
-  'edit.find-previous.alt': ['edit', 'Find previous'],
-  'edit.goto-line': ['edit', 'Go to line'],
-  'edit.move-line-up': ['edit', 'Move the line up'],
-  'edit.move-line-down': ['edit', 'Move the line down'],
-  'edit.copy-line-up': ['edit', 'Copy the line up'],
-  'edit.copy-line-down': ['edit', 'Copy the line down'],
-  'edit.insert-line-above': ['edit', 'Insert a line above'],
-  'edit.delete-line': ['edit', 'Delete the line'],
-  'edit.join-lines': ['edit', 'Join the lines'],
-  'edit.sort-lines': ['edit', 'Sort the lines'],
-  'edit.reverse-lines': ['edit', 'Reverse the lines'],
-  'edit.upper-case': ['edit', 'Upper case'],
-  'edit.lower-case': ['edit', 'Lower case'],
-  'edit.title-case': ['edit', 'Title case'],
-  'edit.duplicate-block': ['edit', 'Duplicate the block'],
-  'edit.move-block-up': ['edit', 'Move the block up'],
-  'edit.move-block-down': ['edit', 'Move the block down'],
-  'edit.follow-link': ['edit', 'Follow the link'],
-  'table.begin': ['table', 'Turn a typed row into a table'],
-  'table.below': ['table', 'Into the table below'],
-  'table.above': ['table', 'Into the table above'],
-  'table.ahead': ['table', 'Forward into the table'],
-  'table.behind': ['table', 'Back into the table'],
-  'table.delete': ['table', 'Forward into the table instead of deleting'],
-  'table.backspace': ['table', 'Back into the table instead of deleting'],
-  'image.select-behind': ['picture', 'Select the picture behind'],
-  'image.select-ahead': ['picture', 'Select the picture ahead'],
-  'image.edit': ['picture', 'Edit the picture’s markdown'],
-  'image.leave': ['picture', 'Leave the selected picture'],
-  'image.step-up': ['picture', 'Step off the picture upwards'],
-  'image.step-down': ['picture', 'Step off the picture downwards'],
-  'marks.heading-down': ['edit', 'Push the heading down a line'],
-  'marks.backspace': ['edit', 'Delete the letter behind past hidden marks'],
-  'marks.delete': ['edit', 'Delete the letter ahead past hidden marks'],
-  'marks.delete-word-behind': ['edit', 'Delete the word behind past hidden marks'],
-  'marks.delete-word-ahead': ['edit', 'Delete the word ahead past hidden marks'],
-  'marks.leave-left': ['edit', 'Leave the start of an item to the left'],
-  'marks.leave-right': ['edit', 'Leave the start of an item to the right'],
-}
-const EDITOR_SPECS: BindingSpec[] = [
-  ...ordenBindings,
-  ...standardBindings,
-  ...tableBindings,
-  ...imageBindings,
-  ...itemStartBindings,
-]
-function fromEditor(spec: BindingSpec): Shortcut {
-  const named = EDITOR_ENTRIES[spec.id]
+export function fromEditor(spec: BindingSpec): Shortcut {
+  const [group] = spec.id.split('.')
   return {
-    id: spec.id,
-    label: said(named ? named[1] : spec.id),
-    category: named ? named[0] : 'edit',
+    ...spec,
+    label: said(spec.label),
+    category: CATEGORIES.find((one) => one.id === group)?.id ?? (group === 'image' ? 'picture' : 'edit'),
     scope: 'editor',
-    key: spec.key,
-    ...(spec.mac === undefined ? {} : { mac: spec.mac }),
-    ...(spec.win === undefined ? {} : { win: spec.win }),
-    ...(spec.linux === undefined ? {} : { linux: spec.linux }),
-    ...(spec.contextual === undefined ? {} : { contextual: spec.contextual }),
-    ...(spec.alias === undefined ? {} : { alias: spec.alias }),
+    run: ({ view }) => view && runSpec(view, spec),
+    off: (view) => !view || !canRun(view, spec),
   }
 }
 async function runExport(id: ExportId) {
@@ -236,6 +122,8 @@ async function runExport(id: ExportId) {
   const command = commandRows('export').find((one) => one.id === `export-${id}`)
   if (command && command.disabled !== true) command.run()
 }
+const cannotPrint = () => !canPrint || !printable(workspace.active?.kind) || protection.locked(workspace.active?.path)
+const oneSpace = () => workspace.shownSpaces.length < 2
 const PANE_WAYS: readonly [Toward, string, string][] = [
   ['left', 'h', 'Pane to the left'],
   ['down', 'j', 'Pane below'],
@@ -258,14 +146,17 @@ const APP_ENTRIES: Shortcut[] = [
     () => {
       if (hiddenKinds.offers('private')) void runCommand('app.new-private')
     },
-    { desktop: true },
+    { desktop: true, off: () => viewport.touch },
   ),
   app('file', 'app.random-note', 'Random note', null, () => void runCommand('app.random-note')),
   app('file', 'app.close', 'Close note', 'Mod-w', () => void runCommand('app.close')),
   app('file', 'app.close-window', 'Close window', 'Mod-Shift-w', () => void closeWindow(), {
     desktop: true,
   }),
-  app('view', 'app.back', 'Back', 'Alt-ArrowLeft', () => workspace.goBack(), { mac: 'Ctrl-[' }),
+  app('view', 'app.back', 'Back', 'Alt-ArrowLeft', () => workspace.goBack(), {
+    mac: 'Ctrl-[',
+    off: () => !workspace.active?.canGoBack,
+  }),
   panel('view', 'web.address', 'Address', 'Mod-l'),
   panel('view', 'web.devtools', 'Developer tools', 'F12'),
   panel('view', 'web.devtools.alt', 'Developer tools', 'Mod-Shift-i', {
@@ -279,22 +170,26 @@ const APP_ENTRIES: Shortcut[] = [
   panel('view', 'web.mute', 'Mute site', null),
   app('view', 'app.forward', 'Forward', 'Alt-ArrowRight', () => workspace.goForward(), {
     mac: 'Ctrl-]',
+    off: () => !workspace.active?.canGoForward,
   }),
-  app('file', 'app.reopen', 'Reopen closed tab', 'Mod-Shift-t', () => void workspace.reopenClosed()),
-  app(
-    'file',
-    'app.close-right',
-    () => closeAfterLabel(),
-    null,
-    () => closeAroundActive('right'),
-  ),
-  app('file', 'app.close-all', 'Close all tabs', null, () => closeAroundActive('all')),
+  app('file', 'app.reopen', 'Reopen closed tab', 'Mod-Shift-t', () => void workspace.reopenClosed(), {
+    off: () => !workspace.closed.any,
+  }),
+  app('file', 'app.close-right', closeAfterLabel, null, () => closeAroundActive('right'), {
+    off: () => !workspace.closesAround(workspace.activeTabId ?? '', 'right'),
+  }),
+  app('file', 'app.close-all', 'Close all tabs', null, () => closeAroundActive('all'), {
+    off: () => !workspace.closesAround(workspace.activeTabId ?? '', 'all'),
+  }),
   app('file', 'app.duplicate-tab', 'Duplicate tab', 'Alt-Shift-d', () => void runCommand('app.duplicate-tab'), {
     mac: null,
+    off: () => !workspace.active || !workspace.canDuplicateTab(workspace.active),
   }),
   app('file', 'app.settings', 'Settings', 'Mod-,', () => settingsWindow().show()),
   app('file', 'app.keys', 'Keyboard shortcuts', 'Mod-Shift-/', () => settingsWindow().show('shortcuts'), { mac: null }),
-  app('file', 'app.print', 'Print', 'Mod-p', () => void runCommand('app.print')),
+  app('file', 'app.print', 'Print', 'Mod-p', () => void (cannotPrint() || runCommand('export.print')), {
+    off: cannotPrint,
+  }),
   ...EXPORT_KEYS.map((id) =>
     app(
       'file',
@@ -320,14 +215,20 @@ const APP_ENTRIES: Shortcut[] = [
   }),
   app('view', 'app.move-tab-left', 'Move tab left', 'Mod-Shift-PageUp', () => moveTab(-1)),
   app('view', 'app.move-tab-right', 'Move tab right', 'Mod-Shift-PageDown', () => moveTab(1)),
-  app('view', 'app.deselect-tab', 'Deselect tab', 'Mod-d', () => workspace.deselect()),
-  app('view', 'app.deselect-all', 'Deselect all tabs', 'Mod-Shift-d', () => workspace.deselectAll()),
+  app('view', 'app.deselect-tab', 'Deselect tab', 'Mod-d', () => workspace.deselect(), {
+    off: () => !workspace.active,
+  }),
+  app('view', 'app.deselect-all', 'Deselect all tabs', 'Mod-Shift-d', () => workspace.deselectAll(), {
+    off: () => !workspace.tabs.some((one) => workspace.panes.at(one.paneId)),
+  }),
   panel('view', 'tabs.rename', 'Rename', 'F2'),
   app('view', 'pane.split-right', 'Split right', 'Mod-Alt-ArrowRight', () => workspace.split('row'), {
     mac: 'Mod-Ctrl-ArrowRight',
+    off: () => !workspace.canSplit('row'),
   }),
   app('view', 'pane.split-down', 'Split down', 'Mod-Alt-ArrowDown', () => workspace.split('column'), {
     mac: 'Mod-Ctrl-ArrowDown',
+    off: () => !workspace.canSplit('column'),
   }),
   app(
     'view',
@@ -335,8 +236,11 @@ const APP_ENTRIES: Shortcut[] = [
     'Move to other pane',
     'Mod-Alt-Shift-ArrowRight',
     () => void runCommand('pane.move-tab'),
+    { off: () => !workspace.canMoveToOtherPane(workspace.activeTabId ?? '') },
   ),
-  app('view', 'pane.focus-next', 'Other pane', 'Mod-Alt-o', () => workspace.panes.focusNext()),
+  app('view', 'pane.focus-next', 'Other pane', 'Mod-Alt-o', () => workspace.panes.focusNext(), {
+    off: () => workspace.panes.count < 2,
+  }),
   ...PANE_WAYS.map(([toward, letter, label]) =>
     app(
       'view',
@@ -370,19 +274,27 @@ const APP_ENTRIES: Shortcut[] = [
   app('view', 'app.sidebar', 'Left sidebar', 'Mod-Shift-l', () => workspace.toggleSidebar(), {
     mac: 'Mod-Ctrl-s',
     shows: 'app.sidebar.alt',
+    ticked: () => !!workspace.panel,
   }),
   app('view', 'app.sidebar.alt', 'Left sidebar', 'Mod-b', () => workspace.toggleSidebar(), {
     alias: true,
     shares: 'format.bold',
   }),
-  app('view', 'app.right-sidebar', 'Right sidebar', 'Mod-.', () => workspace.toggleSidebar('right')),
+  app('view', 'app.right-sidebar', 'Right sidebar', 'Mod-.', () => workspace.toggleSidebar('right'), {
+    off: () => !workspace.right.length,
+    ticked: () => !!workspace.openOn('right'),
+  }),
   app('view', 'app.right-sidebar.alt', 'Right sidebar', 'Mod-Alt-b', () => workspace.toggleSidebar('right'), {
     mac: 'Mod-Ctrl-i',
     alias: true,
   }),
   app('view', 'app.files', 'Files', 'Mod-Shift-e', () => revealPanel('tree'), { mac: 'Mod-Alt-ArrowLeft' }),
-  app('panel', 'app.reveal', 'Show in the file list', null, () => workspace.revealNote()),
-  app('panel', 'app.fold-list', 'Collapse the file list', null, () => workspace.foldList()),
+  app('panel', 'app.reveal', 'Show in the file list', null, () => workspace.revealNote(), {
+    off: () => !workspace.active?.path,
+  }),
+  app('panel', 'app.fold-list', 'Collapse the file list', null, () => workspace.foldList(), {
+    off: () => !workspace.unfolded,
+  }),
   app('view', 'app.outline', 'Outline', 'Mod-Shift-o', () => revealPanel('outline')),
   app('view', 'app.search', 'Search this space', 'Mod-Shift-f', (context) => searching()?.fromView(context.view)),
   app(
@@ -397,15 +309,7 @@ const APP_ENTRIES: Shortcut[] = [
   ),
   app('view', 'app.links', 'Links', 'Mod-Shift-b', () => revealPanel('links')),
   app('paragraph', 'app.handwriting', 'Handwriting', null, () => void runCommand('app.handwriting')),
-  {
-    id: 'app.tasks',
-    label: () => 'Todos',
-    category: 'view',
-    scope: 'app',
-    key: 'Mod-Shift-y',
-    run: () => void runCommand('views.todos'),
-    shown: () => todosOn(),
-  } satisfies Shortcut,
+  app('view', 'app.tasks', 'Todos', 'Mod-Shift-y', () => void runCommand('views.todos'), { shown: () => todosOn() }),
   app('view', 'app.chats', 'Chats', 'Mod-Shift-u', () => revealPanel('chats'), {
     mac: 'Mod-Alt-ArrowRight',
     shown: () => chatsOn(),
@@ -449,8 +353,8 @@ const APP_ENTRIES: Shortcut[] = [
   }),
   app('view', 'app.region-next', 'Next section', 'F6', () => void stepRegionFocus(1)),
   app('view', 'app.region-previous', 'Previous section', 'Shift-F6', () => void stepRegionFocus(-1)),
-  app('view', 'space.previous', 'Previous space', 'Mod-Shift-,', () => stepSpace(-1)),
-  app('view', 'space.next', 'Next space', 'Mod-Shift-.', () => stepSpace(1)),
+  app('view', 'space.previous', 'Previous space', 'Mod-Shift-,', () => stepSpace(-1), { off: oneSpace }),
+  app('view', 'space.next', 'Next space', 'Mod-Shift-.', () => stepSpace(1), { off: oneSpace }),
   app('view', 'space.switcher', 'Spaces', 'Mod-Space', toggleSpacePicker, {
     mac: 'Mod-Shift-s',
   }),
@@ -476,24 +380,28 @@ const APP_ENTRIES: Shortcut[] = [
     shown: () => passOn(),
   }),
   app('view', 'app.graph', 'Graph', null, () => workspace.openGraph()),
-  app('view', 'app.source', 'Source mode', 'Mod-/', (context) => modes.toggleSource(context.view)),
-  app('view', 'app.reading', 'Reading', 'Mod-e', () => workspace.toggleReading()),
-  {
-    id: 'app.fullscreen',
-    label: () => 'Fullscreen',
-    category: 'view',
-    scope: 'app',
-    key: 'F11',
+  app('view', 'app.source', 'Source mode', 'Mod-/', (context) => modes.toggleSource(context.view), {
+    ticked: (view) => modes.sourceIn(view),
+  }),
+  app('view', 'app.reading', 'Reading', 'Mod-e', () => workspace.toggleReading(), {
+    off: () => workspace.active?.kind !== 'note',
+    ticked: () => !!workspace.active?.reading,
+  }),
+  app('view', 'app.fullscreen', 'Fullscreen', 'F11', (context) => context.fullscreen(), {
     mac: 'Mod-Ctrl-f',
-    run: (context) => context.fullscreen(),
-  },
+    ticked: () => fullscreen.on,
+  }),
   app(
     'view',
     'app.fill-tab',
     'Full window',
     'Shift-F11',
     () => void import('../../tab-fill/src/api').then((one) => one.toggleFill()),
-    { mac: 'Mod-Ctrl-Shift-f' },
+    {
+      mac: 'Mod-Ctrl-Shift-f',
+      off: () => workspace.panes.fills === null && !workspace.activeTabId,
+      ticked: () => workspace.panes.fills !== null,
+    },
   ),
   app('view', 'app.zoom-in', 'Zoom in', 'Mod-=', () => workspace.zoomPage('in') || modes.step('zoom', 1)),
   app('view', 'app.zoom-out', 'Zoom out', 'Mod--', () => workspace.zoomPage('out') || modes.step('zoom', -1)),
@@ -766,7 +674,7 @@ export const SHORTCUTS: Shortcut[] = [
   ...APP_ENTRIES,
   ...NUMBERED,
   ...ALT_NUMBERED,
-  ...EDITOR_SPECS.map(fromEditor),
+  ...editorBindings.map(fromEditor),
   ...PANEL_ENTRIES,
   ...EXPLORER_ENTRIES,
   ...PASS_ENTRIES,
@@ -779,38 +687,22 @@ export const SHORTCUTS: Shortcut[] = [
   ...FIXED_ENTRIES,
 ]
 export const BY_ID = new Map(SHORTCUTS.map((one) => [one.id, one]))
-const EDITOR_BY_ID = new Map(EDITOR_SPECS.map((one) => [one.id, one]))
 export function ran(id: string, via: UsageVia): void {
   void import('../../usage/src/api').then((one) => one.ran(id, via))
 }
 export function runEntry(id: string, context: AppContext, via?: UsageVia): boolean {
-  const spec = EDITOR_BY_ID.get(id)
-  if (spec) {
-    const view = context.view
-    if (!view) return false
-    if (via) ran(id, via)
-    spec.run(view)
-    view.focus()
-    return true
-  }
   const entry = BY_ID.get(id)
-  if (entry?.scope !== 'app' || !entry.run || entry.shown?.() === false) return false
+  if (!entry?.run || entry.shown?.() === false || (entry.scope === 'editor' && !context.view)) return false
   if (via) ran(id, via)
   entry.run(context)
   return true
-}
-export function known(id: string): boolean {
-  if (EDITOR_BY_ID.has(id)) return true
-  const entry = BY_ID.get(id)
-  return !!entry && entry.scope === 'app' && !!entry.run
 }
 export function offeredHere(entry: Shortcut): boolean {
   return (isDesktop || !entry.desktop) && entry.shown?.() !== false
 }
 export function runnable(id: string): boolean {
-  if (EDITOR_BY_ID.has(id)) return true
   const entry = BY_ID.get(id)
-  return !!entry && known(id) && offeredHere(entry)
+  return !!entry?.run && offeredHere(entry)
 }
 export const SYSTEM_KEYS: Record<Platform, string[]> = {
   mac: [

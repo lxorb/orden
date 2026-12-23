@@ -9,6 +9,7 @@ import {
 import type { EditorView } from '@codemirror/view'
 import { cellBars } from '@orden/markdown/table-row'
 import { type DocView, documentOf } from './shared'
+import type { BindingSpec } from './shortcuts'
 import { cellBounds } from './table/model'
 import { caretInCell, cellPlace } from './table/widget'
 
@@ -142,3 +143,15 @@ export function runHere(view: EditorView, command: WritingCommand) {
   else focusHere(view)
 }
 export const inCell = (view: EditorView): boolean => cellPlace(view, false) !== null
+export function canRun(view: EditorView, spec: BindingSpec): boolean {
+  if (spec.on === 'text') return takesHere(view, spec.run)
+  if (spec.on === 'block') return !view.state.readOnly && !inCell(view)
+  return spec.on !== 'writable' || !view.state.readOnly
+}
+export function runSpec(view: EditorView, spec: BindingSpec) {
+  if (spec.on === 'text' || spec.on === 'selection') runHere(view, spec.run)
+  else {
+    spec.run(view)
+    if (!spec.asks) focusHere(view)
+  }
+}

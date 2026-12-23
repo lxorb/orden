@@ -138,12 +138,10 @@ whenPortProvided('workspace.view', (view) =>
 )
 if (__AI__) registerCommand('app.quick-question', async () => (await import('./ai-chat/src/api')).askQuickly)
 registerCommand('app.scratchpad', async () => (await import('./scratchpad/src/api')).toggleScratchpad)
-for (const row of ['random-note', 'print']) {
-  registerCommand(`app.${row}`, async () => {
-    const { runRow } = await import('./commands/src/api')
-    return () => void runRow(row)
-  })
-}
+registerCommand('app.random-note', async () => {
+  const { openRandomNote } = await import('./commands/src/api')
+  return () => openRandomNote()
+})
 if (__AI__)
   for (const group of OPENCODE_GROUPS)
     registerSettingFields({
