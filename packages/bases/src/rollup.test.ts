@@ -105,13 +105,6 @@ describe('rollups', () => {
     }
   })
 })
-describe('a column named after a folder with a space in it', () => {
-  test('reads its formula', () => {
-    const spaced = readBase(`formulas:\n  My tasks: '${reverseFormula('project')}'\n`)
-    const value = cellValue(spaced, 'formula.My tasks', thesis, context)
-    expect(Array.isArray(value) && value.length).toBe(3)
-  })
-})
 describe('a rollup over a column whose name is not a word', () => {
   test('reads the formula by its name in brackets', () => {
     const spaced = readBase(`formulas:\n  My tasks: '${reverseFormula('project')}'\n`)

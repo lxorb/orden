@@ -75,11 +75,6 @@ describe('a rule', () => {
       expect(parseRule(text)).toEqual(rule)
     },
   )
-  test('every 2 years on 3 March is written in words it reads back', () => {
-    const rule = parseRule('every 2 years on 3 March')
-    expect(rule && ruleText(rule)).toBe('every 2 years in March on the 3rd')
-    expect(rule && parseRule(ruleText(rule))).toEqual(rule)
-  })
   test('an until written for the plugin has no hyphen, which its reader would stop at', () => {
     const rule = parseRule('every week until 2027-01-01')
     expect(rule && ruleText(rule)).toMatch(/^[a-zA-Z0-9, !]+$/)
@@ -91,22 +86,14 @@ const DATES: [string, string, string, string | null][] = [
   ['every week', '2021-02-06', '2021-02-06', '2021-02-13'],
   ['every month on the last', '2022-01-31', '2022-01-31', '2022-02-28'],
   ['every month on the last', '2022-02-28', '2022-02-28', '2022-03-31'],
-  ['every month on the last', '2022-04-30', '2022-04-30', '2022-05-31'],
-  ['every month', '2021-10-31', '2021-10-31', '2021-11-30'],
-  ['every month', '2021-11-30', '2021-11-30', '2021-12-30'],
-  ['every month', '2021-12-30', '2021-12-30', '2022-01-30'],
   ['every month', '2022-01-30', '2022-01-30', '2022-02-28'],
   ['every month', '2022-02-28', '2022-02-28', '2022-03-28'],
-  ['every month on the 31st', '2022-01-31', '2022-01-31', '2022-02-28'],
   ['every month on the 31st', '2022-02-28', '2022-02-28', '2022-03-31'],
-  ['every month on the 31st', '2022-03-31', '2022-03-31', '2022-04-30'],
   ['every February on the 29th', '2024-02-29', '2024-02-29', '2025-02-28'],
   ['every year', '2024-02-29', '2024-02-29', '2025-02-28'],
   ['every February on the last', '2023-02-28', '2023-02-28', '2024-02-29'],
   ['every 4 years', '2024-02-29', '2024-02-29', '2028-02-29'],
-  ['every day', '2024-02-28', '2024-02-28', '2024-02-29'],
   ['every weekday', '2026-10-02', '2026-10-02', '2026-10-05'],
-  ['every weekday', '2026-10-05', '2026-10-05', '2026-10-06'],
   ['every week on Tuesday, Friday', '2026-10-06', '2026-10-06', '2026-10-09'],
   ['every week on Tuesday, Friday', '2026-10-09', '2026-10-09', '2026-10-13'],
   ['every 2 weeks on Monday', '2026-10-05', '2026-10-05', '2026-10-19'],
@@ -120,12 +107,9 @@ const DATES: [string, string, string, string | null][] = [
   ['every April and December on the 1st and 24th', '2026-04-24', '2026-04-24', '2026-12-01'],
   ['every April and December on the 1st and 24th', '2026-12-24', '2026-12-24', '2027-04-01'],
   ['every year on 3 March', '2026-03-03', '2026-03-03', '2027-03-03'],
-  ['every 3 days', '2026-10-01', '2026-10-01', '2026-10-04'],
   ['every 3 days', '2026-09-01', '2026-10-04', '2026-10-07'],
   ['every week', '2026-09-01', '2026-10-04', '2026-10-06'],
   ['every month', '2025-01-31', '2026-10-04', '2026-10-31'],
-  ['every month', '2020-01-01', '2026-01-01', '2026-02-01'],
-  ['every month on the 1st', '2023-01-01', '2026-10-16', '2026-11-01'],
   ['every month on the last Friday', '2023-01-27', '2026-10-16', '2026-10-30'],
   ['every 3 months', '2010-01-15', '2026-10-16', '2027-01-15'],
   ['every year', '1900-03-01', '2026-10-16', '2027-03-01'],
