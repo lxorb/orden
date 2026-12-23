@@ -69,3 +69,22 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
     expect(allow(target.querySelector('.ask'))).toEqual([])
   })
 })
+test('a tab whose chat was still opening when another was chosen keeps it, and lets go only of a chat that is gone', async () => {
+  const opened = async (found: object | null, host: string) => {
+    panel.threadOf = () => found
+    panel.head = { id: 'main', kept: true, title: 'Main chat' }
+    const tab = { id: 'tab-1', paneId: 'pane-1', address: 'its-own', name: 'Its own chat' }
+    const { target, close } = draw(ChatPanel, { tab, wide: true })
+    target.querySelector('.ask')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    panel.host = host
+    await new Promise((done) => setTimeout(done))
+    flushSync()
+    close()
+    return tab
+  }
+  expect((await opened({}, 'tab-2')).address).toBe('its-own')
+  expect((await opened({}, 'tab-1')).address).toBe('main')
+  expect(panel.newThread).not.toHaveBeenCalled()
+  await opened(null, 'tab-1')
+  expect(panel.newThread).toHaveBeenCalledOnce()
+})
