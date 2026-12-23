@@ -58,7 +58,7 @@ links.post('/links', async (context) => {
   if (!written.meta.changes) {
     const taken = await context.env.DB.prepare('select 1 as one from pass_links where id = ?').bind(id).first()
     if (taken) return context.json({ error: TAKEN }, 409)
-    const after = await vaultFor(context, vault, 'viewer')
+    const after = await vaultFor(context, vault, 'editor')
     if (after instanceof Response) return after
     const still = await itemOf(context.env, vault, item)
     if (still?.deleted_at !== null) return context.json({ error: NO_SUCH_ITEM }, 404)
