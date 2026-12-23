@@ -144,14 +144,12 @@ export function heardLinks(take: (link: string) => void): () => void {
   if (!isNative) return () => undefined
   let gone = false
   let stop: () => void = () => undefined
-  const each = (links: readonly string[]) => {
-    if (!gone) for (const link of links) take(link)
+  const next = takesHanded('uris', (link) => take(String(link)))
+  const waiting = () => {
+    if (!gone) void next()
   }
-  void takesHanded('uris', (link) => each([String(link)]))()
   void import('@tauri-apps/api/window')
-    .then(({ getCurrentWindow }) =>
-      getCurrentWindow().listen<string[]>('orden://open-url', (event) => each(event.payload)),
-    )
+    .then(({ getCurrentWindow }) => getCurrentWindow().listen('orden://open-url', waiting))
     .then(
       (unlisten) => {
         if (gone) unlisten()
@@ -159,6 +157,7 @@ export function heardLinks(take: (link: string) => void): () => void {
       },
       () => undefined,
     )
+    .then(waiting)
   return () => {
     gone = true
     stop()

@@ -20,17 +20,9 @@ export async function startAutomation(): Promise<() => void> {
     return () => undefined
   }
   const stopping: (() => void)[] = []
-  const followAll = async (uris: string[]) => {
-    for (const uri of uris) await follow(uri)
-  }
   const takeStartup = takesHanded('uris', (link) => unawaited(follow(String(link))))
   if (isDesktop) stopping.push(...(await startHearings()))
-  await takeStartup()
-  stopping.push(
-    await hearHere<string[]>('orden://open-url', (event) => {
-      void (isDesktop ? takeStartup() : followAll(event.payload))
-    }),
-  )
+  stopping.push(await hearHere('orden://open-url', () => void takeStartup()))
   if (isDesktop) {
     stopping.push(
       await hearHere<Request>('orden://automation', (event) => {
@@ -40,8 +32,8 @@ export async function startAutomation(): Promise<() => void> {
       }),
     )
     await invoke('automation_listening')
-    await takeStartup()
   }
+  await takeStartup()
   return () => {
     for (const stop of stopping) stop()
   }
