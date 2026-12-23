@@ -33,7 +33,7 @@ test('says what went wrong last, and that it is offline', () => {
   account.user = { id: 'me', email: 'me@example.com', name: null }
   sync.light.status = 'idle'
   syncTrouble.show('No room on the account for photo.png')
-  expect(syncPane().groups[0]?.caption?.text).toBe('No room on the account for photo.png.')
+  expect(syncPane().groups[0]?.caption).toBe('No room on the account for photo.png.')
   sync.light.status = 'offline'
-  expect(syncPane().groups[0]?.caption?.text).toMatch(/^Offline/)
+  expect(syncPane().groups[0]?.caption).toMatch(/^Offline/)
 })

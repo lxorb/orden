@@ -13,7 +13,7 @@ export function formerGroups(left: readonly string[], said: { title: string; cap
   return [
     {
       title: said.title,
-      caption: { text: said.caption },
+      caption: said.caption,
       fields: left.map((path): Field => ({
         kind: 'value',
         label: middleCut(path),

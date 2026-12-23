@@ -13,6 +13,7 @@ import {
 } from '../../theme/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { PictureSide, PairField, Field, Group, Pane } from './fields'
+import { labelled, mode } from './held'
 
 const FONT_FIELDS: readonly {
   place: FontPlace
@@ -228,9 +229,7 @@ export function appearancePane(): Pane {
             key: 'appearance.pointingHand',
             label: 'Pointing hand on buttons',
             words: ['cursor', 'mouse', 'hand', 'click'],
-            initial: DEFAULTS.hand,
-            get: () => modes.hand,
-            set: (on) => modes.set('hand', on),
+            ...mode('hand'),
           },
           {
             kind: 'switch',
@@ -253,10 +252,7 @@ export function appearancePane(): Pane {
                   key: 'appearance.frame',
                   label: 'Frame',
                   words: ['title bar', 'window', 'decorations', 'tiling'],
-                  options: [
-                    { value: 'orden', label: 'Orden’s own' },
-                    { value: 'system', label: 'The system’s' },
-                  ],
+                  options: labelled({ orden: 'Orden’s own', system: 'The system’s' }),
                   initial: DEFAULTS.frame,
                   get: () => modes.frame,
                   set: (value) => void modes.setFrame(value),

@@ -5,6 +5,7 @@ import { asking, syncTrouble } from '../../sync-client/src/api'
 import { when } from '../../ui-controls/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Group, Pane } from './fields'
+import { labelled } from './held'
 
 function lastSynced(): string {
   if (sync.status === 'syncing') return 'Now'
@@ -22,7 +23,7 @@ function standing(): string {
 function statusGroup(): Group {
   return {
     title: '',
-    caption: { text: standing() },
+    caption: standing(),
     fields: [
       {
         kind: 'value',
@@ -47,11 +48,7 @@ function twiceGroup(): Group[] {
           label: 'On two devices',
           hint: 'What happens when one note was changed on two devices before they synced.',
           words: ['conflict', 'conflicts', 'both', 'newest'],
-          options: [
-            { value: 'both', label: 'Keep both copies' },
-            { value: 'newest', label: 'Let the newest win' },
-            { value: 'ask', label: 'Ask me each time' },
-          ],
+          options: labelled({ both: 'Keep both copies', newest: 'Let the newest win', ask: 'Ask me each time' }),
           get: () => modes.conflicts,
           set: (value) => modes.set('conflicts', value),
         },

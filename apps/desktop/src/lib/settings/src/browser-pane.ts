@@ -2,6 +2,7 @@ import { settingFieldsIn } from '@orden/contracts'
 import { isDesktop } from '../../platform/src/api'
 import { hiddenTabs, isHiddenTabs } from '../../workspace/src/api'
 import type { Field, Pane } from './fields'
+import { labelled } from './held'
 
 function hiddenTabsField(): Field {
   return {
@@ -10,11 +11,7 @@ function hiddenTabsField(): Field {
     label: 'Hidden tabs',
     hint: 'What the web pages of another space do while it is out of sight: keep running, pause, or ask the first time.',
     words: ['spaces', 'background', 'pause', 'sleep', 'freeze', 'audio', 'tabs'],
-    options: [
-      { value: 'run', label: 'Keep running' },
-      { value: 'pause', label: 'Pause' },
-      { value: 'ask', label: 'Ask' },
-    ],
+    options: labelled({ run: 'Keep running', pause: 'Pause', ask: 'Ask' }),
     initial: 'ask',
     get: () => hiddenTabs.choice,
     set: (value) => hiddenTabs.set(isHiddenTabs(value) ? value : 'ask'),
