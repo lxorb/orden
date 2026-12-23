@@ -20,6 +20,9 @@ export interface ItemBase {
   body: string
   keyVersion: number
 }
+export function baseOf({ rev, key, body, keyVersion }: ItemBase): ItemBase {
+  return { rev, key, body, keyVersion }
+}
 export interface VaultBase {
   rev: number
   meta: string

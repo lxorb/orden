@@ -1,5 +1,6 @@
 import type { Item, Vault } from '@orden/pass/types'
-import type { ItemRef } from './local'
+import { refOf, type ItemRef } from './local'
+import { withMade } from './rows'
 
 export interface Shown {
   vaults: Vault[]
@@ -18,18 +19,13 @@ export function shownAfter(
   items: readonly Item[],
   update: Shown,
 ): { vaults: Vault[]; items: Item[] } {
-  const goneVaults = new Set(update.goneVaults)
-  const goneItems = new Set(update.goneItems.map((one) => `${one.vault}\n${one.id}`))
-  const newVaults = new Map(update.vaults.map((one) => [one.id, one]))
-  const newItems = new Map(update.items.map((one) => [one.id, one]))
-  const keptVaults = vaults.filter((one) => !goneVaults.has(one.id)).map((one) => newVaults.get(one.id) ?? one)
-  const knownVaults = new Set(keptVaults.map((one) => one.id))
-  const keptItems = items
-    .filter((one) => !goneVaults.has(one.vault) && !goneItems.has(`${one.vault}\n${one.id}`))
-    .map((one) => newItems.get(one.id) ?? one)
-  const knownItems = new Set(keptItems.map((one) => one.id))
+  const goneItems = new Set(update.goneItems.map(refOf))
+  const stays = (vault: string) => !update.goneVaults.includes(vault)
   return {
-    vaults: [...keptVaults, ...update.vaults.filter((one) => !knownVaults.has(one.id) && !goneVaults.has(one.id))],
-    items: [...keptItems, ...update.items.filter((one) => !knownItems.has(one.id))],
+    vaults: withMade(vaults, update.vaults).filter((one) => stays(one.id)),
+    items: withMade(
+      items.filter((one) => stays(one.vault) && !goneItems.has(refOf(one))),
+      update.items,
+    ),
   }
 }

@@ -57,6 +57,9 @@ export interface ItemRef {
   vault: string
   id: string
 }
+export function refOf({ vault, id }: ItemRef): string {
+  return `${vault}\n${id}`
+}
 export interface FilePartRow {
   item: string
   file: string
@@ -239,7 +242,7 @@ export async function write(change: Change): Promise<void> {
   for (const row of change.items ?? []) items.put(row)
   for (const ref of change.dropVersions ?? []) versions.delete(versionsOf(ref.vault, ref.id))
   for (const row of change.versions ?? []) versions.put(row)
-  const touched = new Map((change.versions ?? []).map((row) => [`${row.vault}\n${row.id}`, row]))
+  const touched = new Map((change.versions ?? []).map((row) => [refOf(row), row]))
   for (const ref of touched.values()) prune(versions, ref)
   await done
 }

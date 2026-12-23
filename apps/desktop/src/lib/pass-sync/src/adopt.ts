@@ -2,7 +2,7 @@ import { newKey } from '@orden/pass/crypto'
 import { sealItem, type Opened } from '@orden/pass/keys'
 import type { Folder, Item, Vault, VaultMeta } from '@orden/pass/types'
 import type { Change, ItemRow, VaultRow } from './local'
-import { envelopeOf, newId, tombstoneOf } from './rows'
+import { envelopeOf, newId, pendingRow, tombstoneOf } from './rows'
 import { FIRST_KEY_VERSION, madeVaultRow } from './vault-made'
 
 function foldersOf(vaults: readonly Vault[]): Folder[] {
@@ -44,21 +44,10 @@ export async function adoptedChange(
     hidePasswordsFromViewers: false,
   }
   change.vaults.push(await madeVaultRow(account, id, key, meta))
-  const at1 = { keyVersion: FIRST_KEY_VERSION, rev: 1 }
+  const first = { keyVersion: FIRST_KEY_VERSION, rev: 1, at }
   for (const item of items) {
-    const sealed = await sealItem(key, id, item.id, envelopeOf(item), at1)
-    const row: ItemRow = {
-      vault: id,
-      id: item.id,
-      rev: 1,
-      key: sealed.key,
-      body: sealed.body,
-      keyVersion: FIRST_KEY_VERSION,
-      at,
-      pending: true,
-      deleted: false,
-    }
-    change.items.push(row)
+    const sealed = await sealItem(key, id, item.id, envelopeOf(item), first)
+    change.items.push(pendingRow({ vault: id, id: item.id }, first, sealed))
   }
   return change
 }
