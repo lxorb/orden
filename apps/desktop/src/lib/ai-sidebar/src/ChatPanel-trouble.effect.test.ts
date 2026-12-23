@@ -2,7 +2,7 @@ import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { sidebarParts } from '../../ai-chat/src/api'
 import { ai } from '../../ai-providers/src/api'
-import { shortcuts } from '../../shortcuts/src/api'
+import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { draw, model, panel, press } from '../test/stage.svelte'
 import { loadChatPanel } from './api'
 
@@ -87,4 +87,11 @@ test('a tab whose chat was still opening when another was chosen keeps it, and l
   expect(panel.newThread).not.toHaveBeenCalled()
   await opened(null, 'tab-1')
   expect(panel.newThread).toHaveBeenCalledOnce()
+})
+test('Ask pressed again in the panel lists its chats, also once a chat tab came and went', () => {
+  const { target } = draw(ChatPanel)
+  draw(ChatPanel, { tab: { id: 'tab-1', paneId: 'pane-1', name: 'New chat' }, wide: true }).close()
+  target.querySelector<HTMLElement>('.main-field')?.focus()
+  runEntry('app.ask', { palette: () => undefined, fullscreen: () => undefined })
+  expect(panel.showThreads).toHaveBeenCalledOnce()
 })
