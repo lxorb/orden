@@ -936,10 +936,10 @@
     flex: none;
     margin-inline-start: auto;
   }
-  .head .tools:not(:empty) ~ :global(.coming) {
+  .head .tools:has(button) ~ :global(.coming) {
     display: none;
   }
-  .head .tools ~ :global(.you) {
+  .head .tools ~ :global(:is(.coming, .you)) {
     margin-inline-start: 0;
   }
   .holding {
