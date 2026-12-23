@@ -21,6 +21,7 @@ interface Listed {
   path: string
   is_dir: boolean
   children?: Listed[]
+  unlisted?: boolean
 }
 export const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform())
 const spelled = (name: string) => (foldsCase() ? name.normalize('NFC').toLowerCase() : name.normalize('NFC'))
@@ -61,6 +62,7 @@ export async function keptFolders(): Promise<Listed[]> {
       return null
     },
   )
+  if (tree?.unlisted) throw new Error(`${path} could not be read`)
   return (tree?.children ?? []).filter((one) => one.is_dir)
 }
 async function find(): Promise<Space[]> {

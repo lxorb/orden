@@ -22,7 +22,9 @@ export async function exportUnprotected(
     if (kept) left++
     return kept
   }
-  const out = await exportSpace(space.root, space.name, metaOf, leftOut, answer)
-  if (out !== null && left) sayNotice(leftOutWords(left))
-  return out
+  try {
+    return await exportSpace(space.root, space.name, metaOf, leftOut, answer)
+  } finally {
+    if (left) sayNotice(leftOutWords(left))
+  }
 }

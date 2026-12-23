@@ -14,7 +14,7 @@ import {
   VAULT_MARK,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
-import { arrivingFrom, below, contents, folderBytes, freeIn, fromDisk } from './bytes'
+import { arrivingFrom, below, contents, folderBytes, freeIn, fromDisk, notRead, whole } from './bytes'
 import { InternalFolder, parentsOf } from './folder'
 import { mountOf } from './roots'
 import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept } from './spaces'
@@ -41,7 +41,7 @@ const FAILED_SHOWN = 20000
 const VAULT = [VAULT_MARK, '.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
 const AT_ONCE = 500
 async function carry(from: string, into: InternalFolder, told: Told, known?: RootId | null): Promise<void> {
-  const all = await contents(from, VAULT)
+  const all = whole(await contents(from, VAULT))
   const had = (await into.list()).map((one) => one.path)
   const keep = new Set<string>()
   for (const { path, dir } of all) {
@@ -108,7 +108,12 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
   if (!space || mountOf(space.root)) return false
   const from = space.root
   if ((await keptFrom()).includes(from)) return false
-  if ((await contents(from, VAULT).catch(() => null))?.every((one) => one.dir)) {
+  const seen = await contents(from, VAULT).catch(() => null)
+  if (seen && 'some' in seen) {
+    told.failed(String(notRead(seen.unread)))
+    return false
+  }
+  if (seen?.all.every((one) => one.dir)) {
     log('warn', `${space.name} stays a folder: it shows no file, as a drive that is not connected does`)
     return false
   }
@@ -140,8 +145,8 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
   const into = await InternalFolder.open(folder, bytes, world)
   try {
     const named = new Set((await into.list()).map((one) => one.entry.key))
-    const landed = await below(joinPath(folder, '.entries'), true).catch(() => [])
-    for (const { path } of landed) if (!named.has(path)) await bytes.remove(path)
+    const landed = await below(joinPath(folder, '.entries'), true).catch(() => ({ all: [] }))
+    if ('all' in landed) for (const { path } of landed.all) if (!named.has(path)) await bytes.remove(path)
     const before = await rootIdentity(from)
     await carry(from, into, told)
     const done = { converted: false }
