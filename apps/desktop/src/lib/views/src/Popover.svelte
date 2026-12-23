@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack, hang, overlays } from '../../ui-kit/src/api'
+  import { hang, layer } from '../../ui-kit/src/api'
   import { fly, LAYER } from '../../platform/src/api'
 
   const {
@@ -17,22 +17,19 @@
     children: Snippet
     start?: boolean
   } = $props()
-  let layer = $state<HTMLElement>()
-  $effect(() => closeOnBack(open, onclose))
+  let box = $state<HTMLElement>()
   $effect(() =>
-    open
-      ? overlays.show(onclose, () => [
-          layer,
-          ...document.querySelectorAll('[data-opens-popover], .orden-layer, [role=listbox], [role=menu]'),
-        ])
-      : undefined,
+    layer(open, onclose, () => [
+      box,
+      ...document.querySelectorAll('[data-opens-popover], .orden-layer, [role=listbox], [role=menu]'),
+    ]),
   )
 </script>
 
 {#if open}
   <div
     class="pop orden-layer"
-    bind:this={layer}
+    bind:this={box}
     use:hang={{ gap: 4, align: start ? 'start' : 'end' }}
     role="dialog"
     aria-label={label}
