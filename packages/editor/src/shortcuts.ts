@@ -1,20 +1,35 @@
 import { Compartment, type EditorState, Facet, type Extension, type StateEffect } from '@codemirror/state'
-import { type EditorView, keymap, type KeyBinding } from '@codemirror/view'
+import { type Command, type EditorView, keymap, type KeyBinding } from '@codemirror/view'
+import type { WritingCommand } from './writing'
 
-export interface BindingSpec {
+interface Bound {
   id: string
+  label: string
   key: string | null
   mac?: string | null
   win?: string | null
   linux?: string | null
-  run: NonNullable<KeyBinding['run']>
   when?: (state: EditorState) => boolean
-  shift?: NonNullable<KeyBinding['shift']>
+  shift?: Command
   scope?: string
   preventDefault?: boolean
   contextual?: boolean
   alias?: boolean
 }
+export interface Acts {
+  on?: 'block' | 'writable'
+  asks?: true
+}
+interface Over<On> {
+  run: WritingCommand
+  on: On
+}
+export type BindingSpec = Bound & (({ run: Command } & Acts) | Over<'text'> | Over<'selection'>)
+export type Rest = Omit<Partial<Bound>, 'id' | 'label' | 'key'>
+export const besides = (id: string, label: string, key: string, run: Command, rest: Rest = {}): BindingSpec => ({
+  ...{ id, label, key, run, contextual: true },
+  ...rest,
+})
 export type KeyOverrides = Record<string, string | null>
 const shortcutKeys = Facet.define<KeyOverrides, KeyOverrides>({
   combine: (values) => values[0] ?? {},

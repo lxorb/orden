@@ -14,7 +14,18 @@ export {
   sharing,
   undoEdit,
 } from './shared'
-export { focusHere, inCell, type Landing, later, runHere, takesHere, typedOver, type WritingCommand } from './writing'
+export {
+  canRun,
+  focusHere,
+  inCell,
+  type Landing,
+  later,
+  runHere,
+  runSpec,
+  takesHere,
+  typedOver,
+  type WritingCommand,
+} from './writing'
 export { type AiAsk, setAiRunner } from './ai/run'
 export {
   calloutSign,
@@ -91,7 +102,7 @@ export { CODE_PALETTE } from './code-theme'
 export type { BlockKind } from './block/span'
 export type { BlockShape } from './block/shape'
 export { landed, landOnLine } from './landing'
-export { imageBindings, selectedImage } from './live-preview/image/selection'
+export { selectedImage } from './live-preview/image/selection'
 export { type CarriedFiles, wordsBesidePicture } from './images'
 export { type LinkPress, modifier as linkModifier } from './links'
 export {
@@ -133,9 +144,8 @@ export {
 export { onVimMode, setVimCommands, type VimMode } from './vim'
 export { flushTableEdits, tableLinkAt, tableMenuAt } from './table/widget'
 export type { TableIcon } from './table/menu'
-export { insertTableToEdit, tableBindings } from './table/keymap'
-export { itemStartBindings } from './live-preview/item-start'
-export { ordenBindings, selectWord, standardBindings } from './keymap'
+export { insertTableToEdit } from './table/keymap'
+export { editorBindings, keylessCommands } from './keymap'
 export { type BindingSpec, defaultKeyFor, type KeyOverrides, setShortcutKeys, shortcutEffect } from './shortcuts'
 export { caretLine, placeAt, showLine, type Spot, spotOf, TOP, topLine, toSpot } from './scroll'
 export { EditorView } from '@codemirror/view'

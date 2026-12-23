@@ -1,6 +1,6 @@
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { Command } from '@codemirror/view'
-import type { BindingSpec } from '../../shortcuts'
+import { besides, type BindingSpec } from '../../shortcuts'
 import { openParagraphBelow } from '../../tail'
 import { noReveal, overlaps } from '../reveal'
 import { imageAt, imageEndingAt, type ImageSpan, sourceCaret } from './markup'
@@ -67,10 +67,10 @@ const stepOff =
     return true
   }
 export const imageBindings: BindingSpec[] = [
-  { id: 'image.select-behind', key: 'Backspace', run: selectImageBehind, contextual: true },
-  { id: 'image.select-ahead', key: 'Delete', run: selectImageAhead, contextual: true },
-  { id: 'image.edit', key: 'Enter', run: editSelectedImage, contextual: true },
-  { id: 'image.leave', key: 'Escape', run: leaveSelectedImage, contextual: true },
-  { id: 'image.step-up', key: 'ArrowUp', run: stepOff(false), contextual: true },
-  { id: 'image.step-down', key: 'ArrowDown', run: stepOff(true), contextual: true },
+  besides('image.select-behind', 'Select the picture behind', 'Backspace', selectImageBehind),
+  besides('image.select-ahead', 'Select the picture ahead', 'Delete', selectImageAhead),
+  besides('image.edit', 'Edit the picture’s markdown', 'Enter', editSelectedImage),
+  besides('image.leave', 'Leave the selected picture', 'Escape', leaveSelectedImage),
+  besides('image.step-up', 'Step off the picture upwards', 'ArrowUp', stepOff(false)),
+  besides('image.step-down', 'Step off the picture downwards', 'ArrowDown', stepOff(true)),
 ]

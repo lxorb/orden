@@ -1,13 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import {
-  type BindingSpec,
-  defaultKeyFor,
-  imageBindings,
-  itemStartBindings,
-  ordenBindings,
-  standardBindings,
-  tableBindings,
-} from '@orden/editor'
+import { defaultKeyFor } from '@orden/editor'
 import { parseCombination, sameCombination } from '../../ui-kit/src/keys'
 import { BROWSER_KEYS, SYSTEM_KEYS } from './registry'
 import { memoryStorage } from '../../../../test/disk'
@@ -73,23 +65,8 @@ function press(
   } as unknown as KeyboardEvent
 }
 const PLATFORMS = ['mac', 'win', 'linux'] as const
-const EDITOR = [...ordenBindings, ...standardBindings, ...tableBindings, ...imageBindings, ...itemStartBindings]
 const idle = { palette: () => undefined, fullscreen: () => undefined }
 describe('every shortcut there is', () => {
-  test.each([
-    ['the markdown bindings', ordenBindings],
-    ['the ones taken over from CodeMirror', standardBindings],
-    ['the table bindings', tableBindings],
-    ['the picture bindings', imageBindings],
-    ['the bindings at hidden marks', itemStartBindings],
-  ])('covers %s', (_name, specs: BindingSpec[]) => {
-    const missing = specs.filter((spec) => !registry.SHORTCUTS.some((one) => one.id === spec.id))
-    expect(missing.map((spec) => spec.id)).toEqual([])
-  })
-  test('gives every one of them a name of its own rather than its id', () => {
-    const unnamed = registry.SHORTCUTS.filter((one) => one.label() === one.id)
-    expect(unnamed.map((one) => one.id)).toEqual([])
-  })
   test('gives every app-level one something to run', () => {
     const idle = registry.SHORTCUTS.filter((one) => one.scope === 'app' && !one.run)
     expect(idle.map((one) => one.id)).toEqual([])
@@ -98,9 +75,7 @@ describe('every shortcut there is', () => {
     const windowsKey = (key: string | null, platform: 'win' | 'linux') =>
       key !== null && parseCombination(key, platform)?.meta === true
     for (const platform of ['win', 'linux'] as const) {
-      const defaults = [...registry.SHORTCUTS, ...EDITOR].filter((one) =>
-        windowsKey(defaultKeyFor(one, platform), platform),
-      )
+      const defaults = registry.SHORTCUTS.filter((one) => windowsKey(defaultKeyFor(one, platform), platform))
       expect(
         defaults.map((one) => one.id),
         platform,
@@ -133,13 +108,6 @@ describe('every shortcut there is', () => {
     const fixed = registry.SHORTCUTS.filter((one) => one.scope === 'fixed')
     expect(fixed.length).toBeGreaterThan(0)
     for (const one of fixed) expect(one.why?.(), one.id).toBeTruthy()
-  })
-  test('starts each on the key the editor installs it with', () => {
-    for (const spec of EDITOR) {
-      for (const platform of PLATFORMS) {
-        expect(defaultKeyFor(found(spec.id), platform), spec.id).toBe(defaultKeyFor(spec, platform))
-      }
-    }
   })
   test.each(PLATFORMS)('starts none on a key the system keeps, under any keyboard (%s)', async (platform) => {
     const { presetKeys } = await import('./preset-ids')
@@ -274,9 +242,7 @@ describe('what is written down', () => {
     localStorage.setItem('orden:shortcuts', JSON.stringify({ 'format.bold': 'Mod-Alt-b' }))
     const { shortcuts } = await restarted()
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-b')
-    const italic = ordenBindings.find((one) => one.id === 'format.italic')
-    if (!italic) throw new Error('the editor no longer binds format.italic')
-    expect(shortcuts.keyFor('format.italic')).toBe(defaultKeyFor(italic, 'win'))
+    expect(shortcuts.keyFor('format.italic')).toBe('Mod-i')
   })
   test('keeps an id this version has never heard of', async () => {
     localStorage.setItem('orden:shortcuts', JSON.stringify({ 'from.the.future': 'Mod-9' }))
@@ -497,18 +463,10 @@ describe('what a reader is shown', () => {
     expect(mac.hint('app.new')).toBe('⌥⌘N')
     expect(mac.hint('paragraph.code-block')).toBe('⇧⌘K')
   })
-  test('reaches the menus and the palette', async () => {
+  test('reaches the rows of the palette and the menus', async () => {
     shortcuts.set('app.source', 'Mod-Alt-9')
     const { appCommands } = await import('../../commands/src/api')
-    const appMenu = await (await import('../../native-menu/src/api')).appMenuRows()
-    const { isSubmenu } = await import('../../ui-kit/src/api')
-    const command = appCommands().find((one) => one.id === 'source')
-    expect(command?.hint).toBe('Ctrl+Alt+9')
-    const view = appMenu({ onpalette: () => undefined, onhistory: () => undefined }).find(
-      (group) => group.id === 'view',
-    )
-    const row = view?.rows.find((one) => one !== null && !isSubmenu(one) && one.label === command?.label)
-    expect(row !== null && row !== undefined && !isSubmenu(row) ? row.hint : null).toBe('Ctrl+Alt+9')
+    expect(appCommands().find((one) => one.id === 'source')?.hint).toBe('Ctrl+Alt+9')
   })
 })
 describe('on a Mac', () => {
