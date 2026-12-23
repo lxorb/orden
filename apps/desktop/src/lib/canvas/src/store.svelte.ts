@@ -195,8 +195,8 @@ export class CanvasStore implements PlaneSurface {
     if (store) return aside ? store.relinked(change) : store.edit(change)
     note.flush()
     const before = readCanvas(note.text)
-    const after = change(before)
-    if (after !== before) note.replace(writeCanvas(stamped(before, after, Date.now())))
+    const after = stamped(before, change(before), Date.now())
+    if (after !== before) note.replace(writeCanvas(after))
     return after !== before
   }
   protected fitting(canvas: Canvas): Canvas {

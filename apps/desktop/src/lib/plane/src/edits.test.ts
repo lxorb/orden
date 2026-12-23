@@ -22,6 +22,7 @@ import {
   withText,
 } from './edits'
 import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke } from '@orden/markdown/canvas'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import { GRID } from './geometry'
 
 function card(id: string, x = 0, y = 0, width = 100, height = 100): CanvasNode {
@@ -198,13 +199,21 @@ test('giving things what they already have is no change, so undo gets no empty s
   const stroke: InkStroke = { id: 's', tool: 'pen', color: '3', size: 2, points: [] }
   const group: CanvasNode = { id: 'g', type: 'group', x: 0, y: 0, width: 9, height: 9, label: 'Ideas', color: '3' }
   const edge = { id: 'ab', fromNode: 'a', toNode: 'b', color: '3', label: 'leads to' }
-  const canvas = { ...canvasOf([group, card('a'), card('b')], [edge]), ink: [stroke] }
-  expect(coloured(canvas, ['g', 'ab', 's'], '3')).toBe(canvas)
-  expect(coloured(canvas, ['a', 's'], null)).toBe(canvas)
-  expect(withLabel(withLabel(canvas, 'g', 'Ideas '), 'ab', 'leads to')).toBe(canvas)
-  expect(withEnds(canvas, ['ab'], false, true)).toBe(canvas)
-  expect(sized(canvas, ['s'], 2)).toBe(canvas)
-  expect(locking(canvas, ['a'], false)).toBe(canvas)
+  const ends = { ...edge, id: 'said', fromEnd: 'none', toEnd: 'arrow' } as const
+  const canvas = { ...canvasOf([group, card('a'), card('b')], [edge, ends]), ink: [stroke] }
+  for (const after of [
+    coloured(canvas, ['g', 'ab', 's'], '3'),
+    coloured(canvas, ['a', 's'], null),
+    withLabel(withLabel(canvas, 'g', 'Ideas '), 'ab', 'leads to'),
+    withEnds(canvas, ['ab', 'said'], false, true),
+    sized(canvas, ['s'], 2),
+    locking(canvas, ['a'], false),
+    withText(canvas, 'a', 'a'),
+    wordsChanged(canvas, ['a'], { size: 13 }),
+    wordsChanged(canvas, ['a'], { align: null }),
+  ])
+    expect(stamped(canvas, after, 1)).toBe(canvas)
+  expect(stamped(canvas, withEnds(canvas, ['said'], true, true), 1).at).toEqual({ said: 1 })
 })
 describe('the words on things', () => {
   test('go on a group and come off it again', () => {
@@ -219,10 +228,8 @@ describe('the words on things', () => {
   })
 })
 describe("a card's words", () => {
-  test('are replaced, and an unchanged card is left exactly as it was', () => {
-    const canvas = canvasOf([card('a')])
-    expect(withText(canvas, 'a', 'new').nodes[0]).toMatchObject({ text: 'new' })
-    expect(withText(canvas, 'a', 'a')).toBe(canvas)
+  test('are replaced', () => {
+    expect(withText(canvasOf([card('a')]), 'a', 'new').nodes[0]).toMatchObject({ text: 'new' })
   })
 })
 describe('a card put down where the pointer was', () => {
@@ -243,7 +250,6 @@ describe('the words inside a shape', () => {
   test('are written into it, and taken away rather than written empty', () => {
     const written = withText(canvasOf([shape()]), 's', 'Ready?')
     expect(written.nodes[0]).toMatchObject({ text: 'Ready?' })
-    expect(withText(written, 's', 'Ready?')).toBe(written)
     expect(withText(written, 's', '   ').nodes[0]).not.toHaveProperty('text')
   })
 })
@@ -331,7 +337,6 @@ describe('locking in place (#643)', () => {
     expect(locked.nodes[0]).toEqual({ ...card('a'), locked: true })
     expect(locked.nodes[1]).toBe(before.nodes[1])
     expect(locking(locked, ['a'], false).nodes[0]).toEqual(card('a'))
-    expect(locking(locked, ['a'], true).nodes[0]).toBe(locked.nodes[0])
   })
 })
 describe('rubbing out along a way', () => {
@@ -367,13 +372,8 @@ describe('words given a size or an alignment', () => {
   test('keep a size only where it is not the plain one for that kind', () => {
     const after = wordsChanged(plane, ['card', 'bare', 'ink'], { size: 16 })
     expect(after.nodes).toEqual([{ ...card, size: 16 }, bare])
-    expect(after.nodes[1]).toBe(bare)
     expect(after.ink[0]).toBe(ink)
     expect(wordsChanged(after, ['card'], { size: 13 }).nodes[0]).toEqual(card)
-  })
-  test('leave the plane itself alone when nothing changes', () => {
-    expect(wordsChanged(plane, ['card'], { size: 13 })).toBe(plane)
-    expect(wordsChanged(plane, ['card'], { align: null })).toBe(plane)
   })
   test('align and come back to the left', () => {
     const centred = wordsChanged(plane, ['card'], { align: 'center' })

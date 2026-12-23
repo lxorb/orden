@@ -41,11 +41,11 @@ describe('an edit of a plane', () => {
     expect(after.nodes.map((one) => one.id)).toEqual(['a'])
     expect(after.edges).toEqual([])
   })
-  test('writes words into a card and hands the same plane back when they are the same', () => {
+  test('writes words into a card, and says the same as before when they are the same', () => {
     const before = plane()
     expect(withText(before, 'a', 'new').nodes[0]).toMatchObject({ text: 'new' })
-    expect(withText(before, 'a', 'a')).toBe(before)
-    expect(withText(before, 'gone', 'x')).toBe(before)
+    expect(withText(before, 'a', 'a')).toEqual(before)
+    expect(withText(before, 'gone', 'x')).toEqual(before)
   })
 })
 describe('the geometry of a plane', () => {

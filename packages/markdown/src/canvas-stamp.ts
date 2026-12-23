@@ -1,10 +1,12 @@
-import { type Canvas, noTimes, type Thing, timeIn } from './canvas'
-import { type Touched, touchedBetween } from './canvas-diff'
+import { type Canvas, noTimes, timeIn } from './canvas'
+import { keptFrom, type Touched, touchedBetween } from './canvas-diff'
 
 export const TOMBSTONE_KEPT = 90 * 24 * 60 * 60 * 1000
 const exact = new WeakSet<Record<string, number>>()
 const onward = (now: number, was = 0, gone = 0): number => Math.max(now, was + 1, gone + 1)
-export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
+export function stamped(before: Canvas, made: Canvas, now: number): Canvas {
+  const after = keptFrom(before, made)
+  if (after === before) return before
   const touched = touchedBetween(before, after)
   const next = (id: string) => onward(now, timeIn(before.at, id), timeIn(before.gone, id))
   const at = noTimes()
@@ -54,13 +56,7 @@ export function stampedArrival(
   arrived: Canvas,
   now = Date.now(),
 ): { canvas: Canvas; untimed: readonly string[] } {
-  const held = new Map<string, Thing>([...was.nodes, ...was.edges, ...was.ink].map((thing) => [thing.id, thing]))
-  const same = <T extends Thing>(thing: T): T => {
-    const one = held.get(thing.id)
-    return one && JSON.stringify(one) === JSON.stringify(thing) ? (one as T) : thing
-  }
-  const { nodes, edges, ink } = arrived
-  const seen = stamped(was, { ...arrived, nodes: nodes.map(same), edges: edges.map(same), ink: ink.map(same) }, now)
+  const seen = stamped(was, arrived, now)
   const told = (id: string) =>
     timeIn(arrived.at, id) !== timeIn(was.at, id) || timeIn(arrived.gone, id) !== timeIn(was.gone, id)
   const times = (name: 'at' | 'gone') => {

@@ -117,6 +117,10 @@ describe('the z order', () => {
     const theirs = stamped(base, { ...base, nodes: [...base.nodes, card('e', 0, 0)] }, 210)
     expect(order(merged(ours, theirs, 1000))).toEqual(['b', 'c', 'd', 'a', 'e'])
   })
+  test('a card already in front brought to the front is no change', () => {
+    for (const how of ['front', 'forward'] as const)
+      expect(stamped(canvas, ordered(canvas, ['d'], how), 1)).toBe(canvas)
+  })
   test('everything picked is nothing to reorder', () => {
     expect(ordered(canvas, ['a', 'b', 'c', 'd'], 'front')).toBe(canvas)
     expect(ordered(canvas, [], 'front')).toBe(canvas)

@@ -27,28 +27,26 @@ import {
 } from './geometry'
 import { erased, nearStroke, strokeBox, transformed } from './ink'
 
-function each<T>(things: T[], change?: (one: T) => T): T[] {
-  if (!change) return things
-  const now = things.map(change)
-  return now.every((one, at) => one === things[at]) ? things : now
-}
 function restyled(
   canvas: Canvas,
-  change: {
+  {
+    node,
+    edge,
+    stroke,
+  }: {
     node?: (node: CanvasNode) => CanvasNode
     edge?: (edge: CanvasEdge) => CanvasEdge
     stroke?: (stroke: InkStroke) => InkStroke
   },
 ): Canvas {
-  const nodes = each(canvas.nodes, change.node)
-  const edges = each(canvas.edges, change.edge)
-  const ink = each(canvas.ink, change.stroke)
-  return nodes === canvas.nodes && edges === canvas.edges && ink === canvas.ink
-    ? canvas
-    : { ...canvas, nodes, edges, ink }
+  return {
+    ...canvas,
+    nodes: node ? canvas.nodes.map(node) : canvas.nodes,
+    edges: edge ? canvas.edges.map(edge) : canvas.edges,
+    ink: stroke ? canvas.ink.map(stroke) : canvas.ink,
+  }
 }
 function put<T extends object, K extends keyof T & string>(one: T, key: K, value: T[K] | null): T {
-  if ((one[key] ?? null) === value) return one
   const rest = Object.fromEntries(Object.entries(one).filter(([name]) => name !== key))
   return { ...rest, ...(value === null ? {} : { [key]: value }) } as T
 }

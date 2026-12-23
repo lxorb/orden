@@ -9,6 +9,31 @@ export function equal(one: unknown, other: unknown): boolean {
     Object.keys(other).every((key) => key in one || other[key] === undefined)
   )
 }
+const UNSAID = { fromEnd: 'none', toEnd: 'arrow' }
+const means = (one: Thing, other: Thing) => equal({ ...UNSAID, ...one }, { ...UNSAID, ...other })
+function keptIn<T extends Thing>(before: T[], after: T[]): T[] {
+  const hunks = hunksOf(before, after)
+  const stay = new Set(hunks.flatMap((hunk) => hunk.is))
+  const left = hunks.flatMap((hunk) => hunk.was).filter((thing) => !stay.has(thing))
+  const held = new Map(left.map((thing) => [thing.id, thing]))
+  const kept = [...after]
+  for (const { at, is } of hunks) {
+    is.forEach((thing, index) => {
+      const was = held.get(thing.id)
+      if (was && means(was, thing)) kept[at + index] = was
+    })
+  }
+  return kept.length === before.length && kept.every((thing, at) => thing === before[at]) ? before : kept
+}
+export function keptFrom(before: Canvas, after: Canvas): Canvas {
+  const nodes = keptIn(before.nodes, after.nodes)
+  const edges = keptIn(before.edges, after.edges)
+  const ink = keptIn(before.ink, after.ink)
+  const same =
+    nodes === before.nodes && edges === before.edges && ink === before.ink && equal(lookOf(before), lookOf(after))
+  return same ? before : { ...after, nodes, edges, ink }
+}
+const lookOf = ({ icon = null, iconColor = null, extras }: Canvas) => ({ icon, iconColor, extras })
 export interface Touched {
   changed: string[]
   removed: string[]
