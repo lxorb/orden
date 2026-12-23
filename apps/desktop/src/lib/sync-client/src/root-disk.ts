@@ -139,7 +139,7 @@ export class RootDisk implements Required<Disk> {
   }
   removeCopy(path: string, was: Read, of: string): Promise<void> {
     return this.does([path, of], async () => {
-      if (!(await this.there(of))) throw new ChangedSince(of)
+      if (!(await this.there(of)) || (await this.folder(of))) throw new ChangedSince(of)
       await this.bare.disk.remove(path, was)
     })
   }
