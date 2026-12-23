@@ -1550,7 +1550,7 @@ describe('an answer on its way', () => {
     settleUp()
     const { threadIn } = await import('../chat/threads')
     await waitFor(() =>
-      expect(threadIn(written())?.turns[1]?.parts).toEqual([
+      expect(threadIn(written(), true)?.turns[1]?.parts).toEqual([
         { kind: 'text', text: 'Herons stand' },
         { kind: 'notice', code: 'stopped', text: '' },
       ]),
@@ -1619,7 +1619,7 @@ describe('an answer on its way', () => {
     const body = JSON.parse(stored.body) as { turns: Turn[] }
     shelf.set(thread.id, {
       ...stored,
-      body: JSON.stringify({ ...body, answering: 'm', answeringIn: 'window-b', answeringAt: Date.now() }),
+      body: JSON.stringify({ ...body, answering: 'm', answeringAt: Date.now() }),
     })
     const answered = await new Promise<() => void>((held) => {
       void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
@@ -1847,7 +1847,7 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     const shelf = kept.get('work')
     const stored = shelf?.get(thread.id)
     if (!shelf || !stored) throw new Error('not kept')
-    const body = { ...JSON.parse(stored.body), answering: 'm', answeringIn: 'window-b', answeringAt: Date.now() }
+    const body = { ...JSON.parse(stored.body), answering: 'm', answeringAt: Date.now() }
     shelf.set(thread.id, { ...stored, body: JSON.stringify(body) })
     return thread
   }
@@ -2128,6 +2128,10 @@ describe('where a chat stands', () => {
     thread.answering = 'a1'
     thread.turns = [{ id: 'u1', role: 'you', at: 1, parts: [] }]
     await keepThread(thread)
+    const over = await new Promise<() => void>((held) => {
+      void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
+    })
+    onTestFinished(over)
     const chat = await opened()
     await waitFor(() => expect(chat.every.find((one) => one.id === thread.id)?.state).toBe('running'))
   })

@@ -404,7 +404,7 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
   const inFile = (thread: Thread) => {
     disk.set(`work/${thread.id}`, {
       head: {},
-      body: JSON.stringify({ ...thread, answeringAt: Date.now(), answeringIn: 'gone' }),
+      body: JSON.stringify({ ...thread, answeringAt: Date.now() }),
     })
   }
   const answeringOne = () => {
@@ -500,12 +500,11 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
   })
 })
 describe('a file another window is still answering in', () => {
-  const answered = (at: number, by = 'another window') =>
+  const answered = (at: number) =>
     threadIn({
       ...newThread('work', 'p', 'm'),
       answering: 'm1',
       answeringAt: at,
-      answeringIn: by,
       turns: [
         { id: 'y1', role: 'you', at: 1, parts: [] },
         { id: 'm1', role: 'model', at: 2, parts: [{ kind: 'text', text: 'Herons' }] },
@@ -525,23 +524,30 @@ describe('a file another window is still answering in', () => {
     expect(read?.turns[1]?.parts.at(-1)).toEqual({ kind: 'notice', code: 'stopped', text: '' })
     expect(read?.elsewhere).toBeUndefined()
   })
-  test('written by this window before a reload is over at once', async () => {
+  test('is told by who holds the answer, so a tab made as a copy of that window does not cut it off', async () => {
     const thread = newThread('work', 'p', 'm')
     thread.turns = [{ id: 'm1', role: 'model', at: 2, parts: [] }]
     thread.answering = 'm1'
     await keepThread(thread)
-    const read = threadIn(JSON.parse(writes.at(-1) ?? '{}'))
-    expect(read?.turns[0]?.parts).toEqual([{ kind: 'notice', code: 'stopped', text: '' }])
-    expect(read?.elsewhere).toBeUndefined()
+    delete thread.answering
+    const there = async () => {
+      const [head] = (await listThreads('work')).filter((one) => one.id === thread.id)
+      return [head?.elsewhere, (await readThread('work', thread.id))?.elsewhere, thread.turns[0]?.parts.length]
+    }
+    const over = await new Promise<() => void>((held) => {
+      void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
+    })
+    expect(await there()).toEqual([true, true, 0])
+    over()
+    await navigator.locks.request(`orden-ai-answer:${thread.id}`, () => undefined)
+    expect(await there()).toEqual([undefined, undefined, 1])
   })
-  test('says when and where it was written, and only while it is answering', async () => {
+  test('says when it was written, and only while it is answering', async () => {
     const thread = newThread('work', 'p', 'm')
     thread.turns = [{ id: 'm1', role: 'model', at: 2, parts: [] }]
     thread.answering = 'm1'
     await keepThread(thread)
-    const body = JSON.parse(writes.at(-1) ?? '{}') as Record<string, unknown>
-    expect(typeof body.answeringAt).toBe('number')
-    expect(typeof body.answeringIn).toBe('string')
+    expect(typeof JSON.parse(writes.at(-1) ?? '{}').answeringAt).toBe('number')
     delete thread.answering
     await keepThread(thread)
     expect(JSON.parse(writes.at(-1) ?? '{}')).not.toHaveProperty('answeringAt')
