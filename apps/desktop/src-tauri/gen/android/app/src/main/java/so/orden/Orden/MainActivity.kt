@@ -137,6 +137,7 @@ class MainActivity : TauriActivity() {
       ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
     if (fresh) read(intent)
     PushSource.start(this)
+    Reminders.turn(this)
   }
 
   override fun onNewIntent(intent: Intent) {

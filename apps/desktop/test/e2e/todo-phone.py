@@ -112,17 +112,21 @@ def rings() -> list[str]:
     ours = rf"RTC_WAKEUP #\d+: Alarm\{{[^}}]*\b{re.escape(PHONE.package)}\}}\s+tag=\*walarm\*:so\.orden\.Orden\.reminder\.RING"
     said = adb("shell", "dumpsys", "alarm", check=False)
     return sorted(at for at, window in re.findall(rf"{ours}\s+type=RTC_WAKEUP origWhen=(\S+) \S+ window=(\S+)", said) if window == "0")
+def stops() -> None:
+    adb("shell", "am", "force-stop", PHONE.package)
+    check(until(20, lambda: not rings(), 2), "an app closed by force still has an alarm")
+def boots() -> None:
+    booted = ("android.intent.action.BOOT_COMPLETED", "-f", "32", "-n", f"{PHONE.package}/so.orden.Orden.ReminderReceiver")
+    adb("shell", "am", "broadcast", "-a", *booted, check=False)
 def a_reminder_outlives_a_restart() -> None:
     today()
     page = PHONE.page
     page.evaluate(f"void {TODOS}.update({held('Call the dentist')}.id, {{ deadline: {DAY}(2) }})")
-    due = page.evaluate(f"{DAY}(2)")
-    check(until(30, lambda: due in rings(), 2), f"a todo due in two days set no exact alarm, only {rings()}")
-    adb("shell", "am", "force-stop", PHONE.package)
-    time.sleep(2)
-    booted = ("android.intent.action.BOOT_COMPLETED", "-f", "32", "-n", f"{PHONE.package}/so.orden.Orden.ReminderReceiver")
-    adb("shell", "am", "broadcast", "-a", *booted, check=False)
-    check(until(20, lambda: due in rings(), 2), "the reminders were not set again after the phone started")
+    due = page.evaluate(f"{DAY}(new Date().getHours() < 9 ? 0 : 2)")
+    check(until(30, lambda: rings() == [due], 2), f"the next reminder is on {due}, and the exact alarms are {rings()}")
+    stops()
+    boots()
+    check(until(20, lambda: rings() == [due], 2), "the reminders were not set again after the phone started")
     PHONE.again()
 def reminds_before(minutes: int) -> None:
     page = PHONE.page
@@ -141,24 +145,34 @@ def reminders_ring_open_closed_and_late() -> None:
     adb("shell", "settings", "put", "global", "auto_time", "0", check=False)
     reminds_before(0)
     PHONE.closes("[data-todo-settings]")
-    cases = [("open", 5, 5), ("in the background", 6, 6), ("closed", 7, 7), ("told a day late", 8, 9)]
+    cases = [("open", 5, 5), ("in the background", 6, 6), ("closed", 7, 7), ("told a day late", 8, 9), ("off until the phone started", 10, 11), ("closed by force", 12, 21)]
     stamps = [page.evaluate(f"{RING}({when})") for _, _, when in cases]
-    days = [page.evaluate(f"{DAY}({ahead})") for _, ahead, _ in cases]
-    for (what, _, _), day in zip(cases, days):
-        page.evaluate(f"void {TODOS}.add({{ title: 'Ring {what}', deadline: '{day}' }})")
-    check(until(30, lambda: set(days) <= set(rings()), 2), f"exact alarms are set for {rings()}, not all of {days}")
+    for what, ahead, _ in [*cases, ("last", 30, 30)]:
+        page.evaluate(f"void {TODOS}.add({{ title: 'Ring {what}', deadline: {DAY}({ahead}) }})")
+    told = lambda: adb("shell", "run-as", PHONE.package, "cat", "shared_prefs/orden.reminders.xml", check=False)
+    check(until(30, lambda: all(f"Ring {what}" in told() for what, _, _ in cases), 2), "the phone was not told of every reminder")
     try:
-        for (what, _, _), day, stamp in zip(cases, days, stamps):
-            check(until(30, lambda day=day: day in rings(), 2), f"the reminder of {day} was not set again after the app was started again")
+        for (what, _, _), stamp in zip(cases, stamps):
+            title = f"Ring {what}"
+            check(until(30, rings, 2), f"no alarm was set before the reminder with the app {what}")
+            check(not notified(PHONE.package, title), f"{title!r} is shown before its time")
             if what in ("in the background", "closed"):
                 PHONE.home()
             if what == "closed":
                 adb("shell", "am", "kill", PHONE.package, check=False)
                 time.sleep(2)
+            if what in ("off until the phone started", "closed by force"):
+                stops()
             adb("shell", "date", stamp, check=False)
-            check(until(150, lambda title=f"Ring {what}": notified(PHONE.package, title), 3), f"the reminder never rang with the app {what}")
+            if what == "off until the phone started":
+                boots()
+            if what == "closed by force":
+                PHONE.again()
+            check(until(150, lambda title=title: notified(PHONE.package, title), 3), f"the reminder never rang with the app {what}")
             PHONE.shot(f"ring-{what.replace(' ', '-')}")
             PHONE.again()
+            check(until(30, rings, 2), f"no alarm was set after the reminder with the app {what}")
+            check(not notified(PHONE.package, title), f"{title!r} rang again when the app started")
     finally:
         adb("shell", "date", time.strftime("%m%d%H%M%Y.%S"), check=False)
         adb("shell", "settings", "put", "global", "auto_time", "1", check=False)

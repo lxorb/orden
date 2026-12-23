@@ -10,41 +10,32 @@ data class Alarm(
   val path: String,
   val hash: String,
   val line: Int,
+  val next: Long? = at,
 )
 
 object AlarmList {
-  const val MOST = 64
-
   const val SNOOZE_MS = 15 * 60_000L
 
-  const val REMEMBERED_MS = 7 * 86_400_000L
+  data class Turn(val ring: List<Alarm>, val held: List<Alarm>, val wake: Long?)
 
-  fun wanted(plan: List<Alarm>, now: Long): List<Alarm> =
-    plan.filter { it.at > now }.sortedBy { it.at }.take(MOST)
-
-  fun cancelled(held: List<Alarm>, wanted: List<Alarm>): List<String> {
-    val keep = wanted.map { it.id }.toSet()
-    return held.map { it.id }.filter { it !in keep }
+  fun next(held: List<Alarm>, now: Long): Turn {
+    val (due, quiet) = held.partition { it.next != null && it.next <= now }
+    return Turn(
+      due.sortedByDescending { it.next },
+      due.map { it.copy(next = null) } + quiet,
+      quiet.mapNotNull { it.next }.minOrNull(),
+    )
   }
 
-  data class Turn(val set: List<Alarm>, val kept: List<Alarm>, val cancelled: List<String>)
-
-  fun turn(
-    held: List<Alarm>,
-    plan: List<Alarm>,
-    late: List<Alarm>,
-    asked: Set<String>,
-    now: Long,
-  ): Turn {
-    val set = wanted(plan, now)
-    val kept = held.filter { it.at <= now && it.key in asked } + late + set
-    return Turn(set, kept, cancelled(held, kept))
+  fun planned(held: List<Alarm>, plan: List<Alarm>, asked: Set<String>, now: Long): List<Alarm> {
+    val before = held.associateBy { it.id }
+    val sent = plan.associateBy { it.id }
+    return held.filter { it.id !in sent && it.at <= now && it.key in asked } +
+      sent.values.map { one -> before[one.id]?.let { one.copy(next = it.next) } ?: one }
   }
+
+  fun snoozed(held: List<Alarm>, alarm: Alarm, now: Long): List<Alarm> =
+    held.filter { it.id != alarm.id } + alarm.copy(next = now + SNOOZE_MS)
 
   fun requestCode(id: String): Int = id.take(8).toLongOrNull(16)?.toInt() ?: id.hashCode()
-
-  fun snoozed(now: Long): Long = now + SNOOZE_MS
-
-  fun known(id: String, held: List<Alarm>, rung: Map<String, Long>, now: Long): Boolean =
-    held.any { it.id == id } || (rung[id]?.let { now - it < REMEMBERED_MS } ?: false)
 }

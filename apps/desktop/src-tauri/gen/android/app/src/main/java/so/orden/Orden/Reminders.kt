@@ -24,7 +24,7 @@ object Reminders {
   private const val PLAN = "plan"
   private const val WORDS = "words"
   private const val PRESSES = "presses"
-  private const val RUNG = "rung"
+  private const val HELD = "held"
   private const val ASKED_EXACT = "asked-exact"
   private const val ASKED_SHOWING = "asked-showing"
 
@@ -50,27 +50,23 @@ object Reminders {
     val late = alarmsOf(read.optJSONArray("late") ?: JSONArray())
     val asked = read.optJSONArray("asked") ?: JSONArray()
     val keys = (0 until asked.length()).map { asked.optString(it) }.toSet()
-    val turn = AlarmList.turn(held(activity), plan, late, keys, System.currentTimeMillis())
-
-    val manager = activity.getSystemService(AlarmManager::class.java) ?: return
-    for (id in turn.cancelled) manager.cancel(ringing(activity, id, null))
-    for (one in turn.set) schedule(activity, manager, one)
-
     prefs(activity)
       .edit()
-      .putString(PLAN, toJson(turn.kept).toString())
       .putString(WORDS, (read.optJSONObject("words") ?: JSONObject()).toString())
       .apply()
-    for (one in late) ring(activity, one)
+    turn(activity) { held, now -> AlarmList.planned(held, plan + late, keys, now) }
 
-    if (turn.set.isNotEmpty()) askOnce(activity)
+    if (plan.isNotEmpty()) askOnce(activity)
   }
 
-  fun again(context: Context) {
+  @Synchronized
+  fun turn(context: Context, change: (List<Alarm>, Long) -> List<Alarm> = { held, _ -> held }) {
     val manager = context.getSystemService(AlarmManager::class.java) ?: return
-    for (one in AlarmList.wanted(held(context), System.currentTimeMillis())) {
-      schedule(context, manager, one)
-    }
+    val now = System.currentTimeMillis()
+    val turn = AlarmList.next(change(held(context, now), now), now)
+    wake(context, manager, turn.wake)
+    turn.ring.forEachIndexed { place, alarm -> show(context, alarm, silent = place > 0) }
+    prefs(context).edit().putString(HELD, toJson(turn.held).toString()).remove(PLAN).apply()
   }
 
   fun exact(context: Context): Boolean {
@@ -116,8 +112,7 @@ object Reminders {
     prefs(context).edit().putString(PRESSES, waiting.toString()).apply()
   }
 
-  fun ring(context: Context, alarm: Alarm) {
-    remember(context, alarm.id)
+  private fun show(context: Context, alarm: Alarm, silent: Boolean) {
     channel(context)
     val words = words(context)
     val code = AlarmList.requestCode(alarm.id)
@@ -139,6 +134,8 @@ object Reminders {
         .setContentText(alarm.body)
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setWhen(alarm.next ?: alarm.at)
+        .setSilent(silent)
         .setAutoCancel(true)
         .setContentIntent(open)
         .addAction(0, words.optString("done", "Done"), action(context, ACTION_DONE, alarm))
@@ -162,33 +159,21 @@ object Reminders {
     NotificationManagerCompat.from(context).cancel(alarm.id, AlarmList.requestCode(alarm.id))
   }
 
-  fun snooze(context: Context, alarm: Alarm) {
-    val manager = context.getSystemService(AlarmManager::class.java) ?: return
-    schedule(context, manager, alarm.copy(at = AlarmList.snoozed(System.currentTimeMillis())))
-  }
-
-  fun known(context: Context, id: String): Boolean =
-    AlarmList.known(id, held(context), rung(context), System.currentTimeMillis())
-
-  private fun schedule(context: Context, manager: AlarmManager, alarm: Alarm) {
-    val pending = ringing(context, alarm.id, alarm)
-    if (exact(context)) {
-      manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.at, pending)
+  private fun wake(context: Context, manager: AlarmManager, at: Long?) {
+    val pending =
+      PendingIntent.getBroadcast(
+        context,
+        0,
+        Intent(context, ReminderReceiver::class.java).setAction(ACTION_RING),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+    if (at == null) {
+      manager.cancel(pending)
+    } else if (exact(context)) {
+      manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
     } else {
-      manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.at, pending)
+      manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
     }
-  }
-
-  private fun ringing(context: Context, id: String, alarm: Alarm?): PendingIntent {
-    val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_RING)
-    intent.data = Uri.parse("orden-reminder://$id")
-    if (alarm != null) intent.putExtra(EXTRA_ALARM, toJson(listOf(alarm)).toString())
-    return PendingIntent.getBroadcast(
-      context,
-      AlarmList.requestCode(id),
-      intent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
   }
 
   private fun action(context: Context, act: String, alarm: Alarm): PendingIntent {
@@ -242,27 +227,17 @@ object Reminders {
       JSONObject()
     }
 
-  private fun held(context: Context): List<Alarm> =
-    try {
-      alarmsOf(JSONArray(prefs(context).getString(PLAN, "[]") ?: "[]"))
+  private fun held(context: Context, now: Long): List<Alarm> {
+    val held = prefs(context).getString(HELD, null)
+    return try {
+      if (held != null) alarmsOf(JSONArray(held))
+      else
+        alarmsOf(JSONArray(prefs(context).getString(PLAN, "[]") ?: "[]")).map {
+          if (it.at > now) it else it.copy(next = null)
+        }
     } catch (unread: Exception) {
       emptyList()
     }
-
-  private fun rung(context: Context): Map<String, Long> {
-    val read =
-      try {
-        JSONObject(prefs(context).getString(RUNG, "{}") ?: "{}")
-      } catch (unread: Exception) {
-        JSONObject()
-      }
-    return read.keys().asSequence().associateWith { read.optLong(it) }
-  }
-
-  private fun remember(context: Context, id: String) {
-    val now = System.currentTimeMillis()
-    val kept = rung(context).filterValues { now - it < AlarmList.REMEMBERED_MS } + (id to now)
-    prefs(context).edit().putString(RUNG, JSONObject(kept).toString()).apply()
   }
 
   fun alarmsOf(list: JSONArray): List<Alarm> {
@@ -282,6 +257,7 @@ object Reminders {
           path = one.optString("path"),
           hash = one.optString("hash"),
           line = one.optInt("line"),
+          next = one.optLong("next", one.optLong("at")).takeIf { it > 0 },
         )
       )
     }
@@ -302,6 +278,7 @@ object Reminders {
           .put("path", one.path)
           .put("hash", one.hash)
           .put("line", one.line)
+          .put("next", one.next ?: 0L)
       )
     }
     return out
@@ -320,21 +297,21 @@ object Reminders {
 class ReminderReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
-      Reminders.ACTION_RING -> Reminders.carried(intent)?.let { Reminders.ring(context, it) }
       Reminders.ACTION_SNOOZE ->
-        Reminders.carried(intent)?.let {
-          Reminders.dismiss(context, it)
-          Reminders.snooze(context, it)
+        Reminders.carried(intent)?.let { alarm ->
+          Reminders.dismiss(context, alarm)
+          Reminders.turn(context) { held, now -> AlarmList.snoozed(held, alarm, now) }
         }
       Reminders.ACTION_DONE ->
         Reminders.carried(intent)?.let {
           Reminders.dismiss(context, it)
           Reminders.pressed(context, "done", it)
         }
+      Reminders.ACTION_RING,
       Intent.ACTION_BOOT_COMPLETED,
       Intent.ACTION_MY_PACKAGE_REPLACED,
       Intent.ACTION_TIMEZONE_CHANGED,
-      Intent.ACTION_TIME_CHANGED -> Reminders.again(context)
+      Intent.ACTION_TIME_CHANGED -> Reminders.turn(context)
     }
   }
 }
