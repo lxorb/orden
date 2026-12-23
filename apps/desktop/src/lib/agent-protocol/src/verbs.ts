@@ -223,15 +223,6 @@ export interface Overview {
   halted: string[]
   connected: string[]
 }
-export interface ShellWords {
-  show: string
-  stop: string
-  quit: string
-  stopped: string
-  closed: string
-  hidden: string
-  pairing: string
-}
 export const CAPTURE_AS = ['clip', 'screenshot', 'pdf'] as const
 export type CaptureAs = (typeof CAPTURE_AS)[number]
 export interface Picture {

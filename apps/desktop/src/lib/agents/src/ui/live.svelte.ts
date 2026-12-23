@@ -58,16 +58,7 @@ export function started(source: Source = crate): Activity {
     })
     $effect(() => {
       const system = key === null ? null : accelerator(key, shortcuts.platform)
-      const words = {
-        show: 'Open',
-        stop: 'Stop agents',
-        quit: 'Quit',
-        stopped: 'Agents stopped',
-        closed: 'Agent tabs closed',
-        hidden: 'Orden is still running for your agents',
-        pairing: '{client} wants to connect',
-      }
-      untrack(() => void source.shell(system, words).catch(() => undefined))
+      untrack(() => void source.shell(system).catch(() => undefined))
     })
     $effect(() => {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- handed on at once, never drawn

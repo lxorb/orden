@@ -36,7 +36,7 @@ class Residency {
     this.#applied = on
     keptInTray(on ? hide : null)
     if (!hasTray) return
-    void invoke('tray_keep', { on, words: { show: 'Open', quit: 'Quit' } }).catch(() => undefined)
+    void invoke('tray_keep', { on }).catch(() => undefined)
   }
 }
 export const residency = new Residency()

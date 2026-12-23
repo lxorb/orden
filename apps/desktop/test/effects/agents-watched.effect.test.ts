@@ -23,7 +23,7 @@ test('Stop on a tab stops its agent alone, the stop key stops them all, and only
   fake.act('claude', 't1', 'browser_click')
   fake.act('codex', 't2', 'browser_type')
   await settle()
-  expect(fake.told?.key).toBe('Control+Alt+Shift+K')
+  expect(fake.stopKey).toBe('Control+Alt+Shift+K')
   expect(stopped()).toEqual([false, false])
   agentMarks.act?.('t1', 'stop')
   await settle()

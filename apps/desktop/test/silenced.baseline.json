@@ -10,7 +10,6 @@
   "apps/desktop/src-tauri/crates/agents/src/lib.rs": 1,
   "apps/desktop/src-tauri/crates/agents/src/limits.rs": 1,
   "apps/desktop/src-tauri/crates/agents/src/policy.rs": 1,
-  "apps/desktop/src-tauri/crates/agents/src/shell.rs": 3,
   "apps/desktop/src-tauri/crates/ai/src/ai_agent.rs": 1,
   "apps/desktop/src-tauri/crates/ai/src/ai_cli.rs": 1,
   "apps/desktop/src-tauri/crates/ai/src/ai_cli/home.rs": 2,

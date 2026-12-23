@@ -1,5 +1,5 @@
 import { invoke } from '../../../platform/src/api'
-import type { Approval, Overview, Picture, ShellWords } from '../../../agent-protocol/src/api'
+import type { Approval, Overview, Picture } from '../../../agent-protocol/src/api'
 
 export interface LogRead {
   lines: unknown[]
@@ -14,7 +14,7 @@ export interface Source {
   log(day: string, from: number): Promise<LogRead>
   adopt(agentTab: string, tab: string): Promise<void>
   peek(tab: string): Promise<Picture>
-  shell(key: string | null, words: ShellWords): Promise<void>
+  shell(key: string | null): Promise<void>
   holds(): Promise<boolean>
   hide(): Promise<boolean>
 }
@@ -26,7 +26,7 @@ export const crate: Source = {
   log: (day, from) => invoke<LogRead>('agents_log_after', { day, from }),
   adopt: (agentTab, tab) => invoke('agents_adopt', { agentTab, tab }),
   peek: (tab) => invoke<Picture>('agents_peek', { tab }),
-  shell: (key, words) => invoke('agents_shell', { key, words }),
+  shell: (key) => invoke('agents_shell', { key }),
   holds: () => invoke<boolean>('agents_hold', { hide: false }),
   hide: () => invoke<boolean>('agents_hold', { hide: true }),
 }

@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use std::sync::{Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
 use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use crate::grants::Lease;
@@ -12,37 +11,10 @@ use crate::verbs::{Category, Event, EVENT};
 const CONNECTED_FOR: Duration = Duration::from_secs(10 * 60);
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 const LET_GO_AFTER: Duration = Duration::from_secs(2);
-#[derive(Clone, Debug, Deserialize)]
-pub struct Words {
-    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-    pub show: String,
-    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-    pub stop: String,
-    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-    pub quit: String,
-    pub stopped: String,
-    pub closed: String,
-    pub hidden: String,
-    pub pairing: String,
-}
-impl Default for Words {
-    fn default() -> Self {
-        Self {
-            show: "Open".into(),
-            stop: "Stop agents".into(),
-            quit: "Quit".into(),
-            stopped: "Agents stopped".into(),
-            closed: "Agent tabs closed".into(),
-            hidden: "Orden is still running for your agents".into(),
-            pairing: "{client} wants to connect".into(),
-        }
-    }
-}
 #[derive(Default)]
 struct Shell {
     last: HashMap<(String, String), Instant>,
     said: Vec<String>,
-    words: Words,
     key: Option<String>,
     hidden: Option<String>,
     told_hidden: bool,
@@ -139,33 +111,18 @@ fn changed(app: &AppHandle) {
 fn settle(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let (agents, kept, words) =
-            with(|shell| (!shell.said.is_empty(), shell.kept, shell.words.clone()));
-        tray(&handle, agents || kept, agents, &words);
+        let (agents, kept) = with(|shell| (!shell.said.is_empty(), shell.kept));
+        tray(&handle, agents || kept, agents);
         key(&handle, agents);
         if !agents && !kept {
             let_go(&handle);
         }
     });
 }
-#[derive(Debug, Deserialize)]
-pub struct TrayWords {
-    show: String,
-    quit: String,
-}
 #[tauri::command]
-pub fn tray_keep(
-    webview: tauri::Webview,
-    app: AppHandle,
-    on: bool,
-    words: TrayWords,
-) -> Result<(), String> {
+pub fn tray_keep(webview: tauri::Webview, app: AppHandle, on: bool) -> Result<(), String> {
     orden_base::labels::from_the_app(&webview)?;
-    with(|shell| {
-        shell.kept = on;
-        shell.words.show = words.show;
-        shell.words.quit = words.quit;
-    });
+    with(|shell| shell.kept = on);
     settle(&app);
     Ok(())
 }
@@ -177,13 +134,9 @@ pub fn agents_shell(
     webview: tauri::Webview,
     app: AppHandle,
     key: Option<String>,
-    words: Words,
 ) -> Result<(), String> {
     orden_base::labels::from_the_app(&webview)?;
-    with(|shell| {
-        shell.key = key;
-        shell.words = words;
-    });
+    with(|shell| shell.key = key);
     settle(&app);
     Ok(())
 }
@@ -199,14 +152,14 @@ pub fn agents_hold(webview: tauri::Webview, app: AppHandle, hide: bool) -> Resul
         return Ok(false);
     }
     let _ = window.hide();
-    let (say, words) = with(|shell| {
+    let say = with(|shell| {
         shell.hidden = Some(window.label().to_string());
         let say = !shell.told_hidden && !shell.said.is_empty();
         shell.told_hidden |= say;
-        (say, shell.words.clone())
+        say
     });
     if say {
-        notify(&app, words.hidden, String::new());
+        notify(&app, "Orden is still running for your agents".to_owned(), String::new());
     }
     Ok(true)
 }
@@ -229,16 +182,14 @@ fn let_go(app: &AppHandle) {
 }
 pub(crate) fn tell(app: &AppHandle, event: Event) {
     let _ = app.emit(EVENT, &event);
-    let words = with(|shell| shell.words.clone());
     let question = matches!(event, Event::Asked { .. });
     let (title, body) = match event {
         Event::Asked { approval } if approval.category == Category::Pairing => {
-            (words.pairing.replace("{client}", &approval.summary), String::new())
+            (format!("{} wants to connect", approval.summary), String::new())
         }
         Event::Asked { approval } => (approval.name, approval.summary),
-        Event::Stopped { closed } => {
-            (if closed { words.closed } else { words.stopped }, String::new())
-        }
+        Event::Stopped { closed: true } => ("Agent tabs closed".to_owned(), String::new()),
+        Event::Stopped { closed: false } => ("Agents stopped".to_owned(), String::new()),
         _ => return,
     };
     let app = app.clone();
@@ -284,14 +235,14 @@ const STOP: &str = "orden-agents-stop";
 #[cfg(any(windows, target_os = "macos"))]
 const QUIT: &str = "orden-agents-quit";
 #[cfg(any(windows, target_os = "macos"))]
-fn tray(app: &AppHandle, on: bool, agents: bool, words: &Words) {
+fn tray(app: &AppHandle, on: bool, agents: bool) {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
     if !on || orden_placement::placement::away().is_some() {
         let _ = app.remove_tray_by_id(TRAY);
         return;
     }
-    let Ok(menu) = rows(app, words, agents) else {
+    let Ok(menu) = rows(app, agents) else {
         return;
     };
     if let Some(tray) = app.tray_by_id(TRAY) {
@@ -352,15 +303,14 @@ fn menu_bar_mark() -> Option<tauri::image::Image<'static>> {
 #[cfg(any(windows, target_os = "macos"))]
 fn rows<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    words: &Words,
     agents: bool,
 ) -> tauri::Result<tauri::menu::Menu<R>> {
     use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 
-    let open = MenuItem::with_id(app, OPEN, &words.show, true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, STOP, &words.stop, true, None::<&str>)?;
+    let open = MenuItem::with_id(app, OPEN, "Open", true, None::<&str>)?;
+    let stop = MenuItem::with_id(app, STOP, "Stop agents", true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, QUIT, &words.quit, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?;
     let mut items: Vec<&dyn IsMenuItem<R>> = vec![&open];
     if agents {
         items.push(&stop);
@@ -380,7 +330,7 @@ pub fn open(app: &AppHandle) {
     with(|shell| shell.hidden = None);
 }
 #[cfg(not(any(windows, target_os = "macos")))]
-fn tray(_app: &AppHandle, _on: bool, _agents: bool, _words: &Words) {}
+fn tray(_app: &AppHandle, _on: bool, _agents: bool) {}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,17 +392,5 @@ mod tests {
         assert!(!here("leaving") && here("staying"));
         assert!(!with(|shell| heard_in(shell, "leaving", "s1", Some(&lease), now)));
         assert!(!here("leaving"));
-    }
-    #[test]
-    fn the_words_are_english_until_the_window_says() {
-        let words = Words::default();
-        assert_eq!(words.pairing.replace("{client}", "Codex"), "Codex wants to connect");
-        let said: Words = serde_json::from_value(serde_json::json!({
-            "show": "Öffnen", "stop": "Agenten anhalten", "quit": "Beenden",
-            "stopped": "Agenten angehalten", "closed": "Agenten-Tabs geschlossen",
-            "hidden": "Orden läuft weiter", "pairing": "{client} möchte sich verbinden",
-        }))
-        .expect("the window's words");
-        assert_eq!(said.stop, "Agenten anhalten");
     }
 }

@@ -19,7 +19,6 @@ export {
   type Picture,
   type ReaderTab,
   type Scope,
-  type ShellWords,
   type SiteRule,
   type StoreSaid,
 } from './verbs'

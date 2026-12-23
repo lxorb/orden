@@ -6,7 +6,6 @@ import type {
   Grant,
   Overview,
   Picture,
-  ShellWords,
 } from '../../../agent-protocol/src/api'
 import { ownGrant } from '../settings/grant'
 import type { LogRead, Source } from './source'
@@ -22,7 +21,7 @@ export class FakeSource implements Source {
   }
   readonly asked: { command: string; args: unknown[] }[] = []
   readonly lines: Record<string, unknown>[] = []
-  told: { key: string | null; words: ShellWords } | null = null
+  stopKey: string | null = null
   holding = true
   hidden = false
   private hearing: ((event: AgentEvent) => void) | null = null
@@ -162,9 +161,9 @@ export class FakeSource implements Source {
     })
   }
   peeks = 0
-  shell(key: string | null, words: ShellWords): Promise<void> {
+  shell(key: string | null): Promise<void> {
     this.asked.push({ command: 'shell', args: [key] })
-    this.told = { key, words }
+    this.stopKey = key
     return Promise.resolve()
   }
   holds(): Promise<boolean> {
