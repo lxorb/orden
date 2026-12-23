@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::engines::View;
+use crate::page::{frames_in, list_in, text, text_in, FRAMES, FRAME_PATIENCE};
 use crate::quiet::Asks;
 use orden_agents::verbs::{ConsoleLine, Request};
 
@@ -191,10 +192,10 @@ impl Heard {
         }
     }
     fn request_started(&mut self, session: &str, event: &Value) {
-        let Some(id) = event.get("requestId").and_then(Value::as_str) else {
+        let Some(id) = event["requestId"].as_str() else {
             return;
         };
-        let key = (session.to_string(), id.to_string());
+        let key = key(session, id);
         if !self.in_flight.insert(key.clone()) && self.started.contains_key(&key) {
             return;
         }
@@ -202,32 +203,27 @@ impl Heard {
         let seq = self.requests_next;
         self.started.insert(key, (seq, Instant::now()));
         self.network_moved = Some(Instant::now());
-        let request = event.get("request").cloned().unwrap_or_default();
-        let frame = event.get("frameId").and_then(Value::as_str);
-        let from = placed(
-            event
-                .get("documentURL")
-                .and_then(Value::as_str)
-                .map(|url| url.strip_prefix("blob:").unwrap_or(url).to_string())
-                .into_iter()
-                .chain(match frame {
-                    Some(frame) => self.frame_place(session, frame),
-                    None => self.session_address(session),
-                }),
-        );
-        self.requests.push_back((
-            Request {
-                seq,
-                method: text_at(&request, "method"),
-                url: cut(text_at(&request, "url"), LONGEST_LINE),
-                status: None,
-                kind: text_at(event, "type"),
-                ms: None,
-                failed: None,
-                body: None,
-            },
-            from,
-        ));
+        let mut from: Vec<String> = event["documentURL"]
+            .as_str()
+            .map(|url| url.strip_prefix("blob:").unwrap_or(url).to_string())
+            .into_iter()
+            .chain(match event["frameId"].as_str() {
+                Some(frame) => self.frame_place(session, frame),
+                None => self.session_address(session),
+            })
+            .collect();
+        from.dedup();
+        let request = Request {
+            seq,
+            method: text(&event["request"], "method"),
+            url: cut(text(&event["request"], "url"), LONGEST_LINE),
+            status: None,
+            kind: text(event, "type"),
+            ms: None,
+            failed: None,
+            body: None,
+        };
+        self.requests.push_back((request, Whence::Frame(from)));
         while self.requests.len() > RING {
             if let Some((gone, _)) = self.requests.pop_front() {
                 self.started.retain(|_, (seq, _)| *seq != gone.seq);
@@ -235,31 +231,23 @@ impl Heard {
         }
     }
     fn responded(&mut self, session: &str, event: &Value) {
-        let Some(seq) = self.seq_of(session, event) else {
-            return;
-        };
-        let status = event
-            .pointer("/response/status")
-            .and_then(Value::as_u64)
-            .and_then(|one| u16::try_from(one).ok());
-        if let Some((row, _)) = self.requests.iter_mut().find(|(one, _)| one.seq == seq) {
+        let status = event["response"]["status"].as_u64().and_then(|one| u16::try_from(one).ok());
+        if let Some((row, _)) = self.row(&key(session, &text(event, "requestId"))) {
             row.status = status;
         }
     }
     fn request_ended(&mut self, session: &str, event: &Value, failed: Option<String>) {
-        let Some(id) = event.get("requestId").and_then(Value::as_str) else {
-            return;
-        };
-        let key = (session.to_string(), id.to_string());
+        let key = key(session, &text(event, "requestId"));
         self.in_flight.remove(&key);
         self.network_moved = Some(Instant::now());
-        let Some((seq, at)) = self.started.get(&key).copied() else {
-            return;
-        };
-        if let Some((row, _)) = self.requests.iter_mut().find(|(one, _)| one.seq == seq) {
+        if let Some((row, at)) = self.row(&key) {
             row.ms = Some(orden_base::clock::millis(at.elapsed()));
             row.failed = failed;
         }
+    }
+    fn row(&mut self, key: &(String, String)) -> Option<(&mut Request, Instant)> {
+        let (seq, at) = *self.started.get(key)?;
+        self.requests.iter_mut().find(|(one, _)| one.seq == seq).map(|(row, _)| (row, at))
     }
     fn session_address(&self, session: &str) -> Option<String> {
         if session.is_empty() {
@@ -272,8 +260,7 @@ impl Heard {
             .map(|frame| frame.url.clone())
     }
     fn frame_place(&self, session: &str, frame: &str) -> Option<String> {
-        let key = |id: &str| (session.to_string(), id.to_string());
-        if !self.origins.contains_key(&key(frame)) {
+        if !self.origins.contains_key(&key(session, frame)) {
             return self
                 .frames
                 .iter()
@@ -283,7 +270,7 @@ impl Heard {
         }
         let mut at = frame.to_string();
         for _ in 0..DEEPEST_FRAMES {
-            let one = self.origins.get(&key(&at))?;
+            let one = self.origins.get(&key(session, &at))?;
             if orden_agents::policy::from_a_site(&one.origin) {
                 return Some(one.origin.clone());
             }
@@ -303,127 +290,88 @@ impl Heard {
         }
     }
     fn sent_from(&self, session: &str, request: &str) -> Option<Whence> {
-        let (seq, _) = self.started.get(&(session.to_string(), request.to_string()))?;
+        let (seq, _) = self.started.get(&key(session, request))?;
         self.requests.iter().find(|(one, _)| one.seq == *seq).map(|(_, from)| from.clone())
     }
     fn navigated(&mut self, session: &str, frame: &Value) {
-        let Some(id) = frame.get("id").and_then(Value::as_str) else {
+        let Some(id) = frame["id"].as_str() else {
             return;
         };
-        let url = text_at(frame, "url");
-        let origin = frame
-            .get("securityOrigin")
-            .and_then(Value::as_str)
+        let url = text(frame, "url");
+        let parent = text_in(frame, "/parentId");
+        let origin = text_in(frame, "/securityOrigin")
             .filter(|one| !one.is_empty())
-            .map_or_else(|| url.clone(), str::to_string);
-        if session.is_empty() && frame.get("parentId").is_none() {
+            .unwrap_or_else(|| url.clone());
+        if session.is_empty() && parent.is_none() {
             self.origins.retain(|(owner, _), _| !owner.is_empty());
             self.page_origin = Some(origin.clone());
         }
         if let Some(held) =
             self.frames.iter_mut().flatten().find(|one| one.session == session && one.id == id)
         {
-            held.url.clone_from(&url);
+            held.url = url;
         }
-        let parent = frame.get("parentId").and_then(Value::as_str).map(str::to_string);
-        self.origins.insert((session.to_string(), id.to_string()), Placed { origin, parent });
+        self.origins.insert(key(session, id), Placed { origin, parent });
     }
     fn frame_attached(&mut self, session: &str, event: &Value) {
-        let (Some(id), Some(parent)) = (
-            event.get("frameId").and_then(Value::as_str),
-            event.get("parentFrameId").and_then(Value::as_str),
-        ) else {
+        let (Some(id), Some(parent)) = (event["frameId"].as_str(), event["parentFrameId"].as_str())
+        else {
             return;
         };
         self.origins
-            .entry((session.to_string(), id.to_string()))
+            .entry(key(session, id))
             .or_insert_with(|| Placed { origin: String::new(), parent: Some(parent.to_string()) });
     }
-    fn logged(&mut self, session: &str, event: &Value) {
-        let entry = event.get("entry").cloned().unwrap_or_default();
-        let level = match entry.get("level").and_then(Value::as_str) {
+    fn logged(&mut self, session: &str, entry: &Value) {
+        let level = match entry["level"].as_str() {
             Some("error") => "error",
             Some("warning") => "warning",
             Some("verbose") => "debug",
             _ => "info",
         };
-        let source = entry.get("url").and_then(Value::as_str).map(str::to_string);
-        let whence = match entry.get("networkRequestId").and_then(Value::as_str) {
+        let whence = match entry["networkRequestId"].as_str() {
             Some(request) => self.sent_from(session, request).unwrap_or(Whence::Frame(Vec::new())),
             None => Whence::Frame(self.session_place(session).into_iter().collect()),
         };
-        self.line(level, text_at(&entry, "text"), source, whence);
+        self.line(level, text(entry, "text"), text_in(entry, "/url"), whence);
     }
-    fn target_changed(&mut self, event: &Value) {
-        let (Some(id), Some(url)) = (
-            event.pointer("/targetInfo/targetId").and_then(Value::as_str),
-            event.pointer("/targetInfo/url").and_then(Value::as_str),
-        ) else {
+    fn target_changed(&mut self, target: &Value) {
+        let (Some(id), Some(url)) = (target["targetId"].as_str(), text_in(target, "/url")) else {
             return;
         };
         if let Some(frame) = self.frames.iter_mut().flatten().find(|one| one.id == id) {
-            frame.url = url.to_string();
+            frame.url = url;
         }
     }
-    pub fn frame_tree(&mut self, session: &str, tree: &Value) {
-        if let Some(frame) = tree.get("frame") {
-            self.navigated(session, frame);
-        }
-        for child in tree.get("childFrames").and_then(Value::as_array).into_iter().flatten() {
+    fn frame_tree(&mut self, session: &str, tree: &Value) {
+        self.navigated(session, &tree["frame"]);
+        for child in list_in(tree, "/childFrames") {
             self.frame_tree(session, child);
         }
     }
-    fn printed_in(&self, session: &str, context: Option<i64>) -> Whence {
-        let mut at: Vec<String> = context
-            .and_then(|id| self.contexts.get(&(session.to_string(), id)))
-            .cloned()
-            .into_iter()
-            .collect();
-        at.extend(self.session_address(session));
-        Whence::Frame(at)
-    }
-    fn context_created(&mut self, session: &str, event: &Value) {
-        let Some(context) = event.get("context") else {
-            return;
-        };
-        if let Some(id) = context.get("id").and_then(Value::as_i64) {
-            self.contexts.insert((session.to_string(), id), text_at(context, "origin"));
-        }
-    }
-    fn seq_of(&self, session: &str, event: &Value) -> Option<u64> {
-        let id = event.get("requestId")?.as_str()?;
-        self.started.get(&(session.to_string(), id.to_string())).map(|(seq, _)| *seq)
+    fn printed_in(&self, session: &str, context: &Value) -> Whence {
+        let context = context.as_i64().map(|id| (session.to_string(), id));
+        let origin = context.and_then(|key| self.contexts.get(&key)).cloned();
+        Whence::Frame(origin.into_iter().chain(self.session_address(session)).collect())
     }
     fn attached(&mut self, parent: &str, event: &Value) {
-        if event.pointer("/targetInfo/type").and_then(Value::as_str) != Some("iframe") {
-            return;
-        }
-        let (Some(session), Some(frame)) = (
-            event.get("sessionId").and_then(Value::as_str),
-            event.pointer("/targetInfo/targetId").and_then(Value::as_str),
-        ) else {
+        let target = &event["targetInfo"];
+        let (Some(session), Some(id)) =
+            (text_in(event, "/sessionId"), text_in(target, "/targetId"))
+        else {
             return;
         };
-        let url = event
-            .pointer("/targetInfo/url")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        if let Some(held) = self.frames.iter_mut().flatten().find(|one| one.id == frame) {
-            held.session = session.to_string();
-            held.url = url;
-            held.parent = parent.to_string();
+        if target["type"] != "iframe" {
             return;
         }
-        self.frames.push(Some(Frame {
-            session: session.to_string(),
-            id: frame.to_string(),
-            url,
-            parent: parent.to_string(),
-        }));
+        let frame = Frame { session, id, url: text(target, "url"), parent: parent.to_string() };
+        match self.frames.iter_mut().flatten().find(|one| one.id == frame.id) {
+            Some(held) => *held = frame,
+            None => self.frames.push(Some(frame)),
+        }
     }
     fn detached(&mut self, event: &Value) {
-        let Some(session) = event.get("sessionId").and_then(Value::as_str) else {
+        let Some(session) = event["sessionId"].as_str() else {
             return;
         };
         for one in &mut self.frames {
@@ -461,25 +409,13 @@ pub fn wake_all() {
         page.change(|_| ());
     }
 }
-const EVENTS: &str = concat!(
-    "Network.requestWillBeSent|Network.responseReceived|Network.loadingFinished",
-    "|Network.loadingFailed|Runtime.consoleAPICalled|Runtime.exceptionThrown",
-    "|Runtime.executionContextCreated|Runtime.executionContextDestroyed",
-    "|Runtime.executionContextsCleared|Log.entryAdded|Page.fileChooserOpened",
-    "|Target.attachedToTarget|Target.targetInfoChanged|Page.frameNavigated|Page.frameAttached",
-    "|Page.frameDetached|Page.frameStartedNavigating|Page.loadEventFired",
-    "|Input.dragIntercepted|Target.detachedFromTarget",
-);
 pub fn follow_view(view: &View, label: &str) {
     let page = heard(label);
     if page.change(|held| std::mem::replace(&mut held.followed, true)) {
         return;
     }
     let hearing = move |method: &str, session: Option<&str>, params: &Value| {
-        if EVENTS.split('|').any(|one| one == method) {
-            let session = session.unwrap_or_default();
-            page.change(|held| heard_event(held, method, session, params.clone()));
-        }
+        page.change(|held| heard_event(held, method, session.unwrap_or_default(), params));
     };
     match view {
         View::Webview(webview) => {
@@ -488,76 +424,63 @@ pub fn follow_view(view: &View, label: &str) {
         View::Windowless(windowless) => windowless.hear(Box::new(hearing)),
     }
 }
-fn heard_event(held: &mut Heard, method: &str, session: &str, event: Value) {
+fn heard_event(held: &mut Heard, method: &str, session: &str, event: &Value) {
     match method {
-        "Network.requestWillBeSent" => held.request_started(session, &event),
-        "Network.responseReceived" => held.responded(session, &event),
-        "Network.loadingFinished" => held.request_ended(session, &event, None),
+        "Network.requestWillBeSent" => held.request_started(session, event),
+        "Network.responseReceived" => held.responded(session, event),
+        "Network.loadingFinished" => held.request_ended(session, event, None),
         "Network.loadingFailed" => {
-            let why = text_at(&event, "errorText");
-            held.request_ended(session, &event, Some(why));
+            held.request_ended(session, event, Some(text(event, "errorText")));
         }
         "Runtime.consoleAPICalled" => {
-            let level = match event.get("type").and_then(Value::as_str) {
+            let level = match event["type"].as_str() {
                 Some("error" | "assert") => "error",
                 Some("warning") => "warning",
                 Some("info") => "info",
                 Some("debug") => "debug",
                 _ => "log",
             };
-            let whence =
-                held.printed_in(session, event.get("executionContextId").and_then(Value::as_i64));
-            held.line(level, spoken(&event), frame_source(&event), whence);
+            let whence = held.printed_in(session, &event["executionContextId"]);
+            held.line(level, spoken(event), frame_source(event), whence);
         }
         "Runtime.exceptionThrown" => {
-            let details = event.get("exceptionDetails").cloned().unwrap_or_default();
-            let text = details
-                .pointer("/exception/description")
-                .and_then(Value::as_str)
-                .map_or_else(|| text_at(&details, "text"), str::to_string);
-            let source = Some(format!(
-                "{}:{}",
-                text_at(&details, "url"),
-                details.get("lineNumber").and_then(Value::as_u64).unwrap_or_default() + 1
-            ));
-            let whence =
-                held.printed_in(session, details.get("executionContextId").and_then(Value::as_i64));
-            held.line("error", text, source, whence);
+            let details = &event["exceptionDetails"];
+            let said =
+                text_in(details, "/exception/description").unwrap_or_else(|| text(details, "text"));
+            let line = details["lineNumber"].as_u64().unwrap_or_default() + 1;
+            let source = format!("{}:{line}", text(details, "url"));
+            let whence = held.printed_in(session, &details["executionContextId"]);
+            held.line("error", said, Some(source), whence);
         }
-        "Runtime.executionContextCreated" => held.context_created(session, &event),
+        "Runtime.executionContextCreated" => {
+            let context = &event["context"];
+            if let Some(id) = context["id"].as_i64() {
+                held.contexts.insert((session.to_string(), id), text(context, "origin"));
+            }
+        }
         "Runtime.executionContextDestroyed" => {
-            if let Some(id) = event.get("executionContextId").and_then(Value::as_i64) {
+            if let Some(id) = event["executionContextId"].as_i64() {
                 held.contexts.remove(&(session.to_string(), id));
             }
         }
         "Runtime.executionContextsCleared" => {
             held.contexts.retain(|(owner, _), _| owner != session);
         }
-        "Log.entryAdded" => held.logged(session, &event),
-        "Page.fileChooserOpened" => {
-            held.chooser = event.get("backendNodeId").and_then(Value::as_u64);
-        }
-        "Target.attachedToTarget" => held.attached(session, &event),
-        "Target.targetInfoChanged" => held.target_changed(&event),
-        "Page.frameNavigated" => {
-            if let Some(frame) = event.get("frame") {
-                held.navigated(session, frame);
-            }
-        }
-        "Page.frameAttached" => held.frame_attached(session, &event),
+        "Log.entryAdded" => held.logged(session, &event["entry"]),
+        "Page.fileChooserOpened" => held.chooser = event["backendNodeId"].as_u64(),
+        "Target.attachedToTarget" => held.attached(session, event),
+        "Target.targetInfoChanged" => held.target_changed(&event["targetInfo"]),
+        "Page.frameNavigated" => held.navigated(session, &event["frame"]),
+        "Page.frameAttached" => held.frame_attached(session, event),
         "Page.frameDetached" => {
-            if let Some(id) = event.get("frameId").and_then(Value::as_str) {
-                held.origins.remove(&(session.to_string(), id.to_string()));
-            }
+            held.origins.remove(&key(session, &text(event, "frameId")));
         }
-        "Target.detachedFromTarget" => held.detached(&event),
+        "Target.detachedFromTarget" => held.detached(event),
         "Page.frameStartedNavigating" => {
             let main = held.main_frame.as_deref();
-            let ours = session.is_empty()
-                && main
-                    .is_none_or(|main| event.get("frameId").and_then(Value::as_str) == Some(main));
+            let ours = session.is_empty() && main.is_none_or(|main| event["frameId"] == *main);
             let same = matches!(
-                event.get("navigationType").and_then(Value::as_str),
+                event["navigationType"].as_str(),
                 Some("sameDocument" | "historySameDocument")
             );
             if ours && !same {
@@ -575,42 +498,20 @@ fn heard_event(held: &mut Heard, method: &str, session: &str, event: Value) {
         _ => {}
     }
 }
-fn placed(at: impl Iterator<Item = String>) -> Whence {
-    let mut kept: Vec<String> = Vec::new();
-    for one in at {
-        if !kept.contains(&one) {
-            kept.push(one);
-        }
-    }
-    Whence::Frame(kept)
+fn key(session: &str, id: &str) -> (String, String) {
+    (session.to_string(), id.to_string())
 }
 fn spoken(event: &Value) -> String {
-    event
-        .get("args")
-        .and_then(Value::as_array)
-        .map(|args| {
-            args.iter()
-                .map(|one| match one.get("value") {
-                    Some(Value::String(text)) => text.clone(),
-                    Some(value) if !value.is_null() => value.to_string(),
-                    _ => one
-                        .get("description")
-                        .and_then(Value::as_str)
-                        .or_else(|| one.get("type").and_then(Value::as_str))
-                        .unwrap_or_default()
-                        .to_string(),
-                })
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .unwrap_or_default()
+    let said = |one: &Value| match &one["value"] {
+        Value::Null => text_in(one, "/description").unwrap_or_else(|| text(one, "type")),
+        Value::String(text) => text.clone(),
+        value => value.to_string(),
+    };
+    list_in(event, "/args").iter().map(said).collect::<Vec<_>>().join(" ")
 }
 fn frame_source(event: &Value) -> Option<String> {
-    let top = event.pointer("/stackTrace/callFrames/0")?;
-    Some(format!("{}:{}", top.get("url")?.as_str()?, top.get("lineNumber")?.as_u64()? + 1))
-}
-fn text_at(value: &Value, key: &str) -> String {
-    value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+    let top = &event["stackTrace"]["callFrames"][0];
+    Some(format!("{}:{}", top["url"].as_str()?, top["lineNumber"].as_u64()? + 1))
 }
 pub use crate::engines::cut;
 
@@ -632,32 +533,16 @@ pub fn awake(view: &View, label: &str, own: bool) {
     } else {
         attach_existing(view);
     }
-    if let Ok(tree) = call(view, "Page.getFrameTree", &json!({})) {
-        if let Some(tree) = tree.get("frameTree") {
-            page.change(|held| held.frame_tree("", tree));
-        }
+    if let Ok(tree) = call(view, FRAMES, &json!({})) {
+        page.change(|held| held.frame_tree("", &tree["frameTree"]));
     }
     let frames = page.seen().frames();
-    for (_, frame) in frames {
-        for method in ["Network.enable", "Page.enable"] {
-            let _ = call_in(
-                view,
-                Some(&frame.session),
-                method,
-                &json!({}),
-                crate::page::FRAME_PATIENCE,
-            );
-        }
-        if let Ok(tree) = call_in(
-            view,
-            Some(&frame.session),
-            "Page.getFrameTree",
-            &json!({}),
-            crate::page::FRAME_PATIENCE,
-        ) {
-            if let Some(tree) = tree.get("frameTree") {
-                page.change(|held| held.frame_tree(&frame.session, tree));
-            }
+    for (_, Frame { session, .. }) in frames {
+        let ask = |method| call_in(view, Some(&session), method, &json!({}), FRAME_PATIENCE);
+        let _ = ask("Network.enable");
+        let _ = ask("Page.enable");
+        if let Ok(tree) = ask(FRAMES) {
+            page.change(|held| held.frame_tree(&session, &tree["frameTree"]));
         }
     }
 }
@@ -685,27 +570,15 @@ pub fn follow_nested(view: &View, label: &str, patience: Duration) -> Result<(),
     Err("frames too deep to follow".to_string())
 }
 fn attach_existing(view: &View) {
-    let Ok(tree) = call(view, "Page.getFrameTree", &json!({})) else {
+    let (Ok(tree), Ok(targets)) =
+        (call(view, FRAMES, &json!({})), call(view, "Target.getTargets", &json!({})))
+    else {
         return;
     };
-    let mut frames = HashSet::new();
-    let mut walking = vec![tree.get("frameTree").cloned().unwrap_or_default()];
-    while let Some(node) = walking.pop() {
-        if let Some(id) = node.pointer("/frame/id").and_then(Value::as_str) {
-            frames.insert(id.to_string());
-        }
-        walking
-            .extend(node.get("childFrames").and_then(Value::as_array).cloned().unwrap_or_default());
-    }
-    let Ok(targets) = call(view, "Target.getTargets", &json!({})) else {
-        return;
-    };
-    for info in targets.get("targetInfos").and_then(Value::as_array).into_iter().flatten() {
-        let is_frame = info.get("type").and_then(Value::as_str) == Some("iframe");
-        let Some(id) = info.get("targetId").and_then(Value::as_str) else {
-            continue;
-        };
-        if is_frame && frames.contains(id) {
+    let frames = frames_in(&tree);
+    for target in list_in(&targets, "/targetInfos") {
+        let id = &target["targetId"];
+        if target["type"] == "iframe" && frames.iter().any(|(one, _)| id == one) {
             let _ =
                 call(view, "Target.attachToTarget", &json!({ "targetId": id, "flatten": true }));
         }
@@ -749,6 +622,9 @@ pub fn sleep_idle(app: &tauri::AppHandle) {
 mod tests {
     use super::*;
 
+    fn heard_event(held: &mut Heard, method: &str, session: &str, event: Value) {
+        super::heard_event(held, method, session, &event);
+    }
     #[test]
     fn a_console_call_prints_each_argument_as_the_console_would() {
         let event = json!({

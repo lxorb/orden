@@ -82,7 +82,7 @@ fn strip_tags(html: &str) -> String {
 pub const CARET_ALL: &str = "function () { if (this.select) { this.select() } else { const range = document.createRange(); range.selectNodeContents(this); const now = getSelection(); now.removeAllRanges(); now.addRange(range) } }";
 pub const CARET_END: &str = "function () { try { if (this.setSelectionRange) { const end = String(this.value || '').length; this.setSelectionRange(end, end) } } catch (_) {} }";
 pub fn words(app: &tauri::AppHandle, shape: ReadAs, said: &Value) -> (String, String, String) {
-    let text_at = |key: &str| said.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    let text_at = |key: &str| crate::page::text(said, key);
     let (url, title) = (text_at("url"), text_at("title"));
     if shape == ReadAs::Text {
         return (url, title, text_at("text"));
