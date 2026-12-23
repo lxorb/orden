@@ -3,8 +3,8 @@
   import { cubicOut } from 'svelte/easing'
   import { fly, LAYER } from '../../platform/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
-  import { layer, viewport } from '../../ui-kit/src/api'
-  import { type Box, placeNear } from './place'
+  import { type Box, layer, popupRoom, viewport } from '../../ui-kit/src/api'
+  import { placeNear } from './place'
 
   const {
     at,
@@ -26,14 +26,7 @@
   let measuredHeight = $state(0)
   const sheet = $derived(viewport.device === 'phone')
   const place = $derived(
-    at
-      ? placeNear(
-          at,
-          { width: measuredWidth, height: measuredHeight },
-          { width: window.innerWidth, height: window.innerHeight - viewport.keyboard },
-          end,
-        )
-      : { left: 0, top: 0 },
+    at ? placeNear(at, { width: measuredWidth, height: measuredHeight }, popupRoom(), end) : { left: 0, top: 0 },
   )
   $effect(() => layer(!!at && !sheet, onclose, () => [box]))
 </script>
@@ -66,7 +59,7 @@
     z-index: var(--z-menu);
     width: var(--float-width);
     max-width: calc(100vw - 16px);
-    max-height: min(420px, calc(100dvh - var(--keyboard) - 16px));
+    max-height: min(420px, var(--popup-most));
     display: flex;
     flex-direction: column;
     overflow: hidden;

@@ -10,7 +10,7 @@ describe('the glyphs', () => {
   })
 })
 describe('where a float sits beside what opened it', () => {
-  const WINDOW = { width: 1000, height: 800 }
+  const WINDOW = { left: 8, top: 8, right: 992, bottom: 792 }
   const SIZE = { width: 300, height: 200 }
   test('below it with the start edges lined up, or the end edges when asked', () => {
     const at = { left: 500, top: 100, right: 530, bottom: 120 }
