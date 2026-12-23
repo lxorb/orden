@@ -148,6 +148,7 @@ def from_tool(result: dict[str, Any], ms: float) -> Answer:
 class Sidebar:
     name = "sidebar"
     AGENT = {"id": "claude-code", "name": "Claude Code"}
+    THREAD = "harness"
     def __init__(self, reader: Callable[[str, float], dict[str, Any]], mode: str = "auto") -> None:
         self.reader = reader
         self.mode = mode
@@ -161,7 +162,7 @@ class Sidebar:
         if verb not in self.tools:
             return answer("missing", 0, message=f"the sidebar's {self.mode} mode lists no tool called {verb}")
         started = time.perf_counter()
-        said = self.invoke("ai_agent_call", {"agent": self.AGENT, "mode": self.mode, "tool": verb, "args": args}, seconds)
+        said = self.invoke("ai_agent_call", {"agent": self.AGENT, "mode": self.mode, "tool": verb, "args": args, "thread": self.THREAD}, seconds)
         ms = (time.perf_counter() - started) * 1000
         if said["status"] != "ok" or not isinstance(said.get("result"), dict):
             return answer("error", ms, code="window", message=str(said.get("message") or said.get("result")))
