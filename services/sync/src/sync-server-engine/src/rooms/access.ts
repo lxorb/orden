@@ -1,15 +1,7 @@
-import { type Env, heldUnder, keptFrom, type Role } from '../../../sync-server/src/api'
+import { type Env, heldUnder, keptFrom, type Role, SIGNED_IN_ME } from '../../../sync-server/src/api'
 import { boundDevice } from '../hub/devices'
 
-const REACHED = `with me as (
-  select u.id as user_id, u.email as email, null as guest_id, s.id as session_id
-    from sessions s join users u on u.id = s.user_id
-   where s.token_hash = ?1 and s.expires_at > ?2
-  union all
-  select null as user_id, null as email, s.guest_id as guest_id, null as session_id
-    from guest_sessions s
-   where s.token_hash = ?1 and s.expires_at > ?2
-),
+const REACHED = `with ${SIGNED_IN_ME},
 reached as (
   select n.space_id as space_id, n.path as path, n.epoch as epoch, n.kind as kind, n.deleted as gone,
          case when sp.deleted = 1 or ${keptFrom('n', 'coalesce(me.user_id, me.guest_id)')} then null

@@ -1,5 +1,5 @@
 import type { Role, Who } from '@orden/chats'
-import { type Env, heldUnder, under, type Whoever } from '../../../sync-server/src/api'
+import { type Env, heldUnder, SIGNED_IN_ME, stillSignedIn, under, type Whoever } from '../../../sync-server/src/api'
 
 export interface Reached {
   chat: string
@@ -24,14 +24,6 @@ reached as (
     left join guest_members gi on ${heldUnder('gi', true, 'me.guest_id', 'sp.id', 'f.id')}
    where (me.user_id is not null and sp.user_id = me.user_id) or ms.role is not null
       or mi.role is not null or gi.role is not null
-)`
-const TOKEN_ME = `me as (
-  select u.id as user_id, u.email as email, null as guest_id
-    from sessions s join users u on u.id = s.user_id
-   where s.token_hash = ?1 and s.expires_at > ?2
-  union all
-  select null as user_id, null as email, s.guest_id as guest_id
-    from guest_sessions s where s.token_hash = ?1 and s.expires_at > ?2
 )`
 const ASKING_ME = 'me as (select ?1 as user_id, ?2 as email, ?3 as guest_id)'
 const PERSON_ME = `me as (
@@ -74,17 +66,11 @@ export async function reachByToken(
   at: number,
   chat: string,
 ): Promise<{ live: boolean; reached: Reached | null }> {
-  const row = await env.DB.prepare(`${reached(TOKEN_ME, '?3')} ${PICKED}`)
+  const row = await env.DB.prepare(`${reached(SIGNED_IN_ME, '?3')} ${PICKED}`)
     .bind(tokenHash, at, chat)
     .first<Row>()
   if (row) return { live: true, reached: reachedOf(row) }
-  const live = await env.DB.prepare(
-    `select 1 as yes from sessions where token_hash = ?1 and expires_at > ?2
-     union all select 1 from guest_sessions where token_hash = ?1 and expires_at > ?2`,
-  )
-    .bind(tokenHash, at)
-    .first<{ yes: number }>()
-  return { live: live !== null, reached: null }
+  return { live: (await stillSignedIn(env, [tokenHash])).size > 0, reached: null }
 }
 export function hubIdOf(who: string): string {
   return who.slice(who.indexOf(':') + 1)

@@ -1,4 +1,4 @@
-import { type Env, heldUnder } from '../../../sync-server/src/api'
+import { type Env, heldUnder, SIGNED_IN_ME } from '../../../sync-server/src/api'
 import type { SpaceRole, Typing } from '@orden/online'
 
 export interface Reached {
@@ -11,10 +11,8 @@ export interface Reached {
   session: string
   owner: string
   typing: Typing
-  listed: boolean
-  held: string | null
 }
-const reach = (pairs: string, machine: string) => `with ${pairs}
+const reach = (pairs: string, on = '') => `with ${pairs}
 select p.who as who, p.term as term, p.guest as guest,
        case when sp.user_id = p.who and p.guest = 0 then 'owner'
             when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''), coalesce(gi.role, '')) then 'write'
@@ -22,13 +20,11 @@ select p.who as who, p.term as term, p.guest as guest,
             else null end as role,
        (t.user_id = p.who and p.guest = 0) as owns,
        coalesce(n.deleted, 1) as deleted,
-       t.machine as machine, t.session as session, t.user_id as owner, t.typing as typing,
-       (select online from users where id = t.user_id) as listed,
-       (select held from machines where id = t.machine) as held
+       t.machine as machine, t.session as session, t.user_id as owner, t.typing as typing
   from pairs p
   join term_sessions t on (t.term = p.term and t.term <> t.session
                            or (t.session = p.term and t.user_id = p.who and p.guest = 0))
-                      and t.ended_at is null and (${machine} = '' or t.machine = ${machine})
+                      and t.ended_at is null ${on}
   left join notes n on n.id = t.term and t.term <> t.session
   left join spaces sp on sp.id = n.space_id and sp.deleted = 0
   left join users u on u.id = p.who and p.guest = 0
@@ -36,25 +32,16 @@ select p.who as who, p.term as term, p.guest as guest,
   left join space_members mi on ${heldUnder('mi', false, 'u.email', 'sp.id', 'n.id')}
   left join guest_members gi on p.guest = 1 and ${heldUnder('gi', true, 'p.who', 'sp.id', 'n.id')}`
 export const DOOR = reach(
-  `me as (
-  select s.user_id as who, 0 as guest from sessions s where s.token_hash = ?1 and s.expires_at > ?2
-  union all
-  select g.guest_id as who, 1 as guest from guest_sessions g
-   where g.token_hash = ?1 and g.expires_at > ?2
-),
-pairs as (select who, ?3 as term, guest from me)`,
-  '?4',
+  `${SIGNED_IN_ME},
+pairs as (select coalesce(user_id, guest_id) as who, ?3 as term, (guest_id is not null) as guest from me)`,
 )
-export const WHO = `select s.user_id as who from sessions s where s.token_hash = ?1 and s.expires_at > ?2
-  union all
-  select g.guest_id as who from guest_sessions g where g.token_hash = ?1 and g.expires_at > ?2`
 const AGAIN = reach(
   `pairs as (
   select json_extract(value, '$.who') as who, json_extract(value, '$.term') as term,
          json_extract(value, '$.guest') as guest
     from json_each(?1)
 )`,
-  '?2',
+  'and t.machine = ?2',
 )
 export interface Row {
   who: string
@@ -67,8 +54,6 @@ export interface Row {
   session: string
   owner: string
   typing: string
-  listed: number | null
-  held: string | null
 }
 export function reachedOf(row: Row): Reached | null {
   const owns = row.owns === 1
@@ -84,8 +69,6 @@ export function reachedOf(row: Row): Reached | null {
     session: row.session,
     owner: row.owner,
     typing: row.typing === 'writers' ? 'writers' : 'owner',
-    listed: row.listed === 1,
-    held: row.held,
   }
 }
 export async function reachAgain(

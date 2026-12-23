@@ -139,7 +139,7 @@ export {
 export { SAID, said, sessionIn, tokenIn } from './said'
 export { settings, shownWords } from './settings'
 export { DEVICE, deviceAtDoor, offeredOf, openDoor, shutDoor } from './shut-door'
-export { ASK_SIGNINS_EVERY, SIGNED_OUT, stillSignedIn } from './signins'
+export { ASK_SIGNINS_EVERY, SIGNED_IN_ME, SIGNED_OUT, stillSignedIn } from './signins'
 export { FRONT_REV, readFront, writeFront } from './site/front'
 export { escape, headOf } from './site/head'
 export { hostnameOf, spaceForHost } from './site/host'

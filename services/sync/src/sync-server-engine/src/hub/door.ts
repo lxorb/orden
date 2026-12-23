@@ -12,15 +12,10 @@ import {
   sha256,
   shutDoor,
   SIGN_IN,
+  SIGNED_IN_ME,
 } from '../../../sync-server/src/api'
 
-const WHO = `with me as (
-  select s.user_id as user_id, s.id as session_id, null as guest_id
-    from sessions s where s.token_hash = ?1 and s.expires_at > ?2
-  union all
-  select null as user_id, null as session_id, g.guest_id as guest_id
-    from guest_sessions g where g.token_hash = ?1 and g.expires_at > ?2
-)
+const WHO = `with ${SIGNED_IN_ME}
 select me.user_id as user_id, me.session_id as session_id, me.guest_id as guest_id,
        d.user_id as owner, d.session_id as bound,
        (select 1 from sessions b where b.id = d.session_id and b.expires_at > ?2) as bound_alive

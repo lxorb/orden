@@ -11,10 +11,11 @@ import {
   sha256,
   shutDoor,
   SIGN_IN,
+  stillSignedIn,
 } from '../../../sync-server/src/api'
 import { askMachine } from './ask'
 import { whyNotWake } from './gate'
-import { DOOR, reachedOf, type Row, WHO } from './reach'
+import { DOOR, reachedOf, type Row } from './reach'
 import { refusedSocket } from './refuse'
 import { serviceOf } from './service'
 
@@ -27,13 +28,11 @@ onlineDoor.get('/:term/socket', async (context) => {
   const hash = await sha256(tokenOf(offered) ?? '')
   const at = now()
   const term = context.req.param('term')
-  const [service, row] = await Promise.all([serviceOf(env), env.DB.prepare(DOOR).bind(hash, at, term, '').first<Row>()])
+  const [service, row] = await Promise.all([serviceOf(env), env.DB.prepare(DOOR).bind(hash, at, term).first<Row>()])
   const socket = context.req.header('upgrade')?.toLowerCase() === 'websocket'
   if (!service.on) return socket ? refusedSocket('off', offered) : context.json({ error: NOT_FOUND }, 404)
   if (!socket) return context.json({ error: 'an online terminal is a websocket' }, 426)
-  if (!row && !(await env.DB.prepare(WHO).bind(hash, at).first<{ who: string }>())) {
-    return shutDoor(offered, SIGNED_OUT, SIGN_IN)
-  }
+  if (!row && !(await stillSignedIn(env, [hash])).size) return shutDoor(offered, SIGNED_OUT, SIGN_IN)
   const named = deviceAtDoor(offered)
   if (!named) return shutDoor(offered, ASKED_WRONG, 'an online terminal socket names its device')
   const reached = row ? reachedOf(row) : null
