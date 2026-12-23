@@ -450,15 +450,12 @@ class Store {
   async search(query: string, chat?: string): Promise<Hit[] | null> {
     const { me, list, here } = this
     if (!here || !me) return null
-    if (!isNative) {
-      const found = await this.on.server.searchOnAccount(query, chat)
-      return found && this.hits(found)
-    }
     const members = (id: string) => this.members(id)
-    return this.hits(await searchCopy(here.cache, query, { chat, list, me, myName: account.name, members })).slice(
-      0,
-      100,
-    )
+    const asked: Promise<Hit[] | null> = isNative
+      ? searchCopy(here.cache, query, { chat, list, me, myName: account.name, members })
+      : this.on.server.searchOnAccount(query, chat)
+    const found = await asked.catch(() => null)
+    return found && this.hits(found).slice(0, 100)
   }
   async linking(names: readonly string[]): Promise<Hit[]> {
     return this.here ? this.hits(await linksTo(this.here.cache, names)) : []

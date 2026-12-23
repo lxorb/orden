@@ -56,7 +56,7 @@ test('an open Activity says when nobody answered, and shows a mention as it come
     { who: 'user:ana' as const, name: 'Ana', role: 'write' as const },
   ]
   const chat = server.add('/spaces/Lab/Lab talk.chat', both)
-  vi.spyOn(server, 'searchOnAccount').mockResolvedValueOnce(null as never)
+  vi.spyOn(server, 'searchOnAccount').mockRejectedValueOnce(new Error('refused'))
   useStore(await server.store())
   const target = document.createElement('div')
   document.body.append(target)
