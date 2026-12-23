@@ -1,5 +1,6 @@
 import { type Canvas, type CanvasNode, emptyCanvas } from '@orden/markdown/canvas'
-import { merged, stamped } from '@orden/markdown/canvas-merge'
+import { merged } from '@orden/markdown/canvas-merge'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import { pushPlane, readPlane, seedPlane } from '@orden/rooms/plane'
 import { describe, expect, test } from 'vitest'
 import * as Y from 'yjs'

@@ -1,6 +1,6 @@
 import type { InkStroke } from '@orden/markdown/canvas'
 import { type Box, strokeBox } from '../../plane/src/api'
-import { hunksOf } from '@orden/markdown/canvas-merge'
+import { hunksOf } from '@orden/markdown/canvas-diff'
 
 const CELL = 256
 const SPAN = 2 ** 21

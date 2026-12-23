@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke, readCanvas, writeCanvas } from './canvas'
-import { mergeCanvasFiles, merged, stamped, TOMBSTONE_KEPT } from './canvas-merge'
+import { mergeCanvasFiles, merged } from './canvas-merge'
+import { stamped, TOMBSTONE_KEPT } from './canvas-stamp'
 
 function card(id: string, text = id, x = 0): CanvasNode {
   return { id, type: 'text', x, y: 0, width: 100, height: 50, text }

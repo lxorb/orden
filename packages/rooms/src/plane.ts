@@ -10,7 +10,7 @@ import {
   type Thing,
 } from '@orden/markdown/canvas'
 import { extrasRead, extrasText, holdsExtras } from '@orden/markdown/canvas-extras'
-import { type Hunk, hunksOf, standing } from '@orden/markdown/canvas-merge'
+import { type Hunk, hunksOf, standing } from '@orden/markdown/canvas-diff'
 import * as Y from 'yjs'
 import { fold } from './fold'
 

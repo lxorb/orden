@@ -17,6 +17,8 @@
     "./code": "./src/code.ts",
     "./comments": "./src/comments.ts",
     "./cover": "./src/cover.ts",
+    "./canvas-diff": "./src/canvas-diff.ts",
+    "./canvas-stamp": "./src/canvas-stamp.ts",
     "./canvas-merge": "./src/canvas-merge.ts",
     "./canvas-extras": "./src/canvas-extras.ts",
     "./diagrams": "./src/diagrams.ts",

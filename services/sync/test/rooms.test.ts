@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import { type Canvas, type InkStroke, readCanvas, writeCanvas } from '@orden/markdown/canvas'
-import { stamped } from '@orden/markdown/canvas-merge'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import {
   awarenessUpdate,
   readingFrame,

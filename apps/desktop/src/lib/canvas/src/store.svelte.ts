@@ -9,7 +9,8 @@ import {
   takeParsed,
   writeCanvas,
 } from '@orden/markdown/canvas'
-import { merged, stamped, stampedArrival, weighs } from '@orden/markdown/canvas-merge'
+import { merged, weighs } from '@orden/markdown/canvas-merge'
+import { stamped, stampedArrival } from '@orden/markdown/canvas-stamp'
 import { changesBetween, type Written, written } from './written'
 import {
   grownWithWords,

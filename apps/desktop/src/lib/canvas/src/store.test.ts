@@ -576,7 +576,7 @@ describe('an edit another window made meanwhile (#1847)', () => {
     return { store, note }
   }
   async function elsewhere(note: InstanceType<typeof NoteDoc>, change: (nodes: CanvasNode[]) => CanvasNode[]) {
-    const { stamped } = await import('@orden/markdown/canvas-merge')
+    const { stamped } = await import('@orden/markdown/canvas-stamp')
     const theirs = readCanvas(note.text)
     note.replace(writeCanvas(stamped(theirs, { ...theirs, nodes: change(theirs.nodes) }, Date.now() + 60_000)))
   }

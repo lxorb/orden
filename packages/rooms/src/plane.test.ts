@@ -9,7 +9,8 @@ import {
   readCanvas,
   writeCanvas,
 } from '@orden/markdown/canvas'
-import { merged, stamped } from '@orden/markdown/canvas-merge'
+import { merged } from '@orden/markdown/canvas-merge'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import { buriedOf, EXTRAS, planeIsEmpty, planeOf, pushPlane, readPlane, seedExtras, seedPlane } from './plane'
 
 class Device {
