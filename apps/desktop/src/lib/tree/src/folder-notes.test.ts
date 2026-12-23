@@ -1,15 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { resolveNote } from '@orden/editor'
-import {
-  folderFor,
-  folderNote,
-  folderNotePath,
-  isFolderNote,
-  nestedIn,
-  noteToNest,
-  renameSteps,
-  unnesting,
-} from './folder-notes'
+import { folderFor, folderNote, folderNotePath, isFolderNote, nestedIn, noteToNest, unnesting } from './folder-notes'
 import { rewriteLinks } from '../../link-index/src/link-rewrite'
 import { noteName } from '../../platform/src/space-paths'
 import { file as note, folder } from './entries'
@@ -138,39 +129,6 @@ describe('the way back out', () => {
       into: 'C:\\Orden\\Notes',
       folder: 'C:\\Orden\\Notes\\A',
     })
-  })
-})
-describe('renaming the row', () => {
-  test('renames the note and then the folder', () => {
-    expect(renameSteps('/s/A/A.md', 'B')).toEqual([
-      { path: '/s/A/A.md', name: 'B.md' },
-      { path: '/s/A', name: 'B' },
-    ])
-  })
-  test('keeping the extension the note was written with', () => {
-    expect(renameSteps('/s/A/A.markdown', 'B')[0]).toEqual({
-      path: '/s/A/A.markdown',
-      name: 'B.markdown',
-    })
-  })
-  test('and taking a name typed with the extension on it', () => {
-    expect(renameSteps('/s/A/A.md', 'B.md')).toEqual([
-      { path: '/s/A/A.md', name: 'B.md' },
-      { path: '/s/A', name: 'B' },
-    ])
-  })
-  test('a name that is only a dot in it is a name, not an extension', () => {
-    expect(renameSteps('/s/A/A.md', 'Q1 v1.2')).toEqual([
-      { path: '/s/A/A.md', name: 'Q1 v1.2.md' },
-      { path: '/s/A', name: 'Q1 v1.2' },
-    ])
-  })
-  test('and nothing at all for a field somebody cleared', () => {
-    expect(renameSteps('/s/A/A.md', '   ')).toEqual([])
-  })
-  test('and renames only the folder where the note inside is an index', () => {
-    expect(renameSteps('/s/A/index.md', 'B')).toEqual([{ path: '/s/A', name: 'B' }])
-    expect(renameSteps('/s/A/_index.md', 'B')).toEqual([{ path: '/s/A', name: 'B' }])
   })
 })
 describe('the links to a note that has just been nested', () => {

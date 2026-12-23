@@ -7,7 +7,6 @@ export {
   linkedFiles,
   nestedIn,
   noteToNest,
-  renameSteps,
   unnesting,
 } from './folder-notes'
 export { rowIds } from './row-ids'

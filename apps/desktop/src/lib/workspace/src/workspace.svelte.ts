@@ -3224,6 +3224,9 @@ class Workspace {
   retitle(path: string, typed: string): Promise<string | null> {
     return import('./retitle').then((one) => one.retitle(this, path, typed))
   }
+  renameRow(path: string, name: string): Promise<void> {
+    return import('./retitle').then((one) => one.renameRow(this, path, name))
+  }
   private async renameFile(path: string, target: string, undoable: boolean, hold = false) {
     await inFlight(target, () => this.renamingFile(path, target, undoable, hold))
   }

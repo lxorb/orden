@@ -35,7 +35,6 @@
     folderNotePath,
     isFolderNote,
     nestedIn,
-    renameSteps,
     flatRows,
     heldRows,
     rowIndex,
@@ -370,13 +369,7 @@
   }
   function commit(entry: Entry, own: Entry | null, name: string) {
     if (workspace.naming?.making) void workspace.makeNamed(name)
-    else if (own) void renameNested(own, name)
-    else void workspace.rename(entry.path, name)
-  }
-  async function renameNested(note: Entry, name: string) {
-    for (const step of renameSteps(note.path, name)) {
-      await workspace.rename(step.path, step.name)
-    }
+    else void workspace.renameRow(own && isFolderNote(own.path) ? own.path : entry.path, name)
   }
   function startDrag(event: DragEvent, path: string) {
     if (!host.own) return

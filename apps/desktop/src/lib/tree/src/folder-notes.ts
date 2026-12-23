@@ -33,17 +33,6 @@ export function unnesting(entry: Entry): { note: string; into: string; folder: s
   if (!own || !isFolderNote(own.path) || entry.children.length > 1) return null
   return { note: own.path, into: folderOf(entry.path), folder: entry.path }
 }
-export function renameSteps(note: string, typed: string): { path: string; name: string }[] {
-  const name = withoutExtension(typed.trim())
-  if (!name) return []
-  const folder = folderOf(note)
-  if (!isFolderNote(note)) return [{ path: folder, name }]
-  const extension = /\.[^.]+$/.exec(note)?.[0] ?? '.md'
-  return [
-    { path: note, name: name + extension },
-    { path: folder, name },
-  ]
-}
 export const linkedFiles = (tree: Entry | null, root: string, rows: readonly string[]): string[] =>
   rows.flatMap((row) => {
     const entry = entryAt(tree, row)

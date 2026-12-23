@@ -4,36 +4,63 @@ import {
   faultSaid,
   folderOf,
   joinPath,
+  log,
   nameFault,
   nameOf,
+  nameToWrite,
   onDisk,
   samePath,
   shownName,
 } from '../../platform/src/api'
-import { isFolderNote, renameSteps } from '../../tree/src/api'
+import { isFolderNote } from '../../tree/src/api'
 
 export interface Retitles {
   readonly undone: FileActions
   namesBeside(path: string): string[]
   rename(path: string, name: string): Promise<void>
+  retitle(path: string, typed: string): Promise<string | null>
 }
 export async function retitle(ws: Retitles, path: string, typed: string): Promise<string | null> {
   const wanted = typed.trim()
   if (wanted === shownName(nameOf(path))) return null
   if (!wanted) return 'A note needs a name'
   const extension = extensionOf(nameOf(path), false)
-  const steps = isFolderNote(path) ? renameSteps(path, wanted + extension) : [{ path, name: wanted + extension }]
-  for (const step of steps) {
-    const current = nameOf(step.path)
-    const note = samePath(step.path, path)
-    const typed = note ? wanted : step.name
-    const fault = nameFault({ typed, extension: note ? extension : '', taken: ws.namesBeside(step.path), current })
+  const name = nameToWrite(wanted, extension)
+  const title = name.slice(0, -extension.length)
+  const folder = isFolderNote(path) ? folderOf(path) : null
+  const refused = async (at: string, typed: string, extension: string) => {
+    const fault = nameFault({ typed, extension, taken: ws.namesBeside(at), current: nameOf(at) })
     if (fault) return faultSaid(fault)
-    const there = joinPath(folderOf(step.path), step.name)
-    if (!samePath(there, step.path) && (await onDisk(there))) return faultSaid('taken')
+    const there = joinPath(folderOf(at), nameToWrite(typed, extension))
+    return !samePath(there, at) && (await onDisk(there)) ? faultSaid('taken') : null
   }
+  const fault = (await refused(path, wanted, extension)) ?? (folder && (await refused(folder, title, '')))
+  if (fault) return fault
   await ws.undone.batch(async () => {
-    for (const step of steps) await ws.rename(step.path, step.name)
+    if (folder && !(await renamed(ws, folder, title, () => void ws.retitle(path, typed)))) return
+    await renamed(ws, folder ? joinPath(joinPath(folderOf(folder), title), nameOf(path)) : path, name)
   })
   return null
+}
+async function renamed(
+  ws: Retitles,
+  path: string,
+  name: string,
+  again = () => void renamed(ws, path, name),
+): Promise<boolean> {
+  try {
+    await ws.rename(path, name)
+    return true
+  } catch (error) {
+    log('warn', `rename: ${path} not renamed to ${name} - ${String(error)}`)
+    const { failed } = await import('./notices.svelte')
+    failed.tell('Not done', again)
+    return false
+  }
+}
+export async function renameRow(ws: Retitles, path: string, name: string): Promise<void> {
+  if (isFolderNote(path)) {
+    const refused = await retitle(ws, path, name)
+    if (refused) (await import('./notices.svelte')).gateNote.show(refused)
+  } else await renamed(ws, path, name)
 }

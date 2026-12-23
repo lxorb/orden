@@ -1,11 +1,13 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
+const held = new Set<string>()
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
   invoke: async (command: string, args?: Record<string, unknown>) => {
+    if (command === 'rename_note' && held.has(String(args?.from))) throw new Error('used by another program')
     if (command !== 'scan_links') return disk.current!.invoke(command, args)
     const { scanNote } = await import('@orden/scan/note')
     const notes = [...disk.current!.files].filter(([path]) => path.startsWith('/s/') && path.endsWith('.md'))
@@ -57,7 +59,8 @@ const settled = async () => {
   await workspace.writesSettled()
 }
 const { faultSaid } = await import('../../platform/src/api')
-const { titleOf } = await import('./api')
+const { notices, titleOf } = await import('./api')
+const { failed, gateNote } = await notices()
 describe('a note is named only by its path, and its words never rename it', () => {
   test('a heading typed in the text, the same as the name or not, leaves the name alone', async () => {
     await fresh({ '/s/Plan.md': '# Plan\n\nWords\n' })
@@ -132,15 +135,25 @@ describe('retitle, the one way a typed title becomes a name', () => {
     await settled()
     expect(files()).toEqual(['/s/plan.md'])
   })
-  test('a folder note renames its folder with it, one undo away', async () => {
-    await fresh({ '/s/Trip/Trip.md': 'Words\n' })
-    expect(await workspace.retitle('/s/Trip/Trip.md', 'Tour')).toBeNull()
+  test('a row with subnotes is renamed as one step, or not at all and says so (lxorb/orden-issues#2389)', async () => {
+    const was = { '/s/Links.md': '[[Trip]] [[Trip/Day]]\n', '/s/Trip/Day.md': 'Sun\n', '/s/Trip/Trip.md': 'Words\n' }
+    await fresh(was)
+    held.add('/s/Trip')
+    await workspace.renameRow('/s/Trip/Trip.md', 'Tour')
+    expect(Object.fromEntries(d.files)).toEqual(was)
+    expect(failed.now?.words).toBe('Not done')
+    held.clear()
+    failed.again()
+    await vi.waitFor(() => expect(files()).toEqual(['/s/Links.md', '/s/Tour/Day.md', '/s/Tour/Tour.md']))
+    await workspace.undone.turn(() => Promise.resolve())
     await settled()
-    expect(files()).toEqual(['/s/Tour/Tour.md'])
+    expect(d.files.get('/s/Links.md')).toBe('[[Tour]] [[Tour/Day]]\n')
     await workspace.undoFileAction()
     await settled()
-    expect(files()).toEqual(['/s/Trip/Trip.md'])
-    expect(d.files.get('/s/Trip/Trip.md')).toBe('Words\n')
+    expect(Object.fromEntries(d.files)).toEqual(was)
+    await workspace.renameRow('/s/Trip/Trip.md', 'Day')
+    expect(Object.fromEntries(d.files)).toEqual(was)
+    expect(gateNote.said).toBe(faultSaid('taken'))
   })
 })
 describe('every new note starts without its name written into the text', () => {
