@@ -72,7 +72,6 @@ export function protectedMap(value: unknown): Record<string, Way> {
   const out: Record<string, Way> = {}
   for (const [key, way] of Object.entries(value)) {
     const path = fitted(key)
-    if (Object.keys(out).length >= MOST_PROTECTED) break
     if ((path === SPACE || lockable(path)) && isWay(way)) out[path] = way
   }
   return out
@@ -85,10 +84,8 @@ function same(one: Ways, other: Ways): boolean {
   const keys = Object.keys(one)
   return keys.length === Object.keys(other).length && keys.every((key) => one[key] === other[key])
 }
-function roomFor(held: Ways, wanted: Ways): Ways {
-  const count = Object.keys(wanted).length
-  return count > MOST_PROTECTED && count > Object.keys(held).length ? held : wanted
-}
+const isFull = (ways: Ways) => Object.keys(ways).length >= MOST_PROTECTED
+export const isOver = (ways: Ways) => Object.keys(ways).length > MOST_PROTECTED
 const WAYS: Folding<Ways> = {
   fold: (theirs, mine) => ({ ...theirs, ...mine }),
   same,
@@ -265,7 +262,8 @@ export class Protection {
   adopt(root: string, theirs: Ways, accountId: string): boolean {
     let tell = false
     this.remake((spaces) => {
-      const held = spaces[root]
+      const known = spaces[root]
+      const held = known && isFull(theirs) ? { ...known, sent: false } : known
       const met = meet(held, accountId, held?.ways ?? {}, protectedMap(theirs), WAYS)
       tell = met?.tell ?? false
       return met ? { ...spaces, [root]: { ways: met.value, account: accountId, sent: !tell } } : spaces
@@ -315,11 +313,15 @@ export class Protection {
   set(root: string, path: string, way: Way | null): void {
     const key = path === root ? SPACE : relativeTo(root, path)
     if (key !== SPACE && !lockable(fitted(key))) return
-    this.put(root, (held) => roomFor(held, withOrWithout(held, key, way)))
+    const held = this.ways(root)
+    if (way && !(key in held) && isFull(held)) {
+      throw new Error(`at most ${MOST_PROTECTED.toLocaleString('en')} notes and folders of a space can be protected`)
+    }
+    this.put(root, (now) => withOrWithout(now, key, way))
   }
   keyed(root: string, came: Ways): void {
     const fresh = Object.entries(came).filter(([key]) => lockable(key) && fitted(key) === key)
-    this.put(root, (held) => roomFor(held, { ...Object.fromEntries(fresh), ...held }))
+    this.put(root, (held) => ({ ...Object.fromEntries(fresh), ...held }))
   }
   unkeyed(root: string, keys: readonly string[]): void {
     this.put(root, (held) => Object.fromEntries(Object.entries(held).filter(([key]) => !keys.includes(key))))

@@ -99,12 +99,14 @@ async function wayFor(root: string): Promise<Way | null> {
 const cannotProtect = (error: unknown) => busy.failed(`That could not be protected: ${reasonOf(error)}`)
 export async function protect(root: string, path: string): Promise<void> {
   if (samePath(root, path) || !NOTE.test(path)) return
-  const way = await wayFor(root).catch((error: unknown) => {
+  try {
+    const way = await wayFor(root)
+    if (way === null) return
+    protection.set(root, path, way)
+  } catch (error) {
     cannotProtect(error)
-    return null
-  })
-  if (way === null) return
-  protection.set(root, path, way)
+    return
+  }
   const own = protection.own(root, path)
   if (own) unlocks.unlock([own])
 }

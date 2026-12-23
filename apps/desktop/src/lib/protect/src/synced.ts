@@ -1,7 +1,7 @@
 import { syncStore } from '@orden/contracts'
 import { account, request, type SignIn } from '../../accounts/src/api'
 import { isNumber, isRecord, isString, Kept, readEach, recordOf } from '../../platform/src/api'
-import { hashedOf, protectedMap, type Way, protection } from './protection.svelte'
+import { hashedOf, isOver, protectedMap, type Way, protection } from './protection.svelte'
 
 interface Remote {
   password: unknown
@@ -59,6 +59,7 @@ async function pushNow(root: string): Promise<void> {
   const base = await based(root, spaceId, signIn)
   if (!base) return
   const ways: Record<string, Way> = protection.ways(root)
+  if (isOver(ways)) return
   const answer = await request<unknown>(`/v1/protected/spaces/${encodeURIComponent(spaceId)}`, {
     method: 'PUT',
     token: signIn,

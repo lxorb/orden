@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import '../test/storage'
 
 const server = vi.hoisted(() => ({
   answer: undefined as object | undefined,
@@ -14,7 +15,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => ({
     return server.answer === undefined ? Promise.reject(new Error('404 Not Found')) : Promise.resolve(server.answer)
   },
 }))
-const { protection } = await import('./protection.svelte')
+const { Protection, protection } = await import('./protection.svelte')
 const { pulled } = await import('./synced')
 const { account } = await import('../../accounts/src/api')
 const signedIn = (id: string) => (account.user = { id, email: `${id}@example.com`, name: null })
@@ -39,6 +40,16 @@ describe('protection on the account', () => {
     expect(protection.ways(ROOT)).toEqual({ Diary: 'device', '': 'password' })
     expect(protection.password?.hash).toBe('aGFzaA==')
     expect(protection.locked(`${ROOT}/Plans.md`)).toBe(true)
+  })
+  test('refuses one lock past the most, and drops none for an answer cut there', async () => {
+    const most = Object.fromEntries(Array.from({ length: 2000 }, (_, at) => [`Note ${String(at)}.md`, 'password']))
+    server.answer = { password: null, spaces: { s1: { 'Diary.md': 'password' } } }
+    await pulled('token' as never, 'u1', PAIRS)
+    server.answer = { password: null, spaces: { s1: most } }
+    await pulled('token' as never, 'u1', PAIRS)
+    expect(protection.ways(ROOT)).toEqual({ ...most, 'Diary.md': 'password' })
+    expect(() => protection.set(ROOT, `${ROOT}/Late.md`, 'password')).toThrow('at most 2,000')
+    expect(Object.keys(new Protection().ways(ROOT))).toHaveLength(2001)
   })
   test('never hands one account’s password to the next one signed in on the device', async () => {
     server.answer = { password: HASH, spaces: {} }
