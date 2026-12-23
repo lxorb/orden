@@ -18,7 +18,7 @@ import urllib.request
 from typing import Any, Callable
 from devtools import Session, targets
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, forward, press
+from native_app import App, config_of, endpoint, forward, press, waited
 
 PAGE = b"<!doctype html><title>page</title><body>a page</body>"
 SETTLED = 3
@@ -84,15 +84,16 @@ def undrawn(process: subprocess.Popen[bytes], debug: int) -> None:
     print(f"after {len(killed)} graphics processes were killed the engine ended the app with {process.returncode}", flush=True)
 def started_again(process: subprocess.Popen[bytes], exe: pathlib.Path) -> None:
     process.wait(20)
-    until = time.monotonic() + 20
-    while time.monotonic() < until:
+    def again() -> int | None:
         for line in subprocess.run(["ps", "-axww", "-o", "pid=,args="], capture_output=True, text=True, check=True).stdout.splitlines():
             pid, ran = line.strip().split(" ", 1)
             if ran.strip().startswith(str(exe)) and "--type=" not in ran:
-                os.kill(int(pid), signal.SIGKILL)
-                return
-        time.sleep(0.05)
-    raise SystemExit(f"Orden ended with {process.returncode} and did not start again")
+                return int(pid)
+        return None
+    pid = waited(again, 20, 0.05)
+    if pid is None:
+        raise SystemExit(f"Orden ended with {process.returncode} and did not start again")
+    os.kill(pid, signal.SIGKILL)
 def crash(debug: int) -> None:
     for target in targets(debug):
         if target.get("type") == "page" and (target.get("url") or "").startswith(("http://tauri.localhost/", "tauri://localhost/")):
