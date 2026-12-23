@@ -47,8 +47,7 @@ pub fn run() -> i32 {
         calls: Calls::default(),
         me: me.clone(),
     });
-    let mut input = std::io::stdin().lock();
-    while let Some(line) = rpc::next_line(&mut input) {
+    for line in rpc::lines(std::io::stdin().lock()) {
         session.hear(&line);
     }
     if let Some(link) = session.link.get() {
@@ -59,9 +58,7 @@ pub fn run() -> i32 {
 impl Session {
     fn hear(&self, line: &str) {
         match rpc::read(line) {
-            Err(unreadable) => {
-                self.out.send(&rpc::failure(&unreadable.id, unreadable.code, unreadable.message));
-            }
+            Err((id, code, why)) => self.out.send(&rpc::failure(&id, code, why)),
             Ok(Message::Answer) => {}
             Ok(Message::Notification { method, params }) => match method.as_str() {
                 "notifications/initialized" => self.initialized.store(true, Ordering::SeqCst),

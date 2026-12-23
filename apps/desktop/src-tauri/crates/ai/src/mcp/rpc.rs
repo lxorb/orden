@@ -15,21 +15,14 @@ pub enum Message {
     Notification { method: String, params: Value },
     Answer,
 }
-#[derive(Debug, PartialEq)]
-pub struct Unreadable {
-    pub id: Value,
-    pub code: i64,
-    pub message: &'static str,
-}
-pub fn read(line: &str) -> Result<Message, Unreadable> {
-    let refused = |id: Value, code, message| Unreadable { id, code, message };
+pub fn read(line: &str) -> Result<Message, (Value, i64, &'static str)> {
     let value: Value =
-        serde_json::from_str(line).map_err(|_| refused(Value::Null, NOT_JSON, "not JSON"))?;
+        serde_json::from_str(line).map_err(|_| (Value::Null, NOT_JSON, "not JSON"))?;
     if value.is_array() {
-        return Err(refused(Value::Null, NOT_A_REQUEST, "batches are not answered"));
+        return Err((Value::Null, NOT_A_REQUEST, "batches are not answered"));
     }
     let Some(fields) = value.as_object() else {
-        return Err(refused(Value::Null, NOT_A_REQUEST, "not a request"));
+        return Err((Value::Null, NOT_A_REQUEST, "not a request"));
     };
     let id = fields.get("id").cloned();
     let params =
@@ -38,28 +31,20 @@ pub fn read(line: &str) -> Result<Message, Unreadable> {
         (Some(method), Some(id)) if id.is_string() || id.is_number() => {
             Ok(Message::Request { id, method: method.to_owned(), params })
         }
-        (Some(_), Some(id)) => Err(refused(id, NOT_A_REQUEST, "an id is a string or a number")),
+        (Some(_), Some(id)) => Err((id, NOT_A_REQUEST, "an id is a string or a number")),
         (Some(method), None) => Ok(Message::Notification { method: method.to_owned(), params }),
         (None, Some(_)) if fields.contains_key("result") || fields.contains_key("error") => {
             Ok(Message::Answer)
         }
-        (None, id) => Err(refused(id.unwrap_or(Value::Null), NOT_A_REQUEST, "say which method")),
+        (None, id) => Err((id.unwrap_or(Value::Null), NOT_A_REQUEST, "say which method")),
     }
 }
-pub fn next_line(input: &mut impl BufRead) -> Option<String> {
-    let mut bytes = Vec::new();
-    loop {
-        bytes.clear();
-        match input.read_until(b'\n', &mut bytes) {
-            Ok(0) | Err(_) => return None,
-            Ok(_) => {}
-        }
-        let line = String::from_utf8_lossy(&bytes);
-        let line = line.trim_end_matches(['\n', '\r']);
-        if !line.trim().is_empty() {
-            return Some(line.to_owned());
-        }
-    }
+pub fn lines(input: impl BufRead) -> impl Iterator<Item = String> {
+    input
+        .split(b'\n')
+        .map_while(Result::ok)
+        .map(|line| String::from_utf8_lossy(&line).trim_end_matches('\r').to_owned())
+        .filter(|line| !line.trim().is_empty())
 }
 pub fn answer(id: &Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
@@ -103,21 +88,19 @@ mod tests {
     }
     #[test]
     fn what_is_not_a_request_is_said_and_odd_params_or_blank_lines_pass() {
-        assert_eq!(read("hello").map_err(|one| one.code), Err(NOT_JSON));
-        assert_eq!(read("[]").map_err(|one| one.code), Err(NOT_A_REQUEST));
-        let refused = read(r#"{"id":7}"#).expect_err("no method");
-        assert_eq!((refused.id, refused.code), (json!(7), NOT_A_REQUEST));
-        let refused = read(r#"{"id":{},"method":"ping"}"#).expect_err("an object id");
-        assert_eq!(refused.code, NOT_A_REQUEST);
+        assert_eq!(read("hello").map_err(|(_, code, _)| code), Err(NOT_JSON));
+        assert_eq!(read("[]").map_err(|(_, code, _)| code), Err(NOT_A_REQUEST));
+        let (id, code, _) = read(r#"{"id":7}"#).expect_err("no method");
+        assert_eq!((id, code), (json!(7), NOT_A_REQUEST));
+        let (_, code, _) = read(r#"{"id":{},"method":"ping"}"#).expect_err("an object id");
+        assert_eq!(code, NOT_A_REQUEST);
         let Ok(Message::Request { params, .. }) = read(r#"{"id":1,"method":"ping","params":3}"#)
         else {
             panic!("a request");
         };
         assert_eq!(params, json!({}));
-        let mut input = std::io::Cursor::new(b"\r\n{\"a\":1}\r\n\n{\"b\":2}".to_vec());
-        assert_eq!(next_line(&mut input).as_deref(), Some("{\"a\":1}"));
-        assert_eq!(next_line(&mut input).as_deref(), Some("{\"b\":2}"));
-        assert_eq!(next_line(&mut input), None);
+        let input = std::io::Cursor::new(b"\r\n{\"a\":1}\r\n\n{\"b\":2}");
+        assert_eq!(lines(input).collect::<Vec<_>>(), ["{\"a\":1}", "{\"b\":2}"]);
     }
     #[test]
     fn a_message_is_exactly_one_line() {
