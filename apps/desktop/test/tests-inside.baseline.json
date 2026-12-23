@@ -1330,6 +1330,7 @@
   "apps/desktop/src/lib/views/src/running-ids.test.ts": 3,
   "apps/desktop/src/lib/views/src/running-windows.test.ts": 5,
   "apps/desktop/src/lib/views/src/running.test.ts": 6,
+  "apps/desktop/src/lib/views/src/settings-kept.effect.test.ts": 2,
   "apps/desktop/src/lib/views/src/shown-names.test.ts": 2,
   "apps/desktop/src/lib/views/src/task-card-menu.test.ts": 2,
   "apps/desktop/src/lib/views/src/templates-locked.test.ts": 1,

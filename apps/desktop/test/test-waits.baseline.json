@@ -171,7 +171,7 @@
   "apps/desktop/src/lib/time/src/active.test.ts": 4,
   "apps/desktop/src/lib/time/src/store.test.ts": 5,
   "apps/desktop/src/lib/time/test/contract.test.ts": 1,
-  "apps/desktop/src/lib/todo-reminders/src/scheduler.test.ts": 18,
+  "apps/desktop/src/lib/todo-reminders/src/scheduler.test.ts": 19,
   "apps/desktop/src/lib/todo-reminders/src/start.effect.test.ts": 1,
   "apps/desktop/src/lib/tree/src/sort-sent.test.ts": 1,
   "apps/desktop/src/lib/tree/test/contract.test.ts": 2,
