@@ -60,7 +60,7 @@ async function onThePlane(kind: keyof typeof surfaces): Promise<{ socket: Socket
   const { shown, path, text } = surfaces[kind]
   const note = new NoteDoc({ kind, path, name: path.split('/').at(-1) ?? path, text, dirty: false }, () => undefined)
   const tab = new Tab(note, 'pane')
-  rooms.follow([{ key: note.key, noteId: 'plane-1', note, hash: null, version: 1 }])
+  rooms.follow([{ key: note.key, noteId: 'plane-1', note, hash: '', version: 1 }])
   const mounted = mount(shown, { target: host, props: { tab, focused: true } })
   close = () => void unmount(mounted)
   flushSync()

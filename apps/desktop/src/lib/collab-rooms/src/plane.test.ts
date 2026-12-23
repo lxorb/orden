@@ -77,7 +77,6 @@ function joining(file: Canvas, theirs: Canvas) {
     gone: () => undefined,
     refused: () => undefined,
     shut: () => undefined,
-    holds: () => true,
   })
   carrying.on(surface)
   return {

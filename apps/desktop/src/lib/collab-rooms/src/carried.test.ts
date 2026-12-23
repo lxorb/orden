@@ -289,7 +289,6 @@ describe('a room carrying the engine’s document', () => {
       gone: () => undefined,
       refused: () => undefined,
       shut: () => undefined,
-      holds: () => true,
       surface: {
         canvas: { nodes: [], edges: [], ink: [], at: {}, gone: {} },
         shared: null,
@@ -327,7 +326,6 @@ describe('a carried room for a note the room says may only be read (lxorb/orden-
       gone: () => undefined,
       refused: () => undefined,
       shut: () => undefined,
-      holds: () => true,
       surface: {
         canvas: { nodes: [], edges: [], ink: [], at: {}, gone: {} },
         shared: null,
