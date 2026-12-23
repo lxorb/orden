@@ -406,6 +406,11 @@ export class SpaceState {
     }
     return out
   }
+  drives(path: string, below: boolean): EntryRow[] {
+    const near = below ? this.inside(path) : []
+    for (let at = path; at; at = folderOf(at)) near.push(...this.heldAt(at))
+    return near.filter((one) => one.kind === 'folder' && one.written_hash)
+  }
   private hold(id: string, path: string) {
     if (!path) return
     added(this.holding, this.keyOf(path), id)

@@ -10,13 +10,12 @@ import {
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
-import { isPictureCopy, keptShaped, samePath } from '../../platform/src/api'
+import { isPictureCopy, keptShaped, ONE, samePath } from '../../platform/src/api'
 import type { Engine as WholeEngine } from './engine'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
 import type { SpaceState } from './places'
-import type { EntryRow } from './store'
 import { madeTwice } from './twins'
 import { workspace } from './ports'
 import { wordsToKeep } from './world'
@@ -211,6 +210,8 @@ async function changed(how: Watching, change: SpaceChange): Promise<void> {
     return
   }
   if (change.kind === 'created' || !change.dir) await came(engine, change.path, change.dir)
+  const inside = change.drive === undefined ? null : relative(space.row.root, change.path, engine.core.world.foldsCase)
+  if (inside !== null) await engine.drive(space, inside, change.drive, new Set())
 }
 function lockedAlike(from: string, to: string): void {
   const desk = workspace()
@@ -219,7 +220,7 @@ function lockedAlike(from: string, to: string): void {
 async function gone(engine: Engine, path: string): Promise<void> {
   const space = engine.placed(path)?.space
   if (!space || engine.ownWork(path) || !engine.entryAt(path)) return
-  const absent = await space.disk.absent(path)
+  const absent = await space.disk.absent(path, ONE)
   if (absent) await engine.missing(path, absent)
 }
 async function came(engine: Engine, path: string, dir: boolean): Promise<void> {
@@ -260,15 +261,9 @@ export async function scanned(how: Watching, root: string): Promise<void> {
   const known = [...space.entries.values()].filter(
     (entry) => entry.local_path && !entry.deleted && !hidden(entry.local_path) && !inForeignCopy(entry.local_path),
   )
-  const unlisted = (entry: EntryRow): string | null => {
-    const at = space.key(entry.local_path)
-    if (!entry.local_path || entry.deleted || seen.has(at) || unread.some((folder) => at.startsWith(folder)))
-      return null
-    const full = engine.core.world.join(root, entry.local_path)
-    return engine.ownWork(full) ? null : full
-  }
+  const isUnread = (path: string) => unread.some((folder) => space.key(path).startsWith(folder))
   for (const { one, inside } of listed) {
-    if ((one.unlisted && !one.dir) || !kept(engine, inside, one.dir)) continue
+    if ((one.unlisted && !one.dir) || isUnread(inside) || !kept(engine, inside, one.dir)) continue
     const entry = space.at(inside)
     if (!entry) {
       if (!engine.ownWork(one.path)) await made(engine, space, one.path, one.dir)
@@ -276,13 +271,11 @@ export async function scanned(how: Watching, root: string): Promise<void> {
       await engine.foreign(one.path)
       await engine.stamped(one.path, one.mtime, one.size)
     }
+    if (one.dir && !(await engine.drive(space, inside, one.drive, seen))) unread.push(`${space.key(inside)}/`)
   }
+  const unseen = known.filter(({ local_path }) => !seen.has(space.key(local_path)) && !isUnread(local_path))
+  await engine.missed(space, known, unseen)
   const { disk } = space
-  for (const entry of known) {
-    const full = unlisted(entry)
-    const absent = full && (await disk.absent(full))
-    if (absent) await engine.missing(full, absent)
-  }
   for (const twin of madeTwice(space)) {
     const from = engine.core.world.join(root, twin.from)
     const to = engine.core.world.join(root, twin.to)

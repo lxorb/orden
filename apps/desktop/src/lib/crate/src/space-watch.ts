@@ -8,6 +8,7 @@ export interface Listed {
   mark?: string
   id: string | null
   unlisted?: true
+  drive?: string
 }
 export type SpaceChange =
   | ({ kind: 'created' | 'modified' } & Listed)
@@ -96,6 +97,7 @@ function listedOf(value: unknown): Listed | null {
     ...(typeof value.mark === 'string' ? { mark: value.mark } : {}),
     id,
     ...(value.unlisted === true ? { unlisted: true } : {}),
+    ...(typeof value.drive === 'string' ? { drive: value.drive } : {}),
   }
 }
 function changeOf(value: unknown): SpaceChange | null {

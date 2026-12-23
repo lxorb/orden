@@ -237,7 +237,8 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
         }
       }
       const lost = (await into.list()).filter((one) => !there.has(one.path))
-      if ((lost.length || !stamps.size) && !absentFrom(known, await rootIdentity(from))) {
+      const missed = { lost: lost.length, of: stamps.size }
+      if ((lost.length || !stamps.size) && !absentFrom(known, await rootIdentity(from), missed)) {
         throw new Error(`${from} no longer shows what was read from it`)
       }
       for (const { path } of lost) await into.remove(path)

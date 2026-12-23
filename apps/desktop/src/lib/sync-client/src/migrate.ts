@@ -10,7 +10,7 @@ import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from
 import { folderOf, type SpaceState } from './places'
 import type { Early } from './records'
 import { keepLosers } from './rejoin'
-import { judgeRoot, type SeenRoot } from '../../platform/src/api'
+import { absentFrom, judgeRoot, type SeenRoot } from '../../platform/src/api'
 import { project, wrote } from './project'
 import type { Change, EntryRow } from './store'
 import { pullResponseOf, PULL_BATCH, type FeedItem } from '@orden/sync-core'
@@ -23,6 +23,7 @@ export interface V1Space extends SeenRoot {
   notes: Readonly<Record<string, Tracked>>
   moving?: Moving
   untold?: Readonly<Record<string, Untold>>
+  drives?: Readonly<Record<string, string>>
 }
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
 interface Matched {
@@ -78,7 +79,7 @@ export async function firstPass(
   const look = await lookNow()
   if (!look) return false
   const { everything, mark } = look
-  const { absent, replaced } = mark
+  const { replaced } = mark
   const seenRoot = core.rootSeen(space, mark)
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))
   const mine = everything.filter((one) => {
@@ -173,6 +174,11 @@ export async function firstPass(
     const entry = space.entries.get(id)
     return entry && !entry.deleted && !claimed.has(id) ? [{ path, entry }] : []
   })
+  const missed = {
+    lost: missing.filter(({ path }) => !byPerson(path)).length,
+    of: Object.keys(v1?.notes ?? {}).filter((path) => !byPerson(path)).length,
+  }
+  const absent = Object.keys(v1?.drives ?? {}).length ? null : absentFrom(v1?.rootId, mark.rootId, missed)
   const needs: Matched[] = []
   const copies: { id: string; hash: string }[] = []
   for (const one of matched) {

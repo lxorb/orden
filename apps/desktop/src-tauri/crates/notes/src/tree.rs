@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
+use crate::space_watch::identity::drive_identity;
 use orden_base::clock;
 use orden_base::paths::{
     cannot, held_paper, inside, is_base, is_canvas, is_chat, is_html, is_markdown, is_pages,
@@ -26,6 +27,8 @@ pub struct Entry {
     unlisted: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     paper: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drive: Option<String>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -128,6 +131,7 @@ fn walk(
     );
     here.children = children;
     here.unlisted = unlisted;
+    here.drive = drive_identity(path);
     Ok(here)
 }
 fn named(entry: &fs::DirEntry) -> (PathBuf, String, bool) {
@@ -153,6 +157,7 @@ fn listed(path: &Path, name: String, is_dir: bool, meta: Option<fs::Metadata>) -
         evicted: false,
         unlisted: false,
         paper: false,
+        drive: None,
     }
 }
 fn room(left: &mut usize) -> Result<(), String> {
@@ -192,6 +197,7 @@ mod tests {
             evicted: false,
             unlisted: false,
             paper: false,
+            drive: None,
         }
     }
     fn names(entries: &[Entry]) -> Vec<&str> {

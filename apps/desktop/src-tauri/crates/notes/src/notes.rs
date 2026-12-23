@@ -685,8 +685,15 @@ pub fn file_there(app: AppHandle, path: String) -> Result<bool, String> {
 fn there_or_unsure(target: &Path) -> bool {
     match fs::symlink_metadata(target) {
         Ok(_) => true,
-        Err(error) => !crate::space_watch::says_gone(&error),
+        Err(error) => !crate::space_watch::says_gone(&error) || under_a_dead_link(target),
     }
+}
+fn under_a_dead_link(target: &Path) -> bool {
+    target
+        .ancestors()
+        .skip(1)
+        .find_map(|one| fs::symlink_metadata(one).ok().map(|meta| (one, meta)))
+        .is_some_and(|(one, meta)| meta.is_symlink() && !one.exists())
 }
 #[tauri::command(async)]
 pub fn note_evicted(app: AppHandle, path: String) -> Result<bool, String> {
@@ -1080,6 +1087,12 @@ mod tests {
             }
             fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).expect("opened");
         }
+        let (drive, link) = (dir.path().join("drive"), dir.path().join("link"));
+        fs::create_dir(&drive).expect("a drive");
+        orden_base::paths::link_to(&drive, &link);
+        assert!(!super::there_or_unsure(&link.join("note.md")));
+        fs::rename(&drive, dir.path().join("away")).expect("the drive went");
+        assert!(super::there_or_unsure(&link.join("a").join("note.md")));
     }
     fn file_stamp(path: &str) -> Option<Stamp> {
         super::stamp_of(Path::new(path)).expect("a place that can be read")

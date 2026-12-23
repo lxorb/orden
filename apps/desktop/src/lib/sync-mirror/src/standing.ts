@@ -5,6 +5,7 @@ import {
   absentFrom,
   fileThere,
   look,
+  type Missed,
   readText,
   type RootId,
   rootIdentity,
@@ -47,8 +48,8 @@ export class Root {
     await keepBeside(path, theirs)
     await this.stands()
   }
-  async remove(token: string, path: string, id: string): Promise<boolean> {
-    const absent = absentFrom(this.mirror.rootId, await rootIdentity(this.mirror.root))
+  async remove(token: string, path: string, id: string, missed: Missed): Promise<boolean> {
+    const absent = absentFrom(this.mirror.rootId, await rootIdentity(this.mirror.root), missed)
     const { notes } = this.mirror
     const tracked = notes[path]
     const by = tracked?.removed ? 'person' : absent

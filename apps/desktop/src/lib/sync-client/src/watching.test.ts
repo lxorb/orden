@@ -1,14 +1,26 @@
 import { providePort, type SyncHostPort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
-import { rootIdentity } from '../../platform/src/api'
+import { ONE, rootIdentity } from '../../platform/src/api'
+import type { SpaceState } from './places'
 import { type Bare, RootDisk } from './root-disk'
+import type { EntryRow } from './store'
 import { kept, scanned as scan, watchFolders as watchAll, type Watching } from './watching'
 
 const withDisks = (how: Watching): Watching => {
   const world = how.engine.core.world as unknown as Bare
   for (const space of how.engine.core.spaces.values())
-    Object.assign(space, { disk: new RootDisk({ ...world, drives: true, rootIdentity }, space) })
-  Object.assign(how.engine, { rooted: () => Promise.resolve(true) })
+    Object.assign(space, {
+      drives: () => [],
+      disk: new RootDisk({ ...world, drives: true, rootIdentity }, space),
+    })
+  const missed = async (space: SpaceState, _known: unknown, unseen: readonly EntryRow[]) => {
+    for (const { local_path } of unseen) {
+      const path = `${space.row.root}/${local_path}`
+      const absent = await space.disk.absent(path, ONE)
+      if (absent) await how.engine.missing(path, absent)
+    }
+  }
+  Object.assign(how.engine, { rooted: () => Promise.resolve(true), drive: () => Promise.resolve(true), missed })
   return how
 }
 const watchFolders = (how: Watching) => watchAll(withDisks(how))
@@ -176,21 +188,6 @@ describe('a whole scan of a space that is there', () => {
         },
       },
     },
-  })
-  test('deletes what it did not find, few or all of it', async () => {
-    for (const [count, found] of [
-      [1, 0],
-      [9, 4],
-      [40, 1],
-      [40, 0],
-    ] as const) {
-      const space = spaceOf(notes(count))
-      const on = { there: new Set([...space.entries.keys()].slice(0, found)) }
-      const engine = engineOf(space, on)
-      listing.answer = () => Promise.resolve(listed([...on.there]))
-      await scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
-      expect(engine.missing).toHaveBeenCalledTimes(count - found)
-    }
   })
   test('hears all but an entry that could not be read, which is neither deleted, made nor read as changed', async () => {
     const space = spaceOf(notes(3))

@@ -52,6 +52,8 @@ pub struct Listed {
     id: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unlisted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drive: Option<String>,
 }
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -96,6 +98,7 @@ fn listed(root: &Path, one: Found) -> Listed {
         mark: one.mark,
         id: one.id,
         unlisted: one.unlisted,
+        drive: one.drive,
     }
 }
 fn walked(root: &Path, one: Walked) -> Option<Listed> {
@@ -109,6 +112,7 @@ fn walked(root: &Path, one: Walked) -> Option<Listed> {
             mark: None,
             id: None,
             unlisted: true,
+            drive: None,
         }),
         Walked::Link(_) => None,
     }
@@ -308,6 +312,7 @@ mod tests {
             mtime: 1_700_000_000_000,
             mark: Some("5:1".into()),
             unlisted: false,
+            drive: None,
             id: Some("2a:1f".into()),
         };
         let renamed =
@@ -333,6 +338,7 @@ mod tests {
             mark: None,
             id: None,
             unlisted: false,
+            drive: None,
         });
         assert_eq!(serde_json::to_value(&created).expect("json")["kind"], "created");
     }

@@ -18,6 +18,7 @@ const world = (() => {
     listing: null as (() => void) | null,
     due: [] as { after: number; run: () => unknown }[],
     unread: new Set<string>(),
+    stick: null as string | null,
   }
   const step = async () => {
     const [next] = at.due
@@ -45,7 +46,7 @@ const world = (() => {
     const answer = (value: unknown) => Promise.resolve(value as T)
     switch (command) {
       case 'root_identity':
-        return answer(id)
+        return answer(path.endsWith('/Stick') ? (at.stick ?? 'mount point') : id)
       case 'read_note':
         return held === undefined ? Promise.reject(new Error(`no ${path}`)) : answer(held)
       case 'file_there':
@@ -76,7 +77,7 @@ const world = (() => {
       case 'read_tree': {
         const root = text(args.root)
         const children = [
-          ...[...folders].map((one) => entry(one, true)),
+          ...[...folders].map((one) => ({ ...entry(one, true), ...(at.stick === null ? {} : { drive: at.stick }) })),
           ...[...files.keys()].filter((one) => !at.unread.has(one)).map((one) => entry(one, false)),
         ]
         const during = at.listing
@@ -112,6 +113,7 @@ beforeEach(() => {
   world.at.listing = null
   world.at.due = []
   world.at.unread = new Set()
+  world.at.stick = null
   world.at.other = driveOf('other')
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     await world.step()
@@ -750,16 +752,39 @@ test('a note moved to another space in Orden leaves the first one, also where th
   expect(drive.files.has(full('one.md'))).toBe(false)
 })
 describe('the root its notes were last seen in', () => {
-  test('sends every note deleted in it outside Orden, one or all of them', async () => {
+  test('sends a few notes deleted in it outside Orden, and gets ten or all of them back', async () => {
     for (const names of [NAMES, MANY]) {
       const { drive, pass, paths } = await synced(names)
       drive.files.delete(full(names[0] ?? ''))
       await pass()
       expect(await paths()).toEqual(names.slice(1))
-      drive.files.clear()
-      await pass()
-      expect(await paths()).toEqual([])
+      const left = names.slice(1)
+      for (const lost of [left.slice(0, 10), left]) {
+        for (const name of lost) drive.files.delete(full(name))
+        await pass()
+        await pass()
+        expect(await paths()).toEqual(left)
+        expect([...drive.files.keys()].sort()).toEqual(left.map(full))
+      }
     }
+  })
+  test('has nothing deleted for a drive mounted inside it that is away, and its deletes sent once it is back', async () => {
+    const inside = ['Stick/a.md', 'Stick/b.md', 'Stick/c.md']
+    world.at.stick = 'stick'
+    const { drive, pass, paths } = await synced(['stays.md'])
+    drive.folders.add(full('Stick'))
+    for (const name of inside) drive.files.set(full(name), words(name))
+    await pass()
+    world.at.stick = null
+    for (const name of inside) drive.files.delete(full(name))
+    await pass()
+    await pass()
+    expect(await paths()).toEqual([...inside, 'stays.md'])
+    expect([...drive.files.keys()]).toEqual([full('stays.md')])
+    world.at.stick = 'stick'
+    for (const name of inside.slice(1)) drive.files.set(full(name), words(name))
+    await pass()
+    expect(await paths()).toEqual([...inside.slice(1), 'stays.md'])
   })
   test('is known from the first pass on, though it was empty then', async () => {
     const { drive, mirror, pass, paths, elsewhere } = await synced([])

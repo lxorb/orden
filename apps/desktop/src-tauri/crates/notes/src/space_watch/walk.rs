@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::identity::identity;
+use super::identity::{drive_identity, identity};
 use crate::tree::MAX_ENTRIES;
 use orden_base::clock;
 use orden_base::paths::MAX_DEPTH;
@@ -16,6 +16,7 @@ pub struct Found {
     pub mark: Option<String>,
     pub id: Option<String>,
     pub unlisted: bool,
+    pub drive: Option<String>,
 }
 const SETTLED: Duration = Duration::from_secs(3);
 #[cfg(not(any(test, feature = "testing")))]
@@ -68,7 +69,9 @@ pub fn found_hidden(root: &Path, rel: &Path) -> Option<Found> {
     measured(root, rel).ok().flatten().map(|one| identified(root, one))
 }
 fn identified(root: &Path, mut one: Found) -> Found {
-    one.id = identity(&root.join(&one.rel));
+    let path = root.join(&one.rel);
+    one.id = identity(&path);
+    one.drive = if one.dir { drive_identity(&path) } else { None };
     one
 }
 fn looked(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
@@ -98,6 +101,7 @@ fn measured(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
         mark: if meta.is_dir() { None } else { mark_of(&meta) },
         id: None,
         unlisted: false,
+        drive: None,
     }))
 }
 pub fn says_gone(error: &std::io::Error) -> bool {

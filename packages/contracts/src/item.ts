@@ -29,5 +29,6 @@ export interface Entry {
   readonly children: readonly Entry[]
   readonly evicted?: boolean
   readonly unlisted?: boolean
+  readonly drive?: string
   readonly paper?: boolean
 }

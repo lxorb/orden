@@ -394,8 +394,9 @@ describe("a kept space's working folder", () => {
       expect([...disk.files.keys()].sort()).toEqual(merged)
     },
   )
-  test('a file deleted there while nothing watched is deleted in the store, unless the app changed it since', async () => {
+  test('a file deleted there while nothing watched is deleted in the store, unless the app changed it since or all of them went', async () => {
     const folder = await store()
+    await folder.write('Kept.md', 'kept')
     await folder.write('Quiet.md', 'one')
     await folder.write('Busy.md', 'one')
     const first = await started(folder)
@@ -403,10 +404,16 @@ describe("a kept space's working folder", () => {
     first.disk.drop('Quiet.md', false)
     first.disk.drop('Busy.md', false)
     await folder.write('Busy.md', 'two')
-    await started(folder, first.disk)
+    const second = await started(folder, first.disk)
     expect(await folder.at('Quiet.md')).toBeNull()
     expect(await folder.readText('Busy.md')).toBe('two')
     expect(text(first.disk.files.get('Busy.md')?.bytes)).toBe('two')
+    await second.mirror.stop()
+    first.disk.drop('Kept.md', false)
+    first.disk.drop('Busy.md', false)
+    await started(folder, first.disk)
+    expect(await folder.readText('Kept.md')).toBe('kept')
+    expect([...first.disk.files.keys()].sort()).toEqual(['Busy.md', 'Kept.md'])
   })
   test('a folder there that cannot be read is not taken as deleted, at the start or when it is heard', async () => {
     const folder = await store()

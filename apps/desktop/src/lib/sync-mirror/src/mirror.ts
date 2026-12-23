@@ -1,4 +1,13 @@
-import { isNumber, isRecord, isString, readDisk, rootIdOf, type SeenRoot, within } from '../../platform/src/api'
+import {
+  isNumber,
+  isRecord,
+  isString,
+  readDisk,
+  type RootId,
+  rootIdOf,
+  type SeenRoot,
+  within,
+} from '../../platform/src/api'
 
 interface Marks {
   removed?: true
@@ -24,6 +33,7 @@ export interface Mirror extends SeenRoot {
   shared: boolean
   moving?: Moving
   untold?: Record<string, Untold>
+  drives?: Record<string, RootId>
 }
 export interface Moving {
   id: string
@@ -89,6 +99,7 @@ export function readMirror(root: string, value: unknown): Mirror | null {
     ...readUntold(value.untold),
     ...(isString(value.rootId) ? { rootId: rootIdOf(value.rootId) } : {}),
     ...(isString(value.left) ? { left: value.left } : {}),
+    ...(isRecord(value.drives) ? { drives: readOffered(value.drives) } : {}),
   }
 }
 const readMarks = (one: Record<string, unknown>): Marks => ({

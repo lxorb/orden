@@ -347,9 +347,10 @@ test('a folder renamed past the path limit keeps its notes on the account', asyn
   await pass(mirror)
   expect(await pathsOnAccount()).toEqual(['notes/one.md', 'notes/two.md'])
   expect(mirror.notes['notes/one.md']).toBeDefined()
-  device.disk.delete(`${ROOT}/${'long/'.repeat(90)}one.md`)
-  device.disk.delete(`${ROOT}/${'long/'.repeat(90)}two.md`)
-  await pass(mirror)
+  for (const name of ['one', 'two']) {
+    device.disk.delete(`${ROOT}/${'long/'.repeat(90)}${name}.md`)
+    await pass(mirror)
+  }
   expect(await pathsOnAccount()).toEqual([])
 })
 test('a note renamed and grown past the limit stays on the account', async () => {

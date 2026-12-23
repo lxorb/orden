@@ -13,6 +13,7 @@ import {
   lookThrough,
   readDisk,
   sha256,
+  tooMany,
 } from '../../../platform/src/api'
 import { writing } from '../../../parting/src/api'
 import {
@@ -252,6 +253,7 @@ export class Mirror {
       for (const rel of [...store.keys(), ...Object.keys(this.seen)]) if (!work.has(rel)) now.rels.add(rel)
       if (now === held) now.all = false
     }
+    if (!only) await this.missed(store, work, unknown)
     const paths = new Set(
       [...store.keys(), ...work.keys(), ...Object.keys(this.seen).filter((rel) => !only || only.has(rel))].filter(
         (rel) => !unknown(rel),
@@ -268,6 +270,21 @@ export class Mirror {
     for (const rel of dirs.sort()) {
       await this.dir(rel, store.get(rel), work.get(rel), holding.has(rel)).catch(this.failed(rel))
     }
+  }
+  private async missed(
+    store: ReadonlyMap<string, unknown>,
+    work: ReadonlyMap<string, Listed>,
+    unknown: (rel: string) => boolean,
+  ): Promise<void> {
+    const held = Object.keys(this.seen).filter((rel) => store.has(rel) && !this.seen[rel]?.dir)
+    const lost = held.filter((rel) => !work.has(rel) && !unknown(rel))
+    const words = new Set<string | undefined>()
+    for (const [rel, { dir }] of lost.length > 1 ? work : []) {
+      const bytes = dir || this.seen[rel] ? null : await this.disk.read(rel)
+      if (bytes) words.add(await sha256(bytes))
+    }
+    const nowhere = lost.filter((rel) => !words.has(this.seen[rel]?.hash))
+    if (tooMany({ lost: nowhere.length, of: held.length })) for (const rel of nowhere) this.forget(rel)
   }
   private async align(work: Map<string, Listed>): Promise<boolean> {
     const key = (rel: string) => this.folder.keyOf(rel)

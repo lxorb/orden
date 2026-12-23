@@ -2,7 +2,7 @@ import '../../sync-ports'
 import { describe, expect, test, vi } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { providePort } from '@orden/contracts'
-import { recentLog, rootIdentity, rootIdOf } from '../../platform/src/api'
+import { ONE, recentLog, rootIdentity, rootIdOf } from '../../platform/src/api'
 import { firstPass, freshDevice, mirrorsFrom, restarted, saidIn, type V1Space } from '../test/sim-device'
 import { watchFolders } from './api'
 
@@ -697,7 +697,7 @@ test('the disk of a space says nothing of another root and changes nothing in it
   one.mount({ id: 'copy', files: new Map([[note, 'older words\n']]), folders: new Set() })
   expect(await disk.look(note)).toEqual({ kind: 'unread' })
   expect(await disk.exists(`${one.root}/Nothing.md`)).toBe(true)
-  expect(await disk.absent(`${one.root}/Nothing.md`)).toBeNull()
+  expect(await disk.absent(`${one.root}/Nothing.md`, ONE)).toBeNull()
   const was = { kind: 'text', text: 'older words\n' } as const
   for (const change of [
     () => disk.write(note, 'words', was),

@@ -81,6 +81,7 @@ import {
   look,
   absentFrom,
   lookedAt,
+  ONE,
   type RootId,
   rootIdentity,
   readText,
@@ -1092,7 +1093,7 @@ class Workspace {
       () => rootIdentity(root),
       async () => ((await fileThere(path)) ? null : {}),
     )
-    return look !== null && absentFrom(seenIn, look.now) !== null
+    return look !== null && absentFrom(seenIn, look.now, ONE) !== null
   }
   private async seeFolder(note: NoteDoc) {
     const { path } = note

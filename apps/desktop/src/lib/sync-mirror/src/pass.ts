@@ -4,11 +4,17 @@ import { inForeignCopy, hash32, isEntryId, syncDeletes } from '@orden/sync-core'
 import { api, ApiError, type RemoteNote, type SpaceFile } from '../../accounts/src/api'
 import {
   absentFrom,
+  judgeDrive,
   judgeRoot,
   lookedAt,
+  type Missed,
+  ONE,
+  type RootId,
   rootIdentity,
+  rootIdOf,
   RootLeft,
   sha256,
+  tooMany,
   UNTOLD_ROOT,
   log,
   without,
@@ -91,11 +97,8 @@ function flatten(entry: Entry): Entry[] {
   walk(entry)
   return out
 }
-function unlistedIn(entry: Entry): Entry[] {
-  return entry.children.flatMap((child) =>
-    child.is_dir ? [...(child.unlisted ? [child] : []), ...unlistedIn(child)] : [],
-  )
-}
+const foldersIn = (entry: Entry): Entry[] =>
+  entry.children.flatMap((child) => (child.is_dir ? [child, ...foldersIn(child)] : []))
 function underUnread(path: string, unread: readonly string[]): boolean {
   return unread.some((folder) => samePath(path.slice(0, folder.length), folder))
 }
@@ -131,6 +134,7 @@ interface Listed {
   all: Placed[]
   unread: string[]
   names: ReadonlySet<string>
+  drives: ReadonlyMap<string, RootId>
 }
 async function placedAs(mirror: Mirror, files: readonly Entry[]): Promise<Placed[]> {
   const { root } = mirror
@@ -153,8 +157,12 @@ async function listedIn(mirror: Mirror): Promise<{ now: string; seen: Listed } |
       const tree = await invokeArriving<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null)
       if (!tree || tree.unlisted) return null
       const all = await placedAs(mirror, [...flatten(tree), ...(await ownNotes(root, tree))])
-      const unread = unlistedIn(tree).map((one) => `${relativeTo(root, one.path)}/`)
-      return { seen: { all, unread, names: new Set(all.map((one) => one.at)) } }
+      const folders = foldersIn(tree).map((one) => ({ ...one, at: relativeTo(root, one.path) }))
+      const unread = folders.flatMap((one) => (one.unlisted ? [`${one.at}/`] : []))
+      const drives = new Map(
+        folders.flatMap(({ at, drive }) => (drive === undefined ? [] : [[at, rootIdOf(drive)] as const])),
+      )
+      return { seen: { all, unread, names: new Set(all.map((one) => one.at)), drives } }
     },
   )
   for (const [path, one] of missing) {
@@ -164,10 +172,46 @@ async function listedIn(mirror: Mirror): Promise<{ now: string; seen: Listed } |
   }
   return look
 }
+function unseenIn(mirror: Mirror, names: ReadonlySet<string>): [string, Tracked | TrackedFile][] {
+  return heldBy(mirror).filter(([path, one]) => {
+    const to = 'id' in one ? mirror.untold?.[one.id]?.to : undefined
+    return !names.has(path) && (to === undefined || !names.has(to))
+  })
+}
+async function missedIn(there: Root, mirror: Mirror, { names, unread, drives }: Listed): Promise<Missed> {
+  const { root } = mirror
+  const stays = ([, one]: [string, Tracked | TrackedFile]) => !one.removed && !one.away
+  const held = heldBy(mirror).filter(stays)
+  let lost: typeof held = []
+  for (const one of unseenIn(mirror, names).filter(stays))
+    if (!underUnread(one[0], unread) && !(await there.present(joinPath(root, one[0])))) lost.push(one)
+  for (const at of new Set([...Object.keys(mirror.drives ?? {}), ...drives.keys()])) {
+    const inside = ([path]: [string, unknown]) => path.startsWith(`${at}/`)
+    const [now, tracked, gone] = [drives.get(at), held.filter(inside).length, lost.filter(inside)]
+    const mark = judgeDrive(joinPath(root, at), mirror.drives?.[at], now, tracked, tracked - gone.length)
+    if (mark) mirror.drives = { ...without(mirror.drives ?? {}, at), ...(now ? { [at]: now } : {}) }
+    else unread.push(`${at}/`)
+    if (mark?.absent) continue
+    if (mark) await adopted(mirror, gone)
+    lost = lost.filter((one) => !inside(one))
+  }
+  const words = new Set<string | null>()
+  for (const path of lost.length > 1 ? names : []) {
+    if (mirror.notes[path] ?? mirror.files[path]) continue
+    const full = joinPath(root, path)
+    const text = NOTE_PATH.test(path) ? await readText(full) : null
+    if (!NOTE_PATH.test(path)) words.add(await hashFile(full))
+    else if (text !== null) words.add(await sha256(text))
+  }
+  const nowhere = lost.filter(([, { hash }]) => !words.has(hash))
+  const missed = { lost: nowhere.length, of: held.length }
+  if (tooMany(missed)) await adopted(mirror, nowhere)
+  return missed
+}
 async function rootOf(mirror: Mirror, pulling: boolean): Promise<Root | null> {
   const { root } = mirror
   const known = await rootIdentity(root)
-  if (known !== null && absentFrom(mirror.rootId, known)) return new Root(mirror, known)
+  if (known !== null && absentFrom(mirror.rootId, known, ONE)) return new Root(mirror, known)
   const look = await listedIn(mirror)
   const names = look?.seen.names ?? new Set<string>()
   const held = heldBy(mirror).filter(([, one]) => !one.away)
@@ -178,9 +222,9 @@ async function rootOf(mirror: Mirror, pulling: boolean): Promise<Root | null> {
   const mark = judgeRoot(root, mirror, look?.now ?? null, tracked.length, found.length, holding)
   if (!look || !mark) return null
   if (!mark.absent) {
-    if (!mark.replaced) await adopted(mirror, names)
-    else if (!pulling) return null
-    else {
+    const unseen = unseenIn(mirror, names)
+    if (mark.replaced) {
+      if (!pulling) return null
       const proven = await provenIn(new Root(mirror, look.now), mirror, names)
       const removed = Object.entries(mirror.notes).filter(([, one]) => one.removed)
       mirror.notes = { ...Object.fromEntries(removed), ...proven }
@@ -188,7 +232,7 @@ async function rootOf(mirror: Mirror, pulling: boolean): Promise<Root | null> {
       mirror.dropped = false
       mirror.cursor = 0
     }
-    for (const [path, one] of Object.entries(mirror.files)) if (!names.has(path)) one.away = true
+    await adopted(mirror, unseen)
     Object.assign(mirror, { rootId: mark.rootId, left: mark.left })
   }
   return new Root(mirror, look.now)
@@ -211,11 +255,14 @@ async function provenIn(there: Root, mirror: Mirror, names: ReadonlySet<string>)
   }
   return proven
 }
-async function adopted(mirror: Mirror, names: ReadonlySet<string>) {
+async function adopted(mirror: Mirror, unseen: readonly [string, Tracked | TrackedFile][]) {
   const { root } = mirror
-  for (const [path, { id }] of Object.entries(mirror.notes)) {
-    const to = mirror.untold?.[id]?.to
-    if (names.has(path) || (to !== undefined && names.has(to))) continue
+  for (const [path, one] of unseen) {
+    if (!('id' in one)) {
+      one.away = true
+      continue
+    }
+    const { id } = one
     if (await (await iCloud()).evictedHere(joinPath(root, path))) continue
     if ((isAside(path) && (await present(joinPath(root, path)))) || (await asideFound(root, path, id)) !== null)
       continue
@@ -698,7 +745,7 @@ async function toldAgain(
       }
       if (words === null || asked.has(id)) continue
       try {
-        if (!(await there.remove(token, one.from, id))) continue
+        if (!(await there.remove(token, one.from, id, ONE))) continue
       } catch (error) {
         untoldBy(mirror, id, one.from, one.to, error)
         continue
@@ -950,7 +997,9 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
   const root = mirror.root
   const look = await listedIn(mirror)
   if (look?.now !== there.id) return false
-  const { all, unread } = look.seen
+  const missed = await missedIn(there, mirror, look.seen)
+  const { unread } = look.seen
+  const all = look.seen.all.filter((one) => !underUnread(one.at, unread))
   const waits = unsettled.get(mirror) ?? new Set<string>()
   const everything = all.filter((one) => !inForeignCopy(one.at))
   if (everything.length < all.length) void askSheet('sync-mark')
@@ -1073,7 +1122,7 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
       continue
     }
     if (await wordsWaitIn(token, tracked.id, tracked.hash, unplaced)) continue
-    if (!(await deletedOnAccount(tracked.id, () => there.remove(token, path, tracked.id)))) continue
+    if (!(await deletedOnAccount(tracked.id, () => there.remove(token, path, tracked.id, missed)))) continue
     mirror.notes = without(mirror.notes, path)
     mirror.offered = without(mirror.offered, path)
     moved = true

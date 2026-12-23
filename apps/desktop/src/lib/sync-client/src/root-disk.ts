@@ -1,6 +1,17 @@
 import type { Read } from '@orden/contracts'
-import { type Absent, absentFrom, lookedAt, type RootId, RootLeft, UNTOLD_ROOT } from '../../platform/src/api'
+import {
+  type Absent,
+  absentFrom,
+  joinPath,
+  lookedAt,
+  type Missed,
+  type RootId,
+  RootLeft,
+  UNTOLD_ROOT,
+  within,
+} from '../../platform/src/api'
 import type { Blobs } from './files'
+import type { EntryRow } from './store'
 import type { Disk, FileKind, World } from './world'
 
 export const LEFT: Read = { kind: 'unread' }
@@ -9,6 +20,11 @@ export type Diskless = Omit<World, keyof Bare> & { blobs?: Omit<Blobs, 'read' | 
 interface Rooted {
   readonly row: { readonly root: string }
   readonly rootId: RootId | null
+  drives(path: string, below: boolean): readonly Pick<EntryRow, 'local_path' | 'written_hash'>[]
+}
+interface Place {
+  known: RootId | null
+  now: RootId | null
 }
 export class RootDisk implements Required<Disk> {
   constructor(
@@ -19,22 +35,31 @@ export class RootDisk implements Required<Disk> {
   private get id(): RootId | null {
     return this.only ?? this.space.rootId
   }
-  private now(): Promise<RootId | null> {
-    return this.bare.rootIdentity?.(this.space.row.root) ?? Promise.resolve(UNTOLD_ROOT)
+  private now(at = this.space.row.root): Promise<RootId | null> {
+    return this.bare.rootIdentity?.(at) ?? Promise.resolve(UNTOLD_ROOT)
   }
-  async here(id = this.id): Promise<boolean> {
+  private async placesOf(path: string, known = this.id, below = true): Promise<Place[]> {
+    const { root } = this.space.row
+    const at = within(root, path)
+    const places = [{ known, now: await this.now() }]
+    for (const { local_path, written_hash } of at ? this.space.drives(at, below) : [])
+      places.push({ known: written_hash, now: await this.now(joinPath(root, local_path)) })
+    return places
+  }
+  async here(path = this.space.row.root, id = this.id, below = true): Promise<boolean> {
     if (!this.bare.drives && this.only === null) return true
-    return id !== null && (await this.now()) === id
+    return (await this.placesOf(path, id, below)).every(({ known, now }) => known !== null && known === now)
   }
-  private async told<T>(ask: () => Promise<T>, left: T): Promise<T> {
+  private async told<T>(path: string, ask: () => Promise<T>, left: T): Promise<T> {
     const { id } = this
     const said = await ask()
-    return (await this.here(id)) ? said : left
+    return (await this.here(path, id)) ? said : left
   }
-  private async does(act: () => Promise<unknown>): Promise<void> {
+  private async does(paths: readonly string[], act: () => Promise<unknown>, below = true): Promise<void> {
     const { id } = this
     const stands = async () => {
-      if (!(await this.here(id))) throw new RootLeft(`${this.space.row.root} is not there`)
+      for (const path of paths)
+        if (!(await this.here(path, id, below))) throw new RootLeft(`${this.space.row.root} is not there`)
     }
     await stands()
     await act().finally(stands)
@@ -52,29 +77,32 @@ export class RootDisk implements Required<Disk> {
     )
   }
   list(): Promise<{ path: string; dir: boolean }[] | null> {
-    return this.told(async () => (this.bare.list ? await this.bare.list(this.space.row.root) : []), null)
+    const { root } = this.space.row
+    return this.told(root, async () => (this.bare.list ? await this.bare.list(root) : []), null)
   }
-  async absent(path: string): Promise<Absent | null> {
-    const look = await this.lookedAt(async () => ((await this.bare.disk.exists(path)) ? null : true))
-    return look && absentFrom(this.id, look.now)
+  async absent(path: string, missed: Missed): Promise<Absent | null> {
+    const before = await this.placesOf(path)
+    if (await this.bare.disk.exists(path)) return null
+    const all = [...before, ...(await this.placesOf(path))].map(({ known, now }) => absentFrom(known, now, missed))
+    return all.includes(null) ? null : (all[0] ?? null)
   }
   look(path: string): Promise<Read> {
-    return this.told(() => this.bare.disk.look(path), LEFT)
+    return this.told(path, () => this.bare.disk.look(path), LEFT)
   }
   exists(path: string): Promise<boolean> {
-    return this.told(() => this.bare.disk.exists(path), true)
+    return this.told(path, () => this.bare.disk.exists(path), true)
   }
   holds(folder: string): Promise<readonly string[] | null> {
-    return this.told(async () => (await this.bare.disk.holds?.(folder)) ?? null, null)
+    return this.told(folder, async () => (await this.bare.disk.holds?.(folder)) ?? null, null)
   }
   folder(path: string): Promise<boolean> {
-    return this.told(async () => (await this.bare.disk.folder?.(path)) ?? false, false)
+    return this.told(path, async () => (await this.bare.disk.folder?.(path)) ?? false, false)
   }
   readBytes(path: string): Promise<Uint8Array | null> {
-    return this.told(async () => (await this.bare.blobs?.read(path)) ?? null, null)
+    return this.told(path, async () => (await this.bare.blobs?.read(path)) ?? null, null)
   }
   sizeOf(path: string): Promise<number | null> {
-    return this.told(async () => (await this.bare.blobs?.size?.(path)) ?? null, null)
+    return this.told(path, async () => (await this.bare.blobs?.size?.(path)) ?? null, null)
   }
   evicted(path: string): Promise<boolean> {
     return this.bare.disk.evicted(path)
@@ -83,18 +111,18 @@ export class RootDisk implements Required<Disk> {
     return this.bare.disk.keep(path, text)
   }
   write(path: string, text: string, was: Read): Promise<void> {
-    return this.does(() => this.bare.disk.write(path, text, was))
+    return this.does([path], () => this.bare.disk.write(path, text, was))
   }
   writeBytes(path: string, bytes: Uint8Array, was: Read): Promise<void> {
-    return this.does(async () => this.bare.blobs?.write(path, bytes, was))
+    return this.does([path], async () => this.bare.blobs?.write(path, bytes, was))
   }
   move(from: string, to: string, kind: FileKind): Promise<void> {
-    return this.does(() => this.bare.disk.move(from, to, kind))
+    return this.does([from, to], () => this.bare.disk.move(from, to, kind))
   }
   remove(path: string, was: Read | 'folder'): Promise<void> {
-    return this.does(() => this.bare.disk.remove(path, was))
+    return this.does([path], () => this.bare.disk.remove(path, was))
   }
   mkdir(path: string): Promise<void> {
-    return this.does(() => this.bare.disk.mkdir(path))
+    return this.does([path], () => this.bare.disk.mkdir(path), false)
   }
 }

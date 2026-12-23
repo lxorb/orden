@@ -13,13 +13,16 @@ interface Drive {
 }
 const at = vi.hoisted(() => ({
   id: null as string | null,
+  stick: null as string | null,
   list: (): unknown[] => [],
   listing: null as (() => void) | null,
   heard: (_news: unknown): void => undefined,
 }))
 providePort('backend.web', {
-  invoke: <T>(command: string) =>
-    command === 'root_identity' ? Promise.resolve(at.id as T) : Promise.reject(new Error(`${command} is not here`)),
+  invoke: <T>(command: string, { path }: { path?: string } = {}) =>
+    command === 'root_identity'
+      ? Promise.resolve((path?.endsWith('/Stick') ? (at.stick ?? 'mount point') : at.id) as T)
+      : Promise.reject(new Error(`${command} is not here`)),
 })
 const listedNow = () => {
   const listed = at.list()
@@ -67,11 +70,19 @@ async function space(names: readonly string[]) {
     at.id = next.id
   }
   at.id = 'drive'
+  at.stick = null
   at.listing = null
   at.list = () => [
     ...[...disk.folders]
       .filter((path) => path !== root)
-      .map((path) => ({ path, dir: true, size: 0, mtime: 0, id: null })),
+      .map((path) => ({
+        path,
+        dir: true,
+        size: 0,
+        mtime: 0,
+        id: null,
+        ...(path.endsWith('/Stick') && at.stick !== null ? { drive: at.stick } : {}),
+      })),
     ...[...disk.files.keys()].map((path) => ({ path, dir: false, size: 0, mtime: 0, id: null })),
   ]
   here.world.drives = true
@@ -125,7 +136,7 @@ describe('a root that is not the one its files were last seen in', () => {
     expect(await names()).toEqual(NAMES.filter((name) => name !== nameOf(3)))
     expect(disk.files.size).toBe(NAMES.length - 1)
   })
-  test('that holds one of them gets the others back, and has its deletes sent from then on, all of them too', async () => {
+  test('that holds one of them gets the others back, and has a few deletes sent from then on, but not ten or all at once', async () => {
     const { disk, driveOf, mount, pass, names, root } = await started(NAMES)
     mount(driveOf('copy', [nameOf(1)]))
     await pass()
@@ -133,10 +144,38 @@ describe('a root that is not the one its files were last seen in', () => {
     expect([...disk.files.keys()].sort()).toEqual(NAMES.map((name) => `${root}/${name}`))
     await disk.remove(`${root}/${nameOf(1)}`)
     await pass()
-    expect(await names()).toHaveLength(NAMES.length - 1)
-    disk.files.clear()
+    const left = NAMES.filter((name) => name !== nameOf(1))
+    expect(await names()).toEqual(left)
+    for (const lost of [left.slice(0, 10), left]) {
+      for (const name of lost) await disk.remove(`${root}/${name}`)
+      await pass()
+      expect(await names()).toEqual(left)
+      expect([...disk.files.keys()].sort()).toEqual(left.map((name) => `${root}/${name}`))
+    }
+    for (const name of left.slice(0, 9)) await disk.remove(`${root}/${name}`)
     await pass()
-    expect(await names()).toEqual([])
+    expect(await names()).toEqual(left.slice(9))
+  })
+  test('is told for a drive mounted inside the space too: away it has nothing deleted or written, back it has its deletes sent', async () => {
+    const { disk, engine, pass, names, root } = await started(['Stays.md'])
+    at.stick = 'stick'
+    disk.folders.add(`${root}/Stick`)
+    const held = ['A.md', 'B.md', 'C.md'].map((name) => `${root}/Stick/${name}`)
+    for (const path of held) {
+      await disk.typed(path, words(path))
+      await engine.created(path, false, words(path))
+    }
+    await pass()
+    at.stick = null
+    for (const path of held) disk.files.delete(path)
+    await pass()
+    await pass()
+    expect(await names()).toEqual(['A.md', 'B.md', 'C.md', 'Stays.md'])
+    expect([...disk.files.keys()]).toEqual([`${root}/Stays.md`])
+    at.stick = 'stick'
+    for (const path of held.slice(1)) await disk.typed(path, words(path))
+    await pass()
+    expect(await names()).toEqual(['B.md', 'C.md', 'Stays.md'])
   })
   test('that cannot be told from another gives back what was deleted outside, and sends what a person deleted', async () => {
     const { here, engine, disk, driveOf, mount, pass, names, drive, root } = await started(NAMES)

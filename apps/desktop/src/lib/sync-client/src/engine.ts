@@ -36,7 +36,7 @@ import { hiddenPath, type SpaceState, windowsPath } from './places'
 import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
-import { type Absent, judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
+import { type Absent, judgeDrive, judgeRoot, rootIdOf, tooMany, UNTOLD_ROOT } from '../../platform/src/api'
 import { type Change, type EntryRow, type SyncStore } from './store'
 import { type World, wordsToKeep } from './world'
 
@@ -507,6 +507,53 @@ export class Engine implements AskedEngine {
   }
   missing(path: string, by: Absent): Promise<void> {
     return this.core.use(() => this.remove(path, by))
+  }
+  missed(space: SpaceState, known: readonly EntryRow[], unseen: readonly EntryRow[]): Promise<void> {
+    const file = (one: EntryRow) => one.kind !== 'folder'
+    return this.core.use(async () => {
+      const lost = await this.lostOf(space, unseen)
+      const held = [...space.entries.values()].filter((one) => one.local_path && !lost.has(one))
+      const words = new Set(held.map((one) => one.written_hash))
+      const nowhere = [...lost].filter((one) => file(one) && !(one.written_hash && words.has(one.written_hash)))
+      const missed = { lost: nowhere.length, of: known.filter(file).length }
+      if (tooMany(missed)) await this.comeBack(space, lost)
+      for (const one of lost) {
+        const path = this.core.world.join(space.row.root, one.local_path)
+        const absent = one.local_path ? await space.disk.absent(path, missed) : null
+        if (absent) await this.remove(path, absent)
+      }
+    })
+  }
+  drive(space: SpaceState, path: string, drive: string | undefined, seen: ReadonlySet<string>): Promise<boolean> {
+    return this.core.use(async () => {
+      const now = drive === undefined ? undefined : rootIdOf(drive)
+      const folder = space.at(path)
+      if (folder?.kind !== 'folder' || (!folder.written_hash && !now)) return true
+      const files = space.inside(path).filter((one) => one.kind !== 'folder' && !hiddenPath(one.local_path))
+      const unseen = files.filter((one) => !seen.has(space.key(one.local_path)))
+      const full = this.core.world.join(space.row.root, path)
+      const mark = judgeDrive(full, folder.written_hash, now, files.length, files.length - unseen.length)
+      if (!mark) return false
+      folder.written_hash = now ?? null
+      await this.core.commit(this.core.entryChanges([folder]))
+      if (!mark.absent) await this.comeBack(space, await this.lostOf(space, unseen))
+      return true
+    })
+  }
+  private async lostOf(space: SpaceState, unseen: readonly EntryRow[]): Promise<ReadonlySet<EntryRow>> {
+    const lost = new Set<EntryRow>()
+    for (const one of unseen) {
+      const path = this.core.world.join(space.row.root, one.local_path)
+      if (!one.local_path || one.deleted || this.ownWork(path) || (await space.disk.exists(path))) continue
+      if (!(await space.disk.evicted(path))) lost.add(one)
+    }
+    return lost
+  }
+  private async comeBack(space: SpaceState, lost: ReadonlySet<EntryRow>): Promise<void> {
+    for (const one of lost) if (one.kind !== 'file' || one.seq !== null) one.local_path = ''
+    space.changed()
+    await this.core.commit(this.core.entryChanges(lost))
+    await this.settle(space)
   }
   rooted(space: SpaceState): Promise<boolean> {
     return this.core.use(() => this.takenUp(space, true))

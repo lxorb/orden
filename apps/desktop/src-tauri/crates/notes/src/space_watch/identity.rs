@@ -30,6 +30,20 @@ pub fn root_identity(path: &Path) -> Option<String> {
     let meta = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_dir)?;
     Some(lasting_of(volume(path, meta.dev()), meta.ino(), born(&meta)))
 }
+#[cfg(windows)]
+pub fn drive_identity(_folder: &Path) -> Option<String> {
+    None
+}
+#[cfg(unix)]
+pub fn drive_identity(folder: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+
+    let device = |path: &Path| std::fs::metadata(path).ok().map(|meta| meta.dev());
+    if device(folder)? == device(folder.parent()?)? {
+        return None;
+    }
+    root_identity(folder)
+}
 #[cfg(unix)]
 const FAT_HAS_NO_BIRTH_BEFORE: u128 = 315_705_600_000_000_000;
 #[cfg(unix)]

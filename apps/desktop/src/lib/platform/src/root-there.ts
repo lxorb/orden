@@ -36,8 +36,15 @@ declare const judged: unique symbol
 export interface Absent {
   readonly [judged]: true
 }
-export function absentFrom(known: RootId | null | undefined, now: RootId | null): Absent | null {
-  return known && known === now && now !== UNTOLD_ROOT ? ({} as Absent) : null
+export interface Missed {
+  readonly lost: number
+  readonly of: number
+}
+export const ONE: Missed = { lost: 1, of: 1 }
+const MANY = 10
+export const tooMany = ({ lost, of }: Missed): boolean => lost > 1 && lost >= Math.min(MANY, of)
+export function absentFrom(known: RootId | null | undefined, now: RootId | null, missed: Missed): Absent | null {
+  return known && known === now && now !== UNTOLD_ROOT && !tooMany(missed) ? ({} as Absent) : null
 }
 export interface SeenRoot {
   readonly rootId?: RootId | null
@@ -67,8 +74,17 @@ export function judgeRoot(
   }
   const replaced = !!known && !same
   const leaves = same ? left : replaced && !holding && !back ? known : undefined
-  return { rootId: now, left: leaves, absent: absentFrom(known, now), replaced } as RootMark
+  const absent = absentFrom(known, now, { lost: tracked - found, of: tracked })
+  return { rootId: now, left: leaves, absent, replaced } as RootMark
 }
+const PLAIN: RootId = '-'
+export const judgeDrive = (
+  folder: string,
+  known: RootId | null | undefined,
+  now: RootId | undefined,
+  tracked: number,
+  found: number,
+): RootMark | null => judgeRoot(folder, { rootId: known ?? null }, now ?? PLAIN, tracked, found, false)
 export async function kindOnDisk(path: string): Promise<'file' | 'folder'> {
   if (isNative) {
     if (await mustRead('file_stamp', { path })) return 'file'
