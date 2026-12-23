@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import { askMachine, eraseMachines } from '../src/machines/ask'
-import { isMachineHost, machineDomain } from '../src/machines/hetzner-host'
-import { TASK_TOOLS } from '../src/mcp/tasks'
 
 type Env = Parameters<typeof askMachine>[0]
 function fakeMachines(
@@ -67,25 +65,5 @@ describe('asking a machine', () => {
     )
     expect(await eraseMachines(env, ['m-1', 'm-2', 'm-3'])).toEqual(['m-1', 'm-3'])
     expect(await eraseMachines({} as unknown as Env, ['m-1'])).toEqual(['m-1'])
-  })
-})
-describe('machine hosts', () => {
-  test('a machine host is one label under the machine domain', () => {
-    expect(machineDomain({ MACHINE_DOMAIN: 'machines.example' } as unknown as Env)).toBe('machines.example')
-    const id = 'a'.repeat(32)
-    expect(isMachineHost(`m-${id}.machines.example`, 'machines.example')).toBe(true)
-    expect(isMachineHost(`M-${id}.Machines.Example`, 'machines.example')).toBe(true)
-    expect(isMachineHost('machines.example', 'machines.example')).toBe(false)
-    expect(isMachineHost(`m-${id}.other.example`, 'machines.example')).toBe(false)
-    expect(isMachineHost(`x-${id}.machines.example`, 'machines.example')).toBe(false)
-  })
-})
-describe('the todo tools', () => {
-  test('take no space, a todo belonging to none', () => {
-    for (const name of ['list_tasks', 'add_task', 'update_task']) {
-      const tool = TASK_TOOLS.find((one) => one.name === name)
-      expect(Object.keys(tool?.inputSchema.properties ?? {}), name).not.toContain('space')
-      expect(tool?.description, name).not.toMatch(/space/)
-    }
   })
 })

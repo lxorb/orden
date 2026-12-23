@@ -21,6 +21,12 @@ interface Published {
   options: { byline: boolean; indexed: boolean }
   camera: { x: number; y: number; scale: number; width: number; height: number } | null
 }
+const linkTo = (item: string, mode: 'open' | 'approval') =>
+  call(env, `/v1/spaces/${space}/share/link?item=${item}`, {
+    method: 'PUT',
+    token: owner,
+    body: { role: 'read', mode },
+  })
 const kinds = async (id: string) => (await events(id)).events.map((one) => one.kind)
 beforeEach(async () => {
   env = testEnv()
@@ -141,16 +147,8 @@ describe("a note's activity (#2624, #2625)", () => {
   })
   test('tells a note shared with a person and with the link, and taken back', async () => {
     await joined(env, owner, space, 'friend@example.com', 'read', { item: note })
-    await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'approval' },
-    })
+    await linkTo(note, 'open')
+    await linkTo(note, 'approval')
     await call(env, `/v1/spaces/${space}/share/members/friend@example.com?item=${note}`, {
       method: 'DELETE',
       token: owner,
@@ -226,42 +224,18 @@ describe('what may be shared on its own (#2624)', () => {
          values ('paper', ?, 'paper.pdf', 1, 1, 0, 3, 'abc', 'file')`,
       )
       .run(space)
-    const link = await call(env, `/v1/spaces/${space}/share/link?item=paper`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'approval' },
-    })
-    expect(link.status).toBe(422)
-    const chat = await made('Talk.chat', '')
-    const talk = await call(env, `/v1/spaces/${space}/share/link?item=${chat}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'approval' },
-    })
-    expect(talk.status).toBe(200)
-    const fine = await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'approval' },
-    })
-    expect(fine.status).toBe(200)
+    expect((await linkTo('paper', 'approval')).status).toBe(422)
+    expect((await linkTo(await made('Talk.chat', ''), 'approval')).status).toBe(200)
+    expect((await linkTo(note, 'approval')).status).toBe(200)
   })
   test('a link that asks first and has nobody on it does not mark the note as shared', async () => {
     const marks = async () =>
       ((await call(env, '/v1/spaces', { token: owner })).json.spaces as { id: string; sharedItems: string[] }[]).find(
         (one) => one.id === space,
       )?.sharedItems
-    await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'approval' },
-    })
+    await linkTo(note, 'approval')
     expect(await marks()).toEqual([])
-    await call(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
+    await linkTo(note, 'open')
     expect(await marks()).toEqual([note])
   })
 })

@@ -87,4 +87,3 @@ export function blogFence(code: string, language: string): string | null {
   const parser = GRAMMARS[language.toLowerCase()]
   return parser ? highlightedFence(code, language, parser) : null
 }
-export const COLOURED = Object.keys(GRAMMARS)

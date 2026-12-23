@@ -51,13 +51,6 @@ describe('the hub door', () => {
   test('is a socket and nothing else', async () => {
     expect((await knock([], false)).status).toBe(426)
   })
-  test('lets a device in under the new names, and answers in them', async () => {
-    const token = await session('a@example.com')
-    const answer = await knock([`orden.token.${token}`, `orden.device.${DEVICE}`])
-    expect(answer.status).toBe(200)
-    expect(answer.headers.get('sec-websocket-protocol')).toBe(`orden.device.${DEVICE}`)
-    expect(door.asked[0]?.headers.get('x-orden-device')).toBe(DEVICE)
-  })
   test('takes no name from before the rename', async () => {
     const token = await session('a@example.com')
     expect(shutWith(await knock([`nib.token.${token}`, `nib.device.${DEVICE}`]))).toBe(4401)

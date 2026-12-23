@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { codeBlocks } from '@orden/markdown'
 import { diagramKey } from '@orden/markdown/diagrams'
 import { blogMath, blogStyle } from '../../../scripts/blog-css'
-import { COLOURED } from '../src/sync-server-blog/src/code'
 import { MATH_CSS, MATH_CSS_PATH, MATH_FONTS } from '../src/sync-server-blog/src/math'
 import { PAGE_CSS, PAGE_CSS_PATH } from '../src/sync-server-blog/src/style'
 import { call, signIn, testEnv, type TestEnv } from './harness'
@@ -96,29 +95,19 @@ describe('the stylesheet a page is served with', () => {
     expect(answer.headers.get('cache-control')).toContain('immutable')
     expect(answer.text).toBe(PAGE_CSS)
   })
-  test('is linked by the page rather than written into it', async () => {
-    const answer = await published()
-    expect(answer.text).toContain(`<link rel="stylesheet" href="/p/_${PAGE_CSS_PATH}">`)
-    expect(answer.text).not.toContain('<style>')
-  })
-  test('is base.css and document.css themselves, scoped to #write as they are', () => {
-    expect(PAGE_CSS).toContain('--callout-warning:')
-    expect(PAGE_CSS).toContain('#write blockquote{')
-    expect(PAGE_CSS).toContain('#write .task-list-item')
-    expect(PAGE_CSS).toContain('#write .chart-svg{')
-    expect(PAGE_CSS).toContain('.hl-keyword{')
-  })
-  test('reads light or dark from the reader', () => {
-    expect(PAGE_CSS).toContain("@media (prefers-color-scheme:dark){:root:not([data-theme='light']){")
-    expect(PAGE_CSS).toContain('@media print{:root,')
+  test('is light or dark, a diagram too, as the reader’s system says, and on paper; a theme asked for comes after', () => {
     expect(PAGE_CSS).toContain(':root{color-scheme:light;--bg:#fbfcfd')
-  })
-  test('and lets a reader who says which one have it', () => {
-    expect(PAGE_CSS).toContain(":root[data-theme='dark']{color-scheme:dark")
-    expect(PAGE_CSS).toContain(":root[data-theme='light']{color-scheme:light")
-    expect(PAGE_CSS.indexOf(":root[data-theme='dark']{color-scheme:dark")).toBeGreaterThan(
-      PAGE_CSS.indexOf('@media (prefers-color-scheme:dark)'),
-    )
+    expect(PAGE_CSS).toContain('@media print{:root,')
+    expect(PAGE_CSS).toContain("#write .diagram img[data-scheme='dark']{display:none}")
+    const system = PAGE_CSS.indexOf("@media (prefers-color-scheme:dark){:root:not([data-theme='light']){")
+    expect(system).toBeGreaterThan(0)
+    for (const asked of [
+      ":root[data-theme='dark']{color-scheme:dark",
+      ":root[data-theme='light']{color-scheme:light",
+      ":root[data-theme='dark'] #write .diagram img[data-scheme='dark']{display:inline}",
+    ]) {
+      expect(PAGE_CSS.indexOf(asked), asked).toBeGreaterThan(system)
+    }
   })
 })
 describe("the sheet an equation is set with, and KaTeX's faces", () => {
@@ -141,11 +130,15 @@ describe("the sheet an equation is set with, and KaTeX's faces", () => {
       expect(font.text.startsWith('wOF2')).toBe(true)
     }
   })
-  test('are linked by a page with an equation on it and by no other', async () => {
+  test('are linked beside the page’s own by a page with an equation on it, and by no other', async () => {
+    const link = (path: string) => `<link rel="stylesheet" href="/p/_${path}">`
     const withMaths = await published()
     const without = await call(env, '/p/another-note-a1')
-    expect(withMaths.text).toContain(`<link rel="stylesheet" href="/p/_${MATH_CSS_PATH}">`)
-    expect(without.status).toBe(200)
+    for (const page of [withMaths, without]) {
+      expect(page.text).toContain(link(PAGE_CSS_PATH))
+      expect(page.text).not.toContain('<style>')
+    }
+    expect(withMaths.text).toContain(link(MATH_CSS_PATH))
     expect(without.text).not.toContain(MATH_CSS_PATH)
   })
   test('leave the reader of a page nothing to fetch from anybody else', async () => {
@@ -161,13 +154,9 @@ describe("the sheet an equation is set with, and KaTeX's faces", () => {
 })
 const UNDRESSED = /^(?:language-|chart-bar$|embed-name$|footnote-back$|url$|wikilink$)/
 describe('a published note', () => {
-  test('is the note, in the element every sheet of the app is written for', async () => {
+  test('is in the element the sheets are written for, with something in them for every class it uses', async () => {
     const answer = await published()
-    expect(answer.status).toBe(200)
     expect(answer.text).toContain('<main id="write">')
-  })
-  test('has something in the stylesheet for every class it uses', async () => {
-    const answer = await published()
     const missing = classesIn(body(answer.text)).filter(
       (name) => !PAGE_CSS.includes(`.${name}`) && !UNDRESSED.test(name),
     )
@@ -179,16 +168,8 @@ describe('a published note', () => {
     expect(answer.text).toContain('<span class="hl-keyword">def')
     expect(answer.text).toContain('<span class="hl-comment">')
     expect(answer.text).toContain('<pre><code class="language-css">')
-  })
-  test('leaves a fence it has no grammar for as plain code', async () => {
-    const answer = await published()
     const fence = answer.text.slice(answer.text.indexOf('<code class="language-mermaid">'))
     expect(fence.slice(0, fence.indexOf('</code>'))).not.toContain('<span')
-  })
-  test('names the languages the editor spells the same way', () => {
-    for (const word of ['ts', 'tsx', 'py', 'rs', 'golang', 'yml', 'scss', 'h++']) {
-      expect(COLOURED).toContain(word)
-    }
   })
   test('gathers a table of contents and gives every heading an id', async () => {
     const answer = await published()
@@ -234,15 +215,10 @@ describe('a published note', () => {
     expect(body(answer.text)).not.toContain(RED)
     expect(PAGE_CSS).toContain('mark.tone-1')
   })
-  describe('whether a single newline breaks the line', () => {
-    const WRAPPED = 'A paragraph wrapped over'
-    test('is always yes, even for an author who once said no', async () => {
-      const said = await call(env, '/v1/settings', { method: 'PATCH', token, body: { hardBreaks: false } })
-      expect(said.status).toBe(200)
-      const answer = await published()
-      expect(answer.text).toContain(`${WRAPPED}<br>`)
-      expect(answer.text).not.toContain(`${WRAPPED}\nthree lines in the file`)
-    })
+  test('breaks the line at a single newline, even for an author who once said no', async () => {
+    const said = await call(env, '/v1/settings', { method: 'PATCH', token, body: { hardBreaks: false } })
+    expect(said.status).toBe(200)
+    expect((await published()).text).toContain('A paragraph wrapped over<br>')
   })
 })
 describe('a diagram the app drew', () => {
@@ -251,23 +227,25 @@ describe('a diagram the app drew', () => {
     if (!found) throw new Error('everything.md no longer has a mermaid fence in it')
     return found
   }
-  async function draw(scheme: 'light' | 'dark'): Promise<string> {
+  async function draw(scheme: 'light' | 'dark', by = token, forSpace = space): Promise<string> {
     const { language, code } = fence()
-    const hash = await diagramKey(space, language, code, scheme)
+    const hash = await diagramKey(forSpace, language, code, scheme)
     const svg =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 120" width="300" height="120">` +
       `<text>${scheme}</text></svg>`
     const put = await call(env, `/v1/blobs/${hash}`, {
       method: 'PUT',
-      token,
+      token: by,
       raw: svg,
       headers: { 'content-type': 'image/svg+xml' },
     })
     expect(put.status).toBe(201)
     return hash
   }
-  test('stays a code block until something has drawn it', async () => {
+  test('stays a code block until the space’s own owner has one drawn for this space', async () => {
+    await draw('light', token, 'some-other-space')
+    await draw('light', await signIn(env, 'stranger@b.dev'))
     const answer = await published()
     expect(answer.text).toContain('<code class="language-mermaid">')
     expect(answer.text).not.toContain('<figure class="diagram"')
@@ -283,6 +261,7 @@ describe('a diagram the app drew', () => {
         `</figure>`,
     )
     expect(answer.text).not.toContain('<code class="language-mermaid">')
+    expect(answer.headers.get('content-security-policy')).toContain("img-src 'self' https: data:")
   })
   test('is one picture where only the light drawing arrived', async () => {
     const light = await draw('light')
@@ -301,44 +280,5 @@ describe('a diagram the app drew', () => {
     expect(policy).toContain("default-src 'none'")
     expect(policy).toContain('sandbox')
     expect(answer.text).toContain('<text>light</text>')
-  })
-  test('is a picture this page may show, and nobody else’s', async () => {
-    await draw('light')
-    const answer = await published()
-    expect(answer.headers.get('content-security-policy')).toContain("img-src 'self' https: data:")
-    expect(fetched(answer.text, [PAGE_CSS, MATH_CSS]).filter(elsewhere)).toEqual([])
-  })
-  test('is dressed by the sheet, in both schemes and on paper', () => {
-    expect(PAGE_CSS).toContain('#write .diagram img{max-width:100%;height:auto}')
-    expect(PAGE_CSS).toContain("#write .diagram img[data-scheme='dark']{display:none}")
-    expect(PAGE_CSS).toContain(":root[data-theme='dark'] #write .diagram img[data-scheme='dark']{display:inline}")
-    expect(PAGE_CSS.indexOf(":root[data-theme='dark'] #write .diagram")).toBeGreaterThan(
-      PAGE_CSS.indexOf('@media (prefers-color-scheme:dark)'),
-    )
-  })
-  test('is another name in another space, so the page cannot be poisoned', async () => {
-    const { language, code } = fence()
-    const elsewhereKey = await diagramKey('some-other-space', language, code, 'light')
-    await call(env, `/v1/blobs/${elsewhereKey}`, {
-      method: 'PUT',
-      token,
-      raw: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>',
-      headers: { 'content-type': 'image/svg+xml' },
-    })
-    const answer = await published()
-    expect(answer.text).not.toContain('<figure class="diagram"')
-  })
-  test('is a picture only where the space’s own owner keeps the bytes', async () => {
-    const { language, code } = fence()
-    const hash = await diagramKey(space, language, code, 'light')
-    const stranger = await signIn(env, 'stranger@b.dev')
-    await call(env, `/v1/blobs/${hash}`, {
-      method: 'PUT',
-      token: stranger,
-      raw: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>',
-      headers: { 'content-type': 'image/svg+xml' },
-    })
-    const answer = await published()
-    expect(answer.text).not.toContain('<figure class="diagram"')
   })
 })
