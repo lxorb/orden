@@ -62,7 +62,14 @@ const JSON_EXPORT = JSON.stringify({
         $phone: [{ number: '555-1', ext: '7' }, { number: '555-2' }],
       },
     },
-    { title: 'Secret note', $type: 'encryptedNotes', notes: 'top secret' },
+    {
+      title: 'Secret note',
+      $type: 'encryptedNotes',
+      notes: 'top secret',
+      login: 'jo',
+      password: 'note-pw',
+      login_url: 'https://note.example',
+    },
     {
       title: 'Server',
       $type: 'sshKeys',
@@ -130,7 +137,15 @@ describe('parseKeeper json', () => {
         },
       ],
     })
-    expect(by.get('Secret note')?.item.content).toMatchObject({ kind: 'note', note: 'top secret' })
+    expect(by.get('Secret note')?.item.content).toMatchObject({
+      kind: 'note',
+      note: 'top secret',
+      fields: [
+        { name: 'Username', value: 'jo' },
+        { name: 'Password', value: 'note-pw', kind: 'hidden' },
+        { name: 'URL', value: 'https://note.example' },
+      ],
+    })
     expect(by.get('Server')?.item.content).toMatchObject({
       kind: 'ssh',
       publicKey: 'ssh-ed25519 AAA',
