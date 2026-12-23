@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use orden_agents::Host;
 use orden_ai::ai_agent::{lend_engine, Mode};
 use orden_ai::ai_cli::Tool;
+use orden_base::Held as _;
 
 #[test]
 fn each_tool_is_run_by_its_own_command() {
@@ -14,12 +15,12 @@ fn each_tool_is_run_by_its_own_command() {
 #[test]
 fn an_agent_leaves_with_its_last_loan_though_no_call_of_it_was_heard() {
     static LEFT: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let left = || std::mem::take(&mut *LEFT.lock().expect("left"));
+    let left = || std::mem::take(&mut *LEFT.held());
     orden_agents::hand(Host {
         answer: |_, _, _, _, _| unreachable!("no call is made"),
         lent: |_, _, _| None,
         close_tabs: |_| (),
-        left: |agent| LEFT.lock().expect("left").push(agent.to_owned()),
+        left: |agent| LEFT.held().push(agent.to_owned()),
         turned: || (),
         page_up: |_, _| false,
         hold_stop: |_, _| None,

@@ -1,13 +1,33 @@
-#![allow(clippy::disallowed_methods, reason = "every thread and all blocking work starts here")]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "every thread, all blocking work and every lock starts here"
+)]
 use std::any::Any;
 use std::future::Future;
 use std::io::Write as _;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
 use std::sync::mpsc::{channel, Sender};
+use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread::{Builder, JoinHandle};
 
 type Made = Box<dyn Any + Send>;
 
+pub trait Held<T: ?Sized> {
+    fn held(&self) -> MutexGuard<'_, T>;
+    fn held_now(&self) -> Option<MutexGuard<'_, T>>;
+}
+impl<T: ?Sized> Held<T> for Mutex<T> {
+    fn held(&self) -> MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn held_now(&self) -> Option<MutexGuard<'_, T>> {
+        match self.try_lock() {
+            Ok(held) => Some(held),
+            Err(TryLockError::Poisoned(held)) => Some(held.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    }
+}
 #[must_use]
 pub struct Beside<T>(JoinHandle<T>);
 impl<T> Beside<T> {
@@ -72,6 +92,7 @@ async fn blocking(work: Box<dyn FnOnce() -> Made + Send>) -> Made {
 #[cfg(test)]
 mod tests {
     use super::{lane, off_the_runtime};
+    use crate::Held as _;
     use std::any::Any;
     use std::sync::mpsc::channel;
     use std::time::Duration;
@@ -114,7 +135,7 @@ mod tests {
             .map(|_| {
                 let released = released.clone();
                 tauri::async_runtime::spawn(off_the_runtime(move || {
-                    let _ = released.lock().expect("the channel").recv();
+                    let _ = released.held().recv();
                 }))
             })
             .collect();

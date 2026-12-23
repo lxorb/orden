@@ -596,6 +596,7 @@ mod tests {
         carried, planned, planned_by, walk_matching, Clash, How, Job, Meter, Searched, Stop,
         Transferred,
     };
+    use orden_base::Held as _;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -815,7 +816,7 @@ mod tests {
         for one in 0..200 {
             files_tab_cancel_named(&format!("test-gone-{one}"));
         }
-        assert!(super::CANCELLED_EARLY.lock().expect("the list").len() <= 64);
+        assert!(super::CANCELLED_EARLY.held().len() <= 64);
     }
     fn files_tab_cancel_named(job: &str) {
         super::explorer_cancel(job.to_owned());

@@ -695,11 +695,13 @@ mod tests {
         assert_eq!(said(&settled(&heard, &[root])), ["created Idea.md"]);
         orden_base::paths::put(root.join("Idea.md"), "new, and longer").expect("written");
         assert_eq!(said(&settled(&heard, &[root])), ["modified Idea.md"]);
-        fs::rename(root.join("Idea.md"), root.join("Thought.md")).expect("renamed");
+        orden_base::carry::replace(&root.join("Idea.md"), &root.join("Thought.md"))
+            .expect("renamed");
         assert_eq!(said(&settled(&heard, &[root])), ["renamed Idea.md Thought.md"]);
         fs::create_dir(root.join("Box")).expect("a folder");
         assert_eq!(said(&settled(&heard, &[root])), ["created Box"]);
-        fs::rename(root.join("Thought.md"), root.join("Box").join("Thought.md")).expect("moved");
+        orden_base::carry::replace(&root.join("Thought.md"), &root.join("Box").join("Thought.md"))
+            .expect("moved");
         let moved = settled(&heard, &[root]);
         assert_eq!(said(&moved), ["renamed Thought.md Box/Thought.md"]);
         fs::remove_file(root.join("Box").join("Thought.md")).expect("deleted");
@@ -723,7 +725,7 @@ mod tests {
             .collect();
         let _watch = watch(roots, Box::new(move |one| tell.send(one).is_ok())).expect("watching");
         assert_eq!(settled(&heard, &[&one, &two]).len(), 2);
-        fs::rename(one.join("Diary.md"), two.join("Diary.md")).expect("moved");
+        orden_base::carry::replace(&one.join("Diary.md"), &two.join("Diary.md")).expect("moved");
         let after = settled(&heard, &[&one, &two]);
         let from = slash(&one.join("Diary.md"));
         assert_eq!(said(&after), [format!("renamed {from} Diary.md")]);
@@ -766,7 +768,7 @@ mod tests {
         let (_watch, heard) = watching(&root);
         assert!(scan(&settled(&heard, &[&root])[0]));
         let renamed = dir.path().join("Renamed");
-        fs::rename(&root, &renamed).expect("the space renamed");
+        orden_base::carry::replace(&root, &renamed).expect("the space renamed");
         orden_base::paths::put(renamed.join("Idea.md"), "new").expect("written in");
         let mut after = Vec::new();
         heard_until(&heard, &mut after, |all| all.iter().any(|one| one.said == Said::Gone));
@@ -797,10 +799,10 @@ mod tests {
         let mut first = Vec::new();
         heard_until(&heard, &mut first, |all| all.iter().any(scan));
         let away = dir.path().join("Away");
-        fs::rename(&root, &away).expect("the folder taken away");
+        orden_base::carry::replace(&root, &away).expect("the folder taken away");
         let mut gone = Vec::new();
         heard_until(&heard, &mut gone, |all| all.iter().any(|one| one.said == Said::Gone));
-        fs::rename(&away, &root).expect("the folder put back");
+        orden_base::carry::replace(&away, &root).expect("the folder put back");
         heard_back_then_new(&heard, &root);
     }
     #[test]
@@ -825,8 +827,8 @@ mod tests {
         heard_back_then_new(&heard, &root);
         let new = dir.path().join("New");
         fs::create_dir(&new).expect("another folder");
-        fs::rename(&root, dir.path().join("Old")).expect("moved away");
-        fs::rename(&new, &root).expect("the other moved in");
+        orden_base::carry::replace(&root, &dir.path().join("Old")).expect("moved away");
+        orden_base::carry::replace(&new, &root).expect("the other moved in");
         heard_back_then_new(&heard, &root);
     }
     #[cfg(unix)]
@@ -841,10 +843,10 @@ mod tests {
         let mut first = Vec::new();
         heard_until(&heard, &mut first, |all| all.iter().any(scan));
         let pulled = dir.path().join("Pulled");
-        fs::rename(&stick, &pulled).expect("the stick pulled out");
+        orden_base::carry::replace(&stick, &pulled).expect("the stick pulled out");
         let mut gone = Vec::new();
         heard_until(&heard, &mut gone, |all| all.iter().any(|one| one.said == Said::Gone));
-        fs::rename(&pulled, &stick).expect("the stick put back");
+        orden_base::carry::replace(&pulled, &stick).expect("the stick put back");
         heard_back_then_new(&heard, &stick);
     }
     #[cfg(unix)]
@@ -935,11 +937,11 @@ mod tests {
         heard_until(&heard, &mut all, |all| all.iter().any(scan));
         let away = dir.path().join("Away");
         for round in 1..=3 {
-            fs::rename(&root, &away).expect("taken away");
+            orden_base::carry::replace(&root, &away).expect("taken away");
             heard_until(&heard, &mut all, |all| {
                 all.iter().filter(|one| one.said == Said::Gone).count() >= round
             });
-            fs::rename(&away, &root).expect("put back");
+            orden_base::carry::replace(&away, &root).expect("put back");
             heard_until(&heard, &mut all, |all| scans(all) > round);
         }
         assert_eq!(scans(&all), 4, "{all:?}");

@@ -182,7 +182,7 @@ mod tests {
         fs::remove_file(root.join("Plan.md")).expect("deleted");
         assert_eq!(root_identity(&root).as_ref(), Some(&known));
         let renamed = dir.path().join("Renamed");
-        fs::rename(&root, &renamed).expect("renamed");
+        orden_base::carry::replace(&root, &renamed).expect("renamed");
         assert_eq!(root_identity(&root), None, "nothing is there now");
         fs::create_dir(&root).expect("made again");
         assert_ne!(root_identity(&root).as_ref(), Some(&known));
@@ -245,7 +245,7 @@ mod tests {
         orden_base::paths::put(&before, "one").expect("a note");
         let id = identity(&before).expect("an identity");
         let after = dir.path().join("Renamed.md");
-        fs::rename(&before, &after).expect("renamed");
+        orden_base::carry::replace(&before, &after).expect("renamed");
         assert_eq!(identity(&after).as_ref(), Some(&id));
         assert_eq!(identity(&before), None, "nothing is there now");
         orden_base::paths::put(&after, "two, written in place").expect("edited");
@@ -260,11 +260,11 @@ mod tests {
         orden_base::paths::put(&before, "one").expect("a note");
         let id = identity(&before).expect("an identity");
         let after = deeper.join("Plan.md");
-        fs::rename(&before, &after).expect("moved");
+        orden_base::carry::replace(&before, &after).expect("moved");
         assert_eq!(identity(&after), Some(id));
         let folder = identity(&deeper).expect("a folder has one");
         let moved = dir.path().join("Archive");
-        fs::rename(dir.path().join("Projects"), &moved).expect("a folder moved");
+        orden_base::carry::replace(&dir.path().join("Projects"), &moved).expect("a folder moved");
         assert_eq!(identity(&moved.join("2026")), Some(folder));
     }
     #[test]

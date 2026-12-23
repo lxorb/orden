@@ -225,11 +225,11 @@ impl Drive {
         });
     }
     fn calls(&self) -> usize {
-        self.mcp.heard.lock().expect("heard").len()
+        self.mcp.heard.held().len()
     }
     fn called(&self, tool: &str, since: usize) -> Option<Value> {
         let call = format!("tools/call:{tool}");
-        let heard = self.mcp.heard.lock().expect("heard");
+        let heard = self.mcp.heard.held();
         heard[since..]
             .iter()
             .find(|(_, method, _)| *method == call)
@@ -326,7 +326,7 @@ impl Drive {
         assert_eq!(first["info"]["role"], "user");
         assert_eq!(first["info"]["agent"], "plan");
         let place = target.display().to_string();
-        let offered = self.model.asked.lock().expect("asked").iter().any(|body| {
+        let offered = self.model.asked.held().iter().any(|body| {
             body["messages"].to_string().contains(&place)
                 && body["tools"]
                     .as_array()
@@ -591,7 +591,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     drive.runs_unasked("read_note");
     drive.never_reaches("run_agent", None);
     {
-        let heard = drive.mcp.heard.lock().expect("heard");
+        let heard = drive.mcp.heard.held();
         assert!(heard.iter().any(|(_, method, _)| method == "tools/list"), "{heard:?}");
         let bearer = format!("Bearer {}", mock::TOKEN);
         assert!(
@@ -636,8 +636,7 @@ fn the_engine_reads_and_writes_nothing_in_the_reader_s_own_home() {
     drive.prompt(&session, None, "Say hello.");
     drive.idle(from, &session);
     std::thread::sleep(Duration::from_secs(3));
-    let asked =
-        drive.model.asked.lock().expect("asked").iter().map(Value::to_string).collect::<String>();
+    let asked = drive.model.asked.held().iter().map(Value::to_string).collect::<String>();
     assert!(!asked.is_empty());
     assert!(!asked.contains(MARK), "the model was told what the reader's own home holds");
     drop(drive);

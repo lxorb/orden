@@ -46,6 +46,7 @@ pub fn panicked(info: &PanicHookInfo<'_>) -> Report {
 #[cfg(test)]
 mod tests {
     use super::{message_of, panicked};
+    use orden_base::Held as _;
     use std::sync::{Arc, Mutex};
 
     #[test]
@@ -55,7 +56,7 @@ mod tests {
         let before = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             if message_of(info).starts_with("forced for the report test") {
-                *kept.lock().expect("held") = Some(panicked(info));
+                *kept.held() = Some(panicked(info));
             }
         }));
         let line = line!() + 2;
@@ -64,7 +65,7 @@ mod tests {
         });
         std::panic::set_hook(before);
         assert!(caught.is_err());
-        let report = seen.lock().expect("held").take().expect("a report");
+        let report = seen.held().take().expect("a report");
         assert_eq!(report.kind, "panic");
         assert!(report.summary.starts_with("forced for the report test"));
         assert_eq!(

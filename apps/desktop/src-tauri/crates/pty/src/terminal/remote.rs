@@ -470,6 +470,7 @@ pub async fn remote_config_open(webview: Webview) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orden_base::Held as _;
     use std::fs;
 
     #[test]
@@ -731,7 +732,7 @@ mod tests {
             let tell = std::sync::Mutex::new(tell);
             started.run(
                 Box::new(move |out| {
-                    let _ = tell.lock().expect("the channel").send(out);
+                    let _ = tell.held().send(out);
                 }),
                 |_| {},
             );

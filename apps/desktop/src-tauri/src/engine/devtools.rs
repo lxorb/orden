@@ -146,6 +146,7 @@ fn forget(pages: &Pages, label: &str) {
 }
 #[cfg(test)]
 mod tests {
+    use orden_base::Held as _;
     use serde_json::json;
 
     use std::sync::mpsc::channel;
@@ -229,9 +230,9 @@ mod tests {
         let page = Page::default();
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let noting = seen.clone();
-        page.hearing.lock().unwrap().push(std::sync::Arc::new(
+        page.hearing.held().push(std::sync::Arc::new(
             move |method: &str, session: Option<&str>, _: &serde_json::Value| {
-                noting.lock().unwrap().push((method.to_string(), session.map(str::to_string)));
+                noting.held().push((method.to_string(), session.map(str::to_string)));
             },
         ));
         read(
@@ -240,7 +241,7 @@ mod tests {
         );
         read(&page, &json!({ "id": 99, "result": {} }));
         assert_eq!(
-            *seen.lock().unwrap(),
+            *seen.held(),
             vec![("Target.attachedToTarget".to_string(), Some("S9".to_string()))]
         );
     }

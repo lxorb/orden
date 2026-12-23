@@ -9,6 +9,20 @@ enum Links {
     Followed,
     Kept,
 }
+#[expect(clippy::disallowed_methods, reason = "what this file makes safe against a power cut")]
+mod raw {
+    use std::{fs, io, path::Path};
+
+    pub(super) fn copy(from: &Path, to: &Path) -> io::Result<u64> {
+        fs::copy(from, to)
+    }
+    pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+        fs::rename(from, to)
+    }
+    pub(super) fn remove_dir_all(folder: &Path) -> io::Result<()> {
+        fs::remove_dir_all(folder)
+    }
+}
 pub fn copy_whole(source: &Path, target: &Path) -> Result<(), String> {
     copy_or_nothing(source, target, Links::Followed, &mut plainly)
 }
@@ -26,8 +40,7 @@ pub fn copy_file(source: &Path, target: &Path) -> io::Result<()> {
     copied(source, target, None)
 }
 fn copied(source: &Path, target: &Path, kind: Option<&fs::Metadata>) -> io::Result<()> {
-    #[allow(clippy::disallowed_methods)]
-    fs::copy(source, target)?;
+    raw::copy(source, target)?;
     let own = fs::symlink_metadata(target)?;
     finished(target, kind.unwrap_or(&own))
 }
@@ -64,7 +77,7 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
-    fs::rename(from, to)?;
+    raw::rename(from, to)?;
     settled(to);
     Ok(())
 }
@@ -418,7 +431,6 @@ fn relinked(source: &Path, target: &Path, points: io::Result<PathBuf>) -> Result
     };
     linked.map_err(|error| cannot("copy", source, &error))
 }
-#[expect(clippy::disallowed_methods, reason = "what is deleted here has left its place already")]
 pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
     let path = path.as_ref();
     if !fs::symlink_metadata(path)?.is_dir() {
@@ -426,15 +438,14 @@ pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
     }
     let aside = temp_beside(path).map_err(io::Error::other)?.with_extension(GONE);
     rename_new(path, &aside)?;
-    fs::remove_dir_all(&aside).inspect_err(|_| drop(rename_new(&aside, path)))
+    raw::remove_dir_all(&aside).inspect_err(|_| drop(rename_new(&aside, path)))
 }
-#[expect(clippy::disallowed_methods, reason = "what is deleted here has left its place already")]
 fn taken_away(path: &Path) -> io::Result<()> {
     let kind = fs::symlink_metadata(path)?;
     if kind.is_dir() {
         #[cfg(unix)]
         let _ = opened_up(path);
-        return fs::remove_dir_all(path);
+        return raw::remove_dir_all(path);
     }
     match fs::remove_file(path) {
         Err(error) if kind.is_symlink() => fs::remove_dir(path).map_err(|_| error),
@@ -827,7 +838,7 @@ mod tests {
             std::thread::scope(|both| {
                 both.spawn(|| {
                     start.wait();
-                    fs::rename(&saved, &note).expect("another program saves");
+                    super::replace(&saved, &note).expect("another program saves");
                 });
                 start.wait();
                 renamed_into_claim(&note, &moved).expect("a free name");

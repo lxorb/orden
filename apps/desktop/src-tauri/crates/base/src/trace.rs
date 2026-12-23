@@ -262,6 +262,7 @@ mod tests {
         after_launch, line, millis, offset, page, push, said, span_of, Mark, COLUMN, LAUNCHED,
         MARKS,
     };
+    use crate::Held as _;
     use std::time::{Duration, Instant};
 
     #[test]
@@ -281,7 +282,7 @@ mod tests {
         with(marks, |marks| line(marks, "0.0.0"))
     }
     fn with(marks: Vec<Mark>, read: fn(&[Mark]) -> String) -> String {
-        let mut held = MARKS.lock().expect("the marks");
+        let mut held = MARKS.held();
         let before = std::mem::replace(&mut *held, marks);
         let written = read(&held);
         *held = before;
@@ -333,13 +334,13 @@ mod tests {
     }
     #[test]
     fn a_step_goes_in_where_it_happened_rather_than_at_the_end() {
-        let mut held = MARKS.lock().expect("the marks");
+        let mut held = MARKS.held();
         let before = std::mem::take(&mut *held);
         drop(held);
         push("late", Duration::from_millis(100));
         push("early", Duration::from_millis(5));
         push("between", Duration::from_millis(50));
-        let mut held = MARKS.lock().expect("the marks");
+        let mut held = MARKS.held();
         let order: Vec<&str> = held.iter().map(|one| one.step.as_str()).collect();
         assert_eq!(order, vec!["early", "between", "late"]);
         *held = before;

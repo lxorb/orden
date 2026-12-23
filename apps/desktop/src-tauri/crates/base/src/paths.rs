@@ -2034,13 +2034,13 @@ mod tests {
         };
         let open = || std::fs::OpenOptions::new().write(true).open(&target).expect("the note");
         let renamed = || {
-            std::fs::rename(&target, &moved).expect("the note renamed");
+            crate::carry::replace(&target, &moved).expect("the note renamed");
             false
         };
         assert!(super::into_file(&target, open(), old, b"second", pour, renamed).is_err());
         assert_eq!(std::fs::read(&moved).expect("the renamed note"), old);
         assert!(!target.exists() && !crate::pours::log_at(&target).exists());
-        std::fs::rename(&moved, &target).expect("the name back");
+        crate::carry::replace(&moved, &target).expect("the name back");
         assert_eq!(super::into_file(&target, open(), old, b"second", pour, || true), Ok(false));
         assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
         assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
@@ -2254,7 +2254,7 @@ mod tests {
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
         crate::paths::put(&was, b"%PDF-1.4").expect("a pdf");
         crate::paths::put(highlights_of(&was), "{}").expect("its highlights");
-        std::fs::rename(&was, &now).expect("the move");
+        crate::carry::replace(&was, &now).expect("the move");
         move_held(&was, &now);
         assert!(!highlights_of(&was).exists());
         assert!(highlights_of(&now).exists());
@@ -2270,7 +2270,7 @@ mod tests {
         crate::paths::put(&was, b"%PDF-1.4").expect("a pdf");
         crate::paths::put(highlights_of(&was), "mine").expect("its highlights");
         crate::paths::put(highlights_of(&now), "left over").expect("highlights of a PDF gone");
-        std::fs::rename(&was, &now).expect("the move");
+        crate::carry::replace(&was, &now).expect("the move");
         move_held(&was, &now);
         assert!(!highlights_of(&was).exists());
         assert_eq!(std::fs::read_to_string(highlights_of(&now)).expect("its own"), "mine");
@@ -2286,7 +2286,7 @@ mod tests {
         crate::paths::put(paper_of(&report), b"%PDF mine").expect("somebody's own PDF");
         let never = |_: &Path, _: &Path| false;
         assert_eq!(super::paper_in_the_way(&lecture, &report, never), Some(paper_of(&report)));
-        std::fs::rename(&lecture, &report).expect("the note's own move");
+        crate::carry::replace(&lecture, &report).expect("the note's own move");
         move_held(&lecture, &report);
         assert_eq!(std::fs::read(paper_of(&report)).expect("still there"), b"%PDF mine");
         assert_eq!(std::fs::read(paper_of(&lecture)).expect("left where it was"), b"%PDF lecture");
@@ -2318,7 +2318,7 @@ mod tests {
         crate::paths::put(highlights_of(&copy), "[\"old\"]").expect("leftovers");
         copy_held(&plain, &copy);
         assert!(!highlights_of(&copy).exists());
-        std::fs::rename(&plain, &gone).expect("the PDF's own move");
+        crate::carry::replace(&plain, &gone).expect("the PDF's own move");
         move_held(&plain, &gone);
         assert!(!highlights_of(&gone).exists());
     }
@@ -2364,7 +2364,7 @@ mod tests {
         copy_held(&package, &copy);
         assert!(!paper_of(&copy).exists());
         let moved = here.join("Final.pages");
-        std::fs::rename(&package, &moved).expect("the folder's own move");
+        crate::carry::replace(&package, &moved).expect("the folder's own move");
         move_held(&package, &moved);
         assert_eq!(std::fs::read(paper_of(&package)).expect("still there"), b"%PDF mine");
         assert!(!paper_of(&moved).exists());
@@ -2420,7 +2420,7 @@ mod tests {
         crate::paths::put(&was, "{}").expect("a notebook");
         crate::paths::put(paper_of(&was), "%PDF").expect("its paper");
         crate::paths::put(highlights_of(&paper_of(&was)), "{}").expect("the paper's highlights");
-        std::fs::rename(&was, &now).expect("the move");
+        crate::carry::replace(&was, &now).expect("the move");
         move_held(&was, &now);
         assert!(!paper_of(&was).exists());
         assert!(paper_of(&now).exists());
