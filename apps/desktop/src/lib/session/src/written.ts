@@ -110,6 +110,7 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
   const settled = [...landed.keys()].filter((share) => !words.has(share))
   if (done && !news.length && !settled.length) return true
   for (const { share } of news) landed.delete(share)
+  let safe = false
   try {
     await database.landed(STORE, 'readwrite', async (store) => {
       const was = await read(store.get([key, OWED]) as IDBRequest<Owed | undefined>)
@@ -118,6 +119,7 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
       owe(store, key, new Set([...still, ...words.keys()]))
     })
     landed = new Map(words)
+    safe = true
     refused = false
   } catch (error) {
     if (!refused) log('error', `session: the store of unwritten words refused - ${String(error)}`)
@@ -126,7 +128,7 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
   for (;;) {
     const { kept, sure, inside } = writeDown(newest, false)
     const [longest] = inside.filter((one) => one.path !== null).sort((one, other) => sizeOf(other) - sizeOf(one))
-    if (kept || !longest) return sure
+    if (kept || !longest) return safe || sure
     newest.given.add(longest)
   }
 }

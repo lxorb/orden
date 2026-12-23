@@ -264,6 +264,22 @@ describe('a store that will not take them', () => {
     await vi.waitFor(() => expect(waiting.size).toBe(1))
   })
 })
+test('words another window left are there once, when the storage is full while they are taken over', async () => {
+  await writeApart(OTHER, session([draft('b', 'LEFT', { path: null })]))
+  await startAgain()
+  await wordsBack()
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  const { takeSessionsLeft } = await loadSessionsLeft()
+  const taking = async (drafts: Draft[]) => {
+    if (!(await writeSession(KEY, session(drafts)))) throw new Error('no room')
+  }
+  await takeSessionsLeft(0, taking, locks)
+  full.mockRestore()
+  await startAgain()
+  expect([...(await wordsBack()), ...(await takenAsDrafts())].map((one) => one.doc)).toEqual(['LEFT'])
+})
 test.each([
   ['', locks],
   [', without Web Locks too', null],
