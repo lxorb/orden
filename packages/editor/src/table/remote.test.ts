@@ -4,7 +4,8 @@ import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { createEditor } from '../editor'
 import { SharedDoc } from '../shared'
-import { flushTableEdits } from './widget'
+import { selectIn } from './caret'
+import { flushTableEdits, tableMenuAt } from './widget'
 
 const TABLE = 'words\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nend'
 const TYPED = 'words\n\n| a   | b   |\n| --- | --- |\n| 1x  | 2   |\n\nend'
@@ -184,5 +185,49 @@ describe('a cell being typed in, while the note is edited elsewhere', () => {
     await settled()
     expect(document.activeElement?.textContent).toBe('1x')
     expect((document.activeElement as HTMLElement | null)?.dataset.row).toBe('1')
+  })
+})
+describe('what is about to happen to a cell happens to that cell, wherever another pane has moved it', () => {
+  const GRID = '| a   | b   |\n| --- | --- |\n| 1   | 2   |\n| 3   | 4   |'
+  const ROW = GRID.replace('| 1 ', '| 0   | 0   |\n| 1 ')
+  const COLUMN = '| z   | a   | b   |\n| --- | --- | --- |\n| 0   | 1   | 2   |\n| 0   | 3   | 4   |'
+  const key = (held: KeyboardEventInit) =>
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...held }))
+  const typed = () => {
+    const cell = document.activeElement as HTMLElement
+    cell.textContent += 'x'
+    cell.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  }
+  const picked = (cell: HTMLElement) => {
+    cell.focus()
+    selectIn(cell, 1)
+    key({ key: 'ArrowRight', shiftKey: true })
+    return () => key({ key: 'Delete' })
+  }
+  const chosen = (label: string) => (cell: HTMLElement) => {
+    const entry = tableMenuAt(cell)?.entries.find((one) => one?.label === label)
+    return () => entry?.run()
+  }
+  test.each([
+    ['typing', ROW, (cell: HTMLElement) => (cell.focus(), typed), ROW.replace('| 3  ', '| 3x ')],
+    ['emptying the picked cells', ROW, picked, ROW.replace('| 3   | 4   |', '|     |     |')],
+    [
+      'a chosen Delete column',
+      COLUMN,
+      chosen('Delete column'),
+      '| z   | b   |\n| --- | --- |\n| 0   | 2   |\n| 0   | 4   |',
+    ],
+  ])('%s', async (_what, theirs, begin, wanted) => {
+    const shared = new SharedDoc(`${GRID}\n\nend`)
+    const view = createEditor({ parent: document.body, shared, selection: { anchor: shared.text.length } })
+    open.push(view)
+    forceParsing(view, shared.text.length, 10_000)
+    const act = begin(cellHolding(view, '3'))
+    shared.replace(`${theirs}\n\nend`)
+    await settled()
+    act()
+    await settled()
+    flushTableEdits()
+    expect(shared.text.toString()).toBe(`${wanted}\n\nend`)
   })
 })

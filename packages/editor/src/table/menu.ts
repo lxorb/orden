@@ -1,5 +1,7 @@
-import type { Align, Order, TableModel } from './model'
+import { alignedColumn, type Edit, type Focus, insertedColumn, insertedRow, removedColumn, removedRow } from './edits'
+import { type Align, duplicateColumn, duplicateRow, type Order, type TableModel } from './model'
 import type { CellAddress } from './navigation'
+import { type CellRange, columnRange, filled, rectOf, rowRange } from './range'
 
 export type TableIcon =
   | 'row-above'
@@ -23,81 +25,123 @@ interface TableItem {
   disabled?: boolean
 }
 export type TableEntry = TableItem | null
-export interface TableActs {
-  model(): TableModel
-  insertRow(at: number): void
-  duplicateRow(row: number): void
-  clearRow(row: number): void
-  deleteRow(row: number): void
-  insertColumn(at: number): void
-  duplicateColumn(column: number): void
-  clearColumn(column: number): void
-  deleteColumn(column: number): void
-  align(column: number, side: NonNullable<Align>): void
-  sort(column: number, order: Order): void
+export interface TableAsk {
+  model: TableModel
+  at: CellAddress
+  act: (make: (base: TableModel, at: CellAddress, on: Focus) => Edit, staysPicked?: boolean) => void
 }
-const insertRows = (acts: TableActs, row: number): TableEntry[] => [
-  { label: 'Insert row above', icon: 'row-above', disabled: row < 0, run: () => acts.insertRow(row) },
-  { label: 'Insert row below', icon: 'row-below', run: () => acts.insertRow(row + 1) },
+const cleared = (base: TableModel, range: CellRange): Edit => ({
+  next: filled(base, rectOf(range), ''),
+  focus: undefined,
+})
+const insertRows = ({ act, at }: TableAsk): TableEntry[] => [
+  {
+    label: 'Insert row above',
+    icon: 'row-above',
+    disabled: at.row < 0,
+    run: () => act((base, { row }) => insertedRow(base, row - 1)),
+  },
+  { label: 'Insert row below', icon: 'row-below', run: () => act((base, { row }) => insertedRow(base, row)) },
 ]
-const insertColumns = (acts: TableActs, column: number): TableEntry[] => [
-  { label: 'Insert column left', icon: 'column-left', run: () => acts.insertColumn(column) },
-  { label: 'Insert column right', icon: 'column-right', run: () => acts.insertColumn(column + 1) },
+const insertColumns = ({ act }: TableAsk): TableEntry[] => [
+  {
+    label: 'Insert column left',
+    icon: 'column-left',
+    run: () => act((base, { column }) => insertedColumn(base, column - 1)),
+  },
+  {
+    label: 'Insert column right',
+    icon: 'column-right',
+    run: () => act((base, { column }) => insertedColumn(base, column)),
+  },
 ]
-function shaping(acts: TableActs, column: number): TableEntry[] {
-  const now = acts.model().align[column]
+function shaping({ act, at, model }: TableAsk): TableEntry[] {
   const side = (label: string, icon: TableIcon, to: NonNullable<Align>): TableEntry => ({
     label,
     icon,
-    checked: now === to,
-    run: () => acts.align(column, to),
+    checked: model.align[at.column] === to,
+    run: () => act((base, { column }, on) => alignedColumn(base, column, to, on), true),
   })
-  const few = acts.model().rows.length < 2
+  const sort = (label: string, icon: TableIcon, order: Order): TableEntry => ({
+    label,
+    icon,
+    disabled: model.rows.length < 2,
+    run: () =>
+      void import('./sort').then(({ sortedColumn }) =>
+        act((base, { column }, on) => sortedColumn(base, column, order, on)),
+      ),
+  })
   return [
     side('Align left', 'align-left', 'left'),
     side('Align centre', 'align-centre', 'center'),
     side('Align right', 'align-right', 'right'),
     null,
-    { label: 'Sort ascending', icon: 'sort-up', disabled: few, run: () => acts.sort(column, 'up') },
-    { label: 'Sort descending', icon: 'sort-down', disabled: few, run: () => acts.sort(column, 'down') },
+    sort('Sort ascending', 'sort-up', 'up'),
+    sort('Sort descending', 'sort-down', 'down'),
   ]
 }
-export const rowEntries = (acts: TableActs, row: number): TableEntry[] => [
-  ...insertRows(acts, row),
-  null,
-  { label: 'Duplicate row', icon: 'duplicate', run: () => acts.duplicateRow(row) },
-  { label: 'Clear row', icon: 'clear', run: () => acts.clearRow(row) },
-  null,
-  { label: 'Delete row', icon: 'delete', danger: true, run: () => acts.deleteRow(row) },
-]
-export const columnEntries = (acts: TableActs, column: number): TableEntry[] => [
-  ...insertColumns(acts, column),
-  null,
-  ...shaping(acts, column),
-  null,
-  { label: 'Duplicate column', icon: 'duplicate', run: () => acts.duplicateColumn(column) },
-  { label: 'Clear column', icon: 'clear', run: () => acts.clearColumn(column) },
+const deleteRow = ({ act, at }: TableAsk): TableEntry => ({
+  label: 'Delete row',
+  icon: 'delete',
+  danger: true,
+  disabled: at.row < 0,
+  run: () => act((base, { row }, on) => removedRow(base, row, on)),
+})
+const deleteColumn = ({ act, model }: TableAsk): TableEntry => ({
+  label: 'Delete column',
+  icon: 'delete',
+  danger: true,
+  disabled: model.header.length < 2,
+  run: () => act((base, { column }, on) => removedColumn(base, column, on)),
+})
+export const rowEntries = (ask: TableAsk): TableEntry[] => [
+  ...insertRows(ask),
   null,
   {
-    label: 'Delete column',
-    icon: 'delete',
-    danger: true,
-    disabled: acts.model().header.length < 2,
-    run: () => acts.deleteColumn(column),
+    label: 'Duplicate row',
+    icon: 'duplicate',
+    run: () =>
+      ask.act((base, { row }) => ({
+        next: duplicateRow(base, row),
+        focus: { at: { row: row + 1, column: 0 }, offset: 0 },
+      })),
   },
-]
-export const cellEntries = (acts: TableActs, at: CellAddress): TableEntry[] => [
-  ...insertRows(acts, at.row),
-  ...insertColumns(acts, at.column),
-  null,
-  ...shaping(acts, at.column),
-  null,
-  { label: 'Delete row', icon: 'delete', danger: true, disabled: at.row < 0, run: () => acts.deleteRow(at.row) },
   {
-    label: 'Delete column',
-    icon: 'delete',
-    danger: true,
-    disabled: acts.model().header.length < 2,
-    run: () => acts.deleteColumn(at.column),
+    label: 'Clear row',
+    icon: 'clear',
+    run: () => ask.act((base, { row }) => cleared(base, rowRange(base, row)), true),
   },
+  null,
+  deleteRow(ask),
+]
+export const columnEntries = (ask: TableAsk): TableEntry[] => [
+  ...insertColumns(ask),
+  null,
+  ...shaping(ask),
+  null,
+  {
+    label: 'Duplicate column',
+    icon: 'duplicate',
+    run: () =>
+      ask.act((base, { column }) => ({
+        next: duplicateColumn(base, column),
+        focus: { at: { row: -1, column: column + 1 }, offset: 0 },
+      })),
+  },
+  {
+    label: 'Clear column',
+    icon: 'clear',
+    run: () => ask.act((base, { column }) => cleared(base, columnRange(base, column)), true),
+  },
+  null,
+  deleteColumn(ask),
+]
+export const cellEntries = (ask: TableAsk): TableEntry[] => [
+  ...insertRows(ask),
+  ...insertColumns(ask),
+  null,
+  ...shaping(ask),
+  null,
+  deleteRow(ask),
+  deleteColumn(ask),
 ]

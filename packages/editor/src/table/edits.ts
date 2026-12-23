@@ -5,6 +5,7 @@ import {
   moveRow,
   removeColumn,
   removeRow,
+  same,
   setAlign,
   type Align,
   type TableModel,
@@ -18,6 +19,35 @@ export interface Focus {
 export interface Edit {
   next: TableModel
   focus: Focus | undefined
+}
+type Lines = readonly (readonly string[])[]
+function lineNow(was: Lines, now: Lines, index: number): number | null {
+  const kept = (one: number, other: number) => same(was[one] ?? [], now[other] ?? [])
+  const more = now.length - was.length
+  const most = Math.min(was.length, now.length)
+  let head = 0
+  while (head < most && kept(head, head)) head++
+  if (index < head) return index
+  let end = was.length
+  while (end > head && end + more > head && kept(end - 1, end - 1 + more)) end--
+  if (index >= end) return index + more
+  if (kept(index, index)) return index
+  for (let at = head; at < end + more; at++) if (kept(index, at) && !kept(at, at)) return at
+  return more === 0 ? index : null
+}
+function linesOf({ header, rows }: TableModel): { rows: Lines; columns: Lines } {
+  const lines = [header, ...rows].map((cells) => cells.map((cell) => cell.trim()))
+  return { rows: lines.slice(1), columns: header.map((_, column) => lines.map((cells) => cells[column] ?? '')) }
+}
+export function cellsNow(before: TableModel, after: TableModel): (at: CellAddress) => CellAddress | null {
+  const was = linesOf(before)
+  const now = linesOf(after)
+  return (at) => {
+    const row = at.row < 0 ? at.row : lineNow(was.rows, now.rows, at.row)
+    const column = lineNow(was.columns, now.columns, at.column)
+    if (row === null || column === null) return null
+    return now.columns[column]?.[row + 1] === was.columns[at.column]?.[at.row + 1] ? { row, column } : null
+  }
 }
 export const alignedColumn = (
   base: TableModel,

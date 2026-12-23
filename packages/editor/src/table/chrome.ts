@@ -32,7 +32,7 @@ export class TableChrome {
   private hovered: CellAddress | null = null
   private inside = false
   private near = false
-  private carrying: (() => void) | null = null
+  carried: { at: CellAddress; letGo: () => void } | null = null
   constructor(private readonly host: ChromeHost) {
     this.grips = {
       row: pressable('orden-table-grip orden-table-grip-row', 'Row', gripDots()),
@@ -51,7 +51,7 @@ export class TableChrome {
       })
     }
     host.dom.addEventListener('pointermove', (event) => {
-      if (event.pointerType !== 'mouse' || this.carrying) return
+      if (event.pointerType !== 'mouse' || this.carried) return
       this.inside = true
       const cell = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-row][data-column]') : null
       if (cell && host.table.contains(cell)) {
@@ -76,9 +76,6 @@ export class TableChrome {
       if (this.grips[axis].contains(target)) return { axis, index: this.stands[axis] }
     }
     return null
-  }
-  destroy() {
-    this.carrying?.()
   }
   place() {
     const { host } = this
@@ -120,15 +117,15 @@ export class TableChrome {
     const from = this.stands[axis]
     const start = axis === 'row' ? event.clientY : event.clientX
     const drags = event.pointerType === 'mouse'
-    let slot: number | null = null
+    let held: number | null = null
     const move = (moved: PointerEvent) => {
       if (!drags) return
       const now = axis === 'row' ? moved.clientY : moved.clientX
-      if (slot === null && Math.abs(now - start) < A_DRAG) return
-      if (slot === null) host.lift(axis, from)
-      slot = this.slotAt(axis, now)
+      if (held === null && Math.abs(now - start) < A_DRAG) return
+      held = now
+      host.lift(axis, from)
       host.dom.classList.add('is-moving')
-      this.drawLine(axis, slot)
+      this.drawLine(axis, this.slotAt(axis, now))
     }
     const done = () => {
       document.removeEventListener('pointermove', move)
@@ -137,17 +134,18 @@ export class TableChrome {
       host.dom.classList.remove('is-moving')
       host.lift(axis, null)
       this.line.classList.remove('is-shown')
-      this.carrying = null
+      this.carried = null
     }
     const up = () => {
       done()
-      if (slot === null) host.chose(axis, from, grip)
+      if (held === null) host.chose(axis, from, grip)
       else {
+        const slot = this.slotAt(axis, held)
         const to = slot > from ? slot - 1 : slot
         if (to !== from) host.move(axis, from, to)
       }
     }
-    this.carrying = done
+    this.carried = { at: axis === 'row' ? { row: from, column: 0 } : { row: -1, column: from }, letGo: done }
     document.addEventListener('pointermove', move)
     document.addEventListener('pointerup', up)
     document.addEventListener('pointercancel', done)
