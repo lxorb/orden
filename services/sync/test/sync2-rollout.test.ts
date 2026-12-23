@@ -53,11 +53,8 @@ interface Device {
 async function device(email: string, name: string, app: string): Promise<Device> {
   const token = await signedIn(email)
   const user = idOf(email)
-  const { id: session } = env.db.prepare('select id from sessions where token_hash = ?').get(await sha256(token)) as {
-    id: string
-  }
   const id = `device-${name}`
-  const socket = connect(running.of(user).hub, { device: id, who: user, session })
+  const socket = connect(running.of(user).hub, { device: id, who: user, session: await sha256(token) })
   const one = { id, user, socket }
   await hello(one, app)
   return one

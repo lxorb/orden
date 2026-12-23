@@ -145,7 +145,7 @@ export function hubs(env: Env): {
 }
 export function connect(made: AccountHub, joining: Partial<Joining> & { device: string; who: string }): HubSocket {
   const socket = new HubSocket()
-  made.enter(socket as unknown as WebSocket, {
+  void made.enter(socket as unknown as WebSocket, {
     session: '',
     guest: false,
     ...joining,
@@ -166,21 +166,19 @@ export interface Computer {
   id: string
   user: string
   session: string
+  login: string
   socket: HubSocket
 }
 export async function computer(env: TestEnv, running: Hubs, email: string, name: string): Promise<Computer> {
   const token = await signIn(env, email)
   const user = (env.db.prepare('select id from users where email = ?').get(email) as { id: string }).id
-  const session = (
-    env.db.prepare('select id from sessions where token_hash = ?').get(await sha256(token)) as {
-      id: string
-    }
-  ).id
+  const login = await sha256(token)
+  const { id: session } = env.db.prepare('select id from sessions where token_hash = ?').get(login) as { id: string }
   const id = `device-${name.toLowerCase()}`
   const { hub: made } = running.of(user)
-  const socket = connect(made, { device: id, who: user, session })
+  const socket = connect(made, { device: id, who: user, session: login })
   await send(made, socket, { t: 'hello', device: id, name, platform: 'windows', app: '1.0.0' })
   vi.setSystemTime(Date.now() + 31_000)
   socket.take()
-  return { token, id, user, session, socket }
+  return { token, id, user, session, login, socket }
 }

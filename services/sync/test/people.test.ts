@@ -327,7 +327,7 @@ describe('presence, kept by the hub', () => {
          values (?, ?, 1, 9e15, ?)`,
       )
       .run(`hash-${id}`, USER, `session-${id}`)
-    const socket = connect(made, { device: id, who: USER, session: `session-${id}` })
+    const socket = connect(made, { device: id, who: USER, session: `hash-${id}` })
     await send(made, socket, { t: 'hello', device: id, name: id, platform: 'windows', app: '1' })
     return socket
   }

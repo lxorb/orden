@@ -350,9 +350,7 @@ describe('the door', () => {
     expect(door.asked[0]?.id).toBe(term.machine)
   })
   const signedOut = () =>
-    door.asked
-      .filter((one) => one.headers.get('x-orden-machine') === 'signedout')
-      .map((one) => ({ id: one.id, logins: one.headers.get('x-orden-logins')?.split(',') ?? [] }))
+    door.asked.filter((one) => one.headers.get('x-orden-machine') === 'signedout').map((one) => one.id)
   test('lets a socket in with the sign-in it arrived with, for the machine to end it by', async () => {
     const { owner } = await made()
     door.asked.length = 0
@@ -365,25 +363,25 @@ describe('the door', () => {
     await knock('term-1', laptop)
     door.asked.length = 0
     expect((await call(env, '/v1/sessions', { method: 'DELETE', token: phone })).status).toBe(200)
-    expect(signedOut()).toEqual([{ id: term.machine, logins: [await sha256(laptop)] }])
+    expect(signedOut()).toEqual([term.machine])
   })
   test('and so does ending one session, signing out, and ending a device', async () => {
-    const { owner, writer, term } = await made()
+    const { writer, term } = await made()
     const phone = await session(OWNER)
     const listed = await call<{ sessions: { id: string; current: boolean }[] }>(env, '/v1/sessions', { token: phone })
     const laptop = listed.json.sessions.find((one) => !one.current)?.id ?? ''
     door.asked.length = 0
     await call(env, `/v1/sessions/${laptop}`, { method: 'DELETE', token: phone })
-    expect(signedOut()).toEqual([{ id: term.machine, logins: [await sha256(owner)] }])
+    expect(signedOut()).toEqual([term.machine])
     door.asked.length = 0
     await call(env, '/v1/auth/signout', { method: 'POST', token: writer })
-    expect(signedOut()).toEqual([{ id: term.machine, logins: [await sha256(writer)] }])
+    expect(signedOut()).toEqual([term.machine])
   })
   test('a guest signing out tells the machine of the terminal it may be watching', async () => {
     const { guests, term } = await made()
     door.asked.length = 0
     await call(env, '/v1/auth/signout', { method: 'POST', token: guests.write })
-    expect(signedOut()).toEqual([{ id: term.machine, logins: [await sha256(guests.write)] }])
+    expect(signedOut()).toEqual([term.machine])
   })
   test('taking a writer out of the space tells the machine in the same request', async () => {
     const { owner, term } = await made()
@@ -902,9 +900,10 @@ describe('a machine', () => {
   })
   test('a sign-in that ended closes its sockets at once, the owner’s too', async () => {
     const running = await machine(env, ID, user)
-    const laptop = await join(running, { who: user, owns: true, role: 'owner', login: 'l-laptop' }, 'yes')
-    const phone = await join(running, { who: user, owns: true, role: 'owner', login: 'l-phone' }, 'yes')
-    await tell(running, 'signedout', { 'x-orden-logins': 'l-laptop' })
+    const login = await sha256(await session(OWNER))
+    const laptop = await join(running, { who: user, owns: true, role: 'owner', login: 'ended' }, 'yes')
+    const phone = await join(running, { who: user, owns: true, role: 'owner', login }, 'yes')
+    await tell(running, 'signedout')
     expect(laptop.closedWith?.code).toBe(4401)
     expect(phone.closedWith).toBeNull()
   })

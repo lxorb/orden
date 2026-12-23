@@ -1,5 +1,5 @@
 import { isWho } from '@orden/chats/wire'
-import { closedBack, type Env, guestSignedIn, note, steadyEnv, turns } from '../../../sync-server/src/api'
+import { closedBack, type Env, note, steadyEnv, stillSignedIn, turns } from '../../../sync-server/src/api'
 import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
 import { type FromDevice, type FromHub, readFrame, say } from './frames'
@@ -10,6 +10,7 @@ const BEAT = 'beat'
 const BEAT_ANSWER = 'ok'
 const QUIET = 150_000
 const WHO = 'who'
+const ENDED = 'this device was signed out'
 export interface Joining {
   device: string
   who: string
@@ -33,12 +34,12 @@ export class AccountHub implements DurableObject {
     const seq = Number(headers.get('x-orden-seq') ?? '')
     switch (ask) {
       case 'join':
-        return this.join(headers)
+        return await this.join(headers)
       case 'poke':
         if (space && Number.isSafeInteger(seq)) this.tell({ t: 'poke', space, seq }, (one) => one.device !== from)
         break
-      case 'revoke':
-        this.revoke(headers)
+      case 'signedout':
+        await this.askSignIns()
         break
       case 'erase':
         await this.erase()
@@ -80,9 +81,9 @@ export class AccountHub implements DurableObject {
   private tell(frame: FromHub, hears: (one: Attached) => boolean = () => true): void {
     for (const { socket, attached } of everySocket(this.ctx)) if (hears(attached)) say(socket, frame)
   }
-  private join(headers: Headers): Response {
+  private async join(headers: Headers): Promise<Response> {
     const pair = new WebSocketPair()
-    this.enter(pair[1], {
+    await this.enter(pair[1], {
       device: headers.get('x-orden-device') ?? '',
       who: headers.get('x-orden-who') ?? '',
       session: headers.get('x-orden-session') ?? '',
@@ -90,12 +91,13 @@ export class AccountHub implements DurableObject {
     })
     return new Response(null, { status: 101, webSocket: pair[0] })
   }
-  enter(server: WebSocket, joining: Joining): void {
+  async enter(server: WebSocket, joining: Joining): Promise<void> {
     for (const old of this.ctx.getWebSockets(joining.device)) {
       if (old !== server) old.close(4000, 'this device connected again')
     }
     this.ctx.acceptWebSocket(server, [joining.device])
     attach(server, { ...joining, active: true, closed: false, hello: false, at: Date.now() })
+    await this.watch()
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
     if (typeof message !== 'string') return
@@ -119,7 +121,8 @@ export class AccountHub implements DurableObject {
       socket.close(4408, 'went quiet')
       await this.gone(socket)
     }
-    const left = everySocket(this.ctx).filter(({ attached }) => !attached.guest)
+    await this.askSignIns()
+    const left = everySocket(this.ctx)
     if (left.length) {
       const oldest = left.reduce((least, one) => Math.min(least, this.heardFrom(one.socket, one.attached)), now)
       await this.ctx.storage.setAlarm(oldest + QUIET + 1000)
@@ -132,23 +135,22 @@ export class AccountHub implements DurableObject {
     const beat = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0
     return Math.max(attached.at, beat)
   }
-  private async watch(who: string): Promise<void> {
-    if ((await this.ctx.storage.get(WHO)) !== who) await this.ctx.storage.put(WHO, who)
+  private async watch(): Promise<void> {
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + QUIET + 1000)
   }
   private async hello(socket: WebSocket, me: Attached, frame: Extract<FromDevice, { t: 'hello' }>): Promise<void> {
     if (frame.device !== me.device) return
     const signedIn = me.guest
-      ? await guestSignedIn(this.env, me.who, me.session)
+      ? (await stillSignedIn(this.env, [me.session])).has(me.session)
       : await register(this.env, me.who, me.session, frame)
     if (!signedIn) {
-      socket.close(1008, 'this device was signed out')
+      socket.close(1008, ENDED)
       return
     }
     amend(socket, { hello: true })
     if (me.guest) return
+    if ((await this.ctx.storage.get(WHO)) !== me.who) await this.ctx.storage.put(WHO, me.who)
     await this.present(me.who)
-    await this.watch(me.who)
     await rollOn(this.env, me.who).catch((error: unknown) => note('sync rollout', error, null))
   }
   private async activity(socket: WebSocket, me: Attached, said: 'active' | 'idle' | 'closed'): Promise<void> {
@@ -171,14 +173,13 @@ export class AccountHub implements DurableObject {
       return keepPresence(this.env, user, state)
     })
   }
-  private revoke(headers: Headers): void {
-    const device = headers.get('x-orden-device')
-    const sessions = headers.get('x-orden-sessions')?.split(',') ?? []
-    for (const { socket, attached } of everySocket(this.ctx)) {
-      if (attached.device === device || sessions.includes(attached.session)) {
-        socket.close(1008, 'this device was signed out')
-      }
-    }
+  private async askSignIns(): Promise<void> {
+    const open = everySocket(this.ctx)
+    const live = await stillSignedIn(
+      this.env,
+      open.map(({ attached }) => attached.session),
+    )
+    for (const { socket, attached } of open) if (!live.has(attached.session)) socket.close(1008, ENDED)
   }
   private async erase(): Promise<void> {
     for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'no longer an account')

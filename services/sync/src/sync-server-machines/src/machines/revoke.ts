@@ -1,4 +1,4 @@
-import { type Env, type People, under } from '../../../sync-server/src/api'
+import { type Env, inRounds, type People, under } from '../../../sync-server/src/api'
 import { askMachine } from './ask'
 
 export async function machinesRevoked(
@@ -17,21 +17,17 @@ export async function machinesRevoked(
   )
     .bind(spaceId, item)
     .all<{ machine: string; owner: string; terms: string }>()
-  await Promise.all(
-    results.map((one) =>
-      askMachine(env, one.machine, 'revoke', {
-        'x-orden-user': one.owner,
-        'x-orden-who': people === 'everyone' ? '' : people.join(','),
-        'x-orden-role': role,
-        'x-orden-terms': one.terms,
-      }),
-    ),
+  await inRounds(results, (one) =>
+    askMachine(env, one.machine, 'revoke', {
+      'x-orden-user': one.owner,
+      'x-orden-who': people === 'everyone' ? '' : people.join(','),
+      'x-orden-role': role,
+      'x-orden-terms': one.terms,
+    }),
   )
 }
-const MOST_LOGINS = 100
-export async function machinesSignedOut(env: Env, who: string, logins: readonly string[]): Promise<void> {
-  const ended = logins.filter(Boolean).slice(0, MOST_LOGINS)
-  if (!env.MACHINES || !who || !ended.length) return
+export async function machinesSignedOut(env: Env, who: string): Promise<void> {
+  if (!env.MACHINES) return
   const { results } = await env.DB.prepare(
     `select distinct t.machine as machine
        from term_sessions t left join notes n on n.id = t.term and t.term <> t.session
@@ -45,7 +41,5 @@ export async function machinesSignedOut(env: Env, who: string, logins: readonly 
   )
     .bind(who)
     .all<{ machine: string }>()
-  await Promise.all(
-    results.map((one) => askMachine(env, one.machine, 'signedout', { 'x-orden-logins': ended.join(',') })),
-  )
+  await inRounds(results, ({ machine }) => askMachine(env, machine, 'signedout'))
 }

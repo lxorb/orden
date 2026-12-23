@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { among, type App, askHub, deviceIn, type Env, now, sessionIn } from '../../../sync-server/src/api'
+import { type App, deviceIn, type Env, now, sessionIn } from '../../../sync-server/src/api'
 
 export interface Hello {
   device: string
@@ -25,18 +25,18 @@ export async function deviceOfSession(
     .first<{ id: string | null }>()
   return row?.id ?? null
 }
-export async function register(env: Env, user: string, session: string, hello: Hello): Promise<boolean> {
+export async function register(env: Env, user: string, login: string, hello: Hello): Promise<boolean> {
   const wrote = await env.DB.prepare(
     `insert into devices (id, user_id, session_id, name, platform, app, created_at,
                           last_seen_at)
-     select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7
-      where exists (select 1 from sessions where id = ?3 and user_id = ?2 and expires_at > ?7)
+     select ?1, ?2, s.id, ?4, ?5, ?6, ?7, ?7
+       from sessions s where s.token_hash = ?3 and s.user_id = ?2 and s.expires_at > ?7
      on conflict(id) do update set
        session_id = excluded.session_id, platform = excluded.platform, app = excluded.app,
        last_seen_at = excluded.last_seen_at, revoked_at = null
      where devices.user_id = excluded.user_id`,
   )
-    .bind(hello.device, user, session, deviceIn(hello.name) || hello.platform, hello.platform, hello.app, now())
+    .bind(hello.device, user, login, deviceIn(hello.name) || hello.platform, hello.platform, hello.app, now())
     .run()
   return wrote.meta.changes > 0
 }
@@ -45,42 +45,17 @@ export async function markSeen(env: Env, user: string, device: string): Promise<
     .bind(now(), device, user)
     .run()
 }
-async function endDevice(env: Env, user: string, device: string): Promise<boolean> {
-  const row = await env.DB.prepare(
-    'select session_id as session from devices where id = ? and user_id = ? and revoked_at is null',
-  )
-    .bind(device, user)
-    .first<{ session: string | null }>()
-  if (!row) return false
-  await env.DB.batch([
-    env.DB.prepare('delete from web_keys where user_id = ? and device_id = ?').bind(user, device),
-    env.DB.prepare('delete from app_catalogues where user_id = ? and device_id = ?').bind(user, device),
+export function endingDevices(env: Env, user: string, which: string, value: string): D1PreparedStatement[] {
+  const bound = `user_id = ?1 and session_id in (select id from sessions where user_id = ?1 and ${which})`
+  const theirs = ['web_keys', 'app_catalogues', 'push_targets'].map((table) =>
     env.DB.prepare(
-      `delete from push_targets
-        where user_id = ?1
-          and (device_id = ?2
-               or session_hash = (select token_hash from sessions where user_id = ?1 and id = ?3))`,
-    ).bind(user, device, row.session ?? ''),
-    env.DB.prepare('update devices set revoked_at = ?, session_id = null where id = ? and user_id = ?').bind(
-      now(),
-      device,
-      user,
-    ),
-    env.DB.prepare('delete from sessions where user_id = ? and id = ?').bind(user, row.session ?? ''),
-  ])
-  await askHub(env, user, 'revoke', { 'x-orden-device': device })
-  return true
-}
-export async function devicesEnded(env: Env, user: string, sessions: readonly string[]): Promise<void> {
-  const signedOut = await among<{ id: string }>(
-    env,
-    sessions,
-    `select id from devices
-      where user_id = ?2 and revoked_at is null and session_id in (select value from json_each(?1))`,
-    user,
+      `delete from ${table} where user_id = ?1 and device_id in (select id from devices where ${bound})`,
+    ).bind(user, value),
   )
-  for (const { id } of signedOut) await endDevice(env, user, id)
-  await askHub(env, user, 'revoke', { 'x-orden-sessions': sessions.join(',') })
+  return [
+    ...theirs,
+    env.DB.prepare(`update devices set revoked_at = ?3, session_id = null where ${bound}`).bind(user, value, now()),
+  ]
 }
 export const devices = new Hono<App>()
 devices.get('/', async (context) => {

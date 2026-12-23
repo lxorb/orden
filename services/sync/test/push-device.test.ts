@@ -16,7 +16,7 @@ beforeEach(async () => {
   env.HUB = running.HUB
   web = await computer(env, running, 'owner@example.com', 'Web')
   const { hub } = running.of(web.user)
-  native = connect(hub, { device: NATIVE, who: web.user, session: web.session })
+  native = connect(hub, { device: NATIVE, who: web.user, session: web.login })
   await send(hub, native, { t: 'hello', device: NATIVE, name: 'Native', platform: 'macos', app: '1.0.0' })
   vi.setSystemTime(Date.now() + 31_000)
   native.take()

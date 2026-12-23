@@ -135,7 +135,6 @@ interface Held {
 }
 const UNREACHED = 'no longer reaches this terminal'
 const placeOf = ({ who, term }: { who: string; term: string }) => `${who}\n${term}`
-const loginTag = (login: string) => `login:${login}`
 interface Me {
   id: string
   user: string
@@ -248,7 +247,7 @@ export class Machine implements DurableObject {
         this.retype(headers.get('x-orden-term') ?? '', headers.get('x-orden-typing'))
         return new Response(null, { status: 204 })
       case 'signedout':
-        this.signedOut((headers.get('x-orden-logins') ?? '').split(',').filter(Boolean))
+        await this.askSignIns()
         return new Response(null, { status: 204 })
       case 'revoke':
         await this.revoke(headers.get('x-orden-who') ?? '', headers.get('x-orden-role'), headers)
@@ -294,7 +293,7 @@ export class Machine implements DurableObject {
       server.close(4429, 'too many sockets on this terminal')
       return
     }
-    this.ctx.acceptWebSocket(server, [viewer.session, viewer.who, ...(viewer.login ? [loginTag(viewer.login)] : [])])
+    this.ctx.acceptWebSocket(server, [viewer.session])
     server.serializeAttachment(viewer)
     this.next.set(server, -1)
     const state = await this.state()
@@ -1170,11 +1169,9 @@ export class Machine implements DurableObject {
   private async recheck(): Promise<void> {
     const me = await this.me()
     if (!me) return
+    await this.askSignIns()
     const sockets = this.viewers()
     if (!sockets.length) return
-    const logins = [...new Set(sockets.flatMap(({ viewer }) => (viewer.login ? [viewer.login] : [])))]
-    const live = await stillSignedIn(this.env, logins)
-    this.signedOut(logins.filter((one) => !live.has(one)))
     this.admitOnly(sockets, await this.reachedBy(me, sockets))
     const held = new Set(sockets.flatMap(({ viewer }) => (viewer.parked ? [viewer.session] : [])))
     for (const session of held) await this.lock.settle(session)
@@ -1234,12 +1231,13 @@ export class Machine implements DurableObject {
       else socket.close(4403, UNREACHED)
     }
   }
-  private signedOut(logins: readonly string[]): void {
-    for (const login of logins) {
-      for (const socket of this.ctx.getWebSockets(loginTag(login))) {
-        socket.close(4401, 'signed out')
-      }
-    }
+  private async askSignIns(): Promise<void> {
+    const signedIn = this.viewers().filter(({ viewer }) => viewer.login)
+    const live = await stillSignedIn(
+      this.env,
+      signedIn.map(({ viewer }) => viewer.login ?? ''),
+    )
+    for (const { socket, viewer } of signedIn) if (!live.has(viewer.login ?? '')) socket.close(4401, 'signed out')
   }
   private async end(session: string): Promise<void> {
     if (this.link) this.tell({ t: 'close', session })

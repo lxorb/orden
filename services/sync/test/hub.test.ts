@@ -101,7 +101,7 @@ describe('ending a device', () => {
     const desktop = await computer(env, running, 'after@example.com', 'Desktop')
     await call(env, `/v1/sessions/${laptop.session}`, { method: 'DELETE', token: desktop.token })
     const { hub: made } = running.of(laptop.user)
-    const late = connect(made, { device: laptop.id, who: laptop.user, session: laptop.session })
+    const late = connect(made, { device: laptop.id, who: laptop.user, session: laptop.login })
     await send(made, late, {
       t: 'hello',
       device: laptop.id,
@@ -117,12 +117,35 @@ describe('ending a device', () => {
   test('is what signing out does to a socket that never said hello', async () => {
     const token = await signIn(env, 'quiet@example.com')
     const user = (await call(env, '/v1/me', { token })).json.user.id
-    const { id: session } = env.db.prepare('select id from sessions where token_hash = ?').get(await sha256(token)) as {
-      id: string
-    }
-    const socket = connect(running.of(user).hub, { device: 'device-quiet', who: user, session })
+    const socket = connect(running.of(user).hub, { device: 'device-quiet', who: user, session: await sha256(token) })
     await call(env, '/v1/auth/signout', { method: 'POST', token })
     expect(socket.closedWith?.code).toBe(1008)
+  })
+  test('ends the session and all that hangs on it, or nothing of it', async () => {
+    const laptop = await computer(env, running, 'whole@example.com', 'Laptop')
+    const desktop = await computer(env, running, 'whole@example.com', 'Desktop')
+    env.justBefore(/delete from sessions/, () => {
+      throw new Error('the database is away')
+    })
+    await call(env, `/v1/sessions/${laptop.session}`, { method: 'DELETE', token: desktop.token })
+    expect(laptop.socket.closedWith).toBeNull()
+    expect((await call(env, '/v1/me', { token: laptop.token })).status).toBe(200)
+    expect(env.db.prepare('select id from devices where revoked_at is not null').all()).toEqual([])
+  })
+  test('is noticed by the hub itself when nobody said, for an account and for a guest', async () => {
+    const laptop = await computer(env, running, 'unsaid@example.com', 'Laptop')
+    const desktop = await computer(env, running, 'unsaid@example.com', 'Desktop')
+    const guest = running.of('guest-1')
+    const watching = connect(guest.hub, { device: 'device-guest', who: 'guest-1', guest: true, session: 'ended' })
+    env.db.prepare('delete from sessions where id = ?').run(laptop.session)
+    const account = running.of(laptop.user)
+    vi.setSystemTime(Date.now() + 100_000)
+    for (const socket of [laptop.socket, desktop.socket, watching]) socket.beatAt = new Date()
+    await account.hub.alarm()
+    await guest.hub.alarm()
+    expect(laptop.socket.closedWith?.code).toBe(1008)
+    expect(watching.closedWith?.code).toBe(1008)
+    expect(desktop.socket.closedWith).toBeNull()
   })
   test('is what a guest signing out does, to that one sign-in', async () => {
     const owner = await signIn(env, 'host@example.com')
@@ -135,6 +158,9 @@ describe('ending a device', () => {
       guest: true,
       session: await sha256(token),
     })
+    env.db
+      .prepare('insert into guest_sessions (token_hash, guest_id, created_at, expires_at) values (?, ?, 1, 9e15)')
+      .run(await sha256('another sign-in'), guest)
     const elsewhere = connect(hub, {
       device: 'device-other',
       who: guest,
@@ -180,7 +206,7 @@ describe('one session open in two browsers', () => {
     const other = connect(made, {
       device: 'device-other',
       who: laptop.user,
-      session: laptop.session,
+      session: laptop.login,
     })
     await send(made, other, {
       t: 'hello',
@@ -198,7 +224,7 @@ describe('one session open in two browsers', () => {
     ).toEqual([{ id: 'device-laptop' }, { id: 'device-other' }])
   })
   test('keep what a device said while its hello was still being written down', async () => {
-    const { socket, user, session } = await computer(env, running, 'idle@example.com', 'Laptop')
+    const { socket, user, login } = await computer(env, running, 'idle@example.com', 'Laptop')
     const { hub: made } = running.of(user)
     let idle: Promise<void> | undefined
     env.justBefore(/insert into devices/, () => {
@@ -212,6 +238,6 @@ describe('one session open in two browsers', () => {
       app: '1.0.0',
     })
     await idle
-    expect(socket.deserializeAttachment()).toMatchObject({ active: false, hello: true, session })
+    expect(socket.deserializeAttachment()).toMatchObject({ active: false, hello: true, session: login })
   })
 })

@@ -36,7 +36,7 @@ import {
   WRONG_CODE,
 } from '../../sync-server/src/api'
 import {
-  devicesEnded,
+  endingDevices,
   makeFirstSpace,
   ownProfile,
   presentOwnProfile,
@@ -274,51 +274,46 @@ sessions.get('/', async (context) => {
     })),
   })
 })
-interface Ended {
-  id: string | null
-  token_hash: string
+async function tellSignedOut(env: Env, who: string): Promise<void> {
+  await Promise.all([
+    roomsSignedOut(env, who),
+    askHub(env, who, 'signedout'),
+    hooks().machines.machinesSignedOut(env, who),
+  ])
 }
-async function sessionsEnded(env: Env, userId: string, ended: readonly Ended[]): Promise<void> {
-  if (ended.length) {
-    await roomsSignedOut(env, userId)
-    const ids = ended.flatMap((one) => (one.id === null ? [] : [one.id]))
-    if (ids.length) await devicesEnded(env, userId, ids)
-    await hooks().machines.machinesSignedOut(
-      env,
-      userId,
-      ended.map((one) => one.token_hash),
-    )
-  }
-  await forgetEndedTargets(env, userId)
+async function endSessions(
+  env: Env,
+  userId: string,
+  which: 'id = ?2' | 'token_hash = ?2' | 'token_hash <> ?2',
+  value: string,
+  along: readonly D1PreparedStatement[] = [],
+): Promise<number> {
+  const devices = endingDevices(env, userId, which, value)
+  const done = await env.DB.batch([
+    ...devices,
+    env.DB.prepare(`delete from sessions where user_id = ?1 and ${which}`).bind(userId, value),
+    forgetEndedTargets(env, userId),
+    ...along,
+  ])
+  const ended = done[devices.length]?.meta.changes ?? 0
+  if (ended) await tellSignedOut(env, userId)
+  return ended
 }
 export async function endEverySession(
   env: Env,
   userId: string,
   { except = '', along = [] }: { except?: string; along?: readonly D1PreparedStatement[] } = {},
 ): Promise<number> {
-  const [sessions] = await env.DB.batch<Ended>([
-    env.DB.prepare('delete from sessions where user_id = ? and token_hash <> ? returning id, token_hash').bind(
-      userId,
-      except,
-    ),
+  return await endSessions(env, userId, 'token_hash <> ?2', except, [
     env.DB.prepare('delete from oauth_grants where user_id = ?').bind(userId),
     env.DB.prepare('delete from oauth_codes where user_id = ?').bind(userId),
     env.DB.prepare('delete from mcp_tokens where user_id = ? and session_hash is not ?').bind(userId, except),
     ...along,
   ])
-  const ending = sessions?.results ?? []
-  await sessionsEnded(env, userId, ending)
-  return ending.length
 }
 sessions.delete('/:id', async (context) => {
-  const user = context.get('user')
-  const { results: ending } = await context.env.DB.prepare(
-    'delete from sessions where user_id = ? and id = ? returning id, token_hash',
-  )
-    .bind(user.id, context.req.param('id'))
-    .all<Ended>()
-  await sessionsEnded(context.env, user.id, ending)
-  return context.json({ ok: ending.length > 0 })
+  const ended = await endSessions(context.env, context.get('user').id, 'id = ?2', context.req.param('id'))
+  return context.json({ ok: ended > 0 })
 })
 sessions.delete('/', async (context) => {
   const except = await sessionIn(context.req.header('authorization'))
@@ -328,21 +323,14 @@ auth.post('/signout', async (context) => {
   const token = tokenIn(context.req.header('authorization'))
   if (token) {
     const hash = await sha256(token)
-    const held = await context.env.DB.prepare('delete from sessions where token_hash = ? returning user_id, id')
+    const held = await context.env.DB.prepare('select user_id from sessions where token_hash = ?')
       .bind(hash)
-      .first<{ user_id: string; id: string | null }>()
-    if (held) {
-      await sessionsEnded(context.env, held.user_id, [{ id: held.id, token_hash: hash }])
-      return context.json({ ok: true })
-    }
+      .first<{ user_id: string }>()
+    if (held) await endSessions(context.env, held.user_id, 'token_hash = ?2', hash)
     const guest = await context.env.DB.prepare('delete from guest_sessions where token_hash = ? returning guest_id')
       .bind(hash)
       .first<{ guest_id: string }>()
-    if (guest) {
-      await roomsSignedOut(context.env, guest.guest_id)
-      await hooks().machines.machinesSignedOut(context.env, guest.guest_id, [hash])
-      await askHub(context.env, guest.guest_id, 'revoke', { 'x-orden-sessions': hash })
-    }
+    if (guest) await tellSignedOut(context.env, guest.guest_id)
   }
   return context.json({ ok: true })
 })

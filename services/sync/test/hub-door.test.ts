@@ -68,13 +68,7 @@ describe('the hub door', () => {
     expect(asked?.headers.get('x-orden-device')).toBe(DEVICE)
     expect(asked?.headers.get('x-orden-who')).toBe(userId('a@example.com'))
     expect(asked?.headers.get('x-orden-guest')).toBe('no')
-    expect(asked?.headers.get('x-orden-session')).toBe(
-      (
-        env.db.prepare('select id from sessions where user_id = ?').get(userId('a@example.com')) as {
-          id: string
-        }
-      ).id,
-    )
+    expect(asked?.headers.get('x-orden-session')).toBe(await sha256(token))
   })
   test('turns away a socket with no session, or a program’s token, on a socket that says to sign in', async () => {
     const nobody = await knock([subprotocol('nope'), `orden.device.${DEVICE}`])

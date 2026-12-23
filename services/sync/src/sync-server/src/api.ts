@@ -62,7 +62,6 @@ export {
   forgetEmptyGuest,
   guestForToken,
   guestMayReach,
-  guestSignedIn,
   newGuest,
   presentGuest,
   renameGuest,

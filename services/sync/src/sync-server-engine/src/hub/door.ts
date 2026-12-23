@@ -58,7 +58,7 @@ hubDoor.get('/', async (context) => {
     upgrade: 'websocket',
     'x-orden-device': named.device,
     'x-orden-who': who,
-    'x-orden-session': row.session_id ?? tokenHash,
+    'x-orden-session': tokenHash,
     'x-orden-guest': row.user_id ? 'no' : 'yes',
   })
   const opened = openDoor(answer, named.protocol)
