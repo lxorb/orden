@@ -439,10 +439,6 @@ describe('tree operations', () => {
     expect(await one(op('delete', { id: 'n' }, (await feed()).cursor))).toMatchObject({
       ok: true,
     })
-    const kept = env.db.prepare('select changes_by from notes where id = ?').get('n') as {
-      changes_by: string | null
-    }
-    expect(kept.changes_by).toBeNull()
   })
   test("refuse a delete that had not seen another device's words, though its own came since", async () => {
     const id = await made('Plan.md', 'first\n')
