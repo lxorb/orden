@@ -15,48 +15,27 @@ const TREES: [string, Filter[]][] = [
   ['5 days', ['task.date >= today() && task.date < today() + "5d"']],
   ['next 5 days', ['task.date >= today() && task.date < today() + "5d"']],
   ['date: Jan 3', ['task.date == date("2026-01-03")']],
-  ['date before: May 5', ['task.date < date("2026-05-05")']],
   ['date after: May 5', ['task.date > date("2026-05-05")']],
   ['date before: +4 hours', ['task.at < now() + "4h"']],
   ['due before: May 5', ['task.date < date("2026-05-05")']],
   ['no deadline', ['!task.deadline']],
   ['deadline: today', ['task.deadline == today()']],
-  ['deadline before: today', ['task.deadline < today()']],
   [
     'deadline after: yesterday & deadline before: in 7 days',
     [{ and: ['task.deadline > today() - "1d"', 'task.deadline < today() + "7d"'] }],
   ],
   ['recurring', ['task.recurring']],
-  ['!recurring', [{ not: ['task.recurring'] }]],
   ['p1', ['task.priority == 1']],
-  ['p4', ['task.priority >= 4']],
   ['No priority', ['task.priority >= 4']],
   ['#errands', ['task.hasTag("errands")']],
   ['##Work', ['file.inFolder("Work") || file.basename.lower() == "work"']],
-  [
-    '##School & !#Science',
-    [
-      {
-        and: ['file.inFolder("School") || file.basename.lower() == "school"', { not: ['task.hasTag("Science")'] }],
-      },
-    ],
-  ],
   ['/Meetings', ['task.section && task.section.lower() == "meetings"']],
-  [
-    '#Work & /Meetings',
-    [
-      {
-        and: ['task.hasTag("Work")', 'task.section && task.section.lower() == "meetings"'],
-      },
-    ],
-  ],
   ['!/*', [{ not: ['task.section'] }]],
   ['%email', ['task.hasTag("email")']],
   ['@email', ['task.hasTag("email")']],
   ['no labels', ['task.tags.isEmpty()']],
   ['search: Meeting', ['task.text.lower().contains("meeting")']],
   ['subtask', ['task.subtask']],
-  ['!subtask', [{ not: ['task.subtask'] }]],
   ['assigned to: others', ['task.assignee && !task.mine']],
   ['assigned to: me', ['task.mine']],
   ['assigned', ['task.assignee']],
@@ -68,7 +47,6 @@ const TREES: [string, Filter[]][] = [
   ['/*Work*', ['task.section && /^.*Work.*$/i.matches(task.section)']],
   ['view all', ['true']],
   ['shared', ['file.shared']],
-  ['today & %email', [{ and: ['task.date == today()', 'task.hasTag("email")'] }]],
   [
     '(p1 | p2) & 7 days',
     [

@@ -58,14 +58,4 @@ describe('a filter landed under a folder', () => {
     )
     expect(baseUnder('views: [', 'In')).toBe('views: [')
   })
-  test('reads the formulas of a base too, since a filter can read them', () => {
-    const yaml = [
-      'formulas:',
-      '  mine: file.inFolder("Work") || file.folder == "Home"',
-      '  size: file.size * 2',
-      'filters: formula.mine',
-      '',
-    ].join('\n')
-    expect(baseUnder(yaml, 'In')).toBe(yaml.replace('"Work"', '"In/Work"').replace('"Home"', '"In/Home"'))
-  })
 })

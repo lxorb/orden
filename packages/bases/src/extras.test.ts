@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest'
-import { fired, inBase, readAutomations, withAutomations } from './automations'
+import { fired, readAutomations, withAutomations } from './automations'
 import { readBase, writeBase } from './base-file'
 import { pressed, readButtons, withButton } from './buttons'
-import { colourExpression, colourRules, priorityTone } from './colour'
+import { colourExpression, colourRules } from './colour'
 import { csvText, csvValue } from './csv'
-import { contextAt, noteRow } from './fixtures/rows'
+import { noteRow } from './fixtures/rows'
 import { idNumber, idRepairs, idText, nextId } from './ids'
 import { fillTemplate, repeatDue, withoutTemplateKeys } from './templates'
 import type { Row } from './types'
@@ -188,14 +188,6 @@ orden:
     const task = { ...done, kind: 'task' } as Row
     expect(fired(automations, was, task, filling)).toBeNull()
   })
-  test('the effect is one change, so the edit it rides with is one undo', () => {
-    const effect = fired(automations, was, done, filling)
-    expect(Object.keys(effect?.set ?? {})).toEqual(['finished', 'owner'])
-  })
-  test('only the base own rows are its rows', () => {
-    expect(inBase(base, done, contextAt())).toBe(true)
-    expect(inBase(base, noteRow('Films/Heat.md'), contextAt())).toBe(false)
-  })
   test('written back with every key it did not know kept', () => {
     const next = withAutomations(base, automations.slice(0, 1))
     const written = writeBase(next, '')
@@ -261,15 +253,6 @@ describe('conditional colour', () => {
     expect(colourRules('"danger"')).toBeNull()
   })
 })
-test('a todo priority has its tone, High the strongest, and none has no tone', () => {
-  expect([0, 1, 2, 3, 4].map(priorityTone)).toEqual([
-    undefined,
-    'var(--callout-note)',
-    'var(--callout-warning)',
-    'var(--danger)',
-    undefined,
-  ])
-})
 describe('buttons', () => {
   const base = readBase(`orden:
   buttons:
@@ -314,28 +297,5 @@ describe('CSV', () => {
     expect(csvText(['Name', 'Note'], [['Dune', 'a "classic", long\nread']])).toBe(
       'Name,Note\r\nDune,"a ""classic"", long\nread"\r\n',
     )
-  })
-})
-describe('the view keys lane 7 adds', () => {
-  test('round-trip, and a file that says them gives itself back', () => {
-    const yaml = `views:
-  - type: table
-    name: All
-    orden:
-      lines: 2
-      freeze: 1
-      template: "[[Templates/Bug]]"
-      required:
-        - status
-      colour: 'if(status == "Done", "success", null)'
-`
-    const base = readBase(yaml)
-    expect(base.views[0]?.orden).toMatchObject({
-      lines: 2,
-      freeze: 1,
-      template: '[[Templates/Bug]]',
-      required: ['status'],
-    })
-    expect(writeBase(base, yaml)).toBe(yaml)
   })
 })

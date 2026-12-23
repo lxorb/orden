@@ -13,11 +13,7 @@ const FILES = [
   'orden-example.base',
 ]
 describe('a base read and written unchanged', () => {
-  test.each(FILES)('%s comes back byte for byte', (name) => {
-    const source = fixture(name)
-    expect(writeBase(readBase(source), source)).toBe(source)
-  })
-  test.each(FILES)('%s comes back the same through a copy of its base', (name) => {
+  test.each(FILES)('%s comes back byte for byte, through a copy of its base too', (name) => {
     const source = fixture(name)
     const copy = structuredClone(readBase(source))
     expect(writeBase(copy, source)).toBe(source)
@@ -240,16 +236,9 @@ describe('writing a change', () => {
     )
     expect(readBase(written)).toEqual(base)
   })
-  test('comments in the file survive a change', () => {
-    const source = '# my bugs\nviews:\n  - type: table # the main one\n    name: All\n'
-    const base = readBase(source)
-    const first = base.views[0]
-    if (!first) throw new Error('no view')
-    first.name = 'Everything'
-    expect(writeBase(base, source)).toBe('# my bugs\nviews:\n  - type: table # the main one\n    name: Everything\n')
-  })
   test('a comment stays with its view, sort or filter when another one goes or they change places', () => {
-    const source = `filters:
+    const source = `# mine
+filters:
   and:
     - a == 1 # first
     - b == 2 # second
@@ -266,7 +255,8 @@ views:
     base.filters = { and: ['b == 2'] }
     base.views.reverse()
     base.views[0]?.sort.reverse()
-    expect(writeBase(base, source)).toBe(`filters:
+    expect(writeBase(base, source)).toBe(`# mine
+filters:
   and:
     - b == 2 # second
 views:

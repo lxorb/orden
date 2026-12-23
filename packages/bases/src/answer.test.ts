@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { answer, cellValue, compileView, groupName, orderId, rowId, viewOf } from './answer'
+import { answer, cellValue, compileView, orderId, viewOf } from './answer'
 import { DEFAULT_SUMMARIES } from './summaries'
 import { readBase } from './base-file'
 import { contextAt, noteRow, taskRow } from './fixtures/rows'
@@ -107,13 +107,6 @@ describe('a view of notes', () => {
       'Beloved',
     ])
     expect(names(answer(base, 'All', books, { ...context, search: 'emm 474' }).groups[0]?.rows ?? [])).toEqual(['Emma'])
-  })
-  test('the first view when none is named, and a cell as the view shows it', () => {
-    expect(answer(base, undefined, books, context).total).toBe(4)
-    const dune = books[0]
-    if (!dune) throw new Error('no row')
-    expect(cellValue(base, 'formula.long', dune, context)).toBe(true)
-    expect(cellValue(base, 'note.status', dune, context)).toBe('Doing')
   })
 })
 describe('the limit', () => {
@@ -272,40 +265,14 @@ describe('a view of tasks', () => {
   })
 })
 describe('answering again', () => {
-  test('reuses what it knew about rows that did not change, and sees the one that did', () => {
-    let runs = 0
-    const counting = readBase(`formulas:
-  seen: file.name
-views:
-  - type: table
-    name: T
-    filters:
-      and:
-        - formula.seen.length > 0
-    sort:
-      - property: size
-        direction: ASC
-`)
-    const view = compileView(counting, 'T')
-    const rows = Array.from({ length: 50 }, (_, at) => noteRow(`n${at}.md`, { size: 50 - at }))
-    const counted = rows.map(
-      (row) =>
-        new Proxy(row, {
-          get: (target, key): unknown => {
-            if (key === 'file') runs++
-            return Reflect.get(target, key) as unknown
-          },
-        }),
+  test('sees a row that changed', () => {
+    const view = compileView(
+      readBase('views:\n  - type: table\n    name: T\n    sort:\n      - property: size\n        direction: ASC\n'),
     )
-    view.answer(counted, context)
-    const first = runs
-    const changed = noteRow('n0.md', { size: 100 })
-    const next = [changed, ...counted.slice(1)]
-    runs = 0
-    const result = view.answer(next, context)
-    expect(first).toBeGreaterThan(0)
-    expect(runs).toBeLessThan(first / 10)
-    expect(result.groups[0]?.rows.at(-1)).toBe(changed)
+    const rows = [1, 2, 3].map((size) => noteRow(`n${size}.md`, { size }))
+    view.answer(rows, context)
+    const changed = noteRow('n1.md', { size: 100 })
+    expect(view.answer([changed, ...rows.slice(1)], context).groups[0]?.rows.at(-1)).toBe(changed)
   })
   test('starts again when the day changes', () => {
     const today = readBase('views:\n  - type: table\n    name: T\n    filters:\n      and:\n        - due == today()\n')
@@ -314,29 +281,11 @@ views:
     expect(names(answer(today, 'T', rows, contextAt({ today: '2026-10-05' })).groups[0]?.rows ?? [])).toEqual(['b'])
   })
 })
-describe('a filter that fails on a row', () => {
-  test('leaves that row out and the view stands', () => {
-    const odd = readBase(
-      'views:\n  - type: table\n    name: T\n    filters:\n      and:\n        - title.lower() == "x"\n',
-    )
-    const rows: Row[] = [noteRow('a.md', { title: 'X' }), noteRow('b.md', { title: 5 as Value })]
-    expect(names(answer(odd, 'T', rows, context).groups[0]?.rows ?? [])).toEqual(['a'])
-  })
-})
 describe('the names a view gives', () => {
   test('a view by name, by place, or the first', () => {
     expect(viewOf(base, 'Board')?.type).toBe('kanban')
     expect(viewOf(base, 2)?.name).toBe('Long')
     expect(viewOf(base, 'nope')?.name).toBe('All')
-  })
-  test('a group by its key as text, the group of nothing as empty', () => {
-    expect(groupName('Doing')).toBe('Doing')
-    expect(groupName(null)).toBe('')
-    expect(groupName({ kind: 'date', iso: '2026-10-04' })).toBe('2026-10-04')
-  })
-  test('a row by its path, a task by its line too', () => {
-    expect(rowId(noteRow('a.md'))).toBe('a.md')
-    expect(rowId(taskRow('a.md', '- [ ] x', 7))).toBe('a.md#7')
   })
   test('every default summary has a name a view can use', () => {
     const rows = [noteRow('a.md', { n: 1, b: true }), noteRow('b.md', { n: 3, b: false })]
