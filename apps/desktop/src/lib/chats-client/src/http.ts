@@ -137,6 +137,10 @@ export async function searchOnAccount(query: string, chat?: string): Promise<Hit
     return message && isRecord(one) ? [{ chat: String(one.chat), message }] : []
   })
 }
+export async function keptBlobs(hashes: readonly string[]): Promise<ReadonlySet<string> | null> {
+  const said = await ask('/v2/blobs/have', { body: { hashes } }).catch(() => ({ kept: [] }))
+  return isRecord(said) && Array.isArray(said.kept) ? new Set(said.kept.map(String)) : null
+}
 export async function putBlob(hash: string, bytes: Uint8Array): Promise<boolean | null> {
   try {
     const response = await account.signIn?.ask((token) =>

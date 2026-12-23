@@ -205,6 +205,9 @@ export class MemoryServer implements ChatServer {
     this.blocked = this.blocked.filter((one) => one !== who)
     return Promise.resolve(true)
   }
+  keptBlobs(hashes: readonly string[]): Promise<ReadonlySet<string>> {
+    return Promise.resolve(new Set(hashes.filter((one) => this.files.has(one))))
+  }
   putBlob(hash: string, bytes: Uint8Array): Promise<boolean> {
     this.files.set(hash, new Blob([new Uint8Array(bytes)]))
     return Promise.resolve(true)

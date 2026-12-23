@@ -15,7 +15,6 @@ export const kept = owed<HeldFile>('chat-file')
 class HeldFiles {
   private list = $state.raw<readonly HeldFile[]>([])
   private posted = $state.raw<ReadonlySet<string>>(new Set())
-  private readonly there = new WeakSet<Blob>()
   async read(who: string): Promise<void> {
     const found = await kept.of(who).catch(() => [])
     const here = new Set(this.list.map((one) => one.id))
@@ -61,19 +60,22 @@ class HeldFiles {
   async up(
     who: string,
     event: Event,
+    keptOf: (hashes: readonly string[]) => Promise<ReadonlySet<string> | null>,
     put: (hash: string, bytes: Uint8Array) => Promise<boolean | null>,
   ): Promise<boolean | null> {
-    for (const { hash, preview } of postIn(event)?.files ?? []) {
-      const file = this.list.find((one) => one.who === who && one.ref.hash === hash)
-      for (const [name, part] of [
-        [hash, file?.blob],
-        [preview, file?.preview],
-      ] as const) {
-        if (!name || !part || this.there.has(part)) continue
-        const went = await put(name, new Uint8Array(await part.arrayBuffer()))
-        if (!went) return went
-        this.there.add(part)
-      }
+    const parts = new Map(
+      (postIn(event)?.files ?? []).flatMap(({ hash, preview }) => {
+        const file = this.list.find((one) => one.who === who && one.ref.hash === hash)
+        const small = preview && file?.preview ? [[preview, file.preview] as const] : []
+        return file ? [[hash, file.blob] as const, ...small] : []
+      }),
+    )
+    if (!parts.size) return true
+    const there = await keptOf([...parts.keys()])
+    if (!there) return null
+    for (const [hash, part] of parts) {
+      const went = there.has(hash) || (await put(hash, new Uint8Array(await part.arrayBuffer())))
+      if (!went) return went
     }
     return true
   }

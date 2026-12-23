@@ -71,7 +71,12 @@ export function remoteFor({ server, me }: Grounds, id: string, heard: (listed: C
       for (const said of events) {
         const event = await named(said, membersOf)
         if (!event) break
-        const went = await heldFiles.up(id, event, (hash, bytes) => asked(() => server.putBlob(hash, bytes)))
+        const went = await heldFiles.up(
+          id,
+          event,
+          (hashes) => asked(() => server.keptBlobs(hashes)),
+          (hash, bytes) => asked(() => server.putBlob(hash, bytes)),
+        )
         if (went) whole.push(event)
         else if (went === false) refused.push({ id: event.id, refused: 'large' })
       }

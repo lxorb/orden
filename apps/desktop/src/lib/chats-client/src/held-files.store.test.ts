@@ -3,15 +3,24 @@ import type { Event } from '@orden/chats'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const CHAT = `c_${'1'.repeat(32)}`
-const server = vi.hoisted((): { blobs: number; up: string[]; sent: Event[] } => ({ blobs: 200, up: [], sent: [] }))
+const server = vi.hoisted((): { blobs: number; up: string[]; sent: Event[]; loses: boolean } => ({
+  blobs: 200,
+  up: [],
+  sent: [],
+  loses: false,
+}))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),
-  request: (path: string, { body }: { body?: { events?: Event[] } }) => {
+  request: (path: string, { body }: { body?: { events?: Event[]; hashes?: string[] } }) => {
     if (path.endsWith('/members')) return Promise.resolve({ members: [] })
+    if (body?.hashes) return Promise.resolve({ kept: body.hashes.filter((one) => server.up.includes(one)) })
     if (!body?.events) return Promise.reject(new TypeError('Failed to fetch'))
     server.sent.push(...body.events)
     const seqOf = (one: Event, at: number) => (one.kind === 'schedule' ? 0 : at + 1)
-    return Promise.resolve({ results: body.events.map((one, at) => ({ id: one.id, seq: seqOf(one, at), at: 1 })) })
+    if (!server.loses)
+      return Promise.resolve({ results: body.events.map((one, at) => ({ id: one.id, seq: seqOf(one, at), at: 1 })) })
+    Object.assign(server, { loses: false, up: [] })
+    return Promise.resolve({ results: body.events.map((one) => ({ id: one.id, refused: 'invalid' })) })
   },
 }))
 vi.stubGlobal('fetch', (url: string) => {
@@ -86,6 +95,21 @@ test('a scheduled message takes the files of its draft, and changing it later le
   expect(held(other).list).toHaveLength(1)
   expect(await placed(2)).toMatchObject({ body: 'At ten', files: [ref] })
   expect(held(other).list).toHaveLength(1)
+})
+test('a message refused because the account let its files go sends them again when it is tried again', async () => {
+  await (await begun()).chats.forget(true)
+  const { chats, photo, held } = await begun()
+  const ref = await photo(CHAT)
+  if (!ref) throw new Error('the photo was not held')
+  server.loses = true
+  const message = await chats.post(CHAT, { body: 'Look', files: held(CHAT).files, account: 'ana' })
+  const view = chats.open(CHAT)
+  await vi.waitFor(() => expect(view.pending.map((one) => one.refused)).toEqual(['invalid']))
+  expect(server.up).toEqual([])
+  await chats.retry(CHAT, message)
+  const tries = () => server.sent.filter((one) => 'message' in one && one.message === message)
+  await vi.waitFor(() => expect(tries()).toHaveLength(2))
+  expect(server.up).toEqual([ref.hash, ref.preview])
 })
 test('a WebP that moves goes as it is, without where it was taken', async () => {
   const { held } = await begun()
