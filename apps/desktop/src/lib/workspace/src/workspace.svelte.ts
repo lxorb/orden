@@ -1785,7 +1785,7 @@ class Workspace {
   }
   private replacedHere(how: OpenHow): Tab | null {
     if (!viewport.touch || !how.preview || how.activate === false) return null
-    const tab = this.showing(this.panes.focusedId)
+    const tab = this.active
     return tab && tab.path !== null && tab.essential === null && TAB_KINDS[tab.kind].fileDocument ? tab : null
   }
   private takePlaceOf(was: Tab, tab: Tab) {

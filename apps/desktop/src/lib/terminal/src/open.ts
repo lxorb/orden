@@ -30,9 +30,8 @@ export async function openTerminal(shellId?: string, where: Where = {}): Promise
   return workspace.openUnsaved('terminal', text, shellName(shell), where.beside ?? null, where.activate ?? true)
 }
 function hereFolder(): string | null {
-  const showing = workspace.showing(workspace.panes.focusedId)?.path ?? null
   const roots = workspace.spaces.map((space) => space.root)
-  return startingFolder(showing, workspace.activeSpace?.root ?? null, roots)
+  return startingFolder(workspace.active?.path ?? null, workspace.activeSpace?.root ?? null, roots)
 }
 export async function shellRows(make: (shell: Shell) => void): Promise<MenuEntry[]> {
   const list = await shells.ask()

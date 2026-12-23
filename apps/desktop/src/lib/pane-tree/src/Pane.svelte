@@ -29,18 +29,24 @@
     reloading,
     Unloaded,
   } from '../../ui-kit/src/api'
-  import { alone, followHref, followNote, tabOverview, workspace, pull, fileInto } from '../../workspace/src/api'
+  import {
+    alone,
+    followHref,
+    followNote,
+    landingOver,
+    tabOverview,
+    workspace,
+    pull,
+    fileInto,
+  } from '../../workspace/src/api'
   import type { Tab } from '../../documents/src/api'
   import {
     type Pane,
     panesIn,
     paneToward,
     topRow,
-    type Landing,
     EDGE,
     inside,
-    type Zone,
-    zoneAt,
     keepsScroll,
     scrollKeyOf,
     views,
@@ -74,6 +80,7 @@
 
   const { pane }: { pane: Pane } = $props()
   const here = whileHere()
+  const inUse = $derived(workspace.panes.focusedId === pane.id)
   const tab = $derived(workspace.showing(pane.id))
   const scrollKept = $derived(scrollKeyOf(tab, workspace.windowSlot))
   const behind = $derived(tab ? noteBehind(tab) : null)
@@ -87,7 +94,7 @@
   })
   const front = $derived(tab ? `${tab.kind} ${tab.id} ${tab.at}` : 'empty')
   $effect(() => {
-    if (workspace.panes.focusedId === pane.id && !front.startsWith('web ')) untrack(keyboardOutOfPages)
+    if (inUse && !front.startsWith('web ')) untrack(keyboardOutOfPages)
   })
   const stripped = $derived(
     workspace.panes.count > 1 &&
@@ -143,7 +150,7 @@
     log('error', `note head failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
   }
   function takeColumn(id: string) {
-    if (id === pane.activeTabId && workspace.panes.focusedId === pane.id) return
+    if (id === pane.activeTabId && inUse) return
     workspace.focusPane(pane.id)
     workspace.activate(id)
   }
@@ -254,29 +261,25 @@
   function nameBlock(path: string, line: number, from: Tab): Promise<string | null> {
     return links.nameBlock(path, line, from.path)
   }
-  function zoneOf(event: DragEvent & { currentTarget: HTMLElement }): Zone {
-    const box = event.currentTarget.getBoundingClientRect()
-    const moving = workspace.panes.dragging?.tabId ?? null
-    return zoneAt(box, event.clientX, event.clientY, (side) => workspace.canLand(side, pane.id, moving))
-  }
-  function answers(event: DragEvent, zone: Zone): boolean {
-    return isTreeDrag(event.dataTransfer) && !(keepsMiddle && zone === 'middle')
+  function landingOf(event: DragEvent & { currentTarget: HTMLElement }) {
+    if (!isTreeDrag(event.dataTransfer)) return null
+    const at = landingOver(event.currentTarget, event, workspace.panes.dragging?.tabId ?? null)
+    return keepsMiddle && at?.zone === 'middle' ? null : at
   }
   function over(event: DragEvent & { currentTarget: HTMLElement }) {
-    const where = zoneOf(event)
-    if (!answers(event, where)) {
+    const at = landingOf(event)
+    if (!at) {
       if (workspace.panes.landing?.paneId === pane.id) workspace.panes.landing = null
       return
     }
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    workspace.panes.landing = { kind: 'pane', paneId: pane.id, zone: where }
+    workspace.panes.landing = at
   }
   function drop(event: DragEvent & { currentTarget: HTMLElement }) {
-    const where = zoneOf(event)
-    if (!answers(event, where)) return
+    const landing = landingOf(event)
+    if (!landing) return
     event.preventDefault()
-    const landing: Landing = { kind: 'pane', paneId: pane.id, zone: where }
     const paths = dragged(event.dataTransfer)
     workspace.panes.landing = null
     workspace.panes.dropped()
@@ -314,7 +317,7 @@
     </div>
   {/if}
 
-  <div class="card" use:working={() => (workspace.panes.focusedId === pane.id && tab ? tab.note.key : null)}>
+  <div class="card" use:working={() => (inUse && tab ? tab.note.key : null)}>
     <Door open={finding} load={() => findBar()} loud>
       {#snippet children(FindBar)}
         <FindBar
@@ -354,7 +357,7 @@
         {#if tab && behind && locked}
           {#key tab.id}
             {#await lockScreen() then LockScreen}
-              <LockScreen path={behind} focused={workspace.panes.focusedId === pane.id} />
+              <LockScreen path={behind} focused={inUse} />
             {:catch}
               <Unloaded />
             {/await}
@@ -436,7 +439,7 @@
       </div>
     {/each}
 
-    {#if paneCorners.draw && workspace.panes.focusedId === pane.id}
+    {#if paneCorners.draw && inUse}
       {@render paneCorners.draw()}
     {/if}
   </div>
@@ -454,7 +457,7 @@
 
 {#snippet surface(load: () => Promise<Component<SurfaceProps>>, one: Tab, here: boolean)}
   {#await load() then Surface}
-    <Surface tab={one} focused={here && workspace.panes.focusedId === pane.id} shown={here} />
+    <Surface tab={one} focused={here && inUse} shown={here} />
   {:catch}
     <Unloaded />
   {/await}
@@ -470,7 +473,7 @@
         graph={picture}
         whole
         current={workspace.relativeNote}
-        focused={here && workspace.panes.focusedId === pane.id}
+        focused={here && inUse}
         onopen={(path: string, how: OpenHow) => workspace.openRelative(path, how)}
         onescape={() => void workspace.closeAsking(one.id)}
       />
@@ -485,7 +488,7 @@
     {/await}
   {:else if as === 'reading'}
     {#await tabSurfaces.reading() then Reading}
-      <Reading tab={one} focused={here && workspace.panes.focusedId === pane.id} head={readingHead} />
+      <Reading tab={one} focused={here && inUse} head={readingHead} />
     {:catch}
       <Unloaded />
     {/await}
@@ -513,7 +516,7 @@
     }
     tab={one}
     {shown}
-    focused={front && workspace.panes.focusedId === pane.id}
+    focused={front && inUse}
     {kept}
     {parked}
     {handoff}

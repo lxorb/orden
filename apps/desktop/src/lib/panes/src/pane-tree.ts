@@ -29,6 +29,9 @@ export function panesIn(frame: Frame): Pane[] {
 export function paneIn(frame: Frame, id: string): Pane | null {
   return panesIn(frame).find((one) => one.id === id) ?? null
 }
+export function paneInUse(frame: Frame, id: string): Pane {
+  return paneIn(frame, id) ?? panesIn(frame)[0] ?? pane(id)
+}
 const shareOf = (parts: readonly Part[]): number => parts.reduce((sum, one) => sum + one.share, 0)
 export const even = (frames: readonly Frame[]): Part[] => frames.map((frame) => ({ share: 1 / frames.length, frame }))
 export function joined(id: string, along: Along, parts: readonly Part[]): Frame {

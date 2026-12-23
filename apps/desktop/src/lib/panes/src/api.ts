@@ -1,3 +1,4 @@
+export { boxOfPane, paneAround } from './boxes'
 export { holdScroll, keepsScroll, scrollKeyOf } from './kept-scroll'
 export {
   type Along,
@@ -10,11 +11,11 @@ export {
   type Pane,
   pane,
   paneIn,
+  paneInUse,
   paneToward,
   panesIn,
   placesIn,
   type Split,
-  splitsIn,
   topRow,
   type Toward,
   tracks,

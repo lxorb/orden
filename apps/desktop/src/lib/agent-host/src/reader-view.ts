@@ -1,7 +1,7 @@
 import { type AgentAnswer, type SettingsSectionId, settingsWindow } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
-import { type Along, paneToward, splitsIn, type Toward } from '../../panes/src/api'
+import { type Along, paneToward, type Toward } from '../../panes/src/api'
 import { type Call, done, openedBy, Refused } from '../../agent-verbs/src/api'
 
 export function readersView(call: Call, what: string): void {
@@ -80,7 +80,7 @@ export function arrangePanes(call: Call, layout: string, tab: Tab | null): void 
       split(layout === 'columns' ? 'row' : 'column', tab?.id)
       return
     case 'even':
-      for (const one of splitsIn(workspace.panes.frame)) workspace.panes.equalise(one.id)
+      workspace.panes.equalise()
       return
     case 'single': {
       const into = workspace.panes.focusedId

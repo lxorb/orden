@@ -381,7 +381,7 @@ describe('a tab an agent makes', () => {
 })
 test('the views, the tabs and the panes are the reader’s to open, move and arrange, never an agent’s', async () => {
   const ops: [string, Args, ReturnType<typeof vi.fn>, unknown[]][] = [
-    ['arrange', { layout: 'even' }, workspace.panes.equalise, ['s1']],
+    ['arrange', { layout: 'even' }, workspace.panes.equalise, []],
     ['open', { view: 'graph' }, workspace.openGraph, []],
     ['open', { view: 'scratchpad' }, showPad, [null, false]],
     ['open', { view: 'settings', section: 'ai' }, settings.show, ['ai']],

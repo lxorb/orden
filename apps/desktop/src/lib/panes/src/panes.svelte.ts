@@ -12,6 +12,7 @@ import {
   pane,
   type Pane,
   paneIn,
+  paneInUse,
   panesIn,
   splitsIn,
   withoutPane,
@@ -26,7 +27,7 @@ export interface Dragging {
 }
 export class Panes {
   frame = $state<Frame>(pane(identifier()))
-  focusedId = $state('')
+  private inUse = $state('')
   wide = $state(0)
   tall = $state(0)
   fills = $state<string | null>(null)
@@ -67,23 +68,18 @@ export class Panes {
   private settling: (() => void) | null = null
   private readonly changed: () => void
   constructor(changed: () => void) {
-    const first = pane(identifier())
-    this.frame = first
-    this.focusedId = first.id
     this.changed = changed
   }
   readonly all: Pane[] = $derived(panesIn(this.frame))
   readonly count: number = $derived(this.all.length)
-  readonly focused: Pane = $derived.by(() => {
-    const [first] = this.all
-    return paneIn(this.frame, this.focusedId) ?? first ?? pane(this.focusedId)
-  })
+  readonly focused: Pane = $derived(paneInUse(this.frame, this.inUse))
+  readonly focusedId: string = $derived(this.focused.id)
   at(id: string): Pane | null {
     return paneIn(this.frame, id)
   }
   focus(id: string) {
     if (id === this.focusedId || !paneIn(this.frame, id)) return
-    this.focusedId = id
+    this.inUse = id
     this.changed()
   }
   focusNext() {
@@ -111,15 +107,14 @@ export class Panes {
     if (!this.splittable(along, id)) return null
     const made = pane(identifier())
     this.frame = withSplit(this.frame, id, along, made, identifier(), near)
-    this.focusedId = made.id
+    this.inUse = made.id
     this.changed()
     return paneIn(this.frame, made.id)
   }
   close(id: string): boolean {
     if (this.count < 2) return false
-    const at = this.all.findIndex((one) => one.id === id)
+    if (this.focusedId === id) this.inUse = this.all[this.all.findIndex((one) => one.id === id) - 1]?.id ?? ''
     this.frame = withoutPane(this.frame, id)
-    if (this.focusedId === id) this.focusedId = (this.all[at - 1] ?? this.all[0])?.id ?? id
     this.changed()
     return true
   }
@@ -131,10 +126,10 @@ export class Panes {
     this.sliding = null
     this.changed()
   }
-  equalise(id: string) {
-    const split = splitsIn(this.frame).find((one) => one.id === id)
-    if (!split) return
-    split.parts = even(split.parts.map((one) => one.frame))
+  equalise(id?: string) {
+    for (const split of splitsIn(this.frame)) {
+      if (id === undefined || split.id === id) split.parts = even(split.parts.map((one) => one.frame))
+    }
     this.changed()
   }
   setLinked(id: string, on: boolean) {
@@ -179,14 +174,12 @@ export class Panes {
   }
   collapse() {
     if (this.count < 2) return
-    const kept = this.focused
-    this.frame = kept
-    this.focusedId = kept.id
+    this.frame = this.focused
     this.changed()
   }
   restore(frame: Frame, focusedId: string) {
     this.frame = frame
-    this.focusedId = paneIn(frame, focusedId) ? focusedId : (panesIn(frame)[0]?.id ?? focusedId)
+    this.inUse = focusedId
   }
 }
 export type Around = 'others' | 'right' | 'all'

@@ -3,6 +3,7 @@ import { mount } from 'svelte'
 import { hiddenKinds } from '../../gates/src/api'
 import { overlays, viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
+import { boxOfPane } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Anchor, type From, fromOf, REENTRY, siteOf, spot, whereOf } from './card'
 import TabCard from './TabCard.svelte'
@@ -180,9 +181,7 @@ function wide(): number {
   return WIDE_REM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
 }
 function overlaps(paneId: string, box: Box): boolean {
-  const pane = document.querySelector(`[data-pane="${CSS.escape(paneId)}"]`)
-  if (!pane) return false
-  const at = pane.getBoundingClientRect()
-  return at.left < box.right && box.left < at.right && at.top < box.bottom && box.top < at.bottom
+  const at = boxOfPane(paneId)?.getBoundingClientRect()
+  return !!at && at.left < box.right && box.left < at.right && at.top < box.bottom && box.top < at.bottom
 }
 export const hovering = new Hovering()

@@ -3,6 +3,7 @@ import { overlays, penDown, viewport } from '../../ui-kit/src/api'
 import { dur, isDesktop, isMobile } from '../../platform/src/api'
 import { webPages } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
+import { boxOfPane, paneAround } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { swipeChoice } from './choice.svelte'
 import { chainOf, taken } from './edge'
@@ -62,10 +63,6 @@ function goes(tab: Tab): Record<Side, boolean> {
   }
   return { left: can('left'), right: can('right') }
 }
-function paneOf(tab: Tab): HTMLElement | null {
-  const all = document.querySelectorAll<HTMLElement>('[data-pane]')
-  return Array.from(all).find((one) => one.dataset.pane === tab.paneId) ?? null
-}
 function roomOf(pane: HTMLElement): Room {
   const page = pane.querySelector('.hole')
   const box = (page ?? pane).getBoundingClientRect()
@@ -76,7 +73,7 @@ function roomOf(pane: HTMLElement): Room {
 function draw(one: Live) {
   const { phase, side, progress } = one.swipe.shown
   if (!one.room) {
-    const pane = paneOf(one.tab)
+    const pane = boxOfPane(one.tab.paneId)
     if (!pane) return
     one.room = roomOf(pane)
   }
@@ -237,11 +234,11 @@ export function touchpad(fingers: number): void {
 }
 function tabUnder(target: EventTarget | null): { tab: Tab; pane: HTMLElement; at: Element } | null {
   if (!(target instanceof Element) || overlays.depth > 0) return null
-  const pane = target.closest<HTMLElement>('[data-pane]')
+  const pane = paneAround(target)
   if (!pane || target.closest('[data-chrome]')) return null
-  const tab = workspace.showing(pane.dataset.pane ?? '')
+  const tab = workspace.showing(pane.id)
   if (!tab || tab.kind === 'web') return null
-  return { tab, pane, at: target }
+  return { tab, pane: pane.box, at: target }
 }
 function fromTouchpad(event: WheelEvent, streaming: boolean): boolean {
   if (event.deltaMode !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) {
@@ -253,8 +250,7 @@ function fromTouchpad(event: WheelEvent, streaming: boolean): boolean {
 const slid = new Slid()
 function scrolled(event: Event) {
   if (!(event.target instanceof Element)) return
-  const pane = event.target.closest<HTMLElement>('[data-pane]')?.dataset.pane ?? null
-  slid.heard(event.target, pane, event.timeStamp)
+  slid.heard(event.target, paneAround(event.target)?.id ?? null, event.timeStamp)
 }
 function scrollsUnder(event: WheelEvent, under: { tab: Tab; pane: HTMLElement; at: Element }) {
   if (event.defaultPrevented) return KEPT
@@ -270,7 +266,7 @@ function pictured(target: EventTarget | null): Live | null {
   if (!(target instanceof Element) || overlays.depth > 0 || target.closest('[data-chrome]')) {
     return null
   }
-  return target.closest<HTMLElement>('[data-pane]')?.dataset.pane === one.tab.paneId ? one : null
+  return paneAround(target)?.id === one.tab.paneId ? one : null
 }
 function wheeled(event: WheelEvent) {
   if (!swipeChoice.on || !fromTouchpad(event, live !== null)) return

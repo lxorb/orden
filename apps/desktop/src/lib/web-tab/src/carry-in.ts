@@ -4,8 +4,7 @@ import { readWebFile } from '@orden/scan/shortcut'
 import { isExplorerDrag, isTreeDrag } from '../../ui-kit/src/api'
 import { invoke, isDesktop, readText } from '../../platform/src/api'
 import { diskPathOf } from '../../web-backend/src/api'
-import { workspace } from '../../workspace/src/api'
-import { zoneAt } from '../../panes/src/api'
+import { landingOver, workspace } from '../../workspace/src/api'
 
 export interface Carrying {
   files: string[]
@@ -80,13 +79,7 @@ function tell(tab: string, phase: 'over' | 'leave' | 'drop', x: number, y: numbe
   })
 }
 function inMiddle(hole: HTMLElement, event: DragEvent): boolean {
-  const pane = hole.closest<HTMLElement>('[data-pane]')
-  const id = pane?.dataset.pane
-  if (!pane || !id) return true
-  const zone = zoneAt(pane.getBoundingClientRect(), event.clientX, event.clientY, (side) =>
-    workspace.canLand(side, id, null),
-  )
-  return zone === 'middle'
+  return (landingOver(hole, event, null)?.zone ?? 'middle') === 'middle'
 }
 function pointOf(hole: HTMLElement, event: DragEvent, zoom: number) {
   const box = hole.getBoundingClientRect()

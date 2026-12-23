@@ -1,9 +1,9 @@
 import { dropTarget, targetFor } from '../../tree/src/api'
 import { dur, samePath } from '../../platform/src/api'
-import { workspace } from '../../workspace/src/api'
+import { landingOver, workspace } from '../../workspace/src/api'
 import { isUnsaved, type Tab } from '../../documents/src/api'
 import { canWriteAt, mayCarryBetween } from '../../sharing/src/api'
-import { type Landing, zoneAt } from '../../panes/src/api'
+import type { Landing } from '../../panes/src/api'
 import type { Bounds } from './layout'
 import { keyOf, stripOf, type TabDrag } from './drag.svelte'
 import { droppedOnBookmarks, overBookmarks } from './bookmark-drop'
@@ -17,12 +17,9 @@ function landingAt(x: number, y: number, tabId: string, paneId: string): Landing
     const id = other.dataset.strip ?? ''
     return id === paneId ? null : (stripOf(id)?.landingAt(x) ?? null)
   }
-  const box = under?.closest<HTMLElement>('[data-pane]')
-  const id = box?.dataset.pane
-  if (!box || !id) return null
-  const zone = zoneAt(box.getBoundingClientRect(), x, y, (side) => workspace.canLand(side, id, tabId))
-  if (zone === 'middle' && under?.closest('[data-chat-drop]')) return null
-  return zone === 'middle' && id === paneId ? null : { kind: 'pane', paneId: id, zone }
+  const landing = landingOver(under, { clientX: x, clientY: y }, tabId)
+  if (landing?.zone !== 'middle') return landing
+  return landing.paneId === paneId || under?.closest('[data-chat-drop]') ? null : landing
 }
 export function follow(drag: TabDrag, paneId: string) {
   const tabId = drag.tabId
