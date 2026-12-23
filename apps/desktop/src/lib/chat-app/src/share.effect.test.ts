@@ -84,7 +84,11 @@ test('a share goes to the chat chosen in the space chosen as the account here, a
   await again
   expect(world.said.at(-1)).toBe('Waiting to send to Chat')
 })
-test('Save after a part failed sends what is left, and nothing twice (lxorb/orden-issues#2556)', async () => {
+test.each([
+  ['c2', [10, 2]],
+  ['c3', [10, 10, 2]],
+])('Save after a part for c2 failed gives %s every part once (lxorb/orden-issues#2556)', async (again, files) => {
+  world.spaces = [{ id: 'team', name: 'Team', icon: null, shared: true }]
   const items = Array.from({ length: 12 }, (_, at) => item({ name: `${String(at)}.pdf`, size: 1 }))
   let failing = true
   const flaky: Parameters<typeof askChat>[4] = (chat, draft, files) => {
@@ -94,15 +98,16 @@ test('Save after a part failed sends what is left, and nothing twice (lxorb/orde
   }
   const done = askChat(JSON.stringify({ subject: '', items }), 'word', new ChatNav(), chats, flaky)
   await sheet()
-  pressed('[data-share-place="c1"]')
+  pressed('[data-share-place="c2"]')
   pressed('[data-share-save]')
   await vi.waitFor(() => expect(failing).toBe(false))
   await vi.waitFor(() => {
+    pressed(`[data-share-place="${again}"]`)
     pressed('[data-share-save]')
-    expect(world.sent).toHaveLength(2)
+    expect(world.sent).toHaveLength(files.length)
   })
   await done
-  expect(world.sent.map((one) => (one as unknown[])[2])).toEqual([10, 2])
+  expect(world.sent.map((one) => (one as unknown[])[2])).toEqual(files)
 })
 test('Cancel sends nothing', async () => {
   const done = askChat(SHARE, 'word', new ChatNav(), chats, share)
