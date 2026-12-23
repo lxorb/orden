@@ -81,6 +81,29 @@ describe('setting up and unlocking', () => {
     expect(await store.unlock({ password: PASSWORD })).toBe(true)
     expect(store.items.map((item) => item.content.title)).toEqual(['Mail'])
   })
+  test('locking while an item is written shows nothing, and the item is kept', async () => {
+    const { store } = await fresh()
+    const put = Reflect.get(IDBObjectStore.prototype, 'put') as (this: IDBObjectStore, row: unknown) => IDBRequest
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, row) {
+      store.lock()
+      return put.call(this, row) as IDBRequest<IDBValidKey>
+    })
+    await store.create(personal(store), login('Mail'))
+    writing.mockRestore()
+    expect(store.state).toBe('locked')
+    expect(store.items).toEqual([])
+    expect((await reopened()).items.map((item) => item.content.title)).toEqual(['Mail'])
+  })
+  test('locking while the password is checked keeps it locked', async () => {
+    const { store } = await fresh()
+    await store.create(personal(store), login('Mail'))
+    store.lock()
+    const opening = store.unlock({ password: PASSWORD })
+    store.lock()
+    expect(await opening).toBe(false)
+    expect(store.state).toBe('locked')
+    expect(store.items).toEqual([])
+  })
   test('a wrong password answers false and throws nothing', async () => {
     const { store } = await fresh()
     store.lock()
