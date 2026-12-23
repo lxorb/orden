@@ -8,26 +8,17 @@ import { commandRowsLoaded, searching } from '@orden/contracts'
 import { appCommands } from '../../commands/src/api'
 import { links } from '../../link-index/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
-import {
-  extensionOf,
-  folderOf,
-  insideSpace,
-  isMarkdownPath,
-  nameOf,
-  nameToWrite,
-  relativeTo,
-  waited,
-} from '../../platform/src/api'
+import { extensionOf, folderOf, insideSpace, isMarkdownPath, nameOf, nameToWrite, waited } from '../../platform/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Road, said, type Said, words, yes } from './args'
 import { publishStatus } from './answers'
+import { ended } from './ended.svelte'
 import { keptFromAgents } from './front'
 import { movedIn, movedPath, withExtension } from './moving'
 import { agentsMayAll, insidePath, noteFor, relativeIn, spaceFor, spaceToWrite } from './space'
 
 const SEARCH_PATIENCE = 8000
-const LOOKING_AGAIN = 50
 export async function openNote(args: Said): Promise<unknown> {
   const space = await spaceFor(args)
   const asked = said(args, 'path')
@@ -59,35 +50,25 @@ export async function newNote(args: Said): Promise<unknown> {
   const path = insideSpace(space.root, relative)
   agentsMayAll(path, relative)
   const before = await workspace.noteText(path)
+  if (before !== null && !append && !prepend) {
+    throw new Error(`${relative} is already there: say append or prepend to add to it`)
+  }
   if (before !== null) {
-    if (!append && !prepend) {
-      throw new Error(`${relative} is already there: say append or prepend to add to it`)
-    }
-    agentsMayAll(path, relative)
-    const after = append ? joined(before, content) : prepended(before, content)
-    wroteTo(relative, await workspace.replaceInNotes([whole(path, before, after)]))
-    if (!silent) await workspace.open(path)
-    return { path: relative, added: true }
+    const make = (now: string) => (append ? joined(now, content) : prepended(now, content))
+    wroteTo(relative, await workspace.replaceInNotes([{ path, make }]))
+  } else {
+    if (append) (await import('../../sync-store/src/api')).sync.mergeable(path)
+    await laid(path, relative, content)
   }
-  const wasShowing = workspace.activeTabId
-  if (append) {
-    const { sync } = await import('../../sync-store/src/api')
-    sync.mergeable(path)
-  }
-  const folder = folderOf(relative)
-  await workspace.createNote(folder ? insideSpace(space.root, folder) : space.root, withExtension(nameOf(relative)))
-  const made = workspace.active
-  if (content) {
-    workspace.replace(content)
-    await workspace.writeNow()
-  }
-  if (silent && made) {
-    workspace.close(made.id)
-    if (wasShowing !== null && workspace.tabs.some((tab) => tab.id === wasShowing)) {
-      workspace.activate(wasShowing)
-    }
-  }
-  return { path: relativeTo(space.root, made?.path ?? path), added: false }
+  if (!silent) await workspace.open(path)
+  return { path: relative, added: before !== null }
+}
+async function laid(path: string, relative: string, content: string): Promise<void> {
+  if (!(await writeIfAbsent(path, content))) throw new Error(`${relative} is already there`)
+  workspace.undone.record({ kind: 'create', path })
+  await workspace.loadTree()
+  const { sync } = await import('../../sync-store/src/api')
+  sync.nudge()
 }
 export function appendNote(args: Said): Promise<unknown> {
   return newNote({ ...args, append: true, prepend: false })
@@ -126,11 +107,7 @@ export async function searchSpace(args: Said): Promise<unknown> {
   const search = searching()?.panel
   if (!search) throw new Error('search is not here')
   search.ask(query)
-  const until = Date.now() + SEARCH_PATIENCE
-  while (Date.now() < until) {
-    await waited(LOOKING_AGAIN)
-    if (!search.running) break
-  }
+  await Promise.race([ended(search), waited(SEARCH_PATIENCE)])
   return {
     query,
     running: search.running,
@@ -184,14 +161,9 @@ async function madeFile(args: Said, relative: string, content: string): Promise<
     const made = (await newNote({ ...args, path: named, content })) as { path: string }
     return made.path
   }
-  const space = await spaceToWrite(args)
-  agentsMayAll(insideSpace(space.root, named), named)
-  if (!(await writeIfAbsent(insideSpace(space.root, named), content))) {
-    throw new Error(`${named} is already there`)
-  }
-  await workspace.loadTree()
-  const { sync } = await import('../../sync-store/src/api')
-  sync.nudge()
+  const path = insideSpace((await spaceToWrite(args)).root, named)
+  agentsMayAll(path, named)
+  await laid(path, named, content)
   return named
 }
 export async function moveFile(args: Said): Promise<unknown> {
@@ -248,27 +220,12 @@ export async function setProperty(args: Said): Promise<unknown> {
     workspace.itemMeta.set(note.path, { [own]: value ? value.slice(0, LONGEST_META_VALUE) : null })
     return { path: note.relative, key: own, value, changed: true }
   }
-  const edit = propertyEdit(note.text, key, value)
-  if (!edit) return { path: note.relative, key, value, changed: false }
-  const after = note.text.slice(0, edit.from) + edit.insert + note.text.slice(edit.to)
-  wroteTo(
-    note.relative,
-    await workspace.replaceInNotes([
-      {
-        path: note.path,
-        before: note.text,
-        after,
-        edits: [{ from: edit.from, to: edit.to, insert: edit.insert }],
-        back: [
-          {
-            from: edit.from,
-            to: edit.from + edit.insert.length,
-            insert: note.text.slice(edit.from, edit.to),
-          },
-        ],
-      },
-    ]),
-  )
+  if (!propertyEdit(note.text, key, value)) return { path: note.relative, key, value, changed: false }
+  const make = (now: string) => {
+    const edit = propertyEdit(now, key, value)
+    return edit ? [edit] : now
+  }
+  wroteTo(note.relative, await workspace.replaceInNotes([{ path: note.path, make }]))
   return { path: note.relative, key, value, changed: true }
 }
 export async function syncNow(): Promise<unknown> {

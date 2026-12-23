@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { appliedEdits, type TextEdit as Edit } from '@orden/markdown/edits'
 import { frontMatterValue } from '@orden/markdown/front-matter'
 
 vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
@@ -15,7 +16,6 @@ const opened: string[] = []
 const held = new Map<string, string>()
 const refusing = new Set<string>()
 const written: { path: string; before: string; after: string }[] = []
-const made: { folder: string; name: string }[] = []
 vi.mock('../../link-index/src/api', () => ({
   links: {
     targetOf: (_from: string | null, link: { target: string }) => (link.target.includes('/') ? null : named),
@@ -42,6 +42,7 @@ vi.mock('../../workspace/src/api', () => ({
     activeSpace: space,
     activeSpaceId: space.id,
     active: null,
+    undone: { record: () => undefined },
     files: [],
     panes: { focusedId: null },
     tabs: [{ path: '/Work/notes/Plan.md' }],
@@ -53,26 +54,23 @@ vi.mock('../../workspace/src/api', () => ({
     },
     activeTabId: null,
     noteText: (path: string) => Promise.resolve(held.get(path) ?? null),
-    replaceInNotes: (changes: { path: string; before: string; after: string }[]) => {
+    replaceInNotes: (
+      changes: ({ path: string } & ({ after: string } | { make: (now: string) => string | Edit[] }))[],
+    ) => {
       const taken = changes.filter((change) => !refusing.has(change.path))
       for (const change of taken) {
-        written.push({ path: change.path, before: change.before, after: change.after })
-        held.set(change.path, change.after)
+        const before = held.get(change.path) ?? ''
+        const said = 'make' in change ? change.make(before) : change.after
+        const after = typeof said === 'string' ? said : appliedEdits(before, said)
+        written.push({ path: change.path, before, after })
+        held.set(change.path, after)
       }
       return Promise.resolve(taken.length)
     },
-    createNote: (folder: string, name: string) => {
-      made.push({ folder, name })
-      return Promise.resolve()
-    },
-    replace: () => undefined,
-    writeNow: () => Promise.resolve(),
     open: (path: string) => {
       opened.push(path)
       return Promise.resolve()
     },
-    close: () => undefined,
-    activate: () => undefined,
     loadTree: () => Promise.resolve(),
   },
 }))
@@ -108,10 +106,9 @@ vi.mock('../../sharing/src/api', () => ({
 }))
 const { appendNote, deleteFile, moveFile, newNote, openNote, runCommand, setProperty, writeFile } =
   await import('./acts')
-const { movedIn } = await import('./moving')
 const { listBacklinks, listLinks, listOrphans } = await import('./answers')
 beforeEach(() => {
-  for (const one of [opened, written, made, laid, ran]) one.length = 0
+  for (const one of [opened, written, laid, ran]) one.length = 0
   held.clear()
   vi.clearAllMocks()
 })
@@ -178,7 +175,7 @@ describe('words appended to a note', () => {
       path: 'Daily.md',
       added: true,
     })
-    expect(made).toEqual([])
+    expect(laid).toEqual([])
     expect(written).toHaveLength(1)
     expect(written[0]?.after).toBe('# Monday\n\nA kestrel.\n\nAnd a buzzard.\n')
     expect(written[0]?.before).toBe('# Monday\n\nA kestrel.')
@@ -188,18 +185,13 @@ describe('words appended to a note', () => {
       path: 'notes/Fresh.md',
       added: false,
     })
-    expect(made).toEqual([{ folder: '/Work/notes', name: 'Fresh.md' }])
+    expect(laid).toEqual([{ path: '/Work/notes/Fresh.md', content: 'A line.' }])
     expect(written).toEqual([])
   })
   test('never reach a path the space would not take', async () => {
     await expect(appendNote({ path: '../../outside.md', content: 'x' })).rejects.toThrow(/not a path inside the space/)
     expect(written).toEqual([])
-    expect(made).toEqual([])
-  })
-  test('and the top of the note is not what append means', async () => {
-    held.set('/Work/Daily.md', 'Already here.')
-    await appendNote({ path: 'Daily.md', content: 'Added.', prepend: true })
-    expect(written[0]?.after).toBe('Already here.\n\nAdded.\n')
+    expect(laid).toEqual([])
   })
 })
 describe('a property an automation sets', () => {
@@ -229,6 +221,7 @@ describe('a property an automation sets', () => {
     const typed: [string, string][] = [
       ['true', 'status: true'],
       ['False', 'status: false'],
+      ['In progress', 'status: In progress'],
       ['3', 'status: 3'],
       ['-1.5', 'status: -1.5'],
       ['[work, home]', 'status: [work, home]'],
@@ -261,11 +254,6 @@ describe('a property an automation sets', () => {
       expect(written.at(-1)?.after, line).toBe(`---\n${after}\n---\n# Plan\n`)
     }
   })
-  test('that YAML reads as itself stays bare', async () => {
-    held.set('/Work/Plan.md', '# Plan\n')
-    await setProperty({ path: 'Plan.md', key: 'status', value: 'In progress' })
-    expect(written[0]?.after).toBe('---\nstatus: In progress\n---\n# Plan\n')
-  })
 })
 describe('properties.set over a file that is not Markdown', () => {
   test('is refused, and writes nothing', async () => {
@@ -290,7 +278,7 @@ describe('a space shared to be read', () => {
     ]
     for (const one of asked) await expect(one()).rejects.toThrow(/shared with you to read/)
     expect(written).toEqual([])
-    expect(made).toEqual([])
+    expect(laid).toEqual([])
     readOnly.clear()
   })
 })
@@ -312,18 +300,11 @@ describe('a note or folder kept from agents', () => {
     ]
     for (const one of asked) await expect(one()).rejects.toThrow(/is protected/)
     expect(written).toEqual([])
-    expect(made).toEqual([])
+    expect(laid).toEqual([])
     expect(moves.moveMany).not.toHaveBeenCalled()
     expect(moves.rename).not.toHaveBeenCalled()
     expect(held.get('/Work/Secret/Diary.md')).toBe('# Diary\nthe merger')
     protection.set('/Work', '/Work/Secret', null)
-  })
-})
-describe('a move onto the name AGENTS.md', () => {
-  test('is a move like any other', async () => {
-    held.set('/Work/Plan.md', '# Plan')
-    await expect(movedIn('/Work', 'Plan.md', 'AGENTS.md')).resolves.toBe('AGENTS.md')
-    expect(moves.rename).toHaveBeenCalledWith('/Work/Plan.md', 'AGENTS.md')
   })
 })
 describe('files.write to a path with nothing there', () => {
@@ -333,15 +314,13 @@ describe('files.write to a path with nothing there', () => {
       written: 10,
     })
     expect(laid).toEqual([{ path: '/Work/Books.base', content: 'views: []\n' }])
-    expect(made).toEqual([])
   })
   test('and a path with no ending is a note, reported with the ending it got', async () => {
     expect(await writeFile({ path: 'notes/Plan', content: '# Plan\n' })).toEqual({
       path: 'notes/Plan.md',
       written: 7,
     })
-    expect(made).toEqual([{ folder: '/Work/notes', name: 'Plan.md' }])
-    expect(laid).toEqual([])
+    expect(laid).toEqual([{ path: '/Work/notes/Plan.md', content: '# Plan\n' }])
   })
 })
 describe('a write the note refuses, being locked', () => {

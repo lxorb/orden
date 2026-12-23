@@ -93,7 +93,6 @@ import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
 import { carried, carriedRows, busy, message, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
-import type { Change } from '@orden/scan/search/replace'
 import { GIVE_UP, writing } from '../../parting/src/api'
 import {
   holdsRetiredTab,
@@ -3054,7 +3053,7 @@ class Workspace {
   async toggleTaskAt(path: string, line: number, hash?: string): Promise<boolean> {
     return text.toggleTaskAt(this, path, line, hash)
   }
-  async replaceInNotes(changes: readonly Change[], keeping?: text.Keeping): Promise<number> {
+  async replaceInNotes(changes: Parameters<typeof text.replaceInNotes>[1], keeping?: text.Keeping): Promise<number> {
     return text.replaceInNotes(this, changes, keeping)
   }
   writeNoteText(path: string, before: string, after: string): Promise<boolean> {
