@@ -35,9 +35,6 @@ export function markMatches(view: EditorView): () => void {
   }
 }
 const PATTERN_SYNTAX = /[\\^$.*+?()[\]{}|]/g
-function asTyped(selected: string): string {
-  return selected.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')
-}
 function asPattern(selected: string): string {
   return selected.replace(PATTERN_SYNTAX, '\\$&').replace(/\n/g, '\\n')
 }
@@ -45,7 +42,7 @@ export function termAt(state: EditorState, regexp = false): string {
   const { from, to, empty } = state.selection.main
   if (empty || to > from + 100) return ''
   const selected = state.sliceDoc(from, to).trim()
-  return regexp ? asPattern(selected) : asTyped(selected)
+  return regexp ? asPattern(selected) : selected.includes('\n') ? '' : selected
 }
 export const MOST_COUNTED = 300
 export interface FindTally {

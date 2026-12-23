@@ -208,13 +208,11 @@ const findHighlighter = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 )
 export const searching = (): Extension => [search(), vetting, findHighlighter, highlightSelectionMatches()]
-function keptAsTyped(replacement: string): string {
-  return replacement.replace(/\\/g, '\\\\')
-}
 export function queryFor(spec: FindSpec): SearchQuery {
   return new SearchQuery({
     search: spec.query,
-    replace: spec.regexp ? spec.replace : keptAsTyped(spec.replace),
+    replace: spec.replace,
+    literal: !spec.regexp,
     caseSensitive: spec.caseSensitive,
     regexp: spec.regexp,
     wholeWord: spec.wholeWord,
