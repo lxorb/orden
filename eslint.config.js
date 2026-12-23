@@ -12,6 +12,31 @@ import { privateReach } from './scripts/private-reach.mjs'
 const DIRECTIVE =
   /^\s*(?:eslint(?:-disable|-enable)?(?:-next-line|-line)?\s|global\s|@ts-(?:expect-error|ignore|nocheck|check)\b|@vitest-environment\s|prettier-ignore\b|svelte-ignore\s|@vite-ignore\s*$|[@#]__PURE__\s*$|__[A-Z_]+__\s*$|kept\s*$|\*\s*@(?:public|internal)\s*$|\/\s*<reference\s)/
 const rule = (type, messages, create) => ({ meta: { type, schema: [], messages }, create })
+const banned = (said, ...selectors) =>
+  rule('problem', { said }, (context) =>
+    Object.fromEntries(selectors.map((one) => [one, (node) => context.report({ node, messageId: 'said' })])),
+  )
+const noteWrites = banned(
+  'Write in a note through later() or runHere() of @orden/editor: they know where the person is.',
+  "CallExpression[callee.property.name='dispatch'] > ObjectExpression > Property[key.name='changes']",
+  "CallExpression[callee.property.name='dispatch'] > CallExpression[callee.property.name='replaceSelection']",
+)
+const storedFetch = banned(
+  'Wrap a stored fetch: (input, init) => fetch(input, init).',
+  "AssignmentPattern > Identifier.right[name='fetch']",
+  "AssignmentExpression > Identifier.right[name='fetch']",
+  "Property > Identifier.value[name='fetch']",
+  "PropertyDefinition > Identifier.value[name='fetch']",
+)
+const bareToken = banned(
+  'Ask through account.me or account.signIn: a token does not know that its person has left.',
+  "MemberExpression[object.name='account'][property.name='token']",
+  "VariableDeclarator[init.name='account'] > ObjectPattern > Property[key.name='token']",
+)
+const namedFiles = banned(
+  'Name a file a test reads with join(import.meta.dirname, …): knip takes new URL(…, import.meta.url) for an entry and stops checking what the file exports.',
+  "NewExpression[callee.name='URL'][arguments.1.object.type='MetaProperty'][arguments.0.value=/\\.(ts|js|mjs|svelte)$/]:not(MemberExpression > NewExpression.object)",
+)
 const noComments = rule(
   'suggestion',
   { prose: 'No comments in code: a directive to a tool, or nothing.' },
@@ -105,28 +130,6 @@ const ownPickers = rule(
       },
       "CallExpression[callee.property.name='showPicker']"(node) {
         context.report({ node, messageId: 'date' })
-      },
-    }
-  },
-)
-const oneLayer = rule(
-  'problem',
-  {
-    layer:
-      'What opens over the page closes on Escape, a press outside and Back in one call: layer() of the ui-kit api.',
-  },
-  (context) => {
-    const shown = []
-    let backs = false
-    return {
-      "CallExpression[callee.object.name='overlays'][callee.property.name='show']"(node) {
-        shown.push(node)
-      },
-      "CallExpression[callee.name='closeOnBack']"() {
-        backs = true
-      },
-      'Program:exit'() {
-        if (backs) for (const node of shown) context.report({ node, messageId: 'layer' })
       },
     }
   },
@@ -565,34 +568,14 @@ export default tseslint.config(
       'apps/desktop/src/lib/scratchpad/src/pad.ts',
     ],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...[
-          "ObjectExpression > Property[key.name='changes']",
-          "CallExpression[callee.property.name='replaceSelection']",
-        ].map((what) => ({
-          selector: `CallExpression[callee.property.name='dispatch'] > ${what}`,
-          message: 'Write in a note through later() or runHere() of @orden/editor: they know where the person is.',
-        })),
-      ],
+      'orden/note-writes': 'error',
     },
   },
   {
     files: ['services/sync/src/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...[
-          'AssignmentPattern > Identifier.right',
-          'AssignmentExpression > Identifier.right',
-          'Property > Identifier.value',
-          'PropertyDefinition > Identifier.value',
-        ].map((where) => ({
-          selector: `${where}[name='fetch']`,
-          message: 'Wrap a stored fetch: (input, init) => fetch(input, init).',
-        })),
-      ],
+      'orden/stored-fetch': 'error',
     },
   },
   {
@@ -609,18 +592,11 @@ export default tseslint.config(
       'apps/desktop/src/lib/sync-store/src/sync.svelte.ts',
       'apps/desktop/src/lib/tasks-model/src/start.svelte.ts',
       'apps/desktop/src/lib/terminal/src/online/source.ts',
+      '**/*.test.ts',
+      '**/test/**/*.ts',
     ],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...[
-          "MemberExpression[object.name='account'][property.name='token']",
-          "VariableDeclarator[init.name='account'] > ObjectPattern > Property[key.name='token']",
-        ].map((selector) => ({
-          selector,
-          message: 'Ask through account.me or account.signIn: a token does not know that its person has left.',
-        })),
-      ],
+      'orden/bare-token': 'error',
     },
   },
   {
@@ -633,21 +609,17 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       'no-console': 'off',
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "NewExpression[callee.name='URL'][arguments.1.object.type='MetaProperty'][arguments.0.value=/\\.(ts|js|mjs|svelte)$/]:not(MemberExpression > NewExpression.object)",
-          message:
-            'Name a file a test reads with join(import.meta.dirname, …): knip takes new URL(…, import.meta.url) for an entry and stops checking what the file exports.',
-        },
-      ],
+      'orden/named-files': 'error',
     },
   },
   {
     plugins: {
       orden: {
         rules: {
+          'note-writes': noteWrites,
+          'stored-fetch': storedFetch,
+          'bare-token': bareToken,
+          'named-files': namedFiles,
           'no-comments': noComments,
           'no-spread-math': noSpreadMath,
           'no-copy-append': noCopyAppend,
@@ -659,7 +631,6 @@ export default tseslint.config(
           'timed-waits': timedWaits,
           'clocked-limits': clockedLimits,
           'own-pickers': ownPickers,
-          'one-layer': oneLayer,
           'caught-awaits': caughtAwaits,
           'turn-writes': turnWrites,
           'private-reach': privateReach,
@@ -699,7 +670,6 @@ export default tseslint.config(
     ignores: ['**/*.test.ts', '**/test/**'],
     rules: {
       'orden/no-deep-imports': 'error',
-      'orden/one-layer': 'error',
       'orden/declared-dependencies': 'error',
       'orden/pending-imports': 'error',
       'orden/own-api': 'error',

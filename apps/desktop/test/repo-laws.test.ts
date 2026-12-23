@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, test } from 'vitest'
 import { ROOT } from './files'
 
@@ -74,4 +75,15 @@ test('no two files differ in case alone, nor a component from the module beside 
     return other ? [[other, path]] : []
   })
   expect(met).toEqual([])
+})
+test('a lint rule takes its options in one block alone: the last block would silently replace the ones before', async () => {
+  const lint = (await import(pathToFileURL(join(ROOT, 'eslint.config.js')).href)) as {
+    default: { rules?: Record<string, unknown>; plugins?: Record<string, unknown> }[]
+  }
+  const own = lint.default.slice(lint.default.findIndex((block) => block.rules && 'no-console' in block.rules))
+  const told = own.flatMap((block) =>
+    Object.entries(block.rules ?? {}).flatMap(([name, said]) => (Array.isArray(said) ? [name] : [])),
+  )
+  expect(told.length).toBeGreaterThan(5)
+  expect(told.filter((name, at) => told.indexOf(name) !== at)).toEqual([])
 })
