@@ -3,6 +3,7 @@
   import { closeUpOf, densityFor, holdPaper, type Paper, paperEdition, paperOf, type Part } from '../../pdf/src/api'
   import { FileMark } from '../../marks/src/api'
   import { pixelRatio } from '../../ui-controls/src/api'
+  import { atRest } from './each-frame'
 
   const {
     file,
@@ -100,7 +101,7 @@
     const number = page
     paperEdition(at)
     const leaving = new AbortController()
-    const timer = setTimeout(() => {
+    const stop = atRest(CLOSE_UP, () => {
       void closeUpOf(at, number, want, across, leaving.signal).then((image) => {
         if (image && close && !leaving.signal.aborted) {
           show(image, close)
@@ -108,9 +109,9 @@
         }
         image?.close()
       })
-    }, CLOSE_UP)
+    })
     return () => {
-      clearTimeout(timer)
+      stop()
       leaving.abort()
     }
   })

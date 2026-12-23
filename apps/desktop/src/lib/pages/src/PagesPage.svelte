@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { type PageNode, rulingStep } from '@orden/markdown/canvas'
+  import { atRest } from '../../canvas/src/api'
   import { rulingCss } from './ruling'
   import {
     boxOf,
@@ -115,7 +116,7 @@
     const across = sheetWide * wanted
     paperEdition({ file, note: notePath, root, shared })
     const leaving = new AbortController()
-    const timer = setTimeout(() => {
+    const stop = atRest(CLOSE_UP, () => {
       void closeUpOf({ file, note: notePath, root, shared }, at, want, across, leaving.signal).then((image) => {
         if (!image?.width) return
         if (leaving.signal.aborted || !close) {
@@ -128,9 +129,9 @@
         image.close()
         closeUp = want
       })
-    }, CLOSE_UP)
+    })
     return () => {
-      clearTimeout(timer)
+      stop()
       leaving.abort()
     }
   })
