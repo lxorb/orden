@@ -5,6 +5,7 @@ import { applied } from '@orden/scan/search/replace'
 import { insideSpace, notePath } from '../../../platform/src/api'
 import { protection } from '../../../protect/src/api'
 import { spaceNamed, verbOf } from '../chat-parts'
+import { record } from '../verbs'
 
 export type Words = (path: string) => Promise<string | null>
 export interface Preview {
@@ -15,9 +16,6 @@ interface Space {
   id: string
   name: string
   root: string
-}
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
 function said(value: unknown): string | null {
   return typeof value === 'string' ? value : null
@@ -41,10 +39,10 @@ function editsOf(verb: string, args: Record<string, unknown>, words: string): Re
       const edit = oneEdit(words, content.replace(/\r\n?/g, '\n'))
       return edit ? [edit] : []
     }
+    return null
   } catch {
-    // An anchor that is not there: the write would be refused, and so is the preview.
+    return null
   }
-  return null
 }
 export async function previewOf(
   name: string,

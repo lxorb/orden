@@ -107,6 +107,7 @@ const PROVIDERS = [
   { id: 'google', label: 'Google', hint: 'Gemini models with a Google account.' },
   { id: 'openrouter', label: 'OpenRouter', hint: 'Many providers’ models through one OpenRouter account.' },
 ] as const
+const OWN = { value: '', label: 'OpenCode’s own' }
 const words = (key: string): string => {
   const said = key
     .split('.')
@@ -200,74 +201,42 @@ class Settings {
     void reconfigureOpenCode(modes.opencode).catch(() => undefined)
   }
   private field(path: string, schema: Schema): SettingField | null {
-    const known = KNOWN[path]
-    const common = {
-      label: known?.label ?? words(path),
-      ...(known?.hint ? { hint: known.hint } : {}),
-      key: `opencode.${path}`,
-      words: [path],
-    }
+    const { label = words(path), hint, on: initial = false, most: max } = KNOWN[path] ?? {}
+    const common = { label, ...(hint ? { hint } : {}), key: `opencode.${path}`, words: [path] }
+    const get = () => this.text(path)
+    const set = (value: unknown) => this.set(path, value)
     const choices = this.choicesOf(schema)
-    if (schema.type === 'boolean')
-      return {
-        ...common,
-        kind: 'switch',
-        initial: known?.on ?? false,
-        get: () => {
-          const held = this.value(path)
-          return typeof held === 'boolean' ? held : (known?.on ?? false)
-        },
-        set: (on) => this.set(path, on),
-      }
-    if (choices)
-      return {
-        ...common,
-        kind: 'select',
-        options: [{ value: '', label: 'OpenCode’s own' }, ...choices],
-        get: () => this.text(path),
-        set: (value) => this.set(path, value || undefined),
-      }
+    if (schema.type === 'boolean') {
+      const held = () => this.value(path)
+      return { ...common, kind: 'switch', initial, get: () => (typeof held() === 'boolean' ? !!held() : initial), set }
+    }
+    if (choices) return { ...common, kind: 'select', options: [OWN, ...choices], get, set }
     if (schema.type === 'integer' || schema.type === 'number') {
-      if (known?.most)
-        return {
-          ...common,
-          kind: 'slider',
-          min: typeof schema.minimum === 'number' ? schema.minimum : 0,
-          max: known.most,
-          step: 1,
-          get: () => Number(this.value(path) ?? 1),
-          set: (value) => this.set(path, value),
-        }
+      if (max) {
+        const min = typeof schema.minimum === 'number' ? schema.minimum : 0
+        return { ...common, kind: 'slider', min, max, step: 1, get: () => Number(this.value(path) ?? 1), set }
+      }
       return {
         ...common,
         kind: 'text',
-        placeholder: 'OpenCode’s own',
+        placeholder: OWN.label,
         check: (value) => (value === '' || /^\d+$/.test(value) ? null : 'A whole number'),
-        get: () => this.text(path),
-        set: (value) => this.set(path, value === '' ? undefined : Number(value)),
+        get,
+        set: (value) => set(value && Number(value)),
       }
     }
     if (schema.type === 'string')
-      return {
-        ...common,
-        kind: 'text',
-        placeholder: 'Not set',
-        get: () => this.text(path),
-        set: (value) => this.set(path, value.trim() || undefined),
-      }
+      return { ...common, kind: 'text', placeholder: 'Not set', get, set: (value) => set(value.trim()) }
     const either = Array.isArray(schema.anyOf) ? schema.anyOf.map((one) => this.resolved(one)) : []
-    if (either.some((one) => one.type === 'boolean') && either.some((one) => one.type === 'object'))
-      return {
-        ...common,
-        kind: 'switch',
-        initial: false,
-        get: () => {
-          const held = this.value(path)
-          return held === true || isObject(held)
-        },
-        set: (on) => this.set(path, on ? (isObject(this.value(path)) ? this.value(path) : true) : false),
-      }
-    return null
+    if (!either.some((one) => one.type === 'boolean') || !either.some((one) => one.type === 'object')) return null
+    const own = () => (isObject(this.value(path)) ? this.value(path) : null)
+    return {
+      ...common,
+      kind: 'switch',
+      initial: false,
+      get: () => this.value(path) === true || own() !== null,
+      set: (on) => set(on && (own() ?? true)),
+    }
   }
   private choicesOf(schema: Schema): SettingOption[] | null {
     if (!Array.isArray(schema.enum) || schema.enum.some((one) => typeof one !== 'string')) return null
@@ -415,50 +384,38 @@ class Settings {
     if (!providers) return []
     const all = providers.all
       .filter((one) => providers.connected.includes(one.id))
-      .flatMap((one) =>
-        Object.values(one.models).map((model) => ({
-          value: `${one.id}/${model.id}`,
-          label: model.name,
-          kept: keepsOf(one.id, model) !== null,
-        })),
-      )
-    return [...all.filter((one) => !one.kept), ...(keeping.shown ? all.filter((one) => one.kept) : [])].map(
-      ({ value, label }) => ({ value, label }),
-    )
+      .flatMap((from) => Object.values(from.models).map((model) => ({ from: from.id, model })))
+    const listed = (kept: boolean) =>
+      all
+        .filter(({ from, model }) => (keepsOf(from, model) !== null) === kept)
+        .map(({ from, model }) => ({ value: `${from}/${model.id}`, label: model.name }))
+    return [...listed(false), ...(keeping.shown ? listed(true) : [])]
   }
   private chosen(key: string, options: SettingOption[]): SettingOption[] {
     const held = this.value(key)
     const own =
       typeof held === 'string' && !options.some((one) => one.value === held) ? [{ value: held, label: held }] : []
-    return [{ value: '', label: 'OpenCode’s own' }, ...own, ...options]
+    return [OWN, ...own, ...options]
   }
   private modelFields(): SettingField[] {
-    const model = (key: string, label: string, hint: string): SettingField => ({
+    const one = (key: string, label: string, hint: string, options: SettingOption[]): SettingField => ({
       kind: 'select',
       key: `opencode.${key}`,
       label,
       hint,
       open: true,
-      options: this.chosen(key, this.modelOptions()),
+      options: this.chosen(key, options),
       get: () => this.text(key),
-      set: (value) => this.set(key, value || undefined),
+      set: (value) => this.set(key, value),
     })
+    const models = this.modelOptions()
     const agents = this.agents
       .filter((one) => one.mode !== 'subagent' && !one.hidden)
       .map((one) => ({ value: one.name, label: words(one.name) }))
     return [
-      model('model', 'Model', 'The model a new chat starts with; a chat can still pick another.'),
-      model('small_model', 'Small model', 'For quick side jobs such as chat titles and summaries.'),
-      {
-        kind: 'select',
-        key: 'opencode.default_agent',
-        label: 'Agent',
-        hint: 'The agent a new chat starts with.',
-        open: true,
-        options: this.chosen('default_agent', agents),
-        get: () => this.text('default_agent'),
-        set: (value) => this.set('default_agent', value || undefined),
-      },
+      one('model', 'Model', 'The model a new chat starts with; a chat can still pick another.', models),
+      one('small_model', 'Small model', 'For quick side jobs such as chat titles and summaries.', models),
+      one('default_agent', 'Agent', 'The agent a new chat starts with.', agents),
       {
         kind: 'switch',
         key: 'opencode.keeping',

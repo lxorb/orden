@@ -28,7 +28,7 @@ export const bareName: (verb: string) => string = ownName
 export function verbOf(verb: string): string | null {
   return VERBS[bareName(verb)] ?? null
 }
-function record(value: unknown): Record<string, unknown> {
+export function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
 function host(url: string): string {
