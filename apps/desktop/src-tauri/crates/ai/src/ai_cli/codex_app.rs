@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -22,6 +22,11 @@ struct Route {
     fast: bool,
     queued: Vec<Say>,
 }
+impl Route {
+    fn is_on(&self, params: &Value) -> bool {
+        params["threadId"].as_str().is_some_and(|thread| self.thread.as_deref() == Some(thread))
+    }
+}
 enum Waiter {
     Init,
     Started(String),
@@ -37,7 +42,6 @@ struct State {
     backlog: Vec<String>,
     waiting: HashMap<u64, Waiter>,
     routes: HashMap<String, Route>,
-    threads: HashMap<String, String>,
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct From<'a> {
@@ -51,9 +55,6 @@ pub struct Host {
     orden: PathBuf,
     folder: PathBuf,
 }
-fn locked(state: &Mutex<State>) -> MutexGuard<'_, State> {
-    state.held()
-}
 impl Host {
     pub fn start(
         command: Command,
@@ -61,7 +62,8 @@ impl Host {
         orden: PathBuf,
         folder: PathBuf,
     ) -> io::Result<Self> {
-        let state: Arc<Mutex<State>> = Arc::default();
+        let waiting = HashMap::from([(0, Waiter::Init)]);
+        let state = Arc::new(Mutex::new(State { next: 1, waiting, ..State::default() }));
         let writer: Arc<Mutex<Option<Running>>> = Arc::default();
         let heard_state = Arc::clone(&state);
         let heard_writer = Arc::clone(&writer);
@@ -77,29 +79,19 @@ impl Host {
             }
         })?;
         *writer.held() = Some(running.clone());
-        let host = Self { running, state, orden, folder };
-        let introduce = {
-            let mut state = locked(&host.state);
-            state.waiting.insert(0, Waiter::Init);
-            state.next = 1;
-            request_line(
-                0,
-                "initialize",
-                &json!({
-                    "clientInfo": {
-                        "name": "orden",
-                        "title": "Orden",
-                        "version": env!("CARGO_PKG_VERSION"),
-                    },
-                    "capabilities": { "experimentalApi": true },
-                }),
-            )
-        };
-        host.running.write_line(&introduce)?;
-        Ok(host)
+        let hello = json!({
+            "clientInfo": {
+                "name": "orden",
+                "title": "Orden",
+                "version": env!("CARGO_PKG_VERSION"),
+            },
+            "capabilities": { "experimentalApi": true },
+        });
+        running.write_line(&request_line(0, "initialize", &hello))?;
+        Ok(Self { running, state, orden, folder })
     }
     pub fn alive(&self) -> bool {
-        !locked(&self.state).ended
+        !self.state.held().ended
     }
     pub fn stop(&self) {
         self.running.stop();
@@ -114,7 +106,7 @@ impl Host {
         from: From<'_>,
     ) -> Result<(), String> {
         let effort = effort.map(|one| one.word(Tool::Codex)).transpose()?;
-        let mut state = locked(&self.state);
+        let mut state = self.state.held();
         if state.routes.contains_key(id) {
             return Err(format!("{id} is already open"));
         }
@@ -149,7 +141,7 @@ impl Host {
         Ok(())
     }
     pub fn say(&self, id: &str, say: Say) -> Result<(), String> {
-        let mut state = locked(&self.state);
+        let mut state = self.state.held();
         let route = state.routes.get_mut(id).ok_or_else(|| format!("{id} is not open"))?;
         if route.thread.is_none() {
             route.queued.push(say);
@@ -158,12 +150,11 @@ impl Host {
         say_now(&mut state, &self.running, id, say)
     }
     pub fn close(&self, id: &str) {
-        let mut state = locked(&self.state);
+        let mut state = self.state.held();
         let Some(route) = state.routes.remove(id) else {
             return;
         };
         if let Some(thread) = &route.thread {
-            state.threads.remove(thread);
             let _ = send(
                 &mut state,
                 &self.running,
@@ -184,7 +175,7 @@ impl Host {
     fn ask(&self, method: &str, params: &Value, patience: Duration) -> Result<Value, String> {
         let (sent, answer) = mpsc::channel();
         {
-            let mut state = locked(&self.state);
+            let mut state = self.state.held();
             send(&mut state, &self.running, method, params, Waiter::Crate(sent))?;
         }
         answer.recv_timeout(patience).map_err(|_| "Codex did not answer".to_owned())?
@@ -289,7 +280,7 @@ fn heard_line(state: &Mutex<State>, running: &Running, line: &str) {
     };
     let method = message["method"].as_str();
     let id = message["id"].as_u64().or_else(|| message["id"].is_string().then_some(u64::MAX));
-    let mut state = locked(state);
+    let mut state = state.held();
     match (method, id) {
         (Some(method), Some(_)) => {
             let _ = running.write_line(&refusal(&message["id"], method));
@@ -298,15 +289,13 @@ fn heard_line(state: &Mutex<State>, running: &Running, line: &str) {
         (None, Some(id)) => answered(&mut state, running, id, &message),
         (Some(method), None) => {
             let params = &message["params"];
-            if let Some(orden) = orden_of(&state, params) {
-                if let Some(route) = state.routes.get_mut(&orden) {
-                    match method {
-                        "turn/started" => {
-                            route.turn = params["turn"]["id"].as_str().map(str::to_owned);
-                        }
-                        "turn/completed" => route.turn = None,
-                        _ => {}
+            for route in state.routes.values_mut().filter(|one| one.is_on(params)) {
+                match method {
+                    "turn/started" => {
+                        route.turn = params["turn"]["id"].as_str().map(str::to_owned);
                     }
+                    "turn/completed" => route.turn = None,
+                    _ => {}
                 }
             }
             route_line(&state, params, line);
@@ -314,20 +303,10 @@ fn heard_line(state: &Mutex<State>, running: &Running, line: &str) {
         (None, None) => {}
     }
 }
-fn orden_of(state: &State, params: &Value) -> Option<String> {
-    let thread = params["threadId"].as_str()?;
-    state.threads.get(thread).cloned()
-}
 fn route_line(state: &State, params: &Value, line: &str) {
-    let message = || Message::Line { line: line.to_owned() };
-    if params["threadId"].is_string() {
-        if let Some(route) = orden_of(state, params).and_then(|orden| state.routes.get(&orden)) {
-            (route.output)(message());
-        }
-    } else {
-        for route in state.routes.values() {
-            (route.output)(message());
-        }
+    let to_all = !params["threadId"].is_string();
+    for route in state.routes.values().filter(|one| to_all || one.is_on(params)) {
+        (route.output)(Message::Line { line: line.to_owned() });
     }
 }
 fn answered(state: &mut State, running: &Running, id: u64, message: &Value) {
@@ -378,7 +357,6 @@ fn started(
         }
         return;
     };
-    state.threads.insert(thread.clone(), orden.to_owned());
     let Some(route) = state.routes.get_mut(orden) else {
         return;
     };
@@ -418,14 +396,13 @@ fn refusal(id: &Value, method: &str) -> String {
     json!({ "id": id, "result": result }).to_string()
 }
 fn ending(state: &Mutex<State>, ended: &Ended) {
-    let mut state = locked(state);
+    let mut state = state.held();
     state.ended = true;
     for (_, waiter) in state.waiting.drain() {
         if let Waiter::Crate(sent) = waiter {
             let _ = sent.send(Err("Codex ended".to_owned()));
         }
     }
-    state.threads.clear();
     for (_, route) in state.routes.drain() {
         (route.output)(Message::End(ended.clone()));
     }
