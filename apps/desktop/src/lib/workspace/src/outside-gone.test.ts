@@ -15,6 +15,7 @@ const { workspace, acrossStarting, outsideHearing } = await import('./api')
 await (await acrossStarting()).startAcross()
 const { heardNews } = await outsideHearing()
 const { windows } = await import('../../platform/src/api')
+const { links } = await import('../../link-index/src/api')
 afterEach(() => vi.restoreAllMocks())
 
 const ROOT = '/s'
@@ -75,6 +76,16 @@ test('a move the watch saw is said to every window as one seen outside, and here
   const seen = { op: 'moved', from: PATH, to: '/s/Moved.md', kind: 'file', root: ROOT, into: ROOT, outside: true }
   expect(said.mock.calls.filter(([kind]) => kind === 'file-op')).toEqual([['file-op', { op: seen }]])
   expect(ops).toEqual([{ ...seen, heard: true, watched: true }])
+})
+test.each(['modified', 'renamed'] as const)('a base another program wrote is said saved, seen as %s', async (kind) => {
+  await opened()
+  d.files.set('/s/Tasks.base', 'views: []\n')
+  const saved: string[][] = []
+  const stop = links.hearSaves((path, text) => void saved.push([path, text]))
+  const file = { path: '/s/Tasks.base', size: 1, mtime: 1, id: 'b', dir: false }
+  await heardNews({ root: ROOT, scan: false, gone: false, changes: [{ kind, from: '/s/Tasks.base.tmp', ...file }] })
+  stop()
+  expect(saved).toEqual([['/s/Tasks.base', 'views: []\n']])
 })
 test('a delete the watch cannot be sure of, the disk not answering, tells nothing', async () => {
   await opened()
