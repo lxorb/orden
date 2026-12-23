@@ -210,9 +210,9 @@ describe('what a gesture writes', () => {
     const drag = (alt: boolean) => play([down({ alt, ...on({ node: 'a' }) }), move(at(20))], context()).gesture
     expect([drag(true), drag(false)]).toMatchObject([{ copies: true }, { copies: false }])
   })
-  test('moves, sizes and turns caught ink about its middle', () => {
+  test.each(['lasso', 'select'] as const)('moves, sizes and turns caught ink about its middle, by %s', (tool) => {
     const by = (how: Hit['ink'], from: Spot, to: Spot) => {
-      const { gesture } = play([down({ at: from, ...on({ ink: how }) }), move(to)], where({ ink: how }))
+      const { gesture } = play([down({ at: from, ...on({ ink: how }) }), move(to)], { ...where({ ink: how }), tool })
       return gesture?.kind === 'ink' ? inkBy(gesture) : null
     }
     expect(by('inside', at(50, 50), at(70, 45))).toEqual({ dx: 20, dy: -5 })
@@ -511,9 +511,10 @@ describe('the lasso', () => {
       expect(drawn.verbs).toEqual(['leave', 'menu', 'unmenu', 'catch'])
       expect(drawn.effects.at(-1)).toEqual({ do: 'catch', lasso: [at(7, 8), at(40, 8), at(40, 40)], cards: true })
     }
-    const card = play([touch({ at: at(7, 8), ...on({ node: 'a' }) }), held, move(at(80, 80))], context())
-    expect(card.effects.at(-1)).toEqual({ do: 'menu', at: at(7, 8) })
-    expect(card.gesture).toBeNull()
+    for (const thing of [{ node: 'a' }, { ink: 'inside' }] as const) {
+      const over = play([touch({ at: at(7, 8), ...on(thing) }), held, move(at(80, 80))], context())
+      expect([over.effects.at(-1), over.gesture]).toEqual([{ do: 'menu', at: at(7, 8) }, null])
+    }
     expect(play([pen(), held], context(), spaced).effects).toEqual([])
   })
   const sprung = {

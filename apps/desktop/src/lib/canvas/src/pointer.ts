@@ -421,6 +421,7 @@ function select(machine: Machine, input: Down, context: Context): Step {
     const { handle, under } = hit
     return go(machine, { kind: 'resize', ids: [...picked], handle, aspect, ...still, ...writing(under) })
   }
+  if (hit.ink) return inkHeld(machine, input, context)
   if (hit.endpoint) return go(machine, { kind: 'reconnect', edge: hit.endpoint.id, end: hit.endpoint.end, to: at })
   if (hit.port) return go(machine, { kind: 'connect', ...hit.port, from: at, to: at, ...writing(hit.under) })
   if (hit.edge) return go(machine, null, { do: 'pick', ids: [hit.edge], adding }, { do: 'leave' })
@@ -567,10 +568,11 @@ function facing(from: Point, to: Point): Side {
   if (Math.abs(across) >= Math.abs(down)) return across >= 0 ? 'right' : 'left'
   return down >= 0 ? 'bottom' : 'top'
 }
+const HOLDS: ReadonlySet<Gesture['kind']> = new Set<Gesture['kind']>(['pan', 'drag', 'ink'])
 function onHeld(machine: Machine, context: Context): Step {
   const { gesture: one, driver } = machine
   if (one?.kind === 'draw') return context.straighten ? go(machine, shaped(one)) : stay(machine)
-  if (!driver?.rest || driver.kind !== 'touch' || (one?.kind !== 'pan' && one?.kind !== 'drag')) return stay(machine)
+  if (!driver?.rest || driver.kind !== 'touch' || !one || !HOLDS.has(one.kind)) return stay(machine)
   const { at } = driver.rest
   const lassoes = one.kind === 'pan' && one.bare && one.pressed
   return go(machine, lassoes ? { kind: 'armed', at, screen: driver.screen } : null, { do: 'menu', at })
