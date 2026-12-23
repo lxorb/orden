@@ -633,7 +633,7 @@
     touchMultiTapAt = performance.now()
     event.preventDefault()
     if (pointing.idleTaps < 2) return
-    if (bare) void run.open(store, NOTHING, pointing.planeAt(event))
+    if (invites) void run.open(store, NOTHING, pointing.planeAt(event))
     else store.undo()
   }
   function showMenu(point: Point, about = false, buttons = 0) {
@@ -848,7 +848,8 @@
   })
   const pickedWords = $derived(wordsLook(store.canvas, store.picked))
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
-  const bare = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
+  const empty = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
+  const invites = $derived(empty && tools.which === 'select' && !store.readOnly)
   const papers = $derived(store.canvas.nodes.filter(isPaper))
   const inkOfPaper = $derived(paperInk(papers))
   const inkShown = $derived(inkOnPaper(shown.ink, papers, inkOfPaper))
@@ -1128,7 +1129,7 @@
     />
   </div>
 
-  {#if bare}
+  {#if invites}
     <p class="hint" transition:fade={{ duration: dur(190) }}>
       {viewport.touch ? 'Double-tap to write' : 'Double-click to write'}
     </p>
