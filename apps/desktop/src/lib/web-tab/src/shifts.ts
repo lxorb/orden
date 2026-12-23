@@ -18,42 +18,33 @@ function boxOf(node: Element): Box {
   const { left, top, width, height } = node.getBoundingClientRect()
   return { left, top, width, height }
 }
-const CLIPPED_AGAIN = 1000
-export function watchShifts(node: Element, shifted: () => void, resting: () => boolean = () => false): () => void {
+const ANY_OF_IT = 1e-7
+export function watchShifts(node: Element, shifted: () => void): () => void {
   if (typeof IntersectionObserver !== 'function') return () => undefined
   let observer: IntersectionObserver | null = null
-  let again: ReturnType<typeof setTimeout> | undefined
   const unarm = () => {
-    clearTimeout(again)
     observer?.disconnect()
     observer = null
   }
-  const arm = (threshold = 1) => {
+  const arm = (seen = 1) => {
     unarm()
     const box = boxOf(node)
     if (box.width < 1 || box.height < 1) return
     const root = document.documentElement
     let first = true
     const heard = (entries: IntersectionObserverEntry[]) => {
-      if (resting()) return
       const ratio = entries[0]?.intersectionRatio ?? 1
-      if (ratio !== threshold) {
+      if (ratio !== seen) {
         shifted()
-        if (!first) arm()
-        else if (ratio === 0) again = setTimeout(() => arm(1e-7), CLIPPED_AGAIN)
-        else arm(ratio)
-        return
-      }
-      if (!sameBox(box, boxOf(node))) {
+        arm(first && seen > 0 ? ratio : 1)
+      } else if (seen > 0 && !sameBox(box, boxOf(node))) {
         shifted()
         arm()
-        return
-      }
-      first = false
+      } else first = false
     }
     observer = new IntersectionObserver(heard, {
-      rootMargin: marginAround(box, root.clientWidth, root.clientHeight),
-      threshold: Math.max(0, Math.min(1, threshold)) || 1,
+      rootMargin: seen > 0 ? marginAround(box, root.clientWidth, root.clientHeight) : '0px',
+      threshold: seen || ANY_OF_IT,
     })
     observer.observe(node)
   }

@@ -94,7 +94,7 @@ async function run(ms: number): Promise<void> {
 async function opened(): Promise<void> {
   let front: string | null = null
   for (const tab of TABS) {
-    if (front) pages.hide(front, PANE)
+    if (front) pages.hide(front)
     void pages.show(tab, SITE + tab, PANE)
     front = tab
     await vi.waitFor(() => expect(shown).toEqual(new Set([tab])), { timeout: 10_000 })
@@ -105,7 +105,7 @@ function switched(from: string, order: string[]): Promise<void> {
   return order.reduce(async (before, tab, at) => {
     await before
     if (at > 0) await run(100)
-    pages.hide(at === 0 ? from : (order[at - 1] ?? from), PANE)
+    pages.hide(at === 0 ? from : (order[at - 1] ?? from))
     void pages.show(tab, SITE + tab, PANE)
   }, Promise.resolve())
 }
@@ -163,7 +163,7 @@ describe('a switch that lands late', () => {
     await run(0)
     void pages.show('pm', SITE + 'pm', PANE)
     await run(0)
-    pages.hide('pm', PANE)
+    pages.hide('pm')
     void pages.show('wa', SITE + 'wa', PANE)
     const left = calls.length
     held = null
@@ -177,7 +177,7 @@ describe('a switch that lands late', () => {
   })
   test('places a page shown, left and shown again while it wakes once, where it was asked last', async () => {
     await opened()
-    pages.hide('pm', PANE)
+    pages.hide('pm')
     void pages.show('wa', SITE + 'wa', PANE)
     await run(500)
     pages.freeze('pm')
@@ -185,7 +185,7 @@ describe('a switch that lands late', () => {
     const left = calls.length
     void pages.show('pm', SITE + 'pm', MOVED)
     await run(20)
-    pages.hide('pm', MOVED)
+    pages.hide('pm')
     void pages.show('pm', SITE + 'pm', PANE)
     await run(1000)
     const placed = calls

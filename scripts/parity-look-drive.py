@@ -1428,7 +1428,7 @@ def main() -> int:
     drive = Drive(args)
     try:
         drive.start()
-        print(f"the engine: {drive.eval('navigator.userAgent')}; pages cut: {drive.eval('orden.pages.cuts')}", flush=True)
+        print(f"the engine: {drive.eval('navigator.userAgent')}", flush=True)
         drive.scene()
         if "1" in items:
             drive.layers()

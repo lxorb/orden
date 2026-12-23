@@ -28,9 +28,8 @@ const heldLooks: (() => void)[] = []
 let refusing = false
 let photographing: Promise<void> | null = null
 let photo: string | null = null
-let cuts: boolean | 'hollows' = false
+let cuts: true | 'hollows' = 'hollows'
 let paints = true
-const cutsOf = new Map<string, boolean | 'hollows'>()
 let holdingPlaces = false
 const heldPlaces: (() => void)[] = []
 const lateBy = new Map<string, number>()
@@ -54,12 +53,12 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       if (!looked) throw new Error('that page said nothing')
       return looked
     }
-    if (command === 'web_place') return cutsOf.get(String(args?.tab)) ?? cuts
+    if (command === 'web_place') return cuts
     if (command !== 'web_open') return undefined
     if (!opensAtOnce) await new Promise<void>((go) => (building = go))
     if (refuse) throw new Error('no webview to be had here')
     if (paints) heard.get('orden://web-painted')?.({ payload: { tab: args?.tab, url: args?.url } })
-    return cutsOf.get(String(args?.tab)) ?? cuts
+    return cuts
   },
 }))
 const heard = new Map<string, (event: { payload: unknown }) => void>()
@@ -70,7 +69,8 @@ vi.mock('../../windows/src/api', async (importOriginal) => ({
     return Promise.resolve(() => undefined)
   },
 }))
-const { cardCorner, OUT_OF_THE_WAY, pages, readChosen, readOpening } = await import('./pages.svelte')
+const { cardCorner, pages, readChosen, readOpening } = await import('./pages.svelte')
+const { ALL, NOTHING, OUT_OF_THE_WAY } = await import('./placing')
 await Promise.all([
   import('./web-data.svelte').then((one) => one.webData.merged()),
   import('./permissions.svelte'),
@@ -81,6 +81,10 @@ await Promise.all([
 const SITE = 'https://example.com/'
 const PANE = { x: 0, y: 0, width: 800, height: 600 }
 const MOVED = { x: 260, y: 40, width: 540, height: 600 }
+const FLOATS = { all: false, hollows: [{ x: 500, y: 520, width: 280, height: 60, radius: 8 }] }
+const SHADED = { all: false, hollows: [{ x: 480, y: 500, width: 320, height: 100, radius: 28 }] }
+const LAYER = { cut: FLOATS, shaded: SHADED, frame: null }
+const SCRIM = { cut: ALL, shaded: ALL, frame: null }
 const PATIENCE = { timeout: 10_000, interval: 1 }
 function asked(): Promise<() => void> {
   return vi.waitFor(() => {
@@ -88,15 +92,9 @@ function asked(): Promise<() => void> {
     return building
   }, PATIENCE)
 }
-async function built(
-  tab = 'a',
-  url = SITE,
-  pane = PANE,
-  visible = true,
-  over?: Parameters<typeof pages.show>[4],
-): Promise<void> {
+async function built(tab = 'a', url = SITE, pane = PANE, over = NOTHING): Promise<void> {
   building = null
-  const shown = pages.show(tab, url, pane, visible, over)
+  const shown = pages.show(tab, url, pane, over)
   ;(await asked())()
   await shown
 }
@@ -138,18 +136,15 @@ beforeEach(async () => {
   photographing = null
   refusing = false
   photo = null
-  const leaving = pages.each().map(([, page]) => page)
   pages.keepOnly([])
   await vi.waitFor(() => expect(pages.each()).toEqual([]), PATIENCE)
-  await vi.waitFor(() => expect(leaving.filter((page) => page.watching !== null)).toEqual([]), PATIENCE)
   await settle()
   calls.length = 0
   building = null
   refuse = false
   looked = null
   paints = true
-  cuts = false
-  cutsOf.clear()
+  cuts = 'hollows'
   localStorage.clear()
 })
 describe('while a page is being built', () => {
@@ -205,7 +200,7 @@ describe('while a page is being built', () => {
   test('a tab switched away from does not have its page appear over the next one', async () => {
     const shown = pages.show('a', SITE, PANE)
     const arrive = await asked()
-    pages.hide('a', PANE)
+    pages.hide('a')
     await settle()
     expect(commands()).toEqual(['web_open'])
     arrive()
@@ -253,212 +248,120 @@ describe('a new page before it first paints', () => {
     await settle()
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
   })
-  test('takes its pane a moment after its first commit, when no paint is heard, and not before a slow paint is told', async () => {
-    paints = false
-    await built()
-    ;(await hearing('orden://web-tab'))({
-      payload: { tab: 'a', url: SITE, title: '', back: false, forward: false, loading: true },
-    })
-    await settle()
-    expect(placedIn()).toBe(false)
-    await new Promise((go) => setTimeout(go, 900))
-    expect(placedIn()).toBe(false)
-    await vi.waitFor(() => expect(placedIn()).toBe(true), { timeout: 2000 })
-  })
-  test('takes its pane a moment after its first commit even while the page keeps loading frames, which never paint', async () => {
+  test('takes its pane once its load ends, when no paint is heard, and not while it still loads', async () => {
     paints = false
     await built()
     const told = await hearing('orden://web-tab')
     const loading = (on: boolean) =>
       told({ payload: { tab: 'a', url: SITE, title: '', back: false, forward: false, loading: on } })
     loading(true)
-    for (let at = 0; at < 20 && !placedIn(); at++) {
-      await new Promise((go) => setTimeout(go, 100))
-      loading(at % 2 === 0)
-    }
+    await settle()
+    expect(placedIn()).toBe(false)
+    loading(false)
+    await settle()
     expect(placedIn()).toBe(true)
   })
 })
-describe('a page asked for while something is over the pane', () => {
-  test('is built anyway', async () => {
-    await built('a', SITE, PANE, false)
+describe('a page under something', () => {
+  test('is built all the same, never over what covers it, and shown the moment nothing does', async () => {
+    await built('a', SITE, PANE, SCRIM)
     await settle()
-    expect(commands().filter((one) => one === 'web_open')).toHaveLength(1)
-    expect(pages.of('a').live).toBe(true)
-  })
-  test('and is put out of sight rather than over the thing that covered it', async () => {
-    await built('a', SITE, PANE, false)
-    await settle()
-    expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: false })
-    expect(commands()).not.toContain('web_shot')
-  })
-  test('and where the engine cuts, it arrives with the layer cut out of it', async () => {
-    cuts = true
-    const over = {
-      cut: { all: false, hollows: [{ x: 500, y: 520, width: 280, height: 60, radius: 8 }] },
-      frame: null,
-    }
-    await built('a', SITE, PANE, false, over)
-    await vi.waitFor(() => expect(last('web_place')).toMatchObject({ visible: true }))
-    expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, cut: over.cut })
-    expect(calls.some((one) => one.command === 'web_place' && one.args.visible === false)).toBe(false)
-  })
-  test('and is shown the moment nothing is over it any more', async () => {
-    await built('a', SITE, PANE, false)
-    await settle()
+    expect(calls.filter((one) => one.command === 'web_place').map((one) => one.args.pane)).toEqual([
+      { ...PANE, x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY },
+    ])
     calls.length = 0
-    await pages.show('a', SITE, PANE, true)
-    await settle()
+    await pages.show('a', SITE, PANE)
     expect(commands()).not.toContain('web_open')
-    expect(last('web_place')).toMatchObject({ tab: 'a', visible: true })
-  })
-})
-describe('a page whose engine cuts only what floats over it', () => {
-  const over = {
-    cut: { all: false, hollows: [{ x: 500, y: 520, width: 280, height: 60, radius: 8 }] },
-    frame: null,
-  }
-  test('stays shown round a layer over part of it', async () => {
-    cuts = 'hollows'
-    await built()
-    await settle()
-    calls.length = 0
-    await pages.show('a', SITE, PANE, false, over)
-    await settle()
-    expect(pages.cuts).toBe(true)
-    expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true, cut: over.cut })
-    expect(calls.some((one) => one.command === 'web_place' && one.args.visible === false)).toBe(false)
+    expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true, cut: null })
   })
   test.each(['hollows', true] as const)(
-    'is cut round the layer at once and pictured after, so the layer never waits for the picture, as on a switch of tabs under a hover card (cuts %s)',
+    'is cut round a layer at once and pictured after, then cut round its shadow too once the picture lies under it (cuts %s)',
     async (engine) => {
       cuts = engine
+      photo = 'data:image/jpeg;base64,AAAA'
       await built()
       await settle()
       pages.of('a').shot = null
       calls.length = 0
-      await pages.show('a', SITE, PANE, false, over)
-      await settle()
-      expect(commands().filter((one) => one === 'web_place' || one === 'web_shot')).toEqual(['web_place', 'web_shot'])
+      await pages.show('a', SITE, PANE, LAYER)
+      await vi.waitFor(() => expect(last('web_place')?.cut).toEqual(SHADED))
+      expect(pages.of('a').grounded).toBe(true)
+      expect(calls.map((one) => one.args.cut ?? one.command)).toEqual([FLOATS, 'web_watch_drawing', 'web_shot', SHADED])
+      expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: true, sharp: true })
+      await pages.show('a', SITE, PANE)
+      expect(pages.of('a').grounded).toBe(false)
+      expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: false })
     },
   )
-  test('arrives under such a layer cut round it', async () => {
-    cuts = 'hollows'
-    await built('a', SITE, PANE, false, over)
-    await vi.waitFor(() => expect(last('web_place')).toMatchObject({ visible: true }))
-    expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, cut: over.cut })
+  test('that goes elsewhere while a layer is over it gives up the cut round the shadow with its picture', async () => {
+    photo = 'data:image/jpeg;base64,AAAA'
+    await built('a', SITE, PANE, LAYER)
+    await vi.waitFor(() => expect(last('web_place')?.cut).toEqual(SHADED))
+    photo = null
+    void pages.go('a', 'https://example.org/')
+    await settle()
+    expect(last('web_place')?.cut).toEqual(FLOATS)
   })
-  test('under a layer cut round it, takes its picture, and is then said to hold it so the cut can take in the shadow', async () => {
-    cuts = 'hollows'
+  test('with only the shadow of a layer beside it falling on it, stays whole until its picture lies under it', async () => {
     photo = 'data:image/jpeg;base64,AAAA'
     await built()
     await settle()
     calls.length = 0
-    expect(pages.of('a').grounded).toBe(false)
-    await pages.show('a', SITE, PANE, false, over)
+    await pages.show('a', SITE, PANE, { ...LAYER, cut: null })
     await vi.waitFor(() => expect(pages.of('a').grounded).toBe(true))
-    expect(commands()).toContain('web_shot')
-    const watched = calls.filter((one) => one.command === 'web_watch_drawing' && one.args.on === true)
-    expect(watched.map((one) => one.args)).toEqual([{ tab: 'a', on: true, sharp: true }])
-    await pages.show('a', SITE, PANE, true)
-    await vi.waitFor(() => expect(pages.of('a').grounded).toBe(false))
-    await vi.waitFor(() => expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: false }))
-    photo = null
+    await settle()
+    expect(calls.filter((one) => one.command === 'web_place').map((one) => one.args.cut)).toEqual([SHADED])
   })
-  test('with only the shadow of a layer beside it falling on it, takes its picture while still whole, and is then said to hold it', async () => {
-    cuts = 'hollows'
-    photo = 'data:image/jpeg;base64,AAAA'
+  test('takes the picture it sends each time it draws while a scrim covers it, and none once shown', async () => {
+    photo = 'data:image/png;base64,AAAA'
     await built()
     await settle()
     calls.length = 0
-    pages.ground('a')
-    await vi.waitFor(() => expect(pages.of('a').grounded).toBe(true))
-    expect(commands()).toContain('web_shot')
-    expect(commands()).not.toContain('web_place')
-    await pages.show('a', SITE, PANE, true)
-    await vi.waitFor(() => expect(pages.of('a').grounded).toBe(false))
-    photo = null
+    await pages.show('a', SITE, PANE, SCRIM)
+    await settle()
+    expect(last('web_place')).toMatchObject({ visible: true, cut: ALL, pane: { x: -OUT_OF_THE_WAY } })
+    expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: true, sharp: false })
+    const drew = await hearing('orden://web-drew')
+    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,drawn' } })
+    await settle()
+    expect(pages.of('a').shot).toBe('data:image/jpeg;base64,drawn')
+    await pages.show('a', SITE, PANE)
+    expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: false })
+    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,late' } })
+    await settle()
+    expect(pages.of('a').shot).toBe('data:image/jpeg;base64,drawn')
   })
-  test('steps out of the way behind its picture under a scrim', async () => {
-    cuts = 'hollows'
-    await built()
-    await settle()
-    calls.length = 0
-    await pages.show('a', SITE, PANE, false, { cut: { all: true, hollows: [] }, frame: null })
-    await settle()
-    expect(last('web_place')).toMatchObject({
-      tab: 'a',
-      visible: true,
-      cut: { all: true, hollows: [] },
-      pane: { x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY },
+  test('is not pictured anew while the app moves, and is with the newest once it is still', async () => {
+    photo = 'data:image/png;base64,AAAA'
+    let ended = (): void => undefined
+    const finished = new Promise<void>((go) => (ended = go))
+    const effect = { getComputedTiming: () => ({ endTime: 200 }) }
+    const spinner = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: Infinity }) } }
+    let running: unknown[] = [spinner, { playState: 'running', finished, effect }]
+    Object.assign(globalThis, {
+      document: { getAnimations: () => running, querySelector: () => null, documentElement: {} },
+      getComputedStyle: () => ({ getPropertyValue: () => '0px' }),
     })
-    expect(commands()).toContain('web_shot')
-  })
-  for (const engine of ['hollows', true] as const) {
-    test(`takes the picture the page sends each time it draws while a scrim covers it, and stops watching once shown (${String(engine)})`, async () => {
-      cuts = engine
-      photo = 'data:image/png;base64,AAAA'
+    try {
       await built()
       await settle()
-      calls.length = 0
-      await pages.show('a', SITE, PANE, false, { cut: { all: true, hollows: [] }, frame: null })
+      await pages.show('a', SITE, PANE, SCRIM)
       await settle()
-      expect(calls.filter((one) => one.command === 'web_watch_drawing').map((one) => one.args)).toEqual([
-        { tab: 'a', on: true, sharp: false },
-      ])
+      const before = pages.of('a').shot
       const drew = await hearing('orden://web-drew')
-      pages.of('a').shotAt = 0
-      drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,drawn' } })
+      drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,moving' } })
+      drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,still' } })
       await settle()
-      expect(pages.of('a').shot).toBe('data:image/jpeg;base64,drawn')
-      await pages.show('a', SITE, PANE, true)
-      await vi.waitFor(() => expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: false }))
-      await vi.waitFor(() => expect(pages.of('a').watching).toBeNull())
-      pages.of('a').shotAt = 0
-      drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,late' } })
+      expect(pages.of('a').shot).toBe(before)
+      running = [spinner]
+      ended()
       await settle()
-      expect(pages.of('a').shot).toBe('data:image/jpeg;base64,drawn')
-      photo = null
-    })
-  }
-})
-test('a covered page that drew is not pictured anew while the app moves', async () => {
-  cuts = 'hollows'
-  photo = 'data:image/png;base64,AAAA'
-  let moving = true
-  Object.assign(globalThis, {
-    document: {
-      getAnimations: () => (moving ? [{ playState: 'running' }] : []),
-      querySelector: () => null,
-      documentElement: {},
-    },
-    getComputedStyle: () => ({ getPropertyValue: () => '0px' }),
+      expect(pages.of('a').shot).toBe('data:image/jpeg;base64,still')
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+      Reflect.deleteProperty(globalThis, 'getComputedStyle')
+    }
   })
-  try {
-    await built()
-    await settle()
-    await pages.show('a', SITE, PANE, false, { cut: { all: true, hollows: [] }, frame: null })
-    await settle()
-    const before = pages.of('a').shot
-    const drew = await hearing('orden://web-drew')
-    pages.of('a').shotAt = 0
-    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,moving' } })
-    await settle()
-    expect(pages.of('a').shot).toBe(before)
-    moving = false
-    pages.of('a').shotAt = 0
-    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,still' } })
-    await settle()
-    expect(pages.of('a').shot).toBe('data:image/jpeg;base64,still')
-    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,soon' } })
-    await settle()
-    expect(pages.of('a').shot).toBe('data:image/jpeg;base64,still')
-    await pages.show('a', SITE, PANE, true)
-  } finally {
-    Reflect.deleteProperty(globalThis, 'document')
-    Reflect.deleteProperty(globalThis, 'getComputedStyle')
-    photo = null
-  }
 })
 test('a page that lands is photographed once, not once per report', async () => {
   await built()
@@ -795,7 +698,7 @@ describe('a page out of sight', () => {
     await settle()
   })
   function away(tab: string, minutes: number): void {
-    pages.hide(tab, PANE)
+    pages.hide(tab)
     pages.of(tab).looked = Date.now() - minutes * MINUTES
   }
   function lulls(tab: string): unknown[] {
@@ -921,7 +824,7 @@ describe('a page out of sight', () => {
     pages.of('t0').shot = null
     const shooting = pages.shoot('t0')
     calls.length = 0
-    pages.hide('t0', PANE)
+    pages.hide('t0')
     await settle()
     expect(calls.filter((one) => one.command === 'web_place').map((one) => one.args)).toEqual([
       expect.objectContaining({ tab: 't0', pane: PANE, visible: false }),
@@ -975,7 +878,7 @@ describe('a page out of sight', () => {
     pausing = new Promise<void>((go) => (answer = go))
     const showing = pages.show('t0', SITE, PANE)
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true, false]))
-    pages.hide('t0', PANE)
+    pages.hide('t0')
     pausing = null
     answer()
     await showing
@@ -1025,7 +928,7 @@ describe('a page out of sight', () => {
     test('never a page on screen, nor one under a menu, however many there are', async () => {
       await memorySaver('maximum')
       for (const tab of TABS) await built(tab)
-      await pages.show('t0', SITE, PANE, false)
+      await pages.show('t0', SITE, PANE, SCRIM)
       for (const tab of TABS) pages.of(tab).looked = Date.now() - 600 * MINUTES
       pages.retime()
       await settle()
@@ -1091,11 +994,6 @@ describe("the card's corner a page is placed with", () => {
     frame('')
     expect(cardCorner()).toEqual([0, 0])
   })
-  test('goes with every placement, nothing where there is no frame to read', async () => {
-    await built('round')
-    void pages.place('round', MOVED, true)
-    await vi.waitFor(() => expect(last('web_place')).toMatchObject({ tab: 'round', pane: MOVED, corner: [0, 0] }))
-  })
   test("is its own pane's foot, square where that card's foot is square", () => {
     const card = {}
     const hole = { closest: (selector: string) => (selector === '[data-pane]' ? card : null) }
@@ -1119,10 +1017,10 @@ describe("the card's corner a page is placed with", () => {
   test("goes with the placement as its pane says it, over the window's own", async () => {
     frame('10px')
     await built('foot')
-    void pages.place('foot', MOVED, true, false, { cut: null, frame: null, corner: [0, 10] })
-    await vi.waitFor(() => expect(last('web_place')).toMatchObject({ tab: 'foot', pane: MOVED, corner: [0, 10] }))
-    void pages.place('foot', PANE, true)
-    await vi.waitFor(() => expect(last('web_place')).toMatchObject({ tab: 'foot', pane: PANE, corner: [10, 10] }))
+    await pages.show('foot', SITE, MOVED, { ...NOTHING, corner: [0, 10] })
+    expect(last('web_place')).toMatchObject({ tab: 'foot', pane: MOVED, corner: [0, 10] })
+    await pages.show('foot', SITE, PANE)
+    expect(last('web_place')).toMatchObject({ tab: 'foot', pane: PANE, corner: [10, 10] })
   })
 })
 describe('a page a person presses in or types into', () => {
@@ -1349,7 +1247,7 @@ describe('a page whose process died', () => {
 describe('a page parked out of sight', () => {
   test('keeps its page when its tab is shown again while it is asked where it is', async () => {
     await built('chosen')
-    pages.hide('chosen', PANE)
+    pages.hide('chosen')
     await settle()
     calls.length = 0
     holdingLooks = true
@@ -1365,7 +1263,7 @@ describe('a page parked out of sight', () => {
   })
   test('goes, its trail kept, when nobody chose it in the meantime', async () => {
     await built('left')
-    pages.hide('left', PANE)
+    pages.hide('left')
     await settle()
     calls.length = 0
     await pages.park('left', true)
@@ -1375,7 +1273,7 @@ describe('a page parked out of sight', () => {
   })
   test('says first whether something typed into it would be lost', async () => {
     await built('typed')
-    pages.hide('typed', PANE)
+    pages.hide('typed')
     await settle()
     looked = { url: SITE, x: 0, y: 0, trail: [SITE], at: 0, edited: true }
     expect(await pages.losing('typed')).toBe(true)
@@ -1402,63 +1300,35 @@ describe('a page something comes over', () => {
   }
   async function covered(): Promise<() => void> {
     await built()
-    await pages.show('a', SITE, PANE, true)
     await settle()
     pages.of('a').shot = null
     let landed = (): void => undefined
     photographing = new Promise<void>((go) => (landed = go))
     photo = 'data:image/png;base64,now'
     calls.length = 0
-    void pages.show('a', SITE, PANE, false)
+    void pages.show('a', SITE, PANE, SCRIM)
     await settle()
     return landed
   }
-  test('stays in front until a picture of it as it is now stands in its place', async () => {
+  test('stays in front until a picture of it as it is now stands in its place, and is moved, never hidden', async () => {
     const landed = await covered()
     expect(moved()).toBe(false)
     landed()
     await vi.waitFor(() => expect(moved()).toBe(true))
     expect(pages.of('a').shot).toBe('data:image/png;base64,now')
+    expect(calls.some((one) => one.command === 'web_place' && one.args.visible === false)).toBe(false)
+    await pages.show('a', SITE, PANE)
+    expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
   })
-  test.each([false, 'hollows'] as const)(
-    'is moved out of the way, still drawn, rather than hidden, so it comes back with nothing to draw (cuts %s)',
-    async (cutting) => {
-      cuts = cutting
-      const landed = await covered()
-      landed()
-      await vi.waitFor(() => expect(moved()).toBe(true))
-      expect(calls.some((one) => one.command === 'web_place' && one.args.visible === false)).toBe(false)
-      expect(last('web_place')).toMatchObject({ cut: { all: true, hollows: [] } })
-      await pages.show('a', SITE, PANE, true)
-      expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
-    },
-  )
   test('is not moved once it was shown again while its picture was being taken', async () => {
     const landed = await covered()
-    await pages.show('a', SITE, PANE, true)
+    await pages.show('a', SITE, PANE)
     landed()
     await settle()
-    expect(moved()).toBe(false)
-    expect(last('web_place')).toMatchObject({ tab: 'a', visible: true })
+    expect(commands()).not.toContain('web_place')
   })
-  test.each([false, 'hollows'] as const)(
-    'is moved out of the way under the overview too, and put back as it closes (cuts %s)',
-    async (cutting) => {
-      cuts = cutting
-      await built()
-      await pages.show('a', SITE, PANE, true)
-      await settle()
-      calls.length = 0
-      await pages.holdStill()
-      expect(moved()).toBe(true)
-      expect(calls.some((one) => one.command === 'web_place' && one.args.visible === false)).toBe(false)
-      await pages.letGo()
-      expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
-    },
-  )
 })
 test('a picture already being taken when the overview opens is not waited for: the page is put out of its place at once', async () => {
-  cuts = 'hollows'
   await built()
   await settle()
   let landed = (): void => undefined
@@ -1476,8 +1346,7 @@ test('a picture already being taken when the overview opens is not waited for: t
   await settle()
   photographing = null
 })
-test('pages held still are out of their place at once, and their pictures come after', async () => {
-  cuts = 'hollows'
+test('pages held still are out of their place at once, their pictures come after, and they go back as it closes', async () => {
   await built()
   await settle()
   let landed = (): void => undefined
@@ -1489,7 +1358,6 @@ test('pages held still are out of their place at once, and their pictures come a
     expect(last('web_place')).toMatchObject({ tab: 'a', visible: true, pane: { x: -OUT_OF_THE_WAY } })
     expect(last('web_shot')).toEqual({ tab: 'a', quick: true })
   })
-  expect(pages.of('a').heldAt).not.toBeNull()
   landed()
   await settle()
   await pages.letGo()
@@ -1514,10 +1382,10 @@ describe('two web tabs switched in one pane', () => {
   test('the one coming in is placed before the one going is hidden, so the pane never stands empty', async () => {
     await built('s0')
     await built('s1')
-    pages.hide('s1', PANE)
+    pages.hide('s1')
     await settle()
     calls.length = 0
-    pages.hide('s0', PANE)
+    pages.hide('s0')
     void pages.show('s1', SITE, PANE)
     await settle()
     expect(places()).toEqual([
@@ -1529,14 +1397,14 @@ describe('two web tabs switched in one pane', () => {
     const beside = { ...PANE, x: PANE.x + PANE.width + 10 }
     await built('u0', SITE, beside)
     await built('u1')
-    pages.hide('u1', PANE)
+    pages.hide('u1')
     await settle()
     calls.length = 0
     let arrived = (): void => undefined
     const arriving = new Promise<void>((go) => (arrived = go))
     const into = { pane: PANE, done: arriving }
     pages.arriving.add(into)
-    pages.hide('u0', beside)
+    pages.hide('u0')
     await settle()
     expect(places()).toEqual([['u0', false]])
     arrived()

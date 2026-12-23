@@ -2,7 +2,7 @@
   import { inkOf } from '../../glyphs/src/api'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
-  import { whenLoaded, settingsWindow, unawaited } from '@orden/contracts'
+  import { whenLoaded, settingsWindow } from '@orden/contracts'
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
@@ -25,7 +25,6 @@
   import { droppedOnPage, leftPage, overPage } from './carry-in'
   import { filling } from './filling.svelte'
   import {
-    ALL,
     boxOf,
     cutOf,
     dims,
@@ -35,7 +34,6 @@
     moving,
     noticeRows,
     watchArrivals,
-    type Cut,
     type Layer,
   } from './covers'
   import { ALLOW, SANDBOX } from './frame'
@@ -45,7 +43,8 @@
   import { mute, muteSite } from './mute'
   import { zoomTo as zoomPageTo } from './zoom'
   import { shownAddress } from '@orden/scan/visits'
-  import { cardCorner, type Frame, pages, type Rect, siteMark, type Step } from './pages.svelte'
+  import { cardCorner, pages, siteMark, type Step } from './pages.svelte'
+  import { ALL, type Cut, type Frame, type Rect } from './placing'
   import { glance } from './still'
   import { seek, shut, sought } from './seek'
   import { watchScale, watchShifts } from './shifts'
@@ -103,19 +102,13 @@
       height: box.height - inset * 2,
     }
   }
-  function coverOf(box: Rect): { box: Rect; cut: Cut | null; plain?: Cut | null; held?: Element | null } {
-    if (page.filling) return { box, cut: null }
-    if (filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null) return { box, cut: ALL }
-    if (!hole) return { box, cut: null }
+  function coverOf(box: Rect): { cut: Cut | null; shaded: Cut | null; held?: Element | null } {
+    if (page.filling || !hole) return { cut: null, shaded: null }
+    if (filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null) return { cut: ALL, shaded: ALL }
     const { layers, held } = coverOver(hole)
     watchLayers(layers)
-    if (dims(hole)) return { box, cut: ALL, held }
-    const whole = cutOf(box, layers, true)
-    if (!whole) page.under = null
-    const plain = cutOf(box, layers)
-    if (page.groundedIn(box)) return { box, cut: whole, plain, held }
-    if (!plain && whole) pages.ground(tab.id)
-    return { box, cut: plain, held }
+    if (dims(hole)) return { cut: ALL, shaded: ALL, held }
+    return { cut: cutOf(box, layers), shaded: cutOf(box, layers, true), held }
   }
   let watched: Element[] = []
   function watchLayers(layers: readonly Layer[]) {
@@ -136,36 +129,29 @@
     return area && pane ? { window, area: boxOf(area), pane: boxOf(pane) } : null
   }
   let scheduled = 0
-  let told = ''
-  const NO_ROOM = 'no room'
-  let last: Rect | null = null
   let ready = false
   const watching = typeof ResizeObserver === 'function' ? new ResizeObserver(() => now()) : null
   $effect(() => {
     const room = hole
     if (!room || !watching) return
     watching.observe(room)
-    const unshift = watchShifts(room, chase, () => pages.still)
     untrack(() => follow())
-    return () => {
-      watching.unobserve(room)
-      unshift()
-    }
+    return () => watching.unobserve(room)
   })
+  $effect(() => (hole && !pages.still ? watchShifts(hole, chase) : undefined))
   $effect(() => {
     if (!page.crashed || page.failure?.failure !== 'offline') return
     const back = () => void pages.step(tab.id, 'reload')
     addEventListener('online', back)
     return () => removeEventListener('online', back)
   })
-  $effect(() => heldOrLet(pages.still, page.heldAt, page.grounded, workspace.panes.steady))
+  $effect(() => heldOrLet(pages.still, workspace.panes.steady))
   $effect(() => hushArrivals(pages.still))
   $effect(() => {
     const on = shown
     untrack(() => {
       if (!isDesktop || !ready) return
       cancelAnimationFrame(scheduled)
-      told = ''
       if (on) {
         void look()
         return
@@ -176,7 +162,7 @@
         page.filling = false
         void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
       }
-      if (last) pages.hide(tab.id, last)
+      if (page.onScreen) pages.hide(tab.id)
     })
   })
   function heldOrLet(..._now: unknown[]) {
@@ -214,48 +200,24 @@
   }
   function look(): Promise<void> | undefined {
     if (!isDesktop || !ready || own || !shown) return
-    if (page.heldAt || (pages.still && !page.shown) || (workspace.panes.steady !== null && !page.live)) {
-      told = ''
-      return
-    }
+    if (pages.still || (workspace.panes.steady !== null && !page.live)) return
     const box = rect()
     if (!box) {
-      if (last && told !== NO_ROOM) {
-        told = NO_ROOM
-        unawaited(pages.place(tab.id, last, false))
-      }
+      if (page.onScreen) pages.hide(tab.id)
       return
     }
-    const covered = coverOf(box)
-    const at = covered.box
-    const cut = covered.cut
-    last = at
-    const visible = cut === null
+    const { cut, shaded, held } = coverOf(box)
     const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
-    if (!visible && hole && moving(hole)) follow()
-    const frame = frameOf()
-    const said = JSON.stringify([at, cut, frame?.window, devicePixelRatio, corner])
-    try {
-      if (said === told && page.live) {
-        if (cut && !cut.all && !page.grounded) pages.ground(tab.id)
-        return
-      }
-      told = said
-      page.space = space
-      if (!page.live) page.own = apart
-      return pages.show(tab.id, address, at, visible, {
-        cut,
-        frame,
-        corner,
-        ...('plain' in covered ? { plain: covered.plain } : {}),
-      })
-    } finally {
-      stands(
-        !hole || cut?.all === true || strangerOver(hole) === null,
-        'everything over a web page that shows is a layer',
-      )
-      stands(!covered.held, 'a layer is hidden only by itself or by leaving')
-    }
+    if (shaded && hole && moving(hole)) follow()
+    page.space = space
+    if (!page.live) page.own = apart
+    const showing = pages.show(tab.id, address, box, { cut, shaded, frame: frameOf(), corner })
+    stands(
+      !hole || cut?.all === true || strangerOver(hole) === null,
+      'everything over a web page that shows is a layer',
+    )
+    stands(!held, 'a layer is hidden only by itself or by leaving')
+    return showing
   }
   const address = $derived(page.url ?? tab.address ?? workspace.webAddressOf(tab) ?? '')
   const own = $derived(isOwnPage(address))
@@ -343,7 +305,7 @@
         void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
         void filling.give(tab.id)
       }
-      if (last) pages.hide(tab.id, last)
+      if (held?.onScreen) pages.hide(tab.id)
     }
   })
   $effect(() => {
@@ -356,12 +318,6 @@
   })
   $effect(() => follow(worn !== null))
   $effect(() => follow(page.live))
-  $effect(() => {
-    untrack(() => {
-      told = ''
-      follow()
-    })
-  })
   $effect(() => follow(workspace.panes.dragging))
   $effect(() => follow(swiping.turn))
   $effect(() => {

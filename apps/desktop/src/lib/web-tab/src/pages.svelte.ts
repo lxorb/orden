@@ -4,10 +4,22 @@ import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
 import { isNumber, isRecord, isString, Kept, recordOf, storedText, invoke, isDesktop } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
-import type { Cut } from './covers'
 import type { NotArrived } from './heard'
 import { Latest } from './latest'
 import { placeOf, placeKept } from './place'
+import {
+  awayFrom,
+  type Foot,
+  type Layering,
+  NOTHING,
+  type Over,
+  type Placement,
+  placementOf,
+  type Rect,
+  type Room,
+  type Watch,
+  watchOf,
+} from './placing'
 import type { Upgrade } from './upgrade'
 import type { HalfTyped } from '@orden/scan/typed'
 
@@ -44,59 +56,18 @@ const listeners = door(() =>
     import('@tauri-apps/api/window'),
   ]),
 )
-export const OUT_OF_THE_WAY = 20_000
 const SHOT_KEEPS = 400
+const SHOT_WAITS = 300
 const LOOK_WAITS = 500
-const COVER_HIDES = 5000
-const DRAWN_AWAY = 120
 const BLANK_WAITS = 3000
-const AFTER_COMMIT = 1200
 const ARRIVES = 3000
-export interface Rect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-export interface Frame {
-  window: { width: number; height: number }
-  area: Rect
-  pane: Rect
-}
-export type Foot = readonly [left: number, right: number]
-export interface Over {
-  cut: Cut | null
-  plain?: Cut | null
-  frame: Frame | null
-  corner?: Foot
-}
-const WHOLE: Cut = { all: true, hollows: [] }
-const NOTHING: Over = { cut: null, frame: null }
-export function awayFrom(pane: Rect): Placement {
-  const away = { ...pane, x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY }
-  return { pane: away, visible: true, frame: null, cut: WHOLE, away: true }
-}
-interface Placement {
-  pane: Rect
-  visible: boolean
-  frame: Frame | null
-  cut: Cut | null
-  plain?: Cut | null
-  away?: boolean
-  corner?: Foot | undefined
-}
 export function sceneOf(page: Page, pane: Rect | null = page.pane): string {
   return JSON.stringify([page.url, page.at, pane?.width, pane?.height, globalThis.devicePixelRatio])
 }
-export type Layering = 'cut' | 'hollows' | 'hide'
-let layering = $state<Layering>('hide')
-function heard(page: Page, said: unknown): void {
-  layering = said === 'hollows' ? said : said === true ? 'cut' : 'hide'
-  page.layering = layering
+let layering: Layering = 'hollows'
+function layered(said: unknown): void {
+  layering = said === true ? 'cut' : 'hollows'
 }
-const cutsOut = (layering: Layering, cut: Cut | null): boolean =>
-  cut !== null && (layering === 'cut' || (layering === 'hollows' && !cut.all))
-const goesAway = (layering: Layering): boolean => layering === 'hide' || layering === 'hollows'
 interface Looked {
   url: string
   x: number
@@ -111,12 +82,6 @@ interface Clipped {
   html: string
 }
 export type Step = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
-interface Wanted {
-  pane: Rect
-  visible: boolean
-  covering: boolean
-  over: Over
-}
 export type Framing = 'card' | 'frame'
 interface Moved {
   tab: string
@@ -193,34 +158,25 @@ export class Page {
   rebuilding = false
   framing = $state<Framing>('card')
   live = $state(false)
-  opening = false
-  meant: Wanted | null = null
-  placing: Latest<Placement> | null = null
+  opening: Promise<void> | null = null
+  room: Room | null = null
+  placing: Latest | null = null
   sent: Placement | null = null
+  said = ''
   upgrade: Upgrade | null = null
   typing = $state(false)
   shot = $state<string | null>(null)
   under = $state.raw<{ picture: string; scene: string } | null>(null)
   get grounded(): boolean {
-    return this.groundedIn(this.pane)
-  }
-  groundedIn(pane: Rect | null): boolean {
+    const pane = this.room?.pane ?? null
     return !!this.under && this.under.picture === this.shot && this.under.scene === sceneOf(this, pane)
   }
-  layering = $state<Layering>('hide')
-  heldAt = $state.raw<Placement | null>(null)
   shotAt = 0
   shooting: Promise<void> | null = null
-  grounding = false
-  watching: object | null = null
+  watched: Watch = 'none'
   stirred = true
-  placings = 0
-  showings = 0
-  stowed = false
-  stowing: ReturnType<typeof setTimeout> | undefined
   blank = false
   blanking: ReturnType<typeof setTimeout> | undefined
-  committed = false
   shown = false
   path: string | null = null
   at = $state<string | null>(null)
@@ -255,9 +211,6 @@ export class Page {
   filling = $state(false)
   zoom = $state(1)
   find = $state({ open: false, query: '', count: 0, at: -1 })
-}
-export function inSight(page: Page): boolean {
-  return page.onScreen
 }
 class Pages {
   private readonly held = new Map<string, Page>()
@@ -302,38 +255,38 @@ class Pages {
   typedInto(tabId: string): boolean {
     return (this.held.get(tabId)?.halfTyped ?? null) !== null
   }
-  show(tabId: string, url: string, pane: Rect, visible = true, over: Over = NOTHING): Promise<void> {
-    const done = this.showing(tabId, url, pane, visible, over)
-    if (!visible || !this.held.get(tabId)?.live) return done
+  show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
+    const done = this.showing(tabId, url, { ...over, pane })
+    if (over.cut || !this.held.get(tabId)?.live) return done
     const one = { pane, done }
     this.arriving.add(one)
     void done.finally(() => this.arriving.delete(one))
     return done
   }
-  private async showing(tabId: string, url: string, pane: Rect, visible: boolean, over: Over): Promise<void> {
+  private async showing(tabId: string, url: string, room: Room): Promise<void> {
     this.gone.delete(tabId)
     const page = this.of(tabId)
     this.wake(page)
     page.url ??= url
     page.onScreen = true
-    const turn = ++page.showings
+    page.room = room
     if (!isDesktop) {
       page.live = true
       return
     }
     await this.listen()
-    if (page.crashed || page.showings !== turn) return
-    if (page.live) {
-      await this.thaw(tabId)
-      if (page.showings !== turn) return
-      await this.place(tabId, pane, visible, !visible, over)
-      return
+    if (page.crashed || page.opening || this.held.get(tabId)?.onScreen !== true) return
+    if (!page.live) return this.build(tabId, page)
+    await this.thaw(tabId)
+    if (this.placementOf(page)?.away && !page.sent?.away) await this.shoot(tabId)
+    await this.settle(tabId, page)
+  }
+  private opens(page: Page, work: Promise<unknown>): Promise<void> {
+    const opened = () => {
+      page.opening = null
     }
-    if (page.opening) {
-      page.meant = { pane, visible, covering: !visible, over }
-      return
-    }
-    await this.build(tabId, page, pane, visible, over)
+    page.opening = work.then(opened, opened)
+    return page.opening
   }
   async adopt(tabId: string, handing: () => Promise<void>): Promise<void> {
     this.gone.delete(tabId)
@@ -342,46 +295,58 @@ class Pages {
       await handing()
       return
     }
-    page.opening = true
-    let handed = false
-    try {
-      await this.listen()
-      await handing()
-      handed = true
-      page.live = true
-      page.openable = true
-      void this.bound()
-    } catch {
-      // Nothing to hand over: built below like any other.
-    } finally {
-      page.opening = false
-    }
+    await this.opens(
+      page,
+      this.listen()
+        .then(handing)
+        .then(() => {
+          page.live = true
+          page.openable = true
+          void this.bound()
+        }),
+    )
     const goingTo = this.goingTo.get(page)
     this.goingTo.delete(page)
-    if (goingTo && handed) unawaited(this.go(tabId, goingTo, page.upgrade))
-    const meant = page.meant
-    if (!meant) return
-    if (handed) await this.place(tabId, meant.pane, meant.visible, meant.covering, meant.over)
-    else await this.build(tabId, page, meant.pane, meant.visible, meant.over)
+    if (!page.live) return page.room ? this.build(tabId, page) : undefined
+    if (goingTo) unawaited(this.go(tabId, goingTo, page.upgrade))
+    await this.settle(tabId, page)
   }
-  async build(tabId: string, page: Page, pane: Rect, visible: boolean, over: Over = NOTHING): Promise<void> {
-    page.opening = true
-    page.meant = { pane, visible, covering: !visible, over }
+  async build(tabId: string, page: Page): Promise<void> {
+    if (!page.room) return
+    const tried = page.url
+    const forOwn = page.own
+    this.goingTo.delete(page)
+    await this.opens(page, this.open(tabId, page, page.room.pane, tried, forOwn))
+    const goingTo = this.goingTo.get(page)
+    this.goingTo.delete(page)
+    if (goingTo) page.url = goingTo
+    const held = this.held.get(tabId) === page
+    if (page.live && page.crashed) return this.ended(tabId)
+    if (!page.live) return held && page.openable && page.url !== tried ? this.build(tabId, page) : undefined
+    if (!held) {
+      page.live = false
+      await shut(tabId, false)
+      return
+    }
+    if (page.own !== forOwn && !page.inPrivate) return this.reopen(tabId, page)
+    if (goingTo && goingTo !== tried) unawaited(this.go(tabId, goingTo, page.upgrade))
+    if (page.onScreen || page.lent) await this.settle(tabId, page)
+    else this.hide(tabId)
+  }
+  private async open(tabId: string, page: Page, pane: Rect, tried: string | null, forOwn: string | null) {
     const kept = placeOf(page.path)
     const here = kept?.url === page.url ? kept : null
     const place = here ? { x: here.x, y: here.y } : null
     const trail = here?.trail ?? []
     page.pane = pane
-    const tried = page.url
-    const forOwn = page.own
-    this.goingTo.delete(page)
     try {
       const store = page.inPrivate ? null : await (await stores()).store(forOwn)
       const pass = (await import('../../gates/src/api')).passOn()
-      page.blank = true
-      page.committed = false
       clearTimeout(page.blanking)
-      page.blanking = undefined
+      page.blank = true
+      page.shown = false
+      page.sent = null
+      page.watched = 'none'
       const said = await invoke<boolean | 'hollows' | undefined>('web_open', {
         tab: tabId,
         url: page.url,
@@ -390,14 +355,13 @@ class Pages {
         revived: { place, trail, at: kept?.at ?? Math.max(0, trail.length - 1) },
         profile: { store, private: page.inPrivate, pass },
       })
-      heard(page, said)
+      layered(said)
       page.live = true
       page.openable = true
       page.frozen = false
       page.rebuilding = false
       page.store = store
-      page.shown = false
-      if (stillBlank(page)) page.blanking ??= setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
+      page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
       void this.bound()
     } catch {
       await shut(tabId, false)
@@ -405,175 +369,91 @@ class Pages {
         page.rebuilding = false
         page.crashed = true
       } else if (page.url === tried) page.openable = false
-    } finally {
-      page.opening = false
     }
-    const goingTo = this.goingTo.get(page)
-    this.goingTo.delete(page)
-    if (goingTo) page.url = goingTo
-    const meant = page.meant
-    if (page.live && page.crashed) {
-      await this.ended(tabId)
-      return
-    }
-    if (!page.live) {
-      const moved = page.url !== tried && page.openable && this.held.get(tabId) === page
-      if (moved) await this.build(tabId, page, meant.pane, meant.visible, meant.over)
-      return
-    }
-    if (this.held.get(tabId) !== page) {
-      page.live = false
-      await shut(tabId, false)
-      return
-    }
-    if (page.own !== forOwn && !page.inPrivate) return this.reopen(tabId, page)
-    if (goingTo && goingTo !== tried) unawaited(this.go(tabId, goingTo, page.upgrade))
-    if (meant.visible) await this.place(tabId, meant.pane, true, false, meant.over)
-    else if (meant.covering)
-      await this.place(tabId, meant.pane, false, cutsOut(page.layering, meant.over.cut), meant.over)
-    else this.hide(tabId, meant.pane)
-  }
-  async place(tabId: string, pane: Rect, visible: boolean, covering = false, over: Over = NOTHING): Promise<void> {
-    const page = this.held.get(tabId)
-    if (!isDesktop || !page) return
-    page.meant = { pane, visible, covering, over }
-    if (page.opening) return
-    if (!page.live && visible) return
-    const turn = ++page.placings
-    clearTimeout(page.stowing)
-    if (page.blank && page.live) return
-    if (covering && page.live && cutsOut(page.layering, over.cut)) {
-      await this.cover(tabId, page, pane, over)
-      const open = !over.cut?.all
-      void still().then((one) => one.keepFresh(this, tabId, page, () => page.placings === turn, open))
-      return
-    }
-    if (covering) await this.shoot(tabId)
-    if (page.placings !== turn) return
-    if (covering && goesAway(page.layering) && (page.shown || page.stowed)) {
-      if (!page.stowed) await this.put(tabId, page, awayFrom(pane))
-      if (over.cut?.all) {
-        page.stowing = setTimeout(() => void this.stow(tabId, page, pane, turn), COVER_HIDES)
-        void still().then((one) => one.keepFresh(this, tabId, page, () => page.placings === turn && !page.stowed))
-      }
-      return
-    }
-    if (visible && page.stowed) {
-      page.stowed = false
-      await this.put(tabId, page, awayFrom(pane))
-      await new Promise<void>((go) => setTimeout(go, DRAWN_AWAY))
-      if (page.placings !== turn) return
-    }
-    page.under = null
-    await this.put(tabId, page, {
-      pane,
-      visible,
-      frame: over.frame,
-      cut: null,
-      corner: over.corner,
-    })
-  }
-  ground(tabId: string): void {
-    void still().then((one) => one.lay(this, tabId))
   }
   painted(tabId: string, page: Page): void {
+    clearTimeout(page.blanking)
     if (!page.blank) return
     page.blank = false
-    clearTimeout(page.blanking)
-    page.blanking = undefined
-    if (page.opening) return
-    const meant = page.meant
-    if (meant && this.held.get(tabId) === page) {
-      void this.place(tabId, meant.pane, meant.visible, meant.covering, meant.over)
+    void this.settle(tabId, page)
+  }
+  private placementOf(page: Page): Placement | null {
+    const { room, blank, onScreen, lent, grounded } = page
+    return placementOf({ room, blank, onScreen, lent, still: this.still, grounded, layering })
+  }
+  settle(tabId: string, page: Page): Promise<void> {
+    page.placing ??= new Latest(() => this.send(tabId, page))
+    return page.placing.put()
+  }
+  private async send(tabId: string, page: Page): Promise<void> {
+    if (!page.live || this.held.get(tabId) !== page) return
+    const { room, onScreen } = page
+    const one = this.placementOf(page)
+    if (!one || !room) return
+    const { pane, visible, away, frame, cut } = one
+    const args = { tab: tabId, pane, visible, frame, cut, corner: one.corner ?? cardCorner() }
+    const said = JSON.stringify([args, globalThis.devicePixelRatio])
+    if (page.sent && page.said === said) {
+      this.watch(tabId, page)
+      return
     }
-  }
-  private async stow(tabId: string, page: Page, pane: Rect, turn: number): Promise<void> {
-    if (page.placings !== turn) return
-    page.stowed = true
-    await this.put(tabId, page, { pane, visible: false, frame: null, cut: null })
-  }
-  private async cover(tabId: string, page: Page, pane: Rect, over: Over): Promise<void> {
-    if (!over.cut) return
-    const placed = this.put(tabId, page, { ...over, pane, visible: true })
-    if (over.cut.all) unawaited(this.shoot(tabId))
-    await placed
-    if (!over.cut.all) this.ground(tabId)
-  }
-  async put(tabId: string, page: Page, one: Placement): Promise<void> {
-    page.placing ??= new Latest((sent) => this.send(tabId, page, sent))
-    await page.placing.put(one).catch(() => undefined)
-  }
-  private async send(tabId: string, page: Page, one: Placement): Promise<void> {
-    if (one.visible && !one.away && !page.onScreen && !page.lent) return
-    const wide = one.plain !== undefined && page.groundedIn(one.pane)
-    const cut = wide || one.plain === undefined ? one.cut : one.plain
-    page.sent = { ...one, cut }
+    page.sent = one
+    page.said = said
     try {
-      const said = await invoke<boolean | 'hollows' | undefined>('web_place', {
-        tab: tabId,
-        pane: one.pane,
-        visible: one.visible,
-        frame: one.frame,
-        cut,
-        corner: one.corner ?? cardCorner(),
-      })
-      heard(page, said)
+      layered(await invoke<boolean | 'hollows' | undefined>('web_place', args))
     } catch (error) {
-      if (one.visible && !one.away) page.live = false
-      throw error
+      if (page.sent !== one) return
+      page.sent = null
+      if (visible && !away) page.live = false
+      return
     }
-    if (one.away || !one.visible || cut?.all || (!wide && !page.groundedIn(one.pane))) page.under = null
-    if (one.away) return
-    if (one.visible && (page.pane?.width !== one.pane.width || page.pane.height !== one.pane.height)) {
-      page.shot = null
-    }
-    page.pane = one.pane
-    page.shown = one.visible
+    if (visible && (page.pane?.width !== pane.width || page.pane.height !== pane.height)) page.shot = null
+    page.pane = room.pane
+    page.shown = onScreen
+    this.watch(tabId, page)
   }
-  get cuts(): boolean {
-    return layering !== 'hide'
+  private watch(tabId: string, page: Page): void {
+    const { room, onScreen } = page
+    const watch = watchOf({ room, onScreen, still: this.still })
+    const turned = watch !== page.watched
+    page.watched = watch
+    if (watch !== 'sharp') page.under = null
+    const how = watch === 'none' ? { on: false } : { on: true, sharp: watch === 'sharp' }
+    if (turned) void invoke('web_watch_drawing', { tab: tabId, ...how }).catch(() => undefined)
+    if (watch === 'none' || (page.shot && !turned)) return
+    unawaited(watch === 'sharp' ? this.retake(tabId, page) : this.shoot(tabId))
   }
   still = $state(false)
+  private inPlace(): [string, Page][] {
+    return this.each().filter(([, page]) => isDesktop && page.live && page.onScreen)
+  }
   holdStill(): Promise<void> | null {
     this.still = true
-    const shown = this.each().filter(([, page]) => this.heldWhere(page) !== null)
+    const shown = this.inPlace()
     if (shown.length === 0) return null
-    return Promise.all(shown.map(([tabId, page]) => this.holdOne(tabId, page))).then(() => undefined)
-  }
-  private heldWhere(page: Page): Placement | null {
-    if (!isDesktop || !page.live) return null
-    return page.heldAt ?? (page.shown && page.sent?.visible && !page.sent.away ? page.sent : null)
-  }
-  private async holdOne(tabId: string, page: Page): Promise<void> {
-    const at = this.heldWhere(page)
-    if (!at) return
-    const fresh = page.heldAt === null
-    if (fresh) {
-      if (!this.still || !page.onScreen) return
-      page.heldAt = at
-    }
-    await this.put(tabId, page, goesAway(page.layering) ? awayFrom(at.pane) : { ...at, cut: WHOLE })
-    if (fresh) unawaited(this.shoot(tabId, true))
+    const held = shown.map(async ([tabId, page]) => {
+      await this.settle(tabId, page)
+      unawaited(this.shoot(tabId, true))
+    })
+    return Promise.all(held).then(() => undefined)
   }
   async letGo(): Promise<void> {
     this.still = false
-    await (await still()).letGo(this)
+    await Promise.all(this.inPlace().map(([tabId, page]) => this.settle(tabId, page)))
   }
-  hide(tabId: string, pane: Rect) {
+  hide(tabId: string) {
     const page = this.held.get(tabId)
     if (!page) return
     page.onScreen = false
-    const turn = ++page.showings
-    page.placings++
-    page.heldAt = null
     page.looked = Date.now()
-    if (isDesktop && page.live && page.lent) void import('./lending').then((one) => one.aside(tabId, page, pane))
-    else
-      void Promise.resolve()
-        .then(() => (this.arriving.size ? still().then((one) => one.arrived(this, pane)) : undefined))
-        .then(() => (page.showings === turn ? this.place(tabId, pane, false) : undefined))
     if (!isDesktop) return
+    void this.leave(tabId, page)
     void this.look(tabId).then(() => this.rest(tabId))
+  }
+  private async leave(tabId: string, page: Page): Promise<void> {
+    await Promise.resolve()
+    if (this.arriving.size && page.room) await (await still()).arrived(this, page.room.pane)
+    await this.settle(tabId, page)
   }
   private async rest(tabId: string): Promise<void> {
     ;(await sleeping()).rest(this, tabId)
@@ -602,27 +482,26 @@ class Pages {
     if (!page?.live) return
     await this.look(tabId)
     if (this.held.get(tabId)?.live !== true || (hidden && page.onScreen)) return
+    await this.closed(tabId, page)
+  }
+  private closed(tabId: string, page: Page): Promise<unknown> {
     page.live = false
     page.frozen = false
     page.loading = false
     page.playing = false
+    page.sent = null
     clearTimeout(page.resting)
-    await shut(tabId, true)
+    return shut(tabId, true)
   }
   async ended(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
     if (page?.opening) page.crashed = true
     if (!page?.live) return
     page.crashed = true
-    page.live = false
-    page.frozen = false
-    page.loading = false
-    page.playing = false
     page.back = false
     page.forward = false
     page.shot = null
-    clearTimeout(page.resting)
-    await shut(tabId, true)
+    await this.closed(tabId, page)
   }
   async failed(tabId: string, not: NotArrived): Promise<void> {
     const page = this.held.get(tabId)
@@ -661,26 +540,26 @@ class Pages {
     const page = this.held.get(tabId)
     if (!isDesktop || !page?.live || !page.shown) return
     if (page.shot && Date.now() - page.shotAt < SHOT_KEEPS) return
-    await this.retake(tabId, page, quick)
+    await Promise.race([this.retake(tabId, page, quick), new Promise((go) => setTimeout(go, SHOT_WAITS))])
   }
-  async retake(tabId: string, page: Page, quick = false): Promise<void> {
-    if (page.shooting) return page.shooting
-    const { shotAt, shot } = page
-    const scene = sceneOf(page)
+  retake(tabId: string, page: Page, quick = false): Promise<void> {
+    page.shooting ??= this.photograph(tabId, page, quick).finally(() => (page.shooting = null))
+    return page.shooting
+  }
+  private async photograph(tabId: string, page: Page, quick: boolean): Promise<void> {
+    const taken = { scene: sceneOf(page), at: Date.now() }
     const asked = invoke<string | null>('web_shot', quick ? { tab: tabId, quick } : { tab: tabId })
-    asked.catch(() => undefined)
-    const taking = still().then((one) => one.photographed(page, asked, scene, shotAt, shot !== null))
-    page.shooting = taking
-    try {
-      await taking
-    } finally {
-      page.shooting = null
-    }
+    const picture = await asked.catch(() => null)
+    if (picture) await (await still()).pictured(this, tabId, page, { ...taken, picture })
+  }
+  private unpicture(tabId: string, page: Page): void {
+    page.shot = null
+    void this.settle(tabId, page)
   }
   freshen(tabId: string): void {
     const page = this.held.get(tabId)
     if (!page || (page.shot && Date.now() - page.shotAt < SHOT_KEEPS)) return
-    page.shot = null
+    this.unpicture(tabId, page)
     void this.shoot(tabId)
   }
   private wake(page: Page) {
@@ -710,7 +589,7 @@ class Pages {
     page.failure = null
     page.title = ''
     page.icon = null
-    page.shot = null
+    this.unpicture(tabId, page)
     if (!isDesktop) {
       unawaited(this.saw(tabId, url, ''))
       return
@@ -786,15 +665,8 @@ class Pages {
     page.notice = said
   }
   private async reopen(tabId: string, page: Page): Promise<void> {
-    page.opening = true
-    try {
-      await this.park(tabId)
-    } finally {
-      page.opening = false
-    }
-    const meant = page.meant
-    if (meant && (page.onScreen || page.lent) && page.url && this.held.get(tabId) === page)
-      await this.build(tabId, page, meant.pane, meant.visible, meant.over)
+    await this.opens(page, this.park(tabId))
+    if ((page.onScreen || page.lent) && page.url && this.held.get(tabId) === page) await this.build(tabId, page)
   }
   private anyPrivate(): boolean {
     return [...this.held.values()].some((page) => page.inPrivate)
@@ -804,7 +676,6 @@ class Pages {
     const page = this.held.get(tabId)
     if (!page) return
     clearTimeout(page.resting)
-    page.placings++
     void history().then((visited) => visited.left(tabId))
     this.asked.delete(tabId)
     if (page.inPrivate) void import('./sites').then(({ forgetAside }) => forgetAside(tabId))
@@ -860,9 +731,9 @@ class Pages {
       })
       await listen('orden://web-drew', (event) => {
         const said = event.payload
-        if (!isRecord(said) || !isString(said.tab)) return
-        const picture = isString(said.picture) ? said.picture : null
-        void still().then((one) => one.drew(this, said.tab as string, picture))
+        if (isRecord(said) && isString(said.tab) && isString(said.picture)) {
+          void stills.drew(this, said.tab, said.picture)
+        }
       })
       await listen('orden://web-painted', (event) => {
         const tab = isRecord(event.payload) && isString(event.payload.tab) ? event.payload.tab : null
@@ -924,11 +795,6 @@ class Pages {
         const page = this.held.get(said.tab)
         if (!page) return
         page.stirred = true
-        if (said.url && page.blank && !page.committed) {
-          page.committed = true
-          clearTimeout(page.blanking)
-          page.blanking = setTimeout(() => this.painted(said.tab, page), AFTER_COMMIT)
-        }
         const was = page.loading
         const moved = said.url !== '' && said.url !== page.at
         if (moved || (said.loading && !was)) {
@@ -949,10 +815,11 @@ class Pages {
         if (said.url) void this.saw(said.tab, said.url, said.title)
         if (was && !said.loading) {
           page.landed ??= page.url
+          this.painted(said.tab, page)
           page.shot = null
           void this.shoot(said.tab)
-          if (page.sent?.cut) this.ground(said.tab)
         }
+        void this.settle(said.tab, page)
         if ((was || moved) && !said.loading) landed(said.tab)
       })
     })()
@@ -964,9 +831,6 @@ function carried(step: (carry: typeof import('./carry-in')) => void): void {
   if (isDesktop) void import('./carry-in').then(step)
 }
 providePort('web.pages', {
-  get cuts() {
-    return pages.cuts
-  },
   of: (tab) => pages.of(tab),
   tabs: () => pages.each().map(([tab]) => tab),
   addressOf: (tab) => pages.addressOf(tab),
@@ -1018,7 +882,6 @@ providePort('web.pages', {
   },
 })
 export const MARK = 'orden:favicon:'
-const stillBlank = (page: Page): boolean => page.blank
 export function drawable(picture: string): boolean {
   return picture.length <= 22 * 1024 && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+=*$/i.test(picture)
 }

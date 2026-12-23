@@ -106,18 +106,17 @@ describe('a hole that moves', () => {
     for (const heard of listening) heard()
     expect(live().options.rootMargin).toBe('-76px -200px -40px -240px')
   })
-  test('says nothing and reads no box while the pages are held still under the overview', () => {
+  test('clipped away whole is heard of the moment any of it can be seen, wherever that is', () => {
     const shifted = vi.fn()
-    let resting = false
-    watchShifts(hole, shifted, () => resting)
-    live().say(1)
-    resting = true
-    const read = vi.spyOn(hole, 'getBoundingClientRect')
+    watchShifts(hole, shifted)
+    live().say(0)
+    expect(live().options.rootMargin).toBe('0px')
+    live().say(0)
+    expect(shifted).toHaveBeenCalledTimes(1)
     box = { ...box, left: 0 }
-    live().say(0.75)
-    expect(shifted).not.toHaveBeenCalled()
-    expect(read).not.toHaveBeenCalled()
-    read.mockRestore()
+    live().say(0.2)
+    expect(shifted).toHaveBeenCalledTimes(2)
+    expect(live().options.rootMargin).toBe('-76px -240px -40px 0px')
   })
   test('says nothing while it sits still', () => {
     const shifted = vi.fn()
