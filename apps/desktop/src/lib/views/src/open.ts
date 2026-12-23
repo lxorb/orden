@@ -16,7 +16,7 @@ function openAlready(spec: ViewSpec, path: string | null) {
 function openSpec(spec: ViewSpec, name: string, path: string | null = null, how: OpenHow = {}) {
   const there = openAlready(spec, path)
   if (there) {
-    if (how.activate !== false) workspace.panes.activate(there.paneId, there.id)
+    if (how.activate !== false) workspace.activate(there.id)
     return there
   }
   return workspace.openView(writeViewSpec(spec), name, path, how)
