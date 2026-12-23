@@ -780,8 +780,9 @@ describe('what a browser knows of the notes it keeps no words of', () => {
     expect(asked.at(-1)).toEqual({ route: 'index', ids: [IDEAS] })
     expect(indexing.scans().get(IDEAS)?.headings).toEqual(['New', 'Ideas'])
     const again = new Indexing(browser.engine, reading, store)
+    const kept = await again.refresh()
+    expect(kept.flatMap((one) => one.scans.map(({ path }) => path)).sort()).toEqual(['Ideas.md', 'Plan.md'])
     expect(await again.refresh()).toEqual([])
-    expect(again.scans().get(PLAN)?.path).toBe('Plan.md')
   })
   test('a note let go of leaves its scan made here, and nothing is asked for it', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)

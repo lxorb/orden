@@ -29,10 +29,9 @@ export class Indexing {
     const out: Refreshed[] = []
     const away = this.engine.awayFiles()
     for (const space of this.engine.keepingFew()) {
-      await this.load(space.id)
       const files = away.filter((one) => one.space === space.id && SCANNED.test(one.relative))
+      const scans = await this.load(space.id, files)
       const stale = files.filter((one) => (this.rows.get(one.id)?.docSeq ?? -1) < one.docSeq)
-      const scans: IndexedNote[] = []
       for (let at = 0; at < stale.length; at += BATCH) {
         const batch = stale.slice(at, at + BATCH)
         const items = await this.reading.index(
@@ -115,10 +114,14 @@ export class Indexing {
     }
     return true
   }
-  private async load(space: string) {
-    if (this.loaded.has(space)) return
+  private async load(space: string, files: readonly AwayFile[]): Promise<IndexedNote[]> {
+    if (this.loaded.has(space)) return []
     this.loaded.add(space)
     for (const row of await this.store.of(space)) this.rows.set(row.id, row)
+    return files.flatMap((one) => {
+      const row = this.rows.get(one.id)
+      return row ? [rehomed(row.scan, one.relative)] : []
+    })
   }
 }
 function samePath(one: string, other: string): boolean {
