@@ -57,7 +57,7 @@ const VIEWS = [
   ['board', TodosBoard],
 ] as const
 describe.each(VIEWS)('a todo row in the %s', (_, View) => {
-  test('marked done from a menu opened before the todo moved on to its next date does nothing, and offers no undo', async () => {
+  test('marked done from a menu opened before the todo moved on to its next date does nothing, says so, and offers no undo', async () => {
     const one = await made('Pay rent')
     const id = one.id
     await todos.update(id, { deadline: '2099-11-15', repeat: 'every month' })
@@ -69,8 +69,11 @@ describe.each(VIEWS)('a todo row in the %s', (_, View) => {
     if (!mark) throw new Error('no Mark as done in the row menu')
     await todos.update(id, { done: true })
     undoToast.dismiss()
+    const said = vi.fn<(words: string) => void>()
+    const taken = providePort('shell.notice', { say: said })
     mark.run()
-    await idle(0)
+    await vi.waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining('the todo is on 2099-12-15 now')))
+    taken()
     expect(todos.todo(id)?.deadline).toBe('2099-12-15')
     expect(todos.todos.filter((todo) => todo.title === title && todo.done)).toHaveLength(1)
     expect(undoToast.own).toBeNull()

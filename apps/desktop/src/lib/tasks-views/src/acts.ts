@@ -34,9 +34,10 @@ export function addTodo(shown: Shown, read: TypedTodo, patch: TodoPatch = typedP
   const labels = [...new Set([...(shown.filter.label === null ? [] : [shown.filter.label]), ...(patch.labels ?? [])])]
   return todos.add({ ...titledOf(read.title), ...patch, labels })
 }
+const refusal = (made: Result<unknown> | undefined): string | null =>
+  !made || made.ok ? null : made.error.kind === 'missing' ? 'the todo was not kept' : made.error.message
 export async function patchTodo(id: string, patch: TodoChange, seen?: string | null): Promise<string | null> {
-  const kept = await todos.update(id, patch, seen)
-  return kept.ok ? null : kept.error.message
+  return refusal(await todos.update(id, patch, seen))
 }
 async function together<One>(
   all: readonly One[],
@@ -46,8 +47,9 @@ async function together<One>(
   const made = await Promise.all(all.map(change))
   const done = all.filter((_, at) => made[at]?.ok)
   if (done.length) acted(done)
-  const failed = made.find((one) => !one.ok && (one.error.kind === 'failed' || one.error.kind === 'invalid'))
-  if (failed && !failed.ok) sayNotice(failed.error.message)
+  const lost = made.find((one) => !one.ok && (one.error.kind === 'failed' || one.error.kind === 'invalid'))
+  const words = refusal(lost ?? (done.length ? undefined : made[0]))
+  if (words !== null) sayNotice(words)
   return done.length > 0
 }
 export async function tickTodos(shown: Shown, seen: readonly Todo[], done: boolean): Promise<void> {
@@ -77,7 +79,7 @@ export async function removeTodos(ids: readonly string[]): Promise<boolean> {
     if (!sure) return false
   }
   return together(
-    ids,
+    ids.filter((id) => todos.todo(id)),
     (id) => todos.remove(id),
     (gone) => undoToast.offer('deleted', () => together(gone, (id) => todos.restore(id))),
   )
