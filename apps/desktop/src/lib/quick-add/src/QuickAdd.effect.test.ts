@@ -37,6 +37,13 @@ function type(words: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }))
   flushSync()
 }
+function pasted(text: string) {
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: { files: [], getData: () => text } })
+  field().dispatchEvent(event)
+  flushSync()
+  return event.defaultPrevented
+}
 function press(key: string) {
   field().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
   flushSync()
@@ -178,6 +185,20 @@ test('a label offered after # is taken with Enter, which adds nothing yet', asyn
   expect(handed).toEqual([])
   expect(field().value).toBe('Buy bread #home ')
   expect((await add())?.labels).toEqual(['home'])
+})
+test('a very long paste goes to the description, and one of many lines offers a task a line', () => {
+  const long = 'The heron stands still in the shallows. '.repeat(3_000)
+  const description = () => target.querySelector<HTMLTextAreaElement>('textarea.words')
+  shown()
+  expect(pasted(`${long}\none more`)).toBe(true)
+  expect(description()).toBeNull()
+  expect(target.querySelector('.pasted')).not.toBeNull()
+  expect(pasted(long)).toBe(true)
+  expect(field().value).toBe('')
+  expect(description()?.value).toBe(long)
+  pasted(long)
+  expect(description()?.value).toBe(`${long}\n\n${long}`)
+  expect(pasted('Call mum tomorrow')).toBe(false)
 })
 test.each([
   ['Start date', 'true'],
