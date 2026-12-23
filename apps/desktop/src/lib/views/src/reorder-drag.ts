@@ -1,4 +1,4 @@
-import { pull } from './drag.svelte'
+import { type Pull, pull } from './drag.svelte'
 
 const SLOP = 6
 export interface Carry {
@@ -13,7 +13,7 @@ function landsAfter(at: number, start: number, size: number): boolean {
 }
 export function reorderDrag(node: HTMLElement, start: Carry) {
   let carry = start
-  let pulling: ReturnType<typeof pull> | null = null
+  let pulling: Pull | null = null
   let over: { row: HTMLElement; after: boolean } | null = null
   const mark = (next: typeof over) => {
     over?.row.classList.remove('is-before', 'is-after')
@@ -41,8 +41,7 @@ export function reorderDrag(node: HTMLElement, start: Carry) {
   const down = (event: PointerEvent) => {
     if (!carry.id || event.button !== 0 || (event.pointerType === 'touch' && !carry.touch)) return
     if (event.target instanceof Element && event.target.closest('input, [data-resizes]')) return
-    pulling?.cancel()
-    pulling = pull(event, {
+    const next = pull(event, {
       slop: SLOP,
       lift,
       move,
@@ -56,6 +55,7 @@ export function reorderDrag(node: HTMLElement, start: Carry) {
         if (up && target && id) carry.place(carry.id, id, target.after)
       },
     })
+    if (next) pulling = next
   }
   node.addEventListener('pointerdown', down)
   return {
