@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { CORPUS, CORPUS_NAME } from './corpus'
+import { CORPUS, CORPUS_NAME } from './corpus.fixture'
 import { type Block, documentOf, picturesIn, type Span, titleOf } from './document'
 
 const doc = documentOf(CORPUS, CORPUS_NAME)

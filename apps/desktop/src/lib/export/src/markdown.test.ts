@@ -1,6 +1,6 @@
 import { findLinks, type FoundLink } from '@orden/markdown/links'
 import { describe, expect, test } from 'vitest'
-import { CORPUS } from './corpus'
+import { CORPUS } from './corpus.fixture'
 import { toMarkdown } from './markdown'
 
 const resolve = (link: FoundLink) => (link.target === 'Another note' ? 'Another note.md' : null)

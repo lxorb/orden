@@ -4,7 +4,7 @@ import JSZip from 'jszip'
 import { describe, expect, test } from 'vitest'
 import { type EpubOptions, forReading, sectionsOf, toEpub, toXhtml } from './epub'
 import type { Picture } from './pictures'
-import { malformed } from './malformed'
+import { malformed } from './malformed.fixture'
 
 const NOTE = `# Handbook
 

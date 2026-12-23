@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { describe, expect, test } from 'vitest'
-import { CORPUS } from './corpus'
+import { CORPUS } from './corpus.fixture'
 import { documentOf, picturesIn } from './document'
 import type { Picture } from './pictures'
 import { bundleFiles, packEntries } from './textbundle'

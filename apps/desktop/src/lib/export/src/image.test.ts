@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { pagesOf, svgOf } from './image'
-import { malformed } from './malformed'
+import { malformed } from './malformed.fixture'
 
 const PAGE = `<!doctype html>
 <html lang="en" data-theme="light">
