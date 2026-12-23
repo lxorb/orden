@@ -29,7 +29,7 @@ describe("an agent's question", () => {
     const fake = new FakeSource()
     fake.listen(start(fake))
     fake.connect('claude-code', 'Claude Code')
-    await Promise.resolve()
+    await vi.waitFor(() => expect(fake.grants.named('claude-code')).toBe('Claude Code'))
     const asked = fake.ask('claude-code', 'paying', 'Place order on shop.example')
     flushSync()
     flushSync()

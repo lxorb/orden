@@ -1,3 +1,4 @@
+export { hearAgents, verdictOn } from './agent-events'
 export type { Road, Said } from './args'
 export { said, words, yes } from './args'
 export {

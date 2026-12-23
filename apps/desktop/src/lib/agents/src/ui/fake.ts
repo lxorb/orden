@@ -8,6 +8,7 @@ import type {
   Picture,
 } from '../../../agent-protocol/src/api'
 import { ownGrant } from '../settings/grant'
+import { Grants } from '../settings/grants.svelte'
 import type { LogRead, Source } from './source'
 
 export class FakeSource implements Source {
@@ -19,6 +20,11 @@ export class FakeSource implements Source {
     halted: [],
     connected: [],
   }
+  readonly grants = new Grants({
+    read: () => Promise.resolve(structuredClone(this.overview.agents)),
+    write: () => Promise.reject(new Error('the panel writes no agent')),
+    mint: () => Promise.reject(new Error('the panel makes no agent')),
+  })
   readonly asked: { command: string; args: unknown[] }[] = []
   readonly lines: Record<string, unknown>[] = []
   stopKey: string | null = null

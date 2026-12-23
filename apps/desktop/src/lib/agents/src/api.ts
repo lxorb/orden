@@ -1,5 +1,4 @@
 import './shell-parts'
-export { tauriCrate } from './settings/crate'
 export { asking } from './ui/asking.svelte'
 export const agentsUi = () => import('./ui/index')
 export const agentStandIn = () => import('./settings/fake')

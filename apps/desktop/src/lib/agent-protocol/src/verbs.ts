@@ -136,7 +136,7 @@ export interface Grant {
   spaces: 'all' | string[]
   sites: Record<string, SiteRule>
   scripts: string[]
-  mode: 'unsupervised' | 'confirm'
+  mode: 'unsupervised' | 'confirm' | 'autonomous'
   asks: Partial<Record<Category, boolean>>
   always: Record<string, Category[]>
   programs: string[]

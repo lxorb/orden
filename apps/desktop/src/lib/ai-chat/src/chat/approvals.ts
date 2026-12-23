@@ -1,7 +1,7 @@
-import { type AgentAsked, portOf, unawaited } from '@orden/contracts'
-import { door } from '@orden/markdown/door'
+import { type AgentAsked, portOf } from '@orden/contracts'
 import { actOf } from '../../../agent-protocol/src/api'
-import { invoke, isDesktop } from '../../../platform/src/api'
+import { hearAgents, verdictOn } from '../../../automation/src/api'
+import { invoke } from '../../../platform/src/api'
 import { type Part, type Question, record, type ToolOutput } from '../../../ai-providers/src/api'
 import { halted } from './transcript'
 
@@ -24,10 +24,6 @@ export interface Answers {
 const EVERYDAY = new Set(['writing', 'settings', 'showing', 'tools'])
 export function alwaysOffered(category: string | undefined): boolean {
   return category !== undefined && EVERYDAY.has(category)
-}
-function questionIn(payload: unknown): { kind: string; approval: Record<string, unknown> } {
-  const event = record(payload)
-  return { kind: String(event.kind), approval: record(event.approval) }
 }
 export function askedAt(parts: readonly Part[], asked: Asked): number {
   const said = asked.questions?.[0]?.question.trim()
@@ -75,35 +71,6 @@ export async function replyTo(id: string, given: string[][] | null): Promise<voi
   const { opencode } = await import('../../../opencode-client/src/api')
   await (given ? opencode.answer(id, given) : opencode.dismiss(id))
 }
-type Asker = (kind: string, id: string, approval: Record<string, unknown>) => void
-const askers = new Set<Asker>()
-interface Verdict {
-  said: Promise<boolean>
-  say: (allowed: boolean) => void
-}
-const verdicts = new Map<string, Verdict>()
-function verdictOf(id: string): Verdict {
-  let one = verdicts.get(id)
-  if (!one) {
-    let say: Verdict['say'] = () => undefined
-    const said = new Promise<boolean>((resolve) => (say = resolve))
-    one = { said, say }
-    verdicts.set(id, one)
-  }
-  return one
-}
-const listening = door(() =>
-  import('@tauri-apps/api/event').then(({ listen }) =>
-    listen<unknown>('orden://agent', ({ payload }) => {
-      const { kind, approval } = questionIn(payload)
-      if (typeof approval.id !== 'string') return
-      for (const ask of askers) ask(kind, approval.id, approval)
-      if (kind === 'answered')
-        verdicts.get(approval.id)?.say(approval.answer === 'allowed' || approval.answer === 'done')
-    }),
-  ),
-)
-const listens = (): Promise<unknown> => (isDesktop ? listening() : Promise.resolve())
 export const crateAnswers: Answers = {
   async answer(id, allow, always = false) {
     if (id.startsWith(OPENCODE)) {
@@ -128,40 +95,24 @@ export const crateAnswers: Answers = {
       await reader()?.gone(id, signal)
       return !signal.aborted
     }
-    unawaited(listens().catch(() => undefined))
-    const heard = verdicts.has(id)
-    return Promise.race([verdictOf(id).said, halted(signal, false)]).finally(() => heard || verdicts.delete(id))
+    return Promise.race([verdictOn(id), halted(signal, false)])
   },
   async asked(of, on) {
-    const theirs = (one: { agent?: unknown; thread?: unknown }) => one.agent === of.agent && one.thread === of.thread
+    const theirs = (one: { agent: string; thread?: string }) => one.agent === of.agent && one.thread === of.thread
     const unasked = await reader()?.asked((one) => {
       if (theirs(one)) on(readerAsked(one))
     })
-    const heard = new Set<string>()
-    const ask: Asker = (kind, id, approval) => {
-      if (!theirs(approval)) return
-      heard.add(id)
-      verdictOf(id)
-      if (kind !== 'asked') return
-      const words = (value: unknown) => (typeof value === 'string' ? value : '')
-      on({
-        id,
-        verb: words(approval.verb),
-        category: words(approval.category),
-        ...(words(approval.site) ? { site: words(approval.site) } : {}),
-        ...(words(approval.summary) ? { summary: words(approval.summary) } : {}),
-      })
-    }
-    askers.add(ask)
-    const end = () => {
+    const unhear = await hearAgents((event) => {
+      if (event.kind !== 'asked' || !theirs(event.approval)) return
+      const { id, verb = '', category, site, summary } = event.approval
+      on({ id, verb, category, ...(site ? { site } : {}), ...(summary ? { summary } : {}) })
+    }).catch((error: unknown) => {
       unasked?.()
-      askers.delete(ask)
-      for (const id of heard) verdicts.delete(id)
-    }
-    await listens().catch((error: unknown) => {
-      end()
       throw error
     })
-    return end
+    return () => {
+      unasked?.()
+      unhear()
+    }
   },
 }
