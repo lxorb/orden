@@ -39,7 +39,7 @@
   import { ALLOW, SANDBOX } from './frame'
   import { keysFollowLayers } from './layer-keys'
   import { keepNow, keepPage } from './keep'
-  import { trailSteps, webRows, zoomed, type WebActions } from './menu'
+  import { stepsTo, trailSteps, webRows, zoomed, type WebActions } from './menu'
   import { mute, muteSite } from './mute'
   import { zoomTo as zoomPageTo } from './zoom'
   import { shownAddress } from '@orden/scan/visits'
@@ -465,9 +465,14 @@
     const rows = trailSteps(urls, at, forward).map(({ url, by }) => ({
       label: visited.titleOf(book, url) || shownAddress(url),
       icon: forward ? ArrowRight : ArrowLeft,
-      run: () => void pages.step(tab.id, forward ? 'forward' : 'back', by),
+      run: () => void walkTo(url, forward ? at + by : at - by),
     }))
     menu.show(event, rows, { title: forward ? 'Forward' : 'Back' })
+  }
+  async function walkTo(url: string, place: number) {
+    const { urls, at } = await pages.trail(tab.id)
+    const by = stepsTo(urls, at, url, place)
+    if (by !== 0) await pages.step(tab.id, by > 0 ? 'forward' : 'back', Math.abs(by))
   }
   function zoomTo(factor: number) {
     zoomPageTo(tab.id, page, factor)

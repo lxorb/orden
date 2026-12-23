@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-const { trailSteps, webRows, zoomed, ZOOMS } = await import('./menu')
+const { stepsTo, trailSteps, webRows, zoomed, ZOOMS } = await import('./menu')
 const { Page } = await import('./pages.svelte')
 function page(url: string | null) {
   const made = new Page()
@@ -81,6 +81,13 @@ test('lists the pages behind and ahead, the nearest first, and how far each is',
   expect(trailSteps(urls, 2, true)).toEqual([{ url: 'd', by: 1 }])
   expect(trailSteps(urls, 0, false)).toEqual([])
   expect(trailSteps([], 0, true)).toEqual([])
+})
+test('a row is walked to from where the tab stands now, to its own address or nowhere', () => {
+  expect(stepsTo(['a', 'b', 'c', 'd'], 3, 'b', 1)).toBe(-2)
+  expect(stepsTo(['a', 'b', 'c'], 0, 'b', 1)).toBe(1)
+  expect(stepsTo(['b', 'a', 'b', 'c'], 3, 'b', 1)).toBe(-3)
+  expect(stepsTo(['b', 'a', 'b', 'c'], 3, 'b', 2)).toBe(-1)
+  expect(stepsTo(['a', 'x'], 1, 'b', 1)).toBe(0)
 })
 test('stops at a dozen rows however long the reading was', () => {
   const urls = Array.from({ length: 40 }, (_unused, index) => String(index))
