@@ -218,7 +218,8 @@ export class TodoStore {
     if (!read.ok) return read
     const patch = read.value
     const back = this.moved.find((one) => one.was.id === id)
-    if (patch.done === false && !was.done && back) return this.moveBack(records, was, back)
+    const only = Object.keys(patch).length === 1
+    if (only && patch.done === false && !was.done && back) return this.moveBack(records, was, back)
     if (patch.done === true && !was.done && was.repeat !== null) {
       const day = occurrenceOf(was)
       if (saw !== undefined && saw !== day) return stale(otherOccurrence(day))
