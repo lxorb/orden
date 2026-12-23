@@ -1,27 +1,15 @@
 <script lang="ts">
   import type { TypedTodo } from '@orden/bases/language'
-  import {
-    columnPatch,
-    GROUPING_NAMES,
-    GROUPINGS,
-    type Grouping,
-    priorityTone,
-    SORTS,
-    startTodos,
-    todos,
-    type TodoChange,
-  } from '../../tasks-model/src/api'
+  import { columnPatch, priorityTone, startTodos, todos } from '../../tasks-model/src/api'
   import { cubicOut } from 'svelte/easing'
   import { tick, untrack } from 'svelte'
   import { dur, fly, onceHidden, slide } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { addTodo, doWithAi, patchTodo, removeTodo, type Typing } from './acts'
-  import { Carrying, columnPreview } from './carrying.svelte'
+  import { addTodo, type Typing } from './acts'
+  import { columnPreview } from './carrying.svelte'
   import Filters from './Filters.svelte'
-  import ChipPick from './ChipPick.svelte'
   import { away, glider } from './glide'
-  import { openNote } from './notes'
-  import { shellWorld, Shown, SORT_NAMES } from './shown.svelte'
+  import { shellWorld, Shown } from './shown.svelte'
   import TodoEditor from './TodoEditor.svelte'
   import TodoField from './TodoField.svelte'
   import { edgeScroll, previewed } from './todo-drag.svelte'
@@ -47,23 +35,14 @@
   let columnField = $state<Typing>()
   let columnInput = $state<HTMLInputElement | undefined>()
   const columns = $derived(shown.columns)
-  const carrying: Carrying = new Carrying({
+  const rows = new TodoRows({
     shown,
-    list: (key) => columns.find((one) => one.key === key)?.todos ?? [],
+    lists: () => columns,
     grouping: () => shown.grouping,
-    group: (id) => rows.group(id),
-    columnOf: (id) => columns.find((one) => one.todos.some((todo) => todo.id === id))?.key ?? null,
-  })
-  const rows: TodoRows = new TodoRows({
-    shown,
-    order: () => columns.flatMap((column) => column.todos),
     opened: () => openId,
     open: (id) => (onopen && id !== null ? onopen(id) : (openId = id)),
-    move: async (id, by) => {
-      const column = columns.find((one) => one.todos.some((todo) => todo.id === id))
-      if (column) await carrying.step(column.key, id, by)
-    },
   })
+  const { carrying } = rows
   $effect(() => rows.keep())
   const open = $derived(openId === null ? null : todos.todo(openId))
   const shownColumns = $derived(columnPreview(columns, carrying.drag))
@@ -92,22 +71,6 @@
   {#if !bare}
     <header class="bar">
       <Filters {shown} />
-      <ChipPick
-        name="Group"
-        label="Group"
-        data-todos-group
-        value={shown.grouping}
-        options={GROUPINGS.map((one) => ({ value: one, label: GROUPING_NAMES[one] }))}
-        onchange={(next: string) => shown.setGrouping(next as Grouping)}
-      />
-      <ChipPick
-        name="Sort"
-        label="Sort"
-        data-todos-sort
-        value={shown.sort}
-        options={SORTS.map((sort) => ({ value: sort, label: SORT_NAMES[sort] }))}
-        onchange={(next: string) => shown.setSort(next as (typeof SORTS)[number])}
-      />
       <form
         class="adder"
         onsubmit={(event) => {
@@ -193,24 +156,7 @@
           <ul use:edgeScroll>
             {#each list as todo (todo.id)}
               <li out:away>
-                <div class="card" use:carrying.card={{ todo, column: column.key }}>
-                  <TodoRow
-                    {todo}
-                    now={shown.filter.now}
-                    open={openId === todo.id}
-                    showLabels={shown.grouping !== 'label' || todo.labels.length > 1}
-                    lifted={carrying.drag.carries(todo.id)}
-                    taking={carrying.taking === todo.id}
-                    ontoggle={(done: boolean) => void rows.tick(todo.id, done)}
-                    picked={rows.picking.has(todo.id)}
-                    onopen={() => (onopen ? onopen(todo.id) : (openId = openId === todo.id ? null : todo.id))}
-                    onpick={(event: MouseEvent) => rows.click(event, todo.id)}
-                    onmenu={(event: MouseEvent) => rows.menu(event, todo)}
-                    onaway={() => void rows.remove([todo.id])}
-                    onai={() => void doWithAi(todo, shown.space?.id ?? null)}
-                    onnote={openNote}
-                  />
-                </div>
+                <TodoRow {todo} column={column.key} {rows} />
               </li>
             {/each}
           </ul>
@@ -224,17 +170,7 @@
     </div>
     {#if open}
       <aside class="side" in:fly={{ x: 24, duration: dur(200), easing: cubicOut }}>
-        <TodoEditor
-          todo={open}
-          knownLabels={shown.labels}
-          onchange={(patch: TodoChange) => patchTodo(open.id, patch)}
-          onremove={() => {
-            void removeTodo(open.id)
-            openId = null
-          }}
-          onclose={() => (openId = null)}
-          onai={() => void doWithAi(open, shown.space?.id ?? null)}
-        />
+        <TodoEditor todo={open} {shown} onclose={() => (openId = null)} />
       </aside>
     {/if}
   </div>
@@ -266,6 +202,7 @@
     min-height: 0;
   }
   .columns {
+    --todo-card: var(--bg);
     display: flex;
     flex: 1;
     gap: var(--space-3);
@@ -365,9 +302,6 @@
     padding: 0;
     overflow: auto;
     list-style: none;
-  }
-  .card {
-    --todo-card: var(--bg);
   }
   .empty {
     margin: 0;

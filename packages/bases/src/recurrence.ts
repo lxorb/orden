@@ -11,6 +11,7 @@ import {
   weekdayName,
 } from './dates'
 import { DAYS_EN, MONTHS_EN, numbered } from './day-names'
+import { countedRule, writtenRule } from './when-done'
 
 export interface Rule {
   every: number
@@ -58,22 +59,15 @@ function readUntil(words: string): string | null {
   return isoOf(year, month, day)
 }
 export function parseRule(written: string): Rule | null {
-  let text = written.trim().toLowerCase().replace(/\s+/g, ' ')
+  const { rule: said, whenDone } = countedRule(written.replace(/\s+/g, ' '))
+  let text = said.toLowerCase()
   const rule: Rule = {
     every: 1,
     unit: 'day',
     weekdays: [],
     monthDays: [],
     months: [],
-    whenDone: false,
-  }
-  if (text.endsWith(' when done')) {
-    rule.whenDone = true
-    text = text.slice(0, -' when done'.length)
-  }
-  if (text.startsWith('every!')) {
-    rule.whenDone = true
-    text = `every ${text.slice('every!'.length)}`
+    whenDone,
   }
   const count = / for (\d+) times?$/.exec(text)
   if (count) {
@@ -244,8 +238,7 @@ export function ruleText(rule: Rule): string {
   }
   if (rule.until) text += ` until ${untilText(rule.until)}`
   if (rule.count !== undefined) text += ` for ${timesText(rule.count)}`
-  if (rule.whenDone) text += ' when done'
-  return text
+  return writtenRule({ rule: text, whenDone: rule.whenDone })
 }
 function daysIn(rule: Rule, year: number, month: number, fallback: number, clamp: boolean): number[] {
   const length = daysInMonth(year, month)

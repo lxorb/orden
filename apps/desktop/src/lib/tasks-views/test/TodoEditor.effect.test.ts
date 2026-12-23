@@ -1,8 +1,9 @@
+import { ok } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { reactive } from '../../../../test/effects/runes.svelte'
 import { dayOf } from '../../platform/src/api'
-import type { Todo } from '../../tasks-model/src/api'
+import { type Todo, todos } from '../../tasks-model/src/api'
 
 const TodoEditor = (await import('../src/TodoEditor.svelte')).default
 const todo = (over: Partial<Todo>): Todo => ({
@@ -27,12 +28,17 @@ let close: (() => void) | undefined
 afterEach(() => {
   close?.()
   close = undefined
+  vi.restoreAllMocks()
   document.body.replaceChildren()
 })
 function editor(first: Todo) {
   const target = document.createElement('div')
   document.body.append(target)
-  const onchange = vi.fn(() => Promise.resolve(null))
+  const onchange = vi.fn()
+  vi.spyOn(todos, 'update').mockImplementation((_id, patch) => {
+    onchange(patch)
+    return Promise.resolve(ok(first))
+  })
   const props = reactive({ todo: first })
   const made = mount(TodoEditor, {
     target,
@@ -40,9 +46,7 @@ function editor(first: Todo) {
       get todo() {
         return props.todo
       },
-      knownLabels: [],
-      onchange,
-      onremove: () => undefined,
+      shown: { labels: [], space: null },
       onclose: () => undefined,
     },
   })

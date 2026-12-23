@@ -1,50 +1,32 @@
 <script lang="ts">
+  import { countedRule } from '@orden/bases'
   import { dayIn, isLate, PRIORITY_NAMES, priorityTone, type Todo } from '../../tasks-model/src/api'
   import { momentWords } from '../../ui-controls/src/api'
   import { longPress } from '../../ui-kit/src/api'
-  import { linksIn } from './acts'
-  import { rowMenu } from './rows.svelte'
+  import { doWithAi, linksIn } from './acts'
+  import { openNote } from './notes'
+  import { rowMenu, type TodoRows } from './rows.svelte'
   import { swipeRow } from './swipe'
 
-  const {
-    todo,
-    now,
-    open,
-    showLabels = true,
-    picked = false,
-    lifted = false,
-    taking = false,
-    ontoggle,
-    onopen,
-    onpick = () => false,
-    onmenu,
-    onaway,
-    onai,
-    onnote,
-  }: {
-    todo: Todo
-    now: string
-    open: boolean
-    showLabels?: boolean
-    picked?: boolean
-    lifted?: boolean
-    taking?: boolean
-    ontoggle: (done: boolean) => void
-    onopen: () => void
-    onpick?: (event: MouseEvent) => boolean
-    onmenu?: (event: MouseEvent) => void
-    onaway?: () => void
-    onai?: () => void
-    onnote?: (name: string) => unknown
-  } = $props()
+  const { todo, column, rows }: { todo: Todo; column: string; rows: TodoRows } = $props()
+  const { host, carrying } = $derived(rows)
+  const now = $derived(host.shown.now)
+  const open = $derived(host.opened() === todo.id)
+  const picked = $derived(!host.phone && rows.picking.has(todo.id))
+  const showLabels = $derived(host.grouping() !== 'label' || todo.labels.length > 1)
+  const byAi = $derived(__AI__ && !host.phone && !todo.done)
   const late = $derived(isLate(todo, now))
   const subtasksDone = $derived(todo.subtasks.filter((one) => one.done).length)
   const notes = $derived(linksIn(todo.description))
   const tone = $derived(priorityTone(todo.priority))
-  const repeats = $derived(todo.repeat === null ? null : todo.repeat.replace(/ when done$/, ' after done'))
+  const repeat = $derived(countedRule(todo.repeat ?? ''))
 </script>
 
-<div class="swipe" use:swipeRow={{ done: () => ontoggle(!todo.done), remove: onaway }}>
+<div
+  class="swipe"
+  use:swipeRow={{ done: () => void rows.tick(todo.id, !todo.done), remove: () => void rows.remove([todo.id]) }}
+  use:carrying.card={{ todo, column }}
+>
   <div class="under" aria-hidden="true">
     <span class="mark finish">
       <svg viewBox="0 0 24 24"
@@ -67,12 +49,12 @@
     class="todo orden-row"
     class:is-on={open}
     class:is-picked={picked}
-    class:is-taking={taking}
-    class:is-lifted={lifted}
+    class:is-taking={carrying.taking === todo.id}
+    class:is-lifted={carrying.drag.carries(todo.id)}
     class:done={todo.done}
     data-todo={todo.id}
-    use:rowMenu={(event: MouseEvent) => onmenu?.(event)}
-    use:longPress={(event) => onmenu?.(event)}
+    use:rowMenu={(event: MouseEvent) => rows.menu(event, todo)}
+    use:longPress={(event) => rows.menu(event, todo)}
   >
     <label class="box">
       <input
@@ -83,23 +65,16 @@
         style:--tone={tone}
         class:toned={tone !== undefined}
         onchange={(event) => {
-          ontoggle(event.currentTarget.checked)
+          void rows.tick(todo.id, event.currentTarget.checked)
           event.currentTarget.checked = todo.done
         }}
       />
       <svg class="draw" viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3.8 8.3l2.7 2.7 5.6-6" /></svg>
     </label>
-    <button
-      type="button"
-      class="body"
-      aria-expanded={open}
-      onclick={(event) => {
-        if (!onpick(event)) onopen()
-      }}
-    >
+    <button type="button" class="body" aria-expanded={open} onclick={(event) => rows.press(event, todo.id)}>
       <span class="title">{todo.title}</span>
       {#if picked}<span class="orden-said">Selected</span>{/if}
-      {#if todo.priority > 0 || todo.deadline !== null || repeats !== null || todo.subtasks.length || (showLabels && todo.labels.length)}
+      {#if todo.priority > 0 || todo.deadline !== null || todo.repeat !== null || todo.subtasks.length || (showLabels && todo.labels.length)}
         <span class="meta">
           {#if todo.priority > 0}
             <span class="priority" style:--tone={tone}>{PRIORITY_NAMES[todo.priority]}</span>
@@ -111,13 +86,13 @@
               >{momentWords(todo.deadline, todo.deadlineTime, dayIn(now), 'short')}</span
             >
           {/if}
-          {#if repeats !== null}
+          {#if todo.repeat !== null}
             <span class="repeat" data-repeat>
               <svg class="wide" viewBox="0 0 24 24" aria-hidden="true"
                 ><path d="m17 2 4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="m7 22-4-4 4-4" /><path
                   d="M21 13v1a4 4 0 0 1-4 4H3"
                 /></svg
-              >{repeats}</span
+              >{repeat.rule}{repeat.whenDone ? ' after done' : ''}</span
             >
           {/if}
           {#if todo.subtasks.length}
@@ -134,17 +109,24 @@
         </span>
       {/if}
     </button>
-    {#if notes.length || (onai && !todo.done)}
+    {#if notes.length || byAi}
       <span class="acts">
         {#each notes as name (name)}
-          <button type="button" class="act note" title={`Open ${name}`} onclick={() => void onnote?.(name)}>
+          <button type="button" class="act note" title={`Open ${name}`} onclick={() => void openNote(name)}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /></svg><span
               class="name">{name}</span
             >
           </button>
         {/each}
-        {#if __AI__ && onai && !todo.done}
-          <button type="button" class="act ai" aria-label="Do with AI" title="Do with AI" data-todo-ai onclick={onai}>
+        {#if byAi}
+          <button
+            type="button"
+            class="act ai"
+            aria-label="Do with AI"
+            title="Do with AI"
+            data-todo-ai
+            onclick={() => void doWithAi(todo, host.shown.space?.id ?? null)}
+          >
             <svg viewBox="0 0 16 16" aria-hidden="true"
               ><path
                 d="M8 2.2l1.3 3.4 3.5 1.4-3.5 1.4L8 11.8 6.7 8.4 3.2 7l3.5-1.4zM12.6 10.6l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"
