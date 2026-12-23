@@ -1,3 +1,4 @@
+import { lateParts } from './loading'
 import type { CommandExtension } from './shell'
 
 type Runs = Readonly<Record<string, () => void>>
@@ -21,25 +22,8 @@ export async function runCommand(id: string): Promise<boolean> {
 export type CommandPlace =
   'send' | 'web' | 'agent-undo' | 'export-picker' | 'export' | 'record' | 'ai-accounts' | 'rewrite' | 'transcribe'
 export type CommandRows = (view: object | undefined) => readonly CommandExtension[]
-const rowLoads = new Map<CommandPlace, () => Promise<CommandRows>>()
-const rowsLoaded = new Map<CommandPlace, CommandRows>()
-export function registerCommandRows(place: CommandPlace, load: () => Promise<CommandRows>): () => void {
-  rowLoads.set(place, load)
-  rowsLoaded.delete(place)
-  return () => {
-    if (rowLoads.get(place) !== load) return
-    rowLoads.delete(place)
-    rowsLoaded.delete(place)
-  }
-}
+const rows = lateParts<CommandPlace, CommandRows>()
+export const registerCommandRows = rows.register
+export const commandRowsLoaded = rows.loadAll
 export const commandRows = (place: CommandPlace, view?: object): readonly CommandExtension[] =>
-  rowsLoaded.get(place)?.(view) ?? []
-export async function commandRowsLoaded(): Promise<void> {
-  await Promise.all(
-    [...rowLoads].map(async ([place, load]) => {
-      if (rowsLoaded.has(place)) return
-      const rows = await load().catch(() => null)
-      if (rows && rowLoads.get(place) === load) rowsLoaded.set(place, rows)
-    }),
-  )
-}
+  rows.now(place)?.(view) ?? []

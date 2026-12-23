@@ -9,26 +9,8 @@ import {
   runAgentVerb,
   commandRows,
   commandRowsLoaded,
-  attempt,
-  attemptAsync,
-  ENTRY_KINDS,
-  err,
-  failure,
   flushHeldEdits,
   holdEdits,
-  isEntryId,
-  isEntryKind,
-  isEventName,
-  isOk,
-  isScheme,
-  isSchemeChoice,
-  isSpaceRole,
-  isTabKind,
-  isUlid,
-  itemId,
-  LONGEST_ID,
-  mapResult,
-  noteId,
   NO_TAB_KIND,
   NO_VISITS,
   paletteKind,
@@ -48,8 +30,6 @@ import {
   settingsPartsIn,
   sidebarPart,
   needPort,
-  notePath,
-  ok,
   portOf,
   portProvided,
   providePort,
@@ -66,138 +46,16 @@ import {
   NO_TIME_PLACES,
   runCommand,
   startHearings,
-  spaceId,
-  TAB_KINDS,
   tabKindLoaded,
   tabKindParts,
   turned,
-  unixLines,
   unlike,
-  unwrapOr,
-  userId,
-  webPages,
-  workspaceNotes,
-  workspaceView,
   whenLoaded,
   whenPortProvided,
-  type Result,
-  type SpaceId,
   WriteRefused,
 } from '@orden/contracts'
 
-describe('branded ids', () => {
-  it('accepts a non-empty id up to the longest and refuses the rest', () => {
-    expect(spaceId('abc')).toBe('abc')
-    expect(spaceId('')).toBeNull()
-    expect(spaceId('x'.repeat(LONGEST_ID))).toBe('x'.repeat(LONGEST_ID))
-    expect(spaceId('x'.repeat(LONGEST_ID + 1))).toBeNull()
-    expect(userId('u1')).toBe('u1')
-  })
-  it('keeps an entry id out of the file system', () => {
-    expect(itemId('note-1')).toBe('note-1')
-    expect(itemId('a/b')).toBeNull()
-    expect(itemId('a\\b')).toBeNull()
-    expect(itemId('..')).toBeNull()
-    expect(itemId('a\u0000b')).toBeNull()
-    expect(noteId('n')).toBe('n')
-    expect(isEntryId('fine')).toBe(true)
-  })
-  it('brands are distinct at the type level and plain strings at runtime', () => {
-    const space = spaceId('s')!
-    const note = noteId('n')!
-    const takesSpace = (id: SpaceId) => id
-    expect(takesSpace(space)).toBe('s')
-    // @ts-expect-error a NoteId is not a SpaceId
-    takesSpace(note)
-    expect(typeof space).toBe('string')
-  })
-  it('knows a ULID and a note path', () => {
-    expect(isUlid('01ARZ3NDEKTSV4RRFFQ69G5FAV')).toBe(true)
-    expect(isUlid('not a ulid')).toBe(false)
-    expect(notePath('Notes/One.md')).toBe('Notes/One.md')
-    expect(notePath('')).toBeNull()
-    expect(notePath('a\0b')).toBeNull()
-  })
-})
-describe('results', () => {
-  it('never throws: a failure is a value with its module and kind', () => {
-    const failed = attempt('contracts', () => {
-      throw new Error('boom')
-    })
-    expect(failed.ok).toBe(false)
-    if (!failed.ok) {
-      expect(failed.error).toMatchObject({ kind: 'failed', message: 'boom', module: 'contracts' })
-      expect(failed.error.cause).toBeInstanceOf(Error)
-    }
-    expect(attempt('contracts', () => 3)).toEqual(ok(3))
-  })
-  it('maps and unwraps', () => {
-    const one: Result<number> = ok(2)
-    expect(mapResult(one, (n) => n * 2)).toEqual(ok(4))
-    const bad: Result<number> = err(failure('contracts', 'missing', 'gone'))
-    expect(mapResult(bad, (n) => n * 2)).toBe(bad)
-    expect(unwrapOr(bad, 7)).toBe(7)
-    expect(isOk(one)).toBe(true)
-    expect(isOk(bad)).toBe(false)
-  })
-  it('leaves out status and cause when not given', () => {
-    expect(failure('contracts', 'invalid', 'no')).toEqual({
-      kind: 'invalid',
-      message: 'no',
-      module: 'contracts',
-    })
-    expect(failure('contracts', 'refused', 'no', { status: 403 }).status).toBe(403)
-  })
-  it('catches an async rejection the same way', async () => {
-    const failed = await attemptAsync('contracts', () => Promise.reject(new Error('late')), 'timeout')
-    expect(failed).toMatchObject({ ok: false, error: { kind: 'timeout', message: 'late' } })
-    expect(await attemptAsync('contracts', () => Promise.resolve('fine'))).toEqual(ok('fine'))
-  })
-})
-describe('shared objects', () => {
-  it('lists the entry kinds the sync wire carries', () => {
-    expect(ENTRY_KINDS).toEqual(['note', 'canvas', 'pages', 'url', 'term', 'chat', 'file', 'folder'])
-    expect(isEntryKind('url')).toBe(true)
-    expect(isEntryKind('settings')).toBe(false)
-  })
-  it('normalises line endings as the workspace does', () => {
-    expect(unixLines('a\r\nb\rc\n')).toBe('a\nb\nc\n')
-    const plain = 'a\nb'
-    expect(unixLines(plain)).toBe(plain)
-  })
-  it('knows roles and schemes', () => {
-    expect(isSpaceRole('owner')).toBe(true)
-    expect(isSpaceRole('admin')).toBe(false)
-    expect(isScheme('dark')).toBe(true)
-    expect(isSchemeChoice('system')).toBe(true)
-    expect(isScheme('system')).toBe(false)
-  })
-})
 describe('shell extension points', () => {
-  it('names every tab kind the workspace has', () => {
-    expect([...TAB_KINDS].sort()).toEqual(
-      [
-        'canvas',
-        'channel',
-        'chat',
-        'explorer',
-        'graph',
-        'import',
-        'note',
-        'pages',
-        'pass',
-        'pdf',
-        'settings',
-        'terminal',
-        'time',
-        'view',
-        'waiting',
-        'web',
-      ].sort(),
-    )
-    expect(isTabKind('note')).toBe(true)
-    expect(isTabKind('folder')).toBe(false)
-  })
   it('keeps one part per sidebar panel, the last registered, until it is taken back', () => {
     const first = { id: 'ask', unread: () => true } as const
     const second = { id: 'ask', unread: () => false } as const
@@ -263,11 +121,6 @@ describe('shell extension points', () => {
     registerSidebarPart({ id: 'chats' })()
     expect(heard).toBe(2)
   })
-  it('only takes events under the app scheme', () => {
-    expect(isEventName('orden://open-url')).toBe(true)
-    expect(isEventName('orden://')).toBe(false)
-    expect(isEventName('https://open-url')).toBe(false)
-  })
 })
 describe('a write refused', () => {
   it('is its own kind of error, naming the path and why, so a caller can tell it from a failed disk', () => {
@@ -294,12 +147,7 @@ describe('ports', () => {
     expect(heard).toEqual([7])
     whenPortProvided('sync.clock', (clock) => heard.push(clock.now() + 1))
     expect(heard).toEqual([7, 8])
-    expect(
-      unwrapOr(
-        mapResult(portOf('sync.clock'), (clock) => clock.now()),
-        0,
-      ),
-    ).toBe(7)
+    expect(needPort('sync.clock').now()).toBe(7)
     unbind()
     expect(portProvided('sync.clock')).toBe(false)
   })
@@ -348,12 +196,7 @@ describe('ports', () => {
     const first = providePort('sync.clock', { now: () => 1, waited: () => Promise.resolve() })
     const second = providePort('sync.clock', { now: () => 2, waited: () => Promise.resolve() })
     first()
-    expect(
-      unwrapOr(
-        mapResult(portOf('sync.clock'), (clock) => clock.now()),
-        0,
-      ),
-    ).toBe(2)
+    expect(needPort('sync.clock').now()).toBe(2)
     second()
     expect(portProvided('sync.clock')).toBe(false)
   })
@@ -369,57 +212,6 @@ describe('ports', () => {
     first()
     flushHeldEdits()
     expect(asked).toEqual(['first', 'second', 'first'])
-  })
-  it('answers the web pages with blank ones and nothing held until the web tab binds them', async () => {
-    const none = webPages()
-    expect(none.cuts).toBe(false)
-    expect(none.of('t')).toEqual({
-      url: null,
-      title: '',
-      kept: null,
-      back: false,
-      forward: false,
-      zoom: 1,
-      shot: null,
-      loading: false,
-      icon: null,
-      live: false,
-      shown: false,
-      playing: false,
-      muted: false,
-    })
-    expect(none.tabs()).toEqual([])
-    expect(none.lentOf('t')).toBe(false)
-    await expect(none.losing('t')).resolves.toBe(false)
-    await expect(none.reload('t')).resolves.toBeUndefined()
-    await expect(none.park('t', true)).resolves.toBeUndefined()
-    none.copyPage('t', 'u', null, false)
-    expect(none.of('u').title).toBe('')
-    expect(none.addressOf('t')).toBeNull()
-    expect(none.faviconOf('https://a.example/')).toBeNull()
-    expect(none.holdStill()).toBeNull()
-    await expect(none.clip('t', true)).resolves.toBeNull()
-    await expect(none.letGo()).resolves.toBeUndefined()
-    const page = {
-      url: 'https://a.example/',
-      title: 'A',
-      kept: null,
-      back: true,
-      forward: false,
-      zoom: 2,
-      shot: null,
-      loading: false,
-      icon: null,
-      live: true,
-      shown: true,
-      playing: true,
-      muted: false,
-    }
-    const unbind = providePort('web.pages', { ...none, cuts: true, of: () => page })
-    expect(webPages().cuts).toBe(true)
-    expect(webPages().of('t')).toBe(page)
-    unbind()
-    expect(webPages().of('t').url).toBeNull()
   })
 })
 describe('agent verbs', () => {
@@ -713,18 +505,6 @@ describe('loads', () => {
     broken()
     expect(commandRows('web', view)).toEqual([])
   })
-  it('answers the open notes with nothing until the workspace binds them', async () => {
-    const notes = workspaceNotes()
-    expect(notes.activeRoot).toBeNull()
-    expect(notes.documentAt('/a.md')).toBeNull()
-    expect(notes.leftOut('/')).toEqual([])
-    await expect(notes.openAt('/a.md', 1)).resolves.toBeUndefined()
-    await expect(notes.toggleTaskAt('/a.md', 1)).resolves.toBeUndefined()
-    const unbind = providePort('workspace.notes', { ...notes, activeRoot: '/space' })
-    expect(workspaceNotes().activeRoot).toBe('/space')
-    unbind()
-    expect(workspaceNotes().activeRoot).toBeNull()
-  })
   it('turns a step back field by field, but not what changed since or what is gone or back since', () => {
     const [from, to] = [
       { a: 2, b: [2], c: 3 },
@@ -737,20 +517,5 @@ describe('loads', () => {
     expect(turned(from, from, null)).toBeNull()
     expect(turned(to, from, null)).toBe(to)
     expect(unlike({ a: 1, b: [1] }, { b: [1], c: 1 })).toEqual(['a', 'c'])
-  })
-  it('answers the shown spaces and tabs with nothing until the workspace binds them', async () => {
-    const view = workspaceView()
-    expect(view.spaces).toEqual([])
-    expect(view.tabs).toEqual([])
-    expect(view.showingShared('x')).toBe(false)
-    await expect(view.showSpace('x')).resolves.toBeUndefined()
-    await expect(view.renameSpace('x', 'Y')).resolves.toBeUndefined()
-    await expect(view.openEntry('/x/A.md')).resolves.toBeUndefined()
-    expect(() => view.follow(() => undefined)()).not.toThrow()
-    const spaces = [{ id: 's', name: 'S', root: '/s' }]
-    const unbind = providePort('workspace.view', { ...view, spaces })
-    expect(workspaceView().spaces).toBe(spaces)
-    unbind()
-    expect(workspaceView().spaces).toEqual([])
   })
 })

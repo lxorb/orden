@@ -1,9 +1,6 @@
-import type { ThemeId } from './ids'
-
 export type Scheme = 'dark' | 'light'
 export type SchemeChoice = Scheme | 'system'
 export type ThemeValue = string | number | boolean
-export type ChosenSettings = Readonly<Record<string, Readonly<Record<string, ThemeValue>>>>
 export interface ThemeSwatch {
   value: string
   name: string
@@ -48,15 +45,6 @@ export type ThemeSetting = ThemeSettingCommon &
       }
     | { kind: 'switch'; initial: boolean }
   )
-export interface ThemeInfo {
-  readonly id: ThemeId
-  readonly name: string
-  readonly variants: readonly Scheme[]
-  readonly path?: string
-  readonly pictured?: boolean
-  readonly load?: () => Promise<string>
-  readonly own?: () => Promise<() => ThemeSetting[]>
-}
 export interface ThemeLooksPort {
   glassSettings(): Promise<() => ThemeSetting[]>
   wallpaperSheet(): Promise<string>
@@ -68,6 +56,5 @@ export interface ThemeLooksPort {
 export interface ThemePorts {
   readonly 'theme.looks': ThemeLooksPort
 }
-export const SCHEMES: readonly Scheme[] = ['dark', 'light']
 export const isScheme = (value: unknown): value is Scheme => value === 'dark' || value === 'light'
 export const isSchemeChoice = (value: unknown): value is SchemeChoice => value === 'system' || isScheme(value)

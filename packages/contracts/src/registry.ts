@@ -1,3 +1,4 @@
+import { lateParts } from './loading'
 import type { SettingsSectionId } from './shell'
 
 export interface SettingOption {
@@ -158,10 +159,8 @@ const NONE: PaletteKinds = {
   hosts: NO_HOSTS,
   settings: NO_SETTINGS,
 }
-const kindLoads = new Map<PaletteKindId, () => Promise<PaletteKinds[PaletteKindId]>>()
-const kindsLoaded = new Map<PaletteKindId, PaletteKinds[PaletteKindId]>()
-const fieldSets = new Set<SettingFields>()
-const fieldsLoaded = new Map<SettingFields, () => readonly SettingField[]>()
+const kinds = lateParts<PaletteKindId, PaletteKinds[PaletteKindId]>()
+const fieldSets = lateParts<SettingFields, () => readonly SettingField[]>()
 const parts = new Set<SettingsPart>()
 const features = new Set<() => Promise<unknown>>()
 const featuresLoaded = new WeakSet<() => Promise<unknown>>()
@@ -169,31 +168,19 @@ export function registerFeature(load: () => Promise<unknown>): () => void {
   features.add(load)
   return () => void features.delete(load)
 }
-export function registerPaletteKind<Id extends PaletteKindId>(
+export const registerPaletteKind: <Id extends PaletteKindId>(
   id: Id,
   load: () => Promise<PaletteKinds[Id]>,
-): () => void {
-  kindLoads.set(id, load)
-  kindsLoaded.delete(id)
-  return () => {
-    if (kindLoads.get(id) !== load) return
-    kindLoads.delete(id)
-    kindsLoaded.delete(id)
-  }
-}
+) => () => void = kinds.register
 export const paletteKind = <Id extends PaletteKindId>(id: Id): PaletteKinds[Id] =>
-  (kindsLoaded.get(id) as PaletteKinds[Id] | undefined) ?? NONE[id]
-export function registerSettingFields(fields: SettingFields): () => void {
-  fieldSets.add(fields)
-  return () => {
-    fieldSets.delete(fields)
-    fieldsLoaded.delete(fields)
-  }
-}
+  (kinds.now(id) as PaletteKinds[Id] | undefined) ?? NONE[id]
+export const registerSettingFields = (fields: SettingFields): (() => void) =>
+  fieldSets.register(fields, () => fields.load())
 export const settingFieldsIn = (section: SettingsSectionId, group: string): SettingField[] =>
-  [...fieldSets]
+  fieldSets
+    .keys()
     .filter((one) => one.section === section && one.group === group)
-    .flatMap((one) => [...(fieldsLoaded.get(one)?.() ?? [])])
+    .flatMap((one) => [...(fieldSets.now(one)?.() ?? [])])
 export function registerSettingsPart(part: SettingsPart): () => void {
   parts.add(part)
   return () => void parts.delete(part)
@@ -213,16 +200,5 @@ export async function registered(): Promise<void> {
         ),
       ),
   )
-  await Promise.all([
-    ...[...kindLoads].map(async ([id, load]) => {
-      if (kindsLoaded.has(id)) return
-      const kind = await load().catch(() => null)
-      if (kind && kindLoads.get(id) === load) kindsLoaded.set(id, kind)
-    }),
-    ...[...fieldSets].map(async (fields) => {
-      if (fieldsLoaded.has(fields)) return
-      const read = await fields.load().catch(() => null)
-      if (read && fieldSets.has(fields)) fieldsLoaded.set(fields, read)
-    }),
-  ])
+  await Promise.all([kinds.loadAll(), fieldSets.loadAll()])
 }

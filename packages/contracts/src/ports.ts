@@ -9,35 +9,15 @@ import type { PreviewPorts } from './previews'
 import type { ReaderPorts } from './reader'
 import type { SettingsPorts, SettingsWindowPort } from './settings'
 import type { SharingPorts } from './sharing'
-import type {
-  IconChoicePort,
-  KeySeen,
-  KeysPort,
-  TodoAiPort,
-  TodoNotesPort,
-  NoticePort,
-  QuickAddPort,
-  QuickAddPrefill,
-  SearchPort,
-  ShellFocusPort,
-  SheetId,
-  SheetsPort,
-  SurfacePorts,
-} from './surfaces'
-import type { SyncStorePort, SyncPorts } from './sync-client'
+import type { KeySeen, QuickAddPrefill, SheetId, SurfacePorts } from './surfaces'
+import type { SyncPorts } from './sync-client'
 import type { TerminalPorts } from './terminal'
 import type { ThemePorts } from './theme'
-import { NO_TIME_PLACES, type TimeOpenPort, type TimePlacesPort, type TimePorts } from './time'
+import { NO_TIME_PLACES, type TimePorts } from './time'
 import type { VoicePorts } from './voice'
-import { NO_WEB_PAGES, type WebPagesPort, type WebPorts } from './web'
+import { NO_WEB_PAGES, type WebPorts } from './web'
 import type { WritePorts } from './writes'
-import {
-  NO_WORKSPACE_NOTES,
-  NO_WORKSPACE_VIEW,
-  type WorkspaceNotesPort,
-  type WorkspacePorts,
-  type WorkspaceViewPort,
-} from './workspace'
+import { NO_WORKSPACE_NOTES, NO_WORKSPACE_VIEW, type WorkspacePorts } from './workspace'
 
 export type PortMap = AccountPorts &
   AgentPorts &
@@ -59,42 +39,33 @@ export type PortMap = AccountPorts &
   WorkspacePorts &
   WritePorts
 export type PortName = keyof PortMap
-const provided = new Map<PortName, unknown>()
-const waiting = new Map<PortName, ((port: unknown) => void)[]>()
+const provided: Partial<PortMap> = {}
+const waiting = new Map<PortName, (() => void)[]>()
 export function providePort<Name extends PortName>(name: Name, port: PortMap[Name]): () => void {
-  provided.set(name, port)
+  provided[name] = port
   const uses = waiting.get(name) ?? []
   waiting.delete(name)
-  for (const use of uses) use(port)
+  for (const use of uses) use()
   return () => {
-    if (provided.get(name) === port) provided.delete(name)
+    if (provided[name] === port) Reflect.deleteProperty(provided, name)
   }
 }
 export function portOf<Name extends PortName>(name: Name): Result<PortMap[Name]> {
-  const port = provided.get(name) as PortMap[Name] | undefined
-  if (port === undefined) {
-    return err(failure('contracts', 'missing', `no module has provided the port '${name}' yet`))
-  }
-  return ok(port)
+  const port: PortMap[Name] | undefined = provided[name]
+  return port ? ok(port) : err(failure('contracts', 'missing', `no module has provided the port '${name}' yet`))
 }
 export function needPort<Name extends PortName>(name: Name): PortMap[Name] {
   const found = portOf(name)
   if (!found.ok) throw new Error(found.error.message)
   return found.value
 }
-export const portProvided = (name: PortName): boolean => provided.has(name)
+export const portProvided = (name: PortName): boolean => provided[name] !== undefined
 export function unawaited(sent: Promise<unknown>): void {
   void sent
 }
 export function whenPortProvided<Name extends PortName>(name: Name, use: (port: PortMap[Name]) => void): void {
-  const port = provided.get(name) as PortMap[Name] | undefined
-  if (port !== undefined) {
-    use(port)
-    return
-  }
-  const uses = waiting.get(name) ?? []
-  uses.push(use as (port: unknown) => void)
-  waiting.set(name, uses)
+  if (portProvided(name)) use(needPort(name))
+  else waiting.set(name, [...(waiting.get(name) ?? []), () => use(needPort(name))])
 }
 const heldEdits = new Set<() => void>()
 export function holdEdits(flush: () => void): () => void {
@@ -107,44 +78,32 @@ export function holdEdits(flush: () => void): () => void {
 export function flushHeldEdits(): void {
   for (const flush of [...heldEdits]) flush()
 }
-export const syncStore = (): SyncStorePort | null => (provided.get('sync.store') as SyncStorePort | undefined) ?? null
-export const searching = (): SearchPort | null => (provided.get('search') as SearchPort | undefined) ?? null
-export const webPages = (): WebPagesPort => (provided.get('web.pages') as WebPagesPort | undefined) ?? NO_WEB_PAGES
-export const workspaceNotes = (): WorkspaceNotesPort =>
-  (provided.get('workspace.notes') as WorkspaceNotesPort | undefined) ?? NO_WORKSPACE_NOTES
-export const workspaceView = (): WorkspaceViewPort =>
-  (provided.get('workspace.view') as WorkspaceViewPort | undefined) ?? NO_WORKSPACE_VIEW
-export const settingsWindow = (): SettingsWindowPort =>
-  (provided.get('settings.window') as SettingsWindowPort | undefined) ?? {
-    open: false,
-    at: null,
-    historyOpen: false,
-    space: null,
-    show: () => undefined,
-  }
-export function askSheet(id: SheetId): Promise<void> {
-  const port = provided.get('shell.sheets') as SheetsPort | undefined
-  return port ? port.ask(id) : Promise.resolve()
+const NO_SETTINGS_WINDOW: SettingsWindowPort = {
+  open: false,
+  at: null,
+  historyOpen: false,
+  space: null,
+  show: () => undefined,
 }
-export function showQuickAdd(prefill?: QuickAddPrefill): void {
-  ;(provided.get('quick-add.show') as QuickAddPort | undefined)?.show(prefill)
-}
-export const iconChoosing = (): IconChoicePort | null =>
-  (provided.get('icons.choice') as IconChoicePort | undefined) ?? null
-export const keyPressed = (id: string, event: KeySeen): boolean =>
-  (provided.get('keys') as KeysPort | undefined)?.pressed(id, event) ?? false
-export const keyHint = (id: string): string | undefined => (provided.get('keys') as KeysPort | undefined)?.hint(id)
-export const todoNotes = (): TodoNotesPort | null => (provided.get('todos.notes') as TodoNotesPort | undefined) ?? null
-export const todoAi = (): TodoAiPort | null => (provided.get('todos.ai') as TodoAiPort | undefined) ?? null
-export const timePlaces = (): TimePlacesPort =>
-  (provided.get('time.places') as TimePlacesPort | undefined) ?? NO_TIME_PLACES
+export const syncStore = () => provided['sync.store'] ?? null
+export const searching = () => provided.search ?? null
+export const webPages = () => provided['web.pages'] ?? NO_WEB_PAGES
+export const workspaceNotes = () => provided['workspace.notes'] ?? NO_WORKSPACE_NOTES
+export const workspaceView = () => provided['workspace.view'] ?? NO_WORKSPACE_VIEW
+export const settingsWindow = () => provided['settings.window'] ?? NO_SETTINGS_WINDOW
+export const askSheet = async (id: SheetId): Promise<void> => provided['shell.sheets']?.ask(id)
+export const showQuickAdd = (prefill?: QuickAddPrefill): void => provided['quick-add.show']?.show(prefill)
+export const iconChoosing = () => provided['icons.choice'] ?? null
+export const keyPressed = (id: string, event: KeySeen): boolean => provided.keys?.pressed(id, event) ?? false
+export const keyHint = (id: string): string | undefined => provided.keys?.hint(id)
+export const todoNotes = () => provided['todos.notes'] ?? null
+export const todoAi = () => provided['todos.ai'] ?? null
+export const timePlaces = () => provided['time.places'] ?? NO_TIME_PLACES
 export function showTime(spec: string): boolean {
-  const port = provided.get('time.open') as TimeOpenPort | undefined
-  port?.show(spec)
-  return port !== undefined
+  provided['time.open']?.show(spec)
+  return portProvided('time.open')
 }
 export function sayNotice(words: string): void {
-  if (words) (provided.get('shell.notice') as NoticePort | undefined)?.say(words)
+  if (words) provided['shell.notice']?.say(words)
 }
-export const focusEditorRegion = (): boolean =>
-  (provided.get('shell.focus') as ShellFocusPort | undefined)?.editor() ?? false
+export const focusEditorRegion = (): boolean => provided['shell.focus']?.editor() ?? false

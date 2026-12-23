@@ -1,3 +1,4 @@
+import { lateParts } from './loading'
 import type { TabKind } from './shell'
 
 export type MenuMark = [tag: string, attrs: Record<string, string | number | undefined>][]
@@ -52,25 +53,7 @@ export interface TabKindParts {
   readonly icon?: TabIcon
 }
 export const NO_TAB_KIND: TabKindParts = {}
-const loads = new Map<TabKind, () => Promise<TabKindParts>>()
-const loaded = new Map<TabKind, TabKindParts>()
-export function registerTabKind(kind: TabKind, load: () => Promise<TabKindParts>): () => void {
-  loads.set(kind, load)
-  loaded.delete(kind)
-  return () => {
-    if (loads.get(kind) !== load) return
-    loads.delete(kind)
-    loaded.delete(kind)
-  }
-}
-export const tabKindParts = (kind: TabKind): TabKindParts => loaded.get(kind) ?? NO_TAB_KIND
-export async function tabKindLoaded(kind: TabKind): Promise<TabKindParts> {
-  const load = loads.get(kind)
-  if (!load) return NO_TAB_KIND
-  const held = loaded.get(kind)
-  if (held) return held
-  const parts = await load().catch(() => null)
-  if (!parts || loads.get(kind) !== load) return NO_TAB_KIND
-  loaded.set(kind, parts)
-  return parts
-}
+const kinds = lateParts<TabKind, TabKindParts>()
+export const registerTabKind = kinds.register
+export const tabKindParts = (kind: TabKind): TabKindParts => kinds.now(kind) ?? NO_TAB_KIND
+export const tabKindLoaded = async (kind: TabKind): Promise<TabKindParts> => (await kinds.load(kind)) ?? NO_TAB_KIND

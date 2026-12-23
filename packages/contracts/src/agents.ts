@@ -1,3 +1,5 @@
+import { lateParts } from './loading'
+
 export type AgentScope =
   | 'context'
   | 'notes.read'
@@ -173,25 +175,8 @@ export interface AgentTabKind {
   readonly selection?: (tab: string, most: number) => Promise<unknown>
 }
 const NO_AGENT_TAB_KIND: AgentTabKind = {}
-const tabKindLoads = new Map<string, () => Promise<AgentTabKind>>()
-const tabKindsHeld = new Map<string, AgentTabKind>()
-export function registerAgentTabKind(kind: string, load: () => Promise<AgentTabKind>): () => void {
-  tabKindLoads.set(kind, load)
-  tabKindsHeld.delete(kind)
-  return () => {
-    if (tabKindLoads.get(kind) !== load) return
-    tabKindLoads.delete(kind)
-    tabKindsHeld.delete(kind)
-  }
-}
-export const agentTabKindParts = (kind: string): AgentTabKind => tabKindsHeld.get(kind) ?? NO_AGENT_TAB_KIND
-export async function agentTabKindLoaded(kind: string): Promise<AgentTabKind> {
-  const load = tabKindLoads.get(kind)
-  if (!load) return NO_AGENT_TAB_KIND
-  const held = tabKindsHeld.get(kind)
-  if (held) return held
-  const parts = await load().catch(() => null)
-  if (!parts || tabKindLoads.get(kind) !== load) return NO_AGENT_TAB_KIND
-  tabKindsHeld.set(kind, parts)
-  return parts
-}
+const tabKinds = lateParts<string, AgentTabKind>()
+export const registerAgentTabKind = tabKinds.register
+export const agentTabKindParts = (kind: string): AgentTabKind => tabKinds.now(kind) ?? NO_AGENT_TAB_KIND
+export const agentTabKindLoaded = async (kind: string): Promise<AgentTabKind> =>
+  (await tabKinds.load(kind)) ?? NO_AGENT_TAB_KIND
