@@ -6,7 +6,7 @@ import { frontMatterSpan } from '../live-preview/front-matter'
 import { leadOf, quoteEnd, quotesIn } from '@orden/markdown/lead'
 import { TAB_STOP, verbatimBlockAt } from '../code'
 import { enclosing } from '../nodes'
-import { above, below, gap, indentOf, itemsAround, holderQuote, type Side } from './separation'
+import { above, below, gap, spaceBefore, itemsAround, holderQuote, type Side } from './separation'
 import type { BlockSpan } from './span'
 import { writtenLine } from './span'
 
@@ -22,7 +22,7 @@ function measure(state: EditorState, span: BlockSpan): Measured {
   const doc = state.doc
   const first = doc.lineAt(span.from)
   const last = doc.lineAt(Math.min(span.to, doc.length))
-  const nests = itemsAround(state, first.from + indentOf(first.text) + 1)
+  const nests = itemsAround(state, first.from + spaceBefore(first.text) + 1)
     .filter((item) => doc.lineAt(item.from).from < first.from && item.to >= last.to)
     .reverse()
   return {
@@ -91,9 +91,9 @@ function bodyAt(
   const { quote, rest } = parted(block.first.text)
   const lines = doc.sliceString(block.first.from, block.last.to).split('\n').map(parted)
   const code = verbatimBlockAt(state, block.first)?.name === 'CodeBlock' ? TAB_STOP : 0
-  const depth = quote.length + indentOf(rest) - code
+  const depth = quote.length + spaceBefore(rest) - code
   const out = leaving ? Math.max(0, depth - leaving.from + doc.lineAt(leaving.from).from) : 0
-  const taken = lines.map((line) => Math.min(out, indentOf(line.rest)))
+  const taken = lines.map((line) => Math.min(out, spaceBefore(line.rest)))
   return { text: lines.map((line, index) => line.quote + line.rest.slice(taken[index])).join('\n'), taken }
 }
 function caretIn(state: EditorState, block: Measured, taken: number[], caret: number): number {
@@ -145,7 +145,7 @@ export function moveBlock(
   const own: Side = {
     items: span.kind === 'block' ? [] : itemsAround(state, block.last.to).filter((item) => !leaving.includes(item)),
     item: below(state, block.first).item,
-    indent: indentOf(text),
+    indent: spaceBefore(text),
     moving: true,
     quote: block.holder,
   }

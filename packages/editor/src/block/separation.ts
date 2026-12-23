@@ -18,7 +18,7 @@ function sharedQuote(one: string, other: string): string {
   const kept = one.slice(0, same)
   return kept.slice(0, kept.lastIndexOf('>') + 1)
 }
-export const indentOf = (text: string): number => text.length - text.trimStart().length
+export const spaceBefore = (text: string): number => text.length - text.trimStart().length
 export const itemsAround = (state: EditorState, pos: number): SyntaxNode[] =>
   [...enclosing(syntaxTree(state).resolveInner(pos, -1))].filter((node) => node.name === 'ListItem')
 function itemStarting(state: EditorState, line: Line): SyntaxNode | null {
@@ -37,7 +37,7 @@ export function above(state: EditorState, line: Line): Side {
     quote: quoteOf(line.text),
   }
 }
-export function below(state: EditorState, line: Line, indent = indentOf(line.text)): Side {
+export function below(state: EditorState, line: Line, indent = spaceBefore(line.text)): Side {
   return {
     items: [],
     item: itemStarting(state, line),

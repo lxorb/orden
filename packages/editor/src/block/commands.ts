@@ -17,7 +17,7 @@ import { headingLevel, headingText } from '../headings'
 import { landInWords } from '../live-preview/item-start'
 import { enclosing } from '../nodes'
 import { copyBlock, cutBlock, moveBlock } from './move'
-import { indentOf } from './separation'
+import { spaceBefore } from './separation'
 import { verbatimLines } from './verbatim'
 import { type BlockShape, LISTED, shaped, wordsOf } from './shape'
 import { blockAt, type BlockKind, blocksIn, type BlockSpan, isWritten, withListIds, writtenLine } from './span'
@@ -137,9 +137,9 @@ function itemIndent(state: EditorState, span: BlockSpan, last: Line): string {
   if (!item) return ''
   const line = state.doc.lineAt(item.from)
   const marked = (item.getChild('ListMark')?.to ?? item.from) - line.from
-  const space = indentOf(line.text.slice(marked))
+  const space = spaceBefore(line.text.slice(marked))
   const column = marked + (space >= 1 && space <= 4 ? space : 1)
-  return last.text.slice(0, Math.min(column, indentOf(last.text)))
+  return last.text.slice(0, Math.min(column, spaceBefore(last.text)))
 }
 function ownEnd(state: EditorState, span: BlockSpan): number {
   if (span.kind !== 'list') return span.to
