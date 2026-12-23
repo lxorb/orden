@@ -1,8 +1,7 @@
 import { EditorSelection, type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
-import { syntaxTree } from '@codemirror/language'
 import { fenceMark } from '@orden/markdown/fences'
 import { calloutEnd, holdersEnd, isItem, leadOf, quoteEnd, underOf } from '@orden/markdown/lead'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, nodeAt } from './nodes'
 import { emptyItemAt, everywhere, keptBreak, type Landing, plainAt, withLineFeeds } from './paste'
 
 const INNERMOST = /(?:>[ \t]?|([-*+])[ \t]+(?:\[[ xX]\][ \t]+)?|\d+([.)])[ \t]+(?:\[[ xX]\][ \t]+)?)[ \t]*$/
@@ -42,7 +41,7 @@ function intoEmptyItem(state: EditorState, range: SelectionRange, text: string):
   }
 }
 function inTable(state: EditorState, at: number): boolean {
-  return enclosingNamed(syntaxTree(state).resolveInner(at, 1), 'Table') !== null
+  return enclosingNamed(nodeAt(state, at, 1), 'Table') !== null
 }
 function lazyLineBelow(state: EditorState, number: number): boolean {
   if (number > state.doc.lines) return false

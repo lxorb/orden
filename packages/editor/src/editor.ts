@@ -1,4 +1,3 @@
-import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
 import { EditorState, type Extension, Prec, type Text, Transaction } from '@codemirror/state'
 import type { Cover } from '@orden/markdown/cover'
@@ -49,6 +48,7 @@ import {
 import { codeHighlighting } from './code-theme'
 import { type FindAsk, findExtensions } from './find'
 import { closeFence, continueInCode, continueLists, leaveQuote, listsNumbered, oneCloser } from './commands'
+import { deleteMarkup } from './nodes'
 import { refuseControlCharacters } from './control'
 import { ordenBindings, standardBindings, unclaimedKeymap } from './keymap'
 import { richCopy } from './copy'
@@ -190,7 +190,7 @@ export function editorState(options: StateOptions): EditorState {
           { key: 'Enter', run: leaveQuote },
           { key: 'Enter', run: continueLists },
           { key: 'Enter', run: continueInCode },
-          { key: 'Backspace', run: deleteMarkupBackward },
+          { key: 'Backspace', run: deleteMarkup },
         ]),
       ),
       shortcutExtensions(options.shortcuts),

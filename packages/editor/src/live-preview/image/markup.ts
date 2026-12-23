@@ -1,8 +1,7 @@
-import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { embedKind, embedWords, linkTarget, sizedAlt } from '@orden/markdown/links'
-import { enclosing, linkAddress } from '../../nodes'
+import { linkAddress, nodesAt } from '../../nodes'
 import { wikilinkOfNode } from '../../wikilink/at'
 
 export interface ImageSpec {
@@ -143,7 +142,7 @@ export function imageOfNode(state: Pick<EditorState, 'doc'>, node: SyntaxNode): 
   return spec && { ...spec, from: node.from, to: node.to }
 }
 function imageNode(state: EditorState, pos: number, side: -1 | 1): SyntaxNode | null {
-  for (const node of enclosing(syntaxTree(state).resolveInner(pos, side)))
+  for (const node of nodesAt(state, pos, side))
     if (IMAGE_NODES.has(node.name) && (side > 0 ? node.from : node.to) === pos) return node
   return null
 }

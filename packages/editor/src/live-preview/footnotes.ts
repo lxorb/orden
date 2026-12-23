@@ -10,7 +10,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { labelKey, nodesAt } from '../nodes'
+import { labelKey, nodesAt, treeTo } from '../nodes'
 import { noteIndex } from '../wikilink/notes'
 import { pointedAt, shownBeside } from '../wikilink/pointed'
 import { overlaps } from './reveal'
@@ -49,7 +49,7 @@ export const footnoteRef = (label: string | null, at: number): FootnotePart | nu
   label === null ? null : { kind: 'ref', label, from: at, to: at, labelFrom: at, labelTo: at }
 function footnoteParts(state: EditorState): FootnotePart[] {
   const parts: FootnotePart[] = []
-  syntaxTree(state).iterate({
+  treeTo(state, state.doc.length).iterate({
     enter: (ref) => {
       const part = partOf(state, ref.node)
       if (part) parts.push(part)

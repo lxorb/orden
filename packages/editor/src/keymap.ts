@@ -1,4 +1,4 @@
-import { addCursorAbove, addCursorBelow, defaultKeymap, historyKeymap, selectLine } from '@codemirror/commands'
+import { addCursorAbove, addCursorBelow, historyKeymap, selectLine } from '@codemirror/commands'
 import { EditorSelection, type EditorState, type SelectionRange, type StateCommand } from '@codemirror/state'
 import type { Command, KeyBinding } from '@codemirror/view'
 import {
@@ -56,6 +56,7 @@ import {
 } from './line-door'
 import { imageBindings } from './live-preview/image/selection'
 import { itemStartBindings } from './live-preview/item-start'
+import { libraryKeymap } from './nodes'
 import { pastePlain } from './paste'
 import { runFenceAtCursor } from './run/door'
 import { redoEdit, undoEdit } from './shared'
@@ -199,13 +200,13 @@ function adopt(
   return { id, label, ...claim(from, (binding) => binding.key === key, `${key} to adopt as ${id}`), key, ...extra }
 }
 const linuxRedo = claim(historyKeymap, (binding) => binding.linux === 'Ctrl-Shift-z', 'the Linux redo')
-claim(defaultKeymap, (binding) => binding.key === 'Mod-/', 'the library comment toggle')
-claim(defaultKeymap, (binding) => binding.key === 'Shift-Mod-k', 'the library delete line')
-claim(defaultKeymap, (binding) => binding.key === 'Mod-i', 'the library parent syntax')
-claim(defaultKeymap, (binding) => binding.key === 'Mod-Alt-ArrowUp', 'the library cursor above')
-claim(defaultKeymap, (binding) => binding.key === 'Mod-Alt-ArrowDown', 'the library cursor below')
-claim(defaultKeymap, (binding) => binding.key === 'Alt-ArrowLeft', 'the library node left')
-claim(defaultKeymap, (binding) => binding.key === 'Alt-ArrowRight', 'the library node right')
+claim(libraryKeymap, (binding) => binding.key === 'Mod-/', 'the library comment toggle')
+claim(libraryKeymap, (binding) => binding.key === 'Shift-Mod-k', 'the library delete line')
+claim(libraryKeymap, (binding) => binding.key === 'Mod-i', 'the library parent syntax')
+claim(libraryKeymap, (binding) => binding.key === 'Mod-Alt-ArrowUp', 'the library cursor above')
+claim(libraryKeymap, (binding) => binding.key === 'Mod-Alt-ArrowDown', 'the library cursor below')
+claim(libraryKeymap, (binding) => binding.key === 'Alt-ArrowLeft', 'the library node left')
+claim(libraryKeymap, (binding) => binding.key === 'Alt-ArrowRight', 'the library node right')
 const ON_A_BOX_TOO = { scope: 'editor box' }
 const STEPS = { ...ON_A_BOX_TOO, on: 'writable' } as const
 export const standardBindings: BindingSpec[] = [
@@ -217,19 +218,19 @@ export const standardBindings: BindingSpec[] = [
     linux: linuxRedo.linux ?? 'Ctrl-Shift-z',
     alias: true,
   }),
-  adopt('edit.select-all', 'Select all', defaultKeymap, 'Mod-a'),
+  adopt('edit.select-all', 'Select all', libraryKeymap, 'Mod-a'),
   acts('edit.find', 'Find', 'Mod-f', openFind, { ...ON_A_BOX_TOO, asks: true }),
   acts('edit.find-next', 'Find next', 'Mod-g', findNext),
   acts('edit.find-next.alt', 'Find next', 'F3', findNext, { alias: true }),
   acts('edit.goto-line', 'Go to line', 'Mod-Alt-g', gotoLine, { preventDefault: false, asks: true }),
-  adopt('edit.move-line-up', 'Move the line up', defaultKeymap, 'Alt-ArrowUp', { run: moveLineOver(-1) }),
-  adopt('edit.move-line-down', 'Move the line down', defaultKeymap, 'Alt-ArrowDown', { run: moveLineOver(1) }),
-  adopt('edit.copy-line-up', 'Copy the line up', defaultKeymap, 'Shift-Alt-ArrowUp', { run: copyLineOver(-1) }),
-  adopt('edit.copy-line-down', 'Copy the line down', defaultKeymap, 'Shift-Alt-ArrowDown', { run: copyLineOver(1) }),
+  adopt('edit.move-line-up', 'Move the line up', libraryKeymap, 'Alt-ArrowUp', { run: moveLineOver(-1) }),
+  adopt('edit.move-line-down', 'Move the line down', libraryKeymap, 'Alt-ArrowDown', { run: moveLineOver(1) }),
+  adopt('edit.copy-line-up', 'Copy the line up', libraryKeymap, 'Shift-Alt-ArrowUp', { run: copyLineOver(-1) }),
+  adopt('edit.copy-line-down', 'Copy the line down', libraryKeymap, 'Shift-Alt-ArrowDown', { run: copyLineOver(1) }),
 ]
 export const editorBindings = [ordenBindings, standardBindings, tableBindings, imageBindings, itemStartBindings].flat()
 export const unclaimedKeymap: KeyBinding[] = [
-  ...defaultKeymap,
+  ...libraryKeymap,
   ...historyKeymap,
   { key: 'Tab', run: indentItems, shift: outdentItems },
 ].filter((binding) => !adopted.has(binding))

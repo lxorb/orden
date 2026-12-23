@@ -1,8 +1,7 @@
-import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Extension } from '@codemirror/state'
 import { EditorSelection } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, nodeAt } from './nodes'
 
 const CLOSED = new Set(['FencedCode', 'CodeBlock', 'BlockMath'])
 const PICTURE = /^\s*(?:!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\])\s*$/
@@ -10,7 +9,7 @@ export function tailOf(state: EditorState): { at: number; insert: string } | nul
   const { doc } = state
   const last = doc.line(doc.lines)
   if (!last.text.trim()) return null
-  const end = syntaxTree(state).resolveInner(doc.length, -1)
+  const end = nodeAt(state, doc.length, -1)
   if (enclosingNamed(end, 'Table')) return { at: doc.length, insert: '\n\n' }
   if (enclosingNamed(end, CLOSED)) return { at: doc.length, insert: '\n' }
   return PICTURE.test(last.text) ? { at: doc.length, insert: '\n\n' } : null

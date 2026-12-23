@@ -1,12 +1,4 @@
-import {
-  codeFolding,
-  ensureSyntaxTree,
-  foldable,
-  foldedRanges,
-  foldEffect,
-  syntaxTree,
-  unfoldEffect,
-} from '@codemirror/language'
+import { codeFolding, foldable, foldedRanges, foldEffect, unfoldEffect } from '@codemirror/language'
 import {
   EditorSelection,
   EditorState,
@@ -45,12 +37,12 @@ import {
 } from './fold-motion'
 import { iconElement } from './icon'
 import { OrdenWidget } from './live-preview/widget'
+import { foldAt } from './nodes'
 
 export type FoldLines = readonly [head: number, last: number]
 const COULD_FOLD = /^(?:[ \t]*(?:#{1,6}[ \t]|>|[-*+][ \t]|\d+[.)][ \t]|```|~~~)|(?: {2}|\t)[ \t]*\S)/
-const foldAtLine = (state: EditorState, line: Line): FoldRange | null => foldable(state, line.from, line.to) ?? null
 const foldOpenedBy = (state: EditorState, line: Line): FoldRange | null =>
-  COULD_FOLD.test(line.text) ? foldAtLine(state, line) : null
+  COULD_FOLD.test(line.text) ? foldAt(state, line) : null
 function foldedAtLine(state: EditorState, line: Line): FoldRange | null {
   let found: FoldRange | null = null
   foldedRanges(state).between(line.from, line.to, (from, to) => {
@@ -103,7 +95,7 @@ export const foldHeadings: StateCommand = (target) => {
   for (let number = 1; number <= state.doc.lines; number++) {
     const line = state.doc.line(number)
     if (!isHeading(line.text)) continue
-    const range = foldAtLine(state, line)
+    const range = foldAt(state, line)
     if (!range) continue
     ranges.push(range)
     number = state.doc.lineAt(range.to).number
@@ -197,29 +189,20 @@ function shutMarkers(state: EditorState): number[] {
   }
   return out
 }
-const PARSE_FOR_FOLDS_MS = 200
-function parsedThrough(state: EditorState, upTo: number): EditorState {
-  if (syntaxTree(state).length >= upTo) return state
-  ensureSyntaxTree(state, upTo, PARSE_FOR_FOLDS_MS)
-  return state.update({}).state
-}
 function markerFolds(state: EditorState, markers: readonly number[]): FoldRange[] {
   const out: FoldRange[] = []
   let past = 0
   for (const from of markers) {
     if (from < past) continue
-    const range = foldAtLine(state, state.doc.lineAt(from))
+    const range = foldAt(state, state.doc.lineAt(from))
     if (!range) continue
     out.push(range)
     past = state.doc.lineAt(range.to).to + 1
   }
   return out
 }
-export function withFolds(given: EditorState, lines: readonly FoldLines[]): EditorState {
-  const markers = shutMarkers(given)
-  const last = markers.at(-1)
-  const state = last === undefined ? given : parsedThrough(given, given.doc.length)
-  const ranges = [...foldsFor(state, lines), ...markerFolds(state, markers)].sort(
+export function withFolds(state: EditorState, lines: readonly FoldLines[]): EditorState {
+  const ranges = [...foldsFor(state, lines), ...markerFolds(state, shutMarkers(state))].sort(
     (one, other) => one.from - other.from || one.to - other.to,
   )
   if (!ranges.length) return state
@@ -269,7 +252,7 @@ class FoldWidget extends OrdenWidget {
       const open = foldedAtLine(view.state, line)
       if (open) openFolds(view, [open])
       else {
-        const range = foldAtLine(view.state, line)
+        const range = foldAt(view.state, line)
         if (range) shutFolds(view, [range], caretFor(view.state, [range]))
       }
     })
@@ -307,7 +290,7 @@ function build(view: EditorView): DecorationSet {
     for (let pos = from; pos <= to;) {
       const line = state.doc.lineAt(pos)
       const folded = !!foldedAtLine(state, line) || shuttingAt(state, line.from, line.to)
-      if (folded || foldOpenedBy(state, line))
+      if (folded || (COULD_FOLD.test(line.text) && foldable(state, line.from, line.to)))
         marks.push(Decoration.widget({ widget: new FoldWidget(folded), side: -1 }).range(line.from))
       if (line.to >= state.doc.length) break
       pos = line.to + 1

@@ -51,21 +51,14 @@ describe('What the numbering of lists reads', () => {
     const to = state.doc.line(3).from
     expect(state.update({ changes: { from, to } }).newDoc.toString()).toBe(listOf(399))
   })
-  test('without the time to read the list it leaves every number alone, never half of them', () => {
+  test('however soon the time runs out, every number is counted', () => {
     const doc = listOf(40)
-    const alone = parsedOf(doc)
-      .update({ ...FIRST_A_TASK, filter: false })
-      .newDoc.toString()
-    const counted = `- [ ] item\n${listOf(39)}`
-    const seen = new Set<string>()
     for (let looks = 0; looks < 400; looks += 3) {
       const state = parsedOf(doc)
       outOfTimeAfter(looks)
       const now = state.update(FIRST_A_TASK).newDoc.toString()
       vi.restoreAllMocks()
-      expect([alone, counted], `out of time after ${looks} looks at the clock`).toContain(now)
-      seen.add(now)
+      expect(now, `out of time after ${looks} looks at the clock`).toBe(`- [ ] item\n${listOf(39)}`)
     }
-    expect(seen.size).toBe(2)
   })
 })

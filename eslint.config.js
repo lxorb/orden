@@ -492,6 +492,55 @@ export default tseslint.config(
     },
   },
   {
+    files: ['packages/editor/src/**/*.ts'],
+    ignores: [
+      '**/*.test.ts',
+      'packages/editor/src/nodes.ts',
+      'packages/editor/src/{fold,headings,maths-preview,modes,parse-ahead,scroll}.ts',
+      'packages/editor/src/block/handle.ts',
+      'packages/editor/src/live-preview/{blocks,decorate,definitions,footnotes,toc}.ts',
+      'packages/editor/src/table/widget.ts',
+      'packages/editor/src/wikilink/embed.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@codemirror/language',
+              importNames: ['ensureSyntaxTree', 'foldable', 'forceParsing', 'syntaxTree', 'syntaxTreeAvailable'],
+              message: 'This tree may be half read. Only what draws may use it; ask nodes.ts, which reads first.',
+            },
+            {
+              name: '@codemirror/lang-markdown',
+              importNames: [
+                'deleteMarkupBackward',
+                'insertNewlineContinueMarkup',
+                'insertNewlineContinueMarkupCommand',
+                'markdownKeymap',
+              ],
+              message: 'These read a tree that may be half read. Take them from nodes.ts, which reads first.',
+            },
+            {
+              name: '@codemirror/commands',
+              importNames: [
+                'defaultKeymap',
+                'indentSelection',
+                'insertBlankLine',
+                'insertNewlineAndIndent',
+                'standardKeymap',
+                'toggleBlockComment',
+                'toggleComment',
+              ],
+              message: 'These read a tree that may be half read. Take them from nodes.ts, which reads first.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.config.{js,ts,mjs}', 'scripts/**/*.{js,mjs,ts}', 'apps/cli/**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
   },

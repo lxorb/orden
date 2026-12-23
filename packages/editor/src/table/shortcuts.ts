@@ -1,5 +1,4 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState, type Extension, type StateCommand } from '@codemirror/state'
 import { insertLink, toggleWrap } from '../commands'
 import { highlightSelection } from '../highlight'
@@ -15,13 +14,11 @@ function inCellLanguage(): Extension {
   return cellLanguage
 }
 export function cellState(text: string, from = 0, to = from): EditorState {
-  const state = EditorState.create({
+  return EditorState.create({
     doc: text,
     selection: EditorSelection.range(from, to),
     extensions: inCellLanguage(),
   })
-  ensureSyntaxTree(state, text.length, 1000)
-  return state
 }
 export function runInCell(
   command: StateCommand,
