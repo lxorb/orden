@@ -117,7 +117,7 @@ export function rowPlace(base: Base, view = base.views[0]): { folder?: string; p
       const value = said(node.right)
       const key = noteKey(node.left)
       if (value === null) continue
-      if (key !== null) properties[key] = value
+      if (key !== null && keyOf(key) === key) properties[key] = value
       else if (node.left.type === 'member' && node.left.name === 'folder' && named(node.left.object, 'file'))
         folder = String(value)
     }

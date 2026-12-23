@@ -72,6 +72,7 @@ describe('a new row of a base', () => {
     ['note["due date"] == "a \\"b\\""', { 'due date': 'a "b"' }],
     ['note.Priorität == "Hoch" && files == 2', { Priorität: 'Hoch', files: 2 }],
     ['note.due == date("2026-10-04")', { due: '2026-10-04' }],
+    ['note["Order #"] == "v" && note["file.x"] == "v" && note["note.x"] == "v"', {}],
     ['note["a"] == "x" || status == "y"', {}],
     ['note.a == null && file.hasTag("x", "y")', {}],
     ['file.name == "A" && status ==', {}],
