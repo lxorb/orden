@@ -11,16 +11,6 @@ export function watchSpaces(roots: readonly string[], heard: (news: SpaceNews) =
   }
   return invoke('space_watch', { roots, news })
 }
-export function unwatchSpaces(): Promise<void> {
-  return invoke('space_unwatch').then(() => {
-    for (const listener of letGo) listener()
-  })
-}
-const letGo = new Set<() => void>()
-export function onUnwatched(listener: () => void): () => void {
-  letGo.add(listener)
-  return () => letGo.delete(listener)
-}
 export function scanSpace(root: string): Promise<Listed[]> {
   return scanned('space_scan', root)
 }

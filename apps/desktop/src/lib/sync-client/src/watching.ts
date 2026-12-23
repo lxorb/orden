@@ -1,12 +1,5 @@
 import { askSheet } from '@orden/contracts'
-import {
-  landedElsewhere,
-  scanSpace,
-  type SpaceChange,
-  type SpaceNews,
-  unwatchSpaces,
-  watchSpaces,
-} from '../../crate/src/api'
+import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
@@ -55,6 +48,7 @@ export interface Watching {
   ready(spaceId: string): boolean
   told?(): Promise<unknown>
   changed(tree: boolean): void
+  hear(heard: (news: SpaceNews) => void): Promise<() => void>
   tell(news: SpaceNews): void
   moved?(from: string, to: string, kind: 'file' | 'folder'): Promise<void>
 }
@@ -66,6 +60,7 @@ export interface Watched {
 function spaceAt(engine: Engine, root: string) {
   return [...engine.core.spaces.values()].find((one) => samePath(one.row.root, root))
 }
+const anew = (root: string): SpaceNews => ({ root, changes: [], scan: true, gone: false })
 export async function watchFolders(how: Watching): Promise<Watched> {
   const mounts = await keptMounts()
   const queue: { run: () => Promise<void>; tree: boolean }[] = []
@@ -96,6 +91,10 @@ export async function watchFolders(how: Watching): Promise<Watched> {
   const heard = (news: SpaceNews) => {
     if (news.unwatched === 'limit') void limitReached()
     if (news.gone) return
+    if (!spaceAt(how.engine, news.root)) {
+      how.tell(news)
+      return
+    }
     if (news.scan) {
       const again = started.has(news.root)
       started.add(news.root)
@@ -125,52 +124,44 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     void drain()
   }
   const inside = new Map<string, () => void>()
-  const hearInside = (roots: readonly string[]) => {
+  let followed: ReadonlySet<string> = new Set()
+  const heardInside = (root: string): boolean => {
+    if (inside.has(root)) return true
+    const stop = mounts.hearInternal(root, (news) => {
+      heard({ root, ...news, gone: false })
+    })
+    if (stop) inside.set(root, stop)
+    else if (keptShaped(root)) void mounts.mountedFor(root).then((yes) => yes && follow())
+    return stop !== null || !keptShaped(root)
+  }
+  const follow = () => {
+    if (stopped) return
+    const roots = new Set([...how.engine.core.spaces.values()].map((space) => space.row.root))
     for (const [root, stop] of inside) {
-      if (roots.includes(root)) continue
+      if (roots.has(root)) continue
       stop()
       inside.delete(root)
     }
-    for (const root of roots) {
-      if (inside.has(root)) continue
-      const stop = mounts.hearInternal(root, (news) => {
-        heard({ root, ...news, gone: false })
-      })
-      if (!stop) {
-        if (keptShaped(root)) void mounts.mountedFor(root).then((yes) => yes && follow())
-        continue
-      }
-      inside.set(root, stop)
-      heard({ root, changes: [], scan: true, gone: false })
-    }
+    const before = followed
+    followed = new Set([...roots].filter(heardInside))
+    for (const root of followed) if (!before.has(root)) heard(anew(root))
   }
-  let watched: string | null = null
-  const follow = () => {
-    if (stopped) return
-    const all = [...how.engine.core.spaces.values()].map((space) => space.row.root).sort()
-    hearInside(all)
-    const roots = all.filter((root) => !inside.has(root) && !keptShaped(root))
-    const said = JSON.stringify(roots)
-    if (said === watched) return
-    watched = said
-    void watchSpaces(roots, heard).catch(() => {
-      if (watched === said) watched = null
-    })
-  }
+  const stopHearing = await how.hear(heard)
   follow()
   return {
     follow,
     caughtUp: (spaceId) => {
       const root = how.engine.core.spaces.get(spaceId)?.row.root
       if (!missed.delete(spaceId) || root === undefined) return
-      queue.push({ run: () => scan({ root, changes: [], scan: true, gone: false }), tree: true })
+      queue.push({ run: () => scan(anew(root)), tree: true })
       void drain()
     },
     stop: () => {
       stopped = true
       for (const stop of inside.values()) stop()
       inside.clear()
-      void unwatchSpaces().catch(() => undefined)
+      stopHearing()
+      for (const root of followed) how.tell(anew(root))
     },
   }
 }
@@ -250,7 +241,7 @@ async function made(engine: Engine, space: SpaceState, path: string, dir: boolea
   const kept = await wordsToKeep(space.disk, path)
   if (kept) await engine.created(path, dir, kept.text)
 }
-export async function scanned(how: Omit<Watching, 'tell'>, root: string): Promise<void> {
+export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string): Promise<void> {
   const engine = how.engine
   const space = spaceAt(engine, root)
   if (!space || !how.ready(space.id) || !(await engine.rooted(space))) return

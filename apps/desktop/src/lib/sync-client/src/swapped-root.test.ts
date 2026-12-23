@@ -52,10 +52,6 @@ vi.mock('../../crate/src/api', async (original) => ({
     step()
     return at.refuses === 'list' ? Promise.reject(new Error('would not list in full')) : Promise.resolve(at.list())
   },
-  watchSpaces: (_roots: string[], heard: (news: unknown) => void) => {
-    at.heard = heard
-    return at.refuses === 'watch' ? Promise.reject(new Error('Too many open files')) : Promise.resolve()
-  },
 }))
 const words = (name: string) => `words of ${name}\n`
 const NAMES = ['Note 1.md', 'Note 2.md', 'Note 3.md', 'Note 4.md']
@@ -118,6 +114,10 @@ async function world(names: readonly string[] = NAMES, device = 'here', id = 'si
       engine: one,
       ready: () => true,
       tell: () => undefined,
+      hear: (heard) => {
+        at.heard = (news) => heard(news as Parameters<typeof heard>[0])
+        return Promise.resolve(() => undefined)
+      },
       changed: () => once(),
     })
     return { watching, heard: at.heard }

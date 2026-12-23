@@ -1,18 +1,27 @@
 import { untrack } from 'svelte'
 import { links, readsWords } from '../../link-index/src/api'
-import { account } from '../../accounts/src/api'
-import { keptShaped, log, samePath, fileThere, withinSpace, whenQuiet, windows, readText } from '../../platform/src/api'
+import {
+  heldUntilTaken,
+  keptShaped,
+  log,
+  samePath,
+  fileThere,
+  withinSpace,
+  whenQuiet,
+  windows,
+  readText,
+} from '../../platform/src/api'
 import { unawaited } from '@orden/contracts'
 import { isBaseTarget } from '@orden/markdown/links'
-import { onUnwatched, landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '../../crate/src/api'
+import { landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '../../crate/src/api'
 import { sync } from '../../sync-store/src/api'
-import { type Leadership, leadSync } from '../../sync-client/src/api'
 import { type FileOp, landing } from '../../file-ops/src/api'
 import { workspace } from './workspace.svelte'
 import { unixLines } from '../../documents/src/api'
 import { services } from './services'
 
-const NO_ENGINE = 'no-engine'
+const LOCK = 'orden:space-watch'
+const LEFT = 'space-watch-left'
 function dotted(path: string): boolean {
   const space = workspace.spaces.find((one) => withinSpace(one.root, path) !== null)
   const inside = space ? withinSpace(space.root, path) : null
@@ -144,21 +153,48 @@ export function heardNews(news: SpaceNews): Promise<void> {
   hearing = hearing.then(heard).catch((error: unknown) => log('error', `outside: ${news.root} - ${String(error)}`))
   return hearing
 }
-const engineWatches = () => account.syncable && account.user?.syncVersion === 2
+type Heard = (news: SpaceNews) => void
 export class TheWatch {
-  private giving: AbortController | null = null
-  private lead: Leadership | null = null
+  private held: symbol | null = null
+  private asked = false
   private armed: string | null = null
-  settle(): void {
-    if (engineWatches()) this.letGo()
-    else void this.leadAndArm()
+  private arming: Promise<void> = Promise.resolve()
+  private engine: Heard | null = null
+  constructor(private readonly line: Pick<typeof windows, 'say' | 'hear'> = windows) {
+    line.hear(LEFT, () => {
+      this.armed = null
+      this.arm()
+    })
   }
-  letGoOfByEngine(): void {
-    this.armed = null
-    this.settle()
+  follow(): void {
+    if (!this.asked) this.hold(false)
+    this.arm()
+  }
+  heardBy(engine: Heard): () => void {
+    this.engine = engine
+    if (!this.held) this.hold(true)
+    return () => {
+      if (this.engine === engine) this.engine = null
+    }
+  }
+  private hold(steal: boolean) {
+    this.asked = true
+    const mine = Symbol(LOCK)
+    const held = () => {
+      this.held = mine
+      this.arm()
+    }
+    void heldUntilTaken(LOCK, held, steal).then(async () => {
+      if (this.held !== mine) return
+      this.held = null
+      this.armed = null
+      await this.arming
+      this.line.say(LEFT)
+      this.hold(false)
+    })
   }
   private arm() {
-    if (!this.lead || engineWatches()) return
+    if (!this.held) return
     const roots = workspace.spaces
       .map((one) => one.root)
       .filter((root) => !keptShaped(root))
@@ -167,69 +203,33 @@ export class TheWatch {
     if (said === this.armed) return
     this.armed = said
     deaf = []
-    void watchSpaces(roots, (news) => void heardNews(news)).catch((error: unknown) => {
-      if (this.armed === said) this.armed = null
-      log('warn', `outside: the spaces are not watched - ${String(error)}`)
-    })
-  }
-  private letGo() {
-    this.giving?.abort()
-    this.giving = null
-    this.lead?.release()
-    this.lead = null
-    this.armed = null
-  }
-  private async leadAndArm() {
-    if (this.lead || this.giving) {
-      this.arm()
-      return
+    const heard = (news: SpaceNews) => {
+      if (this.engine) this.engine(news)
+      else void heardNews(news)
     }
-    const mine = new AbortController()
-    this.giving = mine
-    const got = await leadSync(mine.signal, NO_ENGINE)
-    if (this.giving !== mine) {
-      got?.release()
-      return
-    }
-    this.giving = null
-    this.lead = got
-    this.arm()
+    this.arming = this.arming
+      .then(() => watchSpaces(roots, heard))
+      .catch((error: unknown) => {
+        if (this.armed === said) this.armed = null
+        log('warn', `outside: the spaces are not watched - ${String(error)}`)
+      })
   }
 }
-export function hearsUnwatched(
-  watch: TheWatch,
-  line: {
-    say(kind: string): void
-    hear(kind: string, listener: () => void): () => unknown
-  } = windows,
-): () => void {
-  const told = onUnwatched(() => {
-    watch.letGoOfByEngine()
-    line.say('spaces-unwatched')
-  })
-  const heard = line.hear('spaces-unwatched', () => watch.letGoOfByEngine())
-  return () => {
-    told()
-    heard()
-  }
-}
+export const theWatch = new TheWatch()
 export function hearOutside(): void {
-  const watch = new TheWatch()
-  hearsUnwatched(watch)
   windows.hear('vanished', ({ path, dir }) => {
     vanished(String(path), dir === true)
     listAgain()
   })
   $effect.root(() => {
     $effect(() => {
-      void engineWatches()
       void workspace.spaces.map((one) => one.root)
-      untrack(() => watch.settle())
+      untrack(() => theWatch.follow())
     })
   })
   window.addEventListener('focus', () => {
     void workspace.lookAgain()
-    if (engineWatches()) return
+    theWatch.follow()
     void lookAtAll()
     deaf.forEach(caughtUp)
   })
