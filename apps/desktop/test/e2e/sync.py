@@ -1,258 +1,265 @@
-import functools
-import hashlib
-import os
-import subprocess
-import tempfile
-import time
-import uuid
-from pathlib import Path
+import json
+
 import harness
+import kit
+from online_kit import AWAKE, Online
+
 from harness import Drive
 
 DRIVE = Drive(__file__, served=False)
-say = DRIVE.say
-SHOTS = DRIVE.shots
-ORIGIN = harness.worker_origin()
-ROOT = harness.ROOT
-EMAIL = "sync-drive@example.com"
-PHONE_AGENT = (
-    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)"
-    " Chrome/140.0.0.0 Mobile Safari/537.36"
-)
-DESKTOP_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
-    " Chrome/140.0.0.0 Safari/537.36"
-)
-request = functools.partial(harness.request, refused=True)
-class Worker(harness.Worker):
-    def __init__(self) -> None:
-        super().__init__(DRIVE, variables={"OPENAI_KEY_SECRET": "a secret for the drive"})
-    def account(self, device: str = "the drive") -> tuple[str, str]:  # type: ignore[override]
-        now = int(time.time() * 1000)
-        user = str(uuid.uuid4())
-        self.sql(f"insert into users (id, email, created_at) values ('{user}', '{EMAIL}', {now});")
-        return self.session(user, device), user
-    def session(self, user: str, device: str) -> str:
-        token = uuid.uuid4().hex + uuid.uuid4().hex
-        digest = hashlib.sha256(token.encode()).hexdigest()
-        now = int(time.time() * 1000)
-        self.sql(
-            "insert into sessions (token_hash, user_id, created_at, expires_at, id, name,"
-            f" last_used_at) values ('{digest}', '{user}', {now}, {now + 86400000},"
-            f" '{uuid.uuid4().hex[:16]}', '{device}', {now});"
-        )
-        return token
-def pane_rows(page) -> list[str]:
-    return page.evaluate(
-        """() => [...document.querySelectorAll('.pane .setting, .pane .action')]
-             .map((one) => one.textContent.replace(/\\s+/g, ' ').trim())
-             .filter(Boolean)"""
-    )
-def opened(browser, name: str, width: int, height: int, agent: str, finger: bool, token: str):
-    context = browser.new_context(
-        viewport={"width": width, "height": height},
-        user_agent=agent,
-        has_touch=finger,
-        is_mobile=finger,
-        color_scheme="dark" if not finger else "light",
-        device_scale_factor=2,
-    )
-    context.add_init_script(f"try {{ localStorage.setItem('orden:session', '{token}') }} catch {{}}")
-    page = context.new_page()
-    page.set_default_timeout(20000)
-    page.on("pageerror", lambda error: say(f"[{name}] page error: {error}"))
-    page.on(
-        "console",
-        lambda one: say(f"[{name}] console {one.type}: {one.text}")
-        if one.type == "error"
-        else None,
-    )
-    page.goto(ORIGIN, wait_until="domcontentloaded")
-    page.wait_for_function("() => !!window.ordenApp", timeout=40000)
-    page.wait_for_function("() => !!window.ordenApp.account.user", timeout=40000)
-    return context, page
-def drive(browser, worker: Worker, out: Path, token: str, user: str, name: str, width, height, agent, finger):
-    shots = out
-    shots.mkdir(parents=True, exist_ok=True)
-    context, page = opened(browser, name, width, height, agent, finger, token)
-    def shot(tag: str) -> None:
-        page.screenshot(path=str(shots / f"{name}-{tag}.png"))
-        say(f"shot {name}-{tag}.png")
-    page.wait_for_function(
-        "() => window.ordenApp.workspace.activeSpace && window.ordenApp.sync.status !== 'off'",
-        timeout=40000,
-    )
-    space = page.evaluate("() => window.ordenApp.workspace.activeSpace.root")
-    made = page.evaluate(
-        """async () => {
-          const ws = window.ordenApp.workspace
-          return await ws.noteFrom('# The plan\\n\\nThe first words.', ws.activeSpace.root)
-        }"""
-    )
-    say(f"[{name}] wrote {made.replace(chr(92), '/').split('/')[-1]}")
-    page.evaluate("() => window.ordenApp.sync.nudge()")
-    page.wait_for_function(
-        "(path) => !!window.ordenApp.sync.tracked(path)", arg=made, timeout=40000
-    )
-    tracked = page.evaluate("(path) => window.ordenApp.sync.tracked(path)", made)
-    held = request(f"/v1/notes/{tracked['id']}/versions", token)
-    say(f"[{name}] the account holds {len(held.get('versions', []))} version(s): {held.get('versions')}")
-    worker.sql("update note_versions set at = at - 600000;")
-    page.evaluate(
-        """async (path) => {
-          const ws = window.ordenApp.workspace
-          const note = ws.notes.find((one) => one.path === path)
-          if (note) await ws.open(note.path)
-          window.ordenApp.workspace.replace('# The plan\\n\\nSomething else entirely.')
-          await ws.writeNow()
-        }""",
-        made,
-    )
-    page.evaluate("() => window.ordenApp.sync.nudge()")
-    page.wait_for_timeout(4000)
-    held = request(f"/v1/notes/{tracked['id']}/versions", token)
-    say(f"[{name}] and now {len(held.get('versions', []))}, by {[one['by'] for one in held.get('versions', [])]}")
-    page.evaluate("() => (window.ordenApp.settings.historyOpen = true)")
-    page.wait_for_timeout(900)
-    shot("history")
-    rows = page.evaluate("() => [...document.querySelectorAll('.view .updates button')].map((one) => one.textContent.trim())")
-    say(f"[{name}] the history sheet lists: {rows}")
-    page.evaluate("() => (window.ordenApp.settings.historyOpen = false)")
-    page.wait_for_timeout(400)
-    page.evaluate("() => window.ordenApp.settings.show('sync')")
-    page.wait_for_timeout(900)
-    shot("pane")
-    page.evaluate("() => window.ordenApp.modes.set('conflicts', 'newest')")
-    page.wait_for_timeout(1200)
-    settings = request("/v1/settings", token)
-    say(f"[{name}] the account's conflict rule is {settings.get('settings', {}).get('conflicts')!r}")
-    say(f"[{name}] the pane offers: {pane_rows(page)}")
-    page.evaluate("() => window.ordenApp.modes.set('keepVersions', 365)")
-    page.wait_for_timeout(1200)
-    kept = request("/v1/settings", token).get("settings", {}).get("keepVersions")
-    say(f"[{name}] the account keeps versions for {kept} days")
-    day = 24 * 60 * 60 * 1000
-    for age in [2, 40, 70, 100, 200, 300]:
-        worker.sql(
-            "insert or ignore into note_versions (note_id, at, hash, size, by) values"
-            f" ('{tracked['id']}', cast(strftime('%s','now') as integer) * 1000 - {age * day},"
-            f" 'aged-{age}', 120, 'the drive');"
-        )
-    page.evaluate("() => (window.ordenApp.settings.historyOpen = true)")
-    page.wait_for_timeout(1500)
-    months = page.evaluate(
-        "() => [...document.querySelectorAll('.versions .month')].map((one) => one.textContent.trim())"
-    )
-    say(f"[{name}] with a year kept the sheet is cut up by month: {months}")
-    shot("history-by-month")
-    page.evaluate("() => (window.ordenApp.settings.historyOpen = false)")
-    page.wait_for_timeout(300)
-    page.evaluate("() => window.ordenApp.settings.show('sync')")
-    page.wait_for_timeout(600)
-    passes = page.evaluate("() => window.ordenApp.sync.status")
-    log = page.evaluate(
-        """() => [...document.querySelectorAll('.pass')].map((one) => one.textContent.replace(/\\s+/g, ' ').trim())"""
-    )
-    say(f"[{name}] sync is {passes}; the log says: {log[:3]}")
-    page.evaluate("() => window.ordenApp.settings.show('account')")
-    page.wait_for_timeout(900)
-    say(f"[{name}] the account pane says: {pane_rows(page)}")
-    shot("account")
-    page.evaluate("() => window.ordenApp.settings.show('sync')")
-    page.wait_for_timeout(300)
-    remote = page.evaluate(
-        "() => window.ordenApp.sync.remoteIdFor(window.ordenApp.workspace.activeSpace.root)"
-    )
-    asked = request(
-        f"/v1/spaces/{remote}/rollback",
-        token,
-        {"at": int(time.time() * 1000) - 300000, "dry": True},
-    )
-    say(f"[{name}] a rollback to five minutes ago would change {asked.get('notes')} note(s)")
-    context.close()
-    return remote
-def sessions(worker: Worker, token: str, user: str) -> None:
-    other = worker.session(user, "another laptop")
-    listed = request("/v1/sessions", token)
-    say(f"signed in on: {[(one['name'], one['current']) for one in listed.get('sessions', [])]}")
-    theirs = next((one for one in listed.get("sessions", []) if not one["current"]), None)
-    if theirs:
-        request(f"/v1/sessions/{theirs['id']}", token, method="DELETE")
-        after = request("/v1/sessions", other)
-        say(f"after ending it, that session answers {after.get('status', 200)}")
-def headless(worker: Worker, token: str, space: str) -> None:
-    minted = request("/v1/mcp/token", token, {"readOnly": False})
-    program = minted.get("token", "")
-    with tempfile.TemporaryDirectory(prefix="orden-ci-") as held:
-        folder = Path(held)
-        done = subprocess.run(
-            ["node", str(ROOT / "scripts" / "orden-sync.mjs"), "pull", space, str(folder)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env={**os.environ, "ORDEN_TOKEN": program, "ORDEN_API": ORIGIN},
-            check=False,
-        )
-        say(f"orden-sync pull said: {done.stdout.strip() or done.stderr.strip()}")
-        landed = sorted(one.name for one in folder.rglob("*.md"))
-        say(f"and left: {landed}")
-        if landed:
-            (folder / "from-ci.md").write_text("# From CI\n\nWritten by the action.\n", "utf-8")
-            pushed = subprocess.run(
-                ["node", str(ROOT / "scripts" / "orden-sync.mjs"), "push", space, str(folder)],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                env={**os.environ, "ORDEN_TOKEN": program, "ORDEN_API": ORIGIN},
-                check=False,
-            )
-            say(f"orden-sync push said: {pushed.stdout.strip() or pushed.stderr.strip()}")
-def page_note(browser, token: str, space: str) -> None:
-    paper = (
-        '{"nodes":[{"id":"p1","type":"page","x":0,"y":0,"width":794,"height":1123}],'
-        '"edges":[]}\n'
-    )
-    made = request(f"/v1/spaces/{space}/notes", token, {"path": "Journal.pages", "content": paper})
-    landed = made.get("note", {}).get("path")
-    say(f"the account took the notebook as {landed!r}")
-    if landed != "Journal.pages":
-        say("FAILED: the account would not take a notebook")
-        return
-    context, page = opened(browser, "pages", 1280, 860, DESKTOP_AGENT, False, token)
+BUDGET = 1500
+WORKER = Online(DRIVE)
+COPY = "(from another device"
+AWAY = "(path) => window.ordenApp.sync.engine.engine.awayFiles().some((one) => one.path === path)"
+KNOWS = """() => window.ordenApp.sync.engine.engine.core.spaces.values().toArray()
+  .map((one) => [one.row.cursor, one.paths().values().toArray()])"""
+PAD = "[data-scratchpad-card] .cm-content"
+PAD_TAB = '[data-tab="scratchpad"]'
+SIDES = "[role=dialog] .sides"
+CLOSED = """async ([path, was, now]) => {
+  const ws = window.ordenApp.workspace
+  await ws.writeNoteText(path, await ws.noteText(path), (await ws.noteText(path)).replace(was, now))
+}"""
+NOTEBOOK = '{"nodes":[{"id":"p1","type":"page","x":0,"y":0,"width":794,"height":1123}],"edges":[]}\n'
+
+
+def listed(page, path: str, there: bool = True) -> None:
+    held = f"!!window.ordenApp.workspace.entryAt({json.dumps(path)})"
     try:
-        page.wait_for_function(
-            """() => {
-              const walk = (one) => (one ? [one.path, ...(one.children ?? []).flatMap(walk)] : [])
-              return walk(window.ordenApp.workspace.tree)
-                .some((path) => path.endsWith('Journal.pages'))
-            }""",
-            timeout=60000,
-        )
-        say("and a second device found it in its tree")
-    except Exception as error:
-        say(f"FAILED: the notebook never reached a second device: {error}")
-    finally:
-        context.close()
-def main() -> int:
-    out = DRIVE.shots
-    worker = Worker()
-    worker.start()
-    with DRIVE.session() as browser:
-        token, user = worker.account()
-        say("an account with nothing in it; the app makes its own space")
-        worker.session(user, "another laptop")
-        remote = ""
-        for one in [
-            ("desktop", 1440, 900, DESKTOP_AGENT, False),
-            ("phone", 390, 844, PHONE_AGENT, True),
-        ]:
-            say(f"--- {one[0]} ---")
-            remote = drive(browser, worker, out, token, user, *one) or remote
-        say("--- a notebook across two devices ---")
-        if remote:
-            page_note(browser, token, remote)
-    say(f"shots in {out}")
-    return 0
-raise SystemExit(main())
+        DRIVE.wait_for(page, held if there else f"!{held}", f"{path} {'in' if there else 'gone from'} the file list", 20)
+    except SystemExit as late:
+        raise SystemExit(f"{late}; sync knows {page.evaluate(KNOWS)}") from None
+
+
+def offline(page) -> None:
+    DRIVE.preload(page, harness.WORKER_DIST)
+    page.context.set_offline(True)
+
+
+@DRIVE.part(bare=True)
+def live(browser) -> None:
+    token, other = WORKER.people("Ann", "Bob")
+    space, _ = WORKER.space(token, "Live", {"Seed.md": "# Seed\n\nthe seed\n"})
+    WORKER.member(space, "Bob")
+    desk, laptop = (WORKER.at(browser, token, "Live", "Seed.md") for _ in range(2))
+    WORKER.does(desk, "await ws.noteFrom('# Made\\n\\nmade here\\n', ws.activeSpace.root)")
+    listed(laptop, "/Live/Made.md")
+    WORKER.does(desk, "await ws.rename(at('Made.md'), 'Named.md')")
+    listed(laptop, "/Live/Named.md")
+    listed(laptop, "/Live/Made.md", there=False)
+    WORKER.does(desk, "await ws.noteFrom('# keep\\n', at('Folder')); await ws.moveMany([at('Named.md')], at('Folder'))")
+    listed(laptop, "/Live/Folder/Named.md")
+    WORKER.agreed(token, space, desk, laptop)
+    WORKER.does(laptop, "await ws.remove(at('Folder/Named.md'), false)")
+    listed(desk, "/Live/Folder/Named.md", there=False)
+    WORKER.request(f"/v1/spaces/{space}/notes", other, {"path": "Journal.pages", "content": NOTEBOOK})
+    for page in (desk, laptop):
+        listed(page, "/Live/Journal.pages")
+        WORKER.opens(page, "Seed.md")
+    WORKER.types(desk, "typed at the desk")
+    WORKER.reads(laptop, "typed at the desk")
+    WORKER.types(laptop, " typed on the laptop")
+    WORKER.reads(desk, "typed on the laptop")
+    WORKER.keeps(desk, token, space, "typed at the desk", "typed on the laptop")
+    both = WORKER.agreed(token, space, desk, laptop)
+    DRIVE.check("Folder/Named.md" not in both, f"what the laptop deleted is back: {list(both)}")
+
+
+@DRIVE.part(bare=True)
+def with_no_live_line(browser) -> None:
+    [token] = WORKER.people("Flora")
+    space, _ = WORKER.space(token, "Behind a wall", {"Plan.md": "# Plan\n\nthe middle\n"})
+    walled = DRIVE.page(browser, **kit.DESK)
+    walled.context.route_web_socket("**/v2/**", lambda socket: socket.close())
+    walled.context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
+    DRIVE.open(walled, origin=WORKER.origin)
+    WORKER.into(walled, "Behind a wall")
+    WORKER.opens(walled, "Plan.md")
+    desk = WORKER.at(browser, token, "Behind a wall", "Plan.md")
+    WORKER.types(walled, "from behind the wall")
+    WORKER.types(desk, "from the desk ", top=True)
+    [words] = WORKER.agreed(token, space, walled, desk).values()
+    for one in ("from behind the wall", "from the desk"):
+        DRIVE.check(words.count(one) == 1, f"{one!r} is {words.count(one)} times in {words!r}")
+
+
+@DRIVE.part(bare=True)
+def versions(browser) -> None:
+    [token] = WORKER.people("Cleo")
+    space, _ = WORKER.space(token, "Drafts", {"Draft.md": "# Draft\n\nthe first thought\n"})
+    WORKER.sql("update note_versions set at = at - 600000;")
+    desk, laptop = (WORKER.at(browser, token, "Drafts", "Draft.md") for _ in range(2))
+    WORKER.types(laptop, "a second thought")
+    WORKER.keeps(laptop, token, space, "a second thought")
+    WORKER.reads(desk, "a second thought")
+    desk.locator('[data-note-head] button[aria-label="More"]').click()
+    desk.get_by_role("menuitem", name="Version history").click()
+    desk.locator(".updates button").last.click()
+    desk.locator(".view .page", has_text="the first thought").wait_for()
+    desk.get_by_role("button", name="Restore this version").click()
+    gone = "!window.orden.state.doc.toString().includes('a second thought')"
+    for page in (desk, laptop):
+        DRIVE.wait_for(page, gone, "the first version back")
+        WORKER.reads(page, "the first thought")
+
+
+def day(at: int) -> str:
+    return f"# Day {at}\n\nMorning {at} and the trains.\n\nMeeting {at} after lunch.\n\nEvening {at} walk home.\n"
+
+
+@DRIVE.part(bare=True)
+def days_offline(browser) -> None:
+    [token] = WORKER.people("Dan")
+    names = [f"Day {at}.md" for at in range(8)]
+    space, _ = WORKER.space(token, "Days", {name: day(at) for at, name in enumerate(names)})
+    away, desk = (WORKER.at(browser, token, "Days") for _ in range(2))
+    WORKER.agreed(token, space, away, desk)
+    offline(away)
+    mine, theirs = {}, {}
+    for at, name in enumerate(names):
+        if at < 6:
+            mine[name] = f"Morning {at} on the train, written away."
+            away.evaluate(CLOSED, [f"/Days/{name}", f"Morning {at} and the trains.", mine[name]])
+        if at < 3:
+            theirs[name] = f"Evening {at} at home, written at the desk."
+            desk.evaluate(CLOSED, [f"/Days/{name}", f"Evening {at} walk home.", theirs[name]])
+        if at >= 6:
+            mine[name] = f"The train to track {at} left while everybody was asleep, written away."
+            theirs[name] = f"Budget {at} was cut in half and nobody objected, written at the desk."
+            away.evaluate(CLOSED, [f"/Days/{name}", f"Meeting {at} after lunch.", mine[name]])
+            desk.evaluate(CLOSED, [f"/Days/{name}", f"Meeting {at} after lunch.", theirs[name]])
+    WORKER.does(away, "await ws.noteFrom('# Made away\\n\\nnobody has seen this\\n', ws.activeSpace.root)")
+    there = WORKER.keeps(desk, token, space, *theirs.values())
+    DRIVE.check(not any(one in str(there) for one in mine.values()), "what was written offline is already on the account")
+    away.context.set_offline(False)
+    marks = away.locator('.row [aria-label="Waiting for you"]')
+    WORKER.until(away, lambda: marks.count() == 2, "both notes written over on both sides to ask")
+    WORKER.opens(away, "Day 6.md")
+    away.locator(SIDES).wait_for()
+    said = away.locator(SIDES).inner_text()
+    DRIVE.check("asleep" in said and "Budget 6" in said, f"the question does not show both sides: {said!r}")
+    away.keyboard.press("Escape")
+    away.locator(SIDES).wait_for(state="detached")
+    away.locator('.tab [aria-label="Waiting for you"]').wait_for()
+    DRIVE.check(mine["Day 6.md"] in WORKER.words(away), "Escape changed the note")
+    WORKER.opens(away, "Day 7.md")
+    away.locator(".side .keep").nth(0).click()
+    away.locator(SIDES).wait_for(state="detached")
+    WORKER.opens(away, "Day 6.md")
+    away.locator(SIDES).wait_for()
+    away.get_by_role("button", name="Keep both").click()
+    away.locator(SIDES).wait_for(state="detached")
+    kept = WORKER.agreed(token, space, away, desk)
+    DRIVE.check(mine["Day 7.md"] in kept["Day 7.md"], f"Keep did not send this device's words up: {kept['Day 7.md']!r}")
+    everything = str(kept)
+    wanted = [*mine.values(), *(words for name, words in theirs.items() if name != "Day 7.md"), "nobody has seen this"]
+    for words in wanted:
+        DRIVE.check(everything.count(words) == 1, f"{words!r} is there {everything.count(words)} times")
+    DRIVE.check(COPY not in everything, f"a copy was made beside a note: {sorted(kept)}")
+    DRIVE.check(not away.locator('[aria-label="Waiting for you"]').count(), "an answered note still waits")
+
+
+@DRIVE.part(bare=True)
+def words_not_here_yet(browser) -> None:
+    [token] = WORKER.people("Fay")
+    names = [f"Note {at:02d}.md" for at in range(1, 61)]
+    WORKER.space(token, "Many", {name: f"# {name}\n" for name in names})
+    small = {"viewport": {"width": 1100, "height": 560}}
+    desk, laptop = (WORKER.at(browser, token, "Many", **small) for _ in range(2))
+    for page in (desk, laptop):
+        DRIVE.wait_for(page, "window.ordenApp.workspace.notes.length === 60", "all sixty notes listed")
+    DRIVE.check(desk.evaluate(AWAY, "/Many/Note 35.md"), "the words of a note nobody asked for are already here")
+    row = desk.locator('.row[data-path="/Many/Note 35.md"]')
+    desk.locator("[role=tree] .row").first.hover()
+    for _ in range(40):
+        if row.count():
+            break
+        desk.mouse.wheel(0, 200)
+        DRIVE.settled(desk)
+    row.click()
+    WORKER.reads(desk, "# Note 35.md")
+    listed_now = desk.evaluate("() => window.ordenApp.workspace.notes.length")
+    DRIVE.check(listed_now == 60, "opening a note took others off the list")
+    WORKER.does(laptop, "await ws.remove(at('Note 36.md'), false)")
+    listed(desk, "/Many/Note 36.md", there=False)
+    for page in (desk, laptop):
+        left = page.evaluate("() => window.ordenApp.workspace.notes.map((one) => one.name).sort()")
+        DRIVE.check(left == [one for one in names if one != "Note 36.md"], f"deleting one note left {len(left)} of 60")
+
+
+@DRIVE.part(bare=True)
+def changed_under_an_offline_writer(browser) -> None:
+    owner, member = WORKER.people("Gus", "Hana")
+    names = ["renamed.md", "deleted.md", "moved.md"]
+    space, _ = WORKER.space(owner, "Shared", {name: f"# {name}\n\nthe start\n" for name in names})
+    WORKER.member(space, "Hana")
+    away, other = WORKER.at(browser, owner, "Shared"), WORKER.at(browser, member, "Shared")
+    WORKER.agreed(owner, space, away, other)
+    offline(away)
+    for name in names:
+        away.evaluate(CLOSED, [f"/Shared/{name}", "the start", f"the start, and offline words in {name}"])
+    WORKER.does(other, "await ws.rename(at('renamed.md'), 'new name.md'); await ws.remove(at('deleted.md'), false)")
+    WORKER.does(other, "await ws.noteFrom('# done\\n', at('Done')); await ws.moveMany([at('moved.md')], at('Done'))")
+    WORKER.until(other, lambda: "Done/moved.md" in WORKER.held(owner, space), "the member's changes on the account")
+    away.context.set_offline(False)
+    kept = WORKER.agreed(owner, space, away, other)
+    for name in names:
+        times = str(kept).count(f"offline words in {name}")
+        DRIVE.check(times == 1, f"the offline words of {name} are there {times} times: {kept}")
+    DRIVE.check("new name.md" in kept and "Done/moved.md" in kept, f"the rename or the move is lost: {sorted(kept)}")
+
+
+def pad(page) -> None:
+    if not page.locator(PAD_TAB).is_visible():
+        page.locator('header [data-side-toggle="right"]').click()
+    if page.locator(PAD_TAB).get_attribute("aria-selected") != "true":
+        page.locator(PAD_TAB).click()
+    page.locator(PAD).wait_for()
+
+
+def jots(page, words: str, top: bool = False) -> None:
+    page.locator(PAD).click()
+    page.keyboard.press("Control+Home" if top else "Control+End")
+    page.keyboard.type(words)
+
+
+def pad_reads(page, *wanted: str) -> None:
+    def came() -> bool:
+        page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+        words = page.locator(PAD).inner_text()
+        return all(words.count(one) == 1 for one in wanted)
+
+    WORKER.until(page, came, f"{wanted} in the scratchpad, each once")
+
+
+@DRIVE.part(bare=True)
+def scratchpad(browser) -> None:
+    [token] = WORKER.people("Ida")
+    desk, laptop = (WORKER.page(browser, **kit.DESK) for _ in range(2))
+    for page, words in ((desk, "jotted at the desk"), (laptop, "jotted on the laptop")):
+        pad(page)
+        jots(page, words)
+        page.evaluate("async () => { await window.ordenApp.workspace.writesSettled() }")
+        page.wait_for_timeout(1200)
+        page.evaluate(f"() => localStorage.setItem('orden:session', {json.dumps(token)})")
+        page.reload()
+        DRIVE.wait_for(page, "window.ordenApp?.account.signedIn", "the account")
+        pad(page)
+    for page in (desk, laptop):
+        pad_reads(page, "jotted at the desk", "jotted on the laptop")
+    desk.context.set_offline(True)
+    jots(desk, " offline words")
+    jots(laptop, "online words ", top=True)
+    desk.wait_for_timeout(1500)
+    DRIVE.check("offline words" not in laptop.locator(PAD).inner_text(), "offline words crossed without a network")
+    desk.context.set_offline(False)
+    everything = ("jotted at the desk", "jotted on the laptop", "offline words", "online words")
+    for page in (desk, laptop):
+        pad_reads(page, *everything)
+    desk.reload()
+    DRIVE.ready(desk)
+    pad(desk)
+    pad_reads(desk, *everything)
+
+
+raise SystemExit(DRIVE.play("two devices of one account end with the same notes", start=WORKER.start, args=AWAKE))

@@ -1,265 +1,213 @@
-import sys
-from playwright.sync_api import Page
+from __future__ import annotations
+from typing import Any
+import kit
+from chat_kit import Team
 from harness import Drive
 
-DRIVE = Drive(__file__, dev=True, chats=True)
-say, wrong = DRIVE.say, DRIVE.wrong
-ORIGIN = DRIVE.origin
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-THESIS = "/spaces/Team/thesis.chat"
-START = """
-async () => {
-  const { seeded } = await import('/src/lib/chats-client/src/view/seed.ts')
-  const { useStore } = await import('/src/lib/chats-client/src/view/source.svelte.ts')
-  const made = seeded()
-  const root = window.ordenApp.workspace.activeSpace?.root
-  if (root) {
-    for (const one of made.store.list) made.store.must(one.id).entry = { ...made.store.must(one.id).entry, root }
-    made.store.list = made.store.list.map((one) => ({ ...one, root }))
-  }
-  useStore(made.store)
-  window.__chats = made
-}
-"""
-OPEN = """
-async (path) => {
-  const { openChat } = await (await import('/src/lib/chats-client/src/api.ts')).chatOpening()
-  openChat(path)
-}
-"""
-def wait_for(page: Page, expression: str, what: str, patience: float = 30) -> bool:
-    return DRIVE.waited(page, expression, what, patience)
-def shot(page: Page, name: str) -> None:
-    DRIVE.settled(page)
-    DRIVE.shot(page, name)
-NEW_LINE = """() => {
-  const row = document.querySelector('.chat-tab .new')
-  const date = row?.querySelector('.date')
-  if (!date) return null
-  const probe = document.createElement('span')
-  probe.style.color = 'var(--danger)'
-  document.body.append(probe)
-  const danger = getComputedStyle(probe).color
-  probe.remove()
-  const box = row.getBoundingClientRect()
-  const said = date.getBoundingClientRect()
-  const content = row.closest('.content').getBoundingClientRect()
-  const days = [...document.querySelectorAll('.chat-tab .day')].map((one) => one.textContent.trim())
-  return {
-    day: date.textContent.trim(),
-    single: !days.includes(date.textContent.trim()),
-    off: said.left + said.width / 2 - box.left - box.width / 2,
-    gap: Math.max(box.left - content.left, content.right - box.right),
-    red: getComputedStyle(row, '::before').backgroundColor === danger
-      && getComputedStyle(row.querySelector('.end'), '::before').backgroundColor === danger
-      && getComputedStyle(row.querySelector('.tag')).backgroundColor === danger,
-  }
-}"""
-def rows(page: Page) -> int:
-    return page.evaluate("() => document.querySelectorAll('.chat-tab .message').length")  # type: ignore[no-any-return]
-def composer_type(page: Page, words: str) -> None:
-    page.click(".chat-tab .composer .cm-content")
-    page.keyboard.type(words, delay=10)
-def desktop(page: Page, scheme: str) -> None:
-    DRIVE.open(page)
-    page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
-    page.evaluate(START)
-    DRIVE.sign_in(page)
-    page.evaluate("() => window.ordenApp.workspace.showPanel('chats')")
-    page.evaluate(OPEN, THESIS)
-    if not wait_for(page, "document.querySelectorAll('.chat-tab .message').length > 4", "the chat's rows"):
-        return
-    wait_for(page, "document.querySelector('.chat-tab .new')", "the New line")
-    line = page.evaluate(NEW_LINE)
-    say(f"[{scheme}] the New line: {line}")
-    if not line or line["day"] != "Today" or not line["single"] or abs(line["off"]) > 1 or line["gap"] > 1 or not line["red"]:
-        wrong(f"[{scheme}] the New line is not one red line across with Today in its middle and New at its end: {line}")
-    wait_for(page, "document.querySelector('.chats .entry')", "the Chats panel's rows")
-    shot(page, f"{scheme}-01-chat")
-    page.evaluate("() => { const box = document.querySelector('.chat-tab .scroller'); box.scrollTop = 0 }")
-    DRIVE.settled(page)
-    page.wait_for_timeout(300)
-    shot(page, f"{scheme}-02-history")
-    for what, selector in [
-        ("a poll", ".chat-tab .poll"),
-        ("a pinned message's reactions", ".chat-tab .reactions"),
-        ("code", ".chat-tab .body pre"),
-        ("a mention of a note", ".chat-tab .body"),
-    ]:
-        if not page.query_selector(selector):
-            wrong(f"no {what} in the chat")
-    page.evaluate("() => { const box = document.querySelector('.chat-tab .scroller'); box.scrollTop = box.scrollHeight }")
-    composer_type(page, "Thanks @Lu")
-    wait_for(page, "document.querySelector('.mentions')", "the mention menu")
-    shot(page, f"{scheme}-03-mention")
+DRIVE = Drive(__file__, served=False)
+TEAM = Team(DRIVE)
+FIELD = ".chat-tab .main .composer .cm-content"
+ENTRY = ".chats .entry"
+BOX = "document.querySelector('.chat-tab .main .scroller')"
+AT_END = f"{BOX}.scrollHeight - {BOX}.scrollTop - {BOX}.clientHeight < 12"
+AWAKE = [
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+]
+def listed(page: Any, space: str = "") -> None:
+    TEAM.shows(page, space)
+    shut = page.get_by_role("button", name="Show left sidebar", exact=True)
+    if shut.count():
+        shut.click()
+    page.get_by_role("tab", name="Chats", exact=True).click(timeout=60_000)
+    page.locator(".chats .find input").wait_for()
+def desk(browser: Any, who: str, chat: str = "", space: str = "", **options: Any) -> Any:
+    page = TEAM.page(browser, who, **kit.DESK, **options)
+    listed(page, space)
+    if chat:
+        opened(page, chat)
+    return page
+def opened(page: Any, chat: str) -> None:
+    page.locator(ENTRY, has_text=chat).click(timeout=60_000)
+    page.locator(".chat-tab .main .scroller").wait_for()
+def row(page: Any, words: str) -> Any:
+    return page.locator(".chat-tab .main .message", has=page.locator(".body", has_text=words)).first
+def write(page: Any, words: str, where: str = FIELD) -> None:
+    page.locator(where).click()
+    page.keyboard.type(words)
     page.keyboard.press("Enter")
-    page.keyboard.type("I'll read it **today**", delay=5)
+def menu(page: Any, *path: str) -> None:
+    for one in path:
+        page.get_by_role("menuitem", name=one).last.click()
+def adds(page: Any, *path: str) -> None:
+    page.locator(".chat-tab .main .composer .tool[aria-label='Add']").click()
+    menu(page, *path)
+@DRIVE.part(bare=True)
+def live(browser: Any) -> None:
+    emil = desk(browser, "Emil")
+    emil.locator(".chats .orden-section button[aria-label='New chat']").click()
+    name = emil.locator(".chats input[aria-label='New chat']")
+    name.fill("Talk")
+    name.press("Enter")
+    opened(emil, "Talk")
+    lucile = desk(browser, "Lucile", "Talk", errors=False)
+    mia = desk(browser, "Mia", "Talk")
+    write(emil, "Hello **team**, the draft is up")
+    row(lucile, "Hello team, the draft is up").locator("strong", has_text="team").wait_for()
+    row(mia, "Hello team, the draft is up").wait_for()
+    row(lucile, "Hello team").hover()
+    lucile.locator(".chat-tab [role=toolbar] button[aria-label='Reply']").click()
+    write(lucile, "Reading it tonight", ".chat-tab .replies .composer .cm-content")
+    row(emil, "Hello team").locator(".replies .count", has_text="1 reply").wait_for()
+    row(lucile, "Hello team").hover()
+    emoji = lucile.locator(".chat-tab [role=toolbar] button.emoji").first
+    picked = emoji.inner_text().strip()
+    emoji.click()
+    row(emil, "Hello team").locator(".reactions button", has_text=picked).wait_for()
+    emil.locator(FIELD).click()
+    emil.keyboard.press("ArrowUp")
+    emil.locator(".chat-tab .main .message.editing").wait_for()
+    emil.keyboard.press("Control+a")
+    emil.keyboard.type("Hello team, the second draft is up")
+    emil.keyboard.press("Enter")
+    row(lucile, "the second draft").locator(".edited").wait_for()
+    write(emil, "this one was a mistake")
+    row(lucile, "a mistake").wait_for()
+    row(emil, "a mistake").click(button="right")
+    menu(emil, "Delete message")
+    row(lucile, "a mistake").wait_for(state="detached")
+    row(mia, "a mistake").wait_for(state="detached")
+    lucile.evaluate("() => window.ordenApp.workspace.closeActive()")
+    write(emil, "@Lucile could you look at the figures")
+    lucile.locator(f"{ENTRY}.unread", has_text="1").wait_for()
+    opened(lucile, "Talk")
+    row(lucile, "look at the figures").wait_for()
+    lucile.bring_to_front()
+    lucile.locator(f"{ENTRY}.unread").wait_for(state="detached")
+    lucile.context.set_offline(True)
+    write(lucile, "Sent while offline")
+    lucile.locator(".chat-tab .main .message.pending", has_text="Sent while offline").wait_for()
+    chat = str(TEAM.ask("/v2/chats")["chats"][0]["id"])
+    DRIVE.check("Sent while offline" not in TEAM.bodies(chat), "a message left while offline")
+    lucile.context.set_offline(False)
+    row(emil, "Sent while offline").wait_for(timeout=60_000)
+    lucile.locator(".chat-tab .main .message.pending").wait_for(state="detached")
+    drawn = [page.locator(".chat-tab .main .message .body", has_text="Sent while offline").count() for page in (emil, lucile)]
+    DRIVE.check(drawn == [1, 1] and TEAM.bodies(chat).count("Sent while offline") == 1, f"sent offline, it is there {drawn} times")
+    row(mia, "Hello team").hover()
+    offered = mia.locator(".chat-tab .main .composer, .chat-tab [role=toolbar] button[aria-label='Reply']").count()
+    DRIVE.check(not offered, "somebody who may only read is offered to write")
+    DRIVE.check("refused" in TEAM.post("Mia", chat, "let me in"), "the account took a post of somebody who may only read")
+@DRIVE.part(bare=True)
+def found(browser: Any) -> None:
+    chat = TEAM.chat("Plans")
+    TEAM.note("Draft.md", "# Draft\n\nThe figures go in on Friday.\n")
+    TEAM.says("Lucile", chat, "could you look at the figures")
+    for at in range(6):
+        TEAM.says("Lucile", chat, "\n\n".join(f"Line {line} of {at}" for line in range(12)))
+    page = desk(browser, "Emil", "Plans")
+    page.locator(".chats .find input").fill("figures")
+    page.locator(".chats .orden-row:not(.entry)", has_text="look at the figures").first.click()
+    page.locator(".chat-tab .message.flash", has_text="look at the figures").wait_for()
+    page.locator(".chat-tab .message.flash").wait_for(state="detached")
+    page.locator(".chats .find input").fill("")
+    write(page, "Seen")
+    row(page, "Seen").wait_for()
+    DRIVE.wait_for(page, AT_END, "one's own message to bring the end in sight")
+    TEAM.says("Lucile", chat, "One more from me")
+    row(page, "One more from me").wait_for()
+    DRIVE.wait_for(page, AT_END, "a new message to be followed at the end")
+    page.locator(".chats .find input").fill("figures")
+    page.locator(".chats .orden-row:not(.entry)", has_text="look at the figures").first.click()
+    row(page, "look at the figures").click(button="right")
+    menu(page, "Add as task")
+    page.locator("[role=dialog] input").first.wait_for()
     page.keyboard.press("Enter")
-    if wait_for(
+    link = DRIVE.wait_for(
         page,
-        "[...document.querySelectorAll('.chat-tab .message .body')].some((one) => one.textContent.includes('read it today'))",
-        "the message to land",
-    ):
-        mention = page.evaluate(
-            "() => [...document.querySelectorAll('.chat-tab .message .mention')].map((one) => one.textContent)"
-        )
-        if "@Lucile" not in mention:
-            wrong(f"the mention is not drawn as one: {mention}")
-        bold = page.evaluate(
-            "() => [...document.querySelectorAll('.chat-tab .message .body strong')].some((one) => one.textContent === 'today')"
-        )
-        if not bold:
-            wrong("the markdown was not drawn")
-    wait_for(page, "!document.querySelector('.chat-tab .message.pending')", "the post to be placed")
-    last = page.query_selector_all(".chat-tab .message")[-1]
-    last.hover()
-    wait_for(page, "document.querySelector('.chat-tab .bar[role=toolbar]')", "the hover bar")
-    shot(page, f"{scheme}-04-hover")
-    page.click(".chat-tab .bar[role=toolbar] button[aria-label='Add reaction']")
-    wait_for(page, "document.querySelector('.float .picker .cell')", "the emoji picker")
-    page.keyboard.type("rocket", delay=10)
-    wait_for(page, "document.querySelector('.float .picker .cell.lit')", "a found emoji")
-    shot(page, f"{scheme}-05-picker")
-    page.keyboard.press("Enter")
-    if not wait_for(
-        page,
-        "[...document.querySelectorAll('.chat-tab .reactions .emoji')].some((one) => one.textContent === '🚀')",
-        "the rocket on the message",
-    ):
-        return
-    page.locator(".chat-tab .reactions .reaction.is-on", has_text="🚀").click()
-    wait_for(
-        page,
-        "![...document.querySelectorAll('.chat-tab .reactions .emoji')].some((one) => one.textContent === '🚀')",
-        "the rocket taken back",
+        "async () => (await window.ordenApp.tasks()).todos.todos.find((one) => one.title.includes('look at the figures'))"
+        "?.description.match(/orden:..chat[^)\\s]*/)?.[0]",
+        "the message as a task, with its link",
     )
-    page.evaluate("() => { const box = document.querySelector('.chat-tab .scroller'); box.scrollTop = 0 }")
-    DRIVE.settled(page)
-    if wait_for(page, "document.querySelector('.chat-tab .message .replies')", "a message with replies"):
-        page.click(".chat-tab .message .replies")
-        wait_for(page, "document.querySelectorAll('aside.replies .message').length >= 3", "the replies")
-        page.keyboard.type("On it", delay=10)
-        page.keyboard.press("Enter")
-        wait_for(
-            page,
-            "[...document.querySelectorAll('aside.replies .message .body')].some((one) => one.textContent.includes('On it'))",
-            "the reply",
-        )
-        shot(page, f"{scheme}-06-replies")
-        page.keyboard.press("Escape")
-        wait_for(page, "!document.querySelector('aside.replies')", "the replies to close")
-    if wait_for(page, "document.querySelector('.chat-tab .grid .cell')", "a gallery"):
-        page.query_selector(".chat-tab .grid .cell").scroll_into_view_if_needed()
-        page.click(".chat-tab .grid .cell")
-        wait_for(page, "document.querySelector('.lightbox img')", "the lightbox")
-        page.keyboard.press("ArrowRight")
-        shot(page, f"{scheme}-07-lightbox")
-        page.keyboard.press("Escape")
-        wait_for(page, "!document.querySelector('.lightbox')", "the lightbox to close")
-    page.evaluate("() => { const box = document.querySelector('.chat-tab .scroller'); box.scrollTop = box.scrollHeight }")
-    DRIVE.settled(page)
-    page.evaluate(
-        "() => window.__chats.store.speak(window.__chats.thesis, 'user:mia', 'Arrived just now')"
-    )
-    if wait_for(
-        page,
-        "[...document.querySelectorAll('.chat-tab .message .body')].some((one) => one.textContent.includes('Arrived just now'))",
-        "the arrival",
-    ):
-        bottom = page.evaluate(
-            "() => { const box = document.querySelector('.chat-tab .scroller'); return box.scrollHeight - box.scrollTop - box.clientHeight }"
-        )
-        if bottom > 8:
-            wrong(f"an arrival at the bottom left the reader {bottom}px above it")
-BIG = """
-async () => {
-  const { bigChat } = await import('/src/lib/chats-client/src/view/seed.ts')
-  const { useStore } = await import('/src/lib/chats-client/src/view/source.svelte.ts')
-  const made = bigChat(100000)
-  useStore(made.store)
-  const { openChat } = await (await import('/src/lib/chats-client/src/api.ts')).chatOpening()
-  const started = performance.now()
-  openChat('/spaces/Team/big.chat')
-  await new Promise((go) => {
-    const look = () => document.querySelectorAll('.chat-tab .message').length > 5 || performance.now() - started > 30000 ? go() : requestAnimationFrame(look)
-    look()
-  })
-  return performance.now() - started
-}
-"""
-SCROLL = """
-async () => {
-  const box = document.querySelector('.chat-tab .scroller')
-  const frames = []
-  let last = performance.now()
-  const until = last + 3000
-  await new Promise((go) => {
-    const step = (now) => {
-      frames.push(now - last)
-      last = now
-      box.scrollTop -= 240
-      if (now < until) requestAnimationFrame(step)
-      else go()
-    }
-    requestAnimationFrame(step)
-  })
-  const sorted = frames.slice(5).sort((a, b) => a - b)
-  return {
-    frames: frames.length,
-    median: sorted[Math.floor(sorted.length / 2)],
-    p95: sorted[Math.floor(sorted.length * 0.95)],
-    rows: document.querySelectorAll('.chat-tab .message').length,
-  }
-}
-"""
-def big(page: Page) -> None:
-    DRIVE.open(page)
-    took = page.evaluate(BIG)
-    say(f"a chat of 100,000 messages drew its rows in {took:.0f} ms")
-    measured = page.evaluate(SCROLL)
-    say(f"scrolling: {measured}")
-    if measured["rows"] > 120:
-        wrong(f"{measured['rows']} rows in the page; the window should hold about sixty")
-    if measured["median"] > 20:
-        wrong(f"a median frame of {measured['median']:.1f} ms while scrolling")
-def phone(page: Page, scheme: str) -> None:
-    DRIVE.open(page)
-    page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
-    page.evaluate(START)
-    page.evaluate(OPEN, THESIS)
-    if not wait_for(page, "document.querySelectorAll('.chat-tab .message').length > 4", "the chat's rows"):
-        return
-    shot(page, f"{scheme}-08-phone")
-    page.evaluate("() => { const box = document.querySelector('.chat-tab .scroller'); box.scrollTop = 0 }")
-    if wait_for(page, "document.querySelector('.chat-tab .message .replies')", "a message with replies"):
-        page.click(".chat-tab .message .replies")
-        wait_for(page, "document.querySelectorAll('aside.replies .message').length >= 3", "the replies")
-        shot(page, f"{scheme}-09-phone-replies")
-def main() -> int:
-    with DRIVE.session() as browser:
-        for scheme in ("light", "dark"):
-            say(f"-- {scheme}")
-            page = DRIVE.page(
-                browser,
-                viewport={"width": 1280, "height": 820},
-                color_scheme=scheme,
-                reduced_motion="reduce",
-            )
-            desktop(page, scheme)
-            page.context.close()
-            page = DRIVE.page(
-                browser,
-                viewport={"width": 390, "height": 844},
-                color_scheme=scheme,
-                reduced_motion="reduce",
-                has_touch=True,
-                is_mobile=True,
-            )
-            phone(page, scheme)
-            page.context.close()
-        say("-- 100,000 messages")
-        page = DRIVE.page(browser, viewport={"width": 1280, "height": 820})
-        big(page)
-        page.context.close()
-    return DRIVE.verdict("all good")
-raise SystemExit(main())
+    page.keyboard.press("Escape")
+    page.locator("[role=dialog]").wait_for(state="detached")
+    page.evaluate("() => window.ordenApp.workspace.closeActive()")
+    page.evaluate("async (link) => (await window.ordenApp.chats()).openChatLink(link)", link)
+    page.locator(".chat-tab .message.flash", has_text="look at the figures").wait_for()
+    page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
+    page.locator(".row[data-path$='Draft.md']").first.click()
+    page.locator(".cm-content", has_text="Friday").wait_for()
+    page.keyboard.press("Control+Shift+P")
+    page.keyboard.type("Send to chat")
+    page.locator("#orden-palette-list .orden-row", has_text="Send to chat").first.click()
+    page.locator("[role=dialog] input[placeholder='Chat']").fill("Plans")
+    page.locator("[role=dialog] .found-row", has_text="Plans").click()
+    page.locator(FIELD, has_text="Draft").wait_for()
+    page.locator(FIELD).press("Enter")
+    TEAM.until(lambda: any(one.strip() == "[[Draft]]" for one in TEAM.bodies(chat)), "the note's link in the chat")
+@DRIVE.part(bare=True)
+def sent(browser: Any) -> None:
+    chat = TEAM.chat("Files")
+    emil, lucile = (desk(browser, who, "Files") for who in ("Emil", "Lucile"))
+    with emil.expect_file_chooser() as chooser:
+        adds(emil, "Upload a file")
+    chooser.value.set_files({"name": "heron.png", "mimeType": "image/png", "buffer": kit.png(400, 300)})
+    emil.locator(".chat-tab .main .composer .send:enabled").click()
+    lucile.locator(".chat-tab .main .message .one.orden-picture").click()
+    DRIVE.wait_for(lucile, "document.querySelector('.lightbox img')?.naturalWidth > 0", "the picture sent, opened large")
+    lucile.keyboard.press("Escape")
+    lucile.locator(".lightbox").wait_for(state="detached")
+    adds(emil, "Create poll")
+    emil.locator("input[aria-label=Question]").fill("Where do we meet?")
+    for at, answer in enumerate(("Library", "Mensa")):
+        emil.locator("input[aria-label=Answer]").nth(at).fill(answer)
+    emil.locator("button.send", has_text="Send").click()
+    poll = ".chat-tab .message .poll"
+    lucile.locator(f"{poll} .answer", has_text="Library").click()
+    emil.locator(f"{poll} .voted", has_text="1 voter").wait_for()
+    DRIVE.check(not lucile.locator(f"{poll} .end").count(), "somebody else is offered to end the poll")
+    emil.locator(f"{poll} .end").click()
+    lucile.locator(poll, has_text="Ended").wait_for()
+    emil.locator(FIELD).click()
+    emil.keyboard.type("Standup at ten")
+    adds(emil, "Schedule message", "Tomorrow at")
+    emil.locator(".chat-tab .composer .waiting", has_text="1").wait_for()
+    DRIVE.check("Standup at ten" not in TEAM.bodies(chat), "a scheduled message went at once")
+    emil.locator(".chat-tab .composer .waiting").click()
+    menu(emil, "Standup at ten", "Send now")
+    row(lucile, "Standup at ten").wait_for()
+    emil.locator(".chat-tab .composer .waiting").wait_for(state="detached")
+    DRIVE.check(TEAM.bodies(chat).count("Standup at ten") == 1, "the scheduled message went more than once")
+@DRIVE.part(bare=True)
+def sorted_away(browser: Any) -> None:
+    chat = TEAM.chat("Doomed")
+    TEAM.chat("Diary", TEAM.room("Home"))
+    TEAM.says("Emil", chat, "words worth asking about")
+    emil, lucile = desk(browser, "Emil"), desk(browser, "Lucile")
+    for page in (emil, lucile):
+        page.locator(ENTRY, has_text="Doomed").wait_for(timeout=60_000)
+    DRIVE.check(not emil.locator(ENTRY, has_text="Diary").count(), "the list holds a chat of another space")
+    emil.locator(".chats .list").click(button="right", position={"x": 120, "y": 5})
+    menu(emil, "New category")
+    emil.get_by_label("New category").fill("Projects")
+    emil.get_by_label("New category").press("Enter")
+    emil.locator(ENTRY, has_text="Doomed").drag_to(emil.locator(".chats .head .fold", has_text="Projects"))
+    lucile.locator(".chats .group", has_text="Projects").locator(".entry", has_text="Doomed").wait_for()
+    for answer in ("Cancel", "Delete"):
+        emil.locator(ENTRY, has_text="Doomed").click(button="right")
+        menu(emil, "Delete")
+        dialog = emil.get_by_role("dialog", name="Delete Doomed?")
+        dialog.get_by_role("button", name=answer).click()
+        dialog.wait_for(state="detached")
+        if answer == "Cancel":
+            DRIVE.check(emil.locator(ENTRY, has_text="Doomed").count(), "Cancel deleted the chat")
+    for page in (emil, lucile):
+        page.locator(ENTRY, has_text="Doomed").wait_for(state="detached", timeout=60_000)
+    TEAM.until(lambda: chat not in [one["id"] for one in TEAM.ask("/v2/chats", "Lucile")["chats"]], "the account to let the chat go")
+    lucile.reload()
+    DRIVE.ready(lucile)
+    listed(lucile)
+    lucile.locator(".chats .head .name", has_text="Projects").wait_for(timeout=60_000)
+    DRIVE.check(not lucile.locator(ENTRY, has_text="Doomed").count(), "the deleted chat came back after a reload")
+raise SystemExit(DRIVE.play("chats between three browsers: live, offline, found again, filed and deleted", TEAM.start, args=AWAKE))

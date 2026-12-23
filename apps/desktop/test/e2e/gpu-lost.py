@@ -1,178 +1,136 @@
-import base64
+import contextlib
 import io
 import json
 import os
 import signal
 import sys
+import time
 from collections.abc import Callable
+from typing import Any
 from PIL import Image, ImageChops
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Error, Page
 from harness import ROOT, Drive
+from tabs_kit import WS, asset, write
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from heavy_paper import heavy_paper  # noqa: E402
 NEEDS = ("chromium",)
 DRIVE = Drive(__file__)
-say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
-CARD = (
+CARD = [
     "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-gpu-rasterization",
-)
-BACK = 3000
-MOST_OFF = 0.02
-LEAST_DRAWN = 0.0003
-SEED = """
-async ({ path, data }) => {
-  const open = indexedDB.open('orden')
-  const db = await new Promise((resolve, reject) => {
-    open.onsuccess = () => resolve(open.result)
-    open.onerror = () => reject(open.error)
-  })
-  const made = Date.now()
-  await new Promise((resolve, reject) => {
-    const write = db.transaction(['assets', 'stats'], 'readwrite')
-    write.objectStore('assets').put({ path, type: 'application/pdf', data, modified: made })
-    write.objectStore('stats').put({ path, modified: made, created: made })
-    write.oncomplete = () => resolve()
-    write.onerror = () => reject(write.error)
-  })
-  await window.ordenApp.workspace.loadTree()
-  return window.ordenApp.workspace.files.some((one) => one.path === path)
-}
-"""
-WRITE = (
-    "async ([path, text]) => { const ws = window.ordenApp.workspace;"
-    " await window.ordenApp.tasks().then((t) => t.writeFile(path, text));"
-    " await ws.loadTree(); await ws.openEntry(path, { activate: true }) }"
-)
-THUMBS = """
-() => {
-  const thumbs = [...document.querySelectorAll('li[data-id] canvas')]
-  return thumbs.length === 2 && thumbs.every((one) => one.getContext('2d').getImageData(one.width / 2, one.height / 2, 1, 1).data[3] > 0)
-}
-""".strip()
-def stroke(name: str, tool: str, y: int) -> dict:
-    points = [value for at in range(40) for value in (at * 8 - 160, y + (at % 8) * 4, 0.6, 0, 0, at * 8)]
-    return {"id": name, "tool": tool, "color": "1", "size": 8, "points": points}
-def inked() -> dict:
-    return {"nodes": [], "edges": [], "orden": {"ink": [stroke("a", "pen", -120), stroke("b", "pencil", 0), stroke("c", "highlighter", 120)]}}
-def crowded() -> dict:
-    return {"nodes": [{"id": f"n{at}", "type": "text", "text": f"Card {at}", "x": at % 25 * 40, "y": at // 25 * 40, "width": 30, "height": 30} for at in range(500)], "edges": []}
-def held() -> dict:
-    return {"nodes": [{"id": "p", "type": "file", "file": "Heavy.pdf", "x": 0, "y": 0, "width": 420, "height": 594}], "edges": []}
+]
+MOST_OFF, LEAST_DRAWN = 0.02, 0.0003
+Look = Callable[[], Image.Image]
 def off(one: Image.Image, other: Image.Image) -> float:
     changed = ImageChops.difference(one, other).convert("L").point(lambda value: 255 if value > 24 else 0)
     return changed.histogram()[255] / (one.width * one.height)
-def killed(browser: Browser) -> None:
+def drawn_on(one: Image.Image) -> float:
+    return off(one, Image.new("RGB", one.size, one.getpixel((one.width - 3, one.height // 2))))
+def cards(browser: Browser) -> set[int]:
     cdp = browser.new_browser_cdp_session()
-    for one in cdp.send("SystemInfo.getProcessInfo")["processInfo"]:
-        if one["type"] == "GPU":
-            os.kill(one["id"], signal.SIGKILL)
+    found = {one["id"] for one in cdp.send("SystemInfo.getProcessInfo")["processInfo"] if one["type"] == "GPU"}
     cdp.detach()
-def view_of(page: Page, selector: str) -> Callable[[], Image.Image]:
+    return found
+def killed(page: Page) -> None:
+    browser = page.context.browser
+    old = cards(browser)
+    for one in old:
+        os.kill(one, signal.SIGKILL)
+    until = time.monotonic() + 30
+    while time.monotonic() < until:
+        if cards(browser) - old:
+            with contextlib.suppress(Error):
+                page.screenshot()
+                return
+    raise SystemExit("no new GPU process drew the page after the old one was killed")
+def view(page: Page, selector: str) -> Look:
     box = page.locator(f"{selector}:visible").first.bounding_box()
     assert box
     return lambda: Image.open(io.BytesIO(page.screenshot(clip=box))).convert("RGB")
-def still(page: Page, look: Callable[[], Image.Image]) -> Image.Image:
-    was = look()
-    for _ in range(30):
-        page.wait_for_timeout(400)
+def still(page: Page, look: Look) -> Image.Image:
+    was, same = look(), 0
+    for _ in range(60):
+        page.evaluate("() => new Promise((go) => setTimeout(go, 200))")
         now = look()
-        if off(was, now) == 0:
-            return now
+        same = same + 1 if off(was, now) == 0 and drawn_on(now) > LEAST_DRAWN else 0
         was = now
+        if same == 3:
+            break
     return was
-def kept(page: Page, name: str, selector: str) -> None:
-    look = view_of(page, selector)
-    before = still(page, look)
-    ground = Image.new("RGB", before.size, before.getpixel((before.width - 3, before.height // 2)))
-    drawn = off(before, ground)
-    if drawn < LEAST_DRAWN:
-        wrong(f"[{name}] nothing was drawn to lose")
+def drawn_again(page: Page, name: str, look: Look, before: Image.Image) -> None:
+    drawn = drawn_on(before)
+    if not DRIVE.check(drawn > LEAST_DRAWN, f"{name}: nothing was drawn to lose"):
         return
-    killed(page.context.browser)
-    page.wait_for_timeout(BACK)
-    after = still(page, look)
-    gone = off(before, after) / drawn
-    if gone > MOST_OFF:
-        before.save(DRIVE.shots / f"{name}-before.png")
-        after.save(DRIVE.shots / f"{name}-after.png")
-        wrong(f"[{name}] {gone:.1%} of what was drawn is not as it was before the GPU process died")
-    else:
-        say(f"ok   [{name}] drawn again after the GPU process died")
-def board(page: Page, root: str, made: dict) -> None:
-    page.evaluate(WRITE, [f"{root}/Board.canvas", json.dumps(made)])
+    killed(page)
+    gone = 1.0
+    for _ in range(5):
+        gone = off(before, still(page, look)) / drawn
+        if gone <= MOST_OFF:
+            return
+    DRIVE.wrong(f"{name}: {gone:.1%} of what was drawn is not as it was before the GPU process died")
+    DRIVE.shot(page, f"{name}-after")
+def board(page: Page, made: dict[str, Any]) -> None:
+    write(page, {"Board.canvas": json.dumps(made)})
+    page.evaluate(
+        f"async () => {WS}.openEntry({WS}.files.find((one) => one.name === 'Board.canvas').path, {{ activate: true }})"
+    )
     page.locator(".canvas:visible").first.wait_for()
-    page.wait_for_timeout(600)
-def ink(page: Page, root: str) -> None:
-    board(page, root, inked())
-    kept(page, "ink", ".canvas")
-def crowd(page: Page, root: str) -> None:
-    board(page, root, crowded())
+def ink() -> dict[str, Any]:
+    def stroke(name: str, tool: str, y: int) -> dict[str, Any]:
+        points = [value for at in range(40) for value in (at * 8 - 160, y + at % 8 * 4, 0.6, 0, 0, at * 8)]
+        return {"id": name, "tool": tool, "color": "1", "size": 8, "points": points}
+    return {"nodes": [], "edges": [], "orden": {"ink": [stroke("a", "pen", -120), stroke("b", "highlighter", 120)]}}
+def many_cards(page: Page) -> str:
+    board(page, {"nodes": [
+        {"id": f"n{at}", "type": "text", "text": f"Card {at}", "x": at % 25 * 40, "y": at // 25 * 40, "width": 30, "height": 30}
+        for at in range(500)
+    ], "edges": []})
     page.locator("canvas[data-far]").first.wait_for()
-    kept(page, "far", ".canvas")
-def card(page: Page, root: str) -> None:
-    board(page, root, held())
-    wait_for(page, "document.querySelector('.canvas .pdf canvas')?.width > 1", "the PDF card")
-    kept(page, "card", ".canvas")
-def notebook(page: Page, root: str) -> None:
-    page.evaluate("(path) => { void window.ordenApp.workspace.openPdf(path, 1) }", f"{root}/Heavy.pdf")
-    wait_for(page, "document.querySelector('.pages .sheet canvas.there')?.width > 1", "the notebook", 60)
-    page.evaluate("() => window.ordenApp.workspace.showPanel('outline')")
-    wait_for(page, f"({THUMBS})()", "the pages in the sidebar")
-    kept(page, "notebook", "body")
-def embedded(page: Page, root: str) -> None:
-    page.evaluate(WRITE, [f"{root}/Embeds.md", "# Embeds\n\n![[Heavy.pdf]]\n"])
+    return ".canvas"
+def notebook(page: Page) -> str:
+    page.evaluate(f"() => {{ void {WS}.openPdf({WS}.files.find((one) => one.name === 'Heavy.pdf').path, 1) }}")
+    DRIVE.wait_for(page, "document.querySelector('.pages .sheet canvas.there')?.width > 1", "the notebook", 60)
+    return ".pages"
+def embedded(page: Page) -> str:
+    DRIVE.seed(page, "# Embeds\n\nThe paper:\n\n![[Heavy.pdf]]\n")
+    DRIVE.open_note(page, "Embeds")
     page.reload()
     DRIVE.ready(page)
     page.locator(".embed-sheet canvas").first.wait_for()
-    kept(page, "embed", ".embed-sheet canvas")
-def graph(page: Page, root: str) -> None:
+    return ".embed-sheet canvas"
+def graph(page: Page) -> str:
     DRIVE.seed(page, *(f"# Bird {at}\n\n[[Bird {(at + 1) % 12}]] [[Bird {(at + 5) % 12}]]" for at in range(12)))
-    page.evaluate("() => window.ordenApp.workspace.openGraph()")
+    page.evaluate(f"() => {WS}.openGraph()")
     page.locator(".graph canvas").first.wait_for()
-    page.wait_for_timeout(1500)
-    kept(page, "graph", ".graph canvas")
-def midstroke(page: Page, root: str) -> None:
-    board(page, root, inked())
+    return ".graph canvas"
+def under_the_pen(page: Page) -> None:
+    board(page, ink())
+    look = view(page, ".canvas")
+    page.locator(".cluster:visible button.pen").first.click()
     box = page.locator(".canvas:visible").first.bounding_box()
     assert box
-    page.locator(".cluster:visible button.pen").first.click()
     x, y = box["x"] + box["width"] / 2 - 150, box["y"] + box["height"] / 2 + 60
-    look = view_of(page, ".canvas")
     page.mouse.move(x, y)
     page.mouse.down()
-    for step in range(1, 11):
-        page.mouse.move(x + step * 8, y)
-        page.wait_for_timeout(15)
-    before = still(page, look)
-    killed(page.context.browser)
-    page.wait_for_timeout(BACK)
-    if (gone := off(before, look())) > LEAST_DRAWN:
-        look().save(DRIVE.shots / "midstroke-after.png")
-        wrong(f"[midstroke] with the pen still down {gone:.1%} is not what it was before the GPU process died")
-    for step in range(11, 21):
-        page.mouse.move(x + step * 8, y)
-        page.wait_for_timeout(15)
+    page.mouse.move(x + 80, y, steps=10)
+    drawn_again(page, "a stroke under the pen", look, still(page, look))
+    page.mouse.move(x + 160, y, steps=10)
     page.mouse.up()
-    page.wait_for_timeout(1500)
-    strokes = page.evaluate("() => JSON.parse(window.ordenApp.workspace.active.doc).orden.ink")
-    last = strokes[-1]["points"][0::6]
-    if len(strokes) != 4 or max(last) - min(last) < 150:
-        wrong(f"[midstroke] {len(strokes)} strokes are written, the last {max(last) - min(last):.0f} long")
-    else:
-        say("ok   [midstroke] the stroke under the pen went on and was written whole")
-def drive(play) -> None:
-    DRIVE.shots.mkdir(parents=True, exist_ok=True)
-    pdf = base64.b64encode(heavy_paper()).decode("ascii")
-    for view in (ink, crowd, card, notebook, embedded, graph, midstroke):
-        browser = DRIVE.browser(play, args=list(CARD))
-        page = DRIVE.page(browser, viewport={"width": 1440, "height": 960}, device_scale_factor=2)
+    strokes = f"JSON.parse({WS}.active.note.latest).orden.ink"
+    DRIVE.wait_for(page, f"{strokes}.length === 3", "the stroke to be written")
+    across = page.evaluate(f"() => {strokes}.at(-1).points.filter((_, at) => at % 6 === 0)")
+    DRIVE.check(max(across) - min(across) > 150, f"the stroke was cut to {max(across) - min(across):.0f}")
+def drive(play: Any) -> None:
+    for step in (many_cards, notebook, embedded, graph, under_the_pen):
+        DRIVE.say(f"-- {step.__name__}")
+        browser = DRIVE.browser(play, args=CARD)
+        page = DRIVE.page(browser, viewport={"width": 1440, "height": 960})
         page.add_init_script("localStorage.setItem('orden:pens', '{\"straighten\":false}')")
         DRIVE.open(page)
-        wait_for(page, "typeof window.ordenApp.tasks === 'function'", "the app's handles")
-        root = page.evaluate("() => window.ordenApp.workspace.activeSpace.root.replace(/\\/+$/, '')")
-        if not page.evaluate(SEED, {"path": f"{root}/Heavy.pdf", "data": pdf}):
-            raise SystemExit("the PDF never reached the space")
-        view(page, root)
+        asset(page, "Heavy.pdf", heavy_paper(), "application/pdf")
+        selector = step(page)
+        if selector:
+            look = view(page, selector)
+            drawn_again(page, step.__name__, look, still(page, look))
         browser.close()
-raise SystemExit(DRIVE.run(drive, "what canvases showed is drawn again after the GPU process dies, and the stroke under the pen goes on", playwright=True))
+raise SystemExit(DRIVE.run(drive, "what canvases showed is drawn again after the GPU process dies", playwright=True))

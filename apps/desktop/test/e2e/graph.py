@@ -1,639 +1,117 @@
-import sys
-from pathlib import Path
+import canvas_kit as ck
+import kit
 from harness import Drive
 
 DRIVE = Drive(__file__)
-say = DRIVE.say
-ORIGIN = DRIVE.origin
-PHONE_AGENT = (
-    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)"
-    " Chrome/140.0.0.0 Mobile Safari/537.36"
-)
-DESKTOP_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
-    " Chrome/140.0.0.0 Safari/537.36"
-)
-DEVICES = [
-    ("desktop", 1440, 900, DESKTOP_AGENT, False, "dark"),
-    ("phone", 390, 844, PHONE_AGENT, True, "light"),
+STAR = [
+    "# Hub\n\n[[North]] [[South]] [[East]] [[West]]",
+    *(f"# {name}\n\n[[Hub]]" for name in ("North", "South", "East", "West")),
+    "# Ledger\n\nNothing points here.",
 ]
-SEED = """
-async () => {
-  const ws = window.ordenApp.workspace
-  const note = (text) => ws.noteFrom(text, undefined)
-
-  await note('# Plan\\n\\n#work\\n\\nThe centre of it: [[Ink]], [[Wind]], [[Paper]] and [[Nothing here]].')
-  await note('# Ink\\n\\n#work/orden\\n\\nBack to the [[Plan]], and across to [[Paper]].')
-  await note('# Wind\\n\\n#work\\n\\nAbout [[Ink]].')
-  await note('# Paper\\n\\n#later\\n\\nAbout [[Ink]] and [[Grain]].')
-  await note('# Grain\\n\\n#later\\n\\nAbout [[Paper]].')
-  await note('# Kestrel\\n\\n#later\\n\\nA kestrel over the field, and the [[Weather]].')
-  await note('# Weather\\n\\n#later\\n\\nAbout the [[Kestrel]].')
-  await note('# Ledger\\n\\n#money\\n\\nNothing points here and it points nowhere.')
-  await note('# Shots\\n\\n#work\\n\\nA picture: ![[shot.png]] and ![](assets/other.png), and a paper ![[paper.pdf]].')
-  await note('# Standup\\n\\n#work\\n\\nMonday: [[Wind]]. Tuesday: [[Ink]].')
-
-  await ws.loadTree()
-  return ws.notes.length
-}
-"""
-SPREAD_DATES = """
-async () => {
-  const day = 24 * 60 * 60 * 1000
-  const open = indexedDB.open('orden')
-  const db = await new Promise((resolve, reject) => {
-    open.onsuccess = () => resolve(open.result)
-    open.onerror = () => reject(open.error)
-  })
-
-  const rows = await new Promise((resolve, reject) => {
-    const ask = db.transaction('files', 'readonly').objectStore('files').getAll()
-    ask.onsuccess = () => resolve(ask.result)
-    ask.onerror = () => reject(ask.error)
-  })
-
-  const start = Date.now() - rows.length * day
-  await new Promise((resolve, reject) => {
-    const write = db.transaction('files', 'readwrite')
-    const store = write.objectStore('files')
-    rows.forEach((row, one) => store.put({ ...row, created: start + one * day }))
-    write.oncomplete = () => resolve()
-    write.onerror = () => reject(write.error)
-  })
-
-  await window.ordenApp.workspace.loadTree()
-  return rows.length
-}
-"""
-SEED_MANY = """
-async (count) => {
-  const links = window.ordenApp.links
-  const root = window.ordenApp.workspace.activeSpace.root
-  const began = performance.now()
-
-  for (let one = 0; one < count; one++) {
-    const next = (one + 1) % count
-    const far = (one + 7) % count
-    const hub = one % 40 === 0 ? '\\n\\n[[Note 0]]' : ''
-    links.noteSaved(`${root}/Note ${one}.md`, `# Note ${one}\\n\\n[[Note ${next}]] and [[Note ${far}]]${hub}`)
+SEEN = """() => {
+  const canvas = [...document.querySelectorAll('.graph canvas')].find((one) => one.getClientRects().length)
+  const { width, height } = canvas
+  const data = canvas.getContext('2d').getImageData(0, 0, width, height).data
+  const inked = new Uint8Array(width * height)
+  const seen = { ink: 0, left: width, right: 0, most: 0, x: 0, y: 0 }
+  for (let at = 0; at < inked.length; at += 1) {
+    const far = [0, 1, 2, 3].reduce((sum, part) => sum + Math.abs(data[at * 4 + part] - data[part]), 0)
+    if (far < 60) continue
+    inked[at] = 1
+    seen.ink += 1
+    seen.left = Math.min(seen.left, at % width)
+    seen.right = Math.max(seen.right, at % width)
   }
-
-  const graph = links.graph
-  return {
-    ms: Math.round(performance.now() - began),
-    nodes: graph.nodes.length,
-    edges: graph.edges.length,
+  for (let y = 6; y < height - 6; y += 1) {
+    for (let x = 6; x < width - 6; x += 1) {
+      if (!inked[y * width + x]) continue
+      let count = 0
+      for (let dy = -5; dy <= 5; dy += 1) for (let dx = -5; dx <= 5; dx += 1) count += inked[(y + dy) * width + x + dx]
+      if (count > seen.most) Object.assign(seen, { most: count, x, y })
+    }
   }
-}
-"""
-PAN = """
-async ({ steps }) => {
-  const canvas = document.querySelector('.graph canvas')
-  if (!canvas) return null
-
   const box = canvas.getBoundingClientRect()
-  const from = { x: box.left + 30, y: box.top + 30 }
-  const frames = []
-  let last = performance.now()
-  let watching = true
-
-  const tick = (now) => {
-    frames.push(now - last)
-    last = now
-    if (watching) requestAnimationFrame(tick)
-  }
-  requestAnimationFrame(tick)
-
-  const send = (kind, x, y, buttons) => {
-    canvas.dispatchEvent(
-      new PointerEvent(kind, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        isPrimary: true,
-        bubbles: true,
-        cancelable: true,
-        buttons,
-        clientX: x,
-        clientY: y,
-      }),
-    )
-  }
-
-  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()))
-
-  send('pointermove', from.x, from.y, 0)
-  send('pointerdown', from.x, from.y, 1)
-  await nextFrame()
-
-  for (let step = 0; step < steps; step++) {
-    const turn = (step / steps) * Math.PI * 2
-    send('pointermove', from.x + Math.sin(turn) * 180, from.y + (1 - Math.cos(turn)) * 90, 1)
-    await nextFrame()
-  }
-
-  send('pointerup', from.x, from.y, 0)
-  watching = false
-  await nextFrame()
-
-  const kept = frames.slice(2).filter((one) => one > 0)
-  kept.sort((one, other) => one - other)
-  return {
-    frames: kept.length,
-    median: Math.round(kept[Math.floor(kept.length / 2)] * 100) / 100,
-    worst: Math.round(kept[kept.length - 1] * 100) / 100,
-    ninety: Math.round(kept[Math.floor(kept.length * 0.9)] * 100) / 100,
-  }
-}
-"""
-RASTER = """
-async ({ ratio, width, height }) => {
-  const graph = window.ordenApp.links.graph
-  const canvas = document.createElement('canvas')
-  canvas.style.position = 'fixed'
-  canvas.style.inset = '0'
-  canvas.style.width = width + 'px'
-  canvas.style.height = height + 'px'
-  canvas.style.zIndex = '99'
-  canvas.width = Math.round(width * ratio)
-  canvas.height = Math.round(height * ratio)
-  document.body.append(canvas)
-  const context = canvas.getContext('2d')
-  context.setTransform(ratio, 0, 0, ratio, 0, 0)
-
-  const count = graph.nodes.length
-  const x = new Float64Array(count)
-  const y = new Float64Array(count)
-  for (let one = 0; one < count; one++) {
-    const radius = Math.sqrt(one / count) * Math.min(width, height) * 0.48
-    const angle = one * 2.399963
-    x[one] = width / 2 + radius * Math.cos(angle)
-    y[one] = height / 2 + radius * Math.sin(angle)
-  }
-
-  const strokeAt = (wide) => (shift) => {
-    const path = new Path2D()
-    for (const edge of graph.edges) {
-      path.moveTo(x[edge.a] + shift, y[edge.a])
-      path.lineTo(x[edge.b] + shift, y[edge.b])
-    }
-    context.strokeStyle = '#8a9099'
-    context.lineWidth = wide
-    context.stroke(path)
-  }
-
-  const brushed = (offsets) => (shift) => {
-    const hair = 1 / ratio
-    const path = new Path2D()
-    for (const edge of graph.edges) {
-      path.moveTo(x[edge.a] + shift, y[edge.a])
-      path.lineTo(x[edge.b] + shift, y[edge.b])
-    }
-    context.strokeStyle = '#8a9099'
-    context.lineWidth = hair
-    for (const [dx, dy] of offsets) {
-      context.save()
-      context.translate(dx * hair, dy * hair)
-      context.stroke(path)
-      context.restore()
-    }
-  }
-
-  const dots = (shift) => {
-    const path = new Path2D()
-    for (let one = 0; one < count; one++) {
-      path.moveTo(x[one] + shift + 1.2, y[one])
-      path.arc(x[one] + shift, y[one], 1.2, 0, Math.PI * 2)
-    }
-    context.fillStyle = '#cccccc'
-    context.fill(path)
-  }
-
-  async function measure(what, draw) {
-    const gaps = []
-    let last = performance.now()
-
-    for (let frame = 0; frame < 40; frame++) {
-      await new Promise((resolve) =>
-        requestAnimationFrame((now) => {
-          gaps.push(now - last)
-          last = now
-          context.clearRect(0, 0, width, height)
-          draw(frame % 7)
-          resolve()
-        }),
-      )
-    }
-
-    const kept = gaps.slice(4).sort((one, other) => one - other)
-    const median = kept[Math.floor(kept.length / 2)]
-    return `${what}: ${Math.round(median * 10) / 10} ms (${Math.round(1000 / median)} fps)`
-  }
-
-  const out = [`${count} dots and ${graph.edges.length} links at ratio ${ratio}`]
-  out.push(await measure('a clear and nothing else', () => undefined))
-  out.push(await measure('links one page pixel wide', strokeAt(1)))
-  out.push(await measure('links one screen pixel wide', strokeAt(1 / ratio)))
-  out.push(await measure('Lines thin: 0.6 screen pixels', strokeAt(0.6 / ratio)))
-  out.push(await measure('Lines normal: one screen pixel', brushed([[0, 0]])))
-  out.push(
-    await measure(
-      'Lines thick: one screen pixel, brushed three ways',
-      brushed([
-        [0, 0],
-        [1, 0],
-        [0, 1],
-      ]),
-    ),
-  )
-  out.push(await measure('and 1.25 screen pixels as one stroke', strokeAt(1.25 / ratio)))
-  out.push(await measure('the dots alone', dots))
-  out.push(
-    await measure('screen hairlines, dots and 400 names', (shift) => {
-      strokeAt(1 / ratio)(shift)
-      dots(shift)
-      context.font = '11px system-ui'
-      context.fillStyle = '#9aa3b2'
-      for (let one = 0; one < Math.min(400, count); one++) {
-        context.fillText('Note ' + one, x[one] + shift, y[one] + 6)
-      }
-    }),
-  )
-
-  canvas.remove()
-  return out
-}
-"""
-PATCH = """
-const patch = () => {
-  const canvas = document.querySelector('.graph canvas')
-  const context = canvas.getContext('2d')
-  const wide = Math.min(240, canvas.width)
-  const tall = Math.min(240, canvas.height)
-  const data = context.getImageData(
-    Math.round((canvas.width - wide) / 2),
-    Math.round((canvas.height - tall) / 2),
-    wide,
-    tall,
-  ).data
-
-  let sum = 0
-  for (let one = 0; one < data.length; one += 4) {
-    sum = (sum * 31 + data[one] + data[one + 3]) % 1e9
-  }
-  return sum
-}
-"""
-PATCH_ONCE = (
-    """
-() => {
-"""
-    + PATCH
-    + """
-  return patch()
-}
-"""
-)
-SWITCH = """
-async ({ orphans }) => {
-  const painted = () =>
-    new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-
-  const began = performance.now()
-  window.ordenApp.workspace.graphSettings.set({ orphans })
-  await painted()
-  return Math.round((performance.now() - began) * 100) / 100
-}
-"""
-PAINTED = """
-  const painted = () =>
-    new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-"""
-TINT = (
-    """
-async () => {
-"""
-    + PAINTED
-    + """
-  const began = performance.now()
-  window.ordenApp.workspace.graphSettings.set({ groups: [{ query: 'path:Note 1', colour: 5 }] })
-  await painted()
-  return Math.round((performance.now() - began) * 100) / 100
-}
-"""
-)
-FILTER = (
-    """
-async () => {
-"""
-    + PAINTED
-    + """
-  const began = performance.now()
-  window.ordenApp.workspace.graphSettings.set({ filter: 'path:Note 4' })
-  await painted()
-  return Math.round((performance.now() - began) * 100) / 100
-}
-"""
-)
-VIEW = """
-() => {
-  const one = window.ordenApp.workspace.graphSettings.here
-  return { filter: one.filter, arrows: one.arrows, depth: one.depth, lines: one.lines }
-}
-"""
-KEEP_VIEW = """
-(name) => {
-  const ws = window.ordenApp.workspace
-  ws.bookmarks.toggle(ws.bookmarks.forGraph(name, ws.graphSettings.here))
-  return ws.bookmarks.list.map((one) => `${one.kind}:${one.text}`)
-}
-"""
-TAB = """
-() => window.ordenApp.workspace.active?.note?.kind ?? 'none'
-"""
-def opened(browser, width, height, agent, finger, scheme, name):
-    context = browser.new_context(
-        viewport={"width": width, "height": height},
-        user_agent=agent,
-        has_touch=finger,
-        is_mobile=finger,
-        color_scheme=scheme,
-        device_scale_factor=2,
-    )
-    page = context.new_page()
-    page.set_default_timeout(8000)
-    page.on("pageerror", lambda error: say(f"[{name}] page error: {error}"))
-    page.on(
-        "console",
-        lambda one: say(f"[{name}] console {one.type}: {one.text}")
-        if one.type == "error"
-        else None,
-    )
-    DRIVE.open(page)
-    page.evaluate("() => { for (let i = 0; i < 12; i++) history.pushState({ spare: i }, '') }")
-    page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
-    page.wait_for_timeout(200)
-    return context, page
-def drive(browser, out: Path, name, width, height, agent, finger, scheme) -> None:
-    shots = out
-    shots.mkdir(parents=True, exist_ok=True)
-    context, page = opened(browser, width, height, agent, finger, scheme, name)
-    def shot(tag: str) -> None:
-        page.screenshot(path=str(shots / f"{name}-{tag}.png"))
-        say(f"shot {name}-{tag}.png")
-    say(f"[{name}] the space holds {page.evaluate(SEED)} notes")
-    say(f"[{name}] dates spread over {page.evaluate(SPREAD_DATES)} files")
-    page.wait_for_timeout(500)
+  const per = box.width / width
+  return { ink: seen.ink, across: (seen.right - seen.left) * per, hub: [box.x + seen.x * per, box.y + seen.y * per] }
+}"""
+GRAPHS = ".graph canvas:visible"
+OPEN = "window.ordenApp.workspace.active?.path"
+def graph(page) -> dict:
     page.evaluate("() => window.ordenApp.workspace.openGraph()")
-    page.wait_for_selector(".graph", timeout=20000)
-    page.wait_for_timeout(1400)
-    shot("arrived")
-    counts = page.evaluate(
-        "() => ({ nodes: window.ordenApp.links.graph.nodes.length,"
-        " edges: window.ordenApp.links.graph.edges.length })"
+    page.locator(GRAPHS).wait_for()
+    return rested(page)
+def rested(page) -> dict:
+    return DRIVE.wait_for(
+        page,
+        f"""async () => {{
+          const look = {SEEN}
+          const was = look()
+          await new Promise((done) => setTimeout(done, 400))
+          const now = look()
+          return now.ink > 0 && JSON.stringify(was) === JSON.stringify(now) && now
+        }}""",
+        "the graph drawn and at rest",
     )
-    say(f"[{name}] {counts['nodes']} nodes and {counts['edges']} edges")
-    tab = page.locator(".graph .corner > button").last
-    if not tab.count():
-        say(f"[{name}] no card to open")
-        context.close()
-        return
-    tab.click(force=True)
-    page.wait_for_timeout(500)
-    shot("card")
-    forces = page.locator('.graph .corner .card button:has-text("Forces")').first
-    if forces.count():
-        forces.click(force=True)
-        page.wait_for_timeout(500)
-        shot("card-forces")
-        forces.click(force=True)
-        page.wait_for_timeout(400)
-    else:
-        say(f"[{name}] no Forces row on the card")
-    page.evaluate(
-        "() => window.ordenApp.workspace.graphSettings.set({"
-        " groups: [{ query: 'tag:work', colour: 4 }, { query: 'tag:later', colour: 6 }] })"
-    )
-    page.wait_for_timeout(700)
-    shot("groups")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ attachments: true })")
-    page.wait_for_timeout(1600)
-    shot("attachments")
-    files = page.evaluate(
-        """() => {
-          const nodes = window.ordenApp.links.graphWithFiles.nodes
-          return {
-            all: nodes.length,
-            files: nodes.filter((one) => one.attachment).map((one) => one.name).sort(),
-            without: window.ordenApp.links.graph.nodes.length,
-          }
-        }"""
-    )
-    say(
-        f"[{name}] {files['without']} nodes without the attachments and {files['all']} with:"
-        f" {files['files']}"
-    )
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ attachments: false })")
-    page.wait_for_timeout(1400)
-    for step, what in ((1, "thin"), (3, "thick")):
-        page.evaluate(
-            f"() => window.ordenApp.workspace.graphSettings.set({{ lines: {step} }})"
-        )
-        page.wait_for_timeout(500)
-        shot(f"lines-{what}")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ lines: 2 })")
-    page.wait_for_timeout(400)
-    for fade, what in ((0.25, "soon"), (4, "late")):
-        page.evaluate(
-            f"() => window.ordenApp.workspace.graphSettings.set({{ fade: {fade} }})"
-        )
-        page.wait_for_timeout(600)
-        shot(f"fade-{what}")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ fade: 1 })")
-    page.wait_for_timeout(400)
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ arrows: true })")
-    page.wait_for_timeout(600)
-    shot("arrows")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ filter: 'tag:later' })")
-    page.wait_for_timeout(800)
-    shot("filtered")
-    shown = page.evaluate(
-        "() => window.ordenApp.workspace.graphSettings.here.filter"
-    )
-    say(f"[{name}] the filter reads {shown!r}")
-    page.evaluate(
-        "() => window.ordenApp.workspace.graphSettings.set({ filter: '', orphans: false })"
-    )
-    page.wait_for_timeout(800)
-    shot("no-orphans")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ orphans: true })")
-    page.wait_for_timeout(400)
-    played = page.locator(".graph .corner .time button")
-    if played.count():
-        played.click(force=True)
-        page.wait_for_timeout(1800)
-        shot("playing")
-        page.wait_for_timeout(5000)
-        shot("played")
-    else:
-        say(f"[{name}] no time row, so no dates to play")
-    page.evaluate(
-        "() => window.ordenApp.workspace.graphSettings.set({ spread: 3, gather: false })"
-    )
-    page.wait_for_timeout(2000)
-    shot("spread")
-    page.evaluate(
-        "() => window.ordenApp.workspace.graphSettings.set("
-        " { spread: 1, gather: true, distance: 96, push: 40 })"
-    )
-    page.wait_for_timeout(2200)
-    shot("forces-long-links")
-    page.evaluate(
-        "() => window.ordenApp.workspace.graphSettings.set({ distance: 12, push: 400 })"
-    )
-    page.wait_for_timeout(2200)
-    shot("forces-hard-push")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.reset()")
-    page.wait_for_timeout(1600)
-    shot("reset")
-    page.evaluate(
-        """() => {
-          const ws = window.ordenApp.workspace
-          const ink = ws.notes.find((one) => one.name.startsWith('Ink'))
-          if (ink) void ws.openEntry(ink.path, { activate: true })
-        }"""
-    )
-    DRIVE.wait_for(page, "window.ordenApp.workspace.active?.shown?.startsWith('Ink')", "the Ink note")
-    page.evaluate(
-        "() => { const ws = window.ordenApp.workspace; if (ws.panel !== 'links') ws.showPanel('links') }"
-    )
-    page.wait_for_timeout(700)
-    picture = page.locator("aside .tools button").last
-    if picture.count():
-        picture.click(force=True)
-        page.wait_for_timeout(1200)
-        shot("panel-depth-1")
-        step = page.locator("aside .tools .depth")
-        if step.count():
-            step.click(force=True)
-            page.wait_for_timeout(1200)
-            step.click(force=True)
-            page.wait_for_timeout(1400)
-            shot("panel-depth-3")
-            say(
-                f"[{name}] the stepper reads "
-                f"{page.evaluate('() => window.ordenApp.workspace.graphSettings.here.depth')}"
-            )
-            page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ depth: 5 })")
-            page.wait_for_timeout(1600)
-            shot("panel-depth-5")
-            say(
-                f"[{name}] and at the far end of the slider it reads "
-                f"{page.evaluate('() => window.ordenApp.workspace.graphSettings.here.depth')}"
-            )
-            page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ depth: 1 })")
-            page.wait_for_timeout(1000)
-        else:
-            say(f"[{name}] no depth stepper")
-    else:
-        say(f"[{name}] no picture switch in the panel")
-    say(f"[{name}] --- a bookmarked view ---")
-    page.evaluate("() => window.ordenApp.workspace.openGraph()")
-    page.wait_for_timeout(800)
-    page.evaluate(
-        "() => window.ordenApp.workspace.graphSettings.set("
-        " { filter: 'ink', arrows: true, lines: 3 })"
-    )
-    page.wait_for_timeout(600)
-    say(f"[{name}] the picture now: {page.evaluate(VIEW)}")
-    kept = page.evaluate(KEEP_VIEW, "Ink and arrows")
-    say(f"[{name}] the bookmarks hold: {kept}")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.reset()")
-    page.wait_for_timeout(600)
-    say(f"[{name}] after a reset: {page.evaluate(VIEW)}")
+@DRIVE.part(**kit.DESK)
+def followed(page) -> None:
+    DRIVE.seed(page, *STAR)
+    whole = graph(page)
+    controls = page.locator('.graph button[aria-label="Graph controls"]')
+    controls.click()
+    field = page.locator('.graph input[aria-label="Filter"]')
+    field.fill("Ledger")
+    DRIVE.waited(page, f"({SEEN})().ink < {whole['ink'] / 2}", "only the filtered note left in the graph")
+    page.locator(".graph .card").get_by_text("Add view to Essentials").click()
+    page.locator("[role=dialog] input:visible").fill("Only the ledger")
+    page.get_by_role("button", name="Keep", exact=True).click()
+    page.locator("[role=dialog] input:visible").wait_for(state="detached")
+    if not field.count():
+        controls.click()
+    page.locator(".graph .card").get_by_text("Reset", exact=True).click()
+    DRIVE.check(field.input_value() == "", "Reset left the filter")
     page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
-    page.wait_for_timeout(600)
-    row = page.locator('aside .row:has-text("Ink and arrows")').first
-    if row.count():
-        row.click(force=True)
-        page.wait_for_timeout(1200)
-        say(f"[{name}] after pressing the row: {page.evaluate(VIEW)}")
-        say(f"[{name}] and the tab in front is {page.evaluate(TAB)}")
-        shot("bookmarked-view")
-    else:
-        say(f"[{name}] no row for the view")
-    context.close()
-def measure(browser, out: Path, count: int) -> None:
-    shots = out
-    shots.mkdir(parents=True, exist_ok=True)
-    name = "many"
-    context, page = opened(browser, 1440, 900, DESKTOP_AGENT, False, "dark", name)
-    seeded = page.evaluate(SEED_MANY, count)
-    say(f"[{name}] {seeded['nodes']} nodes and {seeded['edges']} edges in {seeded['ms']} ms")
-    for line in page.evaluate(RASTER, {"ratio": 2, "width": 1440, "height": 860}):
-        say(f"[{name}] {line}")
-    page.evaluate("() => window.ordenApp.workspace.openGraph()")
-    page.wait_for_selector(".graph", timeout=20000)
-    page.wait_for_timeout(10000)
-    def pan(what: str) -> None:
-        panned = page.evaluate(PAN, {"steps": 90})
-        if not panned:
-            say(f"[{name}] nothing to pan")
-            return
-        rate = round(1000 / panned["median"], 1) if panned["median"] else 0
-        say(
-            f"[{name}] {what}: {panned['frames']} frames, median {panned['median']} ms"
-            f" ({rate} fps), 90th {panned['ninety']} ms, worst {panned['worst']} ms"
-        )
-    pan("panned")
-    pan("panned again")
-    say(
-        f"[{name}] orphans off in {page.evaluate(SWITCH, {'orphans': False})} ms,"
-        f" on again in {page.evaluate(SWITCH, {'orphans': True})} ms"
-    )
-    say(f"[{name}] a colour group over the lot in {page.evaluate(TINT)} ms")
-    pan("panned with a colour group")
-    say(f"[{name}] a filter over the lot in {page.evaluate(FILTER)} ms")
-    pan("panned while filtered")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ filter: '', arrows: true })")
-    page.wait_for_timeout(1200)
-    pan("panned with arrowheads")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ arrows: false })")
-    for step, what in ((1, "thin"), (2, "normal"), (3, "thick")):
-        page.evaluate(
-            f"() => window.ordenApp.workspace.graphSettings.set({{ lines: {step} }})"
-        )
-        page.wait_for_timeout(600)
-        pan(f"panned with lines {what}")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.set({ lines: 2 })")
-    page.wait_for_timeout(400)
-    page.screenshot(path=str(shots / f"{name}-arrows.png"))
-    say(f"shot {name}-arrows.png")
-    page.evaluate("() => window.ordenApp.workspace.graphSettings.reset()")
-    page.wait_for_timeout(10000)
-    page.screenshot(path=str(shots / f"{name}-settled.png"))
-    say(f"shot {name}-settled.png")
-    pan("panned after the reset")
-    def picture() -> bytes:
-        return page.screenshot(clip={"x": 400, "y": 200, "width": 640, "height": 480})
-    before = picture()
-    page.evaluate(SWITCH, {"orphans": False})
-    page.wait_for_timeout(400)
-    away = picture()
-    page.evaluate(SWITCH, {"orphans": True})
-    page.wait_for_timeout(400)
-    say(
-        f"[{name}] the picture came back identical: {picture() == before}"
-        f" (and the switch changed it: {away != before})"
-    )
-    context.close()
-def main() -> int:
-    count = int(sys.argv[1]) if len(sys.argv) > 1 else 5000
-    out = DRIVE.shots
-    with DRIVE.session() as browser:
-        for one in DEVICES:
-            say(f"--- {one[0]} ---")
-            drive(browser, out, *one)
-        say(f"--- {count} notes ---")
-        measure(browser, out, count)
-    return DRIVE.verdict(f"shots in {out}")
-raise SystemExit(main())
+    page.locator("aside").get_by_text("Only the ledger").first.click()
+    if not field.count():
+        controls.click()
+    DRIVE.check(field.input_value() == "Ledger", "the kept view came back without its filter")
+    DRIVE.shot(page, "kept-view")
+    page.locator(".graph .card").get_by_text("Reset", exact=True).click()
+    controls.click()
+    page.mouse.click(*rested(page)["hub"])
+    DRIVE.waited(page, f"{OPEN} === '/Notes/Hub.md'", "the note whose dot was clicked")
+@DRIVE.part(**kit.DESK)
+def escaped(page) -> None:
+    DRIVE.seed(page, *STAR)
+    graph(page)
+    page.evaluate("() => window.ordenApp.workspace.split('right')")
+    page.locator(GRAPHS).nth(1).wait_for()
+    page.evaluate("() => window.ordenApp.workspace.openRelative('Hub.md')")
+    DRIVE.wait_for(page, f"{OPEN} === '/Notes/Hub.md'", "a note beside the graph")
+    page.locator(GRAPHS).nth(1).wait_for(state="detached")
+    page.evaluate("() => document.activeElement?.blur()")
+    page.keyboard.press("Escape")
+    DRIVE.settled(page)
+    DRIVE.check(page.locator(GRAPHS).count() == 1, "Escape in the note closed the graph beside it")
+    page.locator(GRAPHS).click(position={"x": 5, "y": 5})
+    page.keyboard.press("Escape")
+    page.locator(GRAPHS).wait_for(state="detached")
+@DRIVE.part(**{**kit.DESK, "has_touch": True})
+def touched(page) -> None:
+    DRIVE.seed(page, *STAR)
+    seen = graph(page)
+    x, y = seen["hub"]
+    ck.fingers(page, ((x - 60, y + 60), (x - 160, y + 60)), ((x + 60, y + 60), (x + 160, y + 60)))
+    seen = rested(page)
+    DRIVE.check(page.locator(GRAPHS).count() == 1, "two fingers opened a note")
+    wide = seen["across"]
+    page.mouse.move(*seen["hub"])
+    ck.fingers(page, ((x - 160, y + 60), (x - 60, y + 60)), ((x + 160, y + 60), (x + 60, y + 60)))
+    seen = rested(page)
+    DRIVE.check(seen["across"] < wide * 0.8, f"two fingers closing left the graph {seen['across']:.0f} px wide, from {wide:.0f}")
+    ck.touch(page, "touchStart", tuple(seen["hub"]))
+    ck.touch(page, "touchCancel")
+    DRIVE.settled(page)
+    DRIVE.check(page.locator(GRAPHS).count() == 1, "a touch the system took back opened a note")
+    page.touchscreen.tap(*seen["hub"])
+    DRIVE.waited(page, f"{OPEN} === '/Notes/Hub.md'", "the note whose dot was tapped")
+raise SystemExit(DRIVE.play("the graph shows the notes and their links, keeps a view, and opens a note by its dot"))

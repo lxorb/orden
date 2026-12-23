@@ -1,244 +1,182 @@
 import base64
+import hashlib
+import json
 import tempfile
+import time
+import unicodedata
 import zipfile
 from pathlib import Path
-from harness import complete_import, Drive
+from typing import Any
+import harness
+import kit
+from harness import Drive, complete_import
+from tree_kit import files
 
 DRIVE = Drive(__file__)
-say = DRIVE.say
-ORIGIN = DRIVE.origin
-PHONE_AGENT = (
-    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)"
-    " Chrome/140.0.0.0 Mobile Safari/537.36"
-)
-DESKTOP_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
-    " Chrome/140.0.0.0 Safari/537.36"
-)
-DEVICES = [
-    ("desktop", 1440, 900, DESKTOP_AGENT, False, "dark"),
-    ("phone", 390, 844, PHONE_AGENT, True, "light"),
-]
+WORKER = harness.Worker(DRIVE)
+HELD = tempfile.TemporaryDirectory(prefix="orden-import-")
+DRIVE.later(HELD.cleanup)
+FIXTURES = Path(HELD.name)
 PLAN = "1a2b3c4d5e6f78901a2b3c4d5e6f7890"
 KIT = "aaaabbbbccccddddeeeeffff00001111"
 TASKS = "99998888777766665555444433332222"
-ROW = "11112222333344445555666677778888"
-PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
-)
-def notion_zip(into: Path) -> Path:
-    path = into / "Export-9f1c2d3e.zip"
-    with zipfile.ZipFile(path, "w") as zip_file:
-        zip_file.writestr(
-            f"Plan {PLAN}.md",
-            "# Plan\n"
-            "Status: Done\n"
-            "Created: January 2, 2026\n"
-            "Tags: work, travel\n"
-            "\n"
-            f"The plan for the trip. See [Kit list](Plan%20{PLAN}/Kit%20list%20{KIT}.md).\n",
-        )
-        zip_file.writestr(
-            f"Plan {PLAN}/Kit list {KIT}.md",
-            f"# Kit list\n\nA tent and a stove.\n\n![](tent%20{KIT}.png)\n",
-        )
-        zip_file.writestr(f"Plan {PLAN}/tent {KIT}.png", PNG)
-        zip_file.writestr(f"Tasks {TASKS}.csv", "Name,Status\nOne,Done\n")
-        zip_file.writestr(
-            f"Tasks {TASKS}_all.csv",
-            "Name,Status,Notes\nOne,Done,Nothing left\nTwo,Doing,Still going\n",
-        )
-        zip_file.writestr(f"Tasks {TASKS}/One {ROW}.md", "# One\nStatus: Done\n\nThe first row.\n")
-    return path
-def enex(into: Path) -> Path:
-    path = into / "Travel.enex"
-    hashed = __import__("hashlib").md5(PNG).hexdigest()
-    encoded = base64.b64encode(PNG).decode()
-    path.write_text(
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">\n'
-        '<en-export export-date="20260101T090000Z" application="Evernote">\n'
-        "  <note>\n"
-        "    <title>Trip to Iceland</title>\n"
-        "    <content><![CDATA[<en-note><div>We flew on <b>Monday</b>.</div>"
-        "<div><ul><li>Warm socks</li><li>A thermos</li></ul></div>"
-        f'<div><en-media type="image/png" hash="{hashed}"/></div></en-note>]]></content>\n'
-        "    <created>20260102T120000Z</created>\n"
-        "    <updated>20260304T130000Z</updated>\n"
-        "    <tag>travel</tag>\n"
-        "    <tag>two words</tag>\n"
-        "    <resource>\n"
-        f"      <data encoding=\"base64\">{encoded}</data>\n"
-        "      <mime>image/png</mime>\n"
-        "      <resource-attributes><file-name>glacier.png</file-name></resource-attributes>\n"
-        "    </resource>\n"
-        "  </note>\n"
-        "  <note>\n"
-        "    <title>Packing</title>\n"
-        "    <content><![CDATA[<en-note><div><en-todo checked=\"true\"/>Passport</div>"
-        '<div><en-todo/>Socks</div></en-note>]]></content>\n'
-        "    <created>20260105T080000Z</created>\n"
-        "  </note>\n"
-        "</en-export>\n",
-        encoding="utf-8",
-    )
-    return path
-def opened(browser, width, height, agent, finger, scheme, name):
-    context = browser.new_context(
-        viewport={"width": width, "height": height},
-        user_agent=agent,
-        has_touch=finger,
-        is_mobile=finger,
-        color_scheme=scheme,
-        device_scale_factor=2,
-    )
-    page = context.new_page()
-    DRIVE.choosers(page)
-    page.set_default_timeout(10000)
-    page.on("pageerror", lambda error: say(f"[{name}] page error: {error}"))
-    page.on(
-        "console",
-        lambda one: say(f"[{name}] console {one.type}: {one.text}")
-        if one.type == "error"
-        else None,
-    )
-    DRIVE.open(page)
-    page.wait_for_function("() => !!window.ordenApp.importing", timeout=20000)
-    page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
-    page.wait_for_timeout(200)
-    return context, page
-NAMES = """
-() => window.ordenApp.workspace.files.map((one) => one.path.split('/').slice(-2).join('/'))
-"""
-TEXT_OF = """
-async (ending) => {
-  const ws = window.ordenApp.workspace
-  const found = ws.notes.find((one) => one.path.endsWith(ending))
-  return found ? await ws.noteText(found.path) : null
+NOTION = {
+    f"Plan {PLAN}.md": f"# Plan\nStatus: Done\n\nThe trip. See [Kit list](Plan%20{PLAN}/Kit%20list%20{KIT}.md).\n",
+    f"Plan {PLAN}/Kit list {KIT}.md": f"# Kit list\n\nA tent and a stove.\n\n![](tent%20{KIT}.png)\n",
+    f"Plan {PLAN}/tent {KIT}.png": kit.png(41, 20),
+    f"Tasks {TASKS}.csv": "Name,Status\nOne,Done\n",
+    f"Tasks {TASKS}_all.csv": "Name,Status,Notes\nOne,Done,Nothing left\nTwo,Doing,Still going\n",
 }
-"""
-def bring_in(page, shot, tag: str, path: Path) -> dict:
+GLACIER = kit.png(42, 20)
+EVERNOTE = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">
+<en-export export-date="20260101T090000Z" application="Evernote"><note><title>Trip to Iceland</title>
+<content><![CDATA[<en-note><div>We flew on <b>Monday</b>.</div><div><en-todo checked="true"/>Passport</div>
+<div><en-todo/>Socks</div>
+<div><en-media type="image/png" hash="{hashlib.md5(GLACIER).hexdigest()}"/></div></en-note>]]></content>
+<created>20260102T120000Z</created><resource><data encoding="base64">{base64.b64encode(GLACIER).decode()}</data>
+<mime>image/png</mime><resource-attributes><file-name>glacier.png</file-name></resource-attributes></resource>
+</note></en-export>"""
+BOOKS = 'Name,Status,Pages\nDune,Read,412\nUbik,Reading,224\n'
+DUE = "📅 2026-10-06"
+SHIP = f"The plan.\n\n- [ ] Ship it {DUE}\n- [ ] Water the plants 🔁 every day {DUE}\n"
+PICTURES = {
+    "![[.dots/dot.png]]": (".dots/dot.png", 51),
+    "![[alias.png|A picture]]": ("Inbox/alias.png", 52),
+    "![[photo.png]]": ("Inbox/Photo.PNG", 53),
+    "![[Übersicht.png]]": (f"Inbox/{unicodedata.normalize('NFD', 'Übersicht.png')}", 54),
+    "![[50% & more (1).png]]": ("Inbox/deep/50% & more (1).png", 55),
+    "![](two%20words.png)": ("Inbox/two words.png", 56),
+}
+VAULT = {
+    "Home.md": "See [[Plan]].\n\n" + "\n\n".join(PICTURES),
+    "Projects/Plan.md": SHIP,
+    "Extras/Templates/Meeting.md": "# {{title}}\n",
+    "Extras/Report.docx": "PK a document",
+    **{path: kit.png(width, 20) for path, width in PICTURES.values()},
+}
+SETTINGS = {".obsidian/app.json": "{}", ".obsidian/templates.json": '{"folder":"Extras/Templates"}'}
+HOUSEKEEPING = [".trash/Old.md", ".git/HEAD", ".gitignore", ".DS_Store", "Projects/Thumbs.db", "Projects/node_modules/x/README.md"]
+DEADLINES = "[...document.querySelectorAll('.orden-task-chip')].filter((one) => one.textContent.includes('⚑')).length"
+TEXT = "() => window.ordenApp.workspace.active.doc"
+def folder(name: str, held: dict[str, Any]) -> Path:
+    root = FIXTURES / name
+    for path, body in held.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(body if isinstance(body, bytes) else body.encode())
+    return root
+def bring(page: Any, path: Path, rows: bool = False) -> None:
     page.evaluate("() => window.ordenApp.importing.show()")
-    page.wait_for_selector("button.drop")
-    page.wait_for_timeout(450)
-    shot(f"{tag}-waiting")
     with page.expect_file_chooser() as chooser:
-        page.click("button.drop")
+        page.locator("button.drop").click()
     chooser.value.set_files(str(path))
-    page.wait_for_selector("button.orden-button", timeout=20000)
-    page.wait_for_function("() => window.ordenApp.importing.stage === 'ready'", timeout=30000)
-    said = page.evaluate(
-        """() => ({
-          format: window.ordenApp.importing.format,
-          counts: window.ordenApp.importing.counts,
-          folder: window.ordenApp.importing.folder,
-          lost: (window.ordenApp.importing.plan?.lost ?? []).map((one) => one.text),
-        })"""
-    )
-    shot(f"{tag}-preview")
-    page.click("button.orden-button")
+    if rows:
+        page.get_by_role("radio", name="One note per row").click()
+        DRIVE.wait_for(page, "window.ordenApp.importing.rows === 'notes' && window.ordenApp.importing.stage === 'ready'", "a note per row")
+    page.get_by_role("button", name="Import", exact=True).click()
     complete_import(page)
-    shot(f"{tag}-done")
-    page.wait_for_timeout(300)
-    return said
-def drive(browser, out: Path, fixtures: Path, name, width, height, agent, finger, scheme) -> None:
-    shots = out
-    shots.mkdir(parents=True, exist_ok=True)
-    context, page = opened(browser, width, height, agent, finger, scheme, name)
-    def shot(tag: str) -> None:
-        page.screenshot(path=str(shots / f"{name}-{tag}.png"))
-        say(f"shot {name}-{tag}.png")
-    said = bring_in(page, shot, "notion", notion_zip(fixtures))
-    say(f"[{name}] Notion: {said['format']}, {said['counts']}, into {said['folder']!r}")
-    for line in said["lost"]:
-        say(f"[{name}] worth knowing: {line}")
-    page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
-    page.wait_for_timeout(400)
-    shot("notion-tree")
-    paths = page.evaluate(NAMES)
-    say(f"[{name}] the space holds {len(paths)} files")
-    for one in sorted(paths):
-        say(f"[{name}]   {one}")
-    plan = page.evaluate(TEXT_OF, "Plan.md")
-    say(f"[{name}] the page links as: {[line for line in (plan or '').splitlines() if '[[' in line]}")
-    say(f"[{name}] and carries: {[line for line in (plan or '').splitlines() if ':' in line][:4]}")
-    table = page.evaluate(TEXT_OF, "Tasks.md")
-    say(f"[{name}] the database reads: {[line for line in (table or '').splitlines() if '|' in line]}")
-    said = bring_in(page, shot, "enex", enex(fixtures))
-    say(f"[{name}] Evernote: {said['format']}, {said['counts']}, into {said['folder']!r}")
-    trip = page.evaluate(TEXT_OF, "Trip to Iceland.md")
-    say(f"[{name}] the note says: {[line for line in (trip or '').splitlines() if line][:6]}")
-    packing = page.evaluate(TEXT_OF, "Packing.md")
-    say(f"[{name}] the boxes: {[line for line in (packing or '').splitlines() if '- [' in line]}")
-    page.evaluate(
-        """async () => {
-          const ws = window.ordenApp.workspace
-          const note = ws.notes.find((one) => one.path.endsWith('Trip to Iceland.md'))
-          if (note) await ws.open(note.path)
-        }"""
-    )
-    page.wait_for_timeout(700)
-    shot("enex-note")
-    held = page.evaluate(
-        """async () => {
-          const open = indexedDB.open('orden')
-          const db = await new Promise((resolve, reject) => {
-            open.onsuccess = () => resolve(open.result)
-            open.onerror = () => reject(open.error)
-          })
-          const rows = await new Promise((resolve) => {
-            const ask = db.transaction('assets').objectStore('assets').getAll()
-            ask.onsuccess = () => resolve(ask.result)
-            ask.onerror = () => resolve([])
-          })
-          return rows.map((one) => ({ path: one.path, type: one.type, bytes: one.data.length }))
-        }"""
-    )
-    say(f"[{name}] the asset store holds: {held}")
-    books = fixtures / "Books.csv"
-    books.write_text(
-        "Name,Status,Pages,Created\n"
-        'Dune,Read,412,"January 2, 2026"\n'
-        'Ubik,Reading,224,"March 4, 2026"\n',
-        encoding="utf-8",
-    )
-    page.evaluate("() => window.ordenApp.importing.show()")
-    page.wait_for_selector("button.drop")
+def bring_vault(page: Any, root: Path) -> None:
+    page.evaluate("() => window.ordenApp.settings.show('import')")
     with page.expect_file_chooser() as chooser:
-        page.click("button.drop")
-    chooser.value.set_files(str(books))
-    page.wait_for_function("() => window.ordenApp.importing.stage === 'ready'", timeout=20000)
-    page.wait_for_timeout(300)
-    shot("table-preview")
-    say(f"[{name}] as a table: {page.evaluate('() => window.ordenApp.importing.counts')}")
-    choices = page.locator('[role="dialog"] .orden-segmented button')
-    say(f"[{name}] the groove has {choices.count()} choices")
-    choices.nth(1).click()
-    page.wait_for_function(
-        "() => window.ordenApp.importing.rows === 'notes' && window.ordenApp.importing.stage === 'ready'"
-    )
-    page.wait_for_timeout(300)
-    shot("table-rows")
-    say(f"[{name}] one note per row: {page.evaluate('() => window.ordenApp.importing.counts')}")
-    page.click("button.orden-button")
-    complete_import(page, 30)
-    page.wait_for_timeout(300)
-    row = page.evaluate(TEXT_OF, "Dune.md")
-    say(f"[{name}] a row reads: {[line for line in (row or '').splitlines() if line][:6]}")
-    before = len(page.evaluate(NAMES))
-    label = page.evaluate("() => window.ordenApp.workspace.undoLabel")
-    page.evaluate("async () => { await window.ordenApp.workspace.undoFileAction() }")
-    page.wait_for_timeout(900)
-    after = len(page.evaluate(NAMES))
-    say(f"[{name}] undo said {label!r}: {before} files became {after}")
-    shot("undone")
-    context.close()
-def main() -> int:
-    out = DRIVE.shots
-    with tempfile.TemporaryDirectory(prefix="orden-import-") as held, DRIVE.session() as browser:
-        fixtures = Path(held)
-        for one in DEVICES:
-            say(f"--- {one[0]} ---")
-            drive(browser, out, fixtures, *one)
-    return DRIVE.verdict(f"shots in {out}")
-raise SystemExit(main())
+        page.locator(".orden-setting", has_text="Obsidian").get_by_role("button", name="Import").click()
+    chooser.value.set_files(str(root))
+    page.locator(".import .actions button", has_text="Complete Import").wait_for(timeout=60000)
+    failed = page.locator(".import .row.failed").all_inner_texts()
+    DRIVE.check(not failed, f"the look back over what was written found {failed}")
+    page.evaluate("() => { window.ordenApp.settings.open = false }")
+    complete_import(page)
+def reads(page: Any, name: str, *words: str) -> None:
+    DRIVE.wait_for(page, f"window.ordenApp.workspace.notes.some((one) => one.name === '{name}.md')", f"{name} in the list")
+    DRIVE.open_note(page, name)
+    for one in words:
+        DRIVE.waited(page, f"document.querySelector('.cm-content').textContent.includes({json.dumps(one)})", f"{one!r} in {name}")
+def pictured(page: Any, *widths: int) -> None:
+    drawn = "[...document.querySelectorAll('.cm-content img')].map((one) => one.naturalWidth).filter(Boolean).sort().join()"
+    DRIVE.waited(page, f"{drawn} === '{','.join(map(str, widths))}'", f"the pictures {widths}")
+@DRIVE.part(**kit.DESK)
+def exports(page) -> None:
+    DRIVE.choosers(page)
+    archive = FIXTURES / "Export-9f1c2d3e.zip"
+    with zipfile.ZipFile(archive, "w") as made:
+        for path, body in NOTION.items():
+            made.writestr(path, body)
+    bring(page, archive)
+    reads(page, "Plan", "The trip.")
+    DRIVE.check("status: Done" in page.evaluate(TEXT), "a Notion property did not come in")
+    page.locator(".cm-content .orden-link", has_text="Kit list").click(modifiers=["Control"])
+    reads(page, "Kit list", "A tent and a stove.")
+    pictured(page, 41)
+    reads(page, "Tasks")
+    DRIVE.check("note.status" in page.evaluate(TEXT), "a Notion database lost its table")
+    for name, words in (("One", "Nothing left"), ("Two", "Still going")):
+        reads(page, name)
+        DRIVE.check(words in page.evaluate(TEXT), f"the row {name} of a Notion database lost {words!r}")
+    travel = FIXTURES / "Travel.enex"
+    travel.write_text(EVERNOTE, encoding="utf-8")
+    bring(page, travel)
+    reads(page, "Trip to Iceland", "We flew on", "Passport", "Socks")
+    boxes = page.locator(".cm-content .orden-checkbox")
+    DRIVE.check([boxes.nth(at).is_checked() for at in range(boxes.count())] == [True, False], "the ticks of Evernote's boxes changed")
+    pictured(page, 42)
+    before = files(page)
+    books = FIXTURES / "Books.csv"
+    books.write_text(BOOKS, encoding="utf-8")
+    bring(page, books, rows=True)
+    reads(page, "Dune")
+    DRIVE.check("status: Read\npages: '412'" in page.evaluate(TEXT), "a row's note does not hold its columns")
+    DRIVE.check(len(files(page)) > len(before) + 1, "a table brought in a note per row did not make one for each")
+    page.locator("aside .row[data-path]").first.focus()
+    page.keyboard.press("Control+z")
+    DRIVE.waited(page, f"window.ordenApp.workspace.files.length === {len(before)}", "the import undone")
+    DRIVE.check(files(page) == before, "undoing an import took or left other files")
+@DRIVE.part(viewport={"width": 1180, "height": 1400})
+def vault(page) -> None:
+    DRIVE.choosers(page)
+    bring_vault(page, folder("Brain", {**VAULT, **SETTINGS, **dict.fromkeys(HOUSEKEEPING, "{}")}))
+    page.evaluate("async () => { const ws = window.ordenApp.workspace; ws.treeOptions = { ...ws.treeOptions, showHidden: true, every: true, papers: true }; await ws.loadTree() }")
+    came = {unicodedata.normalize("NFC", one) for one in files(page)} - {".vault.json"}
+    want = {unicodedata.normalize("NFC", one).replace(".dots", "_dots") for one in VAULT}
+    DRIVE.check(came == want, f"the vault left out {want - came} and brought {came - want}")
+    for when in ("", " after a restart"):
+        reads(page, "Home", "See")
+        pictured(page, *(width for _path, width in PICTURES.values()))
+        reads(page, "Plan", "Ship it")
+        DRIVE.waited(page, f"{DEADLINES} >= 2", f"the vault's due dates as deadlines{when}")
+        page.keyboard.press("Control+O")
+        page.locator(".palette input").fill(">template")
+        page.locator(".palette [role=option]", has_text="template").first.click()
+        page.locator("[role=option], [role=menuitem]").filter(has_text="Meeting").first.wait_for()
+        page.keyboard.press("Escape")
+        if not when:
+            page.reload(wait_until="domcontentloaded")
+            DRIVE.ready(page)
+@DRIVE.part(bare=True)
+def synced(browser) -> None:
+    WORKER.start()
+    token = WORKER.account("vault@example.com")
+    desk = WORKER.page(browser, token, **kit.DESK)
+    DRIVE.choosers(desk)
+    bring_vault(desk, folder("Shared brain", {"Plan.md": SHIP, "Extras/Templates/Meeting.md": "x\n", **SETTINGS}))
+    def words() -> str:
+        rows = WORKER.query("select id from notes where path = 'Plan.md' and deleted = 0")
+        return WORKER.request(f"/v1/notes/{rows[0]['id']}", token)["content"] if rows else ""
+    def until(look: Any, what: str) -> None:
+        end = time.monotonic() + 60
+        while not look():
+            if time.monotonic() > end:
+                raise SystemExit(f"gave up waiting for {what}")
+            desk.wait_for_timeout(500)
+    until(lambda: DUE in words(), "the note on the account")
+    until(lambda: WORKER.query("select vault from spaces where name = 'Shared brain'")[0]["vault"], "the account to know the vault")
+    other = WORKER.page(browser, token, **kit.DESK)
+    here = "window.ordenApp.workspace.spaces.find((one) => one.name === 'Shared brain')"
+    DRIVE.wait_for(other, here, "the space on another device", 60)
+    other.evaluate(f"() => window.ordenApp.workspace.showSpace({here}.id)")
+    reads(other, "Plan", "Ship it")
+    DRIVE.waited(other, f"{DEADLINES} >= 2", "the due dates as deadlines on another device")
+    boxes = other.locator(".cm-content .orden-checkbox")
+    boxes.nth(1).click()
+    boxes.nth(0).click()
+    until(lambda: words().count("- [x]") == 2, "both ticks on the account")
+    DRIVE.check(words() == SHIP.replace("[ ]", "[x]"), f"ticking on another device rewrote the dates: {words()!r}")
+raise SystemExit(DRIVE.play("what other apps wrote comes in whole, and goes again with one undo"))

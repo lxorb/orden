@@ -1,295 +1,171 @@
-import hashlib
 import json
-import re
-import sys
-import time
-import uuid
-from playwright.sync_api import Browser, Page
-import harness
+
+import kit
+from online_kit import AWAKE, Online
+
 from harness import Drive
 
 DRIVE = Drive(__file__, served=False)
-say = DRIVE.say
-SHOTS = DRIVE.shots
-ORIGIN = harness.worker_origin()
-PERSON = "reader@example.com"
-SPACES = {"Journal": 9, "Uni": 12}
-PATIENCE = 60
-request = harness.request
-class Worker(harness.Worker):
-    def __init__(self) -> None:
-        super().__init__(DRIVE)
-    def account(self, email: str) -> str:
-        token = uuid.uuid4().hex + uuid.uuid4().hex
-        digest = hashlib.sha256(token.encode()).hexdigest()
-        now = int(time.time() * 1000)
-        user = str(uuid.uuid4())
-        self.sql(
-            f"insert into users (id, email, name, created_at)"
-            f" values ('{user}', '{email}', 'Emil', {now});"
-            + harness.session_row(digest, user, now)
-        )
-        return token
-def wait_for(page: Page, script: str, what: str, patience: int = PATIENCE):
-    until = time.monotonic() + patience
-    while time.monotonic() < until:
-        answer = page.evaluate(script)
-        if answer:
-            return answer
-        page.wait_for_timeout(50)
-    raise SystemExit(f"gave up waiting for {what}")
-def note_console(label: str, message) -> None:
-    if message.type in ("error", "warning"):
-        say(f"[{label}] {message.type}: {message.text[:200]}")
-def fresh(browser: Browser, label: str, theme: str = "light") -> Page:
-    context = browser.new_context(viewport={"width": 1180, "height": 760}, color_scheme=theme)
-    page = context.new_page()
-    page.on("console", lambda message: note_console(label, message))
-    page.on("pageerror", lambda error: say(f"[{label}] page error: {error}"))
-    page.goto(ORIGIN, wait_until="domcontentloaded")
-    wait_for(page, "() => !!window.ordenApp", f"[{label}] the app to start")
-    return page
-def on_a_bad_line(page: Page) -> None:
-    session = page.context.new_cdp_session(page)
-    session.send("Network.enable")
-    session.send(
-        "Network.emulateNetworkConditions",
-        {
-            "offline": False,
-            "latency": 400,
-            "downloadThroughput": 50 * 1024,
-            "uploadThroughput": 50 * 1024,
-        },
-    )
-def tree_paths(page: Page) -> list[str]:
-    return page.evaluate(
-        "() => {"
-        "  const walk = (entry) => (entry ? [entry.path, ...(entry.children ?? []).flatMap(walk)] : []);"
-        "  return walk(window.ordenApp.workspace.tree)"
-        "}"
-    )
-def space_names(page: Page) -> list[str]:
-    return page.evaluate("() => window.ordenApp.workspace.spaces.map((one) => one.name)")
-def surface(page: Page) -> str:
-    return page.evaluate(
-        "() => {"
-        "  const node = document.querySelector('.arriving');"
-        "  if (!node) return 'not there';"
-        "  const box = node.getBoundingClientRect();"
-        "  const style = getComputedStyle(node);"
-        "  return JSON.stringify({"
-        "    width: Math.round(box.width),"
-        "    height: Math.round(box.height),"
-        "    said: node.innerText.trim(),"
-        "    over: style.position,"
-        "    shut: document.querySelector('main')?.inert === true,"
-        "  })"
-        "}"
-    )
-def state(page: Page) -> str:
-    return page.evaluate(
-        "() => {"
-        "  const app = window.ordenApp;"
-        "  return JSON.stringify({"
-        "    signedIn: app.account.signedIn,"
-        "    settling: app.account.settling,"
-        "    error: app.account.error,"
-        "    step: app.account.step,"
-        "    open: app.account.open,"
-        "    sync: app.sync.status,"
-        "    showing: app.arriving?.showing ?? 'no store',"
-        "    total: app.arriving?.total ?? null,"
-        "    done: app.arriving?.done ?? null,"
-        "  })"
-        "}"
-    )
-WATCH = """
-() => {
-  window.__orden = []
-  const tick = () => {
-    const store = window.ordenApp.arriving
-    window.__orden.push([
-      Math.round(performance.now()),
-      store.showing ? 1 : 0,
-      document.querySelector('.arriving') ? 1 : 0,
-      window.ordenApp.account.signedIn ? 1 : 0,
-      window.ordenApp.account.settling ? 1 : 0,
-      window.ordenApp.sync.status,
-      (document.querySelector('aside .foot .coming')?.innerText ?? '').trim(),
-    ])
-    if (window.__orden.length < 600) setTimeout(tick, 200)
-  }
-  tick()
-}
-"""
-COUNT = re.compile(r"\d+\s*of\s*\d+")
-def counted_in(page: Page, patience: float = 30) -> str:
-    until = time.monotonic() + patience
-    while True:
-        live = page.evaluate(
-            "() => (document.querySelector('aside .foot .coming')?.innerText ?? '').trim()"
-        )
-        if COUNT.search(live):
-            return live
-        seen = [row[6] for row in page.evaluate("() => window.__orden ?? []") if COUNT.search(row[6])]
-        if seen:
-            return f"{seen[0]} up to {seen[-1]}"
-        if time.monotonic() >= until:
-            return ""
-        page.wait_for_timeout(200)
-def watched(page: Page) -> str:
-    rows = page.evaluate("() => window.__orden ?? []")
-    out: list[str] = []
-    last = None
-    for row in rows:
-        shape = tuple(row[1:])
-        if shape != last:
-            out.append(
-                f"{row[0]:>6}ms showing={row[1]} drawn={row[2]} in={row[3]}"
-                f" settling={row[4]} sync={row[5]} foot={row[6]!r}"
-            )
-            last = shape
-    return "\n    ".join(out) or "nothing recorded"
-def sign_in(page: Page, worker: Worker, label: str, address: str) -> None:
-    page.locator("input[type=email]").fill(address)
-    already = len(worker.written())
+WORKER = Online(DRIVE)
+SIGNED_OUT = "!window.ordenApp.account.signedIn"
+FACE = """(selector) => {
+  const face = document.querySelector(selector)
+  return !!face?.complete && face.naturalWidth > 0
+}"""
+
+
+def account_page(page) -> None:
+    page.evaluate("() => window.ordenApp.settings.show('account')")
+    page.get_by_text("Second email").first.wait_for()
+
+
+def asks_to_sign_in(page) -> None:
+    page.evaluate("() => (window.ordenApp.account.open = true)")
+
+
+@DRIVE.part(bare=True)
+def arrives(browser) -> None:
+    page = WORKER.page(browser, **kit.DESK)
+    DRIVE.seed(page, "# Written first\n\nbefore there was an account\n")
+    here = page.evaluate("() => window.ordenApp.workspace.activeSpace.name")
+    [token] = WORKER.people("Ann")
+    files = {f"met {at}.md": f"# met {at}\n" for at in range(3)}
+    files["Written first.md"] = "before there was an account\n\nand once more elsewhere\n"
+    met, _ = WORKER.space(token, here, files)
+    WORKER.space(token, "Uni", {f"uni {at}.md": f"# uni {at}\n\nlecture {at}\n" for at in range(6)})
+    slow = {"offline": False, "latency": 400, "downloadThroughput": 100_000, "uploadThroughput": 100_000}
+    page.context.new_cdp_session(page).send("Network.emulateNetworkConditions", slow)
+    asks_to_sign_in(page)
+    WORKER.signs_in(page, "ann@example.com")
+    page.get_by_text("This device already has notes.").wait_for(timeout=60_000)
+    page.get_by_role("button", name="Merge").click()
+    DRIVE.check(not page.evaluate("() => !!document.querySelector('main')?.inert"), "the app is shut while notes arrive")
+    WORKER.into(page, "Uni")
+    WORKER.opens(page, "uni 5.md")
+    WORKER.reads(page, "lecture 5")
+    DRIVE.wait_for(page, "window.ordenApp.workspace.notes.length === 6", "all six notes of Uni")
+    WORKER.into(page, here)
+    both = WORKER.agreed(token, met, page)
+    DRIVE.check("before there was an account" in str(both), f"what was written before signing in is not kept: {both}")
+    DRIVE.check(all(f"met {at}.md" in both for at in range(3)), f"the account's own notes are gone: {both}")
+    account_page(page)
+    page.get_by_role("button", name="Sign out", exact=True).click()
+    DRIVE.wait_for(page, SIGNED_OUT, "the sign-out")
+    page.reload()
+    page.get_by_role("button", name="Create a space").wait_for()
+    left = page.evaluate("() => window.ordenApp.workspace.spaces.map((one) => one.name)")
+    DRIVE.check("Uni" not in left, f"signed out, the account's spaces are still here: {left}")
+
+
+def confirms(page, button: str, address: str, field: str) -> None:
+    page.get_by_role("button", name=button, exact=True).click()
+    page.get_by_label(field, exact=True).fill(address)
+    already = len(WORKER.written())
+    page.get_by_role("button", name="Send code").click()
+    mail = r"(\d{6}) adds this address to your Orden account"
+    page.locator('input[aria-label="Code"]').fill(WORKER.waits_for_mail(address, mail, "the code", already).group(1))
+    page.get_by_role("button", name="Confirm").click()
+
+
+@DRIVE.part(bare=True)
+def addresses(browser) -> None:
+    [token] = WORKER.people("Bea")
+    page = WORKER.page(browser, token, **kit.DESK)
+    account_page(page)
+    confirms(page, "Edit second email", "bea@work.example", "Second email")
+    page.get_by_text("bea@work.example").first.wait_for()
+    already = len(WORKER.written())
+    confirms(page, "Edit email", "bea@new.example", "New email")
+    page.get_by_text("bea@new.example").first.wait_for()
+    WORKER.waits_for_mail("bea@example.com", "Your Orden address was changed", "the notice to the old address", already)
+    again = WORKER.page(browser, **kit.DESK)
+    asks_to_sign_in(again)
+    WORKER.signs_in(again, "bea@work.example")
+    account_page(again)
+    again.get_by_text("bea@new.example").first.wait_for()
+
+
+@DRIVE.part(bare=True)
+def deletes(browser) -> None:
+    [token] = WORKER.people("Cara")
+    page = WORKER.page(browser, token, **kit.DESK)
+    account_page(page)
+    already = len(WORKER.written())
+    page.get_by_role("button", name="Delete account").click()
+    mail = WORKER.waits_for_mail("cara@example.com", r"(\d{6}) deletes your Orden account", "the code", already)
+    page.locator('input[aria-label="Code"]').fill(mail.group(1))
     page.get_by_role("button", name="Continue").click()
-    code = worker.waits_for_mail(
-        address, r"(\d{6}) is your Orden code", f"[{label}] the sign-in code", already
-    ).group(1)
-    say(f"[{label}] the code in the mail is {code}")
-    page.locator(".digits input").first.fill(code)
-def keep_local_notes(page: Page, label: str) -> None:
-    keep = page.get_by_role("button", name="Keep them")
-    try:
-        keep.wait_for(timeout=15_000)
-        keep.click()
-        say(f"[{label}] kept the notes already here")
-    except Exception:
-        say(f"[{label}] nothing here to ask about")
-def main() -> int:
-    worker = Worker()
-    failures: list[str] = []
-    def wrong(what: str) -> None:
-        say(f"FAILED: {what}")
-        failures.append(what)
-    with DRIVE.session(
-        args=[
-            "--disable-background-timer-throttling",
-            "--disable-backgrounding-occluded-windows",
-            "--disable-renderer-backgrounding",
-        ],
-    ) as browser:
-        worker.start()
-        token = worker.account(PERSON)
-        wanted: set[str] = set()
-        for name, count in SPACES.items():
-            space = request("/v1/spaces", token, {"name": name})["space"]
-            for index in range(count):
-                path = f"note-{index + 1}.md"
-                request(
-                    f"/v1/spaces/{space['id']}/notes",
-                    token,
-                    {"path": path, "content": f"# {name} {index + 1}\n\nsomething written\n"},
-                )
-                wanted.add(f"/{name}/{path}")
-        say(f"the account holds {len(SPACES)} spaces and {len(wanted)} notes")
-        page = fresh(browser, "reader")
-        on_a_bad_line(page)
-        page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
-        page.wait_for_selector("aside .foot", timeout=10_000)
-        page.evaluate(WATCH)
-        page.evaluate("() => (window.ordenApp.account.open = true)")
-        page.locator("input[type=email]").wait_for(timeout=10_000)
-        sign_in(page, worker, "reader", PERSON)
-        say("waiting for the state to go up")
-        try:
-            wait_for(page, "() => window.ordenApp.arriving.showing", "the state", 30)
-        except SystemExit:
-            raise SystemExit(
-                f"the state never went up. the app says: {state(page)}\n"
-                f"    {watched(page)}"
-            )
-        say("it went up before the account had been asked anything")
-        say(f"the surface is {surface(page)}")
-        if page.evaluate("() => document.querySelector('main')?.inert === true"):
-            wrong("the app was shut off while there was already a list to use")
-        keep_local_notes(page, "reader")
-        page.wait_for_timeout(300)
-        page.screenshot(path=str(SHOTS / "signing-in-light.png"))
-        say("photographed the state, light")
-        counted = counted_in(page)
-        if not counted:
-            raise SystemExit(
-                f"the count never appeared. the app says: {state(page)}\n"
-                f"    {watched(page)}"
-            )
-        say(f"the state counts: {counted!r}")
-        page.screenshot(path=str(SHOTS / "signing-in-counting.png"))
-        say("waiting for the state to go")
-        wait_for(
-            page,
-            "() => !window.ordenApp.arriving.showing",
-            "the state to go",
-            patience=90,
-        )
-        say("it went on its own, and the app is reachable again")
-        if page.evaluate("() => document.querySelector('main')?.inert === true"):
-            wrong("the app was left unreachable after the pass finished")
-        names = space_names(page)
-        for name in SPACES:
-            if name not in names:
-                wrong(f"{name} never reached the rail: {names!r}")
-        say(f"the rail holds {names!r}")
-        page.wait_for_timeout(200)
-        page.screenshot(path=str(SHOTS / "signed-in.png"))
-        say("photographed the app once the state had lifted")
-        counted = page.evaluate("() => window.ordenApp.arriving.done")
-        if counted != len(wanted):
-            wrong(f"the state counted {counted} of the {len(wanted)} notes")
-        else:
-            say(f"it counted all {counted} notes down")
-        for name in SPACES:
-            page.evaluate(
-                "(wanted) => {"
-                "  const space = window.ordenApp.workspace.spaces.find((one) => one.name === wanted);"
-                "  if (space) window.ordenApp.workspace.showSpace(space.id)"
-                "}",
-                name,
-            )
-            wait_for(
-                page,
-                "() => window.ordenApp.workspace.tree?.path === "
-                + json.dumps(f"/{name}"),
-                f"{name}'s file list",
-            )
-            listed = tree_paths(page)
-            theirs = {path for path in wanted if path.startswith(f"/{name}/")}
-            missing = sorted(one for one in theirs if one not in listed)
-            if missing:
-                wrong(f"{name} arrived empty: missing {missing!r}")
-            else:
-                say(f"{name} holds all {len(theirs)} of its notes, with no reload")
-        page.evaluate("() => window.ordenApp.sync.nudge()")
-        page.wait_for_timeout(1500)
-        if page.locator(".arriving").count() or page.evaluate(
-            "() => window.ordenApp.arriving.showing"
-        ):
-            wrong("a later pass put the state back up")
-        else:
-            say("a later pass says nothing: the sync light is the whole report")
-        page.evaluate("() => window.ordenApp.account.signOut()")
-        wait_for(page, "() => !window.ordenApp.account.signedIn", "the sign-out")
-        page.wait_for_timeout(400)
-        if page.locator(".arriving").count():
-            wrong("signing out left the state up")
-        else:
-            say("signing out cleared it")
-    if failures:
-        print("\nFAILED", flush=True)
-        for one in failures:
-            print(f"  - {one}", flush=True)
-        return 1
-    print("\nsigning in said so, counted, lifted on its own, and never trapped anybody", flush=True)
-    return 0
-sys.exit(main())
+    page.get_by_text("Signing in before then cancels the deletion").wait_for()
+    page.get_by_role("button", name="Delete in 30 days").click()
+    DRIVE.wait_for(page, SIGNED_OUT, "the sign-out")
+    WORKER.waits_for_mail("cara@example.com", "Your Orden account will be deleted on", "the mail naming the day", already)
+    asked = (
+        "select delete_after, (select count(*) from sessions where user_id = users.id) as open"
+        " from users where email = 'cara@example.com'"
+    )
+    [row] = WORKER.query(asked)
+    DRIVE.check(row["delete_after"] and not row["open"], f"asked to go, the account is {row}")
+    asks_to_sign_in(page)
+    WORKER.signs_in(page, "cara@example.com")
+    page.get_by_text("your account will not be deleted").first.wait_for()
+    DRIVE.check(WORKER.query(asked)[0]["delete_after"] is None, "signing in again did not cancel the deletion")
+
+
+@DRIVE.part(bare=True)
+def ended_elsewhere(browser) -> None:
+    [token] = WORKER.people("Dora")
+    [user] = WORKER.query("select id from users where email = 'dora@example.com'")
+    other = WORKER.session(user["id"])
+    lost = DRIVE.page(browser, **kit.DESK)
+    knocks: list[str] = []
+    lost.on("websocket", lambda made: knocks.append(made.url) if "/v2/hub" in made.url else None)
+    lost.context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(other)})")
+    DRIVE.open(lost, origin=WORKER.origin)
+    DRIVE.wait_for(lost, "window.ordenApp.account.signedIn", "the other device")
+    WORKER.until(lost, lambda: knocks, "the other device's line to the account")
+    page = WORKER.page(browser, token, **kit.DESK)
+    account_page(page)
+    page.get_by_role("button", name="End every other session").click()
+    page.get_by_role("button", name="End every other session").wait_for(state="detached")
+    before = len(knocks)
+    lost.evaluate("() => window.dispatchEvent(new Event('online'))")
+    DRIVE.wait_for(lost, SIGNED_OUT, "the other device to be signed out")
+    lost.wait_for_timeout(8000)
+    again = len(knocks) - before
+    DRIVE.check(again <= 3, f"a device signed out asks the account again and again: {again} times")
+    DRIVE.check(page.evaluate("() => window.ordenApp.account.signedIn"), "ending the others ended this one too")
+
+
+@DRIVE.part(bare=True)
+def face_and_status(browser) -> None:
+    ann, ben = WORKER.people("Eva", "Finn")
+    space, _ = WORKER.space(ann, "Plans", {"plan.md": "# Plan\n\nwhat we do\n"})
+    WORKER.member(space, "Finn")
+    page = WORKER.at(browser, ann, "Plans", "plan.md")
+    DRIVE.check(not page.locator(".foot .dot").count(), "a status shows with nobody to chat with")
+    account_page(page)
+    page.get_by_role("button", name="Change picture", exact=True).click()
+    with page.expect_file_chooser() as chosen:
+        page.get_by_role("menuitem", name="Upload picture").click()
+    chosen.value.set_files({"name": "face.png", "mimeType": "image/png", "buffer": kit.png(96, 72)})
+    page.get_by_role("button", name="Keep", exact=True).click()
+    DRIVE.wait_for(page, f"({FACE})('.foot img')", "the picture beside the name")
+    page.keyboard.press("Escape")
+    WORKER.opens(page, "plan.md")
+    other = WORKER.at(browser, ben, "Plans", "plan.md")
+    DRIVE.wait_for(other, "window.ordenApp.rooms.carried.size > 0", "the shared note live")
+    WORKER.types(page, " together")
+    DRIVE.wait_for(other, f"({FACE})('img.cm-orden-caret-face')", "the picture at the caret in the other window")
+    WORKER.chats_on(ann, space)
+    page.reload()
+    DRIVE.ready(page)
+    page.locator(".foot .dot").wait_for()
+    page.locator(".foot .who").click()
+    page.locator('[data-level="0"] > .orden-row').first.hover()
+    page.locator('[data-level="1"] > .orden-row', has_text="Do not disturb").click()
+    phone = WORKER.page(browser, ann, **kit.DESK)
+    phone.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
+    phone.locator('.foot .dot[data-status="dnd"]').wait_for()
+
+
+raise SystemExit(DRIVE.play("an account is entered, changed, left and seen by others", start=WORKER.start, args=AWAKE))

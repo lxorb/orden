@@ -1,0 +1,127 @@
+import json
+from typing import Any
+import kit
+from harness import Drive
+from tree_kit import STILL, write
+
+DRIVE = Drive(__file__)
+STAND = f"!document.querySelector('.column.moving') && {STILL}"
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+SPLIT = {"viewport": {"width": 636, "height": 800}}
+OPEN = "window.ordenApp.workspace.openOn({0}) !== null"
+SEARCH = "!!document.querySelector('.palette input')"
+TERMINAL = """async () => {
+  const ws = window.ordenApp.workspace
+  await ws.openUnsaved('terminal', JSON.stringify({ shell: 'ssh:pi', folder: null, key: 'keys' }), 'pi', null, true)
+  const { sessionOf } = await window.ordenApp.terminals()
+  window.session = sessionOf(ws.active)
+}"""
+PRESSED = """(side) => [...document.querySelectorAll(`[data-side-toggle="${side}"]`)].flatMap((one) => {
+  const box = one.getBoundingClientRect()
+  const at = [box.left + box.width / 2, box.top + box.height / 2]
+  return !one.closest('[inert]') && one.contains(document.elementFromPoint(...at)) ? [at] : []
+})"""
+def turns(page: Any, side: str, key: str, at: str) -> None:
+    is_open = OPEN.format(json.dumps(side))
+    for _ in range(2):
+        was = page.evaluate(is_open)
+        page.keyboard.press(key)
+        DRIVE.waited(page, f"{is_open} !== {json.dumps(was)}", f"{key} on {at} to turn the {side} sidebar", 5)
+def searches(page: Any, key: str, at: str) -> None:
+    page.keyboard.press(key)
+    DRIVE.wait_for(page, SEARCH, f"search on {key}, on {at}", 5)
+    page.keyboard.press(key)
+    DRIVE.wait_for(page, f"!{SEARCH}", f"search gone on {key}, on {at}", 5)
+def everywhere(page: Any, mod: str, left: list[str], right: list[str], tree: str) -> None:
+    page.evaluate("() => document.activeElement?.blur()")
+    for key in left:
+        turns(page, "left", key, "nothing")
+    for key in right:
+        turns(page, "right", key, "nothing")
+    page.evaluate("() => window.ordenApp.workspace.showPanel('search')")
+    page.evaluate("() => document.activeElement?.blur()")
+    page.keyboard.press(tree)
+    DRIVE.wait_for(page, "window.ordenApp.workspace.openOn('left') === 'tree'", "the file list on its key")
+    page.evaluate("() => window.ordenApp.workspace.createCanvas(undefined, 'Board.canvas')")
+    page.locator(".canvas:visible").first.click(position={"x": 60, "y": 200})
+    searches(page, f"{mod}+k", "a canvas")
+    turns(page, "left", f"{mod}+b", "a canvas")
+    page.evaluate(TERMINAL)
+    DRIVE.wait_for(page, "window.session?.term.element?.getBoundingClientRect().width", "a terminal")
+    page.evaluate("() => window.session.term.focus()")
+    turns(page, "right", f"{mod}+.", "a terminal")
+@DRIVE.part(**kit.DESK)
+def keys(page) -> None:
+    write(page, {"Keys.md": "plain\n"})
+    everywhere(page, "Control", ["Control+Shift+L", "Control+b"], ["Control+.", "Control+Alt+B"], "Control+Shift+E")
+    for key in ("b", "k"):
+        page.evaluate("() => window.session.term.focus()")
+        page.keyboard.press(f"Control+{key}")
+        DRIVE.wait_for(page, "window.session.keyAsk", f"Ctrl+{key} in a terminal to ask whose it is")
+        DRIVE.check(page.evaluate("() => window.session.keyAsk.initial") == "shell", f"Ctrl+{key} is not the shell's to begin with")
+        DRIVE.check(not page.evaluate(SEARCH), f"Ctrl+{key} in a terminal opened search unasked")
+        page.evaluate("() => window.session.answer(null)")
+    DRIVE.open_note(page, "Keys")
+    page.locator(".cm-line", has_text="plain").dblclick()
+    was = page.evaluate(OPEN.format("'left'"))
+    page.keyboard.press("Control+b")
+    DRIVE.wait_for(page, "window.ordenApp.workspace.active.doc.includes('**plain**')", "bold words in a note on Ctrl+B")
+    DRIVE.check(page.evaluate(OPEN.format("'left'")) == was, "Ctrl+B in a note turned the sidebar")
+    page.keyboard.press("End")
+    searches(page, "Control+k", "a note")
+@DRIVE.part(user_agent=MAC, **kit.DESK)
+def mac(page) -> None:
+    everywhere(page, "Meta", ["Control+Meta+S", "Meta+b"], ["Meta+.", "Control+Meta+I"], "Meta+Alt+ArrowLeft")
+def pressed(page: Any, side: str, press: Any) -> None:
+    is_open = OPEN.format(json.dumps(side))
+    spots = []
+    for _ in range(3):
+        DRIVE.wait_for(page, STAND, "the sidebar to stand")
+        DRIVE.wait_for(page, f"({PRESSED})({json.dumps(side)}).length === 1", f"one button of the {side} sidebar")
+        spots.append(page.evaluate(PRESSED, side)[0])
+        was = page.evaluate(is_open)
+        press(*spots[0])
+        DRIVE.wait_for(page, f"{is_open} !== {json.dumps(was)}", f"a press where the {side} sidebar's button was")
+    off = max(abs(one[at] - spots[0][at]) for one in spots for at in (0, 1))
+    DRIVE.check(off <= 1, f"the {side} sidebar's button moved: {spots}")
+@DRIVE.part(**kit.DESK)
+def buttons(page) -> None:
+    write(page, {"Plan.md": "plan\n"})
+    DRIVE.open_note(page, "Plan")
+    pressed(page, "left", page.mouse.click)
+    pressed(page, "right", page.mouse.click)
+    page.evaluate("() => window.ordenApp.workspace.closePanel()")
+    DRIVE.wait_for(page, STAND, "the sidebar to go")
+    page.mouse.move(400, 400)
+    page.mouse.move(0, 400, steps=4)
+    page.locator(".column.peek .row[data-path$='/Plan.md']").wait_for()
+    page.mouse.move(640, 400, steps=4)
+    page.locator(".column.peek").wait_for(state="detached")
+def touched(page: Any) -> None:
+    write(page, {"Plan.md": "plan\n"})
+    DRIVE.check(page.evaluate("() => document.documentElement.dataset.device") == "tablet", "a tablet is not taken for one")
+    DRIVE.open_note(page, "Plan")
+    page.evaluate("() => window.ordenApp.workspace.closePanel()")
+    pressed(page, "left", page.touchscreen.tap)
+    page.evaluate("() => window.ordenApp.workspace.closePanel()")
+    pressed(page, "right", page.touchscreen.tap)
+@DRIVE.part(**kit.TABLET)
+def across(page) -> None:
+    touched(page)
+@DRIVE.part(**{**kit.TABLET, "user_agent": IPAD})
+def ipad(page) -> None:
+    touched(page)
+@DRIVE.part(**{**kit.TABLET, **SPLIT})
+def split(page) -> None:
+    touched(page)
+    page.evaluate("() => { const ws = window.ordenApp.workspace; ws.closePanel(); ws.closeRight() }")
+    DRIVE.wait_for(page, STAND, "the sidebars to go")
+    finger = page.context.new_cdp_session(page)
+    for step in range(13):
+        kind = "touchMove" if step else "touchStart"
+        finger.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": 6 + step * 25, "y": 400}]})
+        page.wait_for_timeout(16)
+    finger.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    DRIVE.wait_for(page, OPEN.format("'left'"), "the sidebar on a swipe from the edge")
+raise SystemExit(DRIVE.play("the sidebars turn by key, button, edge and finger, and what has the keyboard keeps its own keys"))

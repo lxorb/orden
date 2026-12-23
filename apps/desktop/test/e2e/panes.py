@@ -1,0 +1,149 @@
+import json
+import random
+from typing import Any
+from playwright.sync_api import Page
+from harness import Drive, tab_press
+from kit import DESK, PHONE
+from tabs_kit import WS, front_is, opened, still
+
+DRIVE = Drive(__file__)
+STEPS = 150
+MARKS = {
+    "terminal": ".terminal",
+    "web": ".web",
+    "todos": "[data-todos-board]",
+    "settings": '[role="region"][aria-label="Settings"]',
+    "canvas": ".canvas.orden-host",
+    "pages": ".pages",
+    "note": '.editor[data-region="editor"], .read',
+}
+KINDS = {
+    "note": f"async () => {{ const ws = {WS}; await ws.openEntry(await ws.noteFrom('# Kestrel\\n\\nIt hangs on the wind.\\n', ws.activeSpace.root), {{ activate: true }}) }}",
+    "terminal": f"() => {WS}.openUnsaved('terminal', JSON.stringify({{ shell: 'bash', folder: null, key: 'front' }}), 'Shell', null, true)",
+    "web": f"() => {WS}.openPage('http://127.0.0.1:9/')",
+    "todos": "async () => (await window.ordenApp.tasks()).openTodos()",
+    "canvas": f"() => {WS}.newCanvas()",
+    "pages": f"() => {WS}.createPages(undefined, 'Front.pages')",
+    "settings": "() => window.ordenApp.settings.show('general')",
+}
+WHOLE = """
+(marks) => {
+  const ws = window.ordenApp.workspace
+  const bad = []
+  const panes = ws.panes.all
+  const ids = ws.tabs.map((one) => one.id)
+  if (new Set(ids).size !== ids.length) bad.push('a tab is held twice')
+  if (ws.tabs.some((one) => !panes.some((pane) => pane.id === one.paneId))) bad.push('a tab sits in a pane that is gone')
+  if (!panes.some((pane) => pane.id === ws.panes.focusedId)) bad.push('the pane worked in is gone')
+  if (document.querySelectorAll('[data-pane]').length !== panes.length) bad.push('not every pane is drawn once')
+  for (const pane of panes) {
+    const held = ws.tabsIn(pane.id).map((one) => one.id)
+    if (panes.length > 1 && !held.length) bad.push('a pane stands empty beside others')
+    const strips = [...document.querySelectorAll(`[data-strip="${pane.id}"]`)]
+    const drawn = strips.flatMap((one) => [...one.querySelectorAll('.pick')].map((pick) => pick.dataset.tab))
+    if (strips.length !== 1) bad.push(`a pane has ${strips.length} strips`)
+    else if (drawn.join() !== held.join()) bad.push(`a strip shows ${drawn.length} tabs of ${held.length}, or in another order`)
+    const tab = ws.showing(pane.id)
+    const card = document.querySelector(`[data-pane="${pane.id}"] .card`)
+    const shown = Object.keys(marks).filter((kind) => [...(card?.querySelectorAll(marks[kind]) ?? [])].some((one) => one.checkVisibility()))
+    const want = !tab ? '' : tab.kind === 'view' && tab.path === null && !marks[tab.kind] ? shown.join() : tab.kind
+    if (tab && !held.includes(tab.id)) bad.push('a pane shows a tab it does not hold')
+    if ((want in marks || want === '') && shown.join() !== want) bad.push(`a ${want || 'bare'} pane shows ${shown.join() || 'nothing'}`)
+  }
+  return bad
+}
+"""
+SHOWN = (
+    f"(() => {{ const marks = {json.dumps(MARKS)}; const card = document.querySelector('[data-pane] .card');"
+    " return Object.keys(marks).filter((one) => [...card.querySelectorAll(marks[one])].some((node) => node.checkVisibility())).join() })()"
+)
+LUCK = "const luck = (all) => all[Math.floor(Math.random() * all.length)]; const tab = luck(ws.tabs)?.id; const pane = luck(ws.panes.all).id;"
+ACTS = {
+    "a note": "ws.openBlank('N' + Math.random().toString(36).slice(2, 6), '# N')",
+    "a new tab": "ws.newTab()",
+    "a terminal": "ws.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k' + Math.random() }), 'Shell', null, true)",
+    "a page": "ws.openPage('http://127.0.0.1:9/' + Math.floor(Math.random() * 9))",
+    "split": "if (tab && ws.panes.all.length < 4) ws.split(Math.random() < 0.5 ? 'row' : 'column', tab)",
+    "close": "if (tab) ws.close(tab, false)",
+    "close a pane": "ws.closePane(pane)",
+    "activate": "if (tab) ws.activate(tab)",
+    "move": "if (tab) ws.moveTab(tab, pane, Math.random() < 0.5 ? null : 1)",
+    "drop": "if (tab) ws.dropTab(tab, { kind: 'pane', paneId: pane, zone: luck(['left', 'right', 'top', 'bottom', 'middle']) })",
+    "reopen": "void ws.reopenClosed()",
+    "read": "ws.toggleReading()",
+}
+KEYS = ("Control+Tab", "Control+Shift+Tab", "Control+w", "Control+Shift+t", "Control+t")
+def whole(page: Page, after: str, patience: float = 10) -> bool:
+    good = f"!({WHOLE})({json.dumps(MARKS)}).length"
+    try:
+        DRIVE.wait_for(page, good, after, patience)
+        return True
+    except SystemExit:
+        DRIVE.wrong(f"{after}: {page.evaluate(WHOLE, MARKS)}")
+        return False
+def pages(page: Page) -> None:
+    page.route("http://127.0.0.1:9/**", lambda route: route.fulfill(body="<p>page</p>", content_type="text/html"))
+@DRIVE.part(**DESK)
+def every_kind_after_every_kind(page: Page) -> None:
+    pages(page)
+    ids: dict[str, Any] = {}
+    for kind, code in KINDS.items():
+        page.evaluate(code)
+        page.locator(f"[data-pane] {MARKS[kind]}").first.wait_for()
+        ids[kind] = page.evaluate(f"() => {WS}.activeTabId")
+    kinds = list(ids)
+    for apart in range(1, len(kinds)):
+        for at in range(len(kinds)):
+            kind = kinds[(at * apart) % len(kinds)]
+            still(page)
+            page.mouse.click(*tab_press.tab_at(page.evaluate, tab_press.pick(ids[kind]), kind))
+            try:
+                DRIVE.wait_for(page, f"{SHOWN} === '{kind}'", f"{kind} alone", 10)
+            except SystemExit:
+                front = page.evaluate(f"() => {WS}.active?.kind")
+                DRIVE.wrong(
+                    f"the tab of the {kind} pressed, the pane shows {page.evaluate(SHOWN)} and the front is {front}"
+                )
+@DRIVE.part(**DESK)
+def any_run_of_acts(page: Page) -> None:
+    pages(page)
+    page.evaluate("() => { let at = 7; Math.random = () => (at = (at * 16807) % 2147483647) / 2147483647 }")
+    dice = random.Random(2373)
+    trail: list[str] = []
+    for _ in range(STEPS):
+        if dice.random() < 0.2:
+            key = dice.choice(KEYS)
+            trail.append(key)
+            page.keyboard.press(key)
+        else:
+            act = dice.choice(list(ACTS))
+            trail.append(act)
+            page.evaluate(f"async () => {{ const ws = {WS}; {LUCK} {ACTS[act]} }}")
+        if not whole(page, " | ".join(trail[-8:])):
+            break
+@DRIVE.part(**DESK)
+def notes_side_by_side(page: Page) -> None:
+    names = ["First", "Second", "Third", "Fourth", "Fifth"]
+    opened(DRIVE, page, *names)
+    stack = '.stack[data-region="editor"]'
+    page.evaluate(f"() => {WS}.toggleStacked()")
+    page.locator(f"{stack} .column .cm-content").nth(4).wait_for()
+    spines = [one.strip() for one in page.locator(f"{stack} .column .spine").all_inner_texts()]
+    DRIVE.check(spines == names, f"the columns are {spines}")
+    page.locator(f"{stack} .column .spine").first.click()
+    front_is(DRIVE, page, "First", "its spine pressed")
+    page.evaluate(f"() => {WS}.split('row')")
+    stacked = f"{WS}.panes.all.length === 2 && {WS}.panes.all.filter((one) => one.stacked).length === 1"
+    DRIVE.waited(page, stacked, "a pane split off to stand plain beside the columns", 10)
+    page.evaluate(f"() => {WS}.persist()")
+    page.reload()
+    DRIVE.ready(page)
+    DRIVE.waited(
+        page, f"{stacked} && document.querySelectorAll('{stack}').length === 1", "the columns after a reload", 10
+    )
+@DRIVE.part(**PHONE)
+def never_side_by_side_on_a_phone(page: Page) -> None:
+    DRIVE.seed(page, "# First\n\nWords.\n", "# Second\n\nWords.\n")
+    DRIVE.open_note(page, "First")
+    DRIVE.check(not page.evaluate(f"() => {WS}.canStack()"), "a phone offers notes side by side")
+raise SystemExit(DRIVE.play("a pane shows the tab in front, after any run of acts"))

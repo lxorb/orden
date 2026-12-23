@@ -1,172 +1,124 @@
 import json
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Page
 from harness import Drive
+from kit import DESK, PHONE
+from tabs_kit import WS, front_is, middle, opened, tree
 
 DRIVE = Drive(__file__)
-say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
-LEFT = """# The left note
-
-## First part
-
-Words in the first part.
-
-## Second part
-
-Words in the second part.
-"""
-RIGHT = """# The right note
-
-## Something else
-
-Words nobody is looking for.
-"""
-SEED = """
-async ([left, right]) => {
-  const ws = window.ordenApp.workspace
-  const root = ws.activeSpace.root
-  await ws.noteFrom(left, root)
-  await ws.noteFrom(right, root)
-  await ws.loadTree()
-  return ws.notes.map((one) => one.path)
-}
-"""
-SIDE = "aside.right"
-HOLD = (
-    '.tools .tool[aria-label="Stay on this note"], .tools .tool[aria-label="Follow the open note"]'
-)
-PANEL = """
-([side, hold]) => ({
-  rows: [...document.querySelectorAll(`${side} .body .row.heading .orden-row-label`)].map(
-    (one) => one.textContent,
-  ),
-  holding: document.querySelector(`${side} .body .holding`)?.textContent ?? null,
-  held: document.querySelector(hold)?.getAttribute('aria-pressed') ?? null,
-  tools: document.querySelectorAll(`${side} .tools .tool`).length,
-  active: window.ordenApp.workspace.active?.name ?? null,
-})
-"""
-def fresh(browser: Browser, label: str, finger: bool = False) -> Page:
-    context = browser.new_context(
-        viewport={"width": 1280, "height": 820} if not finger else {"width": 420, "height": 880},
-        color_scheme="light",
-        has_touch=finger,
-        is_mobile=finger,
-        **(
-            {}
-            if not finger
-            else {
-                "user_agent": "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36"
-                " (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
-            }
-        ),
-    )
-    page = context.new_page()
-    page.on("pageerror", lambda error: wrong(f"[{label}] page error: {error}"))
-    page.on(
-        "console",
-        lambda message: wrong(f"[{label}] console error: {message.text}")
-        if message.type == "error"
-        else None,
-    )
-    DRIVE.open(page)
-    say(f"[{label}] the space holds {page.evaluate(SEED, [LEFT, RIGHT])}")
-    page.wait_for_timeout(300)
-    return page
-def open_note(page: Page, starts: str) -> None:
+LEFT = "# Kestrel\n\n## First part\n\nWords in the first part.\n\n## Second part\n\nWords in the second.\n"
+RIGHT = "# Merlin\n\n## Something else\n\nWords nobody is looking for.\n"
+RIGHT_SIDE, LEFT_SIDE = "aside.right", "aside[data-sidebar]:not(.right)"
+HOLD, FOLLOW = '.tools .tool[aria-label="Stay on this note"]', '.tools .tool[aria-label="Follow the open note"]'
+ROWS = "[...document.querySelectorAll('aside.right .body .row.heading .orden-row-label')].map((one) => one.textContent).join()"
+SWITCHER = '[data-space-drop="switcher"]'
+def outline(page: Page, wanted: str, what: str) -> None:
+    DRIVE.waited(page, f"{ROWS} === {json.dumps(wanted)}", f"the outline of {wanted}: {what}", 10)
+def sides(page: Page, left: str | None, right: str | None, what: str) -> None:
+    said = f"{WS}.panel === {json.dumps(left)} && {WS}.rightPanel === {json.dumps(right)}"
+    if not DRIVE.waited(page, said, f"{left} left and {right} right: {what}", 10):
+        DRIVE.say(str(page.evaluate(f"() => [{WS}.panel, {WS}.rightPanel]")))
+@DRIVE.part(**DESK)
+def held_on_one_note(page: Page) -> None:
+    DRIVE.seed(page, LEFT, RIGHT)
+    DRIVE.open_note(page, "Kestrel")
+    page.evaluate(f"() => {WS}.showPanel('outline')")
+    outline(page, "First part,Second part", "the note in front")
+    page.locator(HOLD).click()
+    page.evaluate(f"() => {WS}.split('row')")
+    DRIVE.open_note(page, "Merlin")
+    page.locator(f"{RIGHT_SIDE} .body .holding", has_text="Kestrel").wait_for()
+    outline(page, "First part,Second part", "held while another note is in front")
+    page.locator(f"{RIGHT_SIDE} .body .row.heading", has_text="Second part").click()
+    front_is(DRIVE, page, "Kestrel", "a heading of the held panel pressed")
+    page.locator(FOLLOW).click()
+    page.evaluate(f"() => {WS}.panes.focusNext()")
+    front_is(DRIVE, page, "Merlin", "the other pane")
+    outline(page, "Something else", "following again")
+@DRIVE.part(**DESK)
+def moved_between_the_sides(page: Page) -> None:
+    opened(DRIVE, page, "Plan")
+    tree(page)
+    DRIVE.check(page.locator(f"{LEFT_SIDE} [role=tablist]").count() == 0, "a side with one panel draws tabs for it")
     page.evaluate(
-        """async (starts) => {
-          const ws = window.ordenApp.workspace
-          const note = ws.notes.find((one) => one.name.startsWith(starts))
-          await ws.openEntry(note.path, { activate: true })
-        }""",
-        starts,
+        f"() => {{ {WS}.movePanel('outline', 'left'); {WS}.movePanel('search', 'right'); {WS}.showPanel('search') }}"
     )
-    page.wait_for_timeout(500)
-def panel(page: Page) -> dict:
-    return page.evaluate(PANEL, [SIDE, HOLD])
-def drive_holding(browser: Browser) -> None:
-    page = fresh(browser, "desktop")
-    open_note(page, "The left note")
-    page.evaluate("() => window.ordenApp.workspace.showPanel('outline')")
-    page.wait_for_timeout(500)
-    following = panel(page)
-    say(f"[desktop] following the pane: {json.dumps(following, ensure_ascii=False)}")
-    shot(page, "01-following")
-    if following["rows"] != ["First part", "Second part"]:
-        wrong(f"the outline is not of the note being read: {following['rows']}")
-    if following["held"] != "false":
-        wrong("the panel says it is held before anybody held it")
-    if following["holding"] is not None:
-        wrong("a panel that follows says it is holding something")
-    page.locator(HOLD).first.click()
-    page.wait_for_timeout(400)
-    page.evaluate("() => window.ordenApp.workspace.split('row')")
-    page.wait_for_timeout(600)
-    open_note(page, "The right note")
-    holding = panel(page)
-    say(f"[desktop] held while the other note is open: {json.dumps(holding, ensure_ascii=False)}")
-    shot(page, "02-held")
-    if holding["active"] != "The right note.md":
-        wrong(f"the pane being worked in is not the right note: {holding['active']}")
-    if holding["rows"] != ["First part", "Second part"]:
-        wrong(f"the held outline followed the other pane: {holding['rows']}")
-    if holding["held"] != "true":
-        wrong("the panel does not say it is held")
-    if holding["holding"] != "The left note":
-        wrong(f"the panel does not say which note it is held on: {holding['holding']!r}")
-    page.locator(f"{SIDE} .body .row.heading", has_text="Second part").first.click()
-    page.wait_for_timeout(600)
-    landed = page.evaluate(
-        """() => ({
-          note: window.ordenApp.workspace.active?.name ?? null,
-          line: window.ordenApp.workspace.active?.line ?? null,
-        })"""
+    files = page.locator(f"{LEFT_SIDE} [role=tab][aria-label=Files]")
+    for _ in range(2):
+        files.click()
+        sides(page, "tree", "search", "the panel tab in front pressed")
+    page.locator(f"{LEFT_SIDE} [role=tab]:not([aria-label=Files])").first.click()
+    sides(page, "outline", "search", "another panel's tab pressed")
+    page.evaluate(f"() => {WS}.persist()")
+    page.reload()
+    DRIVE.ready(page)
+    sides(page, "outline", "search", "after a reload")
+    for side in ("left", "right"):
+        page.locator(f'[data-side-toggle="{side}"]').click()
+    sides(page, None, None, "both sides shut by their buttons")
+    page.locator('[data-side-toggle="left"]').click()
+    sides(page, "tree", None, "the left side opened again")
+@DRIVE.part(**DESK)
+def more_at_the_narrowest(page: Page) -> None:
+    page.evaluate(
+        f"() => {{ for (const one of ['tree', 'tasks']) {WS}.movePanel(one, 'right'); {WS}.showPanel('ask') }}"
     )
-    say(f"[desktop] after pressing a row: {json.dumps(landed)}")
-    shot(page, "03-jumped-back")
-    if landed["note"] != "The left note.md":
-        wrong(f"pressing a row in a held panel did not go to its note: {landed['note']}")
-    page.locator(HOLD).first.click()
-    page.wait_for_timeout(300)
-    page.evaluate("() => window.ordenApp.workspace.panes.focusNext()")
-    page.wait_for_timeout(600)
-    freed = panel(page)
-    say(f"[desktop] following again: {json.dumps(freed, ensure_ascii=False)}")
-    shot(page, "04-following-again")
-    if freed["holding"] is not None:
-        wrong("the panel still says it is holding something")
-    if freed["active"] != "The right note.md" or freed["rows"] != ["Something else"]:
-        wrong(f"the outline did not follow the pane again: {freed['rows']}")
-    page.context.close()
-def drive_links(browser: Browser) -> None:
-    page = fresh(browser, "links")
-    open_note(page, "The left note")
-    page.evaluate("() => window.ordenApp.workspace.showPanel('links')")
-    page.wait_for_timeout(500)
-    tools = page.evaluate("(side) => document.querySelectorAll(`${side} .tools .tool`).length", SIDE)
-    say(f"[links] the tools in the row: {tools}")
-    shot(page, "10-links")
-    if tools != 2:
-        wrong(f"the links panel offers {tools} tools, not the hold and the graph")
-    page.context.close()
-def drive_finger(browser: Browser) -> None:
-    page = fresh(browser, "phone", finger=True)
-    open_note(page, "The left note")
-    page.evaluate("() => window.ordenApp.workspace.showPanel('outline')")
-    page.wait_for_timeout(500)
-    tools = page.evaluate("(hold) => document.querySelectorAll(hold).length", HOLD)
-    say(f"[phone] hold buttons: {tools}")
-    shot(page, "20-phone")
-    if tools:
-        wrong("a screen that holds one document offers a panel to hold it against")
-    page.context.close()
-def main() -> int:
-    with DRIVE.session() as browser:
-        say("--- the outline, held ---")
-        drive_holding(browser)
-        say("--- the links panel ---")
-        drive_links(browser)
-        say("--- a finger ---")
-        drive_finger(browser)
-    return DRIVE.verdict("a panel can be held on one note while another is written in")
-raise SystemExit(main())
+    edge = page.locator(f"{RIGHT_SIDE} [role=separator].edge")
+    edge.press("End")
+    more = page.locator(f"{RIGHT_SIDE} [role=tab][aria-label=More]")
+    more.wait_for(state="detached")
+    tabs = page.locator(f"{RIGHT_SIDE} [role=tab]")
+    every = tabs.count()
+    edge.press("Home")
+    more.click()
+    rows = page.locator("[role=menu] [role=menuitem]")
+    rows.first.wait_for()
+    DRIVE.check(
+        rows.count() + tabs.count() - 1 == every, f"{rows.count()} panels behind More and {tabs.count() - 1} beside it, not {every}"
+    )
+    name = rows.first.inner_text().strip().splitlines()[0]
+    rows.first.click()
+    page.locator(f'{RIGHT_SIDE} [role=tab][aria-selected=true][aria-label="{name}"]').wait_for()
+@DRIVE.part(**DESK)
+def comes_out_at_the_edge(page: Page) -> None:
+    opened(DRIVE, page, "Plan")
+    page.evaluate(f"() => {{ {WS}.panel = null }}")
+    page.mouse.move(640, 400)
+    DRIVE.settled(page)
+    pane = page.locator("[data-pane]").first
+    before = pane.bounding_box()
+    page.mouse.move(0, 400)
+    over = "document.elementFromPoint(60, 400)?.closest('.panels aside')"
+    DRIVE.waited(page, f"!!{over}", "the shut list to come out over the note at the window's edge", 10)
+    DRIVE.check(pane.bounding_box() == before, "the note moved under the list that came out")
+    page.mouse.move(900, 400, steps=4)
+    DRIVE.waited(page, f"!{over}", "the list to go again", 10)
+def switcher(page: Page) -> None:
+    page.evaluate(
+        f"async () => {{ const first = {WS}.activeSpaceId; await {WS}.addSpace('Second'); await {WS}.showSpace(first) }}"
+    )
+    DRIVE.seed(page, *(f"# Row {at}\n\nA note.\n" for at in range(1, 13)))
+    tree(page)
+    touch = page.evaluate("() => navigator.maxTouchPoints > 0")
+    press = page.touchscreen.tap if touch else page.mouse.click
+    at = middle(page, SWITCHER)
+    shown = page.locator("[data-spaces-open]")
+    press(*at)
+    shown.locator("[data-space-drop]").nth(1).wait_for()
+    press(*at)
+    shown.wait_for(state="detached")
+    press(*at)
+    shown.wait_for()
+    before = page.evaluate(f"() => {WS}.active?.path ?? null")
+    press(*middle(page, "aside .row[data-path] >> nth=10"))
+    shown.wait_for(state="detached")
+    DRIVE.settled(page)
+    DRIVE.check(
+        page.evaluate(f"() => {WS}.active?.path ?? null") == before, "the press that put the spaces away opened the row under it"
+    )
+@DRIVE.part(**DESK)
+def the_spaces_by_mouse(page: Page) -> None:
+    switcher(page)
+@DRIVE.part(**PHONE)
+def the_spaces_by_finger(page: Page) -> None:
+    switcher(page)
+raise SystemExit(DRIVE.play("a panel stays where it is put, on the note it is held on"))

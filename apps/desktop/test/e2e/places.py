@@ -1,0 +1,106 @@
+import json
+from playwright.sync_api import Browser, Page
+from harness import Drive
+from kit import DESK, png
+from tabs_kit import WS, asset, front_is, opened, tab
+
+DRIVE = Drive(__file__)
+CLOSE = 4
+BOX = "(document.querySelector('article.orden-write')?.closest('.scroller') ?? window.orden.scrollDOM)"
+PAGE = "(document.querySelector('article.orden-write') ?? window.orden.contentDOM)"
+PART = (
+    "## Part kw{n}a\n\nWords of kw{n}b run on for a while, with $x_{n}$ inline and more words to wrap the line.\n\n"
+    "$$\n\\text{{kw{n}c}} = \\frac{{i^2}}{{2}}\n$$\n\n![a picture](wide.png)\n\n> [!note] Callout kw{n}d\n> inside\n\n"
+    "- item kw{n}e\n- another\n\n![[Inner]]\n\n"
+)
+TOP = """(() => {
+  const edge = window.orden.scrollDOM.getBoundingClientRect().top
+  const line = [...window.orden.contentDOM.querySelectorAll('.cm-line')].find((one) => one.textContent && one.getBoundingClientRect().bottom > edge)
+  return [line?.textContent, line ? Math.round(line.getBoundingClientRect().top - edge) : 0]
+})()"""
+AT = f"""
+(word) => {{
+  const edge = {BOX}.getBoundingClientRect().top
+  const one = [...{PAGE}.children].find((node) => node.textContent.includes(word) && node.getBoundingClientRect().height)
+  return one ? one.getBoundingClientRect().top - edge : null
+}}
+"""
+STEADY = f"""
+([word, lift]) => new Promise((done) => {{
+  let same = 0, frames = 0
+  const look = () => {{
+    const at = ({AT})(word)
+    if (at === null) {BOX}.scrollTop += 400
+    else if (Math.abs(at + lift) > 1) {{ {BOX}.scrollTop += at + lift; same = 0 }}
+    else same += 1
+    if (same > 12 || ++frames > 300) done(at)
+    else requestAnimationFrame(look)
+  }}
+  look()
+}})
+"""
+def turned(page: Page, word: str, was: float, read: bool, what: str) -> None:
+    page.evaluate(f"() => {WS}.toggleReading()")
+    page.locator("article.orden-write").first.wait_for(state="visible" if read else "detached")
+    near = f"(() => {{ const at = ({AT})('{word}'); return at !== null && Math.abs(at - {was}) <= {CLOSE} }})()"
+    if not DRIVE.waited(page, near, f"{word} where it was, {what}", 5):
+        DRIVE.say(f"{word} stood {was} px from the top, then {page.evaluate(AT, word)}")
+@DRIVE.part(**DESK)
+def reading_and_editing(page: Page) -> None:
+    asset(page, "wide.png", png(800, 300), "image/png")
+    DRIVE.seed(page, "# Inner\n\nInner words.\n", "# Switching\n\n" + "".join(PART.format(n=n) for n in range(1, 9)))
+    DRIVE.open_note(page, "Switching")
+    for word, lift in (("kw1b", 30), ("kw3d", 0), ("kw6b", -12)):
+        was = page.evaluate(STEADY, [word, lift])
+        turned(page, word, was, True, "turned to reading")
+        turned(page, word, was, False, "turned back to editing")
+@DRIVE.part(**DESK)
+def switching_tabs(page: Page) -> None:
+    names = ("Alder", "Birch")
+    DRIVE.seed(
+        page, *(f"# {name}\n\n" + "\n\n".join(f"{name} line {at} runs on." for at in range(1, 200)) for name in names)
+    )
+    left = {}
+    for name, top in (("Alder", 1800), ("Birch", 900)):
+        DRIVE.open_note(page, name)
+        DRIVE.wait_for(page, f"window.orden?.state.doc.toString().includes('{name} line 1 ')", f"{name} in the editor")
+        page.evaluate(f"() => {{ window.orden.scrollDOM.scrollTop = {top} }}")
+        DRIVE.wait_for(page, "window.orden.scrollDOM.scrollTop > 500", f"{name} scrolled")
+        DRIVE.settled(page)
+        left[name] = page.evaluate(f"() => {TOP}")
+    for how in ("its tab", "the list", "its tab"):
+        for name in names:
+            if how == "its tab":
+                page.locator(tab(name)).click()
+            else:
+                DRIVE.open_note(page, name)
+            front_is(DRIVE, page, name, how)
+            words, off = left[name]
+            there = f"(([words, off]) => words === {json.dumps(words)} && Math.abs(off - {off}) <= {CLOSE})({TOP})"
+            if not DRIVE.waited(page, there, f"{name} by {how} where it was left", 10):
+                DRIVE.say(f"left at {left[name]}, now at {page.evaluate(f'() => {TOP}')}")
+STATE = """
+JSON.stringify([
+  document.querySelector('[data-time-range] [role=radio][aria-checked=true]')?.textContent.trim(),
+  document.querySelector('[data-time-range]')?.textContent.replace(/\\s+/g, ' ').trim(),
+])
+"""
+@DRIVE.part(bare=True)
+def a_view_as_it_was_left(browser: Browser) -> None:
+    page = DRIVE.page(browser, **DESK)
+    page.add_init_script(
+        "localStorage.setItem('orden:hidden-kinds', JSON.stringify(['experimental', 'experimental-time']))"
+    )
+    DRIVE.open(page)
+    opened(DRIVE, page, "Plan")
+    page.evaluate(f"() => {WS}.openUnsaved('time', '{{\"view\":\"day\"}}', 'Time tracker')")
+    page.locator("[data-time-range] [role=radio]", has_text="Week").first.click()
+    page.locator('[data-time-range] button[aria-label*="revious"]').first.click()
+    DRIVE.settled(page)
+    before = page.evaluate(f"() => {STATE}")
+    DRIVE.check(json.loads(before)[0] == "Week", f"the week was not chosen: {before}")
+    page.locator(tab("Plan")).click()
+    page.locator("[data-time-tab]").wait_for(state="hidden")
+    page.locator(tab("Time tracker")).click()
+    DRIVE.waited(page, f"{STATE} === {json.dumps(before)}", "the week looked at before", 10)
+raise SystemExit(DRIVE.play("what was looked at stands where it was left"))
