@@ -102,7 +102,7 @@ export class OpenDocuments {
       for (const note of this.unwritten()) if (gone(note) && !shown.includes(note)) note.path = null
       return
     }
-    for (const note of this.all) {
+    for (const note of this.living) {
       const to = note.path === null ? null : movedTo(note.path, op.from, op.to)
       if (to === null) continue
       note.path = to
