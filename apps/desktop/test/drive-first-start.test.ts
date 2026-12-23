@@ -32,7 +32,6 @@ function answers(name: string, seen = new Set<string>()): boolean {
 }
 describe('a drive CI runs on a fresh profile', () => {
   test('is found', () => {
-    expect(launchers).toContain('pinch-drive.py')
     expect(launchers).toContain('outside-drop-drive.py')
     expect(launchers).toContain('web-tab-drive.py')
   })

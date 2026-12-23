@@ -1,19 +1,9 @@
 from __future__ import annotations
-import argparse
-import http.server
-import json
-import os
-import pathlib
-import secrets
-import shutil
-import subprocess
 import sys
-import tempfile
-import threading
 import time
+from collections.abc import Callable
 from typing import Any
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint
+from native_app import Driven, Site, box, middle, run, to_screen, waited
 
 PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width"><title>pinch</title>
 <body style="margin:0;font:16px sans-serif">
@@ -30,60 +20,6 @@ const tell = () => fetch('/said', {
 }).catch(() => {})
 setInterval(tell, 150)
 </script>"""
-SAID: dict[str, Any] = {}
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(PAGE)))
-        self.end_headers()
-        self.wfile.write(PAGE)
-    def do_POST(self) -> None:  # noqa: N802 - the standard library's name
-        size = int(self.headers.get("content-length") or 0)
-        try:
-            SAID.clear()
-            SAID.update(json.loads(self.rfile.read(size) or b"{}"))
-        except ValueError:
-            pass
-        self.send_response(204)
-        self.end_headers()
-def settled(seconds: float = 2.0) -> dict[str, Any]:
-    time.sleep(seconds)
-    return dict(SAID)
-def waited(test: Any, seconds: float = 10.0) -> dict[str, Any]:
-    until = time.monotonic() + seconds
-    while time.monotonic() < until:
-        now = dict(SAID)
-        if now and test(now):
-            return now
-        time.sleep(0.2)
-    return dict(SAID)
-INNER = (
-    "const i = window.__TAURI_INTERNALS__;"
-    "const at = await i.invoke('plugin:window|inner_position', { label: 'main' });"
-    "const scale = await i.invoke('plugin:window|scale_factor', { label: 'main' });"
-    "return { x: at.x, y: at.y, scale, ratio: devicePixelRatio }"
-)
-PANE = (
-    "(() => { const all = orden.pages.each().map(([, one]) => one.sent)"
-    ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
-)
-def middle_of_the_page(app: App) -> tuple[float, float]:
-    pane = None
-    until = time.monotonic() + 30
-    while time.monotonic() < until and not isinstance(pane, dict):
-        pane = app.eval(PANE)
-        time.sleep(0.5)
-    inner = app.eval(INNER)
-    if not isinstance(pane, dict) or not isinstance(inner, dict):
-        raise SystemExit(f"the page was never shown: {pane} {inner}")
-    across = pane["x"] + pane["width"] / 2
-    down = pane["y"] + pane["height"] / 2
-    if sys.platform == "darwin":
-        return inner["x"] / inner["scale"] + across, inner["y"] / inner["scale"] + down
-    return inner["x"] + across * inner["ratio"], inner["y"] + down * inner["ratio"]
 class Windows:
     def __init__(self) -> None:
         import ctypes
@@ -165,67 +101,39 @@ class Linux:
             apart = 300 + step * 15
             self.fingers([(2000 - apart, 1250), (2000 + apart, 1250)])
         self.fingers([None, None])
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def still(site: Site, test: Callable[[dict[str, Any]], bool] = lambda _: True, seconds: float = 10) -> dict[str, Any]:
+    alike = lambda: site.said[-1] if len(site.said) > 4 and all(one == site.said[-1] for one in site.said[-5:]) and test(site.said[-1]) else None  # noqa: E731
+    return waited(alike, seconds, 0.05) or (site.said[-1] if site.said else {})
+def walk(app: Driven, _: object) -> None:
     if sys.platform == "darwin":
         print("a Mac's trackpad magnify cannot be made from outside the app on this machine; not driven")
-        return 0
+        return
     engine: Any = Windows() if sys.platform == "win32" else Linux()
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/pinch"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-pinch-spaces-"))
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
-    wrong: list[str] = []
-    try:
-        app = endpoint(config, process.pid, secret)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true")
-        time.sleep(2)
-        app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
-        first = waited(lambda now: "scale" in now, 40)
-        if not first:
-            raise SystemExit("the page never said how it is drawn")
-        before = settled()
-        at = middle_of_the_page(app)
-        print(f"before: {before}; the fingers at {at}", flush=True)
-        engine.pinch(at)
-        after = waited(lambda now: now["scale"] > 1.05 or now["seen"] < before["seen"] * 0.95)
-        after = settled(1.0) or after
-        kept = app.eval("localStorage.getItem('orden:web-zooms')")
-        print(f"after a pinch: {after}; zooms kept: {kept!r}", flush=True)
-        magnified = after.get("scale", 1) > 1.05 or after.get("seen", 0) < before["seen"] * 0.95
-        if not magnified:
-            wrong.append(f"a pinch did not magnify the page: {before} -> {after}")
-        if abs(after.get("ratio", 0) - before["ratio"]) > 0.001:
-            wrong.append(f"a pinch changed the page's zoom: {before['ratio']} -> {after.get('ratio')}")
-        if kept not in (None, "{}"):
-            wrong.append(f"a pinch was kept as the site's zoom: {kept!r}")
-        if after.get("wheels", 0) <= before.get("wheels", 0):
-            wrong.append(f"the page never heard the pinch as Ctrl and the wheel: {after}")
-        if isinstance(engine, Windows):
-            engine.ctrl_wheel(at)
-            zoomed = waited(lambda now: now["ratio"] > before["ratio"] * 1.05)
-            print(f"after Ctrl and the wheel: {zoomed}", flush=True)
-            if zoomed.get("ratio", 0) <= before["ratio"] * 1.05:
-                wrong.append(f"Ctrl and the wheel no longer zoom the page: {zoomed}")
-    finally:
-        ended(process)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+    app.start()
+    site = app.site(PAGE)
+    pane = box(app, app.opened(site.url))
+    before = still(site, seconds=40)
+    if not before:
+        raise SystemExit("the page never said how it is drawn")
+    at = to_screen(app)(*middle(pane))
+    print(f"before: {before}; the fingers at {at}", flush=True)
+    engine.pinch(at)
+    after = still(site, lambda now: now["scale"] > 1.05 or now["seen"] < before["seen"] * 0.95)
+    kept = app.eval("localStorage.getItem('orden:web-zooms')")
+    print(f"after a pinch: {after}; zooms kept: {kept!r}", flush=True)
+    if after["scale"] <= 1.05 and after["seen"] >= before["seen"] * 0.95:
+        app.wrong.append(f"a pinch did not magnify the page: {before} -> {after}")
+    if abs(after["ratio"] - before["ratio"]) > 0.001:
+        app.wrong.append(f"a pinch changed the page's zoom: {before['ratio']} -> {after['ratio']}")
+    if kept not in (None, "{}"):
+        app.wrong.append(f"a pinch was kept as the site's zoom: {kept!r}")
+    if after["wheels"] <= before["wheels"]:
+        app.wrong.append(f"the page never heard the pinch as Ctrl and the wheel: {after}")
+    if isinstance(engine, Windows):
+        engine.ctrl_wheel(at)
+        zoomed = still(site, lambda now: now["ratio"] > before["ratio"] * 1.05)
+        print(f"after Ctrl and the wheel: {zoomed}", flush=True)
+        if zoomed["ratio"] <= before["ratio"] * 1.05:
+            app.wrong.append(f"Ctrl and the wheel no longer zoom the page: {zoomed}")
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk)

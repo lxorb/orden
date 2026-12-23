@@ -16,7 +16,7 @@ import time
 from typing import Any
 from devtools import Session, targets
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, forward, known, quit_as_a_person
+from native_app import App, box, config_of, endpoint, forward, known, middle, quit_as_a_person, to_screen
 
 KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm4E3EbEEMas0rGBZRWZoOyGu3Z/1Y22lP3fgQOsPwbaq9e8ON7honIRq3ElbT+VLAQOIGJbY4RjdYeUUW28wp4E7rqpINGjPbGX413t7tlgq9+ePjxIGJofzLkXwooA1c2daTlX/Gz1IZYJYhi59i4UWOfhc245xMs/XoUzBJOAzGK91qKKSjWSMxQAqZpxCxeMDsFGWJLKR1d6rWoGSO9/LjyigCaFTTB6OTWu8jalQ+z0LtbnIK20vHPmXe6LMsRX4Jz+pkQR8SdOQZ7R1JuhHmLrsqzGzgJTn7040vU1WjCDP5TpVeHP7PyWHbxrrjijUx8HxxVKF5jKPazGoCQIDAQAB"
 ID = "pdpohffpigmmcalppcomfihphbdjlckg"
@@ -237,13 +237,11 @@ class Drive:
             self.fail(f"the popup did not show what it read: {said!r} (listed: {problem})")
         return json.loads(said)
     def acted(self, tab: str) -> None:
-        select = importlib.import_module("web-select-drive")
         hand = importlib.import_module("parity-keys-drive").Input()
         self.shown(tab)
         assert self.app is not None and self.process is not None
         forward(self.app, self.process.pid)
-        pane = self.waited(f"(() => {{ {select.PANE % json.dumps(tab)} }})()", 20, "the page never filled its pane")
-        at = select.screen(self.eval(select.INNER), pane, pane["width"] / 2, pane["height"] / 2)
+        at = to_screen(self.app)(*middle(box(self.app, tab)))
         hand.click(*at)
         hand.chord("Mod-Shift-k")
         hand.click(*at, right=True)

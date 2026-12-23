@@ -16,6 +16,7 @@ CODE = f"""(() => {{
   if (kept === null || kept.startsWith('{{')) localStorage.setItem({json.dumps(SETUP)}, '"done"')
   if (window.ordenApp?.setup?.showing) window.ordenApp.setup.finish()
   else if (kept?.startsWith('{{')) {{
+    window.__leaving = true
     setTimeout(() => location.reload(), 100)
     return 'set up'
   }}
