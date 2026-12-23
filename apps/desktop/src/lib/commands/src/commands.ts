@@ -82,15 +82,11 @@ import { showFeedback } from '../../surfaces/src/api'
 import { commandRows, commandRowsLoaded, formerNames, runCommand, settingsWindow } from '@orden/contracts'
 import type { DialogAnswer, ExportRun, Reach } from '@orden/contracts'
 
-async function openCustomCss() {
-  if (!isNative) return
-  const path = await invoke<string>('custom_css_path')
-  await workspace.open(path)
-}
-async function openSnippets() {
-  if (!isNative) return
-  const path = await invoke<string>('snippets_path')
-  await workspace.open(path)
+const opened = async (path: 'custom_css_path' | 'snippets_path') => workspace.open(await invoke<string>(path))
+async function revealed(dir: 'log_dir' | 'theme_dir') {
+  const path = await invoke<string>(dir)
+  const { reveal } = await import('../../files-out/src/api')
+  await reveal(path)
 }
 export function paletteCommands(view?: EditorView): Command[] {
   const folded = new Set(commandRows('export', view).map((one) => one.id))
@@ -126,19 +122,6 @@ function importCommands(): Command[] {
     commanded('import-notion', 'Import from Notion', 'import.notion'),
     ...(isDesktop ? [{ id: 'import-zen', label: 'Import from Zen', run: asked('import.zen') }] : []),
   ]
-}
-async function openLog() {
-  if (!isDesktop) return
-  const path = await invoke<string>('log_dir')
-  const { reveal } = await import('../../files-out/src/api')
-  await reveal(path)
-}
-async function openThemesFolder() {
-  if (!isDesktop) return
-  const dir = await invoke<string>('theme_dir')
-  const { reveal } = await import('../../files-out/src/api')
-  await reveal(dir)
-  await theme.reload()
 }
 export interface Command extends MenuAction {
   id: string
@@ -178,20 +161,8 @@ function tabCommands(): Command[] {
   const id = workspace.activeTabId ?? ''
   const tab = workspace.active
   return [
-    {
-      id: 'close-right',
-      label: closeAfterLabel(),
-      hint: shortcuts.hint('app.close-right'),
-      disabled: workspace.closesAround(id, 'right') === 0,
-      run: () => void workspace.closeAround(id, 'right'),
-    },
-    {
-      id: 'close-all',
-      label: 'Close all tabs',
-      hint: shortcuts.hint('app.close-all'),
-      disabled: workspace.closesAround(id, 'all') === 0,
-      run: () => void workspace.closeAround(id, 'all'),
-    },
+    keyed('close-right', closeAfterLabel(), 'app.close-right', { disabled: !workspace.closesAround(id, 'right') }),
+    keyed('close-all', 'Close all tabs', 'app.close-all', { disabled: !workspace.closesAround(id, 'all') }),
     keyed('deselect-tab', 'Deselect tab', 'app.deselect-tab', { disabled: !tab }),
     keyed('deselect-all', 'Deselect all tabs', 'app.deselect-all', {
       disabled: !workspace.tabs.some((one) => workspace.panes.at(one.paneId)),
@@ -394,17 +365,17 @@ const LINKED: Block[] = [
   block('page-break', () => 'Page break', insertPageBreak),
 ]
 function recorded(view?: EditorView): Block[] {
-  return commandRows('record', view).map((row) => ({
-    id: row.id,
-    label: () => row.label,
-    apply: (target) => {
-      const ran = target === view ? row : commandRows('record', target).find((one) => one.id === row.id)
-      ran?.run()
-    },
-    ready: (target) =>
-      (target === view ? row : commandRows('record', target).find((one) => one.id === row.id))?.disabled !== true,
-    byHand: row.byHand === true,
-  }))
+  return commandRows('record', view).map((row) => {
+    const at = (target?: EditorView) =>
+      target === view ? row : commandRows('record', target).find((one) => one.id === row.id)
+    return {
+      id: row.id,
+      label: () => row.label,
+      apply: (target) => void at(target)?.run(),
+      ready: (target) => at(target)?.disabled !== true,
+      byHand: row.byHand === true,
+    }
+  })
 }
 function blocks(view?: EditorView): Block[] {
   return [...WRITTEN, ...recorded(view), ...LINKED]
@@ -531,7 +502,7 @@ export function appCommands(view?: EditorView): Command[] {
   const readOnly = space ? !canWriteAt(space.root) : false
   return without([
     ...(unsaved ? [{ id: 'save', label: 'Save', hint: shortcuts.saveHint, run: () => askPlace(unsaved.id) }] : []),
-    { id: 'new', label: 'New note', hint: shortcuts.hint('app.new'), run: entry('app.new') },
+    keyed('new', 'New note', 'app.new'),
     ...(todosOn() ? [keyed('quick-add', 'Add task', 'app.quick-add')] : []),
     ...commandRows('send', view),
     {
@@ -781,14 +752,22 @@ export function appCommands(view?: EditorView): Command[] {
           checked: swatch.id === theme.accent,
           run: () => theme.setAccent(swatch.id),
         }))),
-    ...(isDesktop ? [{ id: 'themes-folder', label: 'Open themes folder', run: () => void openThemesFolder() }] : []),
-    ...(isNative
+    ...(isDesktop
       ? [
-          { id: 'custom-css', label: 'Edit custom CSS', run: () => void openCustomCss() },
-          { id: 'snippets', label: 'Edit snippets', run: () => void openSnippets() },
+          {
+            id: 'themes-folder',
+            label: 'Open themes folder',
+            run: () => void revealed('theme_dir').then(() => theme.reload()),
+          },
         ]
       : []),
-    ...(isDesktop ? [{ id: 'logs', label: 'Open the log file', run: () => void openLog() }] : []),
+    ...(isNative
+      ? [
+          { id: 'custom-css', label: 'Edit custom CSS', run: () => void opened('custom_css_path') },
+          { id: 'snippets', label: 'Edit snippets', run: () => void opened('snippets_path') },
+        ]
+      : []),
+    ...(isDesktop ? [{ id: 'logs', label: 'Open the log file', run: () => void revealed('log_dir') }] : []),
     {
       id: 'update',
       label: 'Check for updates',
@@ -805,12 +784,7 @@ export function appCommands(view?: EditorView): Command[] {
       disabled: !workspace.unfolded,
     }),
     keyed('outline-panel', 'Outline', 'app.outline'),
-    {
-      id: 'search-space',
-      label: 'Search this space',
-      hint: shortcuts.hint('app.search'),
-      run: entry('app.search', view),
-    },
+    keyed('search-space', 'Search this space', 'app.search', {}, view),
     keyed('links-panel', 'Links', 'app.links'),
     ...(__AI__ && !viewport.touch ? [keyed('ask-panel', 'Ask', 'app.ask')] : []),
     ...(__AI__ ? [keyed('quick-question', 'Quick question', 'app.quick-question')] : []),
@@ -838,16 +812,7 @@ export function appCommands(view?: EditorView): Command[] {
           commanded('pass-new-login', 'New login', 'pass.new-login'),
           commanded('pass-generate', 'Generate password', 'pass.generate'),
         ]),
-    ...(todosOn()
-      ? [
-          {
-            id: 'todos',
-            label: 'Todos',
-            hint: shortcuts.hint('app.tasks'),
-            run: entry('app.tasks'),
-          },
-        ]
-      : []),
+    ...(todosOn() ? [keyed('todos', 'Todos', 'app.tasks')] : []),
     ...(timeOn()
       ? [
           keyed('time-tab', 'Open time tracker', 'time.tab'),
