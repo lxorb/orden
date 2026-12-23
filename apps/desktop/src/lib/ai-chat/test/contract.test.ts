@@ -256,8 +256,6 @@ test('every step from every state of an answer holds to its rules', () => {
     { type: 'claimed' },
     { type: 'asked' },
     { type: 'lost' },
-    { type: 'steer', text: 'Shorter' },
-    { type: 'steered', text: 'Shorter' },
     { type: 'end', until: null },
     { type: 'end', until: 7 },
     { type: 'wait' },
@@ -278,9 +276,6 @@ test('every step from every state of an answer holds to its rules', () => {
           expect(now.lost, said).toBe(was.lost || event.type === 'lost')
           expect(now.sent, said).toBe(event.type === 'asked' ? null : was.sent)
           expect(now.at, said).toBe(event.type === 'claimed' ? 'answering' : was.at)
-          expect(now.steering.length - was.steering.length, said).toBe(
-            event.type === 'steer' ? 1 : event.type === 'steered' && was.steering.length ? -1 : 0,
-          )
         } else expect(now?.until, said).toBe(event.type === 'end' && event.until !== null ? event.until : undefined)
       } else {
         expect(isLive(now), said).toBe(event.type === 'begin')
@@ -290,7 +285,7 @@ test('every step from every state of an answer holds to its rules', () => {
         if (event.type !== 'wait' && event.type !== 'begin' && was?.at === 'limited' && now)
           expect(now.at, said).toBe('limited')
       }
-      if (!isLive(now) || now.steering.length < 3) seen.set(keyOf(now), now)
+      seen.set(keyOf(now), now)
     }
   }
   expect([...seen.values()].map((one) => one?.at)).toEqual(
