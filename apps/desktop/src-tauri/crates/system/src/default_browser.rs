@@ -234,34 +234,24 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     use super::{is_ours, kept, ENTRIES};
-    use std::path::PathBuf;
     use tauri::AppHandle;
     use tauri_plugin_deep_link::DeepLinkExt as _;
 
     pub fn is_default(_app: &AppHandle) -> bool {
         ["http", "https"].into_iter().all(|scheme| {
-            handler_of(scheme).is_some_and(|entry| is_ours(&entry) && installed(&entry))
+            handler_of(scheme)
+                .is_some_and(|entry| is_ours(&entry) && (sandboxed() || on_disk(&entry)))
         })
     }
     fn sandboxed() -> bool {
         std::env::var_os("FLATPAK_ID").is_some() || std::env::var_os("SNAP").is_some()
     }
-    fn home_under(variable: &str, fallback: &str) -> Option<PathBuf> {
-        std::env::var_os(variable)
-            .filter(|dir| !dir.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
-    }
     pub fn first_on_disk<'a>(entries: &[&'a str]) -> Option<&'a str> {
-        let own = home_under("XDG_DATA_HOME", ".local/share");
         let system = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
-        kept(entries, own, &system, std::path::Path::is_file)
+        kept(entries, dirs::data_dir(), &system, std::path::Path::is_file)
     }
     fn on_disk(entry: &str) -> bool {
         first_on_disk(&[entry]).is_some()
-    }
-    fn installed(entry: &str) -> bool {
-        sandboxed() || on_disk(entry)
     }
     pub fn carry_former(app: &AppHandle) {
         if sandboxed() {
@@ -270,11 +260,7 @@ mod platform {
         let Some(now) = ENTRIES.into_iter().find(|entry| on_disk(entry)) else {
             return;
         };
-        let lists = crate::former_desktop::lists(
-            home_under("XDG_CONFIG_HOME", ".config"),
-            home_under("XDG_DATA_HOME", ".local/share"),
-        );
-        for list in lists {
+        for list in crate::former_desktop::lists(dirs::config_dir(), dirs::data_dir()) {
             if let Err(trouble) = crate::former_desktop::carried(&list, now) {
                 orden_base::logs::say(app, "warn", &format!("default apps: {trouble}"));
             }
