@@ -428,12 +428,17 @@ function tapped(points: readonly InkPoint[]): InkPoint[] {
 }
 const TOLERANCE = 0.12
 const FURTHEST = 0.3
+const SPAN = 1024
 export function simplified(points: readonly InkPoint[], tolerance: number, swell = 0): InkPoint[] {
   if (points.length < 3) return [...points]
+  const last = points.length - 1
   const keep = new Uint8Array(points.length)
-  keep[0] = 1
-  keep[points.length - 1] = 1
-  const stack: [number, number][] = [[0, points.length - 1]]
+  keep[last] = 1
+  const stack: [number, number][] = []
+  for (let from = 0; from < last; from += SPAN) {
+    keep[from] = 1
+    stack.push([from, Math.min(from + SPAN, last)])
+  }
   while (stack.length) {
     const span = stack.pop()
     if (!span) break
