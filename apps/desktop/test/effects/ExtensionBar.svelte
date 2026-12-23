@@ -11,7 +11,7 @@
   open={extensions.popped?.id ?? null}
   onpress={(id: string, anchor: HTMLElement) => {
     opener = anchor
-    extensions.open(id, 'tab', null)
+    extensions.open(id, 'tab')
   }}
   onlist={() => undefined}
   onadd={() => undefined}

@@ -139,11 +139,11 @@ test('a removal the crate could not do says why, until the next one does', async
   expect(extensions.failed).toBeNull()
 })
 test('one popup at a time, and pressing its button again closes it', () => {
-  extensions.open('a', 't1', null)
-  expect(extensions.popped).toEqual({ id: 'a', tab: 't1', store: null })
-  extensions.open('b', 't1', 'space_1')
+  extensions.open('a', 't1')
+  expect(extensions.popped).toEqual({ id: 'a', tab: 't1' })
+  extensions.open('b', 't1')
   expect(extensions.popped?.id).toBe('b')
-  extensions.open('b', 't1', 'space_1')
+  extensions.open('b', 't1')
   expect(extensions.popped).toBeNull()
 })
 const RECT = { x: 10, y: 20, width: 25, height: 25 }
@@ -156,7 +156,7 @@ test('a popup waits on a busy browser, asking again each second until it is buil
     await extensions.load()
     asked.length = 0
     builds.push(NOT_ANSWERING, NOT_ANSWERING, null)
-    extensions.open('a', 't1', null)
+    extensions.open('a', 't1')
     const popped = extensions.popped
     if (!popped) throw new Error('no popup')
     const building = extensions.build(popped, () => RECT)
@@ -173,13 +173,13 @@ test('a popup waits on a busy browser, asking again each second until it is buil
 test('a popup that cannot be opened closes and says why on its button, and the app goes on', async () => {
   await extensions.load()
   builds.push('that popup could not be opened: no')
-  extensions.open('a', 't1', null)
+  extensions.open('a', 't1')
   const popped = extensions.popped
   if (!popped) throw new Error('no popup')
   await extensions.build(popped, () => RECT)
   expect(extensions.popped).toBeNull()
   expect(extensions.list[0]?.problem).toBe('that popup could not be opened: no')
-  extensions.open('a', 't1', null)
+  extensions.open('a', 't1')
   const again = extensions.popped
   if (!again) throw new Error('no popup')
   await extensions.build(again, () => RECT)
@@ -192,7 +192,7 @@ test('a popup closed while its browser was busy is never built, and one closed w
     await extensions.load()
     asked.length = 0
     builds.push(NOT_ANSWERING)
-    extensions.open('a', 't1', null)
+    extensions.open('a', 't1')
     const popped = extensions.popped
     if (!popped) throw new Error('no popup')
     const building = extensions.build(popped, () => RECT)
@@ -205,7 +205,7 @@ test('a popup closed while its browser was busy is never built, and one closed w
     vi.useRealTimers()
   }
   asked.length = 0
-  extensions.open('a', 't1', null)
+  extensions.open('a', 't1')
   const late = extensions.popped
   if (!late) throw new Error('no popup')
   const building = extensions.build(late, () => RECT)
@@ -256,7 +256,7 @@ describe('what a popup says', () => {
   })
   test('a size keeps the popup open; closing, a refusal or an unknown answer closes it, and only a refusal or an unknown answer leaves words on its button', async () => {
     await extensions.load()
-    extensions.open('a', 't1', null)
+    extensions.open('a', 't1')
     const popped = extensions.popped
     if (!popped) throw new Error('no popup')
     expect(extensions.heardPopup(popped, { kind: 'size', width: 320, height: 480 })).toEqual({
@@ -272,7 +272,7 @@ describe('what a popup says', () => {
       [{ kind: 'grown' }, POPUP_UNKNOWN],
     ] as const) {
       await extensions.load()
-      extensions.open('a', 't1', null)
+      extensions.open('a', 't1')
       const one = extensions.popped
       if (!one) throw new Error('no popup')
       asked.length = 0

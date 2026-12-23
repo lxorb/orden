@@ -15,10 +15,18 @@ use crate::engine::WebData;
 const LABEL: &str = "web-";
 const OWN: &str = "own-";
 const PRIVATE: &str = "private";
+const GLOBAL: &str = "global";
 static STANDING: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 fn page_label_of(tab: &str, data: &WebData, private: bool) -> String {
-    let home = if private { PRIVATE } else { data.store().unwrap_or("global") };
+    let home = if private { PRIVATE } else { data.store().unwrap_or(GLOBAL) };
     format!("{LABEL}{tab}/{}", home.replace('.', ":"))
+}
+pub fn data_of(label: &str) -> Result<WebData, String> {
+    match label.rsplit_once('/') {
+        Some((_, PRIVATE | GLOBAL)) => Ok(WebData::GLOBAL),
+        Some((_, store)) => WebData::named(Some(&store.replace(':', "."))),
+        None => Err("that is not a tab's page".to_string()),
+    }
 }
 fn stand(tab: &str, label: &str) {
     let before = STANDING.held().insert(tab.to_string(), label.to_string());
@@ -1118,6 +1126,8 @@ mod tests {
             assert_eq!(opened_for(label), Some("t"));
             assert!(is_page(label));
             assert_eq!(super::is_private(label), *label == private);
+            let data = super::data_of(label).expect("its web data");
+            assert_eq!(page_label_of("t", &data, *label == private), *label);
         }
     }
     #[test]

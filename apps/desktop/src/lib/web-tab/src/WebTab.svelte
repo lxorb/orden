@@ -470,7 +470,7 @@
     if (one.popup) {
       if (anchor) hangs = under(anchor)
       opener = anchor ?? head?.querySelector<HTMLElement>(`[data-extension="${CSS.escape(one.id)}"]`) ?? null
-      extensions.open(one.id, tab.id, page.store)
+      extensions.open(one.id, tab.id)
       return
     }
     const options = await extensions.optionsOf(one.id)

@@ -85,7 +85,6 @@ export function updateDue(last: number | null, now: number): boolean {
 export interface Popped {
   id: string
   tab: string
-  store: string | null | undefined
 }
 export type PopupSaid =
   { kind: 'size'; width: number; height: number } | { kind: 'closed' } | { kind: 'failed'; problem: string }
@@ -200,10 +199,10 @@ class Extensions {
     const said = await invoke<[string, string] | null>('extensions_named', { link: url }).catch(() => null)
     return said ? said[1] : null
   }
-  open(id: string, tab: string, store: string | null | undefined): void {
+  open(id: string, tab: string): void {
     const one = this.list.find((each) => each.id === id)
     if (one && !runs(one)) return
-    this.pop(this.popped?.id === id && this.popped.tab === tab ? null : { id, tab, store })
+    this.pop(this.popped?.id === id && this.popped.tab === tab ? null : { id, tab })
   }
   close(which?: Popped): void {
     if (!which || this.popped === which) this.pop(null)
@@ -231,7 +230,6 @@ class Extensions {
           (await invoke<string | null>('extension_popup_open', {
             id: popped.id,
             tab: popped.tab,
-            store: popped.store ?? null,
             rect,
           })) ?? null
         if (this.popped !== popped) return null
