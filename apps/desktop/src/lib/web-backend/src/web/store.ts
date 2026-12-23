@@ -623,18 +623,15 @@ export const snapshots = {
       }
       return moved.size
     }),
-  prune: (stale: (taken: number[]) => Iterable<number>) =>
+  prune: (stale: (histories: number[][]) => number[][]) =>
     within(['snapshots'], 'readwrite', async (transaction) => {
       const store = transaction.objectStore('snapshots')
-      const rows = (await asked(store.getAll())) as SnapshotRow[]
-      const taken = new Map<string, number[]>()
-      for (const { notePath, taken_at } of rows) {
-        const all = taken.get(notePath)
-        if (all) all.push(taken_at)
-        else taken.set(notePath, [taken_at])
-      }
-      const going = new Map([...taken].map(([notePath, all]) => [notePath, new Set(stale(all))]))
-      const old = rows.filter((row) => going.get(row.notePath)?.has(row.taken_at))
+      const histories = new Map<string, SnapshotRow[]>()
+      for (const row of (await asked(store.getAll())) as SnapshotRow[])
+        histories.set(row.notePath, [...(histories.get(row.notePath) ?? []), row])
+      const all = [...histories.values()]
+      const going = stale(all.map((rows) => rows.map((row) => row.taken_at)))
+      const old = all.flatMap((rows, at) => rows.filter((row) => going[at]?.includes(row.taken_at)))
       for (const { id } of old) if (id !== undefined) store.delete(id)
       return old.length
     }),

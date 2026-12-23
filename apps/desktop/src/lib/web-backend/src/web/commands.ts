@@ -556,7 +556,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return version.content
   },
   rehome_snapshots: ({ from, to }) => snapshots.rehome(normalise(from), normalise(to)),
-  purge_snapshots: ({ days }) => snapshots.prune((taken) => staleSnapshots(taken, now(), days)),
+  purge_snapshots: ({ days }) => snapshots.prune((histories) => staleSnapshots(histories, days)),
   list_themes: listThemes,
   async read_theme({ path }) {
     const css = path.startsWith(THEMES) ? await meta.get(path) : undefined

@@ -130,9 +130,12 @@ mod tests {
 
     #[test]
     fn a_space_is_called_what_the_table_the_browser_is_held_to_says() {
-        let table = include_str!("../../../../src/lib/web-backend/test/space-names.json");
-        let names: BTreeMap<String, Option<String>> = serde_json::from_str(table).expect("it");
-        for (asked, called) in names {
+        #[derive(serde::Deserialize)]
+        struct Rules {
+            names: BTreeMap<String, Option<String>>,
+        }
+        let table = include_str!("../../../../src/lib/web-backend/test/rules.json");
+        for (asked, called) in serde_json::from_str::<Rules>(table).expect("the table").names {
             assert_eq!(folder_name(&asked), called, "{asked:?}");
         }
     }
