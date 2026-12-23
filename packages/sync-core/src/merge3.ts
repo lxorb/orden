@@ -555,7 +555,7 @@ export function ancestorOf(root: string, account: string, ...sides: readonly str
   add(root.slice(at), false)
   return out
 }
-export function mergedOn(base: string, local: string, remote: string): string {
+export function mergedApart(base: string, local: string, remote: string): string {
   const analysis = remembering(() => analysedApart(base, local, remote))
   const mine = [...analysis.alone.local, ...analysis.meetings.flatMap((one) => one.local)]
   const theirs = [...analysis.alone.remote, ...analysis.meetings.flatMap((one) => one.remote)]
