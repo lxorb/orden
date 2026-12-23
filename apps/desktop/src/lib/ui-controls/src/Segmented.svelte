@@ -5,16 +5,18 @@
     label,
     options,
     value,
+    named = false,
     onpick,
   }: {
     label: string
     options: { label: string; value: Value; disabled?: boolean; title?: string }[]
     value: Value
+    named?: boolean
     onpick: (value: Value) => void
   } = $props()
 </script>
 
-<div class="orden-segmented" role="radiogroup" aria-label={label} use:segmented>
+<div class="orden-segmented" class:has-names={named} role="radiogroup" aria-label={label} use:segmented>
   {#each options as one (one.value)}
     <button
       type="button"

@@ -5,10 +5,10 @@
   import SquareCheck from 'lucide/dist/esm/icons/square-check-big.mjs'
   import Undo from 'lucide/dist/esm/icons/undo-2.mjs'
   import { cubicOut } from 'svelte/easing'
-  import { DIVIDER, longPress, menu, SEARCH_MARK, segmented, TRASH_X } from '../../ui-kit/src/api'
+  import { DIVIDER, longPress, menu, TRASH_X } from '../../ui-kit/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { relativeStep } from '../../ui-controls/src/api'
+  import { relativeStep, SearchField, Segmented } from '../../ui-controls/src/api'
   import { dur, region, rowName, slide } from '../../platform/src/api'
   import { trash, type TrashItem } from '../../trash/src/api'
   import { settings } from './window.svelte'
@@ -179,37 +179,22 @@
     </div>
   {:else}
     <div class="tools">
-      <label class="orden-field search">
-        <svg class="orden-field-mark" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
-        <input
-          type="search"
-          bind:value={query}
-          placeholder="Search recently deleted"
-          aria-label="Search recently deleted"
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-        />
-      </label>
+      <SearchField
+        type="search"
+        value={query}
+        onvalue={(typed: string) => (query = typed)}
+        placeholder="Search recently deleted"
+        aria-label="Search recently deleted"
+        autocomplete="off"
+      />
       {#if kinds.length > 1}
-        <div class="orden-segmented has-names kinds" role="radiogroup" aria-label="Show" use:segmented>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={only === null}
-            class:on={only === null}
-            onclick={() => (only = null)}>All</button
-          >
-          {#each kinds as one (one.kind)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={only === one.kind}
-              class:on={only === one.kind}
-              onclick={() => (only = one.kind)}>{one.label}</button
-            >
-          {/each}
-        </div>
+        <Segmented
+          label="Show"
+          named
+          options={[{ value: null, label: 'All' }, ...kinds.map((one) => ({ value: one.kind, label: one.label }))]}
+          value={only}
+          onpick={(kind: Kind | null) => (only = kind)}
+        />
       {/if}
       {#if !query.trim() && only === null}
         <button class="orden-chip is-danger" disabled={trash.busy} onclick={() => void trash.empty()}>Delete all</button
@@ -249,11 +234,11 @@
     gap: var(--space-2) var(--space-3);
     min-height: calc(var(--row-height) + 6px);
   }
-  .search {
+  .tools > :global(.search) {
     flex: 1 1 14rem;
     width: auto;
   }
-  .kinds {
+  .tools > :global(.orden-segmented) {
     flex: none;
   }
   .picking {

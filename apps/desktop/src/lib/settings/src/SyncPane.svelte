@@ -20,6 +20,11 @@
     })
     removing = false
   }
+  const ANSWERS: [Answer, string][] = [
+    ['mine', 'Keep mine'],
+    ['theirs', 'Take theirs'],
+    ['both', 'Keep both'],
+  ]
   const settle = (clash: Clash, answer: Answer) =>
     settings.tried(async () => {
       await record.settle(clash, answer)
@@ -30,32 +35,30 @@
   }
 </script>
 
-{#if asking.engine && asking.held.length}
+{#if asking.engine ? asking.held.length : record.clashes.length}
   <h3>Waiting for you</h3>
 
   <div class="card" transition:fade={{ duration: dur(130) }}>
-    {#each asking.held as note (note.id)}
-      <button class="orden-action held" onclick={() => void asking.revisit(note)}>
-        <span class="name">{shownName(note.name)}</span>
-        <span class="hint">{when(note.theirs.at, 'short')}</span>
-      </button>
-    {/each}
-  </div>
-{:else if !asking.engine && record.clashes.length}
-  <h3>Waiting for you</h3>
-
-  <div class="card" transition:fade={{ duration: dur(130) }}>
-    {#each record.clashes as clash (clash.path)}
-      <div class="clash">
-        <span class="name">{shortPath(clash.path)}</span>
-        <span class="hint">{when(clash.at, 'short')}</span>
-        <div class="answers">
-          <button class="orden-chip" onclick={() => void settle(clash, 'mine')}> Keep mine </button>
-          <button class="orden-chip" onclick={() => void settle(clash, 'theirs')}> Take theirs </button>
-          <button class="orden-chip" onclick={() => void settle(clash, 'both')}> Keep both </button>
+    {#if asking.engine}
+      {#each asking.held as note (note.id)}
+        <button class="orden-action held" onclick={() => void asking.revisit(note)}>
+          <span class="name">{shownName(note.name)}</span>
+          <span class="hint">{when(note.theirs.at, 'short')}</span>
+        </button>
+      {/each}
+    {:else}
+      {#each record.clashes as clash (clash.path)}
+        <div class="clash">
+          <span class="name">{shortPath(clash.path)}</span>
+          <span class="hint">{when(clash.at, 'short')}</span>
+          <div class="answers">
+            {#each ANSWERS as [answer, label] (answer)}
+              <button class="orden-chip" onclick={() => void settle(clash, answer)}>{label}</button>
+            {/each}
+          </div>
         </div>
-      </div>
-    {/each}
+      {/each}
+    {/if}
   </div>
 {/if}
 
