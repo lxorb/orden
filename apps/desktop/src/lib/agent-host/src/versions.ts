@@ -1,8 +1,7 @@
 import { shownPath } from '@orden/markdown/shown'
 import type { AgentAnswer } from '../../automation/src/api'
-import { invoke, notePath } from '../../platform/src/api'
+import { keepVersion, notePath } from '../../platform/src/api'
 import { type Version, versionsOf, versionText } from '../../history/src/api'
-import { workspace } from '../../workspace/src/api'
 import {
   asked,
   type Call,
@@ -16,8 +15,9 @@ import {
   placeOf,
   sharedSource,
 } from '../../agent-verbs/src/api'
-import { readable, wordsAt } from '../../reader-verbs/src/api'
-import { judgedNote, noteWritten, writing } from './written'
+import { readable } from '../../reader-verbs/src/api'
+import { notes } from './docs'
+import { at, judgedNote, noteWritten, writing } from './written'
 
 function idOf(version: Version): string {
   return `${version.path === null ? 'account' : 'device'}:${version.at}`
@@ -50,12 +50,13 @@ export async function restoreVersion(call: Call): Promise<AgentAnswer> {
     throw new Refused('no_such_version', `${relative} has no version ${wanted}: list_versions`)
   }
   const words = await versionText(version, path)
-  const now = workspace.documentAt(onDisk(place, relative))?.text ?? (await wordsAt(path, relative))
-  if (now === null) throw new Refused('no_such_file', `there is no note at ${relative}`)
+  const now = await notes.readNote(at(judgedNote(note)), path, ['text'])
   const when = new Date(version.at).toISOString().slice(0, 16).replace('T', ' ')
   const question = await asked(call, 'deleting', `Put back ${shownPath(relative)} as it was at ${when}`)
   if (question) return question
-  await invoke('snapshot_note', { path, content: now }).catch(() => undefined)
-  const wrote = await noteWritten(call, note, words)
+  if (now.text?.trim() && !(await keepVersion(path, now.text))) {
+    throw new Refused('failed', `the words ${relative} has now could not be kept as a version, so nothing was put back`)
+  }
+  const wrote = await noteWritten(call, note, words, now.rev)
   return done({ ...wrote, restored: wanted })
 }
