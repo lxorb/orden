@@ -298,11 +298,7 @@ function lineOfTarget(doc: string, jump: NoteJump): number | null {
   if (jump.heading === null) return null
   return lineOfHeading(scanHeadings(doc), jump.heading)
 }
-function readTreeOptions(): TreeOptions {
-  const saved = stored(TREE_KEY)
-  if (!isRecord(saved)) return { showHidden: false }
-  return { showHidden: saved.showHidden === true }
-}
+const treeOptionsFrom = (saved: unknown): TreeOptions => ({ showHidden: isRecord(saved) && saved.showHidden === true })
 function emptyMap<T>(): Map<string, T> {
   return new Map<string, T>()
 }
@@ -529,7 +525,10 @@ class Workspace {
   private choosing: { id: string; used: readonly string[] } | null = null
   readonly essentialsComing: string[] = []
   private nowNaming = $state.raw<Naming | null>(null)
-  treeOptions = $state<TreeOptions>(readTreeOptions())
+  private readonly keptTreeOptions = new KeptValue<TreeOptions>(TREE_KEY, treeOptionsFrom, () => void this.loadTree())
+  get treeOptions(): TreeOptions {
+    return this.keptTreeOptions.value
+  }
   readonly undone = new FileActions()
   readonly closed = new ClosedTabs()
   private away: ClosedTab[] = []
@@ -2306,8 +2305,8 @@ class Workspace {
     this.sorting.settle(root)
   }
   toggleHidden() {
-    this.treeOptions = { ...this.treeOptions, showHidden: !this.treeOptions.showHidden }
-    keepJson(TREE_KEY, this.treeOptions)
+    const shown = !this.treeOptions.showHidden
+    this.keptTreeOptions.change(() => ({ showHidden: shown }))
     void this.loadTree()
   }
   move(from: string, intoFolder: string, how?: 'follows' | 'nests' | 'carries', asked = false): Promise<void> {

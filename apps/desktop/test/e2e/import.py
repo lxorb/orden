@@ -133,7 +133,7 @@ def exports(page) -> None:
 def vault(page) -> None:
     DRIVE.choosers(page)
     bring_vault(page, folder("Brain", {**VAULT, **SETTINGS, **dict.fromkeys(HOUSEKEEPING, "{}")}))
-    page.evaluate("async () => { const ws = window.ordenApp.workspace; ws.treeOptions = { ...ws.treeOptions, showHidden: true, every: true, papers: true }; await ws.loadTree() }")
+    page.evaluate("async () => { const ws = window.ordenApp.workspace; Object.defineProperty(ws, 'treeOptions', { value: { showHidden: true, every: true, papers: true } }); await ws.loadTree() }")
     came = {unicodedata.normalize("NFC", one) for one in files(page)} - {".vault.json"}
     want = {unicodedata.normalize("NFC", one).replace(".dots", "_dots") for one in VAULT}
     DRIVE.check(came == want, f"the vault left out {want - came} and brought {came - want}")

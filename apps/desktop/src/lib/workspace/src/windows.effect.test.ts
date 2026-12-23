@@ -14,6 +14,10 @@ describe('what another window writes', () => {
     expect(workspace.device.isExpanded('/notes/Theirs/A')).toBe(true)
     expect(workspace.device.recent).toEqual(['/notes/Theirs/Plan.md'])
   })
+  test('showing the hidden files there shows them here', () => {
+    elsewhere('orden:tree', { showHidden: true })
+    expect(workspace.treeOptions.showHidden).toBe(true)
+  })
   test('archiving the space open here moves this window off it', async () => {
     workspace.changeSpaces(() => [
       { id: 'mine', name: 'Mine', root: '/notes/Mine' },
