@@ -321,7 +321,6 @@ async function changeClosed(
   const id = track.nextId(agent.thread)
   const wrote = await writeClosed(desk, note, before, planned.edits, { snapshot: !track.versionKept })
   if (!wrote) {
-    if (note.pad) return null
     if ((await wordsOf(desk, note)) !== before) return null
     throw new DocError(
       'rev_changed',
@@ -340,7 +339,6 @@ async function writeClosed(
   edits: readonly Edit[],
   keeping?: Keeping,
 ): Promise<boolean> {
-  if (note.pad) return desk.padWrite(before, edits)
   return (await desk.replaceInNotes([changeOf(note.path, before, [...edits])], keeping)) > 0
 }
 function answer(

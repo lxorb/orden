@@ -398,38 +398,16 @@ describe('a note with no file yet', () => {
 })
 describe('the scratchpad', () => {
   const PAD = { path: '', tab: SCRATCHPAD_TAB, pad: '/app/Scratchpad.md' }
-  test('is read, edited and taken back by its name, and keeps no version', async () => {
-    const { desk, pad, kept, written } = deskWith({})
-    pad.text = 'first'
+  test('is read, edited and taken back by its name, as the file it is', async () => {
+    const { desk, disk } = deskWith({})
+    disk.set(PAD.pad, 'first')
     const agent = anAgent()
-    const read = await readNote(desk, PAD, ['text'])
-    expect(read).toMatchObject({ path: 'Scratchpad.md', text: 'first' })
+    expect(await readNote(desk, PAD, ['text'])).toMatchObject({ path: 'Scratchpad.md', text: 'first' })
     const answer = await editNote(desk, agent, PAD, [{ at: { end: true }, insert_after: 'second' }])
     expect(answer).toMatchObject({ path: 'Scratchpad.md', edits: 1 })
-    expect(pad.text).toBe('first\n\nsecond')
-    expect(kept).toEqual([])
-    expect(written).toEqual([])
-    await writeNote(desk, agent, PAD, 'all new')
-    expect(pad.text).toBe('all new')
-    expect(await undoAgent(desk, agent, PAD)).toEqual({ undone: 2 })
-    expect(pad.text).toBe('first')
-  })
-  test('is worked out again when the reader wrote in its card meanwhile', async () => {
-    const { desk, pad } = deskWith({})
-    pad.text = 'alpha'
-    const padText = desk.padText.bind(desk)
-    let first = true
-    desk.padText = async () => {
-      const words = await padText()
-      if (first) {
-        first = false
-        pad.text = 'alpha!'
-      }
-      return words
-    }
-    await editNote(desk, anAgent(), PAD, [{ at: { quote: 'alpha' }, insert_before: '> ' }])
-    expect(pad.text).toBe('> alpha!')
-    expect(pad.wrote).toBe(1)
+    expect(disk.get(PAD.pad)).toBe('first\n\nsecond')
+    expect(await undoAgent(desk, agent, PAD)).toEqual({ undone: 1 })
+    expect(disk.get(PAD.pad)).toBe('first')
   })
   test('is not there without its place', async () => {
     const { desk } = deskWith({})

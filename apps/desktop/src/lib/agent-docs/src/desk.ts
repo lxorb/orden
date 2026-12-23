@@ -1,6 +1,6 @@
 import type { EditorView } from '@orden/editor'
 import { insideOnly, insideSpace, namesByShortName, nameOf, notePath } from '../../platform/src/api'
-import type { Change, Edit } from '@orden/scan/search/replace'
+import type { Change } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
 import { DocError } from './problem'
@@ -22,8 +22,6 @@ export interface Desk {
   metaOf?(path: string): Readonly<Record<string, string>> | null
   snapshot(path: string, content: string): Promise<unknown>
   draftIn(tab: string): NoteDoc | null
-  padText(): Promise<string>
-  padWrite(before: string, edits: readonly Edit[]): Promise<boolean>
   scheme(): 'dark' | 'light'
   tabsShowing(note: NoteDoc): readonly string[]
   agentsMay(path: string): boolean
@@ -41,7 +39,6 @@ export interface Located {
   relative: string
   path: string
   draft?: NoteDoc
-  pad?: true
 }
 function spaceOf(desk: Desk, named: string | undefined): Space {
   if (!named?.trim()) {
@@ -58,7 +55,7 @@ export function located(desk: Desk, at: NoteAt): Located {
   const space = spaceOf(desk, at.space)
   if (at.tab === SCRATCHPAD_TAB) {
     if (!at.pad) throw new DocError('no_such_note', at.tab, 'there is no scratchpad here')
-    return { space, relative: nameOf(at.pad), path: at.pad, pad: true }
+    return { space, relative: nameOf(at.pad), path: at.pad }
   }
   if (at.tab !== undefined) {
     const draft = desk.draftIn(at.tab)
@@ -77,7 +74,7 @@ export function located(desk: Desk, at: NoteAt): Located {
 }
 export function reachable(desk: Desk, at: NoteAt): Located {
   const note = located(desk, at)
-  if (note.draft || note.pad || desk.agentsMay(note.path)) return note
+  if (note.draft || desk.agentsMay(note.path)) return note
   throw new DocError(
     'protected',
     note.relative,
@@ -86,12 +83,11 @@ export function reachable(desk: Desk, at: NoteAt): Located {
 }
 export function openNote(desk: Desk, note: Located): NoteDoc | null {
   if (note.draft) return note.draft
-  if (note.pad) return null
   const open = desk.documentAt(note.path)
   return open?.kind === 'note' ? open : null
 }
 export async function wordsOf(desk: Desk, note: Located): Promise<string> {
-  const text = note.draft ? note.draft.latest : note.pad ? await desk.padText() : await desk.noteText(note.path)
+  const text = note.draft ? note.draft.latest : await desk.noteText(note.path)
   if (text === null) throw new DocError('no_such_note', note.relative, `there is no note at ${note.relative}`)
   return text.replace(/\r\n?/g, '\n')
 }

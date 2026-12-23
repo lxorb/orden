@@ -1,5 +1,5 @@
 import { agentsOf, documentOf, EditorState, type EditorView, remoteCarets, sharing, undoEdit } from '@orden/editor'
-import { applied, type Change } from '@orden/scan/search/replace'
+import type { Change } from '@orden/scan/search/replace'
 import { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
 import type { Desk, Space } from './desk'
@@ -55,7 +55,6 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
   const written: { changes: readonly Change[]; keeping: Keeping | undefined }[] = []
   const kept: { path: string; content: string }[] = []
   let front: Pane | null = null
-  const pad = { text: '', wrote: 0 }
   const refusing = { next: false }
   const shut = new Set<string>()
   const opened = (path: string, caret = 0): Pane => {
@@ -100,13 +99,6 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
     tabsShowing: () => ['front'],
     agentsMay: (path) => !shut.has(path),
     draftIn: (tab) => drafts.get(tab) ?? null,
-    padText: () => Promise.resolve(pad.text),
-    padWrite: (before, edits) => {
-      if (pad.text !== before) return Promise.resolve(false)
-      pad.text = applied(before, edits)
-      pad.wrote++
-      return Promise.resolve(true)
-    },
   }
   return {
     desk,
@@ -114,7 +106,6 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
     disk,
     written,
     kept,
-    pad,
     refusing,
     shut: (path: string) => shut.add(`${SPACE.root}/${path}`),
     open: opened,

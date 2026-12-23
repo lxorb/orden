@@ -66,8 +66,6 @@ const desk: Desk = {
     const tab = workspace.tabs.find((one) => one.id === id)
     return tab?.kind === 'note' && isDraft(tab.note) ? tab.note : null
   },
-  padText: async () => (await pad()).text(),
-  padWrite: async (before, edits) => (await pad()).replace(before, edits),
   scheme: () => theme.current,
   tabsShowing: (note) => workspace.tabs.filter((tab) => tab.note === note).map((tab) => tab.id),
   agentsMay: (path) => protection.agentsMay(path),
