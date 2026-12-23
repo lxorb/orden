@@ -15,6 +15,7 @@ import {
   withoutMetadata,
 } from '../src/api'
 import { readPerson } from '../src/read'
+import { memoryStorage } from '../../../../test/disk'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -170,11 +171,7 @@ describe('the account across windows', () => {
   beforeEach(() => {
     kept.clear()
     queues.clear()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => void kept.set(key, value),
-      removeItem: (key: string) => void kept.delete(key),
-    })
+    vi.stubGlobal('localStorage', memoryStorage(kept))
     vi.stubGlobal('window', shared)
     vi.stubGlobal('navigator', { locks })
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
@@ -245,11 +242,7 @@ describe('a list or a map kept on the account', () => {
     kept.clear()
     server.settings = {}
     server.offline = false
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => void kept.set(key, value),
-      removeItem: (key: string) => void kept.delete(key),
-    })
+    vi.stubGlobal('localStorage', memoryStorage(kept))
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
       if (server.offline || !url.endsWith('/v1/settings')) return Promise.reject(new Error('offline'))
       if (init.method === 'PATCH' && typeof init.body === 'string')
@@ -316,11 +309,7 @@ describe('settings owed when the account signs out', () => {
     accounts.alice = {}
     accounts.bob = {}
     offline = false
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => void kept.set(key, value),
-      removeItem: (key: string) => void kept.delete(key),
-    })
+    vi.stubGlobal('localStorage', memoryStorage(kept))
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
       const who = (init.headers as Record<string, string> | undefined)?.authorization?.replace('Bearer ', '') ?? ''
       const settings = accounts[who]
@@ -412,12 +401,7 @@ describe('settings owed when the account signs out', () => {
 describe('the account a sign-in leaves', () => {
   const user = { id: 'uv', email: 'ver@example.org', name: 'Ver' }
   beforeEach(() => {
-    const kept = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => void kept.set(key, value),
-      removeItem: (key: string) => void kept.delete(key),
-    })
+    vi.stubGlobal('localStorage', memoryStorage())
     vi.stubGlobal('fetch', (url: string) => {
       if (url.endsWith('/v1/auth/verify'))
         return Promise.resolve(new Response(JSON.stringify({ token: 'coded', user })))
