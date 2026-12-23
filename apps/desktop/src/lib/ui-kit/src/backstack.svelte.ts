@@ -58,7 +58,7 @@ class BackStack {
     }
     navigation.traverseTo(kept.key).finished.then(
       landed(() => this.settle()),
-      landed(() => setTimeout(() => this.settle())),
+      landed(() => this.grow()),
     )
   }
   private listen() {
