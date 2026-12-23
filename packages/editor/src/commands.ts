@@ -665,6 +665,24 @@ export const closeFence: StateCommand = ({ state, dispatch }) => {
   )
   return true
 }
+const CLOSER = /^[ \t]*(`{3,}|~{3,})$/
+export function ontoCloser(state: EditorState, from: number, to: number, typed: string): TransactionSpec | null {
+  const { doc, selection } = state
+  const line = doc.lineAt(from)
+  if (!/^[`~]+$/.test(typed) || selection.ranges.length > 1 || to !== line.to || line.number === doc.lines) return null
+  const words = state.sliceDoc(line.from, from) + typed
+  const mark = CLOSER.exec(words.slice(holdersEnd(words)))?.[1]
+  const code = mark && enclosingNamed(syntaxTree(state).resolveInner(line.from, -1), 'FencedCode')
+  const [opens, closes] = code ? code.getChildren('CodeMark') : []
+  if (!opens || !closes || doc.lineAt(closes.from).number !== line.number + 1) return null
+  if (opens.from >= line.from || !mark?.startsWith(state.sliceDoc(opens.from, opens.to))) return null
+  return {
+    changes: { from: line.from - 1, to: line.to },
+    selection: { anchor: closes.to - (line.to - line.from + 1) },
+    scrollIntoView: true,
+    userEvent: 'input.type',
+  }
+}
 const HOLDERS = new Set(['Blockquote', 'ListItem'])
 function heldCode(state: EditorState, pos: number): SyntaxNode | null {
   const code = enclosingNamed(syntaxTree(state).resolveInner(pos, -1), 'FencedCode')

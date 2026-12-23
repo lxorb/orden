@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, test } from 'vitest'
 import { linearly } from '../../../scripts/growth'
-import { after, noteState, refuses, turns } from '../test/notes'
+import { after, noteState, refuses, shown, turns } from '../test/notes'
 import {
   calloutSign,
   closeFence,
@@ -15,6 +15,7 @@ import {
   insertMathBlock,
   insertTable,
   insertToc,
+  ontoCloser,
   setCalloutSign,
   setHeading,
   shiftHeading,
@@ -370,4 +371,19 @@ describe('closing a fence is for the end of an open one', () => {
     ),
   )
   refuses(closeFence, ['```‸\ncode\n```', '```\ncode\n```‸', '``‸`', 'just words‸'])
+  test.each([
+    ['```\ncode\n``‸\n```\n\nwords', '```\ncode\n```‸\n\nwords'],
+    ['~~~\n~~‸\n~~~', '~~~\n~~~‸'],
+    ['- item\n  ```js\n  code\n  ``‸\n  ```', '- item\n  ```js\n  code\n  ```‸'],
+    ['> ```\n> code\n> ``‸\n> ```\n\nwords', '> ```\n> code\n> ```‸\n\nwords'],
+    ['```\ncode\n``‸\nmore\n```', null],
+    ['````\ncode\n``‸\n````', null],
+    ['words\n``‸\n```\ncode\n```', null],
+    ['```\ncode ``‸\n```', null],
+  ])('a fence closed by hand in %j is %j', (marked, wanted) => {
+    const state = noteState(marked)
+    const { from, to } = state.selection.main
+    const made = ontoCloser(state, from, to, marked.includes('~') ? '~' : '`')
+    expect(made && shown(state.update(made).state)).toBe(wanted)
+  })
 })
