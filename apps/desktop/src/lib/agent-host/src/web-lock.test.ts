@@ -52,7 +52,8 @@ vi.mock('@orden/contracts', async (original) => ({
         }
       : { ok: false },
 }))
-vi.mock('../../panes/src/api', () => ({
+vi.mock('../../panes/src/api', async (original) => ({
+  ...(await original<typeof import('../../panes/src/api')>()),
   views: { of: () => undefined },
   panesIn: () => [{ id: 'p1' }],
   paneToward: () => null,
