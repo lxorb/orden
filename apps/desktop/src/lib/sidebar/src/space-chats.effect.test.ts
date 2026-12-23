@@ -42,7 +42,8 @@ afterAll(() => {
   account.spaces = []
 })
 const IDS: Record<string, string> = { '/new': 's_new', '/held': 's_held' }
-providePort('sync.store', { remoteIdFor: (root: string) => IDS[root] ?? null } as never)
+const idAt = (root: string) => IDS[root] ?? null
+providePort('sync.store', { remoteIdFor: idAt, spaceIdKept: idAt } as never)
 const remote = (id: string, chats: boolean) =>
   ({ id, name: id, role: 'owner', shared: false, chats, notes: 0, bookmarks: [], icons: {} }) as never
 vi.spyOn(account, 'loadSpaces').mockImplementation(() => {

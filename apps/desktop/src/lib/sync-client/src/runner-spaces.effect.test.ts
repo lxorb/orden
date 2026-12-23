@@ -22,7 +22,9 @@ vi.mock('./app-world', async () => {
 })
 const { runner } = await import('./runner.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
-test('a space paired after the sidebar asked which it is reaches the sidebar (#2071)', async () => {
+test('a space paired, renamed or forgotten after the sidebar asked which it is reaches the sidebar (#2071)', async () => {
+  const ids: (Record<string, string> | undefined)[] = []
+  const stopIds = root(() => watch(() => void ids.push(runner.engine?.core.spaceIds)))
   const seen: (string | null)[] = []
   const stop = root(() => watch(() => void seen.push(runner.remoteIdFor('/Spaces/Team'))))
   flushSync()
@@ -35,11 +37,17 @@ test('a space paired after the sidebar asked which it is reaches the sidebar (#2
     engine?.core.addSpace('s-team', '/Spaces/Team', 'write')
     flushSync()
     expect(seen.at(-1)).toBe('s-team')
+    expect(ids.at(-1)).toEqual({ '/Spaces/Team': 's-team' })
+    engine?.core.rootMoved('s-team', '/Spaces/Crew')
+    flushSync()
+    expect(ids.at(-1)).toEqual({ '/Spaces/Crew': 's-team' })
     engine?.core.forgetSpace('s-team')
     flushSync()
     expect(seen.at(-1)).toBeNull()
+    expect(ids.at(-1)).toEqual({})
   } finally {
     stop()
+    stopIds()
     await runner.stop()
     Object.assign(account, { user: null })
   }

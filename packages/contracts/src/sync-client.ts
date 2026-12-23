@@ -133,6 +133,7 @@ export interface SyncStorePort {
   pass(): Promise<unknown>
   nudge(): void
   remoteIdFor(root: string): string | null
+  spaceIdKept(root: string): string | null
   roleKept(root: string): string | null
   pathOf(id: string): string | null
   idOf(path: string): string | null
