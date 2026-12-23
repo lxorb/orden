@@ -155,26 +155,26 @@ describe('the notification hours, previews and sound of another account (#2367)'
     expect(seen(hush)).toEqual([HOURS, true, true])
   })
   test('a change made offline reaches its own account when it signs in again, and never the next one', async () => {
-    vi.useFakeTimers()
     const { hush } = await import('../src/hush.svelte')
+    const { freed } = await import('../../platform/src/api')
+    const sent = (who: string) => freed(`orden:chat-hush-owed:${who}`)
     server.settings = { 'token-alice': { chatHours: HOURS, chatSound: true }, 'token-bob': {} }
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
     server.offline = true
     hush.setHours(LATER)
-    await vi.advanceTimersByTimeAsync(0)
+    await sent('alice')
     server.offline = false
     passedTo('bob')
     hush.receive({})
-    await vi.advanceTimersByTimeAsync(0)
+    await sent('bob')
     expect(seen(hush)).toEqual([null, true, false])
     expect(server.settings['token-bob']).toEqual({})
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
-    await vi.advanceTimersByTimeAsync(0)
+    await sent('alice')
     expect(server.settings['token-alice']).toEqual({ chatHours: LATER, chatSound: true })
     expect(seen(hush)).toEqual([LATER, true, true])
-    vi.useRealTimers()
   })
 })
 describe('a chat’s name (#2310)', () => {
