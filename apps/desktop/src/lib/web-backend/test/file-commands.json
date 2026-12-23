@@ -383,5 +383,103 @@
     "steps": [["trash_words", { "path": "a.md", "content": "lost" }, { "kind": "note", "name": "a.md" }]],
     "after": { "a.md": "one" },
     "trash": { "a.md": "lost" }
+  },
+  {
+    "name": "a folder is listed with folders first and what a tab can hold, the rest only when asked, and what is no folder is refused",
+    "given": {
+      "Idea.md": "one",
+      "alpha.md": "",
+      "Board.canvas": "{}",
+      "Bugs.base": "{}",
+      "Build.term": "{}",
+      "Docs.url": "[InternetShortcut]",
+      "Team.chat": "{}",
+      "Lecture.pages": "{}",
+      "Lecture.pages.pdf": "pdf",
+      "Orphan.pages.pdf": "pdf",
+      "odd.md": { "base64": "gICA" },
+      "odd.md.zip": "zip",
+      "shot.png": "png",
+      ".private.md": "",
+      ".git/a.md": "",
+      ".git/refs/": null,
+      "Work/Deep.PDF": "pdf",
+      "Empty/": null
+    },
+    "steps": [
+      [
+        "read_tree",
+        { "root": "" },
+        "Empty/, Work/, Work/Deep.PDF, alpha.md, Board.canvas, Bugs.base, Build.term, Docs.url, Idea.md, Lecture.pages with its paper, odd.md, Orphan.pages.pdf, Team.chat"
+      ],
+      [
+        "read_tree",
+        { "root": "", "options": { "showHidden": false, "sort": "modified", "descending": true } },
+        "Empty/, Work/, Work/Deep.PDF, alpha.md, Board.canvas, Bugs.base, Build.term, Docs.url, Idea.md, Lecture.pages with its paper, odd.md, Orphan.pages.pdf, Team.chat"
+      ],
+      [
+        "read_tree",
+        { "root": "", "options": { "papers": true } },
+        "Empty/, Work/, Work/Deep.PDF, alpha.md, Board.canvas, Bugs.base, Build.term, Docs.url, Idea.md, Lecture.pages with its paper, Lecture.pages.pdf, odd.md, Orphan.pages.pdf, Team.chat"
+      ],
+      [
+        "read_tree",
+        { "root": "", "options": { "every": true } },
+        "Empty/, Work/, Work/Deep.PDF, alpha.md, Board.canvas, Bugs.base, Build.term, Docs.url, Idea.md, Lecture.pages with its paper, Lecture.pages.pdf, odd.md, odd.md.zip, Orphan.pages.pdf, shot.png, Team.chat"
+      ],
+      [
+        "read_tree",
+        { "root": "", "options": { "showHidden": true } },
+        ".git/, .git/refs/, .git/a.md, Empty/, Work/, Work/Deep.PDF, .private.md, alpha.md, Board.canvas, Bugs.base, Build.term, Docs.url, Idea.md, Lecture.pages with its paper, odd.md, Orphan.pages.pdf, Team.chat"
+      ],
+      ["read_tree", { "root": "Work" }, "Work/Deep.PDF"],
+      ["read_tree", { "root": "Empty" }, ""],
+      ["read_tree", { "root": "Idea.md" }, { "refused": true }],
+      ["read_tree", { "root": "Gone" }, { "refused": true }]
+    ],
+    "after": {
+      "Idea.md": "one",
+      "alpha.md": "",
+      "Board.canvas": "{}",
+      "Bugs.base": "{}",
+      "Build.term": "{}",
+      "Docs.url": "[InternetShortcut]",
+      "Team.chat": "{}",
+      "Lecture.pages": "{}",
+      "Lecture.pages.pdf": "pdf",
+      "Orphan.pages.pdf": "pdf",
+      "odd.md": { "base64": "gICA" },
+      "odd.md.zip": "zip",
+      "shot.png": "png",
+      ".private.md": "",
+      ".git/a.md": "",
+      ".git/refs/": null,
+      "Work/Deep.PDF": "pdf",
+      "Empty/": null
+    }
+  },
+  {
+    "name": "highlights belong to a PDF, go with the last of them, and are refused when they do not read",
+    "given": { "p.pdf": "pdf", "odd.pdf": "pdf", "odd.pdf.highlights.json": { "base64": "//4=" }, "a.md": "one" },
+    "steps": [
+      ["read_highlights", { "path": "p.pdf" }, ""],
+      [
+        "write_highlights",
+        { "path": "p.pdf", "content": "{\"version\":1,\"highlights\":[{\"page\":3,\"text\":\"Bücher\"}]}" }
+      ],
+      ["read_highlights", { "path": "p.pdf" }, "{\"version\":1,\"highlights\":[{\"page\":3,\"text\":\"Bücher\"}]}"],
+      ["read_highlights", { "path": "odd.pdf" }, { "refused": true }],
+      ["read_highlights", { "path": "a.md" }, { "refused": true }],
+      [
+        "write_highlights",
+        { "path": "a.md", "content": "{\"version\":1,\"highlights\":[{\"page\":3,\"text\":\"Bücher\"}]}" },
+        { "refused": true }
+      ],
+      ["read_highlights", { "path": "p.pdf.highlights.json" }, { "refused": true }],
+      ["write_highlights", { "path": "p.pdf", "content": "" }],
+      ["write_highlights", { "path": "p.pdf", "content": "" }],
+      ["read_highlights", { "path": "p.pdf" }, ""]
+    ],
+    "after": { "p.pdf": "pdf", "odd.pdf": "pdf", "odd.pdf.highlights.json": { "base64": "//4=" }, "a.md": "one" }
   }
 ]

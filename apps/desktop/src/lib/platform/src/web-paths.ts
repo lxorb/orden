@@ -1,3 +1,5 @@
+import { isReserved } from '@orden/markdown/note-name'
+
 export const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 export function normalise(path: string): string {
   const parts = path
@@ -46,6 +48,11 @@ export function safeName(input: string): string | null {
     .filter(Boolean)
     .join(' ')
     .replace(ends, '')
-  const cut = Array.from(cleaned).slice(0, 64).join('').replace(ends, '')
-  return cut || null
+  let cut = ''
+  for (const letter of Array.from(cleaned).slice(0, 64)) {
+    if (new TextEncoder().encode(cut + letter).byteLength > 200) break
+    cut += letter
+  }
+  cut = cut.replace(ends, '')
+  return isReserved(cut) ? `${cut} space` : cut || null
 }

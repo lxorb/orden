@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import type { Invoke } from '@orden/contracts'
 import { afterEach, describe, expect, test } from 'vitest'
+import { safeName } from '../../../platform/src/api'
 import { InternalFolder } from '../internal/folder'
 import { MemoryBytes } from '../internal/memory'
 import { mountRoot } from '../internal/roots'
@@ -23,11 +24,12 @@ interface Case {
 interface Listed {
   path: string
   is_dir: boolean
+  paper?: boolean
   children: Listed[]
 }
 const TABLE = new URL('../../test/file-commands.json', import.meta.url)
 const cases = JSON.parse(readFileSync(TABLE, 'utf8')) as Case[]
-const PATHS = new Set(['path', 'from', 'to', 'fresh'])
+const PATHS = new Set(['path', 'root', 'from', 'to', 'fresh'])
 const encoder = new TextEncoder()
 const bytesOf = (body: Body) =>
   typeof body === 'string'
@@ -53,9 +55,15 @@ async function filesUnder(invoke: Invoke, root: string): Promise<Files> {
   return out
 }
 const FIELDS = new Set(['token', 'id', 'from', 'trashedAt', 'modified', 'created'])
+const lines = (folder: Listed, root: string): string[] =>
+  folder.children.flatMap((one) => [
+    `${one.path.slice(root.length + 1)}${one.is_dir ? '/' : one.paper ? ' with its paper' : ''}`,
+    ...lines(one, root),
+  ])
 function told(answer: unknown, root: string): unknown {
   if (typeof answer === 'string') return answer.startsWith(`${root}/`) ? answer.slice(root.length + 1) : answer
   if (typeof answer !== 'object' || answer === null) return answer ?? null
+  if ('children' in answer) return lines(answer as Listed, root).join(', ')
   return Object.fromEntries(Object.entries(answer).filter(([key]) => !FIELDS.has(key)))
 }
 async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
@@ -85,6 +93,10 @@ const stops: (() => void)[] = []
 afterEach(async () => {
   for (const stop of stops.splice(0)) stop()
   await new Promise((done) => (indexedDB.deleteDatabase('orden').onsuccess = done))
+})
+test('a space is called what the table the desktop is held to says', () => {
+  const names = JSON.parse(readFileSync(new URL('../../test/space-names.json', import.meta.url), 'utf8')) as object
+  for (const [asked, called] of Object.entries(names)) expect(safeName(asked), asked).toBe(called)
 })
 describe('the commands on files answer as the table the desktop is held to', () => {
   test.each(cases)('in the browser store: $name', async (one) => {
