@@ -47,7 +47,7 @@ test('a tab closed while it is dragged ends the drag, and nothing stays marked a
   document.elementFromPoint = () => space
   document.elementsFromPoint = () => [space]
   const point = (type: string, on: EventTarget | null, clientX: number, clientY: number) =>
-    on?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY }))
+    on?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, buttons: 1, clientX, clientY }))
   point('pointerdown', pickOf(first), 10, 10)
   await vi.waitFor(() => {
     point('pointermove', pickOf(first), 40, 400)
