@@ -358,6 +358,7 @@ describe('a file whose bytes on this disk cannot be judged', () => {
 describe('a file whose bytes the account lost', () => {
   afterEach(() => vi.useRealTimers())
   test('is sent again by the device that has it, and reaches the others', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     const laptop = await device('laptop', { 'Trip/photo.png': picture(5) })
     await passed(laptop)
     const digest = await crypto.subtle.digest('SHA-256', picture(5))
@@ -370,7 +371,6 @@ describe('a file whose bytes the account lost', () => {
     const phone = await device('phone')
     await passed(phone)
     expect(bytesAt(phone, 'Trip/photo.png')).toBeUndefined()
-    vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + 7 * 60 * 60 * 1000)
     await passed(laptop)
     expect(at.env.db.prepare('select count(*) as many from blobs where hash = ?').get(hash)).toEqual({

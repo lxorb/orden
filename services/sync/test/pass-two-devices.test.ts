@@ -83,6 +83,7 @@ beforeEach(async () => {
   account = (env.db.prepare('select id from users where email = ?').get(EMAIL) as { id: string }).id
 })
 afterEach(() => env.close())
+afterEach(() => vi.useRealTimers())
 function worker(request: Request): Promise<Response> {
   return Promise.resolve(app.fetch(request, env))
 }
@@ -191,6 +192,7 @@ describe('Pass on two devices of one account', () => {
     expect([...a.rows.itemRows.values()].every((one) => one.deleted && !one.pending)).toBe(true)
   })
   test('keeps the last copy of an item deleted on the other device for 30 days', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     const { a, b, id } = await twoDevices()
     await b.remove(id)
     expect(await synced(b)).toBe('synced')
@@ -207,11 +209,9 @@ describe('Pass on two devices of one account', () => {
       envelope: { content: Login }
     }
     expect(opened.envelope.content.password).toBe('one')
-    vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + 31 * 24 * 3600e3)
     await a.create(vault.id, login('Later'))
     expect(await synced(a)).toBe('synced')
-    vi.useRealTimers()
     expect(a.rows.versionRows.filter((one) => one.id === id)).toEqual([])
   })
   test('keeps an edit made while the other device deleted the item', async () => {

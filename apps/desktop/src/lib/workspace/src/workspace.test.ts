@@ -2178,14 +2178,14 @@ describe('a new tab', () => {
   })
   test('a website kept under the name of a web page on its own site is that note', async () => {
     notes['/space/Example.url'] =
-      '[InternetShortcut]\r\nURL=https://www.example.com/\r\nTitle=Example\r\nOrden-Added=2026-09-01T00:00:00.000Z\r\nOrden-Icon=data:kept\r\n'
+      '[InternetShortcut]\r\nURL=https://www.example.com/\r\nTitle=Example\r\nOrden-Added=2026-01-01T00:00:00.000Z\r\nOrden-Icon=data:kept\r\n'
     const tab = website()
     tab.address = 'https://example.com/b'
     await workspace.save(tab, '/space', 'Example.url')
     expect(tab.path).toBe('/space/Example.url')
     const wrote = written()[0]!.content
     expect(wrote).toContain('URL=https://example.com/b')
-    expect(wrote).toContain('Orden-Added=2026-09-01T00:00:00.000Z')
+    expect(wrote).toContain('Orden-Added=2026-01-01T00:00:00.000Z')
     expect(wrote).toContain('Orden-Icon=data:kept')
   })
   test('a tab with its note’s own web data is saved Separate, under an id of its own', async () => {

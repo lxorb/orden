@@ -584,7 +584,7 @@ export default tseslint.config(
   },
   {
     files: MODULE_FILES,
-    ignores: ['**/*.test.ts', '**/test/**'],
+    ignores: ['**/*.test.ts', '**/test/**', '**/vitest.config.ts'],
     rules: {
       'orden/no-deep-imports': 'error',
       'orden/declared-dependencies': 'error',
