@@ -32,7 +32,10 @@
           label: 'Remove from your list',
           icon: LogOut,
           danger: true,
-          run: () => void sharedWithYou.leave(item),
+          run: () => {
+            close()
+            void sharedWithYou.leave(item)
+          },
         },
       ],
       { title: item.name },

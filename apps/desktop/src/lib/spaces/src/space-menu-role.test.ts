@@ -33,7 +33,7 @@ providePort('workspace.view', { ...workspaceView(), spaces: workspace.spaces })
 function rows(id: string) {
   const space = workspace.spaces.find((one) => one.id === id)
   if (!space) throw new Error(id)
-  return spaceMenu(space).flatMap((one) => (one && 'label' in one ? [one] : []))
+  return spaceMenu(space, () => undefined).flatMap((one) => (one && 'label' in one ? [one] : []))
 }
 const labels = (id: string): string[] => rows(id).map((one) => one.label)
 beforeEach(() => {
