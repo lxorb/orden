@@ -28,7 +28,7 @@ function type(words: string) {
   flushSync()
 }
 const enter = () => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-function draw(onsubmit: (entry: Entry) => boolean | Promise<boolean>) {
+function draw(onsubmit: (entry: Entry) => Promise<boolean>) {
   const props = { langs: ['en'], smart: false, onsubmit, ondone: () => undefined, onclose: () => undefined }
   shown = mount(QuickAdd, { target: document.body, props })
   flushSync()
@@ -37,7 +37,7 @@ test.each([
   [false, 'Call Ada'],
   [true, ''],
 ])('a task taken: %s leaves %j in the field', async (taken, left) => {
-  draw(() => taken)
+  draw(() => Promise.resolve(taken))
   type('Call Ada')
   enter()
   await settle()
@@ -62,7 +62,7 @@ test('a task on its way is handed over once, and what is typed after it stays', 
 })
 test('every line pasted becomes a task of its own', async () => {
   const handed: string[] = []
-  draw((entry) => handed.push(entry.title) > 0)
+  draw((entry) => Promise.resolve(handed.push(entry.title) > 0))
   const event = new Event('paste', { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'Milk\nCall Ada' } })
   field().dispatchEvent(event)
