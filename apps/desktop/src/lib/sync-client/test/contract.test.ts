@@ -417,18 +417,11 @@ describe('the device a request names (#2280)', () => {
       },
     }).ask('push', { docs: [] }, 's')
     expect(asked[0]?.headers.get('x-orden-device-id')).toBe(kept)
-    const texts = new Map<string, string>()
-    const unbind = providePort('sync.storage', {
-      text: (key: string) => texts.get(key) ?? null,
-      keepText: (key: string, value: string) => texts.set(key, value).has(key),
-      json: () => null,
-      keepJson: () => false,
-      forget: (key: string) => void texts.delete(key),
-    })
+    vi.stubGlobal('localStorage', memoryStorage())
     try {
       expect(hubDeviceOf('not ok!', 'u1')).toBe(madeDeviceId('u1'))
     } finally {
-      unbind()
+      vi.unstubAllGlobals()
     }
   })
 })
@@ -1685,12 +1678,4 @@ describe('what a live session brings and an editor types while a hold stands (lx
       expect((await account.view()).texts.n1).toBe(words)
     },
   )
-})
-describe('ports', () => {
-  test('a port bound by the shell is what the module reads', () => {
-    const unbind = providePort('sync.clock', { now: () => 42, waited: () => Promise.resolve() })
-    expect(portProvided('sync.clock')).toBe(true)
-    unbind()
-    expect(portProvided('sync.clock')).toBe(false)
-  })
 })

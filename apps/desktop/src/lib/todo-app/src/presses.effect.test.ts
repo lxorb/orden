@@ -37,12 +37,6 @@ test('Done pressed twice on the reminder of a repeating todo ticks the date it r
   expect(todos.todo(made.id)?.deadline).toBe('2099-12-15')
 })
 test('a reminder a move east puts into the past is handed to the phone to ring at once, and only once', async () => {
-  const kept = new Map<string, unknown>()
-  const unprovide = providePort('sync.storage', {
-    text: () => null,
-    json: (key: string) => kept.get(key),
-    keepJson: (key: string, value: unknown) => Boolean(kept.set(key, value)),
-  } as never)
   vi.stubEnv('TZ', 'Europe/Zurich')
   vi.setSystemTime(new Date(`${TODAY}T05:00:00.000Z`))
   const made = await addTask('Board the train', { typed: false })
@@ -65,7 +59,6 @@ test('a reminder a move east puts into the past is handed to the phone to ring a
   await vi.waitFor(() => expect(plans).toHaveLength(3), 3000)
   expect(plans.map((plan) => plan.late.map((one) => one.title))).toEqual([[], ['Board the train'], []])
   stop()
-  unprovide()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })

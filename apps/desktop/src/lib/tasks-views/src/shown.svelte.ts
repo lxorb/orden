@@ -19,6 +19,7 @@ import {
   sortedTodos,
   type Todo,
 } from '../../tasks-model/src/api'
+import { keepJson, stored } from '../../platform/src/api'
 import { momentNow } from './now'
 
 export const SORT_NAMES: Readonly<Record<Sort, string>> = {
@@ -176,10 +177,6 @@ export function shellWorld(todos: () => readonly Todo[]): ShownWorld {
     const port = portOf('sync.workspace')
     return port.ok ? port.value : null
   }
-  const storage = () => {
-    const port = portOf('sync.storage')
-    return port.ok ? port.value : null
-  }
   return {
     todos,
     activeSpace: () => {
@@ -187,8 +184,8 @@ export function shellWorld(todos: () => readonly Todo[]): ShownWorld {
       return space ? { id: space.id, name: space.name } : null
     },
     now: momentNow,
-    kept: () => storage()?.json(KEPT),
-    keep: (value) => void storage()?.keepJson(KEPT, value),
+    kept: () => stored(KEPT),
+    keep: (value) => void keepJson(KEPT, value),
     board: () => held.board,
     arrange: (change) => held.arrange(change),
   }

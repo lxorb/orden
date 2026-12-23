@@ -1,4 +1,4 @@
-export interface SharingSpacesPort {
+interface SharingSpacesPort {
   readonly listed: (still: () => boolean) => Promise<void>
 }
 interface SpacesArchivedPort {

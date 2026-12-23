@@ -1,5 +1,4 @@
-import { portOf } from '@orden/contracts'
-import { localDate } from '../../platform/src/api'
+import { keepJson, localDate, stored } from '../../platform/src/api'
 import { occurrenceOf, type Todo } from './todo'
 
 export const REMIND_AT = 9
@@ -90,12 +89,10 @@ export function laidOut(
 }
 const SET = 'orden:todo-reminders-set'
 export function setMoments(): Moments {
-  const storage = portOf('sync.storage')
-  return ((storage.ok ? storage.value.json(SET) : null) ?? {}) as Moments
+  return (stored(SET) ?? {}) as Moments
 }
 export function keepMoments(set: Moments): void {
-  const storage = portOf('sync.storage')
-  if (storage.ok && JSON.stringify(setMoments()) !== JSON.stringify(set)) storage.value.keepJson(SET, set)
+  if (JSON.stringify(setMoments()) !== JSON.stringify(set)) keepJson(SET, set)
 }
 export function samePlan(a: readonly Reminder[], b: readonly Reminder[]): boolean {
   return (

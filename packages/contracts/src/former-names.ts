@@ -1,4 +1,4 @@
-export const FORMER_NAMES = {
+const FORMER_NAMES = {
   pages: ['page note', 'page notes'],
   web: ['web note', 'web notes'],
 } as const satisfies Record<string, readonly string[]>

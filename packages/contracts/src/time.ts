@@ -4,7 +4,7 @@ export interface TimeSpaceSeen {
   readonly name: string
   readonly icon: string | null
 }
-export interface TimeTabSeen {
+interface TimeTabSeen {
   readonly id: string
   readonly kind: string
   readonly path: string | null
@@ -32,7 +32,7 @@ export interface TimePlacesPort {
   readonly spaces: readonly TimeSpaceSeen[]
   readonly tabs: readonly TimeTabSeen[]
 }
-export interface TimeOpenPort {
+interface TimeOpenPort {
   show(spec: string): void
 }
 export interface TimePorts {

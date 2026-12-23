@@ -1,7 +1,7 @@
 import type { Entry } from './item'
 import type { SyncFileOp } from './sync-client'
 
-export interface TextChange {
+interface TextChange {
   readonly from: number
   readonly to: number
   readonly insert: string
@@ -40,7 +40,7 @@ export interface WorkspaceSpace {
   readonly name: string
   readonly root: string
 }
-export interface WorkspaceTab {
+interface WorkspaceTab {
   readonly path: string | null
   readonly note: { readonly key: string; readonly shared?: string | null }
 }

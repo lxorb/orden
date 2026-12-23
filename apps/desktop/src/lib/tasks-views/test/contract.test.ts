@@ -1,8 +1,27 @@
 import { describe, expect, test, vi } from 'vitest'
-import { providePort } from '@orden/contracts'
 import { noteLink, openNote } from '../src/notes'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
 
+const desk = vi.hoisted(() => ({
+  notes: new Map<string, Record<string, string>>(),
+  followed: [] as unknown[][],
+}))
+vi.mock('../../workspace/src/api', () => ({
+  workspace: {
+    spaces: [
+      { id: 'home', root: '/s/home' },
+      { id: 'work', root: '/s/work' },
+    ],
+    activeSpace: { id: 'work', root: '/s/work' },
+  },
+  followNote: (...said: unknown[]) => void desk.followed.push(said),
+}))
+vi.mock('../../link-index/src/api', () => ({
+  links: {
+    spaceRead: async () => undefined,
+    reachedOf: (from: string, link: { target: string }) => desk.notes.get(from)?.[link.target] ?? null,
+  },
+}))
 const TODAY = '2026-11-14'
 interface Fake {
   id: string
@@ -59,14 +78,27 @@ function world(list: Fake[], active: string | null = 'home') {
   return { world: made, read: () => kept, board: () => board }
 }
 describe('tasks-views contract', () => {
-  test('a note chip opens the note where the app has notes, and elsewhere is a link into Orden Notes by the note’s name', async () => {
-    const asked: string[] = []
-    const unbind = providePort('todos.notes', { open: (name) => Promise.resolve(void asked.push(name)) })
-    await openNote('Plan')
-    unbind()
-    expect(asked).toEqual(['Plan'])
+  test('a note chip in an app without notes is a link into Orden Notes by the note’s name', () => {
     expect(noteLink('Trip plans#Packing|what to pack')).toBe('orden://open?path=Trip%20plans')
     expect(noteLink('A&B')).toBe('orden://open?path=A%26B')
+  })
+  test('a note chip opens only a note that is there, first in the space in sight, then in the other spaces, and after a rename the renamed one', async () => {
+    const opened = (path: string, target: string, root: string) => [
+      { path, target, heading: null, block: null, page: null },
+      undefined,
+      root,
+    ]
+    desk.notes.set('/s/home', { Plan: 'Work/Plan.md', Only: 'Only.md' })
+    desk.notes.set('/s/work', { Plan: 'Plan.md' })
+    for (const name of ['Gone', 'Plan', 'Only']) await openNote(name)
+    expect(desk.followed.splice(0)).toEqual([
+      opened('Plan.md', 'Plan', '/s/work'),
+      opened('Only.md', 'Only', '/s/home'),
+    ])
+    desk.notes.set('/s/home', { Roadmap: 'Work/Roadmap.md' })
+    desk.notes.set('/s/work', {})
+    for (const name of ['Plan', 'Roadmap']) await openNote(name)
+    expect(desk.followed).toEqual([opened('Work/Roadmap.md', 'Roadmap', '/s/home')])
   })
   test('the sort and the label filter are kept between openings, kept apart for the panel and the board, and an old kept "only this space" is left out (#2505)', () => {
     const { world: w, read } = world([todo({ id: 'a', labels: ['x'] }), todo({ id: 'b' })])

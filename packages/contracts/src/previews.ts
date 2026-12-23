@@ -8,10 +8,10 @@ export interface ScreenPreview {
   readonly text: string
   readonly cols: number
 }
-export interface TerminalPreviewPort {
+interface TerminalPreviewPort {
   readonly scrollback: (tab: PreviewedTab) => Promise<ScreenPreview | null>
 }
-export interface PlaneCamera {
+interface PlaneCamera {
   readonly x: number
   readonly y: number
   readonly scale: number
@@ -27,7 +27,7 @@ export interface PlaneShown {
   readonly note: string | null
   readonly look?: PlaneLook
 }
-export interface PlanePicturePort {
+interface PlanePicturePort {
   readonly svg: (plane: PlaneShown) => Promise<string | null>
   readonly view: (path: string) => Promise<PlaneCamera | null>
 }
@@ -36,7 +36,7 @@ export interface NoteShown {
   readonly name: string
   readonly path: string | null
 }
-export interface NotePicturePort {
+interface NotePicturePort {
   readonly png: (
     note: NoteShown,
     width: number,

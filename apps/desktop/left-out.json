@@ -132,6 +132,7 @@
     "commands",
     "shortcuts",
     "link-index",
-    "todo-reminders"
+    "todo-reminders",
+    "ai-chat"
   ]
 }

@@ -1,6 +1,5 @@
-import { portOf } from '@orden/contracts'
 import { account, AccountOwed, type AccountSettings, api, heardSettings } from '../../accounts/src/api'
-import { whenBack } from '../../platform/src/api'
+import { keep, storedText, whenBack } from '../../platform/src/api'
 import { REMIND_BEFORE } from './phone'
 
 const OWED_KEY = 'orden:todo-remind-owed'
@@ -9,10 +8,7 @@ const OFF = -1
 function beforeOf(value: unknown): number | undefined {
   return typeof value === 'number' && REMIND_BEFORE.includes(value) ? value : undefined
 }
-function oldOff(): boolean {
-  const storage = portOf('sync.storage')
-  return storage.ok && storage.value.text(OLD_KEY) === 'off'
-}
+const oldOff = (): boolean => storedText(OLD_KEY) === 'off'
 export class Reminders {
   before = $state(0)
   private readonly owed = new AccountOwed(
@@ -50,8 +46,7 @@ export class Reminders {
     this.before = beforeOf(settings.remindBefore) ?? (oldOff() ? OFF : 0)
   }
   private forgetOld(): void {
-    const storage = portOf('sync.storage')
-    if (storage.ok && oldOff()) storage.value.keepText(OLD_KEY, 'on')
+    if (oldOff()) keep(OLD_KEY, 'on')
   }
 }
 export function followReminders(reminders: Reminders): () => void {

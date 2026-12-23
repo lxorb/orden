@@ -1,12 +1,12 @@
 import { portOf } from './ports'
 import type { OpenHow } from './tab-kinds'
 
-export type ChatPartWanted = 'unread' | 'unread-or-newest'
-export interface ChatPart {
+type ChatPartWanted = 'unread' | 'unread-or-newest'
+interface ChatPart {
   readonly label: string
   readonly text: string
 }
-export interface ChatListed {
+interface ChatListed {
   readonly id: string
   readonly name: string | null
   readonly unread: number
@@ -32,7 +32,7 @@ export interface ChatsDemo {
   typing(path: string, who: string): void
   open(path: string, how?: OpenHow): void
 }
-export interface ChatsDemoPort {
+interface ChatsDemoPort {
   stage(me: ChatsDemoPerson): Promise<ChatsDemo>
 }
 export interface ChatPlace {
@@ -62,7 +62,7 @@ export interface ChatPlaces {
   left(unread: (path: string) => void): Promise<readonly string[] | null>
   follow(heard: ChatPlacesHeard): void
 }
-export interface ChatPlacesPort {
+interface ChatPlacesPort {
   load(): Promise<ChatPlaces>
 }
 export interface ChatPorts {

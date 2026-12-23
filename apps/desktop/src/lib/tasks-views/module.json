@@ -11,6 +11,9 @@
     "ui-kit",
     "windows",
     "undo-toast",
-    "tree"
+    "tree",
+    "ai-chat",
+    "link-index",
+    "workspace"
   ]
 }

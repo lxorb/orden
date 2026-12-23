@@ -24,10 +24,10 @@ export type AgentScope =
   | 'clipboard'
   | 'ask'
   | 'editor'
-export interface AgentWritesPort {
+interface AgentWritesPort {
   wrote(agent: string, tabs: readonly string[]): void
 }
-export interface AgentQuestion {
+interface AgentQuestion {
   readonly agent: string
   readonly thread?: string
   readonly kind: 'choice' | 'text'
@@ -53,7 +53,7 @@ export interface AgentReaderPort {
   gone(id: string, signal: AbortSignal): Promise<void>
   hear(on: (heard: AgentHeard) => void): Promise<() => void>
 }
-export interface AgentMarksPort {
+interface AgentMarksPort {
   keepMarksOf(agents: ReadonlySet<string>): void
 }
 export interface AgentPorts {
@@ -62,10 +62,10 @@ export interface AgentPorts {
   readonly 'agents.marks': AgentMarksPort
   readonly 'agents.crate': AgentCrateAnswers
 }
-export interface AgentCrateAnswers {
+interface AgentCrateAnswers {
   answer(name: string, args: AgentSaid): Promise<unknown>
 }
-export interface AgentGrant {
+interface AgentGrant {
   readonly id: string
   readonly builtIn: boolean
   readonly name: string
@@ -75,7 +75,7 @@ export interface AgentGrant {
   readonly programs: readonly string[]
   readonly sites: Readonly<Record<string, string>>
 }
-export interface AgentChat {
+interface AgentChat {
   readonly mode: 'approve' | 'auto' | 'full' | 'plan'
   readonly without?: readonly string[]
   readonly only?: readonly string[]

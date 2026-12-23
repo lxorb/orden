@@ -1,18 +1,14 @@
 export type { Branded } from './ids'
-export { err, type ErrorKind, failure, ok, type OrdenError, type Result } from './result'
-export type { Entry, ItemMeta, MetaPatch } from './item'
+export { err, failure, ok, type Result } from './result'
+export type { Entry } from './item'
 export { unixLines } from './note'
-export type { AccountPorts, SigningOutPort, SpaceRole } from './user'
 export {
   isScheme,
   isSchemeChoice,
-  type OwnPair,
   type Scheme,
   type SchemeChoice,
   type ThemeLooksPort,
-  type ThemePorts,
   type ThemeSetting,
-  type ThemeSwatch,
   type ThemeValue,
 } from './theme'
 export {
@@ -31,29 +27,15 @@ export {
   type TabKindTraits,
   type TabPanel,
 } from './shell'
+export { hearSidebarParts, registerSidebarPart, type SidebarPart, sidebarPart, type SidebarTool } from './sidebar'
 export {
-  hearSidebarParts,
-  registerSidebarPart,
-  type SidebarMenuEntry,
-  type SidebarMenuItem,
-  type SidebarPart,
-  type SidebarPartId,
-  sidebarPart,
-  type SidebarTool,
-} from './sidebar'
-export {
-  NO_HOSTS,
-  NO_SETTINGS,
   NO_VISITS,
   type PaletteDestination,
   type PaletteHost,
   type PaletteHosts,
   type PaletteSetting,
   type PaletteSettings,
-  type PaletteKindId,
-  type PaletteKinds,
   paletteKind,
-  type PaletteVisit,
   type PaletteVisits,
   registered,
   registerFeature,
@@ -63,7 +45,6 @@ export {
   type SettingCommon,
   type SettingControl,
   type SettingField,
-  type SettingFields,
   settingFieldsIn,
   type SettingOption,
   type SettingPlace,
@@ -74,7 +55,6 @@ export {
 } from './registry'
 export {
   type CommandPlace,
-  type CommandRows,
   commandRows,
   commandRowsLoaded,
   registerCommand,
@@ -85,21 +65,17 @@ export {
 export {
   NO_TAB_KIND,
   registerTabKind,
-  type TabFacts,
   tabKindLoaded,
   type OpenHow,
   type TabKindParts,
   tabKindParts,
   type TabMenuEntry,
-  type MenuMark,
-  type TabMenuItem,
   type TabStream,
   type TabUsage,
 } from './tab-kinds'
 export {
   askSheet,
   focusEditorRegion,
-  type PortMap,
   type PortName,
   needPort,
   portOf,
@@ -113,8 +89,6 @@ export {
   iconChoosing,
   keyHint,
   keyPressed,
-  todoAi,
-  todoNotes,
   timePlaces,
   syncStore,
   unawaited,
@@ -126,51 +100,29 @@ export {
 export { whenLoaded } from './loading'
 export {
   type FindBarProps,
-  type FindFlags,
   OUTSIDE_FOLDER,
-  type QuickAddPort,
   type QuickAddPrefill,
-  type SearchHit,
   type SearchOrdering,
   type SearchPanel,
-  type SearchPort,
   type SearchSort,
-  type AppCommandsPort,
-  type EditorMenuPort,
-  type NoticePort,
-  type ShellFocusPort,
   type SheetId,
   type SheetsPort,
-  type SurfacePorts,
   surfaceLoad,
   surfaceRegistry,
   type TabSurfaceId,
-  type IconChoicePort,
-  type KeySeen,
-  type KeysPort,
-  type TodoAiPort,
-  type TodoNotesPort,
 } from './surfaces'
 export {
   type AgentAnswer,
   type AgentCaller,
-  type AgentChat,
-  type AgentCrateAnswers,
-  type AgentGrant,
   type AgentAsked,
   type AgentHeard,
-  type AgentMarksPort,
-  type AgentPorts,
-  type AgentQuestion,
   type AgentReaderPort,
   type AgentSaid,
   type AgentScope,
   type AgentTabKind,
   type AgentVerb,
   type AgentVerbs,
-  type AgentWritesPort,
   AGENT_ALIASES,
-  type AgentAlias,
   agentRefusal,
   aliasedArgs,
   agentTabKindLoaded,
@@ -180,29 +132,21 @@ export {
   registerAgentVerbs,
   runAgentVerb,
 } from './agents'
-export type { BackendPort, BackendPorts } from './backend'
 export {
-  type ChatListed,
-  type ChatPart,
-  type ChatPartWanted,
   type ChatPlace,
   type ChatPlaces,
   type ChatPlacesHeard,
-  type ChatPlacesPort,
-  type ChatPorts,
   type ChatsDemo,
   type ChatsDemoPerson,
-  type ChatsDemoPort,
   type ChatsPort,
   chatsEnding,
 } from './chats'
-export type { ArchivePort, ExplorerCarryPort, ExplorerShowPort, FilePorts, PandocPicture, PickedFile } from './files'
+export type { PandocPicture, PickedFile } from './files'
 export type {
   Arrived,
   BrowserId,
   ImportBringPort,
   Importer,
-  ImportPorts,
   McpFound,
   McpTransport,
   NotesBrought,
@@ -210,96 +154,30 @@ export type {
   Shared,
   SharedItem,
 } from './import'
-export type {
-  NotePicturePort,
-  NoteShown,
-  PlaneCamera,
-  PlaneLook,
-  PlanePicturePort,
-  PlaneShown,
-  PreviewedTab,
-  PreviewPorts,
-  ScreenPreview,
-  TerminalPreviewPort,
-} from './previews'
-export type {
-  KeyOwner,
-  TerminalKeyRow,
-  TerminalKeys,
-  TerminalLinesPort,
-  TerminalPorts,
-  TerminalShell,
-} from './terminal'
-export type {
-  PressedKey,
-  SiteIcon,
-  SiteIconsHeld,
-  SiteIconsPort,
-  WebClip,
-  WebLendingPort,
-  WebLent,
-  WebPageSeen,
-  WebPagesPort,
-  WebPorts,
-  WebScriptsPort,
-  WebSitesPort,
-} from './web'
-export { type Hearing, registerHearing, startHearings } from './hearing'
-export type { ReaderPorts, ReaderSaid, TasksReaderPort } from './reader'
-export type { OpenCodeGroup, SettingsAskPort, SettingsPorts, SettingsWindowPort } from './settings'
+export type { NoteShown, PlaneLook, PlaneShown, PreviewedTab, ScreenPreview } from './previews'
+export type { TerminalKeyRow, TerminalKeys } from './terminal'
+export type { PressedKey, SiteIcon, SiteIconsHeld, WebLent, WebPageSeen } from './web'
+export { registerHearing, startHearings } from './hearing'
+export type { ReaderSaid, TasksReaderPort } from './reader'
+export type { OpenCodeGroup } from './settings'
 export { OPENCODE_GROUPS } from './settings'
-export type { SharingPorts, SharingSpacesPort } from './sharing'
 export { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, type Paper, PAPER_SIZES } from './page'
-export type { VoicePort, VoicePorts, VoiceRecording } from './voice'
+export type { VoiceRecording } from './voice'
 export type {
-  SyncAccountPort,
   SyncApiPort,
-  SyncClockPort,
-  SyncDescribing,
   SyncFileDoer,
   SyncFileKind,
   SyncFileOp,
-  SyncHostPort,
   SyncNote,
   SyncStorePort,
-  SyncOpenNote,
   SyncPairing,
-  SyncPairingPort,
-  SyncPorts,
   SyncPositioned,
-  SyncRemoteNote,
-  SyncRemoteSpace,
-  SyncRootMove,
-  SyncSpace,
-  SyncStoragePort,
-  SyncUser,
   SyncWorkspacePort,
-  SyncWriteHearing,
 } from './sync-client'
 export { BOOKMARK_KINDS, type Bookmark, type BookmarkKind } from './bookmark'
-export {
-  type OpenNote,
-  type Saved,
-  type SharedNote,
-  type TextChange,
-  type WorkspaceNotesPort,
-  type WorkspacePorts,
-  type WorkspaceSpace,
-  type WorkspaceTab,
-  type WorkspaceViewPort,
-} from './workspace'
-export {
-  NO_TIME_PLACES,
-  type TimeOpenPort,
-  type TimePlacesPort,
-  type TimePorts,
-  type TimeRange,
-  type TimeSpecSeen,
-  type TimeSpaceSeen,
-  type TimeTabHeld,
-  type TimeTabSeen,
-} from './time'
-export { FORMER_NAMES, formerNames } from './former-names'
+export type { OpenNote, Saved, SharedNote, WorkspaceSpace } from './workspace'
+export { NO_TIME_PLACES, type TimeRange, type TimeSpecSeen, type TimeSpaceSeen, type TimeTabHeld } from './time'
+export { formerNames } from './former-names'
 export { isUntouchedWelcome, WELCOME, WELCOME_NAME, WELCOME_PATH, WELCOME_SPACE } from './welcome'
 export {
   absurd,
@@ -318,5 +196,5 @@ export {
   type Was,
   type WroteOver,
 } from './reads'
-export { type ArrivedWrites, type WriteGate, type WritePorts, type WriteRefusal, WriteRefused } from './writes'
-export { type AgentArgument, type AgentTool, missingArgument, refusedArguments, withoutNulls } from './arguments'
+export { type WriteGate, WriteRefused } from './writes'
+export { type AgentTool, missingArgument, refusedArguments, withoutNulls } from './arguments'

@@ -15,16 +15,6 @@ vi.stubGlobal('localStorage', {
   },
   clear: () => held.clear(),
 })
-providePort('sync.storage', {
-  text: (key) => localStorage.getItem(key),
-  keepText: (key, value) => {
-    localStorage.setItem(key, value)
-    return true
-  },
-  json: () => null,
-  keepJson: () => false,
-  forget: (key) => localStorage.removeItem(key),
-})
 providePort('sync.account', { user: null } as never)
 const SRC = join(import.meta.dirname, '..', 'src')
 describe('the hub stands on its own', () => {

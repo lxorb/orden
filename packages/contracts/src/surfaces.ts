@@ -2,7 +2,7 @@ import type { CommandExtension } from './shell'
 
 export type TabSurfaceId =
   'canvas' | 'channel' | 'explorer' | 'import-tab' | 'pages' | 'pass' | 'terminal' | 'time' | 'view' | 'web'
-export interface FindFlags {
+interface FindFlags {
   caseSensitive: boolean
   regexp: boolean
   wholeWord: boolean
@@ -49,10 +49,10 @@ export interface QuickAddPrefill {
   text?: string
   description?: string
 }
-export interface QuickAddPort {
+interface QuickAddPort {
   show(prefill?: QuickAddPrefill): void
 }
-export interface IconChoicePort {
+interface IconChoicePort {
   pass(worn: string | null, take: (icon: string | null) => void): void
 }
 export interface KeySeen {
@@ -64,31 +64,21 @@ export interface KeySeen {
   shiftKey?: boolean | undefined
   keyCode?: number | undefined
 }
-export interface KeysPort {
+interface KeysPort {
   pressed(id: string, event: KeySeen): boolean
   hint(id: string): string | undefined
 }
-export interface TodoAiPort {
-  run(todo: object, space: string): Promise<boolean>
-}
-export interface TodoNotesPort {
-  open(name: string): Promise<void>
-}
-export interface NoticePort {
+interface NoticePort {
   say(words: string): void
 }
-export interface ShellFocusPort {
+interface ShellFocusPort {
   editor(): boolean
 }
-export interface AppCommandsPort {
+interface AppCommandsPort {
   rows(view: object | undefined): Promise<readonly CommandExtension[]>
-}
-export interface EditorMenuPort {
-  show(event: { readonly clientX: number; readonly clientY: number }, view: object, path: string | null): void
 }
 export interface SurfacePorts {
   readonly 'commands.app': AppCommandsPort
-  readonly 'editor.menu': EditorMenuPort
   readonly search: SearchPort
   readonly 'shell.focus': ShellFocusPort
   readonly 'shell.notice': NoticePort
@@ -96,8 +86,6 @@ export interface SurfacePorts {
   readonly 'quick-add.show': QuickAddPort
   readonly 'icons.choice': IconChoicePort
   readonly keys: KeysPort
-  readonly 'todos.notes': TodoNotesPort
-  readonly 'todos.ai': TodoAiPort
 }
 const loads = new Map<string, () => Promise<unknown>>()
 function loaded(id: string): Promise<unknown> {
@@ -116,7 +104,7 @@ export function surfaceRegistry<Drawn extends object>() {
   }
 }
 export const surfaceLoad = (id: TabSurfaceId): Promise<unknown> => loaded(id)
-export interface SearchHit {
+interface SearchHit {
   path: string
   name: string
   line: number
@@ -140,7 +128,7 @@ export interface SearchPanel {
   ask(text: string): void
   setSort(sort: SearchSort): void
 }
-export interface SearchPort {
+interface SearchPort {
   readonly panel: SearchPanel
   show(text: string): void
   fromView(view: object | undefined): void

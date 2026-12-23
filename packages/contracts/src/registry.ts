@@ -84,7 +84,7 @@ export interface SettingsPart {
   places?(): readonly SettingPlace[]
   load(): Promise<SettingsPartView>
 }
-export interface PaletteVisit {
+interface PaletteVisit {
   readonly url: string
   readonly title: string
   readonly visits: number
@@ -143,14 +143,14 @@ export const NO_VISITS: PaletteVisits = {
   forget: () => undefined,
   opened: () => undefined,
 }
-export const NO_HOSTS: PaletteHosts = {
+const NO_HOSTS: PaletteHosts = {
   list: () => Promise.resolve([]),
   wanted: () => null,
   open: () => undefined,
   openAll: () => undefined,
   connect: () => undefined,
 }
-export const NO_SETTINGS: PaletteSettings = {
+const NO_SETTINGS: PaletteSettings = {
   rows: () => [],
   show: () => undefined,
 }

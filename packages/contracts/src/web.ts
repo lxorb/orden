@@ -23,7 +23,7 @@ export interface PressedKey {
   readonly repeat: boolean
   readonly down: boolean
 }
-export interface WebClip {
+interface WebClip {
   readonly url: string
   readonly title: string
   readonly html: string
@@ -66,12 +66,12 @@ export interface WebLent {
   readonly path: string | null
   readonly own: string | null
 }
-export interface WebLendingPort {
+interface WebLendingPort {
   lend(tab: string, as: WebLent): Promise<void>
   unlend(tab: string): void
   readerStore(): Promise<string | null>
 }
-export interface WebScriptsPort {
+interface WebScriptsPort {
   readonly pages: unknown
 }
 export interface SiteIcon {
@@ -85,10 +85,10 @@ export interface SiteIconsHeld {
   picture(site: string): string | null
   refresh(): Promise<void>
 }
-export interface SiteIconsPort {
+interface SiteIconsPort {
   held(): Promise<SiteIconsHeld>
 }
-export interface WebSitesPort {
+interface WebSitesPort {
   dropped(folder: string, list: string, html: string): Promise<string | null>
   showData(path: string): Promise<void>
 }

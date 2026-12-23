@@ -755,7 +755,7 @@ describe('a write into a space asks the one gate first', () => {
     expect(sent).toEqual([])
   })
   test('only sync takes the arriving lane past the gate, and sync takes no other way to the disk', () => {
-    const lanes = [join(LIB, 'platform/src'), join(LIB, 'sync-base-ports.ts'), ...SYNC]
+    const lanes = [join(LIB, 'platform/src'), ...SYNC]
     const taking = sources(join(APP, 'src'))
       .filter((file) => LANE.test(readFileSync(file, 'utf8')))
       .filter((file) => !lanes.some((lane) => file === lane || file.startsWith(`${lane}/`)))

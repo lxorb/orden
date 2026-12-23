@@ -1,13 +1,13 @@
 export type Scheme = 'dark' | 'light'
 export type SchemeChoice = Scheme | 'system'
 export type ThemeValue = string | number | boolean
-export interface ThemeSwatch {
+interface ThemeSwatch {
   value: string
   name: string
   dark: string
   light: string
 }
-export interface OwnPair {
+interface OwnPair {
   accepts(held: string): boolean
   colours(held: string, scheme: Scheme): readonly [string, string]
   of(first: string, second: string): string

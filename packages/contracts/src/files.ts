@@ -10,14 +10,14 @@ export interface PandocPicture {
   link: string
   data: string
 }
-export interface ExplorerShowPort {
+interface ExplorerShowPort {
   offered(): boolean
   show(path: string): Promise<boolean>
 }
-export interface ExplorerCarryPort {
+interface ExplorerCarryPort {
   carry(paths: readonly string[], into: string, how: 'copy' | 'move'): Promise<readonly string[]>
 }
-export interface ArchivePort {
+interface ArchivePort {
   archive(paths: readonly string[]): Promise<void>
   unarchive(path: string): Promise<void>
   show(path: string | null): Promise<void>
