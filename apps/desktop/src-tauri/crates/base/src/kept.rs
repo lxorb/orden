@@ -1,12 +1,36 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{de::DeserializeOwned, Serialize};
 
-use crate::paths::{cannot, first_spot, made, write_privately};
+use crate::paths::{cannot, first_spot, made, write_atomically, write_privately};
 use crate::Held as _;
 
+pub struct Word(&'static str);
+impl Word {
+    pub const fn new(file: &'static str) -> Self {
+        Self(file)
+    }
+    pub fn at(&self, dir: &Path) -> PathBuf {
+        dir.join(self.0)
+    }
+    pub fn read(&self, dir: &Path) -> Result<Option<String>, String> {
+        let path = self.at(dir);
+        match fs::read_to_string(&path) {
+            Ok(said) => Ok(Some(said.trim().to_owned())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(cannot("read", &path, &error)),
+        }
+    }
+    pub fn is(&self, dir: &Path, word: &str) -> bool {
+        self.read(dir).is_ok_and(|said| said.as_deref() == Some(word))
+    }
+    pub fn keep(&self, dir: &Path, word: &str) -> Result<(), String> {
+        made(dir)?;
+        write_atomically(&self.at(dir), word.as_bytes())
+    }
+}
 pub enum Start<'a> {
     Missing,
     Broken(&'a Path),

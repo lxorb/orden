@@ -10,6 +10,8 @@ use std::sync::Mutex;
 use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
+#[cfg(desktop)]
+use crate::kept::Word;
 use crate::Held as _;
 
 pub const MARKDOWN: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
@@ -223,7 +225,7 @@ pub fn folder_named(said: Option<&OsStr>) -> Option<PathBuf> {
 #[cfg(desktop)]
 pub const SPACES: &str = "Spaces";
 #[cfg(desktop)]
-pub const SPACES_KEPT: &str = "spaces-folder";
+pub static SPACES_KEPT: Word = Word::new("spaces-folder");
 #[cfg(desktop)]
 pub static SPACES_OUTSIDE: Mutex<Option<PathBuf>> = Mutex::new(None);
 #[cfg(desktop)]
@@ -252,22 +254,22 @@ pub fn decide_spaces(app: &AppHandle) {
 }
 #[cfg(desktop)]
 fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
-    let kept = config_dir(app)?.join(SPACES_KEPT);
-    let said = fs::read_to_string(&kept).ok();
+    let settings = config_dir(app)?;
+    let kept = SPACES_KEPT.read(&settings);
+    let said = kept.as_ref().ok().and_then(Option::as_deref);
     let fresh = data_dir(app)?.join(SPACES);
     let former = crate::former_spaces::former_documents(app).ok();
-    let outside = outside_folder(said.as_deref(), &[Some(fresh.as_path()), former.as_deref()]);
+    let outside = outside_folder(said, &[Some(fresh.as_path()), former.as_deref()]);
     let old = former.filter(|dir| dir.is_dir());
     if let Some(outside) = outside {
         *SPACES_OUTSIDE.held() = Some(outside);
         return Ok(spaces_folder(None, old, fresh));
     }
-    let chosen = spaces_folder(said.as_deref(), old, fresh);
-    if folder_named(said.as_deref().map(str::trim).map(OsStr::new)).is_none() {
-        if let Some(dir) = kept.parent() {
-            let _ = made(dir);
-        }
-        let _ = fs::write(&kept, chosen.to_string_lossy().as_bytes());
+    let chosen = spaces_folder(said, old, fresh);
+    if let Err(error) = &kept {
+        crate::logs::say(app, "error", &format!("the spaces folder: {error}"));
+    } else if folder_named(said.map(OsStr::new)).is_none() {
+        let _ = SPACES_KEPT.keep(&settings, &chosen.to_string_lossy());
     }
     Ok(chosen)
 }

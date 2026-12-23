@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc::channel;
 
-use orden_base::kept::{Kept, Start};
+use orden_base::kept::{Kept, Start, Word};
 use orden_base::{carry, clock, labels, lane, one_app, paths, real, sent};
 use tauri::ipc::InvokeBody;
 
@@ -62,6 +62,20 @@ fn a_whole_write_lands_whole() {
     let target = dir.path().join("a.json");
     paths::write_atomically(&target, b"{}").expect("written");
     assert_eq!(paths::at_most(&target, 16).expect("read"), Some(b"{}".to_vec()));
+}
+#[test]
+fn a_word_is_what_its_file_says_and_a_file_that_cannot_be_read_is_not_one_that_is_missing() {
+    static CHOICE: Word = Word::new("choice");
+    let dir = tempfile::tempdir().expect("a folder");
+    let deeper = dir.path().join("not").join("yet");
+    assert_eq!(CHOICE.read(&deeper), Ok(None));
+    CHOICE.keep(&deeper, "on").expect("kept");
+    assert!(CHOICE.is(&deeper, "on"));
+    std::fs::write(CHOICE.at(&deeper), " off\n").expect("by hand");
+    assert_eq!(CHOICE.read(&deeper), Ok(Some("off".to_owned())));
+    assert!(!CHOICE.is(&deeper, "on"));
+    std::fs::write(CHOICE.at(&deeper), b"\xff").expect("no words");
+    assert!(CHOICE.read(&deeper).is_err());
 }
 fn begun(start: Start, _: &Path) -> BTreeMap<String, u8> {
     match start {

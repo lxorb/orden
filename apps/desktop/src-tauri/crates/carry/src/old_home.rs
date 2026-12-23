@@ -1,4 +1,4 @@
-use orden_base::paths::below;
+use orden_base::paths::{below, SPACES_KEPT};
 use orden_base::Held as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ pub fn carry_home(identifier: &str) {
         return;
     };
     for (old, new) in &moved {
-        repoint(&config.join(orden_base::paths::SPACES_KEPT), old, new);
+        repoint(&config, old, new);
         rebase_kept(&config.join(crate::kept::FOLDER), old, new);
     }
     let pairs = places();
@@ -43,9 +43,11 @@ pub fn carry_home(identifier: &str) {
 fn spaces_folders(config: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = [
         orden_base::paths::folder_named(std::env::var_os(orden_base::paths::SPACES_DIR).as_deref()),
-        fs::read_to_string(config.join(orden_base::paths::SPACES_KEPT)).ok().and_then(|said| {
-            orden_base::paths::folder_named(Some(std::ffi::OsStr::new(said.trim())))
-        }),
+        SPACES_KEPT
+            .read(config)
+            .ok()
+            .flatten()
+            .and_then(|said| orden_base::paths::folder_named(Some(std::ffi::OsStr::new(&said)))),
         dirs::data_local_dir().map(|dir| dir.join(NEW).join(orden_base::paths::SPACES)),
     ]
     .into_iter()
@@ -237,14 +239,11 @@ fn profile(old: &Path) -> bool {
     let inner = named(parent, OLD) && PROFILES.iter().any(|one| named(Some(old), one));
     whole || inner
 }
-fn repoint(file: &Path, old: &Path, new: &Path) {
-    let Ok(said) = fs::read_to_string(file) else {
-        return;
-    };
-    let Some(rest) = below(old, Path::new(said.trim())) else {
-        return;
-    };
-    let _ = fs::write(file, new.join(rest).to_string_lossy().as_bytes());
+fn repoint(config: &Path, old: &Path, new: &Path) {
+    let said = SPACES_KEPT.read(config).ok().flatten().unwrap_or_default();
+    if let Some(rest) = below(old, Path::new(&said)) {
+        let _ = SPACES_KEPT.keep(config, &new.join(rest).to_string_lossy());
+    }
 }
 fn rebased(text: &str, old: &Path, new: &Path) -> String {
     let (old, new) = (old.to_string_lossy(), new.to_string_lossy());
@@ -428,10 +427,10 @@ mod tests {
         let (old, new) = (root.path().join(OLD), root.path().join(NEW));
         let file = root.path().join("spaces-folder");
         fs::write(&file, old.join("Spaces").to_string_lossy().as_bytes()).unwrap();
-        repoint(&file, &old, &new);
+        repoint(root.path(), &old, &new);
         assert_eq!(fs::read_to_string(&file).unwrap(), new.join("Spaces").to_string_lossy());
         fs::write(&file, "/home/ada/Notes").unwrap();
-        repoint(&file, &old, &new);
+        repoint(root.path(), &old, &new);
         assert_eq!(fs::read_to_string(&file).unwrap(), "/home/ada/Notes");
     }
     #[test]

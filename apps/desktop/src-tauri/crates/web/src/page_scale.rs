@@ -67,16 +67,17 @@ mod engine {
     use std::collections::HashMap;
     use std::sync::{LazyLock, Mutex, OnceLock};
 
-    const FILE: &str = "interface-zoom";
+    static ZOOM: orden_base::kept::Word = orden_base::kept::Word::new("interface-zoom");
     static CHOSEN: Mutex<f64> = Mutex::new(1.0);
     pub fn in_force() -> f64 {
         *CHOSEN.held()
     }
     pub fn read_chosen(app: &tauri::AppHandle<orden_base::Engine>) {
         let kept = orden_base::paths::config_dir(app)
+            .and_then(|config| ZOOM.read(&config))
             .ok()
-            .and_then(|config| std::fs::read_to_string(config.join(FILE)).ok())
-            .and_then(|text| text.trim().parse().ok())
+            .flatten()
+            .and_then(|said| said.parse().ok())
             .and_then(super::zoom_of);
         if let Some(zoom) = kept {
             *CHOSEN.held() = zoom;
@@ -86,9 +87,7 @@ mod engine {
         use tauri::Manager as _;
 
         let zoom = super::zoom_of(factor).ok_or("that is not a zoom")?;
-        let config = orden_base::paths::config_dir(app)?;
-        orden_base::paths::made(&config)?;
-        orden_base::paths::write_atomically(&config.join(FILE), zoom.to_string().as_bytes())?;
+        ZOOM.keep(&orden_base::paths::config_dir(app)?, &zoom.to_string())?;
         *CHOSEN.held() = zoom;
         for window in orden_base::labels::document_windows(app) {
             zooming(window.label());

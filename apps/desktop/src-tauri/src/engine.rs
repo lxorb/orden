@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn pages_drawn_inside_orden_turn_windowless_rendering_on() {
         let config = tempfile::tempdir().expect("a config folder");
-        std::fs::write(config.path().join(orden_web::inside::FILE), "1\n").expect("the choice");
+        orden_web::inside::CHOICE.keep(config.path(), "1").expect("the choice");
         assert!(super::windowless_on(false, config.path()));
     }
     #[test]

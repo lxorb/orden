@@ -1,6 +1,8 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
+use orden_base::kept::Word;
+
 pub const SCRIPT: &str = include_str!("gpu.js");
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
@@ -19,14 +21,14 @@ impl Seen {
     }
 }
 static SEEN: OnceLock<Seen> = OnceLock::new();
-const FILE: &str = "gpu.txt";
+static CHOICE: Word = Word::new("gpu.txt");
 pub const OFF: [&str; 2] = ["--disable-gpu", "--disable-gpu-compositing"];
 static ACCELERATED: OnceLock<bool> = OnceLock::new();
 pub fn accelerated(config: &Path) -> bool {
     *ACCELERATED.get_or_init(|| chosen(config))
 }
 fn chosen(config: &Path) -> bool {
-    !std::fs::read_to_string(config.join(FILE)).is_ok_and(|said| said.trim() == "off")
+    !CHOICE.is(config, "off")
 }
 pub fn seen() -> Option<&'static Seen> {
     SEEN.get()
@@ -37,9 +39,7 @@ pub fn gpu_chosen(app: tauri::AppHandle<orden_base::Engine>) -> Result<bool, Str
 }
 #[tauri::command(async)]
 pub fn gpu_choose(app: tauri::AppHandle<orden_base::Engine>, on: bool) -> Result<(), String> {
-    let config = orden_base::paths::config_dir(&app)?;
-    orden_base::paths::made(&config)?;
-    orden_base::paths::write_atomically(&config.join(FILE), if on { b"on" } else { b"off" })
+    CHOICE.keep(&orden_base::paths::config_dir(&app)?, if on { "on" } else { "off" })
 }
 #[tauri::command(async)]
 pub fn gpu_line() -> Option<String> {
@@ -87,7 +87,7 @@ pub fn gpu_seen(app: tauri::AppHandle<orden_base::Engine>, renderer: Option<Stri
 }
 #[cfg(test)]
 mod tests {
-    use super::{chosen, software, Seen, FILE, SCRIPT};
+    use super::{chosen, software, Seen, CHOICE, SCRIPT};
 
     #[test]
     fn what_draws_is_said_as_the_log_says_it() {
@@ -98,11 +98,11 @@ mod tests {
     fn only_off_in_the_file_turns_hardware_acceleration_off() {
         let config = tempfile::tempdir().unwrap();
         assert!(chosen(config.path()), "no file is on");
-        std::fs::write(config.path().join(FILE), "off\n").unwrap();
+        CHOICE.keep(config.path(), "off").unwrap();
         assert!(!chosen(config.path()));
-        std::fs::write(config.path().join(FILE), "on").unwrap();
+        CHOICE.keep(config.path(), "on").unwrap();
         assert!(chosen(config.path()));
-        std::fs::write(config.path().join(FILE), "").unwrap();
+        CHOICE.keep(config.path(), "").unwrap();
         assert!(chosen(config.path()), "half a file is on");
     }
     #[test]

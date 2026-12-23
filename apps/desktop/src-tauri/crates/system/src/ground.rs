@@ -1,11 +1,11 @@
-use std::path::PathBuf;
 use tauri::utils::config::Color;
 use tauri::{AppHandle, Manager};
 
-use orden_base::paths::{config_dir, made, write_atomically};
+use orden_base::kept::Word;
+use orden_base::paths::config_dir;
 use orden_base::Held as _;
 
-const FILE: &str = "ground.txt";
+static GROUND: Word = Word::new("ground.txt");
 const MOST: usize = 64;
 static WORN: std::sync::Mutex<Option<Color>> = std::sync::Mutex::new(None);
 pub fn worn() -> Option<Color> {
@@ -17,9 +17,6 @@ fn wear(ground: Option<Color>) -> Option<Color> {
     }
     ground
 }
-fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(config_dir(app)?.join(FILE))
-}
 #[tauri::command(async)]
 pub fn remember_ground(
     app: AppHandle,
@@ -30,12 +27,9 @@ pub fn remember_ground(
     if [&colour, &paint].iter().any(|one| one.len() > MOST || one.contains('\n')) {
         return Err("that is not a colour".into());
     }
-    let path = file(&app)?;
-    if let Some(parent) = path.parent() {
-        made(parent)?;
-    }
-    write_atomically(&path, format!("{colour}\n{paint}").as_bytes())?;
-    if let Some(ground) = wear(painted(&format!("{colour}\n{paint}"))) {
+    let said = format!("{colour}\n{paint}");
+    GROUND.keep(&config_dir(&app)?, &said)?;
+    if let Some(ground) = wear(painted(&said)) {
         for window in app.windows().into_values() {
             let _ = window.set_background_color(Some(ground));
         }
@@ -43,7 +37,7 @@ pub fn remember_ground(
     Ok(())
 }
 pub fn remembered(app: &AppHandle) -> Option<Color> {
-    wear(painted(&std::fs::read_to_string(file(app).ok()?).ok()?))
+    wear(painted(&GROUND.read(&config_dir(app).ok()?).ok()??))
 }
 fn painted(said: &str) -> Option<Color> {
     let mut lines = said.lines().map(str::trim);

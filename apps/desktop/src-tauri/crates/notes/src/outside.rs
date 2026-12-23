@@ -62,7 +62,7 @@ pub fn settle_outside(app: AppHandle) -> Result<(), String> {
     let _one = TAKING.held();
     let own = paths::spaces_dir(&app)?;
     let settings = config_dir(&app)?;
-    write_atomically(&settings.join(SPACES_KEPT), own.to_string_lossy().as_bytes())?;
+    SPACES_KEPT.keep(&settings, &own.to_string_lossy())?;
     let _ = fs::remove_file(settings.join(TAKEN));
     *SPACES_OUTSIDE.held() = None;
     Ok(())
