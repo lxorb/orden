@@ -1,4 +1,4 @@
-import type { SignIn } from '../../accounts/src/api'
+import { type SignIn, turnedDown } from '../../accounts/src/api'
 
 export interface Kept {
   token: string
@@ -15,33 +15,38 @@ export interface PushWorld {
   remove: (session: SignIn, id: string) => Promise<void>
   zone: () => string
 }
-export function registrar(world: PushWorld): { settle: () => Promise<void> } {
-  let running: Promise<void> = Promise.resolve()
+export function registrar(world: PushWorld): { settle: () => Promise<boolean> } {
+  let running = Promise.resolve(false)
   let fresh = true
-  async function once(): Promise<void> {
+  async function once(): Promise<boolean> {
     const me = world.me()
     const kept = world.kept()
     if (!me) {
       if (kept) world.keep(null)
       fresh = true
-      return
+      return false
     }
     const token = await world.token()
-    if (!token) return
+    if (!token) return false
     const mine = kept?.user === me.user ? kept : null
-    if (mine?.token === token && !fresh) return
+    if (mine?.token === token && !fresh) return false
     if (mine && mine.token !== token) await world.remove(me.session, mine.id).catch(() => undefined)
     const zone = world.zone()
+    let owed = false
     const id = await world
       .register(me.session, { kind: 'fcm', token, app: world.app, ...(zone ? { zone } : {}) })
-      .catch(() => null)
-    if (!me.session.stands()) return
+      .catch((error: unknown) => {
+        owed = !turnedDown(error)
+        return null
+      })
+    if (!me.session.stands()) return false
     if (id === null) {
       if (kept && !mine) world.keep(null)
-      return
+      return owed
     }
     fresh = false
     world.keep({ token, id, user: me.user })
+    return false
   }
   return {
     settle: () => {

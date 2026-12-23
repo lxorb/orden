@@ -1,6 +1,15 @@
 import { account, request, type SignIn } from '../../accounts/src/api'
-import { hub } from '../../hub/src/api'
-import { answer, isRecord, isString, keepJson, method, stored, whenBack, wordSaid } from '../../platform/src/api'
+import {
+  answer,
+  isRecord,
+  isString,
+  keepJson,
+  method,
+  retrying,
+  stored,
+  whenBack,
+  wordSaid,
+} from '../../platform/src/api'
 import { type Kept, registrar } from './registrar'
 import { takenOf } from './taken'
 
@@ -30,14 +39,12 @@ export function watchPush(app: string): void {
     },
     zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
   })
-  const again = () => void settle()
-  answer('__ordenPushToken', again)
-  hub.opened(again)
-  whenBack(again)
+  const retry = retrying(() => void settle().then((owed) => (owed ? retry.again() : retry.rest())))
+  answer('__ordenPushToken', retry.now)
   $effect.root(() => {
     $effect(() => {
       session = account.me
-      void settle()
+      retry.now()
     })
   })
 }
