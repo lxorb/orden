@@ -272,6 +272,23 @@ describe('the time a person records', () => {
     store.countAs('site', 'moodle.ethz.ch', null)
     expect(store.rules).toEqual([])
   })
+  test('a place given an activity on two devices at once counts as one and the same on both, and as nothing once taken off', async () => {
+    const { here, there, met, uni, sport } = await devices()
+    for (let round = 0; round < 8; round += 1) {
+      const site = `site-${round}`
+      here.countAs('site', site, uni.id)
+      there.countAs('site', site, sport.id)
+      await met()
+      const said = [here, there].flatMap((store) => store.rules.filter((one) => one.place === site))
+      expect([said.length, new Set(said.map((one) => one.activity)).size]).toEqual([2, 1])
+      if (round % 2) here.countAs('site', site, null)
+      else here.removeActivity(said[0]?.activity ?? '')
+      await met()
+      for (const store of [here, there]) expect(store.ruleFor('site', site)).toBeNull()
+      here.undoSchedule()
+      await met()
+    }
+  })
   test('keeps one goal of each length for an activity, the same on every device', async () => {
     const store = await opened(owner(), null)
     const uni = store.addActivity('Uni')
