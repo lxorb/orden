@@ -73,7 +73,7 @@ mod platform {
     use std::time::Duration;
 
     use zbus::blocking::{connection::Builder, Connection};
-    use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+    use zbus::zvariant::{DynamicDeserialize, DynamicType, OwnedObjectPath, OwnedValue};
 
     use super::Power;
     use crate::app_icon::Source;
@@ -92,35 +92,25 @@ mod platform {
     }
     const LOGIND: &str = "org.freedesktop.login1";
     const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
-    fn ask(
+    fn ask<R: for<'d> DynamicDeserialize<'d>>(
         bus: &Connection,
         name: &str,
         path: &str,
         interface: &str,
         method: &str,
-        body: &(impl serde::Serialize + zbus::zvariant::DynamicType),
-    ) -> Option<zbus::message::Message> {
-        bus.call_method(Some(name), path, Some(interface), method, body).ok()
+        body: &(impl serde::Serialize + DynamicType),
+    ) -> Option<R> {
+        let said = bus.call_method(Some(name), path, Some(interface), method, body).ok()?;
+        said.body().deserialize().ok()
     }
     fn property(bus: &Connection, path: &str, interface: &str, name: &str) -> Option<OwnedValue> {
-        ask(bus, LOGIND, path, "org.freedesktop.DBus.Properties", "Get", &(interface, name))?
-            .body()
-            .deserialize()
-            .ok()
+        ask(bus, LOGIND, path, "org.freedesktop.DBus.Properties", "Get", &(interface, name))
     }
     fn own_session(bus: &Connection) -> Option<String> {
         let id = std::env::var("XDG_SESSION_ID").ok()?;
-        let path: OwnedObjectPath = ask(
-            bus,
-            LOGIND,
-            "/org/freedesktop/login1",
-            "org.freedesktop.login1.Manager",
-            "GetSession",
-            &(id.as_str(),),
-        )?
-        .body()
-        .deserialize()
-        .ok()?;
+        let manager = "org.freedesktop.login1.Manager";
+        let path: OwnedObjectPath =
+            ask(bus, LOGIND, "/org/freedesktop/login1", manager, "GetSession", &(id,))?;
         Some(path.as_str().to_owned())
     }
     fn display_session(bus: &Connection) -> Option<String> {
@@ -154,20 +144,11 @@ mod platform {
         ]
         .into_iter()
         .filter(|(name, _)| {
-            ask(
-                &bus,
-                "org.freedesktop.DBus",
-                "/org/freedesktop/DBus",
-                "org.freedesktop.DBus",
-                "NameHasOwner",
-                &(*name,),
-            )
-            .and_then(|reply| reply.body().deserialize::<bool>().ok())
-            .unwrap_or(false)
+            let bus_itself = "org.freedesktop.DBus";
+            let path = "/org/freedesktop/DBus";
+            ask(&bus, bus_itself, path, bus_itself, "NameHasOwner", &(*name,)) == Some(true)
         })
-        .find_map(|(name, path)| {
-            ask(&bus, name, path, name, "GetActive", &())?.body().deserialize::<bool>().ok()
-        })
+        .find_map(|(name, path)| ask(&bus, name, path, name, "GetActive", &()))
     }
     fn locked() -> Option<bool> {
         match logind_locked() {
