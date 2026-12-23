@@ -9,23 +9,16 @@ export async function loadHighlights(path: Reached): Promise<Sheet> {
   })
   return text === null ? leftAlone('unreadable') : readSheet(text)
 }
-const turns = new Map<string, Promise<unknown>>()
+let turn: Promise<unknown> = Promise.resolve()
 export function editHighlights(path: Reached, change: (sheet: Sheet) => Sheet): Promise<Sheet | Held> {
-  const turn = (turns.get(path) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(async () => {
-      const sheet = await loadHighlights(path)
-      const held = frozen(sheet)
-      if (held) return held
-      const next = change(sheet)
-      await writeHighlights(path, writeSheet(next))
-      return next
-    })
-  turns.set(path, turn)
-  void turn
-    .catch(() => undefined)
-    .finally(() => {
-      if (turns.get(path) === turn) turns.delete(path)
-    })
-  return turn
+  const done = turn.then(async () => {
+    const sheet = await loadHighlights(path)
+    const held = frozen(sheet)
+    if (held) return held
+    const next = change(sheet)
+    await writeHighlights(path, writeSheet(next))
+    return next
+  })
+  turn = done.catch(() => undefined)
+  return done
 }
