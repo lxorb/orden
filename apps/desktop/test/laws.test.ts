@@ -185,6 +185,20 @@ const ONLY_IN: Law[] = [
     only: ['lib/phone/src/TabGrid.svelte', 'lib/tab-strip/src/TabChip.svelte', 'lib/ui-kit/src/Portal.svelte'],
   },
   {
+    law: 'what is mounted into a place in a tab goes through mountInTab, so it knows when that tab is hidden',
+    pattern: /(?:\bmount\b[^}]*\} from|import\()\s*'svelte'[^]*\bmount\((?!\w[\w.]*, \{\s*target: document\.body\b)/,
+    only: [
+      'lib/back-swipe/src/swipes.ts',
+      'lib/canvas/src/text-height.ts',
+      'lib/pages/src/laid.ts',
+      'lib/phone-app/src/start.ts',
+      'lib/platform/src/tab-room.ts',
+      'main.ts',
+      'pass-web.ts',
+      'quick-add.ts',
+    ],
+  },
+  {
     law: 'a shortcut file that is there is rewritten with all it said, and written from its parts only when new',
     pattern: /\bwriteShortcut\(/,
     only: [
