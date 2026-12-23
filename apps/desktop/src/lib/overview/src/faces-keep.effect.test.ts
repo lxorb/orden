@@ -91,8 +91,11 @@ test('of two tabs of one name, the picture left when the first is closed is the 
   flushSync()
   const [name, beside] = store.written.map(([key]) => key)
   store.gone.length = 0
+  const lies = { x: 1, y: 2, w: 3, h: 4 }
+  places.keepWindows({ [first.id]: { ...lies, x: 9 }, [second.id]: lies }, workspace.tabs)
   workspace.close(first.id)
   flushSync()
   expect(store.written.at(-1)).toMatchObject([name, { shot: 'data:image/png;base64,TWO' }])
   expect(store.gone).toEqual([beside])
+  expect(JSON.parse(localStorage.getItem('orden:overview-windows-2') ?? '')).toEqual({ [name ?? '']: lies })
 })

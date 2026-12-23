@@ -5,7 +5,7 @@ import { workspace } from '../../workspace/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 import { evicted, type Face, forgetFaces, LARGEST, readFaces, upgradeFaces, writeFace } from './faces'
 import { shownBox, snapshotOf } from './mirror'
-import { upgradeWindows } from './places.svelte'
+import { places, upgradeWindows } from './places.svelte'
 import { lastingKeys } from './tab-keys'
 
 const TAKE_LATER = 700
@@ -112,6 +112,11 @@ class Faces {
     void forgetFaces([...going, ...before.values()].filter((name) => !still.has(name)))
   }
   opened(open: readonly Tab[]) {
+    if (this.restored) places.keepWindows({}, open)
+    else {
+      places.own(workspace.windowSlot)
+      places.recall(open)
+    }
     this.restored ??= lastingKeys(open)
     if ([...this.restored.keys()].some((id) => !open.some((tab) => tab.id === id))) void this.read()
     this.write()
