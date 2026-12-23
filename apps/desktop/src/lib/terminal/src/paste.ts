@@ -17,27 +17,8 @@ export function imageIn(transfer: DataTransfer | null): File | null {
   if (!transfer || transfer.getData('text/plain')) return null
   return [...transfer.files].find((file) => imageKindOf(file.type) !== null) ?? null
 }
-function controlCode(code: number): boolean {
-  return code < 0x20 || (code >= 0x7f && code <= 0x9f)
-}
-function control(char: string): boolean {
-  return controlCode(char.charCodeAt(0))
-}
-function typedAsIs(code: number): boolean {
-  return !controlCode(code) || code === 0x09 || code === 0x0a || code === 0x0d
-}
-function withoutKeys(text: string): string {
-  let out = ''
-  let from = 0
-  for (let at = 0; at < text.length; at++) {
-    if (typedAsIs(text.charCodeAt(at))) continue
-    out += text.slice(from, at)
-    from = at + 1
-  }
-  return from === 0 ? text : out + text.slice(from)
-}
 export function pasted(text: string): string {
-  const kept = withoutKeys(text)
+  const kept = text.replace(/[^\P{Cc}\t\n\r]+/gu, '')
   const trimmed = kept.replace(/\s+$/, '')
   return /[\r\n]/.test(trimmed) ? kept : trimmed
 }
@@ -72,23 +53,10 @@ function unquoted(spoken: string, speech: Speech): boolean {
   return plain.test(spoken)
 }
 function posixSpoken(spoken: string, csh: boolean): string {
-  let out = ''
-  let run = ''
-  const close = () => {
-    if (run) out += `'${run}'`
-    run = ''
-  }
-  for (const char of spoken) {
-    if (control(char)) {
-      close()
-      out += '?'
-    } else if (char === "'" || char === '\\' || (csh && char === '!')) {
-      close()
-      out += `\\${char}`
-    } else run += char
-  }
-  close()
-  return out
+  const parts = csh ? /(\p{Cc})|(['\\!])|[^\p{Cc}'\\!]+/gu : /(\p{Cc})|(['\\])|[^\p{Cc}'\\]+/gu
+  return spoken.replace(parts, (part, control?: string, live?: string) =>
+    control ? '?' : live ? `\\${live}` : `'${part}'`,
+  )
 }
 function rawNu(spoken: string): string {
   let hashes = '#'
@@ -107,15 +75,14 @@ export function spokenPath(path: string, shell: string): string | null {
   if (unquoted(spoken, speech)) return spoken
   if (speech === 'posix' || speech === 'csh') return posixSpoken(spoken, speech === 'csh')
   if (speech === 'unknown') return LIVE_SOMEWHERE.test(spoken) ? null : posixSpoken(spoken, true)
-  let seen = ''
-  for (const char of spoken) seen += control(char) ? '?' : char
+  const seen = spoken.replace(/\p{Cc}/gu, '?')
   if (speech === 'powershell') return `'${seen.replace(/['‘’‚‛]/g, '$&$&')}'`
   if (speech === 'doubled') return `'${seen.replace(/'/g, "''")}'`
   if (speech === 'nu') return seen.includes("'") ? rawNu(seen) : `'${seen}'`
   return seen.includes('%') ? null : `"${seen.replace(/"/g, '?')}"`
 }
 export function cdLine(folder: string, shell: string): string | null {
-  for (const char of folder) if (control(char)) return null
+  if (/\p{Cc}/u.test(folder)) return null
   const spoken = spokenPath(folder, shell)
   if (spoken === null) return null
   const speech = speechOf(shell)
