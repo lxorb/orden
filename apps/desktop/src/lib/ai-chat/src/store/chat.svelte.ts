@@ -34,6 +34,7 @@ import {
   unreadOf,
   wordsOf,
   isDeleted,
+  isHere,
   staysDeleted,
   keepOwed,
   keepThread,
@@ -50,7 +51,6 @@ import {
   oneHere,
   putFields,
   readThread,
-  renewed,
   sayStopped,
   storedThread,
   takeBack,
@@ -431,7 +431,7 @@ class Chat implements Panel {
     if (left) this.holding = null
     const before = this.open
     this.open = thread
-    this.live.set(thread.id, thread)
+    this.live.set(thread.id, isHere(thread))
     if (before && before !== thread) this.spare(before)
     if (left) this.drain(left)
     this.trouble = null
@@ -485,7 +485,7 @@ class Chat implements Panel {
     this.know(workspace.spaces.map((one) => one.id))
     this.here(workspace.activeSpaceId ?? '')
     const thread = { ...this.fresh(), mode: FIRST_MODE }
-    this.live.set(thread.id, thread)
+    this.live.set(thread.id, isHere(thread))
     return { thread, ended: this.sendIn(thread, text, chips, around) }
   }
   sendIn(thread: Thread, text: string, chips: Mention[], around: Around): Promise<Ended> {
@@ -520,7 +520,7 @@ class Chat implements Panel {
     this.spare(thread)
   }
   adopt(thread: Thread, open = false): void {
-    this.live.set(thread.id, thread)
+    this.live.set(thread.id, isHere(thread))
     if (open) {
       this.listing = false
       this.show(thread)
@@ -536,7 +536,7 @@ class Chat implements Panel {
     return this.turn(thread, text)
   }
   touched(thread: Thread): void {
-    this.live.set(thread.id, thread)
+    this.live.set(thread.id, isHere(thread))
     this.relist()
     if (thread === this.open) {
       this.everything = true
@@ -546,7 +546,7 @@ class Chat implements Panel {
   }
   answered(thread: Thread): void {
     thread.answered = Date.now()
-    this.live.set(thread.id, thread)
+    this.live.set(thread.id, isHere(thread))
     this.relist()
     if (thread.turns.length) void keepThread(thread).catch(() => undefined)
   }
@@ -648,7 +648,7 @@ class Chat implements Panel {
     return reading
   }
   private async readAgain(id: string): Promise<void> {
-    const held = this.live.get(id) ?? oneHere(id)
+    const held = oneHere(id)
     if (!held && !this.reading.has(id)) this.writtenThere.delete(id)
     if (!held || this.running.includes(id)) return
     const read = await this.read(id, () => storedThread(held.space, id))
@@ -658,7 +658,6 @@ class Chat implements Panel {
       return
     }
     if (read) {
-      renewed(read)
       if (this.open === held) this.showAgain(held)
       if (this.watching.has(held)) this.watch(held)
     }
@@ -784,7 +783,7 @@ class Chat implements Panel {
     writing(this.keepWaiting())
   }
   private enqueue(thread: Thread, send: Queued): void {
-    this.live.set(thread.id, thread)
+    this.live.set(thread.id, isHere(thread))
     if (this.running.includes(thread.id) || thread.elsewhere) {
       this.queued = { ...this.queued, [thread.id]: [...(this.queued[thread.id] ?? []), send] }
       if (thread.elsewhere) void this.readAgain(thread.id)
@@ -981,10 +980,15 @@ class Chat implements Panel {
     const { id } = thread
     const was = this.step(id, { type: 'end', until: null })
     takeBack(thread)
-    if (isLive(was)) this.queueFirst(thread, [...(send ? [send] : []), ...was.steering.map(queuedWords)], was.stopped)
+    this.unsaid(thread, was, send)
     this.relist()
     if (thread === this.open) this.redraw()
     if (!thread.elsewhere) void this.readAgain(id)
+  }
+  private unsaid(thread: Thread, was: Answer | undefined, send?: Queued): void {
+    if (!isLive(was)) return
+    this.left(thread, send)
+    this.queueFirst(thread, [...(send ? [send] : []), ...was.steering.map(queuedWords)], was.stopped)
   }
   private begin(thread: Thread, sent: Draft | null): AbortController {
     const stopper = new AbortController()
@@ -993,7 +997,7 @@ class Chat implements Panel {
     stands(!isLive(was), 'one answer at a time in a chat')
     this.owed.delete(thread.id)
     if (thread === this.open) this.editing = null
-    this.live.set(thread.id, thread)
+    this.live.set(thread.id, isHere(thread))
     this.relist()
     this.move(thread, { type: 'start' })
     return isLive(was) ? was.stopper : stopper
@@ -1020,12 +1024,8 @@ class Chat implements Panel {
     this.relist()
     this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
     const life = isLive(was) ? was : null
-    if (life) this.queueFirst(thread, life.steering.map(queuedWords), life.stopped)
-    const unkept = this.leaving[thread.id]
-    if (life?.lost && unkept && !unkept.settle) {
-      this.left(thread, unkept)
-      this.queueFirst(thread, [unkept], life.stopped)
-    }
+    const sent = this.leaving[thread.id]
+    this.unsaid(thread, was, life?.lost && !sent?.settle ? sent : undefined)
     this.everything = true
     if (thread === this.open) this.redraw()
     if (this.watching.has(thread)) this.drawWatched()
@@ -1456,7 +1456,7 @@ class Chat implements Panel {
     if (!this.live.has(id)) {
       const read = await this.read(id, () => latestThread(this.spaceOf(id), id))
       if (!read || isDeleted(id)) return null
-      if (!this.live.has(id)) this.live.set(id, this.settledRead(renewed(read)))
+      if (!this.live.has(id)) this.live.set(id, this.settledRead(read))
     }
     return this.live.get(id) ?? null
   }
