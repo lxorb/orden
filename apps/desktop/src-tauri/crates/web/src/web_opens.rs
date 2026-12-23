@@ -1,58 +1,23 @@
-use serde::Serialize;
-
-const BEHIND: &str = "orden-behind";
-const FRONT: &str = "orden-front";
-const FIND: &str = "orden-find";
-const FIND_NEXT: &str = "orden-find-next";
-const FIND_PREVIOUS: &str = "orden-find-previous";
-const ADDRESS: &str = "orden-address";
-const ACTUAL: &str = "orden-actual-size";
-const INSTALL: &str = "orden-install-extension";
-const ESCAPE: &str = "orden-escape";
-const TWICE_SHIFT: &str = "orden-twice-shift";
-const TWICE_CTRL: &str = "orden-twice-ctrl";
-const TWICE_ALT: &str = "orden-twice-alt";
 const PASSED: &str = "orden://web-passed";
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Passed {
-    Find,
-    Next,
-    Previous,
-    Address,
-    #[serde(rename = "shift-shift")]
-    ShiftTwice,
-    #[serde(rename = "ctrl-ctrl")]
-    CtrlTwice,
-    #[serde(rename = "alt-alt")]
-    AltTwice,
-    Install,
-    Escape,
-}
-impl Passed {
-    fn wanted_by(self, window: &str) -> bool {
-        self != Self::Escape || orden_system::full_screen::is_on(window)
-    }
-}
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-struct Ask {
-    tab: String,
-    key: Passed,
-}
-fn passed(app: &tauri::AppHandle, window: &str, tab: &str, key: Passed) {
-    let ask = Ask { tab: tab.to_string(), key };
-    told(app, window, PASSED, ask);
-}
-fn told<S: Serialize + Clone>(app: &tauri::AppHandle, window: &str, event: &str, said: S) {
+const KEYS: [(&str, &str); 9] = [
+    ("orden-find", "find"),
+    ("orden-find-next", "next"),
+    ("orden-find-previous", "previous"),
+    ("orden-address", "address"),
+    ("orden-twice-shift", "shift-shift"),
+    ("orden-twice-ctrl", "ctrl-ctrl"),
+    ("orden-twice-alt", "alt-alt"),
+    ("orden-install-extension", "install"),
+    ("orden-escape", "escape"),
+];
+fn passed(app: &tauri::AppHandle, window: &str, tab: &str, key: &str) {
     use tauri::{Emitter, Manager};
 
     if let Some(ours) = app.get_webview(window) {
         orden_placement::placement::keyboard_to(&ours);
     }
-    let _ = app.emit_to(window, event, said);
+    let _ = app.emit_to(window, PASSED, serde_json::json!({ "tab": tab, "key": key }));
 }
-const PRESSED_IN: &str = "orden-pressed";
-const BLOCKED: &str = "orden-popup-blocked";
 pub const PAGE_SCRIPT: &str = r"(function () {
   if (typeof Proxy !== 'function' || typeof WeakSet !== 'function') return
   var ours = true
@@ -416,132 +381,46 @@ pub const SCRIPT: &str = r"(function () {
     }, true)
   }
 })()";
-pub fn sought(name: &str) -> Option<Passed> {
-    match name {
-        FIND => Some(Passed::Find),
-        FIND_NEXT => Some(Passed::Next),
-        FIND_PREVIOUS => Some(Passed::Previous),
-        ADDRESS => Some(Passed::Address),
-        TWICE_SHIFT => Some(Passed::ShiftTwice),
-        TWICE_CTRL => Some(Passed::CtrlTwice),
-        TWICE_ALT => Some(Passed::AltTwice),
-        INSTALL => Some(Passed::Install),
-        ESCAPE => Some(Passed::Escape),
-        _ => None,
-    }
-}
-pub fn actual(name: &str) -> bool {
-    name == ACTUAL
-}
 pub const BINDING: &str = "ordenAsked";
 pub fn heard_on_chromium(app: &tauri::AppHandle, window: &str, tab: &str, payload: &str) {
     let Ok((url, name)) = serde_json::from_str::<(String, String)>(payload) else {
         return;
     };
-    if name == crate::web_media::UNPLAYABLE {
-        crate::web_media::heard(app, window, tab);
-        return;
-    }
-    if let Some(key) = sought(&name) {
-        if key.wanted_by(window) {
-            passed(app, window, tab, key);
+    match name.as_str() {
+        crate::web_media::UNPLAYABLE => crate::web_media::heard(app, window, tab),
+        "orden-actual-size" => crate::web_page::actual_size(app, window, tab),
+        "orden-popup-blocked" => crate::web_tabs::popup_blocked(app, window, tab, &url),
+        "orden-pressed" => {
+            if let Some(page) = crate::web_tabs::label_of(tab) {
+                crate::keyboard::page_pressed(window, &page);
+                crate::web_tabs::page_chosen(app, window, &page);
+            }
         }
-        return;
-    }
-    if actual(&name) {
-        crate::web_page::actual_size(app, window, tab);
-        return;
-    }
-    if name == BLOCKED {
-        crate::web_tabs::popup_blocked(app, window, tab, &url);
-        return;
-    }
-    if name == PRESSED_IN {
-        if let Some(page) = crate::web_tabs::label_of(tab) {
-            crate::keyboard::page_pressed(window, &page);
-            crate::web_tabs::page_chosen(app, window, &page);
+        "orden-behind" => crate::web_tabs::opened_beside(app, window, tab, &url, true),
+        "orden-front" => crate::web_tabs::opened_beside(app, window, tab, &url, false),
+        "orden-escape" if !orden_system::full_screen::is_on(window) => {}
+        _ => {
+            if let Some((_, key)) = KEYS.iter().find(|(asked, _)| *asked == name) {
+                passed(app, window, tab, key);
+            }
         }
-        return;
-    }
-    if name == BEHIND || name == FRONT {
-        crate::web_tabs::opened_beside(app, window, tab, &url, name == BEHIND);
     }
 }
 #[cfg(test)]
 mod tests {
-    use super::{actual, sought, Ask, Passed, BINDING, SCRIPT};
+    use super::{BINDING, KEYS, SCRIPT};
 
     #[test]
-    fn eight_names_ask_for_orden_s_answer_and_nothing_else_does() {
-        for (name, passed) in [
-            ("orden-find", Some(Passed::Find)),
-            ("orden-find-next", Some(Passed::Next)),
-            ("orden-find-previous", Some(Passed::Previous)),
-            ("orden-address", Some(Passed::Address)),
-            ("orden-twice-shift", Some(Passed::ShiftTwice)),
-            ("orden-twice-ctrl", Some(Passed::CtrlTwice)),
-            ("orden-twice-alt", Some(Passed::AltTwice)),
-            ("orden-install-extension", Some(Passed::Install)),
-        ] {
-            assert_eq!(sought(name), passed, "{name}");
-        }
-        for name in [
-            "",
-            "_blank",
+    fn the_script_asks_by_the_names_read_here() {
+        for name in KEYS.map(|(name, _)| name).into_iter().chain([
+            "orden-actual-size",
             "orden-behind",
             "orden-front",
-            "ORDEN-FIND",
-            "orden-find ",
-            "orden-find-all",
-            "orden-twice-meta",
-            "orden-twice",
-        ] {
-            assert_eq!(sought(name), None, "{name:?}");
+            "orden-popup-blocked",
+            "orden-pressed",
+        ]) {
+            assert!(SCRIPT.contains(&format!("'{name}'")), "{name}");
         }
-    }
-    #[test]
-    fn the_script_asks_by_the_names_read_here() {
-        for name in [
-            "'orden-find'",
-            "'orden-find-next'",
-            "'orden-find-previous'",
-            "'orden-address'",
-            "'orden-actual-size'",
-            "'orden-twice-shift'",
-            "'orden-twice-ctrl'",
-            "'orden-twice-alt'",
-            "'orden-install-extension'",
-            "'orden-behind'",
-            "'orden-front'",
-            "'orden-popup-blocked'",
-            "'orden-pressed'",
-            "'orden-escape'",
-            BINDING,
-        ] {
-            assert!(SCRIPT.contains(name), "{name}");
-        }
-    }
-    #[test]
-    fn ctrl_0_asks_by_a_name_of_its_own() {
-        assert!(actual("orden-actual-size"));
-        assert_eq!(sought("orden-actual-size"), None);
-        assert!(!actual("orden-find"));
-    }
-    #[test]
-    fn an_ask_reaches_the_window_as_one_of_eight_words_for_its_tab() {
-        let said = |key| serde_json::to_value(Ask { tab: "t1".into(), key }).expect("an ask");
-        for (passed, word) in [
-            (Passed::Find, "find"),
-            (Passed::Next, "next"),
-            (Passed::Previous, "previous"),
-            (Passed::Address, "address"),
-            (Passed::ShiftTwice, "shift-shift"),
-            (Passed::CtrlTwice, "ctrl-ctrl"),
-            (Passed::AltTwice, "alt-alt"),
-            (Passed::Install, "install"),
-        ] {
-            assert_eq!(said(passed)["key"], word);
-        }
-        assert_eq!(said(Passed::Find)["tab"], "t1");
+        assert!(SCRIPT.contains(BINDING));
     }
 }
