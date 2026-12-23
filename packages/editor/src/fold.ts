@@ -3,6 +3,7 @@ import type { EditorState, Extension, Line, StateCommand, TransactionSpec } from
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { calloutHead } from '@orden/markdown/callouts'
 import { CHEVRON } from '@orden/markdown/icons'
+import { isHeading } from '@orden/markdown/lead'
 import {
   foldMovement,
   type FoldRange,
@@ -17,7 +18,6 @@ import { OrdenWidget } from './live-preview/widget'
 
 export type FoldLines = readonly [head: number, last: number]
 const COULD_FOLD = /^(?:[ \t]*(?:#{1,6}[ \t]|>|[-*+][ \t]|\d+[.)][ \t]|```|~~~)|(?: {2}|\t)[ \t]*\S)/
-const HEADING = /^[ \t]*#{1,6}[ \t]/
 const foldAtLine = (state: EditorState, line: Line): FoldRange | null => foldable(state, line.from, line.to) ?? null
 const foldOpenedBy = (state: EditorState, line: Line): FoldRange | null =>
   COULD_FOLD.test(line.text) ? foldAtLine(state, line) : null
@@ -72,7 +72,7 @@ export const foldHeadings: StateCommand = (target) => {
   const ranges: FoldRange[] = []
   for (let number = 1; number <= state.doc.lines; number++) {
     const line = state.doc.line(number)
-    if (!HEADING.test(line.text)) continue
+    if (!isHeading(line.text)) continue
     const range = foldAtLine(state, line)
     if (!range) continue
     ranges.push(range)

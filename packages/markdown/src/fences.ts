@@ -1,3 +1,5 @@
+import { isHeading } from './lead'
+
 const FENCE = /^ {0,3}(`{3,}(?!.*`)|~{3,})[ \t]*(\S*)/
 function couldBeFence(line: string): boolean {
   let at = 0
@@ -34,7 +36,6 @@ type Container = { quote: true } | { quote: false; width: number }
 type Leaf = null | 'paragraph' | 'indented' | { mark: string }
 const MARKER = /^([-*+]|(\d{1,9})[.)])( *)(.?)/
 export const BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
-export const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/
 const NEST_DEEPEST = 100
 function expanded(line: string): string {
   if (!line.includes('\t')) return line
@@ -134,7 +135,7 @@ export class CodeBlocks {
     return (
       text.startsWith('>') ||
       fenceMark(rest) !== null ||
-      HEADING.test(rest) ||
+      isHeading(rest) ||
       BREAK.test(rest) ||
       this.marker(text, false) !== null
     )
@@ -182,7 +183,7 @@ export class CodeBlocks {
       this.leaf = { mark }
       return OPENS
     }
-    this.leaf = HEADING.test(rest) || BREAK.test(rest) ? null : 'paragraph'
+    this.leaf = isHeading(rest) || BREAK.test(rest) ? null : 'paragraph'
     return WORDS
   }
 }

@@ -8,7 +8,7 @@ import {
   type StateCommand,
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
-import { leadOf } from '@orden/markdown/lead'
+import { isHeading, leadOf } from '@orden/markdown/lead'
 import { isWritten } from './block/span'
 import { placeOf, verbatimBlockAt } from './code'
 import { type Lines, linesOf } from './commands'
@@ -54,7 +54,6 @@ function verbatimRows(state: EditorState, line: Line): Lines | null {
     ? rows
     : { first: line.number, last: line.number }
 }
-const HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/
 function yamlLevel(text: string): number {
   const indent = /^[ \t]*/.exec(text)?.[0].length ?? 0
   return indent + (/^-(?:[ \t]|$)/.test(text.slice(indent)) ? 1 : 0)
@@ -89,7 +88,7 @@ function runAround(state: EditorState, number: number): Run {
   }
   const list = verbatim || blank(line) ? null : listAround(state, line)
   if (list) return list
-  if (!verbatim && HEADING_LINE.test(line.text)) return { first: number, last: number }
+  if (!verbatim && isHeading(line.text)) return { first: number, last: number }
   const { first: top, last: bottom } = verbatim ?? {
     first: 1,
     last: doc.lines,
@@ -97,7 +96,7 @@ function runAround(state: EditorState, number: number): Run {
   const joins = (other: Line) =>
     !blank(other) &&
     (verbatim !== null ||
-      (verbatimBlockAt(state, other) === null && !HEADING_LINE.test(other.text) && listAround(state, other) === null))
+      (verbatimBlockAt(state, other) === null && !isHeading(other.text) && listAround(state, other) === null))
   let first = number
   let last = number
   while (first > top && joins(doc.line(first - 1))) first--

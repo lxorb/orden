@@ -8,6 +8,7 @@ import {
   StateField,
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { isHeading } from '@orden/markdown/lead'
 import { headingLevel } from './headings'
 import { frontMatterSpan } from './live-preview/front-matter'
 import { enclosing } from './nodes'
@@ -56,7 +57,7 @@ function sections(state: EditorState, range: Span, top: number): Span[] {
   const found: Span[] = []
   for (let number = doc.lineAt(range.from).number; number >= top; number--) {
     const line = doc.line(number)
-    if (!/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)) continue
+    if (!isHeading(line.text)) continue
     const fold = foldable(state, line.from, line.to)
     const section = { from: line.from, to: fold ? fold.to : line.to }
     if (section.to < range.to) continue

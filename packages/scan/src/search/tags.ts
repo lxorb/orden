@@ -1,5 +1,6 @@
-import { CodeBlocks, HEADING, WORDS } from '@orden/markdown/fences'
+import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { type FrontMatterBlock, frontMatterBlock, valueClosesAt } from '@orden/markdown/front-matter'
+import { isHeading } from '@orden/markdown/lead'
 import { codeSpans, inCode, TAG_NAME, tagAt } from '@orden/markdown/tags'
 
 export interface TagUse {
@@ -192,7 +193,7 @@ function blocksOf(body: string, at: number): [number, number][] {
     }
     if (words && !blank) {
       if (start === -1) start = at
-      if (HEADING.test(line)) {
+      if (isHeading(line)) {
         out.push([start, stop])
         start = -1
       }

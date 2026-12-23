@@ -1,6 +1,7 @@
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { syntaxTree } from '@codemirror/language'
 import { TAG_NAME } from '@orden/markdown/tags'
+import { NOT_PROSE } from './code'
 import { enclosingNamed } from './nodes'
 import { bestShown } from './wikilink/best-shown'
 import { fuzzy, noteIndex, type SpaceTag } from './wikilink/notes'
@@ -11,25 +12,7 @@ const TYPED = new RegExp(String.raw`(?:^|[\s(])#(${NAME})?$`, 'u')
 const VALUE = new RegExp(String.raw`(?:^|[\s,[])(${NAME})?$`, 'u')
 const TAIL = new RegExp(String.raw`(${NAME})?$`, 'u')
 const STILL_A_NAME = new RegExp(String.raw`^${NAME}$`, 'u')
-const NOT_PROSE = new Set([
-  'InlineCode',
-  'CodeText',
-  'CodeMark',
-  'CodeInfo',
-  'FencedCode',
-  'CodeBlock',
-  'InlineMath',
-  'BlockMath',
-  'HTMLTag',
-  'HTMLBlock',
-  'Comment',
-  'CommentBlock',
-  'PercentComment',
-  'FrontMatter',
-  'URL',
-  'Autolink',
-  'LinkTitle',
-])
+const TAGLESS = new Set([...NOT_PROSE, 'PercentComment'])
 const KEY = /^tags?:/i
 const ITEM = /^\s*-\s/
 function inFrontMatterTags(context: CompletionContext): boolean {
@@ -59,9 +42,7 @@ export function tagCompletions(context: CompletionContext): CompletionResult | n
   const front = inFrontMatterTags(context)
   const typed = context.matchBefore(front ? VALUE : TYPED)
   if (!typed) return null
-  if (!front && enclosingNamed(syntaxTree(context.state).resolveInner(context.pos, -1), NOT_PROSE)) {
-    return null
-  }
+  if (!front && enclosingNamed(syntaxTree(context.state).resolveInner(context.pos, -1), TAGLESS)) return null
   const name = TAIL.exec(typed.text)?.[1] ?? ''
   const from = context.pos - name.length
   const line = context.state.doc.lineAt(context.pos)

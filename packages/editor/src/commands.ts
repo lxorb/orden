@@ -16,7 +16,17 @@ import {
 } from '@codemirror/state'
 import { type Callout, calloutHead } from '@orden/markdown/callouts'
 import { blockIdOf } from '@orden/markdown/links'
-import { calloutEnd, columnOf, holdersEnd, type Lead, leadOf, offsetAt, quoteEnd, quoteOf } from '@orden/markdown/lead'
+import {
+  calloutEnd,
+  columnOf,
+  holdersEnd,
+  isHeading,
+  type Lead,
+  leadOf,
+  offsetAt,
+  quoteEnd,
+  quoteOf,
+} from '@orden/markdown/lead'
 import { fenceMark } from '@orden/markdown/fences'
 import { taskAt } from '@orden/markdown/tasks'
 import { isWritten, writtenLine } from './block/span'
@@ -240,7 +250,7 @@ function inItemBody(state: EditorState, line: Line, words: number): boolean {
 function wordsOfLine(state: EditorState, line: Line): Words {
   const { quote, indent, marker, item } = leadOf(line.text)
   const callout = quote ? calloutEnd(line.text.slice(quote)) : 0
-  const headed = marker && /^#{1,6}(?:[ \t]|$)/.test(line.text.slice(item))
+  const headed = marker && isHeading(line.text.slice(item))
   const from = callout ? quote + callout : headed ? item : inItemBody(state, line, indent) ? indent : quote
   return { from: line.from + from, text: line.text.slice(from) }
 }

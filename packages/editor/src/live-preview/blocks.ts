@@ -19,6 +19,7 @@ import { mathsOf } from '../markdown/maths'
 import { LISTS } from '../nodes'
 import { readChart } from '@orden/markdown/chart-read'
 import { htmlBlockCard } from '@orden/markdown/html-block'
+import { leadOf } from '@orden/markdown/lead'
 import { iframeCard } from '@orden/markdown/web-embed'
 import { type EmbedKind, embedKind } from '@orden/markdown/links'
 import { coverOf } from '@orden/markdown/cover'
@@ -39,7 +40,6 @@ export const numberEquations = Facet.define<boolean, boolean>({
   combine: (values) => values[0] ?? false,
 })
 const TOC_MAX = 16
-const CONTAINER_MARKS = /^[ \t>]*/
 const MEDIA: ReadonlySet<EmbedKind | null> = new Set<EmbedKind>(['image', 'audio', 'video'])
 const mathIn = (doc: Text, node: SyntaxNode): string => mathsOf((from, to) => doc.sliceString(from, to), node).tex
 interface Equations {
@@ -179,7 +179,7 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
           const last = doc.lineAt(node.to).number
           for (let number = doc.lineAt(node.from).number; number <= last; number++) {
             const line = doc.line(number)
-            const start = line.from + (CONTAINER_MARKS.exec(line.text)?.[0].length ?? 0)
+            const start = line.from + leadOf(line.text).indent
             const place = placeOf(state, start) ?? 'lines'
             const embed = embedOfBlock(state, start, line.to)
             if (embed && !MEDIA.has(embedKind(embed.target)) && !drawnAsLink(state, embed)) {

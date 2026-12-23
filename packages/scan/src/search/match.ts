@@ -1,7 +1,8 @@
 import { frontMatterBlock, frontMatterKeys, frontMatterList } from '@orden/markdown/front-matter'
 import { searchBacktracksWildly } from '@orden/markdown/pattern-cost'
 import { taskAt } from '@orden/markdown/tasks'
-import { CodeBlocks, HEADING, WORDS } from '@orden/markdown/fences'
+import { CodeBlocks, WORDS } from '@orden/markdown/fences'
+import { isHeading } from '@orden/markdown/lead'
 import { lineAt, lineStarts } from './lines'
 import { isEmpty, type Query, type Unit } from './query'
 import { tagPath, tagsIn } from './tags'
@@ -108,7 +109,7 @@ function unitsIn(body: string, starts: readonly number[], unit: Unit): Range[] {
       else open ??= start
       continue
     }
-    if (code.line(text) === WORDS && HEADING.test(text)) {
+    if (code.line(text) === WORDS && isHeading(text)) {
       close(ends[index - 1] ?? start)
       open = start
     } else open ??= start

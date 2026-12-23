@@ -37,6 +37,7 @@ export function underOf(holders: string): string {
 const CALLOUT = /^\[![^[\]\s]+\][+-]?[ \t]*/
 export const calloutEnd = (words: string): number => CALLOUT.exec(words)?.[0].length ?? 0
 export const isItem = (text: string): boolean => /^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(text)
+export const isHeading = (text: string): boolean => /^ {0,3}#{1,6}(?:[ \t]|$)/.test(text)
 export const holdersEnd = (text: string): number => HOLDERS.exec(text)?.[0].length ?? 0
 export function columnOf(text: string): number {
   let column = 0

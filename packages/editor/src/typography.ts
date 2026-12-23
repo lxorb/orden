@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { NOT_PROSE } from './code'
 import { enclosingNamed } from './nodes'
 
 const RULES: { pattern: RegExp; insert: string; dash?: boolean }[] = [
@@ -59,23 +60,6 @@ export function inCodeSpan(lineText: string, offset: number, inItem = false): bo
   if (!inItem && /^\s{4,}/.test(lineText)) return true
   return (lineText.slice(0, offset).match(/`/g)?.length ?? 0) % 2 === 1
 }
-const STRAIGHT = new Set([
-  'InlineCode',
-  'CodeText',
-  'CodeMark',
-  'CodeInfo',
-  'FencedCode',
-  'CodeBlock',
-  'InlineMath',
-  'BlockMath',
-  'FrontMatter',
-  'HTMLTag',
-  'HTMLBlock',
-  'Comment',
-  'CommentBlock',
-  'URL',
-  'LinkTitle',
-])
 function inOpenFrontMatter(state: EditorState, pos: number): boolean {
   const doc = state.doc
   const at = doc.lineAt(pos).number
@@ -92,7 +76,7 @@ export function keepsStraightQuotes(state: EditorState, pos: number): boolean {
   const inner = syntaxTree(state).resolveInner(pos, -1)
   const inItem = enclosingNamed(inner, 'ListItem') !== null
   if (inCodeSpan(line.text, pos - line.from, inItem)) return true
-  return enclosingNamed(inner, STRAIGHT) !== null
+  return enclosingNamed(inner, NOT_PROSE) !== null
 }
 export const smartPunctuation = (): Extension =>
   Prec.high(

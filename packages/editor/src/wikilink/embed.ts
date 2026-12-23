@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Line } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { DOCUMENT, PLANE } from '@orden/markdown/icons'
+import { calloutEnd, leadOf } from '@orden/markdown/lead'
 import { embedKind, embedSize, isTabFile, pageFragment, parseWikilink, sectionOf } from '@orden/markdown/links'
 import { iconElement } from '../icon'
 import { followAnchors } from '../links'
@@ -27,13 +28,11 @@ const EMBED_MAX = 512
 const OWN_BLOCK = /^(?:ATXHeading\d|FrontMatter|HorizontalRule|FencedCode|BlockMath)$/
 const OPENS_BELOW = /^(?:BulletList|OrderedList|Blockquote|Table|HTMLBlock)$/
 const LONE_EMBED = /^!\[\[[^[\]]+\]\]$/
-const MARKS = /^[ \t>]*/
-const CALLOUT_HEAD = /^\[![^\]]+\]/
-const wordsFrom = (line: Line): number => line.from + (MARKS.exec(line.text)?.[0].length ?? 0)
+const wordsFrom = (line: Line): number => line.from + leadOf(line.text).indent
 function standsApart(state: EditorState, line: Line, below: boolean): boolean {
   const start = wordsFrom(line)
   const text = state.doc.sliceString(start, line.to).trim()
-  if (text === '' || LONE_EMBED.test(text) || (!below && CALLOUT_HEAD.test(text))) return true
+  if (text === '' || LONE_EMBED.test(text) || (!below && calloutEnd(text))) return true
   for (const node of enclosing(syntaxTree(state).resolve(start, 1))) {
     if (OWN_BLOCK.test(node.name) || (below && OPENS_BELOW.test(node.name))) {
       return node.from <= start && node.to >= line.to

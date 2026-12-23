@@ -1,7 +1,6 @@
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
-import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
-import { enclosingNamed } from './nodes'
+import { inCode } from './code'
 
 type ShapeAttrs = Readonly<Record<string, string | number | undefined>>
 export type SlashShape = readonly (readonly [tag: string, attrs: ShapeAttrs])[]
@@ -27,11 +26,6 @@ const shapes = new WeakMap<Completion, SlashShape | null>()
 export const slashShape = (completion: Completion): SlashShape | null | undefined => shapes.get(completion)
 export const isSlash = (completion: Completion): boolean => shapes.has(completion)
 export const SLASH_TYPED = /(?:^|\s)\/([\w-]*)$/
-const VERBATIM = new Set(['FencedCode', 'CodeBlock', 'InlineCode', 'CodeText', 'CodeMark'])
-function inCode(context: CompletionContext): boolean {
-  const at = syntaxTree(context.state).resolveInner(context.pos, -1)
-  return enclosingNamed(at, VERBATIM) !== null
-}
 const insert = (block: SlashBlock) => (view: EditorView, _completion: Completion, from: number, to: number) => {
   view.dispatch({
     changes: { from: from - 1, to },
@@ -46,7 +40,7 @@ export function slashCompletions(context: CompletionContext): CompletionResult |
   if (!blocks.length) return null
   const line = context.state.doc.lineAt(context.pos)
   const typed = SLASH_TYPED.exec(line.text.slice(0, context.pos - line.from))
-  if (!typed || inCode(context)) return null
+  if (!typed || inCode(context.state, context.pos, -1)) return null
   const groups = [...new Set(blocks.flatMap((block) => (block.group ? [block.group] : [])))]
   return {
     from: context.pos - (typed[1] ?? '').length,

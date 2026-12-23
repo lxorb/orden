@@ -1,17 +1,8 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
+import { VERBATIM_BLOCKS } from '../code'
 
-const VERBATIM = new Set([
-  'FencedCode',
-  'CodeBlock',
-  'Table',
-  'BlockMath',
-  'FrontMatter',
-  'HorizontalRule',
-  'HTMLBlock',
-  'CommentBlock',
-  'LinkReference',
-])
+const VERBATIM = new Set([...VERBATIM_BLOCKS, 'HorizontalRule', 'LinkReference'])
 export function verbatimLines(state: EditorState, from: number, to: number): Set<number> {
   const found = new Set<number>()
   syntaxTree(state).iterate({
