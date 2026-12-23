@@ -317,17 +317,14 @@ export async function kept(tab: Tab) {
   await workspace.loadTree()
 }
 export const runs = new SvelteMap<string, ImportRun>()
-let running: ImportRun | null = null
-export async function startImport(bring: Brought): Promise<void> {
-  if (running) return
-  const run = new ImportRun(bring)
-  runs.set(run.id, run)
-  running = run
-  try {
-    await run.start()
-  } finally {
-    running = null
-  }
+let turn: Promise<void> = Promise.resolve()
+export function startImport(bring: Brought): Promise<void> {
+  turn = turn.then(() => {
+    const run = new ImportRun(bring)
+    runs.set(run.id, run)
+    return run.start()
+  })
+  return turn
 }
 export async function openAccess() {
   await invoke('open_full_disk_access').catch(() => undefined)

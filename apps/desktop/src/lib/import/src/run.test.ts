@@ -147,7 +147,7 @@ vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
   viewport: { drawer: false },
 }))
-const { ImportRun, runs } = await import('./run.svelte')
+const { ImportRun, runs, startImport } = await import('./run.svelte')
 const { busy } = await import('../../ui-kit/src/api')
 const file = (path: string, body: string | Uint8Array = 'x'): Source =>
   sourceOf(path, typeof body === 'string' ? new TextEncoder().encode(body) : body)
@@ -384,6 +384,14 @@ describe('an import into a space that is already there', () => {
     expect(ws.deleted).toEqual([])
     expect(closed).toEqual(['tab-import'])
   })
+})
+test('an import started while another runs waits for it, and both land', async () => {
+  runs.clear()
+  const one = startImport({ name: 'One', label: 'one', read: async () => ({ sources: [file('One.md', 'one')] }) })
+  const two = startImport({ name: 'Two', label: 'two', read: async () => ({ sources: [file('Two.md', 'two')] }) })
+  await Promise.all([one, two])
+  expect([...wrote].sort()).toEqual([`${ROOT}/One.md`, `${ROOT}/Two.md`])
+  expect([...runs.values()].map((run) => run.phase)).toEqual(['review', 'review'])
 })
 test('a file beside an export that its format does not read is listed as skipped', async () => {
   const run = await brought([file('Costs.csv', 'What,Euro\nTent,90'), file('Map.png', 'png')])
