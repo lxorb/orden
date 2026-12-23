@@ -1,5 +1,5 @@
 import type { Component } from 'svelte'
-import { type FileMark, surfaceLoad } from '@orden/contracts'
+import { type FileMark, surfaceRegistry } from '@orden/contracts'
 import {
   isBaseTarget,
   isCanvasTarget,
@@ -106,7 +106,10 @@ export function initialOf(name: string): string {
   return first ?? ''
 }
 type TermTab = Pick<Tab, 'doc' | 'running'> & { id?: string; path?: string | null }
-export const importMark = held(() => surfaceLoad('import-mark') as Promise<{ default: Component<{ tab: Tab }> }>)
-export const terminalMark = held(
-  () => surfaceLoad('terminal-mark') as Promise<{ default: Component<{ tab: TermTab }> }>,
-)
+const registry = surfaceRegistry<{
+  'import-mark': Component<{ tab: Tab }>
+  'terminal-mark': Component<{ tab: TermTab }>
+}>()
+export const registerMarks = registry.register
+export const importMark = held(() => registry.load('import-mark'))
+export const terminalMark = held(() => registry.load('terminal-mark'))

@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { registerSurfaces, TAB_KINDS, type TabKind } from '@orden/contracts'
+import type { Component } from 'svelte'
+import { TAB_KINDS, type TabKind } from '@orden/contracts'
 
-const { canvasSurface, drawnAs, sheets, tabSurfaces, tasksPanel, tabOverviewLayer } = await import('../src/api')
+const { canvasSurface, drawnAs, registerSurfaces, sheets, tabSurfaces, tasksPanel, tabOverviewLayer } =
+  await import('../src/api')
+const NOTHING = (() => undefined) as unknown as Component
 const gone: (() => void)[] = []
 afterEach(() => {
   for (const one of gone.splice(0)) one()
 })
 describe('a surface a module registers', () => {
   test('is drawn from what the module handed in', async () => {
-    const Panel = () => undefined
-    gone.push(registerSurfaces({ tasks: () => Promise.resolve({ default: Panel }) }))
-    expect(await tasksPanel()).toBe(Panel)
+    gone.push(registerSurfaces({ tasks: () => Promise.resolve({ default: NOTHING }) }))
+    expect(await tasksPanel()).toBe(NOTHING)
   })
   test('and one no module registered is refused, not waited on', async () => {
     await expect(canvasSurface()).rejects.toThrow("'canvas'")
@@ -18,11 +20,10 @@ describe('a surface a module registers', () => {
 })
 describe('a sheet asked for through contracts', () => {
   test('opens the latched door the app draws', async () => {
-    const Overview = () => undefined
-    gone.push(registerSurfaces({ overview: () => Promise.resolve({ default: Overview }) }))
+    gone.push(registerSurfaces({ overview: () => Promise.resolve({ default: NOTHING }) }))
     expect(tabOverviewLayer.asked).toBeNull()
     await sheets.ask('overview')
-    expect(await tabOverviewLayer.asked).toBe(Overview)
+    expect(await tabOverviewLayer.asked).toBe(NOTHING)
   })
 })
 describe('the surface a tab is drawn as', () => {

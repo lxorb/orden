@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest'
-import { registerSurfaces, surfaceLoad, whenNoSurface } from '../src/api'
+import { surfaceRegistry } from '../src/api'
 
-test('a surface nobody registered is refused, or handed to whatever a build says waits for it', async () => {
-  await expect(surfaceLoad('time-panel')).rejects.toThrow("no module has registered the surface 'time-panel'")
-  whenNoSurface((id) => Promise.resolve(`waiting for ${id}`))
-  await expect(surfaceLoad('time-panel')).resolves.toBe('waiting for time-panel')
-  const gone = registerSurfaces({ 'time-panel': () => Promise.resolve('the time panel') })
-  await expect(surfaceLoad('time-panel')).resolves.toBe('the time panel')
+test('a surface nobody registered is refused, and one taken back is refused again', async () => {
+  const { register, load } = surfaceRegistry<{ time: string }>()
+  const refused = "no module has registered the surface 'time'"
+  await expect(load('time')).rejects.toThrow(refused)
+  const gone = register({ time: () => Promise.resolve({ default: 'the time panel' }) })
+  await expect(load('time')).resolves.toEqual({ default: 'the time panel' })
   gone()
+  await expect(load('time')).rejects.toThrow(refused)
 })
