@@ -44,17 +44,14 @@
     checked: summaryName('Checked'),
     percent: 'Percent ticked',
   }
-  let relation = $state('')
-  let property = $state('')
-  let calc = $state<Rollup>('count')
-  $effect(() => {
-    relation = was?.relation ?? relations[0]?.value ?? ''
-    property = was?.property ?? ''
-    calc = was?.calc ?? 'count'
-  })
+  let picked = $state.raw<{ relation?: string; property?: string; calc?: Rollup }>({})
+  const relation = $derived(picked.relation ?? was?.relation ?? relations[0]?.value ?? '')
+  const property = $derived(picked.property ?? was?.property ?? '')
+  const calc = $derived(picked.calc ?? was?.calc ?? 'count')
   const autoName = (spec: { relation: string; property?: string | undefined; calc: Rollup }) =>
     [propertyName(spec.relation), spec.property, NAMES[spec.calc]].filter(Boolean).join(' ')
-  function write() {
+  function pick(next: typeof picked) {
+    picked = { ...picked, ...next }
     if (!relation || !base) return
     const spec = property && calc !== 'count' ? { relation, property, calc } : { relation, calc: 'count' as const }
     const source = rollupFormula(spec)
@@ -75,24 +72,12 @@
 </script>
 
 <div class="rows">
-  <Select
-    label="Rollup"
-    value={relation}
-    options={relations}
-    onchange={(next: string) => {
-      relation = next
-      write()
-    }}
-  />
+  <Select label="Rollup" value={relation} options={relations} onchange={(next: string) => pick({ relation: next })} />
   <Select
     label="Property"
     value={property}
     options={[{ value: '', label: 'Notes' }, ...keys.map((one) => ({ value: one, label: one }))]}
-    onchange={(next: string) => {
-      property = next
-      if (!next) calc = 'count'
-      write()
-    }}
+    onchange={(next: string) => pick(next ? { property: next } : { property: next, calc: 'count' })}
   />
   <Select
     label="Summary"
@@ -101,11 +86,7 @@
       value: one,
       label: NAMES[one],
     }))}
-    onchange={(next: string) => {
-      const found = ROLLUPS.find((one) => one === next)
-      if (found) calc = found
-      write()
-    }}
+    onchange={(next: string) => pick({ calc: ROLLUPS.find((one) => one === next) ?? calc })}
   />
 </div>
 
