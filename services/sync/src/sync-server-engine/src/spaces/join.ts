@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import {
+  type App,
   arrived,
   cleanPersonName,
   type Env,
@@ -22,273 +23,186 @@ import {
   requestMessage,
   sha256,
   type Space,
-  SPACE_IS_FULL,
   type User,
-  type Variables,
   webNoteIn,
   within,
 } from '../../../sync-server/src/api'
 import {
-  EMAIL_LIMIT,
-  itemName,
-  MOST_GUESTS,
+  admit,
+  atPlace,
+  dropSeat,
   MOST_MEMBERS,
   NO_SEAT_LEFT,
-  personName,
-  presentItem,
-  roomForASeat,
-  roomForMember,
+  noRoom,
+  type Place,
   roomForPerson,
-} from './share'
-import { onceShared, presentSpace, type Given } from './space'
+  seatAt,
+  WAITING,
+  whyFull,
+} from './seats'
+import { EMAIL_LIMIT, itemName, type Mode, MOST_GUESTS, ownerOf, personName } from './share'
+import { presentItem } from './shared'
+import { type Given, onceShared, presentSpace } from './space'
 
 const EXPIRED = 'that link has expired'
 const SIGN_IN_FIRST = 'sign in to join this space'
 const NO_LONGER_WAITING = 'that request has run out'
-async function askingAgain(context: Reply): Promise<boolean> {
-  return (await objectBody(context))?.again === true
-}
-type Mode = 'open' | 'approval'
+const FOR_ANOTHER = 'that invitation was sent to another address'
 const DEVICE_LIMIT = 24
 const GUESTS_A_MINUTE = 20
 const MOST_WAITING = MOST_MEMBERS
-interface About {
+interface Landing {
+  space: Space
+  role: Given
   item: string
   path: string | null
 }
-type Leads =
-  | ({ kind: 'link'; space: Space; role: Given; mode: Mode } & About)
-  | ({ kind: 'invite'; space: Space; role: Given; email: string; hash: string } & About)
-type Reply = Context<{ Bindings: Env; Variables: Variables }>
-async function tokenLeadsTo(env: Env, token: string): Promise<Leads | null> {
-  if (!token || token.length > 128) return null
-  const link = await env.DB.prepare(
-    `select l.role, l.mode, l.item, n.path as item_path, sp.* from space_links l
-       join spaces sp on sp.id = l.space_id
-       left join notes n on n.id = l.item and n.deleted = 0 and not ${webNoteIn('n')}
-      where l.token = ? and sp.deleted = 0 and (l.item = '' or n.id is not null)`,
+type Link = Landing & { kind: 'link'; mode: Mode }
+type Invite = Landing & { kind: 'invite'; email: string; hash: string }
+type Leads = Link | Invite
+type Reply = Context<App>
+async function askingAgain(context: Reply): Promise<boolean> {
+  return (await objectBody(context))?.again === true
+}
+function landing<T>(env: Env, table: 'space_links' | 'space_members', columns: string, key: string, token: string) {
+  return env.DB.prepare(
+    `select ${columns}, g.role, g.item, n.path, sp.* from ${table} g
+       join spaces sp on sp.id = g.space_id
+       left join notes n on n.id = g.item and n.deleted = 0 and not ${webNoteIn('n')}
+      where g.${key} = ? and sp.deleted = 0 and (g.item = '' or n.id is not null)`,
   )
     .bind(token)
-    .first<Space & { role: Given; mode: Mode; item: string; item_path: string | null }>()
-  if (link) {
-    return {
-      kind: 'link',
-      space: link,
-      role: link.role,
-      mode: link.mode,
-      item: link.item,
-      path: link.item_path,
-    }
-  }
-  const hash = await sha256(token)
-  const invite = await env.DB.prepare(
-    `select m.email, m.role, m.expires_at, m.item, n.path as item_path, sp.* from space_members m
-       join spaces sp on sp.id = m.space_id
-       left join notes n on n.id = m.item and n.deleted = 0 and not ${webNoteIn('n')}
-      where m.invite_hash = ? and sp.deleted = 0 and (m.item = '' or n.id is not null)`,
-  )
-    .bind(hash)
-    .first<
-      Space & {
-        email: string
-        role: Given
-        expires_at: number | null
-        item: string
-        item_path: string | null
-      }
-    >()
-  if (!invite) return null
-  if (invite.expires_at !== null && invite.expires_at < now()) return null
-  return {
-    kind: 'invite',
-    space: invite,
-    role: invite.role,
-    email: invite.email,
-    hash,
-    item: invite.item,
-    path: invite.item_path,
-  }
+    .first<Space & Omit<Landing, 'space'> & T>()
 }
-function landedOn(env: Env, found: Leads, role: Given | 'owner', owner: OwnerRow | null) {
-  if (!found.item || found.path === null) {
-    return { space: presentSpace(found.space, env, role, true) }
-  }
+async function tokenLeadsTo(env: Env, token: string): Promise<Leads | null> {
+  if (!token || token.length > 128) return null
+  const link = await landing<{ mode: Mode }>(env, 'space_links', 'g.mode', 'token', token)
+  if (link) return { kind: 'link', space: link, role: link.role, mode: link.mode, item: link.item, path: link.path }
+  const hash = await sha256(token)
+  const invite = await landing<{ email: string; expires_at: number | null }>(
+    env,
+    'space_members',
+    'g.email, g.expires_at',
+    'invite_hash',
+    hash,
+  )
+  if (!invite || (invite.expires_at !== null && invite.expires_at < now())) return null
+  const { role, email, item, path } = invite
+  return { kind: 'invite', space: invite, role, email, hash, item, path }
+}
+async function landedOn(env: Env, { space, item, path, role: offered }: Leads, role: Given | 'owner') {
+  if (!item || path === null) return { space: presentSpace(space, env, role, true) }
+  const owner = await ownerOf(env, space)
   return {
     item: presentItem({
-      id: found.item,
-      path: found.path,
-      updatedAt: now(),
-      role: role === 'owner' ? found.role : role,
-      space: { id: found.space.id, name: found.space.name, vault: found.space.vault ?? null },
-      owner: owner ?? { name: null, email: '' },
+      id: item,
+      path,
+      updated_at: now(),
+      role: role === 'owner' ? offered : role,
+      space_id: space.id,
+      space_name: space.name,
+      vault: space.vault ?? null,
+      owner_name: owner?.name ?? null,
+      owner_email: owner?.email ?? '',
     }),
   }
 }
-function needsAccount(found: Leads): boolean {
-  return found.kind === 'link' && !found.item
-}
-interface OwnerRow {
-  name: string | null
-  email: string
-}
-function ownerOf(env: Env, space: Space) {
-  return env.DB.prepare('select name, email from users where id = ?')
-    .bind(space.user_id)
-    .first<{ name: string | null; email: string }>()
-}
-async function takeInvitation(env: Env, found: Leads): Promise<Given | null> {
-  if (found.kind !== 'invite') return null
-  const at = now()
+const needsAccount = (found: Leads): boolean => found.kind === 'link' && !found.item
+const placeOf = (found: Leads, person: string): Place => [found.space.id, found.item, person]
+async function takeInvitation(env: Env, found: Invite): Promise<Given | null> {
   const taken = await env.DB.prepare(
     `update space_members set ${arrived('?1')}, invite_hash = null, expires_at = null
       where invite_hash = ?2 and email = ?3 and (expires_at is null or expires_at >= ?1)
         and exists (select 1 from spaces where id = space_members.space_id and deleted = 0)
       returning role`,
   )
-    .bind(at, found.hash, found.email)
+    .bind(now(), found.hash, found.email)
     .first<{ role: Given }>()
   if (!taken) return null
   await onceShared(env, found.space.id, found.item)
   return taken.role
 }
-async function memberNow(env: Env, found: Leads, email: string, role: Given): Promise<Given | null> {
-  const { space, item } = found
-  const joined = await env.DB.prepare(
-    `insert into space_members (space_id, email, item, role, joined_at, created_at)
-     select ?1, ?2, ?3, ?4, ?5, ?5
-      where ${roomForMember('?1', '?2', '?3', '?6')} and ${roomForPerson('?1', '?3', '?5', '?2')}
-     on conflict(space_id, email, item) do update set ${arrived('?5')}`,
-  )
-    .bind(space.id, email, item, role, now(), MOST_MEMBERS)
-    .run()
-  if (!joined.meta.changes) return null
-  await onceShared(env, space.id, item)
-  const held = await env.DB.prepare('select role from space_members where space_id = ? and email = ? and item = ?')
-    .bind(space.id, email, item)
-    .first<{ role: Given }>()
-  return held?.role ?? role
-}
-async function spaceIsFull(context: Reply, found: Leads) {
-  const room = await roomForASeat(context.env, found.space.id, found.item)
-  return context.json({ error: room ? SPACE_IS_FULL : NO_SEAT_LEFT }, 409)
-}
-async function noSeat(context: Reply, found: Leads) {
-  return !(await roomForASeat(context.env, found.space.id, found.item))
-    ? context.json({ error: NO_SEAT_LEFT }, 409)
-    : null
-}
-const GUESTS_IN = `(select count(*) from guest_members
-                      where space_id = ?1 and item = ?3 and joined_at is not null)`
-function waitingIn(space: string, item: string): string {
-  return `((select count(*) from space_requests where space_id = ${space} and item = ${item})
-         + (select count(*) from guest_members
-             where space_id = ${space} and item = ${item}
-               and joined_at is null and declined_at is null))`
-}
-async function roomForAGuest(env: Env, spaceId: string, item: string): Promise<boolean> {
+const waitingIn = `((select count(*) from space_requests where space_id = ?1 and item = ?2)
+  + (select count(*) from guest_members where space_id = ?1 and item = ?2 and ${WAITING}))`
+async function roomForAGuest(env: Env, found: Leads): Promise<boolean> {
   const held = await env.DB.prepare(
-    `select sum(case when joined_at is not null then 1 else 0 end) as held,
-            sum(case when created_at > ?2 then 1 else 0 end) as lately
-       from guest_members where space_id = ?1 and item = ?3`,
+    `select count(joined_at) as held, count(case when created_at > ?3 then 1 end) as lately
+       from guest_members where space_id = ?1 and item = ?2`,
   )
-    .bind(spaceId, now() - 60_000, item)
-    .first<{ held: number | null; lately: number | null }>()
+    .bind(found.space.id, found.item, now() - 60_000)
+    .first<{ held: number; lately: number }>()
   return (held?.held ?? 0) < MOST_GUESTS && (held?.lately ?? 0) < GUESTS_A_MINUTE
 }
-async function roomToWait(env: Env, spaceId: string, item: string): Promise<boolean> {
-  const held = await env.DB.prepare(`select ${waitingIn('?1', '?2')} as waiting`)
-    .bind(spaceId, item)
+async function roomToWait(env: Env, found: Leads): Promise<boolean> {
+  const held = await env.DB.prepare(`select ${waitingIn} as waiting`)
+    .bind(found.space.id, found.item)
     .first<{ waiting: number }>()
   return (held?.waiting ?? 0) < MOST_WAITING
-}
-function linkIsBusy(context: Reply) {
-  return context.json({ error: 'that link is busy, try again in a minute' }, 429)
 }
 function tooManyWaiting(context: Reply) {
   return context.json({ error: 'that many people are already waiting to be let in' }, 429)
 }
-function guestStanding(env: Env, spaceId: string, guestId: string, item: string) {
-  return env.DB.prepare(
-    `select role, joined_at, declined_at from guest_members
-      where space_id = ? and guest_id = ? and item = ?`,
-  )
-    .bind(spaceId, guestId, item)
-    .first<{ role: Given; joined_at: number | null; declined_at: number | null }>()
+function linkIsBusy(context: Reply) {
+  return context.json({ error: 'that link is busy, try again in a minute' }, 429)
 }
-async function writeGuestMember(
-  env: Env,
-  spaceId: string,
-  guestId: string,
-  role: Given,
-  waiting: boolean,
-  item: string,
-): Promise<boolean> {
-  const written = await env.DB.prepare(
-    `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
+async function noSeat(context: Reply, place: Place) {
+  return (await noRoom(context.env, place)) === NO_SEAT_LEFT
+    ? context.json({ error: NO_SEAT_LEFT }, 409)
+    : linkIsBusy(context)
+}
+async function writeGuestMember(env: Env, place: Place, role: Given, waiting: boolean): Promise<boolean> {
+  const inside = '(select count(*) from guest_members where space_id = ?1 and item = ?2 and joined_at is not null)'
+  const { meta } = await env.DB.prepare(
+    `insert into guest_members (space_id, item, guest_id, role, joined_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6
-      where ${waiting ? `${waitingIn('?1', '?3')} < ?7` : `${GUESTS_IN} < ?7 and ${roomForPerson('?1', '?3', '?6')}`}
+      where ${waiting ? `${waitingIn} < ?7` : `${inside} < ?7 and ${roomForPerson('?1', '?2', '?6')}`}
      on conflict(space_id, guest_id, item) do nothing`,
   )
-    .bind(spaceId, guestId, item, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
+    .bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
     .run()
-  if (!written.meta.changes && !(await guestStanding(env, spaceId, guestId, item))) return false
-  if (!waiting) await onceShared(env, spaceId, item)
+  if (!meta.changes && !(await seatAt(env, 'guest_members', place))) return false
+  if (!waiting) await onceShared(env, place[0], place[1])
   return true
 }
 async function tellTheOwner(context: Reply, found: Leads, who: string): Promise<void> {
-  const env = context.env
-  const space = found.space
-  const owner = await ownerOf(env, space)
+  const { env } = context
+  const owner = await ownerOf(env, found.space)
   if (!owner) return
-  if (!(await within(env, 'waiting', space.id))) return
+  if (!(await within(env, 'waiting', found.space.id))) return
   if (!(await mayMail(env, owner.email, machineOf(context.req))).ok) return
-  const named = found.path === null ? space.name : itemName(found.path)
+  const named = found.path === null ? found.space.name : itemName(found.path)
   const message = requestMessage({ space: named, who, link: env.APP_ORIGIN })
-  if (!(await mailer(env).send(owner.email, message.subject, message))) {
-    await forgetMailed(env, owner.email)
-  }
+  if (!(await mailer(env).send(owner.email, message.subject, message))) await forgetMailed(env, owner.email)
 }
-export const join = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const join = new Hono<App>()
 join.get('/:token', async (context) => {
   const found = await tokenLeadsTo(context.env, context.req.param('token'))
   if (!found) return context.json({ error: EXPIRED }, 404)
+  const said = { kind: found.kind, space: found.space.name }
   if (needsAccount(found)) {
-    return context.json({
-      kind: found.kind,
-      space: found.space.name,
-      note: null,
-      role: null,
-      email: null,
-      asks: false,
-      from: null,
-      signIn: true,
-    })
+    return context.json({ ...said, note: null, role: null, email: null, asks: false, from: null, signIn: true })
   }
   const owner = await ownerOf(context.env, found.space)
   return context.json({
-    kind: found.kind,
-    space: found.space.name,
+    ...said,
     note: found.path === null ? null : itemName(found.path),
     role: found.role,
     email: found.kind === 'invite' ? found.email : null,
     asks: found.kind === 'link' && found.mode === 'approval',
-    from: owner ? personName(owner) : null,
+    from: owner && personName(owner),
   })
 })
 join.post('/:token', async (context) => {
   const who = await hooks().accounts.whoever(context.env, context.req.header('authorization'))
   const found = await tokenLeadsTo(context.env, context.req.param('token'))
   if (!found) return context.json({ error: EXPIRED }, 404)
-  if (found.kind === 'invite' && !who) return await redeemInvitation(context, found)
-  if (found.kind === 'invite' && who?.kind === 'guest') {
-    if (who.guest.email !== found.email) {
-      return context.json({ error: 'that invitation was sent to another address' }, 403)
-    }
+  if (who?.kind === 'user') return await asAnAccount(context, found, who.user)
+  if (found.kind === 'invite') {
+    if (who && who.guest.email !== found.email) return context.json({ error: FOR_ANOTHER }, 403)
     return await redeemInvitation(context, found)
   }
-  if (who?.kind === 'user') return await asAnAccount(context, found, who.user)
   if (needsAccount(found)) return context.json({ error: SIGN_IN_FIRST, signIn: true }, 403)
-  if (who?.kind === 'guest') return await asAGuest(context, found, who.guest)
+  if (who) return await asAGuest(context, found, who.guest)
   if (await askingAgain(context)) return context.json({ error: NO_LONGER_WAITING }, 410)
   return await asNobody(context, found)
 })
@@ -297,152 +211,102 @@ join.delete('/:token', async (context) => {
   if (!who) return context.json({ error: 'sign in first' }, 401)
   const found = await tokenLeadsTo(context.env, context.req.param('token'))
   if (!found) return context.json({ error: EXPIRED }, 404)
-  const { space, item } = found
   if (who.kind === 'user') {
-    await context.env.DB.prepare('delete from space_requests where space_id = ? and email = ? and item = ?')
-      .bind(space.id, who.user.email, item)
-      .run()
+    await dropSeat(context.env, 'space_requests', placeOf(found, who.user.email))
   } else {
-    await context.env.DB.prepare(
-      `delete from guest_members
-        where space_id = ? and guest_id = ? and item = ?
-          and joined_at is null and declined_at is null`,
-    )
-      .bind(space.id, who.guest.id, item)
+    await context.env.DB.prepare(`delete from guest_members where ${atPlace('guest_members')} and ${WAITING}`)
+      .bind(...placeOf(found, who.guest.id))
       .run()
     await forgetEmptyGuest(context.env, who.guest.id)
   }
   return context.json({ ok: true })
 })
-async function redeemInvitation(context: Reply, found: Leads) {
-  if (found.kind !== 'invite') return context.json({ error: EXPIRED }, 404)
+async function redeemInvitation(context: Reply, found: Invite) {
   const sent = await hooks().accounts.sendCode(context.env, found.email, machineOf(context.req))
   if ('error' in sent) return refusedMail(context, sent)
   return context.json({ code: true, email: found.email, resendIn: sent.resendIn })
 }
 async function asAnAccount(context: Reply, found: Leads, user: User) {
-  const { space, item } = found
-  const owner = () => ownerOf(context.env, space)
-  if (space.user_id === user.id) {
-    return context.json(landedOn(context.env, found, 'owner', { name: user.name, email: user.email }))
-  }
+  const { env } = context
+  const landed = async (role: Given | 'owner') => context.json(await landedOn(env, found, role))
+  if (found.space.user_id === user.id) return await landed('owner')
   if (found.kind === 'invite') {
-    if (found.email !== user.email) {
-      return context.json({ error: 'that invitation was sent to another address' }, 403)
-    }
-    const role = await takeInvitation(context.env, found)
-    if (!role) return context.json({ error: EXPIRED }, 404)
-    return context.json(landedOn(context.env, found, role, await owner()))
+    if (found.email !== user.email) return context.json({ error: FOR_ANOTHER }, 403)
+    const role = await takeInvitation(env, found)
+    return role ? await landed(role) : context.json({ error: EXPIRED }, 404)
   }
-  if (found.mode === 'approval') {
-    const already = await context.env.DB.prepare(
-      'select role from space_members where space_id = ? and email = ? and item = ?',
-    )
-      .bind(space.id, user.email, item)
-      .first<{ role: Given }>()
-    if (already) {
-      await context.env.DB.prepare(
-        `update space_members set ${arrived('?4')} where space_id = ?1 and email = ?2 and item = ?3`,
-      )
-        .bind(space.id, user.email, item, now())
-        .run()
-      return context.json(landedOn(context.env, found, already.role, await owner()))
-    }
-    if (await askingAgain(context)) {
-      const waiting = await context.env.DB.prepare(
-        'select 1 from space_requests where space_id = ? and email = ? and item = ?',
-      )
-        .bind(space.id, user.email, item)
-        .first()
-      if (!waiting) return context.json({ error: NO_LONGER_WAITING }, 410)
-    }
-    if (!(await roomToWait(context.env, space.id, item))) return tooManyWaiting(context)
-    const asked = await context.env.DB.prepare(
-      `insert into space_requests (space_id, email, item, role, created_at)
-       select ?1, ?2, ?3, ?4, ?5
-        where ${waitingIn('?1', '?3')} < ?6
-       on conflict(space_id, email, item) do nothing`,
-    )
-      .bind(space.id, user.email, item, found.role, now(), MOST_WAITING)
+  const place = placeOf(found, user.email)
+  if (found.mode === 'open') {
+    if (!(await admit(env, place, found.role))) return context.json({ error: await whyFull(env, place) }, 409)
+    return await landed((await seatAt(env, 'space_members', place))?.role ?? found.role)
+  }
+  const already = await seatAt(env, 'space_members', place)
+  if (already) {
+    await env.DB.prepare(`update space_members set ${arrived('?4')} where ${atPlace('space_members')}`)
+      .bind(...place, now())
       .run()
-    if (!asked.meta.changes) {
-      const there = await context.env.DB.prepare(
-        'select 1 from space_requests where space_id = ? and email = ? and item = ?',
-      )
-        .bind(space.id, user.email, item)
-        .first()
-      if (!there) return tooManyWaiting(context)
-    }
-    await tellTheOwner(context, found, personName(user))
-    const host = await owner()
-    return context.json({ waiting: true, from: host ? personName(host) : null })
+    return await landed(already.role)
   }
-  const role = await memberNow(context.env, found, user.email, found.role)
-  if (!role) return await spaceIsFull(context, found)
-  return context.json(landedOn(context.env, found, role, await owner()))
+  if ((await askingAgain(context)) && !(await seatAt(env, 'space_requests', place))) {
+    return context.json({ error: NO_LONGER_WAITING }, 410)
+  }
+  if (!(await roomToWait(env, found))) return tooManyWaiting(context)
+  const asked = await env.DB.prepare(
+    `insert into space_requests (space_id, item, email, role, created_at)
+     select ?1, ?2, ?3, ?4, ?5 where ${waitingIn} < ?6
+     on conflict(space_id, email, item) do nothing`,
+  )
+    .bind(...place, found.role, now(), MOST_WAITING)
+    .run()
+  if (!asked.meta.changes && !(await seatAt(env, 'space_requests', place))) return tooManyWaiting(context)
+  await tellTheOwner(context, found, personName(user))
+  const owner = await ownerOf(env, found.space)
+  return context.json({ waiting: true, from: owner && personName(owner) })
 }
-async function asAGuest(context: Reply, found: Leads, guest: Guest) {
-  const { space, item } = found
-  const standing = await guestStanding(context.env, space.id, guest.id, item)
+async function asAGuest(context: Reply, found: Link, guest: Guest) {
+  const { env } = context
+  const place = placeOf(found, guest.id)
   const said = presentGuest(guest)
-  if (standing?.joined_at) {
-    return context.json({
-      guest: said,
-      ...landedOn(context.env, found, standing.role, await ownerOf(context.env, space)),
-    })
-  }
-  if (standing?.declined_at) return context.json({ guest: said, declined: true })
-  if (standing) return context.json({ guest: said, waiting: true })
+  const standing = await seatAt(env, 'guest_members', place)
+  if (standing?.joined_at) return context.json({ guest: said, ...(await landedOn(env, found, standing.role)) })
+  if (standing) return context.json({ guest: said, [standing.declined_at ? 'declined' : 'waiting']: true })
   if (await askingAgain(context)) return context.json({ error: NO_LONGER_WAITING }, 410)
-  if (!(await roomForAGuest(context.env, space.id, item))) {
-    return linkIsBusy(context)
+  if (!(await roomForAGuest(env, found))) return linkIsBusy(context)
+  const asks = found.mode === 'approval'
+  if (asks && !(await roomToWait(env, found))) return tooManyWaiting(context)
+  if (!(await writeGuestMember(env, place, found.role, asks))) {
+    return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
-  const asks = found.kind === 'link' && found.mode === 'approval'
-  if (asks && !(await roomToWait(context.env, space.id, item))) return tooManyWaiting(context)
-  if (!(await writeGuestMember(context.env, space.id, guest.id, found.role, asks, item))) {
-    return asks ? tooManyWaiting(context) : ((await noSeat(context, found)) ?? linkIsBusy(context))
-  }
-  if (asks) {
-    await tellTheOwner(context, found, guest.name)
-    return context.json({ guest: said, waiting: true })
-  }
-  return context.json({
-    guest: said,
-    ...landedOn(context.env, found, found.role, await ownerOf(context.env, space)),
-  })
+  if (!asks) return context.json({ guest: said, ...(await landedOn(env, found, found.role)) })
+  await tellTheOwner(context, found, guest.name)
+  return context.json({ guest: said, waiting: true })
 }
-async function asNobody(context: Reply, found: Leads) {
-  if (found.kind !== 'link') return context.json({ error: EXPIRED }, 404)
-  const { space, item } = found
-  if (!(await roomForAGuest(context.env, space.id, item))) {
-    return linkIsBusy(context)
-  }
+async function asNobody(context: Reply, found: Link) {
+  const { env } = context
+  if (!(await roomForAGuest(env, found))) return linkIsBusy(context)
   const body = await readBody(context)
-  const device = body.text('device', DEVICE_LIMIT)
+  const device = body.text('device', DEVICE_LIMIT) ?? null
   const said = body.text('name', NAME_LIMIT * 8)
   const address = body.text('email', EMAIL_LIMIT)
-  if (found.mode === 'open') {
-    const { guest, token } = await newGuest(context.env, device ?? null, null, null)
-    if (!(await writeGuestMember(context.env, space.id, guest.id, found.role, false, item))) {
-      await forgetEmptyGuest(context.env, guest.id)
-      return (await noSeat(context, found)) ?? linkIsBusy(context)
-    }
-    return context.json({
-      token,
-      guest: presentGuest(guest),
-      ...landedOn(context.env, found, found.role, await ownerOf(context.env, space)),
-    })
+  const asks = found.mode === 'approval'
+  let named: string | null = null
+  let email: string | null = null
+  if (asks) {
+    if (body.problem) return context.json({ error: body.problem }, 400)
+    const gave = normaliseEmail(address ?? '')
+    if (isEmail(gave)) email = gave
+    named = cleanPersonName(said ?? '').slice(0, NAME_LIMIT) || email
+    if (!named) return context.json({ error: 'say who you are' }, 400)
+    if (!(await roomToWait(env, found))) return tooManyWaiting(context)
   }
-  if (body.problem) return context.json({ error: body.problem }, 400)
-  const named = cleanPersonName(said ?? '').slice(0, NAME_LIMIT)
-  const gave = normaliseEmail(address ?? '')
-  if (!named && !isEmail(gave)) return context.json({ error: 'say who you are' }, 400)
-  if (!(await roomToWait(context.env, space.id, item))) return tooManyWaiting(context)
-  const { guest, token } = await newGuest(context.env, device ?? null, named || gave, isEmail(gave) ? gave : null)
-  if (!(await writeGuestMember(context.env, space.id, guest.id, found.role, true, item))) {
-    await forgetEmptyGuest(context.env, guest.id)
-    return tooManyWaiting(context)
+  const { guest, token } = await newGuest(env, device, named, email)
+  const place = placeOf(found, guest.id)
+  if (!(await writeGuestMember(env, place, found.role, asks))) {
+    await forgetEmptyGuest(env, guest.id)
+    return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
+  const made = { token, guest: presentGuest(guest) }
+  if (!asks) return context.json({ ...made, ...(await landedOn(env, found, found.role)) })
   await tellTheOwner(context, found, guest.name)
-  return context.json({ token, guest: presentGuest(guest), waiting: true })
+  return context.json({ ...made, waiting: true })
 }

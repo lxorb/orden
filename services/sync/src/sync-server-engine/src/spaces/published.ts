@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
+import { isCanvasTarget, isChatTarget, isPagesTarget } from '@orden/markdown/links'
 import {
   type Camera,
   cameraIn,
@@ -10,15 +10,17 @@ import {
   now,
   objectBody,
   objectIn,
+  sharesAloneAt,
   shutFor,
   siteOrigin,
   type Variables,
   type Whoever,
 } from '../../../sync-server/src/api'
 import { byOf, keepDone } from '../activity'
-import { NOT_ALONE, sharesAlone } from './share'
+import { NOT_ALONE } from './share'
 import { atLeast, manages, spaceOf } from './space'
 
+export const sharesAlone = (path: string): boolean => sharesAloneAt(path) && !isChatTarget(path)
 interface PublishedOptions {
   byline: boolean
   indexed: boolean

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { folded, type NoteEvent } from '../src/sync-server-engine/src/activity'
-import { slugFor } from '../src/sync-server-engine/src/spaces/published'
-import { sharesAlone } from '../src/sync-server-engine/src/spaces/share'
+import { sharesAlone, slugFor } from '../src/sync-server-engine/src/spaces/published'
 import { call, joined, type Reply, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv

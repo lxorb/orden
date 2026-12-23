@@ -32,15 +32,9 @@ export { makeFirstSpace } from './spaces/first'
 export { spaces } from './spaces'
 export { join } from './spaces/join'
 export { type ListedSpace, spacesFor } from './spaces/listed'
-export {
-  expireRequests,
-  MOST_MEMBERS,
-  roomForAnItem,
-  roomForItem,
-  roomForMember,
-  sharedWithMe,
-  TOO_MANY_ITEMS,
-} from './spaces/share'
+export { MOST_MEMBERS, roomForAnItem, roomForItem, roomForMember, TOO_MANY_ITEMS } from './spaces/seats'
+export { expireRequests } from './spaces/share'
+export { sharedWithMe } from './spaces/shared'
 export {
   allows,
   MOST_ITEMS,
