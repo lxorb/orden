@@ -48,6 +48,7 @@ import {
   otherWindowWrote,
   oneHere,
   putFields,
+  readThread,
   renewed,
   sayStopped,
   storedThread,
@@ -287,7 +288,8 @@ class Chat implements Panel {
       const provider = this.providerForNew()
       if (old === undefined || !provider) return
       const thread = threadFromAsk(old, space, provider.id, provider.model)
-      if (thread) await writeThread({ ...thread, id: `ask-${space}` })
+      const id = `ask-${space}`
+      if (thread && !(await readThread(space, id))) await writeThread({ ...thread, id })
       const rest = without(left(), space)
       if (Object.keys(rest).length) keepJson(OLD_KEY, { spaces: rest })
       else forget(OLD_KEY)

@@ -2515,6 +2515,18 @@ describe('a chat not written yet', () => {
       )
     expect(localStorage.getItem('orden:ask')).toBeNull()
   })
+  test('of the old ask panel is not taken over again once it was continued', async () => {
+    const old = JSON.stringify({ spaces: { work: [{ role: 'you', text: 'What do herons eat?' }] } })
+    localStorage.setItem('orden:ask', old)
+    const chat = await opened()
+    await waitFor(() => expect(chat.heads).toHaveLength(1))
+    await chat.rename('Herons', chat.heads[0]?.id)
+    await settled()
+    localStorage.setItem('orden:ask', old)
+    await opened()
+    await waitFor(() => expect(localStorage.getItem('orden:ask')).toBeNull())
+    expect(kept.get('work')?.get('ask-work')?.body).toContain('"title":"Herons"')
+  })
   test('is deleted for good', async () => {
     const go = slowly('write')
     const { chat, thread, ended, over } = await quickly()
