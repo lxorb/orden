@@ -83,7 +83,7 @@ def followed(page) -> None:
 def escaped(page) -> None:
     DRIVE.seed(page, *STAR)
     graph(page)
-    page.evaluate("() => window.ordenApp.workspace.split('right')")
+    page.evaluate("() => window.ordenApp.workspace.split('row')")
     page.locator(GRAPHS).nth(1).wait_for()
     page.evaluate("() => window.ordenApp.workspace.openRelative('Hub.md')")
     DRIVE.wait_for(page, f"{OPEN} === '/Notes/Hub.md'", "a note beside the graph")
