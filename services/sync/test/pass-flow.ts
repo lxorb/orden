@@ -32,7 +32,7 @@ export interface PersonShown {
   known: string
 }
 export interface Device {
-  rows: { versionRows: VersionRow[]; itemRows: Map<string, { pending: boolean }> }
+  rows: { versionRows: VersionRow[]; itemRows: Map<string, { pending: boolean }>; meta: Map<string, unknown> }
   held: Held | null
   items: Item[]
   vaults: Vault[]
@@ -45,6 +45,7 @@ export interface Device {
   create(vault: string, content: Content): Promise<string>
   change(id: string, next: (envelope: Item) => Item): Promise<void>
   remove(id: string): Promise<void>
+  move(id: string, vault: string): Promise<void>
   removeVault(id: string): Promise<void>
   item(id: string): Item
   pending(): unknown[]

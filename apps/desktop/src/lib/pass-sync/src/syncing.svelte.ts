@@ -63,6 +63,7 @@ class PassSync {
         pass.distrusted(problem)
       },
       files: async () => (await import('./file-sync')).worldFiles(BASE, me),
+      defaultVault: () => pass.settings.defaultVault,
     }
   }
   private async run(): Promise<void> {

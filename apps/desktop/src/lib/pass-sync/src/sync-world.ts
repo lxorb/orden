@@ -15,4 +15,5 @@ export interface SyncWorld {
   invited(invites: Invite[]): void
   distrusted?: (problem: TrustProblem) => void
   files?: () => Promise<WorldFiles>
+  defaultVault?: () => string | null
 }
