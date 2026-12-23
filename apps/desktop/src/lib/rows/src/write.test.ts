@@ -102,6 +102,16 @@ describe('a property written from a view', () => {
     expect(changed(now, row, { note: { tags: ['a', 'b', 'z'] } })).toBe('---\ntags: [b, c, z]\n---\n')
     expect(changed(now, row, { note: { tags: ['a'] } })).toBe('---\ntags: [c]\n---\n')
     expect(changed(now, row, { note: { tags: null } })).toBe('---\ntags: [c]\n---\n')
+    const car = noteRow('---\nconstructor: [Ferrari]\n---\n')
+    expect(changed('---\na: 1\n---\n', car, { note: { constructor: ['Ferrari', 'McLaren'] } })).toBe(
+      '---\na: 1\nconstructor: [McLaren]\n---\n',
+    )
+  })
+  test('what a list already has is not put on a second time, and the list stays as it was written', () => {
+    const text = '---\nx:\n  - "[[Foo]]"\n  - 007\n---\n'
+    expect(withOne(text, 'x', '[[Foo]]')).toBe(text)
+    expect(withOne(text, 'x', '007')).toBe(text)
+    expect(changed(text, noteRow('---\nx: []\n---\n'), { note: { x: ['[[Foo]]'] } })).toBe(text)
   })
   test('opens a block in a note that has none', () => {
     expect(changed('# Plan\n', note, { note: { priority: 2 } })).toBe('---\npriority: 2\n---\n# Plan\n')

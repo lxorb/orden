@@ -5,6 +5,7 @@ import {
   type Row,
   type TaskChange,
   type Value,
+  held,
   lineOfTask,
   listAsWritten,
   noteValues,
@@ -24,7 +25,7 @@ export interface RowChange {
 export function changed(text: string, row: Row, change: RowChange): string | null {
   let after = text
   for (const [key, value] of Object.entries(change.note ?? {})) {
-    const was = row.note[key]
+    const was = held(row.note, key)
     const edit =
       Array.isArray(value) || (value === null && Array.isArray(was))
         ? listEdit(after, key, was, value)
@@ -118,19 +119,28 @@ function listEdit(
 ): TextEdit | null | undefined {
   const list = asList(text, key)
   if (!list) return next === null ? writeProperty(text, key, null) : undefined
-  const now = membersOf(noteValues(text)[list.property.key])
+  const now = membersOf(held(noteValues(text), list.property.key))
   const items = listItems(list.property)
-  const left = items.length === now.length ? now.map((one, at) => ({ said: JSON.stringify(one), item: items[at] })) : []
+  const left =
+    items.length === now.length
+      ? items.map((item, at) => ({ item, said: JSON.stringify(now[at]), text: list.property.items[at] }))
+      : []
   const after = carried(now, membersOf(was), next ?? [])
   if (next === null && !after.length) return writeProperty(text, key, null)
-  return list.write(
-    after.map((one) => {
-      const at = left.findIndex(({ said }) => said === JSON.stringify(one))
-      const kept = at === -1 ? undefined : left.splice(at, 1)[0]?.item
-      if (kept !== undefined) return kept
-      return one === null || typeof one === 'number' || typeof one === 'boolean' ? one : (written(one) ?? '')
-    }),
-  )
+  const kept = after.map((one) => {
+    const at = left.findIndex(({ said }) => said === JSON.stringify(one))
+    return at === -1 ? undefined : left.splice(at, 1)[0]
+  })
+  const there = new Set(kept.map((one) => one?.text))
+  const made = after.flatMap((one, at): ListItem[] => {
+    const old = kept[at]
+    if (old) return [old.item]
+    const said = written(one) ?? ''
+    if (there.has(said)) return []
+    return [one === null || typeof one === 'number' || typeof one === 'boolean' ? one : said]
+  })
+  if (items.length && made.length === items.length && made.every((one, at) => one === items[at])) return null
+  return list.write(made)
 }
 function propertyEdit(text: string, key: string, value: Value): TextEdit | null | undefined {
   if (value === null) return writeProperty(text, key, null)
