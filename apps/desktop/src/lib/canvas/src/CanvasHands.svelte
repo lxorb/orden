@@ -85,16 +85,18 @@
 
 {#if hands.length}
   <svg class="hands" aria-hidden="true" width="1" height="1" style:overflow="visible">
-    {#each drawn as { one: hand, at, held } (hand.id)}
-      {#if hand.stroke}
+    {#each hands as { id, stroke } (id)}
+      {#if stroke}
         <path
-          d={inkPath(outlineOf(hand.stroke, false), hand.stroke.unit)}
-          fill={inked(hand.stroke.color)}
-          fill-opacity={inkOpacity(hand.stroke)}
-          style:mix-blend-mode={INK_STYLES[hand.stroke.tool].multiply ? 'multiply' : 'normal'}
+          d={inkPath(outlineOf(stroke, false), stroke.unit)}
+          fill={inked(stroke.color)}
+          fill-opacity={inkOpacity(stroke)}
+          style:mix-blend-mode={INK_STYLES[stroke.tool].multiply ? 'multiply' : 'normal'}
         />
       {/if}
+    {/each}
 
+    {#each drawn as { one: hand, at, held } (hand.id)}
       {#if held}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <g
