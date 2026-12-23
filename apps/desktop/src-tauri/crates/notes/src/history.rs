@@ -9,8 +9,8 @@ use orden_base::carry::entries_of;
 use orden_base::clock;
 use orden_base::one_app::DataFolder;
 use orden_base::paths::{
-    self, cannot, config_dir, data_dir, folded, kept_folder, lies, made, space_root, spaces_dir,
-    write_atomically, Place, HIGHLIGHTS, ORIGIN,
+    self, cannot, config_dir, data_dir, folded, kept_folder, lies, made, made_private, space_root,
+    spaces_dir, write_atomically, Place, HIGHLIGHTS, ORIGIN,
 };
 use orden_base::{logs, pours};
 
@@ -214,7 +214,7 @@ pub fn read_snapshot(app: AppHandle, path: String) -> Result<String, String> {
     }
 }
 fn history_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(config_dir(app)?.join("history"))
+    made_private(config_dir(app)?.join("history"))
 }
 fn history_root(app: &AppHandle, note_path: &str) -> Result<PathBuf, String> {
     let dir = kept_folder(&history_dir(app)?, note_path);

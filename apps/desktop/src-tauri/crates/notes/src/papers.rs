@@ -3,7 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-use orden_base::paths::{config_dir, is_pdf, kept_folder, made, write_atomically, ORIGIN};
+use orden_base::paths::{
+    config_dir, is_pdf, kept_folder, made, made_private, write_atomically, ORIGIN,
+};
 
 const LIMIT: u64 = 4 * 1024 * 1024;
 #[derive(Serialize)]
@@ -12,7 +14,7 @@ pub struct PaperFile {
     size: u64,
 }
 fn papers_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(config_dir(app)?.join("papers"))
+    made_private(config_dir(app)?.join("papers"))
 }
 fn paper_dir(app: &AppHandle, pdf: &str) -> Result<PathBuf, String> {
     if !is_pdf(Path::new(pdf)) {

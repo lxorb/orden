@@ -42,6 +42,20 @@ fn a_rename_never_takes_the_place_of_what_is_there() {
     carry::rename_new(&from, &free).expect("a free name");
     assert_eq!(std::fs::read_to_string(&free).expect("moved"), "a");
 }
+#[cfg(unix)]
+#[test]
+fn a_private_folder_is_the_owners_alone_even_when_it_was_open_before() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().expect("a folder");
+    let open = dir.path().join("history");
+    std::fs::create_dir(&open).expect("made before");
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).expect("open");
+    for one in [open, dir.path().join("new")] {
+        let folder = paths::made_private(one).expect("made");
+        let allowed = std::fs::metadata(folder).expect("there").permissions().mode();
+        assert_eq!(allowed & 0o777, 0o700);
+    }
+}
 #[test]
 fn a_whole_write_lands_whole() {
     let dir = tempfile::tempdir().expect("a folder");

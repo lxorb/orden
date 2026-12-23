@@ -206,6 +206,15 @@ pub fn unless_missing(gone: std::io::Result<()>) -> std::io::Result<()> {
 pub fn made(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|error| cannot("create", dir, &error))
 }
+pub fn made_private(dir: PathBuf) -> Result<PathBuf, String> {
+    made(&dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    }
+    Ok(dir)
+}
 pub const SPACES_DIR: &str = "ORDEN_SPACES_DIR";
 pub fn folder_named(said: Option<&OsStr>) -> Option<PathBuf> {
     let path = PathBuf::from(said?);
