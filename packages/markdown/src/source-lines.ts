@@ -2,8 +2,7 @@ import type { MarkedExtension, Token, TokensList } from 'marked'
 
 const UNSEEN = new Set(['space', 'def', 'footnoteDef', 'abbrDef'])
 export const newlines = (text: string): number => text.split('\n').length - 1
-export function sourceLines(body: string, first: number): MarkedExtension {
-  const read = body.replace(/\r\n|\r/g, '\n')
+export function sourceLines(read: string, first: number): MarkedExtension {
   return {
     extensions: [{ name: 'sourceLine', renderer: (token) => `<!--line ${(token as { line?: number }).line ?? 0}-->` }],
     hooks: {

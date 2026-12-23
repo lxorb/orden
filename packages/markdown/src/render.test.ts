@@ -13,6 +13,7 @@ const draws = (rows: Row[]) =>
     const html = renderMarkdown(source, options)
     for (const part of has) expect(html).toContain(part)
     for (const part of lacks) expect(html).not.toContain(part)
+    expect(renderMarkdown(source.replace(/\r?\n/g, '\r\n'), options)).toBe(html)
   })
 const TABLE = '| a | b |\n| - | - |\n| 1 | 2 |'
 

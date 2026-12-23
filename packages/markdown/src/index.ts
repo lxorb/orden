@@ -332,18 +332,16 @@ function inside(options: RenderOptions): RenderOptions {
   return rest
 }
 function anchored(words: string): string {
-  const cut = withoutComments(withoutBlockIds(words))
+  const read = withoutComments(withoutBlockIds(words))
   let tokens: Token[]
   try {
-    tokens = lexMarkdown(cut)
+    tokens = lexMarkdown(read)
   } catch (error) {
     if (!(error instanceof RangeError)) throw error
     return withoutBlockIds(words)
   }
   const lines: (boolean | Set<string>)[] = []
   let above: boolean | Set<string> = false
-  const newlines = (text: string) => text.split('\n').length - 1
-  const read = cut.replace(/\r\n|\r/g, '\n')
   let at = 0
   let line = 0
   for (const token of tokens) {
@@ -351,7 +349,7 @@ function anchored(words: string): string {
     const raw = whole === -1 ? (token.raw.split('\n')[0] ?? '') : token.raw
     const from = whole === -1 ? read.indexOf(raw, at) : whole
     if (from === -1) continue
-    line += newlines(read.slice(at, from))
+    line += linesIn(read.slice(at, from))
     while (lines.length < line) lines.push(false)
     const here: boolean | Set<string> =
       token.type === 'space'
@@ -362,9 +360,9 @@ function anchored(words: string): string {
             ? leafLines(token)
             : false
     if (token.type !== 'space') above = here
-    const last = line + newlines(raw) - (raw.endsWith('\n') ? 1 : 0)
+    const last = line + linesIn(raw) - (raw.endsWith('\n') ? 1 : 0)
     for (let one = lines.length; one <= last; one++) lines.push(here)
-    line += newlines(raw)
+    line += linesIn(raw)
     at = from + raw.length
   }
   return blockIdsAnchored(words, (line, kept) => {
@@ -401,9 +399,10 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
   const headings: Heading[] = options.headings ?? []
   const embeds = embedSink()
   const marked = needsOwn(options) ? renderer(options, headings, embeds) : options.escapeHtml ? publishing : trusting
-  const words = stripFrontMatter(source)
+  const written = stripFrontMatter(source)
+  const words = written.replace(/\r\n?/g, '\n')
   const body = withoutComments(options.blockAnchors ? anchored(words) : withoutBlockIds(words), true)
-  if (options.lines) marked.use(sourceLines(body, linesIn(source.slice(0, source.length - words.length))))
+  if (options.lines) marked.use(sourceLines(body, linesIn(source.slice(0, source.length - written.length))))
   let html = parsedOrPlain(marked, body)
   if (options.blockAnchors) html = blockAnchorsDrawn(html)
   html = markAbbreviations(html, collectAbbreviations(body))

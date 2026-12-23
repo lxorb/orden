@@ -260,6 +260,7 @@ export const definitionLists: MarkedExtension = {
     },
   ],
 }
+const ABBREVIATION = /^\*\[([^\]\n]+)\]:[ \t]*(.*)(?:\n|$)/
 const DEFINITION = /\*\[[^\]\n]+\]:/y
 function definition(src: string, at: number): number | null {
   const line = lineStart(src, at, { orString: true })
@@ -272,7 +273,7 @@ export const abbreviations: MarkedExtension = {
       level: 'block',
       start: (src: string) => firstStart(src, ['*['], definition),
       tokenizer(src: string) {
-        const match = /^\*\[([^\]\n]+)\]:[ \t]*(.*)(?:\r?\n|$)/.exec(src)
+        const match = ABBREVIATION.exec(src)
         if (!match) return undefined
         return {
           type: 'abbrDef',
@@ -285,14 +286,13 @@ export const abbreviations: MarkedExtension = {
     },
   ],
 }
-const ABBREV_DEF = /^\*\[([^\]\n]+)\]:[ \t]*(.*)$/
 export function collectAbbreviations(source: string): Map<string, string> {
   const found = new Map<string, string>()
   if (!source.includes('*[')) return found
   const code = new CodeBlocks()
   for (const line of source.split('\n')) {
     if (code.line(line) !== WORDS) continue
-    const match = ABBREV_DEF.exec(line)
+    const match = ABBREVIATION.exec(line)
     if (!match) continue
     const term = match[1]?.trim()
     if (term) found.set(term, (match[2] ?? '').trim())

@@ -963,7 +963,7 @@ const ANCHOR_OPEN = '\uE0F0'
 const ANCHOR_CLOSE = '\uE0F1'
 const TABLE_RULE = /^\s*\|?[\s:|-]+\|?\s*$/
 export function blockIdsAnchored(text: string, holds: (line: number, words: string) => boolean): string {
-  return replacingBlockIds(text, (kept, _length, row, id) => {
+  return replacingBlockIds(text, (kept, row, id) => {
     const words = kept.slice(kept.lastIndexOf('\n') + 1)
     if (row.code || !holds(row.line, words) || TABLE_RULE.test(words)) return kept
     const mark = `${ANCHOR_OPEN}${id}${ANCHOR_CLOSE}`
@@ -973,8 +973,7 @@ export function blockIdsAnchored(text: string, holds: (line: number, words: stri
     const above = start < 0 ? '' : kept.slice(kept.lastIndexOf('\n', start - 1) + 1, start)
     if (above.trim() === '') return `${kept}${mark}\n${words}`
     if (!holds(row.line - 1, above) || TABLE_RULE.test(above)) return kept
-    const carriage = kept[start - 1] === '\r' ? 1 : 0
-    return `${after(kept.slice(0, start - carriage))}${kept.slice(start - carriage)}`
+    return `${after(kept.slice(0, start))}${kept.slice(start)}`
   })
 }
 export function blockMarksOff(text: string): string {
@@ -992,7 +991,7 @@ export function blockAnchorsDrawn(html: string): string {
     .replace(new RegExp(`<p>\\s*${mark}\\s*</p>`, 'g'), (_, id: string) => anchor(id))
     .replace(new RegExp(mark, 'g'), (_, id: string) => anchor(id))
 }
-function replacingBlockIds(text: string, by: (kept: string, length: number, row: Row, id: string) => string): string {
+function replacingBlockIds(text: string, by: (kept: string, row: Row, id: string) => string): string {
   let out = ''
   let at = 0
   for (const row of lines(text)) {
@@ -1002,7 +1001,7 @@ function replacingBlockIds(text: string, by: (kept: string, length: number, row:
     const caret = end - id.length - 1
     const before = text[caret - 1]
     const from = before === ' ' || before === '\t' ? caret - 1 : caret
-    out += by(text.slice(at, from), end - from, row, id)
+    out += by(text.slice(at, from), row, id)
     at = end
   }
   return at === 0 ? text : out + text.slice(at)
