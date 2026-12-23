@@ -228,7 +228,7 @@ test('each Enter is one todo, however many are waiting for the one before', asyn
     type(words)
     press('Enter')
   }
-  for (let kept = 0; kept < 2; kept++) await answer(true)
+  for (let kept = 0; kept < 3; kept++) await answer(true)
   expect(titles()).toEqual(['One', 'Two', 'Three'])
   expect(field().value).toBe('')
 })
