@@ -63,6 +63,15 @@ describe('a file being opened', () => {
     expect(made).toEqual(['/s/a.md'])
     expect(again).toBe(first)
   })
+  test('comes up under the name it was given while it was read', async () => {
+    const { documents, opener, release } = open()
+    const coming = documents.opening('/s/a.md', opener('/s/a.md'))
+    documents.follow({ op: 'moved', from: '/s/a.md', to: '/s/b.md', kind: 'file', root: '/s' }, () => undefined)
+    expect(documents.opening('/s/b.md', opener('/s/b.md'))).toBe(coming)
+    release()
+    const note = await coming
+    expect([note?.path, note?.name, documents.at('/s/b.md')]).toEqual(['/s/b.md', 'b.md', note])
+  })
   test('while two files are two opens', async () => {
     const { documents, made, opener, release } = open()
     release()

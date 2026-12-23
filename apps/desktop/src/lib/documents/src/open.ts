@@ -6,7 +6,7 @@ import type { FileOp } from '../../file-ops/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 
 export class OpenDocuments {
-  private readonly coming = new Map<string, Promise<NoteDoc | null>>()
+  private readonly coming = new Map<{ path: string }, Promise<NoteDoc | null>>()
   private readonly building = new Set<NoteDoc>()
   private arrangements = 0
   private readonly drafted = new Map<string, NoteDoc>()
@@ -26,7 +26,10 @@ export class OpenDocuments {
     return [...this.all, ...this.building]
   }
   get paths(): Set<string> {
-    return new Set([...this.coming.keys(), ...this.living.flatMap((note) => note.path ?? [])])
+    return new Set([
+      ...[...this.coming.keys()].map((one) => one.path),
+      ...this.living.flatMap((note) => note.path ?? []),
+    ])
   }
   at(path: string): NoteDoc | null {
     return this.living.find((note) => samePath(note.path, path)) ?? null
@@ -78,16 +81,20 @@ export class OpenDocuments {
   opening(path: string, run: () => Promise<NoteDoc | null>): Promise<NoteDoc | null> {
     const held = this.at(path)
     if (held) return Promise.resolve(held)
-    for (const [one, coming] of this.coming) if (samePath(one, path)) return coming
-    const opening = this.ran(path, run)
-    this.coming.set(path, opening)
+    for (const [one, coming] of this.coming) if (samePath(one.path, path)) return coming
+    const asked = { path }
+    const opening = this.ran(asked, run)
+    this.coming.set(asked, opening)
     return opening
   }
-  private async ran(path: string, run: () => Promise<NoteDoc | null>): Promise<NoteDoc | null> {
+  private async ran(asked: { path: string }, run: () => Promise<NoteDoc | null>): Promise<NoteDoc | null> {
+    const { path } = asked
     try {
-      return await run()
+      const note = await run()
+      if (note && asked.path !== path && note.path === path) this.moved(note, asked.path)
+      return note
     } finally {
-      this.coming.delete(path)
+      this.coming.delete(asked)
     }
   }
   follow(op: FileOp, close: (id: string) => void) {
@@ -102,17 +109,20 @@ export class OpenDocuments {
       for (const note of this.unwritten()) if (gone(note) && !shown.includes(note)) note.path = null
       return
     }
+    for (const one of this.coming.keys()) one.path = movedTo(one.path, op.from, op.to) ?? one.path
     for (const note of this.living) {
       const to = note.path === null ? null : movedTo(note.path, op.from, op.to)
-      if (to === null) continue
-      note.path = to
-      note.name = nameOf(to)
-      this.rekind(note)
+      if (to !== null) this.moved(note, to)
     }
     for (const tab of this.showing()) {
       const trail = tab.trail.map((one) => movedTo(one, op.from, op.to) ?? one)
       if (trail.some((one, at) => one !== tab.trail[at])) tab.trail = trail
     }
+  }
+  private moved(note: NoteDoc, to: string) {
+    note.path = to
+    note.name = nameOf(to)
+    this.rekind(note)
   }
   private rekind(note: NoteDoc) {
     const path = note.path
