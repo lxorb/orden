@@ -55,8 +55,8 @@ describe('a node being renamed', () => {
   test('and a name with slashes moves it', () => {
     expect(renamedTo('work/orden', 'core/orden')).toBe('work/core/orden')
   })
-  test('but never inside itself, which would never stop', () => {
-    expect(renamedTo('work', 'work/orden')).toBeNull()
+  test('even under itself, but not to where it is', () => {
+    expect(renamedTo('work', 'work/orden')).toBe('work/orden')
     expect(renamedTo('work/orden', 'orden')).toBeNull()
   })
   test('and an empty name is not a rename', () => {
