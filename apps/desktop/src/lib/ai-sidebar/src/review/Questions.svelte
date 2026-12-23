@@ -42,7 +42,7 @@
   {#each questions as one, at (at)}
     {@const held = said[at]}
     <p dir="auto">{one.question}</p>
-    {#each one.options as option (option.label)}
+    {#each one.options as option, place (place)}
       <AskChoice
         {...option}
         on={!!held?.picked.includes(option.label)}
