@@ -1561,7 +1561,7 @@ describe('an answer on its way', () => {
     word('Herons stand')
     const { settleUp } = await import('../../../parting/src/api')
     settleUp()
-    const { threadIn } = await import('../chat/threads')
+    const { threadIn } = await import('../chat/thread-file')
     await waitFor(() =>
       expect(threadIn(written())?.turns[1]?.parts).toEqual([
         { kind: 'text', text: 'Herons stand' },
@@ -2149,7 +2149,8 @@ describe('where a chat stands', () => {
     await waitFor(() => expect(chat.every.find((one) => one.id === thread.id)?.state).toBe('running'))
   })
   test('so is one of those in hand here, opened or asked after', async () => {
-    const { claimAnswer, keepThread, newThread, unclaimAnswer } = await import('../chat/threads')
+    const { claimAnswer, unclaimAnswer } = await import('../chat/claims')
+    const { keepThread, newThread } = await import('../chat/threads')
     const thread = newThread('work', 'p', 'm')
     thread.title = 'Plan'
     thread.state = 'running'

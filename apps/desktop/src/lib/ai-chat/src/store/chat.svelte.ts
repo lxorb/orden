@@ -22,16 +22,14 @@ import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
 import { unlisted } from '../chat/catalogue'
 import { nextEffort, within } from '../chat/effort'
+import { answerFreed, claimAnswer, unclaimAnswer } from '../chat/claims'
+import { headOf as listedHeadOf, wordsOf } from '../chat/thread-file'
 import {
-  answerFreed,
   branchThread,
   chatsOf,
-  claimAnswer,
   deleteThread,
   findParents,
-  headOf as listedHeadOf,
   unreadOf,
-  wordsOf,
   isDeleted,
   isHere,
   isNew,
@@ -55,7 +53,6 @@ import {
   storedThread,
   takeBack,
   threadText,
-  unclaimAnswer,
   writeThread,
 } from '../chat/threads'
 import {
