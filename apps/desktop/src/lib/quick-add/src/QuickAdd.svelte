@@ -1,7 +1,7 @@
 <script lang="ts">
   import { parseTodo, type TypedTodo } from '@orden/bases/language'
   import { todayOf } from '@orden/bases'
-  import type { MenuEntry } from '../../ui-kit/src/api'
+  import { enterSends, type MenuEntry } from '../../ui-kit/src/api'
   import Calendar from 'lucide/dist/esm/icons/calendar.mjs'
   import Flag from 'lucide/dist/esm/icons/flag.mjs'
   import Repeat from 'lucide/dist/esm/icons/repeat.mjs'
@@ -266,7 +266,7 @@
       input?.focus()
       return
     }
-    onkeydown(event)
+    if (event.key !== 'Enter' || enterSends(event)) onkeydown(event)
   }
 </script>
 
@@ -293,6 +293,7 @@
       use:dictated={voiceField}
       class="words"
       onfocus={() => (spoken = words)}
+      enterkeyhint="enter"
       rows="2"
       placeholder="Description"
       onkeydown={wordsKey}

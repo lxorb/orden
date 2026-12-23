@@ -229,7 +229,7 @@ export function showCombination(text: string, platform: Platform): string {
 }
 const IME_KEY_CODE = 229
 export function imeTook(event: Pick<Keystroke, 'key' | 'keyCode'>): boolean {
-  return event.key === 'Process' || event.keyCode === IME_KEY_CODE
+  return event.key === 'Process' || (event.keyCode === IME_KEY_CODE && event.key !== 'Dead')
 }
 function plainField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return false

@@ -12,7 +12,18 @@
   import { onMount, untrack } from 'svelte'
   import { chooseFiles } from '../../../ui-controls/src/api'
   import { localDate, localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
-  import { DIVIDER, imeTook, Lit, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
+  import {
+    DIVIDER,
+    enterSends,
+    imeTook,
+    Lit,
+    longPress,
+    menu,
+    type MenuEntry,
+    held,
+    Unloaded,
+    viewport,
+  } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
   import { draftKeyOf, editKeyOf, type Filed, type Scheduled, without } from '../shapes'
@@ -141,6 +152,7 @@
     if (typing) made.dispatch({ effects: modeEffects(typing) })
     empty = made.state.doc.length === 0
     made.contentDOM.setAttribute('aria-label', parent ? 'Reply' : 'Message')
+    made.contentDOM.enterKeyHint = 'enter'
     editor = made
     if (focusing || held) {
       made.dispatch({ selection: { anchor: doc.length } })
@@ -268,7 +280,7 @@
   function onKey(event: KeyboardEvent) {
     if (imeTook(event) || recording) return
     if (!editor) {
-      if (event.key !== 'Enter' || event.shiftKey || event.target !== first) return
+      if (!enterSends(event) || event.target !== first) return
       event.preventDefault()
       event.stopPropagation()
       void send()
@@ -300,7 +312,7 @@
     if (popup) return
     const caret = editor.state.selection.main.head
     if (event.key === 'Enter') {
-      const does = enterDoes(editor.state.sliceDoc(0, caret), { shift: event.shiftKey, mod })
+      const does = enterDoes(editor.state.sliceDoc(0, caret), { shift: event.shiftKey, mod, soft: viewport.softKeys })
       if (does === 'editor') return
       spend()
       if (does === 'line') insert('\n')
@@ -542,6 +554,7 @@
           <div
             class="first"
             contenteditable="plaintext-only"
+            enterkeyhint="enter"
             role="textbox"
             aria-label={parent ? 'Reply' : 'Message'}
             tabindex="0"

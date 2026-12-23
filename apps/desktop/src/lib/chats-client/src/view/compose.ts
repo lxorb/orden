@@ -3,10 +3,10 @@ import { MOST_BODY } from '@orden/chats/limits'
 import { folded } from '@orden/chats/search'
 
 export type EnterDoes = 'send' | 'line' | 'editor'
-export function enterDoes(before: string, held: { shift: boolean; mod: boolean }): EnterDoes {
+export function enterDoes(before: string, held: { shift: boolean; mod: boolean; soft: boolean }): EnterDoes {
   if (held.mod) return 'send'
   if (held.shift) return 'line'
-  if (inFence(before) || inList(before)) return 'editor'
+  if (held.soft || inFence(before) || inList(before)) return 'editor'
   return 'send'
 }
 function inFence(before: string): boolean {
