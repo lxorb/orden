@@ -4,7 +4,7 @@ import { links } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
 import { basesOn } from '../../gates/src/api'
 import { workspace } from '../../workspace/src/api'
-import { basesAre, baseSays, heardChange, repeatTemplates } from './running'
+import { basesAre, heardChange, readHeld, repeatTemplates } from './running'
 
 $effect.root(() => {
   $effect(() => {
@@ -19,8 +19,8 @@ $effect.root(() => {
     })
   })
 })
-links.hearSaves((path, text) => {
-  if (basesOn() && /\.base$/i.test(path)) baseSays(path, text)
+links.hearSaves((path) => {
+  if (basesOn() && /\.base$/i.test(path)) void readHeld(path)
 })
 rows.watch(heardChange)
 const repeat = () => void repeatTemplates().catch(() => undefined)
