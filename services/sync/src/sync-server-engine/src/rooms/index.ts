@@ -105,7 +105,8 @@ export async function askRoom(
     ...(pusher ? { [PUSHER_HEADER]: pusher } : {}),
   }
   const request = () => new Request(`https://rooms.invalid/${target.id}`, { method: 'POST', headers, body })
-  return await inTime(askObject(env.ROOMS, target.id, request), ROOM_PATIENCE)
+  const answer = askObject(env.ROOMS, target.id, request, undefined, Date.now() + ROOM_PATIENCE)
+  return await inTime(answer, ROOM_PATIENCE)
 }
 export async function ingestInto(
   env: Env,

@@ -6,9 +6,10 @@ export async function askObject(
   id: string,
   request: () => Request,
   failed: (error: unknown) => void = () => undefined,
+  until = Infinity,
 ): Promise<Response | null> {
   if (!namespace) return null
-  for (let asked = 0; asked < 2; asked++) {
+  for (let asked = 0; asked === 0 || (asked === 1 && Date.now() < until); asked++) {
     try {
       return await namespace.get(namespace.idFromName(id)).fetch(request())
     } catch (error) {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PULL_BYTES, type PullAnswer, type PullResponse } from '@orden/sync-core'
 import * as Y from 'yjs'
-import { ROOM_PATIENCE } from '../src/sync-server-engine/src/rooms'
+import { askRoom, ROOM_PATIENCE } from '../src/sync-server-engine/src/rooms'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { framed, type FramedAnswer, live } from './sync2'
 
@@ -77,6 +77,19 @@ describe('a pull', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const answer = await inFakeTime(pulled(ids))
     expect(answer.status).toBe(503)
+  })
+  test.each([
+    [ROOM_PATIENCE - 1, 2],
+    [ROOM_PATIENCE + 1, 1],
+  ])('asks a room that is reset after %i ms %i times', async (after, times) => {
+    vi.useFakeTimers()
+    const fetch = vi.fn(() => {
+      vi.setSystemTime(Date.now() + after)
+      return Promise.reject(new Error('reset'))
+    })
+    env.ROOMS = { idFromName: String, get: () => ({ fetch }) } as unknown as DurableObjectNamespace
+    await askRoom(env, { id: 'n', space_id: space, path: 'N.md' }, 'pull', new Uint8Array())
+    expect(fetch).toHaveBeenCalledTimes(times)
   })
   test('closes its answer at PULL_BYTES for an asker that asks again, and the asking again brings all', async () => {
     const big = 'x'.repeat(1024 * 1024 + 7) + '\n'
