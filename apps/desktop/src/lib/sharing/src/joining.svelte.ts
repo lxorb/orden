@@ -84,8 +84,13 @@ class Joining {
       invitation = await api.invitation(token)
     } catch (error) {
       if (this.token !== token) return
-      if (!turnedDown(error)) this.unreached(error)
-      else if (!(await (await import('./one-file')).backTo(token, this.wanted))) this.ranOut()
+      if (!turnedDown(error)) {
+        this.error = message(error, 'could not reach the server')
+        this.step = 'unreached'
+      } else if (!(await (await import('./one-file')).backTo(token, this.wanted))) {
+        this.token = null
+        this.step = 'gone'
+      }
       return
     } finally {
       this.busy = false
@@ -137,9 +142,8 @@ class Joining {
       if (this.token !== token) return
       if (!turnedDown(error)) {
         this.error = message(error, 'could not reach the server')
-        if (this.step === 'waiting') {
-          if (!this.asking) this.later()
-        } else if (this.step !== 'asking') this.step = 'unreached'
+        if (this.step === 'waiting') this.later()
+        else if (this.step !== 'asking') this.step = 'unreached'
         return
       }
       this.error = message(error, 'Ask for another one.')
@@ -190,7 +194,6 @@ class Joining {
       this.stopAsking()
       await (await import('./one-file')).landOn(joined.item, this.token, this.wanted)
       this.arrived()
-      this.arriving = false
       return
     }
     const space = joined.space
@@ -198,9 +201,9 @@ class Joining {
     this.leave()
     await (await import('./one-file')).landInSpace(space.id)
     this.arrived()
-    this.arriving = false
   }
   private arrived() {
+    this.arriving = false
     clearTimeout(this.stall)
     this.stopAsking()
     this.error = null
@@ -213,12 +216,10 @@ class Joining {
     if (this.step !== 'waiting') this.asks = 0
     this.step = 'waiting'
     if (this.token) keep(WAITING_KEY, this.token)
-    if (!this.asking) this.later()
-  }
-  private laterOnce() {
-    if (!this.asking) this.later()
+    this.later()
   }
   private later() {
+    if (this.asking) return
     const page = typeof document === 'undefined' ? null : document
     if (page && !this.watching) page.addEventListener('visibilitychange', this.seen)
     this.watching = page
@@ -229,7 +230,7 @@ class Joining {
     this.asking = undefined
     this.asks += 1
     void this.walkThrough().finally(() => {
-      if (this.step === 'waiting' && !this.asking) this.later()
+      if (this.step === 'waiting') this.later()
     })
   }
   private readonly seen = () => {
@@ -242,14 +243,6 @@ class Joining {
     this.watching?.removeEventListener('visibilitychange', this.seen)
     this.watching = null
     forget(WAITING_KEY)
-  }
-  private ranOut() {
-    this.token = null
-    this.step = 'gone'
-  }
-  private unreached(error: unknown) {
-    this.error = message(error, 'could not reach the server')
-    this.step = 'unreached'
   }
   close() {
     this.closed = true
@@ -269,7 +262,7 @@ class Joining {
         if (!(fromServer(error) && error.status === 404)) {
           this.error = message(error, 'Try again')
           this.closed = false
-          this.laterOnce()
+          this.later()
           return
         }
       }
@@ -283,14 +276,7 @@ class Joining {
   dismiss() {
     if (this.link || this.arriving) this.leave()
     this.link = null
-    this.arriving = false
-    clearTimeout(this.stall)
-    this.stopAsking()
-    this.closed = false
-    this.step = null
-    this.token = null
-    this.invitation = null
-    this.error = null
+    this.arrived()
     this.told = ''
   }
 }

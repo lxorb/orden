@@ -27,11 +27,8 @@ class People {
   private readonly spacesAsked = new Set<string>()
   private readonly watchers = new Set<() => readonly string[]>()
   private ticking: ReturnType<typeof setInterval> | undefined
-  private hooked = false
   private hook(): void {
-    if (this.hooked) return
-    this.hooked = true
-    account.forgetWithSession(() => this.forget())
+    account.forgetWithSession(this.forget)
   }
   of(id: string): Person | undefined {
     this.hook()
@@ -137,7 +134,7 @@ class People {
     }
     if (changed) this.known = next
   }
-  private forget(): void {
+  private readonly forget = () => {
     this.known = {}
     this.nicknames = {}
     this.asked.clear()

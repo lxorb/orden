@@ -18,7 +18,6 @@ interface Token {
 }
 const POLL = 4000
 class Connectors {
-  private forgetting = false
   clients = $state.raw<Connected[]>([])
   token = $state.raw<Token | null>(null)
   private readonly picked = new KeptText<Client>('orden:llm-client', (text) =>
@@ -37,16 +36,13 @@ class Connectors {
     return this.reads.value.readOnly
   }
   restore() {
-    if (!this.forgetting) {
-      this.forgetting = true
-      account.forgetWithSession(() => {
-        this.clients = []
-        this.token = null
-        this.freshToken = null
-        this.busy = false
-        this.error = null
-      })
-    }
+    account.forgetWithSession(() => {
+      this.clients = []
+      this.token = null
+      this.freshToken = null
+      this.busy = false
+      this.error = null
+    })
   }
   choose(client: Client) {
     this.picked.change(() => client)
