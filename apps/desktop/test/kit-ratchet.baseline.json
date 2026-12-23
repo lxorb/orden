@@ -520,7 +520,6 @@
   "apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte": {
     "font": 1,
     "hand-made": 3,
-    "keyframes": 1,
     "kit-restyle": 2,
     "new-style": 1
   },
@@ -554,7 +553,6 @@
     "spacing": 1
   },
   "apps/desktop/src/lib/chats-client/src/view/Kept.svelte": {
-    "keyframes": 1,
     "kit-restyle": 2,
     "new-style": 1
   },
@@ -600,6 +598,9 @@
     "new-style": 1,
     "shadow": 1,
     "spacing": 1
+  },
+  "apps/desktop/src/lib/chats-client/src/view/NothingHere.svelte": {
+    "new-style": 1
   },
   "apps/desktop/src/lib/chats-client/src/view/PhoneChatHead.svelte": {
     "icon": 1,

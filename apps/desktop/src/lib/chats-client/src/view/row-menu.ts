@@ -1,4 +1,3 @@
-import Bell from 'lucide/dist/esm/icons/bell.mjs'
 import Link from 'lucide/dist/esm/icons/link.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
@@ -6,11 +5,10 @@ import { chatLink } from '@orden/chats/links'
 import { copyText } from '../../../ui-controls/src/api'
 import { busy, DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import { host } from './host'
-import { bellRows } from '../bell'
+import { notificationsRow } from '../bell'
 import { mayDelete, mayDeleteChat } from '../deleting'
 import type { ChatEntry } from '../shapes'
 import { chatsView } from './chats-view.svelte'
-import { store } from './source.svelte'
 
 interface Acts {
   writable: boolean
@@ -36,16 +34,9 @@ function actsOn(entry: ChatEntry): Acts | null {
 export function chatRowMenu(entry: ChatEntry): MenuEntry[] {
   const acts = actsOn(entry)
   if (!acts) return []
-  const ring = (notify: ChatEntry['notify'], mutedUntil: number | null) =>
-    void store().notifyFor(entry.id, notify, mutedUntil)
   return [
     ...(acts.writable ? [{ label: 'Rename', icon: Pencil, run: acts.rename }] : []),
-    {
-      label: 'Notifications',
-      icon: Bell,
-      run: () => undefined,
-      more: () => Promise.resolve(bellRows(entry.notify, entry.mutedUntil, entry.members, Date.now(), ring)),
-    },
+    notificationsRow(entry),
     { label: 'Copy link', icon: Link, run: () => void copyText(chatLink(entry.id)) },
     ...(acts.writable ? [DIVIDER, { label: 'Delete', icon: Trash2, danger: true, run: acts.remove }] : []),
   ]

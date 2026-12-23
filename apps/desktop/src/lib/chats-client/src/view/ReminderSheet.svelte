@@ -1,6 +1,7 @@
 <script lang="ts">
   import { dayOf } from '../../../platform/src/api'
   import { DateField, Sheet, TimeField } from '../../../ui-controls/src/api'
+  import { thisMinute } from './minute'
   import { atOf, remindTimes } from './remind-times'
 
   const { onpick, onclose }: { onpick: (at: number) => void; onclose: () => void } = $props()
@@ -9,7 +10,7 @@
   let day = $state(dayOf(tomorrow))
   let clock = $state('09:00')
   const at = $derived(atOf(day, clock))
-  const ready = $derived(at !== null && at > Date.now())
+  const ready = $derived(at !== null && at > thisMinute())
 </script>
 
 <Sheet open title="Add a reminder" width="22rem" {onclose}>

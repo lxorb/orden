@@ -2,24 +2,16 @@
   import { untrack } from 'svelte'
   import { dayOf } from '../../../platform/src/api'
   import { DateField, Sheet, TimeField } from '../../../ui-controls/src/api'
+  import { thisMinute } from './minute'
+  import { atOf } from './remind-times'
 
   const { at, onpick, onclose }: { at: number; onpick: (at: number) => void; onclose: () => void } = $props()
   const two = (value: number) => String(value).padStart(2, '0')
   const start = new Date(untrack(() => at))
   let day = $state(dayOf(start))
   let clock = $state(`${two(start.getHours())}:${two(start.getMinutes())}`)
-  const when = $derived.by(() => {
-    const [year, month, date] = day.split('-').map(Number)
-    const [hours, minutes] = clock.split(':').map(Number)
-    if (year === undefined || month === undefined || date === undefined) return Number.NaN
-    return new Date(year, month - 1, date, hours ?? Number.NaN, minutes ?? Number.NaN).getTime()
-  })
-  let now = $state(Date.now())
-  $effect(() => {
-    const ticking = setInterval(() => (now = Date.now()), 30_000)
-    return () => clearInterval(ticking)
-  })
-  const ready = $derived(Number.isFinite(when) && when > now)
+  const when = $derived(atOf(day, clock))
+  const ready = $derived(when !== null && when > thisMinute())
 </script>
 
 <Sheet open title="Schedule message" {onclose}>
@@ -28,7 +20,9 @@
       <DateField value={day} label="Date" clearable={false} onchange={(iso: string) => (day = iso)} />
       <TimeField value={clock} label="Time" placeholder="9:00" onchange={(one: string) => (clock = one)} />
     </div>
-    <button type="button" class="orden-button schedule" disabled={!ready} onclick={() => onpick(when)}>Schedule</button>
+    <button type="button" class="orden-button schedule" disabled={!ready} onclick={() => when !== null && onpick(when)}
+      >Schedule</button
+    >
   </div>
 </Sheet>
 

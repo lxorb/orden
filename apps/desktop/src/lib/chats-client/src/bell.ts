@@ -1,4 +1,5 @@
 import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
+import Bell from 'lucide/dist/esm/icons/bell.mjs'
 import BellOff from 'lucide/dist/esm/icons/bell-off.mjs'
 import BellRing from 'lucide/dist/esm/icons/bell-ring.mjs'
 import Clock from 'lucide/dist/esm/icons/clock.mjs'
@@ -7,10 +8,14 @@ import VolumeX from 'lucide/dist/esm/icons/volume-x.mjs'
 import type { IconNode } from 'lucide'
 import type { Notify } from '@orden/chats'
 import { isMuted, levelOf, MUTED_FOR_GOOD } from '@orden/chats/notify'
+import { askToShow } from '../../notify/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
+import type { ChatEntry } from './shapes'
+import { store } from './view/source.svelte'
 
 const HOUR = 60 * 60 * 1000
 const MUTE_HOURS = [1, 8, 24, 7 * 24] as const
+export type Rung = Pick<ChatEntry, 'id' | 'notify' | 'mutedUntil' | 'members'>
 export type Ring = 'all' | 'mentions' | 'off'
 export function ringOf(notify: Notify | null, mutedUntil: number | null, members: number, now: number): Ring {
   if (isMuted(mutedUntil, now)) return 'off'
@@ -23,13 +28,10 @@ export function mutedUntil(hours: number | null, now: number): number {
 function length(hours: number): string {
   return hours < 24 ? `${hours} h` : hours / 24 === 1 ? '1 day' : `${hours / 24} days`
 }
-export function bellRows(
-  notify: Notify | null,
-  muted: number | null,
-  members: number,
-  now: number,
-  change: (notify: Notify | null, mutedUntil: number | null) => void,
-): MenuEntry[] {
+export function bellRows({ id, notify, mutedUntil: muted, members }: Rung): MenuEntry[] {
+  askToShow()
+  const now = Date.now()
+  const change = (level: Notify | null, until: number | null) => void store().notifyFor(id, level, until)
   const level = ringOf(notify, null, members, now)
   const levels: [Notify, string, IconNode][] = [
     ['all', 'All', BellRing],
@@ -59,3 +61,9 @@ export function bellRows(
       }
   return [...rows, DIVIDER, mute]
 }
+export const notificationsRow = (chat: Rung): MenuEntry => ({
+  label: 'Notifications',
+  icon: Bell,
+  run: () => undefined,
+  more: () => Promise.resolve(bellRows(chat)),
+})

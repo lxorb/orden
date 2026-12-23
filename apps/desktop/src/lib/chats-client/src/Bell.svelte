@@ -1,33 +1,19 @@
 <script lang="ts">
-  import type { Notify } from '@orden/chats'
   import { menu } from '../../ui-kit/src/api'
-  import { askToShow } from '../../notify/src/api'
-  import { bellRows, ringOf } from './bell'
+  import { bellRows, ringOf, type Rung } from './bell'
+  import { thisMinute } from './view/minute'
 
-  const {
-    notify,
-    mutedUntil,
-    members,
-    onchange,
-  }: {
-    notify: Notify | null
-    mutedUntil: number | null
-    members: number
-    onchange: (notify: Notify | null, mutedUntil: number | null) => void
-  } = $props()
-  let now = $state(Date.now())
-  $effect(() => {
-    const ticking = setInterval(() => (now = Date.now()), 60_000)
-    return () => clearInterval(ticking)
-  })
-  const ring = $derived(ringOf(notify, mutedUntil, members, now))
-  function open(event: MouseEvent) {
-    askToShow()
-    menu.show(event, bellRows(notify, mutedUntil, members, now, onchange))
-  }
+  const { chat }: { chat: Rung } = $props()
+  const ring = $derived(ringOf(chat.notify, chat.mutedUntil, chat.members, thisMinute()))
 </script>
 
-<button class="orden-glyph" aria-haspopup="menu" title="Notifications" aria-label="Notifications" onclick={open}>
+<button
+  class="orden-glyph"
+  aria-haspopup="menu"
+  title="Notifications"
+  aria-label="Notifications"
+  onclick={(event) => menu.show(event, bellRows(chat))}
+>
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M10.268 21a2 2 0 0 0 3.464 0" />
     {#if ring === 'off'}

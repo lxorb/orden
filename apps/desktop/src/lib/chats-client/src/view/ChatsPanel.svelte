@@ -31,14 +31,14 @@
   import { reminders } from './reminders.svelte'
   import HitRow from './HitRow.svelte'
   import Kept from './Kept.svelte'
-  import { saved } from './saved.svelte'
+  import { thisMinute } from './minute'
+  import NothingHere from './NothingHere.svelte'
+  import { savedIn } from './saved.svelte'
   import { store } from './source.svelte'
   import { byPriority, isLevel, LEVELS, type Level } from '@orden/chats/priority'
   import { priorities } from '../priorities.svelte'
   import { startPriorities } from '../prioritise'
   import { levelWord } from '../level-words'
-  import { Mascot, type Mood } from '../../../mascot/src/api'
-  import { EmptyState } from '../../../phone-kit/src/api'
 
   const { phone = null }: { phone?: { activity: () => void; saved: () => void } | null } = $props()
   let showing = $state<'chats' | 'activity' | 'saved'>('chats')
@@ -68,15 +68,10 @@
     priorities.reassign(entry.id, value, { title: entry.name ?? '', from: '', words: '' })
   }
   const mentions = $derived(here.reduce((sum, one) => sum + one.mentions, 0))
-  const now = Date.now()
+  const now = $derived(thisMinute())
   let hits = $state.raw<Hit[]>([])
   const hitsHere = $derived(onlyHere(hits, here))
-  const savedHere = $derived(
-    onlyHere(
-      saved.list.filter((one) => !store().blocked.some((who) => who === one.author)),
-      here,
-    ),
-  )
+  const savedHere = $derived(savedIn(here))
   $effect(() => {
     const asked = chatsView.query.trim()
     if (!asked) {
@@ -200,17 +195,6 @@
         <span class="orden-row-meta count">{localNumber(count)}</span>
       {/if}
     </button>{/if}
-{/snippet}
-
-{#snippet none(mood: Mood, words: string)}
-  {#if phone}
-    <EmptyState {mood} {words} />
-  {:else}
-    <div class="none">
-      <Mascot {mood} size={32} />
-      <p>{words}</p>
-    </div>
-  {/if}
 {/snippet}
 
 {#snippet namer(value: string, label: string, commit: (typed: string) => void, cancel: () => void)}
@@ -390,9 +374,9 @@
       {/if}
       {#if !chats.length && chatsView.naming === null && store().ready}
         {#if chatsView.query.trim()}
-          {#if !hitsHere.length}{@render none('shrug', 'Nothing found')}{/if}
+          {#if !hitsHere.length}<NothingHere roomy={!!phone} mood="shrug" words="Nothing found" />{/if}
         {:else}
-          {@render none('happy', 'No chats in this space yet')}
+          <NothingHere roomy={!!phone} mood="happy" words="No chats in this space yet" />
         {/if}
       {/if}
     </div>
@@ -555,24 +539,5 @@
   }
   .back {
     color: var(--muted-strong);
-  }
-  .none {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-5);
-    animation: none-in var(--dur-base) var(--ease-out) both;
-  }
-  .none p {
-    margin: 0 var(--row-pad);
-    color: var(--muted);
-    font-size: var(--text-row);
-    text-align: center;
-  }
-  @keyframes none-in {
-    from {
-      opacity: 0;
-    }
   }
 </style>

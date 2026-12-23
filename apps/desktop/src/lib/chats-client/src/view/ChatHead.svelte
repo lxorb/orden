@@ -1,6 +1,6 @@
 <script lang="ts">
   import { host } from './host'
-  import { may, type Message, type Notify } from '@orden/chats'
+  import { may, type Message } from '@orden/chats'
   import { LONGEST_TOPIC } from '@orden/chats/limits'
   import { localNumber } from '../../../platform/src/api'
   import { menu, viewport } from '../../../ui-kit/src/api'
@@ -14,7 +14,6 @@
   import { firstLine } from './body'
   import { headMenu } from './head-menu'
   import { accountOf, faceOf, nameOf } from './people'
-  import { store } from './source.svelte'
   import { boxOf, tip } from './tips.svelte'
 
   const {
@@ -152,13 +151,7 @@
       use:tip={() => 'Pinned'}
       onclick={(event) => void showPins(event.currentTarget)}><Glyph name="pin" /></button
     >
-    <Bell
-      notify={page.entry?.notify ?? null}
-      mutedUntil={page.entry?.mutedUntil ?? null}
-      members={page.entry?.members ?? page.members.length}
-      onchange={(notify: Notify | null, mutedUntil: number | null) =>
-        void store().notifyFor(page.id, notify, mutedUntil)}
-    />
+    <Bell chat={page.entry ?? { id: page.id, notify: null, mutedUntil: null, members: page.members.length }} />
     <button
       type="button"
       class="orden-glyph"

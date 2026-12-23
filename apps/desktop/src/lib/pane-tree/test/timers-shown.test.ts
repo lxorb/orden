@@ -24,10 +24,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'time/src/start.svelte.ts': { count: 1, why: 'reconciles tracked time for the whole app' },
   'time/src/sense.svelte.ts': { count: 1, why: 'senses activity for the whole app' },
   'views/src/runner.svelte.ts': { count: 1, why: "runs every view's repeats in the background" },
-  'chats-client/src/Bell.svelte': { count: 1, why: 'the bell is not in a tab' },
   'chats-client/src/socket.ts': { count: 1, why: "the connection's heartbeat" },
   'chats-client/src/view/Recorder.svelte': { count: 1, why: 'ticks only while a voice note is being recorded' },
-  'chats-client/src/view/ScheduleSheet.svelte': { count: 1, why: 'ticks only while its sheet is open' },
 }
 function sources(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {
