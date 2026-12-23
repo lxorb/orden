@@ -55,8 +55,9 @@
   async function openAt(reference: Reference, press: MouseEvent) {
     if (!root) return
     const ask = tabAsk(press)
-    await workspace.open(insideSpace(root, reference.path), howFor(ask))
-    if (ask !== 'behind') ongoto?.(reference.line)
+    const path = insideSpace(root, reference.path)
+    await workspace.open(path, howFor(ask))
+    if (ask !== 'behind') workspace.goto = { path, line: reference.line }
   }
   async function openTarget(link: Reference | Outgoing, press: MouseEvent) {
     if (!('to' in link) || !root) return

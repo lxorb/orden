@@ -85,3 +85,21 @@ test('ticking a task in the results names the task it showed, so a note edited s
   await vi.waitFor(() => expect(ticks).toHaveBeenCalled())
   expect(ticks).toHaveBeenCalledWith('/space/List.md', 3, taskHash('buy milk'))
 })
+test('a hit is landed on where its line is now, and a hit whose note is gone moves nothing', async () => {
+  const open = vi.spyOn(workspace, 'open').mockResolvedValue()
+  const note = vi.spyOn(workspace, 'documentAt').mockReturnValue(null)
+  const into = panel()
+  search.found = [{ path: '/space/Garden.md', name: 'Garden.md', line: 1, text: 'a tulip', ranges: [] }]
+  flushSync()
+  const press = async (times: number) => {
+    into.querySelector<HTMLElement>('.hit')?.click()
+    await vi.waitFor(() => expect(note).toHaveBeenCalledTimes(times))
+  }
+  await press(1)
+  expect(workspace.goto).toBeNull()
+  note.mockReturnValue({ text: 'new\nnew\n  a tulip\nend\na tulip' } as never)
+  await press(2)
+  expect(open).toHaveBeenCalledTimes(2)
+  expect(workspace.goto).toEqual({ path: '/space/Garden.md', line: 2 })
+  workspace.goto = null
+})
