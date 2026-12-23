@@ -4,7 +4,7 @@ import { type EditorView, keymap } from '@codemirror/view'
 import { ordenBindings, standardBindings, unclaimedKeymap } from './keymap'
 import { bindings, boundKeymap, defaultKeyFor, shortcutExtensions } from './shortcuts'
 import { tableBindings } from './table/keymap'
-import { imageBindings } from './live-preview/image'
+import { imageBindings } from './live-preview/image/selection'
 
 const ALL = [...ordenBindings, ...standardBindings, ...tableBindings, ...imageBindings]
 const keysIn = (state: EditorState): string[] =>
