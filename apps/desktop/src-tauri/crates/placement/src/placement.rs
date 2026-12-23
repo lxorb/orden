@@ -112,11 +112,9 @@ pub fn restored(app: &AppHandle, config: &WindowConfig) -> WindowConfig {
     }
 }
 fn put_into(mut config: WindowConfig, placed: Placement) -> WindowConfig {
-    if positions() {
-        config.x = Some(placed.x);
-        config.y = Some(placed.y);
-        config.center = false;
-    }
+    config.x = Some(placed.x);
+    config.y = Some(placed.y);
+    config.center = false;
     config.width = placed.width;
     config.height = placed.height;
     config.maximized = placed.maximized;
@@ -129,7 +127,7 @@ pub fn reopened<'a, R: tauri::Runtime, M: Manager<R>>(
     let Some(placed) = place(app, DEFAULT_WIDTH, DEFAULT_HEIGHT) else {
         return builder;
     };
-    let builder = if positions() { builder.position(placed.x, placed.y) } else { builder };
+    let builder = builder.position(placed.x, placed.y);
     builder.inner_size(placed.width, placed.height).maximized(placed.maximized)
 }
 const DEFAULT_WIDTH: f64 = 1180.0;
@@ -167,14 +165,10 @@ fn first_on(screen: &Area, width: f64, height: f64) -> Placement {
         screen: None,
     }
 }
-fn positions() -> bool {
-    true
-}
 fn last_place(app: &AppHandle) -> Option<Placement> {
     let placed = read(app)?;
     remember(app, placed);
-    let screens = areas(app);
-    Some(if positions() { onto(placed, &screens) } else { sized_for_any(placed, &screens) })
+    Some(onto(placed, &areas(app)))
 }
 pub fn settled<R: Runtime, M: Manager<R>>(
     building: WebviewWindowBuilder<'_, R, M>,
@@ -231,14 +225,6 @@ pub fn moved_as_it_is<R: Runtime>(
         window.maximize()?;
     }
     Ok(())
-}
-fn sized_for_any(placed: Placement, screens: &[Area]) -> Placement {
-    let widest = screens.iter().map(|screen| screen.width).fold(0.0, f64::max);
-    let tallest = screens.iter().map(|screen| screen.height).fold(0.0, f64::max);
-    if widest <= 0.0 || tallest <= 0.0 {
-        return placed;
-    }
-    Placement { width: placed.width.min(widest), height: placed.height.min(tallest), ..placed }
 }
 pub fn names_its_place(config: &WindowConfig) -> bool {
     config.x.is_some() || config.y.is_some()
@@ -471,8 +457,8 @@ fn keep(window: &Window) {
 #[cfg(test)]
 mod tests {
     use super::{
-        first_on, moves, named, names_its_place, onto, put_into, sane, sized_for_any, Area,
-        Followed, Placement, DESK_IN_PIXELS, OFF,
+        first_on, moves, named, names_its_place, onto, put_into, sane, Area, Followed, Placement,
+        DESK_IN_PIXELS, OFF,
     };
     use tauri::utils::config::WindowConfig;
 
@@ -516,17 +502,6 @@ mod tests {
     fn the_top_edge_is_never_above_the_screen() {
         let high = placed(100.0, -300.0, 1000.0, 600.0);
         assert_eq!(onto(high, &[LAPTOP]), placed(100.0, 0.0, 1000.0, 600.0));
-    }
-    #[test]
-    fn where_the_compositor_places_it_only_the_biggest_screen_bounds_it() {
-        let portrait = Area { x: 0.0, y: 0.0, width: 813.0, height: 1446.0, scale: 1.0 };
-        let was = placed(0.0, 0.0, 1180.0, 760.0);
-        assert_eq!(sized_for_any(was, &[portrait, MONITOR]), was);
-        assert_eq!(
-            sized_for_any(placed(0.0, 0.0, 4000.0, 3000.0), &[portrait, MONITOR]),
-            placed(0.0, 0.0, MONITOR.width, portrait.height)
-        );
-        assert_eq!(sized_for_any(was, &[]), was);
     }
     #[test]
     fn a_window_bigger_than_its_screen_is_made_to_fit() {
