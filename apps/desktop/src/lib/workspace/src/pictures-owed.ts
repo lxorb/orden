@@ -1,6 +1,6 @@
 import { unawaited } from '@orden/contracts'
 import { account, api, ApiError, type SignIn, usage, whenSignedIn } from '../../accounts/src/api'
-import { heldDatabase } from '../../held-database/src/api'
+import { heldDatabase, within } from '../../held-database/src/api'
 import { holdPicture, markPicture, picturesMoved } from '../../platform/src/api'
 
 export interface Owed {
@@ -22,41 +22,24 @@ const going = new Map<string, Promise<boolean>>()
 let waits = 0
 let clock: ReturnType<typeof setTimeout> | undefined
 let resumed: Promise<void> | null = null
-function done<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('the owed pictures could not be read'))
-  })
-}
-async function owedStore(mode: IDBTransactionMode): Promise<IDBObjectStore> {
-  return (await database.transaction(STORE, mode)).objectStore(STORE)
-}
 function hold(one: Owed): void {
   owing.set(one.hash, one)
   holdPicture(one.hash, new Blob([one.bytes], { type: one.type }))
 }
 async function everyOwed(): Promise<Owed[]> {
   try {
-    return await done((await owedStore('readonly')).getAll() as IDBRequest<Owed[]>)
+    return await within<Owed[]>(database, STORE, 'readonly', (tx) => tx.objectStore(STORE).getAll())
   } catch {
     return []
   }
 }
 async function write(change: (store: IDBObjectStore) => IDBRequest): Promise<boolean> {
   try {
-    const store = await owedStore('readwrite')
-    change(store)
-    await committed(store.transaction)
+    await within(database, STORE, 'readwrite', (tx) => change(tx.objectStore(STORE)))
     return true
   } catch {
     return false
   }
-}
-function committed(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve()
-    transaction.onabort = () => reject(transaction.error ?? new Error('the owed pictures could not be written'))
-  })
 }
 const isFull = (error: unknown): boolean =>
   (error instanceof ApiError && error.status === 507) || (error instanceof Error && /out of space/i.test(error.message))
