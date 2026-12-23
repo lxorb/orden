@@ -209,7 +209,7 @@ describe('the installer on the way out', () => {
     world.installFails = fails
     world.asked = []
     await updater.installStaged(true)
-    expect(world.asked).toEqual(['update_may_install', 'crash_leaving', 'words', 'words', 'update_install_over'])
+    expect(world.asked).toEqual(['update_may_install', 'words', 'words', 'update_install_over'])
   })
   test('a window told yes runs it, once', async () => {
     await updater.stageUpdate('stable')

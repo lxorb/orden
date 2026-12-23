@@ -1,12 +1,10 @@
-use orden_base::Held as _;
-use std::collections::HashSet;
-use std::sync::{Condvar, Mutex, PoisonError};
+use orden_base::watched::Watched;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, ExitRequestApi, Manager, RunEvent, WindowEvent};
 
 use crate::launch;
 use orden_base::labels::document_windows;
-use stage::{Stage, Then};
+use stage::{Quit, Stage, Then};
 
 mod stage;
 
@@ -16,71 +14,9 @@ const SETTLE_WAIT: Duration = Duration::from_secs(10);
 const QUIT_WITHIN: Duration = Duration::from_secs(10);
 const INSTALL_WITHIN: Duration = Duration::from_secs(600);
 const LOG_WITHIN: Duration = Duration::from_secs(1);
-#[derive(Default)]
-pub struct Quitting(Mutex<Stage>);
-impl Quitting {
-    fn now(&self) -> Stage {
-        *self.0.held()
-    }
-    fn turn(&self, next: impl FnOnce(Stage) -> Stage) -> (Stage, Stage) {
-        let mut stage = self.0.held();
-        let was = std::mem::replace(&mut *stage, next(*stage));
-        (was, *stage)
-    }
-}
-#[derive(Default)]
-pub struct Installer {
-    taken: Mutex<bool>,
-    over: Condvar,
-    closing: Mutex<HashSet<String>>,
-    unanswered: Mutex<HashSet<String>>,
-    answered: Condvar,
-}
-impl Installer {
-    fn take(&self) -> bool {
-        !std::mem::replace(&mut *self.taken.held(), true)
-    }
-    fn release(&self) {
-        *self.taken.held() = false;
-        self.over.notify_all();
-    }
-    fn take_once_over(&self, within: Duration) {
-        let (mut taken, _) = self
-            .over
-            .wait_timeout_while(self.taken.held(), within, |taken| *taken)
-            .unwrap_or_else(PoisonError::into_inner);
-        *taken = true;
-    }
-    fn closing(&self, label: &str, others: impl IntoIterator<Item = String>) -> usize {
-        let mut closing = self.closing.held();
-        closing.insert(label.to_owned());
-        others.into_iter().filter(|other| !closing.contains(other)).count()
-    }
-    fn expect(&self, labels: impl IntoIterator<Item = String>) {
-        *self.lock() = labels.into_iter().collect();
-    }
-    fn heard(&self, label: &str) {
-        if self.lock().remove(label) {
-            self.answered.notify_all();
-        }
-    }
-    fn gone(&self, label: &str) {
-        self.closing.held().remove(label);
-        self.heard(label);
-    }
-    fn wait(&self, within: Duration) -> Vec<String> {
-        let (left, _) = self
-            .answered
-            .wait_timeout_while(self.lock(), within, |unanswered| !unanswered.is_empty())
-            .unwrap_or_else(PoisonError::into_inner);
-        left.iter().cloned().collect()
-    }
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
-        self.unanswered.held()
-    }
-}
+type Quitting = Watched<Quit>;
 pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<orden_base::Engine> {
-    builder.manage(Quitting::default()).manage(Installer::default())
+    builder.manage(Quitting::default())
 }
 pub fn on_event(app: &AppHandle, event: RunEvent) {
     match event {
@@ -120,7 +56,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {
             launch::page_gone(app, &label);
             app.state::<orden_agents::endpoint::Waiting>().forget(&label);
-            app.state::<Installer>().gone(&label);
+            change(app, |quit| quit.gone(&label));
             orden_crashes::crashes::window_gone(&label);
             orden_pty::terminal::window_gone(
                 app,
@@ -129,7 +65,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             );
             orden_explorer::explorer::watch::window_gone(app, &label);
             orden_ai::ai_cli::window_gone(app, &label);
-            let now = state(app).now();
+            let now = state(app).seen().stage;
             let documents = document_windows(app).len();
             if matches!(now, Stage::Asking(_)) && documents == 0 {
                 leave(app);
@@ -155,42 +91,29 @@ fn let_helpers_go(app: &AppHandle) {
         }
     }
 }
-fn installer_may_start(closing: bool, now: Stage, others: usize) -> bool {
-    !closing || matches!(now, Stage::Asking(_)) || others == 0
-}
-fn installs(now: Stage, windows: bool, installer: impl FnOnce() -> bool) -> bool {
-    now.installs() && (!windows || installer())
-}
 #[tauri::command]
 pub fn update_may_install(webview: tauri::Webview, closing: bool) -> bool {
-    let app = webview.app_handle();
-    let installer = app.state::<Installer>();
-    installs(state(app).now(), cfg!(windows), || {
-        let mut others = listening(app);
-        others.retain(|other| other != webview.label());
-        let others =
-            if closing { installer.closing(webview.label(), others) } else { others.len() };
-        installer_may_start(closing, state(app).now(), others)
-    }) && installer.take()
+    let (app, label) = (webview.app_handle(), webview.label());
+    let mut others = listening(app);
+    others.retain(|other| other != label);
+    change(app, |quit| quit.may_install(closing.then_some(label), &others, cfg!(windows)))
 }
 #[tauri::command]
 pub fn update_install_over(app: AppHandle) {
-    app.state::<Installer>().release();
+    change(&app, |quit| quit.installing = false);
 }
 #[tauri::command]
 pub fn update_settled(webview: tauri::Webview) {
-    webview.app_handle().state::<Installer>().heard(webview.label());
+    change(webview.app_handle(), |quit| quit.unsettled.remove(webview.label()));
 }
 pub fn before_installer(app: &AppHandle) {
     orden_placement::placement::note_every_window(app);
-    let installer = app.state::<Installer>();
     let windows = listening(app);
-    installer.expect(windows.iter().cloned());
+    change(app, |quit| quit.unsettled = windows.iter().cloned().collect());
     for label in &windows {
         let _ = app.emit_to(label.as_str(), UPDATE_SETTLE, ());
     }
-    let left = installer.wait(SETTLE_WAIT);
-    if !left.is_empty() {
+    if !state(app).until(SETTLE_WAIT, |quit| quit.unsettled.is_empty()) {
         orden_base::trace::mark("update: installer starting with a window not settled");
     }
 }
@@ -299,7 +222,7 @@ mod asked_to_quit {
         let Some(app) = APP.get() else {
             return NOW;
         };
-        if matches!(super::state(app).now(), super::Stage::Leaving(_)) {
+        if super::state(app).seen().stage.has_left() {
             return NOW;
         }
         if let_go_early() {
@@ -307,7 +230,7 @@ mod asked_to_quit {
             return CANCEL;
         }
         super::quit(app);
-        if matches!(super::state(app).now(), super::Stage::Leaving(_)) {
+        if super::state(app).seen().stage.has_left() {
             return NOW;
         }
         WAITING.store(true, Ordering::SeqCst);
@@ -384,27 +307,36 @@ pub fn quit_as_the_system_asks(app: &AppHandle) {
     orden_base::logs::say(app, "info", "lifecycle: asked to end by the system, quitting");
     quit_and(app, Then::End);
 }
+fn change<R>(app: &AppHandle, change: impl FnOnce(&mut Quit) -> R) -> R {
+    let done = state(app).change(change);
+    marked(app);
+    done
+}
+fn marked(app: &AppHandle) {
+    orden_crashes::crashes::may_end_unasked(|| state(app).seen().may_end_unasked());
+}
 fn turn(app: &AppHandle, next: impl FnOnce(Stage) -> Stage) -> Stage {
-    let (was, now) = state(app).turn(next);
+    let was = state(app).change(|quit| {
+        let next = next(quit.stage);
+        std::mem::replace(&mut quit.stage, next)
+    });
     if was == Stage::Running {
         let last = app.clone();
         orden_crashes::crashes::end_within(QUIT_WITHIN, move || last_words(&last));
         app.state::<orden_base::one_app::DataFolder>().says(orden_base::one_app::ENDING);
     }
-    if !now.installs() {
-        orden_crashes::crashes::crash_leaving();
-    }
+    marked(app);
     was
 }
 fn start_again(app: &AppHandle) {
-    let ends = |stage: Stage| if stage.starts_again() { Stage::Leaving(Then::End) } else { stage };
-    if state(app).turn(ends).0.starts_again() {
+    if state(app).change(Quit::takes_the_start) {
         launch::again(app);
     }
 }
 fn last_words(app: &AppHandle) {
-    app.state::<Installer>().take_once_over(INSTALL_WITHIN);
-    let left = if matches!(state(app).now(), Stage::Leaving(_)) {
+    let was = state(app).change(Quit::cut);
+    state(app).until(INSTALL_WITHIN, |quit| !quit.installing);
+    let left = if was.has_left() {
         "for the engine to end"
     } else {
         "for a window to close, and what it had not written yet is lost"
@@ -424,7 +356,8 @@ fn leave(app: &AppHandle) {
     app.exit(0);
 }
 fn exit_requested(app: &AppHandle, code: Option<i32>, api: &ExitRequestApi) {
-    match on_exit(code, state(app).now(), cfg!(target_os = "macos")) {
+    let now = state(app).seen().stage;
+    match on_exit(code, now, cfg!(target_os = "macos")) {
         Exit::Pass => {
             turn(app, Stage::left);
         }
@@ -439,7 +372,7 @@ fn state(app: &AppHandle) -> tauri::State<'_, Quitting> {
     app.state::<Quitting>()
 }
 pub fn leaving(app: &AppHandle) -> bool {
-    app.try_state::<Quitting>().is_some_and(|quitting| quitting.now() != Stage::Running)
+    app.try_state::<Quitting>().is_some_and(|quitting| quitting.seen().stage != Stage::Running)
 }
 #[derive(Debug, PartialEq, Eq)]
 enum Exit {
@@ -456,102 +389,11 @@ fn on_exit(code: Option<i32>, now: Stage, mac: bool) -> Exit {
 }
 #[cfg(test)]
 mod tests {
-    use super::{
-        helpers_stay, installer_may_start, installs, on_exit, Exit, Installer, Stage::Running, Then,
-    };
-    use std::sync::Arc;
-    use std::time::Duration;
+    use super::{helpers_stay, on_exit, Exit, Stage::Running, Then};
 
     const ASKING: super::Stage = super::Stage::Asking(Then::Install);
     const LEAVING: super::Stage = super::Stage::Leaving(Then::Install);
 
-    #[test]
-    fn only_the_last_window_closing_starts_the_installer() {
-        assert!(!installer_may_start(true, Running, 1));
-        assert!(installer_may_start(true, Running, 0));
-    }
-    #[test]
-    fn a_quit_or_a_restart_starts_the_installer_with_windows_open() {
-        assert!(installer_may_start(true, ASKING, 2));
-        assert!(installer_may_start(false, Running, 2));
-    }
-    #[test]
-    fn the_installer_is_started_once() {
-        let installer = Installer::default();
-        assert!(installer.take());
-        assert!(!installer.take());
-    }
-    #[test]
-    fn an_installer_that_did_not_start_may_be_tried_again() {
-        let installer = Installer::default();
-        assert!(installer.take());
-        installer.release();
-        assert!(installer.take());
-    }
-    #[test]
-    fn a_quit_out_of_time_waits_for_an_installer_that_runs_and_lets_none_start_after() {
-        let installer = Arc::new(Installer::default());
-        assert!(installer.take());
-        let (told, ended) = std::sync::mpsc::channel();
-        let ending = installer.clone();
-        orden_base::lane::aside(move || {
-            ending.take_once_over(Duration::from_secs(3600));
-            let _ = told.send(());
-        });
-        assert!(ended.recv_timeout(Duration::from_millis(100)).is_err());
-        installer.release();
-        assert!(ended.recv_timeout(Duration::from_secs(30)).is_ok());
-        assert!(!installer.take());
-    }
-    #[test]
-    fn of_two_windows_closing_together_the_second_is_the_last() {
-        let installer = Installer::default();
-        assert_eq!(installer.closing("a", ["b".to_owned()]), 1);
-        assert_eq!(installer.closing("b", ["a".to_owned()]), 0);
-    }
-    #[test]
-    fn a_window_gone_is_no_longer_closing() {
-        let installer = Installer::default();
-        installer.closing("a", []);
-        installer.gone("a");
-        assert_eq!(installer.closing("b", ["a".to_owned()]), 1);
-    }
-    #[test]
-    fn a_window_gone_ends_the_wait_for_it() {
-        let installer = Installer::default();
-        installer.expect(["a".to_owned()]);
-        installer.gone("a");
-        assert!(installer.wait(Duration::from_secs(3600)).is_empty());
-    }
-    #[test]
-    fn nothing_to_wait_for_is_not_waited_for() {
-        let installer = Installer::default();
-        assert!(installer.wait(Duration::from_secs(3600)).is_empty());
-    }
-    #[test]
-    fn every_window_answering_ends_the_wait() {
-        let installer = Arc::new(Installer::default());
-        installer.expect(["a".to_owned(), "b".to_owned()]);
-        installer.heard("a");
-        let answering = installer.clone();
-        let answer = orden_base::lane::beside(move || answering.heard("b"));
-        assert!(installer.wait(Duration::from_secs(3600)).is_empty());
-        answer.join();
-    }
-    #[test]
-    fn a_window_that_does_not_answer_is_given_up_on() {
-        let installer = Installer::default();
-        installer.expect(["a".to_owned(), "b".to_owned()]);
-        installer.heard("b");
-        assert_eq!(installer.wait(Duration::ZERO), vec!["a".to_owned()]);
-    }
-    #[test]
-    fn a_window_not_waited_for_is_ignored() {
-        let installer = Installer::default();
-        installer.expect(["a".to_owned()]);
-        installer.heard("z");
-        assert_eq!(installer.wait(Duration::ZERO), vec!["a".to_owned()]);
-    }
     #[test]
     fn a_mac_app_outlives_its_last_window() {
         assert_eq!(on_exit(None, Running, true), Exit::Stay);
@@ -579,14 +421,5 @@ mod tests {
         assert!(helpers_stay(false, Running, 0, true));
         assert!(helpers_stay(true, Running, 0, false));
         assert!(helpers_stay(false, LEAVING, 0, false));
-    }
-    #[test]
-    fn an_update_is_installed_as_its_installer_says_and_only_where_the_quit_installs() {
-        for (windows, says, done) in
-            [(false, false, true), (true, true, true), (true, false, false)]
-        {
-            assert_eq!(installs(ASKING, windows, || says), done);
-            assert!(!installs(super::Stage::Asking(Then::End), windows, || says));
-        }
     }
 }

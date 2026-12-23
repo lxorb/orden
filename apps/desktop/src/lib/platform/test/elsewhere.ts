@@ -63,7 +63,6 @@ export const ELSEWHERE: readonly string[] = [
   'crash_context',
   'crash_drill',
   'crash_hang_ended',
-  'crash_leaving',
   'crash_report_invariant',
   'crash_report_js',
   'crash_report_sent',

@@ -95,7 +95,6 @@ export async function installStaged(closing = false): Promise<boolean> {
     return false
   }
   try {
-    await invoke('crash_leaving').catch(() => undefined)
     await update.install()
   } catch (error) {
     log('error', `update: ${error instanceof Error ? error.message : String(error)}`)

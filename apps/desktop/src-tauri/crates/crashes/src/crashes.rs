@@ -124,6 +124,9 @@ pub fn tick(window_answers: bool) {
         said_refused();
     }
 }
+pub fn may_end_unasked(now: impl FnOnce() -> bool) {
+    exit::leaving(now);
+}
 pub fn ended_well() {
     exit::ended_well();
 }
@@ -277,10 +280,6 @@ pub fn crash_context(kinds: BTreeMap<String, u32>) {
             .take(32)
             .collect(),
     );
-}
-#[tauri::command(async)]
-pub fn crash_leaving() {
-    exit::leaving();
 }
 #[tauri::command(async)]
 pub fn crash_drill(app: AppHandle, webview: Webview, what: String) -> Result<(), String> {
