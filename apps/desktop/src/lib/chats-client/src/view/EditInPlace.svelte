@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { enterSends } from '../../../ui-kit/src/api'
   import { grow } from './grow'
 
   const {
@@ -21,7 +22,7 @@
     if (!empty) onsend(text)
   }
   function onKey(event: KeyboardEvent) {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (enterSends(event)) {
       event.preventDefault()
       send()
     } else if (event.key === 'Escape') {
@@ -38,6 +39,7 @@
     use:grow={text}
     use:focused
     data-entry
+    enterkeyhint="enter"
     rows="1"
     aria-label="Edit message"
     onkeydown={onKey}></textarea>

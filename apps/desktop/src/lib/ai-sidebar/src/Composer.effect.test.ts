@@ -25,6 +25,7 @@ vi.mock('./picture', async (importOriginal) => ({
   },
 }))
 const { views } = await import('../../panes/src/api')
+const { viewport } = await import('../../ui-kit/src/api')
 const Composer = (await import('./Composer.svelte')).default
 beforeEach(() => {
   ran.length = 0
@@ -68,6 +69,17 @@ test('a chat of another space picked with @ keeps its space', async () => {
   })
   press(field, 'Enter')
   expect(panel.chips).toEqual([{ kind: 'thread', id: 'garden', label: 'Garden', space: 'home' }])
+})
+test('Return is a new line while the keyboard of a phone is up, and sends from any other keyboard', async () => {
+  const { field } = composer('explain this')
+  viewport.device = 'phone'
+  viewport.typing = true
+  expect(press(field, 'Enter').defaultPrevented).toBe(false)
+  expect(panel.submit).not.toHaveBeenCalled()
+  viewport.typing = false
+  expect(press(field, 'Enter').defaultPrevented).toBe(true)
+  await vi.waitFor(() => expect(panel.submit).toHaveBeenCalledTimes(1))
+  viewport.device = 'desktop'
 })
 describe('Ctrl+Enter', () => {
   test('sends as Enter does, the selection with it, unless a running answer takes words (#2046)', async () => {

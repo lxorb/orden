@@ -7,7 +7,7 @@
   import { COPY, DONE, INSERT, SEND } from './paths'
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
-  import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
+  import { Cross, enterSends, layer, scrollbar } from '../../ui-kit/src/api'
   import { Copied, longPaste, trap } from '../../ui-controls/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -58,7 +58,7 @@
       quick.close()
       return
     }
-    if (event.key !== 'Enter' || event.shiftKey) return
+    if (!enterSends(event)) return
     event.preventDefault()
     void quick.ask()
   }
@@ -112,6 +112,7 @@
         use:grow={quick.question}
         use:dictating={voiceField}
         data-lands
+        enterkeyhint="enter"
         rows="1"
         placeholder="Ask"
         aria-label={docked ? 'Side question' : 'Quick question'}

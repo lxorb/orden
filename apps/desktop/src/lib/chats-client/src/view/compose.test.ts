@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { MOST_BODY } from '@orden/chats/limits'
 import { asFile, enterDoes, mentionAt, mentionChoices, mentionText, ordenAsked } from './compose'
 
-const plain = { shift: false, mod: false }
+const plain = { shift: false, mod: false, soft: false }
 describe('Enter', () => {
   test('sends, as in every chat', () => {
     expect(enterDoes('hello', plain)).toBe('send')
@@ -17,8 +17,11 @@ describe('Enter', () => {
     expect(enterDoes('- [ ] task', plain)).toBe('editor')
   })
   test('Shift is a new line, and Ctrl sends from anywhere', () => {
-    expect(enterDoes('hello', { shift: true, mod: false })).toBe('line')
-    expect(enterDoes('```\ncode', { shift: false, mod: true })).toBe('send')
+    expect(enterDoes('hello', { ...plain, shift: true })).toBe('line')
+    expect(enterDoes('```\ncode', { ...plain, mod: true })).toBe('send')
+  })
+  test('on the keyboard of a phone is a new line, and only the button sends', () => {
+    expect(enterDoes('hello', { ...plain, soft: true })).toBe('editor')
   })
 })
 describe('mentions', () => {

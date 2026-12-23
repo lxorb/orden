@@ -7,7 +7,7 @@
   import { untrack } from 'svelte'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
-  import { Facts, Cross, DIVIDER, Lit, menu, layer } from '../../ui-kit/src/api'
+  import { Facts, Cross, DIVIDER, enterSends, Lit, menu, layer } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import { region, dur, fly, samePath, withinSpace } from '../../platform/src/api'
   import { chooseFiles, longPaste } from '../../ui-controls/src/api'
@@ -270,7 +270,7 @@
         else chat.stop()
       })
     }
-    if (event.key === 'Enter' && !event.shiftKey) return run(() => void submit())
+    if (enterSends(event)) return run(() => void submit())
     const empty = !chat.text.trim()
     if (event.key === 'ArrowUp' && empty && !event.altKey && !event.ctrlKey && !event.metaKey)
       return run(() => chat.startEdit())
@@ -534,6 +534,7 @@
           use:grow={chat.text}
           use:dictating={voiceField}
           data-entry
+          enterkeyhint="enter"
           rows="1"
           placeholder="Ask anything, @ to add, / for more"
           aria-label="Ask about this space"

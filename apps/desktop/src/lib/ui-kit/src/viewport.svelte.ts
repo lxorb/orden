@@ -34,6 +34,7 @@ class Viewport {
   portrait = $state(false)
   narrow = $state(false)
   touch = $derived(this.device !== 'desktop')
+  softKeys = $derived(this.touch && this.typing)
   drawer = $derived(this.device === 'phone' || (this.device === 'tablet' && this.portrait))
   private started = false
   private glass: MediaQueryList | null = null
@@ -114,7 +115,7 @@ class Viewport {
     if (slid || this.height !== before) this.showTyped()
   }
   private showTyped() {
-    if (this.touch && this.typing) requestAnimationFrame(() => showFocused(this.height - this.covered))
+    if (this.softKeys) requestAnimationFrame(() => showFocused(this.height - this.covered))
   }
 }
 export function showFocused(bottom: number) {
