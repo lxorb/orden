@@ -5,6 +5,8 @@ const world = vi.hoisted(() => ({
   followed: [] as (string | null)[],
   hrefs: [] as string[],
   closed: 0,
+  take: vi.fn(),
+  refuse: vi.fn(),
 }))
 vi.mock('../../ai-chat/src/quick.svelte', () => ({
   side: { open: false, of: null },
@@ -26,6 +28,8 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
     context: null,
     texts: [],
     close: () => world.closed++,
+    take: world.take,
+    refuse: world.refuse,
   },
 }))
 vi.mock('../../link-index/src/api', async (original) => ({
@@ -58,4 +62,20 @@ test('what the AI asks is answered in the quick question (lxorb/orden-issues#202
   const { target, button } = draw(QuickQuestion)
   expect(target.textContent).toContain('Which nest?')
   expect(button('Reeds')).toBeDefined()
+})
+test('a very long paste comes into the quick question as text beside the field', () => {
+  const field = draw(QuickQuestion).target.querySelector('textarea')
+  const pasted = (text: string) => {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    const clipboardData = { files: [], getData: (kind: string) => (kind === 'text/plain' ? text : '') }
+    field?.dispatchEvent(Object.assign(event, { clipboardData }))
+    return event.defaultPrevented
+  }
+  const long = 'The heron stands still in the shallows. '.repeat(3_000)
+  expect(pasted(long)).toBe(true)
+  expect(pasted('a short line')).toBe(false)
+  expect(world.take.mock.calls).toEqual([['Text', long]])
+  pasted('x'.repeat(2_000_001))
+  expect(world.take).toHaveBeenCalledOnce()
+  expect(world.refuse).toHaveBeenCalledOnce()
 })

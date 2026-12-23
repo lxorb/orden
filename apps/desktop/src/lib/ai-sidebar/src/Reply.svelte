@@ -9,8 +9,8 @@
   import { shownPath } from '@orden/markdown/shown'
   import { cubicOut } from 'svelte/easing'
   import AnswerText from './AnswerText.svelte'
-  import { chat, citedIn, lasted, linkedAnswer, type Source } from './chat-parts'
-  import { ai, type Part, type Turn } from '../../ai-providers/src/api'
+  import { chat, citedIn, lasted, linkedAnswer, noticeWords, type Source } from './chat-parts'
+  import { ai, type Turn } from '../../ai-providers/src/api'
   import { Copied, when } from '../../ui-controls/src/api'
   import { region, dur, fly, slide, insideSpace, withinSpace } from '../../platform/src/api'
   import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
@@ -36,7 +36,6 @@
   }
   const { turn, sources, last, live, ongoto }: Props = $props()
   const words = $derived(turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join(''))
-  type Notice = Extract<Part, { kind: 'notice' }>
   const blocks = $derived(blocksOf(turn.parts))
   const fold = $derived(foldOf(blocks, live))
   let working = $state(false)
@@ -98,18 +97,6 @@
       { label: 'Branch', icon: GitBranch, run: () => chat.branch(undefined, turn.id) },
     ])
   }
-  const NOTICE_WORDS: Partial<Record<Notice['code'], string>> = {
-    compacted: 'Compacted',
-    steps: 'Step limit',
-    max_tokens: 'Length limit',
-    stopped: 'Stopped',
-    no_tools: 'Without tools',
-    tasks: '',
-  }
-  function noticeOf({ code, text }: Notice): string {
-    if (code === 'refusal') return text ? `Declined: ${text}` : 'Declined'
-    return NOTICE_WORDS[code] ?? text
-  }
   const failed = $derived(turn.parts.some((part) => part.kind === 'notice' && part.code === 'error'))
   const answered = $derived(!!words.trim())
   const reset = $derived(chat.head ? chat.resets[chat.head.id] : undefined)
@@ -136,7 +123,7 @@
       class:said={block.notice.code === 'command'}
       in:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
     >
-      {noticeOf(block.notice)}
+      {noticeWords(block.notice)}
       {#if block.notice.code === 'error' && last && !live}
         <button class="link" onclick={() => chat.retry()}>Ask again</button>
         {#if reset?.waiting}

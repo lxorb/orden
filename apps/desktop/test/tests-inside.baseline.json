@@ -1231,7 +1231,6 @@
   "apps/desktop/src/lib/ui-controls/src/crop.test.ts": 1,
   "apps/desktop/src/lib/ui-controls/src/keyboard-home.effect.test.ts": 4,
   "apps/desktop/src/lib/ui-controls/src/legibility.test.ts": 1,
-  "apps/desktop/src/lib/ui-controls/src/long-paste.effect.test.ts": 1,
   "apps/desktop/src/lib/ui-controls/src/marked.effect.test.ts": 4,
   "apps/desktop/src/lib/ui-controls/src/sheet-pull.test.ts": 1,
   "apps/desktop/src/lib/ui-controls/src/spent-click.test.ts": 1,
