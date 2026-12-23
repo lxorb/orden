@@ -1619,15 +1619,15 @@ describe('a shared note with subnotes', () => {
     made.mockRestore()
   })
 })
-  test('a picture that could not be reached is asked for again when it is next drawn', async () => {
-    const made = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:late')
-    world.offline = true
-    expect(sharedWithYou.picture('s1', 'late.png')).toBeNull()
-    await settle()
-    world.offline = false
-    world.files = { 's1 late.png': 'png' }
-    expect(sharedWithYou.picture('s1', 'late.png')).toBeNull()
-    await settle()
-    expect(sharedWithYou.picture('s1', 'late.png')).toBe('blob:late')
-    made.mockRestore()
-  })
+test('a picture that could not be reached is asked for again when it is next drawn', async () => {
+  const made = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:late')
+  world.offline = true
+  expect(sharedWithYou.picture('s1', 'late.png')).toBeNull()
+  await settle()
+  world.offline = false
+  world.files = { 's1 late.png': 'png' }
+  expect(sharedWithYou.picture('s1', 'late.png')).toBeNull()
+  await settle()
+  expect(sharedWithYou.picture('s1', 'late.png')).toBe('blob:late')
+  made.mockRestore()
+})
