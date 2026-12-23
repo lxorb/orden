@@ -229,7 +229,11 @@
   let plainOnPick = false
   const lifted = $derived(drag.ids)
   const landing = $derived(workspace.panes.landing)
-  const incoming = $derived(landing?.kind === 'strip' && landing.paneId === paneId && !drag.on ? landing.at : null)
+  const incoming = $derived.by(() => {
+    if (landing?.kind !== 'strip' || landing.paneId !== paneId || drag.on) return null
+    const at = sized.findIndex((one) => one.id === landing.before)
+    return at < 0 ? sized.length : at
+  })
   const behind = (one: (typeof sized)[number]) => ({ ...one, active: false, icon: icons })
   const arriving = $derived.by(() => {
     if (incoming === null || !fitTabs.on) return undefined
@@ -304,9 +308,14 @@
     const box = strip.getBoundingClientRect()
     return clientX - box.left - lead + strip.scrollLeft
   }
+  const landingAt = (clientX: number): Landing => ({
+    kind: 'strip',
+    paneId,
+    before: sized[slotAt(base, alongOf(clientX))]?.id ?? null,
+  })
   $effect(() =>
     register(paneId, {
-      slotAt: (clientX) => slotAt(base, alongOf(clientX)),
+      landingAt,
       top: () => (strip?.getBoundingClientRect().top ?? 0) + TOP,
     }),
   )
@@ -572,8 +581,7 @@
     ) {
       event.dataTransfer.dropEffect = 'move'
     }
-    const at = slotAt(base, alongOf(event.clientX))
-    const where: Landing = { kind: 'strip', paneId, at }
+    const where = landingAt(event.clientX)
     if (keyOf(workspace.panes.landing) !== keyOf(where)) workspace.panes.landing = where
   }
   function dropped(event: DragEvent) {
@@ -581,17 +589,17 @@
     if (!takes(transfer)) return
     event.preventDefault()
     event.stopPropagation()
-    const at = slotAt(base, alongOf(event.clientX))
+    const where = landingAt(event.clientX)
     workspace.panes.landing = null
     workspace.panes.dropped()
     const mark = workspace.bookmarks.indexOf(draggedBookmark(transfer))
     if (mark !== null) {
-      void here(essentialDropping()).then(({ droppedEssential }) => droppedEssential(mark, paneId, at))
+      void here(essentialDropping()).then(({ droppedEssential }) => droppedEssential(mark, where))
       return
     }
     const asked = draggedAiChat(transfer)
     if (asked) {
-      workspace.moveTab(workspace.openChat(asked.id, asked.title || 'Untitled'), paneId, at)
+      workspace.dropTab(workspace.openChat(asked.id, asked.title || 'Untitled'), where)
       return
     }
     if (!isTreeDrag(transfer)) {
@@ -599,11 +607,11 @@
       const address = droppedAddress((type) => held.get(type) ?? '')
       const from = workspace.panes.at(paneId)?.activeTabId ?? undefined
       const id = address === null ? null : workspace.openPage(address, 'plain', from)
-      if (id !== null) workspace.moveTab(id, paneId, at)
+      if (id !== null) workspace.dropTab(id, where)
       return
     }
     const paths = dragged(transfer)
-    if (paths.length) void workspace.dropNotes(paths, { kind: 'strip', paneId, at })
+    if (paths.length) void workspace.dropNotes(paths, where)
   }
   $effect(() => {
     const node = strip

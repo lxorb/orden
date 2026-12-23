@@ -85,7 +85,7 @@ export function landBlock(ids: readonly string[], lead: string, paneId: string, 
   chosen.paneId = paneId
 }
 export function dropBlock(ids: readonly string[], lead: string, where: Landing) {
-  const before = where.kind === 'strip' ? (workspace.tabsIn(where.paneId)[where.at]?.id ?? null) : null
+  const before = where.kind === 'strip' ? where.before : null
   workspace.dropTab(lead, where)
   const into = workspace.tabs.find((one) => one.id === lead)?.paneId
   if (into) landBlock(ids, lead, into, before)
@@ -93,9 +93,7 @@ export function dropBlock(ids: readonly string[], lead: string, where: Landing) 
 export function placeBlock(ids: readonly string[], paneId: string, before: string | null) {
   let next = before
   for (const id of [...ids].reverse()) {
-    const strip = workspace.tabsIn(paneId).filter((one) => one.id !== id)
-    const at = next === null ? -1 : strip.findIndex((one) => one.id === next)
-    workspace.moveTab(id, paneId, at < 0 ? strip.length : at)
+    workspace.dropTab(id, { kind: 'strip', paneId, before: next })
     next = id
   }
 }

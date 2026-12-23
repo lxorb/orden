@@ -3834,7 +3834,10 @@ class Workspace {
   dropTab(id: string, landing: Landing) {
     if (!this.tabs.some((one) => one.id === id)) return
     if (landing.kind === 'strip') {
-      this.moveTab(id, landing.paneId, landing.at)
+      const { paneId, before } = landing
+      const strip = this.tabsIn(paneId).map((one) => one.id)
+      const at = before === null ? -1 : (before === id ? strip : strip.filter((one) => one !== id)).indexOf(before)
+      this.moveTab(id, paneId, at < 0 ? strip.length : at)
       return
     }
     if (landing.zone === 'middle') {
@@ -3856,12 +3859,14 @@ class Workspace {
       return
     }
     this.panes.focus(landing.paneId)
-    let at = landing.kind === 'strip' ? landing.at : null
+    let where = landing
     for (const path of paths) {
       const tab = await this.tabOpenedOn(path)
       if (!tab) continue
-      this.moveTab(tab.id, landing.paneId, at)
-      if (at !== null) at += 1
+      this.dropTab(tab.id, where)
+      if (where.kind === 'pane' || where.before !== tab.id) continue
+      const strip = this.tabsIn(where.paneId)
+      where = { ...where, before: strip[strip.indexOf(tab) + 1]?.id ?? null }
     }
   }
   private async tabOpenedOn(path: string): Promise<Tab | null> {

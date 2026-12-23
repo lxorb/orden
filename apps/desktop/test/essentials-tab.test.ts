@@ -57,15 +57,17 @@ describe('an essential', () => {
   test('dragged into the strip is kept as it was where it was let go, and a bookmark that is no note is no tab', async () => {
     workspace.openBlank('First', '# First')
     workspace.openBlank('Second', '# Second')
+    const second = workspace.activeTabId
+    const paneId = workspace.panes.focusedId
     await openEssential(NOTES)
     const shown = workspace.active!
     shown.scroll = 240
-    expect(await droppedEssential(0, workspace.panes.focusedId, 1)).toBe(shown.id)
+    expect(await droppedEssential(0, { kind: 'strip', paneId, before: second })).toBe(shown.id)
     expect(strip()).toEqual([null, NOTES, null])
     expect(workspace.active).toBe(shown)
     expect([shown.essential, shown.scroll]).toEqual([null, 240])
     workspace.bookmarks.put('/space', [{ kind: 'search', path: '', text: 'tea' }])
-    expect(await droppedEssential(0, workspace.panes.focusedId, 0)).toBeNull()
+    expect(await droppedEssential(0, { kind: 'strip', paneId, before: null })).toBeNull()
     expect(workspace.tabs).toHaveLength(3)
   })
 })

@@ -15,8 +15,7 @@ function landingAt(x: number, y: number, tabId: string, paneId: string): Landing
   const other = under?.closest<HTMLElement>('[data-strip]')
   if (other) {
     const id = other.dataset.strip ?? ''
-    const at = id === paneId ? undefined : stripOf(id)?.slotAt(x)
-    return at === undefined ? null : { kind: 'strip', paneId: id, at }
+    return id === paneId ? null : (stripOf(id)?.landingAt(x) ?? null)
   }
   const box = under?.closest<HTMLElement>('[data-pane]')
   const id = box?.dataset.pane

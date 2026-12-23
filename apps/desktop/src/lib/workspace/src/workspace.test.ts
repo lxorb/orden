@@ -1088,6 +1088,7 @@ async function twoTabs() {
   await workspace.open('/space/c.md')
   return { only: workspace.panes.all[0]!, moving: workspace.active! }
 }
+const tabAt = (paneId: string, at: number) => workspace.tabsIn(paneId)[at]?.id ?? null
 async function beside(note: string) {
   workspace.split('row')
   const copy = workspace.active
@@ -1460,27 +1461,27 @@ describe('a tab dropped on another pane', () => {
   test('lands in the strip at the place it was let go of', async () => {
     const { first, moving } = await twoPanes()
     workspace.openBlank()
-    workspace.dropTab(moving.id, { kind: 'strip', paneId: first.id, at: 1 })
+    workspace.dropTab(moving.id, { kind: 'strip', paneId: first.id, before: tabAt(first.id, 1) })
     expect(workspace.panes.count).toBe(2)
     expect(workspace.tabsIn(first.id).map((tab) => tab.path)).toEqual(['/space/a.md', '/space/b.md', '/space/c.md'])
   })
   test('lands last when it was dropped past the end of the strip', async () => {
     const { first, moving } = await twoPanes()
     workspace.openBlank()
-    workspace.dropTab(moving.id, { kind: 'strip', paneId: first.id, at: 2 })
+    workspace.dropTab(moving.id, { kind: 'strip', paneId: first.id, before: tabAt(first.id, 2) })
     expect(workspace.tabsIn(first.id).map((tab) => tab.path)).toEqual(['/space/a.md', '/space/c.md', '/space/b.md'])
   })
   test('is the tab showing where it lands, and gives the pane the focus', async () => {
     const { first, moving } = await twoPanes()
     workspace.openBlank()
-    workspace.dropTab(moving.id, { kind: 'strip', paneId: first.id, at: 0 })
+    workspace.dropTab(moving.id, { kind: 'strip', paneId: first.id, before: tabAt(first.id, 0) })
     expect(workspace.panes.at(first.id)?.activeTabId).toBe(moving.id)
     expect(workspace.panes.focusedId).toBe(first.id)
     expect(workspace.active?.id).toBe(moving.id)
   })
   test('takes the pane it emptied with it, and the layout closes up', async () => {
     const { first, second, moving } = await twoPanes()
-    workspace.dropTab(moving.id, { kind: 'strip', paneId: first.id, at: 1 })
+    workspace.dropTab(moving.id, { kind: 'strip', paneId: first.id, before: tabAt(first.id, 1) })
     expect(workspace.panes.count).toBe(1)
     expect(workspace.panes.at(second.id)).toBeNull()
     expect(workspace.panes.focusedId).toBe(first.id)
@@ -1489,7 +1490,7 @@ describe('a tab dropped on another pane', () => {
   test('moves along its own strip when it is dropped back into it', async () => {
     const { second, moving } = await twoPanes()
     workspace.openBlank('scratch')
-    workspace.dropTab(moving.id, { kind: 'strip', paneId: second.id, at: 2 })
+    workspace.dropTab(moving.id, { kind: 'strip', paneId: second.id, before: tabAt(second.id, 2) })
     expect(workspace.panes.count).toBe(2)
     expect(workspace.tabsIn(second.id).map((tab) => tab.name)).toEqual(['scratch', 'b.md'])
     expect(workspace.panes.at(second.id)?.activeTabId).toBe(moving.id)
@@ -1557,9 +1558,20 @@ describe('a note dragged out of the file list onto a pane', () => {
     await beside('/space/b.md')
     const [first] = workspace.panes.all
     if (!first) throw new Error('the split did not happen')
-    await workspace.dropNotes(['/space/c.md'], { kind: 'strip', paneId: first.id, at: 0 })
+    await workspace.dropNotes(['/space/c.md'], { kind: 'strip', paneId: first.id, before: tabAt(first.id, 0) })
     expect(workspace.panes.count).toBe(2)
     expect(workspace.tabsIn(first.id).map((tab) => tab.path)).toEqual(['/space/c.md', '/space/a.md'])
+  })
+  test('lands beside the tab it was dropped at, whatever closes while it opens, and at itself stays', async () => {
+    for (const name of ['a', 'b']) await workspace.open(`/space/${name}.md`)
+    const { focusedId: paneId } = workspace.panes
+    const paths = () => workspace.tabsIn(paneId).map((tab) => tab.path)
+    const dropping = workspace.dropNotes(['/space/c.md'], { kind: 'strip', paneId, before: tabAt(paneId, 1) })
+    workspace.close(tabAt(paneId, 0) ?? '')
+    await dropping
+    expect(paths()).toEqual(['/space/c.md', '/space/b.md'])
+    await workspace.dropNotes(['/space/b.md', '/space/c.md'], { kind: 'strip', paneId, before: tabAt(paneId, 1) })
+    expect(paths()).toEqual(['/space/b.md', '/space/c.md'])
   })
   test.each(['/space/b.md', '/space/a.md'])(
     'opens in a pane of its own against a side, %s beside a.md',
@@ -3983,7 +3995,7 @@ describe('the tab a pane comes back to', () => {
     workspace.split('row')
     const other = workspace.panes.focusedId
     workspace.activate(id('a'))
-    workspace.dropTab(id('a'), { kind: 'strip', paneId: other, at: 0 })
+    workspace.dropTab(id('a'), { kind: 'strip', paneId: other, before: tabAt(other, 0) })
     expect(shown(pane)).toBe('b.md')
     expect(shown(other)).toBe('a.md')
   })

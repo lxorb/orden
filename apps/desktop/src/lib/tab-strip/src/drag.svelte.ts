@@ -112,7 +112,7 @@ export class TabDrag {
   }
 }
 export interface Strip {
-  slotAt(clientX: number): number
+  landingAt(clientX: number): Landing
   top(): number
 }
 let strips: Partial<Record<string, Strip>> = {}
@@ -123,7 +123,11 @@ export function register(paneId: string, strip: Strip): () => void {
   }
 }
 export const keyOf = (where: Landing | null): string =>
-  !where ? '' : where.kind === 'strip' ? `strip:${where.paneId}:${where.at}` : `pane:${where.paneId}:${where.zone}`
+  !where
+    ? ''
+    : where.kind === 'strip'
+      ? `strip:${where.paneId}:${where.before ?? ''}`
+      : `pane:${where.paneId}:${where.zone}`
 export function stripOf(paneId: string): Strip | undefined {
   return strips[paneId]
 }
