@@ -151,7 +151,10 @@ def replies() -> None:
         except SystemExit:
             if turn == 2:
                 raise
-    time.sleep(1)
+    PHONE.drive.check(phone_kit.keys_come(15) is not None, "a first reply opened without the keyboard")
+    PHONE.back()
+    PHONE.drive.check(phone_kit.keys_gone(15), "Back did not close the keyboard over the replies")
+    there("[aria-label=Replies]", "the replies still open once the keyboard is gone")
     PHONE.back()
     gone("[aria-label=Replies]")
     screen_is("chat", "the chat still open under its replies")
