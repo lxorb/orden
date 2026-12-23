@@ -101,20 +101,20 @@ describe('a browser signed out of', () => {
     ['change', engineWithSpaces(new Set(['Draft']))],
     ['file the account has not taken', engineWithSpaces(new Set(), new Set(['Draft']))],
   ])('drops the spaces all of which reached the account and keeps one with an unsent %s', async (_said, engine) => {
-    const { leftBy, leftByAnother } = await import('../../left-spaces/src/api')
+    const { leftBy, leftByAnother, leftGone } = await import('../../left-spaces/src/api')
     workspace.changeSpaces(() => [
       { id: '1', name: 'Notes', root: '/Notes' },
       { id: '2', name: 'Draft', root: '/Draft' },
     ])
     const dropped: string[] = []
-    const drop = vi.spyOn(workspace, 'dropSpace').mockImplementation((id) => {
-      dropped.push(id)
-      workspace.changeSpaces(() => workspace.spaces.filter((one) => one.id !== id))
+    const drop = vi.spyOn(workspace, 'dropSpace').mockImplementation((root) => {
+      dropped.push(root)
+      leftGone(root)
       return Promise.resolve()
     })
     runner.runs(engine as never)
     await runner.signedOut('u2')
-    expect(dropped).toEqual(['1'])
+    expect(dropped).toEqual(['/Notes'])
     expect(leftBy('/Notes')).toBe(null)
     expect(leftBy('/Draft')).toBe('u2')
     expect(leftByAnother('/Draft', 'someone else')).toBe(true)

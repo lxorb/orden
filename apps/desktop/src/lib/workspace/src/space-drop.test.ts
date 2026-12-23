@@ -22,13 +22,16 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { dropSpace } = await import('./space-changes')
+const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
 describe('a space dropped for good', () => {
-  test('goes with what was deleted inside it, and not at all while the trash cannot be read', async () => {
+  test('goes with what was deleted inside it though another account no longer sees it, and not at all while the trash cannot be read', async () => {
     const uni = { id: 'uni', name: 'Uni', root: 'C:\\Spaces\\Uni' }
     const ws = {
-      spaces: [uni],
+      spaces: [],
+      heldSpaces: [uni],
       changeSpaces(make: (all: (typeof uni)[]) => (typeof uni)[]) {
-        ws.spaces = make(ws.spaces)
+        marked.push(leftBy(uni.root))
+        ws.heldSpaces = make(ws.heldSpaces)
       },
       activeSpaceId: null,
       tabs: [],
@@ -38,12 +41,15 @@ describe('a space dropped for good', () => {
       fileGone: () => Promise.resolve(),
       persist: () => undefined,
     }
+    const marked: (string | null)[] = []
+    leaveSpaces('alice', [uni.root])
     reads = false
-    await expect(dropSpace(ws as never, 'uni')).rejects.toThrow('could not read the trash')
+    await expect(dropSpace(ws as never, uni.root)).rejects.toThrow('could not read the trash')
     expect(deleted).toEqual([])
     reads = true
-    await dropSpace(ws as never, 'uni')
+    await dropSpace(ws as never, uni.root)
     expect(purged.sort()).toEqual(['inside', 'root'])
-    expect(ws.spaces).toEqual([])
+    expect(ws.heldSpaces).toEqual([])
+    expect([marked[0], leftBy(uni.root)]).toEqual(['alice', null])
   })
 })

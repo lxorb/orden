@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { stands } from './status'
+import { stands } from './person'
 
 describe('a status', () => {
   test('stands until its moment and not at it', () => {

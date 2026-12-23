@@ -417,7 +417,7 @@ describe('a space signed out of (#2252)', () => {
   function shown(roots: readonly string[], dropped: string[] = []) {
     return providePort('sync.workspace', {
       spaces: roots.map((root, at) => ({ id: `w${String(at)}`, root, name: root })),
-      dropSpace: (id: string) => Promise.resolve(void dropped.push(id)),
+      dropSpace: (root: string) => Promise.resolve(void dropped.push(root)),
     } as never)
   }
   async function signedOutOf(run: () => Promise<void>) {
@@ -428,18 +428,18 @@ describe('a space signed out of (#2252)', () => {
       vi.unstubAllGlobals()
     }
   }
-  test('that sign-out could not drop, being no longer listed, keeps the mark of the account that left it', () =>
+  test('that sign-out could not drop, the workspace holding it no more, keeps the mark of the account that left it', () =>
     signedOutOf(async () => {
       leftHere('alice', ['/s/Work'], false)
       const dropped: string[] = []
       const hidden = shown([], dropped)
       await dropLeft(['/s/Work'])
+      expect(dropped).toEqual(['/s/Work'])
       hidden()
       const back = shown(['/s/Work'])
       expect(ownRoots('bob')).toEqual([])
       expect(ownRoots('alice')).toEqual(['/s/Work'])
       back()
-      expect(dropped).toEqual([])
     }))
   test('with words not yet sent stays on this device as the leaving account’s, and is no other account’s', () =>
     signedOutOf(async () => {

@@ -137,14 +137,15 @@ export function cameBack(saved: unknown, spaces: readonly Space[], from: string,
   )
   return isRecord(was) ? [{ ...was, root: at }, ...gone.filter((one) => one !== was)] : gone
 }
-export async function dropSpace(ws: HoldsSpaces, id: string) {
-  const space = ws.spaces.find((entry) => entry.id === id)
+export async function dropSpace(ws: HoldsSpaces, root: string) {
+  const space = ws.heldSpaces.find((entry) => samePath(entry.root, root))
   if (!space) return
   const trash = await mustRead('list_trash')
-  const ids = (trash ?? []).filter((one) => within(space.root, one.from) !== null).map((one) => one.id)
+  const ids = (trash ?? []).filter((one) => within(root, one.from) !== null).map((one) => one.id)
   await invoke('purge_trash', { ids })
   await invoke('delete_space', { path: space.root })
-  leftGone(space.root)
+  ws.changeSpaces((all) => all.filter((one) => one.id !== space.id))
+  leftGone(root)
   await spaceGone(ws, space)
 }
 async function spaceGone(ws: HoldsSpaces, space: Space, back?: string, ended?: () => void) {

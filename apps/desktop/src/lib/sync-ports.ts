@@ -49,7 +49,7 @@ providePort('sync.workspace', {
   copied: (from, to, root, into) => protection.copied(from, to, root, into),
   open: (path) => workspace.open(path),
   openBehind: (path) => workspace.openRow(path, howFor('behind')),
-  dropSpace: (id) => workspace.dropSpace(id),
+  dropSpace: (root) => workspace.dropSpace(root),
   loadTree: () => workspace.loadTree(),
   writeNow: () => workspace.writeNow(),
   writesSettled: () => workspace.writesSettled(),

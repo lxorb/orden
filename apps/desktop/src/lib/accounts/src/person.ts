@@ -7,3 +7,6 @@ export function called(person: Person): string {
   if (chosen) return chosen
   return person.email.split('@')[0] ?? person.email
 }
+export function stands(status: { until: number | null } | null | undefined, now: number): boolean {
+  return !!status && (status.until === null || status.until > now)
+}
