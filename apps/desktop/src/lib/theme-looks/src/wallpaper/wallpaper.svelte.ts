@@ -47,20 +47,22 @@ function toneDial(): Tone {
 class Wallpaper {
   held = $state.raw<Record<Slot, Held | null>>({ main: heldWallpaper(), dark: heldDark() })
   private sources: Record<Slot, Drawable | null> = { main: null, dark: null }
-  private asked = 0
+  private turn: Promise<unknown> = Promise.resolve()
   private sharpAddress: string | null = null
   private readonly keepLater = afterQuiet(() => {
-    if (theme.previewing) {
-      this.keepLater()
-      return
-    }
-    writing(
-      this.remake(true).then(() => {
-        for (const slot of SLOTS) this.write(slot)
-        theme.rewear(WALLPAPER_THEME)
-      }),
-    )
+    if (theme.previewing) this.keepLater()
+    else writing(this.inTurn(() => this.keepMade()))
   }, 400)
+  private inTurn<T>(run: () => Promise<T>): Promise<T> {
+    const mine = this.turn.then(run)
+    this.turn = mine.catch(() => undefined)
+    return mine
+  }
+  private async keepMade(): Promise<void> {
+    await this.remake(true)
+    for (const slot of SLOTS) this.write(slot)
+    theme.rewear(WALLPAPER_THEME)
+  }
   of(scheme: Scheme): Held | null {
     return scheme === 'dark' ? (this.held.dark ?? this.held.main) : this.held.main
   }
@@ -70,25 +72,25 @@ class Wallpaper {
   private wornBy(scheme: Scheme): Slot {
     return scheme === 'dark' && this.held.dark ? 'dark' : 'main'
   }
-  async take(picture: Blob, scheme: Scheme = 'light'): Promise<boolean> {
+  take(picture: Blob, scheme: Scheme = 'light'): Promise<boolean> {
     const slot: Slot = scheme === 'dark' ? 'dark' : 'main'
-    const asking = ++this.asked
-    try {
-      const copy = await copyOf(await decode(picture))
-      const source = await decode(copy)
-      if (asking !== this.asked) return false
-      this.sources[slot] = source
-      void keepSource(copy, COPIES[slot])
-      await this.make(slot, source, [0.5, 0.5], true)
-      await this.wearSharp()
-      this.write(slot)
-      theme.rewear(WALLPAPER_THEME)
-      if (theme.id !== WALLPAPER_THEME) theme.select(WALLPAPER_THEME)
-      return true
-    } catch (error) {
-      sayNotice(message(error, 'That picture could not be read.'))
-      return false
-    }
+    return this.inTurn(async () => {
+      try {
+        const copy = await copyOf(await decode(picture))
+        const source = await decode(copy)
+        await keepSource(copy, COPIES[slot])
+        this.sources[slot] = source
+        await this.make(slot, source, true, [0.5, 0.5])
+        await this.wearSharp()
+        this.write(slot)
+        theme.rewear(WALLPAPER_THEME)
+        if (theme.id !== WALLPAPER_THEME) theme.select(WALLPAPER_THEME)
+        return true
+      } catch (error) {
+        sayNotice(message(error, 'That picture could not be read.'))
+        return false
+      }
+    })
   }
   async choose(scheme: Scheme = 'light'): Promise<void> {
     const [file] = await chooseFiles({ accept: PICTURES })
@@ -100,15 +102,15 @@ class Wallpaper {
   }
   clear(scheme: Scheme = 'light'): void {
     const slot: Slot = scheme === 'dark' ? 'dark' : 'main'
-    this.asked++
-    this.sources[slot] = null
-    this.held = { ...this.held, [slot]: null }
-    this.keepLater.cancel()
-    forget(KEYS[slot])
-    void forgetSource(COPIES[slot])
-    showPicture(SAID[slot], undefined)
-    void this.wearSharp()
-    theme.rewear(WALLPAPER_THEME)
+    void this.inTurn(async () => {
+      this.sources[slot] = null
+      this.held = { ...this.held, [slot]: null }
+      forget(KEYS[slot])
+      showPicture(SAID[slot], undefined)
+      theme.rewear(WALLPAPER_THEME)
+      await forgetSource(COPIES[slot])
+      await this.wearSharp()
+    })
   }
   place(scheme: Scheme, x: number, y: number, kept: boolean): void {
     const slot = this.wornBy(scheme)
@@ -129,16 +131,10 @@ class Wallpaper {
       const held = this.held[slot]
       return held !== null && (held.span === undefined || held.tone !== toneKey(toneDial()))
     })
-    if (stale) {
-      await this.remake(true)
-      for (const slot of SLOTS) this.write(slot)
-      theme.rewear(WALLPAPER_THEME)
-      return
-    }
-    await this.wearSharp()
+    await this.inTurn(() => (stale ? this.keepMade() : this.wearSharp()))
   }
   async redial(): Promise<void> {
-    await this.remake(false)
+    await this.inTurn(() => this.remake(false))
     theme.rewear(WALLPAPER_THEME, false)
     this.keepLater()
   }
@@ -147,7 +143,6 @@ class Wallpaper {
     this.keepLater()
   }
   private async remake(kept: boolean): Promise<void> {
-    const asking = ++this.asked
     const blur = blurDial()
     const tone = toneKey(toneDial())
     for (const slot of SLOTS) {
@@ -157,9 +152,7 @@ class Wallpaper {
       const current = held.blur === blur && held.tone === tone && held.span !== undefined
       if (current && !(kept && sharpened)) continue
       const source = await this.sourceOf(slot)
-      if (!source || asking !== this.asked) return
-      await this.make(slot, source, held.focus, kept)
-      if (asking !== this.asked) return
+      if (source) await this.make(slot, source, kept)
     }
     await this.wearSharp(kept)
   }
@@ -171,20 +164,17 @@ class Wallpaper {
     if (source) this.sources[slot] = source
     return source
   }
-  private async make(slot: Slot, source: Drawable, focus: [number, number], kept: boolean): Promise<void> {
+  private async make(slot: Slot, source: Drawable, kept: boolean, centred?: [number, number]): Promise<void> {
     const blur = blurDial()
     const tone = toneDial()
     const side = screenSide()
     const least = sharpBelow(side)
-    let held = made(source, Math.max(blur, least), tone, side, focus)
-    held = { ...held, blur }
-    if (blur < least) {
-      const copy = await sharp(source, blur, tone, side, sharpLongest(blur, kept))
-      held = { ...held, span: copy.span, mean: copy.mean }
-      this.sharpened[slot] = copy.picture
-    } else {
-      this.sharpened[slot] = null
-    }
+    const soft = made(source, Math.max(blur, least), tone, side)
+    const copy = blur < least ? await sharp(source, blur, tone, side, sharpLongest(blur, kept)) : null
+    const focus = centred ?? this.held[slot]?.focus
+    if (this.sources[slot] !== source || !focus) return
+    const held = { ...soft, blur, ...(copy ? { span: copy.span, mean: copy.mean } : {}), focus }
+    this.sharpened[slot] = copy?.picture ?? null
     this.held = { ...this.held, [slot]: held }
     showPicture(SAID[slot], held)
   }
@@ -214,14 +204,14 @@ class Wallpaper {
     document.documentElement.style.removeProperty('--wallpaper-sharp')
   }
   rescheme(): void {
-    void this.wearSharp()
+    void this.inTurn(() => this.wearSharp())
   }
   heard(slot: Slot): void {
     this.held = { ...this.held, [slot]: slot === 'dark' ? heldDark() : heldWallpaper() }
     this.sources[slot] = null
     this.sharpened[slot] = null
     theme.rewear(WALLPAPER_THEME)
-    if (theme.id === WALLPAPER_THEME) void this.wearSharp()
+    if (theme.id === WALLPAPER_THEME) this.rescheme()
   }
   private write(slot: Slot): void {
     const held = this.held[slot]
