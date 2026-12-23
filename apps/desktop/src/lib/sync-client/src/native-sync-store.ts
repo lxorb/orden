@@ -25,9 +25,9 @@ export async function openNative(account: string, lead = false, device?: string)
       }
       return queries.map((query, at) => answerOf(query, answered[at])) as Answers<Q>
     },
-    async write(changes: readonly Change[]): Promise<number[]> {
+    async write(changes: readonly Change[], lasts = false): Promise<number[]> {
       for (const change of changes) changeOf(change)
-      return countsOf(await invoke('sync_store_write', frame(changes)), changes.length)
+      return countsOf(await invoke('sync_store_write', frame({ changes, lasts })), changes.length)
     },
     cleanExit: (clean) => invoke('sync_store_clean_exit', { clean }),
     close: () => invoke('sync_store_close'),

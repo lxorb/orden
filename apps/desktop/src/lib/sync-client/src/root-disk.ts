@@ -26,6 +26,7 @@ interface Place {
   known: RootId | null
   now: RootId | null
 }
+export type Looks = Omit<RootDisk, 'write' | 'writeBytes' | 'move' | 'remove' | 'mkdir'>
 export class RootDisk implements Required<Disk> {
   constructor(
     private readonly bare: Bare,
@@ -124,6 +125,9 @@ export class RootDisk implements Required<Disk> {
   }
   remove(path: string, was: Read | 'folder'): Promise<void> {
     return this.does([path], () => this.bare.disk.remove(path, was))
+  }
+  rmdir(folder: string): Promise<void> {
+    return this.remove(folder, 'folder')
   }
   mkdir(path: string): Promise<void> {
     return this.does([path], () => this.bare.disk.mkdir(path), false)

@@ -101,7 +101,7 @@ async function sending(core: Core, space: SpaceState, id: string, words: string)
   core.docs.get(id)?.flush()
   core.sends(id, words)
   used(core, space, id, words.length)
-  await core.commit().catch((error: unknown) => {
+  await core.commit(true).catch((error: unknown) => {
     log('error', `sync: ${id} is written before its record - ${String(error)}`)
   })
 }

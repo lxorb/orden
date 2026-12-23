@@ -225,7 +225,7 @@ async function gone(engine: Engine, path: string): Promise<void> {
 }
 async function came(engine: Engine, path: string, dir: boolean): Promise<void> {
   const space = engine.placed(path)?.space
-  if (!space || !(await engine.isNews(path)) || !(await space.disk.exists(path))) return
+  if (!space || !(await engine.isNews(path))) return
   await made(engine, space, path, dir)
 }
 function wantedFolder(engine: Engine, path: string): boolean {
@@ -235,7 +235,7 @@ function wantedFolder(engine: Engine, path: string): boolean {
   return space.wantedAt(placed.path).some((id) => space.entries.get(id)?.kind === 'folder')
 }
 async function made(engine: Engine, space: SpaceState, path: string, dir: boolean) {
-  if (dir && wantedFolder(engine, path)) return
+  if ((dir && wantedFolder(engine, path)) || !(await space.disk.exists(path))) return
   if (dir || !holdsDocument(kindOfName(path))) {
     await engine.created(path, dir)
     return
@@ -282,7 +282,7 @@ export async function scanned(how: Watching, root: string): Promise<void> {
     const from = engine.core.world.join(root, twin.from)
     const to = engine.core.world.join(root, twin.to)
     if (engine.ownWork(from) || (await disk.exists(to)) || !(await disk.exists(from))) continue
-    await engine.moving(from, to, () => disk.move(from, to, 'file'))
+    await engine.moving(from, to, () => space.unheld.move(from, to, 'file'))
     await how.moved?.(from, to, 'file')
   }
 }
