@@ -9,7 +9,7 @@ export interface Account {
   id: string
   email: string
   name: string | null
-  syncVersion?: 1 | 2
+  syncVersion?: number
   avatar?: Avatar | null
   bio?: string | null
   status?: Status | null

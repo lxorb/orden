@@ -276,7 +276,7 @@ class FirstEngine {
       this.spacesOwe = (await import('../../space-owed/src/api')).spacesOwe
       await this.reconcile()
       if (first) arriving.expect(this.notesOnTheirWay())
-      return await this.run()
+      return !this.rested && (await this.run())
     } finally {
       if (first) arriving.settled()
     }
@@ -386,7 +386,7 @@ class FirstEngine {
   async run(): Promise<boolean> {
     if (this.running) this.owed = true
     const { signIn } = this
-    if (this.running || this.rested || !signIn) return false
+    if (this.running || !signIn) return false
     const joined: Joined = { has: (id) => rooms.carries(id), words: (id) => rooms.wordsOf(id) }
     this.running = true
     this.status = 'syncing'
