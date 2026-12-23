@@ -322,7 +322,11 @@ export async function letGo(
   if (await freedAssets(env, userId, hash)) return false
   await env.DB.batch([
     ...handedTo(env, userId, owed, now()),
-    env.DB.prepare('delete from blobs where hash = ? and user_id = ?').bind(hash, userId),
+    env.DB.prepare(
+      `delete from blobs where hash = ?1 and user_id = ?2
+          and not exists (select 1 from users where id = ?2
+                           and ?1 in (json_extract(avatar, '$.s'), json_extract(avatar, '$.l')))`,
+    ).bind(hash, userId),
   ])
   const others = await env.DB.prepare('select 1 from blobs where hash = ? limit 1').bind(hash).first()
   if (!others) await env.NOTES.delete(blobKey(hash))
