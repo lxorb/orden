@@ -159,6 +159,10 @@ async function capped<T>(promise: Promise<T>, ms: number, what: string): Promise
   if (answer === LATE) throw new Error(`${what} took longer than ${String(ms)} ms`)
   return answer
 }
+const sentBack = (sockets: () => WebSocket[]) => (error: unknown) => {
+  note('machine recheck', error, null)
+  for (const socket of sockets()) socket.close(1012, 'ask at the door again')
+}
 function viewerOf(socket: WebSocket): Viewer | null {
   const held: unknown = socket.deserializeAttachment()
   return isObject(held) && typeof held.who === 'string' && typeof held.session === 'string'
@@ -253,10 +257,7 @@ export class Machine implements DurableObject {
         return new Response(null, { status: 204 })
       case 'signedout':
       case 'revoke':
-        await this.recheck().catch((error: unknown) => {
-          note('machine recheck', error, null)
-          for (const { socket } of this.viewers()) socket.close(1012, 'ask at the door again')
-        })
+        await this.recheck().catch(sentBack(() => this.viewers().map(({ socket }) => socket)))
         return new Response(null, { status: 204 })
       case 'end':
         await this.end(headers.get('x-orden-session') ?? '')
@@ -302,7 +303,7 @@ export class Machine implements DurableObject {
     this.ctx.acceptWebSocket(server, [viewer.session])
     server.serializeAttachment(viewer)
     this.next.set(server, -1)
-    await this.recheck()
+    await this.recheck().catch(sentBack(() => [server]))
     if (server.readyState !== OPEN) return
     const state = await this.state()
     this.say(server, { t: 'role', type: maySocketType(viewer) })
