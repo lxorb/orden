@@ -7,16 +7,18 @@ export const namesItsFolder = (n: string): string => {
   return `(substr(lower(${n}.path), -9) = '/index.md' or substr(lower(${n}.path), -10) = '/_index.md'
            or (${folder} > 0 and substr(lower(${n}.path), -3) = '.md' and ${endOfFolder} = ${slashAndName} || '/'))`
 }
+export const headsFolder = (n: string): string => `(${n}.shares_folder = ${n}.folder_id or ${namesItsFolder(n)})`
 export const inFolderOf = (root: string, note: string): string =>
   `(${note}.path >= ${folderOf(root)}
-    and ${note}.path < substr(${folderOf(root)}, 1, length(${folderOf(root)}) - 1) || '0' and ${namesItsFolder(root)})`
+    and ${note}.path < substr(${folderOf(root)}, 1, length(${folderOf(root)}) - 1) || '0')`
 const SHARED_ALONE = ['.md', '.markdown', '.mdown', '.mkd', '.canvas', '.pages', '.base', '.chat']
 export const sharesAloneAt = (path: string): boolean => SHARED_ALONE.some((end) => path.toLowerCase().endsWith(end))
-const sharesAlone = (n: string): string =>
+export const sharesAlone = (n: string): string =>
   `(${n}.kind not in ('term', 'url') and (${SHARED_ALONE.map((end) => `${n}.path like '%${end}'`).join(' or ')}))`
 const beneath = (which: string): string =>
   `(under_root.deleted = 0 and under_note.deleted = 0 and under_note.space_id = under_root.space_id
-         and ${which} and ${inFolderOf('under_root', 'under_note')})`
+         and ${which} and under_root.shares_folder = under_root.folder_id
+         and ${inFolderOf('under_root', 'under_note')})`
 export const under = (space: string, item: string, note: string): string =>
   `(${item} = ${note} or exists (
      select 1 from notes under_root join notes under_note on under_note.id = ${note}
@@ -47,6 +49,13 @@ export const writesUnder = (user: string, space: string, note: string): string =
 }
 export const holdsFile = (guest: boolean, holder: string, space: string, file: string): string =>
   `exists (select 1 from ${heldItems(guest, holder, space, file, beneath("under_note.kind = 'file'"))})`
+export const holdsFolder = (guest: boolean, holder: string, space: string, note: string, role: 'write' | 'read') =>
+  `exists (select 1 from ${heldItems(guest, holder, space, note, beneath(`held_share.role in ('write', '${role}')`))})`
+export const isShared = (space: string, item: string): string =>
+  `(exists (select 1 from space_members where space_id = ${space} and item = ${item})
+    or exists (select 1 from space_links where space_id = ${space} and item = ${item})
+    or exists (select 1 from space_requests where space_id = ${space} and item = ${item})
+    or exists (select 1 from guest_members where space_id = ${space} and item = ${item} and declined_at is null))`
 export const shownBy = (note: string, file: string, holder: string): string =>
   `exists (
      select 1 from note_pictures shown join notes shown_note on shown_note.id = shown.note_id

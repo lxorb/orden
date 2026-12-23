@@ -3,15 +3,17 @@ import { holderOf, isChatTarget, isPdfTarget } from '@orden/markdown/links'
 import { kindOfName } from '@orden/sync-core'
 import {
   type App,
+  headsFolder,
   inFolderOf,
   keptFrom,
   NO_SUCH_NOTE,
   programShut,
-  under,
+  sharesAlone,
   webNoteIn,
   whoIs,
 } from '../../../sync-server/src/api'
 import { reachedNote } from '../notes'
+import { opensFolder } from './below'
 import { readArranged } from './columns'
 import { PERSON, seatsOf, takeOut } from './seats'
 import { ID_LIMIT, itemName, personName } from './share'
@@ -81,17 +83,19 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
   const { note: root, space } = found
   const columns = 't.id, t.hash, t.path, t.updated_at, t.kind, t.meta, t.front, t.front_rev'
-  const own = await env.DB.prepare(`select ${columns} from notes t where t.id = ?`).bind(root.id).first<TreeNote>()
+  const own = await env.DB.prepare(`select ${columns}, ${headsFolder('t')} as heads from notes t where t.id = ?`)
+    .bind(root.id)
+    .first<TreeNote & { heads: number }>()
   if (!own) return context.json({ error: NO_SUCH_NOTE }, 404)
-  const { results } = await env.DB.prepare(
+  const opens = await opensFolder(env, who, found, 'read')
+  const below = env.DB.prepare(
     `select ${columns} from notes r
-       join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
+       join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')} and ${headsFolder('r')}
       where r.id = ?2 and r.space_id = ?1 and t.id <> ?2
-        and (t.kind = 'file' or ${under('?1', '?2', 't.id')}) and not ${keptFrom('t', '?3')}
+        and (t.kind = 'file' or ${sharesAlone('t')}) and not ${keptFrom('t', '?3')}
       order by t.path limit ?4`,
-  )
-    .bind(space.id, root.id, whoIs(who), MOST_IN_A_TREE - 1)
-    .all<TreeNote>()
+  ).bind(space.id, root.id, whoIs(who), MOST_IN_A_TREE - 1)
+  const results = opens ? (await below.all<TreeNote>()).results : []
   const shut = await programShut(env, who)
   const folder = own.path.slice(0, own.path.lastIndexOf('/') + 1)
   const inside = (path: string) => path.slice(folder.length)
@@ -105,18 +109,16 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
   )
   const looks = await looksOf(env, space.id, shown, space.icons, space.tints)
   const file = inside(own.path)
-  const heads =
-    !!folder && (/^_?index\.md$/i.test(file) || file.replace(/\.md$/i, '') === folder.slice(0, -1).split('/').pop())
   const within = <T>(entries: Iterable<readonly [string, T]>) =>
     Object.fromEntries(
       [...entries]
         .filter(([key]) => `${key}/`.startsWith(folder))
         .map(([key, value]) => [key.slice(folder.length), value]),
     )
-  const folders = heads ? within(looks.folders) : {}
+  const folders = own.heads && opens ? within(looks.folders) : {}
   return context.json({
     root: { id: root.id, path: file },
-    arranged: within(Object.entries(readArranged(space.arranged))),
+    arranged: opens ? within(Object.entries(readArranged(space.arranged))) : {},
     ...(Object.keys(folders).length ? { folders } : {}),
     notes: shown.map((one) => ({
       id: one.id,

@@ -81,11 +81,14 @@ function enter(token: string, id: string) {
 }
 function roomsTold(): { note: string; who: string | null }[] {
   const told: { note: string; who: string | null }[] = []
+  const { ROOMS } = live(env)
   env.ROOMS = {
     idFromName: (name: string) => name,
-    get: (name: unknown) => ({
+    get: (name: string) => ({
       fetch: (request: Request) => {
-        told.push({ note: String(name), who: request.headers.get('x-orden-revoked') })
+        const who = request.headers.get('x-orden-revoked')
+        if (!who) return ROOMS.get(ROOMS.idFromName(name)).fetch(request)
+        told.push({ note: name, who })
         return Promise.resolve(new Response(null, { status: 204 }))
       },
     }),
@@ -194,14 +197,21 @@ describe.each(ROUTES)('a note shared with its subnotes, through %s', (_, go) => 
 })
 describe('the bounds', () => {
   test('an index note of any case shares its folder, a folder note of another case does not', async () => {
-    const [index, any, unlike] = [await make('N/index.md'), await make('M/Index.md'), await make('Q/q.md')]
-    const inside = [await make('N/x.md'), await make('N/_index.md'), await make('M/y.md')]
-    const outside = [await make('Nb/x.md'), await make('Q/z.md')]
-    const reader = await signIn(env, 'index@example.com')
-    for (const item of [index, any, unlike]) grant('index@example.com', item, 'read')
-    for (const id of [index, any, unlike, ...inside]) expect(await reads(reader, id)).toBe(200)
-    for (const id of outside) expect(await reads(reader, id)).toBe(404)
-    for (const id of inside) expect(await reads(holders.friend, id)).toBe(404)
+    for (const [shared, inside, outside] of [
+      ['N/index.md', ['N/x.md', 'N/_index.md'], ['Nb/x.md']],
+      ['M/Index.md', ['M/y.md'], []],
+      ['Q/q.md', [], ['Q/z.md']],
+    ] as const) {
+      const item = await make(shared)
+      const reader = await joined(env, owner, space, `${shared.charAt(0)}@example.com`, 'read', { item })
+      expect(await reads(reader, item)).toBe(200)
+      for (const path of inside) {
+        const id = await make(path)
+        expect(await reads(reader, id), path).toBe(200)
+        expect(await reads(holders.friend, id), path).toBe(404)
+      }
+      for (const path of outside) expect(await reads(reader, await make(path)), path).toBe(404)
+    }
   })
   test('a note that is not its folder note shares nothing beside it', async () => {
     const beside = [...['A/A.md', 'A/C/C.md', 'A/C/D.md', 'AB/AB.md'].map(at), await make('# x.md')]
@@ -254,11 +264,20 @@ describe('moves and renames', () => {
     expect(await reads(holders.friend, note)).toBe(200)
     expect(await reads(holders.sub, note)).toBe(404)
   })
-  test('a folder note renamed away from its folder keeps itself and lets go of the rest', async () => {
-    await moveTo(at('A/A.md'), 'A/Intro.md')
-    expect(await reads(holders.friend, at('A/A.md'))).toBe(200)
-    expect(await reads(holders.friend, at('A/B.md'))).toBe(404)
-    expect(await reads(holders.friend, at('A/C/C.md'))).toBe(404)
+  test('a folder note renamed keeps its folder, and one moved out of it lets go of the rest', async () => {
+    const [note, inside, deeper] = [at('A/A.md'), at('A/B.md'), at('A/C/C.md')]
+    const seen = async () => [
+      await reads(holders.friend, note),
+      await reads(holders.friend, inside),
+      await reads(holders.friend, deeper),
+    ]
+    const shown = async () =>
+      (await call<{ subnotes: number }>(env, `/v1/spaces/${space}/share?item=${note}`, { token: owner })).json.subnotes
+    const before = await shown()
+    await moveTo(note, 'A/Intro.md')
+    expect([await seen(), await shown()]).toEqual([[200, 200, 200], before])
+    await moveTo(note, 'Private/Intro.md')
+    expect([await seen(), await shown()]).toEqual([[200, 404, 404], 0])
   })
   test('a deleted folder note takes the subnotes with it', async () => {
     await ask(owner, 'DELETE', `/v1/notes/${at('A/A.md')}`)

@@ -8,6 +8,8 @@ import {
   folderOf,
   guestIsIn,
   inFolderOf,
+  isShared,
+  namesItsFolder,
   inviteMessage,
   isEmail,
   isWebNote,
@@ -25,6 +27,7 @@ import {
   refusedMail,
   type Scope,
   sha256,
+  sharesAlone,
   sharesAloneAt,
   type Space,
   under,
@@ -50,6 +53,7 @@ import {
   type Seats,
   seatsOf,
   seatsUsed,
+  startsSharing,
   takeOut,
   TOO_MANY_ITEMS,
   WAITING,
@@ -164,7 +168,8 @@ async function subnotesOf(env: Env, spaceId: string, item: string): Promise<numb
   const row = await env.DB.prepare(
     `select count(*) as many from notes r
        join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
-      where r.id = ?2 and r.space_id = ?1 and t.id <> ?2 and ${under('?1', '?2', 't.id')}`,
+      where r.id = ?2 and r.space_id = ?1 and t.id <> ?2 and ${sharesAlone('t')}
+        and case when ${isShared('?1', '?2')} then r.shares_folder = r.folder_id else ${namesItsFolder('r')} end`,
   )
     .bind(spaceId, item)
     .first<{ many: number }>()
@@ -295,7 +300,7 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
   if (may.refusal) return refusedMail(context, may.refusal)
   const before = await seatAt(env, 'space_members', place)
   const token = randomToken()
-  const invited = await env.DB.prepare(
+  const invite = env.DB.prepare(
     `insert into space_members (space_id, item, email, role, admin, invite_hash, expires_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
       where ${roomForMember('?1', '?3', '?2', '?9')} and ${roomForItem('?1', '?2', '?10')}
@@ -305,19 +310,18 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
        admin = excluded.admin,
        invite_hash = coalesce(excluded.invite_hash, space_members.invite_hash),
        expires_at = excluded.expires_at`,
+  ).bind(
+    ...place,
+    role,
+    granted.admin ? 1 : 0,
+    may.ok ? await sha256(token) : null,
+    now() + INVITE_TTL,
+    now(),
+    MOST_MEMBERS,
+    MOST_ITEMS,
   )
-    .bind(
-      ...place,
-      role,
-      granted.admin ? 1 : 0,
-      may.ok ? await sha256(token) : null,
-      now() + INVITE_TTL,
-      now(),
-      MOST_MEMBERS,
-      MOST_ITEMS,
-    )
-    .run()
-  if (!invited.meta.changes) return context.json({ error: await whyFull(env, place) }, 409)
+  const [invited] = await startsSharing(env, space.id, scope.id, [invite])
+  if (!invited?.meta.changes) return context.json({ error: await whyFull(env, place) }, 409)
   await onceShared(env, space.id, scope.id)
   await dropSeat(env, 'space_requests', place)
   if (before?.role !== role) await told(context, 'shared', email, role)
@@ -376,14 +380,13 @@ share.put('/:id/share/link', manages(), about(true, true), async (context) => {
   if (mode !== 'open' && mode !== 'approval') return context.json({ error: 'say whether the link asks first' }, 400)
   if (!(await roomForAnItem(env, space.id, scope.id))) return context.json({ error: TOO_MANY_ITEMS }, 409)
   const held = await linkOf(env, space.id, scope.id)
-  const linked = await env.DB.prepare(
+  const link = env.DB.prepare(
     `insert into space_links (space_id, item, token, role, mode, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6 where ${roomForItem('?1', '?2', '?7')}
      on conflict(space_id, item) do update set role = excluded.role, mode = excluded.mode`,
-  )
-    .bind(space.id, scope.id, held?.token ?? randomToken(), role, mode, now(), MOST_ITEMS)
-    .run()
-  if (!linked.meta.changes) return context.json({ error: TOO_MANY_ITEMS }, 409)
+  ).bind(space.id, scope.id, held?.token ?? randomToken(), role, mode, now(), MOST_ITEMS)
+  const [linked] = await startsSharing(env, space.id, scope.id, [link])
+  if (!linked?.meta.changes) return context.json({ error: TOO_MANY_ITEMS }, 409)
   const opened = held?.mode === 'open'
   if (mode === 'open' && (!opened || held.role !== role)) await told(context, 'shared', 'link', role)
   if (mode !== 'open' && opened) await told(context, 'unshared', 'link')
@@ -428,17 +431,16 @@ share.delete('/:id/share/requests/:email', manages(), about(), async (context) =
 share.post('/:id/share/guests/:guest', manages(), about(true), async (context) => {
   const { env } = context
   const place = guested(context)
-  const admitted = await env.DB.prepare(
+  const joins = env.DB.prepare(
     `update guest_members set joined_at = ?4
       where ${atPlace('guest_members')} and ${WAITING}
         and (select count(*) from guest_members
               where space_id = ?1 and item = ?2 and joined_at is not null) < ?5
         and ${roomForPerson('?1', '?2', '?4')}`,
-  )
-    .bind(...place, now(), MOST_GUESTS)
-    .run()
+  ).bind(...place, now(), MOST_GUESTS)
+  const [admitted] = await startsSharing(env, place[0], place[1], [joins])
   const seat = await seatAt(env, 'guest_members', place)
-  if (!admitted.meta.changes) {
+  if (!admitted?.meta.changes) {
     const waits = seat?.joined_at === null && seat.declined_at === null
     return waits
       ? context.json({ error: await whyFull(env, place) }, 409)

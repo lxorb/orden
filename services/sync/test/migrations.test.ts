@@ -662,3 +662,37 @@ describe('0114, whose a web note from before makers were kept is', () => {
     })
   })
 })
+describe('0115, the shares made before a share kept its width', () => {
+  test('keep the width they have', () => {
+    const database = upTo('0114_web_note_makers.sql')
+    seed(database)
+    database.exec(`insert into folders (id, space_id, parent_id, name, name_key, seq, updated_at)
+      values ('team', 'sp', null, 'Team', 'team', 1, 1)`)
+    for (const [id, name, folder] of [
+      ['named', 'Team.md', 'team'],
+      ['index', 'Index.md', 'team'],
+      ['plain', 'Agenda.md', 'team'],
+      ['top', 'Top.md', null],
+      ['unshared', '_index.md', 'team'],
+    ] as const) {
+      database
+        .prepare(
+          `insert into notes (id, space_id, path, name, name_key, folder_id, seq, updated_at, deleted, size, hash)
+           values (?1, 'sp', ?2, ?3, ?1, ?4, 1, 1, 0, 1, 'abc')`,
+        )
+        .run(id, folder ? `Team/${name}` : name, name, folder)
+      if (id === 'unshared') continue
+      database
+        .prepare(
+          "insert into space_links (space_id, item, token, role, mode, created_at) values ('sp', ?1, ?1, 'read', 'open', 1)",
+        )
+        .run(id)
+    }
+    database.exec(sql('0115_shared_folder.sql'))
+    expect(database.prepare('select id from notes where shares_folder = folder_id order by id').all()).toEqual([
+      { id: 'index' },
+      { id: 'named' },
+    ])
+    database.close()
+  })
+})

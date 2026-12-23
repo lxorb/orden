@@ -3,11 +3,14 @@ import {
   askHub,
   type Env,
   forgetEmptyGuest,
+  isShared,
+  namesItsFolder,
   now,
   SPACE_IS_FULL,
   type Whoever,
 } from '../../../sync-server/src/api'
 import { roomsRevoked } from '../rooms'
+import { prepareSpace } from '../sync2/prepare'
 import { type Given, MOST_ITEMS, onceShared } from './space'
 
 export const PERSON = { space_members: 'email', space_requests: 'email', guest_members: 'guest_id' } as const
@@ -59,18 +62,38 @@ export async function takeOut(env: Env, seats: Held, place: Place): Promise<bool
   return gone
 }
 export async function admit(env: Env, place: Place, role: Given, changesRole = false): Promise<boolean> {
-  const { meta } = await env.DB.prepare(
+  const seat = env.DB.prepare(
     `insert into space_members (space_id, item, email, role, joined_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?5
       where ${roomForMember('?1', '?3', '?2', '?6')} and ${roomForPerson('?1', '?2', '?5', '?3')}
      on conflict(space_id, email, item) do update set
        ${changesRole ? 'role = excluded.role, ' : ''}${arrived('excluded.joined_at')}`,
-  )
-    .bind(...place, role, now(), MOST_MEMBERS)
-    .run()
-  if (!meta.changes) return false
+  ).bind(...place, role, now(), MOST_MEMBERS)
+  const [seated] = await startsSharing(env, place[0], place[1], [seat])
+  if (!seated?.meta.changes) return false
   await onceShared(env, place[0], place[1])
   return true
+}
+export async function startsSharing(
+  env: Env,
+  space: string,
+  item: string,
+  shares: readonly D1PreparedStatement[],
+): Promise<D1Result[]> {
+  if (!item) return await env.DB.batch([...shares])
+  const unplaced = await env.DB.prepare(
+    `select 1 from notes n where n.id = ? and n.name_key is null and ${namesItsFolder('n')}`,
+  )
+    .bind(item)
+    .first()
+  if (unplaced) await prepareSpace(env, space)
+  const width = env.DB.prepare(
+    `update notes set shares_folder =
+        case when case when ${isShared('?1', '?2')} then shares_folder = folder_id else ${namesItsFolder('notes')} end
+             then folder_id end
+      where id = ?2 and space_id = ?1`,
+  ).bind(space, item)
+  return (await env.DB.batch([width, ...shares])).slice(1)
 }
 export const MOST_MEMBERS = 200
 export function roomForMember(space: string, email: string, item: string, most: string): string {

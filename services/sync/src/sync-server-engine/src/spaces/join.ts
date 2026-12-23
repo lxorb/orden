@@ -37,6 +37,7 @@ import {
   type Place,
   roomForPerson,
   seatAt,
+  startsSharing,
   WAITING,
   whyFull,
 } from './seats'
@@ -152,15 +153,14 @@ async function noSeat(context: Reply, place: Place) {
 }
 async function writeGuestMember(env: Env, place: Place, role: Given, waiting: boolean): Promise<boolean> {
   const inside = '(select count(*) from guest_members where space_id = ?1 and item = ?2 and joined_at is not null)'
-  const { meta } = await env.DB.prepare(
+  const seat = env.DB.prepare(
     `insert into guest_members (space_id, item, guest_id, role, joined_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6
       where ${waiting ? `${waitingIn} < ?7` : `${inside} < ?7 and ${roomForPerson('?1', '?2', '?6')}`}
      on conflict(space_id, guest_id, item) do nothing`,
-  )
-    .bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
-    .run()
-  if (!meta.changes && !(await seatAt(env, 'guest_members', place))) return false
+  ).bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
+  const [seated] = waiting ? [await seat.run()] : await startsSharing(env, place[0], place[1], [seat])
+  if (!seated?.meta.changes && !(await seatAt(env, 'guest_members', place))) return false
   if (!waiting) await onceShared(env, place[0], place[1])
   return true
 }

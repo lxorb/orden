@@ -273,7 +273,7 @@ export async function saveNote(
                       doc_seq = case when ?9 then ${TAKEN_SEQ} else ?10 end, doc_by = ?11,
                       updated_by = ?16, ${changesBy('?12')},
                       ${PLACED_ON_WORDS}
-      where id = ?13 and version = ?14 and epoch = ?15`,
+      where id = ?13 and version = ?14 and epoch = ?15 and (path = ?2 or name_key is null)`,
   ).bind(
     note.space_id,
     updated.path,
@@ -562,7 +562,7 @@ notes.put('/notes/:id', async (context) => {
   if (written === MOVED) return await conflict(context, note.id)
   if (written === UNREADABLE) return context.json({ error: NOT_A_CANVAS }, 422)
   let saved = written
-  if (placed && path !== note.path) {
+  if (path !== note.path && path !== saved.path) {
     await moveByPath(context.env, note.space_id, device, note.id, path)
     saved = (await noteById(context.env, note.id)) ?? saved
   }
@@ -638,7 +638,7 @@ export async function restoreNote(env: Env, note: Note, device: string | undefin
     env.DB.prepare(
       `update notes set deleted = 0, deleted_at = null, path = ?2, seq = ${TAKEN_SEQ},
                         version = version + 1, updated_at = ?3
-        where id = ?4 and deleted = 1 and deleted_at is not null`,
+        where id = ?4 and deleted = 1 and deleted_at is not null and name_key is null`,
     ).bind(note.space_id, path, at, note.id),
   )
   if (!changes) return (await noteById(env, note.id)) ?? note

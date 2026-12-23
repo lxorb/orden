@@ -7,10 +7,11 @@ import {
   type Env,
   fits,
   folderOf,
+  headsFolder,
   holdsFile,
+  holdsFolder,
   laterOf,
   LONGEST_PATH,
-  namesItsFolder,
   NO_SUCH_NOTE,
   NOT_A_PATH,
   type Note,
@@ -34,9 +35,22 @@ const NOT_A_FOLDER = 'this note was shared with you, not its folder'
 const TAKEN = 'a note already lives there'
 const MOST_NAMED = 20
 const MOST_ALIKE = 500
-async function folderNamedBy(env: Env, noteId: string): Promise<string | null> {
+export async function opensFolder(
+  env: Env,
+  who: Whoever,
+  found: { note: Note; only: boolean },
+  role: 'write' | 'read',
+): Promise<boolean> {
+  if (!found.only) return true
+  const guest = who.kind === 'guest'
+  const held = await env.DB.prepare(`select ${holdsFolder(guest, '?1', '?2', '?3', role)} as held`)
+    .bind(guest ? who.guest.id : who.user.email, found.note.space_id, found.note.id)
+    .first<{ held: number }>()
+  return held?.held === 1
+}
+async function folderHeadedBy(env: Env, noteId: string): Promise<string | null> {
   const row = await env.DB.prepare(
-    `select ${folderOf('n')} as folder from notes n where n.id = ? and ${namesItsFolder('n')}`,
+    `select ${folderOf('n')} as folder from notes n where n.id = ? and ${headsFolder('n')}`,
   )
     .bind(noteId)
     .first<{ folder: string }>()
@@ -110,8 +124,10 @@ sharedBelow.post('/:noteId/notes', async (context) => {
   const found = await reachedNote(context.env, who, context.req.param('noteId').slice(0, ID_LIMIT))
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
   if (!allows(found.space.role, 'write')) return context.json({ error: refusal('write') }, 403)
-  const folder = await folderNamedBy(context.env, found.note.id)
-  if (!folder) return context.json({ error: NOT_A_FOLDER }, 403)
+  const folder = await folderHeadedBy(context.env, found.note.id)
+  if (!folder || !(await opensFolder(context.env, who, found, 'write'))) {
+    return context.json({ error: NOT_A_FOLDER }, 403)
+  }
   const body = await readBody(context)
   const given = body.text('path', LONGEST_PATH)
   const sent = body.text('content', MAX_NOTE_BYTES)

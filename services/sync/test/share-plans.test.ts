@@ -7,7 +7,7 @@ import { chatLogs } from './chat-fakes'
 import { call, chatsOn, joined, signIn, testEnv, type TestEnv } from './harness'
 import { hubs } from './hub-fakes'
 import { doorway } from './room'
-import { framed } from './sync2'
+import { framed, live } from './sync2'
 
 const TABLES = [
   'notes',
@@ -74,12 +74,14 @@ beforeEach(async () => {
 })
 afterEach(() => env.close())
 async function moved(id: string, path: string) {
+  live(env)
   const read = await call(env, `/v1/notes/${id}`, { token: owner })
-  await call(env, `/v1/notes/${id}`, {
+  const done = await call(env, `/v1/notes/${id}`, {
     method: 'PUT',
     token: owner,
     body: { path, content: read.json.content, baseVersion: read.json.note.version },
   })
+  expect(done.status).toBe(200)
 }
 async function mcp(name: string, args: Record<string, unknown>) {
   const key = (await call(env, '/v1/mcp/token', { token: owner, body: { readOnly: true } })).json.token
