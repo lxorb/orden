@@ -101,8 +101,10 @@ import {
 } from './edits'
 import { CellDrawing, controlAt, shownInSource, silence } from './draw'
 import { CellPictures } from './pictures'
+import { type Grid, mayHoldTable, spreadOver, tabbedGrid, writtenGrid } from './spread'
 import { type CellPlace, edited, leftCell } from './widget'
 import { filesOver, takeFiles } from '../images'
+import { pastedMarkdown } from '../paste'
 import { runHere } from '../writing'
 import { cellState, inlineShortcut, runInCell } from './shortcuts'
 
@@ -1142,37 +1144,33 @@ export class TableView {
     this.pasted(held?.getData('text/html') ?? '', held?.getData('text/plain') ?? '', cell, at)
   }
   private pasted(html: string, text: string, cell: HTMLElement, at: CellAddress) {
-    if (this.editor.state.readOnly) return
-    const plain = !text.includes('\t') && !/<table\b/i.test(html) && !text.includes('|')
-    if (plain && this.range) {
-      this.commit(filled(this.current(), rectOf(this.range), text.trim()))
+    const tabbed = tabbedGrid(text)
+    if (tabbed || !mayHoldTable(html, text)) {
+      this.takeGrid(tabbed, text, cell, at)
       return
     }
-    if (plain) {
-      this.typeInCell(text, cell, at)
-      return
-    }
-    void import('./spread')
-      .then(({ gridOf }) => gridOf(html, text))
+    void pastedMarkdown(html, text)
+      .then(writtenGrid)
       .catch(() => null)
       .then((grid) => {
-        if (!attached(cell) || this.editor.state.readOnly) return
-        const rect = this.range && rectOf(this.range)
-        if (!grid) this.typeInCell(text, cell, at)
-        else {
-          this.range = null
-          this.apply(grid(this.current(), rect ? { row: rect.top, column: rect.left } : at))
-        }
+        if (attached(cell)) this.takeGrid(grid, text, cell, at)
       })
   }
-  private typeInCell(said: string, cell: HTMLElement, at: CellAddress) {
+  private takeGrid(grid: Grid | null, text: string, cell: HTMLElement, at: CellAddress) {
     if (this.editor.state.readOnly) return
+    const rect = this.range && rectOf(this.range)
+    if (grid) {
+      this.range = null
+      this.apply(spreadOver(this.current(), rect ? { row: rect.top, column: rect.left } : at, grid))
+    } else if (rect) this.commit(filled(this.current(), rect, text.trim()))
+    else this.typeInCell(text, cell, at)
+  }
+  private typeInCell(said: string, cell: HTMLElement, at: CellAddress) {
     const text = said.replace(/[\r\n\t]+/g, ' ')
-    if (!text) return
+    const selection = selectionIn(cell)
+    if (this.editor.state.readOnly || !text || !selection) return
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- no replacement reaches the browser's own undo stack
     if (document.execCommand('insertText', false, text)) return
-    const selection = selectionIn(cell)
-    if (!selection) return
     const before = cell.textContent
     cell.textContent = before.slice(0, selection.from) + text + before.slice(selection.to)
     selectIn(cell, selection.from + text.length)

@@ -1,4 +1,3 @@
-import { pastedMarkdown } from '../paste'
 import type { Edit } from './edits'
 import { insertColumn, insertRow, parseTable, setCell, type TableModel } from './model'
 import type { CellAddress } from './navigation'
@@ -33,11 +32,4 @@ export function spreadOver(base: TableModel, at: CellAddress, grid: Grid): Edit 
   const last = { row: at.row + grid.length - 1, column: at.column + Math.max(1, wide) - 1 }
   const landed = (last.row < 0 ? next.header : next.rows[last.row])?.[last.column] ?? ''
   return { next, focus: { at: last, offset: landed.length } }
-}
-export async function gridOf(
-  html: string,
-  text: string,
-): Promise<((base: TableModel, at: CellAddress) => Edit) | null> {
-  const grid = tabbedGrid(text) ?? (mayHoldTable(html, text) ? writtenGrid(await pastedMarkdown(html, text)) : null)
-  return grid && ((base, at) => spreadOver(base, at, grid))
 }
