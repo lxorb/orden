@@ -28,10 +28,13 @@ beforeEach(() => {
   sent.length = 0
 })
 describe('a question names the thread that raised it', () => {
-  test('a call from a thread carries that thread into agents_ask', async () => {
+  test('a call from a thread carries that thread and its verb into agents_ask', async () => {
     await asked(call({ agent: GRANT, thread: 'thread-a' }), 'writing', 'Write Plan.md')
     expect(sent).toEqual([
-      { command: 'agents_ask', args: expect.objectContaining({ agent: 'orden-cc', thread: 'thread-a' }) },
+      {
+        command: 'agents_ask',
+        args: expect.objectContaining({ agent: 'orden-cc', thread: 'thread-a', verb: 'write_note' }),
+      },
     ])
   })
   test('two threads on one program ask apart, and a call from no thread names none', async () => {

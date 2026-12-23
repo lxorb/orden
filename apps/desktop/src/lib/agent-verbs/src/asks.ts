@@ -45,6 +45,7 @@ export async function asked(
     agent: agent.id,
     category: about,
     summary,
+    verb: call.verb,
     key: keyOf(call) + meant(call, summary, site),
     ...(site ? { site } : {}),
     ...(caller.thread ? { thread: caller.thread } : {}),
