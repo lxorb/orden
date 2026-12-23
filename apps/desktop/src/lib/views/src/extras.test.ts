@@ -7,7 +7,7 @@ import { contextFor } from './context'
 import { noteRow } from './fixture'
 import { formatted } from './format'
 import { laneKeys } from './list-items'
-import { optionsFor, renamedIn, renamedInBase, reprefixed, valuesOf } from './options'
+import { optionsFor, replacedInBase, reprefixed, valuesOf } from './options'
 
 const TODAY = '2026-10-05'
 const filling = { today: TODAY, time: '09:30' }
@@ -132,23 +132,17 @@ describe("a property's choices", () => {
       { value: 'Done', tone: '2' },
     ])
   })
-  test('renamed, in every note holding one, a list member by member', () => {
-    expect(renamedIn(doing, 'status', 'Doing', 'Busy')).toEqual({
-      note: { status: 'Busy' },
-    })
-    expect(renamedIn(done, 'tags', 'b', 'bee')).toEqual({
-      note: { tags: ['bee', 'c'] },
-    })
-    expect(renamedIn(done, 'status', 'Doing', 'Busy')).toBeNull()
-  })
-  test("renamed in the base's own notes only, not another base's of the same space", () => {
-    const mine = noteRow('Bugs/Crash.md', 'status: Done')
-    const theirs = noteRow('Books/Dune.md', 'status: Done')
-    const space = [mine, theirs]
+  test("renamed or taken out in the base's own notes only, a list member by member", () => {
+    const mine = noteRow('Bugs/Crash.md', 'status: Done\ntags: [b, c]\nonly: [b]')
+    const space = [mine, noteRow('Bugs/Open.md', 'status: Doing'), noteRow('Books/Dune.md', 'status: Done\ntags: [b]')]
     const context = contextFor({ rows: space, today: TODAY, now: `${TODAY}T09:30:00` })
-    expect(renamedInBase(base, space, context, 'note.status', 'Done', 'Shipped')).toEqual([
-      { row: mine, change: { note: { status: 'Shipped' } } },
-    ])
+    const made = (property: string, from: string, to: string | null) =>
+      replacedInBase(base, space, context, property, from, to).map((one) => [one.row.path, one.change.note])
+    expect(made('note.status', 'Done', 'Shipped')).toEqual([[mine.path, { status: 'Shipped' }]])
+    expect(made('note.status', 'Done', null)).toEqual([[mine.path, { status: null }]])
+    expect(made('tags', 'b', 'c')).toEqual([[mine.path, { tags: ['c'] }]])
+    expect(made('tags', 'b', null)).toEqual([[mine.path, { tags: ['c'] }]])
+    expect(made('only', 'b', null)).toEqual([[mine.path, { only: null }]])
   })
   test("a base's ids written again under a new prefix", () => {
     const ids = [noteRow('A.md', 'id: BUG-4'), noteRow('B.md', 'id: 7')]

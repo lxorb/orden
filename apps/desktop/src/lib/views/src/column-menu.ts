@@ -57,6 +57,7 @@ import {
   formatOf,
   isNoteProperty,
   knownProperties,
+  optionsAt,
   reverseOffers,
 } from './columns'
 import {
@@ -73,7 +74,7 @@ import {
 } from './edit'
 import { FORMATS } from './format'
 import type { Kit } from './kit'
-import { optionsAt, optionsFor, valuesOf } from './options'
+import { optionsFor, valuesOf } from './options'
 import { propertyName, summaryName } from './words'
 
 export const EDITOR_ICONS: Record<Editor, IconNode> = {

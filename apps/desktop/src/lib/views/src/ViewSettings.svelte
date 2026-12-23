@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { CardSize, RowKinds } from '@orden/bases'
-  import { type MenuEntry, segmented, viewport } from '../../ui-kit/src/api'
+  import { type MenuEntry, segmented } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import { CARD_SIZES, sizeOf } from './board'
   import { displayName, knownProperties } from './columns'
   import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
   import type { Kit } from './kit'
-  import { switched } from './layout'
-  import { type Layout, LAYOUTS, layoutName, layoutOf, propertyName } from './words'
+  import { layoutsFor, switched } from './layout'
+  import { type Layout, layoutName, layoutOf, propertyName } from './words'
 
   const {
     kit,
@@ -20,12 +20,7 @@
   const view = $derived(live.view)
   const layout = $derived(layoutOf(view?.type ?? 'table'))
   const kinds = $derived(view?.orden.rows ?? 'notes')
-  const offered = $derived(
-    LAYOUTS.filter(
-      (one) =>
-        (one !== 'timeline' || (!kit.compact && viewport.device !== 'phone')) && (one !== 'form' || kinds === 'notes'),
-    ),
-  )
+  const offered = $derived(layoutsFor(kit))
   const board = $derived(layout === 'kanban')
   const groups = $derived(layout === 'kanban' || layout === 'table')
   const properties = $derived(

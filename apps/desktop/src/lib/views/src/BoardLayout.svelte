@@ -10,7 +10,6 @@
   import AddRow from './AddRow.svelte'
   import {
     cardHeight,
-    cardKey,
     cardLines,
     cardProperties,
     checklists,
@@ -18,7 +17,6 @@
     droppableBy,
     indexWithout,
     isDoneGroup,
-    mergedOrder,
     nextLaned,
     noteKey,
     orderAfter,
@@ -30,15 +28,16 @@
   import BoardColumn from './BoardColumn.svelte'
   import BoardHead from './BoardHead.svelte'
   import BoardNew from './BoardNew.svelte'
-  import { cardEntries, columnEntries, optionFor, renameOption } from './board-menus'
+  import { cardEntries, columnEntries, renameOption } from './board-menus'
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
-  import { editorOf, displayName, holdsLists, isWhen, keyWritten } from './columns'
+  import { displayName, editorOf, holdsLists, isWhen, keyWritten, optionAt, optionsAt } from './columns'
   import { dragging, droppable, placeAmong, type Point } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
     addOption,
     clearSummaries,
+    mergedOrder,
     placeColumn,
     prunedOrder,
     setHidden,
@@ -47,9 +46,8 @@
     setSummary,
   } from './edit'
   import { claimsGesture, drawer, isFinger, notices, rightDrawer } from '../../workspace/src/api'
-  import { laneKeys } from './list-items'
+  import { laneKeys, rowKey } from './list-items'
   import type { Kit } from './kit'
-  import { optionsAt } from './options'
   import { groupLabel, noteNames, propertyName, summaryName } from './words'
   import { reorderDrag } from './reorder-drag'
   import { ADD_MARK } from './marks'
@@ -134,7 +132,7 @@
             : key === 'later'
               ? 'var(--canvas-6)'
               : null
-    return toneColour(optionFor(base, property ?? '', key)?.tone)
+    return toneColour(optionAt(base, property, key)?.tone)
   }
   function unlisted(group: Group): boolean {
     const key = group.key
@@ -166,7 +164,7 @@
         property,
         group,
         name: columnName(group),
-        option: optionFor(base, property, group.key),
+        option: optionAt(base, property, group.key),
         unlisted: unlisted(group),
         names,
         rename: () => (renaming = name),
@@ -230,19 +228,19 @@
   }
   function holds(where: { column: string; lane: string | null }, row: Row): boolean {
     const group = groups.find((one) => groupName(one.key) === where.column)
-    const key = cardKey(row)
-    return !!group && rowsOf(group, laneOf(where.lane)).some((one) => cardKey(one) === key)
+    const key = rowKey(row)
+    return !!group && rowsOf(group, laneOf(where.lane)).some((one) => rowKey(one) === key)
   }
   function whereIs(row: Row, given?: string): { column: string; lane: string | null } {
     const column = given ?? columnOf(row) ?? ''
     const group = groups.find((one) => groupName(one.key) === column)
-    const key = cardKey(row)
-    const lane = group?.sub?.find((one) => one.rows.some((each) => cardKey(each) === key))
+    const key = rowKey(row)
+    const lane = group?.sub?.find((one) => one.rows.some((each) => rowKey(each) === key))
     return { column, lane: lane ? groupName(lane.key) : null }
   }
   function land(row: Row, group: Group, laneKey: Value | undefined, at: Point, place: HTMLElement) {
-    const key = cardKey(row)
-    const was = rowsOf(group, laneKey).findIndex((one) => cardKey(one) === key)
+    const key = rowKey(row)
+    const was = rowsOf(group, laneKey).findIndex((one) => rowKey(one) === key)
     carryTo(row, group, laneKey, indexWithout(indexAt(place, at), was), at)
   }
   function carryTo(row: Row, group: Group, laneKey: Value | undefined, index: number, at: Point | null) {
@@ -273,7 +271,7 @@
         : null
     const change = inOne(first, second)
     if (!change) return
-    const card = cardKey(row)
+    const card = rowKey(row)
     const moving: Pending = {
       card,
       row,
@@ -346,8 +344,8 @@
     })
   }
   function columnOf(row: Row): string | null {
-    const key = cardKey(row)
-    const found = shownGroups.find((group) => group.rows.some((one) => cardKey(one) === key))
+    const key = rowKey(row)
+    const found = shownGroups.find((group) => group.rows.some((one) => rowKey(one) === key))
     return found ? groupName(found.key) : null
   }
   const titleOf = (row: Row) => row.file.basename
@@ -391,7 +389,7 @@
     if (focus) {
       const at = focus
       const group = shownGroups.find((one) => groupName(one.key) === at.column)
-      if (group && rowsOf(group, laneOf(at.lane)).some((one) => cardKey(one) === at.card)) return at
+      if (group && rowsOf(group, laneOf(at.lane)).some((one) => rowKey(one) === at.card)) return at
     }
     const columnsShown = phone && !lanes.length && phoneColumn ? [phoneColumn] : shownGroups
     for (const laneKey of walked) {
@@ -401,14 +399,14 @@
           return {
             column: groupName(group.key),
             lane: laneKey === undefined ? null : groupName(laneKey),
-            card: cardKey(first),
+            card: rowKey(first),
           }
       }
     }
     return null
   })
   const isFocus = (column: string, lane: string | null, row: Row): boolean =>
-    rover?.column === column && rover.lane === lane && rover.card === cardKey(row)
+    rover?.column === column && rover.lane === lane && rover.card === rowKey(row)
   async function focusAt(column: number, lane: number, index: number) {
     const group = shownGroups[column]
     if (!group) return
@@ -426,8 +424,8 @@
   async function focusCard(name: string, laneKey: Value | undefined, row: Row) {
     await tick()
     const group = shownGroups.find((one) => groupName(one.key) === name)
-    const card = cardKey(row)
-    const index = group ? rowsOf(group, laneKey).findIndex((one) => cardKey(one) === card) : -1
+    const card = rowKey(row)
+    const index = group ? rowsOf(group, laneKey).findIndex((one) => rowKey(one) === card) : -1
     if (index === -1) return
     const lane = laneKey === undefined ? null : groupName(laneKey)
     focus = { column: name, lane, card }
@@ -526,11 +524,11 @@
     {shown}
     checklist={checked.get(noteKey(row))}
     done={isDoneGroup(base, property, group.key)}
-    pending={pending.some((one) => one.card === cardKey(row) && !one.written)}
+    pending={pending.some((one) => one.card === rowKey(row) && !one.written)}
     focused={isFocus(column, lane, row)}
     carry={carries || !sorted}
     onmenu={(event: MouseEvent, one: Row) => cardMenu(event, one, column)}
-    onfocus={() => (focus = { column, lane, card: cardKey(row) })}
+    onfocus={() => (focus = { column, lane, card: rowKey(row) })}
   />
 {/snippet}
 

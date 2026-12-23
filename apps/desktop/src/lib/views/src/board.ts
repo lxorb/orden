@@ -1,5 +1,6 @@
-import { type Base, type CardSize, type Group, groupName, type Row, rowId, type Value } from '@orden/bases'
-import { bare, isNoteProperty, isWhen } from './columns'
+import { type Base, type CardSize, type Group, groupName, type Row, type Value } from '@orden/bases'
+import { isNoteProperty, isWhen, optionAt } from './columns'
+import { rowKey } from './list-items'
 import { dayIn, isDateValue } from './values'
 
 const DEFAULT_SIZE: CardSize = 'medium'
@@ -38,13 +39,10 @@ export function checklists(rows: readonly Row[]): Map<string, { done: number; to
   return out
 }
 export const noteKey = (row: Pick<Row, 'space' | 'path'>): string => `${row.space}\n${row.path}`
-export const cardKey = (row: Row): string => `${row.space}:${rowId(row)}`
 export function isDoneGroup(base: Base | null, property: string | undefined, key: Value): boolean {
   if (property === 'task.status') return typeof key === 'string' && key.toLowerCase() === 'x'
   if (property === 'task.done') return key === true
-  if (!base || !property || typeof key !== 'string') return false
-  const option = base.orden.properties[bare(property)]?.options?.find((one) => one.value === key)
-  return option?.group === 'done'
+  return optionAt(base, property, key)?.group === 'done'
 }
 export function droppableBy(property: string | undefined, rows: 'notes' | 'tasks' | 'both'): boolean {
   if (property === undefined) return false
@@ -71,7 +69,7 @@ export function withPending(groups: readonly Group[], pending: readonly Pending[
   return groups.map((group) => {
     const name = groupName(group.key)
     const isMoving = (row: Row) => {
-      const one = moving.get(cardKey(row))
+      const one = moving.get(rowKey(row))
       return one !== undefined && (one.from === name || one.to === name)
     }
     if (!group.rows.some(isMoving) && !pending.some((one) => one.to === name)) return group
@@ -79,7 +77,7 @@ export function withPending(groups: readonly Group[], pending: readonly Pending[
     let sub = group.sub?.map((lane) => {
       const laneName = groupName(lane.key)
       const kept = lane.rows.filter((row) => {
-        const one = moving.get(cardKey(row))
+        const one = moving.get(rowKey(row))
         if (!one) return true
         if (one.to !== name) return one.from !== name
         return (
@@ -132,22 +130,6 @@ export function withOrder(
           ...(group.sub ? { sub: group.sub.map((lane) => ({ ...lane, rows: sorted(lane.rows) })) } : {}),
         },
   )
-}
-export function mergedOrder(column: readonly string[], lane: readonly string[]): string[] {
-  const out = [...column]
-  lane.forEach((id, at) => {
-    if (out.includes(id)) return
-    const before = lane
-      .slice(0, at)
-      .reverse()
-      .find((one) => out.includes(one))
-    const after = lane.slice(at + 1).find((one) => out.includes(one))
-    const place = before !== undefined ? out.indexOf(before) + 1 : after !== undefined ? out.indexOf(after) : out.length
-    out.splice(place, 0, id)
-  })
-  const inLane = new Set(lane)
-  const next = lane[Symbol.iterator]()
-  return out.map((id) => (inLane.has(id) ? (next.next().value ?? id) : id))
 }
 type BoardKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End'
 export function nextCard(

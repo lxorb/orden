@@ -18,7 +18,7 @@ import {
 } from '../../platform/src/api'
 import { notices, workspace } from '../../workspace/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
-import { nowHere } from './days'
+import { clockHere } from './days'
 
 export const templatesFolder = async (root: string): Promise<string> => (await vaultTemplates(root)) || 'Templates'
 export async function templates(): Promise<Entry[]> {
@@ -54,11 +54,7 @@ export async function templateWords(path: string, title: string): Promise<string
   if (protection.locked(path)) return ''
   const text = await workspace.noteText(path)
   if (text === null) return (await (await notices()).unread.there(path)) ? null : ''
-  const now = nowHere()
-  return bodyFor(
-    title,
-    withoutTemplateKeys(fillTemplate(text, { title, today: now.slice(0, 10), time: now.slice(11, 16) })),
-  )
+  return bodyFor(title, withoutTemplateKeys(fillTemplate(text, { title, ...clockHere() })))
 }
 export async function pickTemplate(): Promise<void> {
   const space = workspace.activeSpace

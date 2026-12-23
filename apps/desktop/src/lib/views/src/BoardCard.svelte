@@ -5,7 +5,7 @@
   import { toneColour, valueText } from './chips'
   import { draggable } from './drag.svelte'
   import type { Kit } from './kit'
-  import { optionsAt } from './options'
+  import { optionAt } from './columns'
 
   const {
     kit,
@@ -39,9 +39,8 @@
     const base = live.base
     if (!base) return []
     return shown.slice(0, lines.props).map((property) => {
-      const options = optionsAt(base, property)
       const optionTone = (value: string) => {
-        const option = options.find((one) => one.value === value)
+        const option = optionAt(base, property, value)
         return option ? toneColour(option.tone) : undefined
       }
       return cardLine(

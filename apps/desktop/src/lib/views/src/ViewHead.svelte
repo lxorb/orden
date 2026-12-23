@@ -26,7 +26,7 @@
   import Zap from 'lucide/dist/esm/icons/zap.mjs'
   import type { IconNode } from 'lucide'
   import { type Base, writeBase } from '@orden/bases'
-  import { DIVIDER, menu, type MenuEntry, ORDER_MARK, segmented, viewport } from '../../ui-kit/src/api'
+  import { DIVIDER, menu, type MenuEntry, ORDER_MARK, segmented } from '../../ui-kit/src/api'
   import { relativeTo, shownName } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
@@ -38,7 +38,7 @@
   import { addView, freeViewName, removeView, renameView, setBaseOrden, setViewOrden } from './edit'
   import FilterBuilder from './FilterBuilder.svelte'
   import type { Kit } from './kit'
-  import { switched } from './layout'
+  import { layoutsFor, switched } from './layout'
   import type { Builder } from './live.svelte'
   import { ADD_MARK, FILTER_MARK, GROUP_MARK, LAYOUT_MARKS } from './marks'
   import { LOCK_MARK } from '../../sharing/src/api'
@@ -53,7 +53,7 @@
   import { copyText } from '../../ui-controls/src/api'
   import { displayName } from './columns'
   import ViewSettings from './ViewSettings.svelte'
-  import { type Layout, LAYOUTS, layoutName, layoutOf, propertyName } from './words'
+  import { type Layout, layoutName, layoutOf, propertyName } from './words'
 
   const {
     kit,
@@ -69,13 +69,7 @@
   const base = $derived(live.base)
   const layout = $derived(layoutOf(view?.type ?? 'table'))
   const named = $derived(kit.spec.builtin !== 'todos' && view?.name.trim() ? view.name : title)
-  const offered = $derived(
-    LAYOUTS.filter(
-      (one) =>
-        (one !== 'timeline' || (!kit.compact && viewport.device !== 'phone')) &&
-        (one !== 'form' || (view?.orden.rows ?? 'notes') === 'notes'),
-    ),
-  )
+  const offered = $derived(layoutsFor(kit))
   const UNLOCKING = { unlocking: true }
   type Tool = 'filter' | 'sort' | 'group'
   const TOOLS = [

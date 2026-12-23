@@ -5,7 +5,7 @@
   import { workspace } from '../../workspace/src/api'
   import { addNote } from './add'
   import { columnMenu } from './column-menu'
-  import { bare, displayName, editorOf, isNoteProperty, optionsOf } from './columns'
+  import { bare, displayName, editorOf, isNoteProperty, optionsAt } from './columns'
   import type { Kit } from './kit'
   import { propertyName } from './words'
 
@@ -81,7 +81,7 @@
   {#each fields as field (field)}
     {@const kind = kindOf(field)}
     {@const key = bare(field)}
-    {@const choices = base ? optionsOf(base, field) : []}
+    {@const choices = base ? optionsAt(base, field).map((one) => one.value) : []}
     <div class="field" class:missing={missing.includes(field)}>
       <span class="name" role="presentation" oncontextmenu={(event) => fieldMenu(event, field)}>
         {propertyName(field, base ? displayName(base, field) : undefined)}{#if required.has(key)}<span

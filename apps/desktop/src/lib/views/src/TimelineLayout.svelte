@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addDays, cellValue, type Row, rowId, type Value } from '@orden/bases'
+  import { addDays, cellValue, type Row, type Value } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { localDate } from '../../platform/src/api'
   import { weekStart } from '../../week/src/api'
@@ -9,7 +9,7 @@
   import { dateAt } from './days'
   import { plain } from './inline'
   import type { Kit } from './kit'
-  import { everyRow } from './list-items'
+  import { everyRow, rowKey } from './list-items'
   import { carryThumb } from '../../ui-kit/src/api'
   import { HOLD, holdsThumb, THUMB_SLOP } from './drag.svelte'
   import {
@@ -153,7 +153,7 @@
   <div class="body">
     <div class="names">
       <div class="corner"></div>
-      {#each bars as bar (`${bar.row.space}:${rowId(bar.row)}`)}
+      {#each bars as bar (rowKey(bar.row))}
         <button type="button" class="name" onclick={(event) => kit.choose(bar.row, linkModifier(event))}>
           {bar.row.task ? plain(bar.row.task.text) : bar.row.file.basename}
         </button>
@@ -180,7 +180,7 @@
               />
             {/each}
           </svg>
-          {#each bars as bar, at (`${bar.row.space}:${rowId(bar.row)}`)}
+          {#each bars as bar, at (rowKey(bar.row))}
             {@const drawn = drawnOf(bar, span)}
             {@const long = (daysBetween(drawn.start, drawn.end) + 1) * width}
             {@const words = bar.row.task ? plain(bar.row.task.text) : bar.row.file.basename}
