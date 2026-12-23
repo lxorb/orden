@@ -43,7 +43,6 @@ const CODE_FILL = 'F5F5F5'
 const HEAD_FILL = 'EFEFEF'
 const LINE = 'BFBFBF'
 const STEP = 720
-const ORDERED = 'orden-ordered'
 const RUNGS = [0, 1, 2, 3, 4, 5, 6, 7, 8]
 const DEEPEST_RUNG = RUNGS.length - 1
 const PER_INCH = 96
@@ -130,20 +129,17 @@ const STYLES: IStylesOptions = {
     },
   ],
 }
-const NUMBERING: INumberingOptions = {
-  config: [
-    {
-      reference: ORDERED,
-      levels: RUNGS.map((level) => ({
-        level,
-        format: LevelFormat.DECIMAL,
-        text: `%${level + 1}.`,
-        alignment: AlignmentType.START,
-        style: { paragraph: { indent: { left: STEP * (level + 1), hanging: 360 } } },
-      })),
-    },
-  ],
-}
+const numbered = (start: number, at: number): INumberingOptions['config'][number] => ({
+  reference: `orden-ordered-${at + 1}`,
+  levels: RUNGS.map((level) => ({
+    level,
+    start,
+    format: LevelFormat.DECIMAL,
+    text: `%${level + 1}.`,
+    alignment: AlignmentType.START,
+    style: { paragraph: { indent: { left: STEP * (level + 1), hanging: 360 } } },
+  })),
+})
 const IMAGE_TYPES: Record<string, 'png' | 'jpg' | 'gif' | 'bmp'> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -210,7 +206,7 @@ interface Drawn {
 interface Writer {
   readonly pictures: ReadonlyMap<string, Picture>
   readonly notes: ReadonlyMap<string, number>
-  lists: number
+  readonly lists: INumberingOptions['config'][number][]
   readonly column: number
 }
 interface Nesting {
@@ -316,11 +312,11 @@ function tableOf(block: Extract<Block, { kind: 'table' }>, writer: Writer): Tabl
     rows: [row(block.head, true), ...block.rows.map((cells) => row(cells, false))],
   })
 }
-function itemChildren(item: Item, ordered: boolean, instance: number, nesting: Nesting, writer: Writer): FileChild[] {
+function itemChildren(item: Item, reference: string | null, nesting: Nesting, writer: Writer): FileChild[] {
   const check = item.checked === null ? [] : [new TextRun({ text: item.checked ? CHECKS.done : CHECKS.open })]
   const rung = Math.min(nesting.level, DEEPEST_RUNG)
   const own = new Paragraph({
-    ...(ordered ? { numbering: { reference: ORDERED, level: rung, instance } } : { bullet: { level: rung } }),
+    ...(reference === null ? { bullet: { level: rung } } : { numbering: { reference, level: rung } }),
     children: [...check, ...runsOf(item.spans, writer)],
   })
   return [own, ...childrenOf(item.blocks, writer, { ...nesting, level: nesting.level + 1 })]
@@ -390,8 +386,9 @@ function blockChildren(block: Block, writer: Writer, nesting: Nesting): FileChil
       return [...label, ...childrenOf(block.blocks, writer, { ...nesting, style: 'Quote' })]
     }
     case 'list': {
-      const instance = block.ordered ? writer.lists++ : 0
-      return block.items.flatMap((item) => itemChildren(item, block.ordered, instance, nesting, writer))
+      const list = block.ordered ? numbered(block.start, writer.lists.length) : null
+      if (list) writer.lists.push(list)
+      return block.items.flatMap((item) => itemChildren(item, list?.reference ?? null, nesting, writer))
     }
     case 'table':
       return [tableOf(block, writer)]
@@ -468,20 +465,22 @@ export async function toDocx(written: Doc, pictures: readonly Picture[], sheet: 
   const writer: Writer = {
     pictures: new Map(pictures.map((picture) => [picture.src, picture])),
     notes: new Map(doc.notes.map((note, at) => [note.label, at + 1])),
-    lists: 0,
+    lists: [],
     column: columnPixels(paper),
   }
+  const children = [...titleChildren(doc), ...childrenOf(doc.blocks, writer, OUTERMOST)]
+  const footnotes = footnotesOf(doc, writer)
   const file = new Document({
     title: doc.title,
     ...(doc.author === null ? {} : { creator: doc.author }),
     styles: STYLES,
-    numbering: NUMBERING,
-    footnotes: footnotesOf(doc, writer),
+    numbering: { config: writer.lists },
+    footnotes,
     sections: [
       {
         properties: pageOf(paper),
         ...runningOf(paper),
-        children: [...titleChildren(doc), ...childrenOf(doc.blocks, writer, OUTERMOST)],
+        children,
       },
     ],
   })

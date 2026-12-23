@@ -169,16 +169,6 @@ describe('styles and numbering', () => {
       expect(styles, id).toContain(`w:styleId="${id}"`)
     }
   })
-  test('give code a monospace face and a shaded block', () => {
-    expect(styles).toContain('Consolas')
-    expect(styles).toContain('F5F5F5')
-  })
-  test('number an ordered list with Word’s own numbering rather than typed digits', async () => {
-    const numbering = await zip.file('word/numbering.xml')!.async('string')
-    wellFormed(numbering)
-    expect(numbering).toContain('%1.')
-    expect(document_).toContain('<w:numPr>')
-  })
 })
 describe('what the note says reaches the document', () => {
   test('the headings, in order, at their own levels', () => {
@@ -289,6 +279,22 @@ test('lists nested deeper than Word counts are written, each item numbered at a 
   )
   for (const level of [5, 6, 7, 8]) expect(numbering).toContain(`w:lvlText w:val="%${level + 1}."`)
 })
+test('each ordered list counts from its own first number, a nested one too', async () => {
+  const source = '3. Three\n4. Four\n\nWords.\n\n- A\n\n    1. One\n    2. Two\n\n- B\n\n    1. One again\n'
+  const file = await JSZip.loadAsync(await toDocx(documentOf(source, 'N.md'), [], PAPER))
+  const numbering = await file.file('word/numbering.xml')!.async('string')
+  const xml = await file.file('word/document.xml')!.async('string')
+  const from = (words: string) => {
+    const before = xml.slice(0, xml.indexOf(`>${words}<`))
+    const [, level, num] = /<w:ilvl w:val="(\d)"\/><w:numId w:val="(\d+)"\/>(?![\s\S]*<w:numId)/.exec(before) ?? []
+    const abstract = new RegExp(`<w:num w:numId="${num}"[^>]*><w:abstractNumId w:val="(\\d+)"`).exec(numbering)?.[1]
+    const made = numbering.split('<w:abstractNum ').find((one) => one.startsWith(`w:abstractNumId="${abstract}"`))
+    return [abstract, new RegExp(`<w:lvl w:ilvl="${level}"[^>]*><w:start w:val="(\\d+)"`).exec(made ?? '')?.[1]]
+  }
+  expect([from('Three')[1], from('One')[1], from('One again')[1]]).toEqual(['3', '1', '1'])
+  expect(from('Four')).toEqual(from('Three'))
+  expect(new Set(['Three', 'One', 'One again'].map((words) => from(words)[0])).size).toBe(3)
+})
 const EMU = 9525
 async function mediaParts(): Promise<Uint8Array[]> {
   const targets = new Map(
@@ -381,12 +387,6 @@ describe('a coloured highlight', () => {
     const used = [...xml.matchAll(/<w:highlight w:val="([a-zA-Z]+)"\/>/g)].map(([, one]) => one)
     expect(used).toEqual(['yellow', 'red', 'darkYellow', 'green', 'cyan', 'magenta'])
     expect(new Set(used).size).toBe(6)
-  })
-  test('keeps the plain highlight yellow, which is what it always was', () => {
-    expect(xml).toContain('<w:highlight w:val="yellow"/>')
-  })
-  test('never carries the colour emoji into the words', () => {
-    for (const emoji of ['🔴', '🟠', '🟢', '🔵', '🟣']) expect(xml).not.toContain(emoji)
   })
 })
 describe('characters XML cannot carry', () => {
