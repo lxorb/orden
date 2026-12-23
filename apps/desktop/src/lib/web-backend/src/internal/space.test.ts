@@ -1,5 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { contentsOf, type Read, sentWas, type Token, wasOf } from '@orden/contracts'
+import { sha256 } from '../../../platform/src/api'
 import { webInvoke } from '../web/commands'
 import { meta, mountRows } from '../web/store'
 import { InternalFolder } from './folder'
@@ -426,8 +428,8 @@ beforeAll(async () => {
 let count = 0
 const fresh = (root: string) => `${root}/Note ${String((count += 1))}.md`
 const write = (path: string, content: string) => webInvoke('write_note', { path, content })
-async function token(path: string): Promise<string> {
-  const read = await webInvoke<{ token?: string }>('look_note', { path })
+async function token(path: string): Promise<Token> {
+  const read = await webInvoke<{ token?: Token }>('look_note', { path })
   if (!read.token) throw new Error(`${path} gave no token`)
   return read.token
 }
@@ -455,28 +457,28 @@ describe.each(Object.entries(ROOTS))('in %s, what is compared is what is changed
       await write(path, 'words')
       expect(await act(asked, path, { token: was })).toEqual(landed(name))
     })
-    test('compares in the same step that acts: a write landing after the compare is kept', async () => {
+    test('over a file written to since the read answers changed and keeps what was written', async () => {
       const path = fresh(root)
       await write(path, 'words')
       const was = await token(path)
-      hashing.next = () => write(path, 'theirs')
+      await write(path, 'theirs')
       expect(await act(asked, path, { token: was })).toBe('changed')
       expect(await words(path)).toBe('theirs')
     })
-    test('over a file deleted after the compare answers changed and makes nothing', async () => {
+    test('over a file deleted since the read answers changed and makes nothing', async () => {
       const path = fresh(root)
       await write(path, 'words')
       const was = await token(path)
-      hashing.next = () => webInvoke('delete_note', { path })
+      await webInvoke('delete_note', { path })
       expect(await act(asked, path, { token: was })).toBe('changed')
       expect(await words(path)).toBeNull()
     })
-    test('over a file renamed after the compare answers changed and leaves the moved file', async () => {
+    test('over a file renamed since the read answers changed and leaves the moved file', async () => {
       const path = fresh(root)
       const to = `${path}.moved.md`
       await write(path, 'words')
       const was = await token(path)
-      hashing.next = () => webInvoke('rename_note', { from: path, to })
+      await webInvoke('rename_note', { from: path, to })
       expect(await act(asked, path, { token: was })).toBe('changed')
       expect(await words(path)).toBeNull()
       expect(await words(to)).toBe('words')
@@ -504,11 +506,15 @@ describe('in the browser store, a was', () => {
     const found = await webInvoke<{ notes: { path: string; icon?: string }[] }>('scan_links', { root })
     expect(found.notes.find((one) => one.path === 'Board.canvas')?.icon).toBe('rocket')
   })
-  test('carries the token the desktop gives a file with no identity: a hash of nothing and one of every byte', async () => {
+  test('over words is those words, so a save hashes nothing, and their hash is had where it is asked for', async () => {
     const path = fresh('/Notes')
-    await write(path, 'words')
-    const nothing = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
-    const words = 'dba36bffa5cab0f922d087a3aeb179f9d4e745df40b323e1b1471402848c8a3e'
-    expect(await token(path)).toBe(`${nothing}.${words}`)
+    const hashed = vi.fn(() => Promise.resolve())
+    await write(path, '\uFEFFwords')
+    hashing.next = hashed
+    const read = await webInvoke<Read>('look_note', { path })
+    expect(await webInvoke('write_note', { path, content: 'mine', was: sentWas(wasOf(read)) })).toBeNull()
+    expect(hashed).not.toHaveBeenCalled()
+    hashing.next = null
+    expect(await contentsOf(read, sha256)).toBe(await sha256(new TextEncoder().encode('\uFEFFwords')))
   })
 })

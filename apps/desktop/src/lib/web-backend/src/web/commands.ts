@@ -19,7 +19,7 @@ import {
 } from '../../../platform/src/api'
 import { holderOf, paperOf, PDF_SIDECAR } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
-import { type Read, tokenFor, WELCOME, WELCOME_PATH, WELCOME_SPACE, type WroteOver } from '@orden/contracts'
+import { type Read, type Token, tokenFor, WELCOME, WELCOME_PATH, WELCOME_SPACE, type WroteOver } from '@orden/contracts'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { markSeeded, markSeedSpace, wasSeeded } from '../../../seeded/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
@@ -79,17 +79,19 @@ function pieceOf(base64: string, start: number, most: number): Uint8Array {
   const bytes = fromBase64(base64.slice(group * 4, Math.ceil((start + most) / 3) * 4))
   return bytes.slice(start - group * 3, start - group * 3 + most)
 }
-const tokenOf = async (row: Held): Promise<string> =>
-  tokenFor(await sha256(''), await sha256('content' in row ? row.content : fromBase64(row.data)))
-type Asked = 'none' | { token: string | null }
+const tokenOf = async (row: Held): Promise<Token> =>
+  'content' in row ? () => row.content : tokenFor(await sha256(''), await sha256(fromBase64(row.data)))
+type Asked = 'none' | { token: Token | null }
 function askedOf(path: string, was: unknown): Asked | undefined {
   if (was === undefined || was === null || was === 'none') return was ?? undefined
   const token = isRecord(was) ? (was.token ?? null) : undefined
-  if (token === null || isString(token)) return { token }
+  if (token === null || isString(token) || typeof token === 'function') return { token: token as Token }
   throw new Error(`${path} came with a was that is not understood`)
 }
-async function readAs(path: string, token: string | null, raw?: unknown): Promise<Held | null> {
-  const row = token === null ? null : await rowAt(path, raw)
+async function readAs(path: string, token: Token | null, raw?: unknown): Promise<Held | null> {
+  if (token === null) return null
+  if (typeof token === 'function') return { content: token() }
+  const row = await rowAt(path, raw)
   return row && (await tokenOf(row)) === token ? row : null
 }
 async function seenAt(path: string, asked: Asked): Promise<Held | 'changed'> {
