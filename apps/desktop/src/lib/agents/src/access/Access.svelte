@@ -5,7 +5,7 @@
   import { cubicOut } from 'svelte/easing'
   import { account, connectors } from '../../../accounts/src/api'
   import AgentMark from '../settings/AgentMark.svelte'
-  import { tauriCrate } from '../settings/crate'
+  import { grants, tauriCrate } from '../settings/crate'
   import { AgentsPane } from '../settings/pane.svelte'
   import { reach } from '../settings/reach.svelte'
   import { settingsWindow } from '@orden/contracts'
@@ -17,7 +17,7 @@
   const { ondetail }: { ondetail?: (open: boolean) => void } = $props()
   const CHOICE_KEY = 'orden:access-choice'
   const local = reach.offered
-  const pane = local ? new AgentsPane(reach.standIn ?? tauriCrate) : null
+  const pane = reach.standIn ? new AgentsPane(reach.standIn) : local ? new AgentsPane(tauriCrate, grants) : null
   $effect(() => {
     if (!pane) return
     void pane.open()
