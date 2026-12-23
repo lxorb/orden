@@ -80,13 +80,14 @@ export class TodoStore {
   opened(how: Opening): Promise<void> {
     this.server = how.server
     this.device = how.device
-    if (how.owner === this.owner) {
-      if (this.server) void this.opening.then(() => this.exchange())
-      return this.opening
-    }
     this.owner = how.owner
+    const opening = this.settled()
+    if (this.server) void this.exchange()
+    return opening
+  }
+  private settled(owner = this.owner): Promise<void> {
     this.opening = this.opening
-      .then(() => this.switchTo(how.owner))
+      .then(() => (owner === undefined || owner === this.openedFor ? undefined : this.switchTo(owner)))
       .catch((error: unknown) => {
         this.world.warn(`the todos did not open: ${String(error)}`)
       })
@@ -105,7 +106,11 @@ export class TodoStore {
       () => this.told(),
       () => channel?.postMessage('changed'),
     )
-    if (channel) channel.onmessage = () => void records.load()
+    const read = () =>
+      records
+        .load()
+        .catch((error: unknown) => this.world.warn(`the todos of another window were not read: ${String(error)}`))
+    if (channel) channel.onmessage = () => void read()
     const close = () => {
       channel?.close()
       channel = null
@@ -124,7 +129,6 @@ export class TodoStore {
     }
     this.open = { owner, records, close }
     this.told()
-    if (this.server) void this.exchange()
   }
   private async carry(into: TodoRecords): Promise<void> {
     const local = await this.world.openDisk(null)
@@ -174,7 +178,7 @@ export class TodoStore {
     return (await this.openRecords()) !== null
   }
   private async openRecords(): Promise<TodoRecords | null> {
-    await this.opening
+    await this.settled()
     return this.open?.records ?? null
   }
   todo(id: string): Todo | null {
@@ -286,6 +290,7 @@ export class TodoStore {
   }
   readonly exchange = oneAtATime(() => this.exchanged())
   private async exchanged(): Promise<boolean> {
+    await this.settled()
     const { server, open } = this
     if (!server || !open || open.owner !== this.owner) return false
     try {

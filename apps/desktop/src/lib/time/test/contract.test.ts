@@ -266,6 +266,43 @@ describe('a change the disk refuses', () => {
     expect(await store.keeps(() => store.addActivity('After'))).toBeNull()
     expect(store.activities).toEqual([])
   })
+  test('and records that did not open once are opened by the next look, not only by a restart', async () => {
+    const disk = memory('once')
+    ;(await opened(disk)).addActivity('Kept')
+    let refusals = 1
+    const store = new TimeStore(() => (refusals-- > 0 ? Promise.reject(new Error('disk full')) : Promise.resolve(disk)))
+    await store.opened(at)
+    expect(store.ready).toBe(false)
+    await store.exchange()
+    expect(store.activities.map((one) => one.name)).toEqual(['Kept'])
+    expect(await store.keeps(() => store.addActivity('Now'))).not.toBeNull()
+  })
+  test('and the records of one account are neither shown nor written to the next while those of the next open again', async () => {
+    const [anna, ben, none] = [memory('anna'), memory('ben'), memory('none')]
+    let refusals = 1
+    let go: () => void = () => undefined
+    const gate = new Promise<void>((done) => (go = done))
+    const store = new TimeStore(async (owner) => {
+      if (owner !== 'ben') return owner === null ? none : anna
+      if (refusals-- > 0) throw new Error('disk full')
+      await gate
+      return ben
+    })
+    await store.opened({ ...at, owner: 'anna' })
+    const hers = store.addActivity('Hers')
+    await store.keeps(() => null)
+    await store.opened({ ...at, owner: 'ben' })
+    expect(store.activities).toEqual([])
+    const again = store.exchange()
+    await new Promise((done) => setTimeout(done, 5))
+    store.changeActivity(hers.id, { tint: 'teal' })
+    store.addActivity('His')
+    go()
+    await again
+    await store.keeps(() => null)
+    expect((await ben.rows()).map((row) => row.value?.name)).toEqual(['His'])
+    expect((await opened(anna)).activities.map((one) => one.name)).toEqual(['Hers'])
+  })
   test('and one made while the records open lands on the disk once they are', async () => {
     const disk = memory('early')
     const store = new TimeStore(() => Promise.resolve(disk))

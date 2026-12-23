@@ -24,6 +24,25 @@ test('a page of the account the disk refused is not passed over: it is asked for
   expect(await store.exchange()).toBe(true)
   expect((await disk.items()).map((one) => one.fields.title)).toEqual(['From the phone'])
 })
+test('todos the disk would not open once are opened by the next look or the next change, not only by a restart', async () => {
+  const disk = new MemoryTodoDisk()
+  const first = on(disk)
+  await first.opened({ owner: null, server: null, device: 'laptop' })
+  await first.add({ title: 'Kept' })
+  let refusals = 2
+  const store = new TodoStore({
+    openDisk: () => (refusals-- > 0 ? Promise.reject(new Error('disk full')) : Promise.resolve(disk)),
+    now: () => Date.parse('2026-12-22T12:00:00'),
+    channel: () => null,
+    warn: () => undefined,
+    later: () => () => undefined,
+  })
+  await store.opened({ owner: null, server: null, device: 'laptop' })
+  expect((await store.add({ title: 'Too early' })).ok).toBe(false)
+  await store.exchange()
+  expect(store.todos.map((one) => one.title)).toEqual(['Kept'])
+  expect((await store.add({ title: 'Now' })).ok).toBe(true)
+})
 test('what the disk took is told as kept, though the account changed hands before it answered', async () => {
   const disk = new MemoryTodoDisk()
   const others: string[] = []

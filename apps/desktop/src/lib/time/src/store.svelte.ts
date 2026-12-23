@@ -89,10 +89,12 @@ export class TimeStore {
     this.minutesRead.clear()
     this.server = how.server
     this.device = how.device
-    if (how.owner === this.owner) return this.opening
     this.owner = how.owner
+    return this.settled(how.owner)
+  }
+  private settled(owner = this.owner): Promise<void> {
     this.opening = this.opening
-      .then(() => this.switchTo(how.owner))
+      .then(() => (owner === undefined || owner === this.openedFor ? undefined : this.switchTo(owner)))
       .catch((error: unknown) => {
         log('warn', `time records did not open: ${String(error)}`)
         const early = this.early()
@@ -109,15 +111,26 @@ export class TimeStore {
   }
   private async switchTo(owner: string | null): Promise<void> {
     const open = this.onDisk()
-    this.disk = open ? null : 'awaited'
-    open?.close()
+    if (open) {
+      open.close()
+      this.openedFor = undefined
+      this.ledger = new Ledger()
+      this.undos = this.redos = []
+      this.shown()
+    }
+    this.disk = 'awaited'
     this.channel?.close()
     this.channel = null
     this.ready = false
     const disk = await this.open(owner)
-    if (owner !== null) await this.carry(disk)
     const ledger = new Ledger()
-    await this.load(disk, ledger)
+    try {
+      if (owner !== null) await this.carry(disk)
+      await this.load(disk, ledger)
+    } catch (error) {
+      disk.close()
+      throw error
+    }
     const early = this.early()
     this.disk = disk
     this.openedFor = owner
@@ -482,7 +495,7 @@ export class TimeStore {
   }
   readonly exchange = oneAtATime(() => this.exchanged())
   private async exchanged(): Promise<void> {
-    await this.opening
+    await this.settled()
     const { server, ledger, channel } = this
     const disk = this.onDisk()
     if (!server || !disk || this.openedFor !== this.owner) return
