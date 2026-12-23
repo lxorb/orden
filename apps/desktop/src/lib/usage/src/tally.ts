@@ -1,93 +1,42 @@
 import { dayOf, settingName, usageName, type UsageStartup, type UsageVia } from '@orden/sync-core'
-import { afterQuiet, isRecord, keepJson, stored } from '../../platform/src/api'
-import { USAGE_DAYS, usageChoice } from './choice.svelte'
+import { EMPTY, type Tallies, type Tally, usageChoice } from './choice.svelte'
 
-export interface Tally {
-  commands: Record<string, Partial<Record<UsageVia, number>>>
-  features: Record<string, number>
-  tabs: Record<string, number>
-  settings: Record<string, Record<string, number>>
-  onboarding: Record<string, number>
-  startup: Partial<Record<UsageStartup, number>>
-}
-export type Tallies = Record<string, Tally>
-const SAVED_AFTER = 2000
-export function emptyTally(): Tally {
-  return { commands: {}, features: {}, tabs: {}, settings: {}, onboarding: {}, startup: {} }
-}
-let held: Tallies | null = null
-export function storedTallies(): Tallies {
-  const kept = stored(USAGE_DAYS)
-  if (!isRecord(kept)) return {}
-  const tallies: Tallies = {}
-  for (const [day, one] of Object.entries(kept)) {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(day) && isRecord(one)) tallies[day] = { ...emptyTally(), ...one }
-  }
-  return tallies
-}
-export function saveTallies(): void {
-  saving.cancel()
-  if (held) keepJson(USAGE_DAYS, held)
-}
-const saving = afterQuiet(saveTallies, SAVED_AFTER, SAVED_AFTER)
 export function takeTallies(before: string): Tallies {
-  saveTallies()
-  const all = storedTallies()
-  const taken: Tallies = {}
-  const left: Tallies = {}
-  for (const [day, one] of Object.entries(all)) {
-    if (day < before) taken[day] = one
-    else left[day] = one
-  }
-  held = left
-  keepJson(USAGE_DAYS, left)
-  return taken
+  const all = Object.entries(usageChoice.days.value)
+  const taken = all.filter(([day]) => day < before)
+  if (taken.length)
+    usageChoice.days.change((days) => Object.fromEntries(Object.entries(days).filter(([day]) => day >= before)))
+  return Object.fromEntries(taken)
 }
-export function forgetTallies(): void {
-  saving.cancel()
-  held = {}
-}
-function today(): Tally | null {
-  if (!usageChoice.helping) return null
-  held ??= storedTallies()
+function count(make: (tally: Tally) => Partial<Tally>): void {
   const day = dayOf(Date.now())
-  const tally = (held[day] ??= emptyTally())
-  saving()
-  return tally
+  usageChoice.days.change((days) => {
+    if (!usageChoice.helping) return days
+    const tally = days[day] ?? EMPTY
+    return { ...days, [day]: { ...tally, ...make(tally) } }
+  })
 }
-function add(counts: Partial<Record<string, number>>, key: string, by = 1): void {
-  counts[key] = (counts[key] ?? 0) + by
-}
+const plus = <Counts extends Partial<Record<string, number>>>(counts: Counts | undefined, key: string, by = 1) =>
+  ({ ...counts, [key]: (counts?.[key] ?? 0) + by }) as Counts
 export function ran(id: string | undefined, via: UsageVia): void {
   const name = id ? usageName(id) : null
-  if (!name) return
-  const tally = today()
-  if (!tally) return
-  add((tally.commands[name] ??= {}), via)
+  if (name) count(({ commands }) => ({ commands: { ...commands, [name]: plus(commands[name], via) } }))
 }
 export function changed(key: string | undefined, value: unknown): void {
   const id = key ? settingName(key) : null
   if (!id) return
   const said = typeof value === 'boolean' ? (value ? 'on' : 'off') : typeof value === 'string' ? value : ''
   const name = usageName(said) === said && !said.includes(':') ? said : 'other'
-  const tally = today()
-  if (!tally) return
-  add((tally.settings[id] ??= {}), name)
+  count(({ settings }) => ({ settings: { ...settings, [id]: plus(settings[id], name) } }))
 }
 export function stepped(step: string): void {
   const name = usageName(step)
-  const tally = name ? today() : null
-  if (name && tally) add(tally.onboarding, name)
+  if (name) count(({ onboarding }) => ({ onboarding: plus(onboarding, name) }))
 }
-export function spent(kind: 'features' | 'tabs', name: string, minutes = 1): void {
+export function spent(kind: 'features' | 'tabs', name: string): void {
   const known = usageName(name)
-  const tally = known ? today() : null
-  if (known && tally) add(tally[kind], known, minutes)
+  if (known) count((tally) => ({ [kind]: plus(tally[kind], known) }))
 }
 export function started(bucket: UsageStartup): void {
-  const tally = today()
-  if (tally) add(tally.startup, bucket)
+  count(({ startup }) => ({ startup: plus(startup, bucket) }))
 }
-usageChoice.changes.add(() => {
-  if (!usageChoice.helping) forgetTallies()
-})
