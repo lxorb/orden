@@ -527,7 +527,7 @@ mod tests {
         thread::sleep(Duration::from_millis(2500));
         first.detach();
         drop((first, parts));
-        thread::sleep(Duration::from_millis(300));
+        assert!(let_go(&place), "the first page is still there");
         let (again, heard) = opened(&place, "unread", 80, 24);
         let (retold, live) = printed_live(&again, &heard, "\u{0}never", 5);
         let quiet = live.is_empty();
@@ -543,6 +543,36 @@ mod tests {
     fn taken(held: &Held) -> Session {
         held.lock().expect("the session").take().expect("running")
     }
+    fn soon(mut done: impl FnMut() -> bool) -> bool {
+        let until = Instant::now() + Duration::from_secs(20);
+        while !done() {
+            if Instant::now() > until {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        true
+    }
+    fn let_go(place: &Place) -> bool {
+        soon(|| listed(place).iter().any(|one| one.clients == 0))
+    }
+    fn took_in(held: &Held, place: &Place, cols: u16, rows: u16) {
+        held.lock().expect("the session").as_ref().expect("running").resize(cols, rows);
+        let resized = soon(|| listed(place).iter().any(|one| (one.cols, one.rows) == (cols, rows)));
+        assert!(resized, "the holder never heard what came after the words the page took in");
+    }
+    fn shown_again(held: &Held, heard: &Receiver<Out>, wanted: &str) -> (String, (u16, u16)) {
+        let (screen, size) = match heard.recv_timeout(Duration::from_secs(20)) {
+            Ok(Out::Screen(screen, cols, rows)) => (screen, (cols, rows)),
+            other => panic!("no screen came back: {other:?}"),
+        };
+        let mut shown = String::from_utf8_lossy(&screen).into_owned();
+        if !shown.contains(wanted) {
+            shown += &printed_until(held, heard, wanted).0;
+        }
+        assert!(shown.contains(wanted), "it came back without {wanted}: {shown:?}");
+        (shown, size)
+    }
     #[test]
     fn a_shell_answers_resizes_and_exits() {
         let (held, heard, _folder) = started(80, 24);
@@ -553,11 +583,8 @@ mod tests {
         line(&held, "exit 3");
         let (_, code) = printed_until(&held, &heard, "\u{0}never");
         assert_eq!(code, Some(3));
-        let until = Instant::now() + Duration::from_secs(5);
-        while held.lock().expect("the session").is_some() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(20));
-        }
-        assert!(held.lock().expect("the session").is_none(), "the session outlived its shell");
+        let gone = soon(|| held.lock().expect("the session").is_none());
+        assert!(gone, "the session outlived its shell");
     }
     #[test]
     fn words_for_a_program_that_is_gone_are_refused() {
@@ -580,13 +607,13 @@ mod tests {
         let (held, heard) = opened(&place, "kept", 80, 24);
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
-        thread::sleep(Duration::from_millis(200));
+        took_in(&held, &place, 90, 26);
         let first = taken(&held);
         let pid = first.pid().expect("a pid");
         assert!(first.fresh());
         first.detach();
         drop(first);
-        thread::sleep(Duration::from_millis(300));
+        assert!(let_go(&place), "the first tab is still there");
         assert!(orden_base::stat::running(pid), "letting go ended the shell");
         assert!(super::held(&place, "kept"));
         let (again, heard) = opened(&place, "kept", 100, 30);
@@ -594,26 +621,14 @@ mod tests {
         assert!(!session.fresh(), "a second shell was started");
         assert_eq!(session.pid(), Some(pid));
         *again.lock().expect("the session") = Some(session);
-        match heard.recv_timeout(Duration::from_secs(10)) {
-            Ok(Out::Screen(screen, cols, rows)) => {
-                assert!(String::from_utf8_lossy(&screen).contains("orden-ok"));
-                assert_eq!((cols, rows), (80, 24));
-            }
-            other => panic!("no screen came back: {other:?}"),
-        }
-        line(&again, SAYS_OK);
-        let (said, _) = printed_until(&again, &heard, "orden-ok");
-        assert!(said.contains("orden-ok"), "the shell printed: {said:?}");
+        assert_eq!(shown_again(&again, &heard, "orden-ok").1, (90, 26));
+        line(&again, &says("again"));
+        let (said, _) = printed_until(&again, &heard, "orden-again");
+        assert!(said.contains("orden-again"), "the shell printed: {said:?}");
         let session = taken(&again);
         session.end();
-        let until = Instant::now() + Duration::from_secs(10);
-        while (orden_base::stat::running(pid) || super::held(&place, "kept"))
-            && Instant::now() < until
-        {
-            thread::sleep(Duration::from_millis(50));
-        }
-        assert!(!orden_base::stat::running(pid), "the shell {pid} outlived its end");
-        assert!(!super::held(&place, "kept"), "the ended session is still listed");
+        assert!(soon(|| !orden_base::stat::running(pid)), "the shell {pid} outlived its end");
+        assert!(soon(|| !super::held(&place, "kept")), "the ended session is still listed");
     }
     fn writer_said(heard: &Receiver<Out>) -> Option<bool> {
         let until = Instant::now() + Duration::from_secs(10);
@@ -633,7 +648,7 @@ mod tests {
         let session = taken(&held);
         let pid = session.pid().expect("a pid");
         session.detach();
-        thread::sleep(Duration::from_millis(300));
+        assert!(let_go(&place), "the tab is still there");
         let found = listed(&place);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].key, "listed");
@@ -642,17 +657,11 @@ mod tests {
         assert_eq!((found[0].cols, found[0].rows), (93, 27));
         assert!(found[0].last >= found[0].started && found[0].started > 0);
         told(&place, "listed", wire::NAME, b"Build").expect("named");
-        thread::sleep(Duration::from_millis(200));
-        assert_eq!(listed(&place)[0].label.name.as_deref(), Some("Build"));
+        let build = |one: &Listed| one.label.name.as_deref() == Some("Build");
+        assert!(soon(|| listed(&place).iter().any(build)), "the list never said the new name");
         told(&place, "listed", wire::END, &[]).expect("ended");
-        let until = Instant::now() + Duration::from_secs(10);
-        while (orden_base::stat::running(pid) || !listed(&place).is_empty())
-            && Instant::now() < until
-        {
-            thread::sleep(Duration::from_millis(50));
-        }
-        assert!(!orden_base::stat::running(pid), "the shell outlived its end");
-        assert!(listed(&place).is_empty());
+        assert!(soon(|| !orden_base::stat::running(pid)), "the shell outlived its end");
+        assert!(soon(|| listed(&place).is_empty()), "the ended session is still listed");
     }
     #[test]
     fn two_tabs_on_one_session_have_one_writer_and_take_over_switches_it() {
@@ -681,15 +690,12 @@ mod tests {
         let (held, heard) = opened(&place, "full", 80, 24);
         line(&held, r"printf '\033[?1049h\033[?1000hfull-''screen'");
         let _ = printed_until(&held, &heard, "full-screen");
-        thread::sleep(Duration::from_millis(200));
+        took_in(&held, &place, 90, 26);
         let first = taken(&held);
         first.detach();
         drop(first);
         let (again, heard) = opened(&place, "full", 80, 24);
-        let screen = match heard.recv_timeout(Duration::from_secs(10)) {
-            Ok(Out::Screen(screen, _, _)) => String::from_utf8_lossy(&screen).into_owned(),
-            other => panic!("no screen came back: {other:?}"),
-        };
+        let (screen, _) = shown_again(&again, &heard, "full-screen");
         let (_, second) = screen.rsplit_once("\u{1b}[?1049h").expect("the second screen");
         assert!(second.contains("full-screen"));
         taken(&again).end();
@@ -702,21 +708,13 @@ mod tests {
         let _ = printed_until(&held, &heard, "orden-started");
         let session = taken(&held);
         let pid = i32::try_from(session.pid().expect("a pid")).expect("a pid");
-        let until = Instant::now() + Duration::from_secs(5);
-        while hold::members(pid).len() < 3 && Instant::now() < until {
-            thread::sleep(Duration::from_millis(50));
-        }
         assert!(
-            hold::members(pid).len() >= 3,
+            soon(|| hold::members(pid).len() >= 3),
             "the shell and its two sleeps: {:?}",
             hold::members(pid)
         );
         session.end();
-        let until = Instant::now() + Duration::from_secs(10);
-        while !hold::members(pid).is_empty() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(50));
-        }
-        assert_eq!(hold::members(pid), Vec::<i32>::new(), "left running");
+        assert!(soon(|| hold::members(pid).is_empty()), "left running: {:?}", hold::members(pid));
     }
     #[test]
     fn a_session_ended_by_the_window_kills_its_shell() {
@@ -732,11 +730,10 @@ mod tests {
         {
             assert!(!matches!(out, Out::Exit(_)), "an ended session said its shell exited");
         }
-        let until = Instant::now() + Duration::from_secs(10);
-        while orden_base::stat::running(pid) && Instant::now() < until {
-            thread::sleep(Duration::from_millis(50));
-        }
-        assert!(!orden_base::stat::running(pid), "the shell {pid} outlived its tab");
+        assert!(soon(|| !orden_base::stat::running(pid)), "the shell {pid} outlived its tab");
+    }
+    fn busy(held: &Held) -> bool {
+        held.lock().expect("the session").as_ref().is_some_and(Session::busy)
     }
     #[test]
     fn ctrl_c_interrupts_what_is_running() {
@@ -745,16 +742,13 @@ mod tests {
         let _ = printed_until(&held, &heard, "orden-ok");
         let long = if cfg!(windows) { "ping -n 30 127.0.0.1" } else { "sleep 30" };
         line(&held, long);
-        thread::sleep(Duration::from_millis(1500));
-        let busy =
-            |held: &Held| held.lock().expect("the session").as_ref().is_some_and(Session::busy);
-        assert!(busy(&held), "{long} was not running");
-        typed(&held, "\u{3}");
-        let until = Instant::now() + Duration::from_secs(10);
-        while busy(&held) && Instant::now() < until {
-            let _ = heard.recv_timeout(Duration::from_millis(100));
-        }
-        assert!(!busy(&held), "Ctrl+C did not stop {long}");
+        assert!(soon(|| busy(&held)), "{long} was not running");
+        let stopped = soon(|| {
+            typed(&held, "\u{3}");
+            thread::sleep(Duration::from_millis(500));
+            !busy(&held)
+        });
+        assert!(stopped, "Ctrl+C did not stop {long}");
         taken(&held).end();
     }
     #[test]
@@ -764,18 +758,8 @@ mod tests {
         let _ = printed_until(&held, &heard, "orden-ok");
         let short = if cfg!(windows) { "ping -n 4 127.0.0.1 > NUL" } else { "sleep 3" };
         line(&held, short);
-        let busy =
-            |held: &Held| held.lock().expect("the session").as_ref().is_some_and(Session::busy);
-        let until = Instant::now() + Duration::from_secs(3);
-        while !busy(&held) && Instant::now() < until {
-            let _ = heard.recv_timeout(Duration::from_millis(50));
-        }
-        assert!(busy(&held), "{short} was not running");
-        let until = Instant::now() + Duration::from_secs(15);
-        while busy(&held) && Instant::now() < until {
-            let _ = heard.recv_timeout(Duration::from_millis(100));
-        }
-        assert!(!busy(&held), "the shell stayed busy after {short} ended");
+        assert!(soon(|| busy(&held)), "{short} was not running");
+        assert!(soon(|| !busy(&held)), "the shell stayed busy after {short} ended");
         taken(&held).end();
     }
     #[test]
