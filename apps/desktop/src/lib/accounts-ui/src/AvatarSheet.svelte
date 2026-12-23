@@ -22,6 +22,7 @@
   let busy = $state(false)
   let wrong = $state<string | null>(null)
   let stream = $state<MediaStream | null>(null)
+  let stopCamera: () => void = () => undefined
   let video = $state<HTMLVideoElement>()
   const size = $derived(picture ?? EMPTY)
   const zoom = $derived(zoomOf(box, size))
@@ -60,19 +61,23 @@
       busy = false
     }
   }
-  async function startCamera() {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1280 } },
-        audio: false,
+  function openCamera(): () => void {
+    const opening = navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 } },
+      audio: false,
+    })
+    opening.then(
+      (opened) => (stream = opened),
+      (error: unknown) => (wrong = message(error, 'the camera could not be opened')),
+    )
+    return () => {
+      stream = null
+      const stopped = opening.then((opened) => {
+        for (const track of opened.getTracks()) track.stop()
+        stream = null
       })
-    } catch (error) {
-      wrong = message(error, 'the camera could not be opened')
+      stopped.catch(() => undefined)
     }
-  }
-  function stopCamera() {
-    for (const track of stream?.getTracks() ?? []) track.stop()
-    stream = null
   }
   async function shutter() {
     if (!video?.videoWidth) return
@@ -94,7 +99,7 @@
   })
   onMount(() => {
     if ('file' in source) void take(source.file)
-    else void startCamera()
+    else stopCamera = openCamera()
     return () => {
       stopCamera()
       bitmap?.close()
