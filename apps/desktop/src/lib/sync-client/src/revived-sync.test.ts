@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { CALM, simulate, type Step } from '@orden/sync-core/sim'
 import { EngineDevice } from '../test/sim-device'
-import { memoryStorage } from '../test/memory-storage'
+import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')

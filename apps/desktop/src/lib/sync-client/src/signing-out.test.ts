@@ -1,6 +1,6 @@
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../test/memory-storage'
+import { memoryStorage } from '../../../../test/disk'
 
 const forgotten = vi.hoisted(() => [] as string[])
 vi.mock('./store', async (importOriginal) => ({
