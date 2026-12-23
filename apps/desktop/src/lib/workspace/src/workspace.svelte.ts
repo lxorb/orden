@@ -2400,6 +2400,7 @@ class Workspace {
     return (id ? this.tabs.find((tab) => tab.id === id) : null) ?? null
   }
   private walked(tab: Tab, path: string) {
+    tab.going = null
     if (samePath(tab.trail[tab.at], path)) return
     const behind = tab.trail.slice(0, tab.at + 1)
     tab.trail = [...behind, path].slice(-TRAIL)
@@ -2407,11 +2408,15 @@ class Workspace {
   }
   async walk(to: number, id: string | null = this.activeTabId) {
     const tab = this.tabs.find((one) => one.id === id)
-    if (!tab || to < 0 || to >= tab.trail.length || to === tab.at) return
-    const path = tab.trail[to]
-    if (path === undefined) return
+    const path = tab?.trail[to]
+    if (!tab || path === undefined) return
+    const going = to === tab.at ? null : { to, path }
+    tab.going = going
+    if (!going) return
     this.flush()
     const note = await this.opened.opening(path, () => this.stepped(tab, path))
+    if (tab.going !== going) return
+    tab.going = null
     if (!note) return
     tab.note = note
     tab.at = to
@@ -2424,10 +2429,13 @@ class Workspace {
   }
   private async stepped(tab: Tab, path: string): Promise<NoteDoc | null> {
     const read = await this.lookAt(path, tab.note.seenIn)
+    const awaited = samePath(tab.going?.path ?? null, path)
     if (read.kind === 'text') {
-      tab.note = this.opened.make({ kind: 'note', path, name: nameOf(path), text: read.text, dirty: false })
-      return tab.note
+      const note = this.opened.make({ kind: 'note', path, name: nameOf(path), text: read.text, dirty: false })
+      if (awaited) tab.note = note
+      return note
     }
+    if (!awaited) return null
     if (read.kind === 'unread') (await import('./notices.svelte')).unread.say(path)
     else {
       const behind = tab.trail.slice(0, tab.at).filter((one) => samePath(one, path)).length
@@ -2454,7 +2462,7 @@ class Workspace {
     if (ask !== 'plain') void this.stepAside(tab, by, ask)
     else if (tab.kind === 'web') void webPages().step(tab.id, by < 0 ? 'back' : 'forward')
     else if (tab.kind === 'explorer') void services().explorerStep(tab, by)
-    else void this.walk(tab.at + by, tab.id)
+    else void this.walk((tab.going?.to ?? tab.at) + by, tab.id)
   }
   private async stepAside(tab: Tab, by: -1 | 1, ask: TabAsk) {
     if (tab.kind === 'web') {

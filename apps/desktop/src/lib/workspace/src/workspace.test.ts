@@ -1148,6 +1148,18 @@ describe('walking back along a trail', () => {
     expect(workspace.documentAt('/space/a.md')).toBe(kept.note)
     expect(workspace.documents.filter((one) => one.path === '/space/a.md')).toHaveLength(1)
   })
+  test('goes one note further with every press, also while the last one still loads', async () => {
+    const looking = await preview('/space/a.md')
+    await preview('/space/b.md')
+    await preview('/space/c.md')
+    workspace.goBack(looking.id)
+    workspace.goBack(looking.id)
+    await vi.waitFor(() => expect(looking).toMatchObject({ path: '/space/a.md', at: 0, going: null }))
+    const onward = workspace.walk(1, looking.id)
+    workspace.goBack(looking.id)
+    await onward
+    expect(looking).toMatchObject({ path: '/space/a.md', at: 0, going: null })
+  })
   test('and leaves the pane that shares this tab’s document where it was', async () => {
     const looking = await preview('/space/a.md')
     await preview('/space/b.md')

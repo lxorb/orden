@@ -250,6 +250,7 @@ export class Tab {
   folds = $state.raw<readonly FoldLines[] | undefined>(undefined)
   trail = $state<readonly string[]>([])
   at = $state(0)
+  going: { readonly to: number; readonly path: string } | null = null
   get canGoBack(): boolean {
     return this.at > 0
   }
