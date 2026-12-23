@@ -103,6 +103,21 @@ describe('a chat’s window', () => {
     expect(view.messages.at(-1)).toMatchObject({ id: 'mine', body: 'hello', sending: false })
     expect(Math.min(...drawn)).toBeGreaterThanOrEqual(3)
   })
+  test('leaves what was marked unread on the screen unread until another message comes', async () => {
+    const account = new Account()
+    said(account, 3)
+    const { view, engine } = await opened(account)
+    const readSeq = () => engine.chats.get(CHAT)?.row?.readSeq
+    view.read(3)
+    expect(readSeq()).toBe(3)
+    view.markUnread(2)
+    view.read(3)
+    expect(readSeq()).toBe(1)
+    said(account, 1, 'user:cleo')
+    await engine.sync(CHAT)
+    view.read(4)
+    expect(readSeq()).toBe(4)
+  })
   test('keeps replies in their own list', async () => {
     const account = new Account()
     said(account, 2)

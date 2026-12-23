@@ -287,11 +287,13 @@ export class View extends Listing {
     return replies
   }
   read(seq: number): void {
-    if (!this.host.engine.readTo(this.chat, seq)) return
+    if (seq <= this.unreadTo || !this.host.engine.readTo(this.chat, seq)) return
     if (!this.socket?.read(seq)) this.readLater(seq, false)
   }
+  private unreadTo = 0
   markUnread(seq: number): void {
     const place = Math.max(0, seq - 1)
+    this.unreadTo = this.host.engine.chats.get(this.chat)?.seq ?? seq
     this.lineAt = place
     if (this.host.engine.readTo(this.chat, place, true)) this.readLater(place, true)
   }
