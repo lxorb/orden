@@ -3,7 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { downloadStarted, savesHere } from '../../../downloads/src/api'
   import { fade, LAYER, scale } from '../../../platform/src/api'
-  import { closeOnBack, overlays } from '../../../ui-kit/src/api'
+  import { layer } from '../../../ui-kit/src/api'
   import { Glyph } from '../../../chat-kit/src/api'
   import { isVideo } from './media'
   import { fileUrl, saveFile } from './urls.svelte'
@@ -21,8 +21,7 @@
     index = next
     zoomed = false
   }
-  $effect(() => overlays.show(onclose))
-  $effect(() => closeOnBack(true, onclose))
+  $effect(() => layer(true, onclose))
   function swiped(event: PointerEvent) {
     if (swipeFrom === null) return
     const moved = event.clientX - swipeFrom
