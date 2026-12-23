@@ -12,12 +12,12 @@ const heard = vi.hoisted(() => ({
   submitted: null as ((said: unknown) => void) | null,
   filled: [] as { target: unknown; values: Record<string, string>; submit: boolean }[],
   fills: true,
-  aliasFor: [] as (string | undefined)[],
+  aliasFor: [] as string[],
   added: [] as string[],
   refusals: 0,
 }))
 vi.mock('./new-alias', () => ({
-  newAlias: (_prefix: string | undefined, hostname: string | undefined) => {
+  newAlias: (hostname: string) => {
     heard.aliasFor.push(hostname)
     return Promise.resolve({
       id: 'alias-1',

@@ -6,11 +6,7 @@ import { aliasContentOf, defaultAsk } from './alias-make'
 import { aliasClient } from './aliases'
 import { pass } from './store.svelte'
 
-function titleFor(hostname: string | undefined, address: string): string {
-  if (!hostname) return address
-  return siteOf(`https://${hostname}`) ?? hostname
-}
-export async function newAlias(prefix?: string, hostname?: string): Promise<Item | null> {
+export async function newAlias(hostname: string): Promise<Item | null> {
   if (pass.state !== 'open') return null
   const account = await pass.aliasProvider()
   const vault = pass.vaultForNew()
@@ -18,14 +14,13 @@ export async function newAlias(prefix?: string, hostname?: string): Promise<Item
   const client = aliasClient(account.provider, account.key)
   const options = await client.options(hostname)
   if (!options.canCreate) return null
-  const typed = prefix?.trim() ?? ''
-  const ask = defaultAsk(account, options, typed === '' ? options.prefix : typed)
-  const note = hostname ?? ''
+  const ask = defaultAsk(account, options, options.prefix)
   const made =
     ask.prefix === '' || ask.suffix === ''
-      ? await client.random(note, hostname)
-      : await client.create({ ...ask, note }, hostname)
-  return await kept(client, vault, aliasContentOf(made, account.provider, titleFor(hostname, made.address)))
+      ? await client.random(hostname, hostname)
+      : await client.create({ ...ask, note: hostname }, hostname)
+  const title = siteOf(`https://${hostname}`) ?? hostname
+  return await kept(client, vault, aliasContentOf(made, account.provider, title))
 }
 async function kept(client: AliasClient, vault: string, content: Alias, folder?: string | null): Promise<Item> {
   try {

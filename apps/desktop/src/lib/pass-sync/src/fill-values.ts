@@ -1,89 +1,57 @@
 import { expiryOf, shortExpiry } from '@orden/pass/card'
-import type { Card, Identity, IdentityKey, Login } from '@orden/pass/types'
-import type { FieldRole, FormKind, PassForm } from './channel'
+import type { Card, Identity, Login } from '@orden/pass/types'
+import type { FieldRole, PassForm } from './channel'
 
-type RolePick = (role: FieldRole) => string | null
-export interface LoginFill {
-  login: Login
-  code: string | null
-  fresh: string | null
+function valuesBy(form: PassForm, by: Partial<Record<FieldRole, string | null>>): Record<string, string> {
+  return Object.fromEntries(
+    form.fields.flatMap(({ field, role, visible }) => {
+      const value = by[role]
+      return visible && value ? [[field, value]] : []
+    }),
+  )
 }
-const IDENTITY: Partial<Record<FieldRole, readonly IdentityKey[]>> = {
-  'given-name': ['firstName'],
-  'additional-name': ['middleName'],
-  'family-name': ['lastName'],
-  name: ['fullName'],
-  email: ['email', 'workEmail'],
-  tel: ['phone', 'secondPhone', 'workPhone'],
-  'street-address': ['street'],
-  'address-line2': ['floor'],
-  'postal-code': ['zip'],
-  'address-level2': ['city'],
-  'address-level1': ['state', 'county'],
-  country: ['country'],
-  organization: ['organization', 'company'],
-  bday: ['birthdate'],
-}
-function valuesBy(form: PassForm, pick: RolePick): Record<string, string> {
-  const values: Record<string, string> = {}
-  for (const one of form.fields) {
-    if (!one.visible) continue
-    const value = pick(one.role)
-    if (value) values[one.field] = value
-  }
-  return values
-}
-function firstOf(...texts: string[]): string | null {
-  return texts.find((one) => one !== '') ?? null
-}
-function loginPick(kind: FormKind, given: LoginFill): RolePick {
-  const { login, code, fresh } = given
-  const by: Partial<Record<FieldRole, () => string | null>> = {
-    username: () => firstOf(login.username, login.email),
-    email: () => firstOf(login.email, login.username),
-    password: () => firstOf(login.password),
-    'new-password': () => fresh ?? (kind === 'signup' ? firstOf(login.password) : null),
-    totp: () => code,
-  }
-  return (role) => by[role]?.() ?? null
-}
-export function loginValues(form: PassForm, given: LoginFill): Record<string, string> {
-  return valuesBy(form, loginPick(form.kind, given))
+export function loginValues(form: PassForm, login: Login, code: string | null): Record<string, string> {
+  return valuesBy(form, {
+    username: login.username || login.email,
+    email: login.email || login.username,
+    password: login.password,
+    'new-password': form.kind === 'signup' ? login.password : null,
+    totp: code,
+  })
 }
 export function aliasValues(form: PassForm, address: string): Record<string, string> {
-  return valuesBy(form, (role) => (role === 'email' || role === 'username' ? address : null))
+  return valuesBy(form, { email: address, username: address })
 }
 export function generatedValues(form: PassForm, fresh: string): Record<string, string> {
-  return valuesBy(form, (role) => (role === 'new-password' ? fresh : null))
-}
-function cardPick(card: Card): RolePick {
-  const [year = '', month = ''] = expiryOf(card.expiry).split('-')
-  const by: Partial<Record<FieldRole, () => string | null>> = {
-    'cc-name': () => firstOf(card.holder),
-    'cc-number': () => firstOf(card.number.replace(/[\s-]/g, '')),
-    'cc-exp': () => firstOf(shortExpiry(card.expiry)),
-    'cc-exp-month': () => firstOf(month),
-    'cc-exp-year': () => firstOf(year),
-    'cc-csc': () => firstOf(card.code),
-  }
-  return (role) => by[role]?.() ?? null
+  return valuesBy(form, { 'new-password': fresh })
 }
 export function cardValues(form: PassForm, card: Card): Record<string, string> {
-  return valuesBy(form, cardPick(card))
+  const [year = '', month = ''] = expiryOf(card.expiry).split('-')
+  return valuesBy(form, {
+    'cc-name': card.holder,
+    'cc-number': card.number.replace(/[\s-]/g, ''),
+    'cc-exp': shortExpiry(card.expiry),
+    'cc-exp-month': month,
+    'cc-exp-year': year,
+    'cc-csc': card.code,
+  })
 }
-function wholeName(identity: Identity): string {
-  const { firstName, middleName, lastName } = identity.values
-  return [firstName, middleName, lastName].filter(Boolean).join(' ')
-}
-function identityPick(identity: Identity): RolePick {
-  return (role) => {
-    const keys = IDENTITY[role]
-    if (!keys) return null
-    const found = keys.map((key) => identity.values[key] ?? '').find((one) => one !== '')
-    if (found) return found
-    return role === 'name' ? firstOf(wholeName(identity)) : null
-  }
-}
-export function identityValues(form: PassForm, identity: Identity): Record<string, string> {
-  return valuesBy(form, identityPick(identity))
+export function identityValues(form: PassForm, { values: of }: Identity): Record<string, string> {
+  const first = (...given: (string | undefined)[]) => given.find(Boolean) ?? null
+  return valuesBy(form, {
+    'given-name': first(of.firstName),
+    'additional-name': first(of.middleName),
+    'family-name': first(of.lastName),
+    name: first(of.fullName, [of.firstName, of.middleName, of.lastName].filter(Boolean).join(' ')),
+    email: first(of.email, of.workEmail),
+    tel: first(of.phone, of.secondPhone, of.workPhone),
+    'street-address': first(of.street),
+    'address-line2': first(of.floor),
+    'postal-code': first(of.zip),
+    'address-level2': first(of.city),
+    'address-level1': first(of.state, of.county),
+    country: first(of.country),
+    organization: first(of.organization, of.company),
+    bday: first(of.birthdate),
+  })
 }

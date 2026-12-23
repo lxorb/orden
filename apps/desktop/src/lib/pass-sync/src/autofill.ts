@@ -121,7 +121,7 @@ export class Autofill {
   async alias(tab: string): Promise<void> {
     const offer = this.offerTaken(tab)
     if (!offer) return
-    const made = await newAlias(undefined, hostOf(offer.frame.origin) ?? undefined)
+    const made = await newAlias(hostOf(offer.frame.origin) ?? '')
     if (made?.content.kind === 'alias') await filled(offer, aliasValues(offer.form, made.content.address), false)
   }
   private offerTaken(tab: string): Offer | undefined {
@@ -322,8 +322,7 @@ export class Autofill {
     switch (content.kind) {
       case 'login': {
         const wantsCode = form.fields.some((one) => one.role === 'totp') && this.fillsOn(origin, 'totp')
-        const now = wantsCode ? await this.totpOf(content) : null
-        return loginValues(form, { login: content, code: now, fresh: null })
+        return loginValues(form, content, wantsCode ? await this.totpOf(content) : null)
       }
       case 'card':
         return cardValues(form, content)
