@@ -159,8 +159,8 @@ function pictureOf(span: Span, writer: Writer): ImageRun | null {
     type: drawn.kind,
     data: drawn.picture.bytes,
     transformation: {
-      width: Math.round(drawn.twips.width / TWIPS_PER_PIXEL),
-      height: Math.round(drawn.twips.height / TWIPS_PER_PIXEL),
+      width: Math.max(1, Math.floor(drawn.twips.width / TWIPS_PER_PIXEL)),
+      height: Math.max(1, Math.floor(drawn.twips.height / TWIPS_PER_PIXEL)),
     },
     altText: { name: legalXml(drawn.picture.name), ...(span.text ? { description: span.text } : {}) },
   })

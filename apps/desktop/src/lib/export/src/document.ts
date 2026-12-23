@@ -80,7 +80,7 @@ function spansOf(tokens: readonly Token[] | undefined, marks: Marks = {}): Span[
     const tag = parsed(token.raw).firstElementChild
     if (!tag) continue
     const name = tag.localName
-    if (unseen(tag)) passing = VOID.test(name) ? null : name
+    if (unseen(tag)) passing = VOID.test(name) || (name === 'svg' && /\/>\s*$/.test(token.raw)) ? null : name
     else if (name === 'br') out.push({ ...marks, text: '\n' })
     else if (name === 'img') out.push(...pictureOf(tag).map((one) => ({ ...marks, ...one })))
   }

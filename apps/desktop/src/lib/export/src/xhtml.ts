@@ -30,7 +30,7 @@ export function wellFormed(html: string): Document {
     const side = element.getAttribute('align')?.toLowerCase() ?? ''
     if (!ALIGNMENTS.has(side)) continue
     element.removeAttribute('align')
-    if (!element.hasAttribute('style')) element.setAttribute('style', `text-align: ${side}`)
+    element.setAttribute('style', [`text-align: ${side}`, element.getAttribute('style')].filter(Boolean).join('; '))
   }
   return page
 }
