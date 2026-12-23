@@ -48,5 +48,6 @@ providePort('sync.workspace', {
   archivedIn: () => false,
   shownText: () => null,
   wroteHere: done,
+  heardOutside: nothing,
   leaveTheWelcomeNote: done,
 })

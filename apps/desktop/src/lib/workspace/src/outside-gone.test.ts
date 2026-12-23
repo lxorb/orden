@@ -1,6 +1,6 @@
 import '../../sync-ports'
 import { needPort, providePort } from '@orden/contracts'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { FileOp } from '../../file-ops/src/api'
 import type { NoteDoc } from '../../documents/src/api'
 
@@ -77,16 +77,30 @@ test('a move the watch saw is said to every window as one seen outside, and here
   expect(said.mock.calls.filter(([kind]) => kind === 'file-op')).toEqual([['file-op', { op: seen }]])
   expect(ops).toEqual([{ ...seen, heard: true, watched: true }])
 })
-test.each(['modified', 'renamed'] as const)('a base another program wrote is said saved, seen as %s', async (kind) => {
-  await opened()
-  d.files.set('/s/Tasks.base', 'views: []\n')
-  const saved: string[][] = []
-  const stop = links.hearSaves((path, text) => void saved.push([path, text]))
-  const file = { path: '/s/Tasks.base', size: 1, mtime: 1, id: 'b', dir: false }
-  await heardNews({ root: ROOT, scan: false, gone: false, changes: [{ kind, from: '/s/Tasks.base.tmp', ...file }] })
-  stop()
-  expect(saved).toEqual([['/s/Tasks.base', 'views: []\n']])
-})
+test.each(['modified', 'renamed'] as const)(
+  'what another program wrote is told signed in too, seen as %s',
+  async (kind) => {
+    await opened()
+    const saved: string[][] = []
+    onTestFinished(links.hearSaves((path, text) => void saved.push([path, text])))
+    const said = vi.spyOn(windows, 'say')
+    const files = ['/s/Tasks.base', '/s/Other.md']
+    for (const path of files) {
+      d.files.set(path, 'status: open\n')
+      const file = { path, size: 1, mtime: 1, id: 'b', dir: false }
+      needPort('sync.workspace').heardOutside({
+        root: ROOT,
+        scan: false,
+        gone: false,
+        changes: [{ kind, from: `${path}.tmp`, ...file }],
+      })
+    }
+    const told = files.map((path) => [path, 'status: open\n'])
+    await vi.waitFor(() => expect(saved).toEqual(told))
+    const words = said.mock.calls.flatMap(([kind, what]) => (kind === 'words' ? [[what?.path, what?.text]] : []))
+    expect(words).toContainEqual(told[0])
+  },
+)
 test('a delete the watch cannot be sure of, the disk not answering, tells nothing', async () => {
   await opened()
   const asked = d.invoke.bind(d)
