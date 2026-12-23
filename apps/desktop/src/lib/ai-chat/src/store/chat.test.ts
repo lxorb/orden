@@ -710,7 +710,6 @@ describe('the field while a message is changed', () => {
     await waitFor(() => expect(sentWords()).toEqual(['second']))
   })
   test('a chat rewound to before its first message is kept as that, and is no new chat', async () => {
-    const { readThread } = await import('../chat/threads')
     const chat = await asked()
     const thread = chat.thread!
     await chat.alone(thread, () => {
@@ -718,7 +717,7 @@ describe('the field while a message is changed', () => {
       return Promise.resolve('end')
     })
     await settled()
-    expect((await readThread(thread.space, thread.id))?.turns).toEqual([])
+    expect(JSON.parse(kept.get('work')?.get(thread.id)?.body ?? '')).toMatchObject({ turns: [] })
     expect(chat.head?.kept).toBe(true)
     chat.newThread()
     expect(chat.thread?.id).not.toBe(thread.id)
@@ -2106,13 +2105,17 @@ describe('where a chat stands', () => {
     expect(chat.thread?.state).toBe('running')
     end()
   })
-  test('a chat a relaunch found at work is interrupted, and at work again when asked', async () => {
+  async function working(more: Partial<Thread> = {}): Promise<Thread> {
     const { keepThread, newThread } = await import('../chat/threads')
     const thread = newThread('work', 'p', 'm')
     thread.title = 'Plan'
     thread.state = 'running'
     thread.turns = [{ id: 'u1', role: 'you', at: 1, parts: [] }]
-    await keepThread(thread)
+    await keepThread(Object.assign(thread, more))
+    return thread
+  }
+  test('a chat a relaunch found at work is interrupted, and at work again when asked', async () => {
+    const thread = await working()
     const chat = await opened()
     await waitFor(() => expect(chat.every.map((one) => one.state)).toEqual(['interrupted']))
     await chat.openThread(thread.id, false)
@@ -2132,13 +2135,7 @@ describe('where a chat stands', () => {
     await waitFor(() => expect(chat.running).toEqual([]))
   })
   test('a chat another window is answering in is at work, not interrupted', async () => {
-    const { keepThread, newThread } = await import('../chat/threads')
-    const thread = newThread('work', 'p', 'm')
-    thread.title = 'Plan'
-    thread.state = 'running'
-    thread.answering = 'a1'
-    thread.turns = [{ id: 'u1', role: 'you', at: 1, parts: [] }]
-    await keepThread(thread)
+    const thread = await working({ answering: 'a1' })
     const over = await new Promise<() => void>((held) => {
       void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
     })
@@ -2148,15 +2145,9 @@ describe('where a chat stands', () => {
   })
   test('so is one of those in hand here, opened or asked after', async () => {
     const { claimAnswer, unclaimAnswer } = await import('../chat/claims')
-    const { keepThread, newThread } = await import('../chat/threads')
-    const thread = newThread('work', 'p', 'm')
-    thread.title = 'Plan'
-    thread.state = 'running'
-    thread.answering = 'a1'
-    thread.turns = [{ id: 'u1', role: 'you', at: 1, parts: [] }]
+    const thread = await working({ answering: 'a1' })
     expect(await claimAnswer(thread.id)).toBe(true)
     onTestFinished(() => unclaimAnswer(thread.id))
-    await keepThread(thread)
     const chat = await opened()
     await waitFor(() => expect(chat.every.map((one) => one.id)).toEqual([thread.id]))
     await chat.openThread(thread.id, false)
