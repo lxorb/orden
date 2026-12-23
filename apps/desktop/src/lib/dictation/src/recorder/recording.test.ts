@@ -8,7 +8,7 @@ import type { Piece } from './pieces'
 
 const microphone = vi.hoisted(() => ({
   piece: null as ((blob: Blob, type: string) => void) | null,
-  full: undefined as (() => void) | undefined,
+  over: undefined as ((why: string) => void) | undefined,
   opens: Promise.resolve(),
 }))
 const room = { full: false }
@@ -34,9 +34,9 @@ vi.mock('../../../platform/src/tauri', (original) =>
 )
 vi.mock('./microphone', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./microphone')>()),
-  listen: async (piece: (blob: Blob, type: string) => void, full?: () => void) => {
+  listen: async (piece: (blob: Blob, type: string) => void, over?: (why: string) => void) => {
     await microphone.opens
-    Object.assign(microphone, { piece, full })
+    Object.assign(microphone, { piece, over })
     return { type: 'audio/webm', stop: () => Promise.resolve() }
   },
 }))
@@ -314,7 +314,7 @@ test('a stop pressed while the microphone opens stops it as soon as it is open',
 test('a recording that grows full stops and is kept, not left listening', async () => {
   await recorder.start()
   hand(1)
-  microphone.full?.()
+  microphone.over?.('')
   await vi.waitFor(() => expect(embeds()).toBe(1))
   expect(recorder.on).toBe(false)
 })

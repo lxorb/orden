@@ -33,7 +33,7 @@ export interface Take {
   stop(): Promise<void>
   letGo(): void
 }
-export async function take(note: NoteDoc, path: string, full: () => void): Promise<Take> {
+export async function take(note: NoteDoc, path: string, over: (why: string) => void): Promise<Take> {
   const id = crypto.randomUUID()
   const started = Date.now()
   const owed: { at: number; blob: Blob; type: string }[] = [{ at: 0, blob: new Blob(), type: '' }]
@@ -75,7 +75,7 @@ export async function take(note: NoteDoc, path: string, full: () => void): Promi
     const microphone = await listen((blob, type) => {
       owed.push({ at: next++, blob, type })
       void land()
-    }, full)
+    }, over)
     return {
       id,
       get into() {
