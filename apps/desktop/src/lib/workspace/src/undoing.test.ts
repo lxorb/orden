@@ -43,6 +43,7 @@ vi.mock('../../platform/src/tauri', () => ({
       const held = disk.get(path)
       return held === undefined ? Promise.reject(new Error('gone')) : Promise.resolve(new TextEncoder().encode(held))
     }
+    if (command === 'file_there') return Promise.resolve(![...trashed.values()].includes(path))
     if (command === 'read_note') return Promise.resolve(disk.get(path) ?? '')
     if (command === 'file_stamp') return Promise.resolve(disk.has(path) ? { modified: 0 } : '')
     return Promise.resolve('')
@@ -209,12 +210,16 @@ describe('an import taken back', () => {
     }
     return store({ kind: 'import', paths: Object.keys(files), wrote })
   }
-  test('steps over the one file that will not go and sends the rest to the trash', async () => {
+  test('steps over the one file that will not go, sends the rest to the trash, and tries that one again', async () => {
     refused.add('bin /s/b.md')
     const ws = await landed({ '/s/a.md': '# a', '/s/b.md': '# b', '/s/paper.pdf': '%PDF' })
     await undoLastFileAction(ws)
     expect(told).toEqual(['binned /s/a.md', 'gone /s/a.md', 'binned /s/paper.pdf', 'gone /s/paper.pdf'])
     expect(backs).toEqual(['t-/s/a.md', 't-/s/paper.pdf'])
+    expect(ws.undone.last?.kind).toBe('import')
+    refused.clear()
+    await undoLastFileAction(ws)
+    expect(told.slice(4)).toEqual(['binned /s/b.md', 'gone /s/b.md'])
     expect(ws.undone.stack).toEqual([])
   })
   test('and keeps what has been written in since: a note, a paper, and a notebook with the paper it is drawn on', async () => {

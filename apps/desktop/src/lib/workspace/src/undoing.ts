@@ -5,6 +5,7 @@ import {
   movedTo,
   sha256,
   onDisk,
+  fileThere,
   folderOf,
   isMarkdownPath,
   samePath,
@@ -162,7 +163,7 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<FileAction | n
         await unimport(ws, action)
         break
       case 'copy':
-        await uncopy(ws, action)
+        await binMade(ws, action.made)
         break
       case 'archive':
       case 'unarchive':
@@ -183,24 +184,36 @@ function shownOf(action: FileAction): string {
   if (action.kind === 'move' || action.kind === 'rename') return `${action.from} -> ${action.to}`
   return ''
 }
-export async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { kind: 'import' }>) {
+export async function takeBack(ws: PutsBack, action: FileAction): Promise<void> {
+  if ((await undoOne(ws, action)) === null) ws.undone.giveUp(action)
+  else if (ws.undone.last === action) await stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
+}
+async function binMade(ws: PutsBack, made: readonly { path: string; folder: boolean }[]) {
+  const left: string[] = []
+  for (const { path, folder } of made) {
+    if (!(await fileThere(path))) continue
+    try {
+      const kept = await ws.bin(path, folder, { madeHere: true })
+      await ws.fileGone(path, folder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
+    } catch (error) {
+      left.push(`${path} (${String(error)})`)
+    }
+  }
+  if (left.length) throw new Error(left.join(', '))
+}
+async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { kind: 'import' }>) {
   await ws.savedUnder(paths)
   const asLanded = async (path: string) => {
     const read = await invoke<ArrayBuffer | number[]>('read_file', { path }).catch(() => null)
     return read && (wrote[path] ?? []).includes(await sha256(new Uint8Array(read)))
   }
+  const untouched: { path: string; folder: boolean }[] = []
   for (const path of paths) {
     const pair = pairOf(path)
     if (!(await asLanded(path)) || (pair !== null && (await asLanded(pair)) === false)) continue
-    const kept = await ws.bin(path, false, { madeHere: true }).catch(() => false as const)
-    if (kept !== false) await ws.fileGone(path, 'file', kept?.trashId ?? kept?.back)
+    untouched.push({ path, folder: false })
   }
-}
-async function uncopy(ws: PutsBack, action: Extract<FileAction, { kind: 'copy' }>) {
-  for (const { path, folder } of action.made) {
-    const kept = await ws.bin(path, folder, { madeHere: true })
-    await ws.fileGone(path, folder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
-  }
+  await binMade(ws, untouched)
 }
 export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): Promise<string> {
   if (!action.trashId && action.notes) {
