@@ -321,8 +321,7 @@
     min-height: var(--touch-row);
     padding: 0 var(--touch-pad);
   }
-  :global([data-touch]) .detail,
-  :global([data-touch]) .label {
+  :global([data-touch]) .detail {
     font-size: var(--text-base);
   }
 </style>

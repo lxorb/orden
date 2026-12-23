@@ -3,9 +3,10 @@
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, takeKeyboard, isDesktop } from '../../platform/src/api'
   import { overlays } from '../../ui-kit/src/api'
-  import { autofill, type FillChoice, openPass, orSaid, pass, type PassBubble, roleWord } from '../../pass-sync/src/api'
+  import { autofill, type FillChoice, openPass, orSaid, pass, passBubbles, roleWord } from '../../pass-sync/src/api'
 
-  const { bubble }: { bubble: PassBubble | null } = $props()
+  const { tab }: { tab: string } = $props()
+  const bubble = $derived(passBubbles.of(tab))
   let card = $state<HTMLElement>()
   const label = $derived.by(() => {
     if (!bubble) return ''

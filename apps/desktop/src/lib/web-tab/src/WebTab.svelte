@@ -644,7 +644,7 @@
       />
     {:else}
       <Door open={passBubble !== null} load={() => passFill()}>
-        {#snippet children(PassFill)}<PassFill bubble={passBubble} />{/snippet}
+        {#snippet children(PassFill)}<PassFill tab={tab.id} />{/snippet}
       </Door>
     {/if}
   </div>

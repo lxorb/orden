@@ -1,5 +1,6 @@
 import type { Component } from 'svelte'
-import { registerSidebarPart, registerSurfaces } from '@orden/contracts'
+import { registerSidebarPart } from '@orden/contracts'
+import { registerSurfaces } from '../src/lib/surfaces/src/api'
 
 const NOTHING = (() => undefined) as unknown as Component
 

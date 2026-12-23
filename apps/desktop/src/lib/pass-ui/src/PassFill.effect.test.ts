@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { closed, draw, landed, target } from '../test/drawn'
-import type { PassBubble } from '../../pass-sync/src/fill-bubble'
+import type { PassBubble } from '../../pass-sync/src/api'
 
 const fake = vi.hoisted(() => ({
   state: 'open',
@@ -38,6 +38,7 @@ vi.mock('../../pass-sync/src/store.svelte', () => ({
   },
 }))
 const PassFill = (await import('./PassFill.svelte')).default
+const { passBubbles } = await import('../../pass-sync/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
 const TAB = 'tab-1'
 beforeEach(() => {
@@ -46,7 +47,10 @@ beforeEach(() => {
   landed()
 })
 afterEach(closed)
-const showing = (bubble: PassBubble) => draw(PassFill, { bubble })
+const showing = (bubble: PassBubble) => {
+  passBubbles.show(bubble)
+  draw(PassFill, { tab: TAB })
+}
 function press(words: string) {
   const button = [...target.querySelectorAll('button')].find((one) => one.textContent.includes(words))
   if (!button) throw new Error(`no button saying ${words}`)

@@ -1,5 +1,5 @@
 export { addressOf, chosenIcon, chosenTint, siteMark, sourceMark } from './chosen-icon'
-export { faceOf, fileMark, initialOf, MARKS, terminalMark } from './file-mark'
+export { faceOf, fileMark, initialOf, MARKS, registerMarks, terminalMark } from './file-mark'
 export { default as FileMark } from './FileMark.svelte'
 export { default as SpaceMark } from './SpaceMark.svelte'
 export { default as TabMark } from './TabMark.svelte'
