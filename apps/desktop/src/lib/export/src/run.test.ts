@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import type { Payload } from '../../files-out/src/api'
 
 const handed: Payload[] = []
-const printed = vi.hoisted(() => [] as (string | Blob)[])
+const printed = vi.hoisted(() => [] as string[])
 const given = vi.hoisted(() => [] as unknown[])
 const pdf = vi.hoisted(() => ({ supported: false }))
 vi.mock('../../platform/src/tauri', async (original) => {
@@ -28,7 +28,7 @@ vi.mock('../../files-out/src/api', async (original) => ({
     given.push(answer)
     return Promise.resolve('/out/Trip.md')
   },
-  printInFrame: (sheet: string | Blob) => {
+  printPlaced: (sheet: string) => {
     printed.push(sheet)
     return Promise.resolve()
   },
@@ -128,8 +128,7 @@ test('a PDF wears the look it was asked for on paper too', async () => {
   for (const scheme of ['light', 'dark'] as const) {
     printed.length = 0
     await runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: null }, { scheme }, undefined)
-    const page = await new Response(printed[0]).text()
-    expect(page).toContain(`data-theme="${scheme}" data-paper="${scheme}"`)
+    expect(printed[0]).toContain(`data-theme="${scheme}" data-paper="${scheme}"`)
   }
 })
 test('every format that carries pictures says how many it could not', async () => {

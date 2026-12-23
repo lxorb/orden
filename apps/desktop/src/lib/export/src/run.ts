@@ -14,7 +14,7 @@ import {
   fileNameFor,
   pageWith,
   type Payload,
-  printInFrame,
+  printPlaced,
   withKeptPictures,
   writtenPdf,
   printingInstead,
@@ -78,14 +78,15 @@ async function exportPdf(note: Note, options: Running, answer: DialogAnswer | un
   const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
   const target = native ? await chooseTarget(note.name, 'pdf', 'PDF', answer) : null
   if (native && !target) return null
-  const sheet = pageWith(await pageOf(note, asPaper(options), []), await picturesFor(note, options, true))
+  const html = await pageOf(note, asPaper(options), [])
+  const pictures = await picturesFor(note, options, true)
   const page = paperInches(pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP))
   if (target) {
-    const written = await writtenPdf(sheet, target, page)
+    const written = await writtenPdf(pageWith(html, pictures), target, page)
     if (written !== false) return written && target
   }
   printingInstead(target, answer)
-  await printInFrame(sheet, page)
+  await printPlaced(html, pictures, page)
   return fileNameFor(note.name, 'pdf')
 }
 async function exportPicture(

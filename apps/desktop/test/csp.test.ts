@@ -10,7 +10,7 @@ const SECURITY = (
     app: { security: { csp: string; dangerousDisableAssetCspModification?: string[] } }
   }
 ).app.security
-const PAGES = ['index.html', 'quick-add.html', 'handoff.html', 'pass.html'].map((name) => read(`../${name}`))
+const PAGES = ['index', 'quick-add', 'handoff', 'pass', 'chat', 'todo', 'track'].map((name) => read(`../${name}.html`))
 const FRAME = read('../../../packages/editor/src/frame-script.js')
 const directives = new Map(CSP.split('; ').map((one) => [one.split(' ')[0] ?? '', one.split(' ').slice(1)]))
 const said = (name: string) => directives.get(name) ?? []

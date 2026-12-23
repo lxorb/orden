@@ -26,14 +26,14 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return Promise.resolve(undefined)
   },
 }))
-vi.mock('./frame', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./frame')>()),
-  printInFrame: (html: string | Blob) => {
+vi.mock('./frame', async (importOriginal) => {
+  const print = (html: string | Blob) => {
     world.printed.push(html)
     return Promise.resolve()
-  },
-}))
-const { pageWith, printWithPictures, wholeSheet, withKeptPictures } = await import('./sheet')
+  }
+  return { ...(await importOriginal<typeof import('./frame')>()), printInFrame: print, printOnPhone: print }
+})
+const { pageWith, printPlaced, printWithPictures, wholeSheet, withKeptPictures } = await import('./sheet')
 const { fetchPicturesWith } = await import('../../platform/src/api')
 const revoke = URL.revokeObjectURL.bind(URL)
 URL.revokeObjectURL = (link: string) => {
@@ -66,6 +66,12 @@ describe('printing a page with pictures in a frame', () => {
     await printWithPictures(PAGE, resolve)
     const links = new Set(printedPage().match(/blob:[^"]+/g))
     expect(links.size).toBe(2)
+    expect(new Set(world.revoked)).toEqual(links)
+  })
+  test('links the pictures an export read, and lets them go too', async () => {
+    await printPlaced(PAGE, [{ src: 'a.png', mime: 'image/png', bytes: new Uint8Array([1]) }])
+    const links = new Set(printedPage().match(/blob:[^"]+/g))
+    expect(links.size).toBe(1)
     expect(new Set(world.revoked)).toEqual(links)
   })
   test('keeps a picture that cannot be read where it was, and the others still print', async () => {

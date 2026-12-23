@@ -13,7 +13,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return world.refuse ? Promise.reject(new Error('no')) : Promise.resolve(undefined)
   },
 }))
-const { printInFrame, printsInFrame } = await import('./frame')
+const { printInFrame, printOnPhone, printsInFrame } = await import('./frame')
 const PAGE = { width: 8.27, height: 11.69, margin: 0.5, landscape: false }
 afterEach(() => {
   world.asked = []
@@ -32,7 +32,7 @@ describe('printing on an iPhone', () => {
   })
   test('hands a page built in pieces over as bytes, never as one long string', async () => {
     const pieces = ['<p>', new Blob(['h\u00e9llo']), '</p>']
-    await printInFrame(new Blob(pieces), PAGE)
+    await printOnPhone(new Blob(pieces), PAGE)
     const sent = world.asked[0]?.args?.bytes
     expect(sent).toBeInstanceOf(Uint8Array)
     expect(new TextDecoder().decode(sent as Uint8Array)).toBe('<p>h\u00e9llo</p>')

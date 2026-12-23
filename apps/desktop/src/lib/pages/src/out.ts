@@ -43,7 +43,7 @@ import {
   sharpness,
   svgToPng,
 } from '../../pdf/src/api'
-import { deliver, printInFrame, printsInFrame, zipOf } from '../../files-out/src/api'
+import { deliver, printInFrame, printOnPhone, printsInFrame, zipOf } from '../../files-out/src/api'
 import { laidOut, localFaces, type Run, type TextCard } from './laid'
 import { escapeAll } from '@orden/markdown/html'
 import { stemOf } from '@orden/markdown/shown'
@@ -633,14 +633,9 @@ export async function printPages(out: PagesOut): Promise<void> {
       '</style></head><body>',
     ].join('')
     const tail = '</body></html>'
-    const html = linked ? [head, ...texts, tail].join('') : new Blob([head, ...pieces, tail], { type: 'text/html' })
-    pieces.length = 0
-    await printInFrame(html, {
-      width: first.width / 96,
-      height: first.height / 96,
-      margin: 0,
-      landscape: false,
-    })
+    const paper = { width: first.width / 96, height: first.height / 96, margin: 0, landscape: false }
+    if (linked) await printInFrame([head, ...texts, tail].join(''), paper)
+    else await printOnPhone(new Blob([head, ...pieces.splice(0), tail], { type: 'text/html' }), paper)
   } finally {
     for (const link of links) URL.revokeObjectURL(link)
   }
