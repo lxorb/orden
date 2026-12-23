@@ -55,6 +55,7 @@ export class FakeHolder {
   strays: Call[] = []
   histories = new Map<string, unknown>()
   hosts: unknown = null
+  readonly refusing = new Set<string>()
   private shells = new Map<string, Shell>()
   private routes = new Map<string, Route>()
   private starts = new Map<string, number>()
@@ -96,6 +97,7 @@ export class FakeHolder {
     this.strays = []
     this.histories = new Map()
     this.hosts = null
+    this.refusing.clear()
     this.shells = new Map()
     this.routes = new Map()
     this.starts = new Map()
@@ -327,6 +329,7 @@ export class FakeHolder {
     }
     const answered = () => {
       try {
+        if (this.refusing.has(command)) throw new Error(`${command} is refused`)
         return Promise.resolve(this.answer(page, command, args))
       } catch (error) {
         return Promise.reject(error instanceof Error ? error : new Error(String(error)))

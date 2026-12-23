@@ -23,7 +23,7 @@ vi.mock('../src/services', async (original) => {
       ...real.services(),
       mayEnd: (closing: readonly { id: string }[]) => {
         ending.asked.push(closing.map((one) => one.id))
-        return Promise.resolve(!ending.refuse)
+        return Promise.resolve(ending.refuse ? null : () => undefined)
       },
     }),
   }

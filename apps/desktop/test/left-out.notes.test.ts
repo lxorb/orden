@@ -61,7 +61,7 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
     await expect(back()).resolves.toBeUndefined()
   })
   test('closes tabs with no terminal to ask, and has nothing outside its spaces to undo', async () => {
-    await expect(services().mayEnd([])).resolves.toBe(true)
+    await expect(services().mayEnd([])).resolves.not.toBeNull()
     await expect(services().terminalMoved('', null, '/s')).resolves.toBeUndefined()
     await expect(services().undoOutside([])).resolves.toEqual([])
   })

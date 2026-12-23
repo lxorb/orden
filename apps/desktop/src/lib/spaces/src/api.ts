@@ -145,8 +145,9 @@ export async function deleteSpace(space: Space) {
   })
   if (!sure) return
   const { mayEndSpace } = await spaceChanges()
-  if (!(await mayEndSpace(workspace, space.id))) return
-  const deleted = await workspace.deleteSpace(space.id)
+  const ended = await mayEndSpace(workspace, space.id)
+  if (!ended) return
+  const deleted = await workspace.deleteSpace(space.id, false, ended)
   if (!deleted) return
   const open = workspace.activeSpace
   if (open && workspace.archivedSpaces.has(open.root)) await (await spaceArchiving()).unarchiveSpace(open)

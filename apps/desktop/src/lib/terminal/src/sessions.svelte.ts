@@ -36,7 +36,7 @@ import { terminalName } from './naming'
 import { type Look, lookNow } from './painting.svelte'
 import { cdLine } from './paste'
 import { Recording } from './recording'
-import { allowance, type Allowed, type Run, sessions, type Shell } from './running'
+import { type Allowed, type Run, sessions, type Shell } from './running'
 import { shellName, shells } from './shells.svelte'
 import { clipboardWrite, type Notice, osc777Notice, osc9Notice } from './signals'
 import { PtySource, type Said, type Source } from './source'
@@ -540,9 +540,7 @@ class Session implements Fronted, Taker {
     this.source?.take?.()
   }
   detachSession() {
-    if (!this.detachable) return
-    allowance(this.tab.id)
-    workspace.close(this.tab.id)
+    if (this.detachable) workspace.close(this.tab.id)
   }
   end(may: Allowed | null) {
     this.retrying.cancel()

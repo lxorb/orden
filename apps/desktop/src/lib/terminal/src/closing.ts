@@ -2,21 +2,24 @@ import { termOf } from '@orden/online/term'
 import { isOnlineTab } from '../../online-terms/src/api'
 import { invoke } from '../../platform/src/api'
 import { isUnsaved, type Tab } from '../../documents/src/api'
-import { placeOf, shellTabs } from './leaving.svelte'
-import { allow, ptyOf, sessionEnded } from './running'
+import { gone, left, placeOf, shellTabs } from './leaving.svelte'
+import { ptyOf, sessionEnded } from './running'
 import { readSpec } from './spec'
 
 const shellsOf = (tabs: readonly Tab[]) => tabs.filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab))
-export async function mayEnd(closing: readonly Tab[], every: readonly Tab[] = closing): Promise<boolean> {
-  if (!(await agreed(closing, every))) return false
-  for (const tab of shellsOf(closing)) allow(tab.id)
-  return true
+export async function mayEnd(closing: readonly Tab[], every: readonly Tab[] = closing): Promise<(() => void) | null> {
+  if (!(await mayStop(closing))) return null
+  const ending = await onlineEnding(closing, every)
+  if (!ending) return null
+  return () => {
+    for (const tab of gone(shellsOf(closing))) left(tab, { by: 'person' })
+    void endSessions(gone(ending))
+  }
 }
-async function agreed(closing: readonly Tab[], every: readonly Tab[]): Promise<boolean> {
-  if (!(await mayStop(closing))) return false
+async function onlineEnding(closing: readonly Tab[], every: readonly Tab[]): Promise<Tab[] | null> {
   const loose = unkeptOnline(closing, every)
   const [one] = loose
-  if (!one) return true
+  if (!one) return []
   const { prompt } = await import('../../ui-kit/src/api')
   const answer = await prompt.choose({
     title: loose.length === 1 ? `End ${one.shown}?` : 'End these online terminals?',
@@ -27,9 +30,8 @@ async function agreed(closing: readonly Tab[], every: readonly Tab[]): Promise<b
       { id: 'keep', label: 'Keep running', primary: true },
     ],
   })
-  if (answer !== 'keep' && answer !== 'end') return false
-  if (answer === 'end') void endSessions(loose)
-  return true
+  if (answer === 'end') return loose
+  return answer === 'keep' ? [] : null
 }
 function unkeptOnline(closing: readonly Tab[], every: readonly Tab[]): Tab[] {
   const going = new Set(closing.map((one) => one.id))
@@ -42,6 +44,7 @@ function unkeptOnline(closing: readonly Tab[], every: readonly Tab[]): Tab[] {
   )
 }
 async function endSessions(tabs: readonly Tab[]): Promise<void> {
+  if (!tabs.length) return
   const { endSession } = await import('./online/calls')
   const sessions = tabs.flatMap((tab) => termOf(tab.doc)?.session ?? [])
   await Promise.all(sessions.map((one) => endSession(one).catch(() => undefined)))
@@ -51,7 +54,7 @@ async function runs(tab: Tab, closing: readonly Tab[]): Promise<boolean> {
   const key = spec?.key
   if (!key || shellTabs().some((one) => !closing.includes(one) && placeOf(one).key === key)) return false
   const id = ptyOf(tab.id)
-  const idle = id !== undefined && !(await invoke<boolean>('pty_busy', { id }).catch(() => false))
+  const idle = id !== undefined && !(await invoke<boolean>('pty_busy', { id }).catch(() => true))
   if (idle) return false
   const [{ heldRows }, { held, onHost }] = await Promise.all([import('./remote/held.svelte'), import('./ending')])
   const row = (await heldRows()).find((one) => one.key === key)

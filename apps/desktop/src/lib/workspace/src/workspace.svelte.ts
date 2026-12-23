@@ -1191,8 +1191,11 @@ class Workspace {
     this.tabs = [...restored, ...this.tabs.filter((tab) => !restored.some((one) => one.note === tab.note))]
     this.arriving = null
   }
-  async applyLayout(layout: Layout, asked = true) {
-    await this.opened.arranging(async () => this.arrange(await this.built(layout), layout, asked))
+  async applyLayout(layout: Layout, asked = true, ended?: () => void) {
+    await this.opened.arranging(async () => {
+      this.arrange(await this.built(layout), layout, asked)
+      ended?.()
+    })
   }
   async built(layout: Layout): Promise<{ frame: Frame; made: Tab[] }> {
     const showing = emptyMap<string | null>()
@@ -2240,8 +2243,8 @@ class Workspace {
     if (next) await this.showSpace(next.id)
     else this.archivedSpaces.set(open.root, false)
   }
-  async deleteSpace(id: string, keep = false) {
-    return (await changes()).deleteSpace(this, id, keep)
+  async deleteSpace(id: string, keep = false, ended?: () => void) {
+    return (await changes()).deleteSpace(this, id, keep, ended)
   }
   async dropSpace(id: string) {
     await (await changes()).dropSpace(this, id)
@@ -2594,7 +2597,10 @@ class Workspace {
   }
   async closeAsking(id: string) {
     const tab = this.tabs.find((one) => one.id === id)
-    if (tab && (await this.mayClose([tab], () => void this.closeAsking(id)))) this.close(id)
+    const ended = tab && (await this.mayClose([tab], () => void this.closeAsking(id)))
+    if (!ended) return
+    this.close(id)
+    ended()
   }
   async closeActive() {
     const tab = this.active
@@ -2607,12 +2613,14 @@ class Workspace {
   }
   async closeMany(ids: readonly string[]) {
     const going = this.tabs.filter((one) => ids.includes(one.id))
-    if (!(await this.mayClose(going, () => void this.closeMany(ids)))) return
+    const ended = await this.mayClose(going, () => void this.closeMany(ids))
+    if (!ended) return
     this.closeEach(
       going.map((one) => one.id),
       true,
       Date.now(),
     )
+    ended()
   }
   async closeAllIn(paneId: string) {
     await this.closeMany(this.tabsIn(paneId).map((one) => one.id))
@@ -2624,13 +2632,13 @@ class Workspace {
     const tab = this.tabs.find((one) => one.id === id)
     return tab ? closedAround(this.tabsIn(tab.paneId), id, which).length : 0
   }
-  private async mayClose(shown: readonly Tab[], again: () => void): Promise<boolean> {
+  private async mayClose(shown: readonly Tab[], again: () => void): Promise<(() => void) | null> {
     const closing = this.withTwins(shown)
     if (closing.some(unsaved)) {
       const { mayLose } = await import('./closing-unsaved')
-      if (!(await mayLose(this, closing, again))) return false
+      if (!(await mayLose(this, closing, again))) return null
     }
-    if (!closing.some((tab) => tab.kind === 'terminal')) return true
+    if (!closing.some((tab) => tab.kind === 'terminal')) return () => undefined
     return services().mayEnd(closing, this.tabs)
   }
   async writeNow() {
@@ -3903,12 +3911,14 @@ class Workspace {
   async closePane(paneId: string = this.panes.focusedId) {
     if (this.panes.count < 2) return
     const tabs = this.heldIn(paneId)
-    if (!(await this.mayClose(tabs, () => void this.closePane(paneId)))) return
+    const ended = await this.mayClose(tabs, () => void this.closePane(paneId))
+    if (!ended) return
     this.closeEach(
       tabs.map((tab) => tab.id),
       true,
       Date.now(),
     )
+    ended()
   }
   twins(paneId: string): string[] {
     const note = this.showing(paneId)?.note
@@ -3950,8 +3960,8 @@ class Workspace {
         !tab.dirty &&
         (tab.path === null || !kept.some((path) => samePath(path, tab.path))),
     )
-    if (!(await this.mayClose(going, () => void this.useLayout(name)))) return
-    await this.applyLayout(layout)
+    const ended = await this.mayClose(going, () => void this.useLayout(name))
+    if (ended) await this.applyLayout(layout, true, ended)
   }
 }
 function shellWords(doc: string): object | null {

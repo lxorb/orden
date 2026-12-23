@@ -104,7 +104,12 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
   if (ws.activeSpaceId === id) await ws.loadTree()
   ws.persist()
 }
-export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false): Promise<{ gone: string } | null> {
+export async function deleteSpace(
+  ws: HoldsSpaces,
+  id: string,
+  keep = false,
+  ended?: () => void,
+): Promise<{ gone: string } | null> {
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space) return null
   const toAccount = account.signedIn && (await accountHoldsSpace(space.root, keep))
@@ -121,7 +126,7 @@ export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false): Pr
   })
   if (!gone) return null
   if (toAccount) leftGone(space.root)
-  await spaceGone(ws, space, gone.back)
+  await spaceGone(ws, space, gone.back, ended)
   return { gone: space.root }
 }
 export function cameBack(spaces: readonly Space[], from: string, at: string): void {
@@ -146,7 +151,7 @@ export async function dropSpace(ws: HoldsSpaces, id: string) {
   leftGone(space.root)
   await spaceGone(ws, space)
 }
-async function spaceGone(ws: HoldsSpaces, space: Space, back?: string) {
+async function spaceGone(ws: HoldsSpaces, space: Space, back?: string, ended?: () => void) {
   const id = space.id
   await ws.fileGone(space.root, 'space', back)
   ws.changeSpaces((all) => all.filter((entry) => entry.id !== id))
@@ -159,17 +164,17 @@ async function spaceGone(ws: HoldsSpaces, space: Space, back?: string) {
     ws.tree = null
     if (ws.activeSpaceId) await selectSpace(ws, ws.activeSpaceId)
   }
-  await fetched?.gone(id)
+  await fetched?.gone(id, ended)
   ws.persist()
 }
-export async function mayEndSpace(ws: HoldsSpaces, id: string): Promise<boolean> {
+export async function mayEndSpace(ws: HoldsSpaces, id: string): Promise<(() => void) | null> {
   const shown = tabSets.fetched
     ? (await import('./sets.svelte')).sets.tabsOf(id)
     : ws.activeSpaceId === id
       ? ws.tabs
       : []
   const tabs = [...shown, ...shown.flatMap((tab) => ws.twinOf(tab.id) ?? [])]
-  if (!tabs.some((tab) => tab.kind === 'terminal')) return true
+  if (!tabs.some((tab) => tab.kind === 'terminal')) return () => undefined
   return await services().mayEnd(tabs)
 }
 async function accountHoldsSpace(root: string, deleted: boolean): Promise<boolean> {

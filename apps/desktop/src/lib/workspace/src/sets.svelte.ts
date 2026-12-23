@@ -305,15 +305,15 @@ class Sets {
     }
     return out
   })
-  async gone(space: string): Promise<void> {
+  async gone(space: string, ended?: () => void): Promise<void> {
     this.drafted = without(this.drafted, space)
     await this.building.get(space)?.catch(() => undefined)
-    if (space === this.on) {
-      this.on = GLOBAL
-      return
+    if (space === this.on) this.on = GLOBAL
+    else {
+      workspace.closeEach(this.tabsOf(space).map((tab) => tab.id))
+      this.aside = without(this.aside, space)
     }
-    workspace.closeEach(this.tabsOf(space).map((tab) => tab.id))
-    this.aside = without(this.aside, space)
+    ended?.()
   }
 }
 export const sets = new Sets()

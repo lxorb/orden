@@ -147,7 +147,10 @@ const screen = (page: Page, tab: Tab) => page.sessions.screenOf(tab)?.text ?? ''
 const type = (page: Page, tab: Tab, data: string) => page.act(() => session(page, tab).term.input(data, true))
 const gone = (page: Page, tab: Tab) => page.act(() => page.desk.close(tab.id))
 async function close(page: Page, tab: Tab): Promise<void> {
-  if (await page.act(() => page.api.mayEnd([tab]))) gone(page, tab)
+  const ended = await page.act(() => page.api.mayEnd([tab]))
+  if (!ended) return
+  gone(page, tab)
+  page.act(ended)
 }
 const box = [{ contentRect: { width: 900, height: 600 } }]
 function unsized(page: Page, key: string) {
@@ -377,8 +380,13 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     const tab = await running(page, 'close-2')
     holder.now('close-2', { busy: true })
     asked.stop = false
-    expect(await page.act(() => page.api.mayEnd([tab]))).toBe(false)
+    await close(page, tab)
+    expect(page.desk.tabs).toContain(tab)
     expect(asked.titles).toEqual(['Stop what is running in bash?'])
+    holder.now('close-2', { busy: false })
+    holder.refusing.add('pty_busy')
+    await close(page, tab)
+    expect(asked.titles).toHaveLength(2)
     expect(holder.runs('close-2')).toBe(true)
   })
   test('Detach closes the tab and leaves its shell running', async () => {
@@ -389,13 +397,15 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     await vi.waitFor(() => expect(holder.asked('pty_detach')).toHaveLength(1))
     expect(holder.runs('detach-1')).toBe(true)
   })
-  test('a tab nobody closed, gone with its space, lets go of its shell and leaves it running, shown or not', async () => {
+  test('a tab nobody closed, gone with its space, lets go of its shell and leaves it running, shown or not, also after a yes whose close never came', async () => {
     const before = await pageOf('before')
     await running(before, 'dropped-1')
     holder.reload('before')
     const page = await pageOf('main')
     const [unshown, tab] = [tabIn(page, 'dropped-1'), await running(page, 'dropped-2')]
     flushSync()
+    const ended = await page.act(() => page.api.mayEnd([unshown, tab]))
+    page.act(() => ended?.())
     gone(page, unshown)
     gone(page, tab)
     await vi.waitFor(() => expect(holder.asked('pty_detach')).toHaveLength(1))

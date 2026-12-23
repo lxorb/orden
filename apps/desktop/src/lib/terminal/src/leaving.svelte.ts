@@ -3,34 +3,40 @@ import type { Tab } from '../../documents/src/api'
 import { isOnlineTab } from '../../online-terms/src/api'
 import { workspace } from '../../workspace/src/api'
 import { keepReopened, type Place, shelveHistory } from './history'
-import { allowance, sessions } from './running'
+import { type Allowed, sessions } from './running'
 import { readSpec } from './spec'
 
 export function placeOf(tab: Tab): Place {
   const home = (tab.note as { home?: string | null }).home ?? null
   return { space: home, key: readSpec(tab.doc)?.key ?? '' }
 }
-export const shellTabs = (): Tab[] =>
-  [...workspace.tabs, ...workspace.tucked].filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab))
+const everyTab = (): Tab[] => [...workspace.tabs, ...workspace.tucked]
+export const shellTabs = (): Tab[] => everyTab().filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab))
 export const named = (key: string): boolean => shellTabs().some((tab) => placeOf(tab).key === key)
-function leftUnshown(tab: Tab): void {
-  const may = allowance(tab.id)
+export function gone(tabs: readonly Tab[]): Tab[] {
+  const open = everyTab().map((tab) => tab.id)
+  return tabs.filter((tab) => !open.includes(tab.id))
+}
+let before: readonly Tab[] = []
+export function left(tab: Tab, may: Allowed | null): void {
+  before = before.filter((one) => one.id !== tab.id)
+  const session = sessions.get(tab.id)
+  if (session) {
+    sessions.delete(tab.id)
+    session.end(may)
+    return
+  }
   const spec = readSpec(tab.doc)
   if (!spec?.key || named(spec.key)) return
   shelveHistory(placeOf(tab))
   if (may) void import('./ending').then((one) => one.endLeft(spec, may))
 }
-let before: readonly Tab[] = []
 $effect.root(() => {
   $effect(() => {
-    const open = new Set([...workspace.tabs, ...workspace.tucked].map((tab) => tab.id))
+    everyTab()
     untrack(() => {
-      for (const tab of before) if (!open.has(tab.id) && !sessions.has(tab.id)) leftUnshown(tab)
-      for (const [id, one] of sessions) {
-        if (open.has(id)) continue
-        sessions.delete(id)
-        one.end(allowance(id))
-      }
+      const drawn = [...sessions.values()].map((one) => one.tab)
+      for (const tab of new Set(gone([...before, ...drawn]))) left(tab, null)
       before = shellTabs()
       keepReopened(() => before.map(placeOf))
     })

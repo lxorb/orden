@@ -17,7 +17,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return disk.current.invoke(command, args)
   },
 }))
-const ending = vi.hoisted(() => ({ answer: true, asked: [] as string[][] }))
+const ending = vi.hoisted(() => ({ answer: true, asked: [] as string[][], left: [] as number[] }))
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 disk.current = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
@@ -31,7 +31,7 @@ async function window(spaces: (typeof WORK)[], active: string | null, setsRead?:
   serveWorkspace({
     mayEnd: (tabs) => {
       ending.asked.push(tabs.map((one) => one.kind))
-      return Promise.resolve(ending.answer)
+      return Promise.resolve(ending.answer ? () => void ending.left.push(workspace.tabs.length) : null)
     },
   })
   workspace.changeSpaces(() => spaces.map((one) => ({ ...one })))
@@ -144,7 +144,7 @@ test('the shared set of older builds is not given to the space being deleted', a
   expect(after.tabs.every((tab) => after.panes.at(tab.paneId))).toBe(true)
 })
 describe('a running shell in the space being deleted, which the sheet says nothing about', () => {
-  async function asked(answer: boolean) {
+  async function asked(answer: boolean, refused = false) {
     const workspace = await window([WORK, FOOD], 'work')
     await fetched()
     workspace.openWebsite()
@@ -152,10 +152,13 @@ describe('a running shell in the space being deleted, which the sheet says nothi
     if (tab) Object.defineProperty(tab, 'kind', { value: 'terminal' })
     ending.answer = answer
     ending.asked = []
+    ending.left = []
     const { prompt } = await import('../../ui-kit/src/prompt.svelte')
     vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
     const { deleteSpace } = await import('../../spaces/src/api')
+    const refusing = refused && vi.spyOn(disk.current!, 'invoke').mockRejectedValue(new Error('in use'))
     await deleteSpace(workspace.spaces[0] ?? WORK)
+    if (refusing) refusing.mockRestore()
     return workspace
   }
   test('asks as closing its tab does, and no leaves the space and the shell', async () => {
@@ -164,9 +167,13 @@ describe('a running shell in the space being deleted, which the sheet says nothi
     expect(workspace.spaces.map((one) => one.id)).toEqual(['work', 'food'])
     expect(names(workspace.tabs)).toEqual(['terminal'])
   })
-  test('and yes goes on with the delete', async () => {
+  test('and yes goes on with the delete, and ends the shell only once its tab is gone', async () => {
+    const kept = await asked(true, true)
+    expect(names(kept.tabs)).toEqual(['terminal'])
+    expect(ending.left).toEqual([])
     const workspace = await asked(true)
     expect(ending.asked).toEqual([['terminal']])
+    expect(ending.left).toEqual([0])
     expect(workspace.spaces.map((one) => one.id)).toEqual(['food'])
     expect(workspace.tabs).toEqual([])
   })

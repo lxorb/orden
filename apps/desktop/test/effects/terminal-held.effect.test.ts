@@ -175,7 +175,9 @@ function reopened(shell: string, key: string) {
 }
 async function closed(tab: ReturnType<typeof reopened>) {
   flushSync()
-  if (await mayEnd([tab])) workspace.close(tab.id)
+  const ended = await mayEnd([tab])
+  if (ended) workspace.close(tab.id)
+  ended?.()
   flushSync()
 }
 async function connected() {
