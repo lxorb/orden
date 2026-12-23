@@ -1,4 +1,4 @@
-import { chatOf, type Event, type Notify, type Pointer, type Who } from '@orden/chats'
+import { chatOf, type Event, type Pointer, type Who } from '@orden/chats'
 import {
   chatCategoryOf,
   type ChatCategory,
@@ -16,6 +16,7 @@ import {
 } from '@orden/chats/wire'
 import { account, ApiError, BASE, fromServer, request, type SignIn } from '../../accounts/src/api'
 import { isRecord } from '../../platform/src/api'
+import type { RowChange } from './cache'
 import type { ChatMember, Hit, Scheduled } from './shapes'
 
 const chatPath = (chat: string) => `/v2/chats/${encodeURIComponent(chat)}`
@@ -45,8 +46,15 @@ const categoryPath = (id: string) => `/v2/chats/categories/${encodeURIComponent(
 export const changeCategory = (id: string, change: { name?: string; place?: number }) =>
   answered(categoryPath(id), { method: 'PATCH', body: change })
 export const dropCategory = (id: string) => answered(categoryPath(id), { method: 'DELETE' })
-export const fileChat = (chat: string, category: string | null, place: number | null) =>
-  answered(chatPath(chat), { method: 'PATCH', body: { category, place } })
+export async function changeRow(chat: string, change: RowChange['change']): Promise<boolean | null> {
+  const mutes = 'notify' in change
+  try {
+    const path = chatPath(chat) + (mutes ? '/me' : '')
+    return (await answered(path, { method: mutes ? 'PUT' : 'PATCH', body: change })) || null
+  } catch (error) {
+    return fromServer(error) && error.status !== 401 ? false : null
+  }
+}
 export const eventsOf = async (chat: string, after: number): Promise<EventsPage | null> =>
   eventsPageOf(await ask(`${chatPath(chat)}/events?limit=500&after=${String(after)}`))
 export async function stateOf(chat: string, before?: number): Promise<StatePage | null> {
@@ -76,8 +84,6 @@ export const dropReminder = (id: string): Promise<boolean> =>
   answered(reminderPath(id), { method: 'DELETE' }).catch(() => false)
 export const postRead = (chat: string, seq: number, back = false) =>
   answered(`${chatPath(chat)}/read`, { body: { seq, back } })
-export const putMe = (chat: string, notify: Notify | null, mutedUntil: number | null) =>
-  answered(`${chatPath(chat)}/me`, { method: 'PUT', body: { notify, mutedUntil } })
 const ROLES = ['read', 'write', 'owner'] as const
 export async function membersOf(chat: string): Promise<ChatMember[] | null> {
   const said = await ask(`${chatPath(chat)}/members`)

@@ -2,11 +2,11 @@ import type { Event, Message, Meta, Notify, Post, Who } from '@orden/chats'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
-import { type ChatCategory, type ChatRow, chatPokeOf, isWho } from '@orden/chats/wire'
+import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { unawaited } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { isNative, keepJson, stored, waited } from '../../platform/src/api'
-import { type ChatCache, isMain, leave } from './cache'
+import { type ChatCache, isMain, leave, type RowChange } from './cache'
 import { Counts } from './counts'
 import { Drafts } from './drafts'
 import { ChatEngine } from './engine'
@@ -40,6 +40,7 @@ function keptBlocks(id: string): Who[] {
   const kept = stored(`${BLOCKED}:${id}`)
   return Array.isArray(kept) ? kept.filter(isWho) : []
 }
+type Recategorise = (now: readonly ChatCategory[]) => readonly ChatCategory[]
 interface Here {
   readonly engine: ChatEngine
   readonly cache: ChatCache
@@ -49,7 +50,9 @@ interface Here {
 }
 class Store {
   list = $state.raw<ChatEntry[]>([])
-  categories = $state.raw<readonly ChatCategory[]>([])
+  private toldCategories = $state.raw<readonly ChatCategory[]>([])
+  private asking = $state.raw<readonly Recategorise[]>([])
+  readonly categories = $derived(this.asking.reduce((now, make) => make(now), this.toldCategories))
   ready = $state(false)
   blocked = $state.raw<readonly Who[]>([])
   readonly files: ChatFiles
@@ -109,7 +112,7 @@ class Store {
       cache,
       remoteFor(this.on, id, (listed) => {
         if (this.account !== id) return
-        if (listed.categories) this.categories = listed.categories
+        if (listed.categories) this.toldCategories = listed.categories
         void import('./deleting').then(({ endOwed }) => endOwed(listed.chats))
       }),
       () => this.me,
@@ -124,7 +127,7 @@ class Store {
     if (kept) drafts.read(kept)
     for (const { chat } of kept ?? []) if (where?.retired(chat)) drafts.keep(chat, '')
     const refresh = () => engine.refresh().catch(() => false)
-    const row = (chat: string) => engine.chats.get(chat)?.row ?? null
+    const row = (chat: string) => engine.rowOf(chat)
     const draw = () => this.drawList()
     const counts = new Counts(cache, { row, draw, me: () => this.me, hidden: () => this.hidden })
     const pointed = where && new Pointed(where, { row, refresh, draw })
@@ -180,6 +183,7 @@ class Store {
     this.people.forget()
     this.files.forget(false)
     this.list = []
+    this.toldCategories = []
     this.ready = false
   }
   async reconnected(): Promise<void> {
@@ -253,7 +257,8 @@ class Store {
     if (!this.here) return
     const { engine, counts, pointed } = this.here
     const entries: ChatEntry[] = []
-    for (const { id, seq, row } of engine.chats.values()) {
+    for (const { id, seq } of engine.chats.values()) {
+      const row = engine.rowOf(id)
       if (!row || pointed?.left(id)) continue
       const place = pointed?.at(id) ?? null
       const behind = row.lastSeq > row.readSeq && row.lastBy !== this.me && !this.hides(row.lastBy)
@@ -280,11 +285,8 @@ class Store {
     for (const listener of this.listeners) listener()
     pointed?.drawn(entries.some((one) => !one.path))
   }
-  private changeRow(chat: string, change: Partial<ChatRow>): void {
-    const held = this.here?.engine.chats.get(chat)
-    if (!held?.row) return
-    held.row = { ...held.row, ...change }
-    this.drawList()
+  private async changeRow(chat: string, change: RowChange['change']): Promise<void> {
+    await this.here?.engine.changeRow(chat, { kind: 'row', id: newId(), change })
   }
   open(chat: string): View {
     const held = this.views.get(chat)
@@ -422,10 +424,8 @@ class Store {
   async discard(chat: string, message: string): Promise<void> {
     await this.here?.engine.discard(chat, message)
   }
-  async notifyFor(chat: string, notify: Notify | null, mutedUntil: number | null): Promise<void> {
-    const { here } = this
-    const took = await this.on.server.putMe(chat, notify, mutedUntil).catch(() => false)
-    if (took && this.here === here) this.changeRow(chat, { notify, mutedUntil })
+  notifyFor(chat: string, notify: Notify | null, mutedUntil: number | null): Promise<void> {
+    return this.changeRow(chat, { notify, mutedUntil })
   }
   async members(chat: string): Promise<ChatMember[]> {
     return (await this.people.get(chat, () => this.on.server.membersOf(chat))) ?? []
@@ -494,36 +494,31 @@ class Store {
     return (await (await this.on.places())?.read(path)) ?? null
   }
   async makeCategory(space: string, name: string): Promise<string | null> {
+    const { here } = this
     const made = await this.on.server.makeCategory(space, name).catch(() => null)
-    if (made) this.categories = [...this.categories.filter((one) => one.id !== made.id), made]
+    if (made && this.here === here)
+      this.toldCategories = [...this.toldCategories.filter((one) => one.id !== made.id), made]
     return made?.id ?? null
   }
-  async changeCategory(id: string, change: { name?: string; place?: number }): Promise<boolean> {
-    const before = this.categories.find((one) => one.id === id)
-    if (!before) return false
-    const show = (now: ChatCategory) => {
-      this.categories = this.categories.map((one) => (one.id === id ? now : one))
-    }
-    show({ ...before, ...change })
-    const done = await this.on.server.changeCategory(id, change).catch(() => false)
-    if (!done) show(before)
-    return done
-  }
-  async dropCategory(id: string): Promise<boolean> {
-    const before = this.categories.filter((one) => one.id === id)
-    this.categories = this.categories.filter((one) => one.id !== id)
-    const done = await this.on.server.dropCategory(id).catch(() => false)
-    if (!done) this.categories = [...this.categories, ...before]
+  private async recategorise(make: Recategorise, asked: Promise<boolean>): Promise<boolean> {
+    this.asking = [...this.asking, make]
+    const done = await asked.catch(() => false)
+    if (done) this.toldCategories = make(this.toldCategories)
+    this.asking = this.asking.filter((one) => one !== make)
     this.relisted()
     return done
   }
-  async fileChat(chat: string, category: string | null, place: number | null): Promise<boolean> {
-    const row = this.here?.engine.chats.get(chat)?.row
-    this.changeRow(chat, { category, place })
-    const done = await this.on.server.fileChat(chat, category, place).catch(() => false)
-    if (!done) this.changeRow(chat, { category: row?.category ?? null, place: row?.place ?? null })
-    this.relisted()
-    return done
+  changeCategory(id: string, change: { name?: string; place?: number }): Promise<boolean> {
+    return this.recategorise(
+      (now) => now.map((one) => (one.id === id ? { ...one, ...change } : one)),
+      this.on.server.changeCategory(id, change),
+    )
+  }
+  dropCategory(id: string): Promise<boolean> {
+    return this.recategorise((now) => now.filter((one) => one.id !== id), this.on.server.dropCategory(id))
+  }
+  fileChat(chat: string, category: string | null, place: number | null): Promise<void> {
+    return this.changeRow(chat, { category, place })
   }
   relisted(): void {
     void this.here?.engine.refresh().catch(() => false)

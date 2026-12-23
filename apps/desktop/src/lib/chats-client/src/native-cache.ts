@@ -7,7 +7,8 @@ import {
   type DraftRow,
   hasColumn,
   isMain,
-  type OutboxRow,
+  type OwedRow,
+  type RowChange,
   type SearchAsk,
   type WindowAsk,
 } from './cache'
@@ -45,8 +46,9 @@ function chatOf(row: Row): CachedChat {
     row: chatRowOf(parsed(row.row)),
   }
 }
-function outboxOf(row: Row): OutboxRow | null {
-  const event = eventOf(parsed(row.event))
+function outboxOf(row: Row): OwedRow | null {
+  const held = parsed(row.event)
+  const event = isRecord(held) && held.kind === 'row' ? (held as unknown as RowChange) : eventOf(held)
   if (!event) return null
   const refused = REFUSALS.find((one) => one === row.refused) ?? null
   return {

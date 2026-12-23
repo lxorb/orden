@@ -12,14 +12,20 @@ export interface CachedChat {
   complete: boolean
   row: ChatRow | null
 }
-export interface OutboxRow {
+export interface RowChange {
+  kind: 'row'
+  id: string
+  change: Pick<ChatRow, 'notify' | 'mutedUntil'> | { category: string | null; place: number | null }
+}
+export interface OutboxRow<Owed = Event> {
   id: string
   chat: string
-  event: Event
+  event: Owed
   madeAt: number
   tries: number
   refused: Refusal | null
 }
+export type OwedRow = OutboxRow<Event | RowChange>
 export interface DraftRow {
   chat: string
   text: string
@@ -48,7 +54,7 @@ export type CacheChange =
   | { t: 'chat'; chat: CachedChat }
   | { t: 'message'; chat: string; kept: Kept }
   | { t: 'unmessage'; chat: string; id: string }
-  | { t: 'queue'; row: OutboxRow }
+  | { t: 'queue'; row: OwedRow }
   | { t: 'unqueue'; id: string }
   | { t: 'mark'; id: string; tries: number; refused: Refusal | null }
   | { t: 'draft'; draft: DraftRow }
@@ -60,7 +66,7 @@ export interface ChatCache {
   messages(chat: string, ids: readonly string[]): Promise<Kept[]>
   search(ask: SearchAsk): Promise<{ chat: string; kept: Kept }[]>
   unread(chat: string, after: number, me: Who): Promise<number>
-  outbox(): Promise<OutboxRow[]>
+  outbox(): Promise<OwedRow[]>
   drafts(): Promise<DraftRow[]>
   write(changes: readonly CacheChange[]): Promise<void>
   forget(): Promise<void>
@@ -81,11 +87,13 @@ function wordsOf(text: string): string[] {
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
 }
-export const bySending = (a: OutboxRow, b: OutboxRow) => a.madeAt - b.madeAt || (a.id < b.id ? -1 : 1)
+export const changesRow = (row: OwedRow): row is OutboxRow<RowChange> => row.event.kind === 'row'
+export const saysEvent = (row: OwedRow): row is OutboxRow => row.event.kind !== 'row'
+export const bySending = (a: OwedRow, b: OwedRow) => a.madeAt - b.madeAt || (a.id < b.id ? -1 : 1)
 export class MemoryCache implements ChatCache {
   private readonly chatRows = new Map<string, CachedChat>()
   private readonly rows = new Map<string, Map<string, Kept>>()
-  private readonly queued = new Map<string, OutboxRow>()
+  private readonly queued = new Map<string, OwedRow>()
   private readonly drafted = new Map<string, DraftRow>()
   chats(): Promise<CachedChat[]> {
     return Promise.resolve([...this.chatRows.values()])
@@ -138,7 +146,7 @@ export class MemoryCache implements ChatCache {
     }
     return Promise.resolve(count)
   }
-  outbox(): Promise<OutboxRow[]> {
+  outbox(): Promise<OwedRow[]> {
     return Promise.resolve([...this.queued.values()].sort(bySending))
   }
   drafts(): Promise<DraftRow[]> {

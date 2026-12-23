@@ -1,8 +1,25 @@
 import type { Event, Logged, Message, Meta, Who } from '@orden/chats'
 import { MOST_BEHIND } from '@orden/chats/limits'
-import { type ChatList, type ChatPoke, eventOf, type EventsPage, type Results, type StatePage } from '@orden/chats/wire'
+import {
+  type ChatList,
+  type ChatPoke,
+  type ChatRow,
+  eventOf,
+  type EventsPage,
+  type Results,
+  type StatePage,
+} from '@orden/chats/wire'
 import { roomDelay } from '../../platform/src/api'
-import type { CacheChange, CachedChat, ChatCache, OutboxRow } from './cache'
+import {
+  type CacheChange,
+  type CachedChat,
+  type ChatCache,
+  changesRow,
+  type OutboxRow,
+  type OwedRow,
+  type RowChange,
+  saysEvent,
+} from './cache'
 import { foldAll, type Kept, type Lookup, marksOf } from './fold'
 import { postedIn } from './shapes'
 
@@ -11,6 +28,7 @@ export interface Remote {
   events(chat: string, after: number): Promise<EventsPage | null>
   state(chat: string, before?: number): Promise<StatePage | null>
   post(chat: string, events: readonly Event[]): Promise<Results | 'gone' | null>
+  row(chat: string, change: RowChange['change']): Promise<boolean | null>
   read(chat: string, seq: number, back: boolean): Promise<boolean>
 }
 export type Change =
@@ -21,7 +39,7 @@ const BATCH = 50
 const PAGES_A_TURN = 20
 export class ChatEngine {
   readonly chats = new Map<string, CachedChat>()
-  private outbox: OutboxRow[] = []
+  private outbox: OwedRow[] = []
   private readonly placed = new Map<string, number>()
   private readonly lines = new Map<string, Promise<unknown>>()
   private readonly sending = new Set<string>()
@@ -85,7 +103,7 @@ export class ChatEngine {
       if (ids.has(id)) continue
       this.chats.delete(id)
       changes.push({ t: 'forget', chat: id })
-      for (const row of this.outbox.filter((one) => one.chat === id && !one.refused)) {
+      for (const row of this.outbox.filter((one) => saysEvent(one) && one.chat === id && !one.refused)) {
         row.refused = 'gone'
         changes.push(markOf(row))
       }
@@ -254,23 +272,54 @@ export class ChatEngine {
     this.say({ t: 'messages', chat: id, kept: [...kept.values()], gone: [...gone], arrived })
     this.say({ t: 'list' })
   }
+  private events(chat: string): OutboxRow[] {
+    return this.outbox.filter(saysEvent).filter((row) => row.chat === chat)
+  }
+  private changes(chat: string): OutboxRow<RowChange>[] {
+    return this.outbox.filter(changesRow).filter((row) => row.chat === chat)
+  }
+  rowOf(chat: string): ChatRow | null {
+    const row = this.chats.get(chat)?.row ?? null
+    return row && this.changes(chat).reduce((now, { event }) => ({ ...now, ...event.change }), row)
+  }
+  async changeRow(chat: string, event: RowChange): Promise<void> {
+    const mutes = 'notify' in event.change
+    const over = this.changes(chat).filter((row) => 'notify' in row.event.change === mutes)
+    await this.owe(
+      chat,
+      event,
+      over.map(({ id }) => ({ t: 'unqueue', id })),
+    )
+    this.outbox = this.outbox.filter((row) => !over.some((one) => one.id === row.id))
+    this.say({ t: 'list' })
+  }
+  private async toldRow(chat: string): Promise<boolean> {
+    for (let row = this.changes(chat)[0]; row; row = this.changes(chat)[0]) {
+      const { id, event } = row
+      const kept = (await this.cache.outbox()).some((one) => one.id === id)
+      const took = kept ? await this.remote.row(chat, event.change) : false
+      if (took === null || this.halted()) return false
+      const held = this.chats.get(chat)
+      if (took && held?.row) held.row = { ...held.row, ...event.change }
+      await this.drop([id])
+      this.say({ t: 'list' })
+      void this.refresh().catch(() => false)
+    }
+    return true
+  }
   pending(chat: string): readonly OutboxRow[] {
     const held = this.chats.get(chat)?.seq ?? 0
-    return this.outbox.filter((row) => row.chat === chat && !((this.placed.get(row.id) ?? Infinity) <= held))
+    return this.events(chat).filter((row) => !((this.placed.get(row.id) ?? Infinity) <= held))
   }
   async queue(chat: string, event: Event, draft?: string): Promise<void> {
     const checked = eventOf(event)
     if (!checked) throw new Error(`a ${event.kind} the account would not read`)
-    const row: OutboxRow = {
-      id: checked.id,
-      chat,
-      event: checked,
-      madeAt: this.now(),
-      tries: 0,
-      refused: null,
-    }
-    await this.cache.write([{ t: 'queue', row }, ...(draft ? [{ t: 'undraft', chat: draft } as const] : [])])
-    this.outbox.push(row)
+    await this.owe(chat, checked, draft ? [{ t: 'undraft', chat: draft }] : [])
+  }
+  private async owe(chat: string, event: Event | RowChange, over: readonly CacheChange[]): Promise<void> {
+    const row: OwedRow = { id: event.id, chat, event, madeAt: this.now(), tries: 0, refused: null }
+    await this.cache.write([{ t: 'queue', row }, ...over])
+    this.outbox = [...this.outbox.filter((one) => one.id !== row.id), row]
     this.say({ t: 'outbox', chat })
     void this.flush(chat)
   }
@@ -299,10 +348,10 @@ export class ChatEngine {
     for (const chat of new Set(dropped.map((row) => row.chat))) this.say({ t: 'outbox', chat })
   }
   owes(message: string): boolean {
-    return this.outbox.some((row) => postedIn(row.event) === message)
+    return this.outbox.some((row) => saysEvent(row) && postedIn(row.event) === message)
   }
   get rows(): readonly OutboxRow[] {
-    return this.outbox
+    return this.outbox.filter(saysEvent)
   }
   async retry(ids: readonly string[]): Promise<void> {
     const again = new Set(ids)
@@ -336,7 +385,9 @@ export class ChatEngine {
     let later = false
     try {
       while (!this.halted()) {
-        const open = this.outbox.filter((row) => row.chat === chat && !this.placed.has(row.id))
+        later = !(await this.toldRow(chat))
+        if (this.halted()) return
+        const open = this.events(chat).filter((row) => !this.placed.has(row.id))
         const coming = new Set(
           open.flatMap((row) => (row.event.kind === 'post' && !row.refused ? [row.event.message] : [])),
         )
@@ -439,7 +490,7 @@ export class ChatEngine {
     return this.remote.read(chat, seq, back)
   }
 }
-function markOf(row: OutboxRow): CacheChange {
+function markOf(row: OwedRow): CacheChange {
   return { t: 'mark', id: row.id, tries: row.tries, refused: row.refused }
 }
 function needsOf(event: Event): string[] {

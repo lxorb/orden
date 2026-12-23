@@ -1,7 +1,7 @@
 import { type Event, type Message, ulid, type Who } from '@orden/chats'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { elapse, settle as drained } from '../../../../test/effects/settle'
-import { type CacheChange, type CachedChat, MemoryCache } from './cache'
+import { type CacheChange, type CachedChat, MemoryCache, saysEvent } from './cache'
 import { ChatEngine, type Remote } from './engine'
 import type { Results } from '@orden/chats/wire'
 import { keepsRow } from './fold'
@@ -134,7 +134,7 @@ describe('three devices in one chat', () => {
     await first.engine.queue(CHAT, { kind: 'post', id: id(), message, body: 'before the crash' })
     await first.engine.queue(CHAT, { kind: 'edit', id: id(), target: message, body: 'and after' })
     const [post] = await cache.outbox()
-    if (post) account.place('user:ana', post.event)
+    if (post && saysEvent(post)) account.place('user:ana', post.event)
     first.engine.stop()
     const again = await device(account, 'user:ana', cache)
     expect(again.engine.pending(CHAT)).toHaveLength(2)
@@ -160,6 +160,28 @@ describe('three devices in one chat', () => {
       comesBack()
       vi.useRealTimers()
     }
+  })
+  test('a chat muted offline stays muted through a restart until the account takes it, and shows the account’s row once refused (lxorb/orden-issues#2526)', async () => {
+    const account = new Account()
+    const cache = new MemoryCache()
+    const first = await device(account, 'user:ana', cache)
+    await first.engine.refresh()
+    first.online = false
+    const notify = (one: Device, id: string, notify: 'nothing' | 'all') =>
+      one.engine.changeRow(CHAT, { kind: 'row', id, change: { notify, mutedUntil: null } })
+    await notify(first, 'e1', 'all')
+    await notify(first, 'e2', 'nothing')
+    first.engine.stop()
+    const again = await device(account, 'user:ana', cache)
+    expect(again.engine.rowOf(CHAT)?.notify).toBe('nothing')
+    await vi.waitFor(async () => expect(await cache.outbox()).toHaveLength(1))
+    await again.engine.flushAll()
+    await vi.waitFor(async () => expect(await cache.outbox()).toEqual([]))
+    expect(account.row.notify).toBe('nothing')
+    account.refusesRow = true
+    await notify(again, 'e3', 'all')
+    await vi.waitFor(async () => expect(await cache.outbox()).toEqual([]))
+    expect(again.engine.rowOf(CHAT)?.notify).toBe('nothing')
   })
   test('a refusal stays until the reader retries or lets it go', async () => {
     const account = new Account()
@@ -207,6 +229,7 @@ describe('a stopped engine', () => {
       list: () => Promise.resolve(null),
       events: () => Promise.resolve(null),
       state: () => Promise.resolve(null),
+      row: () => Promise.resolve(null),
       read: () => Promise.resolve(true),
       post: (_chat, events) => {
         if (!online) return Promise.resolve(null)
@@ -248,6 +271,7 @@ describe('a stopped engine', () => {
           asked > 3 ? null : { messages: [], meta: { topic: '', posting: 'writers', slowmode: 0 }, seq: 0, next: 1 },
         )
       },
+      row: () => Promise.resolve(null),
       read: () => Promise.resolve(true),
       post: () => Promise.resolve(null),
     }
@@ -316,6 +340,7 @@ describe('a stopped engine', () => {
         events: held('events'),
         state: held('state'),
         post: held('post'),
+        row: held('row'),
         read: () => Promise.resolve(true),
       }
       const cache = new MemoryCache()
@@ -352,6 +377,7 @@ describe('a chat the account ended (#2321)', () => {
       events: () => (ended ? Promise.reject(new ApiError(404, 'gone')) : Promise.resolve({ events: [], more: false })),
       state: () => (ended ? Promise.reject(new ApiError(404, 'gone')) : Promise.resolve(null)),
       post: () => Promise.resolve(null),
+      row: () => Promise.resolve(null),
       read: () => Promise.resolve(true),
     }
     const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:me')

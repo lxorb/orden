@@ -1,9 +1,9 @@
-import { type Event, matches, type Notify, parseSearch, type Post, ulid, type Who } from '@orden/chats'
+import { type Event, matches, parseSearch, type Post, ulid, type Who } from '@orden/chats'
 import { hiddenEvent } from '@orden/chats/hidden'
 import type { ChatCategory, ChatList, ChatRow, Results } from '@orden/chats/wire'
 import type { ChatPlaces, ChatPlacesHeard } from '@orden/contracts'
 import { spaceHolding, waited } from '../../platform/src/api'
-import { MemoryCache } from './cache'
+import { MemoryCache, type RowChange } from './cache'
 import { MemoryChat } from './memory-chat'
 import { type ChatServer, idOf } from './server'
 import type { ChatMember, Hit } from './shapes'
@@ -156,11 +156,8 @@ export class MemoryServer implements ChatServer {
   postRead(chat: string, seq: number): Promise<boolean> {
     return this.setRow(chat, { readSeq: seq, mentions: 0 })
   }
-  putMe(chat: string, notify: Notify | null, mutedUntil: number | null): Promise<boolean> {
-    return this.setRow(chat, { notify, mutedUntil })
-  }
-  fileChat(chat: string, category: string | null, place: number | null): Promise<boolean> {
-    return this.setRow(chat, { category, place })
+  changeRow(chat: string, change: RowChange['change']): Promise<boolean> {
+    return this.setRow(chat, change)
   }
   makeCategory(space: string, name: string): Promise<ChatCategory> {
     const place = Math.max(0, ...this.categories.map((one) => one.place)) + 1

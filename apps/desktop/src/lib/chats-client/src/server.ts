@@ -80,6 +80,7 @@ export function remoteFor({ server, me }: Grounds, id: string, heard: (listed: C
       )
       return answer && answer !== 'gone' ? { results: [...answer.results, ...refused] } : answer
     },
+    row: (chat, change) => asked(() => server.changeRow(chat, change)),
     read: async (chat, seq, back) => (await asked(() => server.postRead(chat, seq, back)).catch(() => false)) ?? false,
   }
 }

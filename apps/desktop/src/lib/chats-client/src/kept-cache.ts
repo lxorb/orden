@@ -1,8 +1,8 @@
 import { owed, oweTogether, type Owing } from '../../held-database/src/api'
 import { isNative } from '../../platform/src/api'
-import { bySending, type CacheChange, type ChatCache, type DraftRow, MemoryCache, type OutboxRow } from './cache'
+import { bySending, type CacheChange, type ChatCache, type DraftRow, MemoryCache, type OwedRow } from './cache'
 
-const unsent = owed<OutboxRow>('chat')
+const unsent = owed<OwedRow>('chat')
 const drafts = owed<DraftRow>('chat-draft')
 export async function drop<T>(
   from: ReturnType<typeof owed<T>>,
@@ -18,7 +18,7 @@ class KeptCache extends MemoryCache {
   constructor(private readonly who: string) {
     super()
   }
-  override async outbox(): Promise<OutboxRow[]> {
+  override async outbox(): Promise<OwedRow[]> {
     return (await unsent.of(this.who)).map((one) => one.value).sort(bySending)
   }
   override drafts(): Promise<DraftRow[]> {
