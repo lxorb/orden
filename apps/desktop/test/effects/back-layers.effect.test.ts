@@ -2,7 +2,8 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { DetailHead } from '../../src/lib/ui-controls/src/api'
 import { closeOnBack } from '../../src/lib/ui-kit/src/backstack.svelte'
-import { BackLayer, layer as shown, overlays } from '../../src/lib/ui-kit/src/api'
+import { BackLayer, layer as shown, overlays, prompt } from '../../src/lib/ui-kit/src/api'
+import PromptSheet from '../../src/lib/surfaces/src/PromptSheet.svelte'
 import { viewport } from '../../src/lib/ui-kit/src/viewport.svelte'
 import Fading from './Fading.svelte'
 import FadingPage from './FadingPage.svelte'
@@ -158,4 +159,17 @@ test.each([
     expect(asked).toBe(count)
   }
   await unmount(page)
+})
+test('Back asks, the next Back takes the question away, and the one after asks again', async () => {
+  const onback = () => prompt.confirm({ title: 'Discard your changes?' })
+  const page = mount(BackLayer, { target: document.body, props: { onback } })
+  const sheet = mount(PromptSheet, { target: document.body })
+  await settle()
+  for (const open of [true, false, true, false]) {
+    history.back()
+    await settle()
+    expect(prompt.open).toBe(open)
+  }
+  await unmount(page)
+  await unmount(sheet)
 })
