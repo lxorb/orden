@@ -11,7 +11,7 @@ use tauri::AppHandle;
 #[cfg(any(target_os = "macos", test))]
 pub mod icloud;
 
-use orden_base::carry::{copy_whole, into_itself, move_whole, rename_new, respell, settled};
+use orden_base::carry::{copy_whole, into_itself, move_whole, rename_new, respell};
 use orden_base::clock;
 use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
@@ -568,12 +568,10 @@ pub async fn create_folder(
     trees_of(&app, &[&path])
         .held_off(move || -> Result<(), String> {
             let target = in_spaces(&app, &path)?;
-            let there = target.exists();
-            if may_arrive(arrived) { made(&target) } else { folder_made(&target) }?;
-            if !there {
-                settled(&target);
+            if may_arrive(arrived) {
+                return made(&target);
             }
-            Ok(())
+            folder_made(&target)
         })
         .await
 }

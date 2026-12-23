@@ -106,7 +106,7 @@ export class Engine implements AskedEngine {
       return await this.core.use(async () => {
         await this.takenUp(space)
         return await (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space))
-      })
+      }, space)
     } finally {
       if (this.core.held.size || this.held.notes.length) await this.held.refresh()
     }
@@ -132,6 +132,19 @@ export class Engine implements AskedEngine {
       }
     }
     return null
+  }
+  private at<T>(path: string, work: () => Promise<T>): Promise<T> {
+    return this.core.use(work, this.placed(path)?.space)
+  }
+  private of<T>(id: string, work: () => Promise<T>): Promise<T> {
+    return this.core.use(work, this.core.spaceOf(id))
+  }
+  private async free(...paths: string[]): Promise<void> {
+    for (const path of paths) {
+      const placed = this.placed(path)
+      await this.core.ended(placed?.space)
+      if (placed?.space.unjudged(placed.path)) throw new ChangedSince(path)
+    }
   }
   entryAt(path: string) {
     const placed = this.placed(path)
@@ -201,7 +214,7 @@ export class Engine implements AskedEngine {
       described(this.core, space, ids)
       await this.core.commit()
       return left
-    })
+    }, this.folderPlaced(root)?.space)
   }
   arrange(folder: string, order: readonly string[], count: number): Promise<boolean> {
     return this.core.use(async () => {
@@ -221,7 +234,7 @@ export class Engine implements AskedEngine {
       placedRows(this.core, space, repositioned(rows, standing))
       await this.core.commit()
       return true
-    })
+    }, this.folderPlaced(folder)?.space)
   }
   awayFiles(): AwayFile[] {
     const out: AwayFile[] = []
@@ -252,7 +265,7 @@ export class Engine implements AskedEngine {
     return { id: entry.id, path, size: entry.size ?? 0, modified: entry.mtime ?? 0 }
   }
   fetch(path: string): Promise<boolean | 'gone'> {
-    return this.core.use(async () => {
+    return this.at(path, async () => {
       const placed = this.placed(path)
       if (!placed) return 'gone'
       const entry = placed.space.at(placed.path)
@@ -325,11 +338,11 @@ export class Engine implements AskedEngine {
     return this.core.use(() => trim(this.core, budget, how))
   }
   created(path: string, folder: boolean, text?: string, mergeable?: string): Promise<string | null> {
-    return this.core.use(() => this.core.oneAt(path, () => this.make(path, folder, text, mergeable)))
+    return this.at(path, () => this.core.oneAt(path, () => this.make(path, folder, text, mergeable)))
   }
   private async make(path: string, folder: boolean, text?: string, mergeable?: string): Promise<string | null> {
     const placed = this.placed(path)
-    if (!placed) return null
+    if (!placed || placed.space.unjudged(placed.path)) return null
     if (placed.space.rootId === null) await this.takenUp(placed.space)
     const there = placed.space.at(placed.path)
     if (there) {
@@ -352,7 +365,10 @@ export class Engine implements AskedEngine {
     return id
   }
   moved(from: string, to: string): Promise<void> {
-    return this.core.use(() => this.move(from, to))
+    return this.at(from, async () => {
+      await this.core.ended(this.placed(to)?.space)
+      await this.move(from, to)
+    })
   }
   private async move(from: string, to: string): Promise<void> {
     const was = this.placed(from)
@@ -407,7 +423,7 @@ export class Engine implements AskedEngine {
     await this.settle(was.space)
   }
   renamed(from: string, to: string): Promise<boolean> {
-    return this.core.use(async () => {
+    return this.at(from, async () => {
       const [was, now] = [this.placed(from), this.placed(to)]
       const entry = was?.space.at(was.path)
       if (!was || !now || !entry) return false
@@ -418,7 +434,7 @@ export class Engine implements AskedEngine {
     })
   }
   async moving(from: string, to: string, run: () => Promise<void>): Promise<void> {
-    await this.core.ended()
+    await this.free(from, to)
     const was = this.placed(from)
     const now = this.placed(to)
     const entry = was?.space.at(was.path)
@@ -451,24 +467,24 @@ export class Engine implements AskedEngine {
         if (await space.disk.here()) carried(space, was.path, now.path)
       }, true)
     await this.inHand(was, entry.id, [from, to], moves).finally(() => this.core.commit())
-    await this.core.use(() => this.settle(space))
+    await this.core.use(() => this.settle(space), space)
   }
   private async leaving(was: Placed, id: string | undefined, run: () => Promise<void>): Promise<void> {
     const { space } = was
-    const here = await this.core.use(() => this.bring(space, awayUnder(space, was.path)))
+    const here = await this.core.use(() => this.bring(space, awayUnder(space, was.path)), space)
     if (!here) throw new Error(`${was.path} is not all on this device, and the account could not be reached`)
     await this.inHand(was, id, [], run)
   }
   async removing(path: string, run: () => Promise<unknown>): Promise<void> {
-    await this.core.ended()
+    await this.free(path)
     const placed = this.placed(path)
     await this.inHand(placed, placed?.space.at(placed.path)?.id, [path], async () => {
       const back = await (placed ? this.going(placed, run) : run())
-      await this.core.use(() => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
+      await this.at(path, () => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
     })
   }
   async making(path: string, run: () => Promise<unknown>): Promise<void> {
-    await this.core.ended()
+    await this.free(path)
     const back = this.inHand(null, undefined, [path], run)
     this.comingBack.add(back)
     await back.finally(() => this.comingBack.delete(back))
@@ -553,10 +569,10 @@ export class Engine implements AskedEngine {
     return holder !== null && (await this.placed(path)?.space.disk.look(holder))?.kind === 'text'
   }
   removed(path: string, back?: string): Promise<void> {
-    return this.core.use(() => this.remove(path, 'person', back))
+    return this.at(path, () => this.remove(path, 'person', back))
   }
   missing(path: string, by: Absent): Promise<void> {
-    return this.core.use(() => this.remove(path, by))
+    return this.at(path, () => this.remove(path, by))
   }
   missed(space: SpaceState, known: readonly EntryRow[], unseen: readonly EntryRow[]): Promise<void> {
     const file = (one: EntryRow) => one.kind !== 'folder'
@@ -572,7 +588,7 @@ export class Engine implements AskedEngine {
         const absent = one.local_path ? await space.disk.absent(path, missed) : null
         if (absent) await this.remove(path, absent)
       }
-    })
+    }, space)
   }
   drive(space: SpaceState, path: string, drive: string | undefined, seen: ReadonlySet<string>): Promise<boolean> {
     return this.core.use(async () => {
@@ -588,13 +604,20 @@ export class Engine implements AskedEngine {
       await this.core.commit()
       if (!mark.absent) await this.comeBack(space, await this.lostOf(space, unseen))
       return true
-    })
+    }, space)
   }
   private async lostOf(space: SpaceState, unseen: readonly EntryRow[]): Promise<ReadonlySet<EntryRow>> {
     const lost = new Set<EntryRow>()
     for (const one of unseen) {
       const path = this.core.world.join(space.row.root, one.local_path)
-      if (!one.local_path || one.deleted || this.ownWork(path) || (await space.disk.exists(path))) continue
+      if (
+        !one.local_path ||
+        one.deleted ||
+        space.unjudged(one.local_path) ||
+        this.ownWork(path) ||
+        (await space.disk.exists(path))
+      )
+        continue
       if (!(await space.disk.evicted(path))) lost.add(one)
     }
     return lost
@@ -606,7 +629,7 @@ export class Engine implements AskedEngine {
     await this.settle(space)
   }
   rooted(space: SpaceState): Promise<boolean> {
-    return this.core.use(() => this.takenUp(space, true))
+    return this.core.use(() => this.takenUp(space, true), space)
   }
   private async takenUp(space: SpaceState, scanning = false): Promise<boolean> {
     const again = scanning && space.rootId === UNTOLD_ROOT
@@ -658,7 +681,7 @@ export class Engine implements AskedEngine {
     return true
   }
   restored(path: string, back: string): Promise<boolean> {
-    return this.core.use(async () => {
+    return this.at(path, async () => {
       const placed = this.placed(path)
       if (!placed) return false
       const done = await restored(this.core, placed.space, back, placed.path)
@@ -669,7 +692,7 @@ export class Engine implements AskedEngine {
   }
   private async remove(path: string, by: 'person' | Absent, back?: string): Promise<void> {
     const placed = this.placed(path)
-    if (!placed) return
+    if (!placed || placed.space.unjudged(placed.path)) return
     if (await placed.space.disk.evicted(path)) return
     const { space } = placed
     await hashWritten(this.core, space, atOrUnder(space, placed.path))
@@ -682,7 +705,7 @@ export class Engine implements AskedEngine {
     if (this.core.firsts.has(space.id)) await settleDisk(this.core, space, !isLocal(space.id))
   }
   foldWritten(id: string): Promise<void> {
-    return this.core.use(async () => {
+    return this.of(id, async () => {
       const space = this.core.spaceOf(id)
       const entry = space?.entries.get(id)
       if (space && entry) await foldIn(this.core, space, entry)
@@ -690,14 +713,14 @@ export class Engine implements AskedEngine {
     })
   }
   landing(id: string, disk: string | null, words: string | null): Promise<Landing> {
-    return this.core.use(async () => {
+    return this.of(id, async () => {
       const space = this.core.spaceOf(id)
       const entry = space?.entries.get(id)
       return space && entry ? landing(this.core, space, entry, disk, words) : 'unread'
     })
   }
   keepLost(id: string, lost: { local: boolean; remote: boolean }, local: string, remote: string): Promise<void> {
-    return this.core.use(async () => {
+    return this.of(id, async () => {
       const space = this.core.spaceOf(id)
       if (!space) return
       keepLosers(this.core, space, id, lost, local, remote)
@@ -714,7 +737,7 @@ export class Engine implements AskedEngine {
     if (holding) holding.saved = true
   }
   written(doc: Doc): Promise<void> {
-    return this.core.use(async () => {
+    return this.of(doc.id, async () => {
       const space = this.core.spaceOf(doc.id)
       const entry = space?.entries.get(doc.id)
       doc.flush()
@@ -740,7 +763,7 @@ export class Engine implements AskedEngine {
     await this.core.commit()
   }
   foreign(path: string): Promise<void> {
-    return this.core.use(async () => {
+    return this.at(path, async () => {
       const placed = this.placed(path)
       const entry = this.entryAt(path)
       if (!placed || !entry) return
@@ -753,7 +776,7 @@ export class Engine implements AskedEngine {
     })
   }
   stamped(path: string, mtime: number, size: number): Promise<void> {
-    return this.core.use(async () => {
+    return this.at(path, async () => {
       const placed = this.placed(path)
       const entry = placed?.space.at(placed.path)
       if (!placed || !entry || !(await placed.space.disk.here())) return
@@ -766,7 +789,7 @@ export class Engine implements AskedEngine {
     })
   }
   meet(id: string, update: Uint8Array): Promise<'go' | 'hold'> {
-    return this.core.use(async () => {
+    return this.of(id, async () => {
       const doc = this.core.docs.get(id)
       const space = this.core.spaceOf(id)
       if (!doc || !space || this.core.isHeld(id)) return 'hold'
@@ -778,7 +801,7 @@ export class Engine implements AskedEngine {
     })
   }
   acked(id: string, seq: number, sv: Uint8Array): Promise<void> {
-    return this.core.use(async () => {
+    return this.of(id, async () => {
       const doc = this.core.docs.get(id)
       if (!doc) return
       doc.flush()
@@ -793,7 +816,7 @@ export class Engine implements AskedEngine {
     return this.core.hasDoc(id) && this.core.firsts.has(space.id)
   }
   hold(id: string): Promise<Doc | null> {
-    return this.core.use(async () => {
+    return this.of(id, async () => {
       const doc = await this.core.doc(id)
       if (!doc) return null
       this.core.pinned.add(id)

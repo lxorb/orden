@@ -84,7 +84,7 @@ export function meetWords(
     if (!engine.core.isHeld(id)) await agree(engine, id, { live: ELSEWHERE, text: mine }, doc, base)()
     if (!engine.core.isHeld(id)) return 'joined'
     return askedAbout(engine, id, mine) ? 'asked' : 'waits'
-  })
+  }, engine.core.spaceOf(id))
 }
 export type Handed = 'taken' | 'waits' | 'none'
 export function handed(engine: Engine, id: string, mine: string, base: Base): Promise<Handed> {
@@ -94,7 +94,7 @@ export function handed(engine: Engine, id: string, mine: string, base: Base): Pr
     if ((await meetWords(engine, id, doc, mine, base)) === 'waits') return 'waits'
     await engine.written(doc)
     return 'taken'
-  })
+  }, engine.core.spaceOf(id))
 }
 export async function attach(
   engine: Engine,

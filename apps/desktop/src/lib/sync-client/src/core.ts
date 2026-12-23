@@ -67,7 +67,7 @@ import {
   type SpaceRow,
   type SyncStore,
 } from './store'
-import type { RootMark, SeenRoot } from '../../platform/src/api'
+import { log, type RootMark, type SeenRoot } from '../../platform/src/api'
 import type { Diskless } from './root-disk'
 import type { World } from './world'
 
@@ -540,26 +540,32 @@ export class Core {
     }
   }
   private busy = 0
-  async use<T>(work: () => Promise<T>): Promise<T> {
+  async use<T>(work: () => Promise<T>, space?: SpaceState | null): Promise<T> {
     this.busy += 1
     try {
-      await this.ended()
+      await this.ended(space)
       return await work()
     } finally {
       this.busy -= 1
       if (!this.busy) this.release()
     }
   }
-  async ended(): Promise<void> {
-    if (!this.undone.size) return
-    await this.oneAt('undone', async () => {
-      for (const space of [...this.undone]) {
-        const ours = this.spaces.get(space.id) === space
-        if (ours) await endedDoings(this, space)
-        await this.commit()
-        if (!ours || !space.leftOver().length) this.undone.delete(space)
-      }
-    })
+  private readonly judging = new Map<SpaceState, Promise<void>>()
+  ended(space?: SpaceState | null): Promise<void> | undefined {
+    for (const one of this.undone) if (!this.judging.has(one)) this.judging.set(one, this.judged(one))
+    return space ? this.judging.get(space) : undefined
+  }
+  private async judged(space: SpaceState): Promise<void> {
+    try {
+      const ours = this.spaces.get(space.id) === space
+      if (ours) await endedDoings(this, space)
+      await this.commit()
+      if (!ours || !space.leftOver().length) this.undone.delete(space)
+    } catch (error) {
+      log('error', `sync: what was judged was not written down - ${String(error)}`)
+    } finally {
+      this.judging.delete(space)
+    }
   }
   current(doc: Doc): boolean {
     return this.docs.get(doc.id) === doc

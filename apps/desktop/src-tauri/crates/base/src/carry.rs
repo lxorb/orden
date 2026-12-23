@@ -68,7 +68,7 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     settled(to);
     Ok(())
 }
-pub fn settled(entry: &Path) {
+pub(crate) fn settled(entry: &Path) {
     crate::pours::replaced(entry);
     if let Some(folder) = entry.parent() {
         settled_in(folder);
@@ -117,7 +117,9 @@ pub fn respell(source: &Path, target: &Path) -> Result<(), String> {
     rename_new(&step, target).map_err(|error| {
         let _ = rename_new(&step, source);
         cannot("rename", source, &error)
-    })
+    })?;
+    settled(target);
+    Ok(())
 }
 fn stepping_name(source: &Path) -> Option<PathBuf> {
     let mut name = std::ffi::OsString::from(".");

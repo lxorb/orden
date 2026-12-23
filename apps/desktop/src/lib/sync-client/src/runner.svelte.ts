@@ -784,7 +784,7 @@ class Runner {
           if (!space || account.lockedSpaces.includes(id)) return
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            if (!(await engine.core.use(() => localFirst(engine.core, space, carried)))) {
+            if (!(await engine.core.use(() => localFirst(engine.core, space, carried), space))) {
               offline = true
               return
             }
@@ -795,7 +795,7 @@ class Runner {
           } else if (!(await this.firstDone(engine, id))) {
             const v1 = await wholeV1(space.row.root, this.accountId ? (v1Spaces(this.accountId).get(id) ?? null) : null)
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried)))) {
+            if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried), space))) {
               offline = true
               engine.core.startOver(id)
               await engine.core.commit()
