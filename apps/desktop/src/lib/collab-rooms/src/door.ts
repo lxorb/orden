@@ -1,6 +1,6 @@
-import type { SyncSignIn } from '@orden/contracts'
+import { type SyncSignIn, unawaited } from '@orden/contracts'
 import { awarenessUpdate, forget, isCatchUp, receive, saysReading, syncStep1, syncUpdate } from '@orden/rooms'
-import { NOW_READS, shutOut, SIGNED_OUT } from '@orden/sync-core'
+import { NEW_EPOCH, NOW_READS, shutOut, SIGNED_OUT } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { RoomSocket } from './socket'
@@ -25,18 +25,19 @@ export interface Opening {
   caughtUp: () => Promise<void> | void
   present: () => void
   gone: () => void
-  refused: (said: string) => void
+  refused: () => void
   shut: (signedOut: boolean) => void
   demoted: () => void
+}
+interface Visit {
+  at: 'asked' | 'answered' | 'meeting' | 'together'
+  reads: boolean
 }
 export class RoomDoor {
   readonly awareness: Awareness
   private who: Who
   protected readonly socket: RoomSocket
-  protected settled = false
-  protected greeted = false
-  private answered = false
-  protected reads = false
+  private visit: Visit | null = null
   private saying = new Map<string, () => unknown>()
   private timer: ReturnType<typeof setTimeout> | null = null
   constructor(
@@ -54,7 +55,7 @@ export class RoomDoor {
       {
         opened: () => this.greet(),
         heard: (message) => this.came(message),
-        closed: (code, said) => this.went(code, said),
+        closed: (code) => this.went(code),
       },
       offers,
     )
@@ -68,7 +69,7 @@ export class RoomDoor {
     this.socket.start()
   }
   get caughtUp(): boolean {
-    return this.settled && this.socket.open
+    return this.visit?.at === 'together' && this.socket.open
   }
   announce(field: string, value: () => unknown) {
     if (this.reads) return
@@ -87,7 +88,7 @@ export class RoomDoor {
   leave() {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    this.socket.stop()
+    this.close()
     this.awareness.destroy()
     this.doc.off('update', this.sendOut)
     this.dropped()
@@ -101,8 +102,8 @@ export class RoomDoor {
   protected sending(): boolean {
     return true
   }
-  protected sayLater() {
-    if (this.timer || !this.settled || !this.saying.size) return
+  private sayLater() {
+    if (this.timer || this.visit?.at !== 'together' || !this.saying.size) return
     this.timer = setTimeout(() => {
       this.timer = null
       const waiting = this.saying
@@ -110,71 +111,85 @@ export class RoomDoor {
       for (const [name, held] of waiting) this.awareness.setLocalStateField(name, held())
     }, SAY_DELAY)
   }
-  protected greet() {
-    this.answered = false
-    this.reads = false
+  private greet() {
+    this.visit = { at: 'asked', reads: false }
     this.socket.send(this.question())
   }
   private speaks(): boolean {
-    return this.answered && !this.reads
+    return this.visit !== null && this.visit.at !== 'asked' && !this.reads
   }
   private came(message: Uint8Array) {
+    const { visit } = this
+    if (!visit) return
     if (saysReading(message)) {
-      this.reads = true
+      visit.reads = true
       return
     }
-    if (!this.answered) {
-      this.answered = true
+    if (visit.at === 'asked') {
+      visit.at = 'answered'
       const here = this.awareness.getLocalState()
       if (here) this.awareness.setLocalState(here)
     }
-    void this.hear(message)
+    if (this.hear(message) && visit.at === 'answered') unawaited(this.enter(visit))
   }
-  protected went(code: number, said: string) {
-    if (code === REBUILT) {
-      this.socket.stop()
-      this.opening.gone()
-      return
-    }
-    if (shutOut(code)) {
-      this.socket.stop()
+  private async enter(visit: Visit) {
+    visit.at = 'meeting'
+    const joins = await this.meets()
+    if (this.visit !== visit) return
+    if (!joins) {
+      this.close()
       this.alone()
-      this.opening.shut(code === SIGNED_OUT)
       return
     }
-    if (code === NOW_READS) {
-      this.socket.stop()
-      this.alone()
-      this.opening.demoted()
-      return
-    }
-    if (code === TOO_LARGE) {
-      this.socket.stop()
-      this.alone()
-      this.opening.refused(said)
-      return
-    }
+    visit.at = 'together'
+    this.together()
+  }
+  private close() {
+    this.visit = null
+    this.socket.stop()
+    this.apart()
+  }
+  private went(code: number) {
+    this.visit = null
+    this.apart()
     this.alone()
+    const over = this.overBy(code)
+    if (!over) return
+    this.socket.stop()
+    over()
   }
-  protected alone() {
+  private overBy(code: number): (() => void) | null {
+    const { gone, shut, demoted, refused } = this.opening
+    if (code === REBUILT || code === NEW_EPOCH) return gone
+    if (shutOut(code)) return () => shut(code === SIGNED_OUT)
+    if (code === NOW_READS) return demoted
+    return code === TOO_LARGE ? refused : null
+  }
+  private alone() {
     const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID)
     forget(this.awareness, others, 'gone')
   }
   protected question(): Uint8Array {
     return syncStep1(this.doc)
   }
-  protected async hear(message: Uint8Array) {
+  protected hear(message: Uint8Array): boolean {
     const answer = receive(message, this.doc, this.awareness, ROOM)
     if (answer) this.socket.send(answer)
-    if (this.greeted || !isCatchUp(message)) return
-    this.greeted = true
-    await this.together()
+    return isCatchUp(message)
   }
-  protected async together() {
+  protected get reads(): boolean {
+    return this.visit?.reads === true
+  }
+  protected async meets(): Promise<boolean> {
     await this.opening.caughtUp()
-    this.settled = true
+    return true
+  }
+  protected together() {
     this.sayLater()
     this.opening.present()
+  }
+  protected apart(): void {
+    return undefined
   }
 }
 interface AwarenessChange {
