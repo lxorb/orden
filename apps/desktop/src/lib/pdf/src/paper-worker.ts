@@ -1,54 +1,35 @@
 import * as library from 'pdfjs-dist/legacy/build/pdf.mjs'
 import * as engine from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
+import type { PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist'
 import { decodesImages } from './engine'
 import type { AwayAsked, AwaySaid } from './paper-away'
 
 Object.assign(globalThis, { pdfjsWorker: engine })
 const drawing = { filtered: false }
 const filtersUsed = (): boolean => drawing.filtered
+const plain = () => 'none'
+const filter = (maps: unknown = true) => {
+  if (maps) drawing.filtered = true
+  return 'none'
+}
 class NoFilters {
-  addFilter(maps: unknown) {
-    if (maps) drawing.filtered = true
-    return 'none'
-  }
-  addHCMFilter() {
-    return 'none'
-  }
-  addAlphaFilter() {
-    drawing.filtered = true
-    return 'none'
-  }
-  addLuminosityFilter() {
-    drawing.filtered = true
-    return 'none'
-  }
-  addKnockoutFilter() {
-    drawing.filtered = true
-    return 'none'
-  }
-  addHighlightHCMFilter() {
-    return 'none'
-  }
-  addSelectionHCMFilter() {
-    return 'none'
-  }
-  addSelectionFilter() {
-    return 'none'
-  }
-  createSelectionStyle() {
-    return null
-  }
-  destroy() {
-    return undefined
-  }
+  addFilter = (maps: unknown) => filter(maps ?? null)
+  addAlphaFilter = () => filter()
+  addLuminosityFilter = () => filter()
+  addKnockoutFilter = () => filter()
+  addHCMFilter = plain
+  addHighlightHCMFilter = plain
+  addSelectionHCMFilter = plain
+  addSelectionFilter = plain
+  createSelectionStyle = () => null
+  destroy = () => undefined
 }
 const fonts = (globalThis as { fonts?: unknown }).fonts
 const owner = {
   fonts,
   createElement: () => new OffscreenCanvas(1, 1),
 }
-const docs = new Map<number, { task: PDFDocumentLoadingTask; doc: Promise<PDFDocumentProxy> }>()
+const docs = new Map<number, PDFDocumentLoadingTask>()
 const running = new Map<number, RenderTask>()
 const dropped = new Set<number>()
 let line: Promise<unknown> = Promise.resolve()
@@ -62,49 +43,35 @@ function open(doc: number, bytes: ArrayBuffer) {
     disableFontFace: !fonts,
     useWorkerFetch: false,
   } as unknown as Parameters<typeof library.getDocument>[0])
-  docs.set(doc, { task, doc: task.promise })
+  docs.set(doc, task)
 }
 function close(doc: number) {
   const held = docs.get(doc)
   docs.delete(doc)
-  void held?.task.destroy().catch(() => undefined)
+  void held?.destroy().catch(() => undefined)
 }
-async function draw(asked: Extract<AwayAsked, { kind: 'draw' }>): Promise<AwaySaid> {
-  const { id } = asked
-  if (dropped.delete(id)) return { id, image: null, here: false }
+async function draw(asked: Extract<AwayAsked, { kind: 'draw' }>): Promise<ImageBitmap | null> {
+  const { id, scale, offsetX, offsetY } = asked
   const held = docs.get(asked.doc)
-  if (!held) return { id, image: null, here: true }
-  const doc = await held.doc
-  const page = await doc.getPage(asked.number)
-  const view = page.getViewport({
-    scale: asked.scale,
-    offsetX: asked.offsetX,
-    offsetY: asked.offsetY,
-  })
-  const sheet = new OffscreenCanvas(asked.width, asked.height)
-  const context = sheet.getContext('2d')
-  if (!context) {
-    page.cleanup()
-    return { id, image: null, here: true }
-  }
-  drawing.filtered = false
-  const task = page.render({
-    canvas: sheet as unknown as HTMLCanvasElement,
-    canvasContext: context as unknown as CanvasRenderingContext2D,
-    viewport: view,
-  })
-  running.set(id, task)
+  if (!held || dropped.has(id)) return null
+  const page = await (await held.promise).getPage(asked.number)
   try {
+    const sheet = new OffscreenCanvas(asked.width, asked.height)
+    const context = sheet.getContext('2d')
+    if (!context) return null
+    drawing.filtered = false
+    const task = page.render({
+      canvas: sheet as unknown as HTMLCanvasElement,
+      canvasContext: context as unknown as CanvasRenderingContext2D,
+      viewport: page.getViewport({ scale, offsetX, offsetY }),
+    })
+    running.set(id, task)
     await task.promise
-  } catch {
-    return { id, image: null, here: !dropped.delete(id) }
+    return dropped.has(id) || filtersUsed() ? null : sheet.transferToImageBitmap()
   } finally {
     running.delete(id)
     page.cleanup()
   }
-  if (dropped.delete(id)) return { id, image: null, here: false }
-  if (filtersUsed()) return { id, image: null, here: true }
-  return { id, image: sheet.transferToImageBitmap(), here: false }
 }
 self.onmessage = (event: MessageEvent<AwayAsked>) => {
   const asked = event.data
@@ -120,11 +87,12 @@ self.onmessage = (event: MessageEvent<AwayAsked>) => {
       running.get(asked.id)?.cancel()
       return
     case 'draw':
-      line = line.then(() =>
-        draw(asked).then(
-          (said) => self.postMessage(said, { transfer: said.image ? [said.image] : [] }),
-          () => self.postMessage({ id: asked.id, image: null, here: true }),
-        ),
-      )
+      line = line
+        .then(() => draw(asked))
+        .catch(() => null)
+        .then((image) => {
+          dropped.delete(asked.id)
+          self.postMessage({ id: asked.id, image } satisfies AwaySaid, { transfer: image ? [image] : [] })
+        })
   }
 }

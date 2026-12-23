@@ -1,6 +1,6 @@
 import { EVERYWHERE } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { settle } from '../../../../test/effects/settle'
+import { elapse, settle } from '../../../../test/effects/settle'
 
 const held = vi.hoisted(() => ({
   drawn: [] as string[],
@@ -11,13 +11,15 @@ const held = vi.hoisted(() => ({
   cancelled: 0,
   page: Promise.resolve(),
   bytes: null as Promise<Uint8Array> | null,
+  opening: Promise.resolve(),
 }))
 vi.mock('./document', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./document')>()),
   openBytes: () => Promise.reject(new Error('no bytes here')),
-  openDocument: () => {
+  openDocument: async () => {
     held.opened++
-    return Promise.resolve({
+    await held.opening
+    return {
       hash: 'hash',
       close: () => {
         held.closed++
@@ -69,7 +71,7 @@ vi.mock('./document', async (importOriginal) => ({
             cleanup: () => undefined,
           })),
       },
-    })
+    }
   },
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => {
@@ -90,31 +92,24 @@ class Sheet {
 }
 const gpu = vi.hoisted(() => ({ now: 0 }))
 vi.mock('../../repaints/src/api', () => ({ repaints: gpu }))
-const {
-  closeUpOf,
-  densityFor,
-  forgetPaper,
-  holdPaper,
-  PapersHeld,
-  paperBytesOf,
-  paperEdition,
-  paperOf,
-  paperRewritten,
-} = await import('./paper')
+const { closeUpOf, densityFor, holdPaper, PapersHeld, paperBytesOf, paperEdition, paperOf, paperRewritten, viewOf } =
+  await import('./paper')
 const AT = { file: 'Thick.pages.pdf', note: '/s/Thick.pages', root: '/s' }
 async function drawNext() {
   await settle()
   held.release.shift()?.()
   await settle()
 }
+let release: () => void = () => undefined
 beforeEach(() => {
+  release = holdPaper(AT)
   vi.stubGlobal('OffscreenCanvas', Sheet)
   held.drawn = []
   held.release = []
   held.views = []
 })
 afterEach(async () => {
-  forgetPaper(AT)
+  release()
   while (held.release.length) await drawNext()
   vi.unstubAllGlobals()
 })
@@ -174,6 +169,36 @@ describe('the pages of a paper', () => {
     await drawNext()
     expect(held.drawn).toEqual(['1 at 1600', '2 at 1600'])
     expect(await staying).not.toBeNull()
+  })
+  test('a page let go of while it is drawn is stopped, and the next one is drawn at once', async () => {
+    const leaving = new AbortController()
+    const cancelled = held.cancelled
+    const gone = paperOf(AT, 1, leaving.signal)
+    void paperOf(AT, 2, new AbortController().signal)
+    await settle()
+    expect(held.drawn).toEqual(['1 at 1600'])
+    leaving.abort()
+    expect(await gone).toBeNull()
+    await settle()
+    expect(held.cancelled).toBe(cancelled + 1)
+    expect(held.drawn).toEqual(['1 at 1600', '2 at 1600'])
+    void paperOf(AT, 1, new AbortController().signal)
+    held.release.shift()
+    await drawNext()
+    expect(held.drawn).toEqual(['1 at 1600', '2 at 1600', '1 at 1600'])
+  })
+  test('of a paper still on its way hold up no page of another', async () => {
+    let arrive: () => void = () => undefined
+    held.opening = new Promise((done) => (arrive = done))
+    const slow = { file: 'Slow.pdf', note: '/s/Board.canvas', root: '/s' }
+    const late = paperOf(slow, 3, new AbortController().signal)
+    held.opening = Promise.resolve()
+    const drawn = paperOf(AT, 1, new AbortController().signal)
+    await drawNext()
+    expect(await drawn).not.toBeNull()
+    arrive()
+    await drawNext()
+    expect(await late).not.toBeNull()
   })
   test('the pages the reader looks at go before the small ones of the page list', async () => {
     void paperOf(AT, 1, new AbortController().signal)
@@ -278,8 +303,26 @@ describe('a paper shown on cards', () => {
     await drawNext()
     expect(await anew).not.toBeNull()
     expect(held.opened).toBe(opened + 1)
-    forgetPaper(CARD)
   })
+})
+test('a paper nobody holds is closed ten seconds after it was last read, and not while it is', async () => {
+  vi.useFakeTimers()
+  try {
+    const loose = { file: 'Loose.pdf', note: '/s/Loose.canvas', root: '/s' }
+    const { closed } = held
+    await viewOf(loose, 1)
+    const slow = paperOf(loose, 2)
+    await elapse(60_000)
+    expect(held.closed).toBe(closed)
+    held.release.shift()?.()
+    expect(await slow).not.toBeNull()
+    await elapse(9_000)
+    expect(held.closed).toBe(closed)
+    await elapse(1_000)
+    expect(held.closed).toBe(closed + 1)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 describe('a paper a notebook shows', () => {
   const NOTE = { file: 'Scan.pdf', note: '/s/Scan.pages', root: '/s' }
@@ -388,7 +431,7 @@ describe('a paper drawn off the main thread (lxorb/orden-issues#2321)', () => {
     )
   })
   afterEach(async () => {
-    forgetPaper(AT)
+    release()
     await settle()
     expect(made.every((one) => one.ended)).toBe(true)
     held.bytes = null
@@ -397,7 +440,7 @@ describe('a paper drawn off the main thread (lxorb/orden-issues#2321)', () => {
   const draws = (one: Away | undefined) => one?.asked.filter((asked) => asked.kind === 'draw') ?? []
   const answer = (one: Away | undefined) => {
     const image = { width: 1, height: 1, close: () => undefined }
-    for (const asked of draws(one)) one?.onmessage?.({ data: { id: asked.id, image, here: false } })
+    for (const asked of draws(one)) one?.onmessage?.({ data: { id: asked.id, image } })
     return image
   }
   test('ends its worker with the last paper open there, and a new one draws the next', async () => {
@@ -407,9 +450,10 @@ describe('a paper drawn off the main thread (lxorb/orden-issues#2321)', () => {
     const image = answer(made[0])
     expect((await first)?.image).toBe(image)
     expect(made[0]?.ended).toBe(false)
-    forgetPaper(AT)
+    release()
     await settle()
     expect(made[0]?.ended).toBe(true)
+    release = holdPaper(AT)
     const again = paperOf(AT, 1, new AbortController().signal)
     await settle()
     expect(made).toHaveLength(2)
@@ -420,9 +464,11 @@ describe('a paper drawn off the main thread (lxorb/orden-issues#2321)', () => {
   test('a draw under way when its paper is let go gives nothing, and none is sent for a paper let go', async () => {
     const flying = paperOf(AT, 1, new AbortController().signal)
     await settle()
-    forgetPaper(AT)
+    release()
     expect(await flying).toBeNull()
+    await settle()
     expect(made[0]?.ended).toBe(true)
+    release = holdPaper(AT)
     const done = paperOf(AT, 1, new AbortController().signal)
     await settle()
     expect(draws(made[1])).toHaveLength(1)
@@ -431,7 +477,7 @@ describe('a paper drawn off the main thread (lxorb/orden-issues#2321)', () => {
     let turn: () => void = () => undefined
     held.page = new Promise<void>((go) => (turn = go))
     const late = paperOf(AT, 2, new AbortController().signal)
-    forgetPaper(AT)
+    release()
     await settle()
     turn()
     expect(await late).toBeNull()
