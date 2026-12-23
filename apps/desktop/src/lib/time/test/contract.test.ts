@@ -14,6 +14,7 @@ import {
   type Write,
 } from '../src/schedule'
 import type { TimeDisk } from '../src/disk'
+import { linearly } from '../../../../../../scripts/growth'
 import { memoryDisk as memory } from '../src/fake-server'
 import type { Span } from '../src/records'
 import { TimeStore } from '../src/store.svelte'
@@ -138,6 +139,15 @@ describe('the day in numbers, for the pie', () => {
     expect(night(day, next)).toEqual([{ activity: 'night', ms: H }])
     expect(night(next, next + 24 * H)).toEqual([{ activity: 'night', ms: 2 * H }])
   })
+})
+test('the time of a range is counted in time that grows with its blocks', () => {
+  const blocks = (count: number) =>
+    Array.from({ length: count }, (_, at) => block(`b${at}`, at * H, (at + 1.5) * H, `a${at % 7}`))
+  const { ms } = linearly(
+    (count) => rangeTotals(blocks(count), [], 0, count * H, count * H, { untracked: false }),
+    16_000,
+  )
+  expect(ms % H).toBe(0)
 })
 test('an edit over recorded time takes some of it, and one that only adds or moves into free time takes nothing', () => {
   const spans = [block('a', 9 * H, 10 * H), block('b', 11 * H, 12 * H)]
