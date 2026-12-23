@@ -781,7 +781,7 @@ class Runner {
         () => this.current === engine,
         async (id) => {
           const space = engine.core.spaces.get(id)
-          if (!space || account.lockedSpaces?.includes(id)) return
+          if (!space || account.lockedSpaces.includes(id)) return
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             if (!(await engine.core.use(() => localFirst(engine.core, space, carried)))) {

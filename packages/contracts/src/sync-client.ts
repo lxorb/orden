@@ -1,5 +1,4 @@
 import type { Entry, ItemMeta, MetaPatch } from './item'
-import type { SpaceRole } from './user'
 
 export interface SyncSignIn {
   stands(): boolean
