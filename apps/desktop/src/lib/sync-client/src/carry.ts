@@ -1,5 +1,6 @@
 import type { Awareness } from 'y-protocols/awareness'
-import { account, type LiveNote } from './ports'
+import type { LiveNote } from './ports'
+import { account } from '../../accounts/src/api'
 import { busy } from '../../ui-kit/src/api'
 import {
   demoted,
@@ -31,7 +32,7 @@ export async function carry(
   hand?: (at: Point | null, drawing: InkStroke | null) => void
   awareness?: Awareness
 } | null> {
-  const { signIn } = account()
+  const { signIn } = account
   if (!signIn || rooms.carried.has(key) || coming.has(key)) return null
   const mine = {}
   coming.set(key, mine)
@@ -62,7 +63,7 @@ export async function carry(
     shut: (signedOut: boolean) => {
       log('info', `live: ${carried.noteId} was shut out of its room${signedOut ? ', signed out' : ''}`)
       uncarry(key)
-      if (signedOut) void account().recheck()
+      if (signedOut) void account.recheck()
     },
     demoted: () => {
       log('info', `live: ${carried.noteId} may only be read now`)

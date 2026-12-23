@@ -32,11 +32,11 @@ export function startTodos(): void {
   started = true
   $effect.root(() => {
     $effect(() => {
-      const { known, signIn } = account
+      const { accountId, signIn } = account
       void todos
         .opened({
-          owner: known?.id ?? null,
-          server: known && signIn ? todoServer(signIn) : null,
+          owner: accountId,
+          server: accountId && signIn ? todoServer(signIn) : null,
           device: device(),
         })
         .then(firstOpened)

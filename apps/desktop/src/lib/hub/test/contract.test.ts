@@ -1,4 +1,4 @@
-import { portProvided, providePort } from '@orden/contracts'
+import { portProvided } from '@orden/contracts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
@@ -15,10 +15,9 @@ vi.stubGlobal('localStorage', {
   },
   clear: () => held.clear(),
 })
-providePort('sync.account', { user: null } as never)
 const SRC = join(import.meta.dirname, '..', 'src')
 describe('the hub stands on its own', () => {
-  test('reaches no app module but the platform, so an app with no sync engine can carry it', () => {
+  test('reaches no app module but the platform and the account, so an app with no sync engine can carry it', () => {
     const reached = readdirSync(SRC)
       .filter((name) => !name.includes('.test.'))
       .flatMap((name) =>
@@ -26,7 +25,7 @@ describe('the hub stands on its own', () => {
           (found) => found[1],
         ),
       )
-    expect([...new Set(reached)].sort()).toEqual(['platform'])
+    expect([...new Set(reached)].sort()).toEqual(['accounts', 'platform'])
   })
   test('with no engine to ask, the device is the one this browser made for itself, and stays that', async () => {
     expect(portProvided('hub.device')).toBe(false)

@@ -4,7 +4,7 @@ const rooms = vi.hoisted(() => ({ carried: new Map<string, { room: { leave(): vo
 const made = vi.hoisted(() => ({ rooms: 0, left: 0 }))
 const session = vi.hoisted(() => ({ stood: true, recheck: () => Promise.resolve() }))
 const signIn = { stands: () => session.stood }
-vi.mock('./ports', () => ({ account: () => ({ ...session, signIn }) }))
+vi.mock('../../accounts/src/api', () => ({ account: { ...session, signIn } }))
 vi.mock('../../collab/src/api', () => ({
   rooms,
   demoted: () => Promise.resolve(),

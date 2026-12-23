@@ -1,4 +1,3 @@
-import { providePort } from '@orden/contracts'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { account } from '../../accounts/src/api'
@@ -6,7 +5,6 @@ import { connect } from './connect.svelte'
 import { deviceActivity } from './here'
 import { hub } from './hub.svelte'
 
-providePort('sync.account', { user: null, signedIn: false, signIn: null } as never)
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 test('what I am here as follows the hub and the keyboard', () => {

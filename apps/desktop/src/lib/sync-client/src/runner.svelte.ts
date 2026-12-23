@@ -25,7 +25,6 @@ import {
   type SyncPairing,
   type SyncSignIn,
   unawaited,
-  whenPortProvided,
 } from '@orden/contracts'
 import { owes, writing } from '../../parting/src/api'
 import { keptAway } from '../../away/src/api'
@@ -35,19 +34,7 @@ import { Indexing } from './indexing'
 import type { Leaving } from './keeping'
 import { forgetIndex, type IndexStore, openIndex } from './index-store'
 import { followRoots } from './roots'
-import {
-  account,
-  isDesktop,
-  isNative,
-  joinPath,
-  amend,
-  remote,
-  spacePairing,
-  stored,
-  waited,
-  workspace,
-  type LiveNote,
-} from './ports'
+import { isDesktop, isNative, joinPath, amend, spacePairing, stored, waited, workspace, type LiveNote } from './ports'
 import { appWorld, lettingGo, readingFor, type Telling } from './app-world'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import type { Watched } from './watching'
@@ -88,7 +75,7 @@ import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
 import { eachDue, reachable, sentAll } from './rounds'
 import { Cadence, FALLBACK, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
-import { usage } from '../../accounts/src/api'
+import { account, api, ApiError, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
 import { dropLeft, leaveUnsent, leftHere, ownRoots, unsentIn, unsentRoots, unsentSomewhere } from './left'
 
@@ -125,7 +112,7 @@ class Runner {
   }
   private guest: string | null = null
   holderNow(): string | null {
-    return account().user?.id ?? this.guest
+    return account.user?.id ?? this.guest
   }
   private stops: (() => void)[] = []
   private due = new Set<string>()
@@ -164,7 +151,7 @@ class Runner {
   async start(guest?: string): Promise<void> {
     if (this.local) await this.inLane(() => this.carryLocal())
     if (this.current && this.attempt !== this.leadOf) await this.inLane(() => Promise.resolve())
-    this.guest = account().user || !guest ? null : `guest:${guest}`
+    this.guest = account.user || !guest ? null : `guest:${guest}`
     const id = this.holderNow()
     const user = id === null ? null : { id }
     if (!user || this.current || this.giving) return
@@ -254,13 +241,13 @@ class Runner {
       const engine = this.current
       if (engine && !this.local) return
       if (engine) {
-        this.keepCarried(await carriedIds(engine.core.store, isLocal, account().user?.id))
+        this.keepCarried(await carriedIds(engine.core.store, isLocal, account.user?.id))
         await this.letGo(true)
       } else {
         if (!isDesktop()) return
         const store = await openSyncStore(LOCAL_STORE)
         try {
-          this.keepCarried(await carriedIds(store, isLocal, account().user?.id))
+          this.keepCarried(await carriedIds(store, isLocal, account.user?.id))
         } finally {
           await store.close().catch(() => undefined)
         }
@@ -303,7 +290,7 @@ class Runner {
       )
       try {
         await engine.flush()
-        const reached = new Set(account().spaces.map((one) => one.id))
+        const reached = new Set(account.spaces.map((one) => one.id))
         const found = await mirrorsAsSent(engine.core, (id) => engine.core.firsts.has(id) && reached.has(id))
         if (!Object.keys(found).length) return
         amend(MIRRORS_KEY, (was) => ({
@@ -423,11 +410,11 @@ class Runner {
     return engine
   }
   async startLocal(): Promise<void> {
-    if (account().user) return
+    if (account.user) return
     await this.usingStore(() => this.inLane(() => this.startLocalNow()))
   }
   private async startLocalNow(): Promise<void> {
-    if (this.current || account().user) return
+    if (this.current || account.user) return
     const store = await openSyncStore(LOCAL_STORE)
     const engine = await Engine.start(
       appWorld(() => null, this.telling),
@@ -466,7 +453,7 @@ class Runner {
     this.kick()
   }
   async dropLocal(): Promise<void> {
-    await this.usingStore(() => this.inLane(() => (account().user ? this.carryLocal() : Promise.resolve())))
+    await this.usingStore(() => this.inLane(() => (account.user ? this.carryLocal() : Promise.resolve())))
   }
   async deviceOf(accountId: string): Promise<string | null> {
     const engine = this.engine
@@ -567,7 +554,7 @@ class Runner {
     })
   }
   private async rollBackNow(): Promise<boolean> {
-    const { user, signIn } = account()
+    const { user, signIn } = account
     if (!user || !signIn) return false
     const store = await openSyncStore(user.id, true, madeDeviceId(user.id))
     const engine = await Engine.start(
@@ -582,7 +569,7 @@ class Runner {
       const { listings, gone } = await reachable(
         kept,
         (id) => listingOf(signIn, id),
-        async () => (await remote().listSpaces(signIn)).spaces.map((one) => one.id),
+        async () => (await api.listSpaces(signIn)).spaces.map((one) => one.id),
       )
       const done = new Set([...kept].filter((id) => !gone.has(id)))
       const mirrors = await this.mirrorsNow(engine, user.id, listings, done, gone)
@@ -603,7 +590,7 @@ class Runner {
   }
   async walkBack(alive: () => boolean): Promise<boolean> {
     const walked = await this.usingStore(async () => {
-      const lead = await leadSync(undefined, account().user?.id)
+      const lead = await leadSync(undefined, account.user?.id)
       try {
         for (let tries = 0; alive(); tries += 1) {
           if (await this.rollBack().catch(() => false)) return alive()
@@ -794,7 +781,7 @@ class Runner {
         () => this.current === engine,
         async (id) => {
           const space = engine.core.spaces.get(id)
-          if (!space || account().lockedSpaces?.includes(id)) return
+          if (!space || account.lockedSpaces?.includes(id)) return
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             if (!(await engine.core.use(() => localFirst(engine.core, space, carried)))) {
@@ -859,7 +846,7 @@ class Runner {
     } catch (error) {
       if (this.current !== engine) return
       this.failed += 1
-      if (account().signedOutBy(error)) {
+      if (account.signedOutBy(error)) {
         this.lastError = null
         this.status = 'offline'
         return
@@ -903,9 +890,9 @@ class Runner {
     for (const id of core.spaces.keys()) this.due.add(id)
   }
   private async reconcile(engine: Engine) {
-    const { signIn } = account()
+    const { signIn } = account
     if (!signIn || this.holderNow() !== this.accountId) return
-    await account().loadSpaces()
+    await account.loadSpaces()
     if (!signIn.stands()) return
     this.reconciledAt = Date.now()
     const core = engine.core
@@ -927,7 +914,7 @@ class Runner {
       share: (root, shared) => {
         const space = spaceRooted(core.spaces.values(), root)
         if (!space) return
-        const role = account().spaces.find((one) => one.id === space.id)?.role ?? (shared ? 'write' : 'owner')
+        const role = account.spaces.find((one) => one.id === space.id)?.role ?? (shared ? 'write' : 'owner')
         if (space.row.role !== role) space.says({ role })
       },
       unsent: async (root) => {
@@ -941,7 +928,7 @@ class Runner {
     if (this.accountId) {
       const paired = pairing.pairs()
       const local = workspace().spaces.map((space) => space.root)
-      const remote = account().spaces.map((space) => ({ id: space.id, role: space.role }))
+      const remote = account.spaces.map((space) => ({ id: space.id, role: space.role }))
       for (const one of pairsFromV1(stored(MIRRORS_KEY), this.accountId, local, remote, paired)) {
         core.addSpace(one.spaceId, one.root, one.role)
       }
@@ -1177,15 +1164,13 @@ class Runner {
     this.nudge()
   }
   private async named(spaceId: string, root: string) {
-    const { signIn } = account()
+    const { signIn } = account
     const accountId = holder()
-    const listed = account().spaces.find((one) => one.id === spaceId)
+    const listed = account.spaces.find((one) => one.id === spaceId)
     const name = workspace().spaces.find((one) => samePath(one.root, root))?.name ?? nameOf(root)
     if (!signIn || !accountId || !listed || !manages(listed) || !name || listed.name === name) return
     await sendName(signIn, accountId, spaceId, name)
-    await account()
-      .loadSpaces()
-      .catch(() => undefined)
+    await account.loadSpaces().catch(() => undefined)
   }
   remoteIdFor(root: string): string | null {
     if (!this.engine) return this.seen.spaces.find((one) => samePath(one.root, root))?.id ?? null
@@ -1260,7 +1245,7 @@ class Runner {
   }
   private readonly names = new DeviceNames(
     () => this.holderNow(),
-    () => account().signIn,
+    () => account.signIn,
   )
   private nameOf(device: string | null): Promise<string> {
     return this.names.of(this.accountId, device)
@@ -1815,7 +1800,7 @@ class Runner {
           ? 'it waits for an answer'
           : doc.epoch < (core.epochs.get(id) ?? doc.epoch)
             ? 'it waits for a newer start'
-            : account().signIn
+            : account.signIn
               ? null
               : 'nobody is signed in'
     if (why !== null || !doc?.live || !space) {
@@ -1893,7 +1878,7 @@ function withoutKey(op: SyncFileOp): SyncFileOp {
   return said
 }
 function signedIn(): boolean {
-  return account().user !== null
+  return account.user !== null
 }
 type On = { note: LiveNote } | { surface: PlaneSurface } | { relay: true }
 const RELAY = 'relay:'
@@ -1910,9 +1895,7 @@ function relayable(kind: string | undefined): boolean {
   return shape === 'words' || shape === 'plane'
 }
 function unreachable(error: unknown): boolean {
-  const status = remote().statusOf(error)
-  if (status !== null) return passing(status)
-  return error instanceof TypeError
+  return error instanceof ApiError ? passing(error.status) : error instanceof TypeError
 }
 export type IdAt = { id: string; own: boolean } | { none: 'not-running' | 'outside' | 'untaken' }
 export function idIn(engine: Engine, path: string, paired: boolean): IdAt {
@@ -1973,7 +1956,7 @@ async function listingOf(signIn: SyncSignIn, spaceId: string): Promise<V1Listing
   const notes: V1Listing['notes'][number][] = []
   let cursor = 0
   for (;;) {
-    const page = await remote().changes(signIn, spaceId, cursor)
+    const page = await api.changes(signIn, spaceId, cursor)
     notes.push(...page.notes)
     const asked = cursor
     cursor = page.cursor
@@ -1981,15 +1964,13 @@ async function listingOf(signIn: SyncSignIn, spaceId: string): Promise<V1Listing
   }
 }
 function signInOf(id: string): () => SyncSignIn | null {
-  return () => (runner.holderNow() === id ? account().signIn : null)
+  return () => (runner.holderNow() === id ? account.signIn : null)
 }
-whenPortProvided('sync.account', (signedIn) => {
-  signedIn.forgetWithSession((keepHere) => {
-    const id = runner.accountNow
-    if (id) void runner.signedOut(id, keepHere)
-  })
-  signedIn.askBeforeLeaving(() => runner.sentBeforeLeaving())
+account.forgetWithSession((keepHere) => {
+  const id = runner.accountNow
+  if (id) void runner.signedOut(id, keepHere)
 })
+account.askBeforeLeaving(() => runner.sentBeforeLeaving())
 function pageNotes(engine: Engine): Carried[] {
   const out: Carried[] = []
   for (const space of engine.core.spaces.values()) {

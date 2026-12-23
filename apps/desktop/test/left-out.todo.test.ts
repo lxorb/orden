@@ -8,16 +8,14 @@ vi.mock('../src/lib/platform/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/api')>()),
   openOwn: (url: string) => Promise.resolve(opened.push(url) > 0),
 }))
-await import('../src/lib/sync-base-ports')
 await import('../src/lib/no-workspace-ports')
 const { todosOn, timeOn } = await import('../src/lib/gates/src/api')
 const { openNote } = await import('../src/lib/tasks-views/src/notes')
 const { isOwnLink } = await import('../src/lib/platform/src/api')
-test('Orden Todo is the todos of the account: no time tracker, no keys, no pairing', () => {
+test('Orden Todo is the todos of the account: no time tracker, no keys', () => {
   expect([__ORDEN_APP__, todosOn(), timeOn()]).toEqual(['todo', true, false])
   expect([keyPressed('tree.delete', { key: 'Delete' }), keyHint('tree.delete')]).toEqual([false, undefined])
-  const ports = ['sync.account', 'sync.pairing', 'keys'] as const
-  expect(ports.map((one) => portProvided(one))).toEqual([true, false, false])
+  expect(portProvided('keys')).toBe(false)
 })
 test('a note linked from a todo there opens in Orden Notes, by a link only Orden takes', async () => {
   await openNote('Trip plans#Packing')

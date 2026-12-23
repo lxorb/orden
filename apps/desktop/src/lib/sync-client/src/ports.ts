@@ -6,8 +6,6 @@ export { amend, invokeArriving as invoke, joinPath, platform, stored, waited } f
 export interface LiveNote extends SyncNote {
   readonly live: SharedDoc
 }
-export const account = () => needPort('sync.account')
-export const remote = () => needPort('sync.api')
 export const spacePairing = () => needPort('sync.pairing')
 export const workspace = () => needPort('sync.workspace') as SyncWorkspacePort<LiveNote>
 export const isNative = () => host.isNative

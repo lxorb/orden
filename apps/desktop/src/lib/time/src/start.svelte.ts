@@ -8,12 +8,12 @@ import { time } from './time.svelte'
 
 $effect.root(() => {
   $effect(() => {
-    const { known, signIn } = account
+    const { accountId, signIn } = account
     untrack(
       () =>
         void time.opened({
-          owner: known?.id ?? null,
-          server: known && signIn ? accountServer(signIn) : null,
+          owner: accountId,
+          server: accountId && signIn ? accountServer(signIn) : null,
           device: timeDevice(),
         }),
     )

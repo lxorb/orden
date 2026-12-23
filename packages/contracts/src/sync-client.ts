@@ -1,56 +1,10 @@
 import type { Entry, ItemMeta, MetaPatch } from './item'
 import type { SpaceRole } from './user'
 
-interface SyncRemoteSpace {
-  readonly id: string
-  readonly name: string
-  readonly role: SpaceRole
-}
-interface SyncUser {
-  readonly id: string
-}
 export interface SyncSignIn {
   stands(): boolean
   lend<T>(to: (token: string) => T): T
   ask<T>(question: (token: string) => Promise<T>): Promise<T>
-}
-interface SyncAccountPort {
-  readonly signIn: SyncSignIn | null
-  readonly user: SyncUser | null
-  readonly spaces: readonly SyncRemoteSpace[]
-  readonly lockedSpaces?: readonly string[]
-  readonly signedIn: boolean
-  loadSpaces(): Promise<unknown>
-  recheck(): Promise<void>
-  signedOutBy(error: unknown): boolean
-  forgetWithSession(clear: (kept: boolean) => void): void
-  askBeforeLeaving(ask: () => Promise<boolean>): void
-}
-interface SyncRemoteNote {
-  readonly id: string
-  readonly path: string
-  readonly seq: number
-  readonly version: number
-  readonly updatedAt: number
-  readonly deleted: boolean
-  readonly size: number
-  readonly hash: string
-}
-export interface SyncApiPort {
-  readonly base: string
-  readonly bytesWithin: number
-  fetchInTime(input: string | Request, init?: RequestInit, within?: number): Promise<Response>
-  listSpaces(by: SyncSignIn): Promise<{ spaces: readonly SyncRemoteSpace[] }>
-  changes(
-    by: SyncSignIn,
-    spaceId: string,
-    since: number,
-  ): Promise<{ notes: readonly SyncRemoteNote[]; cursor: number; more: boolean }>
-  noteVersions(by: SyncSignIn, id: string): Promise<{ versions: readonly { at: number }[] }>
-  noteVersion(by: SyncSignIn, id: string, at: number): Promise<{ at: number; content: string }>
-  devices(by: SyncSignIn): Promise<{ devices?: readonly { id: string; name: string }[] }>
-  statusOf(error: unknown): number | null
-  saidByServer(error: unknown): boolean
 }
 export type SyncFileKind = 'file' | 'folder' | 'space'
 export type SyncFileOp = (
@@ -202,8 +156,6 @@ interface HubDevicePort {
 }
 export interface SyncPorts {
   readonly 'hub.device': HubDevicePort
-  readonly 'sync.account': SyncAccountPort
-  readonly 'sync.api': SyncApiPort
   readonly 'sync.workspace': SyncWorkspacePort
   readonly 'sync.store': SyncStorePort
   readonly 'sync.pairing': SyncPairingPort

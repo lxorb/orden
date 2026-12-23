@@ -1,5 +1,8 @@
 import { OWN_FILE as INBOX_PATH, syncDeletes } from '@orden/sync-core'
+import { api, BASE } from '../../accounts/src/api'
 import {
+  BYTES_WITHIN,
+  fetchInTime,
   fileBytes,
   fileHash,
   fileThere,
@@ -25,7 +28,7 @@ import { links } from '../../link-index/src/api'
 import { holderOf } from '@orden/markdown/pages'
 import { scanSpace } from '../../crate/src/api'
 import { windowsPath } from './places'
-import { invoke, isDesktop, isNative, joinPath, platform, remote } from './ports'
+import { invoke, isDesktop, isNative, joinPath, platform } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
 import { type Read, type SyncSignIn, wasOf } from '@orden/contracts'
@@ -201,12 +204,12 @@ async function listedAll(root: string): Promise<{ path: string; dir: boolean }[]
 const BYTES = /^\/v2\/(blobs|files)\//
 function reachingOf(signIn: () => SyncSignIn | null, deviceId: () => string | null) {
   return {
-    base: remote().base,
+    base: BASE,
     signIn,
     device: deviceName,
     deviceId,
     fetch: (request: Request) =>
-      remote().fetchInTime(request, {}, BYTES.test(new URL(request.url).pathname) ? remote().bytesWithin : undefined),
+      fetchInTime(request, {}, BYTES.test(new URL(request.url).pathname) ? BYTES_WITHIN : undefined),
   }
 }
 export function readingFor(signIn: () => SyncSignIn | null, deviceId: () => string | null = () => null): Reading {
@@ -257,13 +260,9 @@ export function appWorld(
     async ancestor(id, hash) {
       const session = signIn()
       if (!session) return null
-      const { versions } = await remote()
-        .noteVersions(session, id)
-        .catch(() => ({ versions: [] }))
+      const { versions } = await api.noteVersions(session, id).catch(() => ({ versions: [] }))
       for (const version of versions.slice(0, 20)) {
-        const body = await remote()
-          .noteVersion(session, id, version.at)
-          .catch(() => null)
+        const body = await api.noteVersion(session, id, version.at).catch(() => null)
         if (body && (await sha256(body.content.replace(/\r\n?/g, '\n'))) === hash) return body.content
         if (body && (await sha256(body.content)) === hash) return body.content
       }
