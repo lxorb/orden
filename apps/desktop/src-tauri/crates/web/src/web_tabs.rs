@@ -439,7 +439,6 @@ fn page_built(
     )
     .map_err(|error| format!("that page could not be opened: {error}"))?;
     crate::page_style::worn(&view);
-    crate::page_scheme::wear(&view);
     let zoom = crate::page_scale::web(1.0);
     if (zoom - 1.0).abs() > 0.01 {
         let _ = view.set_zoom(zoom);

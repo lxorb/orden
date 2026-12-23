@@ -23,7 +23,6 @@ import {
   storedText,
   invoke,
   isDesktop,
-  platform,
 } from '../../platform/src/api'
 import { chrome } from './chrome.svelte'
 import { wearGeist } from './geist'
@@ -223,7 +222,7 @@ class Themes {
     this.owns = owns
     const light = window.matchMedia(LIGHT)
     this.preferred = light.matches ? 'light' : 'dark'
-    light.addEventListener('change', (event) => this.prefer(event.matches ? 'light' : 'dark'))
+    light.addEventListener('change', (event) => this.hear(event.matches ? 'light' : 'dark'))
     this.hearWindow()
     const first = this.readKept()
     if (owns) this.settleChoice(first)
@@ -238,6 +237,9 @@ class Themes {
     this.preferred = scheme
     if (this.scheme === 'system') this.apply()
   }
+  private hear(scheme: Scheme) {
+    if (typeof this.toldApp !== 'string') this.prefer(scheme)
+  }
   private windowHeardOn: Window | null = null
   private hearWindow() {
     if (this.windowHeardOn === window || !isDesktop) return
@@ -245,9 +247,7 @@ class Themes {
     void import('@tauri-apps/api/window')
       .then(async ({ getCurrentWindow }) => {
         const shown = getCurrentWindow()
-        await shown.onThemeChanged(({ payload }) => {
-          if (this.scheme === 'system') this.prefer(payload)
-        })
+        await shown.onThemeChanged(({ payload }) => this.hear(payload))
         if (this.scheme === 'system') this.prefer(await shown.theme())
       })
       .catch((error: unknown) => {
@@ -617,21 +617,27 @@ class Themes {
       if (background) tag.setAttribute('content', background)
     }
     tintSystemBars(this.current === 'dark')
-    this.paintWindow()
+    this.tellApp()
   }
-  private toldWindow: Scheme | null | undefined = undefined
-  private paintWindow() {
-    if (!isDesktop || !this.owns || platform() !== 'macos') return
-    const told = this.scheme === 'system' ? null : this.current
-    if (told === this.toldWindow) return
-    this.toldWindow = told
-    void import('@tauri-apps/api/window')
-      .then(async ({ getCurrentWindow }) => {
-        await getCurrentWindow().setTheme(told)
-        if (told === null && this.scheme === 'system') this.prefer(await getCurrentWindow().theme())
+  private toldApp: Scheme | null | undefined = undefined
+  private telling = Promise.resolve()
+  private tellApp() {
+    if (!isDesktop || !this.owns) return
+    const told = this.scheme === 'system' && this.switchable ? null : this.current
+    if (told === this.toldApp) return
+    this.toldApp = told
+    this.telling = this.telling
+      .then(async () => {
+        if (told !== this.toldApp) return
+        const { setTheme } = await import('@tauri-apps/api/app')
+        await setTheme(told)
+        if (told !== null) return
+        const { getCurrentWindow } = await import('@tauri-apps/api/window')
+        const worn = await getCurrentWindow().theme()
+        if (this.toldApp === null) this.prefer(worn)
       })
       .catch((error: unknown) => {
-        log('warn', `window appearance: ${error instanceof Error ? error.message : String(error)}`)
+        log('warn', `app appearance: ${error instanceof Error ? error.message : String(error)}`)
       })
   }
   private inject(css: string) {

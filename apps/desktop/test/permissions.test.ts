@@ -65,7 +65,7 @@ describe('window permissions', () => {
     }
   })
   test('nothing is granted that the app never calls', () => {
-    const used = new Set([...Object.values(NEEDS), 'core:window:allow-set-theme'])
+    const used = new Set(Object.values(NEEDS))
     const stale = capabilities.permissions
       .filter((one) => one.startsWith('core:window:') || one.startsWith('core:webview:allow-'))
       .filter((one) => one !== 'core:window:allow-start-dragging')

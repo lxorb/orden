@@ -117,13 +117,15 @@ const shown = vi.hoisted(() => ({
   told: [] as ('light' | 'dark' | null)[],
   heard: [] as ((event: { payload: 'light' | 'dark' }) => void)[],
 }))
+vi.mock('@tauri-apps/api/app', () => ({
+  setTheme: (told: 'light' | 'dark' | null) => {
+    shown.told.push(told)
+    return Promise.resolve()
+  },
+}))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     theme: () => Promise.resolve(shown.scheme ?? (media.light ? 'light' : 'dark')),
-    setTheme: (told: 'light' | 'dark' | null) => {
-      shown.told.push(told)
-      return Promise.resolve()
-    },
     onThemeChanged: (heard: (event: { payload: 'light' | 'dark' }) => void) => {
       shown.heard.push(heard)
       return Promise.resolve(() => undefined)
@@ -307,6 +309,25 @@ describe('the system turning light or dark while the app runs', () => {
       theme.init()
       await settled(() => theme.current === 'light')
       expect(dataset.theme).toBe('light')
+    },
+  )
+  test.each(['macos', 'windows', 'linux'])(
+    'gives way to what Orden wears on %s, for the whole app, and what the app then says of itself is not taken for the system',
+    async (platform) => {
+      host.platform = platform
+      theme.init()
+      theme.setScheme('system')
+      await chosen('warm-paper', 'Warm Paper', ONLY_LIGHT)
+      await settled(() => shown.told.at(-1) === 'light')
+      systemTurns('light')
+      systemPrefers(true)
+      shown.scheme = 'dark'
+      await settled()
+      expect(shown.told).toEqual([null, 'light'])
+      theme.select('default')
+      await settled(() => shown.told.length > 2)
+      expect(shown.told).toEqual([null, 'light', null])
+      expect(theme.current).toBe('dark')
     },
   )
   test('leaves a chosen scheme alone, and is heard again on going back to the system', async () => {
@@ -1018,6 +1039,7 @@ describe('the glass theme', () => {
     systemPrefers(!media.light)
     expect(told).toBe(1)
     theme.setScheme('system')
+    await settled(() => told > 1)
     expect(told).toBe(2)
   })
   test('passes over the material, opacity and content an older build kept for it (#2162)', async () => {

@@ -16,11 +16,13 @@ use objc2::{
   sel,
 };
 use objc2_app_kit::{
-  NSApp, NSApplication, NSApplicationActivationOptions, NSApplicationDelegate,
-  NSApplicationTerminateReply, NSEvent, NSRunningApplication,
+  NSApp, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
+  NSApplicationActivationOptions, NSApplicationDelegate, NSApplicationTerminateReply, NSEvent,
+  NSRunningApplication,
 };
 use objc2_application_services::kProcessTransformToForegroundApplication;
 use objc2_foundation::{NSArray, NSNumber, NSObject, NSObjectProtocol, NSString, NSURL};
+use tauri_utils::Theme;
 
 use super::utils;
 
@@ -289,6 +291,19 @@ pub(crate) fn activate_application() {
     #[allow(deprecated)]
     app.activateIgnoringOtherApps(true);
   }
+}
+
+pub(crate) fn set_application_theme(theme: Option<Theme>) {
+  let Some(mtm) = MainThreadMarker::new() else {
+    return;
+  };
+  let appearance = theme.and_then(|theme| unsafe {
+    NSAppearance::appearanceNamed(match theme {
+      Theme::Dark => NSAppearanceNameDarkAqua,
+      _ => NSAppearanceNameAqua,
+    })
+  });
+  NSApplication::sharedApplication(mtm).setAppearance(appearance.as_deref());
 }
 
 /// Creates the CEF-compatible AppKit application before displaying native startup UI.

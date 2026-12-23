@@ -6,6 +6,7 @@
   "webviews": ["main", "orden-[0-9]*"],
   "permissions": [
     "core:default",
+    "core:app:allow-set-app-theme",
     "core:window:allow-close",
     "core:window:allow-destroy",
     "core:window:allow-is-maximized",
@@ -14,7 +15,6 @@
     "core:window:allow-outer-size",
     "core:window:allow-scale-factor",
     "core:window:allow-set-always-on-top",
-    "core:window:allow-set-theme",
     "core:window:allow-set-title",
     "core:window:allow-start-dragging",
     "core:window:allow-toggle-maximize",
