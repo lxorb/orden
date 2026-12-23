@@ -372,7 +372,7 @@
     input?.focus()
     input?.setSelectionRange(query.length, query.length)
   }
-  export function dismiss() {
+  function dismiss() {
     open = false
     query = ''
   }

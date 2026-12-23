@@ -1,4 +1,4 @@
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Page, Route
 import harness
 from harness import Drive
 
@@ -114,11 +114,38 @@ def searching(page: Page, scheme: str) -> None:
     in_line(page, f"{scheme} narrowest")
     page.evaluate("() => window.ordenApp.workspace.toggleSidebar('left')")
     pressing(page, scheme, "header")
+def before_it_loads(browser: Browser) -> None:
+    page = DRIVE.page(browser, viewport={"width": 1180, "height": 800})
+    owed: list[Route] = []
+    page.context.route("**/assets/Palette-*.js", owed.append)
+    DRIVE.open(page)
+    DRIVE.seed(page, "# Plan\n\nWhat we are doing.\n")
+    DRIVE.open_note(page, "Plan")
+    page.locator(".cm-content").first.click()
+    wait_for(page, f"({WHERE})() === 'note'", "the keyboard in the note")
+    note = "() => window.ordenApp.workspace.active.doc"
+    before = page.evaluate(note)
+    page.keyboard.press("Control+k")
+    page.keyboard.type("deselect")
+    if page.evaluate(f"() => {UP}"):
+        wrong("the palette was there before its code")
+    for route in owed:
+        route.continue_()
+    wait_for(page, "document.querySelector('.palette input')?.value === 'deselect'", "what was typed before the palette was there in its field")
+    page.keyboard.type(" all")
+    wait_for(page, "document.querySelector('.palette input')?.value === 'deselect all'", "the rest typed after it")
+    page.keyboard.press("Escape")
+    wait_for(page, f"({WHERE})() === 'note'", "the keyboard back in the note")
+    after = page.evaluate(note)
+    if after != before:
+        wrong(f"typing for the palette changed the note to {after!r}")
+    page.context.close()
 def drive(browser: Browser) -> None:
+    before_it_loads(browser)
     for scheme in ("light", "dark"):
         page = DRIVE.page(browser, viewport={"width": 1180, "height": 800})
         DRIVE.open(page)
         toggling(page, scheme)
         searching(page, scheme)
         page.context.close()
-raise SystemExit(DRIVE.run(drive, "Ctrl+K and Search open the palette, Ctrl+K puts it away and links chosen words, and Shift twice does nothing"))
+raise SystemExit(DRIVE.run(drive, "Ctrl+K and Search open the palette, Ctrl+K puts it away and links chosen words, what is typed before it has loaded goes into it, and Shift twice does nothing"))

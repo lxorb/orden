@@ -1,5 +1,9 @@
+import { tick, untrack } from 'svelte'
 import { door } from '@orden/markdown/door'
+import { type TextField, textFieldOf } from './menu.svelte'
+import { overlays } from './overlays'
 import { reloading } from './reloading.svelte'
+import { viewport } from './viewport.svelte'
 
 function watched<T>(load: () => Promise<T>, missed: () => void): { fetch: () => Promise<T>; key: object } {
   const key = {}
@@ -37,8 +41,66 @@ export interface Latched<T> {
   ask: (quietly?: boolean) => Promise<T>
   readonly asked: Promise<T> | null
 }
-export function latched<T>(load: () => Promise<{ default: T }>, quiet = false): Latched<T> {
+type Land = (show: () => void) => unknown
+export const atOnce: Land = (show) => {
+  show()
+}
+export function holdKeyboard(): Land {
+  if (typeof document === 'undefined' || (viewport.touch && !viewport.typing)) return atOnce
+  const from = document.activeElement
+  const selection = getSelection()
+  const picked = selection?.rangeCount && !textFieldOf(from) ? selection.getRangeAt(0) : null
+  const field = document.createElement('input')
+  field.className = 'orden-said'
+  document.body.prepend(field)
+  let escaped = false
+  const leave = () => {
+    const held = document.activeElement === field
+    field.remove()
+    if (!held) return
+    focus(from)
+    if (!picked) return
+    selection?.removeAllRanges()
+    selection?.addRange(picked)
+  }
+  const uncover = overlays.show(
+    () => {
+      escaped = true
+      leave()
+    },
+    undefined,
+    null,
+  )
+  focus(field)
+  return async (show) => {
+    leave()
+    const before = document.activeElement
+    show()
+    await tick()
+    uncover()
+    const at = document.activeElement
+    if (at === before) return
+    if (!escaped) {
+      typeInto(textFieldOf(at), field.value)
+      return
+    }
+    at?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    focus(before)
+  }
+}
+function focus(at: Element | null): void {
+  if (at instanceof HTMLElement) at.focus({ preventScroll: true })
+}
+function typeInto(field: TextField | null, text: string): void {
+  if (!field || !text) return
+  if (field.selectionStart === null) field.value += text
+  else field.setRangeText(text, field.selectionStart, field.selectionEnd ?? field.selectionStart, 'end')
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, takesKeyboard = !quiet): Latched<T> {
   let wanted = false
+  let here = false
+  let land = atOnce
   let asking: Promise<T> | null = null
   let answer: Promise<T> = never
   let asked = $state<Promise<T> | null>(null)
@@ -58,10 +120,19 @@ export function latched<T>(load: () => Promise<{ default: T }>, quiet = false): 
       asking = fetching
       wanted = false
       answer = new Promise((resolve) => (arrive = resolve))
-      fetching.then(arrive, () => undefined)
+      fetching.then(
+        (one) => {
+          here = true
+          land(() => arrive(one))
+        },
+        () => land(() => undefined),
+      )
       asked = answer
     }
-    wanted ||= !quietly
+    if (!quietly && !wanted) {
+      wanted = true
+      if (takesKeyboard && !here) land = untrack(holdKeyboard)
+    }
     return answer
   }
   return {
