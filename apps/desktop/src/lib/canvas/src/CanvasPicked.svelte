@@ -3,7 +3,7 @@
   import TextAlignEnd from 'lucide/dist/esm/icons/text-align-end.mjs'
   import TextAlignStart from 'lucide/dist/esm/icons/text-align-start.mjs'
   import ALargeSmall from 'lucide/dist/esm/icons/a-large-small.mjs'
-  import { CanvasColours, Glyph, tick } from '../../ui-controls/src/api'
+  import { CanvasColours, CanvasKey } from '../../ui-controls/src/api'
   import CanvasDial from './CanvasDial.svelte'
   import { freshId, type TextAlign } from '@orden/markdown/canvas'
   import { MARKS } from './glyphs'
@@ -83,7 +83,6 @@
     panel = null
   }
   function toggle(which: 'colour' | 'words') {
-    tick()
     panel = panel === which ? null : which
   }
   $effect(() => {
@@ -130,120 +129,76 @@
     <div class="panel styles">
       <div class="row" role="group" aria-label="Text size">
         {#each SIZES as one (one.name)}
-          <button
-            type="button"
-            class="size"
-            class:on={words.size === one.size}
-            aria-pressed={words.size === one.size}
-            title={one.name}
-            onclick={() => {
-              tick()
-              onwords({ size: one.size })
-            }}>{one.name}</button
-          >
+          <CanvasKey
+            kind="over"
+            look="size"
+            name={one.name}
+            text={one.name}
+            on={words.size === one.size}
+            onpress={() => onwords({ size: one.size })}
+          />
         {/each}
       </div>
       <div class="row" role="group" aria-label="Text alignment">
         {#each ALIGNS as one (one.label)}
-          <button
-            type="button"
-            class:on={words.align === one.align}
-            aria-pressed={words.align === one.align}
-            title={one.label}
-            aria-label={one.label}
-            onclick={() => {
-              tick()
-              onwords({ align: one.align })
-            }}
-          >
-            <Glyph node={one.icon} />
-          </button>
+          <CanvasKey
+            kind="over"
+            name={one.label}
+            icon={one.icon}
+            on={words.align === one.align}
+            onpress={() => onwords({ align: one.align })}
+          />
         {/each}
       </div>
     </div>
   {/if}
 
   <div class="bar">
-    <button
-      type="button"
-      class="swatch"
-      class:on={panel === 'colour'}
-      class:bare={colour === null}
-      title="Colour"
-      aria-label="Colour"
-      aria-pressed={panel === 'colour'}
-      style:--dot={shownColour(colour ?? undefined) ?? 'transparent'}
-      onclick={() => {
+    <CanvasKey
+      kind="over"
+      look={colour === null ? 'swatch bare' : 'swatch'}
+      name="Colour"
+      ink={shownColour(colour ?? undefined) ?? 'transparent'}
+      on={panel === 'colour'}
+      onpress={() => {
         toggle('colour')
         run = freshId()
       }}
-    ></button>
+    />
 
     {#if words}
-      <button
-        type="button"
-        class:on={panel === 'words'}
-        title="Text style"
-        aria-label="Text style"
-        aria-pressed={panel === 'words'}
-        onclick={() => toggle('words')}
-      >
-        <Glyph node={ALargeSmall} />
-      </button>
+      <CanvasKey
+        kind="over"
+        name="Text style"
+        icon={ALargeSmall}
+        on={panel === 'words'}
+        onpress={() => toggle('words')}
+      />
     {/if}
 
-    <button
-      type="button"
-      title="Duplicate"
-      aria-label="Duplicate"
-      onclick={() => {
-        tick()
-        onduplicate()
-      }}
-    >
-      <Glyph node={MARKS.copy} />
-    </button>
+    <CanvasKey kind="over" name="Duplicate" icon={MARKS.copy} onpress={onduplicate} />
 
     {#if grouping}
-      <button
-        type="button"
-        title={grouping === 'group' ? 'Group' : 'Ungroup'}
-        aria-label={grouping === 'group' ? 'Group' : 'Ungroup'}
-        onclick={() => {
-          tick()
-          ongroup()
-        }}
-      >
-        <Glyph node={grouping === 'group' ? MARKS.group : MARKS.ungroup} />
-      </button>
+      <CanvasKey
+        kind="over"
+        name={grouping === 'group' ? 'Group' : 'Ungroup'}
+        icon={MARKS[grouping]}
+        onpress={ongroup}
+      />
     {/if}
 
-    <button
-      type="button"
-      class="gone"
-      title="Delete"
-      aria-label="Delete"
-      onclick={() => {
-        tick()
-        ondelete()
-      }}
-    >
-      <Glyph node={MARKS.bin} />
-    </button>
+    <CanvasKey kind="over" look="gone" name="Delete" icon={MARKS.bin} onpress={ondelete} />
 
-    <button
-      type="button"
-      title="More"
-      aria-label="More"
-      onclick={(event) => {
-        tick()
+    <CanvasKey
+      kind="over"
+      name="More"
+      icon={MARKS.rest}
+      onpress={(event: MouseEvent) => {
         shut()
         event.stopPropagation()
         onmore(event)
       }}
-    >
-      <Glyph node={MARKS.rest} />
-    </button>
+    />
   </div>
 </div>
 
@@ -294,60 +249,5 @@
   .styles .row {
     display: flex;
     gap: 1px;
-  }
-  .size {
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: 600;
-  }
-  button {
-    flex: none;
-    display: grid;
-    place-items: center;
-    min-width: 32px;
-    min-height: 32px;
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-md);
-    background: none;
-    color: var(--muted-strong);
-    cursor: default;
-    transition:
-      background var(--dur-instant) var(--ease-out),
-      color var(--dur-instant) var(--ease-out);
-  }
-  button:active {
-    background: var(--press);
-  }
-  button.on {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-  .gone {
-    color: var(--danger);
-  }
-  .gone:active {
-    background: var(--danger-soft);
-  }
-  .swatch::after {
-    content: '';
-    display: block;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--dot);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
-  }
-  .swatch.bare::after {
-    box-shadow: inset 0 0 0 2px var(--muted);
-  }
-  :global([data-touch]) button {
-    --mark: var(--touch-icon);
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-  }
-  :global([data-touch]) .swatch::after {
-    width: var(--touch-icon);
-    height: var(--touch-icon);
   }
 </style>

@@ -5,29 +5,28 @@
 
   const { onerase }: { onerase: () => void } = $props()
   const WAYS = [
-    { whole: true, word: () => 'Stroke', title: () => 'A whole stroke at a touch' },
-    { whole: false, word: () => 'Area', title: () => 'Only what is under the nib' },
-  ] as const
+    { area: false, word: 'Stroke', title: 'A whole stroke at a touch' },
+    { area: true, word: 'Area', title: 'Only what is under the nib' },
+  ]
   const area = $derived(pens.held.area)
   const wide = $derived(area ? pens.held.rub : pens.held.strokeRub)
-  function way(whole: boolean) {
-    tick()
-    pens.keep({ area: !whole })
-  }
 </script>
 
 <div class="rub">
   <div class="orden-segmented">
-    {#each WAYS as one (one.whole)}
+    {#each WAYS as one (one.area)}
       <button
         type="button"
-        class:on={area !== one.whole}
-        title={one.title()}
-        aria-label={one.title()}
-        aria-pressed={area !== one.whole}
-        onclick={() => way(one.whole)}
+        class:on={area === one.area}
+        title={one.title}
+        aria-label={one.title}
+        aria-pressed={area === one.area}
+        onclick={() => {
+          tick()
+          pens.keep({ area: one.area })
+        }}
       >
-        {one.word()}
+        {one.word}
       </button>
     {/each}
   </div>
