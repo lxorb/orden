@@ -270,6 +270,7 @@ test('a host without tmux is connected to plainly and said to be not persistent'
 test.each([
   ['whose session ended with an error', true, 1],
   ['whose ssh was stopped before it was in', false, -1],
+  ['whose ssh was stopped by Ctrl+C on Windows', false, 0xc000013a],
 ])('a host %s is not taken for one without tmux', async (_what, answered, exit) => {
   const tab = await connected()
   if (answered) tmuxAnswers()

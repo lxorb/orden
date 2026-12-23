@@ -55,6 +55,7 @@ const FIRST_RETRY = 1000
 const LONGEST_RETRY = 15_000
 const MOST_RETRIES = 40
 const STEADY = 10_000
+const ENDED_BY_WINDOWS = 0xc0000000
 const STILL_TYPING = 1000
 function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   if (platform() !== 'windows') return undefined
@@ -801,7 +802,7 @@ class Session implements Fronted, Taker {
     this.steady.cancel()
     if (code === 255) {
       if (this.tmux || this.tries > 0) this.reconnectSoon()
-    } else if (code > 0 && !this.tmux) {
+    } else if (code > 0 && code < ENDED_BY_WINDOWS && !this.tmux) {
       markPlain(host)
       this.say(`${this.tab.shown} has no tmux, so this session is not persistent`)
       void this.start()
