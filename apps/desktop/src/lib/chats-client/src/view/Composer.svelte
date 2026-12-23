@@ -205,11 +205,12 @@
     editor.focus()
   }
   let sending = false
-  async function send() {
+  async function once(run: () => Promise<void>) {
     if (sending) return
     sending = true
-    await sent().finally(() => (sending = false))
+    await run().finally(() => (sending = false))
   }
+  const send = () => once(sent)
   async function sent() {
     const words = text()
     if (rewriting) {
@@ -383,8 +384,9 @@
     ]
   }
   function scheduleAt(when: number) {
-    if (!schedulable()) return
-    void page.schedule(text(), when, { files: attachments.files, from: place })
+    void once(async () => {
+      if (schedulable()) await page.schedule(text(), when, { files: attachments.files, from: place })
+    })
     setTimeout(() => void lookWaiting(), 300)
   }
   function later(event: MouseEvent) {

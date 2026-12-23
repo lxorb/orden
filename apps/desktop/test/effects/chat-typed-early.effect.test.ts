@@ -127,6 +127,19 @@ test('the draft, a scheduled message and a sent one each keep the words written 
   write('')
   expect((await editSent()).value).toBe('Sent, and more')
 })
+test('words being sent cannot be scheduled too, so they leave the composer once', async () => {
+  await vi.waitFor(() => expect(editorText()).toBe(''))
+  write('Only once')
+  flushSync()
+  const send = target.querySelector('.composer .send')
+  send?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  const [later] = menu.items as { run: () => void }[]
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  editor()?.contentDOM.dispatchEvent(enter)
+  later?.run()
+  await vi.waitFor(() => expect(target.querySelector('.message .body')?.textContent).toContain('Only once'))
+  expect(await chats.scheduled(chat)).toEqual([])
+})
 test('two composers of one chat show one draft, which leaves both when either sends it', async () => {
   const [other, there] = [drawn, target]
   drawn = undefined
