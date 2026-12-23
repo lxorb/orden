@@ -44,6 +44,11 @@ interface Kept {
   id?: unknown
   url?: unknown
 }
+async function handIn(body: object, signIn: typeof account.signIn): Promise<string | null> {
+  const kept = await request<Kept>('/v1/feedback', { body, ...(signIn ? { token: signIn } : {}) })
+  if (kept.ok !== true) throw new Error('the service did not say it kept the report')
+  return typeof kept.url === 'string' ? kept.url : null
+}
 class Feedback {
   open = $state(false)
   received = $state.raw<{ url: string | null } | null>(null)
@@ -59,6 +64,9 @@ class Feedback {
   close() {
     this.open = false
   }
+  async askFor(app: string): Promise<void> {
+    await handIn({ text: `Setup request: ${app}` }, null)
+  }
   async send(text: string, pictures: readonly string[] = []): Promise<void> {
     const body = {
       text: text.trim(),
@@ -67,12 +75,7 @@ class Feedback {
       log: await logTail(),
       ...(pictures.length ? { images: pictures } : {}),
     }
-    const kept = await request<Kept>('/v1/feedback', {
-      body,
-      ...(account.signIn ? { token: account.signIn } : {}),
-    })
-    if (kept.ok !== true) throw new Error('the service did not say it kept the report')
-    const url = typeof kept.url === 'string' ? kept.url : null
+    const url = await handIn(body, account.signIn)
     this.received = { url }
     if (!url) return
     const title = body.text.split('\n')[0]?.slice(0, LONGEST_TITLE) ?? ''

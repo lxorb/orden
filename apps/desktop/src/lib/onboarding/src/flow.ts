@@ -110,9 +110,6 @@ export function typedName(query: string): string {
     .trim()
     .replace(/(^|\s)(\p{Ll})/gu, (_whole, space: string, letter: string) => `${space}${letter.toLocaleUpperCase()}`)
 }
-export function requestKey(kind: 'browser' | 'notes' | 'ai', name: string): string {
-  return `${kind}:${name.trim().toLocaleLowerCase()}`
-}
 export function continuesOn(device: string, named: string): 'MacBook' | 'computer' | null {
   if (device === 'desktop') return null
   return /^(iPhone|iPad|iOS)\b/.test(named) ? 'MacBook' : 'computer'

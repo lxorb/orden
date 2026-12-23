@@ -106,7 +106,6 @@
   "apps/desktop/src/lib/note-head/src/focus-back.ts": 1,
   "apps/desktop/src/lib/onboarding/src/AiStep.svelte": 2,
   "apps/desktop/src/lib/onboarding/src/Guide.svelte": 2,
-  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte": 1,
   "apps/desktop/src/lib/onboarding/src/ImportStep.svelte": 1,
   "apps/desktop/src/lib/onboarding/src/SearchField.svelte": 1,
   "apps/desktop/src/lib/onboarding/src/setup-state.svelte.ts": 1,
