@@ -128,7 +128,11 @@ export async function emptiedGone(space: SpaceState) {
       continue
     }
     if (held.length) continue
-    await disk.rmdir(space.full(path)).catch(() => undefined)
+    try {
+      await disk.rmdir(space.full(path))
+    } catch {
+      continue
+    }
     space.emptied.delete(path)
     await leftBehind(space, folderOf(path))
   }

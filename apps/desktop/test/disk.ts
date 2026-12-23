@@ -136,6 +136,8 @@ export class Disk {
       case 'remove_empty_folder': {
         if (args.was !== undefined && args.was !== null && this.overWas(path, args.was) === 'changed') return 'changed'
         const at = this.spelled(path) ?? path
+        const held = [...this.files.keys(), ...this.folders].some((one) => one !== at && this.under(one, at))
+        if (command === 'remove_empty_folder' && held) return 'filled'
         for (const one of [...this.files.keys()]) if (this.under(one, at)) this.files.delete(one)
         for (const one of [...this.folders]) if (this.under(one, at)) this.folders.delete(one)
         return undefined
