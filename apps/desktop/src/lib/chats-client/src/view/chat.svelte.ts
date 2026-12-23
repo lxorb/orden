@@ -30,9 +30,15 @@ export class ChatPage {
   picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
   looking = $state.raw<{ files: FileRef[]; start: number } | null>(null)
   polling = $state(false)
-  constructor(id: string) {
+  constructor(
+    id: string,
+    private readonly narrow: () => boolean = () => false,
+  ) {
     this.id = id
     this.view = store().open(id)
+  }
+  get covered(): boolean {
+    return this.replying !== null && this.narrow()
   }
   get me(): Who | null {
     return store().me
@@ -71,11 +77,13 @@ export class ChatPage {
     return this.view.atEnd ? Promise.resolve() : this.view.newer()
   }
   async jump(message: string): Promise<void> {
+    let parent: string | undefined
     if (!this.view.messages.some((one) => one.id === message)) {
       const found = await this.view.jump(message)
       if (!found) return
-      if (found.parent && !found.alsoToChat) this.reply(found.parent)
+      if (!found.alsoToChat) parent = found.parent
     }
+    this.reply(parent ?? (this.covered ? null : this.replying))
     this.flashed = message
   }
   get replying(): string | null {

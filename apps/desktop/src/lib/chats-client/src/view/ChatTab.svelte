@@ -55,9 +55,7 @@
   const phone = $derived(viewport.device === 'phone')
   const narrow = $derived(phone || (width > 0 && width < NARROWEST_BESIDE))
   const stacked = $derived(framed && narrow)
-  const membersShown = $derived(
-    !!page && (narrow ? sheetFor === page.id : membersOpen.shown(page.id)) && !(narrow && page.replying),
-  )
+  const membersShown = $derived(!!page && (narrow ? sheetFor === page.id : membersOpen.shown(page.id)) && !page.covered)
   const MEMBERS = 'members'
   const deeper = $derived(stacked ? (page?.replying ?? (membersShown ? MEMBERS : null)) : null)
   function shallower() {
@@ -83,7 +81,7 @@
         missing = !id
         if (!id || page?.id === id) return
         page?.close()
-        page = new ChatPage(id)
+        page = new ChatPage(id, () => narrow)
       })
     })
     return () => (over = true)
@@ -92,13 +90,17 @@
     const { jump } = chatsView
     if (!page?.ready || !jump || !path || !samePath(jump.path, path)) return
     chatsView.jump = null
-    untrack(() => void page?.jump(jump.message))
+    untrack(() => jumpTo(jump.message))
   })
   const drawn = $derived(page?.ready ? page : null)
   $effect(() => {
-    const [on, to] = [drawn, message]
-    if (on && to) untrack(() => void on.jump(to.id))
+    const to = message
+    if (drawn && to) untrack(() => jumpTo(to.id))
   })
+  function jumpTo(message: string) {
+    sheetFor = null
+    void page?.jump(message)
+  }
   $effect(() => {
     const id = page?.id
     if (id) return onScreen(id)
@@ -201,7 +203,7 @@
   />
 {/snippet}
 {#snippet room(open: ChatPage)}
-  <div class="main" data-room class:framed class:hidden={narrow && !stacked && open.replying !== null}>
+  <div class="main" data-room class:framed class:hidden={open.covered && !stacked}>
     {#if framed}
       <PhoneChatHead page={open} {space} membersOn={membersShown} onmembers={toggleMembers} />
     {:else}
@@ -327,7 +329,9 @@
     padding-bottom: 0;
   }
   .main.hidden {
-    display: none;
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
   }
   .chat-tab :global(aside.replies) {
     flex: none;

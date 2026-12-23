@@ -196,7 +196,7 @@
     })
   })
   function readOnScreen() {
-    if (typeof document === 'undefined' || document.hidden || !document.hasFocus()) return
+    if (page.covered || typeof document === 'undefined' || document.hidden || !document.hasFocus()) return
     const last = layout.heights.at(top + room - 8)
     for (let at = Math.min(last, layout.items.length - 1); at >= 0; at--) {
       const item = layout.items[at]
@@ -206,10 +206,10 @@
       }
     }
   }
-  function readAfter(_shown: unknown, _held: unknown) {
+  function readAfter(_shown: unknown, _held: unknown, _covered: boolean) {
     untrack(readOnScreen)
   }
-  $effect(() => readAfter(span, layout))
+  $effect(() => readAfter(span, layout, page.covered))
   const newAt = $derived(layout.index.get('new'))
   const newAbove = $derived(lineAbove(version, top))
   const unreadBelow = $derived(unreadUnder(version, top, stuck))
