@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const rooms = vi.hoisted(() => ({ carried: new Map<string, { room: { leave(): void } }>(), heard: vi.fn() }))
-const made = vi.hoisted(() => ({ rooms: 0, left: 0 }))
+const made = vi.hoisted(() => ({ rooms: 0, left: 0, meets: [] as (() => Promise<unknown>)[] }))
 const session = vi.hoisted(() => ({ stood: true, recheck: () => Promise.resolve() }))
 const signIn = { stands: () => session.stood }
 vi.mock('../../accounts/src/api', () => ({ account: { ...session, signIn } }))
@@ -19,8 +19,9 @@ vi.mock('../../theme/src/api', () => ({ theme: { current: 'light' } }))
 vi.mock('../../collab-rooms/src/api', () => {
   class Room {
     readonly awareness = {}
-    constructor() {
+    constructor({ carrying }: { carrying: { met(): Promise<unknown> } }) {
       made.rooms += 1
+      made.meets.push(() => carrying.met())
     }
     leave() {
       made.left += 1
@@ -42,6 +43,7 @@ function carried(noteId: string) {
     on: { relay: true } as const,
     carrying: {} as never,
     gone: () => undefined,
+    held: vi.fn(),
   }
 }
 const open = () => made.rooms - made.left
@@ -49,6 +51,7 @@ beforeEach(() => {
   rooms.carried.clear()
   made.rooms = 0
   made.left = 0
+  made.meets.length = 0
 })
 describe('a note opened and closed again and again', () => {
   test('keeps no room open once it is closed, however soon it closes', async () => {
@@ -69,6 +72,23 @@ describe('a note opened and closed again and again', () => {
     expect(both.filter(Boolean)).toHaveLength(1)
     expect(made.rooms).toBe(1)
     uncarry('tab')
+  })
+  test.each(['its own room', 'no other room'])('held while it meets its room, closes %s', async (which) => {
+    const answers: ((met: 'hold') => void)[] = []
+    const met = () => new Promise<'hold'>((resolve) => answers.push(resolve))
+    const first = { ...carried('heron'), carrying: { met } as never }
+    await carry('tab', first)
+    const meeting = made.meets[0]?.()
+    const again = which === 'no other room'
+    if (again) {
+      uncarry('tab')
+      await carry('tab', carried('heron'))
+    }
+    answers[0]?.('hold')
+    expect(await meeting).toBe('hold')
+    await Promise.resolve()
+    expect(open()).toBe(again ? 1 : 0)
+    expect(first.held).toHaveBeenCalledTimes(again ? 0 : 1)
   })
   test('whose room did not open says so, and its next try opens it', async () => {
     const coming = carry('tab', carried('heron'))
