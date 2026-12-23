@@ -131,6 +131,9 @@ pub fn take_startup(
 ) -> Option<One<Arrived>> {
     pending.shown(handed, shown);
     if crate::lifecycle::leaving(window.app_handle()) {
+        if !pending.is_listening(window.label()) {
+            let _ = window.destroy();
+        }
         return None;
     }
     pending.take(handed, window.label())
@@ -352,6 +355,9 @@ fn opened(builder: WebviewWindowBuilder<'_, orden_base::Engine, AppHandle>) -> R
     let building = orden_system::appearance::own_frame(builder);
     let window = orden_placement::placement::built(building)
         .map_err(|error| format!("could not open another window: {error}"))?;
+    if crate::lifecycle::leaving(window.app_handle()) {
+        return window.destroy().map_err(|error| error.to_string());
+    }
     #[cfg(target_os = "macos")]
     {
         orden_system::lights::hold(&window);
@@ -359,8 +365,6 @@ fn opened(builder: WebviewWindowBuilder<'_, orden_base::Engine, AppHandle>) -> R
             window.show().map_err(|error| format!("could not show the window: {error}"))?;
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = window;
     Ok(())
 }
 fn reopened_label(app: &AppHandle) -> String {
