@@ -11,6 +11,7 @@ import {
   normalise,
   parent,
   safeName,
+  samePath,
   sha256,
   spaceOf,
   toBase64,
@@ -215,7 +216,11 @@ async function restoreTrash(id: string): Promise<string> {
     const target =
       entry.apart && (await rejoinsHighlights(entry.from))
         ? entry.from
-        : await firstSpot(entry.from, entry.kind === 'note', async (one) => !(await taken(one)))
+        : await firstSpot(
+            entry.from,
+            entry.kind === 'note',
+            async (one) => !(await (entry.kind === 'space' ? spaceTaken(one) : taken(one))),
+          )
     if (await trash.restore(id, target)) return target
     throw new Error('it is already gone')
   }
@@ -323,6 +328,8 @@ function spaceNamed(name: string): string {
   if (!wanted) throw new Error('that name cannot be used')
   return wanted
 }
+const spaceTaken = async (path: string, but?: string): Promise<boolean> =>
+  (await held(path)) || (await spaceList()).some((one) => one.path !== but && samePath(one.path, path))
 const there = ({ path, raw }: Args) => held(path, raw)
 const secretKey = (name: string) => `ai-key/${name}`
 const madeAt = (path: string, next: Held) => rowsAt(path).swap(path, null, next, true)
@@ -445,7 +452,9 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   list_spaces: spaceList,
   async create_space(args) {
     const wanted = spaceNamed(args.name)
-    const name = basename(await firstSpot(`/${wanted}`, false, async (at) => !(await held(at)) && rowsAt(at).mkdir(at)))
+    const name = basename(
+      await firstSpot(`/${wanted}`, false, async (at) => !(await spaceTaken(at)) && rowsAt(at).mkdir(at)),
+    )
     return { name, path: `/${name}` }
   },
   async rename_space(args) {
@@ -454,7 +463,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const from = aSpace(args.from)
     if (!(await held(from))) throw new Error(`${args.from} is not a space`)
     if (from === path) return { name, path }
-    if (await held(path)) throw new Error(TAKEN)
+    if (await spaceTaken(path, from)) throw new Error(TAKEN)
     await rowsAt(from).move(from, path, [])
     keptAway.letGoUnder(from, path)
     return { name, path }
