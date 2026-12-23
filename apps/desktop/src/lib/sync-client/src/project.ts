@@ -46,7 +46,9 @@ export function readFine(core: Core, id: string): void {
   core.unsyncedTold.delete(id)
 }
 export function wantAgain(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): void {
-  core.wanted(space.id).set(entry.id, { docSeq: doc.pulled, epoch: doc.epoch })
+  const wanted = core.wanted(space.id)
+  if ((wanted.get(entry.id)?.docSeq ?? 0) > doc.pulled) return
+  wanted.set(entry.id, { docSeq: doc.pulled, epoch: doc.epoch })
 }
 export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, error: unknown): void {
   wantAgain(core, space, entry, doc)

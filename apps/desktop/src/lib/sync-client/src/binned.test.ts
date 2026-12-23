@@ -7,8 +7,10 @@ import { firstPass } from './migrate'
 
 async function two() {
   const account = new ReferenceAccount(new Clock(), SEEDED)
-  const network = { on: true }
-  const here = await freshDevice(account, 'here', {}, () => (network.on ? undefined : null))
+  const network = { on: true, pull: true }
+  const here = await freshDevice(account, 'here', {}, (route) =>
+    network.on && (network.pull || route !== 'pull') ? undefined : null,
+  )
   const there = await freshDevice(account, 'there')
   for (const one of [here, there]) {
     expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
@@ -115,6 +117,26 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     await bin(here, 'Work')
     await passes(here, there)
     expect((await account.view()).entries).toEqual([])
+  })
+  test('a folder with a note whose newer words were heard of but not read stays (lxorb/orden-issues#2573)', async () => {
+    const { account, network, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await passes(here, there)
+    const put = here.disk.write.bind(here.disk)
+    here.disk.write = (path, text, seen) =>
+      path.endsWith('Trip.md') ? Promise.reject(new Error('no room')) : put(path, text, seen)
+    await there.disk.typed(full(there, 'Work/Trip.md'), 'first words')
+    await there.engine.created(full(there, 'Work/Trip.md'), false)
+    await passes(there, here)
+    await write(there, 'Work/Trip.md', 'mk88z from there')
+    await passes(there)
+    network.pull = false
+    await here.engine.pass('sim')
+    network.pull = true
+    await bin(here, 'Work')
+    await passes(here, there)
+    expect((await account.view()).entries.map((one) => one.name)).toContain('Trip.md')
   })
   test('a note that stays deleted is not brought back by them', async () => {
     const { account, network, here, there } = await two()
