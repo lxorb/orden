@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { lineAt, lineStarts } from './lines'
-import { Matcher, type SearchNote } from './match'
+import { type Hit, Matcher } from './match'
 import { parseQuery } from './query'
 
 const NOTE = `---
@@ -21,438 +21,219 @@ Beta wrote it up. #done
 #notatag
 \`\`\`
 `
-const note = (over: Partial<SearchNote> = {}): SearchNote => ({
+const note = (body = NOTE) => ({
   path: '/space/Work/Meeting.md',
   relative: 'Work/Meeting.md',
   name: 'Meeting.md',
-  body: NOTE,
-  ...over,
+  body,
 })
-const answers = (source: string, over: Partial<SearchNote> = {}): boolean =>
-  new Matcher(parseQuery(source)).spans(note(over)) !== null
-const lines = (source: string, over: Partial<SearchNote> = {}): string[] =>
-  new Matcher(parseQuery(source)).hits(note(over), 50).map((hit) => hit.text)
-const marked = (source: string, over: Partial<SearchNote> = {}): string[] =>
-  new Matcher(parseQuery(source))
-    .hits(note(over), 50)
-    .flatMap((hit) => hit.ranges.map((range) => hit.text.slice(range.from, range.to)))
-describe('a note whose lines end in CRLF', () => {
-  test('still has the block list its front matter holds', () => {
-    const body = '---\r\nstatus:\r\n  - open\r\n---\r\nalpha here\r\n'
-    expect(answers('[status:open] alpha', { body })).toBe(true)
-    expect(answers('[status:null]', { body })).toBe(false)
-  })
+const matcher = (source: string) => new Matcher(parseQuery(source))
+const answers = (source: string, body?: string) => matcher(source).spans(note(body)) !== null
+const hits = (source: string, body?: string): Hit[] => matcher(source).hits(note(body), 50)
+const lines = (source: string, body?: string) => hits(source, body).map((hit) => hit.text)
+const marked = (source: string, body?: string) =>
+  hits(source, body).flatMap((hit) => hit.ranges.map((range) => hit.text.slice(range.from, range.to)))
+const said = (name: string, body: string | undefined, yes: string[], no: string[]) => {
+  test.each([...yes.map((source) => [source, true] as const), ...no.map((source) => [source, false] as const)])(
+    `${name}: %s is %s`,
+    (source, expected) => {
+      expect(answers(source, body)).toBe(expected)
+    },
+  )
+}
+const front = (matter: string) => `---\n${matter}\n---\n\nWords.\n`
+
+describe('what a note answers', () => {
+  said(
+    'words',
+    undefined,
+    [
+      ...['alpha', 'ALPHA', 'gamma alpha', '"met Beta"', 'alpha -zeta', '-zeta', 'zeta OR gamma', 'case: Alpha'],
+      ...['orden', 'status', 'content:alpha', 'case: content:Alpha', '/G[a-z]+a/', '/gamma/i'],
+    ],
+    [
+      ...['zeta', 'alpha zeta', '"Beta met"', 'alpha -gamma', '-alpha', 'zeta OR omega', 'case: ALPHA'],
+      ...['content:orden', 'content:status', 'case: content:alpha', '/Z[a-z]+a/', '/gamma/', '/([a-/'],
+    ],
+  )
+  said('its place', undefined, ['path:Work/', 'path:work/', 'file:Meeting'], ['path:Drafts/', 'file:Agenda'])
+  said(
+    'its tags',
+    undefined,
+    ['tag:done', 'tag:#done', 'tag:work', 'tag:work/2026'],
+    ['tag:missing', 'tag:work/2025', 'tag:notatag', 'tag:Meeting'],
+  )
+  said(
+    'a deep tag',
+    'words #work/orden/edges and #a//b more\n',
+    ['tag:work', 'tag:work/orden', 'tag:work/orden/edges', 'tag:a/b', 'tag:a'],
+    ['tag:work/ni', 'tag:work/orden/edges/deeper'],
+  )
+  for (const tags of ['tags: [work/orden, other]', 'tags:\n  - work/orden\n  - other']) {
+    said('tags of the front matter', front(tags), ['tag:work', 'tag:work/orden', 'tag:other'], ['tag:missing'])
+  }
+  said('a note with no front matter', 'status: done\n', ['content:status'], ['[status]'])
+  said('front matter nobody closed', '---\nstatus: done\n\n# Plan\n', ['content:status'], ['[status]', '[status:done]'])
+  said('a sigma', 'οδοστρωμα ΔΟΣ\n', ['ΟΔΟΣ', 'δοσ'], [])
 })
-describe('case', () => {
-  test('folds a capital sigma the same wherever it sits in a word', () => {
-    expect(answers('ΟΔΟΣ', { body: 'οδοστρωμα\n' })).toBe(true)
-    expect(answers('οδοσ', { body: 'ΟΔΟΣ\n' })).toBe(true)
-  })
-})
-describe('path and file', () => {
-  test('find a note nothing in the text says, and read like the note', () => {
-    expect(lines('file:Meeting')).toEqual(['# Meeting notes #work/2026'])
-    expect(marked('file:Meeting')).toEqual([])
-  })
-  test('and fall back to the first line where there is no front matter', () => {
-    expect(lines('file:Meeting', { body: '\nthe first words\n' })).toEqual(['the first words'])
-    expect(lines('file:Meeting', { body: '---\nstatus: done\n' })).toEqual(['---'])
-  })
-})
-describe('content', () => {
-  test('and brings back the line, folded like any other word', () => {
-    expect(lines('content:GAMMA')).toEqual(['Gamma was away.'])
-    expect(marked('content:gamma')).toEqual(['Gamma'])
-  })
-  test('reads a note with no front matter from the top', () => {
-    expect(answers('content:first', { body: 'the first words\n' })).toBe(true)
-    expect(answers('content:status', { body: '---\nstatus: done\n' })).toBe(true)
-  })
-})
-describe('tags', () => {
-  test('match at every depth, and narrow as the path grows', () => {
-    const deep = { body: 'words #work/orden/canvas/edges more\n' }
-    expect(answers('tag:work', deep)).toBe(true)
-    expect(answers('tag:work/orden', deep)).toBe(true)
-    expect(answers('tag:work/orden/canvas', deep)).toBe(true)
-    expect(answers('tag:work/orden/canvas/edges', deep)).toBe(true)
-    expect(answers('tag:work/ni', deep)).toBe(false)
-    expect(answers('tag:work/orden/canvas/edges/deeper', deep)).toBe(false)
-  })
-  test('and come out of the front matter as well as the words', () => {
-    const listed = { body: '---\ntags: [work/orden, other]\n---\n\nwords\n' }
-    expect(answers('tag:work', listed)).toBe(true)
-    expect(answers('tag:work/orden', listed)).toBe(true)
-    expect(answers('tag:other', listed)).toBe(true)
-    expect(answers('tag:missing', listed)).toBe(false)
-  })
-  test('read a slash nobody meant the way the tag tree does', () => {
-    const doubled = { body: 'words #a//b more\n' }
-    expect(answers('tag:a/b', doubled)).toBe(true)
-    expect(answers('tag:a', doubled)).toBe(true)
-  })
-  test('written as items under the key, which is Obsidian’s other spelling', () => {
-    const items = { body: '---\ntags:\n  - work/orden\n  - other\n---\n\nwords\n' }
-    expect(answers('tag:work/orden', items)).toBe(true)
-    expect(answers('tag:other', items)).toBe(true)
-  })
-})
-describe('front matter', () => {
-  test('is nothing at all in a note that has none', () => {
-    expect(answers('[status]', { body: 'status: done\n' })).toBe(false)
-  })
-  test('is nothing at all in a block nobody closed', () => {
-    const open = { body: '---\nstatus: done\n\n# Plan\n' }
-    expect(answers('[status]', open)).toBe(false)
-    expect(answers('[status:done]', open)).toBe(false)
-    expect(lines('file:Meeting', open)).toEqual(['---'])
-  })
-})
-describe('a regular expression that backtracks without end', () => {
-  const RUN = 'aa! ab a;'
-  test('finds nothing, not even what it would match, rather than hang the page', () => {
-    expect(answers('/(a+)+b/', { body: RUN })).toBe(false)
-  })
-  test('leaves a pattern that runs in time alone', () => {
-    expect(marked('/a+!/', { body: RUN })).toEqual(['aa!'])
-  })
-  test('is judged in the Unicode mode it runs in', () => {
-    expect(answers('/(\\p{L}+)+;/', { body: RUN })).toBe(false)
-    expect(answers('/(\\u{61}+)+;/', { body: RUN })).toBe(false)
-    expect(answers('/\\p{L}+!/', { body: RUN })).toBe(true)
-  })
-  test('is judged with the case it was asked to ignore', () => {
-    expect(answers('/(a|A)*b/i', { body: RUN })).toBe(false)
-  })
-})
-describe('a regular expression over a note with one very long line', () => {
-  const blob = `![shot](data:image/png;base64,${'iVBORw0KGgo'.repeat(16_000)}TODO@b.c)`
-  const body = `# Shots\n\nfix the TODO here\n\n${blob}\n\nmail me at me@example.com\n`
-  test('still finds what the other lines hold, and leaves that line unread', () => {
-    expect(lines('/.*TODO/', { body })).toEqual(['fix the TODO here'])
-    expect(lines('/\\S+@\\S+\\.\\S+/', { body })).toEqual(['mail me at me@example.com'])
-  })
-  test('still looks inside that line when the pattern runs in time there', () => {
-    expect(answers('/BORw0K/', { body })).toBe(true)
-  })
-  test('still looks inside a long paragraph of words', () => {
-    const paragraph = `${'the quarter plan and the wind above the field, '.repeat(120)}thinking`
-    expect(answers('/\\w+ing\\b/', { body: paragraph })).toBe(true)
-    expect(answers('/\\w+ingz/', { body: paragraph })).toBe(false)
-  })
-})
-describe('regular expressions', () => {
-  test('take a character outside the basic plane whole', () => {
-    expect(marked('/x./', { body: 'x😀 end' })).toEqual(['x😀'])
-    expect(marked('/[^a]/', { body: '😀' })).toEqual(['😀'])
-  })
-  test('still read the escapes and braces a looser reading allows', () => {
-    expect(marked('/a\\-b/', { body: 'a-b' })).toEqual(['a-b'])
-    expect(marked('/{x/', { body: 'a{x' })).toEqual(['{x'])
-  })
-})
+
 describe('nearness', () => {
-  const CLOSE = 'alpha here\nbeta there\n\nalpha and beta\n'
-  test('line: wants both on one line', () => {
-    expect(answers('line:(alpha beta)', { body: CLOSE })).toBe(true)
-    expect(lines('line:(alpha beta)', { body: CLOSE })).toEqual(['alpha and beta'])
-  })
-  test('line: is not satisfied by two lines between them', () => {
-    expect(answers('line:(alpha there)', { body: CLOSE })).toBe(false)
-  })
-  test('block: wants both in one paragraph', () => {
-    expect(answers('block:(alpha there)', { body: CLOSE })).toBe(true)
-    expect(answers('block:(there and)', { body: CLOSE })).toBe(false)
-  })
-  test('section: wants both under one heading', () => {
-    const body = '# One\n\nalpha\n\nbeta\n\n# Two\n\ngamma\n'
-    expect(answers('section:(alpha beta)', { body })).toBe(true)
-    expect(answers('section:(beta gamma)', { body })).toBe(false)
-  })
-  test('takes what is before the first heading as a section of its own', () => {
-    const body = 'alpha beta\n\n# One\n\ngamma\n'
-    expect(answers('section:(alpha beta)', { body })).toBe(true)
-    expect(answers('section:(beta gamma)', { body })).toBe(false)
-  })
-  test('does not end at a comment inside a code fence', () => {
-    const body = '# One\nalpha\n```sh\n# comment\n```\nbeta\n'
-    expect(answers('section:(alpha beta)', { body })).toBe(true)
-  })
-  test('line: ends a line before its carriage return', () => {
-    expect(lines('line:/done$/', { body: 'a done\r\nb\r\n' })).toEqual(['a done'])
-  })
-  test('excludes within the line it is given', () => {
-    expect(answers('line:(alpha -beta)', { body: CLOSE })).toBe(true)
-    expect(answers('line:(beta -alpha)', { body: 'alpha beta\n' })).toBe(false)
+  said(
+    'lines and paragraphs',
+    'alpha here\nbeta there\n\nalpha and beta\n',
+    ['line:(alpha beta)', 'line:(alpha -beta)', 'line:(content:alpha content:and)', 'block:(alpha there)'],
+    ['line:(alpha there)', 'line:(beta -there -alpha)', 'block:(there and)'],
+  )
+  said(
+    'sections, the words before the first heading being one, and a comment in code no heading',
+    'first words\n\n# One\n\nalpha\n```sh\n# comment\n```\nbeta\n\n# Two\n\ngamma\n',
+    ['section:(first words)', 'section:(alpha beta)'],
+    ['section:(first alpha)', 'section:(beta gamma)'],
+  )
+  test('a line ends before its carriage return', () => {
+    expect(lines('line:/done$/', 'a done\r\nb\r\n')).toEqual(['a done'])
   })
 })
-describe('a row', () => {
-  test('trims the line and moves the mark with it', () => {
-    const body = '   indented Beta here\n'
-    expect(lines('beta', { body })).toEqual(['indented Beta here'])
-    expect(marked('beta', { body })).toEqual(['Beta'])
-  })
-  test('cuts a very long line short', () => {
-    const body = `${'x'.repeat(400)} beta\n`
-    const [hit] = new Matcher(parseQuery('beta')).hits(note({ body }), 10)
-    expect(hit?.text).toHaveLength(200)
-    expect(hit?.ranges).toEqual([])
-    expect(hit?.bare).toBeUndefined()
-  })
-  test('found by the note rather than by a line has no words to replace', () => {
-    const [hit] = new Matcher(parseQuery('path:Meeting')).hits(note({ body: 'beta\n' }), 10)
-    expect(hit?.bare).toBe(true)
-  })
-  test('counts lines from zero', () => {
-    expect(new Matcher(parseQuery('gamma')).hits(note(), 10)[0]?.line).toBe(8)
-  })
-  test('stops at the number of rows it was asked for', () => {
-    const body = 'beta\n'.repeat(20)
-    expect(new Matcher(parseQuery('beta')).hits(note({ body }), 3)).toHaveLength(3)
-  })
-})
+
 describe('tasks', () => {
-  const TASKS = `# This week
+  const [plan, paper, ledger, nested] = [
+    '- [ ] write the plan',
+    '- [x] read the paper',
+    '- [ ] send the ledger',
+    '- [X] a nested one that is done',
+  ]
+  const TASKS = `# Week\n\n${plan}\n${paper}\n${ledger}\n    ${nested}\n- not a task\n\n\`\`\`md\n- [ ] an example\n\`\`\`\nmilk here\n`
+  test.each([
+    ['task:plan', [plan]],
+    ['task:', [plan, paper, ledger, nested]],
+    ['task-todo:the', [plan, ledger]],
+    ['task-todo:', [plan, ledger]],
+    ['task-done:the', [paper]],
+    ['task-done:nested', [nested]],
+    ['task-done:x', []],
+    ['task:"not a task"', []],
+    ['task:(write plan)', [plan]],
+    ['task:(write ledger)', []],
+  ])('%s finds %j', (source, expected) => {
+    expect(lines(source, TASKS)).toEqual(expected)
+  })
+  test('found by their box alone have no words to replace', () => {
+    const bare = (source: string) => hits(source, TASKS).map((hit) => hit.bare ?? false)
+    expect(bare('task-todo: milk')).toEqual([true, true, false])
+    expect(bare('task:plan')).toEqual([false])
+  })
+})
 
-- [ ] write the plan
-- [x] read the paper
-- [ ] send the ledger
-    - [X] a nested one that is done
-- not a task at all
-`
-  const asked = (source: string) => lines(source, { body: TASKS })
-  test('are found by their words', () => {
-    expect(asked('task:plan')).toEqual(['- [ ] write the plan'])
-  })
-  test('and by the state their box is in', () => {
-    expect(asked('task-todo:the')).toEqual(['- [ ] write the plan', '- [ ] send the ledger'])
-    expect(asked('task-done:the')).toEqual(['- [x] read the paper'])
-  })
-  test('and with nothing said about them at all', () => {
-    expect(asked('task-todo:')).toEqual(['- [ ] write the plan', '- [ ] send the ledger'])
-    expect(asked('task:').length).toBe(4)
-  })
-  test('and a row with no words to replace says so', () => {
-    const rows = (source: string) =>
-      new Matcher(parseQuery(source))
-        .hits(note({ body: `${TASKS}milk here\n` }), 50)
-        .map((hit) => [hit.text, hit.bare ?? false])
-    expect(rows('task-todo:')).toEqual([
-      ['- [ ] write the plan', true],
-      ['- [ ] send the ledger', true],
-    ])
-    expect(rows('task-todo: milk')).toEqual([
-      ['- [ ] write the plan', true],
-      ['- [ ] send the ledger', true],
-      ['milk here', false],
-    ])
-    expect(rows('task:plan')).toEqual([['- [ ] write the plan', false]])
-  })
-  test('where a nested one is still a task', () => {
-    expect(asked('task-done:nested')).toEqual(['- [X] a nested one that is done'])
-  })
-  test('and a box inside a code fence is not one', () => {
-    expect(answers('task:', { body: '```md\n- [ ] an example\n```\n' })).toBe(false)
-  })
-  test('and a line with no box is not one', () => {
-    expect(answers('task:"not a task"', { body: TASKS })).toBe(false)
-  })
-  test('and the box itself is not words to search', () => {
-    expect(answers('task-done:x', { body: TASKS })).toBe(false)
-  })
-  test('and two terms have to be in the one task', () => {
-    expect(asked('task:(write plan)')).toEqual(['- [ ] write the plan'])
-    expect(answers('task:(write ledger)', { body: TASKS })).toBe(false)
-  })
+describe('a property', () => {
+  said(
+    'held against a value',
+    front('duration: 4\ndue: 2026-09-01\npages: 150\nStatus: done # finished\nempty:\nn: 5.0'),
+    [
+      ...['[duration:<5]', '[duration:<=4]', '[duration:>3]', '[n:=5]', '[pages:100..200]', '[pages:150..150]'],
+      ...[
+        '[due:>2026-08-31]',
+        '[due:<2026-10-01]',
+        '[due:<5]',
+        '[status]',
+        '[status:don]',
+        '[status:=done]',
+        '[status:>a]',
+      ],
+      ...['[missing:null]', '[empty:null]'],
+    ],
+    [
+      ...['[duration:<4]', '[duration:>=5]', '[n:=50]', '[pages:151..200]', '[due:>2026-09-02]', '[due:>5]'],
+      ...['[missing]', '[status:open]', '[status:=don]', '[status:finished]', '[status:>z]', '[status:null]'],
+    ],
+  )
+  said(
+    'a time, against which a bare day is the whole of that day',
+    front('due: 2026-11-15 10:30'),
+    [
+      '[due:<=2026-11-15]',
+      '[due:2026-11-01..2026-11-15]',
+      '[due:=2026-11-15]',
+      '[due:<2026-11-16]',
+      '[due:>2026-11-15 10:00]',
+    ],
+    ['[due:>2026-11-15]', '[due:<2026-11-15 10:00]'],
+  )
+  said('a day against a time', front('due: 2026-11-15'), ['[due:>=2026-11-15 10:00]'], ['[due:>2026-11-15 10:00]'])
+  said('a time in UTC', front('due: 2026-11-15T09:00:00Z'), ['[due:<2026-11-15 10:00]'], [])
+  said('a time with an offset', front('due: 2026-11-15t11:30:00.250+02:00'), ['[due:>2026-11-15 10:00]'], [])
+  for (const list of ['who:\n  - Herbert\n  # later\n  - Asimov', 'who: [Herbert, "Asimov"]']) {
+    said('a list', front(list), ['[who]', '[who:Herb]', '[who:=Asimov]'], ['[who:Clarke]', '[who:=Asim]', '[who:null]'])
+  }
+  said('quoted', front('status: "done"\nrating: \'5\''), ['[status:=done]', '[rating:>3]'], ['[rating:<3]'])
+  for (const nothing of ['null', 'Null', 'NULL', '~', '""', '[]']) {
+    said(
+      `nothing as ${nothing}`,
+      front(`n: ${nothing}`),
+      ['[n:null]'],
+      ['[n:>2026-01-01]', '[n:<5]', '[n:>5]', '[n:0..9]'],
+    )
+  }
+  said('no null', front('n: nullable'), ['[n:nullable]'], ['[n:null]'])
+  said('behind a byte order mark', `\uFEFF${front('who:\n  - Herbert')}`, ['[who:=Herbert]'], [])
+  said(
+    'in a note of CRLF',
+    '---\r\nstatus:\r\n  - open\r\n---\r\nalpha\r\n',
+    ['[status:open] alpha'],
+    ['[status:null]'],
+  )
 })
-describe('front matter held against a value', () => {
-  const NUMBERS = `---
-duration: 4
-due: 2026-09-01
-pages: 150
-status: done
-empty:
----
 
-Words.
-`
-  const asked = (source: string) => answers(source, { body: NUMBERS })
-  test('compares numbers as numbers', () => {
-    expect(asked('[duration:<5]')).toBe(true)
-    expect(asked('[duration:<4]')).toBe(false)
-    expect(asked('[duration:<=4]')).toBe(true)
-    expect(asked('[duration:>3]')).toBe(true)
-    expect(asked('[duration:>=5]')).toBe(false)
+describe('a regular expression', () => {
+  said(
+    'that backtracks without end finds nothing rather than hang the page',
+    'aa! ab a;',
+    ['/\\p{L}+!/', '/a+!/'],
+    ['/(a+)+b/', '/(a|A)*b/i', '/(\\p{L}+)+;/', '/(\\u{61}+)+;/'],
+  )
+  test.each([
+    ['/B[a-z]+a on/', NOTE, ['Beta on']],
+    ['/x./', 'x😀 end', ['x😀']],
+    ['/[^a]/', '😀', ['😀']],
+    ['/a\\-b/', 'a-b', ['a-b']],
+    ['/{x/', 'a{x', ['{x']],
+  ])('%s takes characters whole and reads loose escapes', (source, body, expected) => {
+    expect(marked(source, body)).toEqual(expected)
   })
-  test('and dates as dates, which words would get wrong', () => {
-    expect(asked('[due:>2026-08-31]')).toBe(true)
-    expect(asked('[due:<2026-10-01]')).toBe(true)
-    expect(asked('[due:>2026-09-02]')).toBe(false)
-  })
-  test('and a bare day as the whole of that day, against a time written on it', () => {
-    const at = (source: string, due: string) => answers(source, { body: `---\ndue: ${due}\n---\n\nWords.\n` })
-    expect(at('[due:<=2026-11-15]', '2026-11-15 10:00')).toBe(true)
-    expect(at('[due:2026-11-01..2026-11-15]', '2026-11-15 10:00')).toBe(true)
-    expect(at('[due:=2026-11-15]', '2026-11-15 10:00')).toBe(true)
-    expect(at('[due:>2026-11-15]', '2026-11-15 10:00')).toBe(false)
-    expect(at('[due:<2026-11-16]', '2026-11-15T23:59')).toBe(true)
-    expect(at('[due:>=2026-11-15 10:00]', '2026-11-15')).toBe(true)
-    expect(at('[due:<2026-11-15 10:00]', '2026-11-15T09:00:00Z')).toBe(true)
-    expect(at('[due:>2026-11-15 10:00]', '2026-11-15t11:30:00.250+02:00')).toBe(true)
-    expect(at('[due:<2026-11-15 10:00]', '2026-11-15 10:30')).toBe(false)
-  })
-  test('and a number written another way as the same number', () => {
-    expect(answers('[n:=5]', { body: '---\nn: 5.0\n---\n' })).toBe(true)
-    expect(answers('[n:=5]', { body: '---\nn: 50\n---\n' })).toBe(false)
-  })
-  test('and takes a range with both ends in it', () => {
-    expect(asked('[pages:100..200]')).toBe(true)
-    expect(asked('[pages:150..150]')).toBe(true)
-    expect(asked('[pages:151..200]')).toBe(false)
-  })
-  test('and a value that is exactly this, where the bare form takes a part of it', () => {
-    expect(asked('[status:don]')).toBe(true)
-    expect(asked('[status:=don]')).toBe(false)
-    expect(asked('[status:=done]')).toBe(true)
-  })
-  test('and asks for a key the note has not got', () => {
-    expect(asked('[missing:null]')).toBe(true)
-    expect(asked('[status:null]')).toBe(false)
-    expect(asked('[empty:null]')).toBe(true)
-  })
-  test('and a key YAML reads as null holds nothing', () => {
-    for (const written of ['null', 'Null', 'NULL', '~']) {
-      expect(answers('[n:null]', { body: `---\nn: ${written}\n---\n` })).toBe(true)
-    }
-    expect(answers('[n:null]', { body: '---\nn: nullable\n---\n' })).toBe(false)
-    for (const asked of ['[n:>2026-01-01]', '[n:<5]', '[n:>5]', '[n:0..9]']) {
-      expect(answers(asked, { body: '---\nn: null\n---\n' })).toBe(false)
-    }
-  })
-  test('and reads a list on past a comment line between its items', () => {
-    const body = '---\ntags:\n  - a\n  # later\n  - b\n---\n'
-    expect(answers('[tags:b]', { body })).toBe(true)
-  })
-  test('and falls back to the words where the two are not the same kind of thing', () => {
-    expect(asked('[status:>a]')).toBe(true)
-    expect(asked('[status:>z]')).toBe(false)
-    expect(asked('[due:>5]')).toBe(false)
-    expect(asked('[due:<5]')).toBe(true)
+  test('leaves one very long line unread only where it would not end there', () => {
+    const blob = `![shot](data:image/png;base64,${'iVBORw0KGgo'.repeat(16_000)}TODO@b.c)`
+    const body = `# Shots\n\nfix the TODO here\n\n${blob}\n\nmail me at me@example.com\n`
+    expect(lines('/.*TODO/', body)).toEqual(['fix the TODO here'])
+    expect(lines('/\\S+@\\S+\\.\\S+/', body)).toEqual(['mail me at me@example.com'])
+    expect(answers('/BORw0K/', body)).toBe(true)
+    const paragraph = `${'the quarter plan and the wind above the field, '.repeat(120)}thinking`
+    expect([answers('/\\w+ing\\b/', paragraph), answers('/\\w+ingz/', paragraph)]).toEqual([true, false])
   })
 })
-describe('front matter read the way the properties read it', () => {
-  const held = (source: string, front: string) => answers(source, { body: `---\n${front}\n---\n\nWords.\n` })
-  test('looks at each item of a list, under the key or in brackets', () => {
-    expect(held('[authors:Herbert]', 'authors:\n  - Herbert\n  - Asimov')).toBe(true)
-    expect(held('[authors:=Asimov]', 'authors:\n  - Herbert\n  - Asimov')).toBe(true)
-    expect(held('[authors:Clarke]', 'authors:\n  - Herbert\n  - Asimov')).toBe(false)
-    expect(held('[tags:=a]', 'tags: [a, b]')).toBe(true)
-    expect(held('[tags:=b]', 'tags: [a, b]')).toBe(true)
-    expect(held('[tags:=c]', 'tags: [a, b]')).toBe(false)
-    expect(held('[authors]', 'authors:\n  - Herbert')).toBe(true)
+
+describe('a row', () => {
+  test.each([
+    ['gamma', undefined, ['Gamma was away.'], ['Gamma']],
+    ['content:GAMMA', undefined, ['Gamma was away.'], ['Gamma']],
+    ['beta', undefined, ['Alpha met Beta on Monday.', 'Beta wrote it up. #done'], ['Beta', 'Beta']],
+    ['beta', '   indented Beta here\n', ['indented Beta here'], ['Beta']],
+    ['file:Meeting', undefined, ['# Meeting notes #work/2026'], []],
+    ['file:Meeting', '\nthe first words\n', ['the first words'], []],
+    ['file:Meeting', '---\nstatus: done\n', ['---'], []],
+  ])('of %s in %j is its line, with the words marked', (source, body, text, words) => {
+    expect([lines(source, body), marked(source, body)]).toEqual([text, words])
   })
-  test('takes the quotes off a value', () => {
-    expect(held('[status:=done]', 'status: "done"')).toBe(true)
-    expect(held('[status:=done]', "status: 'done'")).toBe(true)
-    expect(held('[rating:>3]', 'rating: "5"')).toBe(true)
-    expect(held('[rating:<3]', 'rating: "5"')).toBe(false)
+  test('counts its line from zero, and says whether it has words to replace', () => {
+    expect(hits('gamma')).toMatchObject([{ line: 8 }])
+    expect(hits('path:Meeting', 'beta\n')).toMatchObject([{ bare: true }])
   })
-  test('leaves a comment after the value out of it', () => {
-    expect(held('[status:=done]', 'status: done # finished')).toBe(true)
-    expect(held('[status:finished]', 'status: done # finished')).toBe(false)
-    expect(held('[rating:>3]', 'rating: 5 # out of five')).toBe(true)
+  test('is cut short, and only as many as were asked for', () => {
+    const [hit] = hits('beta', `${'x'.repeat(400)} beta\n`)
+    expect([hit?.text.length, hit?.ranges, hit?.bare]).toEqual([200, [], undefined])
+    expect(matcher('beta').hits(note('beta\n'.repeat(20)), 3)).toHaveLength(3)
   })
-  test('counts a list with nothing in it as nothing', () => {
-    expect(held('[tags:null]', 'tags: []')).toBe(true)
-    expect(held('[tags:null]', 'tags: [a]')).toBe(false)
-    expect(held('[status:null]', 'status: ""')).toBe(true)
-  })
-  test('in a note that opens with a byte order mark', () => {
-    const body = '\uFEFF---\nauthors:\n  - Herbert\n---\n\nWords.\n'
-    expect(answers('[authors:=Herbert]', { body })).toBe(true)
-  })
-  test('still answers a key in any case', () => {
-    expect(held('[status:=done]', 'Status: done')).toBe(true)
-  })
-})
-describe('line offsets', () => {
-  test('start at the top of every line', () => {
-    expect(lineStarts('a\nbb\n\nc')).toEqual([0, 2, 5, 6])
-  })
-  test('find the line an offset is on', () => {
+  test('is on the line its offset is on', () => {
     const starts = lineStarts('a\nbb\n\nc')
-    expect(lineAt(starts, 0)).toBe(0)
-    expect(lineAt(starts, 1)).toBe(0)
-    expect(lineAt(starts, 2)).toBe(1)
-    expect(lineAt(starts, 4)).toBe(1)
-    expect(lineAt(starts, 5)).toBe(2)
-    expect(lineAt(starts, 6)).toBe(3)
+    expect(starts).toEqual([0, 2, 5, 6])
+    expect([0, 1, 2, 4, 5, 6].map((at) => lineAt(starts, at))).toEqual([0, 0, 1, 1, 2, 3])
   })
-})
-test.each<[unknown, ...Parameters<typeof answers>]>([
-  [true, 'alpha'],
-  [true, 'ALPHA'],
-  [false, 'zeta'],
-  [true, 'alpha gamma'],
-  [true, 'gamma alpha'],
-  [false, 'alpha zeta'],
-  [true, '"met Beta"'],
-  [false, '"Beta met"'],
-  [false, 'alpha -gamma'],
-  [true, 'alpha -zeta'],
-  [true, '-zeta'],
-  [false, '-alpha'],
-  [true, 'zeta OR gamma'],
-  [false, 'zeta OR omega'],
-  [true, 'ALPHA'],
-  [false, 'case: ALPHA'],
-  [true, 'case: Alpha'],
-  [true, 'path:Work/'],
-  [true, 'path:work/'],
-  [false, 'path:Drafts/'],
-  [true, 'file:Meeting'],
-  [false, 'file:Agenda'],
-  [true, 'orden'],
-  [false, 'content:orden'],
-  [true, 'status'],
-  [false, 'content:status'],
-  [true, 'content:alpha'],
-  [true, 'case: content:Alpha'],
-  [false, 'case: content:alpha'],
-  [true, 'line:(content:alpha content:beta)'],
-  [false, 'line:(content:alpha content:gamma)'],
-  [true, 'tag:done'],
-  [true, 'tag:#done'],
-  [false, 'tag:missing'],
-  [true, 'tag:work'],
-  [true, 'tag:work/2026'],
-  [false, 'tag:work/2025'],
-  [false, 'tag:notatag'],
-  [false, 'tag:Meeting'],
-  [true, '[status]'],
-  [false, '[due]'],
-  [true, '[status:done]'],
-  [false, '[status:open]'],
-  [false, '[later]'],
-  [true, '/G[a-z]+a/'],
-  [false, '/Z[a-z]+a/'],
-  [false, '/gamma/'],
-  [true, '/gamma/i'],
-  [false, '/([a-/'],
-  [false, 'task-todo:'],
-])('%j from %j', (expected, ...args) => {
-  expect(answers(...args)).toBe(expected)
-})
-test.each<[unknown, ...Parameters<typeof lines>]>([
-  [['Gamma was away.'], 'gamma'],
-  [['Alpha met Beta on Monday.', 'Beta wrote it up. #done'], 'beta'],
-  [['Gamma was away.'], 'gamma OR zeta'],
-])('%j from %j', (expected, ...args) => {
-  expect(lines(...args)).toEqual(expected)
-})
-test.each<[unknown, ...Parameters<typeof marked>]>([
-  [['Gamma'], 'gamma'],
-  [['Beta on'], '/B[a-z]+a on/'],
-])('%j from %j', (expected, ...args) => {
-  expect(marked(...args)).toEqual(expected)
 })

@@ -73,7 +73,7 @@ export function newPage(paper: Paper = 'a4', pattern: Pattern = 'blank', spacing
     ...(spacing && spacing !== 'medium' ? { spacing } : {}),
   }
 }
-export function pdfPage(file: string, page: number, width: number, height: number): PageNode {
+function pdfPage(file: string, page: number, width: number, height: number): PageNode {
   const wide = Math.max(1, Math.round(width))
   const tall = Math.max(1, Math.round(height))
   return {
