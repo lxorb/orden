@@ -202,21 +202,17 @@ pub fn helper(result: &Value) -> String {
         }
     }
 }
-pub fn still_working(outcome: &Outcome) -> Option<String> {
+pub fn again(outcome: &Outcome) -> Option<Value> {
     let Outcome::Done { result, .. } = outcome else {
         return None;
     };
-    (result.get("state").and_then(Value::as_str) == Some("running"))
-        .then(|| result.get("agent").and_then(Value::as_str).map(str::to_owned))
-        .flatten()
-}
-pub fn still_asking(outcome: &Outcome) -> Option<String> {
-    let Outcome::Done { result, .. } = outcome else {
-        return None;
-    };
-    (result.get("waiting").and_then(Value::as_bool) == Some(true))
-        .then(|| result.get("id").and_then(Value::as_str).map(str::to_owned))
-        .flatten()
+    if result["state"] == "running" {
+        Some(json!({ "agent": result["agent"].as_str()? }))
+    } else if result["waiting"] == true {
+        Some(json!({ "id": result["id"].as_str()?, "wait_ms": 120_000 }))
+    } else {
+        None
+    }
 }
 fn asked(tool: &str, args: &Value, approval: &str, summary: &str) -> String {
     let tab = args.get("tab").and_then(Value::as_str);
@@ -279,13 +275,13 @@ mod tests {
             dialog: None,
         };
         assert_eq!(rendered("run_agent", &json!({}), &done)["content"][0]["text"], "Two herons.");
-        assert_eq!(still_working(&done), None);
+        assert_eq!(again(&done), None);
         let running = Outcome::Done {
             result: json!({"agent": "h1", "state": "running", "model": "gpt-6-astra"}),
             untrusted: None,
             dialog: None,
         };
-        assert_eq!(still_working(&running).as_deref(), Some("h1"));
+        assert_eq!(again(&running), Some(json!({ "agent": "h1" })));
         let said = rendered("agent_result", &json!({}), &running);
         let words = said["content"][0]["text"].as_str().expect("words");
         assert!(words.contains("agent_result") && words.contains("\"h1\""), "{words}");
@@ -297,10 +293,10 @@ mod tests {
     fn a_question_is_still_asked_until_the_reader_answers_or_dismisses_it() {
         let said = |result: Value| Outcome::Done { result, untrusted: None, dialog: None };
         let waiting = said(json!({"id": "ask_1", "waiting": true}));
-        assert_eq!(still_asking(&waiting).as_deref(), Some("ask_1"));
-        assert_eq!(still_asking(&said(json!({"id": "ask_1", "answer": "Yes"}))), None);
-        assert_eq!(still_asking(&said(json!({"id": "ask_1", "dismissed": true}))), None);
-        assert_eq!(still_asking(&Outcome::failed("stopped", "stopped")), None);
+        assert_eq!(again(&waiting), Some(json!({ "id": "ask_1", "wait_ms": 120_000 })));
+        assert_eq!(again(&said(json!({"id": "ask_1", "answer": "Yes"}))), None);
+        assert_eq!(again(&said(json!({"id": "ask_1", "dismissed": true}))), None);
+        assert_eq!(again(&Outcome::failed("stopped", "stopped")), None);
     }
     fn contract(answer: &Answer) -> Outcome {
         Outcome::from_endpoint(200, &serde_json::to_value(answer).expect("json"))

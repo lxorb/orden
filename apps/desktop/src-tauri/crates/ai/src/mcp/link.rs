@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use super::app::{self, Endpoint};
 use super::pairing::{self, Client, Kept};
-use super::results::Outcome;
+use super::results::{self, Outcome};
 use orden_agents::grants::Grant;
 
 const PAIRING_WAIT: Duration = Duration::from_secs(20);
@@ -16,7 +16,6 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 const PATIENCE: Duration = Duration::from_secs(150);
 const APPROVAL_WAIT: Duration = Duration::from_secs(7 * 60);
 const APPROVAL_LOOK: Duration = Duration::from_millis(400);
-const ASK_WAIT_MS: u64 = 120_000;
 const HELPER_WAIT: Duration = Duration::from_secs(9 * 60);
 const WINDOW_WAIT: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -280,10 +279,10 @@ impl Link {
         let started = Instant::now();
         let outcome = self.call_once(verb, args, thread);
         if verb == "ask_reader" && handed().is_some() {
-            return self.replied(outcome, started, thread);
+            return self.waited(verb, outcome, started + APPROVAL_WAIT, thread);
         }
         if verb == "run_agent" || verb == "agent_result" {
-            return self.helped(outcome, thread);
+            return self.waited("agent_result", outcome, Instant::now() + HELPER_WAIT, thread);
         }
         let Outcome::Asked { approval, .. } = &outcome else {
             return outcome;
@@ -297,23 +296,15 @@ impl Link {
             None => outcome,
         }
     }
-    fn helped(&self, mut outcome: Outcome, thread: Option<&str>) -> Outcome {
-        let started = Instant::now();
-        while let Some(agent) = super::results::still_working(&outcome) {
-            if started.elapsed() >= HELPER_WAIT {
-                break;
-            }
-            outcome = self.call_once("agent_result", &json!({ "agent": agent }), thread);
-        }
-        outcome
-    }
-    fn replied(&self, mut outcome: Outcome, started: Instant, thread: Option<&str>) -> Outcome {
-        while let Some(id) = super::results::still_asking(&outcome) {
-            if started.elapsed() >= APPROVAL_WAIT {
-                break;
-            }
-            let again = json!({ "id": id, "wait_ms": ASK_WAIT_MS });
-            outcome = self.call_once("ask_reader", &again, thread);
+    fn waited(
+        &self,
+        verb: &str,
+        mut outcome: Outcome,
+        until: Instant,
+        thread: Option<&str>,
+    ) -> Outcome {
+        while let Some(args) = results::again(&outcome).filter(|_| Instant::now() < until) {
+            outcome = self.call_once(verb, &args, thread);
         }
         outcome
     }
