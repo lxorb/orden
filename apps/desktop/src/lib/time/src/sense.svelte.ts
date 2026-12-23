@@ -2,7 +2,7 @@ import { timePlaces } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { invoke, isDesktop } from '../../platform/src/api'
 import { timeOn } from '../../gates/src/api'
-import { NO_DEVICE, SAMPLE_EVERY } from './minutes'
+import { readingsIn, SAMPLE_EVERY } from './minutes'
 import { appIcons } from './app-icons.svelte'
 import { Sampler } from './sampler'
 import { type Sensed, sensedOf, withIdle } from './sensed'
@@ -44,10 +44,7 @@ const near = (): Sensed => ({
   idleMs: Date.now() - lastInput,
   front: document.visibilityState === 'visible' && document.hasFocus(),
   app: null,
-  lid: null,
-  locked: null,
-  ...NO_DEVICE,
-  online: navigator.onLine,
+  ...readingsIn({ online: navigator.onLine }),
 })
 const sampler = new Sampler({
   asked: async () => {
