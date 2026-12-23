@@ -1,3 +1,6 @@
+import { byteLength } from './crypto'
+import { NOT_JSON } from './refused'
+
 interface HasJson {
   req: { json: <T>() => Promise<T>; header?: (name: string) => string | undefined }
 }
@@ -13,6 +16,20 @@ export async function objectBody(source: HasJson): Promise<Record<string, unknow
   if (overlong(source)) return null
   const parsed = await source.req.json<unknown>().catch(() => undefined)
   return parsed === undefined || isObject(parsed) ? parsed : null
+}
+export async function jsonAtMost(
+  source: { req: { header(name: string): string | undefined; text(): Promise<string> } },
+  most: number,
+  tooLarge: string,
+): Promise<{ sent: unknown } | { error: string }> {
+  if (Number(source.req.header('content-length') ?? '') > most) return { error: tooLarge }
+  const raw = await source.req.text()
+  if (byteLength(raw) > most) return { error: tooLarge }
+  try {
+    return { sent: JSON.parse(raw) as unknown }
+  } catch {
+    return { error: NOT_JSON }
+  }
 }
 export function cursorIn(asked: string | undefined): number {
   const cursor = Math.floor(Number(asked ?? 0))

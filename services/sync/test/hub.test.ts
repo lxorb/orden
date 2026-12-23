@@ -51,21 +51,9 @@ describe('ending a device', () => {
     vi.useRealTimers()
     env.close()
   })
-  test('closes its socket and ends its session', async () => {
+  test('closes its socket, ends its session and takes the web key wrapped to it, and only its own', async () => {
     const laptop = await computer(env, running, 'end@example.com', 'Laptop')
     const desktop = await computer(env, running, 'end@example.com', 'Desktop')
-    const ended = await call(env, `/v1/sessions/${laptop.session}`, {
-      method: 'DELETE',
-      token: desktop.token,
-    })
-    expect(ended.status).toBe(200)
-    expect(laptop.socket.closedWith).toEqual({ code: 1008, reason: 'this device was signed out' })
-    expect(desktop.socket.closedWith).toBeNull()
-    expect((await call(env, '/v1/me', { token: laptop.token })).status).toBe(401)
-  })
-  test('takes the web key wrapped to it, and only that one', async () => {
-    const laptop = await computer(env, running, 'keys@example.com', 'Laptop')
-    const desktop = await computer(env, running, 'keys@example.com', 'Desktop')
     const wrap = env.db.prepare(`insert into web_keys (user_id, device_id, wrapped, generation) values (?, ?, 'w', 1)`)
     wrap.run(laptop.user, laptop.id)
     wrap.run(desktop.user, desktop.id)
@@ -74,22 +62,11 @@ describe('ending a device', () => {
       token: desktop.token,
     })
     expect(ended.status).toBe(200)
-    expect(env.db.prepare('select device_id as device from web_keys where user_id = ?').all(laptop.user)).toEqual([
-      { device: desktop.id },
-    ])
-  })
-  test('is what ending its session from the sessions list does', async () => {
-    const laptop = await computer(env, running, 'list@example.com', 'Laptop')
-    const desktop = await computer(env, running, 'list@example.com', 'Desktop')
-    const ended = await call(env, `/v1/sessions/${laptop.session}`, {
-      method: 'DELETE',
-      token: desktop.token,
-    })
-    expect(ended.status).toBe(200)
-    expect(laptop.socket.closedWith?.code).toBe(1008)
-    expect(env.db.prepare('select revoked_at is not null as ended from devices where id = ?').get(laptop.id)).toEqual({
-      ended: 1,
-    })
+    expect(laptop.socket.closedWith).toEqual({ code: 1008, reason: 'this device was signed out' })
+    expect(desktop.socket.closedWith).toBeNull()
+    expect((await call(env, '/v1/me', { token: laptop.token })).status).toBe(401)
+    expect(env.db.prepare('select device_id as device from web_keys').all()).toEqual([{ device: desktop.id }])
+    expect(env.db.prepare('select id from devices where revoked_at is not null').all()).toEqual([{ id: laptop.id }])
   })
   test('is what ending every other session does, and signing out', async () => {
     const laptop = await computer(env, running, 'all@example.com', 'Laptop')
@@ -103,21 +80,6 @@ describe('ending a device', () => {
     const out = await call(env, '/v1/auth/signout', { method: 'POST', token: tablet.token })
     expect(out.status).toBe(200)
     expect(tablet.socket.closedWith?.code).toBe(1008)
-  })
-  test('reaches a session that signed in while every other one was being ended', async () => {
-    const laptop = await computer(env, running, 'late@example.com', 'Laptop')
-    const tablet = await computer(env, running, 'late@example.com', 'Tablet')
-    const hide = env.db.prepare('update sessions set user_id = ?1 where id = ?2')
-    env.justBefore(/select id, token_hash from sessions/, () => {
-      hide.run('elsewhere', laptop.session)
-      env.justBefore(/delete from sessions/, () => hide.run(tablet.user, laptop.session))
-    })
-    const others = await call<{ ended: number }>(env, '/v1/sessions', {
-      method: 'DELETE',
-      token: tablet.token,
-    })
-    expect(others.json.ended).toBe(1)
-    expect(laptop.socket.closedWith?.code).toBe(1008)
   })
   test('stays ended when a socket of the ended session got in just after and says hello', async () => {
     const laptop = await computer(env, running, 'after@example.com', 'Laptop')

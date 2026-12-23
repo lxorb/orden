@@ -1,4 +1,4 @@
-import { sha256 } from '../../sync-server/src/api'
+import { isObject, sha256 } from '../../sync-server/src/api'
 
 const CRASH_KINDS = ['panic', 'crash', 'freeze', 'engine', 'js', 'exit'] as const
 type CrashKind = (typeof CRASH_KINDS)[number]
@@ -59,9 +59,6 @@ export interface CrashReport {
 }
 class Wrong extends Error {}
 type Raw = Record<string, unknown>
-function isObject(value: unknown): value is Raw {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
 function cut(value: string, most: number): string {
   return value.length > most ? value.slice(0, most) : value
 }

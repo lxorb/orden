@@ -1,4 +1,5 @@
 const encoder = new TextEncoder()
+export const A_DAY = 24 * 60 * 60 * 1000
 export function now(): number {
   return Date.now()
 }

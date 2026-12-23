@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import {
   addressMessage,
   addressMovedMessage,
+  type App,
   cachedValue,
   cacheRow,
   type Env,
@@ -20,10 +21,9 @@ import {
   TOOK_TOO_LONG,
   TRY_IN_AN_HOUR,
   type User,
-  type Variables,
   within,
 } from '../../sync-server/src/api'
-import { checkCode, sendCode, spendCode } from './auth'
+import { accountById, sendCode, spendCode } from './auth'
 
 const TAKEN = 'that address belongs to another account'
 const YOURS = 'that address is already yours'
@@ -51,8 +51,7 @@ async function takenBy(env: Env, email: string, userId: string): Promise<boolean
   return !!held
 }
 async function shown(env: Env, userId: string) {
-  const user = await env.DB.prepare('select email from users where id = ?').bind(userId).first<{ email: string }>()
-  return { email: user?.email ?? '', second: await secondOf(env, userId) }
+  return { email: (await accountById(env, userId))?.email ?? '', second: await secondOf(env, userId) }
 }
 function secondRow(env: Env, userId: string, email: string) {
   return env.DB.prepare('insert into user_addresses (email, user_id, created_at) values (?, ?, ?)').bind(
@@ -76,7 +75,7 @@ async function moved(env: Env, user: User, to: string, keep: boolean): Promise<v
   const said = addressMovedMessage(to, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
   await mailer(env).send(user.email, said.subject, said)
 }
-export const addresses = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const addresses = new Hono<App>()
 addresses.get('/', async (context) => {
   return context.json(await shown(context.env, context.get('user').id))
 })
@@ -111,9 +110,8 @@ addresses.post('/', async (context) => {
     return context.json({ error: 'say primary or second' }, 400)
   }
   if (email === user.email) return context.json({ error: YOURS }, 409)
-  const checked = await checkCode(env, email, code)
-  if ('error' in checked) return context.json({ error: checked.error }, checked.status)
-  if (!(await spendCode(env, email))) return context.json({ error: TOOK_TOO_LONG }, 400)
+  const refused = await spendCode(env, email, code, TOOK_TOO_LONG)
+  if (refused) return context.json({ error: refused.error }, refused.status)
   try {
     if (as === 'primary') await moved(env, user, email, false)
     else {
@@ -142,6 +140,7 @@ addresses.delete('/second', async (context) => {
   return context.json(await shown(context.env, user.id))
 })
 export const addressUndo = new Hono<{ Bindings: Env }>()
+const EXPIRED = 'This link has expired or was already used.'
 function page(said: string, form = false): string {
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Orden</title>
@@ -159,9 +158,7 @@ async function undoFor(env: Env, token: string) {
 addressUndo.get('/:token', async (context) => {
   const undo = await undoFor(context.env, context.req.param('token'))
   return context.html(
-    undo
-      ? page(`Your Orden account was moved from ${undo.was} to ${undo.to}.`, true)
-      : page('This link has expired or was already used.'),
+    undo ? page(`Your Orden account was moved from ${undo.was} to ${undo.to}.`, true) : page(EXPIRED),
     undo ? 200 : 404,
     { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
   )
@@ -170,11 +167,8 @@ addressUndo.post('/:token', async (context) => {
   const env = context.env
   const token = context.req.param('token')
   const undo = await undoFor(env, token)
-  if (!undo) return context.html(page('This link has expired or was already used.'), 404)
-  const current = await env.DB.prepare('select email from users where id = ?')
-    .bind(undo.userId)
-    .first<{ email: string }>()
-  if (current?.email !== undo.to) {
+  if (!undo) return context.html(page(EXPIRED), 404)
+  if ((await accountById(env, undo.userId))?.email !== undo.to) {
     return context.html(page('The address of this account has changed again since.'), 409)
   }
   try {

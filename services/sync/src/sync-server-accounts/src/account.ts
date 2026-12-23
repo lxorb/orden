@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 import {
+  A_DAY,
+  type App,
   cachedValue,
   cacheRow,
   type Env,
@@ -19,17 +21,15 @@ import {
   TOOK_TOO_LONG,
   TRY_IN_AN_HOUR,
   type User,
-  type Variables,
   within,
 } from '../../sync-server/src/api'
 import { eraseAccount } from '../../sync-server-engine/src/api'
 import { addresses } from './addresses'
-import { checkCode, endEverySession, sendCode, spendCode } from './auth'
+import { endEverySession, sendCode, spendCode } from './auth'
 
 const TICKETS = 'leaving'
 const TICKET_FOR = 5 * 60 * 1000
 const LEFT = 'left'
-const A_DAY = 24 * 60 * 60 * 1000
 export const KEPT_FOR = 30 * A_DAY
 const WARNED_BEFORE = 3 * A_DAY
 const GONE_AT_ONCE = 10
@@ -75,7 +75,7 @@ export async function sweepLeaving(env: Env, at: number): Promise<void> {
     }
   }
 }
-export const account = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const account = new Hono<App>()
 account.route('/addresses', addresses)
 account.post('/delete/code', async (context) => {
   const user = context.get('user')
@@ -97,11 +97,8 @@ account.post('/delete/verify', async (context) => {
   if (!(await within(context.env, 'leaving', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
-  const checked = await checkCode(context.env, user.email, code ?? '')
-  if ('error' in checked) return context.json({ error: checked.error }, checked.status)
-  if (!(await spendCode(context.env, user.email))) {
-    return context.json({ error: TOOK_TOO_LONG }, 400)
-  }
+  const refused = await spendCode(context.env, user.email, code ?? '', TOOK_TOO_LONG)
+  if (refused) return context.json({ error: refused.error }, refused.status)
   const ticket = randomToken()
   await cacheRow(context.env, TICKETS, await sha256(ticket), user.id, TICKET_FOR).run()
   return context.json({ ticket })
@@ -122,8 +119,6 @@ account.delete('/', async (context) => {
     cacheRow(context.env, LEFT, key, String(deleteAfter), A_DAY),
     context.env.DB.prepare('delete from cached where scope = ? and value = ?').bind(TICKETS, user.id),
     context.env.DB.prepare('delete from mcp_tokens where user_id = ?').bind(user.id),
-    context.env.DB.prepare('delete from oauth_grants where user_id = ?').bind(user.id),
-    context.env.DB.prepare('delete from oauth_codes where user_id = ?').bind(user.id),
   ])
   await endEverySession(context.env, user.id)
   try {
@@ -133,7 +128,7 @@ account.delete('/', async (context) => {
   }
   return context.json({ ok: true, deleteAfter })
 })
-export const left = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const left = new Hono<App>()
 left.post('/', async (context) => {
   const body = await readBody(context)
   const ticket = body.text('ticket', 128)

@@ -1,36 +1,36 @@
 import { Hono } from 'hono'
 import {
+  type App,
   askHub,
   cleanPersonName,
   type Env,
+  isHash,
+  NAME_LIMIT,
   NOT_A_HASH,
   NOT_AN_OBJECT,
   now,
   objectBody,
   readBody,
   type User,
-  type Variables,
 } from '../../../sync-server/src/api'
 import { atLeast, spaceOf } from '../spaces/space'
 import { noteUnusedBy } from '../unused'
 import { letGo } from '../used'
-import { avatarIn, isHash } from './avatar'
+import { type Avatar, avatarIn } from './avatar'
 import {
   availabilityAfter,
   availabilityIn,
   AVATAR_BYTES,
-  NICK_LIMIT,
   presentOwnProfile,
   presentProfile,
   PROFILE_COLUMNS,
-  type ProfileChanges,
   profileChanges,
   type ProfileRow,
 } from './profile'
 import { MOST_PEOPLE, seenAmong } from './seen'
 import { profileTold } from './told'
 
-export const people = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const people = new Hono<App>()
 function idsIn(raw: string | undefined): string[] {
   return (raw ?? '')
     .split(',')
@@ -54,38 +54,25 @@ people.get('/presence', async (context) => {
   for (const row of rows) presence[row.id] = presentProfile(row, row.state, 0, user.id).presence
   return context.json({ presence })
 })
-const COLUMN: Record<Exclude<keyof ProfileChanges, 'status' | 'hidden' | 'quiet' | 'availability'>, string> = {
-  bio: 'bio',
-  zone: 'zone',
-}
 people.put('/me/profile', async (context) => {
   const user = context.get('user')
   const fields = await objectBody(context)
   if (!fields) return context.json({ error: NOT_AN_OBJECT }, 400)
   const read = profileChanges(fields)
   if ('problem' in read) return context.json({ error: read.problem }, 400)
-  const sets: string[] = []
-  const values: unknown[] = []
-  const { changes } = read
-  for (const [field, column] of Object.entries(COLUMN) as [keyof typeof COLUMN, string][]) {
-    if (changes[field] === undefined) continue
-    sets.push(`${column} = ?`)
-    values.push(changes[field])
-  }
-  if (changes.status !== undefined) {
-    sets.push('status = ?')
-    values.push(changes.status === null ? null : JSON.stringify(changes.status))
-  }
-  const before = await ownProfile(context.env, user.id)
-  const was = availabilityIn(before?.availability)
-  const availability = availabilityAfter(was, changes)
-  if (availability !== was) {
-    sets.push('availability = ?')
-    values.push(availability)
-  }
-  if (sets.length) {
-    await context.env.DB.prepare(`update users set ${sets.join(', ')} where id = ?`)
-      .bind(...values, user.id)
+  const { bio, zone, status } = read.changes
+  const was = availabilityIn((await ownProfile(context.env, user.id))?.availability)
+  const availability = availabilityAfter(was, read.changes)
+  const changed = Object.entries({
+    bio,
+    zone,
+    status: status ? JSON.stringify(status) : status,
+    availability: availability === was ? undefined : availability,
+  }).filter(([, value]) => value !== undefined)
+  if (changed.length) {
+    const sets = changed.map(([column]) => `${column} = ?`).join(', ')
+    await context.env.DB.prepare(`update users set ${sets} where id = ?`)
+      .bind(...changed.map(([, value]) => value), user.id)
       .run()
     await profileTold(context.env, user)
     await askHub(context.env, user.id, 'me').catch(() => null)
@@ -109,21 +96,12 @@ people.put('/me/avatar', async (context) => {
   if (!held.has(small) || !held.has(large)) {
     return context.json({ error: 'upload both pictures first' }, 400)
   }
-  const before = await ownProfile(context.env, user.id)
-  await context.env.DB.prepare('update users set avatar = ? where id = ?')
-    .bind(JSON.stringify({ s: small, l: large }), user.id)
-    .run()
-  await giveBack(context.env, user.id, avatarIn(before?.avatar ?? null), [small, large])
-  await profileTold(context.env, user)
+  await wear(context.env, user, { s: small, l: large })
   return context.json({ profile: await own(context.env, user) })
 })
 people.delete('/me/avatar', async (context) => {
-  const user = context.get('user')
-  const before = await ownProfile(context.env, user.id)
-  await context.env.DB.prepare('update users set avatar = null where id = ?').bind(user.id).run()
-  await giveBack(context.env, user.id, avatarIn(before?.avatar ?? null), [])
-  await profileTold(context.env, user)
-  return context.json({ profile: await own(context.env, user) })
+  await wear(context.env, context.get('user'), null)
+  return context.json({ profile: await own(context.env, context.get('user')) })
 })
 people.get('/spaces/:id/nicks', atLeast('read'), async (context) => {
   const space = spaceOf(context)
@@ -136,11 +114,11 @@ people.put('/spaces/:id/nick', atLeast('read'), async (context) => {
   const user = context.get('user')
   const space = spaceOf(context)
   const body = await readBody(context)
-  const given = body.text('nick', NICK_LIMIT * 8)
+  const given = body.text('nick', NAME_LIMIT * 8)
   if (body.problem) return context.json({ error: body.problem }, 400)
   const nick = cleanPersonName(given ?? '')
-  if (nick.length > NICK_LIMIT) {
-    return context.json({ error: `use at most ${NICK_LIMIT} characters` }, 400)
+  if (nick.length > NAME_LIMIT) {
+    return context.json({ error: `use at most ${NAME_LIMIT} characters` }, 400)
   }
   if (nick) {
     await context.env.DB.prepare(
@@ -157,18 +135,16 @@ people.put('/spaces/:id/nick', atLeast('read'), async (context) => {
   await profileTold(context.env, user, space.id)
   return context.json({ nick: nick || null })
 })
-async function giveBack(
-  env: Env,
-  userId: string,
-  old: { s: string; l: string } | null,
-  keeping: readonly string[],
-): Promise<void> {
-  if (!old) return
-  for (const hash of new Set([old.s, old.l])) {
-    if (keeping.includes(hash)) continue
-    if (await letGo(env, userId, hash, true)) continue
-    await noteUnusedBy(env, userId, [hash], now()).run()
+async function wear(env: Env, user: User, face: Avatar | null): Promise<void> {
+  const worn = avatarIn((await ownProfile(env, user.id))?.avatar ?? null)
+  await env.DB.prepare('update users set avatar = ? where id = ?')
+    .bind(face && JSON.stringify(face), user.id)
+    .run()
+  for (const hash of new Set(worn && [worn.s, worn.l])) {
+    if (hash === face?.s || hash === face?.l) continue
+    if (!(await letGo(env, user.id, hash, true))) await noteUnusedBy(env, user.id, [hash], now()).run()
   }
+  await profileTold(env, user)
 }
 async function own(env: Env, user: User) {
   const row = await ownProfile(env, user.id)

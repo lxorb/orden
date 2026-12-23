@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import {
+  type App,
   askHub,
   claimGuest,
   codeMessage,
@@ -25,11 +26,11 @@ import {
   refusedMail,
   said,
   type Session,
+  sessionIn,
   sha256,
   tokenIn,
   TRY_IN_AN_HOUR,
   type User,
-  type Variables,
   type Whoever,
   within,
   WRONG_CODE,
@@ -174,17 +175,16 @@ export async function verifyCode(
   env: Env,
   address: string,
   code: string,
-): Promise<{ user: User } | { error: string; status: 400 | 429 }> {
-  const checked = await checkCode(env, address, code)
-  if ('error' in checked) return checked
-  if (!(await spendCode(env, address))) return { error: WRONG_CODE, status: 400 }
-  return { user: await accountFor(env, address) }
+  guest: string | null = null,
+): Promise<{ user: User } | Refused> {
+  const refused = await spendCode(env, address, code, WRONG_CODE)
+  return refused ?? { user: await signingIn(env, address, guest) }
 }
-export async function checkCode(
-  env: Env,
-  address: string,
-  code: string,
-): Promise<{ ok: true } | { error: string; status: 400 | 429 }> {
+interface Refused {
+  error: string
+  status: 400 | 429
+}
+export async function spendCode(env: Env, address: string, code: string, late: string): Promise<Refused | null> {
   const entered = code.replace(/\D/g, '')
   if (!isEmail(address) || entered.length !== 6) {
     return { error: WRONG_CODE, status: 400 }
@@ -212,13 +212,10 @@ export async function checkCode(
   if (!equals(await sha256(pending.salt + entered), pending.code_hash)) {
     return { error: WRONG_CODE, status: 400 }
   }
-  return { ok: true }
-}
-export async function spendCode(env: Env, address: string): Promise<boolean> {
   const spent = await env.DB.prepare('delete from login_codes where email = ?').bind(address).run()
-  return !!spent.meta.changes
+  return spent.meta.changes ? null : { error: late, status: 400 }
 }
-export const auth = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const auth = new Hono<App>()
 const EMAIL_LIMIT = 320
 const CODE_LIMIT = 16
 const TOKEN_LIMIT = 128
@@ -236,18 +233,13 @@ auth.post('/verify', async (context) => {
   const code = body.text('code', CODE_LIMIT)
   const held = body.text('guest', TOKEN_LIMIT)
   if (body.problem) return context.json({ error: body.problem }, 400)
-  const address = normaliseEmail(email ?? '')
-  const checked = await checkCode(context.env, address, code ?? '')
-  if ('error' in checked) return context.json({ error: checked.error }, checked.status)
-  if (!(await spendCode(context.env, address))) return context.json({ error: WRONG_CODE }, 400)
-  const user = await signingIn(context.env, address, held ?? null)
-  return context.json(await sessionFor(context.env, user, deviceOf(context)))
+  const verified = await verifyCode(context.env, normaliseEmail(email ?? ''), code ?? '', held)
+  if ('error' in verified) return context.json({ error: verified.error }, verified.status)
+  const device = deviceIn(said((name) => context.req.header(name), 'device'))
+  return context.json(await sessionFor(context.env, verified.user, device))
 })
-function deviceOf(context: { req: { header(name: string): string | undefined } }): string {
-  return deviceIn(said((name) => context.req.header(name), 'device'))
-}
 auth.post('/second', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
-export const second = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const second = new Hono<App>()
 second.get('/', (context) => context.json({ on: false, since: null, codesLeft: 0, possible: false }))
 second.all('*', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
 export function forgetExpired(env: Env, at: number): Promise<unknown> {
@@ -256,10 +248,10 @@ export function forgetExpired(env: Env, at: number): Promise<unknown> {
 export function presentUser(user: User) {
   return { id: user.id, email: user.email, name: user.name }
 }
-export const sessions = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const sessions = new Hono<App>()
 sessions.get('/', async (context) => {
   const user = context.get('user')
-  const mine = await sha256(tokenIn(context.req.header('authorization')) ?? '')
+  const mine = await sessionIn(context.req.header('authorization'))
   const { results } = await context.env.DB.prepare(
     `select id, name, created_at, last_used_at, token_hash from sessions
       where user_id = ? and expires_at > ? order by last_used_at desc, created_at desc`,
@@ -299,11 +291,18 @@ async function sessionsEnded(env: Env, userId: string, ended: readonly Ended[]):
   }
   await forgetEndedTargets(env, userId)
 }
-export async function endEverySession(env: Env, userId: string): Promise<void> {
-  const { results: ending } = await env.DB.prepare('delete from sessions where user_id = ? returning id, token_hash')
-    .bind(userId)
-    .all<Ended>()
+export async function endEverySession(env: Env, userId: string, except = ''): Promise<number> {
+  const [sessions] = await env.DB.batch<Ended>([
+    env.DB.prepare('delete from sessions where user_id = ? and token_hash <> ? returning id, token_hash').bind(
+      userId,
+      except,
+    ),
+    env.DB.prepare('delete from oauth_grants where user_id = ?').bind(userId),
+    env.DB.prepare('delete from oauth_codes where user_id = ?').bind(userId),
+  ])
+  const ending = sessions?.results ?? []
   await sessionsEnded(env, userId, ending)
+  return ending.length
 }
 sessions.delete('/:id', async (context) => {
   const user = context.get('user')
@@ -316,19 +315,8 @@ sessions.delete('/:id', async (context) => {
   return context.json({ ok: ending.length > 0 })
 })
 sessions.delete('/', async (context) => {
-  const user = context.get('user')
-  const mine = await sha256(tokenIn(context.req.header('authorization')) ?? '')
-  const { results: ending } = await context.env.DB.prepare(
-    'delete from sessions where user_id = ? and token_hash <> ? returning id, token_hash',
-  )
-    .bind(user.id, mine)
-    .all<Ended>()
-  await context.env.DB.batch([
-    context.env.DB.prepare('delete from oauth_grants where user_id = ?').bind(user.id),
-    context.env.DB.prepare('delete from oauth_codes where user_id = ?').bind(user.id),
-  ])
-  await sessionsEnded(context.env, user.id, ending)
-  return context.json({ ended: ending.length })
+  const mine = await sessionIn(context.req.header('authorization'))
+  return context.json({ ended: await endEverySession(context.env, context.get('user').id, mine) })
 })
 auth.post('/signout', async (context) => {
   const token = tokenIn(context.req.header('authorization'))

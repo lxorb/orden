@@ -10,20 +10,15 @@ import {
   type UsageEvent,
 } from '@orden/sync-core'
 import { Hono } from 'hono'
-import { byteLength, newId, now, sha256 } from './crypto'
+import { jsonAtMost } from './body'
+import { newId, now, sha256 } from './crypto'
 import { machineOf, within } from './limits'
-import { NOT_JSON, TRY_IN_AN_HOUR } from './refused'
-import type { Env, Variables } from './types'
+import { TRY_IN_AN_HOUR } from './refused'
+import type { App } from './types'
 
 const MOST_BYTES = 256 * 1024
-const TOO_LARGE = 'a batch is at most 256 KB'
-const POSTHOG_HOST = 'https://eu.i.posthog.com'
-const CAPTURE = `${POSTHOG_HOST}/batch/`
+const CAPTURE = 'https://eu.i.posthog.com/batch/'
 const NOT_FORWARDED = 'usage could not be passed on - try again later'
-interface Usage {
-  Bindings: Env
-  Variables: Variables
-}
 interface Captured {
   event: string
   distinct_id: string
@@ -120,19 +115,11 @@ function fresh(event: UsageEvent, today: string): boolean {
   const age = daysBetween(event.day, today)
   return age >= -1 && age <= USAGE_DAYS_KEPT
 }
-export const usage = new Hono<Usage>()
+export const usage = new Hono<App>()
 usage.post('/', async (context) => {
-  const said = Number(context.req.header('content-length') ?? '')
-  if (Number.isFinite(said) && said > MOST_BYTES) return context.json({ error: TOO_LARGE }, 400)
-  const raw = await context.req.text()
-  if (byteLength(raw) > MOST_BYTES) return context.json({ error: TOO_LARGE }, 400)
-  let sent: unknown
-  try {
-    sent = JSON.parse(raw)
-  } catch {
-    return context.json({ error: NOT_JSON }, 400)
-  }
-  const batch = usageBatchOf(sent)
+  const read = await jsonAtMost(context, MOST_BYTES, 'a batch is at most 256 KB')
+  if ('error' in read) return context.json(read, 400)
+  const batch = usageBatchOf(read.sent)
   if (typeof batch === 'string') return context.json({ error: batch }, 400)
   const env = context.env
   const machine = machineOf(context.req)
@@ -145,16 +132,11 @@ usage.post('/', async (context) => {
   const key = env.POSTHOG_KEY
   if (!key || kept.length === 0) return context.json({ ok: true, taken: kept.length })
   const captured = (await Promise.all(kept.map((one) => capturedOf(one, at)))).flat()
-  let answer: Response
-  try {
-    answer = await fetch(CAPTURE, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ api_key: key, batch: captured }),
-    })
-  } catch {
-    return context.json({ error: NOT_FORWARDED }, 503)
-  }
-  if (!answer.ok) return context.json({ error: NOT_FORWARDED }, 503)
+  const answer = await fetch(CAPTURE, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ api_key: key, batch: captured }),
+  }).catch(() => null)
+  if (!answer?.ok) return context.json({ error: NOT_FORWARDED }, 503)
   return context.json({ ok: true, taken: kept.length })
 })

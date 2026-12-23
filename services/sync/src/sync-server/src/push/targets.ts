@@ -1,14 +1,14 @@
 import { Hono } from 'hono'
 import { readBody } from '../body'
-import { tokenIn } from '../said'
-import { newId, now, sha256 } from '../crypto'
-import type { Env, Variables } from '../types'
+import { sessionIn } from '../said'
+import { newId, now } from '../crypto'
+import type { App } from '../types'
 import { configured, PUSH_APPS, PUSH_KINDS } from './send'
 
 const LONGEST_TOKEN = 2048
 const LONGEST_ZONE = 64
 const MOST_TARGETS = 20
-function isZone(zone: string): boolean {
+export function isZone(zone: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: zone })
     return true
@@ -16,7 +16,7 @@ function isZone(zone: string): boolean {
     return false
   }
 }
-export const push = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const push = new Hono<App>()
 push.get('/key', (context) => context.json(configured(context.env)))
 push.post('/targets', async (context) => {
   const user = context.get('user')
@@ -32,7 +32,7 @@ push.post('/targets', async (context) => {
   if (!kind || !token || !app || (zone !== undefined && !isZone(zone))) {
     return context.json({ error: 'not a push target' }, 400)
   }
-  const session = await sha256(tokenIn(context.req.header('authorization')) ?? '')
+  const session = await sessionIn(context.req.header('authorization'))
   const row = await context.env.DB.prepare(
     `insert into push_targets (id, user_id, device_id, kind, token, zone, created_at, session_hash, app)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?)

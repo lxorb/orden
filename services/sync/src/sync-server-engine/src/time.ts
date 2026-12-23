@@ -1,4 +1,3 @@
-import { Hono } from 'hono'
 import {
   MOST_TIME_ENTRIES,
   TIME_PAGE,
@@ -7,20 +6,9 @@ import {
   type TimeEntry,
   type TimePage,
 } from '@orden/sync-core'
-import {
-  cursorIn,
-  type Env,
-  NOT_AN_OBJECT,
-  now,
-  objectBody,
-  TOO_MANY_CHANGES,
-  type Variables,
-  within,
-} from '../../sync-server/src/api'
-import { deviceOf } from './sync2/device'
+import { type Env, now } from '../../sync-server/src/api'
+import { keptRoutes, pageOf } from './kept'
 
-const NOT_A_TIME_RECORD = 'that is not a time record'
-const TOO_MUCH_TIME = 'that is more time records than an account keeps'
 async function entriesSince(env: Env, userId: string, since: number): Promise<TimePage> {
   const { results } = await env.DB.prepare(
     `select kind, id, value, seq, at from time_entries
@@ -28,18 +16,12 @@ async function entriesSince(env: Env, userId: string, since: number): Promise<Ti
   )
     .bind(userId, since, TIME_PAGE + 1)
     .all<{ kind: string; id: string; value: string | null; seq: number; at: number }>()
-  const page = results.slice(0, TIME_PAGE)
-  return {
-    entries: page.map((row): TimeEntry => ({
-      kind: row.kind,
-      id: row.id,
-      value: row.value === null ? null : (JSON.parse(row.value) as Record<string, unknown>),
-      seq: row.seq,
-      at: row.at,
-    })),
-    cursor: page.at(-1)?.seq ?? since,
-    more: results.length > TIME_PAGE,
-  }
+  const { rows, cursor, more } = pageOf(results, since, TIME_PAGE)
+  const entries = rows.map((row): TimeEntry => ({
+    ...row,
+    value: row.value === null ? null : (JSON.parse(row.value) as Record<string, unknown>),
+  }))
+  return { entries, cursor, more }
 }
 function roomFor(user: string, sent: string, most: string): string {
   return `((select count(*) from time_entries where user_id = ${user})
@@ -83,21 +65,10 @@ async function written(env: Env, userId: string, changes: readonly TimeChange[],
   if (!(results[0]?.results[0] as { room?: number } | undefined)?.room) return 'full'
   return (results.at(-1)?.results[0] as { last?: number } | undefined)?.last ?? many
 }
-export const time = new Hono<{ Bindings: Env; Variables: Variables }>()
-time.get('/', async (context) => {
-  return context.json(await entriesSince(context.env, context.get('user').id, cursorIn(context.req.query('since'))))
-})
-time.post('/', async (context) => {
-  const body = await objectBody(context)
-  if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
-  const changes = timeChangesOf(body)
-  if (!changes) return context.json({ error: NOT_A_TIME_RECORD }, 400)
-  const user = context.get('user').id
-  if (!changes.length) return context.json({ cursor: 0 })
-  if (!(await within(context.env, 'tree-ops', user))) {
-    return context.json({ error: TOO_MANY_CHANGES }, 429)
-  }
-  const cursor = await written(context.env, user, changes, await deviceOf(context))
-  if (cursor === 'full') return context.json({ error: TOO_MUCH_TIME }, 413)
-  return context.json({ cursor })
+export const time = keptRoutes({
+  since: entriesSince,
+  changesOf: timeChangesOf,
+  write: written,
+  notAChange: 'that is not a time record',
+  tooMany: 'that is more time records than an account keeps',
 })

@@ -1,32 +1,26 @@
 import { Hono, type MiddlewareHandler } from 'hono'
 import {
-  byteLength,
+  type App,
   cursorIn,
   type Env,
   equals,
+  jsonAtMost,
   machineOf,
   NOT_FOUND,
-  NOT_JSON,
   now,
   objectBody,
   sha256,
   tokenIn,
   TRY_IN_AN_HOUR,
-  type Variables,
   within,
 } from '../../sync-server/src/api'
 import { crashReportOf, signatureOf, titleOf } from './crash-shape'
 
 const MOST_BYTES = 128 * 1024
-const TOO_LARGE = 'a report is at most 128 KB'
 const KEPT = 90 * 24 * 60 * 60 * 1000
 const BODIES_PER_GROUP = 50
 const MOST_LISTED = 200
 const LISTED = 50
-interface Crashes {
-  Bindings: Env
-  Variables: Variables
-}
 interface GroupRow {
   signature: string
   kind: string
@@ -46,19 +40,11 @@ interface ReportRow {
   created_at: number
   body?: string | null
 }
-export const crashes = new Hono<Crashes>()
+export const crashes = new Hono<App>()
 crashes.post('/', async (context) => {
-  const said = Number(context.req.header('content-length') ?? '')
-  if (Number.isFinite(said) && said > MOST_BYTES) return context.json({ error: TOO_LARGE }, 400)
-  const raw = await context.req.text()
-  if (byteLength(raw) > MOST_BYTES) return context.json({ error: TOO_LARGE }, 400)
-  let sent: unknown
-  try {
-    sent = JSON.parse(raw)
-  } catch {
-    return context.json({ error: NOT_JSON }, 400)
-  }
-  const report = crashReportOf(sent)
+  const read = await jsonAtMost(context, MOST_BYTES, 'a report is at most 128 KB')
+  if ('error' in read) return context.json(read, 400)
+  const report = crashReportOf(read.sent)
   if (typeof report === 'string') return context.json({ error: report }, 400)
   const env = context.env
   const known = await env.DB.prepare('select 1 as here from crash_reports where id = ?').bind(report.id).first()
@@ -94,7 +80,7 @@ crashes.post('/', async (context) => {
   }
   return context.json({ ok: true, id: report.id })
 })
-const reader: MiddlewareHandler<Crashes> = async (context, next) => {
+const reader: MiddlewareHandler<App> = async (context, next) => {
   const kept = context.env.CRASH_READER_TOKEN
   const given = tokenIn(context.req.header('authorization'))
   if (!kept || !given || !equals(await sha256(given), await sha256(kept))) {

@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { among, askHub, deviceIn, type Env, now, sha256, tokenIn, type Variables } from '../../../sync-server/src/api'
+import { among, type App, askHub, deviceIn, type Env, now, sessionIn } from '../../../sync-server/src/api'
 
 export interface Hello {
   device: string
@@ -21,7 +21,7 @@ export async function deviceOfSession(
   const row = await env.DB.prepare(
     `select ${boundDevice('(select id from sessions where token_hash = ?1)', '?2', '?3')} as id`,
   )
-    .bind(await sha256(tokenIn(header) ?? ''), user, asked)
+    .bind(await sessionIn(header), user, asked)
     .first<{ id: string | null }>()
   return row?.id ?? null
 }
@@ -82,10 +82,10 @@ export async function devicesEnded(env: Env, user: string, sessions: readonly st
   for (const { id } of signedOut) await endDevice(env, user, id)
   await askHub(env, user, 'revoke', { 'x-orden-sessions': sessions.join(',') })
 }
-export const devices = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const devices = new Hono<App>()
 devices.get('/', async (context) => {
   const user = context.get('user')
-  const mine = await sha256(tokenIn(context.req.header('authorization')) ?? '')
+  const mine = await sessionIn(context.req.header('authorization'))
   const { results } = await context.env.DB.prepare(
     `select d.id, d.name, d.platform, d.app, d.created_at, d.last_seen_at,
             (select 1 from sessions s where s.id = d.session_id and s.token_hash = ?2) as current

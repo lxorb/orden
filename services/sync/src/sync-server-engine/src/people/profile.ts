@@ -1,4 +1,4 @@
-import { cleanPersonName, objectIn } from '../../../sync-server/src/api'
+import { cleanPersonName, isObject, isZone, objectIn } from '../../../sync-server/src/api'
 import { personName } from '../spaces/share'
 import { avatarIn } from './avatar'
 
@@ -25,14 +25,12 @@ export const PROFILE_COLUMNS = 'u.id, u.email, u.name, u.avatar, u.bio, u.status
 const BIO_LIMIT = 190
 const STATUS_LIMIT = 100
 const EMOJI_LIMIT = 16
-export const NICK_LIMIT = 60
+const ZONE_LIMIT = 64
 export const AVATAR_BYTES = 100 * 1024
 export function statusIn(raw: string | null, now: number): Status | null {
   const held = objectIn(raw)
-  if (!held) return null
-  const status = statusFrom(held)
-  if (!status || (status.until !== null && status.until <= now)) return null
-  return status
+  const status = held && statusFrom(held)
+  return status && (status.until === null || status.until > now) ? status : null
 }
 function statusFrom(value: Record<string, unknown>): Status | null | undefined {
   const { emoji, text, until } = value
@@ -45,15 +43,6 @@ function statusFrom(value: Record<string, unknown>): Status | null | undefined {
     emoji: emoji.trim(),
     text: words,
     until: typeof until === 'number' ? until : null,
-  }
-}
-function isZone(zone: string): boolean {
-  if (zone.length > 64) return false
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: zone })
-    return true
-  } catch {
-    return false
   }
 }
 export interface ProfileChanges {
@@ -81,21 +70,19 @@ export function profileChanges(fields: Record<string, unknown>): { changes: Prof
     if (kept.length > BIO_LIMIT) return { problem: `use at most ${BIO_LIMIT} characters` }
     changes.bio = kept || null
   }
-  if (Object.hasOwn(fields, 'status')) {
-    const value = fields.status
-    if (value === null) changes.status = null
-    else if (typeof value === 'object' && !Array.isArray(value)) {
-      const held = value as Record<string, unknown>
-      const status = statusFrom(held)
-      if (status === undefined) return { problem: `use at most ${STATUS_LIMIT} characters` }
-      if (held.quiet !== undefined && typeof held.quiet !== 'boolean') return { problem: 'quiet must be true or false' }
-      changes.status = status
-      if (typeof held.quiet === 'boolean') changes.quiet = held.quiet
-    } else return { problem: 'status must be an object' }
+  if (fields.status === null) changes.status = null
+  else if (Object.hasOwn(fields, 'status')) {
+    if (!isObject(fields.status)) return { problem: 'status must be an object' }
+    const { quiet } = fields.status
+    const status = statusFrom(fields.status)
+    if (status === undefined) return { problem: `use at most ${STATUS_LIMIT} characters` }
+    if (quiet !== undefined && typeof quiet !== 'boolean') return { problem: 'quiet must be true or false' }
+    changes.status = status
+    if (quiet !== undefined) changes.quiet = quiet
   }
   if (Object.hasOwn(fields, 'zone')) {
     const value = fields.zone
-    if (value !== null && (typeof value !== 'string' || !isZone(value))) {
+    if (value !== null && (typeof value !== 'string' || value.length > ZONE_LIMIT || !isZone(value))) {
       return { problem: 'zone must be a time zone' }
     }
     changes.zone = value
@@ -105,20 +92,11 @@ export function profileChanges(fields: Record<string, unknown>): { changes: Prof
     changes.hidden = fields.hidden
   }
   if (Object.hasOwn(fields, 'availability')) {
-    const value = fields.availability
-    if (!AVAILABILITIES.some((one) => one === value)) {
-      return { problem: `availability must be one of ${AVAILABILITIES.join(', ')}` }
-    }
-    changes.availability = availabilityIn(value)
+    const chosen = AVAILABILITIES.find((one) => one === fields.availability)
+    if (!chosen) return { problem: `availability must be one of ${AVAILABILITIES.join(', ')}` }
+    changes.availability = chosen
   }
   return { changes }
-}
-function presentFace(row: ProfileRow) {
-  return {
-    id: row.id,
-    name: personName(row),
-    avatar: avatarIn(row.avatar),
-  }
 }
 export function seenPresence(availability: Availability, presence: Presence | null): Presence {
   if (availability === 'offline' || !presence || presence === 'offline') return 'offline'
@@ -133,7 +111,9 @@ function presentStatus(row: ProfileRow, now: number) {
 export function presentProfile(row: ProfileRow, presence: Presence | null, now: number, asker: string) {
   const mine = row.id === asker
   return {
-    ...presentFace(row),
+    id: row.id,
+    name: personName(row),
+    avatar: avatarIn(row.avatar),
     bio: row.bio,
     status: presentStatus(row, now),
     zone: row.zone,

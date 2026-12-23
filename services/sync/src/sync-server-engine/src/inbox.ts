@@ -1,4 +1,3 @@
-import { Hono } from 'hono'
 import {
   INBOX_PAGE,
   inboxChangesOf,
@@ -12,20 +11,9 @@ import {
   type InboxPage,
   type InboxStamps,
 } from '@orden/sync-core'
-import {
-  cursorIn,
-  type Env,
-  NOT_AN_OBJECT,
-  now,
-  objectBody,
-  TOO_MANY_CHANGES,
-  type Variables,
-  within,
-} from '../../sync-server/src/api'
-import { deviceOf } from './sync2/device'
+import { type Env, now } from '../../sync-server/src/api'
+import { keptRoutes, pageOf } from './kept'
 
-const NOT_AN_INBOX_CHANGE = 'that is not a change to the inbox'
-const TOO_MANY_ITEMS = 'that is more to-dos than an account’s inbox keeps'
 const TRIES = 4
 interface Stored {
   id: string
@@ -48,12 +36,8 @@ async function inboxSince(env: Env, userId: string, since: number): Promise<Inbo
   )
     .bind(userId, since, INBOX_PAGE + 1)
     .all<Stored>()
-  const page = results.slice(0, INBOX_PAGE)
-  return {
-    items: page.map(itemOf),
-    cursor: page.at(-1)?.seq ?? since,
-    more: results.length > INBOX_PAGE,
-  }
+  const { rows, cursor, more } = pageOf(results, since, INBOX_PAGE)
+  return { items: rows.map(itemOf), cursor, more }
 }
 async function heldOf(
   env: Env,
@@ -82,12 +66,8 @@ function together(changes: readonly InboxChange[]): InboxChange[] {
   const byId = new Map<string, InboxChange>()
   for (const change of changes) {
     const was = byId.get(change.id)
-    if (!was) {
-      byId.set(change.id, change)
-      continue
-    }
-    const merged = mergedInbox(was, change)
-    byId.set(change.id, { id: change.id, fields: merged.fields, stamps: merged.stamps })
+    const { fields, stamps } = was ? mergedInbox(was, change) : change
+    byId.set(change.id, { id: change.id, fields, stamps })
   }
   return [...byId.values()]
 }
@@ -180,21 +160,10 @@ export async function writeInbox(
   }
   return cursor
 }
-export const inbox = new Hono<{ Bindings: Env; Variables: Variables }>()
-inbox.get('/', async (context) => {
-  return context.json(await inboxSince(context.env, context.get('user').id, cursorIn(context.req.query('since'))))
-})
-inbox.post('/', async (context) => {
-  const body = await objectBody(context)
-  if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
-  const changes = inboxChangesOf(body)
-  if (!changes) return context.json({ error: NOT_AN_INBOX_CHANGE }, 400)
-  const user = context.get('user').id
-  if (!changes.length) return context.json({ cursor: 0 })
-  if (!(await within(context.env, 'tree-ops', user))) {
-    return context.json({ error: TOO_MANY_CHANGES }, 429)
-  }
-  const cursor = await writeInbox(context.env, user, changes, await deviceOf(context))
-  if (cursor === 'full') return context.json({ error: TOO_MANY_ITEMS }, 413)
-  return context.json({ cursor })
+export const inbox = keptRoutes({
+  since: inboxSince,
+  changesOf: inboxChangesOf,
+  write: writeInbox,
+  notAChange: 'that is not a change to the inbox',
+  tooMany: 'that is more to-dos than an account’s inbox keeps',
 })

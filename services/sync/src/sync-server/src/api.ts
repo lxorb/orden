@@ -6,6 +6,7 @@ export {
   bytesAtMost,
   cursorIn,
   isObject,
+  jsonAtMost,
   listIn,
   MOST_BODY_BYTES,
   objectBody,
@@ -18,6 +19,7 @@ export { forgetBodies, storedFirst, versionKey } from './bodies'
 export { among, chunks, places } from './bound'
 export { serveApp, servePage, servePass, switchChannel } from './channel'
 export {
+  A_DAY,
   base64Of,
   base64UrlOf,
   byteLength,
@@ -113,7 +115,7 @@ export {
 export { forgetEndedTargets, liveTarget } from './push/live'
 export { forgetReminders, sendDue } from './push/reminders'
 export { push as sendPush, type Target as PushTarget } from './push/send'
-export { push } from './push/targets'
+export { isZone, push } from './push/targets'
 export { fallbackName, privateHost, redirectAllowed, sameRedirect } from './redirects'
 export {
   NO_SECOND_FACTOR,
@@ -135,7 +137,7 @@ export {
   TRY_IN_AN_HOUR,
   WRONG_CODE,
 } from './refused'
-export { SAID, said, tokenIn } from './said'
+export { SAID, said, sessionIn, tokenIn } from './said'
 export { settings, shownWords } from './settings'
 export { DEVICE, deviceAtDoor, openDoor, shutDoor } from './shut-door'
 export { ASK_SIGNINS_EVERY, SIGNED_OUT, stillSignedIn } from './signins'
