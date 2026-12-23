@@ -3,9 +3,9 @@ import { identifier } from '../../platform/src/api'
 import {
   type Along,
   canSplit,
-  clamped,
-  EQUAL,
+  even,
   type Frame,
+  moveDivider,
   nextPane,
   paneToward,
   type Toward,
@@ -13,7 +13,7 @@ import {
   type Pane,
   paneIn,
   panesIn,
-  splitIn,
+  splitsIn,
   withoutPane,
   withSplit,
 } from './pane-tree'
@@ -27,6 +27,8 @@ export interface Dragging {
 export class Panes {
   frame = $state<Frame>(pane(identifier()))
   focusedId = $state('')
+  wide = $state(0)
+  tall = $state(0)
   fills = $state<string | null>(null)
   swapping = false
   used: string[] = []
@@ -93,11 +95,20 @@ export class Panes {
     if (next) this.focus(next.id)
     return next
   }
+  private readonly fits: string = $derived.by(() => {
+    const room = { width: this.wide || Infinity, height: this.tall || Infinity }
+    const ways: Along[] = ['row', 'column']
+    return ways
+      .flatMap((along) =>
+        this.all.filter(({ id }) => canSplit(this.frame, id, along, room)).map(({ id }) => along + id),
+      )
+      .join(' ')
+  })
   splittable(along: Along, id: string = this.focusedId): boolean {
-    return canSplit(this.frame, id, along)
+    return this.fits.split(' ').includes(along + id)
   }
   split(along: Along, id: string = this.focusedId, near = false): Pane | null {
-    if (!canSplit(this.frame, id, along)) return null
+    if (!this.splittable(along, id)) return null
     const made = pane(identifier())
     this.frame = withSplit(this.frame, id, along, made, identifier(), near)
     this.focusedId = made.id
@@ -106,23 +117,24 @@ export class Panes {
   }
   close(id: string): boolean {
     if (this.count < 2) return false
+    const at = this.all.findIndex((one) => one.id === id)
     this.frame = withoutPane(this.frame, id)
-    if (!paneIn(this.frame, this.focusedId)) this.focusedId = this.all[0]?.id ?? this.focusedId
+    if (this.focusedId === id) this.focusedId = (this.all[at - 1] ?? this.all[0])?.id ?? id
     this.changed()
     return true
   }
-  resize(id: string, fraction: number, room: number) {
-    const split = splitIn(this.frame, id)
-    if (split) split.fraction = clamped(fraction, room)
+  resize(id: string, to: number, room: number, at = 0) {
+    const split = splitsIn(this.frame).find((one) => one.id === id)
+    if (split) moveDivider(split, at, to, room)
   }
   settle() {
     this.sliding = null
     this.changed()
   }
   equalise(id: string) {
-    const split = splitIn(this.frame, id)
-    if (!split || split.fraction === EQUAL) return
-    split.fraction = EQUAL
+    const split = splitsIn(this.frame).find((one) => one.id === id)
+    if (!split) return
+    split.parts = even(split.parts.map((one) => one.frame))
     this.changed()
   }
   setLinked(id: string, on: boolean) {

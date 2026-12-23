@@ -141,6 +141,40 @@ def notes_side_by_side(page: Page) -> None:
     DRIVE.waited(
         page, f"{stacked} && document.querySelectorAll('{stack}').length === 1", "the columns after a reload", 10
     )
+WIDTHS = "[...document.querySelectorAll('[data-pane]')].map((one) => Math.round(one.getBoundingClientRect().width))"
+def three_wide(page: Page, what: str) -> list[int]:
+    DRIVE.waited(page, f"{WIDTHS}.length === 3 && {WS}.tabs.length === 3", what, 10)
+    DRIVE.settled(page)
+    page.evaluate("() => Promise.all(document.getAnimations().filter((one) => one.playState === 'running' && one.effect.getComputedTiming().endTime !== Infinity).map((one) => one.finished.catch(() => 0)))")
+    return page.evaluate(f"() => {WIDTHS}")  # type: ignore[no-any-return]
+@DRIVE.part(viewport={"width": 3440, "height": 1440})
+def three_side_by_side_on_a_wide_screen(page: Page) -> None:
+    opened(DRIVE, page, "First")
+    for name in ("Second", "Third"):
+        DRIVE.seed(page, f"# {name}\n\nWords about {name}.\n")
+        page.evaluate(f"async (name) => {WS}.openAside({WS}.files.find((one) => one.name === `${{name}}.md`).path)", name)
+    made = three_wide(page, "three notes side by side")
+    DRIVE.check(max(made) - min(made) <= 1, f"three made side by side are {made} wide")
+    box = page.locator(".divider[role=separator]").first.bounding_box()
+    if not box:
+        raise SystemExit("no divider between the panes")
+    page.mouse.move(box["x"], 700)
+    page.mouse.down()
+    page.mouse.move(box["x"] - 300, 700, steps=5)
+    page.mouse.up()
+    dragged = three_wide(page, "the first divider dragged")
+    DRIVE.check(dragged[0] < made[0] - 200 and dragged[1] > made[1] + 200, f"a drag left the panes {dragged} wide")
+    DRIVE.check(abs(dragged[2] - made[2]) <= 1, f"a drag of the first divider changed the third pane: {dragged}")
+    page.set_viewport_size({"width": 900, "height": 700})
+    small = three_wide(page, "a smaller window to keep all three")
+    DRIVE.check(min(small) > 0, f"the smaller window shows the panes {small} wide")
+    DRIVE.check(not page.evaluate(f"() => {WS}.canSplit('row')"), "a small window with three panes offers a fourth")
+    page.evaluate(f"() => {WS}.persist()")
+    page.set_viewport_size({"width": 3440, "height": 1440})
+    page.reload()
+    DRIVE.ready(page)
+    back = three_wide(page, "the three after a reload")
+    DRIVE.check(all(abs(a - b) <= 2 for a, b in zip(back, dragged)), f"the panes came back {back} wide, not {dragged}")
 @DRIVE.part(**PHONE)
 def never_side_by_side_on_a_phone(page: Page) -> None:
     DRIVE.seed(page, "# First\n\nWords.\n", "# Second\n\nWords.\n")

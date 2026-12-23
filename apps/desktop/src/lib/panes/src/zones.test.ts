@@ -1,12 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { canSplit, type Frame, pane, withSplit } from './pane-tree'
 import { alongOf, type Box, inside, madeFirst, type Side, zoneAt } from './zones'
 
 const box: Box = { left: 0, top: 0, width: 1000, height: 500 }
 const all = () => true
-const offeredIn = (frame: Frame, id: string) => (side: Side) => canSplit(frame, id, alongOf(side))
-const split = (frame: Frame, id: string, made: string, side: Side): Frame =>
-  withSplit(frame, id, alongOf(side), pane(made), `s-${made}`, madeFirst(side))
 describe('which zone of a pane a drop is in', () => {
   test('the middle of it is the pane itself', () => {
     expect(zoneAt(box, 500, 250, all)).toBe('middle')
@@ -32,37 +28,12 @@ describe('which zone of a pane a drop is in', () => {
   })
 })
 describe('the sides a pane offers', () => {
-  test('a pane on its own offers all four', () => {
-    const frame = pane('a')
-    const offered = offeredIn(frame, 'a')
-    expect(zoneAt(box, 40, 250, offered)).toBe('left')
-    expect(zoneAt(box, 960, 250, offered)).toBe('right')
-    expect(zoneAt(box, 500, 20, offered)).toBe('top')
-    expect(zoneAt(box, 500, 480, offered)).toBe('bottom')
-  })
-  test('a pane already beside another offers only up and down', () => {
-    const frame = split(pane('a'), 'a', 'b', 'right')
-    const offered = offeredIn(frame, 'a')
+  test('are those with room for another pane, a corner going to the one on offer', () => {
+    const offered = (side: Side) => alongOf(side) === 'column'
     expect(zoneAt(box, 40, 250, offered)).toBe('middle')
     expect(zoneAt(box, 960, 250, offered)).toBe('middle')
     expect(zoneAt(box, 500, 20, offered)).toBe('top')
     expect(zoneAt(box, 500, 480, offered)).toBe('bottom')
-  })
-  test('a full 2x2 offers none of them', () => {
-    let frame = split(pane('a'), 'a', 'b', 'right')
-    frame = split(frame, 'a', 'c', 'bottom')
-    frame = split(frame, 'b', 'd', 'bottom')
-    for (const id of ['a', 'b', 'c', 'd']) {
-      const offered = offeredIn(frame, id)
-      expect(zoneAt(box, 10, 250, offered)).toBe('middle')
-      expect(zoneAt(box, 990, 250, offered)).toBe('middle')
-      expect(zoneAt(box, 500, 5, offered)).toBe('middle')
-      expect(zoneAt(box, 500, 495, offered)).toBe('middle')
-    }
-  })
-  test('gives a corner to the side that is on offer', () => {
-    const frame = split(pane('a'), 'a', 'b', 'right')
-    const offered = offeredIn(frame, 'a')
     expect(zoneAt(box, 10, 100, offered)).toBe('top')
   })
 })

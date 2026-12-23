@@ -44,7 +44,12 @@ const workspace = {
   previewTabId: 'd1',
   panes: {
     focusedId: 'p1',
-    frame: { kind: 'split', id: 's1', along: 'row', fraction: 0.3, sides: [pane('p1'), pane('p2')] },
+    frame: {
+      kind: 'split',
+      id: 's1',
+      along: 'row',
+      parts: ['p1', 'p2'].map((id) => ({ share: 0.5, frame: pane(id) })),
+    },
     at: (id: string) => (['p1', 'p2'].includes(id) ? { id } : null),
     equalise: vi.fn(),
   },

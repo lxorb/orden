@@ -177,8 +177,7 @@
       (startup.reached('right') && (workspace.nextRight !== null || padDocked))),
   )
   const NOTICE_ROOM = 360
-  let panesWide = $state(0)
-  const noticesOver = $derived(viewport.drawer || (panesWide > 0 && panesWide < NOTICE_ROOM))
+  const noticesOver = $derived(viewport.drawer || (workspace.panes.wide > 0 && workspace.panes.wide < NOTICE_ROOM))
   let palette = $state(false)
   let paletteScreen = $state<{ showCommands(): void }>()
   let formatBar = $state<{ follow(view: EditorView): void }>()
@@ -748,7 +747,8 @@
             class:steady={workspace.panes.steady !== null}
             style:--steady={workspace.panes.steady === null ? undefined : `${workspace.panes.steady}px`}
             inert={padOver}
-            bind:clientWidth={panesWide}
+            bind:clientWidth={workspace.panes.wide}
+            bind:clientHeight={workspace.panes.tall}
           >
             <Door open={busy.active || busy.trouble !== null} load={loadProgress}>
               {#snippet children({ default: Progress })}
@@ -893,7 +893,7 @@
 
 {#snippet bar()}
   <Region name="title bar">
-    <Titlebar panes={panesWide} onback={backAScreen} onpalette={showPalette} />
+    <Titlebar panes={workspace.panes.wide} onback={backAScreen} onpalette={showPalette} />
   </Region>
 {/snippet}
 

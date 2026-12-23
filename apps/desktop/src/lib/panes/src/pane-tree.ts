@@ -6,63 +6,68 @@ export interface Pane {
   linked: boolean
   stacked: boolean
 }
+export interface Part {
+  share: number
+  frame: Frame
+}
 export interface Split {
   kind: 'split'
   id: string
   along: Along
-  fraction: number
-  sides: [Frame, Frame]
+  parts: Part[]
 }
 export type Frame = Pane | Split
-export const EQUAL = 0.5
-const LEAST = 220
+const SPLITS_TO = { row: 320, column: 220 }
+const DRAGS_TO = 220
+const LENGTH = { row: 'width', column: 'height' } as const
 export function pane(id: string, activeTabId: string | null = null): Pane {
   return { kind: 'pane', id, activeTabId, linked: false, stacked: false }
 }
 export function panesIn(frame: Frame): Pane[] {
-  return frame.kind === 'pane' ? [frame] : [...panesIn(frame.sides[0]), ...panesIn(frame.sides[1])]
+  return frame.kind === 'pane' ? [frame] : frame.parts.flatMap((one) => panesIn(one.frame))
 }
 export function paneIn(frame: Frame, id: string): Pane | null {
   return panesIn(frame).find((one) => one.id === id) ?? null
 }
-function above(frame: Frame, id: string, trail: Split[] = []): Split[] | null {
-  if (frame.kind === 'pane') return frame.id === id ? trail : null
-  for (const side of frame.sides) {
-    const found = above(side, id, [...trail, frame])
-    if (found) return found
-  }
-  return null
+const shareOf = (parts: readonly Part[]): number => parts.reduce((sum, one) => sum + one.share, 0)
+export const even = (frames: readonly Frame[]): Part[] => frames.map((frame) => ({ share: 1 / frames.length, frame }))
+export function joined(id: string, along: Along, parts: readonly Part[]): Frame {
+  const flat = parts.flatMap(({ share, frame }) =>
+    frame.kind === 'split' && frame.along === along
+      ? frame.parts.map((one) => ({ share: one.share * share, frame: one.frame }))
+      : [{ share, frame }],
+  )
+  const [only] = flat
+  if (only && flat.length === 1) return only.frame
+  const whole = shareOf(flat)
+  return { kind: 'split', id, along, parts: flat.map(({ share, frame }) => ({ share: share / whole, frame })) }
 }
-export function canSplit(frame: Frame, id: string, along: Along): boolean {
-  const trail = above(frame, id)
-  if (!trail) return false
-  if (trail.length === 0) return true
-  const outer = trail[0]
-  return trail.length === 1 && outer !== undefined && outer.along !== along
+export function canSplit(frame: Frame, id: string, along: Along, room: Room): boolean {
+  const length = LENGTH[along]
+  const now = new Map(placesIn(frame, room).map((one) => [one.pane.id, one[length]]))
+  if (!now.has(id)) return false
+  const then = placesIn(withSplit(frame, id, along, pane(''), ''), room)
+  return then.every((one) => one[length] >= SPLITS_TO[along] || one[length] >= (now.get(one.pane.id) ?? Infinity))
 }
 export function withSplit(frame: Frame, id: string, along: Along, made: Pane, split: string, near = false): Frame {
-  if (frame.kind === 'pane') {
-    if (frame.id !== id) return frame
-    const sides: [Frame, Frame] = near ? [made, frame] : [frame, made]
-    return { kind: 'split', id: split, along, fraction: EQUAL, sides }
+  const pair = (one: Frame) => (near ? [made, one] : [one, made])
+  if (frame.kind === 'pane') return frame.id === id ? joined(split, along, even(pair(frame))) : frame
+  const frames = frame.parts.map((one) => one.frame)
+  if (frame.along === along && frames.some((one) => one.id === id)) {
+    return { ...frame, parts: even(frames.flatMap((one) => (one.id === id ? pair(one) : [one]))) }
   }
-  const [first, second] = frame.sides
-  return {
-    ...frame,
-    sides: [withSplit(first, id, along, made, split, near), withSplit(second, id, along, made, split, near)],
-  }
+  return eachPart(frame, (one) => withSplit(one, id, along, made, split, near))
+}
+function eachPart(split: Split, change: (frame: Frame) => Frame): Split {
+  return { ...split, parts: split.parts.map(({ share, frame }) => ({ share, frame: change(frame) })) }
 }
 export function withoutPane(frame: Frame, id: string): Frame {
   if (frame.kind === 'pane') return frame
-  const [first, second] = frame.sides
-  if (first.kind === 'pane' && first.id === id) return second
-  if (second.kind === 'pane' && second.id === id) return first
-  return { ...frame, sides: [withoutPane(first, id), withoutPane(second, id)] }
+  const left = eachPart(frame, (one) => withoutPane(one, id)).parts.filter((one) => one.frame.id !== id)
+  return joined(frame.id, frame.along, left)
 }
-export function splitIn(frame: Frame, id: string): Split | null {
-  if (frame.kind === 'pane') return null
-  if (frame.id === id) return frame
-  return splitIn(frame.sides[0], id) ?? splitIn(frame.sides[1], id)
+export function splitsIn(frame: Frame): Split[] {
+  return frame.kind === 'pane' ? [] : [frame, ...frame.parts.flatMap((one) => splitsIn(one.frame))]
 }
 export function nextPane(frame: Frame, id: string): Pane | null {
   const panes = panesIn(frame)
@@ -70,28 +75,45 @@ export function nextPane(frame: Frame, id: string): Pane | null {
   if (at < 0) return panes[0] ?? null
   return panes[(at + 1) % panes.length] ?? null
 }
-export function clamped(fraction: number, room: number, least = LEAST): number {
-  if (room <= least * 2) return EQUAL
-  const edge = least / room
-  return Math.min(1 - edge, Math.max(edge, fraction))
+export const dividerAt = (split: Split, at: number): number => shareOf(split.parts.slice(0, at + 1))
+export function dividerReach(split: Split, at: number, room: number): [number, number] {
+  const from = dividerAt(split, at - 1)
+  const to = dividerAt(split, at + 1)
+  const [before = 0, after = 0] = split.parts.slice(at, at + 2).map(({ frame }) => {
+    const least = placesIn(frame).reduce((low, one) => Math.min(low, one[LENGTH[split.along]]), 1)
+    return DRAGS_TO / room / least
+  })
+  const both = before + after
+  if (to - from > both) return [from + before, to - after]
+  const middle = from + ((to - from) * before) / both
+  return [middle, middle]
+}
+export function moveDivider(split: Split, at: number, to: number, room: number) {
+  const [before, after] = split.parts.slice(at, at + 2)
+  if (!before || !after) return
+  const [low, high] = dividerReach(split, at, room)
+  const both = before.share + after.share
+  before.share = Math.min(high, Math.max(low, to)) - dividerAt(split, at - 1)
+  after.share = both - before.share
 }
 export type Toward = 'left' | 'right' | 'up' | 'down'
-interface Place {
-  pane: Pane
-  x: number
-  y: number
+export interface Room {
   width: number
   height: number
 }
-function placesIn(frame: Frame, x = 0, y = 0, width = 1, height = 1): Place[] {
+interface Place extends Room {
+  pane: Pane
+  x: number
+  y: number
+}
+export function placesIn(frame: Frame, { width, height }: Room = { width: 1, height: 1 }, x = 0, y = 0): Place[] {
   if (frame.kind === 'pane') return [{ pane: frame, x, y, width, height }]
-  const [first, second] = frame.sides
-  if (frame.along === 'row') {
-    const split = width * frame.fraction
-    return [...placesIn(first, x, y, split, height), ...placesIn(second, x + split, y, width - split, height)]
-  }
-  const split = height * frame.fraction
-  return [...placesIn(first, x, y, width, split), ...placesIn(second, x, y + split, width, height - split)]
+  return frame.parts.flatMap(({ share, frame: one }, at) => {
+    const from = dividerAt(frame, at - 1)
+    return frame.along === 'row'
+      ? placesIn(one, { width: width * share, height }, x + width * from, y)
+      : placesIn(one, { width, height: height * share }, x, y + height * from)
+  })
 }
 function overlap(from: number, length: number, otherFrom: number, otherLength: number): number {
   return Math.min(from + length, otherFrom + otherLength) - Math.max(from, otherFrom)
@@ -124,9 +146,8 @@ export function paneToward(frame: Frame, id: string, toward: Toward): Pane | nul
 }
 export function topRow(frame: Frame): Frame {
   if (frame.kind === 'pane') return frame
-  if (frame.along === 'column') return topRow(frame.sides[0])
-  return { ...frame, sides: [topRow(frame.sides[0]), topRow(frame.sides[1])] }
+  const [first] = frame.parts
+  return frame.along === 'column' && first ? topRow(first.frame) : eachPart(frame, topRow)
 }
-export function tracks(split: Split): string {
-  return `minmax(0, ${split.fraction.toFixed(5)}fr) var(--card-gap) minmax(0, ${(1 - split.fraction).toFixed(5)}fr)`
-}
+export const tracks = (split: Split): string =>
+  split.parts.map((one) => `minmax(0, ${one.share.toFixed(5)}fr)`).join(' var(--card-gap) ')

@@ -2,27 +2,30 @@
   import { alone, workspace } from '../../workspace/src/api'
   import Pane from './Pane.svelte'
   import PaneTree from './PaneTree.svelte'
-  import { clamped, type Frame, paneIn, type Split, tracks } from '../../panes/src/api'
+  import { dividerAt, dividerReach, type Frame, paneIn, type Split, tracks } from '../../panes/src/api'
   import { log } from '../../platform/src/api'
 
   const { frame }: { frame: Frame } = $props()
   const split = $derived(frame.kind === 'split' ? frame : null)
   const kept = $derived.by(() => {
     const fills = workspace.panes.fills ?? alone.pane
-    return split && fills ? split.sides.findIndex((side) => paneIn(side, fills)) : -1
+    return split && fills ? split.parts.findIndex((one) => paneIn(one.frame, fills)) : -1
   })
   let host = $state<HTMLElement>()
   let wide = $state(0)
   let tall = $state(0)
-  function ends(split: Split): [number, number] {
+  function ends(split: Split, at: number): [number, number] {
     const room = split.along === 'row' ? wide : tall
     if (!room) return [0, 100]
-    return [Math.round(clamped(0, room) * 100), Math.round(clamped(1, room) * 100)]
+    const [low, high] = dividerReach(split, at, room)
+    return [Math.round(low * 100), Math.round(high * 100)]
   }
+  let held = $state<number | null>(null)
   let dragging: (() => void) | null = null
   $effect(() => () => dragging?.())
-  function grab(event: PointerEvent & { currentTarget: HTMLElement }, split: Split) {
+  function grab(event: PointerEvent & { currentTarget: HTMLElement }, split: Split, divider: number) {
     if (event.button !== 0 || !host) return
+    held = divider
     const handle = event.currentTarget
     const box = host.getBoundingClientRect()
     const along = split.along
@@ -33,11 +36,12 @@
     const move = (moved: PointerEvent) => {
       const room = along === 'row' ? box.width : box.height
       const at = along === 'row' ? moved.clientX - box.left : moved.clientY - box.top
-      workspace.panes.resize(split.id, at / room, room)
+      workspace.panes.resize(split.id, at / room, room, divider)
     }
     const stop = () => {
       if (!dragging) return
       dragging = null
+      held = null
       handle.removeEventListener('pointermove', move)
       handle.removeEventListener('pointerup', stop)
       handle.removeEventListener('pointercancel', stop)
@@ -70,20 +74,20 @@
     })
   }
   const STEP = 0.05
-  function nudge(event: KeyboardEvent, split: Split) {
+  function nudge(event: KeyboardEvent, split: Split, at: number) {
     if (!host) return
     const row = split.along === 'row'
     const to = {
       Home: 0,
       End: 1,
-      [row ? 'ArrowLeft' : 'ArrowUp']: split.fraction - STEP,
-      [row ? 'ArrowRight' : 'ArrowDown']: split.fraction + STEP,
+      [row ? 'ArrowLeft' : 'ArrowUp']: dividerAt(split, at) - STEP,
+      [row ? 'ArrowRight' : 'ArrowDown']: dividerAt(split, at) + STEP,
     }[event.key]
     if (event.key === 'Enter' || event.key === ' ') workspace.panes.equalise(split.id)
     else if (to === undefined) return
     else {
       const box = host.getBoundingClientRect()
-      workspace.panes.resize(split.id, to, row ? box.width : box.height)
+      workspace.panes.resize(split.id, to, row ? box.width : box.height, at)
       workspace.panes.settle()
     }
     event.preventDefault()
@@ -101,22 +105,23 @@
     style:grid-template-columns={split.along === 'row' && kept < 0 ? tracks(split) : undefined}
     style:grid-template-rows={split.along === 'column' && kept < 0 ? tracks(split) : undefined}
   >
-    {#each split.sides as side, at (side.id)}
-      {#if at === 1 && kept < 0}
+    {#each split.parts as { frame: side }, at (side.id)}
+      {#if at > 0 && kept < 0}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <div
           class="divider"
+          class:held={held === at - 1}
           role="separator"
           aria-orientation={split.along === 'row' ? 'vertical' : 'horizontal'}
           aria-label="Pane size"
-          aria-valuemin={ends(split)[0]}
-          aria-valuemax={ends(split)[1]}
-          aria-valuenow={Math.round(split.fraction * 100)}
+          aria-valuemin={ends(split, at - 1)[0]}
+          aria-valuemax={ends(split, at - 1)[1]}
+          aria-valuenow={Math.round(dividerAt(split, at - 1) * 100)}
           tabindex="0"
           title="Drag to resize"
-          onpointerdown={(event) => grab(event, split)}
+          onpointerdown={(event) => grab(event, split, at - 1)}
           ondblclick={() => workspace.panes.equalise(split.id)}
-          onkeydown={(event) => nudge(event, split)}
+          onkeydown={(event) => nudge(event, split, at - 1)}
         ></div>
       {/if}
 
@@ -179,7 +184,7 @@
   }
   .divider:hover,
   .divider:focus-visible,
-  .split.sliding > .divider {
+  .divider.held {
     --divider-lit: var(--accent);
   }
 </style>

@@ -28,7 +28,7 @@ SHAPE = (
     "const one = (t) => t.kind === 'web' ? 'web ' + String(t.address ?? '').replace(origin, '') : t.kind;"
     "const walk = (f) => f.kind === 'pane'"
     " ? { tabs: ws.tabsIn(f.id).map(one), shown: ws.tabsIn(f.id).filter((t) => t.id === f.activeTabId).map(one)[0] ?? null }"
-    " : { along: f.along, fraction: Math.round(f.fraction * 100), sides: f.sides.map(walk) };"
+    " : { along: f.along, parts: f.parts.map((one) => [Math.round(one.share * 100), walk(one.frame)]) };"
     "return JSON.stringify(walk(ws.panes.frame))"
 )
 MARK = "Typed before the end"

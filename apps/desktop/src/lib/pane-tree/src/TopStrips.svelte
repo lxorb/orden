@@ -18,9 +18,10 @@
 
 {#if split}
   <div class="split" class:sliding={workspace.panes.sliding === split.id} style:grid-template-columns={tracks(split)}>
-    <TopStrips frame={split.sides[0]} {start} end={false} />
-    <span></span>
-    <TopStrips frame={split.sides[1]} start={false} {end} />
+    {#each split.parts as part, at (part.frame.id)}
+      {#if at > 0}<span></span>{/if}
+      <TopStrips frame={part.frame} start={start && at === 0} end={end && at === split.parts.length - 1} />
+    {/each}
   </div>
 {:else}
   <div class="slot" class:start class:finish={end} data-top-strip={frame.id}>

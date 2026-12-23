@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type Frame, pane, panesIn, successor } from '../../panes/src/api'
+import { even, type Frame, joined, pane, panesIn, successor } from '../../panes/src/api'
 import { focusIn, GLOBAL, isHiddenTabs, onLeaving, ownerOf, readSets, setKey, sharedGoesTo, tidied } from './sets'
 
 describe('which set a space shows', () => {
@@ -58,13 +58,7 @@ describe('which space a tab belongs to', () => {
 })
 describe('a frame put right after its tabs changed out of sight', () => {
   function two(): Frame {
-    return {
-      kind: 'split',
-      id: 's',
-      along: 'row',
-      fraction: 0.5,
-      sides: [pane('left', 'a'), pane('right', 'c')],
-    }
+    return joined('s', 'row', even([pane('left', 'a'), pane('right', 'c')]))
   }
   test('a pane whose tabs all went gives its room to the other', () => {
     const strips: Record<string, string[]> = { left: ['a', 'b'], right: [] }
@@ -91,13 +85,7 @@ describe('a frame put right after its tabs changed out of sight', () => {
     expect(right?.activeTabId).toBe('c')
   })
   test('a pane put down stays down while it still has tabs', () => {
-    const frame: Frame = {
-      kind: 'split',
-      id: 's',
-      along: 'row',
-      fraction: 0.5,
-      sides: [pane('left', null), pane('right', 'c')],
-    }
+    const frame = joined('s', 'row', even([pane('left', null), pane('right', 'c')]))
     const strips: Record<string, string[]> = { left: ['a', 'b'], right: ['c'] }
     const [left, right] = panesIn(
       tidied(

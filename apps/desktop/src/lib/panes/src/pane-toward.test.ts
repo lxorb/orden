@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type Along, type Frame, pane, paneToward, type Toward, withSplit } from './pane-tree'
+import { type Along, type Frame, moveDivider, pane, paneToward, splitsIn, type Toward, withSplit } from './pane-tree'
 
 function split(frame: Frame, id: string, along: Along, made: string): Frame {
   return withSplit(frame, id, along, pane(made), `s-${made}`)
@@ -40,8 +40,9 @@ describe('the pane next over', () => {
     expect(to(frame, 'b', 'up')).toBe('a')
     expect(to(frame, 'd', 'up')).toBe('a')
     expect(to(frame, 'a', 'down')).toBe('b')
-    if (frame.kind !== 'split' || frame.sides[1].kind !== 'split') throw new Error('the shape')
-    frame.sides[1].fraction = 0.3
+    const row = splitsIn(frame)[1]
+    if (!row) throw new Error('the shape')
+    moveDivider(row, 0, 0.3, 2000)
     expect(to(frame, 'a', 'down')).toBe('d')
   })
   test('of a pane not in the window is nothing', () => {

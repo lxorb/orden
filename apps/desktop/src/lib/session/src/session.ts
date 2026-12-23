@@ -13,7 +13,7 @@ import {
 import { roomKind } from '../../collab/src/api'
 import type { WorkspaceSpace } from '@orden/contracts'
 import { isRetiredTab, type Lent, type TabKind, type Unsent } from '../../documents/src/api'
-import { type Along, type Frame, pane } from '../../panes/src/api'
+import { type Along, type Frame, joined, pane } from '../../panes/src/api'
 import { type Panel, PANELS } from './panels'
 import { builtinName, isTabKind, readViewSpec, TAB_KINDS } from '../../tab-kinds/src/api'
 
@@ -316,13 +316,11 @@ export function frameOf(draft: FrameDraft, showing: (pane: PaneDraft) => string 
     one.stacked = draft.pane.stacked === true
     return one
   }
-  return {
-    kind: 'split',
-    id: draft.id,
-    along: draft.along,
-    fraction: draft.fraction,
-    sides: [frameOf(draft.sides[0], showing), frameOf(draft.sides[1], showing)],
-  }
+  const share = Math.min(0.99, Math.max(0.01, draft.fraction))
+  return joined(draft.id, draft.along, [
+    { share, frame: frameOf(draft.sides[0], showing) },
+    { share: 1 - share, frame: frameOf(draft.sides[1], showing) },
+  ])
 }
 export function frameDraft(
   frame: Frame,
@@ -346,13 +344,17 @@ export function frameDraft(
       },
     }
   }
-  return {
-    kind: 'split',
-    id: frame.id,
-    along: frame.along,
-    fraction: frame.fraction,
-    sides: [frameDraft(frame.sides[0], strip), frameDraft(frame.sides[1], strip)],
-  }
+  const { id, along, parts } = frame
+  return parts
+    .map((one) => ({ share: one.share, draft: frameDraft(one.frame, strip) }))
+    .reduceRight((rest, one, at) => {
+      const share = one.share + rest.share
+      const sides: [FrameDraft, FrameDraft] = [one.draft, rest.draft]
+      return {
+        share,
+        draft: { kind: 'split', id: at ? `${id}-${at}` : id, along, fraction: one.share / share, sides },
+      }
+    }).draft
 }
 function eachPane(frame: FrameDraft, change: (pane: PaneDraft) => PaneDraft): FrameDraft {
   return frame.kind === 'split'

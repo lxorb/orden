@@ -1,4 +1,4 @@
-import { type Frame, panesIn } from '../../panes/src/api'
+import { type Frame, panesIn, placesIn, type Split } from '../../panes/src/api'
 
 export interface Box {
   x: number
@@ -16,10 +16,6 @@ export interface Seam {
   from: { x: number; y: number }
   to: { x: number; y: number }
 }
-export interface Laid {
-  slots: Slot[]
-  seams: Seam[]
-}
 export interface Size {
   w: number
   h: number
@@ -30,40 +26,17 @@ export interface Panes {
   sizeOf?: (paneId: string) => Size | null
   named?: number
 }
-export function paneSizes(frame: Frame, whole: Size): Map<string, Size> {
-  const out = new Map<string, Size>()
-  const walk = (one: Frame, room: Size) => {
-    if (one.kind === 'pane') return void out.set(one.id, room)
-    const share = Math.min(1, Math.max(0, one.fraction))
-    const across = one.along === 'row'
-    const [a, b] = across
-      ? [
-          { w: room.w * share, h: room.h },
-          { w: room.w * (1 - share), h: room.h },
-        ]
-      : [
-          { w: room.w, h: room.h * share },
-          { w: room.w, h: room.h * (1 - share) },
-        ]
-    walk(one.sides[0], a)
-    walk(one.sides[1], b)
-  }
-  walk(frame, whole)
-  return out
+export function paneSizes(frame: Frame, { w, h }: Size): Map<string, Size> {
+  const places = placesIn(frame, { width: w, height: h })
+  return new Map(places.map(({ pane, width, height }) => [pane.id, { w: width, h: height }]))
 }
 const GAP = 28
 const ROW_GAP = 60
 const SEAM_GAP = 56
 export const WIDEST = 0.46
-function shareOf(first: number, second: number): number {
-  const a = Math.sqrt(Math.max(first, 1))
-  const b = Math.sqrt(Math.max(second, 1))
-  return Math.min(0.7, Math.max(0.3, a / (a + b)))
-}
-function countIn(frame: Frame, panes: Panes): number {
-  if (frame.kind === 'pane') return panes.tabsOf(frame.id).length
-  return countIn(frame.sides[0], panes) + countIn(frame.sides[1], panes)
-}
+const NARROWEST = 3 / 7
+const weightOf = (frame: Frame, panes: Panes): number =>
+  Math.sqrt(Math.max(panesIn(frame).flatMap((one) => panes.tabsOf(one.id)).length, 1))
 export function gridFor(count: number, shape: number, room: Box, widest: number, rowGap = ROW_GAP) {
   let best = { across: 1, w: 0 }
   for (let across = 1; across <= Math.max(count, 1); across++) {
@@ -113,17 +86,20 @@ export function around(slots: readonly Box[]): Box | null {
   const bottom = slots.map((one) => one.y + one.h).reduce((high, one) => Math.max(high, one), -Infinity)
   return { x, y, w: right - x, h: bottom - y }
 }
-function roomsOf(frame: Frame & { kind: 'split' }, room: Box, panes: Panes): [Box, Box] {
-  const [first, second] = frame.sides
-  const share = shareOf(countIn(first, panes), countIn(second, panes))
-  const across = frame.along === 'row'
-  const length = (across ? room.w : room.h) - SEAM_GAP
-  const one = length * share
-  const a: Box = across ? { ...room, w: one } : { ...room, h: one }
-  const b: Box = across
-    ? { ...room, x: room.x + one + SEAM_GAP, w: length - one }
-    : { ...room, y: room.y + one + SEAM_GAP, h: length - one }
-  return [a, b]
+function roomsOf({ along, parts }: Split, room: Box, panes: Panes): { frame: Frame; room: Box }[] {
+  const wanted = parts.map((one) => weightOf(one.frame, panes))
+  const heaviest = wanted.reduce((high, one) => Math.max(high, one), 0)
+  const weights = wanted.map((one) => Math.max(one, heaviest * NARROWEST))
+  const across = along === 'row'
+  const length = (across ? room.w : room.h) - SEAM_GAP * (parts.length - 1)
+  const each = length / weights.reduce((sum, one) => sum + one, 0)
+  let from = across ? room.x : room.y
+  return parts.map(({ frame }, at) => {
+    const long = each * (weights[at] ?? 0)
+    const box = across ? { ...room, x: from, w: long } : { ...room, y: from, h: long }
+    from += long + SEAM_GAP
+    return { frame, room: box }
+  })
 }
 export function fitOf(frame: Frame, room: Box, panes: Panes, widest = room.w * WIDEST): number {
   if (frame.kind === 'pane') {
@@ -131,80 +107,40 @@ export function fitOf(frame: Frame, room: Box, panes: Panes, widest = room.w * W
     if (!real || real.w <= 0 || !panes.tabsOf(frame.id).length) return Number.POSITIVE_INFINITY
     return fitted(frame.id, room, panes, widest).w / real.w
   }
-  const [a, b] = roomsOf(frame, room, panes)
-  return Math.min(fitOf(frame.sides[0], a, panes, widest), fitOf(frame.sides[1], b, panes, widest))
+  return roomsOf(frame, room, panes).reduce(
+    (least, one) => Math.min(least, fitOf(one.frame, one.room, panes, widest)),
+    Number.POSITIVE_INFINITY,
+  )
 }
-function layIn(frame: Frame, room: Box, panes: Panes, widest: number, scale: number): Laid {
-  if (frame.kind === 'pane') {
-    return {
-      slots: grid(frame.id, room, panes, widest, scale),
-      seams: [],
-    }
-  }
-  const [first, second] = frame.sides
-  const across = frame.along === 'row'
-  const [a, b] = roomsOf(frame, room, panes)
-  const left = layIn(first, a, panes, widest, scale)
-  const right = layIn(second, b, panes, widest, scale)
-  const slots = [...left.slots, ...right.slots]
-  const seams = [...left.seams, ...right.seams]
-  const reach = around(slots)
-  if (reach) {
-    const middle = across ? a.x + a.w + SEAM_GAP / 2 : a.y + a.h + SEAM_GAP / 2
-    seams.push(
-      across
-        ? {
-            id: frame.id,
-            along: 'row',
-            from: { x: middle, y: reach.y },
-            to: { x: middle, y: reach.y + reach.h },
-          }
-        : {
-            id: frame.id,
-            along: 'column',
-            from: { x: reach.x, y: middle },
-            to: { x: reach.x + reach.w, y: middle },
-          },
-    )
-  }
-  return { slots, seams }
+function layIn(frame: Frame, room: Box, panes: Panes, widest: number, scale: number): Slot[] {
+  if (frame.kind === 'pane') return grid(frame.id, room, panes, widest, scale)
+  return roomsOf(frame, room, panes).flatMap((one) => layIn(one.frame, one.room, panes, widest, scale))
 }
-export const lay = (frame: Frame, room: Box, panes: Panes, scale = fitOf(frame, room, panes)): Laid =>
+export const lay = (frame: Frame, room: Box, panes: Panes, scale = fitOf(frame, room, panes)): Slot[] =>
   layIn(frame, room, panes, room.w * WIDEST, scale)
 export function seamsAmong(frame: Frame, slots: readonly Slot[]): Seam[] {
   if (frame.kind === 'pane') return []
-  const [first, second] = frame.sides
-  const inside = (side: Frame) => {
-    const ids = new Set(panesIn(side).map((one) => one.id))
-    return slots.filter((one) => ids.has(one.paneId))
-  }
-  const seams = [...seamsAmong(first, slots), ...seamsAmong(second, slots)]
-  const a = around(inside(first))
-  const b = around(inside(second))
-  if (!a || !b) return seams
-  const across = frame.along === 'row'
-  const [lo, hi] = across ? (a.x <= b.x ? [a, b] : [b, a]) : a.y <= b.y ? [a, b] : [b, a]
-  const gap = across ? hi.x - (lo.x + lo.w) : hi.y - (lo.y + lo.h)
-  if (gap < SEAM_GAP / 3) return seams
-  const reach = around([a, b])
-  if (!reach) return seams
-  const middle = across ? lo.x + lo.w + gap / 2 : lo.y + lo.h + gap / 2
-  seams.push(
-    across
-      ? {
-          id: frame.id,
-          along: 'row',
-          from: { x: middle, y: reach.y },
-          to: { x: middle, y: reach.y + reach.h },
-        }
-      : {
-          id: frame.id,
-          along: 'column',
-          from: { x: reach.x, y: middle },
-          to: { x: reach.x + reach.w, y: middle },
-        },
-  )
-  return seams
+  const { id, along } = frame
+  const across = along === 'row'
+  const boxes = frame.parts
+    .flatMap((part) => {
+      const ids = new Set(panesIn(part.frame).map((one) => one.id))
+      return around(slots.filter((one) => ids.has(one.paneId))) ?? []
+    })
+    .sort((a, b) => (across ? a.x - b.x : a.y - b.y))
+  const seams = boxes.slice(1).flatMap((hi, at): Seam[] => {
+    const lo = boxes[at]
+    const reach = lo && around([lo, hi])
+    if (!reach) return []
+    const gap = across ? hi.x - (lo.x + lo.w) : hi.y - (lo.y + lo.h)
+    if (gap < SEAM_GAP / 3) return []
+    const middle = across ? hi.x - gap / 2 : hi.y - gap / 2
+    const ends = across
+      ? { from: { x: middle, y: reach.y }, to: { x: middle, y: reach.y + reach.h } }
+      : { from: { x: reach.x, y: middle }, to: { x: reach.x + reach.w, y: middle } }
+    return [{ id: `${id}-${at}`, along, ...ends }]
+  })
+  return [...frame.parts.flatMap((one) => seamsAmong(one.frame, slots)), ...seams]
 }
 export function seamPath(seam: Seam): string {
   const { from, to } = seam

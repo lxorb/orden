@@ -1305,7 +1305,7 @@ describe('a note in two panes', () => {
     workspace.panes.resize(split.id, 0.31, 1000)
     expect(workspace.panes.frame).toBe(frame)
     expect(workspace.panes.all).toEqual(panes)
-    expect(split.fraction).toBeCloseTo(0.31)
+    expect(split.parts[0]?.share).toBeCloseTo(0.31)
   })
   test('splits off in the face the note was in, and each keeps its own', async () => {
     await workspace.open('/space/a.md')
@@ -1332,13 +1332,27 @@ describe('a note in two panes', () => {
     expect(workspace.showing(second?.id ?? '')?.source).toBe(true)
     expect(workspace.showing(first?.id ?? '')?.note).toBe(workspace.showing(second?.id ?? '')?.note)
   })
-  test('splits no further than a 2x2', async () => {
+  test('splits as far as the window has room, and a smaller window closes none of them', async () => {
+    await workspace.open('/space/a.md')
+    workspace.panes.wide = 1000
+    for (let at = 0; at < 4; at++) workspace.split('row')
+    expect(workspace.panes.count).toBe(3)
+    workspace.panes.wide = 500
+    expect(workspace.canSplit('row')).toBe(false)
+    const written = workspace.layout()
+    onePane()
+    await workspace.applyLayout(written, false)
+    expect(workspace.panes.count).toBe(3)
+    expect(workspace.tabs).toHaveLength(3)
+    workspace.panes.wide = 0
+  })
+  test('closing the pane in front goes to the one beside it', async () => {
     await workspace.open('/space/a.md')
     workspace.split('row')
-    workspace.split('column')
+    const middle = workspace.panes.focusedId
     workspace.split('row')
-    expect(workspace.panes.count).toBe(3)
-    expect(workspace.canSplit('row')).toBe(false)
+    workspace.close(workspace.active!.id)
+    expect(workspace.panes.focusedId).toBe(middle)
   })
 })
 describe('closing what is in a pane', () => {
@@ -1538,17 +1552,12 @@ describe('the sides a pane offers a drop', () => {
       expect(workspace.canLand(side, only.id, moving.id)).toBe(true)
     }
   })
-  test('offers none at all once the arrangement is a 2x2', async () => {
-    await workspace.open('/space/a.md')
-    workspace.split('row')
-    workspace.split('column')
-    workspace.split('column', workspace.tabsIn(workspace.panes.all[0]?.id ?? '')[0]?.id)
-    expect(workspace.panes.count).toBe(4)
-    for (const one of workspace.panes.all) {
-      for (const side of ['left', 'right', 'top', 'bottom'] as const) {
-        expect(workspace.canLand(side, one.id, null)).toBe(false)
-      }
-    }
+  test('offers none where the window has no room for another pane', async () => {
+    const { only, moving } = await twoTabs()
+    workspace.panes.wide = 600
+    expect(workspace.canLand('left', only.id, moving.id)).toBe(false)
+    expect(workspace.canLand('bottom', only.id, moving.id)).toBe(true)
+    workspace.panes.wide = 0
   })
 })
 describe('a note dragged out of the file list onto a pane', () => {

@@ -120,7 +120,7 @@
     const panesOf = frameOf(key)
     if (!panesOf) return null
     const corner = { x: 0, y: 0, w: screenRoom.w, h: screenRoom.h }
-    const slots = lay(panesOf, corner, laying, scale).slots
+    const slots = lay(panesOf, corner, laying, scale)
     if (slots.length) return outlineFor(key, slots)
     return outlineOf([standIn(corner)], NAME_ROOM, nameWide(key))
   }
@@ -369,7 +369,7 @@
   const gridCells = $derived(
     shownKeys.flatMap((key) => {
       const panesOf = frameOf(key)
-      return panesOf ? [{ key, frame: panesOf, slots: lay(panesOf, placeOf(key), laying, scale).slots }] : []
+      return panesOf ? [{ key, frame: panesOf, slots: lay(panesOf, placeOf(key), laying, scale) }] : []
     }),
   )
   const resting = $derived.by(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { pane } from '../../panes/src/api'
+import { joined, pane } from '../../panes/src/api'
 import { holdsRetiredTab } from '../../documents/src/api'
 import {
   type Draft,
@@ -281,21 +281,19 @@ describe('an arrangement, there and back', () => {
   test('keeps the tree, the tabs and the share of the room', () => {
     const second = pane('p2', 't2')
     second.linked = true
-    const written = frameDraft(
-      {
-        kind: 'split',
-        id: 's1',
-        along: 'column',
-        fraction: 0.3,
-        sides: [pane('p1', 't1'), second],
-      },
-      (one) => ({ tabs: [draft(`/Notes/${one.id}.md`, '')], active: 0 }),
-    )
-    expect(frameOf(written, (one) => (one.id === 'p2' ? 't2' : 't1'))).toMatchObject({
-      along: 'column',
-      fraction: 0.3,
-      sides: [{}, { linked: true, activeTabId: 't2' }],
+    const frame = joined('s1', 'column', [
+      { share: 0.25, frame: pane('p1', 't1') },
+      { share: 0.25, frame: second },
+      { share: 0.5, frame: pane('p3', 't3') },
+    ])
+    const written = frameDraft(frame, (one) => ({ tabs: [draft(`/Notes/${one.id}.md`, '')], active: 0 }))
+    expect(written).toMatchObject({
+      id: 's1',
+      fraction: 0.25,
+      sides: [{ kind: 'pane' }, { kind: 'split', id: 's1-1', along: 'column', sides: [{}, { kind: 'pane' }] }],
     })
+    const read = readLayout({ frame: JSON.parse(JSON.stringify(written)), focused: 'p2', panel: null })
+    expect(read && frameOf(read.frame, (one) => one.id.replace('p', 't'))).toEqual(frame)
   })
 })
 describe('an arrangement kept under a name', () => {

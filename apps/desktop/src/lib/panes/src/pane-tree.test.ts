@@ -2,20 +2,22 @@ import { describe, expect, test } from 'vitest'
 import {
   type Along,
   canSplit,
-  clamped,
-  EQUAL,
   type Frame,
+  moveDivider,
   nextPane,
   pane,
   paneIn,
   panesIn,
-  splitIn,
+  placesIn,
+  splitsIn,
   topRow,
   tracks,
   withoutPane,
   withSplit,
 } from './pane-tree'
 
+const WIDE = { width: 3440, height: 1440 }
+const sharesOf = (frame: Frame) => (frame.kind === 'split' ? frame.parts.map((each) => each.share) : [])
 function split(frame: Frame, id: string, along: Along, made: string): Frame {
   return withSplit(frame, id, along, pane(made), `s-${made}`)
 }
@@ -40,8 +42,7 @@ describe('splitting a pane', () => {
     expect(paneIn(frame, 'a')).toEqual(pane('a'))
   })
   test('opens with both sides the same', () => {
-    const frame = beside()
-    expect(frame.kind === 'split' && frame.fraction).toBe(EQUAL)
+    expect(sharesOf(beside())).toEqual([0.5, 0.5])
   })
   test('does nothing for a pane that is not there', () => {
     const frame = split(one(), 'nowhere', 'row', 'b')
@@ -56,35 +57,54 @@ describe('splitting a pane', () => {
     const frame = withSplit(beside, 'a', 'column', pane('c'), 's-c', true)
     expect(panesIn(frame).map((each) => each.id)).toEqual(['b', 'c', 'a'])
   })
-  test('splits no further for having gone the near way', () => {
-    const frame = withSplit(one(), 'a', 'row', pane('b'), 's-b', true)
-    expect(canSplit(frame, 'a', 'row')).toBe(false)
-    expect(canSplit(frame, 'b', 'row')).toBe(false)
-    expect(canSplit(frame, 'a', 'column')).toBe(true)
+  test('beside others makes the whole row even, whatever it was', () => {
+    const [row] = splitsIn(beside())
+    if (!row) throw new Error('no split')
+    moveDivider(row, 0, 0.8, 3440)
+    expect(sharesOf(split(row, 'a', 'row', 'c'))).toEqual([1 / 3, 1 / 3, 1 / 3])
   })
 })
 describe('how far a pane may split', () => {
-  test('a pane on its own may go either way', () => {
-    expect(canSplit(one(), 'a', 'row')).toBe(true)
-    expect(canSplit(one(), 'a', 'column')).toBe(true)
+  test('as far as each pane that comes out of it still has the room to work in', () => {
+    expect(canSplit(beside(), 'a', 'row', { width: 960, height: 400 })).toBe(true)
+    expect(canSplit(beside(), 'a', 'row', { width: 950, height: 400 })).toBe(false)
+    expect(canSplit(beside(), 'a', 'column', { width: 400, height: 440 })).toBe(true)
+    expect(canSplit(beside(), 'a', 'column', { width: 400, height: 430 })).toBe(false)
+    expect(canSplit(one(), 'nowhere', 'row', WIDE)).toBe(false)
   })
-  test('a pane already beside another may only split across', () => {
-    const frame = beside()
-    expect(canSplit(frame, 'a', 'column')).toBe(true)
-    expect(canSplit(frame, 'b', 'column')).toBe(true)
-    expect(canSplit(frame, 'a', 'row')).toBe(false)
-    expect(canSplit(frame, 'b', 'row')).toBe(false)
+  test('not held back by a pane elsewhere that was made narrow by hand', () => {
+    const [row] = splitsIn(split(beside(), 'a', 'column', 'c'))
+    if (!row) throw new Error('no split')
+    moveDivider(row, 0, 1, 1720)
+    expect(canSplit(row, 'a', 'row', { width: 1720, height: 700 })).toBe(true)
+    expect(canSplit(row, 'b', 'column', { width: 1720, height: 700 })).toBe(true)
   })
-  test('stops at four', () => {
-    const frame = four()
-    expect(panesIn(frame)).toHaveLength(4)
-    for (const each of panesIn(frame)) {
-      expect(canSplit(frame, each.id, 'row')).toBe(false)
-      expect(canSplit(frame, each.id, 'column')).toBe(false)
+  test('every arrangement splits and closes lead to has only panes of a working size, and no row in a row', () => {
+    const room = { width: 1000, height: 500 }
+    const shape = (frame: Frame): string =>
+      frame.kind === 'pane' ? '.' : `${frame.along}(${frame.parts.map((each) => shape(each.frame)).join()})`
+    const seen = new Set<string>()
+    const next: Frame[] = [one()]
+    for (let frame = next.pop(); frame; frame = next.pop()) {
+      if (seen.has(shape(frame))) continue
+      seen.add(shape(frame))
+      for (const each of splitsIn(frame)) {
+        expect(sharesOf(each).reduce((sum, share) => sum + share, 0)).toBeCloseTo(1)
+        for (const { frame: inner } of each.parts) expect(inner).not.toMatchObject({ along: each.along })
+      }
+      for (const { id } of panesIn(frame)) {
+        next.push(withoutPane(frame, id))
+        for (const along of ['row', 'column'] as const) {
+          if (!canSplit(frame, id, along, room)) continue
+          const made = split(frame, id, along, `${seen.size}-${next.length}`)
+          for (const { width, height } of placesIn(made, room)) {
+            expect(along === 'row' ? width : height).toBeGreaterThanOrEqual(along === 'row' ? 320 : 220)
+          }
+          next.push(made)
+        }
+      }
     }
-  })
-  test('says no about a pane that is not there', () => {
-    expect(canSplit(one(), 'nowhere', 'row')).toBe(false)
+    expect(seen.size).toBeGreaterThan(20)
   })
 })
 describe('closing a pane', () => {
@@ -98,7 +118,9 @@ describe('closing a pane', () => {
   test('takes a whole side of a 2x2 back to three', () => {
     const frame = withoutPane(four(), 'c')
     expect(panesIn(frame).map((each) => each.id)).toEqual(['a', 'b', 'd'])
-    expect(canSplit(frame, 'a', 'column')).toBe(true)
+  })
+  test('shares its room out among those that stay beside it', () => {
+    expect(sharesOf(withoutPane(split(beside(), 'b', 'row', 'c'), 'b'))).toEqual([0.5, 0.5])
   })
 })
 describe('moving the focus', () => {
@@ -116,25 +138,24 @@ describe('moving the focus', () => {
     expect(nextPane(one(), 'a')?.id).toBe('a')
   })
 })
-describe('the share of the room', () => {
-  test('is written into the split the divider belongs to', () => {
-    const frame = beside()
-    const split = splitIn(frame, 's-b')
-    expect(split).not.toBeNull()
-    if (split) split.fraction = 0.32
-    expect(frame.kind === 'split' && frame.fraction).toBe(0.32)
+describe('a divider', () => {
+  const [three] = splitsIn(split(beside(), 'b', 'row', 'c'))
+  const moved = (at: number, to: number, room: number) => {
+    const row = structuredClone(three)
+    if (!row) throw new Error('no split')
+    moveDivider(row, at, to, room)
+    return sharesOf(row).map((share) => Math.round(share * room))
+  }
+  test('changes the two panes it is between and no other', () => {
+    expect(moved(0, 0.5, 3000)).toEqual([1500, 500, 1000])
+    expect(moved(1, 0.5, 3000)).toEqual([1000, 500, 1500])
   })
-  test('has no split to find under a lone pane, or under a name nobody has', () => {
-    expect(splitIn(one(), 'a')).toBeNull()
-    expect(splitIn(beside(), 'nobody')).toBeNull()
+  test('leaves both of them something to show', () => {
+    expect(moved(1, 0, 3000)).toEqual([1000, 220, 1780])
+    expect(moved(1, 1, 3000)).toEqual([1000, 1780, 220])
   })
-  test('leaves both sides something to show', () => {
-    expect(clamped(0.01, 1000, 200)).toBeCloseTo(0.2)
-    expect(clamped(0.99, 1000, 200)).toBeCloseTo(0.8)
-    expect(clamped(0.5, 1000, 200)).toBe(0.5)
-  })
-  test('splits a window too small for two down the middle', () => {
-    expect(clamped(0.1, 300, 200)).toBe(EQUAL)
+  test('stays in the middle of two that have no room left between them', () => {
+    expect(moved(1, 0, 600)).toEqual([200, 200, 200])
   })
 })
 const topIds = (frame: Frame) => panesIn(topRow(frame)).map((one) => one.id)
@@ -145,8 +166,7 @@ describe('the top row', () => {
   test('holds both panes side by side, with the share the split gives them', () => {
     const frame = split(pane('a'), 'a', 'row', 'b')
     expect(topIds(frame)).toEqual(['a', 'b'])
-    const row = topRow(frame)
-    expect(row.kind === 'split' && row.fraction).toBe(EQUAL)
+    expect(sharesOf(topRow(frame))).toEqual([0.5, 0.5])
   })
   test('holds only the upper of two panes one above the other', () => {
     expect(topIds(split(pane('a'), 'a', 'column', 'b'))).toEqual(['a'])
@@ -164,8 +184,7 @@ describe('the top row', () => {
 })
 describe('the tracks of a split', () => {
   test('share what is left once the room between the cards is taken', () => {
-    const frame = split(pane('a'), 'a', 'row', 'b')
-    if (frame.kind !== 'split') throw new Error('no split')
-    expect(tracks({ ...frame, fraction: 0.25 })).toBe('minmax(0, 0.25000fr) var(--card-gap) minmax(0, 0.75000fr)')
+    const [row] = splitsIn(beside())
+    expect(row && tracks(row)).toBe('minmax(0, 0.50000fr) var(--card-gap) minmax(0, 0.50000fr)')
   })
 })
