@@ -38,6 +38,7 @@ import {
   readBase,
   rowPlace,
   rowWords,
+  viewNamed,
 } from '@orden/bases/agent'
 import { type InboxChange, inboxFits, inboxStamp, mergedInbox, newer } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
@@ -502,7 +503,7 @@ async function addRow(env: Env, token: TokenRow, args: Args, seen: Space[]): Pro
   if (typeof properties !== 'object' || Array.isArray(properties)) {
     throw new Said('properties is an object of property names and values.')
   }
-  const where = rowPlace(base, words(args, 'view'))
+  const where = rowPlace(base, viewNamed(base, words(args, 'view')))
   const folder = where.folder ?? basePath.slice(0, Math.max(0, basePath.lastIndexOf('/')))
   const template = where.template ? ((await templateAt(env, space, where.template)) ?? '') : ''
   const clock = contextNow(space.zone)

@@ -1,5 +1,5 @@
 import { shownPath, stemOf } from '@orden/markdown/shown'
-import type { Base, Row } from '@orden/bases'
+import type { Row } from '@orden/bases'
 import {
   clockOf,
   editedBase,
@@ -7,6 +7,7 @@ import {
   noteName,
   rowPlace,
   rowWords,
+  viewNamed,
   withProperties,
   writeBase,
 } from '@orden/bases/agent'
@@ -88,11 +89,14 @@ export async function addRow(call: Call): Promise<AgentAnswer> {
   if (typeof properties !== 'object' || Array.isArray(properties)) {
     throw new Refused('bad_arguments', 'properties is an object of property names and values')
   }
-  const where = rowPlace(base, maybe(call, 'view') ?? undefined)
-  const looksIn = (where.folder ?? folderOf(relative)).trim().replace(/^\/+/, '')
-  const folder = looksIn === '' || looksIn === '.' ? '' : judgedForWriting(looksIn)
   const bases = await readerBases()
   const refused: Refusing = bases.refused
+  const where = rowPlace(
+    base,
+    answered(() => viewNamed(base, maybe(call, 'view') ?? undefined), refused),
+  )
+  const looksIn = (where.folder ?? folderOf(relative)).trim().replace(/^\/+/, '')
+  const folder = looksIn === '' || looksIn === '.' ? '' : judgedForWriting(looksIn)
   const rows = await bases.rowsStore()
   const template = await templateOf(call, place, where.template, rows.of(place.space.name))
   const name = judgedForWriting(noteName(maybe(call, 'title') ?? 'Untitled'))
@@ -138,9 +142,9 @@ export async function editRows(call: Call): Promise<AgentAnswer> {
   }
   return done({ changed })
 }
-function baseEdited(base: Base, ops: unknown, refused: Refusing): Base {
+function answered<T>(ask: () => T, refused: Refusing): T {
   try {
-    return editedBase(base, ops)
+    return ask()
   } catch (error) {
     refused(error)
   }
@@ -150,12 +154,12 @@ export async function editBase(call: Call): Promise<AgentAnswer> {
   const { baseOf, ...bases } = await readerBases()
   const refused: Refusing = bases.refused
   const note = await writing(call, { place, relative })
-  baseEdited(base, call.args.ops, refused)
+  answered(() => editedBase(base, call.args.ops), refused)
   const question = await asked(call, null, `Edit ${shownPath(nameOf(relative))} in ${place.space.name}`)
   if (question) return question
   let views: string[] = []
   const wrote = await fileChanged(note, (now) => {
-    const next = baseEdited(baseOf(now, relative), call.args.ops, refused)
+    const next = answered(() => editedBase(baseOf(now, relative), call.args.ops), refused)
     views = next.views.map((view) => view.name)
     return writeBase(next, now)
   })

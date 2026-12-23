@@ -25,7 +25,7 @@
   import UnfoldVertical from 'lucide/dist/esm/icons/unfold-vertical.mjs'
   import Zap from 'lucide/dist/esm/icons/zap.mjs'
   import type { IconNode } from 'lucide'
-  import { type Base, writeBase } from '@orden/bases'
+  import { type Base, blankView, writeBase } from '@orden/bases'
   import { DIVIDER, menu, type MenuEntry, ORDER_MARK, segmented } from '../../ui-kit/src/api'
   import { relativeTo, shownName } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -262,25 +262,9 @@
           kit.change(
             (b, at) => {
               const rows = b.views[at]?.orden.rows
-              const fresh: Base = {
-                ...b,
-                views: [
-                  ...b.views,
-                  {
-                    type: 'table',
-                    name: freeViewName(b, layoutName(one)),
-                    order: [],
-                    sort: [],
-                    summaries: {},
-                    orden: {
-                      kept: {},
-                      ...(rows ? { rows } : {}),
-                    },
-                    options: {},
-                  },
-                ],
-              }
-              return switched(fresh, b.views.length, one, live.rows)
+              const fresh = blankView('table', freeViewName(b, layoutName(one)))
+              if (rows) fresh.orden.rows = rows
+              return switched({ ...b, views: [...b.views, fresh] }, b.views.length, one, live.rows)
             },
             { show: live.base?.views.length ?? 0 },
           ),

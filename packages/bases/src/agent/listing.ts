@@ -1,6 +1,7 @@
 import { answer, cellValue, groupName } from '../answer'
 import { BasesError } from '../errors'
 import type { Answer, Base, Context, Row, Value } from '../types'
+import { viewNamed } from './bases'
 import { AgentError, type TaskOut, taskOut } from './tasks'
 
 function answered(base: Base, view: string | undefined, rows: readonly Row[], context: Context): Answer {
@@ -41,9 +42,8 @@ export function queryBase(
   context: Context,
   limit = 200,
 ): QueryOut {
+  const columns = viewNamed(base, view)?.order ?? []
   const answer = answered(base, view, rows, context)
-  const chosen = view === undefined ? base.views[0] : (base.views.find((one) => one.name === view) ?? base.views[0])
-  const columns = chosen?.order ?? []
   let left = Math.min(Math.max(1, Math.floor(limit)), 1000)
   const rowOut = (row: Row): TaskOut | NoteOut => {
     if (row.kind === 'task') return taskOut(row)

@@ -1,5 +1,6 @@
 import { frontMatterList, isPropertyName } from '@orden/markdown/front-matter'
 import { type ListItem, writeList, writeProperty } from '@orden/markdown/property-edits'
+import { blankView } from '../answer'
 import { readFilter } from '../filter'
 import { fillTemplate, withoutTemplateKeys } from '../templates'
 import type { Base, Context, Filter, Sort, View } from '../types'
@@ -76,13 +77,18 @@ function linkName(link: string | undefined): string | undefined {
 export function filledTemplate(text: string, title: string, clock: Pick<Context, 'today' | 'now'>): string {
   return withoutTemplateKeys(fillTemplate(text, { title, today: clock.today, time: clock.now.slice(11, 16) }))
 }
-export function rowPlace(base: Base, view?: string): { folder?: string; properties: Args; template?: string } {
-  const chosen = view === undefined ? base.views[0] : base.views.find((one) => one.name === view)
-  const template = linkName(chosen?.orden.template ?? base.orden.template)
+export function viewNamed(base: Base, name: string | undefined): View | undefined {
+  if (name === undefined) return base.views[0]
+  const view = base.views.find((one) => one.name === name)
+  if (!view) throw new AgentError('not_found', `there is no view called ${name}`)
+  return view
+}
+export function rowPlace(base: Base, view = base.views[0]): { folder?: string; properties: Args; template?: string } {
+  const template = linkName(view?.orden.template ?? base.orden.template)
   const properties: Args = {}
   const tags: string[] = []
   let folder: string | undefined
-  for (const expression of [...required(base.filters), ...required(chosen?.filters)]) {
+  for (const expression of [...required(base.filters), ...required(view?.filters)]) {
     const inFolder = IN_FOLDER.exec(expression) ?? FOLDER_IS.exec(expression)
     if (inFolder) {
       folder = (inFolder[1] ?? inFolder[2] ?? '').replace(/^\/+|\/+$/g, '')
@@ -181,10 +187,14 @@ function viewWith(view: View, said: Args): View {
 }
 function changedView(base: Base, said: unknown, make: (view: View) => View[]): void {
   if (typeof said !== 'string') throw new AgentError('bad_arguments', 'say which view')
-  const at = base.views.findIndex((one) => one.name === said)
-  const view = base.views[at]
-  if (!view) throw new AgentError('not_found', `there is no view called ${said}`)
-  base.views.splice(at, 1, ...make(view))
+  const view = viewNamed(base, said)
+  base.views = base.views.flatMap((one) => (one === view ? make(one) : [one]))
+}
+function newlyNamed(base: Base, view: View): View {
+  if (!view.name) throw new AgentError('bad_arguments', "say the view's name")
+  if (base.views.some((one) => one.name === view.name))
+    throw new AgentError('bad_arguments', `there is a view called ${view.name} already`)
+  return view
 }
 const MOST_OPS = 500
 export function editedBase(base: Base, ops: unknown): Base {
@@ -199,27 +209,15 @@ export function editedBase(base: Base, ops: unknown): Base {
   for (const raw of ops) {
     if (!isRecord(raw)) throw new AgentError('bad_arguments', 'an op is an object with op')
     switch (raw.op) {
-      case 'add_view': {
-        const blank: View = {
-          type: 'table',
-          name: '',
-          order: [],
-          sort: [],
-          summaries: {},
-          orden: { kept: {} },
-          options: {},
-        }
-        const view = viewWith(blank, raw)
-        if (!view.name) throw new AgentError('bad_arguments', "say the new view's name")
-        if (next.views.some((one) => one.name === view.name)) {
-          throw new AgentError('bad_arguments', `there is a view called ${view.name} already`)
-        }
-        next.views.push(view)
+      case 'add_view':
+        next.views.push(newlyNamed(next, viewWith(blankView(), raw)))
         break
-      }
       case 'edit_view': {
         const said = { ...raw, name: raw.view === undefined ? undefined : raw.name }
-        changedView(next, raw.view ?? raw.name, (view) => [viewWith(view, said)])
+        changedView(next, raw.view ?? raw.name, (view) => {
+          const made = viewWith(view, said)
+          return [made.name === view.name ? made : newlyNamed(next, made)]
+        })
         break
       }
       case 'remove_view':
