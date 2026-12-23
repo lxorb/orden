@@ -44,22 +44,22 @@ function road(host: Host, thread: Thread, signal: AbortSignal): GoalRoad {
     now: () => Date.now(),
   }
 }
-function start(host: Host, thread: Thread, goal: Goal, first?: string): void {
+function start(host: Host, thread: Thread, { condition }: Goal, first?: string): void {
   tasks.stop(thread.id, 'goal')
   const stopper = new AbortController()
   const task = tasks.add({
     thread: thread.id,
     kind: 'goal',
-    label: goal.condition,
+    label: condition,
     stop: () => {
       stopper.abort()
-      if (goal.state === 'pursuing') {
-        goal.state = 'paused'
+      if (thread.goal?.state === 'pursuing') {
+        thread.goal.state = 'paused'
         host.touched(thread)
       }
     },
   })
-  void pursue(goal, road(host, thread, stopper.signal), stopper.signal, first).finally(() => tasks.done(task.id))
+  void pursue(thread, road(host, thread, stopper.signal), stopper.signal, first).finally(() => tasks.done(task.id))
 }
 export function goal(host: Host, thread: Thread, args: string): void {
   const asked = goalAsk(args)

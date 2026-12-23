@@ -78,6 +78,7 @@ const {
   newThread,
   otherWindowDeleted,
   readThread,
+  renewed,
   storedThread,
   threadIn,
   unclaimAnswer,
@@ -229,8 +230,8 @@ describe('a thread kept', () => {
     ],
   ] as const)(
     'read with an Always the page kept before and %s, keeps the newer version (lxorb/orden-issues#2188)',
-    async (_, meanwhile) => {
-      const id = 'newer-always'
+    async (how, meanwhile) => {
+      const id = `newer-always ${how}`
       disk.set(`space-1/${id}`, {
         head: null,
         body: JSON.stringify({ ...had(), id, always: ['edit_note'] }),
@@ -466,8 +467,10 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
     async (how) => {
       const thread = { ...answeringOne(), pinned: 7 }
       inFile(thread)
-      expect(await claimAnswer(thread.id)).toBe(true)
-      onTestFinished(() => unclaimAnswer(thread.id))
+      const free = await new Promise<() => void>((held) => {
+        void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
+      })
+      onTestFinished(free)
       const told: Record<string, unknown>[] = []
       onTestFinished(other.hear('thread-fields', (said) => told.push(said)))
       const reading = readThread('work', thread.id)
@@ -488,7 +491,7 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
         await elapse(5_000)
         expect(writes).toHaveLength(before)
       } else {
-        unclaimAnswer(thread.id)
+        free()
         await elapse(5_000)
         const kept = JSON.parse(writes.at(-1) ?? '{}') as Record<string, unknown>
         expect(kept.title).toBe('Herons')
@@ -597,19 +600,20 @@ describe('writing while a write is on its way', () => {
     expect(writes).toHaveLength(2)
     expect(JSON.parse(writes[1] ?? '{}')).toMatchObject({ title: 'two' })
   })
-  test('is the newest thread asked for, where it came as another object', async () => {
-    let release: () => void = () => undefined
-    slowly = new Promise((go) => {
-      release = go
-    })
-    const thread = had()
-    const first = keepThread(thread)
-    const last = keepThread({ ...thread, title: 'read again from the other window' })
-    release()
-    await Promise.all([first, last])
-    expect(JSON.parse(writes.at(-1) ?? '{}')).toMatchObject({
-      title: 'read again from the other window',
-    })
+  test('has one object: what another window wrote comes into it, unless it was kept since the read began', async () => {
+    const thread = { ...had(), pinned: 7 }
+    await keepThread(thread)
+    const { pinned, ...theirs } = { ...thread, title: 'theirs' }
+    expect(pinned).toBe(7)
+    await writeThread(theirs)
+    const read = await storedThread('space-1', thread.id)
+    if (!read) throw new Error('no thread')
+    expect(renewed(read)).toBe(thread)
+    expect(thread).toEqual(read)
+    const late = await storedThread('space-1', thread.id)
+    if (!late) throw new Error('no thread')
+    await keepThread(Object.assign(thread, { title: 'mine' }))
+    expect(renewed(late).title).toBe('mine')
   })
 })
 describe('a helper’s thread (#1062)', () => {
@@ -735,14 +739,14 @@ describe('a thread two windows hold', () => {
     const stop = otherWindowDeleted((id) => gone.push(id))
     let go: () => void = () => undefined
     slowly = new Promise<void>((resolve) => (go = resolve))
-    const writingHere = keepThread({ ...thread, title: 'Herons' })
+    const writingHere = keepThread(Object.assign(thread, { title: 'Herons' }))
     disk.delete(`work/${thread.id}`)
     other.say('thread-deleted', { id: thread.id, space: 'work' })
     go()
     await writingHere
     await vi.waitFor(() => expect(disk.has(`work/${thread.id}`)).toBe(false))
     const before = writes.length
-    await keepThread({ ...thread, title: 'Herons again' })
+    await keepThread(Object.assign(thread, { title: 'Herons again' }))
     expect(writes).toHaveLength(before)
     expect(gone).toEqual([thread.id])
     stop()

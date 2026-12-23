@@ -50,29 +50,30 @@ export function guidance(condition: string, reason: string, outside = false): st
   const said = outside ? untrusted('goal evaluator', reason) : reason
   return `Keep working toward the goal: ${condition}\nNot met yet: ${said}`
 }
-function finish(goal: Goal, state: GoalState, road: GoalRoad, why: string): GoalState {
+function finish(goal: Goal, state: GoalState, road: GoalRoad, why: string): void {
   goal.state = state
   road.changed()
   road.ended(goal, why)
-  return state
 }
 export async function pursue(
-  goal: Goal,
+  thread: Pick<Thread, 'goal'>,
   road: GoalRoad,
   signal: AbortSignal,
-  first = goal.condition,
-): Promise<GoalState> {
-  goal.state = 'pursuing'
+  first = thread.goal?.condition ?? '',
+): Promise<void> {
+  if (!thread.goal) return
+  thread.goal.state = 'pursuing'
   road.changed()
   let text = first
   let idle = 0
   let failed = 0
   let outside = false
-  const stopped = () => signal.aborted
+  const pursued = () => (!signal.aborted && thread.goal?.state === 'pursuing' ? thread.goal : null)
   for (;;) {
-    if (stopped()) return goal.state
+    if (!pursued()) return
     const ended = await road.turn(text, signal)
-    if (stopped()) return goal.state
+    let goal = pursued()
+    if (!goal) return
     goal.turns++
     goal.tokens += spent(ended.usage)
     outside ||= !!ended.outside
@@ -84,7 +85,8 @@ export async function pursue(
         error = thrown instanceof Error ? thrown.message : String(thrown)
         return null
       })
-      if (stopped()) return goal.state
+      goal = pursued()
+      if (!goal) return
     }
     if (!verdict) {
       if (fatal({ error, ...(ended.limit ? { limit: ended.limit } : {}) })) return finish(goal, 'cleared', road, error)

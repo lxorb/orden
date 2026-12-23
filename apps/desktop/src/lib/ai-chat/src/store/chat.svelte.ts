@@ -46,9 +46,9 @@ import {
   otherWindowDeleted,
   otherWindowStopped,
   otherWindowWrote,
-  owedThread,
-  paid,
+  oneHere,
   putFields,
+  renewed,
   sayStopped,
   storedThread,
   takeBack,
@@ -346,11 +346,9 @@ class Chat implements Panel {
     const now = nextState(state, { type: 'relaunch' })
     return now === state ? head : { ...head, state: now }
   }
-  private settledRead(thread: Thread | null): Thread | null {
-    if (thread) {
-      const { state } = this.settled(thread)
-      if (state !== undefined) thread.state = state
-    }
+  private settledRead(thread: Thread): Thread {
+    const { state } = this.settled(thread)
+    if (state !== undefined) thread.state = state
     return thread
   }
   move(thread: Thread, event: SessionEvent): void {
@@ -432,12 +430,11 @@ class Chat implements Panel {
     const provider = ai.provider(thread.provider)
     if (provider) void this.loadModels(provider)
   }
-  private showAgain(fresh: Thread): void {
+  private showAgain({ turns }: Thread): void {
     const was = new Map(this.turns.map((one) => [one.id, JSON.stringify(one)]))
-    for (const turn of fresh.turns) {
+    for (const turn of turns) {
       if (was.get(turn.id) !== JSON.stringify(turn)) this.changed.add(turn.id)
     }
-    this.open = fresh
     this.redraw()
   }
   private choices = 0
@@ -637,35 +634,23 @@ class Chat implements Panel {
     return reading
   }
   private async readAgain(id: string): Promise<void> {
-    const held = this.live.get(id)
+    const held = this.live.get(id) ?? oneHere(id)
     if (!held && !this.reading.has(id)) this.writtenThere.delete(id)
     if (!held || this.running.includes(id)) return
-    let fresh = await this.read(id, () => storedThread(held.space, id))
-    if (this.live.get(id) !== held) return
+    const read = await this.read(id, () => storedThread(held.space, id))
+    if (isDeleted(id)) return
     if (this.running.includes(id)) {
-      if (fresh) this.writtenThere.add(id)
+      if (read) this.writtenThere.add(id)
       return
     }
-    if (fresh) fresh = this.newer(fresh)
-    if (fresh) {
-      this.live.set(id, fresh)
-      if (this.open === held) this.showAgain(fresh)
-      if (this.watching.delete(held)) this.watch(fresh)
+    if (read) {
+      renewed(read)
+      if (this.open === held) this.showAgain(held)
+      if (this.watching.has(held)) this.watch(held)
     }
-    if (fresh?.elsewhere) this.askSoon(id)
-    else if (!fresh && this.queued[id]?.length) this.askSoon()
-    else if (fresh && this.queued[id]?.length) this.next(fresh)
-  }
-  private newer(stored: Thread): Thread {
-    const owed = owedThread(stored.id)
-    if (!owed) return stored
-    if (!stored.turns.every((turn) => owed.turns.some((one) => one.id === turn.id))) {
-      paid(stored.id)
-      return stored
-    }
-    if (stored.elsewhere) owed.elsewhere = true
-    else delete owed.elsewhere
-    return owed
+    if (read && held.elsewhere) this.askSoon(id)
+    else if (!read && this.queued[id]?.length) this.askSoon()
+    else if (read && this.queued[id]?.length) this.next(held)
   }
   heardWritten(id: string): void {
     this.writtenThere.add(id)
@@ -1445,15 +1430,12 @@ class Chat implements Panel {
     void import('./dictate.svelte').then(({ dictation }) => dictation.toggle(on))
   }
   private async held(id: string): Promise<Thread | null> {
-    const live = this.live.get(id)
-    if (live) return live
-    const read = this.settledRead(await this.read(id, () => latestThread(this.spaceOf(id), id)))
-    if (read && !isDeleted(id)) {
-      const now = this.live.get(id)
-      if (now) return now
-      this.live.set(id, read)
+    if (!this.live.has(id)) {
+      const read = await this.read(id, () => latestThread(this.spaceOf(id), id))
+      if (!read || isDeleted(id)) return null
+      if (!this.live.has(id)) this.live.set(id, this.settledRead(renewed(read)))
     }
-    return read
+    return this.live.get(id) ?? null
   }
   async exportThread(): Promise<void> {
     const thread = this.open

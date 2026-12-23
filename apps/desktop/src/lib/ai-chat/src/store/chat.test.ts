@@ -1403,7 +1403,8 @@ describe('a chat’s unread mark (#1064)', () => {
     await chat.saw(parent.id)
     expect(chat.unread.size).toBe(0)
     const { hostOf } = await import('../commands/host')
-    hostOf(chat).line(parent, '↳ done')
+    const { oneHere } = await import('../chat/threads')
+    hostOf(chat).line(oneHere(parent.id) ?? parent, '↳ done')
     expect([...chat.unread]).toEqual([parent.id])
   })
   test('archiving a chat takes its mark down, and a listed one keeps its own until seen (#2050)', async () => {
@@ -1577,7 +1578,7 @@ describe('an answer on its way', () => {
       void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
     })
     onTestFinished(answered)
-    chat.adopt({ ...thread, elsewhere: true }, true)
+    chat.adopt(Object.assign(thread, { elsewhere: true }), true)
     engine.send.mockClear()
     chat.send('Next')
     await settled()
@@ -1671,7 +1672,7 @@ describe('an answer on its way', () => {
   test('written in another window draws again only the turns that changed', async () => {
     const chat = await launched()
     chat.here('work')
-    const { keepThread, newThread, readThread } = await import('../chat/threads')
+    const { keepThread, newThread, readThread, writeThread } = await import('../chat/threads')
     const thread = newThread('work', 'p', 'm')
     thread.turns = [
       { id: 'y', role: 'you', at: 1, parts: [], draft: { text: 'Hi', attachments: [] } },
@@ -1680,9 +1681,7 @@ describe('an answer on its way', () => {
       { id: 'm2', role: 'model', at: 4, parts: [{ kind: 'text', text: 'Some' }] },
     ]
     await keepThread(thread)
-    const mine = await readThread('work', thread.id)
-    if (!mine) throw new Error('no thread')
-    chat.adopt(mine, true)
+    chat.adopt(thread, true)
     const before = chat.turns
     const theirs = await readThread('work', thread.id)
     if (!theirs) throw new Error('no thread')
@@ -1692,8 +1691,8 @@ describe('an answer on its way', () => {
       at: 4,
       parts: [{ kind: 'text', text: 'Some more' }],
     }
-    await keepThread(theirs)
-    ;(chat as unknown as { heardWritten(id: string): void }).heardWritten(thread.id)
+    await writeThread(theirs)
+    chat.heardWritten(thread.id)
     await waitFor(() => expect(chat.turns[3]?.parts).toEqual([{ kind: 'text', text: 'Some more' }]))
     expect(chat.turns.slice(0, 3)).toEqual(before.slice(0, 3))
     chat.turns.slice(0, 3).forEach((turn, at) => expect(turn).toBe(before[at]))
@@ -1788,7 +1787,7 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     thread.turns = [{ id: 'm', role: 'model', at: 2, parts: [{ kind: 'text', text: 'half' }] }]
     await keepThread(thread)
     vi.useFakeTimers()
-    chat.adopt({ ...thread, elsewhere: true }, true)
+    chat.adopt(Object.assign(thread, { elsewhere: true }), true)
     expect(chat.working(thread.id)).toBe(true)
     await vi.advanceTimersByTimeAsync(31_000)
     expect(chat.working(thread.id)).toBe(false)
@@ -1838,7 +1837,7 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     const thread = await answeredByB()
     held.set(`orden-ai-answer:${thread.id}`, 'window-b')
     vi.useFakeTimers()
-    chat.adopt({ ...thread, elsewhere: true }, true)
+    chat.adopt(Object.assign(thread, { elsewhere: true }), true)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(chat.working(thread.id)).toBe(true)
     await vi.advanceTimersByTimeAsync(10_000)
@@ -1862,7 +1861,7 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     onTestFinished(() => {
       reads.limit = Infinity
     })
-    chat.adopt({ ...thread, elsewhere: true }, true)
+    chat.adopt(Object.assign(thread, { elsewhere: true }), true)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(chat.working(thread.id)).toBe(true)
     expect(reads.count).toBeLessThanOrEqual(4)

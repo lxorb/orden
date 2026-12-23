@@ -9,6 +9,7 @@ import {
   locksWork,
   isNative,
   invoke,
+  stands,
   stillHeld,
   waited,
   windows,
@@ -38,6 +39,26 @@ import { noUsage } from './usage'
 import { webMeta } from '../../../web-backend/src/api'
 
 const WORDS = 2_000
+const ones = new Map<string, WeakRef<Thread>>()
+export const oneHere = (id: string): Thread | null => ones.get(id)?.deref() ?? null
+function theOne(thread: Thread): Thread {
+  const one = oneHere(thread.id)
+  if (one) return one
+  ones.set(thread.id, new WeakRef(thread))
+  return thread
+}
+export function renewed(read: Thread): Thread {
+  const one = theOne(read)
+  if (one === read || keptSince(read)) return one
+  if (owed.has(read.id) && read.turns.every((turn) => one.turns.some(({ id }) => id === turn.id))) {
+    if (read.elsewhere) one.elsewhere = true
+    else delete one.elsewhere
+    return one
+  }
+  paid(read.id)
+  for (const name of Object.keys(one)) if (!(name in read)) Reflect.deleteProperty(one, name)
+  return Object.assign(one, read)
+}
 export function newThread(
   space: string,
   provider: string,
@@ -335,13 +356,18 @@ async function untilKept(space: string, id: string, one: Asked): Promise<void> {
   const waiting = () => asked.get(id) === one
   while (waiting()) {
     await Promise.race([one.done, answerFreed(id)])
-    const thread = waiting() ? await readThread(space, id).catch(() => undefined) : null
-    if (!waiting()) return
-    if (thread?.elsewhere) windows.say('thread-fields', { id, change: one.change, fields: one.fields })
-    else if (thread !== undefined) {
-      if (thread) await keepThread(thread).catch(() => undefined)
-      fieldsKept(id)
-      return
+    const mine = waiting() && (await claimAnswer(id))
+    try {
+      const read = mine ? await readThread(space, id).catch(() => undefined) : undefined
+      if (!waiting()) return
+      if (!mine || read?.elsewhere) windows.say('thread-fields', { id, change: one.change, fields: one.fields })
+      else if (read !== undefined) {
+        if (read) await keepThread(renewed(read)).catch(() => undefined)
+        fieldsKept(id)
+        return
+      }
+    } finally {
+      if (mine) unclaimAnswer(id)
     }
     await waited(KEEP_AGAIN)
   }
@@ -626,8 +652,9 @@ export async function findParents(space: string): Promise<number> {
     const parent = above.reduce((best, one) => (depth(one) > depth(best) ? one : best))
     const title = threads.get(parent)?.title
     if (title !== undefined && child.title === title && !child.title.startsWith('↳')) continue
-    const now = await latestThread(space, id)
-    if (!now) continue
+    const read = await latestThread(space, id)
+    if (!read) continue
+    const now = theOne(read)
     now.parent = parent
     await keepThread(now)
     wrote++
@@ -663,11 +690,12 @@ function carryAlways(value: unknown, text: string, thread: Thread): void {
     .then(async () => {
       const now = await invoke<string | null>('ai_thread_read', { space: thread.space, id: thread.id })
       const since = now !== text || owedThread(thread.id)
-      if (!since) await keepThread(thread)
+      if (!since) await keepThread(theOne(thread))
     })
     .catch(() => undefined)
 }
 export async function readThread(space: string, id: string): Promise<Thread | null> {
+  const kept = keeps.get(id)
   const store = isNative ? null : await web()
   const text = store
     ? await store.meta.get(store.threadKey(space, id))
@@ -681,14 +709,21 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
   }
   let thread = threadIn(value)
   if (thread) carryAlways(value, text, thread)
-  if (thread?.elsewhere && !((await answerHeld(id)) ?? (await saidAnswering(id)))) thread = threadIn(value, true)
+  if (thread?.elsewhere && (claims.has(id) || !((await answerHeld(id)) ?? (await saidAnswering(id)))))
+    thread = threadIn(value, true)
   if (thread?.elsewhere) readHere.set(id, ownFields(thread))
   else readHere.delete(id)
-  if (thread) putFields(thread, asked.get(id)?.fields ?? {})
+  if (!thread) return null
+  putFields(thread, asked.get(id)?.fields ?? {})
+  readAfter.set(thread, kept)
   return thread
 }
+const keeps = new Map<string, number>()
+const readAfter = new WeakMap<Thread, number | undefined>()
+const keptSince = (read: Thread): boolean => readAfter.get(read) !== keeps.get(read.id)
 const owed = new Map<string, { thread: Thread; then: (() => void)[] }>()
 function owe(thread: Thread): void {
+  keeps.set(thread.id, (keeps.get(thread.id) ?? 0) + 1)
   const one = owed.get(thread.id)
   if (one) one.thread = thread
   else owed.set(thread.id, { thread, then: [] })
@@ -809,6 +844,7 @@ export function keepThread(thread: Thread): Promise<void> {
     if (deleting.has(thread.id)) owe(thread)
     return Promise.resolve()
   }
+  stands(theOne(thread) === thread, 'one object for each chat')
   answerOthers()
   if (thread.elsewhere) {
     const fields = changedHere(thread)
