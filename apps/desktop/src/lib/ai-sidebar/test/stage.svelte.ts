@@ -60,6 +60,7 @@ const fresh = () => ({
   openThread: vi.fn((_id: string) => Promise.resolve()),
   chooseModel: vi.fn((_provider: string, _model: string) => Promise.resolve(true)),
   newThread: nothing(),
+  showThreads: nothing(),
   focus: nothing(),
   taken: nothing(),
   submit: nothing(),
