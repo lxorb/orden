@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 
 const held = new Map<string, string>()
@@ -71,4 +73,9 @@ describe('an export among the palette rows', () => {
     expect(api.keptFromAgents('export-pdf', { ...shut, front: true, space: false })).toContain('this space')
     expect(api.keptFromAgents('export-pdf', { front: true, space: true, everywhere: false })).toBeNull()
   })
+})
+test('an agent is heard on the event the crate emits on', () => {
+  const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8')
+  const event = /const EVENT: &str = "([^"]+)";/.exec(read('../../../../src-tauri/crates/agents/src/shell.rs'))?.[1]
+  expect(read('../src/agent-events.ts')).toContain(`listen<AgentEvent>('${event}',`)
 })

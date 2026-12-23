@@ -147,7 +147,7 @@ export default defineConfig(({ command, mode }) => {
       emojiOutlines(),
       stylesAgain,
       floor,
-      ...(ai ? [] : [without(NAMES_AI, AI_MODULES, false)]),
+      ...(ai ? [] : [without(NAMES_AI, AI_MODULES, app !== 'orden')]),
       ...(entryOf(app) === 'index.html' ? [] : [asIndex(entryOf(app))]),
       ...(left.length ? [without(new RegExp(names), new RegExp(`/src/lib/(${names})/src/`), true)] : []),
     ],
