@@ -5,26 +5,26 @@ import { expect, test } from 'vitest'
 import { ROOT, SOURCE, svelte, walk } from './files'
 
 const uncommented = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
-const components = walk(SOURCE, svelte).map((path) => {
-  const text = readFileSync(path, 'utf8')
-  return {
-    name: relative(SOURCE, path).replaceAll('\\', '/'),
-    markup: text.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ''),
-    css: uncommented([...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((one) => one[1]).join('\n')),
-  }
+const component = (name: string, text: string) => ({
+  name,
+  markup: text.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ''),
+  css: uncommented([...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((one) => one[1]).join('\n')),
 })
+const components = walk(SOURCE, svelte).map((path) =>
+  component(relative(SOURCE, path).replaceAll('\\', '/'), readFileSync(path, 'utf8')),
+)
 const themes = walk(join(ROOT, 'packages/themes/src'), (path) => path.endsWith('.css')).map((path) => ({
   name: relative(ROOT, path).replaceAll('\\', '/'),
   markup: '',
   css: uncommented(readFileSync(path, 'utf8')),
 }))
 const sheets = [...components, ...themes]
-const rules = sheets.flatMap((sheet) =>
+const rulesOf = (sheet: (typeof sheets)[number]) =>
   [...sheet.css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selector = '', body = '']) => {
     const said = selector.trim().replace(/\s+/g, ' ')
     return { sheet, selector: said, body, where: `${sheet.name}: ${said}` }
-  }),
-)
+  })
+const rules = sheets.flatMap(rulesOf)
 type Rule = (typeof rules)[number]
 const breaking = (wrong: (rule: Rule) => boolean) => rules.filter(wrong).map((one) => one.where)
 
@@ -50,9 +50,10 @@ test('every layer and scrim stands on a rung of one ladder, each rung above the 
   ).toEqual([])
 })
 
-const FORBIDDEN: { law: string; wrong: (rule: Rule) => boolean }[] = [
+const FORBIDDEN: { law: string; example: string; wrong: (rule: Rule) => boolean }[] = [
   {
     law: 'a margin or padding beside the words follows the reading direction',
+    example: '<style>p { margin-left: 4px; }</style>',
     wrong: ({ body, sheet }) =>
       /\b(?:margin|padding)-(?:left|right)\s*:/.test(body) &&
       sheet.name.startsWith('lib/') &&
@@ -60,14 +61,17 @@ const FORBIDDEN: { law: string; wrong: (rule: Rule) => boolean }[] = [
   },
   {
     law: 'an ellipsis is asked of the words, not of a flex box whose words it cannot reach',
+    example: '<style>p { display: flex; text-overflow: ellipsis; }</style>',
     wrong: ({ body }) => /display:\s*(?:inline-)?flex/.test(body) && /text-overflow:\s*ellipsis/.test(body),
   },
   {
     law: 'a label aligned with its row says so in a way Chromium reads too',
+    example: '<style>p { text-align: match-parent; }</style>',
     wrong: ({ body }) => /text-align:\s*match-parent/.test(body) && !/text-align:\s*-webkit-match-parent/.test(body),
   },
   {
     law: 'user-select and backdrop-filter stand beside their -webkit- form, the only one iOS reads',
+    example: '<style>p { user-select: none; }</style>',
     wrong: ({ body }) =>
       ['user-select', 'backdrop-filter'].some(
         (one) => new RegExp(`(?:^|[^-\\w])${one}\\s*:`).test(body) && !body.includes(`-webkit-${one}:`),
@@ -75,20 +79,24 @@ const FORBIDDEN: { law: string; wrong: (rule: Rule) => boolean }[] = [
   },
   {
     law: 'nothing opts out of the themed scrollbar',
+    example: '<style>p { scrollbar-width: thin; }</style>',
     wrong: ({ body, sheet }) => svelte(sheet.name) && /scrollbar-width:\s*(?:thin|auto)/.test(body),
   },
   {
     law: 'a scroller that hides its bar hides it in WebKit before 18.2 too',
+    example: '<style>.list { scrollbar-width: none; }</style>',
     wrong: ({ body, selector, sheet }) =>
       /scrollbar-width:\s*none/.test(body) &&
       selector.split(',').some((one) => !sheet.css.includes(`${one.trim()}::-webkit-scrollbar`)),
   },
   {
     law: 'no custom property is stated in terms of itself, which resolves to nothing',
+    example: '<style>p { --gap: var(--gap); }</style>',
     wrong: ({ body }) => /(--[\w-]+)\s*:\s*var\(\s*\1\s*[,)]/.test(body),
   },
   {
     law: 'a rule for touch takes finger sizes from the touch scale',
+    example: '<style>.phone p { height: 44px; }</style>',
     wrong: ({ body, selector, sheet }) =>
       !sheet.name.startsWith('packages/') &&
       /\[data-touch\]|\.phone\b|\.touch\b|\.sheet\b/.test(selector) &&
@@ -98,6 +106,7 @@ const FORBIDDEN: { law: string; wrong: (rule: Rule) => boolean }[] = [
   },
   {
     law: 'a sheet with a field in it, pinned to the bottom of a phone, sits on the keyboard and not under it',
+    example: '<textarea></textarea><style>.sheet { bottom: 0; }</style>',
     wrong: ({ body, selector, sheet }) =>
       /<textarea\b|contenteditable|\{@render\b|<input\b(?![^>]*type="(?:checkbox|radio|range|color|file|hidden)")/.test(
         sheet.markup,
@@ -108,13 +117,15 @@ const FORBIDDEN: { law: string; wrong: (rule: Rule) => boolean }[] = [
   },
   {
     law: 'words on an accent are written in its ink, not in a white of their own',
+    example: '<style>p { color: #fff; }</style>',
     wrong: ({ body, sheet }) =>
       /(?:^|[\s;])(?:color|stroke|--badge-ink)\s*:\s*(?:#fff\b|#ffffff\b|white\b)/i.test(body) &&
       !sheet.name.endsWith('/Titlebar.svelte') &&
       (svelte(sheet.name) || /\/(?:base|document|editor|tokens)\.css$/.test(sheet.name)),
   },
 ]
-test.each(FORBIDDEN)('$law', ({ wrong }) => {
+test.each(FORBIDDEN)('$law', ({ example, wrong }) => {
+  expect(rulesOf(component('lib/somewhere/src/Part.svelte', example)).some(wrong)).toBe(true)
   expect(breaking(wrong)).toEqual([])
 })
 
