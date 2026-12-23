@@ -4,7 +4,6 @@ import { untrack } from 'svelte'
 import { theme } from '../../theme/src/api'
 import { carried } from './carried'
 import { LookSync } from './look-sync'
-import { OwedMark } from './owed-mark'
 import { weekOwed } from './week'
 
 const HOLDER = 'orden:look-holder'
@@ -18,16 +17,14 @@ let started = false
 export async function syncLook(following: Following = {}): Promise<void> {
   if (started) return
   started = true
-  const [{ account, api, heardSettings, turnedDown }, { hub }, { forget, keep, keepJson, stored, storedText }] =
-    await Promise.all([import('../../accounts/src/api'), import('../../hub/src/api'), import('../../platform/src/api')])
+  const [{ account, AccountOwed, api, heardSettings }, { hub }, { keep, storedText }] = await Promise.all([
+    import('../../accounts/src/api'),
+    import('../../hub/src/api'),
+    import('../../platform/src/api'),
+  ])
   const wearable = following.wearable ?? ((look: Look) => look)
   const looks = new LookSync({
-    owing: new OwedMark('orden:look-owed', account, {
-      read: stored,
-      write: keepJson,
-      drop: forget,
-    }),
-    me: () => account.me,
+    owed: new AccountOwed('orden:look-owed'),
     who: () => account.user?.id ?? null,
     holder: {
       read: () => storedText(HOLDER),
@@ -44,16 +41,11 @@ export async function syncLook(following: Following = {}): Promise<void> {
       })
       return settings
     },
-    save: (me, look) =>
-      api.saveSettings(me, { look }).catch((error: unknown) => {
-        if (!turnedDown(error)) throw error
-      }),
   })
   const adopt = () => {
     if (account.me) void looks.adopt(account.me)
   }
   theme.picked(() => looks.picked())
-  account.forgetWithSession(() => looks.forget())
   hub.on('settings', adopt)
   hub.opened(adopt)
   if (following.resumes) {

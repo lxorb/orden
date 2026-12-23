@@ -1,75 +1,43 @@
 import { lookIn, type Look } from '@orden/sync-core'
-import type { OwedMark } from './owed-mark'
+import type { AccountOwed, SignIn } from '../../accounts/src/api'
 
-export interface LookWorld<Me> {
-  owing: OwedMark
-  me(): Me | null
+export interface LookWorld {
+  owed: AccountOwed
   who(): string | null
   holder: { read(): string | null; write(who: string): void }
   given(): boolean
   wearFirst(): Promise<void>
   look(): Look
   wear(look: Look): Promise<void>
-  read(me: Me): Promise<{ look?: unknown }>
-  save(me: Me, look: Look): Promise<unknown>
+  read(me: SignIn): Promise<{ look?: unknown }>
 }
-export class LookSync<Me> {
-  private session = 0
-  private sent = 0
-  private saving = 0
-  private owed = false
-  constructor(private readonly world: LookWorld<Me>) {}
+export class LookSync {
+  constructor(private readonly world: LookWorld) {}
   picked(): void {
-    this.sent++
-    const ticket = this.world.owing.mark()
-    const me = this.world.me()
-    if (me) void this.push(me, ticket)
+    const look = lookIn(this.world.look())
+    if (look) this.world.owed.send({ look })
   }
-  async adopt(me: Me): Promise<void> {
-    const session = this.session
+  async adopt(me: SignIn): Promise<void> {
+    const { owed, holder } = this.world
     const who = this.world.who()
-    const holder = this.world.holder.read()
-    if (who && holder !== who) {
-      if (holder !== null) {
-        this.world.owing.drop()
-        await this.world.wearFirst()
-      }
-      if (this.session !== session) return
-      this.world.holder.write(who)
+    const wearer = holder.read()
+    if (who && wearer !== who) {
+      if (wearer !== null) await this.world.wearFirst()
+      if (!me.stands()) return
+      holder.write(who)
     }
-    const owing = this.owed || (this.world.owing.standing && this.saving === 0)
-    if (owing) await this.push(me, this.world.owing.mark())
-    if (this.session !== session || this.owed) return
-    const asked = this.sent
+    await owed.settle(me)
+    if (!me.stands() || owed.standing) return
+    const asked = owed.sends
     let remote: { look?: unknown }
     try {
       remote = await this.world.read(me)
     } catch {
       return
     }
-    if (this.session !== session || this.sent !== asked || this.saving > 0) return
+    if (!me.stands() || owed.sends !== asked) return
     const theirs = lookIn(remote.look)
     if (theirs) await this.world.wear(theirs)
-    else if (!this.world.given()) await this.push(me, 0)
-  }
-  forget(): void {
-    this.session++
-    this.owed = false
-    this.saving = 0
-  }
-  private async push(me: Me, ticket: number): Promise<void> {
-    const look = lookIn(this.world.look())
-    if (!look) return
-    const session = this.session
-    this.owed = false
-    this.saving++
-    try {
-      await this.world.save(me, look)
-      if (this.session === session) this.world.owing.heard(ticket)
-    } catch {
-      if (this.session === session) this.owed = true
-    } finally {
-      if (this.session === session) this.saving--
-    }
+    else if (!this.world.given()) this.picked()
   }
 }

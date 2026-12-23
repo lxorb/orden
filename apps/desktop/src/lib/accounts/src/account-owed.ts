@@ -54,10 +54,10 @@ export class AccountOwed {
   }
   follows(): void {
     const who = account.user?.id
-    if (!who) return
+    if (!who || !this.reset) return
     const holder = storedText(`${this.key}:holder`)
     if (holder === who) return
-    if (holder !== null) this.reset?.(this.held()?.patch ?? {})
+    if (holder !== null) this.reset(this.held()?.patch ?? {})
     keep(`${this.key}:holder`, who)
   }
   get mine(): Kept | null {
