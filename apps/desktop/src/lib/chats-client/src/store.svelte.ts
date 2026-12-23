@@ -247,21 +247,23 @@ class Store {
     if (recopy) void this.here?.engine.recopy().catch(() => undefined)
   }
   private async loadBlocks(): Promise<void> {
-    const id = this.account
+    const before = this.blocked
     const said = await this.on.server.listBlocks().catch(() => null)
-    if (said && this.account === id) this.takeBlocks(said)
+    if (said && this.blocked === before) this.takeBlocks(said)
+  }
+  private async changeBlock(who: Who, on: boolean, asked: Promise<boolean>): Promise<boolean> {
+    const { here } = this
+    const done = await asked.catch(() => false)
+    const others = this.blocked.filter((one) => one !== who)
+    if (done && this.here === here) this.takeBlocks(on ? [...others, who] : others)
+    return done
   }
   async block(who: Who): Promise<boolean> {
     if (who === this.me || this.hidden.has(who)) return this.hidden.has(who)
-    if (!(await this.on.server.putBlock(who).catch(() => false))) return false
-    this.takeBlocks([...this.blocked, who])
-    return true
+    return this.changeBlock(who, true, this.on.server.putBlock(who))
   }
   async unblock(who: Who): Promise<boolean> {
-    if (!this.hidden.has(who)) return true
-    if (!(await this.on.server.dropBlock(who).catch(() => false))) return false
-    this.takeBlocks(this.blocked.filter((one) => one !== who))
-    return true
+    return !this.hidden.has(who) || this.changeBlock(who, false, this.on.server.dropBlock(who))
   }
   report(chat: string, about: { message?: string; who?: Who }, reason: string): Promise<boolean> {
     return this.on.server.sendReport(chat, { ...about, reason }).catch(() => false)
