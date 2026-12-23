@@ -1,5 +1,6 @@
 import { account, request, type SignIn } from '../../accounts/src/api'
-import { answer, isRecord, isString, keepJson, method, stored, wordSaid } from '../../platform/src/api'
+import { hub } from '../../hub/src/api'
+import { answer, isRecord, isString, keepJson, method, stored, whenBack, wordSaid } from '../../platform/src/api'
 import { type Kept, registrar } from './registrar'
 
 const KEPT = 'orden:chat-push'
@@ -9,9 +10,9 @@ function keptHere(): Kept | null {
   const { token, id, user } = held
   return isString(token) && isString(id) && isString(user) ? { token, id, user } : null
 }
-export function watchPush(app: string): () => void {
+export function watchPush(app: string): void {
   const read = method('pushToken')
-  if (!read) return () => undefined
+  if (!read) return
   let session: SignIn | null = null
   const { settle } = registrar({
     app,
@@ -28,18 +29,14 @@ export function watchPush(app: string): () => void {
     },
     zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
   })
-  answer('__ordenPushToken', () => void settle())
-  const online = () => void settle()
-  window.addEventListener('online', online)
-  const stop = $effect.root(() => {
+  const again = () => void settle()
+  answer('__ordenPushToken', again)
+  hub.opened(again)
+  whenBack(again)
+  $effect.root(() => {
     $effect(() => {
       session = account.me
       void settle()
     })
   })
-  return () => {
-    stop()
-    window.removeEventListener('online', online)
-    answer('__ordenPushToken', undefined)
-  }
 }
