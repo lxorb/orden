@@ -16,10 +16,10 @@ import {
   askFrom,
   challengeLooksRight,
   failure,
+  fieldsSent,
   issuer,
   resourceMatches,
   resourceUrl,
-  textFields,
   tooLong,
   unknownScopes,
   wantsWrite,
@@ -91,11 +91,8 @@ authorize.get('/authorize', async (context) => {
   if (problem) return backToClient(context.env, context.req.url, ask, problem)
   return page(context.env, emailStep(checked.client, ask, {}))
 })
-async function formOf(context: Context<{ Bindings: Env }>): Promise<Record<string, string | undefined>> {
-  return textFields(await context.req.parseBody().catch(() => ({})))
-}
 authorize.post('/authorize', async (context) => {
-  const form = await formOf(context)
+  const form = await fieldsSent(context.req)
   const ask = askFrom(form)
   const checked = await checkClient(context.env, ask)
   if ('problem' in checked) return page(context.env, refusal(checked.problem), 400)

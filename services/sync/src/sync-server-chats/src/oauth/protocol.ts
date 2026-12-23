@@ -1,4 +1,4 @@
-import { originAt, origins, type Env } from '../../../sync-server/src/api'
+import { objectIn, originAt, origins, textAtMost, type Env } from '../../../sync-server/src/api'
 export const SCOPES = ['notes:read', 'notes:write']
 export const GRANTS = ['authorization_code', 'refresh_token']
 export const issuer = (env: Env, at: string) => originAt(env, at)
@@ -52,9 +52,12 @@ export function resourceMatches(env: Env, given: string): boolean {
   }
   return origins(env).some((origin) => canonical(given) === canonical(`${origin}/mcp`))
 }
-export function textFields(parsed: Record<string, unknown>): Record<string, string | undefined> {
+const MOST_FORM_BYTES = 64 * 1024
+export async function fieldsSent({ raw }: { raw: Request }): Promise<Record<string, string | undefined>> {
+  const text = (await textAtMost(raw, MOST_FORM_BYTES)) ?? ''
+  if (!raw.headers.get('content-type')?.includes('json')) return Object.fromEntries(new URLSearchParams(text))
   const fields: Record<string, string> = {}
-  for (const [key, value] of Object.entries(parsed)) {
+  for (const [key, value] of Object.entries(objectIn(text) ?? {})) {
     if (typeof value === 'string') fields[key] = value
   }
   return fields

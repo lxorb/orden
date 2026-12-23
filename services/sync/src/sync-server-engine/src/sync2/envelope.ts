@@ -1,22 +1,13 @@
 import { frame, type Framed, unframe } from '@orden/sync-core'
 import type { Context } from 'hono'
-import { MOST_BODY_BYTES } from '../../../sync-server/src/api'
+import { bytesAtMost, MOST_BODY_BYTES, objectBody } from '../../../sync-server/src/api'
 
 const OCTETS = 'application/octet-stream'
 export async function requestBody(context: Context): Promise<unknown> {
-  const said = Number(context.req.header('content-length') ?? '')
-  if (Number.isFinite(said) && said > MOST_BODY_BYTES) return undefined
   const type = context.req.header('content-type') ?? ''
-  if (type.startsWith(OCTETS)) {
-    const bytes = new Uint8Array(await context.req.arrayBuffer())
-    if (bytes.length > MOST_BODY_BYTES) return undefined
-    return unframe(bytes) ?? undefined
-  }
-  try {
-    return await context.req.json()
-  } catch {
-    return undefined
-  }
+  if (!type.startsWith(OCTETS)) return (await objectBody(context)) ?? undefined
+  const bytes = await bytesAtMost(context.req.raw, MOST_BODY_BYTES)
+  return bytes ? (unframe(new Uint8Array(bytes)) ?? undefined) : undefined
 }
 function framed(context: Context): boolean {
   const type = context.req.header('content-type') ?? ''

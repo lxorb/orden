@@ -1,29 +1,12 @@
-import { type Context, Hono } from 'hono'
-import {
-  base64UrlOf,
-  digestOf,
-  type Env,
-  equals,
-  isObject,
-  newId,
-  now,
-  randomToken,
-  sha256,
-} from '../../../sync-server/src/api'
+import { Hono } from 'hono'
+import { base64UrlOf, digestOf, type Env, equals, newId, now, randomToken, sha256 } from '../../../sync-server/src/api'
 import { clientFor } from './clients'
-import { failure, GRANTS, resourceMatches, resourceUrl, SCOPES, textFields } from './protocol'
+import { failure, fieldsSent, GRANTS, resourceMatches, resourceUrl, SCOPES } from './protocol'
 
 const ACCESS_TTL = 24 * 60 * 60 * 1000
 export const MOST_CLIENTS_AN_ACCOUNT = 20
 export const MOST_CONNECTIONS = 200
 export const tokens = new Hono<{ Bindings: Env }>()
-async function tokenBody(context: Context<{ Bindings: Env }>): Promise<Record<string, string | undefined>> {
-  const type = context.req.header('content-type') ?? ''
-  const raw: unknown = type.includes('json')
-    ? await context.req.json<unknown>().catch(() => ({}))
-    : await context.req.parseBody().catch(() => ({}))
-  return textFields(isObject(raw) ? raw : {})
-}
 function credentials(
   header: string | undefined,
   body: Record<string, string | undefined>,
@@ -71,7 +54,7 @@ async function issue(grant: Grant) {
   return { reply, hashes }
 }
 tokens.post('/token', async (context) => {
-  const body = await tokenBody(context)
+  const body = await fieldsSent(context.req)
   const { id, secret } = credentials(context.req.header('authorization'), body)
   const invalidClient = () =>
     context.json(failure('invalid_client', 'unknown client or wrong secret'), 401, {

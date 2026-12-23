@@ -17,7 +17,7 @@ import { NOT_A_PROOF, NOT_A_VAULT, STALE, TAKEN, TOO_MANY_VAULTS } from './refus
 import { ITEM_COLUMNS, type ItemDb, itemRowOf, vaultRowOf } from './rows'
 import { bump, SEQ } from './seq'
 import { membersOf, tell, tellVault } from './tell'
-import { fieldsSent, jsonOf, optionalIn } from './trust-body'
+import { jsonOf, optionalIn } from './trust-body'
 
 export const vaults = new Hono<App>()
 vaults.put('/vaults/:id', async (context) => {
@@ -32,9 +32,8 @@ vaults.put('/vaults/:id', async (context) => {
   if (!isPassId(id) || !isCount(rev) || !isSealed(meta, MOST_META_BYTES)) {
     return context.json({ error: NOT_A_VAULT }, 400)
   }
-  const sent = await fieldsSent(context)
-  const proof = optionalIn(sent.proof, keyProofIn)
-  const accepted = optionalIn(sent.accepted, acceptedIn)
+  const proof = optionalIn(body.sent.proof, keyProofIn)
+  const accepted = optionalIn(body.sent.accepted, acceptedIn)
   if (proof === undefined || accepted === undefined) {
     return context.json({ error: NOT_A_PROOF }, 400)
   }
@@ -94,7 +93,7 @@ vaults.put('/vaults/:id', async (context) => {
 vaults.put('/vaults/:id/trust', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
-  const sent = await fieldsSent(context)
+  const { sent } = await readBody(context)
   const proof = optionalIn(sent.proof, keyProofIn)
   const accepted = optionalIn(sent.accepted, acceptedIn)
   const keyVersion = sent.keyVersion

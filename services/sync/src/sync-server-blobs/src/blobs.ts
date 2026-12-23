@@ -2,6 +2,7 @@ import { DIAGRAM_SCHEMES, diagramKey } from '@orden/markdown/diagrams'
 import { Hono } from 'hono'
 import {
   type App,
+  bytesAtMost,
   type Env,
   hooks,
   isHash,
@@ -55,17 +56,15 @@ blobs.put('/:hash', async (context) => {
   if (limit === undefined) {
     return context.json({ error: 'images, PDFs and a site’s own css or js only' }, 415)
   }
-  const declared = Number(context.req.header('content-length') ?? 0)
-  if (declared > limit) return context.json({ error: 'that file is too big' }, 413)
   const { mine, there } = await held(context.env, user.id, hash)
   const asked = context.req.query('space')
   if (mine && (await context.env.NOTES.head(blobKey(hash)))?.httpMetadata?.contentType !== BYTES) {
     await homePicture(context.env, user, asked, hash)
     return context.json({ hash, stored: false })
   }
-  const body = await context.req.arrayBuffer()
+  const body = await bytesAtMost(context.req.raw, limit)
+  if (!body) return context.json({ error: 'that file is too big' }, 413)
   if (!body.byteLength) return context.json({ error: 'nothing to store' }, 400)
-  if (body.byteLength > limit) return context.json({ error: 'that file is too big' }, 413)
   const verified = (await sha256(body)) === hash && !spellsADiagramName(body)
   if (!verified && type !== 'image/svg+xml') return context.json({ error: WRONG_BYTES }, 400)
   const drawn = said((name) => context.req.header(name), 'diagram')

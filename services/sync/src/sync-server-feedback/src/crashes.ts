@@ -42,17 +42,15 @@ interface ReportRow {
 }
 export const crashes = new Hono<App>()
 crashes.post('/', async (context) => {
-  const read = await jsonAtMost(context, MOST_BYTES, 'a report is at most 128 KB')
-  if ('error' in read) return context.json(read, 400)
-  const report = crashReportOf(read.sent)
-  if (typeof report === 'string') return context.json({ error: report }, 400)
   const env = context.env
-  const known = await env.DB.prepare('select 1 as here from crash_reports where id = ?').bind(report.id).first()
-  if (known) return context.json({ ok: true, id: report.id })
   const machine = machineOf(context.req)
   const allowed =
     (await within(env, 'crash-from', machine && (await sha256(machine)))) && (await within(env, 'crashes', 'all'))
   if (!allowed) return context.json({ error: TRY_IN_AN_HOUR }, 429)
+  const read = await jsonAtMost(context, MOST_BYTES, 'a report is at most 128 KB')
+  if ('error' in read) return context.json(read, 400)
+  const report = crashReportOf(read.sent)
+  if (typeof report === 'string') return context.json({ error: report }, 400)
   const signature = await signatureOf(report)
   const at = now()
   const added = await env.DB.prepare(

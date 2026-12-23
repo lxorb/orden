@@ -39,7 +39,7 @@ import {
 } from './refusals'
 import { bump, SEQ } from './seq'
 import { tellVault } from './tell'
-import { fieldsSent, jsonOf, optionalIn } from './trust-body'
+import { jsonOf, optionalIn } from './trust-body'
 
 export const members = new Hono<App>()
 const LONGEST_ADDRESS = 320
@@ -103,9 +103,8 @@ members.post('/vaults/:id/invites', async (context) => {
   if (key !== null && (!isSealed(key, MOST_KEY_BYTES) || !isCount(keyVersion))) {
     return context.json({ error: NOT_A_KEY }, 400)
   }
-  const sent = await fieldsSent(context)
-  const vouch = vouchIn(sent.vouch)
-  const pin = optionalIn(sent.pin, pinIn)
+  const vouch = vouchIn(body.sent.vouch)
+  const pin = optionalIn(body.sent.pin, pinIn)
   if (vouch === undefined || pin === undefined) return context.json({ error: NOT_A_PROOF }, 400)
   const held = await vaultFor(context, id, 'manager')
   if (held instanceof Response) return held
@@ -210,7 +209,7 @@ members.put('/vaults/:id/members/:email', async (context) => {
   const role = invitedRole(body.text('role', 16))
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!role) return context.json({ error: NOT_A_ROLE }, 400)
-  const vouch = vouchIn((await fieldsSent(context)).vouch)
+  const vouch = vouchIn(body.sent.vouch)
   if (vouch === undefined) return context.json({ error: NOT_A_PROOF }, 400)
   const held = await vaultFor(context, id, 'manager')
   if (held instanceof Response) return held
@@ -290,7 +289,7 @@ members.put('/vaults/:id/owner', async (context) => {
   const email = normaliseEmail(body.text('email', LONGEST_ADDRESS) ?? '')
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!isEmail(email)) return context.json({ error: NOT_AN_EMAIL }, 400)
-  const handover = vouchIn((await fieldsSent(context)).handover)
+  const handover = vouchIn(body.sent.handover)
   if (handover === undefined) return context.json({ error: NOT_A_PROOF }, 400)
   const held = await vaultFor(context, id, 'owner')
   if (held instanceof Response) return held

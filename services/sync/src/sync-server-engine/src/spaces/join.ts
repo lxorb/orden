@@ -203,7 +203,6 @@ join.post('/:token', async (context) => {
   }
   if (needsAccount(found)) return context.json({ error: SIGN_IN_FIRST, signIn: true }, 403)
   if (who) return await asAGuest(context, found, who.guest)
-  if (await askingAgain(context)) return context.json({ error: NO_LONGER_WAITING }, 410)
   return await asNobody(context, found)
 })
 join.delete('/:token', async (context) => {
@@ -283,8 +282,9 @@ async function asAGuest(context: Reply, found: Link, guest: Guest) {
 }
 async function asNobody(context: Reply, found: Link) {
   const { env } = context
-  if (!(await roomForAGuest(env, found))) return linkIsBusy(context)
   const body = await readBody(context)
+  if (body.flag('again')) return context.json({ error: NO_LONGER_WAITING }, 410)
+  if (!(await roomForAGuest(env, found))) return linkIsBusy(context)
   const device = body.text('device', DEVICE_LIMIT) ?? null
   const said = body.text('name', NAME_LIMIT * 8)
   const address = body.text('email', EMAIL_LIMIT)

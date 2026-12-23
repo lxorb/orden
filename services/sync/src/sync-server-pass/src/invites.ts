@@ -1,18 +1,18 @@
 import { acceptedIn } from '@orden/pass/wire'
 import { Hono } from 'hono'
-import type { App } from '../../sync-server/src/api'
+import { type App, readBody } from '../../sync-server/src/api'
 import { membershipOf } from './access'
 import { NO_SUCH_INVITE, NOT_A_PROOF, NOT_READY } from './refusals'
 import { vaultRowOf } from './rows'
 import { bump, SEQ } from './seq'
 import { tellVault } from './tell'
-import { fieldsSent, jsonOf, optionalIn } from './trust-body'
+import { jsonOf, optionalIn } from './trust-body'
 
 export const invites = new Hono<App>()
 invites.post('/invites/:vault/accept', async (context) => {
   const user = context.get('user')
   const vault = context.req.param('vault')
-  const accepted = optionalIn((await fieldsSent(context)).accepted, acceptedIn)
+  const accepted = optionalIn((await readBody(context)).sent.accepted, acceptedIn)
   if (accepted === undefined) return context.json({ error: NOT_A_PROOF }, 400)
   const held = await membershipOf(context.env, vault, user.email)
   if (held?.deleted_at !== null || (held.state !== 'pending' && held.state !== 'confirm')) {

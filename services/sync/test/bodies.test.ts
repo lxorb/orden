@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { aSpace } from './space-field'
 import { call } from './harness'
-import { MOST_BODY_BYTES, objectBody } from '../src/sync-server/src/api'
+import { bytesAtMost, MOST_BODY_BYTES, objectBody } from '../src/sync-server/src/api'
 import { MAX_NOTE_BYTES } from '../src/sync-server-engine/src/api'
 
 const at = aSpace()
@@ -36,19 +36,41 @@ test('a connector token is read-only unless the body says otherwise', async () =
   await mint({ body: { readOnly: false } })
   expect(await readOnly()).toBe(false)
 })
-test('a body that says it is longer than the ceiling is never read', async () => {
+test('a body is read no further than the ceiling, whether or not it says how long it is', async () => {
+  const piece = new Uint8Array(1024 * 1024)
   let read = 0
-  const of = (length: number) => ({
-    req: {
-      json: <T>() => {
-        read += 1
-        return Promise.resolve({ a: 1 } as T)
+  const asked = (headers: Record<string, string>) => {
+    const body = new ReadableStream<Uint8Array>({
+      pull: (into) => {
+        read += piece.length
+        into.enqueue(piece)
       },
-      header: (name: string) => (name === 'content-length' ? String(length) : undefined),
-    },
-  })
-  expect(await objectBody(of(MOST_BODY_BYTES + 1))).toBeNull()
-  expect(read).toBe(0)
-  expect(await objectBody(of(MOST_BODY_BYTES))).toEqual({ a: 1 })
+    })
+    return {
+      req: { raw: new Request('https://orden.test', { method: 'POST', headers, body, duplex: 'half' } as object) },
+    }
+  }
+  expect(await objectBody(asked({ 'content-length': String(MOST_BODY_BYTES + 1) }))).toBeNull()
+  expect(read).toBeLessThanOrEqual(piece.length)
+  expect(await objectBody(asked({}))).toBeNull()
+  expect(read).toBeLessThanOrEqual(MOST_BODY_BYTES + 3 * piece.length)
   expect(MOST_BODY_BYTES).toBeGreaterThan(MAX_NOTE_BYTES)
+})
+test('bytes of any length up to the ceiling arrive whole, however they are cut and whatever length is said', async () => {
+  const cut = (sizes: number[], headers = {}) =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start: (into) => {
+          for (const [at, size] of sizes.entries()) into.enqueue(new Uint8Array(size).fill(at + 1))
+          into.close()
+        },
+      }),
+      { headers },
+    )
+  const whole = [1, 2, 2, 3, 3, 3]
+  for (const headers of [{}, { 'content-length': '6' }, { 'content-length': '2' }, { 'content-length': '8' }]) {
+    expect([...new Uint8Array((await bytesAtMost(cut([1, 2, 3], headers), 8)) ?? [])]).toEqual(whole)
+  }
+  expect(await bytesAtMost(cut([1, 2, 3]), 5)).toBeNull()
+  expect((await bytesAtMost(new Response(null), 5))?.byteLength).toBe(0)
 })

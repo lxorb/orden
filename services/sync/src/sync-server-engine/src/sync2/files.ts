@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import {
   among,
   type App,
+  bytesAtMost,
   type Env,
   fits,
   fitsSql,
@@ -189,16 +190,13 @@ v2Blobs.put('/:hash', async (context) => {
   const who = context.get('who')
   const hash = context.req.param('hash').toLowerCase()
   if (!isHash(hash)) return context.json({ error: NOT_A_HASH }, 400)
-  if (Number(context.req.header('content-length') ?? 0) > ONE_REQUEST) {
-    return context.json({ error: TOO_BIG }, 413)
-  }
   const writing = await writingTo(context.env, who, context.req.query('space'))
   if ('refused' in writing) return context.json({ error: writing.refused }, writing.status)
   const { space, owner } = writing
   const { mine } = await held(context.env, owner, hash)
   if (mine && who.kind === 'user') return context.json({ hash, stored: false })
-  const body = await context.req.arrayBuffer()
-  if (body.byteLength > ONE_REQUEST) return context.json({ error: TOO_BIG }, 413)
+  const body = await bytesAtMost(context.req.raw, ONE_REQUEST)
+  if (!body) return context.json({ error: TOO_BIG }, 413)
   if ((await sha256(body)) !== hash || spellsADiagramName(body)) {
     return context.json({ error: WRONG_BYTES }, 400)
   }

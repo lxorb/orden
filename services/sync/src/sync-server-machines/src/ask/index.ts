@@ -1,5 +1,14 @@
 import { Hono } from 'hono'
-import { readBody, within, forgetKey, keyFor, mayStore, setKey, type App } from '../../../sync-server/src/api'
+import {
+  bytesAtMost,
+  readBody,
+  within,
+  forgetKey,
+  keyFor,
+  mayStore,
+  setKey,
+  type App,
+} from '../../../sync-server/src/api'
 import { heard, PIECE_SECONDS, shortEnough } from './heard'
 
 const MOST_WAV = 4 * 1024 * 1024
@@ -23,13 +32,9 @@ ask.delete('/key', async (context) => {
 })
 ask.post('/heard', async (context) => {
   const user = context.get('user')
-  const declared = Number(context.req.header('content-length') ?? '')
-  if (Number.isFinite(declared) && declared > MOST_WAV) {
-    return context.json({ error: 'that is too much audio' }, 413)
-  }
-  const wav = await context.req.arrayBuffer()
+  const wav = await bytesAtMost(context.req.raw, MOST_WAV)
+  if (!wav) return context.json({ error: 'that is too much audio' }, 413)
   if (!wav.byteLength) return context.json({ error: 'send some audio' }, 400)
-  if (wav.byteLength > MOST_WAV) return context.json({ error: 'that is too much audio' }, 413)
   if (!shortEnough(wav, PIECE_SECONDS)) return context.json({ error: 'that piece is too long' }, 413)
   if (!(await within(context.env, 'said', user.id))) {
     return context.json({ error: 'that is a lot of listening - try again later' }, 429)

@@ -1,6 +1,6 @@
 import { aliasedArgs, missingArgument, refusedArguments } from '@orden/contracts'
 import { Hono } from 'hono'
-import { isObject, SIGN_IN, shownWords, type Env } from '../../../sync-server/src/api'
+import { isObject, objectBody, SIGN_IN, shownWords, type Env } from '../../../sync-server/src/api'
 import { challenge } from '../../../sync-server-chats/src/api'
 import { bearer } from './tokens'
 import { CHAT_TOOLS, callChatTool } from './chats'
@@ -48,7 +48,7 @@ mcp.post('/', async (context) => {
       'www-authenticate': challenge(context.env, context.req.url, !!header),
     })
   }
-  const request = fields(await context.req.json<unknown>().catch(() => null))
+  const request = (await objectBody(context)) ?? {}
   const method = typeof request.method === 'string' ? request.method : ''
   if (!method) return context.json({ error: 'not a request' }, 400)
   if (method.startsWith('notifications/')) return new Response(null, { status: 202 })

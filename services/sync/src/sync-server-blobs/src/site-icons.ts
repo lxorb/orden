@@ -172,7 +172,7 @@ async function pictureFrom(source: string): Promise<Picture | null> {
     const type = (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
     if (!type || !TYPES.has(type)) return null
     const bytes = await bytesAtMost(response, MOST_PICTURE_BYTES)
-    return bytes && bytes.length > 0 ? await withHash(bytes, type) : null
+    return bytes?.byteLength ? await withHash(new Uint8Array(bytes), type) : null
   } catch {
     return null
   }

@@ -1,7 +1,7 @@
 import { MOST_FILE_PARTS, MOST_SEALED_PART } from '@orden/pass/file-sizes'
 import { isPassId } from '@orden/pass/wire'
 import { type Context, Hono } from 'hono'
-import { type App, type Env, fits, now, OUT_OF_SPACE } from '../../sync-server/src/api'
+import { type App, bytesAtMost, type Env, fits, now, OUT_OF_SPACE } from '../../sync-server/src/api'
 import { holdsSql, vaultFor } from './access'
 import { NO_SUCH_FILE, NO_SUCH_ITEM, NOT_A_FILE, TAKEN } from './refusals'
 import { FILE_OBJECT } from './rows'
@@ -82,12 +82,11 @@ files.put('/files/:vault/:item/:file', async (context) => {
   if (declared === undefined || !/^\d+$/.test(declared)) {
     return context.json({ error: SAY_THE_LENGTH }, 411)
   }
-  if (Number(declared) > MOST_SEALED_PART) return context.json({ error: TOO_BIG }, 413)
   const known = await writable(context, ids, parts)
   if (known instanceof Response) return known
-  const body = await context.req.arrayBuffer()
+  const body = await bytesAtMost(context.req.raw, MOST_SEALED_PART)
+  if (!body) return context.json({ error: TOO_BIG }, 413)
   if (!body.byteLength) return context.json({ error: NOT_A_FILE }, 400)
-  if (body.byteLength > MOST_SEALED_PART) return context.json({ error: TOO_BIG }, 413)
   const before = known.find((one) => one.part === part)
   const replacing = before?.user_id === user.id ? before.size : 0
   if (!(await fits(context.env, user.id, body.byteLength, replacing))) {

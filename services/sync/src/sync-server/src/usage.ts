@@ -117,15 +117,15 @@ function fresh(event: UsageEvent, today: string): boolean {
 }
 export const usage = new Hono<App>()
 usage.post('/', async (context) => {
-  const read = await jsonAtMost(context, MOST_BYTES, 'a batch is at most 256 KB')
-  if ('error' in read) return context.json(read, 400)
-  const batch = usageBatchOf(read.sent)
-  if (typeof batch === 'string') return context.json({ error: batch }, 400)
   const env = context.env
   const machine = machineOf(context.req)
   const allowed =
     (await within(env, 'usage-from', machine && (await sha256(machine)))) && (await within(env, 'usage', 'all'))
   if (!allowed) return context.json({ error: TRY_IN_AN_HOUR }, 429)
+  const read = await jsonAtMost(context, MOST_BYTES, 'a batch is at most 256 KB')
+  if ('error' in read) return context.json(read, 400)
+  const batch = usageBatchOf(read.sent)
+  if (typeof batch === 'string') return context.json({ error: batch }, 400)
   const at = now()
   const today = dayOf(at)
   const kept = batch.events.filter((one) => fresh(one, today) && fromRelease(one))
