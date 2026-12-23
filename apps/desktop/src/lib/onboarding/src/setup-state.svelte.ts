@@ -16,7 +16,6 @@ interface Issue {
 }
 const blank = (): Answers => ({ browser: null, notes: null, code: null })
 class Setup {
-  step = $state<Step>('account')
   answers = $state<Answers>(blank())
   forward = $state(true)
   issues = $state.raw<Issue[]>([])
@@ -28,8 +27,11 @@ class Setup {
   connected = $state(false)
   mcp = $state.raw<readonly unknown[]>([])
   mcpFound = $state(false)
-  private trail: Step[] = []
+  private trail = $state.raw<readonly Step[]>([])
   private told = 0
+  get step(): Step {
+    return this.trail.at(-1) ?? 'account'
+  }
   resume() {
     if (this.trail.length) return
     const kept = readProgress()
@@ -37,7 +39,7 @@ class Setup {
     this.answers = kept.answers
     this.assumeCoding()
     this.signedIn = kept.signedIn
-    this.open(kept.step, kept.trail)
+    this.open(kept.trail)
   }
   private waiting: (() => void) | null = null
   start(signedIn: boolean) {
@@ -66,19 +68,18 @@ class Setup {
     this.signedIn = signedIn
     this.answers = blank()
     this.assumeCoding()
-    this.open(firstStep(this.answers, this.reach))
+    this.open([firstStep(this.answers, this.reach)])
   }
   private assumeCoding() {
     if (!this.linux || this.answers.code !== null) return
     this.answers = { ...this.answers, code: 'yes' }
     void settleCoding(true, true)
   }
-  private open(step: Step, trail: Step[] = [step]) {
-    this.step = step
+  private open(trail: readonly Step[]) {
     this.trail = trail
     gate.showing = true
     this.keep()
-    stepped(`setup-${step}`)
+    stepped(`setup-${this.step}`)
   }
   async look() {
     void this.lookForMcp()
@@ -135,8 +136,7 @@ class Setup {
     if (from !== this.step) return
     const step = stepAfter(this.step, this.answers, this.reach)
     this.forward = true
-    this.trail.push(step)
-    this.step = step
+    this.trail = [...this.trail, step]
     this.keep()
     stepped(`setup-${step}`)
   }
@@ -145,7 +145,6 @@ class Setup {
     if (!earlier.length) return
     this.trail = earlier
     this.forward = false
-    this.step = this.trail.at(-1) ?? 'account'
     this.keep()
   }
   tell(text: string | null) {
