@@ -48,12 +48,15 @@ type Mark =
 function context() {
   const marks: Mark[] = []
   const colours: string[] = []
-  const copies: { image: unknown; x: number; y: number; scale: number }[] = []
   const transform = { a: 1, e: 0, f: 0 }
   let outline: Rect[] = []
   let clip: Rect[] | null = null
   const self = {} as unknown as HTMLCanvasElement
   const all = { left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 }
+  const rectOf = (left: number, top: number, wide: number, tall: number) => ({
+    ...{ left, top },
+    ...{ right: left + wide, bottom: top + tall },
+  })
   const ctx = {
     globalAlpha: 1,
     globalCompositeOperation: 'source-over',
@@ -64,8 +67,8 @@ function context() {
     setTransform: (a: number, _b: number, _c: number, _d: number, e: number, f: number) => {
       Object.assign(transform, { a, e, f })
     },
-    clearRect: (x: number, y: number, wide: number, tall: number) => {
-      marks.push({ kind: 'clear', rect: { left: x, top: y, right: x + wide, bottom: y + tall } })
+    clearRect: (...of: Parameters<typeof rectOf>) => {
+      marks.push({ kind: 'clear', rect: rectOf(...of) })
     },
     createPattern: () => null,
     save: () => undefined,
@@ -75,8 +78,8 @@ function context() {
     beginPath: () => {
       outline = []
     },
-    rect: (x: number, y: number, wide: number, tall: number) => {
-      outline.push({ left: x, top: y, right: x + wide, bottom: y + tall })
+    rect: (...of: Parameters<typeof rectOf>) => {
+      outline.push(rectOf(...of))
     },
     clip: () => {
       clip = outline
@@ -84,33 +87,26 @@ function context() {
     fill: () => {
       colours.push(ctx.fillStyle)
       if (!filling.strokes.length) return
-      marks.push({
-        kind: 'fill',
-        rect: clip?.[0] ?? all,
-        clip: clip ?? [all],
-        strokes: filling.strokes,
-        scale: transform.a,
-        x: transform.e,
-        y: transform.f,
-      })
+      const { a: scale, e: x, f: y } = transform
+      const { strokes } = filling
+      marks.push({ kind: 'fill', rect: clip?.[0] ?? all, clip: clip ?? [all], strokes, scale, x, y })
       filling.strokes = []
     },
     stroke: () => undefined,
-    drawImage: (image: unknown, x: number, y: number) => {
-      copies.push({ image, x, y, scale: transform.a })
-    },
+    drawImage: () => undefined,
   }
-  return { ctx: ctx as unknown as Paintable, marks, colours, copies, self }
+  return { ctx: ctx as unknown as Paintable, marks, colours, self }
 }
+type Surface = ReturnType<typeof context>
 interface Shelved {
   scale: number
   shown: boolean
   gone: boolean
-  made: ReturnType<typeof context>[]
-  put: { across: number; down: number }[]
+  made: Surface[]
+  put: string[]
 }
 function surfaces() {
-  const made: ReturnType<typeof context>[] = []
+  const made: Surface[] = []
   const shelves: Shelved[] = []
   const make = (scale: number) => {
     const shelf: Shelved = { scale, shown: false, gone: false, made: [], put: [] }
@@ -123,7 +119,7 @@ function surfaces() {
         return { image: one.self, context: one.ctx }
       },
       put: (_surface: unknown, across: number, down: number) => {
-        shelf.put.push({ across, down })
+        shelf.put.push(`${across},${down}`)
       },
       drop: () => undefined,
       show: (on: boolean) => {
@@ -134,7 +130,7 @@ function surfaces() {
       },
     }
   }
-  return { made, make, shelves }
+  return { made, shelves, tiles: new InkTiles(make) }
 }
 function reaches(stroke: InkStroke, px: number, py: number, scale: number, x: number, y: number) {
   const box = strokeBox(stroke)
@@ -161,7 +157,7 @@ function shown(marks: readonly Mark[], px: number, py: number): string[] {
   return out.sort()
 }
 function check(
-  made: ReturnType<typeof surfaces>['made'],
+  made: readonly Surface[],
   strokes: readonly InkStroke[],
   at: ReturnType<typeof view>,
   gone: readonly InkStroke[] = [],
@@ -218,39 +214,23 @@ function reachesTile(stroke: InkStroke, scale: number, x: number, y: number) {
     (box.y + box.height) * scale + y + 1 > 0
   )
 }
-function plane(count: number, across = 100, spacing = 120): InkStroke[] {
-  const strokes: InkStroke[] = []
-  for (let one = 0; one < count; one++) {
-    const x = (one % across) * spacing
-    const y = Math.floor(one / across) * spacing
-    const points = []
-    for (let step = 0; step < 6; step++) {
-      points.push({
-        x: x + step * 8,
-        y: y + step * 2,
-        pressure: 0.5,
-        tiltX: 0,
-        tiltY: 0,
-        t: step * 10,
-      })
-    }
-    strokes.push({ id: `s${one}`, tool: 'pen', color: 'ink', size: 3, points })
-  }
-  return strokes
-}
-const drawn = (id: string, x: number, y: number, tool: InkStroke['tool'] = 'pen'): InkStroke => ({
-  id,
-  tool,
-  color: 'ink',
-  size: 3,
-  points: [0, 1, 2, 3].map((step) => ({
-    x: x + step * 10,
-    y,
-    pressure: 0.5,
-    tiltX: 0,
-    tiltY: 0,
-    t: step * 10,
+const line = (id: string, count: number, at: (step: number) => { x: number; y: number }): InkStroke => ({
+  ...{ id, tool: 'pen', color: 'ink', size: 3 },
+  points: Array.from({ length: count }, (_, step) => ({
+    ...at(step),
+    ...{ pressure: 0.5, tiltX: 0, tiltY: 0, t: step * 10 },
   })),
+})
+const plane = (count: number, across = 100, spacing = 120): InkStroke[] =>
+  Array.from({ length: count }, (_, one) =>
+    line(`s${one}`, 6, (step) => ({
+      x: (one % across) * spacing + step * 8,
+      y: Math.floor(one / across) * spacing + step * 2,
+    })),
+  )
+const drawn = (id: string, x: number, y: number, over: Partial<InkStroke> = {}): InkStroke => ({
+  ...line(id, 4, (step) => ({ x: x + step * 10, y })),
+  ...over,
 })
 const view = (x: number, y: number, scale = 1) => ({
   camera: { x, y, scale },
@@ -259,7 +239,6 @@ const view = (x: number, y: number, scale = 1) => ({
   ratio: 1,
 })
 const whole = view(6000, 6000, 0.05)
-const palette = {}
 function settle(paint: () => boolean, most = 400): number[] {
   const each: number[] = []
   for (let frame = 0; frame < most; frame++) {
@@ -270,7 +249,23 @@ function settle(paint: () => boolean, most = 400): number[] {
   }
   throw new Error('the ink never finished arriving')
 }
-const sum = (list: readonly number[]) => list.reduce((all, one) => all + one, 0)
+const sum = (list: Iterable<number>) => [...list].reduce((all, one) => all + one, 0)
+const without = (strokes: readonly InkStroke[], ...ids: string[]) => strokes.filter((one) => !ids.includes(one.id))
+function painted(strokes: readonly InkStroke[], at: ReturnType<typeof view>, palette: Record<string, string> = {}) {
+  const { tiles, made, shelves } = surfaces()
+  const paint = (now: readonly InkStroke[], to = at, colours = palette, picked?: Set<string>) =>
+    settle(() => tiles.paint(now, to, colours, picked))
+  return { tiles, made, shelves, paint, first: paint(strokes) }
+}
+function ticking(by: number, then: () => void) {
+  let clock = 0
+  const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += by))
+  try {
+    then()
+  } finally {
+    now.mockReturnValue(0)
+  }
+}
 function expected(strokes: readonly InkStroke[], at: ReturnType<typeof view>): Map<string, number> {
   const scale = at.camera.scale * at.ratio
   const side = TILE / scale
@@ -301,24 +296,21 @@ function expected(strokes: readonly InkStroke[], at: ReturnType<typeof view>): M
   }
   return out
 }
-describe('a plane seen whole, arriving', () => {
+describe('ink arriving', () => {
   test('fills a frame of budget at a time, and every tile is filled once, a crowded one a piece at a time', () => {
     const strokes = plane(10_000)
-    const tiles = new InkTiles(surfaces().make)
-    const frames: number[] = []
+    const { tiles } = surfaces()
     const outlines: number[] = []
     const filings: number[] = []
     const filing = vi.spyOn(InkGrid.prototype, 'add')
-    for (let owed = true; owed;) {
-      const filled = strokesFilled()
+    const frames = settle(() => {
       const traced = CountingPath.traced
       const filed = filing.mock.calls.length
-      owed = tiles.paint(strokes, whole, palette)
-      frames.push(strokesFilled() - filled)
+      const owed = tiles.paint(strokes, whole, {})
       outlines.push(CountingPath.traced - traced)
       filings.push(filing.mock.calls.length - filed)
-      if (frames.length > 400) throw new Error('the ink never finished arriving')
-    }
+      return owed
+    })
     filing.mockRestore()
     expect(frames.length).toBeGreaterThan(1)
     frames.forEach((filled, at) => {
@@ -327,171 +319,112 @@ describe('a plane seen whole, arriving', () => {
     })
     expect(sum(filings)).toBe(strokes.length)
     expect(sum(outlines)).toBe(strokes.length)
-    const once = sum([...expected(strokes, whole).values()])
+    const once = sum(expected(strokes, whole).values())
     expect(sum(frames)).toBeGreaterThanOrEqual(once)
     expect(sum(frames)).toBeLessThanOrEqual(once * 1.5)
   })
-  test('every tile of a plane seen whole shows what is on it, and nothing else', () => {
-    const strokes = plane(3_000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, whole, palette))
-    check(made, strokes, whole)
-  })
-  test('a plane that fits in a frame arrives in one', () => {
+  test('that fits in a frame arrives in one, and on a slow machine stops when the frame is spent', () => {
     const strokes = plane(200, 20)
-    const tiles = new InkTiles(surfaces().make)
-    expect(settle(() => tiles.paint(strokes, view(1000, 1000), palette))).toHaveLength(1)
-  })
-  test('a machine too slow for a frame of budget stops filling when the frame is spent, and the rest follow', () => {
-    const strokes = plane(200, 20)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
     const at = view(1000, 1000)
-    let clock = 0
-    const ticking = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 4))
-    try {
-      expect(settle(() => tiles.paint(strokes, at, palette)).length).toBeGreaterThan(1)
-    } finally {
-      ticking.mockReturnValue(0)
-    }
-    check(made, strokes, at)
+    expect(painted(strokes, at).first).toHaveLength(1)
+    ticking(4, () => {
+      const { made, first } = painted(strokes, at)
+      expect(first.length).toBeGreaterThan(1)
+      check(made, strokes, at)
+    })
   })
-})
-describe('strokes that arrive together on a machine too slow for all of them', () => {
-  test.each([4, 2, 1])('are each painted once, never over themselves, at %i ms a look at the clock', (tick) => {
+  test.each([4, 2, 1])('together is painted once, never over itself, at %i ms a look at the clock', (tick) => {
     const strokes = plane(200, 20)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
     const at = view(1000, 600)
-    settle(() => tiles.paint(strokes, at, palette))
-    let clock = 0
-    const ticking = vi.spyOn(performance, 'now').mockImplementation(() => (clock += tick))
-    try {
-      const more = [...strokes, ...[0, 1, 2, 3, 4].map((one) => drawn(`new${one}`, 800 + one * 45, 600 + one * 30))]
-      let owed = true
-      for (let frame = 0; owed && frame < 100; frame++) {
-        owed = tiles.paint(more, at, palette)
+    const { tiles, made } = painted(strokes, at)
+    const more = [...strokes, ...[0, 1, 2, 3, 4].map((one) => drawn(`new${one}`, 800 + one * 45, 600 + one * 30))]
+    ticking(tick, () => {
+      settle(() => {
+        const owed = tiles.paint(more, at, {})
         check(made, more, at)
-      }
-      expect(owed).toBe(false)
-    } finally {
-      ticking.mockReturnValue(0)
-    }
+        return owed
+      }, 100)
+    })
   })
 })
 describe('moving over a plane already painted', () => {
-  test('a pan back and forth over painted plane fills nothing', () => {
+  test('back and forth fills nothing, nor do the same colours read off the theme again', () => {
     const strokes = plane(10_000)
-    const tiles = new InkTiles(surfaces().make)
-    settle(() => tiles.paint(strokes, view(3000, 3000), palette))
-    settle(() => tiles.paint(strokes, view(3300, 3100), palette))
+    const { tiles, paint } = painted(strokes, view(3000, 3000), { ink: 'black' })
+    paint(strokes, view(3300, 3100))
     const before = strokesFilled()
     for (let frame = 0; frame < 40; frame++) {
       const at = frame % 2 ? view(3000, 3000) : view(3300, 3100)
-      expect(tiles.paint(strokes, at, palette)).toBe(false)
+      expect(tiles.paint(strokes, at, { ink: 'black' })).toBe(false)
     }
     expect(strokesFilled() - before).toBe(0)
   })
-  test('a pan onto new plane fills only the tiles it uncovered', () => {
+  test('onto new plane fills only the tiles it uncovered', () => {
     const strokes = plane(10_000)
-    const tiles = new InkTiles(surfaces().make)
     const from = view(3000, 3000)
     const to = view(3600, 3000)
-    settle(() => tiles.paint(strokes, from, palette))
-    const filled = sum(settle(() => tiles.paint(strokes, to, palette)))
     const before = expected(strokes, from)
     const uncovered = sum([...expected(strokes, to)].filter(([tile]) => !before.has(tile)).map(([, count]) => count))
-    expect(filled).toBeGreaterThan(0)
-    expect(filled).toBe(uncovered)
+    expect(uncovered).toBeGreaterThan(0)
+    expect(sum(painted(strokes, from).paint(strokes, to))).toBe(uncovered)
   })
-  test('puts each tile with ink in its place on the grid once, and shows it', () => {
-    const strokes = plane(400, 20)
-    const { make, shelves } = surfaces()
-    const tiles = new InkTiles(make)
-    const at = view(1000.3, 1000.7)
-    settle(() => tiles.paint(strokes, at, palette))
-    tiles.paint(strokes, at, palette)
-    const [shelf] = shelves
-    expect(shelves).toHaveLength(1)
-    expect(shelf?.shown).toBe(true)
-    expect(shelf?.put.map(({ across, down }) => `${across},${down}`).sort()).toEqual(
-      [...expected(strokes, at).keys()].sort(),
-    )
-  })
-  test('the same colours read off the theme again paint nothing again', () => {
-    const strokes = plane(10_000)
-    const tiles = new InkTiles(surfaces().make)
-    const at = view(3000, 3000)
-    settle(() => tiles.paint(strokes, at, { ink: 'black', yellow: 'gold' }))
-    const before = strokesFilled()
-    for (let move = 0; move < 20; move++) {
-      expect(tiles.paint(strokes, at, { ink: 'black', yellow: 'gold' })).toBe(false)
+  test('puts each tile with ink in its place on the grid once, and gives a tile without any no pixels', () => {
+    for (const [strokes, at] of [
+      [plane(400, 20), view(1000.3, 1000.7)],
+      [plane(4, 2, 2000), view(1000, 1000, 0.25)],
+    ] as const) {
+      const { shelves, made, paint } = painted(strokes, at)
+      paint(strokes)
+      const tiles = [...expected(strokes, at).keys()].sort()
+      expect(shelves).toHaveLength(1)
+      expect(shelves[0]?.shown).toBe(true)
+      expect(shelves[0]?.put.sort()).toEqual(tiles)
+      expect(made).toHaveLength(tiles.length)
     }
-    expect(strokesFilled() - before).toBe(0)
+  })
+  test('keeps a couple of screens of tiles however far it goes', () => {
+    const strokes = plane(10_000)
+    const { made, paint } = painted(strokes, view(400, 3000))
+    for (let step = 1; step < 30; step++) paint(strokes, view(400 + step * 400, 3000))
+    expect(made.length).toBeLessThanOrEqual(expected(strokes, view(3000, 3000)).size * 3 + 64)
   })
 })
 describe('writing on a plane already painted', () => {
   test('a stroke drawn on a plane seen whole fills the strokes around it, not its tiles', () => {
     const strokes = plane(3_000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, whole, palette))
+    const { made, paint } = painted(strokes, whole)
     const grown = [...strokes, drawn('new', TILE / 0.05 - 20, 3000)]
-    const before = strokesFilled()
-    expect(tiles.paint(grown, whole, palette)).toBe(false)
-    expect(strokesFilled() - before).toBeGreaterThan(0)
-    expect(strokesFilled() - before).toBeLessThan(40)
+    const filled = paint(grown)
+    expect(filled).toHaveLength(1)
+    expect(sum(filled)).toBeGreaterThan(0)
+    expect(sum(filled)).toBeLessThan(40)
     check(made, grown, whole)
   })
   test('a highlighter drawn over the ink is repaired with it, so each tile is one fill of both', () => {
     const strokes = plane(2_000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
     const at = view(2000, 1000, 0.25)
-    settle(() => tiles.paint(strokes, at, palette))
-    const mark = { ...drawn('mark', 1000, 500, 'highlighter'), size: 18 }
-    const grown = [...strokes, mark]
-    settle(() => tiles.paint(grown, at, palette))
+    const { made, paint } = painted(strokes, at)
+    const grown = [...strokes, drawn('mark', 1000, 500, { tool: 'highlighter', size: 18 })]
+    paint(grown)
     check(made, grown, at)
   })
-  test('a stroke rubbed out on a plane seen whole leaves every other stroke where it was', () => {
+  test('a rub across a plane seen whole costs the strokes it crosses, move by move, and leaves the others', () => {
     const strokes = plane(3_000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, whole, palette))
-    const gone = strokes.filter((one) => one.id === 's1543')
-    const left = strokes.filter((one) => one.id !== 's1543')
-    const before = strokesFilled()
-    expect(tiles.paint(left, whole, palette)).toBe(false)
-    expect(strokesFilled() - before).toBeLessThan(40)
-    check(made, left, whole, gone)
-  })
-  test('a rub across a plane seen whole costs the strokes it crosses, move by move', () => {
-    const strokes = plane(3_000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, whole, palette))
-    let now = strokes
-    const each: number[] = []
+    const { tiles, made, paint } = painted(strokes, whole)
+    let now: readonly InkStroke[] = strokes
     for (let move = 0; move < 60; move++) {
-      const row = now.filter((one) => one.id !== `s${1500 + move}`)
+      now = without(now, `s${1500 + move}`)
       const before = strokesFilled()
-      tiles.paint(row, whole, palette)
-      each.push(strokesFilled() - before)
-      now = row
+      tiles.paint(now, whole, {})
+      expect(strokesFilled() - before).toBeLessThan(40)
     }
-    for (const filled of each) expect(filled).toBeLessThan(40)
-    settle(() => tiles.paint(now, whole, palette))
+    paint(now)
     check(made, now, whole, strokes.slice(1500, 1560))
   })
   test('strokes rubbed out far apart in the stack weigh only themselves, not the stack between', () => {
     const strokes = plane(3_000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, whole, palette))
-    const cut = new Set(['s3', 's1500', 's2996'])
-    const left = strokes.filter((one) => !cut.has(one.id))
+    const { tiles, made, paint } = painted(strokes, whole)
+    const left = without(strokes, 's3', 's1500', 's2996')
     const add = Object.getOwnPropertyDescriptor(Set.prototype, 'add')?.value as (
       this: Set<unknown>,
       value: unknown,
@@ -502,110 +435,68 @@ describe('writing on a plane already painted', () => {
       return add.call(this, value)
     }
     try {
-      tiles.paint(left, whole, palette)
+      tiles.paint(left, whole, {})
     } finally {
       Set.prototype.add = add
     }
     expect(held).toBeLessThan(200)
-    settle(() => tiles.paint(left, whole, palette))
-    check(
-      made,
-      left,
-      whole,
-      strokes.filter((one) => cut.has(one.id)),
-    )
+    paint(left)
+    const gone = strokes.filter((one) => !left.includes(one))
+    check(made, left, whole, gone)
   })
   test('a lasso that moves many strokes repairs where they were and where they went', () => {
     const strokes = plane(3_000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
     const at = view(3000, 1500, 0.25)
-    settle(() => tiles.paint(strokes, at, palette))
-    const picked = new Set(strokes.slice(1000, 1400).map((one) => one.id))
-    const moved = strokes.map((one) =>
-      picked.has(one.id)
-        ? {
-            ...one,
-            points: one.points.map((point) => ({ ...point, x: point.x + 700, y: point.y + 300 })),
-          }
-        : one,
-    )
-    const frames = settle(() => tiles.paint(moved, at, palette))
-    for (const filled of frames) expect(filled).toBeLessThanOrEqual(FILLED_A_FRAME)
-    check(
-      made,
-      moved,
-      at,
-      strokes.filter((one) => picked.has(one.id)),
-    )
+    const { made, paint } = painted(strokes, at)
+    const moved = strokes.map((one, index) => {
+      if (index < 1000 || index >= 1400) return one
+      return { ...one, points: one.points.map((point) => ({ ...point, x: point.x + 700, y: point.y + 300 })) }
+    })
+    for (const filled of paint(moved)) expect(filled).toBeLessThanOrEqual(FILLED_A_FRAME)
+    check(made, moved, at, strokes.slice(1000, 1400))
   })
-  test('picking a stroke and letting it go clears as far as its ring reaches, past its own box', () => {
-    const one = drawn('one', 200, 200)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    const at = view(300, 300, 2)
-    settle(() => tiles.paint([one], at, palette))
-    settle(() => tiles.paint([one], at, palette, new Set(['one'])))
-    settle(() => tiles.paint([one], at, palette))
-    const box = strokeBox(one)
-    const scale = at.camera.scale * at.ratio
-    const reach = 1.5 * PICKED_REACH
-    const cleared = made.flatMap((surface) => surface.marks).filter((mark) => mark.kind === 'clear')
-    const widest = Math.max(...cleared.map((mark) => mark.rect.right - mark.rect.left))
-    expect(widest).toBeGreaterThanOrEqual(box.width * scale + 2 * reach)
-  })
-  test('a picked stroke taken away clears its ring with it, and an unpicked one only its own box', () => {
+  test('a picked stroke clears as far as its ring reaches, let go or taken away, and an unpicked one its own box', () => {
     const one = drawn('one', 200, 200)
     const other = drawn('other', 600, 200)
     const at = view(400, 300, 2)
-    const scale = at.camera.scale * at.ratio
-    const widest = (made: ReturnType<typeof surfaces>['made']) =>
-      Math.max(
-        ...made
-          .flatMap((surface) => surface.marks)
-          .filter((mark) => mark.kind === 'clear')
-          .map((mark) => mark.rect.right - mark.rect.left),
-      )
-    const picked = surfaces()
-    const ringed = new InkTiles(picked.make)
-    settle(() => ringed.paint([one, other], at, palette, new Set(['one'])))
-    settle(() => ringed.paint([other], at, palette, new Set(['one'])))
-    expect(widest(picked.made)).toBeGreaterThanOrEqual(strokeBox(one).width * scale + 2 * 1.5 * PICKED_REACH)
-    const plain = surfaces()
-    const bare = new InkTiles(plain.make)
-    settle(() => bare.paint([one, other], at, palette))
-    settle(() => bare.paint([other], at, palette))
-    expect(widest(plain.made)).toBeLessThan(strokeBox(one).width * scale + 2 * 1.5 * PICKED_REACH)
+    const ringed = strokeBox(one).width * at.camera.scale + 2 * 1.5 * PICKED_REACH
+    const widest = (picked: boolean, then: InkStroke[]) => {
+      const { made, paint } = painted([one, other], at)
+      if (picked) paint([one, other], at, {}, new Set(['one']))
+      for (const surface of made) surface.marks.length = 0
+      paint(then)
+      const cleared = made.flatMap((surface) => surface.marks).filter((mark) => mark.kind === 'clear')
+      return Math.max(...cleared.map((mark) => mark.rect.right - mark.rect.left))
+    }
+    expect(widest(true, [one, other])).toBeGreaterThanOrEqual(ringed)
+    expect(widest(true, [other])).toBeGreaterThanOrEqual(ringed)
+    expect(widest(false, [other])).toBeLessThan(ringed)
   })
   test('the kinds are painted in the order the plane first has them, in every tile', () => {
+    const yellow = { tool: 'highlighter', color: 'yellow' } as const
     const strokes = [
-      drawn('mark', 10, 10, 'highlighter'),
+      drawn('mark', 10, 10, yellow),
       drawn('word', 12, 12),
       drawn('later word', 800, 10),
-      drawn('later mark', 802, 12, 'highlighter'),
-    ].map((one) => (one.tool === 'highlighter' ? { ...one, color: 'yellow' } : one))
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, view(400, 100), { yellow: 'Y', ink: 'I' }))
+      drawn('later mark', 802, 12, yellow),
+    ]
+    const { made } = painted(strokes, view(400, 100), { yellow: 'Y', ink: 'I' })
     expect(made.map((one) => one.colours.join(''))).toEqual(['YI', 'YI'])
   })
 })
-describe('a zoom, a theme, and what is kept', () => {
-  test('a zoom paints the new scale a frame at a time out of sight, and shows it in place of the old once it covers the view', () => {
+describe('a zoom and a theme', () => {
+  const closer = view(6000, 6000, 0.08)
+  test('a new scale is painted a frame at a time out of sight, and shown in place of the old once it covers the view', () => {
     const strokes = plane(3_000)
-    const { make, shelves } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, whole, palette))
-    const closer = view(6000, 6000, 0.08)
+    const { tiles, shelves, paint } = painted(strokes, whole)
     const before = strokesFilled()
-    expect(tiles.paint(strokes, closer, palette)).toBe(true)
+    expect(tiles.paint(strokes, closer, {})).toBe(true)
     expect(strokesFilled() - before).toBeLessThanOrEqual(FILLED_A_FRAME)
     const [old, next] = shelves
-    expect(old?.shown && !old.gone).toBe(true)
+    expect(old).toMatchObject({ shown: true, gone: false })
     expect(next?.shown).toBe(false)
     expect(tiles.scale).toBeCloseTo(0.05)
-    const frames = settle(() => tiles.paint(strokes, closer, palette))
-    for (const filled of frames) expect(filled).toBeLessThanOrEqual(FILLED_A_FRAME)
+    for (const filled of paint(strokes, closer)) expect(filled).toBeLessThanOrEqual(FILLED_A_FRAME)
     expect(old?.gone).toBe(true)
     expect(next?.shown).toBe(true)
     expect(tiles.scale).toBeCloseTo(0.08)
@@ -613,39 +504,17 @@ describe('a zoom, a theme, and what is kept', () => {
   })
   test('ink written while a zoom is still being painted shows on the picture in sight', () => {
     const strokes = plane(3_000)
-    const { make, shelves } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, whole, palette))
-    const closer = view(6000, 6000, 0.08)
-    tiles.paint(strokes, closer, palette)
+    const { tiles, shelves } = painted(strokes, whole)
+    tiles.paint(strokes, closer, {})
     const grown = [...strokes, drawn('new', 6000, 6000)]
-    tiles.paint(grown, closer, palette)
+    tiles.paint(grown, closer, {})
     const shown = shelves.find((one) => one.shown && !one.gone)
     check(shown?.made ?? [], grown, shown?.scale === 0.05 ? whole : closer)
   })
-  test('a new theme paints every tile again, showing the old ones until it has', () => {
+  test('a new theme paints every tile again', () => {
     const strokes = plane(10_000)
-    const tiles = new InkTiles(surfaces().make)
     const at = view(3000, 3000)
-    settle(() => tiles.paint(strokes, at, palette))
-    const filled = sum(settle(() => tiles.paint(strokes, at, { ink: 'white' })))
-    expect(filled).toBe(sum([...expected(strokes, at).values()]))
-  })
-  test('a tile with nothing on it has no pixels', () => {
-    const strokes = plane(4, 2, 2000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    settle(() => tiles.paint(strokes, view(1000, 1000, 0.25), palette))
-    expect(made).toHaveLength(expected(strokes, view(1000, 1000, 0.25)).size)
-  })
-  test('keeps a couple of screens of tiles however far the plane is panned', () => {
-    const strokes = plane(10_000)
-    const { made, make } = surfaces()
-    const tiles = new InkTiles(make)
-    for (let step = 0; step < 30; step++) {
-      settle(() => tiles.paint(strokes, view(400 + step * 400, 3000), palette))
-    }
-    const screen = expected(strokes, view(3000, 3000)).size
-    expect(made.length).toBeLessThanOrEqual(screen * 3 + 64)
+    const filled = painted(strokes, at).paint(strokes, at, { ink: 'white' })
+    expect(sum(filled)).toBe(sum(expected(strokes, at).values()))
   })
 })
