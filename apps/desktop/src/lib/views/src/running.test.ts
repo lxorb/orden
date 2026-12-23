@@ -76,6 +76,7 @@ vi.mock('./templates', () => ({
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: async () => undefined,
+  readText: async () => '',
 }))
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),

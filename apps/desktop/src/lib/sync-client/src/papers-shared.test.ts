@@ -21,7 +21,8 @@ test('a notebook’s paper in a space shared to read still comes down from the a
   providePort('backend.web', {
     invoke: <T>(command: string, args?: Record<string, unknown>) => {
       const path = typeof args?.path === 'string' ? args.path : ''
-      if (command === 'read_asset' || command === 'read_note')
+      if (command === 'look_note') return Promise.resolve({ kind: 'text', text: disk.get(path) } as T)
+      if (command === 'read_asset')
         return disk.has(path) ? Promise.resolve(disk.get(path) as T) : Promise.reject(new Error(`nothing at ${path}`))
       if (command === 'write_bytes') return Promise.resolve(void disk.set(path, args?.bytes) as T)
       return Promise.resolve(undefined as T)

@@ -90,8 +90,8 @@ test.each([
   ['{"folder":"../elsewhere"}', ''],
   ['not json', ''],
 ])('the templates folder a vault names in %s is %j', async (text, folder) => {
-  state.answers.set('read_note /s/.obsidian/templates.json', text)
+  state.answers.set('look_note /s/.obsidian/templates.json', { kind: 'text', text })
   expect(await vaultTemplates('/s')).toBe(folder)
-  state.answers.set('read_note /s/.vault.json', '{"folder":"Own"}')
+  state.answers.set('look_note /s/.vault.json', { kind: 'text', text: '{"folder":"Own"}' })
   expect(await vaultTemplates('/s')).toBe('Own')
 })

@@ -157,11 +157,13 @@ export {
 } from './web-paths'
 export {
   answered,
+  asRead,
   hearNoteWrites,
   keepVersion,
   landedAt,
   look,
   lookThrough,
+  picturesBeside,
   readText,
   removedOver,
   removeTaking,

@@ -5,7 +5,7 @@ import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
 import { untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
 import { mendSharedCopies } from './shared-copies'
-import { samePath, invoke, isNative } from '../../platform/src/api'
+import { samePath, invoke, isNative, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '../../space-owed/src/api'
 
@@ -35,7 +35,7 @@ async function untouchedDefault(): Promise<string | null> {
     workspace.spaces.map((space) => space.root),
     {
       tree: (root) => invoke('read_tree', { root }),
-      note: (path) => invoke<string>('read_note', { path }),
+      note: (path) => readText(path),
     },
   )
 }

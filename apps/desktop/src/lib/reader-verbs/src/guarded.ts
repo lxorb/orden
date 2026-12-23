@@ -1,14 +1,6 @@
 import { absurd, EVERYWHERE, type Reach } from '@orden/contracts'
 import { holds } from '../../automation/src/api'
-import {
-  fileBytes,
-  foldedPath,
-  invoke,
-  lookThrough,
-  type Reached,
-  reachedAt,
-  spaceHolding,
-} from '../../platform/src/api'
+import { fileBytes, foldedPath, look, type Reached, reachedAt, spaceHolding } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Reaching, reachesSpace } from './places'
@@ -45,7 +37,7 @@ export async function readable(call: Reaching, path: string, shown: string): Pro
   return real
 }
 export async function wordsAt(path: Reached, shown: string): Promise<string | null> {
-  const read = await lookThrough(invoke, path)
+  const read = await look(path)
   switch (read.kind) {
     case 'text':
       return read.text

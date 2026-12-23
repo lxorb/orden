@@ -4,8 +4,8 @@ import {
   type Absent,
   absentFrom,
   fileThere,
-  invokeArriving,
   look,
+  readText,
   type RootId,
   rootIdentity,
   RootLeft,
@@ -14,11 +14,7 @@ import { fileStamp, type Mirror } from './mirror'
 import { keepBeside, writeDown } from './write-down'
 
 export async function present(path: string): Promise<boolean> {
-  const read = await invokeArriving<string>('read_note', { path }).then(
-    () => true,
-    () => false,
-  )
-  return read || (await fileStamp(path)) !== null
+  return (await readText(path)) !== null || (await fileStamp(path)) !== null
 }
 export function isGone(error: unknown): boolean {
   return fromServer(error) && (error.status === 403 || error.status === 404)

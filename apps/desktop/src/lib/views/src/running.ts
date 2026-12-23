@@ -15,6 +15,7 @@ import {
   nameOf,
   shownName,
   quietly,
+  readText,
 } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { protection } from '../../protect/src/api'
@@ -98,8 +99,9 @@ function clock() {
 export async function readHeld(path: string): Promise<void> {
   const space = spaceHolding(workspace.spaces, path)
   try {
-    const base = readBase(await invoke<string>('read_note', { path }))
-    if (basesOn() && space && (base.orden.id || readAutomations(base).length)) {
+    const text = await readText(path)
+    const base = text === null ? null : readBase(text)
+    if (base && basesOn() && space && (base.orden.id || readAutomations(base).length)) {
       held.set(path, {
         name: shownName(nameOf(path)),
         space: space.name,

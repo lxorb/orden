@@ -1,7 +1,7 @@
 import { portOf } from '@orden/contracts'
 import type { FileDrawing } from '@orden/editor'
 import { decodeTarget } from '@orden/markdown/links'
-import { forReader, nameOf, invoke, joinPath } from '../../platform/src/api'
+import { forReader, nameOf, joinPath, readText } from '../../platform/src/api'
 
 export interface Drawn extends FileDrawing {
   root: string
@@ -112,7 +112,8 @@ async function plane(file: Drawn): Promise<Element | null> {
   const port = portOf('canvas.pictures')
   if (!port.ok) return null
   const note = joinPath(file.root, file.path)
-  const text = await invoke<string>('read_note', { path: note })
+  const text = await readText(note)
+  if (text === null) return null
   const svg = await port.value.svg({
     text,
     name: nameOf(file.path),

@@ -5,8 +5,8 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  invoke: async (_command: string, args: { path: string }) =>
-    args.path.endsWith('Bugs.base')
+  readText: async (path: string) =>
+    path.endsWith('Bugs.base')
       ? `filters:
   and:
     - file.inFolder("Bugs")

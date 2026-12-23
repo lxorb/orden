@@ -11,6 +11,7 @@ import {
   invokeArriving,
   isNative,
   joinPath,
+  readText,
   writeBytesOver,
 } from '../../platform/src/api'
 import { isPagesTarget } from '@orden/markdown/links'
@@ -45,7 +46,7 @@ function how(token: string, whose: string): Carrying {
     async write(path, bytes) {
       await writeBytesOver(invokeArriving, path, bytes, 'none', { arrived: true })
     },
-    text: (path) => invokeArriving<string>('read_note', { path }).catch(() => null),
+    text: readText,
     hash: (bytes) => sha256(bytes),
     async up(hash, bytes) {
       await api.putBlob(token, hash, 'application/pdf', bytes.slice().buffer)

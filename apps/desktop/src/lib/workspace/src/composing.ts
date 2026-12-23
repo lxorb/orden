@@ -9,7 +9,6 @@ import {
   samePath,
   shownName,
   withinSpace,
-  invoke,
   joinPath,
   keepVersion,
   look,
@@ -72,8 +71,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   keptLike(ws, from, into)
   const relinked: string[] = []
   await ws.retarget(from, into, { touched: relinked, wrote: relinks })
-  const intoAfter =
-    ws.documentAt(into)?.text ?? (await invoke<string>('read_note', { path: into }).catch(() => wrote.after))
+  const intoAfter = (await words(into)) ?? wrote.after
   await keepVersion(from, fromContent)
   ws.flush()
   const seen = ws.documentAt(from) ? undefined : await look(from)

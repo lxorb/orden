@@ -776,9 +776,7 @@ class Links {
       ...this.dueReads(root),
       locked: (wanted) => this.lockedAt(insideSpace(root, wanted)),
       read: (wanted) =>
-        this.lockedAt(insideSpace(root, wanted))
-          ? Promise.resolve(null)
-          : invoke<string>('read_note', { path: insideSpace(root, wanted) }),
+        this.lockedAt(insideSpace(root, wanted)) ? Promise.resolve(null) : readText(insideSpace(root, wanted)),
       searchBlocks: (text, most) => this.searchBlocks(text, most, root),
       render: (source, from) => this.shownHtml(source, from, root),
     }

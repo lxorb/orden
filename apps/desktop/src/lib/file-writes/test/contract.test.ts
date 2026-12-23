@@ -88,7 +88,6 @@ test('only this module writes a file by save_asset, write_bytes or write_highlig
     'sync-client/src/',
     'crate/src/native.ts',
     'platform/src/note-files.ts',
-    'platform/src/pictures-out.ts',
   ]
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
@@ -120,21 +119,18 @@ test('a free name is only a first try: no file both picks a name and writes plai
     .sort()
   expect(found).toEqual(Object.keys(allowed).sort())
 })
-test('a note written anywhere outside the open editor is written in its turn, so sync hears it', () => {
+test('a note is read and written only through note-files.ts, which gives and takes one text for its pictures', () => {
   const lib = join(import.meta.dirname, '../..')
-  const writers = [
-    'platform/src/note-files.ts',
-    'documents/src/in-turn.ts',
-    'workspace/src/saving.svelte.ts',
-    'web-backend/src/',
-    'sync-client/src/',
-    'demo/src/',
-  ]
+  const writers = ['platform/src/note-files.ts', 'web-backend/src/', 'demo/src/']
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
     .filter((path) => !writers.some((one) => path.startsWith(one)))
-    .filter((path) => /invoke(<[^>]*>)?\(\s*['"`]write_note['"`]/.test(readFileSync(join(lib, path), 'utf8')))
+    .filter((path) =>
+      /\binvoke\w*(<[^>]*>)?\(\s*['"`](read|look|write)_note['"`]|\blookThrough\(\s*invoke/.test(
+        readFileSync(join(lib, path), 'utf8'),
+      ),
+    )
   expect(found).toEqual([])
 })
 describe('a note written by the app in its turn', () => {

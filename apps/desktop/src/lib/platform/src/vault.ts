@@ -1,6 +1,7 @@
 import { VAULT_MARK } from './on-disk'
+import { readText } from './note-files'
 import { insideItsSpace } from './space-paths'
-import { isRecord } from './stored'
+import { isRecord, parsed } from './stored'
 import { invoke, isNative, joinPath } from './tauri'
 
 const LOOKED_AT = [VAULT_MARK, '.obsidian/app.json', '.obsidian/core-plugins.json', '.obsidian/workspace.json']
@@ -11,11 +12,8 @@ export async function isVault(root: string): Promise<boolean> {
   return !!marked || ((!!app || !!plugins) && !openedInObsidian)
 }
 export async function vaultTemplates(root: string): Promise<string> {
-  const read = (name: string) => invoke<string>('read_note', { path: joinPath(root, name) })
-  const said: unknown = await read(VAULT_MARK)
-    .catch(() => read('.obsidian/templates.json'))
-    .then(JSON.parse)
-    .catch(() => null)
+  const read = (name: string) => readText(joinPath(root, name))
+  const said = parsed((await read(VAULT_MARK)) ?? (await read('.obsidian/templates.json')))
   const named = isRecord(said) && typeof said.folder === 'string' ? said.folder : ''
   const folder = named.trim().replace(/^\/+|\/+$/g, '')
   return insideItsSpace(folder) ? folder : ''

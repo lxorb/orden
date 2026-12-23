@@ -1,5 +1,5 @@
 import type { Entry } from '@orden/contracts'
-import { sameSpelling, isRecord, isString, internal, invoke, isDesktop } from '../../platform/src/api'
+import { asRead, sameSpelling, isRecord, isString, internal, invoke, isDesktop } from '../../platform/src/api'
 import type { TreeOptions } from './workspace.svelte'
 
 export interface Plan {
@@ -27,7 +27,9 @@ function answerOf(value: unknown): Answer | null {
     },
     spaces: Array.isArray(value.spaces) ? (value.spaces as Answer['spaces']) : null,
     tree: isRecord(value.tree) ? (value.tree as unknown as Entry) : null,
-    notes: new Map(Object.entries(words).flatMap(([path, text]) => (isString(text) ? [[path, text]] : []))),
+    notes: new Map(
+      Object.entries(words).flatMap(([path, text]) => (isString(text) ? [[path, asRead(path, text)]] : [])),
+    ),
   }
 }
 let answer: Promise<Answer | null> | null = null

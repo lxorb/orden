@@ -1,6 +1,6 @@
 import { ChangedSince, needPort, syncStore, workspaceView } from '@orden/contracts'
 import { isWebTarget } from '@orden/markdown/links'
-import { log, insideSpace, withinSpace, forget, isRecord, Kept, invokeArriving, look } from '../../platform/src/api'
+import { log, insideSpace, withinSpace, forget, isRecord, Kept, look, readText } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Answer, Clash } from './conflicts'
 
@@ -65,10 +65,7 @@ class Record {
       judged !== null &&
       recorded !== judged &&
       notes?.idOf(judged) === null &&
-      (await invokeArriving<string>('read_note', { path: judged }).then(
-        () => true,
-        () => false,
-      ))
+      (await readText(judged)) !== null
     const now = followed ? null : recorded
     const there = now === null && !followed ? (notes?.idOf(clash.path) ?? null) : null
     const elsewhere = there !== null && there !== clash.id

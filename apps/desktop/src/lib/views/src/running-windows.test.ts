@@ -25,7 +25,7 @@ vi.mock('../../workspace/src/api', () => ({
 vi.mock('../../rows/src/rows.svelte', () => ({ rows: { ready: true, of: () => [] } }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  invoke: async () => undefined,
+  readText: async () => '',
 }))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 vi.mock('../../sharing/src/api', () => ({

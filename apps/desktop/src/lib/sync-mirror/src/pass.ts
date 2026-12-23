@@ -76,11 +76,7 @@ async function theirsIsNewer(path: string, updatedAt: number): Promise<boolean> 
 async function ownNotes(root: string, tree: Entry): Promise<Entry[]> {
   const path = insideSpace(root, INBOX_PATH)
   if (flatten(tree).some((one) => samePath(one.path, path))) return []
-  const there = await invokeArriving<string>('read_note', { path }).then(
-    () => true,
-    () => false,
-  )
-  if (!there) return []
+  if ((await readText(path)) === null) return []
   const modified = (await fileStamp(path))?.modified ?? 0
   return [{ name: nameOf(path), path, is_dir: false, modified, created: modified, children: [] }]
 }
@@ -984,11 +980,11 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
       if (!mirror.notes[path]) unplaced.push({ path: file.path, hash: null })
       continue
     }
-    const content = await invokeArriving<string>('read_note', { path: file.path }).catch((error: unknown) => {
-      log('warn', `sync: ${file.path} not sent - ${String(error)}`)
-      return null
-    })
-    if (content === null) continue
+    const content = await readText(file.path)
+    if (content === null) {
+      log('warn', `sync: ${file.path} not sent, as it could not be read`)
+      continue
+    }
     const hash = await sha256(content)
     const tracked = mirror.notes[path]
     if (tracked && waits.has(tracked.id)) continue

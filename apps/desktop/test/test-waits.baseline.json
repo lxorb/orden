@@ -111,7 +111,6 @@
   "apps/desktop/src/lib/platform/src/locks.test.ts": 23,
   "apps/desktop/src/lib/platform/src/mobile-bridge.test.ts": 5,
   "apps/desktop/src/lib/platform/src/mobile-links.test.ts": 1,
-  "apps/desktop/src/lib/platform/src/pictures-out.test.ts": 1,
   "apps/desktop/src/lib/platform/src/stalls.test.ts": 4,
   "apps/desktop/src/lib/platform/src/timing.test.ts": 21,
   "apps/desktop/src/lib/platform/src/windows.test.ts": 1,

@@ -84,6 +84,7 @@ import {
   type RootId,
   rootIdentity,
   readText,
+  picturesBeside,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
@@ -551,12 +552,14 @@ class Workspace {
   private readonly session = afterQuiet(() => this.persist(), SESSION_DELAY, SESSION_AT_MOST)
   readonly opened = new OpenDocuments(
     () => this.tabs,
-    (start) =>
-      new NoteDoc(
+    (start) => {
+      if (start.path !== null) unawaited(picturesBeside(start.path, start.text))
+      return new NoteDoc(
         start,
         (one) => this.saving.edited(one),
         (one) => unawaited(untrack(() => this.seeFolder(one))),
-      ),
+      )
+    },
     () => this.saving.unwritten,
   )
   positions = new Positions()
