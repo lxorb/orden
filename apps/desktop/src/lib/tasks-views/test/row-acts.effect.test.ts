@@ -14,18 +14,6 @@ providePort('keys', {
   pressed: (id, event) => shortcuts.pressed(id, event),
   hint: (id) => shortcuts.hint(id),
 })
-
-providePort('sync.account', {
-  token: null,
-  user: null,
-  spaces: [],
-  signedIn: false,
-  loadSpaces: async () => undefined,
-  recheck: async () => undefined,
-  signedOutBy: () => false,
-  forgetWithSession: () => undefined,
-  askBeforeLeaving: () => undefined,
-})
 let close: (() => void) | undefined
 afterEach(() => {
   close?.()

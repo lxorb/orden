@@ -98,10 +98,11 @@ export function everyInFront(run: () => void, ms: number, owed?: () => boolean):
   next()
   return () => stop()
 }
+const ifSeen = (run: () => void) => () => {
+  if (document.visibilityState === 'visible') run()
+}
 export function whenBack(run: () => void): () => void {
-  const back = () => {
-    if (document.visibilityState === 'visible') run()
-  }
+  const back = ifSeen(run)
   document.addEventListener('visibilitychange', back)
   return () => document.removeEventListener('visibilitychange', back)
 }
@@ -120,6 +121,10 @@ export function whenReached(run: () => void): () => void {
     window.removeEventListener('focus', looked)
     page?.removeEventListener('visibilitychange', looked)
   }
+}
+export function whileSeen(run: () => void, every: number): void {
+  whenReached(run)
+  setInterval(ifSeen(run), every)
 }
 export interface Retrying {
   again: (wait?: (tries: number) => number) => void

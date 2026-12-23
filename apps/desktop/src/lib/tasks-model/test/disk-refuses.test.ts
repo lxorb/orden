@@ -7,8 +7,6 @@ const on = (disk: MemoryTodoDisk) =>
     openDisk: () => Promise.resolve(disk),
     now: () => Date.parse('2026-12-22T12:00:00'),
     channel: () => null,
-    warn: () => undefined,
-    later: () => () => undefined,
   })
 test('a page of the account the disk refused is not passed over: it is asked for again and kept', async () => {
   const server = new MemoryTodoServer().forUser('u')
@@ -35,8 +33,6 @@ test('todos the disk would not open once are opened by the next look or the next
     openDisk: () => (refusals-- > 0 ? Promise.reject(new Error('disk full')) : Promise.resolve(disk)),
     now: () => Date.parse('2026-12-22T12:00:00'),
     channel: () => null,
-    warn: () => undefined,
-    later: () => () => undefined,
   })
   await store.opened({ owner: null, server: null, device: 'laptop' })
   expect((await store.add({ title: 'Too early' })).ok).toBe(false)
@@ -61,8 +57,6 @@ test('what the disk took is told as kept, though the account changed hands befor
         close: () => (closed = true),
       }
     },
-    warn: () => undefined,
-    later: () => () => undefined,
   })
   await store.opened({ owner: null, server: null, device: 'laptop' })
   const put = disk.put.bind(disk)

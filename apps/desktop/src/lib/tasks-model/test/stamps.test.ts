@@ -9,8 +9,6 @@ function device(server: MemoryTodoServer, owner: string, now: () => number) {
     openDisk: () => Promise.resolve(new MemoryTodoDisk()),
     now,
     channel: () => null,
-    warn: () => undefined,
-    later: () => () => undefined,
   }
   const store = new TodoStore(world)
   return {

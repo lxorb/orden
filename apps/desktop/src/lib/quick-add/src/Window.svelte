@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { invoke, region } from '../../platform/src/api'
+  import { invoke, region, whenBack } from '../../platform/src/api'
   import { asking, CHANNEL, heard, type Said } from './channel'
   import type { Entry } from './entry'
   import QuickAdd from './QuickAdd.svelte'
@@ -41,16 +41,15 @@
   }
   onMount(() => {
     const again = () => {
-      if (document.visibilityState !== 'visible') return
       if (!sending && !failed) shown++
       say({ kind: 'hello' })
     }
-    again()
-    document.addEventListener('visibilitychange', again)
+    if (document.visibilityState === 'visible') again()
+    const stopBack = whenBack(again)
     const left = () => hide()
     window.addEventListener('blur', left)
     return () => {
-      document.removeEventListener('visibilitychange', again)
+      stopBack()
       window.removeEventListener('blur', left)
       channel.close()
     }

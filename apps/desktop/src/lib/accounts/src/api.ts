@@ -33,6 +33,7 @@ export {
   SignIn,
   through,
   turnedDown,
+  unlessMissing,
   warmCalls,
 } from './client'
 export { readSeats } from './read'
