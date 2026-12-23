@@ -29,11 +29,17 @@ export function remotePath(path: string): boolean {
   if (device) return !/^[a-z]:(?:[\\/]|$)/i.test(device[1] ?? '')
   return /^[\\/]{2}/.test(said)
 }
-export async function reveal(path: string, how: { system?: boolean } = {}): Promise<void> {
-  if (!isDesktop || remotePath(path)) return
+export async function revealed(path: string, how: { system?: boolean } = {}): Promise<boolean> {
+  if (!isDesktop || remotePath(path)) return true
   const disk = await diskPathOf(path)
   const shows = how.system ? null : explorer()
-  if (shows?.offered() && (await shows.show(disk).catch(() => false))) return
+  if (shows?.offered() && (await shows.show(disk).catch(() => false))) return true
   const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
-  await revealItemInDir(disk).catch(() => busy.failed('That file could not be read'))
+  return revealItemInDir(disk).then(
+    () => true,
+    () => false,
+  )
+}
+export async function reveal(path: string, how: { system?: boolean } = {}): Promise<void> {
+  if (!(await revealed(path, how))) busy.failed('That file could not be read')
 }

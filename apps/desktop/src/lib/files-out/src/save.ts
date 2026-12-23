@@ -15,7 +15,7 @@ import {
 import { writeBytes, writeFile as writeText, writeFresh } from '../../file-writes/src/api'
 import { stemOf } from '@orden/markdown/shown'
 import { fileNameFor } from './naming'
-import { reveal } from './reveal'
+import { revealed } from './reveal'
 import { zipOf } from './zip'
 
 export type Payload =
@@ -131,6 +131,6 @@ export async function deliver(
   if (saved === null) return null
   if (answer) return target
   await savedTo(target)
-  await reveal(target)
+  await revealed(target)
   return target
 }
