@@ -87,8 +87,9 @@ class Overlays {
   get layers(): number {
     return this.stack.filter((one) => !one.peek).length
   }
-  private opener(): Opener | null {
+  opener(inside?: Element | null): Opener | null {
     const one = this.clicking
+    if (one && inside?.contains(one as unknown as Node)) return null
     if (!one || this.fresh) return one
     const popup = one.getAttribute?.('aria-haspopup')
     return popup && popup !== 'false' && Date.now() - this.clickedAt < OPENS_WITHIN ? one : null
