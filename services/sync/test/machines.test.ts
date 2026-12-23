@@ -1164,6 +1164,20 @@ describe('a machine', () => {
     )
     expect(events().map((one) => one.kind)).toContain('relink')
   })
+  test('a stop the database cut short is over by the next minute, though another change was under way then', async () => {
+    const running = await machine(env, ID, user)
+    await ownerIn(running)
+    const away = () => {
+      throw new Error('the database is away')
+    }
+    env.justBefore(/set slept_at/, away)
+    await expect(running.machine.sleep('stopped')).rejects.toThrow('away')
+    const sleeping = running.machine.sleep('stopped').catch(() => undefined)
+    env.justBefore(/set slept_at/, away)
+    await Promise.all([sleeping, aMinute(running)])
+    expect(running.state.kept.get('state')).toBe('asleep')
+    expect(env.db.prepare('select state from machines where id = ?').get(ID)).toEqual({ state: 'asleep' })
+  })
   test('a link lost while the one before is still being made again is made again at once too', async () => {
     const running = await machine(env, ID, user)
     await ownerIn(running)
@@ -1245,8 +1259,11 @@ describe('a machine', () => {
     expect(running.host.calls).toEqual(['link'])
     expect(events()).toEqual(expect.arrayContaining([{ kind: 'wake', detail: 'running' }]))
   })
-  test('a restore that never answers holds neither the wake nor the machine', async () => {
+  test('a restore that never answers holds neither the wake nor the machine, and a removal no erase', async () => {
     const running = await machine(env, ID, user)
+    const leaving = await machine(env, 'machine-2', user)
+    leaving.host.remove = () => new Promise<void>(() => undefined)
+    const erased = tell(leaving, 'erase')
     await ownerIn(running)
     await running.machine.sleep('stopped')
     env.db.prepare('update machines set snapshot = null where id = ?').run(ID)
@@ -1258,6 +1275,7 @@ describe('a machine', () => {
     expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
     expect(running.host.link_?.take().filter((one) => one.t === 'open')).toEqual([])
     await vi.advanceTimersByTimeAsync(120_000)
+    expect((await erased).status).toBe(503)
     expect(owner.of('note')).toEqual([{ t: 'note', note: 'restore' }])
     expect(running.host.link_?.take()).toEqual(
       expect.arrayContaining([{ t: 'open', session: 'session-1', cols: 80, rows: 24 }]),

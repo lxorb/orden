@@ -1023,7 +1023,7 @@ export class Machine implements DurableObject {
     await onAlarm(this.ctx, 'machine alarm', () => this.look())
   }
   private async look(): Promise<void> {
-    const state = await this.state()
+    const state = await this.change(() => this.settled())
     if (state === 'starting' && (await this.ctx.storage.get<Provision>(PROVISION))) {
       await this.change(() => this.waitForOrdend())
       return
@@ -1262,10 +1262,10 @@ export class Machine implements DurableObject {
     this.dropLink(1000, 'erased')
     if (machine) {
       const host = await this.host()
-      if (!host.alwaysOn) await host.stop(machine, 0).catch(() => undefined)
+      if (!host.alwaysOn) await capped(host.stop(machine, 0), STOP_GRACE, 'stop').catch(() => undefined)
+      const remover = host.remove || this.given ? host : hostOf('hetzner', this.ctx, this.env)
       try {
-        if (host.remove) await host.remove(machine)
-        else if (!this.given) await hostOf('hetzner', this.ctx, this.env).remove?.(machine)
+        await capped(remover.remove?.(machine) ?? Promise.resolve(), START_LIMIT, 'remove')
       } catch (error) {
         note(`machine ${machine} erase`, error, null)
         return new Response('the server is still there', { status: 503 })
@@ -1281,12 +1281,13 @@ export class Machine implements DurableObject {
   async state(): Promise<MachineState> {
     const { state, cutShort } = await this.stored()
     if (!cutShort || this.changing) return state
-    return this.change(async () => {
-      const still = await this.stored()
-      if (!still.cutShort) return still.state
-      await this.setState('asleep', (await this.down()) ?? undefined)
-      return 'asleep'
-    })
+    return this.change(() => this.settled())
+  }
+  private async settled(): Promise<MachineState> {
+    const { state, cutShort } = await this.stored()
+    if (!cutShort) return state
+    await this.setState('asleep', (await this.down()) ?? undefined)
+    return 'asleep'
   }
   private async stored(): Promise<{ state: MachineState; cutShort: boolean }> {
     const { storage } = this.ctx
