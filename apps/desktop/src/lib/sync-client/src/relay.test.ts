@@ -270,6 +270,31 @@ describe('a canvas open in a window that does not sync', () => {
     device.live.transact(() => pushPlane(device.live, there, { ...there, nodes: [...there.nodes, card('b')] }))
     expect(surface.canvas.nodes.map((one) => one.id)).toContain('b')
   })
+  test('keeps a card somebody writes in while the other window deletes it, whichever of the two it is', async () => {
+    const device = new Device('')
+    device.drawn(board('a'))
+    const surface = new Surface(board('a'))
+    const window = device.window('w2')
+    window.follow([drawingOf('k1', surface)], () => ID)
+    await settled()
+    const said = (id: string) => ({ ...board('a'), nodes: [{ ...card('a'), text: id }] })
+    const deletion = () => {
+      const apart = copyOf(device.live)
+      const before = Y.encodeStateVector(apart)
+      apart.transact(() => pushPlane(apart, readPlane(apart), board()))
+      return { id: ID, gen: device.relay.genOf(ID), update: Y.encodeStateAsUpdate(apart, before) }
+    }
+    const theirs = deletion()
+    device.live.transact(() => pushPlane(device.live, readPlane(device.live), said('a here')))
+    device.relay.up('w2', theirs)
+    expect(readPlane(device.live).nodes).toMatchObject([{ id: 'a', text: 'a here' }])
+    expect(surface.canvas.nodes).toMatchObject([{ id: 'a', text: 'a here' }])
+    const ours = deletion()
+    surface.edit(said('a here and there'))
+    window.heard(ours)
+    expect(surface.canvas.nodes).toMatchObject([{ id: 'a', text: 'a here and there' }])
+    expect(readPlane(device.live).nodes).toMatchObject([{ id: 'a', text: 'a here and there' }])
+  })
   test('brings what it drew while apart into the document', async () => {
     const device = new Device('')
     device.drawn(board('a'))
