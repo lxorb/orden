@@ -6,6 +6,9 @@ type Held = Pick<Vault, 'role' | 'hidePasswordsFromViewers'>
 export function hidesPasswords(vault: Held): boolean {
   return vault.role === 'viewer' && vault.hidePasswordsFromViewers
 }
+export function isOwn(vault: Pick<Vault, 'role' | 'shared'> | undefined): boolean {
+  return vault?.role === 'owner' && !vault.shared
+}
 export function mayEdit(vault: Pick<Vault, 'role'> | null | undefined): boolean {
   return atLeast(vault?.role ?? 'viewer', 'editor')
 }

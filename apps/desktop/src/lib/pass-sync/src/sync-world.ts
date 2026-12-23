@@ -17,3 +17,6 @@ export interface SyncWorld {
   files?: () => Promise<WorldFiles>
   defaultVault?: () => string | null
 }
+export interface Exchange extends SyncWorld {
+  gone: Map<string, number>
+}

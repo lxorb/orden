@@ -1,7 +1,8 @@
 import type { Changes, ItemRow as WireItem } from '@orden/pass/wire'
 import { inTurn } from '../../platform/src/api'
 import { waitingFiles } from './file-queue'
-import type { SyncWorld } from './sync-world'
+import { onePlace } from './one-place'
+import type { Exchange, SyncWorld } from './sync-world'
 import { appliedChanges, type Pulled } from './pull'
 import { pushed } from './push'
 import { NoPass } from './sync'
@@ -34,7 +35,12 @@ async function isAllSent({ rows }: SyncWorld): Promise<boolean> {
   const own = [await rows.keyring(), ...(await rows.vaults()), ...(await rows.items())]
   return !own.some((one) => one?.pending) && !(await waitingFiles(rows)).length
 }
-async function exchanged(world: SyncWorld): Promise<Outcome> {
+async function metInOne(world: Exchange): Promise<boolean> {
+  let met = false
+  while (await world.exclusive((held) => onePlace(world, held))) met = true
+  return met
+}
+async function exchanged(world: Exchange): Promise<Outcome> {
   const cursor = await cursorOf(world.rows)
   if (cursor && cursor.account !== world.account) return 'other-account'
   for (let round = 0; round < ROUNDS; round++) {
@@ -43,7 +49,7 @@ async function exchanged(world: SyncWorld): Promise<Outcome> {
     const seq = (await cursorOf(world.rows))?.seq ?? 0
     const took = await pulledAll(world, seq)
     if (took === 'conflict') return 'conflict'
-    if (sent !== 'again') break
+    if (!(await metInOne(world)) && sent !== 'again') break
   }
   return (await isAllSent(world)) ? 'synced' : 'unsent'
 }
@@ -51,7 +57,7 @@ export async function syncOnce(world: SyncWorld): Promise<Outcome> {
   try {
     return await inTurn(
       () => 'orden:pass-sync',
-      (turn) => exchanged({ ...world, exclusive: (run) => turn.write(() => world.exclusive(run)) }),
+      (turn) => exchanged({ ...world, gone: new Map(), exclusive: (run) => turn.write(() => world.exclusive(run)) }),
       PATIENCE,
     )
   } catch (error) {
