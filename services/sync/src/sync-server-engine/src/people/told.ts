@@ -1,6 +1,7 @@
-import { type Env, hooks, inRounds, type User } from '../../../sync-server/src/api'
+import { askHub, type Env, hooks, inRounds, type User } from '../../../sync-server/src/api'
 
 export async function profileTold(env: Env, user: User, space?: string): Promise<void> {
+  await askHub(env, user.id, 'me').catch(() => null)
   if (!env.CHATS) return
   const held = await env.DB.prepare('select availability from users where id = ?')
     .bind(user.id)

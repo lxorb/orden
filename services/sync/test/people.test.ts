@@ -266,6 +266,8 @@ describe('the routes', () => {
       (await call<PeopleReply>(env, `/v2/presence?ids=${memberId}`, { token })).json.presence[memberId]
     await write(member, { availability: 'away' })
     expect(told).toEqual(['me'])
+    await call(env, `/v2/spaces/${space}/nick`, { method: 'PUT', token: member, body: { nick: 'Lu' } })
+    expect(told).toEqual(['me', 'me'])
     expect(await mine()).toMatchObject({ availability: 'away' })
     expect(await shown()).toMatchObject({ presence: 'away', status: null })
     await write(member, { availability: 'dnd' })

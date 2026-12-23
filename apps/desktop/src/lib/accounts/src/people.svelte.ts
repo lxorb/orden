@@ -1,5 +1,5 @@
 import { account } from './account.svelte'
-import { PRESENCE_EVERY } from '../../platform/src/api'
+import { InOrder, PRESENCE_EVERY } from '../../platform/src/api'
 import { fetchNicks, fetchPeople, fetchPresence } from './calls'
 import { presenceOfMine, wornAvailability } from './availability'
 import type { Presence } from './face'
@@ -24,7 +24,7 @@ class People {
   })
   private readonly asked = new Set<string>()
   private readonly waiting = new Set<string>()
-  private readonly spacesAsked = new Set<string>()
+  private readonly spacesAsked = new Map<string, InOrder>()
   private readonly watchers = new Set<() => readonly string[]>()
   private ticking: ReturnType<typeof setInterval> | undefined
   private hook(): void {
@@ -38,16 +38,16 @@ class People {
     if (!known) this.ask(id)
     return known
   }
-  refresh(id: string): void {
+  refresh(id: string, space?: string | null): void {
     this.hook()
+    if (space && this.spacesAsked.has(space)) void this.askNicks(space)
     if (this.mine?.id === id) return
     this.asked.delete(id)
     this.ask(id)
   }
   called(id: string, space?: string | null): string | undefined {
     if (space) {
-      const own = this.mine?.id === id ? account.user?.nicks?.[space] : undefined
-      const nick = own ?? this.nickIn(space)[id]
+      const nick = this.mine?.id === id ? account.user?.nicks?.[space] : this.nickIn(space)[id]
       if (nick) return nick
     }
     return this.of(id)?.name
@@ -55,7 +55,7 @@ class People {
   nickIn(space: string): Record<string, string> {
     this.hook()
     if (!this.spacesAsked.has(space)) {
-      this.spacesAsked.add(space)
+      this.spacesAsked.set(space, new InOrder())
       queueMicrotask(() => void this.askNicks(space))
     }
     return this.nicknames[space] ?? {}
@@ -103,9 +103,10 @@ class People {
       this.spacesAsked.delete(space)
       return
     }
+    const newest = this.spacesAsked.get(space)?.ask()
     try {
       const nicks = await fetchNicks(account.me, space)
-      this.nicknames = { ...this.nicknames, [space]: nicks }
+      if (newest?.()) this.nicknames = { ...this.nicknames, [space]: nicks }
     } catch {
       this.spacesAsked.delete(space)
     }

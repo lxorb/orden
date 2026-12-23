@@ -319,9 +319,11 @@ class Store {
       entry: (chat) => this.entry(chat),
       live: (chat, since, heard) => this.on.server.live(chat, since, heard),
       members: (chat) => this.members(chat),
-      profile: (who) => {
+      profile: (chat, who) => {
         if (!who.startsWith('user:')) return
-        void import('../../accounts/src/api').then(({ people }) => people.refresh(who.slice(5)))
+        void import('../../accounts/src/api').then(({ people }) =>
+          people.refresh(who.slice(5), this.entry(chat)?.space),
+        )
         this.people.forget()
       },
       seen: this.seen,
