@@ -42,19 +42,7 @@
   import { type Corners, drawn, Flight, paneDrawn, type Pose } from './flight'
   import { keptAt, readsBefore, roomFor, settled, stripLanding, stripPlace } from './free'
   import { inRows, meets, packed, pushedAside } from './pack'
-  import {
-    around,
-    type Box,
-    fitOf,
-    type Laid,
-    lay,
-    paneSizes,
-    seamPath,
-    seamsAmong,
-    type Size,
-    type Slot,
-    WIDEST,
-  } from './layout'
+  import { around, type Box, fitOf, lay, paneSizes, seamPath, seamsAmong, type Size, type Slot, WIDEST } from './layout'
   import { marked, shownBox, tabCopyOf } from './mirror'
   import { forgetLater, holdLater, later, laterFirst, letLaterGo } from './later'
   import { walk, wayOf } from './walk'
@@ -65,7 +53,7 @@
   import { sizeOf as faceSize } from './faces'
 
   let shown = $state(false)
-  let out = $state(false)
+  const out = $derived(tabOverview.open)
   let width = $state(window.innerWidth)
   let height = $state(window.innerHeight)
   const MARGIN = 56
@@ -274,7 +262,7 @@
     return size ? size.w / size.h : 16 / 10
   }
   const frontOf = $derived.by(() => {
-    if (!tabOverview.open && !shown) return new Map<string, string | null>()
+    if (!out && !shown) return new Map<string, string | null>()
     const fronts = shownKeys.flatMap((key) => {
       const one = frameOf(key)
       return one ? panesIn(one).map((pane) => [pane.id, pane.activeTabId] as const) : []
@@ -918,14 +906,7 @@
       homes.clear()
     }
     shown = true
-    out = true
-    if (again) {
-      onTheWay = true
-      aimAll()
-    } else if (!untrack(() => windows.length)) void laidOut().then(standsEmpty)
-  }
-  function standsEmpty() {
-    if (!shown || !out || flights.size) return
+    if (!again) return
     onTheWay = true
     aimAll()
   }
@@ -951,7 +932,6 @@
     panning = false
     chosen = []
     zoomer.finish()
-    out = false
     arrived.clear()
     if (started) onTheWay = true
     aimAll()
@@ -986,12 +966,12 @@
   }
   const close = () => (tabOverview.open = false)
   $effect(() => {
-    if (tabOverview.open) untrack(enter)
+    if (out) untrack(enter)
     else if (untrack(() => shown)) untrack(leave)
   })
   let layers = 0
   $effect(() => {
-    if (!shown || !tabOverview.open) return
+    if (!shown || !out) return
     const gone = layer(true, close)
     layers = overlays.depth
     return gone
@@ -1000,7 +980,7 @@
     ;(elements.get(at ?? '')?.window ?? canvasNode)?.focus({ preventScroll: true })
   }
   function keysLost() {
-    if (!shown || !tabOverview.open || overlays.depth > layers) return
+    if (!shown || !out || overlays.depth > layers) return
     const at = document.activeElement
     if (at === null || at === document.body) holdKeys()
   }
@@ -1008,31 +988,25 @@
     if (windows.length || shown) queueMicrotask(keysLost)
   })
   function keptFromBehind(event: FocusEvent) {
-    if (!shown || !tabOverview.open || overlays.depth > layers) return
+    if (!shown || !out || overlays.depth > layers) return
     const to = event.target
     if (!(to instanceof Element) || !to.closest('[data-region]')) return
     if (to.closest('[data-notices], [role="dialog"], [role="alertdialog"]')) return
     holdKeys()
   }
-  let arriving: string[] = []
-  let arrivals = $state(0)
   $effect(() => {
-    if (arrivals) untrack(flyIn)
+    if (!shown || !top) return
+    const now = windows
+    untrack(() => {
+      for (const one of now) if (!flights.has(one.tab.id)) takeOff(one.tab, one.slot)
+      aimAll()
+    })
   })
-  function flyIn() {
-    const come = arriving.filter((id) => elements.has(id) && !flights.has(id))
-    arriving = []
-    if (!come.length) return
-    const entries = Object.fromEntries(untrack(() => windows).map((one) => [one.tab.id, one]))
-    for (const id of come) {
-      const entry = entries[id]
-      if (!entry) continue
-      const home = out ? homeOf(entry.tab, entry.slot) : null
-      if (home) homes.set(id, home)
-      flights.set(id, new Flight(home ?? lying(entry.slot)))
-    }
-    for (const id of come) paint(id)
-    aimAll()
+  function takeOff(tab: Tab, slot: Slot) {
+    const home = out ? homeOf(tab, slot) : null
+    if (home) homes.set(tab.id, home)
+    flights.set(tab.id, new Flight(home ?? lying(slot)))
+    paint(tab.id)
   }
   function placed(node: HTMLElement, id: string) {
     const face = node.querySelector<HTMLElement>(':scope > .face-box')
@@ -1040,8 +1014,6 @@
     const ring = node.querySelector<HTMLElement>(':scope > .ring')
     if (!face || !chip || !ring) return
     elements.set(id, { window: node, face, chip, ring })
-    arriving.push(id)
-    arrivals++
     if (id === at) node.focus({ preventScroll: true })
     return {
       destroy() {
@@ -1074,10 +1046,6 @@
   function shut(event: MouseEvent, tab: Tab) {
     event.stopPropagation()
     void workspace.closeAsking(tab.id)
-  }
-  $effect(() => relaid(laid))
-  function relaid(now: Laid) {
-    if (now.slots.length && untrack(() => shown)) untrack(aimAll)
   }
   let picked: Tab | null = null
   async function open(tab: Tab) {
@@ -1433,7 +1401,7 @@
   onfocusin={keptFromBehind}
   onfocusout={() => setTimeout(keysLost, 0)}
   onkeydown={(event: KeyboardEvent) => {
-    if (shown && tabOverview.open && event.target === document.body) keyed(event)
+    if (shown && out && event.target === document.body) keyed(event)
   }}
 />
 
