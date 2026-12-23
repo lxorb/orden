@@ -171,6 +171,8 @@ export async function internalInvoke<T>(
       const tree = await web<Entry>(command, inWeb)
       return treeOut(mount, tree, true) as T
     }
+    case 'fresh_folder':
+      return outOf(mount, await web<string>(command, inWeb)) as T
     case 'trash_item':
     case 'trash_words': {
       const entry = await web<Trashed | 'changed'>(command, inWeb)
