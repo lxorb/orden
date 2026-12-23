@@ -2,7 +2,7 @@ import { workspaceNotes } from '@orden/contracts'
 import { escapeAll } from '@orden/markdown/html'
 import { shownName } from '../../platform/src/api'
 import type { Hit } from '@orden/scan/search/match'
-import { taskOf, taskWordsOf } from '@orden/scan/search/task'
+import { pieces, taskOf, taskWordsOf } from '@orden/scan/search/task'
 import { parseQuery, toldOf } from '@orden/scan/search/query'
 import { services } from './services'
 
@@ -21,28 +21,22 @@ function grouped(hits: readonly Hit[]): { name: string; hits: Hit[] }[] {
   }
   return out
 }
-function marked(text: string, ranges: readonly { from: number; to: number }[]): string {
-  let out = ''
-  let at = 0
-  for (const range of ranges) {
-    if (range.from > at) out += escapeAll(text.slice(at, range.from))
-    out += `<mark>${escapeAll(text.slice(range.from, range.to))}</mark>`
-    at = range.to
-  }
-  return out + escapeAll(text.slice(at))
-}
+const marked = (hit: Pick<Hit, 'text' | 'ranges'>): string =>
+  pieces(hit.text, hit.ranges)
+    .map(({ text, mark }) => (mark ? `<mark>${escapeAll(text)}</mark>` : escapeAll(text)))
+    .join('')
 function row(hit: Hit, hashOf: (words: string) => string): string {
   const where = `data-path="${escapeAll(hit.path)}" data-line="${hit.line}"`
   const task = taskOf(hit)
   if (!task) {
-    return `<button type="button" class="orden-row is-short" ${where}>${marked(hit.text, hit.ranges)}</button>`
+    return `<button type="button" class="orden-row is-short" ${where}>${marked(hit)}</button>`
   }
   const words = taskWordsOf(hit)
   const hash = words === null ? '' : ` data-hash="${escapeAll(hashOf(words))}"`
   const box =
     `<input type="checkbox" class="orden-checkbox" data-task ${where}${hash}` +
     `${task.done ? ' checked' : ''} aria-label="${escapeAll(task.text)}">`
-  return `<button type="button" class="orden-row is-short" ${where}>${box}${marked(task.text, task.ranges)}</button>`
+  return `<button type="button" class="orden-row is-short" ${where}>${box}${marked(task)}</button>`
 }
 export async function queryRowsHtml(code: string, nothing: string, root: string | null = null): Promise<string | null> {
   const said = queryIn(code)

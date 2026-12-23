@@ -9,7 +9,7 @@
   import { searchWarmth, type Warming } from './api'
   import { chosen, completing, naming, nearest, offered } from '@orden/scan/search/suggest'
   import type { Hit, Range } from '@orden/scan/search/match'
-  import { taskOf, taskWordsOf } from '@orden/scan/search/task'
+  import { pieces, taskOf, taskWordsOf } from '@orden/scan/search/task'
   import { Suggest } from '../../matching/src/api'
   import { nodesIn, tagTree } from './tag-tree'
   import TagTree from './TagTree.svelte'
@@ -105,17 +105,6 @@
     }
     return [...out.filter((group) => !group.archived), ...out.filter((group) => group.archived)]
   })
-  function pieces(text: string, ranges: Range[]) {
-    const out: { text: string; mark: boolean }[] = []
-    let at = 0
-    for (const range of ranges) {
-      if (range.from > at) out.push({ text: text.slice(at, range.from), mark: false })
-      out.push({ text: text.slice(range.from, range.to), mark: true })
-      at = range.to
-    }
-    if (at < text.length) out.push({ text: text.slice(at), mark: false })
-    return out
-  }
   function typing(event: Event & { currentTarget: HTMLInputElement }) {
     caret = event.currentTarget.selectionStart ?? event.currentTarget.value.length
     shut = false
