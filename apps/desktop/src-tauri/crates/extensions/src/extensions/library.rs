@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use orden_base::carry::rename_new;
 use orden_base::kept::Start;
@@ -117,6 +117,7 @@ pub fn unpack(root: &Path, store: Store, id: &str, bytes: &[u8]) -> Result<Strin
 }
 fn unpack_checked(root: &Path, checked: &crx::Checked<'_>) -> Result<String, String> {
     unpack_with(root, &checked.id, checked.zip, |folder| manifest::keyed(folder, &checked.key))
+        .map(|(version, ())| version)
 }
 pub fn unpack_firefox(
     root: &Path,
@@ -124,20 +125,15 @@ pub fn unpack_firefox(
     zip: &[u8],
     guid: &str,
 ) -> Result<(String, Gaps), String> {
-    let mut gaps = Gaps::default();
-    let version = unpack_with(root, id, zip, |folder| {
-        gaps = firefox::apply(folder, guid)?;
-        Ok(())
-    })?;
-    Ok((version, gaps))
+    unpack_with(root, id, zip, |folder| firefox::apply(folder, guid))
 }
-fn unpack_with(
+fn unpack_with<R>(
     root: &Path,
     id: &str,
     zip: &[u8],
-    finish: impl FnOnce(&Path) -> Result<(), String>,
-) -> Result<String, String> {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    finish: impl FnOnce(&Path) -> Result<R, String>,
+) -> Result<(String, R), String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let on = change(root, |list| Ok(!list.iter().any(|one| one.id == id && !one.enabled)))?;
     let place = place(root, on);
     let home = place.join(id);
@@ -145,39 +141,30 @@ fn unpack_with(
         orden_base::paths::made(&place)?;
         fs::create_dir(&home).map_err(|error| error.to_string())?;
     }
-    let making = home.join(format!(
-        ".unpacking-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    let making = home.join(format!(".unpacking-{}-{next}", std::process::id()));
     let _ = fs::remove_dir_all(&making);
     let made = (|| {
         unzip::unzip(zip, &making)?;
-        finish(&making)?;
-        if let Some(why) = manifest::fault(&making) {
-            return Err(why);
-        }
-        let about = manifest::read(&making)?;
-        if !plain_version(&about.version) {
+        let finished = finish(&making)?;
+        manifest::runs(&making)?;
+        let version = manifest::read(&making)?.version;
+        if !plain_version(&version) {
             return Err("that extension's version is not one".to_string());
         }
-        Ok(about.version)
+        Ok((version, finished))
     })();
-    let version = match made {
-        Ok(version) => version,
-        Err(why) => {
-            let _ = fs::remove_dir_all(&making);
-            return Err(why);
-        }
-    };
+    let (version, finished) = made.inspect_err(|_| {
+        let _ = fs::remove_dir_all(&making);
+    })?;
     let target = home.join(&version);
-    if manifest::fault(&target).is_none() {
+    if manifest::runs(&target).is_ok() {
         let _ = fs::remove_dir_all(&making);
     } else {
         let _ = fs::remove_dir_all(&target);
         rename_new(&making, &target).map_err(|error| error.to_string())?;
     }
-    Ok(version)
+    Ok((version, finished))
 }
 fn home_of(place: &Path, id: &str) -> Option<PathBuf> {
     let home = place.join(id);
@@ -201,9 +188,6 @@ pub fn forget(root: &Path, id: &str) {
     for home in [true, false].into_iter().filter_map(|on| home_of(&place(root, on), id)) {
         cleared(&home, None, &[]);
     }
-}
-pub fn tidy(root: &Path) {
-    tidy_keeping(root, Some(&[]));
 }
 pub fn tidy_keeping(root: &Path, held: Option<&[PathBuf]>) {
     let (Ok(list), Some(held)) = (read(root), held) else {
@@ -256,16 +240,12 @@ fn found(root: &Path) -> Vec<Kept> {
     list
 }
 fn store_of(folder: &Path) -> Store {
-    let update = fs::read_to_string(folder.join("manifest.json"))
-        .ok()
-        .and_then(|text| {
-            serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok()
-        })
-        .and_then(|manifest| manifest["update_url"].as_str().map(str::to_owned))
-        .unwrap_or_default();
+    let from_edge = |manifest: serde_json::Value| {
+        manifest["update_url"].as_str().is_some_and(|url| url.contains("edge.microsoft.com"))
+    };
     if firefox::converted(folder) {
         Store::Firefox
-    } else if update.contains("edge.microsoft.com") {
+    } else if manifest::fields(folder).is_ok_and(from_edge) {
         Store::Edge
     } else {
         Store::Chrome
@@ -282,8 +262,11 @@ mod amo_tests {
     use super::super::crx;
     use super::super::firefox::{chromium_version, id_and_key};
     use super::super::unzip::tests::zip;
-    use super::{read, tidy, unpack, unpack_checked, unpack_firefox, Kept, Store};
+    use super::{read, unpack, unpack_checked, unpack_firefox, Kept, Store};
 
+    fn tidy(root: &std::path::Path) {
+        super::tidy_keeping(root, Some(&[]));
+    }
     fn write(root: &std::path::Path, list: &[Kept]) -> Result<(), String> {
         super::change(root, |kept| {
             *kept = list.to_vec();
