@@ -1,5 +1,5 @@
 import { ulid, type Who } from '@orden/chats'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { MemoryCache } from './cache'
 import { ChatEngine } from './engine'
 import { Account, CHAT, random } from './test-account'
@@ -10,7 +10,8 @@ const stops: (() => void)[] = []
 afterEach(() => {
   for (const stop of stops.splice(0)) stop()
 })
-async function opened(account: Account, readSeq = 0, cache = new MemoryCache()) {
+const alone: Host['live'] = () => Promise.resolve(null)
+async function opened(account: Account, readSeq = 0, cache = new MemoryCache(), live = alone) {
   const engine = new ChatEngine(
     cache,
     account.remote(ME, () => true),
@@ -24,7 +25,7 @@ async function opened(account: Account, readSeq = 0, cache = new MemoryCache()) 
     cache,
     me: () => ME,
     entry: () => null,
-    live: () => Promise.resolve(null),
+    live,
     members: () => Promise.resolve([]),
     profile: () => undefined,
     release: () => true,
@@ -117,6 +118,32 @@ describe('a chat’s window', () => {
     await engine.sync(CHAT)
     view.read(4)
     expect(readSeq()).toBe(4)
+  })
+  test('tells how far it was read once, so a new connection never takes back what another device marked unread', async () => {
+    const account = new Account()
+    said(account, 3)
+    const told: number[] = []
+    let up = true
+    let line: ((open: boolean) => void) | undefined
+    const { view } = await opened(account, 0, new MemoryCache(), (_chat, _since, heard) => {
+      line = (open) => heard.state(open)
+      return Promise.resolve({
+        typing: () => up,
+        read: (seq) => up && told.push(seq) > 0,
+        close: () => undefined,
+      })
+    })
+    await vi.waitFor(() => expect(line).toBeDefined())
+    view.read(2)
+    line?.(false)
+    line?.(true)
+    expect(told).toEqual([2])
+    up = false
+    view.read(3)
+    up = true
+    line?.(true)
+    line?.(true)
+    expect(told).toEqual([2, 3])
   })
   test('keeps replies in their own list', async () => {
     const account = new Account()

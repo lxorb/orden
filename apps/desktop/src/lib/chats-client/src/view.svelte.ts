@@ -288,14 +288,14 @@ export class View extends Listing {
   }
   read(seq: number): void {
     if (seq <= this.unreadTo || !this.host.engine.readTo(this.chat, seq)) return
-    if (!this.socket?.read(seq)) this.readLater(seq, false)
+    this.tellRead({ seq, back: false })
   }
   private unreadTo = 0
   markUnread(seq: number): void {
     const place = Math.max(0, seq - 1)
     this.unreadTo = this.host.engine.chats.get(this.chat)?.seq ?? seq
     this.lineAt = place
-    if (this.host.engine.readTo(this.chat, place, true)) this.readLater(place, true)
+    if (this.host.engine.readTo(this.chat, place, true)) this.tellRead({ seq: place, back: true })
   }
   typed(parent?: string): void {
     const now = Date.now()
@@ -311,10 +311,18 @@ export class View extends Listing {
     clearTimeout(this.typingTimer)
   }
   private readTimer: ReturnType<typeof setTimeout> | undefined
-  private readLater(seq: number, back: boolean): void {
+  private untold: { seq: number; back: boolean } | null = null
+  private tellRead(place: { seq: number; back: boolean }): void {
     clearTimeout(this.readTimer)
+    this.untold = place
+    if (!place.back && this.socket?.read(place.seq)) {
+      this.untold = null
+      return
+    }
     this.readTimer = setTimeout(() => {
-      void this.host.engine.tellRead(this.chat, seq, back)
+      void this.host.engine.tellRead(this.chat, place.seq, place.back).then((told) => {
+        if (told && this.untold === place) this.untold = null
+      })
     }, 500)
   }
   private async connect(): Promise<void> {
@@ -336,8 +344,7 @@ export class View extends Listing {
           return
         }
         void engine.sync(this.chat)
-        const readSeq = this.entry?.readSeq
-        if (readSeq) this.socket?.read(readSeq)
+        if (this.untold) this.tellRead(this.untold)
       },
       ended: () => void engine.refresh(),
     })
