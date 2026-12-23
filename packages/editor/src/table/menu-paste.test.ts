@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 import { noteView } from '../../test/notes'
 import { selectIn } from './caret'
 import { editableCellAt, flushTableEdits, pasteIntoCell } from './widget'
@@ -7,12 +7,13 @@ import { editableCellAt, flushTableEdits, pasteIntoCell } from './widget'
 beforeAll(() => {
   Object.defineProperty(document, 'execCommand', { configurable: true, value: () => false })
 })
-function inCell(words: string) {
-  const view = noteView('wo‸rds\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nend')
-  const cell = [...view.dom.querySelectorAll<HTMLElement>('td')].find((one) => one.textContent === words)!
-  cell.tabIndex = 0
+function inCell(words: string, first = '1') {
+  const view = noteView(`wo‸rds\n\n| a | b |\n| --- | --- |\n| ${first} | 2 |\n\nend`)
+  const cells = [...view.dom.querySelectorAll<HTMLElement>('td')]
+  for (const one of cells) one.tabIndex = 0
+  const cell = cells.find((one) => one.textContent === words)!
   cell.focus()
-  selectIn(cell, words.length)
+  selectIn(cell, cell.textContent.length)
   return { view, cell, note: () => view.state.doc.toString() }
 }
 function paste(cell: HTMLElement, held: Record<string, string>) {
@@ -41,4 +42,17 @@ test('a web table pasted into a table cell spreads the same way', async () => {
   })
   await expect.poll(note).toContain('| 1   | h1  | [h2](https://example.com) |')
   expect(note()).not.toContain('\t')
+})
+test.each([
+  ['is in the cell', () => undefined],
+  ['went to the next cell', (cell: HTMLElement) => (cell.nextElementSibling as HTMLElement).focus()],
+  ['left the table', (cell: HTMLElement) => cell.blur()],
+])('one web cell pasted into a table cell is written there when the caret %s', async (_where, go) => {
+  const { cell, note } = inCell('1', '**1**')
+  paste(cell, { 'text/html': '<table><tr><td>foo</td></tr></table>', 'text/plain': 'foo' })
+  go(cell)
+  await vi.waitFor(() => {
+    flushTableEdits()
+    expect(note()).toMatch(/^\| \*\*1\*\*foo +\| 2 +\|$/m)
+  })
 })

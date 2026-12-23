@@ -1167,8 +1167,13 @@ export class TableView {
   }
   private typeInCell(said: string, cell: HTMLElement, at: CellAddress) {
     const text = said.replace(/[\r\n\t]+/g, ' ')
-    const selection = selectionIn(cell)
-    if (this.editor.state.readOnly || !text || !selection) return
+    if (this.editor.state.readOnly || !text) return
+    const selection = document.activeElement === cell ? selectionIn(cell) : null
+    if (!selection) {
+      const now = this.current()
+      this.commit(setCell(now, at.row, at.column, textAt(now, at) + text))
+      return
+    }
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- no replacement reaches the browser's own undo stack
     if (document.execCommand('insertText', false, text)) return
     const before = cell.textContent
