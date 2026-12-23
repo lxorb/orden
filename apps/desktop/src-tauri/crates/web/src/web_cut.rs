@@ -330,16 +330,17 @@ mod engine {
 #[cfg(target_os = "macos")]
 mod engine {
     use std::collections::HashMap;
-    use std::ffi::{c_void, CString};
+    use std::ffi::c_void;
     use std::sync::{LazyLock, Mutex};
 
     use objc2::encode::{Encoding, RefEncode};
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
+    use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
     use objc2::{msg_send, sel};
     use objc2_app_kit::NSView;
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
     use orden_base::Held as _;
+    use orden_system::lights::{adopt, original_of};
     use tauri::Webview;
 
     use super::{Piece, Shape};
@@ -421,7 +422,8 @@ mod engine {
         let mut all = HELD.held();
         match hollows {
             Some(hollows) => {
-                adopt(page);
+                let hit = hit as extern "C-unwind" fn(_, _, _) -> _;
+                adopt(page, PREFIX, sel!(hitTest:), hit);
                 all.insert(key, hollows);
             }
             None => {
@@ -495,18 +497,9 @@ mod engine {
             })
         })
     }
-    fn original_of(view: &NSView) -> Option<&'static AnyClass> {
-        let mut class = view.class();
-        loop {
-            if class.name().to_bytes().starts_with(PREFIX.as_bytes()) {
-                return class.superclass();
-            }
-            class = class.superclass()?;
-        }
-    }
     #[allow(unsafe_code)]
     extern "C-unwind" fn hit(this: &NSView, _: Sel, point: NSPoint) -> *mut NSView {
-        let Some(original) = original_of(this) else {
+        let Some(original) = original_of(this, PREFIX) else {
             return std::ptr::null_mut();
         };
         let inside = unsafe {
@@ -517,33 +510,6 @@ mod engine {
             return std::ptr::null_mut();
         }
         unsafe { msg_send![super(this, original), hitTest: point] }
-    }
-    #[allow(unsafe_code)]
-    fn adopt(page: &NSView) {
-        if original_of(page).is_some() {
-            return;
-        }
-        let base = page.class();
-        let Ok(name) = CString::new(format!("{PREFIX}{}", base.name().to_string_lossy())) else {
-            return;
-        };
-        let class = if let Some(made) = AnyClass::get(&name) {
-            made
-        } else {
-            let Some(mut builder) = ClassBuilder::new(&name, base) else {
-                return;
-            };
-            unsafe {
-                builder.add_method(sel!(hitTest:), hit as extern "C-unwind" fn(_, _, _) -> _);
-            }
-            builder.register()
-        };
-        unsafe {
-            objc2::ffi::object_setClass(
-                std::ptr::from_ref::<NSView>(page).cast::<AnyObject>().cast_mut(),
-                std::ptr::from_ref::<AnyClass>(class),
-            );
-        }
     }
 }
 #[cfg(test)]
