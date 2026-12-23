@@ -71,7 +71,17 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
                          }
                      }
                      pendingLineAttrs = null;
-@@ -4024,7 +4043,29 @@ class DOMReader {
+@@ -2812,6 +2831,9 @@ class TileUpdate {
+             this.old.advance(to - from - 10, -1);
+             this.old.advance(5, side, this.reuseWalker);
+         }
++        let { tile, index } = this.old;
++        if (!index && tile.isWidget())
++            this.cache.add(tile);
+     }
+     getCompositionContext(text) {
+         let marks = [], line = null;
+@@ -4024,7 +4046,29 @@ class DOMReader {
      readRange(start, end) {
          if (!start)
              return this;
@@ -101,7 +111,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
          for (let cur = start;;) {
              this.findPointBefore(parent, cur);
              let oldLen = this.text.length;
-@@ -4764,6 +4805,17 @@ class MouseSelection {
+@@ -4764,6 +4808,17 @@ class MouseSelection {
              return this.destroy();
          if (this.dragging || this.dragging == null && dist(this.startEvent, event) < 10)
              return;
@@ -119,7 +129,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
          this.select(this.lastEvent = event);
          let sx = 0, sy = 0;
          let left = 0, top = 0, right = this.view.win.innerWidth, bottom = this.view.win.innerHeight;
-@@ -9552,9 +9604,13 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9552,9 +9607,13 @@ const cursorLayer = /*@__PURE__*/layer({
      above: true,
      markers(view) {
          let { state } = view, conf = state.facet(selectionConfig);
@@ -134,7 +144,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
              if (r.empty || conf.drawRangeCursor && !(prim && browser.ios && conf.iosSelectionHandles)) {
                  let className = prim ? "cm-cursor cm-cursor-primary" : "cm-cursor cm-cursor-secondary";
                  let cursor = r.empty ? r : EditorSelection.cursor(r.head, r.assoc);
-@@ -9570,7 +9626,8 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9570,7 +9629,8 @@ const cursorLayer = /*@__PURE__*/layer({
          let confChange = configChanged(update);
          if (confChange)
              setBlinkRate(update.state, dom);
@@ -144,7 +154,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..0b1acfd0b41bc7ab81b7cc64de192069
      },
      mount(dom, view) {
          setBlinkRate(view.state, dom);
-@@ -9583,9 +9640,9 @@ function setBlinkRate(state, dom) {
+@@ -9583,9 +9643,9 @@ function setBlinkRate(state, dom) {
  const selectionLayer = /*@__PURE__*/layer({
      above: false,
      markers(view) {
