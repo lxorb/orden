@@ -212,6 +212,19 @@ describe('the routes', () => {
     expect(others).toEqual([])
     expect(me?.avatar).toEqual({ s: left, l: left })
   })
+  test('a face being put on and its picture being given back never leave the one without the other', async () => {
+    const picture = await upload(member, 'face')
+    env.justBefore(/delete from blobs/, () => {
+      const face = JSON.stringify({ s: picture, l: picture })
+      env.db.prepare('update users set avatar = ? where email = ?').run(face, MEMBER)
+    })
+    await call(env, `/v1/blobs/${picture}`, { method: 'DELETE', token: member })
+    expect(hashes('blobs')).toEqual([picture])
+    expect(await stored(env, picture)).toBe(200)
+    env.justBefore(/update users set avatar/, () => env.db.exec('update users set avatar = null; delete from blobs'))
+    expect((await wear(member, picture, picture)).status).toBe(400)
+    expect(await seen(member, [await idOf(member)])).toMatchObject([{ avatar: null }])
+  })
   test('an older app’s switch changes the availability of that moment', async () => {
     env.justBefore(/availability = coalesce/, () => {
       env.db.prepare("update users set availability = 'offline' where email = ?").run(MEMBER)
