@@ -40,11 +40,8 @@ import {
 const now = () => Date.now()
 export const MOST_NOTE_BYTES = 64 * 1024 * 1024
 export const TOO_LARGE = 'that note is too large'
-function tooLarge(content: string): boolean {
-  if (content.length > MOST_NOTE_BYTES) return true
-  if (content.length * 3 <= MOST_NOTE_BYTES) return false
-  return new TextEncoder().encode(content).byteLength > MOST_NOTE_BYTES
-}
+const sizeOf = (words: string) => new TextEncoder().encode(words).byteLength
+const tooLarge = (words: string) => words.length * 3 > MOST_NOTE_BYTES && sizeOf(words) > MOST_NOTE_BYTES
 const isNote = (held: Held): held is { content: string } => 'content' in held && !tooLarge(held.content)
 export function named(path: string) {
   const name = basename(normalise(path))
@@ -382,7 +379,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if ('data' in row) {
       return { modified: row.modified, created: row.modified, len: fromBase64(row.data).byteLength }
     }
-    return { modified: row.modified, created: row.created, len: new TextEncoder().encode(row.content).byteLength }
+    return { modified: row.modified, created: row.created, len: sizeOf(row.content) }
   },
   set_file_times: ({ path, modified, created }) => rowsAt(path).stamp(normalise(path), modified, created),
   async write_bytes({ path, bytes, base64, raw, fresh, taken, was }) {
@@ -525,7 +522,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return `data:${type};base64,${data}`
   },
   async snapshot_note({ path, content }) {
-    const version = { notePath: normalise(path), content, taken_at: now(), size: content.length }
+    const version = { notePath: normalise(path), content, taken_at: now(), size: sizeOf(content) }
     if (content.trim()) await snapshots.add(version, KEEP_SNAPSHOTS)
   },
   list_snapshots: async ({ path }) =>

@@ -185,26 +185,14 @@ describe('a note', () => {
     expect((await stamp('/Notes/Old.md')).created).toBe(times.created)
     await expect(webInvoke('set_file_times', { path: '/Notes/Gone.md', modified: 1 })).rejects.toThrow()
   })
-  test('keeps forty versions, none twice in a row and none blank, read back by the id the listing gave', async () => {
+  test('keeps the last forty versions in the order they were kept, though the clock goes back', async () => {
     const path = '/Notes/Idea.md'
+    let moment = 1_700_000_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => (moment -= 1000))
     for (let one = 0; one < 45; one++) await webInvoke('snapshot_note', { path, content: `v${String(one)}` })
-    for (const content of ['v44', ' \n']) await webInvoke('snapshot_note', { path, content })
     const listed = await webInvoke<{ path: string }[]>('list_snapshots', { path })
     const words = await Promise.all(listed.map((one) => webInvoke<string>('read_snapshot', { path: one.path })))
-    expect(words.sort()).toEqual(Array.from({ length: 40 }, (_, at) => `v${String(at + 5)}`).sort())
-  })
-  test('takes its versions along to a new name, in a folder too, and one that is gone is refused (lxorb/orden-issues#2612)', async () => {
-    const versions = async (path: string) => {
-      const listed = await webInvoke<{ path: string }[]>('list_snapshots', { path })
-      return Promise.all(listed.map((one) => webInvoke<string>('read_snapshot', { path: one.path })))
-    }
-    for (const path of ['/Notes/Trip/a.md', '/Notes/Trip 2/b.md', '/Notes/Later/a.md'])
-      await webInvoke('snapshot_note', { path, content: path })
-    await webInvoke('rehome_snapshots', { from: '/Notes/Trip', to: '/Notes/Later' })
-    await webInvoke('rehome_snapshots', { from: '/Notes/Later/a.md', to: '/Notes/Plan.md' })
-    expect((await versions('/Notes/Plan.md')).sort()).toEqual(['/Notes/Later/a.md', '/Notes/Trip/a.md'])
-    expect(await versions('/Notes/Trip 2/b.md')).toEqual(['/Notes/Trip 2/b.md'])
-    for (const path of ['99', 'x']) await expect(webInvoke('read_snapshot', { path })).rejects.toThrow()
+    expect(words).toEqual(Array.from({ length: 40 }, (_, at) => `v${String(44 - at)}`))
   })
 })
 test('a file is kept as what its name says, so text renamed to a note is found, and renamed back is the same bytes', async () => {

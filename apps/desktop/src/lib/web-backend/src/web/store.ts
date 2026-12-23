@@ -599,9 +599,11 @@ export const snapshots = {
   add: ({ notePath, content, taken_at, size }: SnapshotRow, most: number) =>
     within(['snapshots'], 'readwrite', async (transaction) => {
       const store = transaction.objectStore('snapshots')
-      const last = await asked(store.index('notePath').openCursor(IDBKeyRange.only(notePath), 'prev'))
-      if ((last?.value as SnapshotRow | undefined)?.content === content) return
-      await asked(store.put({ notePath, content, taken_at, size }))
+      const newest = await asked(store.index('notePath').openCursor(IDBKeyRange.only(notePath), 'prev'))
+      const last = newest?.value as SnapshotRow | undefined
+      if (last?.content === content) return
+      const after = last ? last.taken_at + 1 : 0
+      await asked(store.put({ notePath, content, taken_at: Math.max(taken_at, after), size }))
       const ids = await asked(store.index('notePath').getAllKeys(notePath))
       for (const id of ids.slice(0, Math.max(0, ids.length - most))) store.delete(id)
     }),
