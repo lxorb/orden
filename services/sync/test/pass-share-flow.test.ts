@@ -99,8 +99,19 @@ describe('sharing a vault', () => {
     expect(await synced(b, bob)).toBe('synced')
     expect(b.pending()).toEqual([])
     expect(content(b, id).password).toBe('two')
-    expect(b.items.map((one) => one.id).sort()).toEqual([id, kept].sort())
-    expect(b.rows.versionRows.map((one) => one.id)).toEqual(expect.arrayContaining([id, made]))
+    expect(b.items.map((one) => one.id).sort()).toEqual([id, kept, made].sort())
+    expect(b.vaults.find((one) => one.id === b.item(made).vault)).toMatchObject({ role: 'owner', shared: false })
+    expect((await apiOf(ada).allVaultItems(vault)).some((one) => one.id === made)).toBe(false)
+    for (const password of ['three', 'four']) {
+      await a.change(id, saying(password))
+      expect(await synced(a, ada)).toBe('synced')
+      expect(await synced(b, bob)).toBe('synced')
+    }
+    const { key } = b.held!.vaults.get(vault)!
+    const said = b.rows.versionRows
+      .filter((one) => one.id === id)
+      .map(async (one) => (await k.openVersion(key, vault, id, one.rev, one.key, one.body)).envelope.content)
+    expect((await Promise.all(said)).map((one) => (one as Login).password)).toContain('mine')
     await expect(b.create(vault, login('More'))).rejects.toThrow()
   })
   test('roles change, and the change reaches the member', async () => {

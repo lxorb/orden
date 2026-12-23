@@ -103,15 +103,25 @@ export async function openedRow(
     return null
   }
 }
-export async function versionOf(
+interface Kept extends Omit<OpenedItem, 'rev'> {
+  at: number
+}
+export async function versionsOf(
+  rows: DeviceRows,
   vaultKey: Uint8Array<ArrayBuffer>,
-  { vault, id, at }: ItemRef & { at: number },
-  rev: number,
-  was: Omit<OpenedItem, 'rev'>,
-): Promise<VersionRow> {
-  return { vault, id, rev, at, ...(await sealVersion(vaultKey, vault, id, rev, was.envelope, was.itemKey)) }
+  { vault, id }: ItemRef,
+  kept: readonly Kept[],
+): Promise<VersionRow[]> {
+  const last = (await rows.versions(vault, id)).reduce((most, one) => Math.max(most, one.rev), 0)
+  return await Promise.all(
+    kept.map(async ({ at, envelope, itemKey }, index) => {
+      const rev = last + 1 + index
+      return { vault, id, rev, at, ...(await sealVersion(vaultKey, vault, id, rev, envelope, itemKey)) }
+    }),
+  )
 }
 export async function replacedVersion(
+  rows: DeviceRows,
   { key }: HeldVault,
   was: ItemRow,
   now: Omit<ItemBase, 'rev'> & ItemRef,
@@ -120,7 +130,7 @@ export async function replacedVersion(
   const old = (await openedRow(key, was)) ?? (await openedRow(before, was))
   const next = await openedRow(key, now)
   if (!old || (next && sameContent(old.envelope.content, next.envelope.content))) return []
-  return [await versionOf(key, was, was.rev, old)]
+  return await versionsOf(rows, key, was, [{ ...old, at: was.at }])
 }
 export function importedPuts(vault: string, folders: Folder[], imported: ImportedVault, now: number): Put[] {
   return imported.items.map((one) => {
@@ -212,18 +222,21 @@ export async function unlockedAll(rows: DeviceRows, opened: Opened): Promise<{ o
     const box = opens.vaults.get(row.vault)
     const seen = box && !row.pending ? await itemBaseOf(rows, row.vault, row.id) : null
     if (!box || !seen || seen.body === row.body) continue
-    versions.push(...(await replacedVersion(box, { ...row, ...seen }, row)))
+    versions.push(...(await replacedVersion(rows, box, { ...row, ...seen }, row)))
     meta.push(itemBaseMeta(row.vault, row.id, row.deleted ? null : baseOf(row)))
   }
   return { opens, change: { versions, meta } }
 }
-export async function openVersions(rows: DeviceRows, box: HeldVault, id: string): Promise<Item[]> {
-  const versions = await rows.versions(box.row.id, id)
+async function openedVersions(
+  rows: DeviceRows,
+  key: Uint8Array<ArrayBuffer>,
+  { vault, id }: ItemRef,
+): Promise<(Kept & { row: VersionRow })[]> {
+  const versions = await rows.versions(vault, id)
   const opened = await Promise.all(
     versions.map(async (row) => {
       try {
-        const was = await openVersion(box.key, row.vault, row.id, row.rev, row.key, row.body)
-        return [itemOf(row, was.envelope)]
+        return [{ ...(await openVersion(key, vault, id, row.rev, row.key, row.body)), at: row.at, row }]
       } catch {
         return []
       }
@@ -231,25 +244,21 @@ export async function openVersions(rows: DeviceRows, box: HeldVault, id: string)
   )
   return opened.flat()
 }
-async function versionsUnder(
-  versions: readonly VersionRow[],
-  from: Uint8Array<ArrayBuffer>,
-  to: Uint8Array<ArrayBuffer>,
-  vault: string,
+export async function openVersions(rows: DeviceRows, box: HeldVault, id: string): Promise<Item[]> {
+  const opened = await openedVersions(rows, box.key, { vault: box.row.id, id })
+  return opened.map(({ row, envelope }) => itemOf(row, envelope))
+}
+export async function historyUnder(
+  rows: DeviceRows,
+  key: Uint8Array<ArrayBuffer>,
+  ref: ItemRef,
   itemKey: Uint8Array<ArrayBuffer>,
-): Promise<VersionRow[]> {
-  const made = await Promise.all(
-    versions.map(async (row) => {
-      try {
-        const was = await openVersion(from, row.vault, row.id, row.rev, row.key, row.body)
-        const envelope = await attachmentsUnder(was.envelope, row.id, was.itemKey, itemKey)
-        return [await versionOf(to, { ...row, vault }, row.rev, { envelope, itemKey })]
-      } catch {
-        return []
-      }
-    }),
-  )
-  return made.flat()
+): Promise<Kept[]> {
+  const history = (await openedVersions(rows, key, ref)).reverse()
+  return await Promise.all(history.map((one) => keptUnder(ref.id, one, itemKey)))
+}
+export async function keptUnder(id: string, was: Kept, itemKey: Uint8Array<ArrayBuffer>): Promise<Kept> {
+  return { at: was.at, itemKey, envelope: await attachmentsUnder(was.envelope, id, was.itemKey, itemKey) }
 }
 export function heldVault(held: Held, id: string, may?: (vault: Vault) => boolean): HeldVault {
   const box = held.vaults.get(id)
@@ -287,12 +296,11 @@ export async function sealPuts(rows: DeviceRows, held: Held, puts: readonly Put[
     if (was && moved) {
       items.push(tombstoneOf(was.row, at))
       dropVersions.push(was.row)
-      const from = heldVault(held, was.row.vault).key
-      const old = await rows.versions(was.row.vault, id)
-      versions.push(...(await versionsUnder(old, from, box.key, vault, sealed.itemKey)))
+      const history = await historyUnder(rows, heldVault(held, was.row.vault).key, was.row, sealed.itemKey)
+      versions.push(...(await versionsOf(rows, box.key, put, history)))
     } else if (was && !sameContent(was.item.content, envelope.content)) {
-      const old = { envelope: envelopeOf(was.item), itemKey: was.key }
-      versions.push(await versionOf(box.key, was.row, was.row.rev, old))
+      const old = { envelope: envelopeOf(was.item), itemKey: was.key, at: was.row.at }
+      versions.push(...(await versionsOf(rows, box.key, was.row, [old])))
     }
     items.push(row)
     made.push(itemOf(row, envelope))

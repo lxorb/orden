@@ -33,7 +33,7 @@ import type { Picked } from './attachments'
 import { copySecret } from './clipboard'
 import type { FileApi } from './file-api'
 import { deviceRows } from './device-rows'
-import { forgottenAttachment, forgottenItemFiles, refusedUploads } from './file-queue'
+import { forgottenAttachment, forgottenItemFiles, refusedUploads, unsentFiles } from './file-queue'
 import type { Change, DeviceRow, Done, KeyringRow, Meta, VaultRow } from './local'
 import {
   clearPinTries,
@@ -527,10 +527,19 @@ export class PassStore {
     const held = this.held()
     return await openVersions(deviceRows, heldVault(held, heldItem(held, id).item.vault), id)
   }
-  async restoreVersion(id: string, rev: number): Promise<Item> {
-    const version = (await this.history(id)).find((one) => one.rev === rev)
-    if (!version) throw new Error('pass: no such version')
-    return await this.update(id, () => version.content)
+  restoreVersion(id: string, rev: number): Promise<Item> {
+    return this.serial(async (held) => {
+      const { item } = heldItem(held, id)
+      const version = (await this.history(id)).find((one) => one.rev === rev)
+      if (!version) throw new Error('pass: no such version')
+      const unsent = await unsentFiles(deviceRows, id)
+      const back = version.attachments.filter(
+        (one) => unsent.has(one.id) && !item.attachments.some((other) => other.id === one.id),
+      )
+      const attachments = [...item.attachments, ...back]
+      const envelope = { ...envelopeOf(item), content: version.content, attachments, modified: Date.now() }
+      return await puttingOne(held, { vault: item.vault, id, envelope })
+    })
   }
   clearHistory(id: string): Promise<void> {
     return this.serial((held) =>

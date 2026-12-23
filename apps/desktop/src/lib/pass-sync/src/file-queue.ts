@@ -28,6 +28,10 @@ export async function refusedUploads(rows: QueueRows, item: string): Promise<Rea
   const waiting = await waitingFiles(rows)
   return new Map(waiting.flatMap((one) => (one.item === item && one.refused ? [[one.file, one.refused] as const] : [])))
 }
+export async function unsentFiles(rows: QueueRows, item: string): Promise<ReadonlySet<string>> {
+  const waiting = await waitingFiles(rows)
+  return new Set(waiting.filter((one) => one.item === item && one.gone === null).map((one) => one.file))
+}
 async function changed(rows: QueueRows, next: (all: FileWaiting[]) => FileWaiting[]): Promise<Meta> {
   const after = next(await waitingFiles(rows))
   return [WAITING, after.length ? after : null]

@@ -185,7 +185,7 @@ async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
   const box = held?.vaults.get(row.vault)
   const gone = known && row.deleted ? { ...tombstoneOf(known, Date.now()), rev: row.rev } : null
   change.items.push({ ...(gone ?? row), pending: false })
-  if (known && box) change.versions.push(...(await replacedVersion(box, known, row, was.get(row.vault))))
+  if (known && box) change.versions.push(...(await replacedVersion(world.rows, box, known, row, was.get(row.vault))))
   if (box || !known) change.meta.push(itemBaseMeta(row.vault, row.id, gone ? null : baseOf(row)))
 }
 export async function appliedChanges(
