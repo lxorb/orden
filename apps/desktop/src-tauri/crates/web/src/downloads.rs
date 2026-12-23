@@ -123,34 +123,28 @@ impl Downloads {
         }
         Some(one.clone())
     }
-    fn moved(&self, path: &Path, received: u64, total: Option<u64>) -> Option<Download> {
+    fn going(&self, id: u64, change: impl FnOnce(&mut Download)) -> Option<Download> {
         let mut held = self.held.held();
-        let one =
-            held.iter_mut().find(|one| one.state == State::Going && same_path(&one.path, path))?;
-        one.received = received;
-        one.total = total.or(one.total);
+        let one = held.iter_mut().find(|one| one.id == id && one.state == State::Going)?;
+        change(one);
         Some(one.clone())
     }
-    fn going_from(&self, page: &str, url: &str, taken: &[u64]) -> Option<(u64, PathBuf)> {
+    fn moved(&self, id: u64, received: u64, total: Option<u64>) -> Option<Download> {
+        self.going(id, |one| {
+            one.received = received;
+            one.total = total.or(one.total);
+        })
+    }
+    fn stopped(&self, id: u64, state: State) -> Option<Download> {
+        self.going(id, |one| one.state = state)
+    }
+    fn going_from(&self, page: &str, url: &str, taken: &[u64]) -> Option<u64> {
         self.held
             .held()
             .iter()
             .filter(|one| one.page == page && one.url == url)
             .find(|one| one.state == State::Going && !taken.contains(&one.id))
-            .map(|one| (one.id, one.path.clone()))
-    }
-    fn going_to(&self, id: u64) -> Option<PathBuf> {
-        self.held
-            .held()
-            .iter()
-            .find(|one| one.id == id && one.state == State::Going)
-            .map(|one| one.path.clone())
-    }
-    fn cancelled(&self, id: u64) -> Option<Download> {
-        let mut held = self.held.held();
-        let one = held.iter_mut().find(|one| one.id == id && one.state == State::Going)?;
-        one.state = State::Cancelled;
-        Some(one.clone())
+            .map(|one| one.id)
     }
     fn saved(&self, id: u64) -> Result<PathBuf, String> {
         self.held
@@ -288,32 +282,30 @@ pub fn saving<R: Runtime>(
     builder.on_download(move |_view, event| heard(&app, &page, &window, event))
 }
 fn heard(app: &AppHandle, page: &str, window: &str, event: DownloadEvent<'_>) -> bool {
-    let downloads = held(app);
-    let said = match event {
+    match event {
         DownloadEvent::Requested { url, destination } => {
             let Ok(folder) = folder(app) else {
                 return true;
             };
             let _ = std::fs::create_dir_all(&folder);
-            let made = downloads.start(page, url.as_str(), destination, &folder);
+            let made = held(app).start(page, url.as_str(), destination, &folder);
             destination.clone_from(&made.path);
-            Some(made)
+            let _ = app.emit_to(window, MOVED, made);
         }
         DownloadEvent::Finished { url, path, success } => {
-            let ended = downloads.finish(url.as_str(), path.as_deref(), success);
-            if let Some(one) = &ended {
-                handed(app, std::slice::from_ref(one));
-                settle(app, &one.page);
-                keep(app);
-            }
-            ended
+            ended(app, window, held(app).finish(url.as_str(), path.as_deref(), success));
         }
-        _ => None,
-    };
-    if let Some(one) = said {
-        let _ = app.emit_to(window, MOVED, one);
+        _ => {}
     }
     true
+}
+fn ended(app: &AppHandle, window: &str, one: Option<Download>) {
+    if let Some(one) = one {
+        handed(app, std::slice::from_ref(&one));
+        settle(app, &one.page);
+        keep(app);
+        let _ = app.emit_to(window, MOVED, one);
+    }
 }
 pub fn linger(app: &AppHandle, page: &str) -> bool {
     let downloads = held(app);
@@ -359,7 +351,7 @@ pub async fn web_download_open(app: AppHandle, id: u64, with_system: bool) -> Re
 #[tauri::command(async)]
 pub fn web_download_cancel(webview: tauri::Webview, id: u64) {
     let app = webview.app_handle();
-    let Some(stopped) = held(app).cancelled(id) else {
+    let Some(stopped) = held(app).stopped(id, State::Cancelled) else {
         return;
     };
     let _ = app.run_on_main_thread(move || progress::cancel(id));
@@ -373,7 +365,7 @@ mod progress {
     use serde_json::{json, Value};
     use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
 
-    use super::{held, MOVED};
+    use super::{held, State, MOVED};
 
     struct Begun {
         guid: String,
@@ -389,7 +381,7 @@ mod progress {
         }
         let app = APP.get()?;
         let taken: Vec<u64> = begun.iter().filter_map(|one| one.id).collect();
-        let (id, _) = held(app).going_from(&begun[at].view, &begun[at].url, &taken)?;
+        let id = held(app).going_from(&begun[at].view, &begun[at].url, &taken)?;
         begun[at].id = Some(id);
         Some(id)
     }
@@ -428,41 +420,25 @@ mod progress {
         let Some(at) = begun.iter().position(|one| one.guid == guid) else {
             return;
         };
+        let id = matched(&mut begun, at);
         let state = text(params, "state");
         if state.as_deref() != Some("inProgress") {
-            let broke = (state.as_deref() != Some("completed"))
-                .then(|| matched(&mut begun, at).zip(Some(begun[at].url.clone())))
-                .flatten();
             begun.retain(|one| one.guid != guid);
-            drop(begun);
-            if let Some((id, url)) = broke {
-                broke_off(app, window, id, &url);
-            }
-            return;
         }
-        let Some(id) = matched(&mut begun, at) else {
-            return;
-        };
         drop(begun);
-        let downloads = held(app);
-        let Some(path) = downloads.going_to(id) else {
+        let Some(id) = id else {
             return;
         };
-        let total = bytes(params, "totalBytes").filter(|one| *one > 0);
-        if let Some(one) =
-            downloads.moved(&path, bytes(params, "receivedBytes").unwrap_or(0), total)
-        {
-            let _ = app.emit_to(window, MOVED, one);
-        }
-    }
-    fn broke_off(app: &AppHandle, window: &str, id: u64, url: &str) {
-        let downloads = held(app);
-        let Some(path) = downloads.going_to(id) else {
-            return;
-        };
-        if let Some(one) = downloads.finish(url, Some(&path), false) {
-            super::settle(app, &one.page);
-            let _ = app.emit_to(window, MOVED, one);
+        match state.as_deref() {
+            Some("inProgress") => {
+                let total = bytes(params, "totalBytes").filter(|one| *one > 0);
+                let received = bytes(params, "receivedBytes").unwrap_or(0);
+                if let Some(one) = held(app).moved(id, received, total) {
+                    let _ = app.emit_to(window, MOVED, one);
+                }
+            }
+            Some("completed") => {}
+            _ => super::ended(app, window, held(app).stopped(id, State::Failed)),
         }
     }
     pub fn cancel(id: u64) {
@@ -688,7 +664,7 @@ mod tests {
         let made = begun(&downloads, "https://x.example/f", "f.pdf");
         assert_eq!(made.state, State::Going);
         assert!(downloads.saved(made.id).is_err());
-        let moved = downloads.moved(&made.path, 10, Some(40)).expect("moving");
+        let moved = downloads.moved(made.id, 10, Some(40)).expect("moving");
         assert_eq!((moved.received, moved.total), (10, Some(40)));
         let done = downloads.finish("https://x.example/f", Some(&made.path), true).expect("done");
         assert_eq!(done.state, State::Done);
@@ -713,14 +689,13 @@ mod tests {
         let one = begun(&downloads, "https://x.example/f", "f.pdf");
         let two = begun(&downloads, "https://x.example/f", "f.pdf");
         let going_from = |url, taken: &[u64]| downloads.going_from(PAGE, url, taken);
-        assert_eq!(going_from("https://x.example/f", &[]), Some((one.id, one.path.clone())));
-        assert_eq!(going_from("https://x.example/f", &[one.id]), Some((two.id, two.path.clone())));
+        assert_eq!(going_from("https://x.example/f", &[]), Some(one.id));
+        assert_eq!(going_from("https://x.example/f", &[one.id]), Some(two.id));
         assert!(going_from("https://x.example/f", &[one.id, two.id]).is_none());
         assert!(going_from("https://x.example/g", &[]).is_none());
-        assert_eq!(downloads.going_to(one.id), Some(one.path.clone()));
-        downloads.cancelled(one.id);
-        assert!(downloads.going_to(one.id).is_none());
-        assert_eq!(going_from("https://x.example/f", &[]).map(|(id, _)| id), Some(two.id));
+        assert!(downloads.stopped(one.id, State::Cancelled).is_some());
+        assert!(downloads.stopped(one.id, State::Failed).is_none());
+        assert_eq!(going_from("https://x.example/f", &[]), Some(two.id));
     }
     #[test]
     fn two_pages_of_one_tab_never_answer_for_each_other_s_download() {
@@ -732,14 +707,14 @@ mod tests {
         assert_eq!(downloads.going_from(OTHER, "https://x.example/f", &[]), None);
         let two = downloads.start(OTHER, "https://x.example/f", Path::new("f.pdf"), &tmp());
         assert_eq!(two.tab, "t1");
-        downloads.cancelled(one.id).expect("stopped");
+        downloads.stopped(one.id, State::Cancelled).expect("stopped");
         assert!(!downloads.busy(PAGE) && downloads.busy(OTHER));
     }
     #[test]
     fn a_stopped_download_keeps_its_name_until_the_engine_lets_go() {
         let downloads = Downloads::default();
         let first = begun(&downloads, "https://x.example/r", "report.pdf");
-        downloads.cancelled(first.id).expect("stopped");
+        downloads.stopped(first.id, State::Cancelled).expect("stopped");
         let second = begun(&downloads, "https://x.example/r", "report.pdf");
         assert_eq!(second.name, "report (1).pdf");
         assert!(downloads.finish("https://x.example/r", Some(&first.path), true).is_none());
