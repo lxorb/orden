@@ -259,6 +259,9 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
   const { OWN_KEYS } = await import('@orden/scan/own-keys')
   const own = OWN_KEYS.find((one) => one === key.toLowerCase())
   if (own) {
+    if (named.tab !== undefined) {
+      throw new Refused('bad_arguments', `${own} belongs to a file, and this note has none: save it into a space first`)
+    }
     const said = call.args.value
     const kept =
       typeof said === 'string' || typeof said === 'number' || typeof said === 'boolean' ? String(said) || null : null
