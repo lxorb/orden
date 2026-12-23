@@ -16,8 +16,9 @@ export interface Step<W> {
 export type SaveEvent<W> =
   | { readonly kind: 'owed' }
   | { readonly kind: 'sent'; readonly write: W }
+  | { readonly kind: 'late'; readonly write: W }
   | { readonly kind: 'back'; readonly write: W; readonly said: Said; readonly dirty: boolean }
-const REFUSALS_TOLD = 3
+export const REFUSALS_TOLD = 3
 const BUSY_TOLD = 5
 export const AT_REST: Step<never> = { owes: 'nothing', air: [], failed: null, placed: false }
 export const untried = ({ owes, failed }: Step<unknown>) => owes === 'write' && (!failed || failed.putOff)
@@ -32,6 +33,10 @@ export function next<W>(step: Step<W>, event: SaveEvent<W>): Step<W> {
       return { ...step, owes: 'write' }
     case 'sent':
       return { ...step, owes: 'nothing', air: [...step.air, event.write] }
+    case 'late': {
+      const failed = { times: 0, error: 'no answer', putOff: false, ...step.failed, told: true }
+      return step.air.includes(event.write) ? { ...step, failed } : step
+    }
     case 'back':
       return back({ ...step, air: step.air.filter((one) => one !== event.write) }, event.said, event.dirty)
   }
