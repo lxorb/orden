@@ -1,8 +1,12 @@
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
+use crate::kept::Kept;
 use crate::paths::{cannot, held_open, lies, temp_beside, unnamed, Place};
+use crate::Held as _;
 
 #[derive(Clone, Copy)]
 enum Links {
@@ -261,6 +265,9 @@ pub fn left_over(path: &Path) {
     static SAID: std::sync::Once = std::sync::Once::new();
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     if name.ends_with(".orden.gone") {
+        if DELETING.held().iter().any(|one| path.ends_with(one)) {
+            return;
+        }
         if let Err(error) = taken_away(path) {
             crate::logs::note("warn", &cannot("remove", path, &error));
         }
@@ -437,8 +444,51 @@ pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
         return taken_away(path);
     }
     let aside = temp_beside(path).map_err(io::Error::other)?.with_extension(GONE);
-    rename_new(path, &aside)?;
-    raw::remove_dir_all(&aside).inspect_err(|_| drop(rename_new(&aside, path)))
+    let name = aside.file_name().unwrap_or_default().to_owned();
+    DELETING.held().push(name.clone());
+    let data = DATA.get();
+    if let Some(data) = data {
+        noted(data, |going| going.push(aside.clone()));
+    }
+    let done = rename_new(path, &aside)
+        .and_then(|()| raw::remove_dir_all(&aside).inspect_err(|_| drop(rename_new(&aside, path))));
+    DELETING.held().retain(|one| *one != name);
+    if let Some(data) = data {
+        ended(data, &aside);
+    }
+    done
+}
+static DELETING: Mutex<Vec<OsString>> = Mutex::new(Vec::new());
+static GOING: Kept<Vec<PathBuf>> = Kept::new("going.json", |_, _| Vec::new());
+static DATA: OnceLock<PathBuf> = OnceLock::new();
+fn is_gone(aside: &Path) -> bool {
+    !aside.exists() && aside.parent().is_some_and(Path::is_dir)
+}
+fn noted(data: &Path, change: impl FnOnce(&mut Vec<PathBuf>)) {
+    let done = GOING.update(data, |going| {
+        change(going);
+        Ok(())
+    });
+    if let Err(error) = done {
+        crate::logs::note("warn", &error);
+    }
+}
+fn ended(data: &Path, aside: &Path) {
+    if is_gone(aside) {
+        noted(data, |going| going.retain(|one| one != aside));
+    }
+}
+pub fn finish_deletes(data: PathBuf) -> Result<(), String> {
+    let left = GOING.read(&data)?;
+    let data = DATA.get_or_init(|| data);
+    crate::lane::aside(move || left.iter().for_each(|aside| finished_delete(data, aside)));
+    Ok(())
+}
+fn finished_delete(data: &Path, aside: &Path) {
+    if aside.exists() {
+        left_over(aside);
+    }
+    ended(data, aside);
 }
 fn taken_away(path: &Path) -> io::Result<()> {
     let kind = fs::symlink_metadata(path)?;
@@ -496,8 +546,9 @@ impl Drop for Unreadable {
 #[cfg(test)]
 mod tests {
     use super::{
-        copy_kept, copy_kept_by, copy_whole, delete, every, into_itself, move_whole, named,
-        plainly, rename_new, renamed_into_claim, renamed_unless_taken, synced, unreadable,
+        copy_kept, copy_kept_by, copy_whole, delete, every, finished_delete, into_itself,
+        move_whole, named, plainly, rename_new, renamed_into_claim, renamed_unless_taken, synced,
+        unreadable,
     };
     use crate::paths::link_to;
     use std::fs;
@@ -757,6 +808,22 @@ mod tests {
         whole_trip(&dir.path().join("Trip"));
         delete(dir.path().join("Trip")).expect("deleted");
         assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 0);
+    }
+    #[test]
+    fn a_delete_cut_short_is_finished_at_the_next_start_once_its_drive_is_there() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (drive, away) = (dir.path().join("Drive"), dir.path().join("Away"));
+        fs::create_dir(&drive).expect("a drive");
+        let aside = drive.join(format!(".Trip.{}-1.orden.gone", std::process::id()));
+        super::replace(&trip(dir.path()), &aside).expect("renamed aside");
+        let kept = || super::GOING.read(dir.path()).expect("what is noted");
+        super::noted(dir.path(), |going| going.push(aside.clone()));
+        super::replace(&drive, &away).expect("the drive went");
+        finished_delete(dir.path(), &aside);
+        assert_eq!(kept(), [aside.as_path()]);
+        super::replace(&away, &drive).expect("the drive back");
+        finished_delete(dir.path(), &aside);
+        assert!(!aside.exists() && kept().is_empty());
     }
     #[test]
     fn a_folder_never_goes_inside_itself() {

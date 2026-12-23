@@ -52,7 +52,8 @@ pub fn finish_pours(app: &AppHandle) {
         Ok(space_root(&spaces_dir(&keeper)?, target))
     };
     let started = data_dir(app).and_then(|data| pours::start(&data, Box::new(keep)));
-    if let Err(error) = started {
+    let going = data_dir(app).and_then(orden_base::carry::finish_deletes);
+    for error in [started, going].into_iter().filter_map(Result::err) {
         logs::say(app, "warn", &error);
     }
     for own in [config_dir(app), data_dir(app)].into_iter().flatten() {
