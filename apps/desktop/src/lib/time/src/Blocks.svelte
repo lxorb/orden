@@ -580,9 +580,6 @@
   .choose {
     flex: none;
   }
-  .gap .clock {
-    translate: 0 -0.55em;
-  }
   .add-gap {
     display: flex;
     align-items: center;
@@ -596,12 +593,6 @@
     font: inherit;
     font-size: var(--text-xs);
     cursor: default;
-  }
-  @media (hover: hover) {
-    .add-gap:hover {
-      background: var(--surface-hover);
-      color: var(--muted-strong);
-    }
   }
   .add-gap:focus-visible {
     color: var(--muted-strong);
@@ -628,6 +619,7 @@
     font: inherit;
   }
   @media (hover: hover) {
+    .add-gap:hover,
     .add:hover {
       background: var(--surface-hover);
       color: var(--muted-strong);
