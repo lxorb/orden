@@ -68,8 +68,9 @@ function choiceOf(item: Item): FillChoice {
 function shownName(login: Login): string {
   return login.username || login.email || login.title
 }
-function targetOf(frame: PassFrame, form: PassForm): FillTarget {
-  return { tab: frame.tab, frame: frame.frame, origin: frame.origin, form: form.form }
+async function filled({ frame, form }: Offer, values: Record<string, string>, submit: boolean): Promise<boolean> {
+  const target: FillTarget = { tab: frame.tab, frame: frame.frame, origin: frame.origin, form: form.form }
+  return Object.keys(values).length > 0 && (await fill(target, values, submit))
 }
 function titleOf(origin: string): string {
   return (hostOf(origin) ?? origin).replace(/^www\./, '')
@@ -101,15 +102,12 @@ export class Autofill {
     await Promise.all(this.hearing.map((hear) => hear()))
   }
   async choose(tab: string, id: string): Promise<void> {
-    const offer = this.offers.get(tab)
-    this.offers.delete(tab)
-    passBubbles.clear(tab, 'choose')
+    const offer = this.offerTaken(tab)
     const item = this.store.items.find((one) => one.id === id)
     if (!offer || item?.trashed !== null) return
     if (isLoginItem(item) && !this.loginsFor(offer.frame).some((one) => one.id === id)) return
     const values = await this.valuesOf(offer.form, item.content, offer.frame.origin)
-    if (Object.keys(values).length === 0) return
-    if (!(await fill(targetOf(offer.frame, offer.form), values, false))) return
+    if (!(await filled(offer, values, false))) return
     await this.store.used(id)
     if (isLoginItem(item) && this.store.settings.copyTotpAfterFill) {
       const now = await this.totpOf(item.content)
@@ -117,24 +115,20 @@ export class Autofill {
     }
   }
   async generate(tab: string): Promise<void> {
-    const offer = this.offers.get(tab)
-    this.offers.delete(tab)
-    passBubbles.clear(tab, 'choose')
-    if (!offer) return
-    const values = generatedValues(offer.form, randomPassword(DEFAULT_RANDOM))
-    if (Object.keys(values).length === 0) return
-    await fill(targetOf(offer.frame, offer.form), values, false)
+    const offer = this.offerTaken(tab)
+    if (offer) await filled(offer, generatedValues(offer.form, randomPassword(DEFAULT_RANDOM)), false)
   }
   async alias(tab: string): Promise<void> {
+    const offer = this.offerTaken(tab)
+    if (!offer) return
+    const made = await newAlias(undefined, hostOf(offer.frame.origin) ?? undefined)
+    if (made?.content.kind === 'alias') await filled(offer, aliasValues(offer.form, made.content.address), false)
+  }
+  private offerTaken(tab: string): Offer | undefined {
     const offer = this.offers.get(tab)
     this.offers.delete(tab)
     passBubbles.clear(tab, 'choose')
-    if (!offer) return
-    const made = await newAlias(undefined, hostOf(offer.frame.origin) ?? undefined)
-    if (made?.content.kind !== 'alias') return
-    const values = aliasValues(offer.form, made.content.address)
-    if (Object.keys(values).length === 0) return
-    await fill(targetOf(offer.frame, offer.form), values, false)
+    return offer
   }
   reoffer(tab: string): void {
     const offer = this.offers.get(tab)
@@ -388,12 +382,11 @@ export class Autofill {
     const usable = (go === 'continue' && flow ? logins.filter((one) => one.id === flow.item) : logins).filter(
       (one) => form.kind !== 'totp' || one.content.totp !== '',
     )
-    const only = usable.length === 1 ? usable[0] : undefined
-    if (usable.length > 1 || (only && !namesHost(only, frame.url))) {
+    const [login] = usable
+    if (usable.length > 1 || (login && !namesHost(login, frame.url))) {
       if (passBubbles.of(tab) === null) this.offer(frame, form)
       return
     }
-    const login = only
     if (!login) {
       if (flow && go === 'continue') this.ended(tab, flow)
       return
@@ -414,9 +407,7 @@ export class Autofill {
       this.ended(tab, flow)
       return
     }
-    const values = await this.valuesOf(form, item.content, frame.origin)
-    const sent = Object.keys(values).length > 0 && (await fill(targetOf(frame, form), values, true))
-    if (!sent) {
+    if (!(await filled({ frame, form }, await this.valuesOf(form, item.content, frame.origin), true))) {
       this.ended(tab, flow)
       return
     }

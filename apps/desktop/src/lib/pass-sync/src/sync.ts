@@ -8,10 +8,8 @@ export type PassCall = (path: string, method?: Method, body?: unknown) => Promis
 export type Fetcher = (request: Request) => Promise<Response>
 export const STALE = 'stale'
 export const ROTATED = 'the vault has a newer key'
-const NO_SUCH_VAULT = 'no such vault'
 export const NO_SUCH_ITEM = 'no such item'
 export const NOT_YOUR_ROLE = 'your role in this vault does not allow that'
-const TAKEN = 'that id is taken'
 const PREFIX = '/v2/pass'
 export class Refused extends Error {
   constructor(
@@ -31,8 +29,7 @@ export interface Landed {
   rev: number
   at: number
 }
-export type Answer<T> =
-  { ok: true; value: T } | { ok: false; status: number; error: string; current: unknown; keyVersion: number | null }
+export type Answer<T> = { ok: true; value: T } | { ok: false; status: number; error: string; current: unknown }
 interface Said {
   status: number
   body: unknown
@@ -47,25 +44,8 @@ export function saidOf(error: unknown): Said | null {
 export function errorOf(body: unknown): string {
   return isFields(body) && typeof body.error === 'string' ? body.error : ''
 }
-const KNOWN = new Set([
-  STALE,
-  ROTATED,
-  NO_SUCH_VAULT,
-  NO_SUCH_ITEM,
-  NOT_YOUR_ROLE,
-  TAKEN,
-  'no such member',
-  'that is as many vaults as one account holds',
-  'that is as many items as one vault holds',
-  'not a vault',
-  'not an item',
-  'not a keyring',
-  'a keyring keeps its public key',
-  'a keyring is newer than the one it replaces',
-  'the owner cannot leave or be changed - hand the vault on first',
-])
 function noPass(said: Said): boolean {
-  return said.status === 404 && !KNOWN.has(errorOf(said.body))
+  return said.status === 404 && errorOf(said.body) === ''
 }
 function landedIn(value: unknown): Landed {
   if (!isFields(value)) throw new Error('pass: unreadable answer')
@@ -182,14 +162,9 @@ export class PassApi {
     } catch (error) {
       const said = saidOf(error)
       if (!said || (said.status >= 500 && said.status !== FULL)) throw error
-      const raw = isFields(said.body) ? said.body : {}
-      return {
-        ok: false,
-        status: said.status,
-        error: errorOf(said.body),
-        current: raw.current ?? null,
-        keyVersion: typeof raw.keyVersion === 'number' ? raw.keyVersion : null,
-      }
+      const { status, body: refusal } = said
+      const current = isFields(refusal) ? (refusal.current ?? null) : null
+      return { ok: false, status, error: errorOf(refusal), current }
     }
   }
 }

@@ -105,7 +105,7 @@ async function rekeyedInside(
   for (const one of await rows.items()) {
     if (one.vault !== vault || one.deleted) continue
     for (const version of await rows.versions(vault, one.id)) {
-      const key = await rekeyed([from], to, vault, one.id, version.key)
+      const key = await rekeyed(from, to, vault, one.id, version.key)
       if (key !== null) change.versions.push({ ...version, key })
     }
     const mine = one.pending && one.keyVersion < keyVersion ? await openedRow(from, one) : null
@@ -114,7 +114,7 @@ async function rekeyedInside(
     const { key, body } = await sealItem(to, vault, one.id, mine.envelope, at, mine.itemKey)
     change.items.push({ ...one, key, body, keyVersion })
     const base = await itemBaseOf(rows, vault, one.id)
-    const baseKey = base && (await rekeyed([from], to, vault, one.id, base.key))
+    const baseKey = base && (await rekeyed(from, to, vault, one.id, base.key))
     if (base && baseKey) change.meta.push(itemBaseMeta(vault, one.id, { ...base, key: baseKey }))
   }
 }
