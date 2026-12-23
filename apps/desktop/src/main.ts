@@ -15,7 +15,7 @@ import '@orden/themes'
 import { mount } from 'svelte'
 import App from './App.svelte'
 import { watchPresses } from './lib/downloads/src/api'
-import { holdComposingKeys, judgeTouches } from './lib/ui-kit/src/api'
+import { judgeTouches } from './lib/ui-kit/src/api'
 
 mark('modules evaluated')
 Object.assign(window, { ordenBuild: __ORDEN_BUILD__ })
@@ -48,6 +48,5 @@ mark('mounting')
 judgeTouches()
 watchFirstInput()
 watchPresses()
-holdComposingKeys()
 mount(App, { target })
 markPainted('shell painted')

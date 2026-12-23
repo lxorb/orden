@@ -54,7 +54,6 @@ export {
   mayBeCommand,
   currentPlatform,
   fromPage,
-  holdComposingKeys,
   keyOf,
   matchesCombination,
   parseCombination,

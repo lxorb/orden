@@ -1,12 +1,7 @@
 import { afterEach, expect, test } from 'vitest'
-import { holdComposingKeys } from './keys'
+import { overlays } from './overlays'
 
-let release: (() => void) | null = null
-afterEach(() => {
-  release?.()
-  release = null
-  document.body.replaceChildren()
-})
+afterEach(() => document.body.replaceChildren())
 function heardIn(field: HTMLElement, init: KeyboardEventInit): boolean {
   let heard = false
   field.addEventListener('keydown', () => (heard = true))
@@ -27,20 +22,28 @@ const ENDINGS: [string, KeyboardEventInit][] = [
   ['as Windows composes', { key: 'Process', keyCode: 229, isComposing: true }],
 ]
 test.each(ENDINGS)('an Enter %s never reaches a field or the window', (_, init) => {
-  release = holdComposingKeys()
   expect(heardIn(placed(document.createElement('input')), init)).toBe(false)
   expect(heardIn(placed(document.createElement('textarea')), init)).toBe(false)
 })
 test('an Enter typed outside a composition reaches the field', () => {
-  release = holdComposingKeys()
   expect(heardIn(placed(document.createElement('input')), { key: 'Enter' })).toBe(true)
 })
 test('an editor and a terminal still hear the keys of a composition, which they follow themselves', () => {
-  release = holdComposingKeys()
   const init = { key: 'Enter', keyCode: 229 }
   expect(heardIn(placed(document.createElement('textarea'), 'xterm'), init)).toBe(true)
   expect(heardIn(placed(document.createElement('input'), 'cm-editor'), init)).toBe(true)
   const editable = placed(document.createElement('div'))
   editable.contentEditable = 'true'
   expect(heardIn(editable, init)).toBe(true)
+})
+test('an Escape that ends a composition in an editor leaves the layer open, and the next one closes it', () => {
+  const editor = placed(document.createElement('div'), 'cm-editor')
+  const closed: string[] = []
+  const off = overlays.show(() => closed.push('layer'))
+  heardIn(editor, { key: 'Escape', isComposing: true })
+  heardIn(editor, { key: 'Escape', keyCode: 229 })
+  expect(closed).toEqual([])
+  heardIn(editor, { key: 'Escape' })
+  expect(closed).toEqual(['layer'])
+  off()
 })

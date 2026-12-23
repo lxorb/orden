@@ -1,3 +1,4 @@
+import { composing, holdComposing } from './keys'
 import { layerHolds } from './portal'
 
 export const OPENED = 'data-opened'
@@ -67,8 +68,9 @@ class Overlays {
     else from.setAttribute('aria-expanded', entry.said === 'true' ? 'false' : entry.said)
   }
   hear(page: Pick<Window, 'addEventListener'>) {
+    page.addEventListener('keydown', holdComposing, true)
     page.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') this.escape(event)
+      if (event.key === 'Escape' && !composing(event)) this.escape(event)
     })
     page.addEventListener('pointerdown', (event) => this.pressed(event), true)
     page.addEventListener('click', (event) => this.clicked(event), true)
