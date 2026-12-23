@@ -126,6 +126,7 @@
   let wheelFrom: Camera | null = null
   const STILL_AFTER = 180
   let moving = $state(false)
+  let still = $state(true)
   let rastered = 0
   const looked = $derived(`${String(camera.x)} ${String(camera.y)} ${String(camera.scale)}`)
   $effect(() => {
@@ -134,8 +135,10 @@
     untrack(() => {
       if (!moving) rastered = scale
       moving = true
+      still = false
     })
     return atRest(STILL_AFTER, () => {
+      still = true
       if (scale !== rastered) moving = false
     })
   })
@@ -560,7 +563,8 @@
   $effect(() => {
     if (gesture) return
     const { arrow } = pointing
-    hover = arrow ? hitFor(pointing.planeAt(arrow), arrow.coarse) : NOTHING
+    const look = () => (arrow ? hitFor(pointing.planeAt(arrow), arrow.coarse) : NOTHING)
+    hover = still ? look() : untrack(look)
   })
   const putting = () => ({ colour: tools.colour })
   function apply(effect: Asked) {
