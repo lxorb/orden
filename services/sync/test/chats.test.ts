@@ -1000,7 +1000,6 @@ describe('chats', () => {
       failing(() => down)
       await fireAt(262_000, chat)
       expect(await events(chat)).toMatchObject([{ id: fine.id }])
-      expect(await fire(logs.of(chat))).toBe(true)
       expect(logs.of(chat).state.alarm).toBeGreaterThan(Date.now())
       expect(await fire(logs.of(chat))).toBe(false)
       down = false
@@ -1220,6 +1219,29 @@ describe('chats', () => {
         await state.idle()
         expect(state.db.prepare('select name from sqlite_master').all()).toEqual([])
         expect(state.alarm).toBeNull()
+      })
+      test('and an erased chat keeps nothing, though its alarm and a request were under way', async () => {
+        const chat = await newChat()
+        await posted(chat, await picture('writer'))
+        const held = logs.of(chat)
+        const asked = (ask: string) =>
+          held.log.fetch(
+            new Request('https://chats.invalid/', {
+              headers: { 'x-orden-chat-ask': ask, 'x-orden-chat': chat, 'x-orden-who': ids.writer },
+            }),
+          )
+        let erased: Promise<Response> | undefined
+        env.justBefore(/^\s*update chats set last_seq/, () => {
+          env.db.prepare('delete from chats where id = ?').run(chat)
+          erased = asked('erase')
+        })
+        held.state.alarm = 0
+        await fire(held)
+        expect((await erased)?.status).toBe(204)
+        expect((await asked('state')).status).toBe(404)
+        await held.log.alarm()
+        expect(held.state.db.prepare('select name from sqlite_master').all()).toEqual([])
+        expect(held.state.alarm).toBeNull()
       })
       test('and an erase, which cannot say who posted it, notes nothing where two hold it', async () => {
         const chat = await newChat()

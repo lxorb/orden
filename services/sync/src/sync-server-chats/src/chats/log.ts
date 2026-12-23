@@ -39,7 +39,7 @@ import {
   ROLE,
   setMeta,
 } from './placing'
-import { askChat } from './ask'
+import { askChat, NO_SUCH_CHAT } from './ask'
 import { dueBy, filesHeldBy, filesOf, heldAs, heldBy, hold, letGo, nextDue, postIn, settle, tryLater } from './held'
 import { pushPost } from './push'
 import { blockedBy, blockersOf, hubIdOf, reachByToken, type Reacher, reaching } from './reach'
@@ -134,12 +134,24 @@ export class ChatLog implements DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_ANSWER))
   }
   private get sql(): SqlStorage {
-    const sql = this.ctx.storage.sql
-    if (!this.ready) {
+    if (!this.started()) throw new Error('this chat is gone, or never began')
+    return this.ctx.storage.sql
+  }
+  private started(): boolean {
+    const { sql } = this.ctx.storage
+    if (!this.ready && sql.exec("select 1 from sqlite_master where name = 'meta'").toArray().length) {
       sql.exec(SCHEMA)
       this.ready = true
     }
-    return sql
+    return this.ready
+  }
+  private async start(chat: string): Promise<boolean> {
+    if (this.started()) return true
+    return await this.inTurn(async () => {
+      const row = await this.env.DB.prepare('select 1 as yes from chats where id = ?').bind(chat).first()
+      if (row) this.ctx.storage.sql.exec(SCHEMA)
+      return row !== null
+    })
   }
   async fetch(request: Request): Promise<Response> {
     const headers = request.headers
@@ -149,6 +161,7 @@ export class ChatLog implements DurableObject {
     if (ask === 'revoke') {
       return await this.inTurn(() => this.revoke(headers.get('x-orden-revoked') ?? '', headers.get('x-orden-role')))
     }
+    if (!(await this.start(headers.get('x-orden-chat') ?? ''))) return new Response(NO_SUCH_CHAT, { status: 404 })
     if (ask === 'held-files') {
       return Response.json({ hashes: filesHeldBy(this.sql, headers.get('x-orden-held-by') ?? '') })
     }
@@ -620,7 +633,7 @@ export class ChatLog implements DurableObject {
     )
   }
   private chatId(): string | null {
-    return readMeta(this.sql, 'chat')
+    return this.started() ? readMeta(this.sql, 'chat') : null
   }
   private failing(what: string): (error: unknown) => undefined {
     return (error) => {
@@ -780,11 +793,14 @@ export class ChatLog implements DurableObject {
   async alarm(): Promise<void> {
     await this.askSignIns()
     const now = Date.now()
-    const flushAt = Number(readMeta(this.sql, 'flush_at') ?? Number.NaN)
-    if (flushAt <= now) await this.flush().catch(this.failing('flush'))
-    await this.sendOwedPokes(now).catch(this.failing('pokes'))
     await this.placeDue(now).catch(this.failing('scheduled'))
-    await this.plan()
+    await this.followsInTurn(async () => {
+      if (!this.started()) return
+      const flushAt = Number(readMeta(this.sql, 'flush_at') ?? Number.NaN)
+      if (flushAt <= now) await this.flush().catch(this.failing('flush'))
+      await this.sendOwedPokes(now).catch(this.failing('pokes'))
+      await this.plan()
+    })
   }
   private async sendOwedPokes(now: number): Promise<void> {
     const owed = this.sql

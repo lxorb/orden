@@ -98,6 +98,9 @@ describe('a chat', () => {
   test('closes a socket whose session ran out, the next time anybody says anything', async () => {
     const phone = await signIn(env, 'chat@example.com')
     const laptop = await signIn(env, 'chat@example.com')
+    const space = (await call(env, '/v1/spaces', { token: phone, body: { name: 'S' } })).json.space.id
+    env.db.prepare('update spaces set chats = 1 where id = ?').run(space)
+    env.db.prepare("insert into chats (id, space_id, created_at) values ('c_one', ?, 0)").run(space)
     const logs = chatLogs(env)
     const held = logs.of('c_one')
     await held.log.fetch(
@@ -105,11 +108,12 @@ describe('a chat', () => {
         headers: {
           'x-orden-chat-ask': 'events',
           'x-orden-chat': 'c_one',
-          'x-orden-space': 'space-1',
+          'x-orden-space': space,
         },
       }),
     )
-    const person: Person = { id: 'user-1', guest: false, who: 'user:user-1', role: 'owner' }
+    const { id } = (await call(env, '/v1/me', { token: phone })).json.user
+    const person: Person = { id, guest: false, who: `user:${id}`, role: 'owner' }
     const enter = async (token: string) => {
       const socket = new ChatSocket()
       await held.log.enter(socket as unknown as WebSocket, person, await sha256(token))
