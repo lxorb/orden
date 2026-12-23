@@ -776,8 +776,7 @@ mod mac {
         #[test]
         fn a_note_carries_its_words_its_title_and_its_day() {
             let read = read_from(&fixture()).expect("the fixture reads");
-            let note =
-                read.notes.iter().find(|note| note.path == "Groceries.md").expect("the first note");
+            let note = note(&read, "Groceries.md");
             assert_eq!(note.title, "Groceries");
             assert!(note.text.starts_with("# Groceries"), "{}", note.text);
             assert!(note.text.contains("- [x] Milk"), "{}", note.text);
@@ -793,11 +792,7 @@ mod mac {
         #[test]
         fn an_attachment_arrives_beside_the_notes_and_the_note_shows_it() {
             let read = read_from(&fixture()).expect("the fixture reads");
-            let note = read
-                .notes
-                .iter()
-                .find(|note| note.path == "Work/Ideas.md")
-                .expect("the second note");
+            let note = note(&read, "Work/Ideas.md");
             assert!(note.text.contains("![](assets/photo.png)"), "{}", note.text);
             let photos = read.media.iter().filter(|one| one.path == "assets/photo.png").count();
             assert_eq!(photos, 1);
@@ -805,34 +800,23 @@ mod mac {
         #[test]
         fn a_link_to_another_note_points_at_where_that_note_went() {
             let read = read_from(&fixture()).expect("the fixture reads");
-            let note = read
-                .notes
-                .iter()
-                .find(|note| note.path == "Work/Ideas.md")
-                .expect("the second note");
+            let note = note(&read, "Work/Ideas.md");
             assert!(note.text.contains("[Groceries](Groceries.md)"), "{}", note.text);
         }
         #[test]
         fn words_kept_on_an_attachment_come_over_as_words() {
             let read = read_from(&fixture()).expect("the fixture reads");
-            let note = read
-                .notes
-                .iter()
-                .find(|note| note.path == "Work/Sums.md")
-                .expect("the note with a sum in it");
+            let note = note(&read, "Work/Sums.md");
             assert!(note.text.contains("2 + 2 = 4"), "{}", note.text);
             assert!(note.text.contains("See Locked"), "{}", note.text);
         }
-        fn plans(read: &super::Read) -> &super::Note {
-            read.notes
-                .iter()
-                .find(|note| note.path == "Work/Plans.md")
-                .expect("the note with a table, sketches and scans in it")
+        fn note<'a>(read: &'a super::Read, path: &str) -> &'a super::Note {
+            read.notes.iter().find(|note| note.path == path).expect(path)
         }
         #[test]
         fn a_table_arrives_as_a_markdown_table() {
             let read = read_from(&fixture()).expect("the fixture reads");
-            let note = plans(&read);
+            let note = note(&read, "Work/Plans.md");
             assert!(
                 note.text
                     .contains("Table\n\n| How much | Item |\n| --- | --- |\n| 2 litres | Milk |"),
@@ -844,7 +828,7 @@ mod mac {
         #[test]
         fn sketches_and_scans_arrive_as_the_pictures_notes_drew() {
             let read = read_from(&fixture()).expect("the fixture reads");
-            let note = plans(&read);
+            let note = note(&read, "Work/Plans.md");
             for shown in [
                 "![](assets/Drawing.png)",
                 "![](assets/Scan%20Page.jpg)",
@@ -867,7 +851,7 @@ mod mac {
         fn a_sketch_with_no_picture_on_this_mac_is_counted() {
             let read = read_from(&fixture()).expect("the fixture reads");
             assert_eq!(read.drawn, 1);
-            assert!(plans(&read).text.contains("Lost"));
+            assert!(note(&read, "Work/Plans.md").text.contains("Lost"));
         }
         #[test]
         fn a_folder_with_no_database_in_it_says_so_rather_than_failing() {
