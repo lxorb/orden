@@ -103,6 +103,7 @@ export class Told {
   readonly files: Shelf<string>
   private away: readonly string[] = []
   private now = 0
+  moved = 0
   private readonly asked = new Map<number, string>()
   private moves: { at: number; places: readonly string[] }[] = []
   constructor(keyOf: (path: string) => string) {
@@ -117,6 +118,7 @@ export class Told {
     return [...this.notes.list().map((note) => note.path), ...this.files.list()].some((one) => covers(path, one))
   }
   carry(was: string, now: string | null): void {
+    if (now !== null) this.moved++
     const there = carried(was, now ?? was)
     const to = (path: string) => (there(path) === null ? path : now && there(path))
     this.now++
@@ -129,7 +131,8 @@ export class Told {
     const places = this.moves.flatMap((one) => (one.at > at ? one.places : []))
     const stands = (path: string) => !places.some((one) => covers(one, path))
     const lost = new Set(gone.filter(stands))
-    if (lost.size) this.notes.carry((path) => (lost.has(path) ? null : path), at)
+    if (lost.size)
+      for (const shelf of [this.notes, this.files]) shelf.carry((path) => (lost.has(path) ? null : path), at)
     for (const path of away.filter(stands)) {
       this.away = [...this.away, path]
       for (const shelf of [this.notes, this.files]) shelf.carry((one) => (covers(path, one) ? null : one))

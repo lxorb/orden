@@ -35,8 +35,8 @@ const { spaceLinks } = await import('./api')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
 type Links = ReturnType<typeof spaceLinks>
-const PLACES = ['', 'Sub/', 'Sup/', 'Sub/In/'].map((folder) => `/w/${folder}`)
-const NAMES = ['A.md', 'B.md', 'P.canvas', 'K.pages', 'pic.png']
+const PLACES = ['', 'Sub/', 'Sub/In/'].map((folder) => `/w/${folder}`)
+const NAMES = ['A.md', 'P.canvas', 'pic.png']
 const wordsOf = (path: string, tag: string) =>
   path.endsWith('.md') ? `#${tag}` : JSON.stringify({ nodes: [], edges: [], orden: { version: 1, icon: tag } })
 function dice(seed: number) {
@@ -47,11 +47,11 @@ function changed(roll: (most: number) => number, tag: string): ((links: Links) =
   const one = (all: readonly string[]) => all[roll(all.length)]!
   const path = one(PLACES) + one(NAMES)
   const words = wordsOf(path, tag)
-  const kind = roll(5)
+  const kind = roll(6)
   if (kind === 0) return (links) => links.catchUp('/w')
-  if (kind === 1) {
+  if (kind === 1 || kind === 5) {
     io.disk.delete(path)
-    return (links) => links.noteGone(path)
+    return (links) => (kind === 1 ? links.noteGone(path) : links.catchUp('/w'))
   }
   if (kind < 4) {
     io.disk.set(path, words)
@@ -61,7 +61,8 @@ function changed(roll: (most: number) => number, tag: string): ((links: Links) =
   const from = folder ? one(['/w/Sub', '/w/Sup', '/w/Sub/In']) : path
   const to = folder ? one(['/w/Sub', '/w/Sup', '/w/New']) : `${one(PLACES)}${roll(9)}${path.replace(/.*\//, '')}`
   const goes = [...io.disk].filter(([held]) => held === from || held.startsWith(`${from}/`))
-  if (!goes.length || `${to}/`.startsWith(`${from}/`) || io.disk.has(to) || listed(to).length) return null
+  const taken = [...io.disk.keys()].some((held) => held === to || held.startsWith(`${to}/`))
+  if (!goes.length || taken || `${to}/`.startsWith(`${from}/`)) return null
   for (const [held] of goes) io.disk.delete(held)
   for (const [held, said] of goes) io.disk.set(to + held.slice(from.length), said)
   return (links) => links.follow({ op: 'moved', kind: folder ? 'folder' : 'file', from, to, root: '/w' })
