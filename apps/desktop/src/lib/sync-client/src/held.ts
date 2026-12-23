@@ -121,7 +121,7 @@ export class HeldList implements HeldNotes {
     }
   }
   answer(id: string, answer: HeldAnswer): Promise<string | undefined> {
-    return this.core.use(() => this.answered(id, answer))
+    return this.core.use(() => this.answered(id, answer), this.core.spaceOf(id))
   }
   private async answered(id: string, answer: HeldAnswer): Promise<string | undefined> {
     const core = this.core
