@@ -11,13 +11,14 @@
     "shortcuts",
     "sync-core",
     "ui-kit",
-    "parting",
     "link-index",
     "file-writes",
     "workspace",
     "held-database",
     "modes",
     "ui-controls",
-    "link-format"
+    "link-format",
+    "documents",
+    "session"
   ]
 }

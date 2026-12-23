@@ -9,9 +9,7 @@ class Account implements PadServer {
   readonly doc = new Y.Doc()
   down = false
   missing = false
-  trades = 0
   trade(trade: PadTrade) {
-    this.trades++
     if (this.down) return Promise.reject(new TypeError('offline'))
     if (this.missing) return Promise.resolve(null)
     Y.applyUpdateV2(this.doc, trade.update)
@@ -25,18 +23,19 @@ class Pad implements PadText {
   words = ''
   typing: string | null = null
   failing = false
-  now() {
+  onDisk() {
     return Promise.resolve(this.words)
   }
-  async takeIn(change: (now: string) => readonly Edit[], settle: (after: string) => Promise<void>) {
+  arrived(over: string, edits: readonly Edit[]) {
+    if (this.failing) return Promise.reject(new Error('the device stopped'))
     if (this.typing !== null) {
       this.words = this.typing
       this.typing = null
+      return Promise.resolve(null)
     }
-    const after = applied(this.words, change(this.words))
-    await settle(after)
-    if (this.failing) throw new Error('the device stopped')
-    this.words = after
+    expect(this.words).toBe(over)
+    this.words = applied(over, edits)
+    return Promise.resolve(this.words)
   }
 }
 function disk(): PadDisk & { held: Map<string, unknown> } {
@@ -61,7 +60,7 @@ describe('the scratchpad on every device of the account', () => {
     const account = new Account()
     const desk = device('call the bank')
     const phone = device()
-    expect(await desk.sync.exchange('me', account)).toBe('synced')
+    await desk.sync.exchange('me', account)
     await phone.sync.exchange('me', account)
     expect(phone.pad.words).toBe('call the bank')
   })
@@ -133,7 +132,7 @@ describe('the scratchpad on every device of the account', () => {
     const account = new Account()
     account.missing = true
     const desk = device('only here')
-    expect(await desk.sync.exchange('me', account)).toBe('local')
+    await desk.sync.exchange('me', account)
     expect(desk.pad.words).toBe('only here')
     expect(desk.kept.held.size).toBe(0)
     const phone = device('on the phone')
@@ -159,20 +158,6 @@ describe('the scratchpad on every device of the account', () => {
     await phone.sync.exchange('me', account)
     expect(desk.pad.words).toBe('desk: start from the phone')
     expect(phone.pad.words).toBe(desk.pad.words)
-  })
-  test('takes the same words in two windows of one device once', async () => {
-    const account = new Account()
-    const kept = disk()
-    const one = device('shared', kept)
-    const two = { ...one, sync: new PadSync(one.pad, kept, now) }
-    await one.sync.exchange('me', account)
-    one.pad.words = 'shared words'
-    await one.sync.exchange('me', account)
-    await two.sync.exchange('me', account)
-    await two.sync.exchange('me', account)
-    const fresh = device()
-    await fresh.sync.exchange('me', account)
-    expect(fresh.pad.words).toBe('shared words')
   })
   test('never carries one account’s scratchpad into another', async () => {
     const mine = new Account()

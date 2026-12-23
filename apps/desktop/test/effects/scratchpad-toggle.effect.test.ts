@@ -24,7 +24,8 @@ await (await import('../sidebar-parts')).registerSidebarParts()
 const { loadScratchpadCard, pad, shown, toggleScratchpad } = await import('../../src/lib/scratchpad/src/api')
 const { default: ScratchpadCard } = await loadScratchpadCard()
 const scratchpad = await pad()
-const { workspace } = await import('../../src/lib/workspace/src/api')
+const { acrossStarting, workspace } = await import('../../src/lib/workspace/src/api')
+await (await acrossStarting()).startAcross()
 await import('../../src/lib/workspace-ports')
 const { menu } = await import('../../src/lib/ui-kit/src/api')
 const { tabMenu } = await import('../../src/lib/tab-strip/src/menu')
@@ -41,9 +42,10 @@ beforeEach(() => {
   target = document.createElement('div')
   document.body.append(target)
 })
-afterEach(() => {
+afterEach(async () => {
   for (const one of undo) one()
   undo = []
+  await workspace.writesSettled()
   target.remove()
 })
 function bar() {
@@ -60,7 +62,7 @@ async function card() {
   target.append(column)
   const made = mount(ScratchpadCard, { target: column })
   undo.push(() => void unmount(made, { outro: false }))
-  await vi.waitFor(() => expect(scratchpad.live).not.toBe(null))
+  await vi.waitFor(() => expect(shown.view).not.toBe(null))
   flushSync()
   return column
 }
@@ -151,7 +153,7 @@ test('the card takes the keyboard when asked, and Escape gives it back', async (
   const column = await card()
   const editor = column.querySelector<HTMLElement>('.cm-content')
   expect(document.activeElement).toBe(editor)
-  expect(scratchpad.live?.state.doc.toString()).toBe('First thought\n')
+  expect(shown.view?.state.doc.toString()).toBe('First thought\n')
   editor?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   expect(shown.on).toBe(false)
   expect(document.activeElement).toBe(outside)
@@ -167,7 +169,7 @@ test('a card put back by the launch does not take the keyboard', async () => {
 test('what is typed is written as the card goes, and an append lands in the card', async () => {
   shown.show()
   await card()
-  const view = scratchpad.live
+  const view = shown.view
   view?.dispatch({ changes: { from: view.state.doc.length, insert: 'Second' } })
   await scratchpad.append('From the quick question')
   expect(view?.state.doc.toString()).toBe('First thought\nSecond\n\nFrom the quick question\n')
@@ -178,12 +180,21 @@ test('what is typed is written as the card goes, and an append lands in the card
   await vi.waitFor(() =>
     expect(disk.current?.files.get(PAD)).toBe('# First thought\nSecond\n\nFrom the quick question\n'),
   )
-  expect(scratchpad.live).toBe(null)
+  expect(shown.view).toBe(null)
+})
+test('what another window wrote is in the card, in what this window sends and in what it writes', async () => {
+  shown.show()
+  await card()
+  disk.current?.files.set(PAD, 'First thought\nFrom the other window\n')
+  expect(await scratchpad.onDisk()).toBe('First thought\nFrom the other window\n')
+  shown.view?.dispatch({ changes: { from: 0, insert: '# ' } })
+  expect(await scratchpad.onDisk()).toBe('# First thought\nFrom the other window\n')
+  expect(shown.view?.state.doc.toString()).toBe('# First thought\nFrom the other window\n')
 })
 test("an agent's edit lands in the card around the caret, and a stale one is refused", async () => {
   shown.show()
   await card()
-  const view = scratchpad.live
+  const view = shown.view
   view?.dispatch({ selection: { anchor: 5 } })
   expect(await scratchpad.replace('First thought\n', [{ from: 0, to: 0, insert: '> ' }])).toBe(true)
   expect(view?.state.doc.toString()).toBe('> First thought\n')
@@ -243,7 +254,7 @@ test('a scratchpad that will not read is never opened empty', async () => {
   await vi.waitFor(() => expect(unread.shown).toBe(true))
   flushSync()
   expect(shown.on).toBe(false)
-  expect(scratchpad.live).toBe(null)
+  expect(shown.view).toBe(null)
   expect(column.querySelector('.cm-content')).toBe(null)
   expect(disk.current?.files.get(PAD)).toBe('a year of notes\n')
   unread.dismiss()

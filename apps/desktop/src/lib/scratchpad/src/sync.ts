@@ -2,7 +2,7 @@ import { TEXT } from '@orden/rooms'
 import { padEdits, textops, type PadAnswer, type PadTrade } from '@orden/sync-core'
 import * as Y from 'yjs'
 import type { Edit } from '@orden/scan/search/replace'
-import { isRecord, type Turn } from '../../platform/src/api'
+import { isRecord, isString, type Turn } from '../../platform/src/api'
 import { joined } from './words'
 
 export interface PadServer {
@@ -13,17 +13,13 @@ export interface PadDisk {
   keep(key: string, value: unknown): Promise<void>
 }
 export interface PadText {
-  now(): Promise<string>
-  takeIn(change: (now: string) => readonly Edit[], settle: (after: string) => Promise<void>): Promise<void>
+  onDisk(): Promise<string>
+  arrived(over: string, edits: readonly Edit[]): Promise<string | null>
 }
 type InTurn = <T>(name: string, run: (turn: Turn) => Promise<T>) => Promise<T>
-type Traded = 'synced' | 'local'
-interface Kept {
+interface Shared {
   doc: Uint8Array
   server: Uint8Array
-  wrote?: string
-  before?: Uint8Array
-  beforeServer?: Uint8Array
 }
 interface Last {
   owner: string
@@ -32,31 +28,18 @@ interface Last {
 const LAST = 'last'
 const MOST_ROUNDS = 4
 const NOTHING = Y.encodeStateVector(new Y.Doc())
-function keptOf(value: unknown): Kept | null {
-  if (!isRecord(value) || !(value.doc instanceof Uint8Array)) return null
-  if (!(value.server instanceof Uint8Array)) return null
-  const kept: Kept = { doc: value.doc, server: value.server }
-  if (
-    typeof value.wrote === 'string' &&
-    value.before instanceof Uint8Array &&
-    value.beforeServer instanceof Uint8Array
-  ) {
-    kept.wrote = value.wrote
-    kept.before = value.before
-    kept.beforeServer = value.beforeServer
-  }
-  return kept
+const isBytes = (value: unknown): value is Uint8Array => value instanceof Uint8Array
+function sharedLast(kept: unknown, now: string): Shared | null {
+  if (!isRecord(kept)) return null
+  const { doc, server, wrote, before, beforeServer } = kept
+  if (!isBytes(doc) || !isBytes(server)) return null
+  return isString(wrote) && wrote !== now && isBytes(before) && isBytes(beforeServer)
+    ? { doc: before, server: beforeServer }
+    : { doc, server }
 }
 const lastOf = (value: unknown): Last | null =>
-  isRecord(value) && typeof value.owner === 'string' && typeof value.text === 'string'
-    ? { owner: value.owner, text: value.text }
-    : null
-function folded(words: Y.Text, to: string): boolean {
-  const from = words.toJSON()
-  if (from === to) return false
-  textops(words, from, to)
-  return true
-}
+  isRecord(value) && isString(value.owner) && isString(value.text) ? { owner: value.owner, text: value.text } : null
+const folded = (words: Y.Text, to: string): boolean => textops(words, words.toJSON(), to) > 0
 function covers(server: Uint8Array, mine: Uint8Array): boolean {
   const theirs = Y.decodeStateVector(server)
   for (const [client, clock] of Y.decodeStateVector(mine)) {
@@ -64,11 +47,11 @@ function covers(server: Uint8Array, mine: Uint8Array): boolean {
   }
   return true
 }
-function carried(words: Y.Text, now: string, last: Last | null, owner: string): boolean {
+function carried(words: Y.Text, now: string, last: Last | null, owner: string) {
   const mine = last && last.owner !== owner && now === last.text ? '' : now
   const theirs = words.toJSON()
-  if (!mine.trim() || mine.trim() === theirs.trim()) return false
-  return folded(words, theirs.trim() ? joined(theirs, mine) : mine)
+  if (!mine.trim() || mine.trim() === theirs.trim()) return
+  folded(words, theirs.trim() ? joined(theirs, mine) : mine)
 }
 export class PadSync {
   constructor(
@@ -76,60 +59,45 @@ export class PadSync {
     private readonly disk: PadDisk,
     private readonly inTurn: InTurn,
   ) {}
-  exchange(owner: string, server: PadServer): Promise<Traded> {
-    return this.inTurn(`orden:pad:${owner}`, (turn) => this.traded(owner, server, turn))
+  exchange(owner: string, server: PadServer): Promise<void> {
+    return this.inTurn(`orden:pad:${owner}`, async (turn) => {
+      for (let round = 0; round < MOST_ROUNDS; round++) if (!(await this.owesMore(owner, server, turn))) return
+    })
   }
   left(owner: string): Promise<void> {
     return this.inTurn(`orden:pad:${owner}`, async (turn) => {
-      const text = await this.text.now()
+      const text = await this.text.onDisk()
       await turn.write(() => this.disk.keep(LAST, { owner, text }))
     })
   }
-  private async traded(owner: string, server: PadServer, turn: Turn): Promise<Traded> {
-    const kept = keptOf(await this.disk.read(owner))
+  private async owesMore(owner: string, server: PadServer, turn: Turn): Promise<boolean> {
+    const now = await this.text.onDisk()
+    const shared = sharedLast(await this.disk.read(owner), now)
     const last = lastOf(await this.disk.read(LAST))
-    const now = await this.text.now()
     const doc = new Y.Doc()
-    let sent = kept?.server ?? NOTHING
-    if (kept?.wrote !== undefined && kept.before && kept.beforeServer && now !== kept.wrote) {
-      Y.applyUpdateV2(doc, kept.before)
-      sent = kept.beforeServer
-    } else if (kept) {
-      Y.applyUpdateV2(doc, kept.doc)
-    }
+    if (shared) Y.applyUpdateV2(doc, shared.doc)
+    const sent = shared?.server ?? NOTHING
     const words = doc.getText(TEXT)
-    let joining = !kept || last?.owner !== owner
+    const joining = !shared || last?.owner !== owner
     if (!joining && folded(words, now)) await this.keep(owner, { doc, server: sent }, turn)
-    for (let round = 0; round < MOST_ROUNDS; round++) {
-      const answer = await server.trade({
-        sv: Y.encodeStateVector(doc),
-        update: Y.encodeStateAsUpdateV2(doc, sent),
-      })
-      if (!answer) return 'local'
-      const before = Y.encodeStateAsUpdateV2(doc)
-      const beforeServer = sent
-      const round = { more: false }
-      await turn.write(() =>
-        this.text.takeIn(
-          (now) => {
-            if (!joining) round.more = folded(words, now)
-            Y.applyUpdateV2(doc, answer.update)
-            if (joining) round.more = carried(words, now, last, owner)
-            joining = false
-            return padEdits(now, words.toJSON())
-          },
-          (after) => this.keep(owner, { doc, server: answer.sv, wrote: after, before, beforeServer }, turn),
-        ),
-      )
-      sent = answer.sv
-      await this.keep(owner, { doc, server: sent }, turn)
-      await turn.write(() => this.disk.keep(LAST, { owner, text: words.toJSON() }))
-      if (!round.more && covers(answer.sv, Y.encodeStateVector(doc))) break
-    }
-    return 'synced'
+    const answer = await server.trade({ sv: Y.encodeStateVector(doc), update: Y.encodeStateAsUpdateV2(doc, sent) })
+    if (!answer) return false
+    const before = Y.encodeStateAsUpdateV2(doc)
+    Y.applyUpdateV2(doc, answer.update)
+    if (joining) carried(words, now, last, owner)
+    const wrote = words.toJSON()
+    await this.keep(owner, { doc, server: answer.sv, wrote, before, beforeServer: sent }, turn)
+    const after = await turn.write(() => this.text.arrived(now, padEdits(now, wrote)))
+    if (after === null) return true
+    await this.keep(owner, { doc, server: answer.sv }, turn)
+    await turn.write(() => this.disk.keep(LAST, { owner, text: wrote }))
+    return after !== wrote || !covers(answer.sv, Y.encodeStateVector(doc))
   }
-  private keep(owner: string, held: Omit<Kept, 'doc'> & { doc: Y.Doc }, turn: Turn): Promise<void> {
-    const { doc, ...rest } = held
-    return turn.write(() => this.disk.keep(owner, { ...rest, doc: Y.encodeStateAsUpdateV2(doc) }))
+  private keep(
+    owner: string,
+    held: { doc: Y.Doc; server: Uint8Array; wrote?: string; before?: Uint8Array; beforeServer?: Uint8Array },
+    turn: Turn,
+  ): Promise<void> {
+    return turn.write(() => this.disk.keep(owner, { ...held, doc: Y.encodeStateAsUpdateV2(held.doc) }))
   }
 }

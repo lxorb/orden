@@ -1,8 +1,10 @@
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
+import { links } from '../../link-index/src/api'
 import { RECONCILE_INTERVAL, inTurn, log, whenQuiet } from '../../platform/src/api'
 import { padDisk } from './disk'
-import { padTab, shown } from './is.svelte'
+import { isScratchpad, padTab, shown } from './is.svelte'
+import { takeLeftBehind } from './left-behind'
 import { scratchpad } from './pad'
 import { accountPad } from './server'
 import { PadSync } from './sync'
@@ -33,7 +35,13 @@ function exchange(): void {
       exchange()
     })
 }
-scratchpad.listen(whenQuiet(exchange, AFTER_WRITING))
+const soon = whenQuiet(exchange, AFTER_WRITING)
+links.hearSaves((path, _words, arrived) => {
+  if (!arrived && isScratchpad(path)) soon()
+})
+takeLeftBehind().catch((error: unknown) => {
+  log('warn', `scratchpad: what the last run left is not written yet: ${String(error)}`)
+})
 account.forgetWithSession(() => {
   const owner = signedInAs
   signedInAs = null
@@ -49,13 +57,13 @@ $effect.root(() => {
 })
 if (typeof window !== 'undefined') {
   const visible = () => document.visibilityState === 'visible'
-  const soon = () => {
+  const ifVisible = () => {
     if (visible()) exchange()
   }
-  document.addEventListener('visibilitychange', soon)
-  window.addEventListener('online', soon)
+  document.addEventListener('visibilitychange', ifVisible)
+  window.addEventListener('online', ifVisible)
   setInterval(() => {
     if (visible() && (shown.on || padTab())) exchange()
   }, WHILE_SHOWN)
-  setInterval(soon, RECONCILE_INTERVAL)
+  setInterval(ifVisible, RECONCILE_INTERVAL)
 }

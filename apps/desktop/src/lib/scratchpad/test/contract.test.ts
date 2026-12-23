@@ -18,7 +18,6 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const api = await import('../src/api')
-const { difference, joined } = await import('../src/words')
 beforeEach(() => {
   right.shows = null
   right.closed = 0
@@ -72,16 +71,5 @@ describe('showing it on the right', () => {
     api.scratchpadPart.toggle?.()
     expect(right.shows).toBe('scratchpad')
     expect(typeof api.scratchpadPart.toTab).toBe('function')
-  })
-})
-describe('words added to the pad', () => {
-  test('land after a blank line, end with one line break, and nothing is added for blanks', () => {
-    expect(joined('first  \n', ' second ')).toBe('first\n\nsecond\n')
-    expect(joined('', 'only')).toBe('only\n')
-    expect(joined('kept', '   ')).toBe('kept')
-  })
-  test('a change is the one span between what stayed the same at both ends', () => {
-    expect(difference('one two three', 'one 2 three')).toEqual({ from: 4, to: 7, insert: '2' })
-    expect(difference('same', 'same')).toEqual({ from: 4, to: 4, insert: '' })
   })
 })

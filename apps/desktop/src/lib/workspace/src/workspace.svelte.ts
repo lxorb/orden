@@ -2296,7 +2296,8 @@ class Workspace {
   }
   async open(asked: string, options: OpenHow & { blank?: boolean; asNote?: boolean } = {}) {
     const path = this.spelled(asked)
-    if (services().scratchpad.holds(path) && !options.asNote && options.activate !== false && !this.opened.at(path)) {
+    const inTab = this.tabs.some((one) => samePath(one.path, path))
+    if (services().scratchpad.holds(path) && !options.asNote && options.activate !== false && !inTab) {
       await services().scratchpad.open()
       return
     }

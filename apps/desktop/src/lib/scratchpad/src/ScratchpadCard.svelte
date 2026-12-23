@@ -1,19 +1,16 @@
 <script module lang="ts">
-  import { writing } from '../../parting/src/api'
-
   let caret: number | null = null
 </script>
 
 <script lang="ts">
-  import { createEditor, EditorView, setNoteIndex } from '@orden/editor'
+  import { createEditor, EditorView, flushTableEdits, letGo, setNoteIndex } from '@orden/editor'
   import { onMount } from 'svelte'
-  import { SAVE_DELAY, afterQuiet } from '../../platform/src/api'
-  import { followHref, followNoteFrom, notices } from '../../workspace/src/api'
+  import { followHref, followNoteFrom, notices, workspace } from '../../workspace/src/api'
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
   import { modes } from '../../modes/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { leftOwed, scratchpad } from './pad'
+  import { scratchpad } from './pad'
   import { closeScratchpad, padTab, shown, WIDTH } from './is.svelte'
   import { viewport } from '../../ui-kit/src/api'
   import { adrift, pressedThrough } from '../../ui-controls/src/api'
@@ -25,36 +22,30 @@
   let host: HTMLDivElement
   let view = $state<EditorView | null>(null)
   let path: string | null = null
-  let owed = false
   let resizing = $state(false)
-  function flush() {
-    save.cancel()
-    if (!owed || path === null || !view) return
-    owed = false
-    writing(scratchpad.writeDown(path, view.state.doc.toString()).catch(leftOwed))
-  }
-  const save = afterQuiet(flush, SAVE_DELAY)
   onMount(() => {
     const going = new AbortController()
+    let release: (() => void) | null = null
     void (async () => {
       const at = await scratchpad.where()
-      path = at
-      const text = await scratchpad.editable().catch(() => null)
-      if (going.signal.aborted) return
-      if (text === null) {
-        path = null
+      const held = await workspace.glance(at)
+      if (going.signal.aborted) {
+        held?.release()
+        return
+      }
+      if (!held) {
         shown.hide()
         void notices().then((one) => one.unread.there(at))
         return
       }
+      path = at
+      release = held.release
+      const { live } = held.note
+      const end = live.text.length
       const made = createEditor({
         parent: host,
-        doc: text,
-        selection: { anchor: Math.min(caret ?? text.length, text.length) },
-        onChange: () => {
-          owed = true
-          save()
-        },
+        shared: live,
+        selection: { anchor: Math.min(caret ?? end, end) },
         notes: links.index(path),
         openNote: followNoteFrom(path),
         openLink: followHref,
@@ -65,16 +56,18 @@
       modes.apply(made)
       view = made
       shown.view = made
-      scratchpad.live = made
     })()
     return () => {
       going.abort()
-      flush()
-      scratchpad.live = null
       if (shown.view === view) shown.view = null
-      caret = view?.state.selection.main.head ?? caret
-      if (view) modes.forget(view)
-      view?.destroy()
+      if (view) {
+        flushTableEdits()
+        caret = view.state.selection.main.head
+        modes.forget(view)
+        letGo(view)
+        view.destroy()
+      }
+      release?.()
     }
   })
   $effect(() => {

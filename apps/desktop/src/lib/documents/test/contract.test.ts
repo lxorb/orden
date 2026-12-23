@@ -126,7 +126,6 @@ describe('an open document', () => {
     expect(writers).toEqual([
       'link-index/src/links.svelte.ts',
       'link-index/src/retarget.ts',
-      'scratchpad/src/pad.ts',
       'workspace/src/copying.ts',
       'workspace/src/placing.ts',
     ])
