@@ -253,36 +253,31 @@
     const width = measured(name)
     return width > 0 ? fitted(width) : undefined
   })
+  const row = $derived.by(() => {
+    if (drag.on && !drag.out) return drag.laid
+    if (!drag.on && incoming === null) return { order: sized, widths }
+    const order =
+      incoming === null
+        ? sized.filter((one) => !lifted.includes(one.id))
+        : [
+            ...sized.slice(0, incoming).map(behind),
+            { id: '', icon: false, active: true, fit: arriving },
+            ...sized.slice(incoming).map(behind),
+          ]
+    return { order, widths: widthsFor(order, room) }
+  })
   const layout = $derived.by(() => {
+    const bounds = placed(row.widths)
     const boxes: Record<string, Bounds> = {}
-    if (drag.on) {
-      const left = sized.filter((one) => !lifted.includes(one.id))
-      const { order, widths: wide } = drag.out ? { order: left, widths: widthsFor(left, room) } : drag.laid
-      const bounds = placed(wide)
-      for (const [at, one] of order.entries()) boxes[one.id] = bounds[at] ?? { x: 0, width: 0 }
-      let { x } = drag
-      for (const [at, one] of sized.entries()) {
-        if (!lifted.includes(one.id)) continue
-        const width = widths[at] ?? 0
-        boxes[one.id] = { x, width }
-        x += width
-      }
-      return { boxes, end: endOf(bounds) }
+    for (const [at, one] of row.order.entries()) boxes[one.id] = bounds[at] ?? { x: 0, width: 0 }
+    let x = drag.on ? drag.x : 0
+    for (const [at, one] of sized.entries()) {
+      if (!lifted.includes(one.id)) continue
+      const width = widths[at] ?? 0
+      boxes[one.id] = { x, width }
+      x += width
     }
-    if (incoming !== null) {
-      const withGap = [
-        ...sized.slice(0, incoming).map(behind),
-        { id: '', icon: false, active: true, fit: arriving },
-        ...sized.slice(incoming).map(behind),
-      ]
-      const bounds = placed(widthsFor(withGap, room))
-      for (const [at, one] of withGap.entries()) {
-        if (one.id) boxes[one.id] = bounds[at] ?? { x: 0, width: 0 }
-      }
-      return { boxes, end: endOf(bounds) }
-    }
-    for (const [at, one] of sized.entries()) boxes[one.id] = base[at] ?? { x: 0, width: 0 }
-    return { boxes, end: endOf(base) }
+    return { boxes, end: endOf(bounds) }
   })
   const span = $derived(lead + layout.end + (plus ? PLUS : 0))
   let shrinking = $state(false)
@@ -292,11 +287,7 @@
     spanWas = span
   })
   const lines = $derived.by(() => {
-    const ids =
-      drag.on && !drag.out
-        ? drag.laid.order.flatMap((one) => (one.id === drag.tabId ? lifted : [one.id]))
-        : sized.filter((one) => !lifted.includes(one.id)).map((one) => one.id)
-    if (incoming !== null) ids.splice(incoming, 0, '')
+    const ids = row.order.flatMap((one) => (one.id === drag.tabId ? lifted : [one.id]))
     const filled = new Set([...lifted, ...picked, '', drag.on ? (activeId ?? '') : '', hovered ?? ''])
     return separated(ids, filled)
   })
@@ -572,18 +563,14 @@
     if (duration) node.style.width = '0px'
     return { duration }
   }
-  const takes = (transfer: DataTransfer | null) =>
-    isTreeDrag(transfer) || isBookmarkDrag(transfer) || isAiChatDrag(transfer) || mayCarryAddress(transfer?.types ?? [])
+  const ours = (transfer: DataTransfer | null) =>
+    isTreeDrag(transfer) || isBookmarkDrag(transfer) || isAiChatDrag(transfer)
+  const takes = (transfer: DataTransfer | null) => ours(transfer) || mayCarryAddress(transfer?.types ?? [])
   function over(event: DragEvent) {
     if (!takes(event.dataTransfer)) return
     event.preventDefault()
     event.stopPropagation()
-    if (
-      event.dataTransfer &&
-      (isTreeDrag(event.dataTransfer) || isBookmarkDrag(event.dataTransfer) || isAiChatDrag(event.dataTransfer))
-    ) {
-      event.dataTransfer.dropEffect = 'move'
-    }
+    if (event.dataTransfer && ours(event.dataTransfer)) event.dataTransfer.dropEffect = 'move'
     const where = landingAt(event.clientX)
     if (keyOf(workspace.panes.landing) !== keyOf(where)) workspace.panes.landing = where
   }
