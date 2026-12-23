@@ -22,7 +22,7 @@ function lands(node: HTMLElement): HTMLElement | null {
   if (document.documentElement.hasAttribute('data-touch')) {
     return node.matches('.orden-host[tabindex]') ? node : null
   }
-  return node.querySelector<HTMLElement>('[data-lands]:not(:disabled)')
+  return node.querySelector<HTMLElement>(':is([data-lands], [autofocus]):not(:disabled)')
 }
 const standing = (one: HTMLElement): boolean => one.isConnected && one.getClientRects().length > 0
 export const IN_A_PAGE = 'data-keyboard-in-page'
