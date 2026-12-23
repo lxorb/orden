@@ -24,7 +24,15 @@ import { leftByAnother } from '../../left-spaces/src/api'
 import { diskPathOf, seed } from '../../web-backend/src/api'
 import { basesOn, hiddenKinds, panelHere } from '../../gates/src/api'
 import { keptAway } from '../../away/src/api'
-import { blockIds, isChatTarget, isPagesTarget, isTabFile, isWebTarget, type LinkKind } from '@orden/markdown/links'
+import {
+  blockIds,
+  isChatTarget,
+  isPagesTarget,
+  isTabFile,
+  isWebTarget,
+  type LinkKind,
+  pairOf,
+} from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
 import { fileAddress, openerFor, sharedKind } from './openers'
@@ -3152,7 +3160,6 @@ class Workspace {
       (/\.pages\.pdf$/i.test(candidate) && has(candidate.slice(0, -'.pdf'.length)))
   }
   async freeNameOnDisk(dir: string, wanted: string): Promise<string> {
-    const { pairOf } = await import('@orden/markdown/pages')
     const found: string[] = []
     for (;;) {
       const listed = this.nameTaken(dir)
