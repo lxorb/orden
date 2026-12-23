@@ -1,23 +1,22 @@
 import base64
 import contextlib
 import faulthandler
-import http.server
 import importlib
 import json
 import os
 import pathlib
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import zlib
 from typing import Any, Callable
 from playwright.sync_api import Page
 import harness
+import kit
 from harness import Drive
+from tree_kit import write
 
 DRIVE = Drive(__file__)
 say, wrong = DRIVE.say, DRIVE.wrong
@@ -30,20 +29,14 @@ WS = "window.ordenApp.workspace"
 DOC = f"({WS}.active?.doc ?? '')"
 CARDS = "document.querySelectorAll('.canvas .node').length"
 QUEUE = "window.__chat.queue.map((one) => one.text)"
-SEED = """async () => {
-  const ws = window.ordenApp.workspace, root = ws.activeSpace.root
-  if (ws.panel !== 'tree') ws.showPanel('tree')
-  const notes = [
-    ['# Alpha\\n\\nwords\\n', root],
-    ['# Beta\\n\\nfirst block here\\n\\nsecond block here\\n\\nthird block here\\n', root],
-    ['# Gamma\\n\\nwords\\n', root],
-    ['# Grid\\n\\n| a | b |\\n| --- | --- |\\n| r1 | x |\\n| r2 | y |\\n| r3 | z |\\n', root],
-    ['# Deep\\n\\nwords\\n', root + '/Work'],
-    ['# Far\\n\\nwords\\n', root + '/Plans'],
-  ]
-  for (const [text, into] of notes) await ws.noteFrom(text, into)
-  await ws.loadTree()
-}"""
+SEED = {
+    "Alpha.md": "words\n",
+    "Beta.md": "first block here\n\nsecond block here\n\nthird block here\n",
+    "Gamma.md": "words\n",
+    "Grid.md": "words\n\n| a | b |\n| --- | --- |\n| r1 | x |\n| r2 | y |\n| r3 | z |\n",
+    "Work/Deep.md": "words\n",
+    "Plans/Far.md": "words\n",
+}
 TODOS = """async (titles) => {
   const { todos } = await window.ordenApp.tasks()
   const ws = window.ordenApp.workspace
@@ -67,40 +60,6 @@ Spot = tuple[float, float]
 STEP = [""]
 def step(words: str) -> None:
     STEP[0] = words
-def picture() -> bytes:
-    row = b"\0" + b"\x20\x80\xc0" * 40
-    def chunk(kind: bytes, body: bytes) -> bytes:
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
-    head = struct.pack(">IIBBBBB", 40, 30, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(row * 30)) + chunk(b"IEND", b"")
-class Model(http.server.BaseHTTPRequestHandler):
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-        return
-    def open(self) -> None:
-        for name in ("Origin", "Headers", "Methods"):
-            self.send_header(f"Access-Control-Allow-{name}", "*")
-    def do_OPTIONS(self) -> None:  # noqa: N802
-        self.send_response(204)
-        self.open()
-        self.end_headers()
-    def do_GET(self) -> None:  # noqa: N802
-        body = b'{"data":[{"id":"fake","name":"Fake","context_length":32000}]}'
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.open()
-        self.end_headers()
-        self.wfile.write(body)
-    def do_POST(self) -> None:  # noqa: N802
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.open()
-        self.end_headers()
-        with contextlib.suppress(OSError):
-            self.wfile.write(b'data: {"model":"fake","choices":[{"delta":{"content":"Thinking "}}]}\n\n')
-            self.wfile.flush()
-            time.sleep(20)
 class Screen:
     def __init__(self) -> None:
         self.server: subprocess.Popen[bytes] | None = None
@@ -200,7 +159,7 @@ class Files:
         self.screen = screen
         self.folder = pathlib.Path(tempfile.mkdtemp(prefix="orden-drags-"))
         (self.folder / "Outside.md").write_text("# Outside\n\nfrom the computer\n", encoding="utf-8")
-        (self.folder / "picture.png").write_bytes(picture())
+        (self.folder / "picture.png").write_bytes(kit.png(40, 30))
         (self.folder / "Trip" / "Deep").mkdir(parents=True)
         (self.folder / "Trip" / "One.md").write_text("# One\n", encoding="utf-8")
         (self.folder / "Trip" / "Deep" / "Two.md").write_text("# Two\n", encoding="utf-8")
@@ -305,16 +264,8 @@ def holds(path: str) -> str:
 def note(page: Page, name: str = "Beta") -> None:
     DRIVE.open_note(page, name)
 def canvas(page: Page) -> None:
-    page.evaluate(
-        """async (text) => {
-          const ws = window.ordenApp.workspace
-          const path = `${ws.activeSpace.root.replace(/\\/+$/, '')}/Board.canvas`
-          await window.ordenApp.tasks().then((tasks) => tasks.writeFile(path, text))
-          await ws.loadTree()
-          await ws.openEntry(path, { activate: true })
-        }""",
-        CANVAS,
-    )
+    write(page, {"Board.canvas": CANVAS})
+    page.locator(row("Board.canvas")).click()
     page.locator(".canvas:visible .node[data-id='aa']").wait_for(timeout=8000)
     page.wait_for_timeout(500)
 def new_canvas(page: Page) -> None:
@@ -339,31 +290,21 @@ PASTE = """([selector, data]) => {
 def pasted(selector: str, check: str, ready: Callable[[Page], None]) -> Callable[[Page, Hand], bool]:
     def run(page: Page, hand: Hand) -> bool:
         ready(page)
-        page.evaluate(PASTE, [selector, base64.b64encode(picture()).decode()])
+        page.evaluate(PASTE, [selector, base64.b64encode(kit.png(40, 30)).decode()])
         return came(page, check)
     return run
 def tabs(page: Page) -> list[str]:
     for name in ("Alpha", "Beta", "Gamma"):
         page.evaluate("(name) => window.ordenApp.workspace.openEntry(window.ordenApp.workspace.activeSpace.root + `/${name}.md`, { newTab: true })", name)
     page.wait_for_timeout(600)
-    return page.evaluate("() => [...document.querySelectorAll('[data-strip] [data-tab]')].map((one) => one.dataset.tab)")  # type: ignore[no-any-return]
+    return list(page.evaluate("() => [...document.querySelectorAll('[data-strip] [data-tab]')].map((one) => one.dataset.tab)"))
 def essentials(page: Page) -> None:
     page.evaluate(f"() => {{ for (const path of ['Alpha.md', 'Beta.md']) {WS}.bookmarks.toggle({{ kind: 'note', path, text: '' }}) }}")
     page.locator(".tiles .tile").nth(1).wait_for(timeout=8000)
     page.wait_for_timeout(700)
-def chat(page: Page, origin: str) -> None:
-    page.evaluate(
-        """async (base) => {
-          const ai = window.ordenApp.ai
-          for (const one of [...ai.providers]) ai.remove(one.id)
-          const made = ai.add('compatible')
-          ai.update(made.id, { name: 'Fake', baseUrl: base, model: 'fake' })
-          ai.setDefault(made.id)
-          window.__chat = await window.ordenApp.aiChats()
-          window.__chat.newThread()
-        }""",
-        origin,
-    )
+def chat(page: Page) -> None:
+    MODEL.ready(page)
+    page.evaluate("async () => { window.__chat = await window.ordenApp.aiChats(); window.__chat.newThread() }")
     page.keyboard.press("Meta+Shift+A" if page.evaluate("/Mac/.test(navigator.userAgent)") else "Control+Shift+A")
     page.locator(".ask textarea").wait_for(timeout=8000)
     page.wait_for_timeout(400)
@@ -486,11 +427,11 @@ def activities(page: Page, hand: Hand) -> bool:
     hand.drag(middle(page, "[data-activity] .grip"), middle(page, "[data-activity]", 0.5, 0.6, 2))
     return came(page, f"({order})[2] === {json.dumps(first)}")
 def row_to_chat(page: Page, hand: Hand) -> bool:
-    chat(page, MODEL)
+    chat(page)
     hand.drag(middle(page, row("Alpha.md")), middle(page, ".ask textarea"))
     return came(page, "window.__chat.chips.length === 1")
 def queue(page: Page, hand: Hand) -> bool:
-    chat(page, MODEL)
+    chat(page)
     field = page.locator(".ask textarea")
     field.fill("Go on")
     field.press("Enter")
@@ -545,16 +486,17 @@ OUTSIDE: dict[str, Callable[[Page, Hand], bool | str]] = {
     "a picture onto a canvas": taken("picture.png", ".canvas:visible", f"{CARDS} === 2", canvas, 0.6, 0.65),
     "a picture onto a new canvas": taken("picture.png", ".canvas:visible", f"{CARDS} === 1 && {SAVED}", new_canvas, 0.6, 0.65),
     "a picture into a new note": taken("picture.png", "[data-pane] .cm-content", f"{DOC}.includes('![') && {SAVED}", new_note, 0.3, 0.2),
-    "a picture into the AI chat": taken("picture.png", ".ask textarea", "window.__chat.chips.length === 1", lambda page: chat(page, MODEL)),
-    "a note file into the AI chat": taken("Outside.md", ".ask", "window.__chat.chips.length === 1", lambda page: chat(page, MODEL), 0.5, 0.4),
+    "a picture into the AI chat": taken("picture.png", ".ask textarea", "window.__chat.chips.length === 1", chat),
+    "a note file into the AI chat": taken("Outside.md", ".ask", "window.__chat.chips.length === 1", chat, 0.5, 0.4),
 }
-MODEL = DRIVE.side(Model)
+MODEL = kit.Model(DRIVE, "Thinking ")
+MODEL.pause = 20
 FILES: Files | None = None
 def fresh(browser: Any) -> Page:
     page: Page = DRIVE.page(browser, viewport=VIEW)
     page.context.add_init_script(CALM)
     DRIVE.open(page)
-    page.evaluate(SEED)
+    write(page, SEED)
     page.locator(row("Work")).wait_for(timeout=10_000)
     page.wait_for_timeout(500)
     return page

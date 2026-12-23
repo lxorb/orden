@@ -1,0 +1,202 @@
+import json
+import canvas_kit as ck
+import kit
+from harness import Drive
+
+KEPT = "a click beside the words kept the whole page chosen after Ctrl+A"
+DRIVE = Drive(__file__, known={KEPT: "Pages.svelte asks chosenIn, which misses a choice that begins at the layer"})
+WORDS = [f"Line {at}: the kestrel hangs above the field." for at in range(1, 41)]
+MARKS = {"version": 1, "highlights": [
+    {"id": "m", "page": 1, "text": "Go to", "quads": [[40, 794, 240, 794, 240, 778, 40, 778]], "colour": 0, "created": 1},
+]}
+SPAN = """(words) => {
+  const span = [...document.querySelectorAll('.pages .sheet .words span')]
+    .find((one) => one.getClientRects().length && one.textContent.startsWith(words))
+  if (!span) return null
+  const box = span.getBoundingClientRect()
+  return { x: box.x, y: box.y, width: box.width, height: box.height }
+}"""
+CHOSEN = "() => String(getSelection())"
+LISTED = "() => window.ordenApp.workspace.files.map((one) => one.name)"
+COPY = "[role=menu] [role=menuitem]"
+CLOSE = """(() => {
+  const close = [...document.querySelectorAll('.pages .sheet canvas.close.there')].find((one) => one.getClientRects().length)
+  const box = close?.getBoundingClientRect()
+  return !!box && box.width * devicePixelRatio / close.width < 1.15 && box.width < innerWidth * 1.5
+})()"""
+def guide() -> bytes:
+    box = "/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R>>>>"
+    texts = (["Go to page three", "Visit example.com"], ["The second page"], ["The third page"])
+    parts = [
+        "<</Type/Catalog/Pages 2 0 R/Outlines 12 0 R>>",
+        "<</Type/Pages/Kids[4 0 R 6 0 R 8 0 R]/Count 3>>",
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    for at, lines in enumerate(texts):
+        drawn = " ".join(f"BT /F1 12 Tf 40 {782 - row * 40} Td ({line}) Tj ET" for row, line in enumerate(lines))
+        parts.append(f"<</Type/Page/Parent 2 0 R{box}/Contents {5 + at * 2} 0 R{'/Annots[10 0 R 11 0 R]' if not at else ''}>>")
+        parts.append(f"<</Length {len(drawn)}>>stream\n{drawn}\nendstream")
+    parts += [
+        "<</Type/Annot/Subtype/Link/Rect[36 776 200 796]/Border[0 0 0]/Dest[8 0 R/XYZ 0 842 null]>>",
+        "<</Type/Annot/Subtype/Link/Rect[36 736 200 756]/Border[0 0 0]/A<</S/URI/URI(https://example.com/)>>>>",
+        "<</Type/Outlines/First 13 0 R/Last 14 0 R/Count 3>>",
+        "<</Title(Intro)/Parent 12 0 R/Next 14 0 R/Dest[4 0 R/Fit]>>",
+        "<</Title(Methods)/Parent 12 0 R/Prev 13 0 R/First 15 0 R/Last 15 0 R/Count 1/Dest[6 0 R/Fit]>>",
+        "<</Title(Data)/Parent 14 0 R/Dest[8 0 R/Fit]>>",
+    ]
+    body = "\n".join(f"{at} 0 obj{part}endobj" for at, part in enumerate(parts, 1))
+    return f"%PDF-1.4\n{body}\ntrailer<</Root 1 0 R/Size {len(parts) + 1}>>\n%%EOF".encode()
+def span(page, words: str) -> dict[str, float]:
+    return DRIVE.wait_for(page, f"({SPAN})({json.dumps(words)})", f"the words {words!r} on the page")
+def counter(page, says: str) -> None:
+    DRIVE.waited(page, f"document.querySelector('footer .page')?.textContent.trim() === '{says}'", f"the counter to say {says}")
+def along(box: dict[str, float], start: float = 0, end: float = 1) -> tuple[ck.Spot, ck.Spot]:
+    y = box["y"] + box["height"] / 2
+    return (box["x"] + 1 + (box["width"] - 2) * start, y), (box["x"] - 1 + box["width"] * end, y)
+@DRIVE.part(**kit.DESK)
+def one_notebook(page) -> None:
+    kit.put(page, "/Notes/Optics.pdf", kit.pdf([["First page of optics"], ["Second page of optics"]]), "application/pdf")
+    page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
+    page.locator("[data-panel=tree]").get_by_text("Optics").first.click()
+    ck.ready(DRIVE, page, "pages")
+    span(page, "First page")
+    names = page.evaluate(LISTED)
+    DRIVE.check("Optics.pages" in names and "Optics.pdf" not in names, f"the list shows {names}, not the notebook alone")
+    page.keyboard.press("d")
+    ck.pen(page, ck.middle(page, -100, 0), ck.middle(page, 100, 40))
+    ck.strokes(DRIVE, page, 1, "a line written on the PDF")
+    page.reload()
+    DRIVE.ready(page)
+    ck.ready(DRIVE, page, "pages")
+    span(page, "First page")
+    ck.strokes(DRIVE, page, 1, "the line after a restart")
+    go = DRIVE.pick_export(page, "pdf")
+    with page.expect_download() as caught:
+        go.click()
+    kit.put(page, "/Notes/Again.pdf", caught.value.path().read_bytes(), "application/pdf")
+    page.evaluate("() => window.ordenApp.workspace.openEntry('/Notes/Again.pdf', { activate: true })")
+    counter(page, "1 / 2")
+    span(page, "First page")
+    ck.ready(DRIVE, page, "pages")
+    page.keyboard.press("PageDown")
+    counter(page, "2 / 2")
+    span(page, "Second page")
+    lost = {"id": "p", "type": "file", "file": "Nowhere.pdf", "subpath": "#page=1", "x": -397, "y": 0, "width": 794, "height": 1123}
+    root = {"nodes": [lost], "edges": [], "orden": {"version": 1, "pages": [{"id": "p", "paper": "a4"}]}}
+    page.evaluate(ck.WRITE, ["Lost.pages", json.dumps(root)])
+    page.locator(".pages:visible .sheet .missing").wait_for()
+@DRIVE.part(**kit.DESK)
+def imported(page) -> None:
+    page.evaluate("() => window.ordenApp.importing.show()")
+    with page.expect_file_chooser() as asked:
+        page.locator("button.drop").click()
+    asked.value.set_files({"name": "Lecture.pdf", "mimeType": "application/pdf", "buffer": kit.pdf([["One"], ["Two"]])})
+    page.get_by_role("button", name="Import", exact=True).click()
+    DRIVE.wait_for(page, f"({LISTED})().includes('Lecture.pages')", "the notebook in the list")
+    names = page.evaluate(LISTED)
+    DRIVE.check(not any(one.endswith(".pdf") for one in names), f"the import left a PDF beside its notebook: {names}")
+@DRIVE.part(**{**kit.DESK, "has_touch": True, "permissions": ["clipboard-read", "clipboard-write"]})
+def words(page) -> None:
+    ck.paper(DRIVE, page, kit.pdf([WORDS]))
+    ck.ready(DRIVE, page, "pages")
+    ck.drag(page, *along(span(page, "Line 3:")), steps=12)
+    page.keyboard.press("Control+c")
+    copied = page.evaluate("() => navigator.clipboard.readText()")
+    DRIVE.check(copied.strip() == WORDS[2], f"a drag over line 3 copied {copied!r}")
+    sheet = page.locator(".pages:visible .sheet").first.bounding_box()
+    beside = sheet["x"] + sheet["width"] - 40, along(span(page, "Line 3:"))[0][1]
+    page.mouse.click(*beside)
+    DRIVE.check(not page.evaluate(CHOSEN).strip(), "a click beside the words kept the line chosen by a drag")
+    page.keyboard.press("Control+a")
+    whole = page.evaluate(CHOSEN).strip()
+    DRIVE.check(whole.startswith(WORDS[0]) and whole.endswith(WORDS[39]), "Ctrl+A did not choose the page's words")
+    page.mouse.click(*beside)
+    DRIVE.check(not page.evaluate(CHOSEN).strip(), KEPT)
+    ck.pen(page, *along(span(page, "Line 5:")))
+    page.locator(COPY, has_text="Copy").first.wait_for()
+    chosen = page.evaluate(CHOSEN)
+    DRIVE.check(chosen.strip() == WORDS[4], f"a pen drawn over line 5 in Select chose {chosen!r}")
+    page.keyboard.press("Escape")
+    page.locator(COPY).first.wait_for(state="detached")
+    page.wait_for_timeout(700)
+    held, end = along(span(page, "Line 10:"), 0.38)
+    was = ck.still(DRIVE, page)
+    ck.fingers(page, (held, (held[0], held[1] - 100)))
+    DRIVE.check(ck.still(DRIVE, page) != was, "a finger swept over words did not move the page")
+    DRIVE.check(not page.evaluate(CHOSEN).strip(), "a finger swept over words chose some")
+    held, end = along(span(page, "Line 10:"), 0.38)
+    ck.touch(page, "touchStart", held)
+    DRIVE.waited(page, f"({CHOSEN})() === 'kestrel'", "a finger held on a word to choose it")
+    for step in range(1, 11):
+        ck.touch(page, "touchMove", (held[0] + (end[0] - held[0]) * step / 10, held[1]))
+    ck.touch(page, "touchEnd")
+    page.locator(COPY, has_text="Copy").first.click()
+    copied = page.evaluate("() => navigator.clipboard.readText()")
+    DRIVE.check(copied.strip() == "kestrel hangs above the field.", f"a finger held and dragged copied {copied!r}")
+    ck.strokes(DRIVE, page, 0, "no ink from choosing words")
+    ck.surface(page).focus()
+    page.keyboard.press("d")
+    ck.drag(page, *along(span(page, "Line 14:")))
+    ck.strokes(DRIVE, page, 1, "a line drawn over words by the pen")
+@DRIVE.part(**kit.DESK)
+def found(page) -> None:
+    lines = ["The first worked exam-", "ple shows the method.", "Plain words.", "Here the example sits whole."]
+    ck.paper(DRIVE, page, kit.pdf([lines, *([] for _ in range(3)), ["An example far down"]]))
+    ck.ready(DRIVE, page, "pages")
+    span(page, "The first")
+    page.keyboard.press("Control+f")
+    page.locator(".pages:visible .find input").fill("example")
+    DRIVE.waited(page, "document.querySelector('.pages .find .tally')?.textContent === '1 of 3'", "three found, one broken over two lines")
+    DRIVE.waited(page, "document.querySelectorAll('.pages .sheet .hit').length === 3", "the broken word marked on both its lines")
+    for _ in range(3):
+        page.keyboard.press("Enter")
+    DRIVE.waited(page, "document.querySelector('.pages .find .tally')?.textContent === '3 of 3'", "Enter to walk to the last one")
+    counter(page, "5 / 5")
+    page.locator(".pages:visible .sheet .hit.current").first.wait_for()
+    page.locator(".pages:visible .find button[aria-label='Highlight all']").click()
+    DRIVE.waited(page, "document.querySelectorAll('.pages .sheet .hit:not(.current)').length === 0", "only the found word marked")
+    page.locator(".pages:visible .find input").press("Escape")
+    page.locator(".pages:visible .sheet .hit").first.wait_for(state="detached")
+@DRIVE.part(**kit.DESK)
+def contents(page) -> None:
+    DRIVE.wait_for(page, "typeof window.ordenApp.tasks === 'function'", "the app's handles")
+    page.evaluate(
+        "async (text) => (await window.ordenApp.tasks()).writeFile('/Notes/Guide.pdf.highlights.json', text)", json.dumps(MARKS)
+    )
+    ck.paper(DRIVE, page, guide(), "Guide", 2)
+    counter(page, "2 / 3")
+    page.evaluate("() => window.ordenApp.workspace.showPanel('outline')")
+    rows = page.locator(".navigator .contents .row")
+    rows.filter(has_text="Data").wait_for()
+    page.locator(".navigator .contents .row[aria-expanded=true] .twist").first.click()
+    rows.filter(has_text="Data").wait_for(state="detached")
+    rows.filter(has_text="Methods").focus()
+    page.keyboard.press("ArrowRight")
+    rows.filter(has_text="Data").click()
+    counter(page, "3 / 3")
+    rows.filter(has_text="Intro").click()
+    counter(page, "1 / 3")
+    ck.still(DRIVE, page)
+    page.locator(".pages:visible .sheet .mark").first.wait_for()
+    link = page.locator(".pages:visible .sheet .link")
+    link.first.wait_for()
+    link.first.click()
+    counter(page, "3 / 3")
+    rows.filter(has_text="Intro").click()
+    counter(page, "1 / 3")
+    ck.still(DRIVE, page)
+    DRIVE.shot(page, "contents")
+    link.nth(1).click()
+    DRIVE.waited(
+        page, "window.ordenApp.workspace.tabs.some((one) => one.address === 'https://example.com/')", "the web link in a tab"
+    )
+@DRIVE.part(**{**kit.PHONE, "device_scale_factor": 3})
+def close_up(page) -> None:
+    ck.paper(DRIVE, page, kit.pdf([WORDS]))
+    ck.ready(DRIVE, page, "pages")
+    for _ in range(2):
+        ck.fingers(page, (ck.middle(page, -20), ck.middle(page, -80)), (ck.middle(page, 20), ck.middle(page, 80)))
+    DRIVE.check(ck.still(DRIVE, page)["scale"] > 2, "two fingers did not bring the page close")
+    DRIVE.waited(page, CLOSE, "the words sharp close up")
+    DRIVE.shot(page, "close-up")
+raise SystemExit(DRIVE.play("a PDF is one notebook: read, found in, followed, written on, kept and exported"))

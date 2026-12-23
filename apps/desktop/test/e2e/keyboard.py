@@ -1,279 +1,191 @@
-from pathlib import Path
+import json
+from playwright.sync_api import Page
+import harness
 from harness import Drive
+from kit import DESK
+from tabs_kit import WS, front_is, holds, opened, tab, tabs_are, tree
 
+NEEDS = ("tab-stops",)
 DRIVE = Drive(__file__)
-say = DRIVE.say
-ORIGIN = DRIVE.origin
-DESKTOP_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
-    " Chrome/140.0.0.0 Safari/537.36"
-)
-TABLET_AGENT = (
-    "Mozilla/5.0 (Linux; Android 15; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko)"
-    " Chrome/140.0.0.0 Safari/537.36"
-)
-DEVICES = [
-    ("desktop-light", 1440, 900, DESKTOP_AGENT, False, "light"),
-    ("desktop-dark", 1440, 900, DESKTOP_AGENT, False, "dark"),
-    ("tablet-keys", 1194, 834, TABLET_AGENT, True, "light"),
-]
-SEED = """
-async () => {
-  const ws = window.ordenApp.workspace
-  const root = ws.activeSpace.root
-  const join = (dir, name) => (dir.endsWith('/') ? dir + name : dir + '/' + name)
-
-  const folder = join(root, 'Field notes')
-
-  await ws.noteFrom('# Kestrel notes\\n\\nA kestrel hangs on the wind above the field.\\n\\n## What went in this week\\n\\n- Pressure on the pen\\n\\n### Wind\\n\\nThe wind was steady all week.', undefined)
-  await ws.noteFrom('# Read me\\n\\nA markdown editor that formats what you write as you write it.', undefined)
-  await ws.noteFrom('# Reading list\\n\\nA paper about ink, and one about wind.', undefined)
-  await ws.noteFrom('# Ledger\\n\\nWhat the wind cost.', folder)
-  await ws.noteFrom('# Sketches\\n\\nInk on paper.', folder)
-
-  ws.device.expand(folder)
-  await ws.loadTree()
-
-  const first = ws.notes.find((one) => one.name.startsWith('Kestrel'))
-  if (first) {
-    ws.bookmarks.toggle({ kind: 'note', path: first.name })
-    await ws.openEntry(first.path, { activate: true })
-  }
-  const second = ws.notes.find((one) => one.name.startsWith('Read me'))
-  if (second) await ws.openEntry(second.path, { activate: true })
-
-  return ws.files.map((one) => one.name)
-}
+NOTES = ("Alder", "Birch", "Cedar", "Damson")
+AT = "document.activeElement"
+REGION = f"({AT}?.closest('[data-region]')?.dataset.region ?? ({AT}?.closest('[data-note-head]') ? 'editor' : ''))"
+ON = f"({AT}?.getAttribute('aria-label') ?? {AT}?.textContent ?? '').trim()"
+IN_NOTE = f"!!{AT}?.closest('.cm-content')"
+PALETTE = "!!document.querySelector('.palette[role=dialog] input')"
+SEARCH = "button[aria-label='Search notes and commands']"
+AXE = harness.APP / "node_modules" / "axe-core" / "axe.min.js"
+RULES = """
+async () => (await window.axe.run(document, { resultTypes: ['violations'], runOnly: ['landmark-unique', 'aria-required-children',
+  'aria-required-parent', 'aria-required-attr', 'aria-valid-attr-value', 'aria-allowed-role', 'aria-prohibited-attr', 'nested-interactive'],
+})).violations.map((one) => `${one.id}: ${one.nodes.slice(0, 4).map((node) => node.target.join(' ')).join(', ')}`)
 """
-WHERE = """
-() => {
-  const at = document.activeElement
-  if (!at) return 'nothing'
-
-  const region = at.closest('[data-region]')?.dataset.region ?? '-'
-  const tag = at.tagName.toLowerCase()
-  const named =
-    at.getAttribute('aria-label') ??
-    at.getAttribute('title') ??
-    (at.textContent ?? '').trim().slice(0, 32)
-  const cls = (at.className ?? '').toString().split(' ').filter(Boolean).slice(0, 3).join('.')
-  const stops = document.querySelectorAll('[data-region="list"] [tabindex="0"]').length
-
-  return `${region} | ${tag}.${cls} | ${JSON.stringify(named)} | list stops: ${stops}`
-}
-"""
-RING = """
-() => {
-  const at = document.activeElement
-  if (!(at instanceof HTMLElement)) return 'no element'
-
-  const style = getComputedStyle(at)
-  const visible = at.matches(':focus-visible')
-  return `${visible ? 'ring' : 'no ring'}: ${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`
-}
-"""
-def drive(browser, out: Path, name, width, height, agent, finger, scheme) -> None:
-    out.mkdir(parents=True, exist_ok=True)
-    context = browser.new_context(
-        viewport={"width": width, "height": height},
-        user_agent=agent,
-        has_touch=finger,
-        is_mobile=finger,
-        color_scheme=scheme,
-        device_scale_factor=2,
-    )
-    page = context.new_page()
-    page.set_default_timeout(8000)
-    page.on("pageerror", lambda error: say(f"[{name}] page error: {error}"))
-    DRIVE.open(page)
-    page.evaluate("() => { for (let i = 0; i < 12; i++) history.pushState({ spare: i }, '') }")
-    page.evaluate(f"() => window.ordenApp.theme.setScheme('{scheme}')")
-    page.wait_for_timeout(200)
-    say(f"[{name}] the space holds {page.evaluate(SEED)}")
-    page.wait_for_timeout(700)
-    def shot(tag: str) -> None:
-        page.screenshot(path=str(out / f"{name}-{tag}.png"))
-        say(f"    shot {name}-{tag}.png")
-    def press(key: str, wait: int = 260) -> str:
+def to_region(page: Page, region: str, key: str = "F6") -> None:
+    for _ in range(12):
+        if page.evaluate(f"() => {REGION}") == region:
+            return
         page.keyboard.press(key)
-        page.wait_for_timeout(wait)
-        return page.evaluate(WHERE)
-    def step(key: str, wait: int = 260) -> None:
-        say(f"    {key:<18} -> {press(key, wait)}")
-    def region() -> str:
-        return page.evaluate("() => document.activeElement?.closest('[data-region]')?.dataset.region ?? '-'")
-    def open_panel() -> None:
-        if not page.evaluate("() => !!window.ordenApp.workspace.panel"):
-            page.keyboard.press("Control+Shift+L")
-            page.wait_for_timeout(400)
-    say(f"[{name}] --- the regions, walked with F6 ---")
-    open_panel()
-    page.evaluate("() => window.ordenApp.views.of(window.ordenApp.workspace.panes.focusedId)?.focus()")
-    page.wait_for_timeout(200)
-    say(f"    the note has it     -> {page.evaluate(WHERE)}")
-    walked = []
-    for _ in range(8):
-        step("F6")
-        walked.append(region())
-    say(f"    F6 went round: {' -> '.join(walked)}")
-    shot("region-ring")
-    say(f"[{name}] --- Tab stops once per list, not once per row ---")
-    page.keyboard.press("Control+Shift+E")
-    page.wait_for_timeout(500)
-    say(f"    Ctrl+Shift+E        -> {page.evaluate(WHERE)}")
-    say(f"    {page.evaluate(RING)}")
-    shot("list-ring")
-    for _ in range(4):
-        step("Tab")
-    say("    (four presses of Tab; a space of six notes did not eat them)")
-    def into_tree() -> None:
-        if region() != "list":
-            page.keyboard.press("Control+Shift+E")
-            page.wait_for_timeout(450)
-        for _ in range(3):
-            if page.evaluate("() => !!document.activeElement?.matches('.row[data-path]')"):
-                return
-            page.keyboard.press("Tab")
-            page.wait_for_timeout(200)
-    say(f"[{name}] --- the list, walked with the arrows ---")
-    into_tree()
-    say(f"    into the tree       -> {page.evaluate(WHERE)}")
-    for key in ["ArrowDown", "ArrowDown", "ArrowUp", "Home", "End"]:
-        step(key)
-    say("    spelling a name:")
-    page.keyboard.type("re", delay=60)
-    page.wait_for_timeout(300)
-    say(f"    typed 're'          -> {page.evaluate(WHERE)}")
-    shot("typeahead-ring")
-    say(f"[{name}] --- a folder, opened and stepped into ---")
+        DRIVE.settled(page)
+    raise SystemExit(f"{key} never reached {region}, it stands on {page.evaluate(f'() => {REGION} + {ON}')}")
+def on(page: Page, starts: str, what: str) -> None:
+    DRIVE.wait_for(page, f"{ON}.startsWith({json.dumps(starts)})", what, 5)
+def row(page: Page, name: str) -> None:
+    to_region(page, "list")
     page.keyboard.press("Home")
-    page.wait_for_timeout(200)
-    say(f"    Home                -> {page.evaluate(WHERE)}")
-    for key in ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft"]:
-        step(key)
-    say(f"[{name}] --- Enter opens a note and the caret follows ---")
-    into_tree()
-    page.keyboard.press("End")
-    page.wait_for_timeout(200)
-    before = page.evaluate("() => window.ordenApp.workspace.active?.name ?? '-'")
-    step("Enter", 700)
-    after = page.evaluate("() => window.ordenApp.workspace.active?.name ?? '-'")
-    say(f"    the note went from {before!r} to {after!r}")
-    say(f"[{name}] --- Escape hands the keyboard back to the note ---")
-    into_tree()
-    step("ArrowDown")
-    step("Escape")
-    step("Escape")
-    say(f"[{name}] --- the four panels, each on its own chord ---")
-    for chord, panel in [
-        ("Control+Shift+E", "tree"),
-        ("Control+Shift+O", "outline"),
-        ("Control+Shift+F", "search"),
-        ("Control+Shift+B", "links"),
-    ]:
-        page.keyboard.press(chord)
-        page.wait_for_timeout(500)
-        showing = page.evaluate(
-            "(one) => window.ordenApp.workspace.openOn(window.ordenApp.workspace.sideOf(one))", panel
-        )
-        say(f"    {chord:<18} -> panel {showing!r} (wanted {panel!r}), {page.evaluate(WHERE)}")
-    shot("panels-links")
-    say(f"[{name}] --- the panel tabs: left and right, changing on arrival ---")
-    for _ in range(9):
-        if region() == "panels":
-            break
-        page.keyboard.press("F6")
-        page.wait_for_timeout(200)
-    say(f"    F6 to the tabs      -> {page.evaluate(WHERE)}")
-    for key in ["ArrowRight", "ArrowRight", "ArrowLeft", "End", "Home"]:
-        page.keyboard.press(key)
-        page.wait_for_timeout(320)
-        panel = page.evaluate("() => window.ordenApp.workspace.panel")
-        say(f"    {key:<18} -> panel {panel!r}")
-    shot("panel-tabs-ring")
-    say(f"[{name}] --- the outline of a note that has headings ---")
-    into_tree()
-    page.keyboard.type("k", delay=60)
-    page.wait_for_timeout(300)
-    say(f"    spelled 'k'         -> {page.evaluate(WHERE)}")
-    page.keyboard.press("Enter")
-    page.wait_for_timeout(800)
-    page.keyboard.press("Control+Shift+O")
-    page.wait_for_timeout(600)
-    say(f"    Ctrl+Shift+O        -> {page.evaluate(WHERE)}")
-    for key in ["ArrowDown", "ArrowDown", " "]:
-        step(key, 400)
-    shot("outline-ring")
-    if not finger:
-        say(f"[{name}] --- the strip: one stop, arrows inside it ---")
-        for _ in range(8):
-            if region() == "tabs":
-                break
-            page.keyboard.press("F6")
-            page.wait_for_timeout(200)
-        say(f"    F6 to the strip     -> {page.evaluate(WHERE)}")
-        shot("tabs-ring")
-        for key in ["ArrowRight", "ArrowRight", "ArrowLeft", "Enter"]:
-            step(key, 400)
-        say(f"    the note in front is {page.evaluate('() => window.ordenApp.workspace.active?.name')!r}")
-        say(f"[{name}] --- Ctrl+Tab round the strip ---")
-        for _ in range(2):
-            page.keyboard.press("Control+Tab")
-            page.wait_for_timeout(400)
-            say(f"    Ctrl+Tab            -> {page.evaluate('() => window.ordenApp.workspace.active?.name')!r}")
-    say(f"[{name}] --- the layers: opened, trapped, closed, and given back ---")
-    layers = [
-        ("Control+O", "the palette"),
-        ("Control+Shift+Slash", "the keyboard list in the settings"),
-        ("Control+Comma", "the settings"),
-        ("Control+Space", "the space switcher"),
-        ("Control+Shift+Space", "the space switcher, by its second key"),
-    ]
-    for chord, what in layers:
-        into_tree()
+    for _ in range(14):
+        DRIVE.settled(page)
+        if page.evaluate(f"() => {ON}").startswith(name):
+            return
         page.keyboard.press("ArrowDown")
-        page.wait_for_timeout(200)
-        from_here = page.evaluate(WHERE)
-        page.keyboard.press(chord)
-        page.wait_for_timeout(600)
-        inside = page.evaluate(WHERE)
-        depth = page.evaluate("() => window.ordenApp.overlays?.depth ?? -1")
-        page.keyboard.press("Tab")
-        page.wait_for_timeout(200)
-        held = page.evaluate(
-            "() => { const at = document.activeElement; const box = at?.closest('[role=dialog], .sheet, .panel, .palette, [role=menu]'); return box ? 'held' : 'escaped' }"
-        )
-        say(f"    {chord:<18} {what}: {inside}")
-        say(f"        overlays {depth}, Tab {held}")
-        shot(f"layer-{chord.replace('+', '-').lower()}")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(700)
-        back = page.evaluate(WHERE)
-        say(f"        Escape -> {back}")
-        say(f"        opened from {from_here.split(' | ')[2] if ' | ' in from_here else from_here}")
-    say(f"[{name}] --- a row's own menu, on the key a keyboard has for it ---")
-    into_tree()
-    step("Shift+F10", 600)
-    say(f"    menu open: {page.evaluate('() => !!document.querySelector(\"[role=menu]\")')}")
-    shot("row-menu-ring")
-    for key in ["ArrowDown", "ArrowDown", "End", "Escape"]:
-        step(key, 400)
-    say(f"[{name}] --- and the bar under the note, which had no way in at all ---")
-    for _ in range(9):
-        if region() == "status":
-            break
+    raise SystemExit(f"the arrows never reached the row {name}")
+def by_menu(page: Page, label: str) -> None:
+    page.keyboard.press("Shift+F10")
+    page.locator("[role=menu] [role=menuitem]", has_text=label).first.wait_for()
+    for _ in range(40):
+        DRIVE.settled(page)
+        if page.evaluate(f"() => ({AT}.closest('[role=menu]') ? {AT}.textContent : '').trim()").startswith(label):
+            page.keyboard.press("Enter")
+            return
+        page.keyboard.press("ArrowDown")
+    raise SystemExit(f"the arrows never reached {label} in the menu")
+def delete(page: Page, name: str) -> None:
+    row(page, name)
+    by_menu(page, "Delete")
+    page.locator(".toast .undo").wait_for()
+    page.locator(f"aside .row[data-path$='/{name}.md']").wait_for(state="detached")
+def back(page: Page, name: str) -> None:
+    page.locator(f"aside .row[data-path$='/{name}.md']").wait_for()
+@DRIVE.part(**DESK)
+def regions_and_the_list(page: Page) -> None:
+    DRIVE.seed(page, "# Ledger\n\nWhat the wind cost.\n", folder="Field notes")
+    opened(DRIVE, page, *NOTES)
+    tree(page)
+    page.locator(".cm-content").first.click()
+    seen = set()
+    for _ in range(10):
         page.keyboard.press("F6")
-        page.wait_for_timeout(200)
-    say(f"    F6 to the bar       -> {page.evaluate(WHERE)}")
-    say(f"    {page.evaluate(RING)}")
-    say(f"    counts showing: {page.evaluate('() => !!document.querySelector(\"footer.looking\")')}")
-    shot("status-ring")
-    context.close()
-def main() -> int:
-    out = DRIVE.shots
-    with DRIVE.session() as browser:
-        for one in DEVICES:
-            say(f"=== {one[0]} ===")
-            drive(browser, out, *one)
-    return DRIVE.verdict(f"shots in {out}")
-raise SystemExit(main())
+        DRIVE.settled(page)
+        seen.add(page.evaluate(f"() => {REGION}"))
+    DRIVE.check({"list", "tabs", "editor", "foot"} <= seen, f"F6 walks only {sorted(seen)}")
+    row(page, "Field notes")
+    page.keyboard.press("ArrowRight")
+    ledger = page.locator("aside .row[data-path$='/Ledger.md']")
+    ledger.wait_for()
+    page.keyboard.press("ArrowRight")
+    on(page, "Ledger", "a step into the open folder")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    ledger.wait_for(state="detached")
+    page.keyboard.type("bi")
+    on(page, "Birch", "a name spelled in the list")
+    page.keyboard.press("Enter")
+    front_is(DRIVE, page, "Birch", "Enter on its row")
+    DRIVE.waited(page, IN_NOTE, "Enter on a row to put the caret in the note")
+    for chord, panel in (("O", "outline"), ("F", "search"), ("B", "links"), ("E", "tree")):
+        page.keyboard.press(f"Control+Shift+{chord}")
+        DRIVE.waited(
+            page, f"{WS}.openOn({WS}.sideOf('{panel}')) === '{panel}'", f"Ctrl+Shift+{chord} to show the {panel}"
+        )
+@DRIVE.part(**DESK)
+def a_deleted_row_and_its_undo(page: Page) -> None:
+    opened(DRIVE, page, *NOTES[:3])
+    DRIVE.seed(page, "# Damson\n\nWords.\n")
+    tree(page)
+    delete(page, "Damson")
+    DRIVE.check(page.evaluate(f"() => {REGION}") == "list", "the keyboard went with the deleted row")
+    said = page.locator("p.orden-said[role=status]").first.inner_text()
+    DRIVE.check("Deleted" in said and "Undo" in said, f"a screen reader heard only {said!r}")
+    for _ in range(30):
+        page.keyboard.press("Tab")
+        if page.evaluate(f"() => {ON} === 'Undo' || {IN_NOTE}"):
+            break
+    on(page, "Undo", "Tab to reach Undo before the note")
+    page.keyboard.press("Enter")
+    back(page, "Damson")
+    DRIVE.check(page.evaluate(f"() => {AT} !== document.body"), "the keyboard went with the toast")
+    delete(page, "Damson")
+    page.locator(".cm-content").first.focus()
+    page.keyboard.press("Shift+F6")
+    on(page, "Undo", "Shift+F6 from the note to reach Undo")
+    page.keyboard.press("Enter")
+    back(page, "Damson")
+    DRIVE.waited(page, IN_NOTE, "Undo to hand the keyboard back to the note")
+@DRIVE.part(**DESK)
+def the_strip(page: Page) -> None:
+    opened(DRIVE, page, *NOTES)
+    page.locator(tab("Cedar")).click()
+    to_region(page, "tabs")
+    page.keyboard.press("Delete")
+    tabs_are(DRIVE, page, [["Alder", "Birch", "Damson"]], "Delete on the strip to close the tab in front")
+    DRIVE.waited(page, f"{REGION} === 'tabs'", "the keyboard to stay on the strip after a close")
+    page.keyboard.press("Enter")
+    DRIVE.waited(page, IN_NOTE, "Enter on the tab in front to go into its note")
+    page.keyboard.press("Control+Tab")
+    page.keyboard.press("Control+w")
+    DRIVE.wait_for(page, "document.querySelectorAll('[data-strip] .pick').length === 2", "Ctrl+W to close a tab")
+@DRIVE.part(**DESK)
+def the_notes_own_menu(page: Page) -> None:
+    DRIVE.seed(page, "# Menu key\n\nfirst para here\n\nlast words here\n")
+    DRIVE.open_note(page, "Menu key")
+    page.locator(".cm-line", has_text="first para").click()
+    by_menu(page, "Duplicate")
+    DRIVE.wait_for(
+        page, f"{WS}.active.note.latest.split('first para here').length === 3", "Duplicate of the caret's block"
+    )
+    DRIVE.check(
+        page.evaluate(f"() => {WS}.active.note.latest.split('last words').length") == 2, "another block was duplicated"
+    )
+@DRIVE.part(**DESK)
+def the_palette_and_the_spaces(page: Page) -> None:
+    opened(DRIVE, page, "Plan")
+    tree(page)
+    page.locator(".cm-content").first.click()
+    page.keyboard.press("Control+End")
+    page.keyboard.type("orden")
+    page.keyboard.press("Control+Shift+ArrowLeft")
+    page.keyboard.press("Control+k")
+    holds(DRIVE, page, "[orden]()", "Ctrl+K to link the chosen word")
+    DRIVE.check(not page.evaluate(f"() => {PALETTE}"), "Ctrl+K on a chosen word opened the palette as well")
+    page.keyboard.press("ArrowRight")
+    for chord, away in (("Control+k", "Control+k"), ("Control+o", "Escape"), ("Control+Shift+p", "Escape")):
+        page.keyboard.press(chord)
+        DRIVE.wait_for(page, f"{PALETTE} && {AT}.matches('.palette input')", f"the palette on {chord}")
+        value = page.locator(".palette input").input_value()
+        DRIVE.check(value == (">" if chord.endswith("p") else ""), f"{chord} opened the palette on {value!r}")
+        for _ in range(4):
+            page.keyboard.press("Tab")
+        DRIVE.check(page.evaluate(f"() => !!{AT}.closest('.palette')"), f"Tab left the palette opened by {chord}")
+        page.keyboard.press(away)
+        DRIVE.wait_for(page, f"!({PALETTE}) && {IN_NOTE}", f"the note to have the keyboard after {chord} and {away}")
+    page.locator(f"aside {SEARCH}").click()
+    DRIVE.wait_for(page, PALETTE, "the palette from the sidebar's Search")
+    page.keyboard.press("Escape")
+    DRIVE.wait_for(page, f"!({PALETTE})", "the palette gone")
+    page.keyboard.press("Control+Space")
+    page.locator("[data-spaces-open][role=menu]").wait_for()
+    page.keyboard.press("Escape")
+    page.locator("[data-spaces-open]").wait_for(state="detached")
+    DRIVE.waited(page, IN_NOTE, "the note to have the keyboard after the spaces")
+@DRIVE.part(**DESK)
+def two_panes_and_what_a_screen_reader_hears(page: Page) -> None:
+    opened(DRIVE, page, *NOTES)
+    tree(page)
+    DRIVE.inject(page, AXE)
+    faults = {"the window": page.evaluate(RULES)}
+    page.evaluate(f"() => {{ {WS}.movePanel('search', 'right'); {WS}.split('row') }}")
+    divider = page.locator(".divider[role=separator][aria-label]")
+    divider.focus()
+    faults["two panes"] = page.evaluate(RULES)
+    now = "Number(document.querySelector('.divider').getAttribute('aria-value{}'))".format
+    was = page.evaluate(f"() => {now('now')}")
+    page.keyboard.press("ArrowRight")
+    DRIVE.waited(page, f"{now('now')} > {was}", "an arrow to move the divider")
+    for key, end in (("Home", "min"), ("End", "max")):
+        page.keyboard.press(key)
+        DRIVE.waited(page, f"{now('now')} === {now(end)}", f"{key} to take the divider to its end")
+    page.keyboard.press("Control+Comma")
+    page.locator('[role="region"][aria-label="Settings"] nav').wait_for()
+    faults["the settings"] = page.evaluate(RULES)
+    for place, found in faults.items():
+        DRIVE.check(not found, f"axe, {place}: {found}")
+raise SystemExit(DRIVE.play("the keyboard reaches everything and is never lost"))

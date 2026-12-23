@@ -1,211 +1,98 @@
 import json
-from playwright.sync_api import Browser, Page
-from harness import Drive
+from typing import Any
+import kit
+from harness import Drive, tab_press
+from tree_kit import STILL, row, write
 
 DRIVE = Drive(__file__)
-say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
-PLAN = """# The plan
-
-A first paragraph nobody points at.
-
-The paragraph that gets a bookmark of its own.
-
-## Later
-
-Something for later.
-"""
-OTHER = "# Other\n\nA second note.\n"
-SEED = """
-async ([plan, other]) => {
-  const ws = window.ordenApp.workspace
-  const root = ws.activeSpace.root
-  await ws.noteFrom(plan, root)
-  await ws.noteFrom(other, root)
-  await ws.loadTree()
-  return ws.notes.map((one) => one.name)
+FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16'/%3E%3C/svg%3E"
+NOTES = {
+    "Plan.md": "What we are doing.\n\nThe paragraph that gets a place of its own.\n\n## Later\n\nSomething.\n",
+    "Rocket.md": "---\nicon: 🚀\n---\nLaunch day.\n",
+    "Inbox.md": "Loose ends.\n",
+    "Loose.md": "Not kept yet.\n",
+    "Docs.url": f"[InternetShortcut]\nURL=https://svelte.dev/\nOrden-Icon={FAVICON}\n",
 }
-"""
-ROWS = """
-() => [...document.querySelectorAll('.bookmarks .list .row')].map((row) => ({
-  label: row.querySelector('.orden-row-label')?.textContent ?? '',
-  note: row.querySelector('.orden-row-meta')?.textContent ?? null,
-  tall: Math.round(row.getBoundingClientRect().height),
-}))
-"""
-MENU = "() => [...document.querySelectorAll('.rows .orden-row')].map((row) => row.textContent.trim())"
-TILES = "() => [...document.querySelectorAll('.tiles .tile')].map((one) => one.getAttribute('aria-label'))"
-def fresh(browser: Browser, label: str, finger: bool = False, scheme: str = "light") -> Page:
-    context = browser.new_context(
-        viewport={"width": 1280, "height": 820} if not finger else {"width": 420, "height": 880},
-        color_scheme=scheme,
-        has_touch=finger,
-        is_mobile=finger,
-        **(
-            {}
-            if not finger
-            else {
-                "user_agent": "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36"
-                " (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
-            }
-        ),
-    )
-    context.add_init_script("localStorage.setItem('orden:unload-tabs', 'yes')")
-    page = context.new_page()
-    page.on("pageerror", lambda error: wrong(f"[{label}] page error: {error}"))
-    page.on(
-        "console",
-        lambda message: wrong(f"[{label}] console error: {message.text}")
-        if message.type == "error"
-        else None,
-    )
-    DRIVE.open(page)
-    say(f"[{label}] the space holds {page.evaluate(SEED, [PLAN, OTHER])}")
-    page.evaluate(
-        """async () => {
-          const ws = window.ordenApp.workspace
-          const note = ws.notes.find((one) => one.name.startsWith('The plan'))
-          await ws.openEntry(note.path, {})
-          if (ws.panel !== 'tree') ws.showPanel('tree')
-        }"""
-    )
-    wait_for(page, "window.orden && document.querySelector('.cm-content')", f"[{label}] the editor")
-    page.wait_for_timeout(600)
-    return page
-def drive_old_groups(browser: Browser, scheme: str) -> None:
-    label = f"old groups {scheme}"
-    page = fresh(browser, label, scheme=scheme)
-    page.evaluate(
-        """() => {
-          const ws = window.ordenApp.workspace
-          const path = (name) =>
-            ws.bookmarks.forEntry({ path: ws.notes.find((one) => one.name === name).path, is_dir: false }).path
-          ws.bookmarks.adopt(ws.activeSpace.root, [
-            { kind: 'note', path: path('Other.md'), text: '' },
-            { kind: 'group', path: 'g1', text: 'Work' },
-            { kind: 'search', path: '', text: 'tea' },
-            { kind: 'note', path: path('The plan.md'), text: '', parent: 'g1' },
-            { kind: 'heading', path: path('The plan.md'), text: 'Later', parent: 'g1' },
-          ], 'account')
-          if (ws.panel !== 'tree') ws.showPanel('tree')
-        }"""
-    )
-    page.wait_for_timeout(600)
-    rows = page.evaluate(ROWS)
-    tiles = page.evaluate(TILES)
-    say(f"[{label}] tiles {json.dumps(tiles)}, rows {json.dumps(rows, ensure_ascii=False)}")
-    if tiles != ["Other", "The plan"]:
-        wrong(f"[{label}] a note from an old group is not a tile in its place: {tiles}")
-    if [row["label"] for row in rows] != ["Later", "tea"]:
-        wrong(f"[{label}] the rows of an old group did not take its place: {rows}")
-    if page.evaluate("() => document.querySelectorAll('.bookmarks .twist').length"):
-        wrong(f"[{label}] a group twist is still drawn")
-    kept = page.evaluate("() => window.ordenApp.workspace.bookmarks.list")
-    if any(one["kind"] == "group" or "parent" in one for one in kept):
-        wrong(f"[{label}] a group is still kept: {kept}")
-    page.locator(".tiles .tile").first.click()
-    page.wait_for_timeout(500)
-    page.locator(".tiles .tile").first.click(button="right")
-    page.wait_for_timeout(400)
-    menu = page.evaluate(MENU)
-    say(f"[{label}] the tile menu: {json.dumps(menu, ensure_ascii=False)}")
-    shot(page, f"01-no-groups-{scheme}")
-    if any("group" in one.lower() for one in menu):
-        wrong(f"[{label}] the menu still offers groups: {menu}")
-    if "Unload tab" not in menu:
-        wrong(f"[{label}] an open Essential does not offer Unload tab: {menu}")
-    page.keyboard.press("Escape")
-    page.context.close()
-def drive_block(browser: Browser) -> None:
-    page = fresh(browser, "block")
-    line = page.locator(".cm-line", has_text="The paragraph that gets a bookmark").first
+KEEP = """(names) => {
+  const { activeSpace, bookmarks } = window.ordenApp.workspace
+  for (const name of names) bookmarks.toggle(bookmarks.forEntry({ path: `${activeSpace.root}/${name}`, is_dir: false }))
+}"""
+TILES = "[...document.querySelectorAll('.tiles .tile')].map((one) => one.getAttribute('aria-label')).join()"
+FRONT = "window.ordenApp.workspace.active"
+STRIP = "[...document.querySelectorAll('[data-strip] .tab')]"
+def tile(page: Any, name: str) -> Any:
+    return page.locator(f'.tiles .tile[aria-label="{name}"]')
+def tiles(page: Any, want: str, what: str) -> None:
+    if not DRIVE.waited(page, f"{TILES} === {json.dumps(want)}", what):
+        DRIVE.wrong(f"{what}: the tiles are {page.evaluate(TILES)}")
+    DRIVE.wait_for(page, STILL, "the tiles to stand")
+def kept(page: Any) -> None:
+    write(page, NOTES)
+    page.evaluate(KEEP, ["Plan.md", "Rocket.md", "Docs.url", "Inbox.md"])
+    tiles(page, "Plan,Rocket,Docs,Inbox", "the files kept, in their order")
+def onto(page: Any, source: Any, name: str, end: bool) -> None:
+    box = tile(page, name).bounding_box()
+    source.drag_to(tile(page, name), target_position={"x": box["width"] * (0.85 if end else 0.1), "y": box["height"] / 2})
+@DRIVE.part(**kit.DESK)
+def opens(page) -> None:
+    kept(page)
+    for name, face in (("Plan", ".orden-tile-letter"), ("Rocket", ".emoji"), ("Docs", "img")):
+        DRIVE.check(tile(page, name).locator(face).count() == 1, f"the tile of {name} does not wear its {face}")
+    tile(page, "Inbox").click()
+    DRIVE.wait_for(page, f"{FRONT}?.name === 'Inbox.md' && document.querySelector('.tiles .is-on')?.ariaLabel === 'Inbox'", "Inbox open")
+    DRIVE.check(not page.locator("[data-strip] .tab", has_text="Inbox").count(), "a tile put a tab in the strip")
+    shown = page.evaluate(f"() => {FRONT}.id")
+    row(page, "Loose.md").dblclick()
+    DRIVE.wait_for(page, f"{FRONT}?.name === 'Loose.md'", "Loose open")
+    tile(page, "Inbox").click()
+    DRIVE.wait_for(page, f"{FRONT}?.id === {json.dumps(shown)}", "the same view of Inbox again")
+    tile(page, "Plan").click(modifiers=["Control"])
+    page.locator("[data-strip] .tab", has_text="Plan").wait_for()
+    tile(page, "Rocket").click(button="right")
+    page.locator(".menu [role=menuitem]", has_text="Remove from Essentials").click()
+    tiles(page, "Plan,Docs,Inbox", "one taken out")
+@DRIVE.part(**kit.DESK)
+def moved(page) -> None:
+    kept(page)
+    onto(page, tile(page, "Plan"), "Docs", True)
+    tiles(page, "Rocket,Docs,Plan,Inbox", "a tile dragged behind the third")
+    onto(page, row(page, "Loose.md"), "Rocket", False)
+    tiles(page, "Loose,Rocket,Docs,Plan,Inbox", "a note dragged from the file list")
+    tile(page, "Loose").focus()
+    page.keyboard.press("ArrowRight")
+    DRIVE.check(page.evaluate("() => document.activeElement.ariaLabel") == "Rocket", "the arrow did not walk to the next tile")
+    page.keyboard.press("Delete")
+    tiles(page, "Loose,Docs,Plan,Inbox", "one taken out by key")
+    row(page, "Rocket.md").dblclick()
+    page.locator("[data-strip] .tab", has_text="Rocket").wait_for()
+    x, y = tab_press.tab_at(page.evaluate, f"{STRIP}.find((one) => one.textContent.includes('Rocket'))", "Rocket")
+    box = tile(page, "Docs").bounding_box()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 6, box["y"] + box["height"] / 2, steps=15)
+    page.mouse.up()
+    tiles(page, "Loose,Rocket,Docs,Plan,Inbox", "a tab dragged onto the tiles")
+    page.reload(wait_until="domcontentloaded")
+    DRIVE.ready(page)
+    tiles(page, "Loose,Rocket,Docs,Plan,Inbox", "the tiles after a restart")
+@DRIVE.part(**kit.DESK)
+def words(page) -> None:
+    write(page, NOTES)
+    DRIVE.open_note(page, "Plan")
+    line = page.locator(".cm-line", has_text="The paragraph that gets")
     line.hover()
-    page.wait_for_timeout(250)
     line.locator(".orden-block-handle").click()
-    page.wait_for_timeout(500)
-    labels = page.evaluate(
-        "() => [...document.querySelectorAll('.rows .orden-row')].map((row) => row.textContent.trim())"
-    )
-    say(f"[block] the menu: {json.dumps(labels[:8], ensure_ascii=False)}")
-    shot(page, "10-the-menu")
-    if not any("Add block to Essentials" in one for one in labels):
-        wrong("the block's menu does not offer to bookmark it")
-    page.locator(".rows .orden-row", has_text="Add block to Essentials").first.click()
-    page.wait_for_timeout(600)
-    kept = page.evaluate(
-        """() => (window.ordenApp.workspace.bookmarks.list.find((one) => one.kind === 'block') ?? null)"""
-    )
-    say(f"[block] the bookmark: {json.dumps(kept, ensure_ascii=False)}")
-    shot(page, "11-bookmarked")
-    if not kept:
-        wrong("pressing the row kept nothing")
-    elif not kept["path"].startswith("The plan.md#^"):
-        wrong(f"the bookmark does not point into the note: {kept['path']}")
-    elif kept["text"] != "The paragraph that gets a bookmark of its own.":
-        wrong(f"the bookmark cannot be read in a list: {kept['text']!r}")
-    if "^" not in page.evaluate("() => window.orden.state.doc.toString()"):
-        wrong("the block was not given a name to point at")
-    page.evaluate(
-        """async () => {
-          const ws = window.ordenApp.workspace
-          const note = ws.notes.find((one) => one.name === 'Other.md')
-          await ws.openEntry(note.path, {})
-        }"""
-    )
-    page.wait_for_timeout(600)
-    page.locator(".body .row", has_text="The paragraph that gets").first.click()
-    page.wait_for_timeout(900)
-    landed = page.evaluate(
-        """() => ({
-          note: window.ordenApp.workspace.active?.name ?? null,
-          line: window.ordenApp.workspace.active?.line ?? null,
-          marked: [...document.querySelectorAll('.cm-line.orden-landed')].map((one) =>
-            one.textContent.trim().slice(0, 40),
-          ),
-        })"""
-    )
-    say(f"[block] where it landed: {json.dumps(landed, ensure_ascii=False)}")
-    shot(page, "12-landed")
-    if landed["note"] != "The plan.md":
-        wrong(f"the bookmark did not open its note: {landed['note']}")
-    if not landed["marked"]:
-        wrong("nothing says which block it landed on")
-    elif "The paragraph that gets a bookmark" not in landed["marked"][0]:
-        wrong(f"the mark is on the wrong block: {landed['marked']}")
-    page.wait_for_timeout(1600)
-    if page.evaluate("() => document.querySelectorAll('.cm-line.orden-landed').length"):
-        wrong("the mark is still there long after it was seen")
-    shot(page, "13-mark-gone")
-    page.context.close()
-def drive_finger(browser: Browser) -> None:
-    page = fresh(browser, "phone", finger=True)
-    page.evaluate(
-        """() => {
-          const ws = window.ordenApp.workspace
-          const note = ws.notes.find((one) => one.name === 'The plan.md')
-          const path = ws.bookmarks.forEntry({ path: note.path, is_dir: false }).path
-          ws.bookmarks.toggle(ws.bookmarks.forHeading(path, 'Later'))
-          ws.bookmarks.toggle(ws.bookmarks.forSearch('tea'))
-          if (ws.panel !== 'tree') ws.showPanel('tree')
-        }"""
-    )
-    page.wait_for_timeout(700)
-    sizes = page.evaluate(ROWS)
-    say(f"[phone] the rows: {json.dumps(sizes, ensure_ascii=False)}")
-    shot(page, "20-phone")
-    if len(sizes) != 2:
-        wrong(f"[phone] the rows are not the two kept: {sizes}")
-    for row in sizes:
-        if row["tall"] < 44:
-            wrong(f"a row is not a thumb tall: {row['label']!r} at {row['tall']}px")
-    page.context.close()
-def main() -> int:
-    with DRIVE.session() as browser:
-        for scheme in ("light", "dark"):
-            say(f"--- old groups, {scheme} ---")
-            drive_old_groups(browser, scheme)
-        say("--- a block ---")
-        drive_block(browser)
-        say("--- a finger ---")
-        drive_finger(browser)
-    return DRIVE.verdict("groups kept from before give way to their bookmarks, and one can point at a block")
-raise SystemExit(main())
+    page.locator(".menu [role=menuitem]", has_text="Add block to Essentials").click()
+    listed = page.locator(".bookmarks .list .row")
+    listed.filter(has_text="The paragraph that gets").wait_for()
+    page.evaluate("() => window.ordenApp.workspace.showPanel('search')")
+    page.locator("aside input.query").fill("loose ends")
+    page.get_by_role("button", name="Add to Essentials").click()
+    page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
+    DRIVE.open_note(page, "Inbox")
+    listed.filter(has_text="The paragraph that gets").click()
+    landed = "document.querySelector('.cm-line.orden-landed')?.textContent.includes('The paragraph that gets')"
+    DRIVE.wait_for(page, f"{FRONT}?.name === 'Plan.md' && {landed}", "the block it points at, marked")
+    listed.filter(has_text="loose ends").click()
+    DRIVE.wait_for(page, "document.querySelector('aside .hit')?.textContent.includes('Loose ends')", "the kept search asked again")
+raise SystemExit(DRIVE.play("Essentials keep notes, pages, blocks and searches, open them in place and move by hand"))

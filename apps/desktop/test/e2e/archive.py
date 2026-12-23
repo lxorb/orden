@@ -1,172 +1,112 @@
-import json
-from playwright.sync_api import Browser, Page
+from typing import Any
+import kit
 from harness import Drive
+from tree_kit import SHEET, SPACES, choose, files, go, menu, row, spaces, unfold, write
 
 DRIVE = Drive(__file__)
-say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
-SEED = """
-async () => {
-  const ws = window.ordenApp.workspace
-  const root = ws.activeSpace.root
-  await ws.noteFrom('# Plan\\n\\nThe plan.\\n', root)
-  await ws.noteFrom('# Keep\\n\\nSee [[Plan]] and [[Taxes]].\\n', root)
-  await ws.noteFrom('# Notes\\n\\nOld notes.\\n', root + '/Old')
-  await ws.noteFrom('# Taxes\\n\\nThe receipts.\\n', root + '/Old/2019')
-  await ws.noteFrom('# Trip\\n\\nThe mountains, and a lighthouse.\\n', root + '/Old/2019')
-  await ws.loadTree()
-  return ws.notes.map((one) => one.path.slice(root.length + 1))
+NOTES = {
+    "Plan.md": "the plan\n",
+    "Keep.md": "Back to work.\n\nSee [[Plan]].\n",
+    "Old/Notes.md": "old notes\n",
+    "Old/2019/Taxes.md": "the receipts\n",
+    "Old/2019/Trip.md": "the mountains, and a lighthouse\n",
 }
-"""
-TREE = """
-() => [...document.querySelectorAll('.row[data-path]')].map((row) =>
-  row.getAttribute('data-path').replace(/^.*?\\/(?=[^/]*$)/, '')
-)
-"""
-ARCHIVE = """
-() => [...document.querySelectorAll('.archive-head + ul .line .row .orden-row-label')].map(
-  (one) => one.textContent
-)
-"""
-ARCHIVED = "[...document.querySelectorAll('[data-note-head] .chip')].some((one) => one.textContent.includes('Archived'))"
-def fresh(browser: Browser) -> Page:
-    context = browser.new_context(
-        viewport={"width": 1280, "height": 820}, color_scheme="light", reduced_motion="reduce"
-    )
-    page = context.new_page()
-    page.on("pageerror", lambda error: wrong(f"page error: {error}"))
-    page.on(
-        "console",
-        lambda message: wrong(f"console error: {message.text}") if message.type == "error" else None,
-    )
-    DRIVE.open(page)
-    say(f"the space holds {page.evaluate(SEED)}")
-    page.evaluate(
-        """async () => {
-          const ws = window.ordenApp.workspace
-          const note = ws.notes.find((one) => one.name === 'Keep.md')
-          await ws.openEntry(note.path, {})
-          if (ws.panel !== 'tree') ws.showPanel('tree')
-          for (const path of ws.visibleRows()) if (!path.endsWith('.md')) ws.device.expand(path)
-        }"""
-    )
-    wait_for(page, "window.orden && document.querySelector('.cm-content')", "the editor")
-    page.wait_for_timeout(600)
-    return page
-def row_menu(page: Page, name: str, choose: str) -> None:
-    page.locator(f'.row[data-path$="/{name}"]').first.click(button="right")
-    wait_for(page, "document.querySelector('.rows .orden-row')", f"the menu of {name}")
-    page.locator(".rows .orden-row", has_text=choose).first.click()
-    page.wait_for_timeout(500)
-def tree(page: Page) -> list[str]:
-    return page.evaluate(TREE)
-def drive(browser: Browser) -> None:
-    page = fresh(browser)
-    say(f"the list: {tree(page)}")
-    shot(page, "01-the-list")
-    row_menu(page, "Plan.md", "Archive")
-    listed = tree(page)
-    say(f"after archiving Plan: {listed}")
-    if "Plan.md" in listed:
-        wrong("the archived note is still in the file list")
-    toast = page.evaluate("() => document.querySelector('.toast p')?.textContent ?? null")
-    if toast != "Archived":
-        wrong(f"the corner does not say Archived: {toast!r}")
-    wait_for(page, "document.querySelector('.archive-head')", "the archive's head")
-    shot(page, "02-archived")
-    marks = page.evaluate(
-        """() => [...document.querySelectorAll('.cm-content .orden-link')].map((one) => ({
-          text: one.textContent, archived: one.classList.contains('orden-link-archived'),
-          missing: one.classList.contains('orden-link-missing'),
-        }))"""
-    )
-    say(f"the links in Keep: {json.dumps(marks)}")
-    plan = next((one for one in marks if one["text"] == "Plan"), None)
-    if not plan or not plan["archived"] or plan["missing"]:
-        wrong(f"the link into the archived note is not drawn marked: {plan}")
-    page.locator(".toast .undo").click()
-    page.wait_for_timeout(500)
-    if tree(page) != listed and "Plan.md" not in tree(page):
-        wrong(f"Undo did not bring the note back: {tree(page)}")
-    say(f"after Undo: {tree(page)}")
-    shot(page, "03-undone")
-    row_menu(page, "Plan.md", "Archive")
-    row_menu(page, "Old", "Archive")
-    page.locator('.sheet[role=dialog] button[type=submit]', has_text="Archive").click()
-    page.wait_for_timeout(500)
-    listed = tree(page)
-    say(f"after archiving Old: {listed}")
-    if any(one in listed for one in ("Old", "Notes.md", "Taxes.md", "Trip.md")):
-        wrong(f"the archived folder left rows behind: {listed}")
+CHIP = "[data-note-head] .chip"
+PUT_AWAY = "[role=region][aria-label=Settings] [data-archived-spaces]"
+def archived(page: Any) -> Any:
+    return page.locator(".archive-head + ul .line")
+def hits(page: Any, words: str, some: bool, what: str) -> None:
+    page.evaluate("() => window.ordenApp.workspace.showPanel('search')")
+    page.locator("aside input.query").fill(words)
+    DRIVE.wait_for(page, f"!window.ordenApp.search.running && window.ordenApp.search.text === '{words}'", "the search to end")
+    DRIVE.waited(page, f"(document.querySelectorAll('aside .hit').length > 0) === {str(some).lower()}", what)
+@DRIVE.part(**kit.DESK)
+def notes(page) -> None:
+    write(page, NOTES, "Old", "Old/2019")
+    start = files(page)
+    DRIVE.open_note(page, "Keep")
+    menu(page, "Plan.md", "Archive")
+    row(page, "Plan.md").wait_for(state="detached")
+    page.locator(".cm-content .orden-link-archived", has_text="Plan").wait_for()
+    page.locator(".toast", has_text="Archived").locator(".undo").click()
+    row(page, "Plan.md").wait_for()
+    menu(page, "Plan.md", "Archive")
+    row(page, "Plan.md").wait_for(state="detached")
+    menu(page, "Old", "Archive")
+    page.locator(f"{SHEET} button[type=submit]").click()
+    row(page, "Old").wait_for(state="detached")
     page.locator(".archive-head").click()
-    page.wait_for_timeout(400)
-    rows = page.evaluate(ARCHIVE)
-    say(f"the archive: {rows}")
-    shot(page, "04-the-archive")
-    if rows[:2] != ["Old", "Plan"]:
-        wrong(f"the archive does not list the newest first: {rows}")
-    page.locator(".archive-head + ul .line", has_text="Old").locator(".twist").click()
-    page.wait_for_timeout(300)
-    page.locator(".archive-head + ul .line", has_text="2019").locator(".twist").click()
-    page.wait_for_timeout(300)
-    page.locator(".archive-head + ul .line .row", has_text="Taxes").click()
-    wait_for(page, ARCHIVED, "the Archived mark in the header of an archived note")
-    shot(page, "05-opened-archived")
-    page.locator("[data-note-head] .chip", has_text="Archived").click()
-    wait_for(page, "document.querySelector('[role=dialog]')", "the question whether to unarchive")
+    archived(page).nth(1).wait_for()
+    DRIVE.check(archived(page).locator(".orden-row-label").all_inner_texts() == ["Old", "Plan"], "the archive does not list the newest first")
+    for name in ("Old", "2019"):
+        archived(page).filter(has_text=name).locator(".twist").click()
+    archived(page).locator(".row").filter(has_text="Taxes").click()
+    page.locator(CHIP, has_text="Archived").click()
     page.get_by_role("dialog").get_by_role("button", name="Unarchive", exact=True).click()
-    page.wait_for_timeout(600)
-    page.evaluate(
-        """() => {
-          const ws = window.ordenApp.workspace
-          for (const path of ws.visibleRows()) if (!path.endsWith('.md')) ws.device.expand(path)
-        }"""
-    )
-    page.wait_for_timeout(300)
-    kept = page.evaluate(
-        """() => {
-          const ws = window.ordenApp.workspace
-          return { map: ws.archive.of(ws.activeSpace.root), open: ws.active?.path ?? null }
-        }"""
-    )
-    say(f"the archive now: {json.dumps(kept)}")
-    listed = tree(page)
-    say(f"after taking Taxes back: {listed}")
-    shot(page, "06-taxes-back")
-    if "Taxes.md" not in listed or "2019" not in listed or "Old" not in listed:
-        wrong(f"Taxes did not come back where it was: {listed}")
-    if "Trip.md" in listed or "Notes.md" in listed:
-        wrong(f"taking one note back brought its neighbours with it: {listed}")
-    if page.evaluate(f"() => {ARCHIVED}"):
-        wrong("the Archived mark stayed on a note that is no longer archived")
-    row_menu(page, "Old", "Delete")
-    wait_for(page, "document.querySelector('[role=dialog], .orden-layer')", "the refusal")
-    said = page.evaluate("() => document.querySelector('[role=dialog]')?.textContent ?? ''")
-    say(f"the refusal: {said.strip()[:80]!r}")
-    shot(page, "07-refused")
-    if "Nothing archived is deleted" not in said:
-        wrong("deleting a folder holding archived notes was not refused")
+    page.locator(CHIP, has_text="Archived").wait_for(state="detached")
+    unfold(page, "Old", "Old/2019")
+    row(page, "Old/2019/Taxes.md").wait_for()
+    for at in ("Old/2019/Trip.md", "Old/Notes.md"):
+        DRIVE.check(not row(page, at).count(), f"taking one note back brought {at} with it")
+    menu(page, "Old", "Delete")
+    page.locator(SHEET, has_text="Nothing archived is deleted").wait_for()
     page.keyboard.press("Escape")
-    page.wait_for_timeout(300)
-    if "Old" not in tree(page):
-        wrong("the folder went anyway")
-    found = page.evaluate(
-        """async () => {
-          const { search, workspace } = window.ordenApp
-          workspace.showPanel('search')
-          search.ask('lighthouse')
-          await new Promise((done) => setTimeout(done, 900))
-          const without = search.hits.length
-          search.showArchived(true)
-          await new Promise((done) => setTimeout(done, 900))
-          const withIt = search.hits.length
-          return { without, withIt }
-        }"""
-    )
-    say(f"the search for a word only the archive holds: {json.dumps(found)}")
-    shot(page, "08-search")
-    if found["without"] != 0 or found["withIt"] < 1:
-        wrong(f"the search's switch does not decide whether the archive answers: {found}")
-    page.context.close()
-def main() -> int:
-    return DRIVE.run(drive, "what is archived leaves the lists, is never deleted, and comes back")
-raise SystemExit(main())
+    page.locator(SHEET).wait_for(state="detached")
+    DRIVE.check(files(page) == start, f"archiving changed the files: {files(page)}")
+    hits(page, "lighthouse", False, "an archived note out of the search")
+    page.get_by_role("button", name="Archived", exact=True).click()
+    hits(page, "lighthouse", True, "an archived note in the search once asked for")
+def put_away(page: Any) -> None:
+    spaces(page)
+    page.locator(f"{SPACES} .line").filter(has_text="Old").locator(".more").click()
+    choose(page, "Archive")
+    DRIVE.wait_for(page, "window.ordenApp.workspace.activeSpace?.name !== 'Old'", "the window to leave Old")
+    shut(page)
+def shut(page: Any) -> None:
+    page.keyboard.press("Escape")
+    page.locator(SPACES).wait_for(state="detached")
+def listed(page: Any, want: bool, when: str) -> None:
+    DRIVE.check(("Old" in spaces(page)) == want, f"the list of spaces is wrong {when}: {spaces(page)}")
+    shut(page)
+def in_settings(page: Any, does: str) -> None:
+    page.evaluate("() => window.ordenApp.settings.show('archived')")
+    page.locator(f"{PUT_AWAY} .row", has_text="Old").get_by_role("button", name=does, exact=True).click()
+def closed(page: Any) -> None:
+    page.evaluate("() => { window.ordenApp.settings.open = false }")
+@DRIVE.part(**kit.DESK)
+def space(page) -> None:
+    page.evaluate("async () => { for (const name of ['Work', 'Old']) await window.ordenApp.workspace.addSpace(name) }")
+    write(page, {"Trip.md": "the mountains, and a lighthouse\n"})
+    DRIVE.open_note(page, "Trip")
+    put_away(page)
+    listed(page, False, "once Old was put away")
+    page.keyboard.press("Control+Space")
+    page.locator(".picker .orden-row").first.wait_for()
+    DRIVE.check(not page.locator(".picker .orden-row", has_text="Old").count(), "Ctrl+Space still offers Old")
+    page.keyboard.press("Escape")
+    page.locator(".picker").wait_for(state="detached")
+    page.keyboard.press("Control+Shift+P")
+    page.locator(".palette input").fill("space: ")
+    page.locator(".palette [role=option]", has_text="Space: Work").wait_for()
+    DRIVE.check(not page.locator(".palette [role=option]", has_text="Space: Old").count(), "the palette still offers Old")
+    page.keyboard.press("Escape")
+    in_settings(page, "Open")
+    DRIVE.wait_for(page, "window.ordenApp.workspace.activeSpace?.name === 'Old'", "Old open from Settings")
+    closed(page)
+    row(page, "Trip.md").wait_for()
+    page.locator("[data-strip] .tab", has_text="Trip").wait_for()
+    go(DRIVE, page, "Work")
+    listed(page, False, "once Old was left again")
+    in_settings(page, "Unarchive")
+    page.locator(f"{PUT_AWAY} .row").wait_for(state="detached")
+    closed(page)
+    listed(page, True, "once Old was taken back")
+    go(DRIVE, page, "Old")
+    row(page, "Trip.md").wait_for()
+    put_away(page)
+    in_settings(page, "Delete")
+    page.get_by_role("dialog", name="Delete Old?").get_by_role("button", name="Delete").click()
+    DRIVE.wait_for(page, "!window.ordenApp.workspace.spaces.some((one) => one.name === 'Old')", "Old deleted")
+    closed(page)
+    listed(page, False, "once Old was deleted")
+raise SystemExit(DRIVE.play("what is archived leaves the lists, is never deleted with its folder, and comes back"))

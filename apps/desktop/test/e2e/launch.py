@@ -1,44 +1,3 @@
-"""What a launch of a release build costs, from before its first line to a usable
-shell, cold and warm, on an empty space and on five thousand notes.
-
-The one thing about this app that cannot be measured anywhere but on a real machine,
-so the app times itself: `ORDEN_TRACE_STARTUP=1` and every launch appends a page and one
-line of JSON to `startup-trace.log`. This runs a probe build as many times as asked,
-reads the JSON and reports the median of every step, with the machine and what else
-it was doing beside the table - a launch measured on a busy machine is a measurement
-of the machine.
-
-Every launch goes through `run_probe` in scripts/probe_app.py: off the screen, never
-taking the keyboard, with a watch that ends the run if any window of it is ever on a
-screen or in front, and `ORDEN_SPACES_DIR` in a folder of this run's own. So a probe
-never opens in front of whoever is working at the machine, and never reads their notes.
-
-    python apps/desktop/test/e2e/launch.py --runs 7
-
-The build is a release build under an identifier of its own, as a version no release
-passes and looking for updates on a port nothing listens on; see probe_app.py:
-
-    pnpm --dir apps/desktop tauri build --no-bundle --config \\
-      '{"identifier":"so.orden.Orden.launch","version":"99.0.0",
-        "plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
-
-Its own identifier rather than a `.probe` one, because the app holds a single-instance
-lock keyed by it: a launch made while another build with the same identifier is
-running hands its arguments over and exits without a window. `--exe` and
-`--identifier` point at another build, which is how two builds are compared; without
-them it is `ORDEN_PROBE_EXE` and `ORDEN_PROBE_IDENTIFIER`, the probe build CI made.
-
-**Cold** is a first launch: the identifier's own folders are wiped before each one, so
-the webview starts on a profile it has never seen, and nothing about the last window -
-its colour, its place, the tabs in it - is remembered. **Warm** is every launch after
-the first, with the webview's profile and caches in place and one note open, the way
-somebody reopens the app they closed. A primed launch between the two opens that note
-and is not counted.
-
-One step in the table is not the app's own: `window shown, as Windows reports it` is
-the window manager's answer, polled from here, because that step happens before there
-is a page to say so.
-"""
 import argparse
 import json
 import os
@@ -50,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import winreg
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 APP = ROOT / "apps" / "desktop"
@@ -92,41 +50,13 @@ def wipe(identifier: str) -> None:
 def trace_file(identifier: str) -> pathlib.Path:
     return local(identifier) / "logs" / "startup-trace.log"
 def load() -> str:
-    try:
-        import psutil
-        cpu = psutil.cpu_percent(interval=1.0)
-        free = psutil.virtual_memory().available / 2**30
-        return f"load {cpu:.0f}%, {free:.1f} GB free"
-    except ImportError:
-        answer = subprocess.run(
-            [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                "(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return f"load {answer.stdout.strip() or '?'}%"
+    asked = "(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average"
+    answer = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", asked], capture_output=True, text=True, check=False
+    )
+    return f"load {answer.stdout.strip() or '?'}%"
 def machine() -> str:
-    name = platform.processor() or platform.machine()
-    try:
-        with winreg.OpenKey(
-            winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
-        ) as key:
-            name = str(winreg.QueryValueEx(key, "ProcessorNameString")[0]).strip()
-    except OSError:
-        pass
-    cores = os.cpu_count() or 0
-    memory = ""
-    try:
-        import psutil
-        memory = f", {psutil.virtual_memory().total / 2**30:.0f} GB"
-    except ImportError:
-        pass
-    return f"{name}, {cores} threads{memory}, Windows {platform.version()}"
+    return f"{platform.processor() or platform.machine()}, {os.cpu_count() or 0} threads, Windows {platform.version()}"
 def corpus(kind: str, into: pathlib.Path) -> None:
     space = into / ("Big" if kind == "big" else "Notes")
     space.mkdir(parents=True, exist_ok=True)
@@ -136,38 +66,17 @@ def corpus(kind: str, into: pathlib.Path) -> None:
         (space / f"note-{at:04d}.md").write_text(note(at), encoding="utf-8")
 def note(at: int) -> str:
     tag = ["#wind", "#ink", "#paper", "#kestrel", "#plan"][at % 5]
-    to = (at + 7) % 5000
-    lines = [
-        "---",
-        "icon: rocket",
-        "icon-color: violet",
-        "aliases:",
-        f"  - note {at} elsewhere",
-        "---",
-        "",
-        f"# Note {at}",
-        "",
-        f"{tag} and a line about the wind, written on the {at}th of the month.",
-        "",
-        f"Filed under marker-{at:04d}.",
-        "",
-        f"See [[note-{to:04d}]] and [the plan](Work/Q3/plan.md).",
-        "",
-        "- [ ] Pressure on the pen",
-        "- [x] Slides out of a note",
-        "",
-    ]
-    part = 0
-    while len("\n".join(lines)) < 4000:
-        lines += [
-            f"## What went in, {part}",
-            "",
-            "The wind was steady all week, and the ink took its time. What the pen leaves",
-            "behind on paper is the only part of this anybody reads twice.",
-            "",
-        ]
-        part += 1
-    return "\n".join(lines)
+    head = (
+        f"---\nicon: rocket\nicon-color: violet\naliases:\n  - note {at} elsewhere\n---\n\n# Note {at}\n\n"
+        f"{tag} and a line about the wind, written on the {at}th of the month.\n\nFiled under marker-{at:04d}.\n\n"
+        f"See [[note-{(at + 7) % 5000:04d}]] and [the plan](Work/Q3/plan.md).\n\n"
+        "- [ ] Pressure on the pen\n- [x] Slides out of a note\n\n"
+    )
+    part = (
+        "## What went in, {}\n\nThe wind was steady all week, and the ink took its time. What the pen leaves\n"
+        "behind on paper is the only part of this anybody reads twice.\n\n"
+    )
+    return head + "".join(part.format(one) for one in range((4000 - len(head)) // len(part) + 1))
 def last_line(path: pathlib.Path) -> dict | None:
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -252,21 +161,18 @@ def table(runs: list[dict], what: str) -> dict[str, float]:
                 names.append(step["step"])
     rows = []
     for name in names:
-        at = [one["at"] for run in runs for one in run["steps"] if one["step"] == name]
-        cpu = [
-            one["cpu"] for run in runs for one in run["steps"] if one["step"] == name and "cpu" in one
-        ]
-        rows.append((statistics.median(at), name, statistics.median(cpu) if cpu else None, len(at)))
-    rows.sort()
+        steps = [one for run in runs for one in run["steps"] if one["step"] == name]
+        spent = [one["cpu"] for one in steps if "cpu" in one]
+        rows.append((statistics.median(one["at"] for one in steps), name, statistics.median(spent) if spent else None))
+    rows.sort(key=lambda row: row[:2])
     print()
     print(f"{what}, median of {len(runs)}:")
     print(f"  {'step':52} {'at':>9} {'since':>9} {'cpu':>9}")
     last = 0.0
-    for middle, name, spent, _count in rows:
-        column = f"{spent:9.1f}" if spent is not None else " " * 9
-        print(f"  {name[:52]:52} {middle:9.1f} {middle - last:9.1f} {column}")
+    for middle, name, cpu in rows:
+        print(f"  {name[:52]:52} {middle:9.1f} {middle - last:9.1f} " + (f"{cpu:9.1f}" if cpu is not None else ""))
         last = middle
-    return {name: middle for middle, name, _spent, _count in rows}
+    return {name: middle for middle, name, _cpu in rows}
 def phases(medians: dict[str, float]) -> list[str]:
     return [
         f"{label} {medians[name]:.0f}" if name in medians else f"{label} -" for name, label in PHASES
@@ -275,7 +181,9 @@ def main() -> int:
     if sys.platform != "win32":
         print("this drive launches a Windows build")
         return 0
-    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask = argparse.ArgumentParser(
+        description="times the launches of a release build, cold and warm, on an empty and on a big space"
+    )
     ask.add_argument("--exe", type=pathlib.Path, default=pathlib.Path(os.environ.get("ORDEN_PROBE_EXE") or EXE))
     ask.add_argument("--identifier", default=os.environ.get("ORDEN_PROBE_IDENTIFIER") or IDENTIFIER)
     ask.add_argument("--runs", type=int, default=7, help="launches per row, cold and warm")
@@ -284,7 +192,7 @@ def main() -> int:
     ask.add_argument("--json", type=pathlib.Path, help="every launch's line, written here")
     told = ask.parse_args()
     if not told.exe.exists():
-        raise SystemExit(f"no probe build at {told.exe}; see this file's docstring")
+        raise SystemExit(f"no probe build at {told.exe}")
     print(f"machine: {machine()}")
     kept: dict[str, list[dict]] = {}
     summary: list[str] = []
@@ -293,37 +201,20 @@ def main() -> int:
         for kind in corpora:
             spaces = pathlib.Path(scratch) / kind
             corpus(kind, spaces)
-            if told.only != "warm":
-                before = load()
-                cold = []
+            for half in ("cold", "warm"):
+                if told.only not in (None, half):
+                    continue
+                if half == "warm":
+                    primed = opened_note(told.identifier) if kind == "big" else None
+                    launched(told.exe, told.identifier, spaces, cold=told.only == "warm", then=primed)
+                before, runs = load(), []
                 for at in range(told.runs):
-                    one = launched(told.exe, told.identifier, spaces, cold=True)
-                    cold.append(one)
-                    say(f"cold {kind} {at + 1} of {told.runs}: read")
-                after = load()
-                if cold:
-                    kept[f"cold {kind}"] = cold
-                    medians = table(cold, f"cold, {kind} ({before} before, {after} after)")
-                    summary.append(f"cold {kind}: " + ", ".join(phases(medians)))
-            if told.only != "cold":
-                launched(
-                    told.exe,
-                    told.identifier,
-                    spaces,
-                    cold=told.only == "warm",
-                    then=opened_note(told.identifier) if kind == "big" else None,
-                )
-                before = load()
-                warm = []
-                for at in range(told.runs):
-                    one = launched(told.exe, told.identifier, spaces, cold=False)
-                    warm.append(one)
-                    say(f"warm {kind} {at + 1} of {told.runs}: read")
-                after = load()
-                if warm:
-                    kept[f"warm {kind}"] = warm
-                    medians = table(warm, f"warm, {kind} ({before} before, {after} after)")
-                    summary.append(f"warm {kind}: " + ", ".join(phases(medians)))
+                    runs.append(launched(told.exe, told.identifier, spaces, cold=half == "cold"))
+                    say(f"{half} {kind} {at + 1} of {told.runs}: read")
+                if runs:
+                    kept[f"{half} {kind}"] = runs
+                    medians = table(runs, f"{half}, {kind} ({before} before, {load()} after)")
+                    summary.append(f"{half} {kind}: " + ", ".join(phases(medians)))
     print()
     for line in summary:
         print(line)

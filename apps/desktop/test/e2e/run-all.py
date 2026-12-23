@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import harness  # noqa: E402
 HERE = harness.HERE
 LOGS = harness.SHOTS / "logs"
-NOT_A_DRIVE = {"run-all.py", "harness.py", "phone_kit.py", "compare.py", "settling.py", "embed-sandbox.py"}
+NOT_A_DRIVE = {"run-all.py", "harness.py"}
 JOBS = max(1, min(4, (os.cpu_count() or 4) // 4))
 PATIENCE = 900
 BUDGET = re.compile(r"^BUDGET = (\d+)", re.MULTILINE)
@@ -24,7 +24,7 @@ COUNTED = re.compile(r"\bwrong\(|failures\.append\(|^\s+return 1\b", re.MULTILIN
 WALKED = re.compile(r"raise SystemExit\((f?\"(?!gave up waiting)[^\"]*\")", re.MULTILINE)
 RUNNING: set[subprocess.Popen[bytes]] = set()
 STOPPING = threading.Event()
-AGAINST_THE_WORKER = re.compile(r"\bharness\.Worker\b|\bWorker\(DRIVE\b")
+AGAINST_THE_WORKER = re.compile(r"\bharness\.Worker\b|\bWorker\(DRIVE\b|\b(?:online|chat)_kit\b")
 @dataclass
 class Result:
     drive: str
@@ -37,7 +37,7 @@ class Result:
 def words_of(only: str) -> list[str]:
     return [one for one in re.split(r"[\s,]+", only) if one]
 def drives(only: str | None, shard: str | None) -> list[Path]:
-    found = sorted(one for one in HERE.glob("*.py") if one.name not in NOT_A_DRIVE)
+    found = sorted(one for one in HERE.glob("*.py") if one.name not in NOT_A_DRIVE and not one.stem.endswith("kit"))
     if only:
         found = [one for one in found if any(word in one.name for word in words_of(only))]
     if shard:

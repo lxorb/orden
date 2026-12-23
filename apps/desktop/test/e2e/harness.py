@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -128,19 +129,6 @@ DATES_FIT = """(scope) => {
 }"""
 def dates_fit(page: Any, scope: str) -> list[str]:
     return page.evaluate(DATES_FIT, scope)
-FIELDS_FILL = """(fields) => {
-  const inputs = [...document.querySelectorAll(fields)].filter((one) => one.checkVisibility())
-  if (!inputs.length) return [`nothing matches ${fields}`]
-  return inputs.flatMap((input) => {
-    const frame = input.closest('.orden-field, .line')
-    const style = getComputedStyle(frame)
-    const end = frame.getBoundingClientRect().right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
-    const spare = Math.round(end - input.getBoundingClientRect().right)
-    return Math.abs(spare) > 1 ? [`${input.getAttribute('aria-label')} cuts its text off ${spare}px before the end of its box`] : []
-  })
-}"""
-def fields_fill(page: Any, fields: str) -> list[str]:
-    return page.evaluate(FIELDS_FILL, fields)
 REFUSAL_SEEN = """(field) => {
   const told = field.closest('form').querySelector('[role=alert]')
   const frame = field.closest('.orden-field').getBoundingClientRect()
@@ -619,7 +607,8 @@ def awaited(page: Any, expression: str, what: str, patience: float) -> Any:
 WRITE = """async ([files]) => {
   const ws = window.ordenApp.workspace
   const root = ws.activeSpace.root.replace(/[\\\\/]+$/, '')
-  for (const [path, text] of files) await window.tasks.writeFile(`${root}/${path}`, text)
+  const tasks = await window.ordenApp.tasks()
+  for (const [path, text] of files) await tasks.writeFile(`${root}/${path}`, text)
   await ws.loadTree()
 }"""
 class Drive:
@@ -644,6 +633,7 @@ class Drive:
         self.known = dict(known or {})
         self._cleared = False
         self.failures: list[str] = []
+        self.parts: list[tuple[Callable[[Any], object], bool, dict[str, Any]]] = []
         self.folder = folder
         self._stack = contextlib.ExitStack()
         self.borrowed = os.environ.get("ORDEN_ORIGIN", "").rstrip("/")
@@ -669,17 +659,14 @@ class Drive:
     def wrong(self, what: str) -> None:
         say(f"FAILED: {what}")
         self.failures.append(what)
+    def check(self, fine: object, what: str) -> bool:
+        if not fine:
+            self.wrong(what)
+        return bool(fine)
     def shot(self, page: Any, name: str, **options: Any) -> Path:
         path = self.shots / f"{name}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(path), **options)
-        say(f"shot {name}.png")
-        return path
-    def steady(self, page: Any, name: str, **options: Any) -> Path:
-        from settling import steady
-        self.shots.mkdir(parents=True, exist_ok=True)
-        path = self.shots / f"{name}.png"
-        path.write_bytes(steady(page, lambda: page.screenshot(**options), say, name))
         say(f"shot {name}.png")
         return path
     def wait_for(self, page: Any, expression: str, what: str, patience: float = PATIENCE) -> Any:
@@ -707,12 +694,6 @@ class Drive:
         context = browser.new_context(**options)
         if self.chats:
             context.add_init_script(CHATS_ON)
-        return context
-    def persistent(self, play: Any, profile: Path, **options: Any) -> Any:
-        options.setdefault("channel", os.environ.get("ORDEN_BROWSER", "chromium"))
-        context = play.chromium.launch_persistent_context(user_data_dir=str(profile), **options)
-        off_the_live_server(context)
-        context.add_init_script(BUILT_IN)
         return context
     def page(self, browser: Any, errors: bool = True, **options: Any) -> Any:
         page = self.context(browser, **options).new_page()
@@ -807,7 +788,7 @@ class Drive:
         self.settled(page)
     def phone_scratchpad(self, page: Any) -> None:
         you = page.locator("[data-phone-you]")
-        if not you.is_visible():
+        if not you.count() or not you.evaluate("(one) => one.checkVisibility() && !one.closest('[inert]')"):
             page.evaluate("() => window.ordenApp.workspace.toggleSidebar('left')")
             you.wait_for(state="visible", timeout=5000)
             page.wait_for_timeout(400)
@@ -954,6 +935,39 @@ class Drive:
         if passed:
             print(f"\n{passed}", flush=True)
         return 0
+    def part(self, bare: bool = False, **options: Any) -> Callable[[Callable[[Any], object]], Callable[[Any], object]]:
+        def taken(step: Callable[[Any], object]) -> Callable[[Any], object]:
+            self.parts.append((step, bare, options))
+            return step
+        return taken
+    def _part(self, browser: Any, step: Callable[[Any], object], bare: bool, options: dict[str, Any]) -> None:
+        name = step.__name__
+        say(f"-- {name}")
+        before = set(browser.contexts)
+        try:
+            page = None if bare else self.page(browser, **options)
+            if page:
+                self.open(page)
+            step(page or browser)
+        except (SystemExit, Exception) as gave:
+            self.wrong(f"{name}: {gave}")
+            traceback.print_exc()
+            for at, open_page in enumerate(one for held in browser.contexts for one in held.pages):
+                with contextlib.suppress(SystemExit, Exception):
+                    self.shot(open_page, f"{name}-failed-{at}")
+        finally:
+            for context in browser.contexts:
+                if context not in before:
+                    context.close()
+    def play(self, passed: str = "", start: Callable[[], object] | None = None, **launch: Any) -> int:
+        only = os.environ.get("ORDEN_PART", "")
+        def steps(browser: Any) -> None:
+            if start:
+                start()
+            for step, bare, options in self.parts:
+                if only in step.__name__:
+                    self._part(browser, step, bare, options)
+        return self.run(steps, passed, **launch)
     def run(self, steps: Callable[[Any], object], passed: str = "", **launch: Any) -> int:
         with self.session(**launch) as browser:
             steps(browser)
@@ -1142,16 +1156,25 @@ class Worker:
         return request(path, token, body, method, timeout)
     def chats_on(self, token: str, space: str) -> None:
         self.request(f"/v2/chats/spaces/{space}", token, {"on": True}, method="PUT")
-    def account(self, email: str) -> str:
-        token = uuid.uuid4().hex + uuid.uuid4().hex
-        digest = hashlib.sha256(token.encode()).hexdigest()
-        now = int(time.time() * 1000)
+    def account(self, email: str, name: str = "") -> str:
         user = str(uuid.uuid4())
         self.sql(
-            f"insert into users (id, email, created_at) values ('{user}', '{email}', {now});"
-            + session_row(digest, user, now)
+            "insert into users (id, email, name, created_at)"
+            f" values ('{user}', '{email}', nullif('{name}', ''), {int(time.time() * 1000)});"
         )
+        return self.session(user)
+    def session(self, user: str) -> str:
+        token = uuid.uuid4().hex + uuid.uuid4().hex
+        self.sql(session_row(hashlib.sha256(token.encode()).hexdigest(), user, int(time.time() * 1000)))
         return token
+    def page(self, browser: Any, token: str = "", **options: Any) -> Any:
+        page = self.drive.page(browser, **options)
+        if token:
+            page.context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
+        self.drive.open(page, origin=self.origin)
+        if token:
+            self.drive.wait_for(page, "window.ordenApp.account.signedIn", "the account")
+        return page
     def mail_to(self, address: str, after: int = 0) -> str:
         lines = self.written()[after:].splitlines()
         found = [at for at, line in enumerate(lines) if line.strip() == f"To: {address}"]
