@@ -29,6 +29,7 @@
   const { ongoto, ready }: { ongoto?: ((line: number) => void) | undefined; ready: boolean } = $props()
   let talk = $state<HTMLElement>()
   let atEnd = $state(true)
+  let seen = 0
   const turns = $derived(chat.turns)
   const thread = $derived(chat.head ? chat.thread : null)
   const id = $derived(chat.head?.id ?? '')
@@ -98,10 +99,17 @@
     box.scrollTop = box.scrollHeight - below
     reaching = false
   }
+  function toEnd(box: HTMLElement) {
+    box.scrollTop = box.scrollHeight
+    seen = box.scrollTop
+  }
   function onScroll() {
     const box = talk
     if (!box) return
-    atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24
+    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 24
+    atEnd = near || (atEnd && box.scrollTop >= seen)
+    seen = box.scrollTop
+    if (atEnd && !near) toEnd(box)
     if (from && box.scrollTop < NEAR_TOP) void earlier(box)
   }
   function down() {
@@ -110,11 +118,12 @@
   $effect(() => {
     follows(turns, working, helpers, chat.trouble, pending, running, chat.queue)
     const box = talk
-    if (box && atEnd) void tick().then(() => (box.scrollTop = box.scrollHeight))
+    if (box && atEnd) void tick().then(() => toEnd(box))
   })
   $effect(() => {
     follows(id)
     atEnd = true
+    seen = 0
   })
   $effect(() => {
     const box = talk
@@ -127,7 +136,7 @@
       const now = box.clientHeight > 0
       if (!now && shown) followed = atEnd
       if (now && !shown && followed) {
-        box.scrollTop = box.scrollHeight
+        toEnd(box)
         atEnd = true
       }
       shown = now
