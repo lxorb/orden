@@ -830,6 +830,34 @@ describe('chats', () => {
   })
   describe('counted and poked', () => {
     const first = async (who: Key) => (await list(who))[0]
+    test('what is said while the listing is being saved is in the listing a second later', async () => {
+      const chat = await newChat()
+      await send('owner', chat, postOf('one'))
+      const batch = env.DB.batch.bind(env.DB)
+      let second: Promise<unknown> | undefined
+      vi.spyOn(env.DB, 'batch').mockImplementationOnce(async (all) => {
+        second = send('owner', chat, postOf('two'))
+        await vi.waitFor(() => {
+          expect(logs.of(chat).state.db.prepare('select seq from events').all()).toHaveLength(2)
+        })
+        return await batch(all)
+      })
+      await fireAt(201_000, chat)
+      await second
+      expect(await first('writer')).toMatchObject({ lastSeq: 1 })
+      await fireAt(203_000, chat)
+      expect(await first('writer')).toMatchObject({ lastSeq: 2 })
+      expect(logs.of(chat).state.alarm).toBeNull()
+    })
+    test('a listing that could not be saved is saved a second later', async () => {
+      const chat = await newChat()
+      await send('owner', chat, postOf('one'))
+      vi.spyOn(env.DB, 'batch').mockRejectedValueOnce(new Error('the database is away'))
+      await fireAt(201_000, chat)
+      expect(logs.of(chat).state.alarm).toBe(T0 + 202_000)
+      await fireAt(202_000, chat)
+      expect(await first('writer')).toMatchObject({ lastSeq: 1 })
+    })
     test('mentions count until read, and the listing says so within a second', async () => {
       const chat = await newChat()
       const read = (body: object) => ask('writer', `/v2/chats/${chat}/read`, body)
