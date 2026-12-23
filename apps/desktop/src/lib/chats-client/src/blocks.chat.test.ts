@@ -78,6 +78,22 @@ test('the list of blocked people comes from the account, so another device’s b
   await chats.reconnected()
   await vi.waitFor(() => expect(chats.hides(BEN)).toBe(true))
 })
+test('a block outlives a list the account gave before it, and never reaches the account signed in after', async () => {
+  let list = (_who: Who[]): void => undefined
+  vi.spyOn(server, 'listBlocks').mockReturnValue(new Promise((answer) => (list = answer)))
+  const again = chats.reconnected()
+  await chats.block(BEN)
+  list([])
+  await again
+  expect(chats.blocked).toEqual([BEN])
+  let take = (_done: boolean): void => undefined
+  vi.spyOn(server, 'putBlock').mockReturnValue(new Promise((answer) => (take = answer)))
+  const asked = chats.block(ANA)
+  await chats.start('other')
+  take(true)
+  expect(await asked).toBe(true)
+  expect(chats.blocked).toEqual([])
+})
 test('with no network the last known list still hides, and a block the account did not take hides nothing', async () => {
   await chats.block(BEN)
   await chats.start(null)
