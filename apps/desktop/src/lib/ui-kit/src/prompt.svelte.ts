@@ -1,23 +1,19 @@
 import type { FileMark } from '@orden/contracts'
 
 interface Held {
+  title: string
   until?: AbortSignal
 }
 interface Ask extends Held {
-  title: string
   value?: string
   placeholder?: string
   confirmLabel?: string
 }
 interface Confirm extends Held {
-  title: string
   detail?: string
   confirmLabel?: string
   danger?: boolean
   lands?: boolean
-}
-interface ConfirmTicking extends Confirm {
-  tick: string
 }
 interface Choice {
   id: string
@@ -30,26 +26,42 @@ interface Choice {
   picture?: string
 }
 interface Choose extends Held {
-  title: string
   detail?: string
   options: Choice[]
 }
-interface ChooseTicking extends Choose {
-  tick: string
-}
 interface Find extends Held {
-  title: string
   options: Choice[]
   placeholder?: string
 }
-interface Asked {
-  setup: () => void
-  resolve: (answer: unknown) => void
+interface Ticking {
+  tick: string
 }
-class Prompt {
+const PLAIN = {
+  mode: 'text' as 'text' | 'confirm' | 'choose' | 'find',
+  options: [] as Choice[],
+  title: '',
+  detail: '',
+  value: '',
+  placeholder: '',
+  confirmLabel: '',
+  danger: false,
+  lands: false,
+  tick: '',
+  ticked: false,
+}
+type Shown = typeof PLAIN
+interface Answer {
+  id: string
+  ticked: boolean
+}
+interface Asked {
+  shown: Partial<Shown>
+  resolve: (answer: Answer | null) => void
+}
+class Prompt implements Shown {
   open = $state(false)
-  mode = $state<'text' | 'confirm' | 'choose' | 'find'>('text')
-  options = $state.raw<Choice[]>([])
+  mode = $state(PLAIN.mode)
+  options = $state.raw(PLAIN.options)
   title = $state('')
   detail = $state('')
   value = $state('')
@@ -61,72 +73,33 @@ class Prompt {
   ticked = $state(false)
   private pending: Asked | null = null
   private waiting: Asked[] = []
-  ask(options: Ask): Promise<string | null> {
-    return this.show(() => {
-      this.mode = 'text'
-      this.title = options.title
-      this.detail = ''
-      this.value = options.value ?? ''
-      this.placeholder = options.placeholder ?? ''
-      this.confirmLabel = options.confirmLabel ?? 'Create'
-      this.danger = false
-    }, options.until) as Promise<string | null>
-  }
-  private confirming(options: Confirm) {
-    this.mode = 'confirm'
-    this.title = options.title
-    this.detail = options.detail ?? ''
-    this.value = ''
-    this.confirmLabel = options.confirmLabel ?? 'Confirm'
-    this.danger = options.danger ?? false
-    this.lands = options.lands ?? false
+  ask({ until, ...asked }: Ask): Promise<string | null> {
+    return this.show({ mode: 'text', confirmLabel: 'Create', ...asked }, until).then((answer) => answer?.id ?? null)
   }
   confirm(options: Confirm): Promise<boolean> {
-    return this.show(() => this.confirming(options), options.until).then((answer) => answer !== null)
+    return this.confirmTicking({ ...options, tick: '' }).then((answer) => answer !== null)
   }
-  async confirmTicking(options: ConfirmTicking): Promise<{ ticked: boolean } | null> {
-    const answer = await this.show(() => {
-      this.confirming(options)
-      this.tick = options.tick
-      this.ticked = false
-    }, options.until)
-    return answer === null ? null : { ticked: this.ticked }
-  }
-  private chosen(options: Choose) {
-    this.mode = 'choose'
-    this.title = options.title
-    this.detail = options.detail ?? ''
-    this.value = ''
-    this.options = options.options
+  confirmTicking({ until, ...asked }: Confirm & Ticking): Promise<{ ticked: boolean } | null> {
+    return this.show({ mode: 'confirm', confirmLabel: 'Confirm', ...asked }, until).then(
+      (answer) => answer && { ticked: answer.ticked },
+    )
   }
   choose(options: Choose): Promise<string | null> {
-    return this.show(() => this.chosen(options), options.until) as Promise<string | null>
+    return this.chooseTicking({ ...options, tick: '' }).then((answer) => answer?.id ?? null)
   }
-  async chooseTicking(options: ChooseTicking): Promise<{ id: string; ticked: boolean } | null> {
-    const id = (await this.show(() => {
-      this.chosen(options)
-      this.tick = options.tick
-      this.ticked = false
-    }, options.until)) as string | null
-    return id === null ? null : { id, ticked: this.ticked }
+  chooseTicking({ until, ...asked }: Choose & Ticking): Promise<Answer | null> {
+    return this.show({ mode: 'choose', ...asked }, until)
   }
-  find(options: Find): Promise<string | null> {
-    return this.show(() => {
-      this.mode = 'find'
-      this.title = options.title
-      this.detail = ''
-      this.value = ''
-      this.placeholder = options.placeholder ?? ''
-      this.options = options.options
-    }, options.until) as Promise<string | null>
+  find({ until, ...asked }: Find): Promise<string | null> {
+    return this.show({ mode: 'find', ...asked }, until).then((answer) => answer?.id ?? null)
   }
   pick(id: string) {
-    this.answer(id)
+    this.answer({ id, ticked: this.ticked })
   }
-  private show(setup: () => void, until?: AbortSignal): Promise<unknown> {
+  private show(shown: Partial<Shown>, until?: AbortSignal): Promise<Answer | null> {
     if (until?.aborted) return Promise.resolve(null)
     return new Promise((resolve) => {
-      const asked: Asked = { setup, resolve }
+      const asked: Asked = { shown, resolve }
       this.waiting.push(asked)
       until?.addEventListener('abort', () => this.withdraw(asked), { once: true })
       if (!this.pending) this.next()
@@ -147,25 +120,19 @@ class Prompt {
     const up = this.waiting.shift()
     if (!up) return
     this.pending = up
-    this.tick = ''
-    up.setup()
+    Object.assign(this, PLAIN, up.shown)
     this.open = true
   }
-  private answer(answer: unknown) {
+  private answer(answer: Answer | null) {
     const was = this.pending
-    if (!was) {
-      this.open = false
-      return
-    }
     this.open = false
     this.pending = null
-    was.resolve(answer)
+    was?.resolve(answer)
     if (this.waiting.length) queueMicrotask(() => this.next())
   }
   submit() {
     const typed = this.value.trim()
-    if (this.mode === 'text' && !typed) return
-    this.answer(this.mode === 'confirm' ? '' : typed)
+    if (this.mode === 'confirm' || (this.mode === 'text' && typed)) this.pick(typed)
   }
   dismiss() {
     this.answer(null)
