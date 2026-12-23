@@ -8,12 +8,52 @@ import {
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree, foldable, syntaxTree } from '@codemirror/language'
 import { type EditorState, type Line, type SelectionRange, type StateCommand, Transaction } from '@codemirror/state'
-import type { KeyBinding } from '@codemirror/view'
+import { type DecorationSet, type EditorView, type KeyBinding, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 
 const covers = (tree: Tree, { doc }: EditorState, to: number): boolean =>
   tree.length >= doc.length || (tree.topNode.lastChild?.from ?? 0) > to
 export const isRead = (state: EditorState, to: number): boolean => covers(syntaxTree(state), state, to)
+export function readWithin(state: EditorState, ms: number): EditorState {
+  ensureSyntaxTree(state, state.doc.length, ms)
+  return state.update({}).state
+}
+export function linesIn({ doc }: EditorState, ranges: EditorView['visibleRanges']): Line[] {
+  const lines = new Map<number, Line>()
+  for (const { from, to } of ranges) {
+    for (let line = doc.lineAt(from); line.from <= to; line = doc.line(line.number + 1)) {
+      lines.set(line.from, line)
+      if (line.number === doc.lines) break
+    }
+  }
+  return [...lines.values()]
+}
+interface Sight {
+  state: EditorState
+  visible: EditorView['visibleRanges']
+  tree: Tree
+  opens: (line: Line) => boolean
+}
+export function drawnAsRead(
+  draw: (sight: Sight) => DecorationSet,
+  moved: (update: ViewUpdate) => boolean = () => false,
+) {
+  const drawn = ({ state, visibleRanges: visible }: EditorView) =>
+    draw({ state, visible, tree: syntaxTree(state), opens: ({ from, to }) => foldable(state, from, to) !== null })
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet
+      constructor(view: EditorView) {
+        this.decorations = drawn(view)
+      }
+      update(update: ViewUpdate) {
+        const read = syntaxTree(update.startState) !== syntaxTree(update.state)
+        if (read || update.docChanged || update.viewportChanged || moved(update)) this.decorations = drawn(update.view)
+      }
+    },
+    { decorations: (plugin) => plugin.decorations },
+  )
+}
 const trees = new WeakMap<EditorState, Tree>()
 export function treeTo(state: EditorState, to: number): Tree {
   const { length } = state.doc

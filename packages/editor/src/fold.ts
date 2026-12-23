@@ -1,12 +1,4 @@
-import {
-  codeFolding,
-  ensureSyntaxTree,
-  foldable,
-  foldedRanges,
-  foldEffect,
-  syntaxTree,
-  unfoldEffect,
-} from '@codemirror/language'
+import { codeFolding, foldedRanges, foldEffect, unfoldEffect } from '@codemirror/language'
 import {
   EditorSelection,
   EditorState,
@@ -21,16 +13,7 @@ import {
   Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
-import {
-  type Command,
-  Decoration,
-  type DecorationSet,
-  Direction,
-  EditorView,
-  keymap,
-  ViewPlugin,
-  type ViewUpdate,
-} from '@codemirror/view'
+import { type Command, Decoration, Direction, EditorView, keymap, type ViewUpdate } from '@codemirror/view'
 import { calloutHead } from '@orden/markdown/callouts'
 import { CHEVRON } from '@orden/markdown/icons'
 import { isHeading } from '@orden/markdown/lead'
@@ -48,7 +31,7 @@ import {
 } from './fold-motion'
 import { iconElement } from './icon'
 import { OrdenWidget } from './live-preview/widget'
-import { foldAt, isRead } from './nodes'
+import { drawnAsRead, foldAt, isRead, linesIn, readWithin } from './nodes'
 import { topLine } from './scroll'
 
 export type FoldLines = readonly [head: number, last: number]
@@ -254,11 +237,7 @@ const shutAsRead = EditorView.updateListener.of(({ view }) => {
 })
 const READ_BEFORE_DRAWN = 25
 export function withFolds(given: EditorState, lines: readonly FoldLines[]): EditorState {
-  let state = given
-  if (state.field(waiting).length) {
-    ensureSyntaxTree(state, state.doc.length, READ_BEFORE_DRAWN)
-    state = state.update({}).state
-  }
+  const state = given.field(waiting).length ? readWithin(given, READ_BEFORE_DRAWN) : given
   const { count, ranges } = shutWhereRead(state)
   const all = [...foldsFor(state, lines), ...ranges].sort((one, other) => one.from - other.from || one.to - other.to)
   if (!count && !all.length) return state
@@ -325,36 +304,18 @@ function placeholder(view: EditorView, onclick: (event: Event) => void): HTMLEle
   })
   return more
 }
-const hinges = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet
-    constructor(view: EditorView) {
-      this.decorations = build(view)
-    }
-    update(update: ViewUpdate) {
-      const read = syntaxTree(update.startState) !== syntaxTree(update.state)
-      if (read || update.docChanged || update.viewportChanged || foldsChanged(update) || shuttingChanged(update)) {
-        this.decorations = build(update.view)
-      }
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
+const hinges = drawnAsRead(
+  ({ state, visible, opens }) =>
+    Decoration.set(
+      linesIn(state, visible).flatMap((line) => {
+        const folded = !!foldedAtLine(state, line) || shuttingAt(state, line.from, line.to)
+        if (!folded && !(COULD_FOLD.test(line.text) && opens(line))) return []
+        return [Decoration.widget({ widget: new FoldWidget(folded), side: -1 }).range(line.from)]
+      }),
+      true,
+    ),
+  (update) => foldsChanged(update) || shuttingChanged(update),
 )
-function build(view: EditorView): DecorationSet {
-  const marks = []
-  const { state } = view
-  for (const { from, to } of view.visibleRanges) {
-    for (let pos = from; pos <= to;) {
-      const line = state.doc.lineAt(pos)
-      const folded = !!foldedAtLine(state, line) || shuttingAt(state, line.from, line.to)
-      if (folded || (COULD_FOLD.test(line.text) && foldable(state, line.from, line.to)))
-        marks.push(Decoration.widget({ widget: new FoldWidget(folded), side: -1 }).range(line.from))
-      if (line.to >= state.doc.length) break
-      pos = line.to + 1
-    }
-  }
-  return Decoration.set(marks, true)
-}
 function shutAfter({ startState, effects }: Transaction): FoldRange[] {
   const open = effects.flatMap((effect) => (effect.is(unfoldEffect) ? [effect.value] : []))
   const shut = effects.flatMap((effect) => (effect.is(foldEffect) ? [effect.value] : []))
