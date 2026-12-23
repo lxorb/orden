@@ -1,6 +1,7 @@
 import { isMap, isNode, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from 'yaml'
 import { BasesError } from './errors'
 import { readFilter } from './filter'
+import { isPlain, type Plain, present, rest, word, wordsAt } from './plain'
 import type {
   Base,
   CardSize,
@@ -14,14 +15,7 @@ import type {
   View,
 } from './types'
 
-type Plain = Record<string, unknown>
-const scalar = (value: unknown): string =>
-  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
-const isPlain = (value: unknown): value is Plain => value !== null && typeof value === 'object' && !Array.isArray(value)
-const stringsOf = (value: unknown): Record<string, string> =>
-  isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, scalar(one)])) : {}
-const rest = (value: Plain, known: readonly string[]): Plain =>
-  Object.fromEntries(Object.entries(value).filter(([key]) => !known.includes(key)))
+const scalar = (value: unknown): string => word(value) ?? ''
 function readSort(raw: unknown): Sort | null {
   if (typeof raw === 'string') return { property: raw, direction: 'ASC' }
   if (!isPlain(raw) || typeof raw.property !== 'string') return null
@@ -104,7 +98,7 @@ function readView(raw: unknown, at: number): View {
     name: scalar(plain.name) || `View ${at + 1}`,
     order: Array.isArray(plain.order) ? plain.order.map(String) : [],
     sort: Array.isArray(plain.sort) ? plain.sort.map(readSort).filter((one) => one !== null) : [],
-    summaries: stringsOf(plain.summaries),
+    summaries: wordsAt(plain.summaries),
     orden: readOrdenView(plain.orden ?? plain.nib),
     options: rest(plain, VIEW_KEYS),
   }
@@ -159,7 +153,7 @@ export function readBase(yaml: string): Base {
   const read: unknown = documentOf(yaml).toJS()
   const plain = isPlain(read) ? read : {}
   const base: Base = {
-    formulas: stringsOf(plain.formulas),
+    formulas: wordsAt(plain.formulas),
     properties: isPlain(plain.properties)
       ? Object.fromEntries(
           Object.entries(plain.properties).map(([key, one]): [string, PropertyConfig] => {
@@ -170,7 +164,7 @@ export function readBase(yaml: string): Base {
           }),
         )
       : {},
-    summaries: stringsOf(plain.summaries),
+    summaries: wordsAt(plain.summaries),
     views: Array.isArray(plain.views) ? plain.views.map(readView) : [],
     orden: readOrdenBase(plain.orden ?? plain.nib),
     kept: rest(plain, BASE_KEYS),
@@ -180,15 +174,6 @@ export function readBase(yaml: string): Base {
   else if (plain.filters !== undefined) base.kept.filters = plain.filters
   return base
 }
-const present = (entries: [string, unknown][]): Plain =>
-  Object.fromEntries(
-    entries.filter(([, value]) => {
-      if (value === undefined) return false
-      if (isPlain(value)) return Object.keys(value).length > 0
-      if (Array.isArray(value)) return value.length > 0
-      return true
-    }),
-  )
 const sortPlain = (sort: Sort): Plain => ({ property: sort.property, direction: sort.direction })
 const ordenViewPlain = (orden: OrdenView): Plain =>
   present([

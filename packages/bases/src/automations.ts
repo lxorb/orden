@@ -1,8 +1,8 @@
 import { scopeFor } from './expr/compile'
 import { refusing, underGuard } from './expr/pattern'
 import { compileFilters } from './filter'
-import { scalarValue } from './note-values'
-import { fillTemplate, type Filling } from './templates'
+import { bare, isPlain, type Plain, present, rest, word, wordsAt } from './plain'
+import { filledValues, fillTemplate, type Filling } from './templates'
 import type { Base, Context, Row, Value } from './types'
 import { text } from './expr/runtime'
 
@@ -15,10 +15,6 @@ export interface Automation {
   off?: boolean
   kept: Record<string, unknown>
 }
-type Plain = Record<string, unknown>
-const isPlain = (value: unknown): value is Plain => value !== null && typeof value === 'object' && !Array.isArray(value)
-const word = (value: unknown): string | undefined =>
-  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : undefined
 const KNOWN = ['when', 'set', 'move', 'notify', 'off']
 function readTrigger(raw: unknown): Trigger | null {
   if (raw === 'added') return { added: true }
@@ -36,13 +32,7 @@ export function readAutomations(base: Base): Automation[] {
     if (!isPlain(one)) return []
     const when = readTrigger(one.when)
     if (!when) return []
-    const automation: Automation = {
-      when,
-      set: isPlain(one.set)
-        ? Object.fromEntries(Object.entries(one.set).map(([key, value]) => [key, word(value) ?? '']))
-        : {},
-      kept: Object.fromEntries(Object.entries(one).filter(([key]) => !KNOWN.includes(key))),
-    }
+    const automation: Automation = { when, set: wordsAt(one.set), kept: rest(one, KNOWN) }
     const move = word(one.move)
     if (move !== undefined) automation.move = move
     const notify = word(one.notify)
@@ -51,17 +41,16 @@ export function readAutomations(base: Base): Automation[] {
     return [automation]
   })
 }
-function plainOf(automation: Automation): Plain {
-  const when = 'added' in automation.when ? 'added' : { ...automation.when }
-  return {
-    when,
-    ...(Object.keys(automation.set).length ? { set: automation.set } : {}),
-    ...(automation.move === undefined ? {} : { move: automation.move }),
-    ...(automation.notify === undefined ? {} : { notify: automation.notify }),
-    ...(automation.off ? { off: true } : {}),
-    ...automation.kept,
-  }
-}
+const plainOf = ({ when, set, move, notify, off, kept }: Automation): Plain => ({
+  ...present([
+    ['when', 'added' in when ? 'added' : when],
+    ['set', set],
+    ['move', move],
+    ['notify', notify],
+    ['off', off ? true : undefined],
+  ]),
+  ...kept,
+})
 export function withAutomations(base: Base, automations: readonly Automation[]): Base {
   const kept = { ...base.orden.kept }
   if (automations.length) kept.automations = automations.map(plainOf)
@@ -82,15 +71,11 @@ const matches = (value: Value | undefined, is: string): boolean => wordsOf(value
 function triggered(when: Trigger, before: Row | undefined, after: Row): boolean {
   if ('added' in when) return before === undefined
   if (before === undefined) return false
-  const key = when.property.replace(/^note\./, '')
+  const key = bare(when.property)
   const was = before.note[key]
   const now = after.note[key]
   if (when.is === undefined) return wordsOf(was).join('\n') !== wordsOf(now).join('\n')
   return matches(now, when.is) && !matches(was, when.is)
-}
-function settled(words: string): Value | null {
-  if (words.trim() === '') return null
-  return scalarValue(words.trim())
 }
 export function fired(
   automations: readonly Automation[],
@@ -99,12 +84,13 @@ export function fired(
   filling: Omit<Filling, 'title'>,
 ): Effect | null {
   if (after.kind !== 'note') return null
-  const fill = (words: string) => fillTemplate(words, { ...filling, title: after.file.basename })
+  const own = { ...filling, title: after.file.basename }
+  const fill = (words: string) => fillTemplate(words, own)
   let effect: Effect | null = null
   for (const automation of automations) {
     if (automation.off || !triggered(automation.when, before, after)) continue
     effect ??= { set: {}, notify: [] }
-    for (const [key, words] of Object.entries(automation.set)) effect.set[key] = settled(fill(words))
+    Object.assign(effect.set, filledValues(automation.set, own))
     if (automation.move !== undefined) effect.move = fill(automation.move)
     if (automation.notify !== undefined) effect.notify.push(fill(automation.notify))
   }

@@ -1,3 +1,5 @@
+import { bare } from './plain'
+
 export const ROLLUPS = [
   'count',
   'filled',
@@ -22,7 +24,7 @@ const member = (object: string, key: string): string =>
   NAME.test(key) ? `${object}.${key}` : `${object}[${JSON.stringify(key)}]`
 function columnOf(column: string): string {
   if (column.startsWith('formula.')) return member('formula', column.slice(8))
-  return member('note', column.replace(/^note\./, ''))
+  return member('note', bare(column))
 }
 const OF_NOTES: readonly Rollup[] = ['count']
 export function rollupFormula(spec: RollupSpec): string {
@@ -73,8 +75,7 @@ export function readRollup(formula: string): RollupSpec | null {
   return null
 }
 export function reverseFormula(property: string): string {
-  const key = property.replace(/^note\./, '')
-  return `file.backlinks.filter(list(${member('value.asFile().properties', key)}).contains(file))`
+  return `file.backlinks.filter(list(${member('value.asFile().properties', bare(property))}).contains(file))`
 }
 const REVERSE =
   /^file\.backlinks\.filter\(list\(value\.asFile\(\)\.properties(?:\.([A-Za-z_]\w*)|\[("(?:[^"\\]|\\.)*")\])\)\.contains\(file\)\)$/

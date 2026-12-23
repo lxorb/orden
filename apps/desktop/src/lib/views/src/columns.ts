@@ -8,6 +8,7 @@ import {
   WORD_BY_PRIORITY,
 } from '@orden/markdown/task-line'
 import {
+  bare,
   type Base,
   isButton,
   readButtons,
@@ -38,7 +39,7 @@ export type Editor =
   | 'select'
   | 'button'
   | 'none'
-export const bare = (property: string): string => (property.startsWith('note.') ? property.slice(5) : property)
+export { bare }
 export const isWhen = (property: string | undefined): boolean =>
   property === 'formula.when' || property === 'formula.ordenWhen'
 export function isNoteProperty(property: string): boolean {

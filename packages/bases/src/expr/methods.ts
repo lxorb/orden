@@ -1,6 +1,7 @@
 import { formatDate, msOf, onClock, readDate, relative } from '../dates'
 import { BasesError } from '../errors'
 import type { DateValue, Row, Value } from '../types'
+import { average, deviation, median, numbersOf, total } from './numbers'
 import { readPattern, spend, stepsOfText } from './pattern'
 import {
   equal,
@@ -169,13 +170,6 @@ function numberMethod(value: number, name: string, args: readonly Arg[]): { valu
       return null
   }
 }
-const numbersOf = (list: readonly Val[]) => list.filter((one): one is number => typeof one === 'number')
-function median(values: readonly number[]): number | null {
-  if (!values.length) return null
-  const sorted = [...values].sort((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-  return sorted.length % 2 ? (sorted[middle] ?? null) : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
-}
 function listMethod(list: readonly Val[], name: string, args: readonly Arg[], scope: Scope): { value: Val } | null {
   const has = (wanted: Val) => list.some((one) => equal(one, wanted, scope))
   switch (name) {
@@ -231,24 +225,14 @@ function listMethod(list: readonly Val[], name: string, args: readonly Arg[], sc
       }
     }
     case 'sum':
-      return { value: numbersOf(list).reduce((sum, one) => sum + one, 0) }
+      return { value: total(numbersOf(list)) }
     case 'mean':
-    case 'average': {
-      const values = numbersOf(list)
-      return {
-        value: values.length ? values.reduce((sum, one) => sum + one, 0) / values.length : null,
-      }
-    }
+    case 'average':
+      return { value: average(numbersOf(list)) }
     case 'median':
       return { value: median(numbersOf(list)) }
-    case 'stddev': {
-      const values = numbersOf(list)
-      if (!values.length) return { value: null }
-      const mean = values.reduce((sum, one) => sum + one, 0) / values.length
-      return {
-        value: Math.sqrt(values.reduce((sum, one) => sum + (one - mean) ** 2, 0) / values.length),
-      }
-    }
+    case 'stddev':
+      return { value: deviation(numbersOf(list)) }
     case 'min':
     case 'max': {
       const present = list.filter((one) => one !== null)
