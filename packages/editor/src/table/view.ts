@@ -52,7 +52,6 @@ import {
   textRows,
 } from './caret'
 import {
-  type Align,
   cellSpans,
   columnWidth,
   columnWidths,
@@ -139,7 +138,6 @@ export class TableView {
   private readonly chrome: TableChrome
   private readonly box = element('div', 'orden-table-pick')
   private range: CellRange | null = null
-  private claims = false
   private model: TableModel
   private source: string
   private pending: { at: CellAddress; value: string } | null = null
@@ -199,11 +197,11 @@ export class TableView {
         else this.moveColumnBy(from, to - from)
       },
       add: (axis) => {
-        const column = this.focusedCell()?.at.column ?? 0
+        const { header, rows } = this.model
+        const on = this.focusedCell() ?? { at: { row: -1, column: 0 }, offset: 0 }
         this.range = null
-        this.claims = true
-        if (axis === 'row') this.apply(insertedRow(this.current(), this.model.rows.length - 1, column))
-        else this.insertColumnAfter(this.model.header.length - 1)
+        if (axis === 'row') this.act(insertedRow(this.current(), rows.length - 1, on.at.column), on)
+        else this.act(insertedColumn(this.current(), header.length - 1), on)
       },
       chose: (axis, index, grip) => this.chose(axis, index, grip),
       resized: () => this.editor.requestMeasure(),
@@ -606,18 +604,7 @@ export class TableView {
     this.fitWidth()
     if (windowed) this.follow()
     else this.unfollow()
-    if (focus) {
-      const claims = this.claims
-      const moved = !held || !sameCell(held.at, focus.at)
-      this.refocus = focus
-      queueMicrotask(() => {
-        if (this.refocus !== focus) return
-        if (!claims && document.activeElement === this.editor.contentDOM) return
-        if (this.range) this.pick(this.range)
-        else this.focusCell(focus.at, focus.offset, moved)
-      })
-    }
-    this.claims = false
+    if (focus) this.giveFocus(focus, !held || !sameCell(held.at, focus.at), false)
     this.range = this.range && clamped(model, this.range)
     this.paint()
     this.chrome.place()
@@ -1181,20 +1168,29 @@ export class TableView {
     selectIn(cell, selection.from + text.length)
     this.edited(cell, at)
   }
-  private toggleAlign(column: number, align: NonNullable<Align>) {
-    this.apply(alignedColumn(this.current(), column, align, this.focusedCell() ?? undefined))
-  }
   private moveColumnBy(column: number, step: number) {
     this.apply(movedColumn(this.current(), column, step, this.focusedCell() ?? undefined))
-  }
-  private insertColumnAfter(column: number) {
-    this.apply(insertedColumn(this.current(), column))
   }
   private moveRowBy(row: number, step: number) {
     this.apply(movedRow(this.current(), row, step, this.focusedCell() ?? undefined))
   }
   private apply(edit: Edit) {
     if (edit.next !== this.model) this.commit(edit.next, edit.focus)
+  }
+  private act({ next, focus }: Edit, on: Focus) {
+    const to = { ...(focus ?? on) }
+    this.apply({ next, focus: to })
+    this.giveFocus({ ...to }, true, true)
+  }
+  private giveFocus(focus: Focus, moved: boolean, claims: boolean) {
+    this.refocus = focus
+    queueMicrotask(() => {
+      if (this.refocus !== focus) return
+      if (!claims && document.activeElement === this.editor.contentDOM) return
+      if (!attached(this.dom)) this.editor.focus()
+      else if (this.range) this.pick(this.range)
+      else this.focusCell(focus.at, focus.offset, moved)
+    })
   }
   private chose(axis: Axis, index: number, grip: HTMLElement) {
     const model = this.current()
@@ -1206,45 +1202,48 @@ export class TableView {
   }
   menuAt(target: EventTarget | null): TableMenu | null {
     if (!this.editable || this.editor.state.readOnly) return null
-    const acts = this.acts()
     const grip = this.chrome.indexOf(target)
     if (grip) {
-      const entries = grip.axis === 'row' ? rowEntries(acts, grip.index) : columnEntries(acts, grip.index)
-      return { entries, cell: null, picked: true }
+      const { axis, index } = grip
+      const acts = this.acts(axis === 'row' ? { row: index, column: 0 } : { row: -1, column: index })
+      return {
+        entries: axis === 'row' ? rowEntries(acts, index) : columnEntries(acts, index),
+        cell: null,
+        picked: true,
+      }
     }
     const cell = target instanceof Element ? target.closest<HTMLElement>(CELLS) : null
     if (!cell || !this.table.contains(cell)) return null
-    return { entries: cellEntries(acts, addressOf(cell)), cell, picked: this.range !== null }
+    const at = addressOf(cell)
+    return { entries: cellEntries(this.acts(at), at), cell, picked: this.range !== null }
   }
-  private acts(): TableActs {
-    const whole = (next: TableModel, at: CellAddress) => {
-      this.claims = true
-      this.range = null
-      this.commit(next, { at, offset: 0 })
-    }
-    const emptied = (range: CellRange) => this.commit(filled(this.current(), rectOf(range), ''))
+  private acts(asked: CellAddress): TableActs {
+    const on = this.focusedCell() ?? { at: asked, offset: 0 }
     const shaped = (edit: Edit) => {
-      this.claims = true
       this.range = null
-      this.apply(edit)
+      this.act(edit, on)
     }
+    const whole = (next: TableModel, at: CellAddress) => shaped({ next, focus: { at, offset: 0 } })
+    const emptied = (range: CellRange) =>
+      this.act({ next: filled(this.current(), rectOf(range), ''), focus: undefined }, on)
     return {
       model: () => this.current(),
       insertRow: (at) => shaped(insertedRow(this.current(), at - 1)),
       duplicateRow: (row) => whole(duplicateRow(this.current(), row), { row: row + 1, column: 0 }),
       clearRow: (row) => emptied(rowRange(this.current(), row)),
-      deleteRow: (row) => shaped(removedRow(this.current(), row, this.focusedCell() ?? undefined)),
+      deleteRow: (row) => shaped(removedRow(this.current(), row, on)),
       insertColumn: (at) => shaped(insertedColumn(this.current(), at - 1)),
       duplicateColumn: (column) => whole(duplicateColumn(this.current(), column), { row: -1, column: column + 1 }),
       clearColumn: (column) => emptied(columnRange(this.current(), column)),
-      deleteColumn: (column) => shaped(removedColumn(this.current(), column, this.focusedCell() ?? undefined)),
-      align: (column, side) => this.toggleAlign(column, side),
+      deleteColumn: (column) => shaped(removedColumn(this.current(), column, on)),
+      align: (column, side) => this.act(alignedColumn(this.current(), column, side, on), on),
       sort: (column, order) => {
         const drawn = this.model
-        const focus = this.focusedCell() ?? undefined
-        void import('./sort').then(({ sortedColumn }) => {
-          if (drawn === this.model) shaped(sortedColumn(this.current(), column, order, focus))
-        })
+        void import('./sort').then(({ sortedColumn }) =>
+          shaped(
+            drawn === this.model ? sortedColumn(this.current(), column, order, on) : { next: this.model, focus: on },
+          ),
+        )
       },
     }
   }

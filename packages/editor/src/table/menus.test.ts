@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import type { EditorView } from '@codemirror/view'
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { createEditor } from '../editor'
-import { undoEdit } from '../shared'
 import { tableMenuAt } from './widget'
 import { keptViews } from '../../test/views'
+
+beforeAll(() => {
+  HTMLTableCellElement.prototype.focus = function (this: HTMLTableCellElement, options) {
+    this.tabIndex = 0
+    HTMLElement.prototype.focus.call(this, options)
+  }
+})
 
 const DOC = '| a   | b   |\n| --- | --- |\n| 1   | 2   |\n| 3   | 4   |\n\nend'
 const open = keptViews()
@@ -58,12 +64,25 @@ describe('the menu of a cell', () => {
     ['Delete row', ['| a   | b   |', '| --- | --- |', '| 3   | 4   |']],
     ['Delete column', ['| b   |', '| --- |', '| 2   |', '| 4   |']],
     ['Align right', ['| a   | b   |', '| --: | --- |', '| 1   | 2   |', '| 3   | 4   |']],
-  ])('%s does that, in one step that undo takes back', (label, wanted) => {
+    ['Sort descending', ['| a   | b   |', '| --- | --- |', '| 3   | 4   |', '| 1   | 2   |']],
+  ])('%s does that, and Ctrl+Z pressed right after takes it back in one step', async (label, wanted) => {
     const view = editor()
-    choose(view, cell(view, 0, 0), label)
-    expect(table(view)).toEqual(wanted)
-    undoEdit(view)
+    const menu = document.body.appendChild(document.createElement('button'))
+    const entry = tableMenuAt(cell(view, 0, 0))?.entries.find((one) => one?.label === label)
+    menu.focus()
+    entry?.run()
+    menu.remove()
+    await vi.waitFor(() => expect(table(view)).toEqual(wanted))
+    await Promise.resolve()
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
     expect(view.state.doc.toString()).toBe(DOC)
+  })
+  test('a sort that changes nothing still gives the focus back to the table', async () => {
+    const view = editor()
+    choose(view, cell(view, 1, 1), 'Sort ascending')
+    await vi.waitFor(() => expect(document.activeElement).toBe(cell(view, 1, 1)))
   })
   test('ticks the alignment a column has and takes it off again', () => {
     const view = editor()
