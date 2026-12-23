@@ -13,12 +13,12 @@ pub fn input_idle() -> Option<Input> {
 #[tauri::command]
 pub async fn device_name() -> Option<String> {
     orden_base::lane::off_the_runtime(|| -> Option<String> {
-        platform::computer_name().and_then(|name| shown(&name))
+        platform::computer_name().and_then(|name| shown(&name, LONGEST))
     })
     .await
 }
 const LONGEST: usize = 60;
-fn shown(name: &str) -> Option<String> {
+pub(crate) fn shown(name: &str, most: usize) -> Option<String> {
     let one_line: String = name
         .chars()
         .map(|character| if character.is_control() { ' ' } else { character })
@@ -27,7 +27,7 @@ fn shown(name: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    Some(trimmed.chars().take(LONGEST).collect::<String>().trim_end().to_owned())
+    Some(trimmed.chars().take(most).collect::<String>().trim_end().to_owned())
 }
 #[cfg(windows)]
 mod platform {
@@ -113,10 +113,10 @@ mod tests {
 
     #[test]
     fn a_name_is_one_readable_line() {
-        assert_eq!(shown("  Emil's laptop\n").as_deref(), Some("Emil's laptop"));
-        assert_eq!(shown("a\tb").as_deref(), Some("a b"));
-        assert_eq!(shown("   "), None);
-        assert_eq!(shown(&"x".repeat(200)).map(|one| one.len()), Some(60));
+        assert_eq!(shown("  Emil's laptop\n", 60).as_deref(), Some("Emil's laptop"));
+        assert_eq!(shown("a\tb", 60).as_deref(), Some("a b"));
+        assert_eq!(shown("   ", 60), None);
+        assert_eq!(shown(&"x".repeat(200), 60).map(|one| one.len()), Some(60));
     }
     #[test]
     fn the_system_is_asked_without_trouble() {

@@ -65,13 +65,7 @@ fn app_name(path: &str) -> Option<String> {
         .or_else(|| file.strip_suffix(".EXE"))
         .or_else(|| file.strip_suffix(".app"))
         .unwrap_or(file);
-    let name: String = bare
-        .chars()
-        .map(|one| if one.is_control() { ' ' } else { one })
-        .take(LONGEST_APP)
-        .collect();
-    let name = name.trim();
-    (!name.is_empty()).then(|| name.to_owned())
+    crate::presence::shown(bare, LONGEST_APP)
 }
 #[cfg(target_os = "linux")]
 mod platform {
