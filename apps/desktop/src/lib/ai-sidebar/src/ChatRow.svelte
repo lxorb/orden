@@ -10,8 +10,11 @@
   import { region } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { ai, providerBrand, type SessionState, type ThreadHead } from '../../ai-providers/src/api'
+  import Mark from './Mark.svelte'
   import { rowName } from './marks'
+  import { MORE } from './paths'
   import StateMark from './StateMark.svelte'
+  import Tool from './Tool.svelte'
 
   const {
     head,
@@ -45,20 +48,6 @@
   const archived = $derived(state === 'archived')
 </script>
 
-{#snippet act(label: string, run: (event: MouseEvent) => void, path: string, on?: boolean)}
-  <button
-    class="orden-glyph act"
-    class:on
-    title={label}
-    aria-label={label}
-    aria-pressed={on}
-    aria-haspopup={label === 'More' ? 'menu' : undefined}
-    onclick={run}
-  >
-    <svg viewBox="0 0 13 13" aria-hidden="true"><path class:dots={label === 'More'} d={path} /></svg>
-  </button>
-{/snippet}
-
 <li
   class="item"
   class:has-menu={!!onmenu}
@@ -89,7 +78,7 @@
       {#if unread}<UnreadDot />{/if}
       <span class="title" dir="auto">{head.title || 'Untitled'}</span>
       {#if head.pinned}
-        <svg class="pinned" viewBox="0 0 13 13" aria-hidden="true"><path d={PIN} /></svg>
+        <Mark path={PIN} size="var(--icon-sm)" />
       {/if}
     </span>
   </button>
@@ -99,11 +88,11 @@
       <span class="when">{agoShort(head.updated, region())}</span>
       <span class="acts">
         {#if !archived}
-          {@render act(head.pinned ? 'Unpin' : 'Pin', onpin, PIN, !!head.pinned)}
+          <Tool label={head.pinned ? 'Unpin' : 'Pin'} path={PIN} small on={!!head.pinned} onpress={onpin} />
         {/if}
-        {@render act(archived ? 'Unarchive' : 'Archive', onarchive, ARCHIVE)}
+        <Tool label={archived ? 'Unarchive' : 'Archive'} path={ARCHIVE} small onpress={onarchive} />
         {#if onmenu}
-          {@render act('More', onmenu, 'M3 6.5h.01M6.5 6.5h.01M10 6.5h.01')}
+          <Tool label="More" path={MORE} small menu onpress={onmenu} />
         {/if}
       </span>
     </span>
@@ -136,10 +125,8 @@
     border-radius: var(--radius-row);
     background: none;
     color: var(--text);
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     text-align: start;
-    cursor: default;
     transition: background var(--dur-fast) var(--ease-out);
   }
   .main {
@@ -184,18 +171,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pinned,
-  .act svg {
-    flex: none;
-    width: var(--icon-sm);
-    height: var(--icon-sm);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .pinned {
+  .title + :global(svg) {
     color: var(--muted);
   }
   .tail {
@@ -226,16 +202,6 @@
     gap: 1px;
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
-  }
-  .act {
-    width: var(--row-height-sm);
-    height: var(--row-height-sm);
-  }
-  .act.on {
-    color: var(--accent);
-  }
-  .dots {
-    stroke-width: 2.2;
   }
   .item:hover .acts,
   .item:focus-within .acts,
