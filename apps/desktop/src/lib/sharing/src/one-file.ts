@@ -11,24 +11,32 @@ const PATIENCE = 20_000
 const TREE_AT_MOST = 2000
 const SHOWN = 'orden:link-shown'
 function keptAt(item: SharedItem): string | null {
-  const store = syncStore()
-  const space = workspaceView().spaces.find((one) => store?.remoteIdFor(one.root) === item.space.id)
+  const space = keptSpace(item.space.id)
   const path = space ? insideSpace(space.root, item.path) : null
-  return path && store?.idOf(path) === item.id ? path : null
+  return path && syncStore()?.idOf(path) === item.id ? path : null
+}
+async function appearing<T>(look: () => T | null, meanwhile?: () => Promise<unknown>): Promise<T | null> {
+  const until = Date.now() + PATIENCE
+  let found = look()
+  while (!found && Date.now() < until) {
+    await meanwhile?.()
+    await waited(LOOK)
+    found = look()
+  }
+  return found
 }
 async function openWhereKept(item: SharedItem): Promise<boolean> {
   if (!account.user) return false
   const holds = () => account.spaces.some((one) => one.id === item.space.id)
   if (!holds()) await account.loadSpaces().catch(() => undefined)
   if (!holds()) return false
-  const until = Date.now() + PATIENCE
-  let path = keptAt(item)
-  while (!path && Date.now() < until) {
-    const store = syncStore()
-    if (store?.engineReady && !store.passing) await store.pass()
-    await waited(LOOK)
-    path = keptAt(item)
-  }
+  const path = await appearing(
+    () => keptAt(item),
+    async () => {
+      const store = syncStore()
+      if (store?.engineReady && !store.passing) await store.pass()
+    },
+  )
   if (!path) return false
   const view = workspaceView()
   const space = spaceHolding(view.spaces, path)
@@ -53,12 +61,7 @@ export async function landInSpace(id: string): Promise<void> {
   await account.loadSpaces().catch(() => undefined)
   const store = syncStore()
   if (store) unawaited(store.pass().catch(() => false))
-  const until = Date.now() + PATIENCE
-  let space = keptSpace(id)
-  while (!space && Date.now() < until) {
-    await waited(LOOK)
-    space = keptSpace(id)
-  }
+  const space = await appearing(() => keptSpace(id))
   if (space) await workspaceView().showSpace(space.id)
 }
 function hold(token: string, root: string) {
