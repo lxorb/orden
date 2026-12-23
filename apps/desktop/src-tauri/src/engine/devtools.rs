@@ -70,7 +70,7 @@ fn read(page: &Page, message: &Value) {
         one(method, session, &params);
     }
 }
-fn answer(message: &Value) -> Result<Value, String> {
+pub(super) fn answer(message: &Value) -> Result<Value, String> {
     if let Some(error) = message.get("error") {
         return Err(error
             .get("message")
@@ -80,7 +80,7 @@ fn answer(message: &Value) -> Result<Value, String> {
     }
     Ok(message.get("result").cloned().unwrap_or(Value::Null))
 }
-fn asking(id: i64, method: &str, params: &Value, session: Option<&str>) -> Value {
+pub(super) fn asking(id: i64, method: &str, params: &Value, session: Option<&str>) -> Value {
     let mut message = json!({ "id": id, "method": method, "params": params });
     if let Some(session) = session {
         message["sessionId"] = Value::from(session);
@@ -214,6 +214,7 @@ mod tests {
             answer(&json!({ "id": 3, "error": { "code": -32000, "message": "No frame" } })),
             Err("No frame".to_string())
         );
+        assert_eq!(answer(&json!({ "id": 4 })), Ok(json!(null)));
     }
     #[test]
     fn a_call_names_its_session_only_when_it_has_one() {

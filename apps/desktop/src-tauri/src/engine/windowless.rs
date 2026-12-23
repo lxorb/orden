@@ -17,6 +17,7 @@ use cef::*;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
+use super::devtools::{answer, asking};
 use orden_agent_web::cdp;
 use orden_agent_web::engines::View;
 use orden_agent_web::engines::Windowless as _;
@@ -131,14 +132,10 @@ impl orden_agent_web::engines::Windowless for Windowless {
             return Err(LOST.into());
         }
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let mut message = json!({ "id": id, "method": method, "params": params });
-        if let Some(session) = session {
-            message["sessionId"] = Value::from(session);
-        }
         let (answered, answer) = sync_channel(1);
         self.page.waiting.held().insert(id, answered);
         let page = Arc::clone(&self.page);
-        let bytes = message.to_string().into_bytes();
+        let bytes = asking(i64::from(id), method, params, session).to_string().into_bytes();
         let posted = on_ui(move || {
             if host.send_dev_tools_message(Some(&bytes)) == 0 {
                 if let Some(waiting) = page.waiting.held().remove(&id) {
@@ -437,16 +434,6 @@ fn heard(page: &Arc<Page>, message: &Value) {
 fn send(page: &Arc<Page>, session: Option<&str>, method: &str, params: &Value) {
     let found = Windowless { label: page.owner.label.clone(), page: Arc::clone(page) };
     let _ = found.ask(session, method, params);
-}
-fn answer(message: &Value) -> Result<Value, String> {
-    if let Some(error) = message.get("error") {
-        return Err(error
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("the page refused")
-            .to_string());
-    }
-    Ok(message.get("result").cloned().unwrap_or(Value::Null))
 }
 fn settle(page: &Arc<Page>, number: Option<u64>, said: Said) {
     let held = {
@@ -1013,7 +1000,7 @@ wrap_load_handler! {
 mod tests {
     use serde_json::json;
 
-    use super::{answer, gone, loads, paired, quieting, signed_in, Said};
+    use super::{gone, loads, paired, quieting, signed_in, Said};
 
     #[test]
     fn a_page_whose_renderer_went_away_is_told_from_one_that_answers() {
@@ -1027,19 +1014,6 @@ mod tests {
         assert!(!gone(&json!({ "id": 3, "result": {} })));
         assert!(loads("Page.navigate") && loads("Fetch.continueRequest"));
         assert!(!loads("Accessibility.getFullAXTree") && !loads("Input.dispatchMouseEvent"));
-    }
-
-    #[test]
-    fn an_answer_is_its_result_or_the_agent_s_words() {
-        assert_eq!(
-            answer(&json!({ "id": 3, "result": { "data": "x" } })),
-            Ok(json!({ "data": "x" }))
-        );
-        assert_eq!(
-            answer(&json!({ "id": 3, "error": { "code": -32000, "message": "No node" } })),
-            Err("No node".to_string())
-        );
-        assert_eq!(answer(&json!({ "id": 4 })), Ok(serde_json::Value::Null));
     }
     #[test]
     fn an_agent_page_takes_its_own_sign_ins() {
