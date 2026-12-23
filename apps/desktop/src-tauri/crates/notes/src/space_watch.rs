@@ -3,6 +3,8 @@ mod known;
 mod walk;
 mod watching;
 
+#[cfg(test)]
+pub(crate) use walk::folder_there;
 pub(crate) use walk::ignored;
 pub use walk::{mark_of, says_gone, space_files, Found, SpaceFiles};
 

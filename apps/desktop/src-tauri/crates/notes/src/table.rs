@@ -1,0 +1,164 @@
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine as _;
+use orden_base::paths::{Taken, TRASH};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf, MAIN_SEPARATOR};
+
+use crate::notes::{self, held, Was};
+use crate::space_watch::folder_there;
+use crate::trash;
+
+const TABLE: &str = include_str!("../../../../src/lib/web-backend/test/file-commands.json");
+const FIELDS: [&str; 6] = ["token", "id", "from", "trashedAt", "modified", "created"];
+type Files = BTreeMap<String, Value>;
+
+#[derive(Deserialize)]
+struct Case {
+    name: String,
+    given: Files,
+    steps: Vec<Vec<Value>>,
+    after: Files,
+    #[serde(default)]
+    trash: Files,
+}
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Args {
+    path: String,
+    from: String,
+    to: String,
+    content: String,
+    bytes: String,
+    kind: String,
+    id: String,
+    fresh: Option<String>,
+    taken: Taken,
+    alone: bool,
+    arrived: bool,
+    was: Option<Was>,
+}
+fn under(root: &Path, rel: &str) -> PathBuf {
+    rel.split('/').filter(|part| !part.is_empty()).fold(root.to_path_buf(), |at, one| at.join(one))
+}
+fn body(bytes: Vec<u8>) -> Value {
+    String::from_utf8(bytes)
+        .map_or_else(|error| json!({ "base64": BASE64.encode(error.as_bytes()) }), Value::String)
+}
+fn files_in(folder: &Path, above: &str, into: &mut Files) {
+    let mut empty = true;
+    for entry in fs::read_dir(folder).into_iter().flatten().map(|entry| entry.expect("an entry")) {
+        empty = false;
+        let rel = format!("{above}{}", entry.file_name().to_string_lossy());
+        if entry.path().is_dir() {
+            files_in(&entry.path(), &format!("{rel}/"), into);
+        } else {
+            into.insert(rel, body(fs::read(entry.path()).expect("a file")));
+        }
+    }
+    if empty && !above.is_empty() {
+        into.insert(above.to_owned(), Value::Null);
+    }
+}
+fn asked(base: &Path, root: &Path, command: &str, args: Value) -> Result<Value, String> {
+    fn told(answer: impl Serialize) -> Result<Value, String> {
+        serde_json::to_value(answer).map_err(|error| error.to_string())
+    }
+    let args: Args = serde_json::from_value(args).map_err(|error| error.to_string())?;
+    let [path, from, to] = [&args.path, &args.from, &args.to].map(|rel| under(root, rel));
+    let was = args.was.as_ref();
+    if let (Some(top), "write_note" | "write_bytes") = (&args.fresh, command) {
+        let bytes = if command == "write_note" { &args.content } else { &args.bytes };
+        let top = under(root, top);
+        return told(notes::fresh_unless_was(&path, &top, bytes.as_bytes(), args.taken, was)?);
+    }
+    match command {
+        "read_note" => told(notes::words_of(&path)?),
+        "look_note" => told(notes::looked(&path)),
+        "file_stamp" => told(notes::stamp_of(&path)?),
+        "file_there" => told(notes::there_or_unsure(&path)),
+        "root_there" => told(folder_there(&path)),
+        "write_note" => {
+            told(notes::note_asked(base, &path, &args.path, &args.content, args.arrived, was)?)
+        }
+        "write_bytes" => {
+            told(notes::bytes_over(&path, &args.path, args.bytes.as_bytes(), was, held)?)
+        }
+        "delete_note" => told(notes::deleted(&path, was)?),
+        "rename_note" => told(notes::renamed_as(&from, &to, false, args.alone, args.arrived)?),
+        "copy_path" => told(notes::copied(&from, &to)?),
+        "create_folder" => told(notes::folder_made(&path)?),
+        "fresh_folder" => told(notes::fresh_folder_at(&path)?),
+        "delete_folder" => trash::gone_from(base, &path).map(|_| Value::Null),
+        "remove_empty_folder" => told(notes::emptied(&path)?),
+        "trash_item" => {
+            told(trash::binned(base, &path, args.kind, args.alone, args.arrived, was, held)?)
+        }
+        "trash_words" => told(trash::words_kept(base, &path, &args.content)?),
+        "restore_trash" => told(trash::tests::restored_now(base, &args.id)?),
+        _ => panic!("{command} is not in the table's words"),
+    }
+}
+fn bare(root: &Path, mut said: Value) -> Value {
+    if let Value::Object(fields) = &mut said {
+        fields.retain(|name, _| !FIELDS.contains(&name.as_str()));
+    }
+    let inside = format!("{}{MAIN_SEPARATOR}", root.display());
+    match said.as_str().and_then(|path| path.strip_prefix(&inside)) {
+        Some(rel) => json!(rel.replace(MAIN_SEPARATOR, "/")),
+        None => said,
+    }
+}
+#[test]
+fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
+    let cases: Vec<Case> = serde_json::from_str(TABLE).expect("the table");
+    for Case { name, given, steps, after, trash } in cases {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (base, root) = (dir.path(), dir.path().join("Space"));
+        fs::create_dir(&root).expect("the space");
+        for (rel, words) in given {
+            let at = under(&root, &rel);
+            if rel.ends_with('/') {
+                fs::create_dir_all(&at).expect("a folder");
+                continue;
+            }
+            fs::create_dir_all(at.parent().expect("a folder")).expect("the folder above");
+            let bytes = match words["base64"].as_str() {
+                Some(coded) => BASE64.decode(coded).expect("bytes"),
+                None => words.as_str().expect("words").as_bytes().to_vec(),
+            };
+            fs::write(at, bytes).expect("a file");
+        }
+        let (mut token, mut binned) = (Value::Null, Value::Null);
+        for step in steps {
+            let command = step[0].as_str().expect("a command");
+            let mut args = step[1].clone();
+            if args["was"] == "read" {
+                args["was"] = json!({ "token": token });
+            }
+            if args["id"] == "binned" {
+                args["id"] = binned.clone();
+            }
+            let said = asked(base, &root, command, args.clone())
+                .unwrap_or_else(|_| json!({ "refused": true }));
+            token = said.get("token").cloned().unwrap_or(token);
+            if said.get("trashedAt").is_some() {
+                binned = said["id"].clone();
+            }
+            let answer = step.get(2).cloned().unwrap_or_default();
+            assert_eq!(bare(&root, said), answer, "{name}: {command} {args}");
+        }
+        let mut left = Files::new();
+        files_in(&root, "", &mut left);
+        assert_eq!(left, after, "{name}");
+        let mut held = Files::new();
+        for slot in fs::read_dir(base.join(TRASH)).into_iter().flatten().flatten() {
+            if trash::is_slot(&slot.file_name().to_string_lossy()) {
+                files_in(&slot.path(), "", &mut held);
+            }
+        }
+        assert_eq!(held, trash, "{name}");
+    }
+}

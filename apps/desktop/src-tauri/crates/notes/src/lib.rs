@@ -10,6 +10,8 @@ pub mod outside;
 pub mod papers;
 pub mod space_watch;
 pub mod spaces;
+#[cfg(test)]
+mod table;
 pub mod themes;
 pub mod trash;
 pub mod tree;

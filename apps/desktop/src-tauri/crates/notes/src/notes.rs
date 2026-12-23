@@ -213,16 +213,26 @@ pub async fn write_note(
                 let taken = taken.unwrap_or_default();
                 return fresh_unless_was(&target, &top, content.as_bytes(), taken, was.as_ref());
             }
-            let spaces = spaces_dir(&app)?;
-            if !may_arrive(arrived) && !target.exists() && below(&spaces, &target).is_some() {
-                named_for_every_machine(&target)?;
-            }
-            let Some(was) = was else {
-                return note_written(&spaces, &target, &path, &content);
-            };
-            written_if(&spaces, &target, &path, &content, &was, held)
+            let arrived = may_arrive(arrived);
+            note_asked(&spaces_dir(&app)?, &target, &path, &content, arrived, was.as_ref())
         })
         .await
+}
+pub(crate) fn note_asked(
+    spaces: &Path,
+    target: &Path,
+    shown: &str,
+    content: &str,
+    arrived: bool,
+    was: Option<&Was>,
+) -> Result<Wrote, String> {
+    if !arrived && !target.exists() && below(spaces, target).is_some() {
+        named_for_every_machine(target)?;
+    }
+    match was {
+        Some(was) => written_if(spaces, target, shown, content, was, held),
+        None => note_written(spaces, target, shown, content),
+    }
 }
 pub fn fresh_unless_was(
     target: &Path,
@@ -437,12 +447,15 @@ pub async fn delete_note(
         })
         .await
 }
-fn deleted(target: &Path, was: Option<&Was>) -> Result<Wrote<()>, String> {
+pub(crate) fn deleted(target: &Path, was: Option<&Was>) -> Result<Wrote<()>, String> {
     let wrote = match was {
         Some(was) => removed_if(target, was, held)?,
-        None => fs::remove_file(target)
-            .map(|()| Wrote::Landed(()))
-            .map_err(|error| cannot("delete", target, &error))?,
+        None => match fs::remove_file(target) {
+            Err(error) if says_gone(&error) => return Ok(Wrote::Landed(())),
+            done => done
+                .map(|()| Wrote::Landed(()))
+                .map_err(|error| cannot("delete", target, &error))?,
+        },
     };
     if wrote == Wrote::Landed(()) {
         drop_held(target);
@@ -484,7 +497,7 @@ pub async fn rename_note(
 fn renamed(source: &Path, target: &Path, hold: bool, alone: bool) -> Result<(), String> {
     renamed_as(source, target, hold, alone, false)
 }
-fn renamed_as(
+pub(crate) fn renamed_as(
     source: &Path,
     target: &Path,
     hold: bool,
@@ -532,7 +545,7 @@ pub async fn copy_path(app: AppHandle, from: String, to: String) -> Result<(), S
         })
         .await
 }
-fn copied(source: &Path, target: &Path) -> Result<(), String> {
+pub(crate) fn copied(source: &Path, target: &Path) -> Result<(), String> {
     named_for_every_machine(target)?;
     into_itself(source, target)?;
     if let Some(there) = paper_in_the_way(source, target, same_entry) {
@@ -565,16 +578,15 @@ pub async fn create_folder(
 pub async fn fresh_folder(app: AppHandle, path: String) -> Result<String, String> {
     trees_of(&app, &[&path])
         .held_off(move || -> Result<String, String> {
-            let wanted = in_spaces(&app, &path)?;
-            named_for_every_machine(&wanted)?;
-            fresh_folder_at(&wanted).map(|made| made.display().to_string())
+            fresh_folder_at(&in_spaces(&app, &path)?).map(|made| made.display().to_string())
         })
         .await
 }
 pub fn fresh_folder_at(wanted: &Path) -> Result<PathBuf, String> {
+    named_for_every_machine(wanted)?;
     orden_base::paths::claimed(wanted, None, |_| false)
 }
-fn folder_made(target: &Path) -> Result<(), String> {
+pub(crate) fn folder_made(target: &Path) -> Result<(), String> {
     for folder in target.ancestors().take_while(|folder| !folder.exists()) {
         named_for_every_machine(folder)?;
     }
@@ -654,14 +666,10 @@ fn may_arrive(arrived: Option<bool>) -> bool {
 pub fn file_there(app: AppHandle, path: String) -> Result<bool, String> {
     Ok(there_or_unsure(&openable(&app, &path)?))
 }
-fn there_or_unsure(target: &Path) -> bool {
+pub(crate) fn there_or_unsure(target: &Path) -> bool {
     match fs::symlink_metadata(target) {
         Ok(_) => true,
-        Err(error) => {
-            !crate::space_watch::says_gone(&error)
-                || under_a_dead_link(target)
-                || kept_aside(target)
-        }
+        Err(error) => !says_gone(&error) || under_a_dead_link(target) || kept_aside(target),
     }
 }
 fn under_a_dead_link(target: &Path) -> bool {
@@ -692,7 +700,7 @@ fn taken(target: &Path) -> bool {
 pub fn stamp_of(target: &Path) -> Result<Option<Stamp>, String> {
     let data = match fs::metadata(target) {
         Ok(data) => data,
-        Err(error) if crate::space_watch::says_gone(&error) => return Ok(None),
+        Err(error) if says_gone(&error) => return Ok(None),
         Err(error) => return Err(cannot("read", target, &error)),
     };
     Ok(data.is_file().then(|| Stamp {
