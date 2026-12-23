@@ -14,7 +14,7 @@ import { ChatEngine } from './engine'
 import { ChatFiles } from './files.svelte'
 import { heldFiles } from './held-files.svelte'
 import { Once } from './once'
-import { forgetMoves, ownMoved, startedFor } from './places'
+import { forgetMoves, ownPointersHere, ownPointersOf } from './places'
 import { Pointed } from './pointed'
 import { chatName } from './pointers'
 import { linksTo, searchCopy } from './search'
@@ -96,10 +96,10 @@ class Store {
   readonly placesHeard = {
     seen: (root: string | null, paths: readonly string[]) => this.pointed?.seen(root, paths),
     moved: async (from: string | null, to: string | null) => {
-      if (from !== null && to !== null) ownMoved(from, to)
+      if (from !== null && to !== null) ownPointersHere()?.moved(from, to)
       await this.pointed?.moved(from, to)
     },
-    folderMoved: ownMoved,
+    folderMoved: (from: string, to: string) => ownPointersHere()?.moved(from, to),
     lookAgain: () => this.pointed?.look(),
   }
   async start(id: string | null): Promise<void> {
@@ -112,7 +112,6 @@ class Store {
     const where = await this.on.places()
     if (this.wanted !== id || this.account !== null) return
     this.account = id
-    startedFor(id)
     if (where && !this.followed) where.follow(this.placesHeard)
     this.followed ||= where !== null
     const engine = new ChatEngine(
@@ -137,7 +136,7 @@ class Store {
     const row = (chat: string) => (engine.lists(chat) ? engine.rowOf(chat) : null)
     const draw = () => this.drawList()
     const counts = new Counts(cache, { row, draw, me: () => this.me, hidden: () => this.hidden })
-    const pointed = where && new Pointed(where, { row, refresh, draw })
+    const pointed = where && new Pointed(where, ownPointersOf(id), { row, refresh, draw })
     const here: Here = { engine, cache, counts, pointed, drafts }
     this.here = here
     this.takeBlocks(keptBlocks(id), false)

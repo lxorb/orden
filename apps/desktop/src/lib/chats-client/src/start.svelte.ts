@@ -4,11 +4,12 @@ import { account } from '../../accounts/src/api'
 import { hub } from '../../hub/src/api'
 import { chatsOn } from '../../gates/src/api'
 import { isMobile, log } from '../../platform/src/api'
+import { idHere } from './server'
 import { chats } from './store.svelte'
 import { unreadIn } from './unread'
 import { holdsIn } from './view/here'
 
-const who = () => (chatsOn() ? (account.user?.id ?? account.guest?.id ?? null) : null)
+const who = () => (chatsOn() ? idHere() : null)
 const again = () => chats.start(who()).catch((error: unknown) => log('warn', `chats: ${String(error)}`))
 const reached = () => void again().then(() => chats.reconnected())
 $effect.root(() => {
@@ -19,8 +20,8 @@ $effect.root(() => {
 })
 registerSidebarPart({
   id: 'chats',
-  unreadIn: (root) => (chatsOn() && account.me ? unreadIn(chats.list, root, Date.now()) : 0),
-  holdsIn: (root) => chatsOn() && !!account.me && holdsIn(chats.list, root),
+  unreadIn: (root) => (chatsOn() && account.accountId ? unreadIn(chats.list, root, Date.now()) : 0),
+  holdsIn: (root) => chatsOn() && !!account.accountId && holdsIn(chats.list, root),
 })
 account.forgetWithSession((_kept, accountGone) => void chats.forget(accountGone))
 hub.on('chat', (frame) => chats.poked(frame.said))

@@ -2,7 +2,7 @@ import { unawaited } from '@orden/contracts'
 import type { ChatRow } from '@orden/chats/wire'
 import type { ChatPlace, ChatPlaces } from '@orden/contracts'
 import { inFront, samePath, within } from '../../platform/src/api'
-import { keepOwnPointer, ownPointer, ownPointers } from './places'
+import type { OwnPointers } from './places'
 
 const LOOK_FIRST = 2000
 const LOOK_AGAIN = 30_000
@@ -20,6 +20,7 @@ export class Pointed {
   private stopped = false
   constructor(
     readonly where: ChatPlaces,
+    private readonly own: OwnPointers,
     private readonly rows: Rows,
   ) {}
   at(chat: string): ChatPlace | null {
@@ -53,7 +54,7 @@ export class Pointed {
   private rank(chat: string, place: ChatPlace): number {
     const space = this.rows.row(chat)?.space
     const home = space !== undefined && this.where.remoteOf(place.root) === space ? 2 : 0
-    const own = ownPointer(chat)
+    const own = this.own.of(chat)
     return home + (own !== null && samePath(own, place.path) ? 1 : 0)
   }
   async look(): Promise<void> {
@@ -72,13 +73,13 @@ export class Pointed {
     if (!found || this.stopped) return
     const mayBeThere = (path: string) => unread.some((root) => within(root, path) !== null)
     for (const [chat, place] of found) {
-      const own = ownPointer(chat)
+      const own = this.own.of(chat)
       if (own !== null && mayBeThere(own)) continue
       const ranks = [...(ranked.get(chat)?.values() ?? [])]
       const top = ranks.reduce((high, one) => Math.max(high, one), -Infinity)
-      keepOwnPointer(chat, ranks.filter((one) => one === top).length > 1 ? null : place.path)
+      this.own.keep(chat, ranks.filter((one) => one === top).length > 1 ? null : place.path)
     }
-    for (const [chat, path] of ownPointers()) if (!found.has(chat) && !mayBeThere(path)) keepOwnPointer(chat, null)
+    for (const [chat, path] of this.own.all()) if (!found.has(chat) && !mayBeThere(path)) this.own.keep(chat, null)
     for (const [chat, place] of this.places) if (!found.has(chat) && mayBeThere(place.path)) found.set(chat, place)
     const went = [...this.places.keys()].filter((chat) => !found.has(chat))
     for (const chat of went) this.gone.add(chat)
@@ -100,7 +101,7 @@ export class Pointed {
     const chat = await this.where.read(place.path)
     if (!chat) return
     this.places.set(chat, place)
-    keepOwnPointer(chat, place.path)
+    this.own.keep(chat, place.path)
   }
   async moved(from: string | null, to: string | null): Promise<void> {
     const before = [...this.places].find(([, place]) => from !== null && place.path === from)?.[0]

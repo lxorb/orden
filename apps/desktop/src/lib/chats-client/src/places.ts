@@ -1,36 +1,37 @@
-import { account } from '../../accounts/src/api'
 import { isString, joinPath, Kept, recordOf, within, withOrWithout } from '../../platform/src/api'
+import { idHere } from './server'
 
 const KEY = 'orden:chat-own-pointers'
-let current: string | null = null
-export function startedFor(id: string): void {
-  current = id
-}
-function who(): string | null {
-  return current ?? account.user?.id ?? account.guest?.id ?? null
-}
-const own = new Map<string, Kept<Record<string, string>>>()
-function owned(): Kept<Record<string, string>> | null {
-  const id = who()
-  if (!id) return null
-  const kept = own.get(id) ?? new Kept(`${KEY}:${id}`, (saved) => recordOf(saved, isString))
-  own.set(id, kept)
-  return kept
-}
-export function ownPointer(chat: string): string | null {
-  return owned()?.value[chat] ?? null
-}
-export function ownPointers(): [string, string][] {
-  return Object.entries(owned()?.value ?? {})
-}
-export function keepOwnPointer(chat: string, path: string | null): void {
-  if (ownPointer(chat) !== path) owned()?.change((held) => withOrWithout(held, chat, path))
-}
-export function ownMoved(from: string, to: string): void {
-  for (const [chat, path] of ownPointers()) {
-    const inside = within(from, path)
-    if (inside !== null) keepOwnPointer(chat, inside ? joinPath(to, inside) : to)
+export class OwnPointers {
+  private readonly kept: Kept<Record<string, string>>
+  constructor(account: string) {
+    this.kept = new Kept(`${KEY}:${account}`, (saved) => recordOf(saved, isString))
   }
+  of(chat: string): string | null {
+    return this.kept.value[chat] ?? null
+  }
+  all(): [string, string][] {
+    return Object.entries(this.kept.value)
+  }
+  keep(chat: string, path: string | null): void {
+    if (this.of(chat) !== path) this.kept.change((held) => withOrWithout(held, chat, path))
+  }
+  moved(from: string, to: string): void {
+    for (const [chat, path] of this.all()) {
+      const inside = within(from, path)
+      if (inside !== null) this.keep(chat, inside ? joinPath(to, inside) : to)
+    }
+  }
+}
+const known = new Map<string, OwnPointers>()
+export function ownPointersOf(account: string): OwnPointers {
+  const own = known.get(account) ?? new OwnPointers(account)
+  known.set(account, own)
+  return own
+}
+export function ownPointersHere(): OwnPointers | null {
+  const id = idHere()
+  return id === null ? null : ownPointersOf(id)
 }
 const moves = new Map<string, string>()
 export function movedHere(chat: string, space: string): void {
