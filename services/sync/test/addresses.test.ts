@@ -18,6 +18,11 @@ function codeIn(said: string): string {
   if (!found) throw new Error(`no code was sent:\n${said}`)
   return `${found[1]}${found[2]}`
 }
+function undoIn(said: string): string {
+  const undo = /\/v1\/account\/undo\/([a-f0-9]+)/.exec(said)?.[1]
+  if (!undo) throw new Error(`no way back was sent:\n${said}`)
+  return undo
+}
 async function confirmed(
   email: string,
   as: 'primary' | 'second',
@@ -163,8 +168,7 @@ describe('changing the address (#2029)', () => {
     expect(memberRows()).toEqual([{ email: 'ann@new.example' }])
     expect(mailed).toContain('ann@example.com')
     expect(mailed).toContain('Your Orden address was changed')
-    const undo = /\/v1\/account\/undo\/([a-f0-9]+)/.exec(mailed)?.[1]
-    expect(undo).toBeDefined()
+    const undo = undoIn(mailed)
     expect((await call(env, `/v1/account/undo/${undo}`)).status).toBe(200)
     expect((await call<Addresses>(env, '/v1/account/addresses', { token })).json.email).toBe('ann@new.example')
     const undone = await call(env, `/v1/account/undo/${undo}`, { method: 'POST' })
@@ -172,6 +176,31 @@ describe('changing the address (#2029)', () => {
     expect(memberRows()).toEqual([{ email: 'ann@example.com' }])
     expect((await call(env, '/v1/me', { token })).status).toBe(401)
     expect((await call(env, `/v1/account/undo/${undo}`, { method: 'POST' })).status).toBe(404)
+  })
+  test('undone gives back every address and signs every device out, whatever changed since', async () => {
+    await confirmed('ann@home.example', 'second')
+    const first = undoIn((await confirmed('ann@new.example', 'primary')).mailed)
+    env.db.exec('update cached set until = until - 1000')
+    const later = undoIn((await confirmed('ann@newer.example', 'primary')).mailed)
+    await call(env, '/v1/account/addresses/second', { token, method: 'DELETE' })
+    expect((await call(env, `/v1/account/undo/${first}`, { method: 'POST' })).status).toBe(200)
+    expect((await call(env, '/v1/me', { token })).status).toBe(401)
+    expect((await call(env, `/v1/account/undo/${later}`, { method: 'POST' })).status).toBe(404)
+    const back = await signIn(env, 'ann@home.example')
+    expect((await call<Addresses>(env, '/v1/account/addresses', { token: back })).json).toEqual({
+      email: 'ann@example.com',
+      second: 'ann@home.example',
+    })
+  })
+  test('is undone in one step: where any part of it fails nothing has changed, and the link still works', async () => {
+    const undo = undoIn((await confirmed('ann@new.example', 'primary')).mailed)
+    const press = () => call(env, `/v1/account/undo/${undo}`, { method: 'POST' })
+    env.db.exec("create trigger down before delete on cached begin select raise(abort, 'down'); end")
+    expect((await press()).status).toBe(500)
+    expect((await call<Addresses>(env, '/v1/account/addresses', { token })).json.email).toBe('ann@new.example')
+    env.db.exec('drop trigger down')
+    expect((await press()).status).toBe(200)
+    expect((await call(env, '/v1/me', { token })).status).toBe(401)
   })
   test('to an address another account holds is refused, and the account keeps its own', async () => {
     await signIn(env, 'bob@example.com')

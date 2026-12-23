@@ -60,19 +60,31 @@ function secondRow(env: Env, userId: string, email: string) {
     now(),
   )
 }
-function asPrimary(env: Env, userId: string, from: string, to: string, keep: boolean) {
-  return env.DB.batch([
-    env.DB.prepare('delete from user_addresses where user_id = ? and email = ?').bind(userId, to),
-    env.DB.prepare('update users set email = ?3 where id = ?1 and email = ?2').bind(userId, from, to),
-    ...(keep ? [secondRow(env, userId, from)] : []),
-    ...movedAddress(env, from, to),
-  ])
+interface Addresses {
+  email: string
+  second: string | null
 }
-async function moved(env: Env, user: User, to: string, keep: boolean): Promise<void> {
-  await asPrimary(env, user.id, user.email, to, keep)
+function signingInWith(env: Env, userId: string, from: string, to: Addresses): D1PreparedStatement[] {
+  const joining = new Set([from, ...(to.second ? [to.second] : [])])
+  joining.delete(to.email)
+  return [
+    env.DB.prepare('delete from user_addresses where user_id = ?').bind(userId),
+    env.DB.prepare('update users set email = case when email = ?2 then ?3 end where id = ?1').bind(
+      userId,
+      from,
+      to.email,
+    ),
+    ...(to.second ? [secondRow(env, userId, to.second)] : []),
+    ...[...joining].flatMap((address) => movedAddress(env, address, to.email)),
+  ]
+}
+async function changed(env: Env, user: User, second: string | null, to: Addresses): Promise<void> {
   const token = randomToken()
-  await cacheRow(env, UNDO, await sha256(token), `${user.id}:${user.email}:${to}`, UNDO_FOR).run()
-  const said = addressMovedMessage(to, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
+  await env.DB.batch([
+    ...signingInWith(env, user.id, user.email, to),
+    cacheRow(env, UNDO, await sha256(token), [user.id, user.email, to.email, second ?? ''].join(':'), UNDO_FOR),
+  ])
+  const said = addressMovedMessage(to.email, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
   await mailer(env).send(user.email, said.subject, said)
 }
 export const addresses = new Hono<App>()
@@ -112,8 +124,9 @@ addresses.post('/', async (context) => {
   if (email === user.email) return context.json({ error: YOURS }, 409)
   const refused = await spendCode(env, email, code, TOOK_TOO_LONG)
   if (refused) return context.json({ error: refused.error }, refused.status)
+  const second = await secondOf(env, user.id)
   try {
-    if (as === 'primary') await moved(env, user, email, false)
+    if (as === 'primary') await changed(env, user, second, { email, second: second === email ? null : second })
     else {
       await env.DB.batch([
         env.DB.prepare('delete from user_addresses where user_id = ?').bind(user.id),
@@ -131,7 +144,7 @@ addresses.post('/second/primary', async (context) => {
   const user = context.get('user')
   const second = await secondOf(context.env, user.id)
   if (!second) return context.json({ error: 'there is no second address' }, 404)
-  await moved(context.env, user, second, true)
+  await changed(context.env, user, second, { email: second, second: user.email })
   return context.json(await shown(context.env, user.id))
 })
 addresses.delete('/second', async (context) => {
@@ -152,8 +165,14 @@ function page(said: string, form = false): string {
   }</body>`
 }
 async function undoFor(env: Env, token: string) {
-  const [userId, was, to] = (await cachedValue(env, UNDO, await sha256(token)))?.split(':') ?? []
-  return userId && was && to ? { userId, was, to } : null
+  const [userId, was, to, second] = (await cachedValue(env, UNDO, await sha256(token)))?.split(':') ?? []
+  return userId && was && to ? { userId, was, to, second } : null
+}
+function undoSpent(env: Env, userId: string, key: string): D1PreparedStatement {
+  return env.DB.prepare(
+    `delete from cached where scope = ?1 and instr(value, ?2) = 1
+       and (key = ?3 or until > (select until from cached where scope = ?1 and key = ?3))`,
+  ).bind(UNDO, `${userId}:`, key)
 }
 addressUndo.get('/:token', async (context) => {
   const undo = await undoFor(context.env, context.req.param('token'))
@@ -168,18 +187,17 @@ addressUndo.post('/:token', async (context) => {
   const token = context.req.param('token')
   const undo = await undoFor(env, token)
   if (!undo) return context.html(page(EXPIRED), 404)
-  if ((await accountById(env, undo.userId))?.email !== undo.to) {
-    return context.html(page('The address of this account has changed again since.'), 409)
-  }
+  const { userId, was: email } = undo
+  const from = (await accountById(env, userId))?.email
+  if (!from) return context.html(page(EXPIRED), 404)
+  const second = undo.second && !(await takenBy(env, undo.second, userId)) ? undo.second : null
   try {
-    await asPrimary(env, undo.userId, undo.to, undo.was, false)
+    await endEverySession(env, userId, {
+      along: [...signingInWith(env, userId, from, { email, second }), undoSpent(env, userId, await sha256(token))],
+    })
   } catch (error) {
     if (!isTaken(error)) throw error
     return context.html(page(`${undo.was} belongs to another account now.`), 409)
   }
-  await endEverySession(env, undo.userId)
-  await env.DB.prepare('delete from cached where scope = ? and key = ?')
-    .bind(UNDO, await sha256(token))
-    .run()
   return context.html(page(`Your Orden account signs in with ${undo.was} again. Every device was signed out.`))
 })
