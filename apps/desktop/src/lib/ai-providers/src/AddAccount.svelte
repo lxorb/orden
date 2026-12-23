@@ -18,13 +18,15 @@
   let typed = $state('')
   let name = $state('')
   let baseUrl = $state('')
-  let busy = $state(false)
+  let asked = $state<symbol | null>(null)
   let trouble = $state('')
   const makers = $derived(makersOf(offered))
   const roads = $derived(maker ? roadsOf(maker, offered) : [])
   const hint = $derived(road ? ROAD_HINTS[road] : '')
   const brand = $derived(makers.find((one) => one.id === maker) ?? null)
-  const ready = $derived(!!road && !busy && (road === 'compatible' ? !!baseUrl.trim() : !keyed(road) || !!typed.trim()))
+  const ready = $derived(
+    !!road && !asked && (road === 'compatible' ? !!baseUrl.trim() : !keyed(road) || !!typed.trim()),
+  )
   $effect(() => {
     if (open) return
     maker = null
@@ -32,6 +34,7 @@
     clear()
   })
   function clear() {
+    asked = null
     typed = ''
     name = ''
     baseUrl = ''
@@ -50,16 +53,20 @@
   }
   async function add() {
     if (!road || !ready) return
-    busy = true
+    const mine = (asked = Symbol())
     trouble = ''
     const said = await onadd({
       kind: road,
       key: typed.trim(),
       name: name.trim(),
       baseUrl: baseUrl.trim(),
-    }).finally(() => (busy = false))
+    })
+      .then((answer) => (asked === mine ? answer : undefined))
+      .finally(() => {
+        if (asked === mine) asked = null
+      })
     if (said === null) onclose()
-    else trouble = said
+    else if (said !== undefined) trouble = said
   }
 </script>
 

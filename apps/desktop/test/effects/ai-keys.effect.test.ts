@@ -9,13 +9,14 @@ const world = vi.hoisted(() => ({
   asked: [] as { command: string; args: unknown }[],
   keys: new Map<string, string>(),
   file: { text: null as string | null, stamp: 0 },
+  signedIn: Promise.resolve(),
 }))
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
     world.asked.push({ command, args })
-    return Promise.resolve(command === 'chatgpt_sign_in' ? { email: 'me@example.com' } : null)
+    return command === 'chatgpt_sign_in' ? world.signedIn : Promise.resolve(null)
   },
 }))
 vi.mock('../../src/lib/ai-providers/src/accounts-file', () => ({
@@ -65,13 +66,15 @@ const button = (account: string, words: string) =>
   [...document.querySelectorAll<HTMLButtonElement>(`[data-account="${account}"] button`)].find(
     (one) => one.textContent.trim() === words,
   )
-async function add(maker: string, road: string | null, ...words: string[]) {
-  await open()
-  const steps = ['[data-add-account]', `[data-maker="${maker}"]`, ...(road ? [`[data-road="${road}"]`] : [])]
+function press(...steps: string[]) {
   for (const step of steps) {
     document.querySelector<HTMLButtonElement>(step)!.click()
     flushSync()
   }
+}
+async function add(maker: string, road: string | null, ...words: string[]) {
+  await open()
+  press('[data-add-account]', `[data-maker="${maker}"]`, ...(road ? [`[data-road="${road}"]`] : []))
   const form = document.querySelector<HTMLFormElement>('[data-step="connect"]')!
   for (const [at, word] of words.entries()) {
     const field = form.querySelectorAll('input')[at]!
@@ -113,4 +116,20 @@ test('an account is added with its key, a server with its address, and ChatGPT o
   expect((await add('openai', 'chatgpt')).kind).toBe('chatgpt')
   const { name } = world.asked.find((one) => one.command === 'chatgpt_sign_in')!.args as { name: string }
   expect(ai.logins).toEqual({ chatgpt: `chatgpt/${name}` })
+})
+test('a sign-in whose sheet was closed says nothing to the sheet opened since', async () => {
+  let end: () => void = () => undefined
+  world.signedIn = new Promise((done) => (end = done))
+  await open()
+  const connecting = ['[data-add-account]', '[data-maker="openai"]', '[data-road="chatgpt"]']
+  press(...connecting, '[type="submit"]')
+  await vi.waitFor(() => expect(world.asked.map((one) => one.command)).toContain('chatgpt_sign_in'))
+  press('[aria-label="Close"]')
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+  press(...connecting)
+  expect(document.querySelector('[type="submit"]')).toHaveProperty('disabled', false)
+  end()
+  await vi.waitFor(() => expect(ai.accounts).toHaveLength(1))
+  await settle()
+  expect(document.querySelector('[data-step="connect"]')).not.toBeNull()
 })
