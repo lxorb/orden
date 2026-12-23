@@ -95,7 +95,7 @@
   "scripts/extensions-drive.py": 22,
   "scripts/extensions-signin-drive.py": 10,
   "scripts/extensions-store-drive.py": 24,
-  "scripts/extensions-web-data-drive.py": 12,
+  "scripts/extensions-web-data-drive.py": 13,
   "scripts/fake-ai-cli.mjs": 3,
   "scripts/flash-drive.py": 5,
   "scripts/frame-drive.py": 10,

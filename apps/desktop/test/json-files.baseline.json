@@ -14,5 +14,6 @@
   "apps/desktop/src-tauri/crates/pty/src/terminal/hold.rs": 2,
   "apps/desktop/src-tauri/crates/pty/src/terminal/shells.rs": 1,
   "apps/desktop/src-tauri/crates/secrets/src/chatgpt.rs": 3,
+  "apps/desktop/src-tauri/crates/store/src/ai_accounts.rs": 1,
   "apps/desktop/src-tauri/crates/store/src/ai_threads.rs": 1
 }
