@@ -14,7 +14,7 @@ import Plus from 'lucide/dist/esm/icons/plus.mjs'
 import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import Tag from 'lucide/dist/esm/icons/tag.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
-import { type Group, groupName, type Row, type SelectOption, type Value } from '@orden/bases'
+import { type Row, type SelectOption, type Value } from '@orden/bases'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -67,24 +67,19 @@ export interface ColumnAsk {
   kit: Kit
   event: MouseEvent
   property: string
-  group: Group
   name: string
   option: SelectOption | undefined
   unlisted: boolean
   names: readonly string[]
   rename: () => void
   move: (step: -1 | 1) => void
-  extra?: MenuEntry[]
 }
 export function columnEntries(ask: ColumnAsk): MenuEntry[] {
-  const { kit, event, property, group, option, unlisted, names } = ask
-  const name = groupName(group.key)
+  const { kit, event, property, name, option, unlisted, names } = ask
   const base = kit.live.base
   const options = base ? optionsAt(base, property) : []
   const at = names.indexOf(name)
-  const valued = group.key !== null && name !== ''
   return [
-    ...(ask.extra ?? []),
     ...(option || unlisted ? [{ label: 'Rename', icon: Pencil, run: ask.rename }] : []),
     ...(option
       ? [
@@ -104,7 +99,7 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
           ]),
         ]
       : []),
-    ...(unlisted && valued
+    ...(unlisted
       ? [
           { label: 'Add as option', icon: Plus, run: () => kit.changeBase(addOption, property, name) },
           ...(options.length
