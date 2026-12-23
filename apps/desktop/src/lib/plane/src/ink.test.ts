@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { INK_TOOLS, type InkPoint, type InkStroke, packed, strokeOf } from '@orden/markdown/canvas'
 import { bounds, type Point } from './geometry'
-import type { PenTraits } from './contacts'
 import {
   cardsInLasso,
   assisted,
@@ -691,22 +690,11 @@ describe('which way the pen is leaning, as the ink reads it', () => {
   })
 })
 describe('one sample of one pen, whatever platform it came from', () => {
-  function traits(over: Partial<PenTraits> = {}): PenTraits {
-    return {
-      shape: 'windows',
-      gain: 1,
-      coalesced: true,
-      predicted: true,
-      lean: 'tilt',
-      force: 'reported',
-      ...over,
-    }
-  }
   test('is an S Pen: pressure and two tilts, taken as they came', () => {
     expect(
       penFelt(
         { pointerType: 'pen', button: -1, buttons: 1, pressure: 0.7, tiltX: 8, tiltY: -3 },
-        traits({ shape: 'android' }),
+        { flat: false, gain: 1 },
       ),
     ).toEqual({ pressure: 0.7, tiltX: 8, tiltY: -3 })
   })
@@ -722,7 +710,7 @@ describe('one sample of one pen, whatever platform it came from', () => {
         altitudeAngle: Math.PI / 4,
         azimuthAngle: 0,
       },
-      traits({ shape: 'apple', gain: 0.8, lean: 'spherical' }),
+      { flat: false, gain: 0.8 },
     )
     expect(felt.tiltX).toBe(45)
     expect(felt.pressure).toBeGreaterThan(0.25)
@@ -731,7 +719,7 @@ describe('one sample of one pen, whatever platform it came from', () => {
     expect(
       penFelt(
         { pointerType: 'pen', button: -1, buttons: 1, pressure: 0.03, tiltX: 0, tiltY: 0 },
-        traits({ shape: 'chromeos', force: 'flat' }),
+        { flat: true, gain: 1 },
       ),
     ).toEqual({ pressure: 0.5, tiltX: 0, tiltY: 0 })
   })
@@ -740,7 +728,7 @@ describe('one sample of one pen, whatever platform it came from', () => {
       expect(
         penFelt(
           { pointerType, button: 0, buttons: 1, pressure: 0, tiltX: 40, tiltY: 40 },
-          traits({ shape: 'apple', gain: 0.8 }),
+          { flat: false, gain: 0.8 },
         ),
       ).toEqual({ pressure: 0.5, tiltX: 0, tiltY: 0 })
     }

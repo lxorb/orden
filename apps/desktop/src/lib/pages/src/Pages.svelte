@@ -452,12 +452,7 @@
   const contacts = new Contacts()
   const right = new RightPan()
   $effect(() => holdFreeScroll())
-  const stylus = new Stylus({
-    agent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
-    touch: viewport.touch,
-    coalesced: typeof PointerEvent !== 'undefined' && 'getCoalescedEvents' in PointerEvent.prototype,
-    predicted: typeof PointerEvent !== 'undefined' && 'getPredictedEvents' in PointerEvent.prototype,
-  })
+  const stylus = new Stylus(navigator)
   type Gesture =
     | ({ kind: 'draw'; id: number; page: string; began: number; on: Camera; leaves?: boolean } & Drawn<InkStroke>)
     | {
@@ -543,7 +538,7 @@
     return {
       x: point.x,
       y: point.y,
-      ...penFelt(event, stylus.traits),
+      ...penFelt(event, stylus),
       t: Math.max(0, Math.round(event.timeStamp - began)),
     }
   }

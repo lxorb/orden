@@ -105,7 +105,6 @@
     step,
   } from './pointer'
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
-  import { Trace } from './trace'
   import { CanvasStore } from './store.svelte'
   import { InkIndex } from './ink-grid'
   import { Rubbing } from './rub'
@@ -598,7 +597,7 @@
     return {
       x: point.x,
       y: point.y,
-      ...penFelt(event, stylus.traits),
+      ...penFelt(event, stylus),
       t: Math.max(0, Math.round(event.timeStamp - began)),
     }
   }
@@ -778,29 +777,7 @@
       drop: () => menu.hide(),
     })
   })
-  const stylus = new Stylus({
-    agent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
-    touch: typeof navigator === 'undefined' ? false : navigator.maxTouchPoints > 0,
-    coalesced: typeof PointerEvent === 'function' && 'getCoalescedEvents' in PointerEvent.prototype,
-    predicted: typeof PointerEvent === 'function' && 'getPredictedEvents' in PointerEvent.prototype,
-  })
-  const trace = new Trace()
-  let traced = $state('')
-  let profile = $state(stylus.line)
-  function note(what: string, event: PointerEvent) {
-    if (stylus.saw(event)) profile = stylus.line
-    if (
-      trace.note({
-        what,
-        kind: event.pointerType,
-        button: event.button,
-        buttons: event.buttons,
-        id: event.pointerId,
-      })
-    ) {
-      traced = trace.line
-    }
-  }
+  const stylus = new Stylus(navigator)
   let lastPen = false
   function gone(hand = false) {
     if (hand) pointing = null
@@ -855,7 +832,7 @@
   function onPointerDown(event: PointerEvent) {
     const { kind, asks } = kindOf(event)
     const pen = kind === 'pen'
-    note('down', event)
+    stylus.saw(event)
     if (contacts.echo(event)) return
     coast.stop()
     if (pen) endDoubting()
@@ -911,7 +888,7 @@
     })
   }
   function onPointerMove(event: PointerEvent) {
-    note('move', event)
+    stylus.saw(event)
     if (right.holds(event)) {
       const by = right.move(event)
       if (by) store.camera = panned(camera, by.dx, by.dy)
@@ -970,7 +947,6 @@
     }
   }
   function onPointerUp(event: PointerEvent) {
-    note('up', event)
     const lifted = right.up(event)
     if (lifted) {
       if (host?.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId)
@@ -1017,7 +993,6 @@
     }
   }
   function onPointerCancel(event: PointerEvent) {
-    note('cancel', event)
     right.cancel(event.pointerId)
     if (drives(machine, event.pointerId)) {
       stopHolding()
@@ -1633,8 +1608,6 @@
     />
   {/if}
 
-  <span class="unseen" data-pointer aria-hidden="true">{profile} // {traced}</span>
-
   {#if finding}
     <CanvasFind
       canvas={store.canvas}
@@ -1803,14 +1776,5 @@
   }
   :global([data-touch]) .hint {
     font-size: var(--touch-text);
-  }
-  .unseen {
-    position: absolute;
-    left: -9999px;
-    top: 0;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    pointer-events: none;
   }
 </style>

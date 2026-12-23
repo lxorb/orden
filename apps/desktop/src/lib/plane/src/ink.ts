@@ -1,5 +1,5 @@
 import { getStrokeOutlinePoints, getStrokePoints } from 'perfect-freehand'
-import type { Felt, PenTraits, Reported } from './contacts'
+import type { Felt, Reported, Stylus } from './contacts'
 import {
   decimalsOf,
   drawnUnit,
@@ -125,13 +125,12 @@ export function tiltOf(event: Felt): { tiltX: number; tiltY: number } {
   }
 }
 const LEVEL = { tiltX: 0, tiltY: 0 }
-export function penFelt(event: Reported & Felt, traits: PenTraits): { pressure: number; tiltX: number; tiltY: number } {
-  const pen = event.pointerType === 'pen'
-  const said = pen && traits.force === 'flat' ? 0 : event.pressure
-  return {
-    pressure: forceOf(said, pen ? traits.gain : 1),
-    ...(pen ? tiltOf(event) : LEVEL),
-  }
+export function penFelt(
+  event: Reported & Felt,
+  { flat, gain }: Pick<Stylus, 'flat' | 'gain'>,
+): { pressure: number; tiltX: number; tiltY: number } {
+  if (event.pointerType !== 'pen') return { pressure: forceOf(event.pressure, 1), ...LEVEL }
+  return { pressure: forceOf(flat ? 0 : event.pressure, gain), ...tiltOf(event) }
 }
 export type Laid = Parameters<typeof getStrokeOutlinePoints>[0][number]
 const TOO_SHORT = 3
