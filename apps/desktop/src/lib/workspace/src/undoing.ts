@@ -430,7 +430,7 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
   if (action.kind === 'move' && action.carries) {
     ;(await import('./moving-space')).followsTo(action.from)
   }
-  const kind = ws.entryAt(action.to)?.is_dir === true ? 'folder' : 'file'
+  const kind = (ws.entryAt(action.to) ?? ws.entryAt(action.from))?.is_dir === true ? 'folder' : 'file'
   const back = action.kind === 'move' ? await services().chatsCarried(action.to, folderOf(action.from)) : null
   await inFlight(action.from, () =>
     ws.holdingUnder(action.to, async () => {

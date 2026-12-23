@@ -3025,7 +3025,9 @@ class Workspace {
     if (!done && there && there !== moved) return () => undefined
     const kind = moved.is_dir ? 'folder' : 'file'
     this.showMove(from, to, kind)
-    return () => this.showMove(to, from, kind, false)
+    return () => {
+      if (this.shown.has(`${from}\n${to}`)) this.showMove(to, from, kind, false)
+    }
   }
   heardGone(path: string) {
     const tree = this.diskTree
@@ -3351,26 +3353,31 @@ class Workspace {
   }
   undoFileAction(only?: FileAction): Promise<void> {
     const last = this.undone.last
-    if (this.undone.idle && (!only || only === last)) this.foresee(last)
-    return this.undone.turn(async () => (await import('./undoing')).undoLastFileAction(this, only))
+    const back = this.undone.idle && (!only || only === last) ? this.foresee(last).reverse() : []
+    return this.undone.turn(async () => {
+      try {
+        await (await import('./undoing')).undoLastFileAction(this, only)
+      } finally {
+        for (const one of back) one()
+      }
+    })
   }
   takeBack(action: Extract<FileAction, { kind: 'import' }>): Promise<void> {
     return this.undone.turn(async () => (await import('./undoing')).takeBack(this, action))
   }
-  private foresee(action: FileAction | undefined) {
+  private foresee(action: FileAction | undefined): (() => void)[] {
     const tree = this.diskTree
-    if (!action || !tree) return
-    if (action.kind === 'many') {
-      for (const step of [...action.steps].reverse()) this.foresee(step)
-    } else if (action.kind === 'delete') {
+    if (!action || !tree) return []
+    if (action.kind === 'many') return [...action.steps].reverse().flatMap((step) => this.foresee(step))
+    if (action.kind === 'move' || action.kind === 'rename') return [this.showsMove(action.to, action.from)]
+    if (action.kind === 'delete') {
       if (!entryAt(tree, action.path) && entryAt(tree, folderOf(action.path))?.is_dir) {
         this.showEntry(this.freshEntry(action.path, action.folder === true))
       }
     } else if (action.kind === 'create') {
       this.hideEntry(action.path)
-    } else if (action.kind === 'move' || action.kind === 'rename') {
-      if (entryAt(tree, action.to) && !entryAt(tree, action.from)) this.tree = withMove(tree, action.to, action.from)
     }
+    return []
   }
   redoFileAction(only?: FileAction): Promise<void> {
     return this.undone.turn(async () => (await import('./redoing')).redoLastFileAction(this, only))

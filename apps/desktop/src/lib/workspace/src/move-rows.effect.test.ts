@@ -135,6 +135,22 @@ describe('a row renamed on another device while the space is read stays chosen, 
     workspace.archive.change(ROOT, [], ['Alpha.md'])
   })
 })
+test('rows chosen where an undo shows them, before the disk has it, stay chosen, and go back with a refusal', async () => {
+  const names = ['Alpha.md', 'Bravo.md']
+  const undone = async (refuse: boolean) => {
+    await workspace.moveMany(names.map(at), at('Box'), false, true)
+    held.refuse = refuse
+    const undoing = workspace.undoFileAction()
+    workspace.select(at('Alpha.md'))
+    workspace.toggleSelect(at('Bravo.md'))
+    await undoing
+    flushSync()
+    return workspace.selection
+  }
+  expect(await undone(false)).toEqual(names.map(at))
+  expect(await undone(true)).toEqual(names.map((name) => at(`Box/${name}`)))
+  expect(rows()).not.toContain(at('Alpha.md'))
+})
 test('a row whose words are still on the way can be chosen while it is listed', () => {
   arriving.listing([at('Echo.md')])
   workspace.select(at('Echo.md'))
