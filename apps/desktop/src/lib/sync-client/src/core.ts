@@ -105,6 +105,7 @@ export interface CoreEvents {
   file: (event: { id: string; text: string }) => void
   free: (event: { id: string }) => void
   placed: (event: { moved: number }) => void
+  met: (event: Classification) => void
 }
 export class Core {
   readonly spaces = new SvelteMap<string, SpaceState>()
@@ -125,7 +126,6 @@ export class Core {
   readonly carried = new Set<string>()
   readonly asked = new Set<string>()
   readonly epochs = new Map<string, number>()
-  readonly classified: Classification[] = []
   readonly touched = new Unsent()
   readonly stampWaiting = new Map<string, { mtime: number; size: number }>()
   readonly unreadFor = new Map<string, number>()
@@ -549,7 +549,7 @@ export class Core {
   }
   met(shape: Shape, meeting: Omit<Classification, 'held' | 'merged'>, { merged, resolution }: Judged): void {
     if (shape === 'link') return
-    this.classified.push({ ...meeting, held: resolution === null, ...(merged === undefined ? {} : { merged }) })
+    this.events.met?.({ ...meeting, held: resolution === null, ...(merged === undefined ? {} : { merged }) })
   }
   hold(doc: Doc, conflict: Conflict, by: string | null): void {
     doc.flush()
