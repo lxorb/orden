@@ -152,6 +152,10 @@ describe('what is under the pointer', () => {
     const shifted: Camera = { x: 100, y: 0, scale: 1 }
     expect(nodeAt(x, y, radii, shifted, WIDTH, HEIGHT, WIDTH / 2, HEIGHT / 2)).toBe(1)
   })
+  test('a dot that is not drawn leaves the pointer to the next one', () => {
+    const drawn = new Uint8Array([0, 1, 1])
+    expect(nodeAt(x, y, radii, camera, WIDTH, HEIGHT, WIDTH / 2 + 1, HEIGHT / 2, 3, drawn)).toBe(2)
+  })
   test('nothing at all, in an empty graph', () => {
     expect(nodeAt(at(), at(), at(), camera, WIDTH, HEIGHT, 10, 10)).toBe(-1)
   })
