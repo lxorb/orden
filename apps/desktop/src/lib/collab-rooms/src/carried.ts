@@ -1,5 +1,5 @@
 import { setPeers, type SharedDoc } from '@orden/editor'
-import { readSync, receive, syncStep1Of, syncStep2Of, TEXT } from '@orden/rooms'
+import { readSync, receive, syncStep1Of, syncStep2Of, take, TEXT } from '@orden/rooms'
 import { DEVICE_PROTOCOL, NEW_EPOCH, roomNews, ROOM_V2 } from '@orden/sync-core'
 import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
@@ -87,7 +87,7 @@ class CarryingDoor extends RoomDoor {
       this.alone()
       return
     }
-    for (const update of this.waiting) Y.applyUpdate(this.doc, update, ROOM)
+    for (const update of this.waiting) take(this.doc, update, ROOM)
     this.waiting = []
     this.meeting = false
     this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, this.asked)))
