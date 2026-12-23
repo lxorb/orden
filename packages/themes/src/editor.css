@@ -16,9 +16,17 @@
   border-radius: 0;
   vertical-align: text-top;
 }
-#write :is(.orden-block-slot, .orden-fold) + img.cm-widgetBuffer,
-#write :is(.orden-block-slot, .orden-fold) + img + img:has(+ span:empty:not([class])),
-#write :is(.orden-block-slot, .orden-fold) + img + img + span:empty:not([class]) + img {
+#write :is(.orden-block-slot, .orden-fold) + .cm-widgetBuffer,
+#write
+  :is(.orden-block-slot, .orden-fold)
+  + .cm-widgetBuffer
+  + .cm-widgetBuffer:has(+ [contenteditable]:empty:not([class])),
+#write
+  :is(.orden-block-slot, .orden-fold)
+  + .cm-widgetBuffer
+  + .cm-widgetBuffer
+  + [contenteditable]:empty:not([class])
+  + .cm-widgetBuffer {
   position: absolute;
 }
 #write :is(.orden-block-slot, .orden-fold)::after {
