@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import type { IconNode } from 'lucide'
   import CloudOff from 'lucide/dist/esm/icons/cloud-off.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import Link from 'lucide/dist/esm/icons/link.mjs'
@@ -30,6 +31,29 @@
     const at = syncStore()?.pathOf(id)
     if (at) void shareThisFile(at)
   }
+  interface Stop {
+    icon: IconNode
+    title: string
+    said?: string
+    act?: { word: string; run: () => void }
+  }
+  const stop = $derived.by((): Stop | null => {
+    if (account.unreached) return { icon: CloudOff, title: 'Offline' }
+    if (!account.user) {
+      const act = { word: 'Sign in', run: () => settingsWindow().show('account') }
+      return { icon: UserRound, title: 'Sign in to share', act }
+    }
+    if (starting) return { icon: RefreshCw, title: 'Checking sync' }
+    if (remote === null) {
+      const act = { word: 'Sync this space', run: () => settingsWindow().show('sync', root) }
+      return { icon: CloudOff, title: 'Turn on sync to share', act }
+    }
+    if (!synced) {
+      return { icon: RefreshCw, title: 'This note has not synced yet', said: 'You can share it once it has.' }
+    }
+    if (may) return null
+    return { icon: Lock, title: 'Only the owner and admins can share', said: 'Ask them to share this note.' }
+  })
   const anyone = $derived(who?.link?.mode === 'open')
   function lookAt(note: string) {
     const here = spaceHolding(workspaceView().spaces, note)
@@ -45,41 +69,14 @@
   })
 </script>
 
-{#if account.unreached}
-  <div class="empty" role="status">
-    <span class="orden-badge"><Icon icon={CloudOff} size="md" /></span>
-    <span class="title">Offline</span>
-  </div>
-{:else if !account.user}
-  <div class="empty">
-    <span class="orden-badge"><Icon icon={UserRound} size="md" /></span>
-    <span class="title">Sign in to share</span>
-    <button class="orden-button" type="button" onclick={() => settingsWindow().show('account')}>Sign in</button>
-  </div>
-{:else if starting}
-  <div class="empty" role="status">
-    <span class="orden-badge"><Icon icon={RefreshCw} size="md" /></span>
-    <span class="title">Checking sync</span>
-  </div>
-{:else if space === null || remote === null}
-  <div class="empty">
-    <span class="orden-badge"><Icon icon={CloudOff} size="md" /></span>
-    <span class="title">Turn on sync to share</span>
-    <button class="orden-button" type="button" onclick={() => settingsWindow().show('sync', root)}>
-      Sync this space
-    </button>
-  </div>
-{:else if !synced}
-  <div class="empty" role="status">
-    <span class="orden-badge"><Icon icon={RefreshCw} size="md" /></span>
-    <span class="title">This note has not synced yet</span>
-    <span class="said">You can share it once it has.</span>
-  </div>
-{:else if !may}
-  <div class="empty" role="status">
-    <span class="orden-badge"><Icon icon={Lock} size="md" /></span>
-    <span class="title">Only the owner and admins can share</span>
-    <span class="said">Ask them to share this note.</span>
+{#if stop}
+  <div class="empty" role={stop.act ? undefined : 'status'}>
+    <span class="orden-badge"><Icon icon={stop.icon} size="md" /></span>
+    <span class="title">{stop.title}</span>
+    {#if stop.said}<span class="said">{stop.said}</span>{/if}
+    {#if stop.act}
+      <button class="orden-button" type="button" onclick={stop.act.run}>{stop.act.word}</button>
+    {/if}
   </div>
 {:else if looked}
   {#if share.error}
