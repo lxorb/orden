@@ -218,7 +218,7 @@
   }
   :global(main:has(.fab)) .pass :global([data-scrolls]),
   :global(main:has(.fab)) .pass :global(.side .foot) {
-    padding-bottom: calc(var(--space-4) + var(--touch-bottom) + var(--touch-row));
+    padding-bottom: calc(var(--float-room) + var(--inset-bottom));
   }
   .columns {
     display: flex;

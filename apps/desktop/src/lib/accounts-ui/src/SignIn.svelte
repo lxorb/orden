@@ -84,6 +84,7 @@
     {#if account.step === 'email'}
       <h2 class="heading">{heading}</h2>
       <form
+        class="orden-ask"
         in:fly={{ x: -14, duration: dur(200), easing: cubicOut }}
         onsubmit={(event) => {
           event.preventDefault()
@@ -162,11 +163,6 @@
   .panel {
     z-index: var(--z-screen);
     padding: var(--space-5);
-  }
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
   }
   input {
     width: 100%;

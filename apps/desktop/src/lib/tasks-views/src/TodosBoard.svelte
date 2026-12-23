@@ -281,7 +281,7 @@
   }
   @media (min-height: 30rem) {
     .bare .columns {
-      padding-bottom: calc(var(--touch-row) + var(--space-6));
+      padding-bottom: var(--float-room);
     }
   }
   .column {

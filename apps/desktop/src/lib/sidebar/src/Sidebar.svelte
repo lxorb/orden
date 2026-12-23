@@ -980,7 +980,7 @@
     padding: 0 var(--space-1) var(--space-4);
   }
   aside:has(:global([data-phone-add])) .body {
-    padding-bottom: calc(var(--touch-row) + 2 * var(--space-4));
+    padding-bottom: var(--float-room);
   }
   .rest {
     flex: 1;
