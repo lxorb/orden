@@ -40,6 +40,7 @@ pub fn move_kept_by<E: From<String>>(
     moved_by(source, target, "move", rename_new, copy)
 }
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    crate::pours::finish_in(from)?;
     match renamed_unless_taken(from, to) {
         Err(error) if unsupported(&error) => renamed_into_claim(from, to),
         done => done,
@@ -281,6 +282,7 @@ fn copy_or_nothing<E: From<String>>(
         return Err("something already lives there".to_owned().into());
     }
     into_itself(source, target)?;
+    crate::pours::finish_in(source).map_err(|error| cannot("copy", source, &error))?;
     let temp = temp_beside(target)?;
     copy_all(source, &temp, links, each)
         .and_then(|()| {

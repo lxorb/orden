@@ -1,6 +1,7 @@
 use std::collections::HashMap;
+use std::fmt::Display;
 use std::fs;
-use std::io::{BufRead, BufReader, ErrorKind, Read as _, Seek as _};
+use std::io::{self, BufRead, BufReader, ErrorKind, Seek as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -55,10 +56,13 @@ pub(crate) fn replaced(target: &Path) {
         pours.ended(&pours.log_of(target));
     }
 }
-pub(crate) fn finish_at(target: &Path) {
-    if let Some(pours) = POURS.get() {
-        pours.finish(&pours.log_of(target));
-    }
+pub(crate) fn finish_at(target: &Path) -> io::Result<()> {
+    POURS.get().map_or(Ok(()), |pours| pours.finish(&pours.log_of(target)))
+}
+pub(crate) fn finish_in(root: &Path) -> io::Result<()> {
+    let Some(pours) = POURS.get() else { return Ok(()) };
+    let held = pours.left(|target| !matches!(lies(root, target), Place::Out));
+    held.iter().try_for_each(|log| pours.finish(log))
 }
 #[cfg(test)]
 pub(crate) fn log_at(target: &Path) -> PathBuf {
@@ -73,7 +77,9 @@ pub fn left(which: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
 pub fn finish(left: &[PathBuf]) {
     let Some(pours) = POURS.get() else { return };
     for log in left {
-        pours.finish(log);
+        if let Err(error) = pours.finish(log) {
+            note("warn", &error.to_string());
+        }
     }
 }
 impl Pours {
@@ -135,55 +141,85 @@ impl Pours {
     fn turn(&self, log: &Path) -> Option<Arc<Mutex<()>>> {
         self.left.held().get(log).map(|left| Arc::clone(&left.turn))
     }
-    fn finish(&self, log: &Path) {
-        let Some(turn) = self.turn(log) else { return };
+    fn finish(&self, log: &Path) -> io::Result<()> {
+        let Some(turn) = self.turn(log) else { return Ok(()) };
         let _mine = turn.held();
         if !self.left.held().contains_key(log) {
-            return;
-        }
-        match Pour::read(log).map(|pour| self.finished(log, &pour)) {
-            Some(Ok(())) => self.ended(log),
-            Some(Err(error)) => note("warn", &error),
-            None => {}
-        }
-    }
-    fn finished(&self, log: &Path, Pour { target, old, new }: &Pour) -> Result<(), String> {
-        let Some((mut file, now)) = whole_as_left(target, old.len().max(new.len())) else {
-            let there = fs::symlink_metadata(target);
-            let space = (self.keep)(target, new)?;
-            let reached =
-                [target.parent(), space.as_deref()].into_iter().flatten().any(Path::is_dir);
-            let gone = match there {
-                Ok(there) => !there.is_file(),
-                Err(error) if error.kind() == ErrorKind::NotFound && reached => true,
-                Err(_) => waited_long(log),
-            };
-            let away = cannot("finish", target, &"it is out of reach");
-            if gone {
-                note("warn", &away);
-            }
-            return if gone { Ok(()) } else { Err(away) };
-        };
-        if now == *new {
             return Ok(());
         }
-        if !torn(&now, old, new) {
-            return (self.keep)(target, new).map(drop);
+        let Some(pour) = Pour::read(log)? else { return Ok(()) };
+        match self.finished(log, &pour)? {
+            Ok(()) => self.ended(log),
+            Err(waiting) => note("warn", &waiting),
         }
-        (self.keep)(target, &now)?;
+        Ok(())
+    }
+    fn finished(
+        &self,
+        log: &Path,
+        Pour { target, old, new }: &Pour,
+    ) -> io::Result<Result<(), String>> {
+        let most = old.len().max(new.len());
+        let left = whole_as_left(target, most, true);
+        let (mut file, now) = match left.or_else(|_| whole_as_left(target, most, false)) {
+            Ok(left) => left,
+            Err(error) => return self.unopened(log, target, new, error),
+        };
+        if now == *new {
+            return Ok(Ok(()));
+        }
+        if !torn(&now, old, new) {
+            return Ok((self.keep)(target, new).map(drop));
+        }
+        let unfinished = |error: &dyn Display| io::Error::other(cannot("finish", target, &error));
+        (self.keep)(target, &now).map_err(|error| unfinished(&error))?;
         file.rewind()
             .and_then(|()| poured(&mut file, new, cfg!(windows)))
-            .map_err(|error| cannot("finish", target, &error))
+            .map_err(|error| unfinished(&error))?;
+        Ok(Ok(()))
+    }
+    fn unopened(
+        &self,
+        log: &Path,
+        target: &Path,
+        new: &[u8],
+        error: io::Error,
+    ) -> io::Result<Result<(), String>> {
+        let there = fs::symlink_metadata(target);
+        let no_file = match &there {
+            Ok(there) => !there.is_file(),
+            Err(error) => error.kind() == ErrorKind::NotFound,
+        };
+        let space = match (self.keep)(target, new) {
+            Ok(space) => space,
+            Err(unkept) if no_file => return Ok(Err(unkept)),
+            Err(_) => return Err(error),
+        };
+        let reached = there.is_ok()
+            || [target.parent(), space.as_deref()].into_iter().flatten().any(Path::is_dir);
+        let away = cannot("finish", target, &"it is out of reach");
+        if (no_file && reached) || (there.is_err() && waited_long(log)) {
+            note("warn", &away);
+            Ok(Ok(()))
+        } else if no_file {
+            Ok(Err(away))
+        } else {
+            Err(error)
+        }
     }
 }
 impl Pour {
-    fn read(log: &Path) -> Option<Self> {
-        let mut log = BufReader::new(fs::File::open(log).ok()?);
+    fn read(log: &Path) -> io::Result<Option<Self>> {
+        match fs::read(log) {
+            Ok(log) => Ok(Self::said(&log)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(io::Error::other(cannot("read", log, &error))),
+        }
+    }
+    fn said(mut log: &[u8]) -> Option<Self> {
         let (target, length) = head(&mut log)?;
-        let mut old = Vec::new();
-        log.read_to_end(&mut old).ok()?;
-        let new = (length <= old.len()).then(|| old.split_off(length))?;
-        Some(Self { target, old, new })
+        let (old, new) = log.split_at_checked(length)?;
+        Some(Self { target, old: old.to_vec(), new: new.to_vec() })
     }
 }
 fn head(log: &mut impl BufRead) -> Option<(PathBuf, usize)> {
@@ -207,7 +243,7 @@ mod tests {
     use super::{torn, Keep, Pours};
     use crate::paths::{poured, Pourable};
     use crate::Held as _;
-    use std::io::{Error, Result, Write};
+    use std::io::{Error, ErrorKind, Result, Write};
     use std::path::Path;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, SystemTime};
@@ -300,7 +336,33 @@ mod tests {
         pours.left.held().clear();
         pours.begin().expect("begun");
         for log in pours.left(|_| true) {
-            pours.finish(&log);
+            pours.finish(&log).expect("no half text");
+        }
+    }
+    #[test]
+    fn only_a_half_text_that_cannot_be_finished_may_not_be_read() {
+        let table = [
+            (Some("a neold"), Err(ErrorKind::Other)),
+            (Some("a new text"), Ok(0)),
+            (Some("theirs"), Ok(1)),
+            (None, Ok(1)),
+        ];
+        for (now, said) in table {
+            let dir = tempfile::tempdir().expect("a folder");
+            let target = dir.path().join("Note.md");
+            let full = Box::new(|_: &Path, _: &[u8]| Err("the disk is full".to_owned()));
+            let pours = Pours::new(dir.path().join("pours"), full);
+            pours.begin().expect("begun");
+            let log = pours.begun(&target, b"the old", b"a new text").expect("a log");
+            if let Some(now) = now {
+                std::fs::write(&target, now).expect("what the cut left");
+            }
+            pours.begin().expect("begun again");
+            let finished = pours.finish(&log).map_err(|error| error.kind());
+            let logs = pours.files().expect("the logs").len();
+            assert_eq!(finished.map(|()| logs), said, "{now:?}");
+            assert_eq!(logs, usize::from(now != Some("a new text")), "{now:?}");
+            assert_eq!(std::fs::read_to_string(&target).ok().as_deref(), now);
         }
     }
     #[test]

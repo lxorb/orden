@@ -181,7 +181,8 @@ pub fn copy_held(from: &Path, to: &Path) {
     }
     let source = highlights_of(from);
     if source.exists() {
-        let _ = fs::copy(&source, highlights_of(to));
+        let whole = crate::pours::finish_in(&source);
+        let _ = whole.and_then(|()| fs::copy(&source, highlights_of(to)));
     } else {
         let _ = fs::remove_file(highlights_of(to));
     }
@@ -805,25 +806,32 @@ pub fn relative_to(root: &Path, path: &Path) -> String {
     below(root, path).unwrap_or(path).to_string_lossy().replace('\\', "/")
 }
 pub fn opened_file(path: &Path) -> std::io::Result<fs::File> {
-    crate::pours::finish_at(path);
+    crate::pours::finish_at(path)?;
     opened(path, false)
 }
 pub fn opened_to_pour(path: &Path) -> Option<fs::File> {
-    crate::pours::finish_at(path);
-    opened_as_left(path)
+    crate::pours::finish_at(path).ok()?;
+    opened_as_left(path, true).ok()
 }
-fn opened_whole(path: &Path, limit: usize) -> Option<(fs::File, Vec<u8>)> {
-    crate::pours::finish_at(path);
-    whole_as_left(path, limit)
+fn opened_whole(path: &Path, limit: usize) -> std::io::Result<Option<(fs::File, Vec<u8>)>> {
+    crate::pours::finish_at(path)?;
+    Ok(whole_as_left(path, limit, true).ok())
 }
-fn opened_as_left(path: &Path) -> Option<fs::File> {
-    let plain = fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file());
-    plain.then(|| opened(path, true).ok()).flatten()
+fn opened_as_left(path: &Path, pour: bool) -> std::io::Result<fs::File> {
+    if fs::symlink_metadata(path)?.is_file() {
+        opened(path, pour)
+    } else {
+        Err(std::io::Error::other("not a plain file"))
+    }
 }
-pub(crate) fn whole_as_left(path: &Path, limit: usize) -> Option<(fs::File, Vec<u8>)> {
-    let (mut file, mut bytes) = (opened_as_left(path)?, Vec::new());
-    (&mut file).take(limit as u64 + 1).read_to_end(&mut bytes).ok()?;
-    Some((file, bytes))
+pub(crate) fn whole_as_left(
+    path: &Path,
+    limit: usize,
+    pour: bool,
+) -> std::io::Result<(fs::File, Vec<u8>)> {
+    let (mut file, mut bytes) = (opened_as_left(path, pour)?, Vec::new());
+    (&mut file).take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    Ok((file, bytes))
 }
 fn opened(path: &Path, pour: bool) -> std::io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
@@ -886,7 +894,8 @@ fn into_place(
     bytes: &[u8],
     pour: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
 ) -> Result<(), String> {
-    let Some((file, old)) = opened_whole(target, crate::pours::MOST) else {
+    let opened = opened_whole(target, crate::pours::MOST);
+    let Some((file, old)) = opened.map_err(|error| cannot("save", target, &error))? else {
         return write_atomically(target, bytes);
     };
     into_file(target, file, &old, bytes, pour, || true).map(drop)
@@ -965,8 +974,9 @@ pub(crate) fn poured(
 }
 fn written(target: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     let Err(error) = replaced(target, bytes, private)? else { return Ok(()) };
-    let held = held_open(&error).then(|| opened_whole(target, crate::pours::MOST)).flatten();
-    let Some((file, old)) = held else { return Err(cannot("save", target, &error)) };
+    let held = if held_open(&error) { opened_whole(target, crate::pours::MOST) } else { Ok(None) };
+    let unsaved = |error| cannot("save", target, &error);
+    let Some((file, old)) = held.map_err(unsaved)? else { return Err(unsaved(error)) };
     pour_into(target, file, &old, bytes, || true).map(drop)
 }
 pub(crate) fn replaced(
@@ -1882,8 +1892,41 @@ mod tests {
         static STARTED: std::sync::Once = std::sync::Once::new();
         STARTED.call_once(|| {
             let data = std::env::temp_dir().join(format!("orden-pours-{}", std::process::id()));
-            crate::pours::start(&data, Box::new(|_, _| Ok(None))).expect("a folder for the logs");
+            let keep = |target: &Path, _: &[u8]| {
+                let room = !target.ends_with("Full.md");
+                room.then_some(None).ok_or_else(|| "the disk is full".to_owned())
+            };
+            crate::pours::start(&data, Box::new(keep)).expect("a folder for the logs");
         });
+    }
+    #[test]
+    fn a_torn_note_moves_and_copies_as_its_new_text_or_not_at_all() {
+        pouring();
+        let ways: [fn(&Path, &Path) -> bool; 4] = [
+            |from, to| crate::carry::move_whole(from, to, "move").is_ok(),
+            |from, to| crate::carry::copy_whole(from, to).is_ok(),
+            |from, to| crate::carry::copy_kept(from, to).is_ok(),
+            |from, to| crate::carry::respell(from, to).is_ok(),
+        ];
+        for (way, taken) in ways.into_iter().enumerate() {
+            for (name, whole) in [("Full.md", false), ("Note.md", true)] {
+                for folder in [false, true] {
+                    let dir = tempfile::tempdir().expect("a temp folder");
+                    let (box_, away) = (dir.path().join("Box"), dir.path().join("Away"));
+                    std::fs::create_dir(&box_).expect("a folder");
+                    let target = box_.join(name);
+                    let log = crate::pours::begun(&target, b"the old", b"a new text");
+                    std::fs::write(&target, "a neold").expect("what the cut left");
+                    crate::pours::waits(log.expect("a log"), &target);
+                    let from = if folder { &box_ } else { &target };
+                    assert_eq!(taken(from, &away), whole, "{way} {name} {folder}");
+                    let there = if folder { away.join(name) } else { away };
+                    let text = std::fs::read_to_string(there).ok();
+                    assert_eq!(text.as_deref(), whole.then_some("a new text"), "{way} {name}");
+                    assert!(whole || target.exists(), "{way} {name}");
+                }
+            }
+        }
     }
     #[test]
     fn a_torn_note_is_finished_before_anything_reads_it() {
@@ -1895,6 +1938,33 @@ mod tests {
         crate::pours::waits(log, &target);
         assert_eq!(super::at_most(&target, 64), Ok(Some(b"a new text".to_vec())));
         assert_eq!(crate::pours::left_in(dir.path()).len(), 0);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_torn_note_that_cannot_be_finished_is_neither_read_nor_saved_and_a_whole_one_is_read() {
+        use std::os::unix::fs::PermissionsExt as _;
+        pouring();
+        for (now, whole) in [("a neold", false), ("theirs", true), ("a new text", true)] {
+            let dir = tempfile::tempdir().expect("a temp folder");
+            let target = dir.path().join("Note.md");
+            let log = crate::pours::begun(&target, b"the old", b"a new text").expect("a log");
+            std::fs::write(&target, now).expect("what the cut left");
+            let may = |mode| {
+                std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))
+                    .expect("the mode");
+            };
+            may(0o444);
+            crate::pours::waits(log.clone(), &target);
+            assert_eq!(super::at_most(&target, 64).is_ok(), whole, "{now}");
+            assert_eq!(log.exists(), !whole, "{now}");
+            if !whole {
+                assert!(super::opened_to_pour(&target).is_none());
+                assert!(super::write_in_place(&target, b"a later text").is_err());
+                assert_eq!(std::fs::read_to_string(&target).expect("the note"), now);
+                may(0o644);
+                assert_eq!(super::at_most(&target, 64), Ok(Some(b"a new text".to_vec())));
+            }
+        }
     }
     #[test]
     fn a_file_that_lands_whole_ends_the_log_of_its_path() {
