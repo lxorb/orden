@@ -5,7 +5,7 @@
   import Scan from 'lucide/dist/esm/icons/scan.mjs'
   import { account, api, type PublishedView } from '../../accounts/src/api'
   import { workspace } from '../../workspace/src/api'
-  import { agoShort, copyText } from '../../ui-controls/src/api'
+  import { agoShort, copyText, Switch } from '../../ui-controls/src/api'
   import { canShareItem, syncedIds } from '../../sharing/src/api'
   import { protection } from '../../protect/src/api'
   import Icon from './Icon.svelte'
@@ -56,9 +56,10 @@
     }
   })
   const address = (url: string) => url.replace(/^https?:\/\//, '')
-  function option(key: 'byline' | 'indexed', on: boolean) {
-    if (ids) void publishing.publish(ids.space, ids.note, { [key]: on })
-  }
+  const OPTIONS = [
+    ['byline', 'Show my name'],
+    ['indexed', 'Search engines can find it'],
+  ] as const
 </script>
 
 <span class="anchor" bind:this={root} hidden></span>
@@ -95,32 +96,17 @@
   </div>
 {/if}
 {#if published}
-  <div class="option">
-    <span class="name">Show my name</span>
-    <button
-      class="toggle"
-      type="button"
-      role="switch"
-      aria-checked={published.options.byline}
-      aria-label="Show my name"
-      disabled={busy || !may}
-      onclick={() => option('byline', !published.options.byline)}
-      ><span class="orden-switch" class:on={published.options.byline} aria-hidden="true"></span></button
-    >
-  </div>
-  <div class="option">
-    <span class="name">Search engines can find it</span>
-    <button
-      class="toggle"
-      type="button"
-      role="switch"
-      aria-checked={published.options.indexed}
-      aria-label="Search engines can find it"
-      disabled={busy || !may}
-      onclick={() => option('indexed', !published.options.indexed)}
-      ><span class="orden-switch" class:on={published.options.indexed} aria-hidden="true"></span></button
-    >
-  </div>
+  {#each OPTIONS as [key, label] (key)}
+    <div class="option">
+      <span class="name">{label}</span>
+      <Switch
+        on={published.options[key]}
+        {label}
+        disabled={busy || !may}
+        onchange={(on: boolean) => ids && void publishing.publish(ids.space, ids.note, { [key]: on })}
+      />
+    </div>
+  {/each}
   <div class="foot">
     {#if drawn}
       <button
@@ -246,13 +232,6 @@
     flex: 1;
     color: var(--text-strong);
     font-size: var(--text-row);
-  }
-  .toggle {
-    display: inline-flex;
-    padding: 0;
-    border: none;
-    background: none;
-    cursor: default;
   }
   .foot {
     display: flex;
