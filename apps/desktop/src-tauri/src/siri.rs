@@ -178,10 +178,10 @@ mod tests {
     fn only_a_waiting_task_is_let_go() {
         let dir = tempfile::tempdir().unwrap();
         let outside = dir.path().join("keep.txt");
-        fs::write(&outside, "kept").unwrap();
+        orden_base::paths::put(&outside, "kept").unwrap();
         let folder = dir.path().join(ADDED);
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("notes.md"), "kept").unwrap();
+        orden_base::paths::put(folder.join("notes.md"), "kept").unwrap();
         for id in ["../keep.txt", "notes.md", "", ".txt"] {
             assert!(gone(&folder, id).is_err(), "{id}");
         }

@@ -4,6 +4,8 @@ use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
+use orden_base::paths::write_atomically;
+
 use crate::env::{Dirs, HOME_VAR, MOVED, SECRETS, UNSET_SUFFIX, USER_PREFIX, USER_SHELL_VAR};
 
 const SETTLED: [(&str, &str); 2] = [
@@ -85,9 +87,9 @@ pub fn prepare(dirs: &Dirs, real: &Path, wrapper: Option<&Path>) -> io::Result<(
     }
     fs::create_dir_all(own.join("node_modules"))?;
     for (name, text) in SETTLED {
-        fs::write(own.join(name), text)?;
+        write_atomically(&own.join(name), text.as_bytes()).map_err(io::Error::other)?;
     }
-    fs::write(dirs.plugin(), include_str!("orden.ts"))?;
+    write_atomically(&dirs.plugin(), include_bytes!("orden.ts")).map_err(io::Error::other)?;
     locked(&own)?;
     let shell = dirs.shell(real);
     if let Some(folder) = shell.parent() {
@@ -100,14 +102,17 @@ pub fn prepare(dirs: &Dirs, real: &Path, wrapper: Option<&Path>) -> io::Result<(
                 "this build has no orden-shell to guard the agent's commands",
             )
         })?;
-        if let Err(why) = fs::copy(wrapper, &shell) {
+        if let Err(why) = orden_base::carry::copy_over(wrapper, &shell) {
             if !shell.is_file() {
-                return Err(why);
+                return Err(io::Error::other(why));
             }
         }
         Ok(())
     } else {
-        fs::write(&shell, unix_wrapper())?;
+        let wrapper = unix_wrapper();
+        if fs::read_to_string(&shell).ok().as_ref() != Some(&wrapper) {
+            write_atomically(&shell, wrapper.as_bytes()).map_err(io::Error::other)?;
+        }
         runnable(&shell)
     }
 }
@@ -206,12 +211,12 @@ mod tests {
         let dirs = Dirs { root: dir.path().to_path_buf() };
         prepare(&dirs, Path::new("/bin/sh"), None).expect("prepared");
         prepare(&dirs, Path::new("/bin/sh"), None).expect("prepared twice");
-        assert!(fs::write(dirs.own_config().join("x.json"), "{}").is_err());
+        assert!(orden_base::paths::put(dirs.own_config().join("x.json"), "{}").is_err());
         assert!(fs::create_dir(dirs.own_config().join("plugins")).is_err());
         for var in MOVED {
             assert!(dirs.moved_to(var).is_dir(), "{var}");
         }
-        assert!(fs::write(dirs.moved_to("XDG_DATA_HOME").join("x"), "x").is_ok());
+        assert!(orden_base::paths::put(dirs.moved_to("XDG_DATA_HOME").join("x"), "x").is_ok());
         unlocked(&dirs.own_config()).expect("unlocked to clean up");
     }
     #[test]
@@ -219,7 +224,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let dirs = Dirs { root: dir.path().to_path_buf() };
         let wrapper = dir.path().join("wrapper");
-        fs::write(&wrapper, "x").expect("a wrapper");
+        orden_base::paths::put(&wrapper, "x").expect("a wrapper");
         prepare(&dirs, Path::new("/bin/sh"), Some(&wrapper)).expect("prepared");
         let own = dirs.own_config();
         assert!(own.join("node_modules").is_dir());

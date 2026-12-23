@@ -499,7 +499,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("hosts.json");
         let bad = r#"{"own": [{"id": "n-a", "name": "Box", "hostname": "-oProxyCommand=calc"}]}"#;
-        fs::write(&path, bad).unwrap();
+        orden_base::paths::put(&path, bad).unwrap();
         assert!(HOSTS.read(dir.path()).is_err());
         let changed: Result<(), String> = HOSTS.update(dir.path(), |_| Ok(()));
         assert!(changed.is_err());
@@ -597,7 +597,7 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config");
-        fs::write(&config, "Host pi\n    User emil\n").unwrap();
+        orden_base::paths::put(&config, "Host pi\n    User emil\n").unwrap();
         let args = running(
             arguments(&Target::Config("pi"), Some(&config)),
             Some("-oHostName=evil".to_owned()),
@@ -633,16 +633,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("ssh");
         let config = dir.path().join("config");
-        fs::write(
+        orden_base::paths::put(
             &fake,
             "#!/bin/sh\ngrep -q ConnectTimeout \"$3\" && echo 'connecttimeout 60' || echo 'connecttimeout none'\n",
         )
         .unwrap();
         fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        fs::write(&config, "Host pi\n").unwrap();
+        orden_base::paths::put(&config, "Host pi\n").unwrap();
         let args = arguments(&Target::Config("pi"), Some(&config));
         assert_eq!(bounded(&fake, args.clone(), false)[..2], ["-o", CONNECT_TIMEOUT]);
-        fs::write(&config, "Host pi\n    ConnectTimeout 60\n").unwrap();
+        orden_base::paths::put(&config, "Host pi\n    ConnectTimeout 60\n").unwrap();
         assert_eq!(bounded(&fake, args.clone(), false), args);
         assert_eq!(
             bounded(&dir.path().join("gone"), args.clone(), false)[..2],
@@ -730,7 +730,8 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("ssh");
-        fs::write(&fake, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n").unwrap();
+        orden_base::paths::put(&fake, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n")
+            .unwrap();
         fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let sockets = dir.path().join("tmux");
         fs::create_dir_all(&sockets).unwrap();

@@ -502,7 +502,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&trash).expect("the trash");
         let note = |name: &str| {
             let at = dir.path().join(name);
-            std::fs::write(&at, "words").expect("a note");
+            orden_base::paths::put(&at, "words").expect("a note");
             at
         };
         let by_sync = trashed(
@@ -534,7 +534,7 @@ pub(crate) mod tests {
     #[test]
     fn an_entry_written_before_the_trash_knew_who_put_it_there_is_the_reader_s() {
         let dir = tempfile::tempdir().expect("a folder");
-        std::fs::write(
+        orden_base::paths::put(
             dir.path().join(MANIFEST),
             r#"[{"id":"1-0","kind":"note","name":"a.md","from":"Notes/a.md","trashedAt":1}]"#,
         )
@@ -600,7 +600,7 @@ pub(crate) mod tests {
         let elsewhere = dir.path().join("Orden").join("Notes");
         std::fs::create_dir_all(&trash).expect("the trash");
         std::fs::create_dir_all(&elsewhere).expect("a space beside it");
-        std::fs::write(elsewhere.join("Idea.md"), "mine").expect("a note in it");
+        orden_base::paths::put(elsewhere.join("Idea.md"), "mine").expect("a note in it");
         for id in ["../Notes", "..", r"..\Notes"] {
             purge(&trash, id);
         }
@@ -700,7 +700,7 @@ pub(crate) mod tests {
         assert!(manifest_place(base, base).is_err());
         let dir = tempfile::tempdir().expect("a temp folder");
         let base = dir.path();
-        std::fs::write(base.join("Idea.md"), "the one that stayed").expect("a note");
+        orden_base::paths::put(base.join("Idea.md"), "the one that stayed").expect("a note");
         let target = restore_target(base, &entry("1-0", "Idea.md", "Idea.md")).expect("a place");
         assert_eq!(target, base.join("Idea 2.md"));
         assert!(Path::new(&target).parent().is_some());
@@ -709,7 +709,7 @@ pub(crate) mod tests {
     fn a_folder_of_a_page_notes_name_restores_beside_a_pdf_of_its_papers_name() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let base = dir.path();
-        std::fs::write(base.join("Report.pages.pdf"), b"%PDF mine").expect("a PDF");
+        orden_base::paths::put(base.join("Report.pages.pdf"), b"%PDF mine").expect("a PDF");
         let mut folder = entry("1-0", "Report.pages", "Report.pages");
         folder.kind = "folder".into();
         assert_eq!(restore_target(base, &folder), Ok(base.join("Report.pages")));
@@ -718,7 +718,8 @@ pub(crate) mod tests {
     fn a_page_note_restores_beside_a_pdf_of_its_papers_name() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let base = dir.path();
-        std::fs::write(base.join("Report.pages.pdf"), b"%PDF mine").expect("somebody's PDF");
+        orden_base::paths::put(base.join("Report.pages.pdf"), b"%PDF mine")
+            .expect("somebody's PDF");
         let target =
             restore_target(base, &entry("1-0", "Report.pages", "Report.pages")).expect("a place");
         assert_eq!(target, base.join("Report 2.pages"));
@@ -727,7 +728,7 @@ pub(crate) mod tests {
     fn a_pdf_restores_beside_a_page_note_of_its_name() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let base = dir.path();
-        std::fs::write(base.join("Report.pages"), "{}").expect("a notebook");
+        orden_base::paths::put(base.join("Report.pages"), "{}").expect("a notebook");
         let target = restore_target(base, &entry("1-0", "Report.pages.pdf", "Report.pages.pdf"))
             .expect("a place");
         assert_eq!(target, base.join("Report.pages 2.pdf"));
@@ -767,7 +768,7 @@ pub(crate) mod tests {
         assert!(read_manifest(dir.path()).is_empty());
         let dir = tempfile::tempdir().expect("a temp folder");
         for broken in ["{ not json", "[{ cut short"] {
-            std::fs::write(dir.path().join(MANIFEST), broken).expect("a broken manifest");
+            orden_base::paths::put(dir.path().join(MANIFEST), broken).expect("a broken manifest");
             assert!(read_manifest(dir.path()).is_empty());
         }
         let copy = |name: &str| std::fs::read_to_string(dir.path().join(name)).expect("a copy");
@@ -785,7 +786,7 @@ pub(crate) mod tests {
             let dir = a_space();
             let manifest = dir.path().join(".trash").join(MANIFEST);
             match unreadable {
-                Some(text) => std::fs::write(&manifest, text).expect("another form"),
+                Some(text) => orden_base::paths::put(&manifest, text).expect("another form"),
                 None => std::fs::create_dir(&manifest).expect("a folder in its place"),
             }
             let out = super::binned(
@@ -812,7 +813,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(base.join("Work/Drop")).expect("a space");
         std::fs::create_dir_all(base.join(".trash")).expect("the trash");
         std::fs::create_dir_all(&elsewhere).expect("a folder outside");
-        std::fs::write(base.join("Work/Drop/x.md"), "planted").expect("a note");
+        orden_base::paths::put(base.join("Work/Drop/x.md"), "planted").expect("a note");
         let id = super::trashed(
             &base.join(".trash"),
             &base.join("Work/Drop/x.md"),
@@ -835,7 +836,7 @@ pub(crate) mod tests {
         let base = dir.path();
         std::fs::create_dir_all(base.join("Alpha")).expect("a space");
         std::fs::create_dir(base.join(".trash")).expect("the trash");
-        std::fs::write(base.join("Alpha").join("note.md"), "words").expect("a note");
+        orden_base::paths::put(base.join("Alpha").join("note.md"), "words").expect("a note");
         let source = base.join("Alpha").join("note.md");
         let (from, name) = manifest_place(base, &source).expect("a place");
         let trash = base.join(".trash");
@@ -866,10 +867,10 @@ pub(crate) mod tests {
         let dir = a_space();
         let (base, folder) = (dir.path(), dir.path().join("Trip"));
         std::fs::create_dir(&folder).expect("a folder");
-        std::fs::write(folder.join("a.md"), "words").expect("a note");
+        orden_base::paths::put(folder.join("a.md"), "words").expect("a note");
         let trash = base.join(".trash");
         std::fs::rename(&trash, base.join("Away")).expect("no trash");
-        std::fs::write(&trash, "").expect("a trash that cannot hold");
+        orden_base::paths::put(&trash, "").expect("a trash that cannot hold");
         assert!(super::gone_from(base, &folder).is_err());
         assert!(folder.join("a.md").exists());
         std::fs::remove_file(&trash).expect("the trash back");
@@ -889,7 +890,7 @@ pub(crate) mod tests {
         let [held, free] = ["Alpha", "Beta"].map(|space| {
             std::fs::create_dir(base.join(space)).expect("a space");
             let source = base.join(space).join("note.md");
-            std::fs::write(&source, "words").expect("a note");
+            orden_base::paths::put(&source, "words").expect("a note");
             let (from, name) = manifest_place(&base, &source).expect("a place");
             let entry = trashed(&trash, &source, from, name, "note".into(), false, false);
             trash.join(entry.expect("in").id)
@@ -922,7 +923,7 @@ pub(crate) mod tests {
             ("L.pages.pdf", "%PDF"),
             ("L.pages.pdf.highlights.json", "{}"),
         ] {
-            std::fs::write(dir.path().join(name), words).expect("a file");
+            orden_base::paths::put(dir.path().join(name), words).expect("a file");
         }
         std::fs::create_dir(dir.path().join(".trash")).expect("the trash");
         dir

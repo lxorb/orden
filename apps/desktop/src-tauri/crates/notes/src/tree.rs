@@ -231,18 +231,20 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
-        std::fs::write(here.join("Idea.md"), "").expect("a note");
-        std::fs::write(here.join("Board.canvas"), "{}").expect("a canvas");
-        std::fs::write(here.join("Journal.pages"), "{}").expect("a notebook");
-        std::fs::write(here.join("Svelte docs.url"), "[InternetShortcut]").expect("a website");
-        std::fs::write(here.join("Team.chat"), "{}").expect("a chat");
-        std::fs::write(here.join("Build.term"), "{}").expect("an online terminal");
-        std::fs::write(here.join("GIMP.application"), "{}").expect("an application");
-        std::fs::write(here.join("paper.pdf"), "").expect("a pdf");
-        std::fs::write(here.join("paper.pdf.highlights.json"), "{}").expect("its highlights");
-        std::fs::write(here.join("Site.html"), "").expect("a page");
-        std::fs::write(here.join("shot.png"), "").expect("a picture");
-        std::fs::write(here.join("Reading").join("Deep.PDF"), "").expect("a nested pdf");
+        orden_base::paths::put(here.join("Idea.md"), "").expect("a note");
+        orden_base::paths::put(here.join("Board.canvas"), "{}").expect("a canvas");
+        orden_base::paths::put(here.join("Journal.pages"), "{}").expect("a notebook");
+        orden_base::paths::put(here.join("Svelte docs.url"), "[InternetShortcut]")
+            .expect("a website");
+        orden_base::paths::put(here.join("Team.chat"), "{}").expect("a chat");
+        orden_base::paths::put(here.join("Build.term"), "{}").expect("an online terminal");
+        orden_base::paths::put(here.join("GIMP.application"), "{}").expect("an application");
+        orden_base::paths::put(here.join("paper.pdf"), "").expect("a pdf");
+        orden_base::paths::put(here.join("paper.pdf.highlights.json"), "{}")
+            .expect("its highlights");
+        orden_base::paths::put(here.join("Site.html"), "").expect("a page");
+        orden_base::paths::put(here.join("shot.png"), "").expect("a picture");
+        orden_base::paths::put(here.join("Reading").join("Deep.PDF"), "").expect("a nested pdf");
         let top = read(here, &options());
         assert_eq!(
             names(&top.children),
@@ -265,9 +267,10 @@ mod tests {
     fn a_page_note_is_listed_and_the_paper_it_holds_is_not() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(here.join("Lecture.pages"), "{}").expect("a notebook");
-        std::fs::write(here.join("Lecture.pages.pdf"), "%PDF").expect("its paper");
-        std::fs::write(here.join("Orphan.pages.pdf"), "%PDF").expect("a paper with no note");
+        orden_base::paths::put(here.join("Lecture.pages"), "{}").expect("a notebook");
+        orden_base::paths::put(here.join("Lecture.pages.pdf"), "%PDF").expect("its paper");
+        orden_base::paths::put(here.join("Orphan.pages.pdf"), "%PDF")
+            .expect("a paper with no note");
         let top = read(here, &options());
         assert_eq!(names(&top.children), ["Lecture.pages", "Orphan.pages.pdf"]);
         assert!(top.children[0].paper);
@@ -281,9 +284,9 @@ mod tests {
     fn every_file_is_listed_when_asked_for() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(here.join("Idea.md"), "").expect("a note");
-        std::fs::write(here.join("shot.png"), "").expect("a picture");
-        std::fs::write(here.join("paper.pdf.highlights.json"), "{}").expect("highlights");
+        orden_base::paths::put(here.join("Idea.md"), "").expect("a note");
+        orden_base::paths::put(here.join("shot.png"), "").expect("a picture");
+        orden_base::paths::put(here.join("paper.pdf.highlights.json"), "{}").expect("highlights");
         assert_eq!(names(&read(here, &options()).children), ["Idea.md"]);
         let every = read(here, &TreeOptions { every: true, ..options() });
         assert_eq!(names(&every.children), ["Idea.md", "paper.pdf.highlights.json", "shot.png"]);
@@ -294,7 +297,7 @@ mod tests {
         let here = dir.path();
         let inner = here.join("Notes");
         std::fs::create_dir_all(&inner).expect("a folder");
-        std::fs::write(inner.join("Idea.md"), "").expect("a note");
+        orden_base::paths::put(inner.join("Idea.md"), "").expect("a note");
         assert!(link_to(here, &inner.join("up")), "one link back up");
         assert!(link_to(here, &inner.join("over")), "a second link back up");
         let top = read(here, &options());
@@ -309,8 +312,8 @@ mod tests {
     fn a_listing_reads_no_note() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(here.join("Unreadable.md"), [0x80, 0x80, 0x80]).expect("a note");
-        std::fs::write(here.join("Plain.md"), "icon: rocket\n").expect("a second note");
+        orden_base::paths::put(here.join("Unreadable.md"), [0x80, 0x80, 0x80]).expect("a note");
+        orden_base::paths::put(here.join("Plain.md"), "icon: rocket\n").expect("a second note");
         let top = read(here, &options());
         assert_eq!(names(&top.children), ["Plain.md", "Unreadable.md"]);
         for child in &top.children {
@@ -324,8 +327,9 @@ mod tests {
         let elsewhere = dir.path().join("Elsewhere");
         std::fs::create_dir_all(&space).expect("a space");
         std::fs::create_dir_all(elsewhere.join("Deeper")).expect("somewhere else");
-        std::fs::write(elsewhere.join("Elsewhere.md"), "").expect("a note nobody asked for");
-        std::fs::write(space.join("Idea.md"), "").expect("a note");
+        orden_base::paths::put(elsewhere.join("Elsewhere.md"), "")
+            .expect("a note nobody asked for");
+        orden_base::paths::put(space.join("Idea.md"), "").expect("a note");
         assert!(link_to(&elsewhere, &space.join("out")), "a link out");
         let top = read(&space, &options());
         assert_eq!(names(&top.children), ["out", "Idea.md"]);
@@ -344,7 +348,7 @@ mod tests {
             deep = deep.join("d");
         }
         std::fs::create_dir_all(&deep).expect("a deep folder");
-        std::fs::write(deep.join("Deep.md"), "").expect("a note past the limit");
+        orden_base::paths::put(deep.join("Deep.md"), "").expect("a note past the limit");
         let mut last = read(here, &options());
         while let Some(next) = last.children.pop() {
             last = next;
@@ -370,8 +374,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
-        std::fs::write(here.join("Reading").join("Deep.md"), "").expect("a nested note");
-        std::fs::write(here.join("Idea.md"), "").expect("a note");
+        orden_base::paths::put(here.join("Reading").join("Deep.md"), "").expect("a nested note");
+        orden_base::paths::put(here.join("Idea.md"), "").expect("a note");
         let whole = tree_of(here, &options(), 3).expect("a tree");
         assert_eq!(names(&whole.children), ["Reading", "Idea.md"]);
         let Err(refused) = tree_of(here, &options(), 2) else {
@@ -383,10 +387,10 @@ mod tests {
     fn the_listing_has_one_order_whatever_a_window_sends() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        let old = std::fs::File::create(here.join("a.md")).expect("an old note");
+        let old = orden_base::paths::draft_file(here.join("a.md")).expect("an old note");
         old.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1))
             .expect("an old time");
-        std::fs::write(here.join("b.md"), "").expect("a new note");
+        orden_base::paths::put(here.join("b.md"), "").expect("a new note");
         let asked: TreeOptions =
             serde_json::from_str(r#"{"showHidden":false,"sort":"modified","descending":true}"#)
                 .expect("what an older window sends");

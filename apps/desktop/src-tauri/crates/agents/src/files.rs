@@ -768,9 +768,9 @@ mod tests {
     fn a_search_finds_by_name_and_by_words_and_a_watch_what_changed() {
         let (_dir, root) = temp();
         fs::create_dir_all(root.join("a/.git")).expect("folders");
-        fs::write(root.join("a/one.md"), "the Plan is here").expect("one");
-        fs::write(root.join("a/two.txt"), "nothing").expect("two");
-        fs::write(root.join("a/.git/three.md"), "plan").expect("three");
+        orden_base::paths::put(root.join("a/one.md"), "the Plan is here").expect("one");
+        orden_base::paths::put(root.join("a/two.txt"), "nothing").expect("two");
+        orden_base::paths::put(root.join("a/.git/three.md"), "plan").expect("three");
         let mut by_name = files(FilesOp::Search, &root);
         by_name.glob = Some("*.md".into());
         let found = done(&by_name, &root, None, &[]).expect("searched");
@@ -791,7 +791,7 @@ mod tests {
     fn a_list_and_a_stat_say_what_is_there() {
         let (_dir, root) = temp();
         fs::create_dir_all(root.join("folder")).expect("folder");
-        fs::write(root.join("file"), "12345").expect("file");
+        orden_base::paths::put(root.join("file"), "12345").expect("file");
         let listed = done(&files(FilesOp::List, &root), &root, None, &[]).expect("listed");
         let kinds: Vec<(FileKind, u64)> =
             listed.entries.iter().map(|one| (one.kind, one.size)).collect();
@@ -803,8 +803,8 @@ mod tests {
         let (_dir, root) = temp();
         let fence = root.join("Orden");
         fs::create_dir_all(&fence).expect("fence");
-        fs::write(fence.join("agents.json"), "secret plan").expect("grants");
-        fs::write(root.join("mine.txt"), "my plan").expect("mine");
+        orden_base::paths::put(fence.join("agents.json"), "secret plan").expect("grants");
+        orden_base::paths::put(root.join("mine.txt"), "my plan").expect("mine");
         let fenced = [root.join("spaces"), fence.clone()];
         let inside = fence.join("agents.json");
         assert!(refused(&fenced, FilesOp::Read, &inside, None).is_some());
@@ -846,8 +846,8 @@ mod tests {
         let own = orden_base::paths::real(&root.join("orden"));
         fs::create_dir_all(spaces.join("Work")).expect("a space");
         fs::create_dir_all(&own).expect("orden's own folder");
-        fs::write(spaces.join("Work").join("plan.md"), "plan").expect("a note");
-        fs::write(own.join("grants.json"), "{}").expect("the grants");
+        orden_base::paths::put(spaces.join("Work").join("plan.md"), "plan").expect("a note");
+        orden_base::paths::put(own.join("grants.json"), "{}").expect("the grants");
         let fenced = [spaces.clone(), own.clone()];
         let shared = |path: &Path, host: &str| {
             let said = orden_base::real::plain(path).display().to_string();
@@ -875,7 +875,7 @@ mod tests {
         let (_dir, root) = temp();
         let from = root.join("from");
         fs::create_dir_all(&from).expect("a folder");
-        fs::write(from.join("a.txt"), "a").expect("a file");
+        orden_base::paths::put(from.join("a.txt"), "a").expect("a file");
         let alias = from.join("SUB~1");
         for (op, to) in [(FilesOp::Copy, alias.clone()), (FilesOp::Move, alias.join("deeper"))] {
             let why = done(&files(op, &from), &from, Some(&to), &[]).expect_err("into itself");
@@ -903,7 +903,7 @@ mod tests {
         let (_dir, root) = temp();
         let fence = root.join("Orden");
         fs::create_dir_all(&fence).expect("fence");
-        fs::write(fence.join("agents.json"), "secret plan").expect("grants");
+        orden_base::paths::put(fence.join("agents.json"), "secret plan").expect("grants");
         let mine = root.join("mine");
         fs::create_dir_all(&mine).expect("mine");
         std::os::unix::fs::symlink(&fence, mine.join("door")).expect("link");
@@ -932,7 +932,7 @@ mod tests {
         let (_dir, root) = temp();
         let fence = root.join("Orden");
         fs::create_dir_all(&fence).expect("fence");
-        fs::write(fence.join("agents.json"), "secret plan").expect("grants");
+        orden_base::paths::put(fence.join("agents.json"), "secret plan").expect("grants");
         let mine = root.join("mine");
         fs::create_dir_all(&mine).expect("mine");
         std::os::unix::fs::symlink(&fence, mine.join("door")).expect("link");
@@ -971,7 +971,7 @@ mod tests {
         let (_dir, root) = temp();
         let root = orden_base::real::real_spelling(&root).expect("real");
         let (mine, link) = (root.join("mine.md"), root.join("link.md"));
-        fs::write(&mine, "mine").expect("mine");
+        orden_base::paths::put(&mine, "mine").expect("mine");
         std::os::unix::fs::symlink(&mine, &link).expect("link");
         for op in [FilesOp::Stat, FilesOp::Move, FilesOp::Copy, FilesOp::Delete] {
             assert_eq!(settled(op, &link), link);

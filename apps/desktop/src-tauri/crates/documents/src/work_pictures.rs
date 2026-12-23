@@ -64,10 +64,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let work = dir.path().join("opencode");
         fs::create_dir_all(work.join("assets")).expect("the agent's folder");
-        fs::write(work.join("assets").join("plot.png"), [0x89, b'P', b'N', b'G'])
+        orden_base::paths::put(work.join("assets").join("plot.png"), [0x89, b'P', b'N', b'G'])
             .expect("a picture");
-        fs::write(work.join("notes.txt"), "words").expect("a text file");
-        fs::write(dir.path().join("secret.png"), [1]).expect("a picture beside the folder");
+        orden_base::paths::put(work.join("notes.txt"), "words").expect("a text file");
+        orden_base::paths::put(dir.path().join("secret.png"), [1])
+            .expect("a picture beside the folder");
         let roots = vec![work.clone(), dir.path().join("ai")];
         let found = work_picture(&roots, "assets/plot.png").expect("found by its relative path");
         assert!(found.ends_with("assets/plot.png"));
@@ -86,7 +87,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let work = dir.path().join("opencode");
         fs::create_dir_all(&work).expect("the agent's folder");
-        fs::write(work.join("plot.png"), [1]).expect("a picture");
+        orden_base::paths::put(work.join("plot.png"), [1]).expect("a picture");
         std::os::unix::fs::symlink(&work, dir.path().join("door")).expect("a way in from outside");
         let through = dir.path().join("door").join("plot.png");
         assert!(through.is_file());

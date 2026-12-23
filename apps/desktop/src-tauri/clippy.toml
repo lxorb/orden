@@ -4,4 +4,7 @@ disallowed-methods = [
   { path = "tauri::Window::is_focused", reason = "on Windows it says no while a page has the keyboard: ask orden_base::labels::in_front" },
   { path = "tauri::WebviewWindow::is_focused", reason = "on Windows it says no while a page has the keyboard: ask orden_base::labels::in_front" },
   { path = "str::split_at", reason = "it ends the app at a place that is no letter's start: split_at_checked or split_once" },
+  { path = "std::fs::write", reason = "a power cut leaves half a file: orden_base::paths::write_atomically, or kept::Word for a word of its own" },
+  { path = "std::fs::copy", reason = "a power cut leaves an empty copy: orden_base::carry::copy_file, or copy_over for one in the place of another" },
+  { path = "std::fs::File::create", reason = "a power cut leaves half a file: orden_base::paths::draft_file under another name, then carry::replace" },
 ]

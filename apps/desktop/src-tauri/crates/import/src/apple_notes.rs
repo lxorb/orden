@@ -55,6 +55,7 @@ mod mac {
 
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
+    use orden_base::carry::copy_file;
     use rusqlite::{Connection, OpenFlags};
 
     use super::{Media, Note, Read};
@@ -138,11 +139,11 @@ mod mac {
     fn copy_out(base: &Path) -> Result<tempfile::TempDir, String> {
         let copied =
             tempfile::tempdir().map_err(|error| format!("no temporary folder: {error}"))?;
-        if let Err(error) = std::fs::copy(base.join(DATABASE), copied.path().join(DATABASE)) {
+        if let Err(error) = copy_file(&base.join(DATABASE), &copied.path().join(DATABASE)) {
             return Err(refusal(base, error));
         }
         for name in ALONGSIDE {
-            let _ = std::fs::copy(base.join(name), copied.path().join(name));
+            let _ = copy_file(&base.join(name), &copied.path().join(name));
         }
         Ok(copied)
     }

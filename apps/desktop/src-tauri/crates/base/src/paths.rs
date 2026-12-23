@@ -181,8 +181,9 @@ pub fn copy_held(from: &Path, to: &Path) {
     }
     let source = highlights_of(from);
     if source.exists() {
-        let whole = crate::pours::finish_in(&source);
-        let _ = whole.and_then(|()| fs::copy(&source, highlights_of(to)));
+        if crate::pours::finish_in(&source).is_ok() {
+            let _ = crate::carry::copy_over(&source, &highlights_of(to));
+        }
     } else {
         let _ = fs::remove_file(highlights_of(to));
     }
@@ -886,6 +887,14 @@ pub fn write_atomically(target: &Path, bytes: &[u8]) -> Result<(), String> {
 pub fn write_privately(target: &Path, bytes: &[u8]) -> Result<(), String> {
     written(target, bytes, true)
 }
+pub fn write_into_draft(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    draft_file(target)
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+        .map_err(|error| cannot("write", target, &error))
+}
+pub fn draft_file(target: impl AsRef<Path>) -> std::io::Result<fs::File> {
+    fs::OpenOptions::new().write(true).create(true).truncate(true).open(target)
+}
 pub fn write_in_place(target: &Path, bytes: &[u8]) -> Result<(), String> {
     into_place(target, bytes, |file| poured(file, bytes, cfg!(windows)))
 }
@@ -1129,6 +1138,10 @@ pub fn claimed_as(
     }
 }
 #[cfg(any(test, feature = "testing"))]
+pub fn put(target: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+    draft_file(target)?.write_all(bytes.as_ref())
+}
+#[cfg(any(test, feature = "testing"))]
 pub fn file_link(target: &Path, link: &Path) -> bool {
     #[cfg(unix)]
     let made = std::os::unix::fs::symlink(target, link);
@@ -1365,7 +1378,7 @@ mod tests {
         let address = socket.local_addr().expect("an address").ip().to_string();
         let named = std::env::var("COMPUTERNAME").expect("a computer name");
         std::fs::create_dir(dir.path().join("a")).expect("a folder in the share");
-        std::fs::write(dir.path().join("a").join("b.md"), "b").expect("a note in the share");
+        crate::paths::put(dir.path().join("a").join("b.md"), "b").expect("a note in the share");
         for host in ["localhost", "127.0.0.1", &address, &named] {
             let share = PathBuf::from(format!(r"\\?\UNC\{host}\{}\", shared.0));
             for tail in ["", r"a\b.md", r"a\gone\new.md"] {
@@ -1385,7 +1398,7 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("a folder");
         let at = |name: &str| dir.path().join(name);
-        std::fs::write(at("a.md"), "a").expect("a note");
+        crate::paths::put(at("a.md"), "a").expect("a note");
         std::fs::create_dir(at("folder")).expect("a folder in it");
         std::fs::hard_link(at("a.md"), at("b.md")).expect("a second name");
         assert!(super::link_to(&at("folder"), &at("link")));
@@ -1445,7 +1458,7 @@ mod tests {
     fn reads_a_file_whole_and_stops_at_the_ceiling() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("shot.png");
-        std::fs::write(&target, b"a picture").expect("the file");
+        crate::paths::put(&target, b"a picture").expect("the file");
         assert_eq!(at_most(&target, 64), Ok(Some(b"a picture".to_vec())));
         assert_eq!(at_most(&target, 9), Ok(Some(b"a picture".to_vec())));
         assert_eq!(at_most(&target, 8), Ok(None));
@@ -1881,7 +1894,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("Note.md");
         for shrink_first in [true, false] {
-            std::fs::write(&target, "a first, longer version").expect("the old text");
+            crate::paths::put(&target, "a first, longer version").expect("the old text");
             let mut file = std::fs::OpenOptions::new().write(true).open(&target).expect("the note");
             super::poured(&mut file, b"second", shrink_first).expect("the write");
             drop(file);
@@ -1916,7 +1929,7 @@ mod tests {
                     std::fs::create_dir(&box_).expect("a folder");
                     let target = box_.join(name);
                     let log = crate::pours::begun(&target, b"the old", b"a new text");
-                    std::fs::write(&target, "a neold").expect("what the cut left");
+                    crate::paths::put(&target, "a neold").expect("what the cut left");
                     crate::pours::waits(log.expect("a log"), &target);
                     let from = if folder { &box_ } else { &target };
                     assert_eq!(taken(from, &away), whole, "{way} {name} {folder}");
@@ -1934,7 +1947,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("Note.md");
         let log = crate::pours::begun(&target, b"the old", b"a new text").expect("a log");
-        std::fs::write(&target, "a neold").expect("what the cut left");
+        crate::paths::put(&target, "a neold").expect("what the cut left");
         crate::pours::waits(log, &target);
         assert_eq!(super::at_most(&target, 64), Ok(Some(b"a new text".to_vec())));
         assert_eq!(crate::pours::left_in(dir.path()).len(), 0);
@@ -1948,7 +1961,7 @@ mod tests {
             let dir = tempfile::tempdir().expect("a temp folder");
             let target = dir.path().join("Note.md");
             let log = crate::pours::begun(&target, b"the old", b"a new text").expect("a log");
-            std::fs::write(&target, now).expect("what the cut left");
+            crate::paths::put(&target, now).expect("what the cut left");
             let may = |mode| {
                 std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))
                     .expect("the mode");
@@ -1989,7 +2002,7 @@ mod tests {
         pouring();
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("Note.md");
-        std::fs::write(&target, "a first, longer version").expect("the old text");
+        crate::paths::put(&target, "a first, longer version").expect("the old text");
         super::into_place(&target, b"second", |file| {
             file.write_all(b"sec")?;
             Err(std::io::Error::other("the file is mapped"))
@@ -2005,7 +2018,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let (target, moved) = (dir.path().join("Note.md"), dir.path().join("Title.md"));
         let old = b"a first, longer version";
-        std::fs::write(&target, old).expect("the old text");
+        crate::paths::put(&target, old).expect("the old text");
         let pour = |file: &mut std::fs::File| {
             file.write_all(b"sec")?;
             Err(std::io::Error::other("the file is mapped"))
@@ -2052,7 +2065,7 @@ mod tests {
         for (writable, after, logs, finished) in table {
             let dir = tempfile::tempdir().expect("a temp folder");
             let target = dir.path().join("Note.md");
-            std::fs::write(&target, "old").expect("the old text");
+            crate::paths::put(&target, "old").expect("the old text");
             let may = |mode| {
                 std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode))
                     .expect("the mode");
@@ -2104,7 +2117,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let outside = dir.path().join("outside.md");
         let link = dir.path().join("Note.md");
-        std::fs::write(&outside, "untouched").expect("a file the link points at");
+        crate::paths::put(&outside, "untouched").expect("a file the link points at");
         std::os::unix::fs::symlink(&outside, &link).expect("a link");
         super::write_in_place(&link, b"words").expect("the write");
         assert_eq!(std::fs::read_to_string(&outside).expect("the far file"), "untouched");
@@ -2130,7 +2143,7 @@ mod tests {
         pouring();
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("automation.json");
-        std::fs::write(&target, b"{\"port\":0,\"secret\":\"long enough\"}")
+        crate::paths::put(&target, b"{\"port\":0,\"secret\":\"long enough\"}")
             .expect("the harness's file");
         let held = std::fs::OpenOptions::new()
             .read(true)
@@ -2162,8 +2175,8 @@ mod tests {
     fn numbering_goes_before_the_extension_for_files() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(here.join("Idea.md"), "").expect("a note");
-        std::fs::write(here.join("Idea 2.md"), "").expect("a second note");
+        crate::paths::put(here.join("Idea.md"), "").expect("a note");
+        crate::paths::put(here.join("Idea 2.md"), "").expect("a second note");
         std::fs::create_dir_all(here.join("Notes")).expect("a folder");
         assert_eq!(free_spot(&here.join("Idea.md"), true), here.join("Idea 3.md"));
         assert_eq!(free_spot(&here.join("Notes"), false), here.join("Notes 2"));
@@ -2230,8 +2243,8 @@ mod tests {
         let was = here.join("paper.pdf");
         let now = here.join("Reading").join("renamed.pdf");
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
-        std::fs::write(&was, b"%PDF-1.4").expect("a pdf");
-        std::fs::write(highlights_of(&was), "{}").expect("its highlights");
+        crate::paths::put(&was, b"%PDF-1.4").expect("a pdf");
+        crate::paths::put(highlights_of(&was), "{}").expect("its highlights");
         std::fs::rename(&was, &now).expect("the move");
         move_held(&was, &now);
         assert!(!highlights_of(&was).exists());
@@ -2245,9 +2258,9 @@ mod tests {
         let here = dir.path();
         let was = here.join("paper.pdf");
         let now = here.join("renamed.pdf");
-        std::fs::write(&was, b"%PDF-1.4").expect("a pdf");
-        std::fs::write(highlights_of(&was), "mine").expect("its highlights");
-        std::fs::write(highlights_of(&now), "left over").expect("highlights of a PDF gone");
+        crate::paths::put(&was, b"%PDF-1.4").expect("a pdf");
+        crate::paths::put(highlights_of(&was), "mine").expect("its highlights");
+        crate::paths::put(highlights_of(&now), "left over").expect("highlights of a PDF gone");
         std::fs::rename(&was, &now).expect("the move");
         move_held(&was, &now);
         assert!(!highlights_of(&was).exists());
@@ -2259,9 +2272,9 @@ mod tests {
         let here = dir.path();
         let lecture = here.join("Lecture.pages");
         let report = here.join("Report.pages");
-        std::fs::write(&lecture, "{}").expect("a notebook");
-        std::fs::write(paper_of(&lecture), b"%PDF lecture").expect("its paper");
-        std::fs::write(paper_of(&report), b"%PDF mine").expect("somebody's own PDF");
+        crate::paths::put(&lecture, "{}").expect("a notebook");
+        crate::paths::put(paper_of(&lecture), b"%PDF lecture").expect("its paper");
+        crate::paths::put(paper_of(&report), b"%PDF mine").expect("somebody's own PDF");
         let never = |_: &Path, _: &Path| false;
         assert_eq!(super::paper_in_the_way(&lecture, &report, never), Some(paper_of(&report)));
         std::fs::rename(&lecture, &report).expect("the note's own move");
@@ -2275,7 +2288,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
         let lecture = here.join("Lecture.pages");
-        std::fs::write(paper_of(&lecture), b"%PDF").expect("its paper");
+        crate::paths::put(paper_of(&lecture), b"%PDF").expect("its paper");
         let same = |_: &Path, _: &Path| true;
         assert_eq!(super::paper_in_the_way(&lecture, &here.join("lecture.pages"), same), None);
         assert_eq!(super::paper_in_the_way(&lecture, &here.join("Elsewhere.pages"), same), None);
@@ -2289,11 +2302,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
         let plain = here.join("A.pdf");
-        std::fs::write(&plain, b"%PDF a").expect("a PDF with no highlights");
+        crate::paths::put(&plain, b"%PDF a").expect("a PDF with no highlights");
         let gone = here.join("B.pdf");
-        std::fs::write(highlights_of(&gone), "[\"old\"]").expect("leftovers");
+        crate::paths::put(highlights_of(&gone), "[\"old\"]").expect("leftovers");
         let copy = here.join("C.pdf");
-        std::fs::write(highlights_of(&copy), "[\"old\"]").expect("leftovers");
+        crate::paths::put(highlights_of(&copy), "[\"old\"]").expect("leftovers");
         copy_held(&plain, &copy);
         assert!(!highlights_of(&copy).exists());
         std::fs::rename(&plain, &gone).expect("the PDF's own move");
@@ -2308,9 +2321,9 @@ mod tests {
         std::fs::create_dir_all(&mine).expect("A");
         std::fs::create_dir_all(&here).expect("B");
         let note = here.join("Report.pages");
-        std::fs::write(&note, "{}").expect("a notebook of blank sheets");
+        crate::paths::put(&note, "{}").expect("a notebook of blank sheets");
         let pdf = mine.join("Report.pages.pdf");
-        std::fs::write(&pdf, b"%PDF mine").expect("somebody's own PDF");
+        crate::paths::put(&pdf, b"%PDF mine").expect("somebody's own PDF");
         let never = |_: &Path, _: &Path| false;
         assert_eq!(
             super::paper_in_the_way(&pdf, &here.join("Report.pages.pdf"), never),
@@ -2321,9 +2334,9 @@ mod tests {
             here.join("Report.pages 2.pdf")
         );
         let lecture = here.join("Lecture.pages");
-        std::fs::write(&lecture, "{}").expect("a notebook of blank sheets");
+        crate::paths::put(&lecture, "{}").expect("a notebook of blank sheets");
         let slides = here.join("slides.pdf");
-        std::fs::write(&slides, b"%PDF slides").expect("a PDF");
+        crate::paths::put(&slides, b"%PDF slides").expect("a PDF");
         assert_eq!(
             super::paper_in_the_way(&slides, &here.join("Lecture.pages.pdf"), never),
             Some(lecture)
@@ -2335,7 +2348,7 @@ mod tests {
         let here = dir.path();
         let package = here.join("Report.pages");
         std::fs::create_dir_all(&package).expect("a Pages document");
-        std::fs::write(paper_of(&package), b"%PDF mine").expect("a PDF beside it");
+        crate::paths::put(paper_of(&package), b"%PDF mine").expect("a PDF beside it");
         let never = |_: &Path, _: &Path| false;
         let copy = here.join("Copy.pages");
         std::fs::create_dir_all(&copy).expect("the copy");
@@ -2346,14 +2359,14 @@ mod tests {
         move_held(&package, &moved);
         assert_eq!(std::fs::read(paper_of(&package)).expect("still there"), b"%PDF mine");
         assert!(!paper_of(&moved).exists());
-        std::fs::write(here.join("Other.pages.pdf"), b"%PDF other").expect("another PDF");
+        crate::paths::put(here.join("Other.pages.pdf"), b"%PDF other").expect("another PDF");
         assert_eq!(super::paper_in_the_way(&moved, &here.join("Other.pages"), never), None);
     }
     #[test]
     fn a_pdfs_name_is_taken_by_highlights_left_behind() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(highlights_of(&here.join("Paper.pdf")), "[]").expect("leftovers");
+        crate::paths::put(highlights_of(&here.join("Paper.pdf")), "[]").expect("leftovers");
         assert_eq!(free_spot(&here.join("Paper.pdf"), true), here.join("Paper 2.pdf"));
     }
     #[test]
@@ -2361,7 +2374,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
         let note = here.join("Idea.md");
-        std::fs::write(highlights_of(&note), "{}").expect("a decoy");
+        crate::paths::put(highlights_of(&note), "{}").expect("a decoy");
         move_held(&note, &here.join("Other.md"));
         drop_held(&note);
         assert!(highlights_of(&note).exists());
@@ -2375,16 +2388,16 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
         let paper = here.join("Lecture.pages.pdf");
-        std::fs::write(&paper, "%PDF").expect("a paper");
+        crate::paths::put(&paper, "%PDF").expect("a paper");
         assert!(!held_paper(&paper));
-        std::fs::write(here.join("Lecture.pages"), "{}").expect("its notebook");
+        crate::paths::put(here.join("Lecture.pages"), "{}").expect("its notebook");
         assert!(held_paper(&paper));
-        std::fs::write(here.join("Lecture.pdf"), "%PDF").expect("a pdf");
+        crate::paths::put(here.join("Lecture.pdf"), "%PDF").expect("a pdf");
         assert!(!held_paper(&here.join("Lecture.pdf")));
         assert!(!held_paper(&here.join("Lecture.pages")));
         let capital = here.join("Lecture.pages.PDF");
         std::fs::remove_file(&paper).expect("the paper, gone");
-        std::fs::write(&capital, "%PDF").expect("a capital PDF");
+        crate::paths::put(&capital, "%PDF").expect("a capital PDF");
         let lecture = here.join("Lecture.pages");
         assert_eq!(held_paper(&capital), paper_of(&lecture).exists());
     }
@@ -2395,16 +2408,16 @@ mod tests {
         let was = here.join("Lecture.pages");
         let now = here.join("Reading").join("Week 1.pages");
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
-        std::fs::write(&was, "{}").expect("a notebook");
-        std::fs::write(paper_of(&was), "%PDF").expect("its paper");
-        std::fs::write(highlights_of(&paper_of(&was)), "{}").expect("the paper's highlights");
+        crate::paths::put(&was, "{}").expect("a notebook");
+        crate::paths::put(paper_of(&was), "%PDF").expect("its paper");
+        crate::paths::put(highlights_of(&paper_of(&was)), "{}").expect("the paper's highlights");
         std::fs::rename(&was, &now).expect("the move");
         move_held(&was, &now);
         assert!(!paper_of(&was).exists());
         assert!(paper_of(&now).exists());
         assert!(highlights_of(&paper_of(&now)).exists());
         let copy = here.join("Reading").join("Week 1 copy.pages");
-        std::fs::copy(&now, &copy).expect("the copy");
+        crate::carry::copy_file(&now, &copy).expect("the copy");
         copy_held(&now, &copy);
         assert!(paper_of(&now).exists());
         assert!(paper_of(&copy).exists());
@@ -2423,7 +2436,7 @@ mod tests {
         for folder in [spaces.join("Work"), spaces.join("Home"), elsewhere.clone()] {
             std::fs::create_dir_all(folder).expect("a folder");
         }
-        std::fs::write(spaces.join("Home/Secret.md"), "theirs").expect("a note");
+        crate::paths::put(spaces.join("Home/Secret.md"), "theirs").expect("a note");
         assert!(link_to(&spaces.join("Home/Secret.md"), &spaces.join("Work/x.md")));
         assert!(link_to(&spaces.join("Home/Gone.md"), &spaces.join("Work/gone.md")));
         assert!(link_to(&elsewhere, &spaces.join("Work/Refs")));
@@ -2483,7 +2496,7 @@ mod tests {
         let root = tempfile::tempdir().expect("a temp folder");
         let was = root.path().join(folder_key_as(Naming::Cased, "/Notes/Plan.md"));
         std::fs::create_dir(&was).expect("an old folder");
-        std::fs::write(was.join(ORIGIN), "/Notes/Plan.md").expect("its origin");
+        crate::paths::put(was.join(ORIGIN), "/Notes/Plan.md").expect("its origin");
         let kept = |path| kept_folder_named(root.path(), &folder_key_as(Naming::Exact, path), path);
         assert!(!kept("/Notes/plan.md").exists());
         assert!(was.exists());
@@ -2516,7 +2529,7 @@ mod tests {
         std::os::unix::fs::symlink(outside.join("todo.md"), spaces.join("Work/todo.md"))
             .expect("a note that is a link");
         assert!(stays_in_space(&spaces, &spaces.join("Work/todo.md")).is_ok());
-        std::fs::write(outside.join("README.md"), "theirs too").expect("a file behind the link");
+        crate::paths::put(outside.join("README.md"), "theirs too").expect("a file behind the link");
         let through = spaces.join("Work/Refs/README.md");
         assert!(judged(&spaces, &through.to_string_lossy()).is_err());
         assert!(judged(&spaces, &spaces.join("Work/Refs").to_string_lossy()).is_ok());
@@ -2528,7 +2541,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let pipe = super::pipe_in(dir.path());
         let file = dir.path().join("a.txt");
-        std::fs::write(&file, "a").expect("a file");
+        crate::paths::put(&file, "a").expect("a file");
         let (said, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = said.send((

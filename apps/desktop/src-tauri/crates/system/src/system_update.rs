@@ -91,9 +91,9 @@ mod linux {
         let folder = orden_base::cache::folder(webview.app_handle(), "update")
             .map_err(|error| not(error, false))?;
         let path = folder.join(file);
-        std::fs::create_dir_all(&folder)
-            .and_then(|()| std::fs::write(&path, bytes))
-            .map_err(|error| not(format!("{}: {error}", path.display()), false))?;
+        orden_base::paths::made(&folder)
+            .and_then(|()| orden_base::paths::write_atomically(&path, &bytes))
+            .map_err(|error| not(error, false))?;
         let installing = path.clone();
         let installed = blocking(move || PackageKit::system()?.install_file(&installing)).await;
         let _ = std::fs::remove_file(&path);
@@ -216,10 +216,13 @@ mod tests {
     fn a_repository_is_ours_by_its_address() {
         let folder = tempfile::tempdir().expect("a folder");
         assert!(!names_ours(folder.path()));
-        std::fs::write(folder.path().join("fedora.repo"), "baseurl=https://fedora.example/")
-            .expect("a file");
+        orden_base::paths::put(
+            folder.path().join("fedora.repo"),
+            "baseurl=https://fedora.example/",
+        )
+        .expect("a file");
         assert!(!names_ours(folder.path()));
-        std::fs::write(
+        orden_base::paths::put(
             folder.path().join("orden.repo"),
             "[orden]\nbaseurl=https://rpm.orden.so/stable\n",
         )

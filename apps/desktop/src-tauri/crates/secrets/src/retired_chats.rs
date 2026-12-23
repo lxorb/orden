@@ -35,9 +35,10 @@ mod tests {
         let sidecars = sidecars_under(dir.path());
         let program = sidecars.join("signal-cli").join("program").join("0.14.9-25.0.5");
         std::fs::create_dir_all(&program).expect("program");
-        std::fs::write(program.join("signal-cli.jar"), "PK").expect("jar");
-        std::fs::write(sidecars.join("signal-cli").join("state.sealed"), "OSS1").expect("state");
-        std::fs::write(dir.path().join("secrets.json"), "{}").expect("other");
+        orden_base::paths::put(program.join("signal-cli.jar"), "PK").expect("jar");
+        orden_base::paths::put(sidecars.join("signal-cli").join("state.sealed"), "OSS1")
+            .expect("state");
+        orden_base::paths::put(dir.path().join("secrets.json"), "{}").expect("other");
         assert!(retire_sidecars(&sidecars));
         assert!(!sidecars.exists());
         assert!(dir.path().join("secrets.json").exists());

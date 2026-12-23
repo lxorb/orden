@@ -129,7 +129,7 @@ fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
                 Some(coded) => BASE64.decode(coded).expect("bytes"),
                 None => words.as_str().expect("words").as_bytes().to_vec(),
             };
-            fs::write(at, bytes).expect("a file");
+            orden_base::paths::put(at, bytes).expect("a file");
         }
         let (mut token, mut binned) = (Value::Null, Value::Null);
         for step in steps {

@@ -213,7 +213,7 @@ mod tests {
         let put = |path: &str, bytes: &[u8]| {
             let file = root.join(path);
             std::fs::create_dir_all(file.parent().expect("a folder")).expect("folders");
-            std::fs::write(file, bytes).expect("a file");
+            orden_base::paths::put(file, bytes).expect("a file");
         };
         let [small, right, large, kind, plain, loose, whole] =
             [1, 2, 3, 4, 5, 6, 7].map(|shade| png_of(&[shade, 0, 0, 255], 1, 1));

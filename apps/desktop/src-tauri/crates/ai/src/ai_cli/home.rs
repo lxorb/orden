@@ -64,7 +64,7 @@ impl Home {
             let config = self.dir.join("config.toml");
             let held = std::fs::read_to_string(&config).ok();
             if let Some(text) = config_now(held.as_deref(), CODEX_CONFIG) {
-                std::fs::write(&config, text).map_err(|error| error.to_string())?;
+                orden_base::paths::write_atomically(&config, text.as_bytes())?;
             }
         }
         Ok(())

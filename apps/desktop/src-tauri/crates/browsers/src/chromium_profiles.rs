@@ -221,7 +221,7 @@ mod tests {
 
     fn touch(at: &Path) {
         fs::create_dir_all(at.parent().expect("a folder")).expect("the folder");
-        fs::write(at, b"SNSS").expect("a file");
+        orden_base::paths::put(at, b"SNSS").expect("a file");
     }
     const STATE: &str = r#"{"profile":{"info_cache":{
         "Default":{"name":"Person 1"},
@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn the_profiles_come_in_the_pickers_order_with_their_names() {
         let home = tempfile::tempdir().expect("a folder");
-        fs::write(home.path().join("Local State"), STATE).expect("the state");
+        orden_base::paths::put(home.path().join("Local State"), STATE).expect("the state");
         touch(&home.path().join("Default/Bookmarks"));
         touch(&home.path().join("Profile 2/Sessions/Session_13436813666016900"));
         touch(&home.path().join("Profile 3/Bookmarks"));
@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn operas_first_profile_is_its_user_data_folder() {
         let home = tempfile::tempdir().expect("a folder");
-        fs::write(home.path().join("Local State"), "{}").expect("the state");
+        orden_base::paths::put(home.path().join("Local State"), "{}").expect("the state");
         touch(&home.path().join("Bookmarks"));
         touch(&home.path().join("Preferences"));
         let found = profiles_in(home.path());

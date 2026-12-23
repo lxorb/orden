@@ -1,4 +1,5 @@
 {
+  "apps/desktop/src-tauri/build.rs": 1,
   "apps/desktop/src-tauri/crates/agent-web/src/browser.rs": 1,
   "apps/desktop/src-tauri/crates/agent-web/src/engines.rs": 2,
   "apps/desktop/src-tauri/crates/agent-web/src/memory.rs": 1,
@@ -13,7 +14,7 @@
   "apps/desktop/src-tauri/crates/ai/src/ai_agent.rs": 1,
   "apps/desktop/src-tauri/crates/ai/src/ai_cli.rs": 1,
   "apps/desktop/src-tauri/crates/ai/src/ai_cli/home.rs": 2,
-  "apps/desktop/src-tauri/crates/base/src/carry.rs": 3,
+  "apps/desktop/src-tauri/crates/base/src/carry.rs": 4,
   "apps/desktop/src-tauri/crates/base/src/clock.rs": 2,
   "apps/desktop/src-tauri/crates/base/src/family.rs": 4,
   "apps/desktop/src-tauri/crates/base/src/former_spaces.rs": 3,
@@ -46,6 +47,7 @@
   "apps/desktop/src-tauri/crates/opencode/src/commands.rs": 1,
   "apps/desktop/src-tauri/crates/opencode/src/engine.rs": 1,
   "apps/desktop/src-tauri/crates/opencode/src/shell.rs": 2,
+  "apps/desktop/src-tauri/crates/phone-reminders/build.rs": 1,
   "apps/desktop/src-tauri/crates/placement/src/foreground.rs": 15,
   "apps/desktop/src-tauri/crates/placement/src/placement.rs": 3,
   "apps/desktop/src-tauri/crates/placement/src/top_edge.rs": 4,

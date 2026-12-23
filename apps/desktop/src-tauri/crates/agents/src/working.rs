@@ -79,7 +79,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let spaces = dir.path();
         std::fs::create_dir_all(spaces.join(KEPT).join("Notes")).expect("kept");
-        std::fs::write(spaces.join(KEPT).join("Notes").join("Notes"), "").expect("root");
+        orden_base::paths::put(spaces.join(KEPT).join("Notes").join("Notes"), "").expect("root");
         std::fs::create_dir_all(spaces.join("Work")).expect("a folder space");
         assert_eq!(
             kept_twin(spaces, &spaces.join("Notes").join("Lists").join("a.pdf")),

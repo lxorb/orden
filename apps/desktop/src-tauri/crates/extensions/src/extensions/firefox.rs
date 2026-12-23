@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
+use orden_base::paths::write_into_draft;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest as _, Sha256};
@@ -596,14 +597,12 @@ pub fn apply(folder: &Path, guid: &str) -> Result<Gaps, String> {
     let layer_dir = folder.join(FOLDER);
     fs::create_dir_all(&layer_dir).map_err(|error| error.to_string())?;
     let told = format!("globalThis.__ordenLayer = {};\n", translated.layer);
-    let write = |name: &str, text: &str| {
-        fs::write(layer_dir.join(name), text).map_err(|error| error.to_string())
-    };
+    let write = |name: &str, text: &str| write_into_draft(&layer_dir.join(name), text.as_bytes());
     write("firefox.js", &format!("{told}{FIREFOX_JS}"))?;
     write("browser-polyfill.js", POLYFILL_JS)?;
     write("bridge.js", BRIDGE_JS)?;
     write("host.js", HOST_JS)?;
-    fs::write(layer_dir.join("icon.png"), ICON_PNG).map_err(|error| error.to_string())?;
+    write_into_draft(&layer_dir.join("icon.png"), ICON_PNG)?;
     let mut background_page = None;
     match &translated.background {
         Some(Background::Page(page)) => background_page = Some(folder.join(page)),
@@ -639,13 +638,13 @@ pub fn apply(folder: &Path, guid: &str) -> Result<Gaps, String> {
         } else {
             PAGE_SCRIPTS
         };
-        fs::write(&page, headed(&html, first)).map_err(|error| error.to_string())?;
+        write_into_draft(&page, headed(&html, first).as_bytes())?;
     }
     let mut gaps = translated.gaps;
     read_for_gaps(folder, &mut gaps);
     let written =
         serde_json::to_string_pretty(&translated.manifest).map_err(|error| error.to_string())?;
-    fs::write(&path, written).map_err(|error| error.to_string())?;
+    write_into_draft(&path, written.as_bytes())?;
     write("gaps.json", &serde_json::to_string(&gaps).map_err(|error| error.to_string())?)?;
     Ok(gaps)
 }
@@ -721,7 +720,7 @@ fn locales(folder: &Path) -> Result<(), String> {
             out.entry(message_name(&name)).or_insert(entry);
         }
         let written = serde_json::to_string(&out).map_err(|error| error.to_string())?;
-        fs::write(&path, written).map_err(|error| error.to_string())?;
+        write_into_draft(&path, written.as_bytes())?;
     }
     Ok(())
 }
@@ -1119,8 +1118,8 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let at = folder.path();
         std::fs::create_dir_all(at.join("_locales/et")).expect("a language");
-        std::fs::write(at.join("_locales/README.md"), "not a language").expect("a file");
-        std::fs::write(
+        orden_base::paths::put(at.join("_locales/README.md"), "not a language").expect("a file");
+        orden_base::paths::put(
             at.join("_locales/et/messages.json"),
             json!({
                 "onboarding-1-header": { "message": "Tere $First-Name$", "placeholders": { "first-name": { "content": "$1" } } },
@@ -1130,7 +1129,7 @@ mod tests {
             .to_string(),
         )
         .expect("words");
-        std::fs::write(
+        orden_base::paths::put(
             at.join("manifest.json"),
             "// a comment Firefox allows\n{\"name\": \"__MSG_onboarding-1-header__\", \"version\": \"1\", \"default_locale\": \"et\"}",
         )
@@ -1180,7 +1179,7 @@ mod tests {
     fn a_notification_has_a_picture_that_is_there() {
         let folder = tempfile::tempdir().expect("a folder");
         let at = folder.path();
-        std::fs::write(
+        orden_base::paths::put(
             at.join("manifest.json"),
             json!({
                 "manifest_version": 2, "name": "x", "version": "1",
@@ -1190,7 +1189,7 @@ mod tests {
             .to_string(),
         )
         .expect("a manifest");
-        std::fs::write(at.join("icon.svg"), "<svg/>").expect("a picture");
+        orden_base::paths::put(at.join("icon.svg"), "<svg/>").expect("a picture");
         super::apply(at, "x@example.com").expect("applied");
         let layer = read(at, "orden/firefox.js");
         assert!(!layer.contains(r#""icon":"#), "{layer}");
@@ -1208,7 +1207,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let at = folder.path();
         std::fs::create_dir_all(at.join("bg")).expect("a folder");
-        std::fs::write(
+        orden_base::paths::put(
             at.join("manifest.json"),
             json!({
                 "manifest_version": 2, "name": "x", "version": "1.0",
@@ -1219,14 +1218,14 @@ mod tests {
             .to_string(),
         )
         .expect("a manifest");
-        std::fs::write(
+        orden_base::paths::put(
             at.join("bg/index.html"),
             "<html><head><script src=\"../lib.js\"></script><script src='main.js'></script></head></html>",
         )
         .expect("a page");
-        std::fs::write(at.join("popup.html"), "<html><head></head><body>hi</body></html>")
+        orden_base::paths::put(at.join("popup.html"), "<html><head></head><body>hi</body></html>")
             .expect("a popup");
-        std::fs::write(at.join("lib.js"), "browser.dns.resolve('x')").expect("a script");
+        orden_base::paths::put(at.join("lib.js"), "browser.dns.resolve('x')").expect("a script");
         let gaps = super::apply(at, "x@example.com").expect("applied");
         assert_eq!(gaps.said, ["hiddenTabs"]);
         assert_eq!(gaps.apis, ["dns"]);

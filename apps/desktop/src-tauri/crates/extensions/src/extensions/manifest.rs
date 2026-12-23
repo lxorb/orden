@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use orden_base::paths::write_into_draft;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -84,7 +85,7 @@ pub fn keyed(folder: &Path, key: &[u8]) -> Result<(), String> {
     manifest
         .insert("key".into(), Value::String(base64::engine::general_purpose::STANDARD.encode(key)));
     let written = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
-    fs::write(folder.join("manifest.json"), written).map_err(|error| error.to_string())
+    write_into_draft(&folder.join("manifest.json"), written.as_bytes())
 }
 pub fn bare(folder: &Path, into: &Path, version: &str) -> Result<(), String> {
     let name = read(folder)?.name;
@@ -95,8 +96,7 @@ pub fn bare(folder: &Path, into: &Path, version: &str) -> Result<(), String> {
     manifest.insert("name".into(), name.into());
     manifest.insert("version".into(), version.into());
     fs::create_dir_all(into).map_err(|why| why.to_string())?;
-    fs::write(into.join("manifest.json"), Value::Object(manifest).to_string())
-        .map_err(|why| why.to_string())
+    write_into_draft(&into.join("manifest.json"), Value::Object(manifest).to_string().as_bytes())
 }
 pub fn id(folder: &Path) -> Option<String> {
     use base64::Engine as _;
@@ -210,7 +210,8 @@ mod tests {
             "background": { "service_worker": "a.js" }, "content_scripts": [{ "js": ["b.js"] }],
             "action": { "default_popup": "c.html" }, "icons": { "16": "d.png" }
         });
-        std::fs::write(home.path().join("manifest.json"), whole.to_string()).expect("a manifest");
+        orden_base::paths::put(home.path().join("manifest.json"), whole.to_string())
+            .expect("a manifest");
         let into = home.path().join(".bare").join("1.0");
         bare(home.path(), &into, "1.0").expect("made");
         let text = std::fs::read_to_string(into.join("manifest.json")).expect("a manifest");
@@ -230,7 +231,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let (own, key) = super::super::firefox::id_and_key("{a@b}");
         let written = |manifest: serde_json::Value| {
-            std::fs::write(folder.path().join("manifest.json"), manifest.to_string())
+            orden_base::paths::put(folder.path().join("manifest.json"), manifest.to_string())
                 .expect("a manifest");
         };
         written(json!({ "manifest_version": 3, "key": key }));
@@ -287,11 +288,12 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let at = folder.path();
         let said = |manifest: serde_json::Value| {
-            std::fs::write(at.join("manifest.json"), manifest.to_string()).expect("a manifest");
+            orden_base::paths::put(at.join("manifest.json"), manifest.to_string())
+                .expect("a manifest");
             fault(at)
         };
         assert_eq!(fault(at).as_deref(), Some("Its files are missing"));
-        std::fs::write(at.join("manifest.json"), "not json").expect("a manifest");
+        orden_base::paths::put(at.join("manifest.json"), "not json").expect("a manifest");
         assert_eq!(fault(at).as_deref(), Some("Its description of itself cannot be read"));
         for old in [json!({ "manifest_version": 2 }), json!({}), json!({ "manifest_version": "3" })]
         {
@@ -310,7 +312,7 @@ mod tests {
         );
         std::fs::create_dir_all(at.join("icons")).expect("a folder");
         for file in ["sw.js", "a.js", "a.css", "icons/16.png"] {
-            std::fs::write(at.join(file), "").expect("a file");
+            orden_base::paths::put(at.join(file), "").expect("a file");
         }
         assert_eq!(said(full), None);
         let worded = json!({ "manifest_version": 3, "default_locale": "en" });
@@ -323,7 +325,7 @@ mod tests {
             said(json!({ "manifest_version": 3 })).as_deref(),
             Some("Its files are incomplete: it names no default language")
         );
-        std::fs::write(at.join("_locales/en/messages.json"), "{}").expect("words");
+        orden_base::paths::put(at.join("_locales/en/messages.json"), "{}").expect("words");
         assert_eq!(said(worded), None);
     }
 }

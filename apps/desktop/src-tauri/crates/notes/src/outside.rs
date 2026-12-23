@@ -228,7 +228,7 @@ mod tests {
 
     fn put_text(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().expect("a folder")).expect("its folder");
-        fs::write(path, text).expect("a file");
+        orden_base::paths::put(path, text).expect("a file");
     }
     fn said_in(path: &Path) -> String {
         fs::read_to_string(path).expect("a file")

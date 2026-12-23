@@ -108,7 +108,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = sidecar_of(&dir.path().join("paper.pdf")).expect("a sidecar path");
         let big = vec![b'x'; usize::try_from(LIMIT).unwrap_or(usize::MAX) + 1];
-        std::fs::write(&target, big).expect("something far too big");
+        orden_base::paths::put(&target, big).expect("something far too big");
         assert!(read_sidecar(&target).is_err());
     }
 }

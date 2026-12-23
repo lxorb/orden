@@ -222,7 +222,7 @@ mod tests {
         assert_eq!(path, folder.join("orden-0011223344556677.png"));
         assert_eq!(std::fs::read(&path).expect("read"), vec![1, 2, 3]);
         assert!(kept(&folder, "orden-0011223344556677.png", &[4]).is_err());
-        std::fs::write(folder.join("mine.png"), [9]).expect("write");
+        orden_base::paths::put(folder.join("mine.png"), [9]).expect("write");
         forget_old(&folder, SystemTime::now() + KEPT + Duration::from_secs(60));
         assert!(!path.exists());
         assert!(folder.join("mine.png").exists());

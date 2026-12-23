@@ -187,7 +187,7 @@ mod tests {
             (r#"{"off":"later"}"#, false),
             (r#"{"off":tr"#, false),
         ] {
-            std::fs::write(dir.path().join("enroll.json"), text).expect("written");
+            orden_base::paths::put(dir.path().join("enroll.json"), text).expect("written");
             assert_eq!(is_on_in(dir.path()), on, "{text}");
         }
         assert!(!is_on_in(dir.path()), "and it stays off");

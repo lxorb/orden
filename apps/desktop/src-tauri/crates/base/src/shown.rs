@@ -135,7 +135,6 @@ pub fn media_kind(path: &Path) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::{answered, media_kind};
-    use std::fs;
     use std::path::Path;
     use tauri::http::{Request, Response, StatusCode};
 
@@ -155,7 +154,7 @@ mod tests {
     fn a_picture_is_served_whole_or_in_part_and_the_words_of_a_note_never() {
         let dir = tempfile::tempdir().expect("a temp folder");
         for name in ["Plan.md", "Board.canvas", "words", "a b.png", "beyond.png"] {
-            fs::write(dir.path().join(name), "0123456789").expect("a file");
+            crate::paths::put(dir.path().join(name), "0123456789").expect("a file");
         }
         for name in ["Plan.md", "Board.canvas", "words", "beyond.png"] {
             let refused = asked(&dir.path().join(name), None);

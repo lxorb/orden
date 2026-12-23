@@ -184,7 +184,7 @@ mod tests {
     fn a_starter_is_never_written_over_anything() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let path = dir.path().join("custom.css");
-        std::fs::write(&path, "").expect("a file somebody emptied");
+        orden_base::paths::put(&path, "").expect("a file somebody emptied");
         seed(&path, "/* a starter */").expect("nothing to do");
         assert_eq!(std::fs::read_to_string(&path).expect("the file"), "");
     }
@@ -194,7 +194,7 @@ mod tests {
         let path = dir.path().join("Scratchpad.md");
         seed(&path, SCRATCHPAD).expect("the scratchpad");
         assert_eq!(std::fs::read_to_string(&path).expect("the file"), "");
-        std::fs::write(&path, "a number to call").expect("a jot");
+        orden_base::paths::put(&path, "a number to call").expect("a jot");
         seed(&path, SCRATCHPAD).expect("nothing to do");
         assert_eq!(std::fs::read_to_string(&path).expect("the file"), "a number to call");
     }

@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::{chromium_profiles, firefox_profiles, safari, zen_profiles};
+use orden_base::carry::copy_file;
 use orden_base::paths::folded;
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -65,9 +66,9 @@ pub(crate) fn read_listed(
 }
 pub(crate) fn copied(folder: &Path, database: &str) -> std::io::Result<tempfile::TempDir> {
     let copy = tempfile::tempdir()?;
-    fs::copy(folder.join(database), copy.path().join(database))?;
+    copy_file(&folder.join(database), &copy.path().join(database))?;
     let log = format!("{database}-wal");
-    let _ = fs::copy(folder.join(&log), copy.path().join(&log));
+    let _ = copy_file(&folder.join(&log), &copy.path().join(&log));
     Ok(copy)
 }
 pub(crate) fn present(profile: &Path, names: &[&str]) -> Vec<String> {

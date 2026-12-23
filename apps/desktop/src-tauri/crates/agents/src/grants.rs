@@ -722,7 +722,7 @@ mod tests {
     }
     fn written(text: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("dir");
-        std::fs::write(dir.path().join("agents.json"), text).expect("write");
+        orden_base::paths::put(dir.path().join("agents.json"), text).expect("write");
         dir
     }
     #[test]
@@ -785,10 +785,10 @@ mod tests {
             let dir = tempfile::tempdir().expect("a folder");
             let path = dir.path().join("agents.json");
             if let Some(bytes) = bytes {
-                std::fs::write(&path, bytes).expect("written");
+                orden_base::paths::put(&path, bytes).expect("written");
             } else {
                 std::fs::create_dir(&path).expect("a folder in its place");
-                std::fs::write(path.join("kept"), "kept").expect("written");
+                orden_base::paths::put(path.join("kept"), "kept").expect("written");
             }
             let before = std::fs::read(&path).ok();
             let store = Grants::default();
@@ -824,8 +824,8 @@ mod tests {
             let dir = tempfile::tempdir().expect("a folder");
             let path = dir.path().join("agents.json");
             let earlier = dir.path().join("agents.unread.json");
-            std::fs::write(&earlier, "an earlier one").expect("written");
-            std::fs::write(&path, broken).expect("written");
+            orden_base::paths::put(&earlier, "an earlier one").expect("written");
+            orden_base::paths::put(&path, broken).expect("written");
             let store = Grants::default();
             let say = |one: &str| assert!(one.is_empty(), "{one}");
             let at = dir.path();
@@ -853,7 +853,7 @@ mod tests {
         let store = Grants::default();
         let say = |one: &str| assert!(one.is_empty(), "{one}");
         store.mint_at(dir.path(), &say, "Codex", Grant::own).expect("paired");
-        std::fs::write(dir.path().join("agents.json"), "{").expect("damaged");
+        orden_base::paths::put(dir.path().join("agents.json"), "{").expect("damaged");
         store.mint_at(dir.path(), &say, "Gemini", Grant::own).expect("paired");
         let ids: Vec<String> = read(&dir).into_iter().map(|one| one.grant.id).collect();
         assert_eq!(ids, ["codex", "gemini"]);

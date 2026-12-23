@@ -237,7 +237,7 @@ mod tests {
     fn put(root: &Path, path: &str, bytes: &[u8]) {
         let file = root.join(path);
         std::fs::create_dir_all(file.parent().expect("a folder")).expect("folders");
-        std::fs::write(file, bytes).expect("a file");
+        orden_base::paths::put(file, bytes).expect("a file");
     }
     fn source(class: Option<&str>, exe: Option<&str>) -> Source {
         Source { class: class.map(str::to_owned), path: exe.map(PathBuf::from) }

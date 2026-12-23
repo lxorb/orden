@@ -76,6 +76,10 @@ fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
     while dir.join(format!("{taken_at}.md")).exists() {
         taken_at += 1;
     }
+    let origin = dir.join(ORIGIN);
+    if fs::read_to_string(&origin).ok().as_deref() != Some(path) {
+        write_atomically(&origin, path.as_bytes())?;
+    }
     let file = dir.join(format!("{taken_at}.md"));
     write_atomically(&file, content.as_bytes())?;
     existing = snapshot_files(dir)?;
@@ -84,7 +88,6 @@ fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
             drop_version(old);
         }
     }
-    let _ = fs::write(dir.join(ORIGIN), path);
     Ok(())
 }
 fn drop_version(snapshot: &Path) -> bool {
@@ -179,7 +182,7 @@ fn rehome_in(root: &Path, from: &str, to: &str) -> usize {
             continue;
         }
         if orden_base::carry::rename_new(&note, &there).is_ok() {
-            let _ = fs::write(there.join(ORIGIN), &now);
+            let _ = write_atomically(&there.join(ORIGIN), now.as_bytes());
             moved += 1;
         }
     }
@@ -242,8 +245,8 @@ mod tests {
     fn kept_at(root: &std::path::Path, note: &str) -> std::path::PathBuf {
         let dir = root.join(folder_key(note));
         fs::create_dir_all(&dir).expect("a history folder");
-        fs::write(dir.join(ORIGIN), note).expect("its origin");
-        fs::write(dir.join("1773500400000.md"), "a version").expect("a version");
+        orden_base::paths::put(dir.join(ORIGIN), note).expect("its origin");
+        orden_base::paths::put(dir.join("1773500400000.md"), "a version").expect("a version");
         dir
     }
     #[test]
@@ -295,7 +298,8 @@ mod tests {
     fn a_history_joins_one_already_kept_at_the_new_path() {
         let root = tempfile::tempdir().expect("a temp folder");
         let before = kept_at(root.path(), &format!("{OLD}/Notes/a.md"));
-        fs::write(before.join("1773500500000.md"), "a later version").expect("a version");
+        orden_base::paths::put(before.join("1773500500000.md"), "a later version")
+            .expect("a version");
         fs::remove_file(before.join("1773500400000.md")).expect("one version only");
         let already = kept_at(root.path(), &format!("{NEW}/Notes/a.md"));
         assert_eq!(rehome_in(root.path(), OLD, NEW), 1);
@@ -336,7 +340,7 @@ mod tests {
         let here = dir.path();
         keep_in(here, "/notes/a.md", "before the agent").expect("kept");
         let first = snapshot_files(here).expect("the files").remove(0);
-        fs::write(first.with_extension("by"), "Claude Code").expect("an old name");
+        orden_base::paths::put(first.with_extension("by"), "Claude Code").expect("an old name");
         keep_in(here, "/notes/a.md", "saved").expect("a save");
         let said = serde_json::to_string(&listed(here).expect("read")).expect("the listing");
         assert!(!said.contains("Claude Code"));
@@ -348,7 +352,7 @@ mod tests {
         let here = dir.path();
         keep_in(here, "/notes/a.md", "first").expect("kept");
         let first = snapshot_files(here).expect("the files").remove(0);
-        fs::write(first.with_extension("by"), "Claude Code").expect("an old name");
+        orden_base::paths::put(first.with_extension("by"), "Claude Code").expect("an old name");
         for at in 0..KEEP {
             keep_in(here, "/notes/a.md", &format!("save {at}")).expect("a save");
         }
@@ -364,9 +368,9 @@ mod tests {
     fn snapshots_come_back_oldest_first_and_nothing_else_does() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
-        std::fs::write(here.join("1700000000002.md"), "second").expect("a snapshot");
-        std::fs::write(here.join("1700000000001.md"), "first").expect("an older snapshot");
-        std::fs::write(here.join("origin.txt"), "/notes/a.md").expect("the origin");
+        orden_base::paths::put(here.join("1700000000002.md"), "second").expect("a snapshot");
+        orden_base::paths::put(here.join("1700000000001.md"), "first").expect("an older snapshot");
+        orden_base::paths::put(here.join("origin.txt"), "/notes/a.md").expect("the origin");
         let files = snapshot_files(here).expect("the files");
         let names: Vec<String> = files
             .iter()

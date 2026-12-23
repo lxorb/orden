@@ -167,7 +167,7 @@ pub(crate) fn fenced_tree(dir: &Path) -> (PathBuf, Fences) {
     let spaces = root.join("Documents").join("Orden");
     let own = root.join(".config").join("orden");
     std::fs::create_dir_all(spaces.join("Work")).expect("a space");
-    std::fs::write(spaces.join("Work").join("plan.md"), "plan").expect("a note");
+    orden_base::paths::put(spaces.join("Work").join("plan.md"), "plan").expect("a note");
     std::fs::create_dir_all(&own).expect("orden's own folder");
     let fences = Fences { spaces: Some(spaces), own: vec![own], home: Some(root.clone()) };
     (root, fences)
@@ -528,7 +528,7 @@ mod shares {
         undone.net(&["use", "N:", &format!(r"\\localhost\{share}")], ["use", "N:"]);
         std::fs::create_dir(dir.path().join("folder")).expect("a folder");
         for name in ["one.txt", r"folder\two.txt"] {
-            std::fs::write(dir.path().join(name), name).expect("a file");
+            orden_base::paths::put(dir.path().join(name), name).expect("a file");
         }
         for base in [format!(r"\\localhost\{share}"), "N:".to_owned()] {
             for name in ["one.txt", "folder"] {
@@ -552,7 +552,7 @@ mod shares {
     fn what_is_too_big_for_the_bin_stays_and_is_called_binless() {
         let dir = tempfile::tempdir().expect("a folder");
         let big = dir.path().join("big.bin");
-        let file = std::fs::File::create(&big).expect("a file");
+        let file = orden_base::paths::draft_file(&big).expect("a file");
         let sparse = Command::new("fsutil").args(["sparse", "setflag"]).arg(&big).status();
         assert!(sparse.expect("fsutil").success());
         file.set_len(1 << 42).expect("four terabytes long, none of them written");
@@ -567,7 +567,7 @@ mod shares {
 
         let dir = tempfile::tempdir().expect("a folder");
         let used = dir.path().join("used.txt");
-        std::fs::write(&used, "used").expect("a file");
+        orden_base::paths::put(&used, "used").expect("a file");
         let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&used);
         let stays = crate::explorer::bin::trash(&used).expect_err("in use");
         assert!(!stays.binless, "{}", stays.why);
@@ -578,8 +578,8 @@ mod shares {
     fn a_drive_mapped_to_a_share_of_this_computer_reaches_nothing_the_explorer_judges() {
         let dir = tempfile::tempdir().expect("a folder");
         let (root, fences) = fenced_tree(dir.path());
-        std::fs::write(root.join("letter.txt"), "a letter").expect("a file outside");
-        std::fs::write(root.join(".config/orden/agents.json"), "{}").expect("the grants");
+        orden_base::paths::put(root.join("letter.txt"), "a letter").expect("a file outside");
+        orden_base::paths::put(root.join(".config/orden/agents.json"), "{}").expect("the grants");
         std::fs::create_dir_all(root.join("Documents/Orden/.orden")).expect("the storage");
         let disk = root.display().to_string();
         let (letter, below) = disk.split_once(r":\").expect("a disk");

@@ -14,7 +14,7 @@ fn a_page_prints_on_its_own_sheet_with_its_backgrounds() {
 fn a_link_handed_over_brings_no_pdf() {
     let dir = tempfile::tempdir().expect("a folder");
     let paper = dir.path().join("a.pdf");
-    std::fs::write(&paper, b"%PDF").expect("a pdf");
+    orden_base::paths::put(&paper, b"%PDF").expect("a pdf");
     let paper = paper.to_string_lossy().into_owned();
     assert_eq!(pdfs_in(&["orden", paper.as_str()], dir.path()).len(), 1);
     assert!(pdfs_in(&["orden", "--url", paper.as_str()], dir.path()).is_empty());

@@ -25,4 +25,5 @@ libloading.workspace = true
 windows = { workspace = true, features = ["Win32_System_SystemInformation"] }
 
 [dev-dependencies]
+orden-base = { path = "../base", features = ["testing"] }
 tempfile.workspace = true

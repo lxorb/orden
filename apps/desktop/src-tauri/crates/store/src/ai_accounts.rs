@@ -87,7 +87,7 @@ mod tests {
     fn a_damaged_accounts_file_reads_as_none_kept_and_lies_beside_the_next_one() {
         let root = folder("damaged");
         fs::create_dir_all(&root).expect("made");
-        fs::write(root.join("accounts.json"), r#"{"accounts":[{"#).expect("cut short");
+        orden_base::paths::put(root.join("accounts.json"), r#"{"accounts":[{"#).expect("cut short");
         assert_eq!(read(&root).expect("read"), Kept { text: None, stamp: String::new() });
         write(&root, r#"{"accounts":[]}"#, "").expect("written over nothing");
         let copy = fs::read_to_string(root.join("accounts.unread.json")).expect("the copy");

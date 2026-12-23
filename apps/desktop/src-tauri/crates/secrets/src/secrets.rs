@@ -230,7 +230,7 @@ mod tests {
             assert_eq!(mode(&folder), 0o700);
         }
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
-        std::fs::write(&path, b"not json").unwrap();
+        orden_base::paths::put(&path, b"not json").unwrap();
         set_in(&folder, "openai", "sk-one").unwrap();
         assert_eq!(SECRETS.read(&folder), Ok(kept.clone()));
         let copy = folder.join("secrets.unread.json");
@@ -243,7 +243,7 @@ mod tests {
         SECRETS.forget_copies(&folder).unwrap();
         assert!(!copy.exists());
         assert_eq!(SECRETS.read(&folder), Ok(kept));
-        std::fs::write(&path, br#"{"openai": ["sk-two"]}"#).unwrap();
+        orden_base::paths::put(&path, br#"{"openai": ["sk-two"]}"#).unwrap();
         let refused = set_in(&folder, "openai", "sk-one").unwrap_err();
         assert!(!refused.contains("sk-"), "{refused}");
     }
@@ -251,7 +251,7 @@ mod tests {
     fn a_copy_of_the_secrets_outlives_a_key_deleted() {
         let home = tempfile::tempdir().unwrap();
         let folder = home.path();
-        std::fs::write(folder.join(super::FILE), b"not json").unwrap();
+        orden_base::paths::put(folder.join(super::FILE), b"not json").unwrap();
         set_in(folder, "openai", "sk-one").unwrap();
         delete_in(folder, "openai").unwrap();
         assert_eq!(SECRETS.read(folder), Ok(Secrets::new()));

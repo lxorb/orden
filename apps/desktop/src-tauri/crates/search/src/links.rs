@@ -1542,7 +1542,7 @@ mod tests {
     #[test]
     fn a_stamp_says_the_size_and_the_times() {
         let path = std::env::temp_dir().join(format!("orden-stamp-{}.md", std::process::id()));
-        std::fs::write(&path, "- [ ] a").expect("written");
+        orden_base::paths::put(&path, "- [ ] a").expect("written");
         let (words, meta) = words_stamped(&path).expect("read");
         let stamp = stamp_of(&meta);
         std::fs::remove_file(&path).expect("removed");
@@ -1559,7 +1559,7 @@ mod tests {
         let elsewhere = dir.path().join("Elsewhere");
         fs::create_dir_all(root.join("Work")).expect("a space");
         fs::create_dir_all(&elsewhere).expect("somewhere else");
-        fs::write(elsewhere.join("Away.md"), "words").expect("a note elsewhere");
+        orden_base::paths::put(elsewhere.join("Away.md"), "words").expect("a note elsewhere");
         for (name, words) in [
             ("Plan.md", "[[Deep]]"),
             ("Work/Deep.MD", "words"),
@@ -1571,7 +1571,7 @@ mod tests {
             ("~$Plan.md", "lock"),
             ("Thumbs.db", ""),
         ] {
-            fs::write(root.join(name), words).expect("a file");
+            orden_base::paths::put(root.join(name), words).expect("a file");
         }
         let linked = link_to(&elsewhere, &root.join("Out"))
             && link_to(&root.join("Work"), &root.join("Again"));

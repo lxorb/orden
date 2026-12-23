@@ -164,7 +164,7 @@ mod tests {
         if let Some(folder) = at.parent() {
             fs::create_dir_all(folder).expect("a folder");
         }
-        fs::write(at, bytes).expect("a file");
+        orden_base::paths::put(at, bytes).expect("a file");
         at.to_string_lossy().into_owned()
     }
     #[test]

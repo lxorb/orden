@@ -158,7 +158,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let path = dir.path().join(FILE);
         let full = usize::try_from(MAX_BYTES).expect("a size") + 1;
-        std::fs::write(&path, "x".repeat(full)).expect("a full log");
+        crate::paths::put(&path, "x".repeat(full)).expect("a full log");
         append(&path, "fresh\n").expect("the line");
         assert_eq!(std::fs::read_to_string(&path).expect("the log"), "fresh\n");
         assert_eq!(

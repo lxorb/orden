@@ -73,10 +73,10 @@ pub fn read_paper_text(app: AppHandle, path: String) -> Result<String, String> {
 pub fn write_paper_text(app: AppHandle, path: String, content: String) -> Result<(), String> {
     let dir = paper_dir(&app, &path)?;
     write_pages(&dir, &content)?;
-    if !content.is_empty() {
-        let _ = fs::write(origin_file(&dir), &path);
+    if content.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    write_atomically(&origin_file(&dir), path.as_bytes())
 }
 #[tauri::command(async)]
 pub fn list_paper_texts(app: AppHandle) -> Result<Vec<PaperFile>, String> {
@@ -86,7 +86,6 @@ pub fn list_paper_texts(app: AppHandle) -> Result<Vec<PaperFile>, String> {
 mod tests {
     use super::{listed, origin_file, pages_file, read_pages, write_pages, LIMIT};
     use orden_base::paths::folder_key;
-    use std::fs;
     use std::path::Path;
 
     #[test]
@@ -108,7 +107,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let paper = dir.path().join("one");
         write_pages(&paper, "{}").expect("the write");
-        fs::write(origin_file(&paper), "/Notes/paper.pdf").expect("the origin");
+        orden_base::paths::put(origin_file(&paper), "/Notes/paper.pdf").expect("the origin");
         write_pages(&paper, "").expect("the clearing");
         assert!(!paper.exists());
         assert_eq!(write_pages(&paper, ""), Ok(()));
@@ -127,7 +126,7 @@ mod tests {
         let one = dir.path().join(folder_key("/Notes/paper.pdf"));
         let two = dir.path().join(folder_key("/Notes/other.pdf"));
         write_pages(&one, "{\"pages\":[]}").expect("the write");
-        fs::write(origin_file(&one), "/Notes/paper.pdf").expect("the origin");
+        orden_base::paths::put(origin_file(&one), "/Notes/paper.pdf").expect("the origin");
         write_pages(&two, "{}").expect("the second write");
         let found = listed(dir.path());
         assert_eq!(found.len(), 1);

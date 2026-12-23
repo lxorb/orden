@@ -1086,8 +1086,8 @@ mod tests {
         let root = dir.path().join("Orden");
         let work = root.join("Work");
         std::fs::create_dir_all(&work).unwrap();
-        std::fs::write(work.join("Secret Plan.md"), "plan").unwrap();
-        std::fs::write(dir.path().join("free.md"), "free").unwrap();
+        orden_base::paths::put(work.join("Secret Plan.md"), "plan").unwrap();
+        orden_base::paths::put(dir.path().join("free.md"), "free").unwrap();
         let door = dir.path().join("door");
         #[cfg(unix)]
         std::os::unix::fs::symlink(&work, &door).unwrap();
@@ -1118,15 +1118,15 @@ mod tests {
         let own = dir.path().join("config");
         std::fs::create_dir_all(&own).unwrap();
         let secret = own.join("automation.json");
-        std::fs::write(&secret, "{}").unwrap();
+        orden_base::paths::put(&secret, "{}").unwrap();
         let alias = dir.path().join("alias");
         std::os::unix::fs::symlink(&own, &alias).unwrap();
         let free = dir.path().join("free.txt");
-        std::fs::write(&free, "x").unwrap();
+        orden_base::paths::put(&free, "x").unwrap();
         let spaces = own.join("Spaces");
         std::fs::create_dir_all(spaces.join("Work")).unwrap();
         let report = spaces.join("Work").join("report.pdf");
-        std::fs::write(&report, "pdf").unwrap();
+        orden_base::paths::put(&report, "pdf").unwrap();
         let sneaking = spaces.join("Work").join("sneaking.json");
         std::os::unix::fs::symlink(&secret, &sneaking).unwrap();
         let fenced = [own.clone()];

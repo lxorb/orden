@@ -543,7 +543,7 @@ mod tests {
     fn a_command_line_hands_over_pages_and_never_a_note() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("Idea.md");
-        std::fs::write(&note, "# Idea").expect("a note");
+        orden_base::paths::put(&note, "# Idea").expect("a note");
         let note = note.to_string_lossy().to_string();
         assert!(handed_by(&["orden.exe".into(), note.clone()]).is_empty());
         assert_eq!(

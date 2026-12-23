@@ -79,7 +79,10 @@ fn watch_once(app: &AppHandle, watched: &Watched) -> bool {
         let held = asked.elapsed();
         if held >= HUNG {
             if let Some(marker) = &marker {
-                let _ = std::fs::write(marker, marked(since, held, &what));
+                let _ = orden_base::paths::write_atomically(
+                    marker,
+                    marked(since, held, &what).as_bytes(),
+                );
             }
             written = true;
             if let Some(freeze) = freeze.as_mut() {
@@ -376,8 +379,11 @@ mod tests {
     fn a_hang_the_last_run_ended_in_is_said_once() {
         let dir = tempfile::tempdir().expect("a folder");
         let marker = dir.path().join("not-responding.json");
-        std::fs::write(&marker, marked(1_791_065_463_685, Duration::from_secs(41), "web_open"))
-            .expect("written");
+        orden_base::paths::put(
+            &marker,
+            marked(1_791_065_463_685, Duration::from_secs(41), "web_open"),
+        )
+        .expect("written");
         assert_eq!(
             last_run(&marker).as_deref(),
             Some("stall: Orden was not responding for 41.0 s when it was ended (web_open), since 2026-10-03T22:11:03.685Z")

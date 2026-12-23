@@ -178,7 +178,7 @@ mod tests {
         fs::create_dir(&root).expect("a root");
         let known = root_identity(&root).expect("an identity");
         assert_ne!(known, "", "this disk can be told from another");
-        fs::write(root.join("Plan.md"), "one").expect("a note");
+        orden_base::paths::put(root.join("Plan.md"), "one").expect("a note");
         fs::remove_file(root.join("Plan.md")).expect("deleted");
         assert_eq!(root_identity(&root).as_ref(), Some(&known));
         let renamed = dir.path().join("Renamed");
@@ -187,7 +187,7 @@ mod tests {
         fs::create_dir(&root).expect("made again");
         assert_ne!(root_identity(&root).as_ref(), Some(&known));
         assert_eq!(root_identity(&renamed), Some(known));
-        fs::write(dir.path().join("Plan.md"), "one").expect("a note");
+        orden_base::paths::put(dir.path().join("Plan.md"), "one").expect("a note");
         assert_eq!(root_identity(&dir.path().join("Plan.md")), None, "a file is no root");
     }
     #[cfg(unix)]
@@ -242,13 +242,13 @@ mod tests {
     fn a_file_keeps_its_identity_through_a_rename_and_an_edit() {
         let dir = tempfile::tempdir().expect("a folder");
         let before = dir.path().join("Plan.md");
-        fs::write(&before, "one").expect("a note");
+        orden_base::paths::put(&before, "one").expect("a note");
         let id = identity(&before).expect("an identity");
         let after = dir.path().join("Renamed.md");
         fs::rename(&before, &after).expect("renamed");
         assert_eq!(identity(&after).as_ref(), Some(&id));
         assert_eq!(identity(&before), None, "nothing is there now");
-        fs::write(&after, "two, written in place").expect("edited");
+        orden_base::paths::put(&after, "two, written in place").expect("edited");
         assert_eq!(identity(&after).as_ref(), Some(&id));
     }
     #[test]
@@ -257,7 +257,7 @@ mod tests {
         let before = dir.path().join("Plan.md");
         let deeper = dir.path().join("Projects").join("2026");
         fs::create_dir_all(&deeper).expect("folders");
-        fs::write(&before, "one").expect("a note");
+        orden_base::paths::put(&before, "one").expect("a note");
         let id = identity(&before).expect("an identity");
         let after = deeper.join("Plan.md");
         fs::rename(&before, &after).expect("moved");
@@ -272,10 +272,10 @@ mod tests {
         let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).expect("a folder");
         let path = dir.path().join("Plan.md");
         for _ in 0..200 {
-            fs::write(&path, "one").expect("a note");
+            orden_base::paths::put(&path, "one").expect("a note");
             let first = identity(&path).expect("an identity");
             fs::remove_file(&path).expect("deleted");
-            fs::write(&path, "one").expect("made again");
+            orden_base::paths::put(&path, "one").expect("made again");
             assert_ne!(identity(&path).expect("an identity"), first);
             fs::remove_file(&path).expect("deleted again");
         }

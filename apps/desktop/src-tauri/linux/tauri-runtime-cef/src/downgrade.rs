@@ -211,7 +211,21 @@ fn read_last_version(root: &Path) -> Option<ChromiumVersion> {
 }
 
 fn write_last_version(root: &Path, version: ChromiumVersion) -> io::Result<()> {
-  fs::write(root.join(LAST_VERSION_FILE), version.to_string())
+  written_whole(&root.join(LAST_VERSION_FILE), &version.to_string())
+}
+
+/// Writes `text` beside `path` and gives it that name once it is on the disk.
+pub(crate) fn written_whole(path: &Path, text: &str) -> io::Result<()> {
+  let part = path.with_extension("orden-part");
+  let mut file = fs::OpenOptions::new()
+    .write(true)
+    .create(true)
+    .truncate(true)
+    .open(&part)?;
+  io::Write::write_all(&mut file, text.as_bytes())?;
+  file.sync_all()?;
+  drop(file);
+  fs::rename(&part, path)
 }
 
 /// Renames `root` to a sibling `<name>.<millis>.tauri-delete`, staying on the same volume.

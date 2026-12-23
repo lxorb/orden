@@ -485,13 +485,14 @@ mod tests {
             &app.join("LocalStorage/localstorage.sqlite3"),
             &[("orden:session", "mac-token"), ("orden:words", "Grüße ✓")],
         );
-        fs::write(app.join("origin"), b"\x05\0\0\0\x01tauri\x09\0\0\0\x01localhost").unwrap();
+        orden_base::paths::put(app.join("origin"), b"\x05\0\0\0\x01tauri\x09\0\0\0\x01localhost")
+            .unwrap();
         let frame = dir.join("WebsiteData/Default/A1/B2");
         webkit_store(
             &frame.join("LocalStorage/localstorage.sqlite3"),
             &[("orden:session", "a-frame")],
         );
-        fs::write(frame.join("origin"), b"tauri localhost example.com").unwrap();
+        orden_base::paths::put(frame.join("origin"), b"tauri localhost example.com").unwrap();
         let values = webkit(&dir);
         assert_eq!(values.get("orden:session").map(String::as_str), Some("mac-token"));
         assert_eq!(values.get("orden:words").map(String::as_str), Some("Grüße ✓"));

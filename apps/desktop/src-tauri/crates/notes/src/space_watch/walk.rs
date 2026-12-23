@@ -258,14 +258,15 @@ mod tests {
         let root = dir.path();
         fs::create_dir_all(root.join("Reading").join(".obsidian")).expect("folders");
         fs::create_dir_all(root.join(".git")).expect("a repository");
-        fs::write(root.join(".git").join("HEAD"), "ref").expect("its head");
-        fs::write(root.join("Plan.md"), "words").expect("a note");
-        fs::write(root.join("shot.png"), [1, 2, 3]).expect("a picture");
-        fs::write(root.join(".Plan.md.123-0.orden.tmp"), "half").expect("a temp file");
-        fs::write(root.join(".Trip.123-1.orden.gone"), "moved").expect("a move's remains");
-        fs::write(root.join("Thumbs.db"), "").expect("clutter");
-        fs::write(root.join("~$Report.docx"), "").expect("an owner file");
-        fs::write(root.join("Reading").join("Deep.md"), "").expect("a nested note");
+        orden_base::paths::put(root.join(".git").join("HEAD"), "ref").expect("its head");
+        orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("shot.png"), [1, 2, 3]).expect("a picture");
+        orden_base::paths::put(root.join(".Plan.md.123-0.orden.tmp"), "half").expect("a temp file");
+        orden_base::paths::put(root.join(".Trip.123-1.orden.gone"), "moved")
+            .expect("a move's remains");
+        orden_base::paths::put(root.join("Thumbs.db"), "").expect("clutter");
+        orden_base::paths::put(root.join("~$Report.docx"), "").expect("an owner file");
+        orden_base::paths::put(root.join("Reading").join("Deep.md"), "").expect("a nested note");
         assert_eq!(
             rels(root),
             [
@@ -288,7 +289,7 @@ mod tests {
     fn a_file_left_aside_is_listed_as_unread_under_its_name_beside_all_the_others() {
         let dir = tempfile::tempdir().expect("a folder");
         for name in [".a.md.7-0.orden.aside", ".b.md.orden-aside", "c.md"] {
-            fs::write(dir.path().join(name), "words").expect("a file");
+            orden_base::paths::put(dir.path().join(name), "words").expect("a file");
         }
         fs::create_dir(dir.path().join(".d.md.orden-aside")).expect("a folder");
         let (mut read, mut unread) = (Vec::new(), Vec::new());
@@ -308,8 +309,8 @@ mod tests {
         let elsewhere = dir.path().join("Elsewhere");
         fs::create_dir_all(&root).expect("a space");
         fs::create_dir_all(&elsewhere).expect("somewhere else");
-        fs::write(elsewhere.join("Other.md"), "").expect("a note elsewhere");
-        fs::write(root.join("Plan.md"), "").expect("a note");
+        orden_base::paths::put(elsewhere.join("Other.md"), "").expect("a note elsewhere");
+        orden_base::paths::put(root.join("Plan.md"), "").expect("a note");
         if !link_to(&elsewhere, &root.join("out")) || !link_to(&root, &root.join("loop")) {
             return;
         }
@@ -325,7 +326,7 @@ mod tests {
         use std::time::SystemTime;
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("Plan.md");
-        fs::write(&path, "words").expect("a note");
+        orden_base::paths::put(&path, "words").expect("a note");
         let meta = fs::metadata(&path).expect("its times");
         assert_eq!(
             mark_at(&meta, SystemTime::now()),
@@ -340,7 +341,7 @@ mod tests {
         use std::time::{Duration, SystemTime, UNIX_EPOCH};
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("Plan.md");
-        fs::write(&path, "words").expect("a note");
+        orden_base::paths::put(&path, "words").expect("a note");
         let file = fs::File::options().write(true).open(&path).expect("opened");
         let whole = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let mark = |path: &Path| {
@@ -357,7 +358,7 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("Plan.md");
-        fs::write(&path, "words").expect("a note");
+        orden_base::paths::put(&path, "words").expect("a note");
         let meta = fs::metadata(&path).expect("its times");
         let mark = super::mark_of(&meta).expect("a mark once the test clock has moved on");
         assert!(mark.ends_with(&format!(":{:x}.{:x}", meta.ctime(), meta.ctime_nsec())), "{mark}");
@@ -368,8 +369,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
         fs::create_dir_all(root.join("Shut")).expect("a folder");
-        fs::write(root.join("Shut").join("Inside.md"), "words").expect("a note");
-        fs::write(root.join("Open.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Shut").join("Inside.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
         let Some(_locked) = Locked::up(root.join("Shut")) else {
             return;
         };
@@ -386,8 +387,8 @@ mod tests {
         let root = dir.path();
         let half = root.join("Half");
         fs::create_dir_all(&half).expect("a folder");
-        fs::write(half.join("Inside.md"), "words").expect("a note");
-        fs::write(root.join("Open.md"), "words").expect("a note");
+        orden_base::paths::put(half.join("Inside.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
         fs::set_permissions(&half, fs::Permissions::from_mode(0o444)).expect("half shut");
         if fs::symlink_metadata(half.join("Inside.md")).is_ok() {
             fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
@@ -403,8 +404,8 @@ mod tests {
     fn a_space_larger_than_the_walk_says_so() {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
-        fs::write(root.join("a.md"), "").expect("a note");
-        fs::write(root.join("b.md"), "").expect("a note");
+        orden_base::paths::put(root.join("a.md"), "").expect("a note");
+        orden_base::paths::put(root.join("b.md"), "").expect("a note");
         let mut left = 1;
         let refused = walk(root, Path::new(""), &mut left, &mut |_| {});
         assert!(refused.expect_err("too many").contains("files and folders"));
@@ -413,11 +414,11 @@ mod tests {
     fn the_spaces_own_inbox_is_carried_and_no_other_hidden_file() {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
-        fs::write(root.join(".Inbox.md"), "- [ ] milk").expect("the inbox");
-        fs::write(root.join(".other.md"), "").expect("another hidden note");
+        orden_base::paths::put(root.join(".Inbox.md"), "- [ ] milk").expect("the inbox");
+        orden_base::paths::put(root.join(".other.md"), "").expect("another hidden note");
         fs::create_dir_all(root.join("Work")).expect("a folder");
-        fs::write(root.join("Work").join(".Inbox.md"), "").expect("not it");
-        fs::write(root.join("Plan.md"), "").expect("a note");
+        orden_base::paths::put(root.join("Work").join(".Inbox.md"), "").expect("not it");
+        orden_base::paths::put(root.join("Plan.md"), "").expect("a note");
         assert_eq!(
             rels(root),
             [PathBuf::from(".Inbox.md"), PathBuf::from("Plan.md"), PathBuf::from("Work"),]
@@ -469,8 +470,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
         fs::create_dir_all(root.join("Shut")).expect("a folder");
-        fs::write(root.join("Shut").join("Inside.md"), "words").expect("a note");
-        fs::write(root.join("Open.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Shut").join("Inside.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
         let Some(_locked) = Locked::up(root.join("Shut")) else {
             return;
         };
@@ -491,8 +492,8 @@ mod tests {
         let root = dir.path();
         let half = root.join("Half");
         fs::create_dir_all(&half).expect("a folder");
-        fs::write(half.join("Inside.md"), "words").expect("a note");
-        fs::write(root.join("Open.md"), "words").expect("a note");
+        orden_base::paths::put(half.join("Inside.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
         fs::set_permissions(&half, fs::Permissions::from_mode(0o444)).expect("half shut");
         if fs::symlink_metadata(half.join("Inside.md")).is_ok() {
             fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
@@ -534,7 +535,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
         fs::create_dir_all(root.join("Trip")).expect("a space");
-        fs::write(root.join("Plan.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
         fs::set_permissions(&root, fs::Permissions::from_mode(0o644)).expect("chmod 644");
         if fs::read_dir(&root).is_err() || fs::symlink_metadata(root.join("Plan.md")).is_ok() {
             fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("opened");
@@ -547,7 +548,7 @@ mod tests {
     #[test]
     fn a_space_that_is_not_there_is_an_error_not_an_empty_space() {
         let dir = tempfile::tempdir().expect("a folder");
-        fs::write(dir.path().join("Plan.md"), "words").expect("a note");
+        orden_base::paths::put(dir.path().join("Plan.md"), "words").expect("a note");
         assert!(everything(&dir.path().join("Gone")).is_err());
         assert!(everything(&dir.path().join("Plan.md")).is_err());
     }
@@ -558,7 +559,7 @@ mod tests {
         let stick = dir.path().join("Stick");
         let linked = dir.path().join("Linked");
         fs::create_dir_all(&stick).expect("the folder on a stick");
-        fs::write(dir.path().join("Plan.md"), "words").expect("a note");
+        orden_base::paths::put(dir.path().join("Plan.md"), "words").expect("a note");
         std::os::unix::fs::symlink(&stick, &linked).expect("a linked space");
         assert!(super::folder_there(&linked));
         fs::remove_dir(&stick).expect("the stick pulled out");

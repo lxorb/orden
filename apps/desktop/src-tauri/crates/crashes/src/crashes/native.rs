@@ -554,7 +554,8 @@ mod tests {
             let mut place = Place::new();
             let at = crash_here as fn() as usize;
             place_of(at, &mut place);
-            std::fs::write(dir.join("expected"), format!("{}", at - place.base)).expect("written");
+            orden_base::paths::put(dir.join("expected"), format!("{}", at - place.base))
+                .expect("written");
             quietly();
             install(dir, "9.9.9");
             crash_here();

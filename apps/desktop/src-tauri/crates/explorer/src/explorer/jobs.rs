@@ -399,7 +399,7 @@ fn carried(from: &Path, to: &Path, how: How, running: &Job, meter: &mut Meter) -
         let bytes = weight(from, running);
         let counted = meter.bytes;
         orden_base::carry::move_kept_by(from, to, &mut |from, to, meta| {
-            copied(from, to, meta, how, running, meter)
+            copied(from, to, meta, running, meter)
         })?;
         if meter.bytes == counted {
             meter.add(bytes, "");
@@ -407,14 +407,13 @@ fn carried(from: &Path, to: &Path, how: How, running: &Job, meter: &mut Meter) -
         return Ok(());
     }
     orden_base::carry::copy_kept_by(from, to, &mut |from, to, meta| {
-        copied(from, to, meta, how, running, meter)
+        copied(from, to, meta, running, meter)
     })
 }
 fn copied(
     from: &Path,
     to: &Path,
     meta: &fs::Metadata,
-    how: How,
     running: &Job,
     meter: &mut Meter,
 ) -> Result<(), Stop> {
@@ -423,7 +422,7 @@ fn copied(
         return Err(Stop::Cancelled);
     }
     if meta.is_dir() {
-        return orden_base::carry::finished(to, meta, how == How::Move).map_err(fail);
+        return orden_base::carry::finished(to, meta).map_err(fail);
     }
     let name = from.file_name().map(|one| one.to_string_lossy().into_owned()).unwrap_or_default();
     let mut source = orden_base::paths::opened_file(from).map_err(fail)?;
@@ -441,7 +440,7 @@ fn copied(
         meter.add(read as u64, &name);
     }
     drop(target);
-    orden_base::carry::finished(to, meta, how == How::Move).map_err(fail)
+    orden_base::carry::finished(to, meta).map_err(fail)
 }
 #[derive(Deserialize, Clone, Debug)]
 pub struct Pair {
@@ -606,8 +605,8 @@ mod tests {
         let (here, there) = (dir.path().join("here"), dir.path().join("there"));
         fs::create_dir_all(&here).expect("here");
         fs::create_dir_all(&there).expect("there");
-        fs::write(here.join("a.txt"), "new").expect("a");
-        fs::write(there.join("a.txt"), "old").expect("a there");
+        orden_base::paths::put(here.join("a.txt"), "new").expect("a");
+        orden_base::paths::put(there.join("a.txt"), "old").expect("a there");
         let from = vec![here.join("a.txt")];
         let mut out = Transferred::default();
         let plan = planned(&from, &there, How::Copy, Clash::Skip, &mut out);
@@ -624,7 +623,7 @@ mod tests {
     #[test]
     fn a_copy_into_its_own_folder_lands_beside_itself_and_a_move_there_is_nothing() {
         let dir = tempfile::tempdir().expect("a folder");
-        fs::write(dir.path().join("a.txt"), "a").expect("a");
+        orden_base::paths::put(dir.path().join("a.txt"), "a").expect("a");
         let from = vec![dir.path().join("a.txt")];
         let mut out = Transferred::default();
         let plan = planned(&from, dir.path(), How::Copy, Clash::Skip, &mut out);
@@ -637,7 +636,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let real = dir.path().join("real");
         fs::create_dir(&real).expect("real");
-        fs::write(real.join("a.txt"), "a").expect("a");
+        orden_base::paths::put(real.join("a.txt"), "a").expect("a");
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(&real, &link).expect("link");
         let from = vec![real.join("a.txt")];
@@ -696,10 +695,10 @@ mod tests {
         let outer = dir.path().join("photos");
         let inner = outer.join("photos");
         fs::create_dir_all(&inner).expect("folders");
-        fs::write(inner.join("a.jpg"), "a").expect("a");
-        fs::write(outer.join("kept.txt"), "kept").expect("kept");
+        orden_base::paths::put(inner.join("a.jpg"), "a").expect("a");
+        orden_base::paths::put(outer.join("kept.txt"), "kept").expect("kept");
         fs::create_dir_all(dir.path().join("notes")).expect("notes");
-        fs::write(outer.join("notes"), "inside").expect("notes file");
+        orden_base::paths::put(outer.join("notes"), "inside").expect("notes file");
         for how in [How::Move, How::Copy] {
             let mut out = Transferred::default();
             let from = vec![inner.clone(), outer.join("notes")];
@@ -757,8 +756,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let from = dir.path().join("from");
         fs::create_dir_all(from.join("inner")).expect("folders");
-        fs::write(from.join("inner/a.txt"), "four").expect("a file");
-        fs::write(from.join("b.txt"), "six!!!").expect("a file");
+        orden_base::paths::put(from.join("inner/a.txt"), "four").expect("a file");
+        orden_base::paths::put(from.join("b.txt"), "six!!!").expect("a file");
         let running = Job::begin("test-copy");
         let mut counted = meter();
         let copy = dir.path().join("copy");
@@ -777,7 +776,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let from = dir.path().join("from");
         fs::create_dir_all(&from).expect("a folder");
-        fs::write(from.join("a.txt"), "a").expect("a file");
+        orden_base::paths::put(from.join("a.txt"), "a").expect("a file");
         orden_base::paths::pipe_in(&from);
         let to = dir.path().join("to");
         let (said, heard) = std::sync::mpsc::channel();
@@ -800,7 +799,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let from = dir.path().join("from");
         fs::create_dir_all(&from).expect("a folder");
-        fs::write(from.join("a.txt"), "a").expect("a file");
+        orden_base::paths::put(from.join("a.txt"), "a").expect("a file");
         let running = Job::begin("test-cancel");
         files_tab_cancel_named("test-cancel");
         let to = dir.path().join("to");
@@ -827,9 +826,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         fs::create_dir_all(dir.path().join("a/b")).expect("folders");
         fs::create_dir_all(dir.path().join(".cache")).expect("hidden");
-        fs::write(dir.path().join("a/b/Plan.txt"), "").expect("deep");
-        fs::write(dir.path().join(".cache/plan.txt"), "").expect("hidden");
-        fs::write(dir.path().join("other.txt"), "").expect("other");
+        orden_base::paths::put(dir.path().join("a/b/Plan.txt"), "").expect("deep");
+        orden_base::paths::put(dir.path().join(".cache/plan.txt"), "").expect("hidden");
+        orden_base::paths::put(dir.path().join("other.txt"), "").expect("other");
         let running = Job::begin("test-search");
         let mut found: Vec<PathBuf> = Vec::new();
         let mut out = Searched::default();
@@ -852,8 +851,8 @@ mod tests {
         for folder in [&one, &other, &into] {
             fs::create_dir_all(folder).expect("a folder");
         }
-        fs::write(one.join("a.txt"), "one").expect("a");
-        fs::write(other.join("a.txt"), "other").expect("a");
+        orden_base::paths::put(one.join("a.txt"), "one").expect("a");
+        orden_base::paths::put(other.join("a.txt"), "other").expect("a");
         let from = vec![one.join("a.txt"), other.join("a.txt")];
         for clash in [Clash::Keep, Clash::Replace] {
             let mut out = Transferred::default();

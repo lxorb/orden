@@ -129,12 +129,12 @@ mod tests {
     const INI: &str = "[Profile0]\nName=default-release\nIsRelative=1\nPath=Profiles/x1.default-release\nDefault=1\n\n[Profile1]\nName=Empty\nIsRelative=1\nPath=Profiles/y2.empty\n";
     fn touch(at: &Path) {
         fs::create_dir_all(at.parent().expect("a folder")).expect("the folder");
-        fs::write(at, b"mozLz40\0").expect("a file");
+        orden_base::paths::put(at, b"mozLz40\0").expect("a file");
     }
     #[test]
     fn a_profile_lists_its_sessions_its_bookmarks_and_their_newest_copy() {
         let here = tempfile::tempdir().expect("a folder");
-        fs::write(here.path().join("profiles.ini"), INI).expect("the list");
+        orden_base::paths::put(here.path().join("profiles.ini"), INI).expect("the list");
         let profile = here.path().join("Profiles/x1.default-release");
         for file in [
             "sessionstore.jsonlz4",

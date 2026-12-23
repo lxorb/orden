@@ -27,7 +27,7 @@ fn write(root: &Path, list: &[Kept]) -> Result<(), String> {
 fn unpacked(root: &Path, one: &Kept) -> PathBuf {
     let folder = one.folder(root);
     fs::create_dir_all(&folder).expect("a folder");
-    fs::write(
+    orden_base::paths::put(
         folder.join("manifest.json"),
         r#"{"manifest_version": 3, "name": "Pass", "version": "1.2.3"}"#,
     )
@@ -86,8 +86,11 @@ fn an_old_format_folder_on_disk_says_why_it_cannot_run() {
     let root = root.path();
     let old = kept(&"m".repeat(32), Store::Edge, true);
     let folder = unpacked(root, &old);
-    fs::write(folder.join("manifest.json"), r#"{"manifest_version": 2, "name": "uBlock Origin"}"#)
-        .expect("an old manifest");
+    orden_base::paths::put(
+        folder.join("manifest.json"),
+        r#"{"manifest_version": 2, "name": "uBlock Origin"}"#,
+    )
+    .expect("an old manifest");
     let row = serde_json::to_value(shown(old, &folder)).expect("a row");
     assert_eq!(row["cannotRun"], "It uses an old format this browser no longer runs");
 }

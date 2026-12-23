@@ -26,4 +26,5 @@ tar.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+orden-base = { path = "../base", features = ["testing"] }
 tempfile.workspace = true

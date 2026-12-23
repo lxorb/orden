@@ -3,7 +3,7 @@ use std::path::Path;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use orden_base::carry::{entries_of, rename_new};
+use orden_base::carry::{copy_file, entries_of, rename_new};
 use rusqlite::types::Value as Column;
 use serde_json::{json, Map, Value};
 
@@ -43,7 +43,7 @@ fn copied(from: &Path, to: &Path) -> std::io::Result<()> {
         if entry.file_type()?.is_dir() {
             copied(&path, &to.join(&name))?;
         } else if name != "LOCK" {
-            fs::copy(&path, to.join(&name))?;
+            copy_file(&path, &to.join(&name))?;
         }
     }
     Ok(())
@@ -469,9 +469,9 @@ mod tests {
         let profile = dir.join("profile");
         let ours = old.join("http_tauri.localhost_0.indexeddb.leveldb");
         fs::create_dir_all(ours.join("deeper")).unwrap();
-        fs::write(ours.join("000003.log"), b"old").unwrap();
-        fs::write(ours.join("LOCK"), b"").unwrap();
-        fs::write(ours.join("deeper/blob"), b"part").unwrap();
+        orden_base::paths::put(ours.join("000003.log"), b"old").unwrap();
+        orden_base::paths::put(ours.join("LOCK"), b"").unwrap();
+        orden_base::paths::put(ours.join("deeper/blob"), b"part").unwrap();
         fs::create_dir_all(old.join("https_example.com_0.indexeddb.leveldb")).unwrap();
         assert_eq!(carry_chromium(&old, &profile), Ok(true));
         let carried = profile.join("IndexedDB/http_tauri.localhost_0.indexeddb.leveldb");
@@ -479,7 +479,7 @@ mod tests {
         assert_eq!(fs::read(carried.join("deeper/blob")).unwrap(), b"part");
         assert!(!carried.join("LOCK").exists());
         assert!(!profile.join("IndexedDB/https_example.com_0.indexeddb.leveldb").exists());
-        fs::write(carried.join("000003.log"), b"cef").unwrap();
+        orden_base::paths::put(carried.join("000003.log"), b"cef").unwrap();
         assert_eq!(carry_chromium(&old, &profile), Ok(false));
         assert_eq!(fs::read(carried.join("000003.log")).unwrap(), b"cef");
         let _ = fs::remove_dir_all(&dir);

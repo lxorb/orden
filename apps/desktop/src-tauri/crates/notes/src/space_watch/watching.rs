@@ -666,7 +666,7 @@ mod tests {
         let first = until_quiet(&heard);
         assert!(scan(&first[0]));
         assert_eq!(first[0].unwatched, None);
-        fs::write(root.join("Deep").join("Later.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Deep").join("Later.md"), "words").expect("a note");
         assert_eq!(said(&until_quiet(&heard)), ["created Deep/Later.md"]);
     }
     #[cfg(target_os = "linux")]
@@ -688,14 +688,14 @@ mod tests {
     fn a_note_is_heard_through_its_whole_life() {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
-        fs::write(root.join("Plan.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
         let (_watch, heard) = watching(root);
         let first = until_quiet(&heard);
         assert_eq!(first.len(), 1);
         assert!(scan(&first[0]), "the watch says it is ready to be caught up");
-        fs::write(root.join("Idea.md"), "new").expect("made");
+        orden_base::paths::put(root.join("Idea.md"), "new").expect("made");
         assert_eq!(said(&until_quiet(&heard)), ["created Idea.md"]);
-        fs::write(root.join("Idea.md"), "new, and longer").expect("written");
+        orden_base::paths::put(root.join("Idea.md"), "new, and longer").expect("written");
         assert_eq!(said(&until_quiet(&heard)), ["modified Idea.md"]);
         fs::rename(root.join("Idea.md"), root.join("Thought.md")).expect("renamed");
         assert_eq!(said(&until_quiet(&heard)), ["renamed Idea.md Thought.md"]);
@@ -714,7 +714,7 @@ mod tests {
         for space in [&one, &two] {
             fs::create_dir_all(space).expect("a space");
         }
-        fs::write(one.join("Diary.md"), "words").expect("a note");
+        orden_base::paths::put(one.join("Diary.md"), "words").expect("a note");
         let (tell, heard) = channel();
         let roots = [&one, &two]
             .iter()
@@ -739,7 +739,8 @@ mod tests {
         assert!(scan(&until_quiet(&heard)[0]));
         let started = Instant::now();
         for at in 0..1000 {
-            fs::write(root.join(format!("note-{at:04}.md")), format!("note {at}")).expect("a note");
+            orden_base::paths::put(root.join(format!("note-{at:04}.md")), format!("note {at}"))
+                .expect("a note");
         }
         let burst = until_quiet(&heard);
         let most = started.elapsed().as_millis() / QUIET.as_millis() + 1;
@@ -763,12 +764,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
         fs::create_dir_all(&root).expect("a space");
-        fs::write(root.join("Plan.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
         let (_watch, heard) = watching(&root);
         assert!(scan(&until_quiet(&heard)[0]));
         let renamed = dir.path().join("Renamed");
         fs::rename(&root, &renamed).expect("the space renamed");
-        fs::write(renamed.join("Idea.md"), "new").expect("written in");
+        orden_base::paths::put(renamed.join("Idea.md"), "new").expect("written in");
         let mut after = Vec::new();
         let started = Instant::now();
         while !after.iter().any(|one: &Heard| one.said == Said::Gone)
@@ -799,7 +800,7 @@ mod tests {
     fn heard_back_then_new(heard: &Receiver<Heard>, root: &Path) -> Vec<Heard> {
         let mut all = Vec::new();
         heard_until(heard, &mut all, |all| all.iter().any(scan));
-        fs::write(root.join("Idea.md"), "new").expect("written in");
+        orden_base::paths::put(root.join("Idea.md"), "new").expect("written in");
         heard_until(heard, &mut all, |all| said(all).contains(&"created Idea.md".to_owned()));
         assert_eq!(all.iter().filter(|one| scan(one)).count(), 1, "{all:?}");
         assert!(said(&all).contains(&"created Idea.md".to_owned()), "{all:?}");
@@ -810,7 +811,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
         fs::create_dir_all(&root).expect("a space");
-        fs::write(root.join("Plan.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
         let (_watch, heard) = waited(&root);
         let mut first = Vec::new();
         heard_until(&heard, &mut first, |all| all.iter().any(scan));
@@ -835,7 +836,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
         fs::create_dir_all(&root).expect("a space");
-        fs::write(root.join("Plan.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
         let (_watch, heard) = waited(&root);
         let mut first = Vec::new();
         heard_until(&heard, &mut first, |all| all.iter().any(scan));
@@ -988,8 +989,8 @@ mod tests {
         }
         let _watch = watched.expect("watching");
         assert_eq!(until_quiet(&heard).iter().filter(|one| scan(one)).count(), 2);
-        fs::write(space.join("Box").join("Plan.md"), "new").expect("written");
-        fs::write(other.join("Idea.md"), "new").expect("written");
+        orden_base::paths::put(space.join("Box").join("Plan.md"), "new").expect("written");
+        orden_base::paths::put(other.join("Idea.md"), "new").expect("written");
         assert_eq!(said(&until_quiet(&heard)), ["created Box/Plan.md", "created Idea.md"]);
     }
 }

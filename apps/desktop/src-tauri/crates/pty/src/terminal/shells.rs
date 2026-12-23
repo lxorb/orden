@@ -479,7 +479,7 @@ impl Machine for ThisMachine {
         for (name, text) in files {
             let path = folder.join(name);
             if std::fs::read_to_string(&path).ok().as_deref() != Some(*text) {
-                std::fs::write(&path, text).ok()?;
+                orden_base::paths::write_atomically(&path, text.as_bytes()).ok()?;
             }
         }
         Some(folder)
@@ -973,8 +973,8 @@ mod tests {
     fn a_real_zsh_keeps_the_reader_own_config_and_hooks_and_gains_the_mark() {
         let Some(program) = found(&["/bin/zsh", "/usr/bin/zsh"]) else { return };
         let home = tempfile::tempdir().unwrap();
-        std::fs::write(home.path().join(".zshenv"), "ENV_SAID=env\n").unwrap();
-        std::fs::write(
+        orden_base::paths::put(home.path().join(".zshenv"), "ENV_SAID=env\n").unwrap();
+        orden_base::paths::put(
             home.path().join(".zshrc"),
             "RC_SAID=rc\nmine() {}\nprecmd_functions+=(mine)\nPS1='mine> '\n",
         )
@@ -1004,7 +1004,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let config = home.path().join(".config/fish");
         std::fs::create_dir_all(&config).unwrap();
-        std::fs::write(config.join("config.fish"), "set -g CONFIG_SAID config\n").unwrap();
+        orden_base::paths::put(config.join("config.fish"), "set -g CONFIG_SAID config\n").unwrap();
         let fish = Shell::new("fish", "fish", program.clone(), Kind::Fish);
         let launch = fish.launch(None, &Home(home.path().to_path_buf()));
         let said = std::process::Command::new(&program)
@@ -1031,7 +1031,7 @@ mod tests {
             let home = tempfile::tempdir().unwrap();
             let config = home.path().join(".config/powershell");
             std::fs::create_dir_all(&config).unwrap();
-            std::fs::write(config.join("Microsoft.PowerShell_profile.ps1"), profile).unwrap();
+            orden_base::paths::put(config.join("Microsoft.PowerShell_profile.ps1"), profile).unwrap();
             let pwsh = Shell::new("pwsh", "PowerShell", program.clone(), Kind::PowerShell);
             let launch = pwsh.launch(None, &Home(home.path().to_path_buf()));
             let wrapper = launch.args.last().unwrap();

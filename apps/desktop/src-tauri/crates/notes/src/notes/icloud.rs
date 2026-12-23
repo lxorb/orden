@@ -129,11 +129,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let note = dir.path().join("Plan.md");
         assert!(!evicted(&note));
-        std::fs::write(dir.path().join(".Plan.md.icloud"), b"nothing").expect("written");
+        orden_base::paths::put(dir.path().join(".Plan.md.icloud"), b"nothing").expect("written");
         assert!(!evicted(&note));
-        std::fs::write(dir.path().join(".Plan.md.icloud"), b"bplist00Plan.md").expect("written");
+        orden_base::paths::put(dir.path().join(".Plan.md.icloud"), b"bplist00Plan.md")
+            .expect("written");
         assert!(evicted(&note));
-        std::fs::write(&note, "words").expect("written");
+        orden_base::paths::put(&note, "words").expect("written");
         assert!(!evicted(&note));
     }
     use std::path::{Path, PathBuf};
@@ -145,7 +146,7 @@ mod tests {
         assert!(!flags_are_dataless(0x40));
         assert!(!flags_are_dataless(0));
         let file = tempfile_path();
-        std::fs::write(&file, "# Here").unwrap();
+        orden_base::paths::put(&file, "# Here").unwrap();
         let meta = std::fs::symlink_metadata(&file).unwrap();
         assert!(!is_dataless(&meta));
         std::fs::remove_file(&file).unwrap();

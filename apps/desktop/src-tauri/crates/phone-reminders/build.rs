@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods, reason = "what a build makes is made again")]
 #[cfg(feature = "phone")]
 include!("src/commands.rs");
 

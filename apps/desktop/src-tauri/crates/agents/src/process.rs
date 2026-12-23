@@ -1023,7 +1023,7 @@ mod tests {
         assert_eq!(written(&kept, &write).status(), "ok");
         write.stdin = Some("y".repeat(600 << 10));
         let refused = written(&kept, &write);
-        std::fs::write(&gate, "").expect("the gate");
+        orden_base::paths::put(&gate, "").expect("the gate");
         assert!(
             matches!(&refused, Answer::Error { code: Code::Limit, message, .. } if message.contains("not read")),
             "{refused:?}"

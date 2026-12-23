@@ -130,7 +130,7 @@ mod tests {
     fn a_ticket_the_trash_never_gave_brings_nothing_back() {
         let dir = tempfile::tempdir().unwrap();
         let kept = dir.path().join("kept.json");
-        std::fs::write(&kept, "grants").unwrap();
+        orden_base::paths::put(&kept, "grants").unwrap();
         let ticket = Ticket {
             path: dir.path().join("out.json").display().to_string(),
             back: kept.display().to_string(),

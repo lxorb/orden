@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn a_native_crash_the_last_run_wrote_is_reported_in_place_of_its_exit() {
         let dir = tempfile::tempdir().expect("a folder");
-        std::fs::write(
+        orden_base::paths::put(
             dir.path().join(crate::crashes::native::STUB),
             "orden-crash 1\nat 5000\nversion 1.0.0\nwhat SIGSEGV\ncode 0x1\naddress 0x0\nthread main\nmain 1\nframe orden\t0x10\t\n",
         )

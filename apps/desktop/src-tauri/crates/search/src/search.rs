@@ -288,8 +288,8 @@ mod tests {
         let (work, home) = (dir.path().join("Work"), dir.path().join("Home"));
         fs::create_dir_all(&work).expect("a space");
         fs::create_dir_all(&home).expect("another space");
-        fs::write(work.join("One.md"), "words").expect("a note");
-        fs::write(home.join("secret.md"), "words").expect("a note of the other space");
+        orden_base::paths::put(work.join("One.md"), "words").expect("a note");
+        orden_base::paths::put(home.join("secret.md"), "words").expect("a note of the other space");
         assert!(orden_base::paths::file_link(&home.join("secret.md"), &work.join("x.md")));
         assert_eq!(notes_in(&work), Ok((vec![work.join("One.md")], Ended::Whole)));
     }
@@ -335,17 +335,17 @@ mod tests {
     fn a_note_is_read_once_and_held_until_the_file_changes() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("Plan.md");
-        fs::write(&note, "the quarter plan").expect("the note written");
+        orden_base::paths::put(&note, "the quarter plan").expect("the note written");
         let read = || body_of(&note).expect("a note that can be read");
         let first = read().expect("the words");
         assert_eq!(&*first, "the quarter plan");
         assert!(Arc::ptr_eq(&first, &read().expect("the words")), "read twice");
-        fs::write(&note, "the quarter plan, rewritten").expect("the rewrite");
+        orden_base::paths::put(&note, "the quarter plan, rewritten").expect("the rewrite");
         assert_eq!(read().as_deref(), Some("the quarter plan, rewritten"));
         fs::remove_file(&note).expect("the note removed");
         assert_eq!(read(), None);
         let huge = dir.path().join("Dump.md");
-        fs::File::create(&huge)
+        orden_base::paths::draft_file(&huge)
             .and_then(|file| file.set_len(MOST_NOTE_BYTES + 1))
             .expect("a file past the ceiling");
         assert!(body_of(&huge).is_err(), "a note left unread is not one without the words");
@@ -356,7 +356,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("Plan.md");
         let written = |words: &str, at: SystemTime| {
-            fs::write(&note, words).expect("written");
+            orden_base::paths::put(&note, words).expect("written");
             fs::File::options()
                 .write(true)
                 .open(&note)

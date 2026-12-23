@@ -306,7 +306,7 @@ mod tests {
             if let Some(folder) = path.parent() {
                 fs::create_dir_all(folder).expect("its folder");
             }
-            fs::write(path, "words").expect("a file");
+            orden_base::paths::put(path, "words").expect("a file");
         }
         let space = Space::read(dir.path()).expect("read");
         (dir, space)
@@ -315,9 +315,10 @@ mod tests {
     fn a_new_file_and_a_new_folder_with_everything_in_it() {
         let (dir, mut space) = space_with(&["Plan.md"]);
         let root = dir.path();
-        fs::write(root.join("Idea.md"), "new").expect("a note");
+        orden_base::paths::put(root.join("Idea.md"), "new").expect("a note");
         fs::create_dir_all(root.join("Trip").join("Days")).expect("folders");
-        fs::write(root.join("Trip").join("Days").join("One.md"), "").expect("a note inside");
+        orden_base::paths::put(root.join("Trip").join("Days").join("One.md"), "")
+            .expect("a note inside");
         assert_eq!(
             said(&settle(&mut space, root, &["Idea.md", "Trip"])),
             ["created Idea.md", "created Trip", "created Trip/Days", "created Trip/Days/One.md"]
@@ -331,7 +332,7 @@ mod tests {
         let root = dir.path();
         let trip = root.join("Trip");
         fs::create_dir_all(&trip).expect("a folder");
-        fs::write(trip.join("Days.md"), "words").expect("a note inside");
+        orden_base::paths::put(trip.join("Days.md"), "words").expect("a note inside");
         fs::set_permissions(&trip, fs::Permissions::from_mode(0o644)).expect("chmod 644");
         if fs::symlink_metadata(trip.join("Days.md")).is_ok() {
             fs::set_permissions(&trip, fs::Permissions::from_mode(0o755)).expect("opened");
@@ -349,7 +350,7 @@ mod tests {
     fn written_again_is_modified_and_touched_alone_is_nothing() {
         let (dir, mut space) = space_with(&["Plan.md", "Other.md"]);
         let root = dir.path();
-        fs::write(root.join("Plan.md"), "words, and more of them").expect("edited");
+        orden_base::paths::put(root.join("Plan.md"), "words, and more of them").expect("edited");
         assert_eq!(said(&settle(&mut space, root, &["Plan.md", "Other.md"])), ["modified Plan.md"]);
         assert!(settle(&mut space, root, &["Plan.md"]).is_empty(), "nothing moved since");
     }
@@ -389,8 +390,11 @@ mod tests {
         let seen =
             settle(&mut space, root, &["Projects", "Archive", "Projects/One.md", "Archive/One.md"]);
         assert_eq!(said(&seen), ["renamed Projects Archive"]);
-        fs::write(root.join("Archive").join("Deep").join("Two.md"), "later, and longer")
-            .expect("edited");
+        orden_base::paths::put(
+            root.join("Archive").join("Deep").join("Two.md"),
+            "later, and longer",
+        )
+        .expect("edited");
         assert_eq!(
             said(&settle(&mut space, root, &["Archive/Deep/Two.md"])),
             ["modified Archive/Deep/Two.md"],
@@ -457,7 +461,8 @@ mod tests {
     fn a_save_by_rename_is_modified() {
         let (dir, mut space) = space_with(&["Plan.md"]);
         let root = dir.path();
-        fs::write(root.join("Plan.md.tmp"), "saved by another editor").expect("the temp file");
+        orden_base::paths::put(root.join("Plan.md.tmp"), "saved by another editor")
+            .expect("the temp file");
         fs::rename(root.join("Plan.md.tmp"), root.join("Plan.md")).expect("renamed over");
         assert_eq!(
             said(&settle(&mut space, root, &["Plan.md.tmp", "Plan.md"])),
@@ -468,7 +473,7 @@ mod tests {
     fn a_rename_over_another_note_is_that_note_written_and_the_first_removed() {
         let (dir, mut space) = space_with(&["A.md", "B.md"]);
         let root = dir.path();
-        fs::write(root.join("B.md"), "B's longer words").expect("B edited");
+        orden_base::paths::put(root.join("B.md"), "B's longer words").expect("B edited");
         let _ = settle(&mut space, root, &["B.md"]);
         fs::rename(root.join("B.md"), root.join("A.md")).expect("B over A");
         assert_eq!(
@@ -481,7 +486,7 @@ mod tests {
         let (dir, mut space) = space_with(&["Plan.md"]);
         let root = dir.path();
         fs::rename(root.join("Plan.md"), root.join("Plan (old).md")).expect("renamed");
-        fs::write(root.join("Plan.md"), "new").expect("made again");
+        orden_base::paths::put(root.join("Plan.md"), "new").expect("made again");
         assert_eq!(
             said(&settle(&mut space, root, &["Plan.md", "Plan (old).md"])),
             ["renamed Plan.md Plan (old).md", "created Plan.md"]
@@ -508,7 +513,7 @@ mod tests {
     fn what_sync_leaves_alone_is_never_an_answer() {
         let (dir, mut space) = space_with(&["Plan.md"]);
         let root = dir.path();
-        fs::write(root.join(".Plan.md.1-0.orden.tmp"), "half").expect("a temp file");
+        orden_base::paths::put(root.join(".Plan.md.1-0.orden.tmp"), "half").expect("a temp file");
         fs::create_dir_all(root.join(".git")).expect("a repository");
         assert!(
             settle(&mut space, root, &[".Plan.md.1-0.orden.tmp", ".git", ".git/HEAD"]).is_empty()
