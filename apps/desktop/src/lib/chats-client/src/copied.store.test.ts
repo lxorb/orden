@@ -71,6 +71,7 @@ function treeOf(path: string): Entry {
   return { path, name, is_dir: under.length > 0, modified: 0, created: 0, children }
 }
 const { chats } = await import('./store.svelte')
+const { account: signedIn } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { chatsCarried } = await import('./leaving')
 const { prompt } = await import('../../ui-kit/src/prompt.svelte')
@@ -79,6 +80,10 @@ const SPACES = [
   { id: 'space-2', name: 'Other', root: '/other' },
   { id: 'space-3', name: 'Third', root: '/third' },
 ]
+function startAs(id: string): Promise<void> {
+  signedIn.user = { id, email: `${id}@example.com`, name: null }
+  return chats.start(id)
+}
 beforeEach(async () => {
   account.space = 'space-1'
   account.heard = true
@@ -88,7 +93,7 @@ beforeEach(async () => {
   disk.pointers = new Map([[POINTER, CHAT]])
   disk.unreadable = []
   moves.length = 0
-  await chats.start('account-1')
+  await startAs('account-1')
 })
 const paths = () => chats.list.map((one) => one.path)
 const heard = chats.placesHeard
@@ -114,7 +119,7 @@ test('a chat whose pointer has not come asks the sync no more while the phone ha
     await chats.forget()
     disk.pointers.clear()
     store.nudge.mockClear()
-    await chats.start('account-1')
+    await startAs('account-1')
     expect(store.nudge).toHaveBeenCalledOnce()
     store.nudge.mockClear()
     goesAway()
@@ -206,7 +211,7 @@ test('after a relaunch, a duplicate beside its original carried away moves nothi
   await came('/space/Plans copy.chat')
   await rescan()
   await chats.forget()
-  await chats.start('account-1')
+  await startAs('account-1')
   expect((await carried('/space/Plans copy.chat', '/other', 'chat')).asked).toBeNull()
   expect(placed()).toBe(POINTER)
   expect(moves).toEqual([])
@@ -214,7 +219,7 @@ test('after a relaunch, a duplicate beside its original carried away moves nothi
 test('after a relaunch, the original beside a duplicate carried away carries its chat', async () => {
   await came('/space/Plans copy.chat')
   await chats.forget()
-  await chats.start('account-1')
+  await startAs('account-1')
   expect((await carried(POINTER, '/other', 'chat')).asked).not.toBeNull()
   expect(moves).toEqual([`${CHAT} space-2`])
 })
@@ -234,7 +239,7 @@ test('a chat the listing had not heard of yet is carried by its pointer', async 
   account.chats = []
   disk.pointers = new Map()
   await chats.forget()
-  await chats.start('account-1')
+  await startAs('account-1')
   disk.pointers.set('/space/New.chat', CHAT)
   account.chats = [CHAT]
   await heard.moved(null, '/space/New.chat')
@@ -267,7 +272,7 @@ const QUESTION = 'Move the chat Plans to Other?'
 async function freshDevice(pointers: [string, string][] = [[COPY, CHAT]]) {
   await chats.forget()
   disk.pointers = new Map([[POINTER, CHAT], ...pointers])
-  await chats.start(`account-${Math.random()}`)
+  await startAs(`account-${Math.random()}`)
 }
 test('on a device that never saw the original alone, carrying the duplicate asks, and only the file goes', async () => {
   await freshDevice()
@@ -290,10 +295,10 @@ test('another account signed in between, the own pointer is still known and a du
   const saved = new Map(disk.pointers)
   await chats.forget()
   disk.pointers = new Map()
-  await chats.start('account-2')
+  await startAs('account-2')
   await chats.forget()
   disk.pointers = saved
-  await chats.start('account-1')
+  await startAs('account-1')
   const { asked } = await carried(COPY, '/other', 'chat')
   expect(asked).toBeNull()
   expect(moves).toEqual([])
@@ -360,7 +365,7 @@ test('a duplicate deleted and the original duplicated again: carrying the new co
 test('a duplicate made before the launch scan is not taken for the original', async () => {
   await chats.forget()
   disk.pointers = new Map([[POINTER, CHAT]])
-  const starting = chats.start(`account-${Math.random()}`)
+  const starting = startAs(`account-${Math.random()}`)
   await came(COPY)
   await starting
   await rescan()
@@ -371,7 +376,7 @@ test('a duplicate made before the launch scan is not taken for the original', as
 async function folderOf(pointers: [string, string][]) {
   await chats.forget()
   disk.pointers = new Map(pointers)
-  await chats.start(`account-${Math.random()}`)
+  await startAs(`account-${Math.random()}`)
 }
 test('a folder holding a chat twice, own pointer not known, asks once', async () => {
   await folderOf([
@@ -399,7 +404,7 @@ test('a folder holding two chats asks once, naming both', async () => {
 test('a folder renamed in its space takes the own pointer along, and a copy in it stays a copy', async () => {
   await chats.forget()
   disk.pointers = new Map([['/space/F/Plans.chat', CHAT]])
-  await chats.start(`account-${Math.random()}`)
+  await startAs(`account-${Math.random()}`)
   await came('/space/F/Plans copy.chat')
   disk.pointers = new Map([
     ['/space/G/Plans.chat', CHAT],
