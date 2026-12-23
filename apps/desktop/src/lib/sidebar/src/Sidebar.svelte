@@ -668,7 +668,7 @@
             {/if}
           {:else if id === 'outline'}
             {#if outlined?.covers?.()}
-              {@render part(pagesNavigator)}
+              {@render part(pagesNavigator, {})}
             {:else if workspace.panelFilling?.markdown}
               {#await outline() then [Outline, kit]}
                 <Outline.default {kit} name={headingName} shown={showing === 'outline'} {ongoto} {onmovesection} />
@@ -677,13 +677,13 @@
               {/await}
             {/if}
           {:else if id === 'tasks'}
-            {@render part(tasksPanel)}
+            {@render part(tasksPanel, {})}
           {:else if id === 'chats' && chatsOn()}
-            {@render part(chatsPanel)}
+            {@render part(chatsPanel, {})}
           {:else if id === 'time'}
-            {@render part(timePanel)}
+            {@render part(timePanel, {})}
           {:else if id === 'ask'}
-            {@render part(askPanel)}
+            {@render part(askPanel, {})}
           {:else if id === 'links'}
             {#await linksPanel() then Links}
               <Links {ongoto} graph={graphing.on} {depth} onlist={() => graphing.set(false)} />
@@ -697,7 +697,7 @@
               <Unloaded />
             {/await}
           {:else if id === 'search'}
-            {@render part(searchPanel)}
+            {@render part(searchPanel, { ongoto })}
           {/if}
         </div>
       {/each}
@@ -716,9 +716,9 @@
   </aside>
 </div>
 
-{#snippet part(load: () => Promise<Component<{ ongoto: typeof ongoto }>>)}
+{#snippet part<Props extends object>(load: () => Promise<Component<Props>>, given: Props)}
   {#await load() then Part}
-    <Part {ongoto} />
+    <Part {...given} />
   {:catch}
     <Unloaded />
   {/await}

@@ -28,3 +28,14 @@ test('an answer is not drawn again when another tab comes to the front', () => {
   flushSync()
   expect(drawing.count).toBe(drawn)
 })
+test('a press on a source asks for its line in the note it names, not in the note in front', async () => {
+  vi.spyOn(workspace, 'open').mockResolvedValue(undefined)
+  const { target } = draw(Reply, {
+    turn: model('t2', { kind: 'text', text: 'They hover [1].' }),
+    sources: [{ path: 'Hovering.md', name: 'Hovering', line: 7 }],
+    last: true,
+    live: false,
+  })
+  target.querySelector<HTMLButtonElement>('button.source')?.click()
+  await vi.waitFor(() => expect(workspace.goto).toEqual({ path: '/n/Work/Hovering.md', line: 7 }))
+})
