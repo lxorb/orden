@@ -3,8 +3,12 @@ import { overlays } from './overlays'
 import { viewport } from './viewport.svelte'
 
 interface Layer {
-  id: number
   close: () => void
+}
+interface Entries {
+  currentEntry: { index: number } | null
+  entries: () => { key: string }[]
+  traverseTo: (key: string) => { finished: Promise<unknown> }
 }
 function depthOf(state: unknown): number {
   const depth = (state as { ordenDepth?: unknown } | null)?.ordenDepth
@@ -12,14 +16,13 @@ function depthOf(state: unknown): number {
 }
 class BackStack {
   private layers: Layer[] = []
-  private next = 1
   private listening = false
   private at = 0
   private moving = false
   private queued = false
   open(close: () => void, under = false): () => void {
     this.listen()
-    const layer = { id: this.next++, close }
+    const layer = { close }
     if (under) this.layers.unshift(layer)
     else this.layers.push(layer)
     this.grow()
@@ -31,11 +34,7 @@ class BackStack {
     }
   }
   private grow() {
-    if (this.moving) return
-    while (this.at < this.layers.length) {
-      this.at++
-      history.pushState({ ordenLayer: this.layers[this.at - 1]?.id, ordenDepth: this.at }, '')
-    }
+    while (!this.moving && this.at < this.layers.length) history.pushState({ ordenDepth: ++this.at }, '')
   }
   private later() {
     if (this.queued) return
@@ -46,28 +45,31 @@ class BackStack {
     })
   }
   private settle() {
-    if (this.moving) return
-    if (this.at > this.layers.length) {
-      const steps = this.layers.length - this.at
-      this.at = this.layers.length
-      this.moving = true
-      history.go(steps)
-      return
-    }
     this.grow()
+    const spare = this.at - this.layers.length
+    const { navigation } = window as { navigation?: Entries }
+    const kept = navigation?.entries()[(navigation.currentEntry?.index ?? 0) - spare]
+    if (this.moving || spare <= 0 || !navigation || !kept) return
+    this.moving = true
+    const landed = (then: () => void) => () => {
+      this.moving = false
+      this.at = depthOf(history.state)
+      then()
+    }
+    navigation.traverseTo(kept.key).finished.then(
+      landed(() => this.settle()),
+      landed(() => setTimeout(() => this.settle())),
+    )
   }
   private listen() {
     if (this.listening) return
     this.listening = true
     this.at = depthOf(history.state)
-    window.addEventListener('popstate', (event) => {
-      this.at = depthOf(event.state)
-      if (this.moving) {
-        this.moving = false
-        this.settle()
-        return
-      }
-      while (this.layers.length > this.at) this.layers.pop()?.close()
+    window.addEventListener('popstate', () => {
+      if (this.moving) return
+      const left = this.at - depthOf(history.state)
+      this.at -= left
+      if (left > 0) for (const one of this.layers.splice(-left).reverse()) one.close()
       this.settle()
     })
   }
