@@ -27,6 +27,13 @@ pub struct Space {
     paths: BTreeMap<PathBuf, Known>,
     ids: HashMap<String, PathBuf>,
 }
+fn after(above: &Path, path: &Path) -> Option<PathBuf> {
+    let mut rest = path.components();
+    for part in above.components() {
+        rest.next().filter(|one| *one == part)?;
+    }
+    Some(rest.as_path().to_path_buf())
+}
 impl Space {
     pub fn read(root: &Path) -> Result<Self, String> {
         let mut space = Self::default();
@@ -64,14 +71,13 @@ impl Space {
         }
         was
     }
-    #[expect(clippy::disallowed_methods)]
     fn move_tree(&mut self, from: &Path, to: &Path) {
         let under: Vec<PathBuf> = self.under(from).collect();
         for path in under {
             let Some(known) = self.paths.remove(&path) else {
                 continue;
             };
-            let rest = path.strip_prefix(from).unwrap_or(Path::new(""));
+            let rest = after(from, &path).unwrap_or_default();
             let moved = if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) };
             if let Some(id) = &known.id {
                 self.ids.insert(id.clone(), moved.clone());
@@ -79,15 +85,13 @@ impl Space {
             self.paths.insert(moved, known);
         }
     }
-    #[expect(clippy::disallowed_methods)]
     fn under<'a>(&'a self, rel: &'a Path) -> impl Iterator<Item = PathBuf> + 'a {
         self.paths
             .range(rel.to_path_buf()..)
             .map(|(path, _)| path)
-            .take_while(move |path| path.starts_with(rel))
+            .take_while(move |path| after(rel, path).is_some())
             .cloned()
     }
-    #[expect(clippy::disallowed_methods)]
     pub fn moves_into(&self, now: &Space, root: &Path) -> Vec<Seen> {
         let mut moves: Vec<(&PathBuf, &PathBuf)> = now
             .ids
@@ -104,7 +108,7 @@ impl Space {
         for (from, to) in moves {
             let mut now_at = from.clone();
             for (above, there) in taken.iter().rev() {
-                if let Ok(rest) = now_at.strip_prefix(above) {
+                if let Some(rest) = after(above, &now_at) {
                     now_at = there.join(rest);
                     break;
                 }
