@@ -12,35 +12,16 @@ export const locksHere = () => (globalThis.navigator as Navigator | undefined)?.
 const probed = new WeakMap<LockManager, Promise<boolean>>()
 export function locksWork(locks: LockManager | undefined = locksHere()): Promise<boolean> {
   if (!locks) return Promise.resolve(false)
-  let answer = probed.get(locks)
-  if (!answer) {
-    answer = new Promise<boolean>((resolve) => {
-      let waited = false
-      const timer = setTimeout(() => {
-        if (answeredBefore()) return
-        waited = true
-        setTimeout(() => resolve(false), OR_ALMOST)
-      }, ANSWERS_WITHIN)
-      const said = (works: boolean) => {
-        clearTimeout(timer)
-        if (works) answeredNow()
-        resolve(works)
-        if (waited && works) probed.set(locks, Promise.resolve(true))
-      }
-      try {
-        locks
-          .request(`orden:probe:${crypto.randomUUID()}`, { ifAvailable: true }, (lock) => {
-            said(lock !== null)
-            return undefined
-          })
-          .catch(() => said(false))
-      } catch {
-        said(false)
-      }
-    })
-    probed.set(locks, answer)
+  const known = probed.get(locks)
+  if (known) return known
+  const works = () => {
+    answeredNow()
+    probed.set(locks, Promise.resolve(true))
   }
-  return answer
+  const answer = ifFree(locks, `orden:probe:${crypto.randomUUID()}`, () => Promise.resolve(), works)
+  const asked = answer.then((held) => held === 'held')
+  probed.set(locks, asked)
+  return asked
 }
 export type Held = 'held' | 'taken' | 'broken'
 export interface Turn {
@@ -301,7 +282,12 @@ export const freed = (name: string): Promise<void> =>
     () => name,
     () => Promise.resolve(),
   )
-export function ifFree(locks: LockManager, name: string, work: () => Promise<unknown>): Promise<Held> {
+export function ifFree(
+  locks: LockManager,
+  name: string,
+  work: () => Promise<unknown>,
+  heard?: () => void,
+): Promise<Held> {
   return new Promise((resolve) => {
     let answered = false
     const answer = (held: Held) => {
@@ -315,6 +301,7 @@ export function ifFree(locks: LockManager, name: string, work: () => Promise<unk
     try {
       locks
         .request(name, { ifAvailable: true }, (lock) => {
+          heard?.()
           if (answered) return undefined
           answer(lock ? 'held' : 'taken')
           return lock ? work() : undefined
