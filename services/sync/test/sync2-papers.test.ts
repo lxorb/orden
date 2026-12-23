@@ -8,8 +8,8 @@ interface SpaceState {
 }
 interface Core {
   spaces: Map<string, SpaceState>
-  addSpace(id: string, root: string, role: string): unknown[]
-  commit(changes: unknown[]): Promise<void>
+  addSpace(id: string, root: string, role: string): void
+  commit(): Promise<void>
 }
 interface Device {
   root: string
@@ -69,7 +69,8 @@ async function synced(files: Record<string, string | Uint8Array>) {
     files,
   })
   const core = device.engine.core
-  await core.commit(core.addSpace(space, device.root, 'owner'))
+  core.addSpace(space, device.root, 'owner')
+  await core.commit()
   const state = core.spaces.get(space)
   if (!state) throw new Error('the space was not added')
   expect(await engine.firstPass(core, state, null)).toBe(true)
