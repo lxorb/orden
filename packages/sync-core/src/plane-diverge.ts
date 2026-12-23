@@ -78,10 +78,13 @@ function mergedObject(
   }
   return { thing: withFields(winner, taken), overlaps }
 }
+function written(base: Thing | undefined, kept: Thing): boolean {
+  const [was, now] = [fieldsOf(base), fieldsOf(kept)]
+  return WORDS.some((key) => now[key] && now[key] !== was[key])
+}
 function deletedOnOneSide(id: string, base: Thing, kept: Thing, keptBy: Whose, newer: Whose): Outcome {
   if (same(fieldsOf(base), fieldsOf(kept))) return { thing: null, overlaps: [] }
-  const [was, now] = [fieldsOf(base), fieldsOf(kept)]
-  if (WORDS.some((key) => now[key] && now[key] !== was[key])) return { thing: kept, overlaps: [] }
+  if (written(base, kept)) return { thing: kept, overlaps: [] }
   return {
     thing: newer === keptBy ? kept : null,
     overlaps: [{ id, field: 'deleted', newer, asks: false }],
@@ -109,6 +112,10 @@ export function divergePlane(base: Canvas, local: Canvas, remote: Canvas, times:
     const outcome = outcomeOf(id)
     settled.set(id, outcome.thing)
     overlaps.push(...outcome.overlaps)
+  }
+  for (const thing of [...settled.values()]) {
+    if (!thing || !('fromNode' in thing) || !written(b.get(thing.id), thing)) continue
+    for (const id of [thing.fromNode, thing.toNode]) settled.set(id, settled.get(id) ?? l.get(id) ?? r.get(id) ?? null)
   }
   const asks = overlaps.some((overlap) => overlap.asks)
   const verdict: Verdict = asks ? 'diverged' : overlaps.length ? 'minor' : 'clean'

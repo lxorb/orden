@@ -86,6 +86,18 @@ describe('divergePlane', () => {
       }
     },
   )
+  test.each([undefined, 'was'])('an arrow whose label one side wrote stays with its cards: before %s', (was) => {
+    const arrow = (label?: string) => ({ id: 'e', fromNode: 'a', toNode: 'b', ...(label ? { label } : {}) })
+    const cards = plane(card('a', 'A'), card('b', 'B'))
+    const labelled = { ...cards, edges: [arrow('new')] }
+    for (const base of [cards, { ...cards, edges: [arrow(was)] }]) {
+      for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+        const { resolution } = divergePlane(base, labelled, plane(card('b', 'B')), times)
+        expect(resolution?.edges).toEqual(labelled.edges)
+        expect(resolution?.nodes.map((node) => node.id).sort()).toEqual(['a', 'b'])
+      }
+    }
+  })
   test('a card deleted on one side and nudged on the other: the newer side decides', () => {
     const base = plane(card('a', 'Buy milk'))
     const nudged = plane(card('a', 'Buy milk', { x: 10 }))
