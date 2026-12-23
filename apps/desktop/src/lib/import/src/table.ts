@@ -19,7 +19,10 @@ export async function readTable(sources: readonly Source[], rows: Rows = 'table'
   const paths = new Set(sources.map((one) => one.path.toLowerCase()))
   for (const source of sources) {
     const all = source.path.toLowerCase().replace(/\.csv$/, '_all.csv')
-    if (all !== source.path.toLowerCase() && paths.has(all)) continue
+    if (all !== source.path.toLowerCase() && paths.has(all)) {
+      skipped.push(source.path)
+      continue
+    }
     const name = (source.path.split('/').pop() ?? source.path).replace(/_all(\.csv)$/i, '$1')
     const stem = safeName(withoutNotionId(name.replace(TABLE, '')))
     const table = recordsOf(await source.text())

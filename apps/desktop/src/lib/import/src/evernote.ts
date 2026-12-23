@@ -44,6 +44,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
   const names = new Names()
   const written: Planned[] = []
   const lost: string[] = []
+  const skipped: string[] = []
   let encrypted = 0
   let reminders = 0
   let missing = 0
@@ -52,7 +53,9 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
   for (const source of sources) {
     const xml = await source.text()
     const notebook = perNotebook ? safeName((source.path.split('/').pop() ?? '').replace(/\.enex$/i, '')) : ''
-    for (const note of elements(xml, 'note')) {
+    const notes = elements(xml, 'note')
+    if (!notes.length) skipped.push(source.path)
+    for (const note of notes) {
       const content = textOf(note.inner, 'content') ?? ''
       const attachments = new Map<string, Attachment>()
       let unreadable = 0
@@ -110,7 +113,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
     lost.push(counted(reminders, 'note', 'notes') + ' had a reminder, which the export does not carry')
   }
   if (missing) lost.push(attachmentsMissing(missing))
-  return { format: 'evernote', files: written, lost }
+  return { format: 'evernote', files: written, lost, skipped }
 }
 function bytesOf(inner: string): Uint8Array | null {
   try {

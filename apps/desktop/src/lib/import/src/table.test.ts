@@ -26,6 +26,7 @@ describe('a CSV as one table', () => {
       file('Books 1a2b3c4d5e6f78901a2b3c4d5e6f7890_all.csv', 'Name\nDune\nUbik\n'),
     ])
     expect(plan.files.map((one) => one.path)).toEqual(['Books.md'])
+    expect(plan.skipped).toEqual(['Books 1a2b3c4d5e6f78901a2b3c4d5e6f7890.csv'])
     expect(noteAt(plan, 'Books.md')).toContain('| Ubik |')
   })
   test("a cell's dollars, tildes and percent signs are its words", () => {
