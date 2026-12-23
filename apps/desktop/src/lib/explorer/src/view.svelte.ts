@@ -157,7 +157,7 @@ export class ExplorerView {
     this.filter = ''
     this.endSearch()
   }
-  tell = (said: string) => {
+  readonly tell = (said: string) => {
     this.said = said
     clearTimeout(this.#saying)
     this.#saying = setTimeout(() => (this.said = null), SAID_FOR)

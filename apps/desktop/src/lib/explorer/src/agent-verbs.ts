@@ -6,12 +6,14 @@ import { workspace } from '../../workspace/src/api'
 import type { Category } from '../../agent-protocol/src/api'
 import { explorerOn } from '../../gates/src/api'
 import { permitted, type Call, done, gatedBy, inTime, maybe, need, Refused, verbsOf } from '../../agent-verbs/src/api'
-import type { ExplorerView as View } from './view.svelte'
+import { carry, changeable, renamePath, trash } from './changes'
+import { listFolder, makeIn } from './commands'
+import { inASpace, openExplorer } from './open'
+import { type ExplorerView as View, viewOf } from './view.svelte'
 
 const OPS = 'op is list, open, go, select, trash, move, copy, rename or mkdir'
 export async function explorerTabs(call: Call): Promise<AgentAnswer> {
   const op = need(call, 'op')
-  const { viewOf } = await import('./view.svelte')
   if (op === 'list') {
     return done(
       {
@@ -22,7 +24,6 @@ export async function explorerTabs(call: Call): Promise<AgentAnswer> {
   }
   if (op === 'open') {
     const folder = await looked(call, need(call, 'path'))
-    const { openExplorer } = await import('./open')
     const tab = await openExplorer(folder, false)
     const view = viewOf(tab)
     await view.appear()
@@ -62,8 +63,6 @@ async function changed(
   tab: Tab,
   view: View,
 ): Promise<AgentAnswer> {
-  const { carry, changeable, renamePath, trash } = await import('./changes')
-  const { inASpace } = await import('./open')
   if (!view.listing || !changeable(view)) {
     throw new Refused('read_only', `${view.listing?.path ?? 'this tab'} takes no changes`)
   }
@@ -80,33 +79,28 @@ async function changed(
   await permitted(call, category, summary(op, paths, to, maybe(call, 'name')), folder)
   inTime(call, `the ${op} began`)
   const said: string[] = []
-  const tell = view.tell.bind(view)
-  view.tell = (words: string) => {
+  const tell = (words: string) => {
     said.push(words)
-    tell(words)
+    view.tell(words)
   }
   try {
-    if (op === 'trash') await trash(view, paths, true)
+    if (op === 'trash') await trash(view, paths, true, tell)
     else if (op === 'rename') {
       const [path] = paths
       if (path === undefined || paths.length > 1) throw new Refused('bad_arguments', 'rename one path')
-      await renamePath(view, path, need(call, 'name'))
+      await renamePath(view, path, need(call, 'name'), tell)
     } else if (op === 'mkdir') {
-      const { makeIn } = await import('./commands')
       const made = await makeIn(folder, need(call, 'name'), false)
       workspace.undone.record({ kind: 'outside', op: 'made', path: made })
       await view.reload()
     } else if (to) {
-      const { listFolder } = await import('./commands')
       await listFolder(to)
-      const left = await carry(view, paths, to, op === 'move' ? 'move' : 'copy', { fenced: true })
+      const left = await carry(view, paths, to, op === 'move' ? 'move' : 'copy', { fenced: true, tell })
       if (left.length && !said.length) said.push(`not everything was ${op === 'move' ? 'moved' : 'copied'}`)
     }
   } catch (error) {
     if (error instanceof Refused) throw error
     throw new Refused('failed', error instanceof Error ? error.message : String(error))
-  } finally {
-    view.tell = tell
   }
   if (said.length) throw new Refused('failed', said.join('; '))
   return shown(tab, view)
@@ -135,7 +129,6 @@ async function here<const Paths extends readonly string[]>(paths: Paths): Promis
   }
 }
 async function looked(call: Call, said: string): Promise<string> {
-  const [{ inASpace }, { listFolder }] = await Promise.all([import('./open'), import('./commands')])
   const [folder] = await here([said])
   let listing
   try {
