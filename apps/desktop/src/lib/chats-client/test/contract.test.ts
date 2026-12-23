@@ -156,8 +156,7 @@ describe('the notification hours, previews and sound of another account (#2367)'
   })
   test('a change made offline reaches its own account when it signs in again, and never the next one', async () => {
     const { hush } = await import('../src/hush.svelte')
-    const { freed } = await import('../../platform/src/api')
-    const sent = (who: string) => freed(`orden:chat-hush-owed:${who}`)
+    const sent = (who: string) => navigator.locks.request(`orden:chat-hush-owed:${who}`, () => undefined)
     server.settings = { 'token-alice': { chatHours: HOURS, chatSound: true }, 'token-bob': {} }
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
