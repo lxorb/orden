@@ -1,5 +1,5 @@
 import { isOwn } from './counted'
-import { daysAfter, during, MINUTE, piecesIn } from './days'
+import { daysAfter, during, MINUTE, type Piece, piecesIn } from './days'
 import type { Minute } from './minutes'
 import type { Span } from './records'
 
@@ -165,20 +165,22 @@ export function rangeTotals(
   const slices = loose > 0 ? [...named, { activity: null, ms: loose }] : named
   return { slices, ms: slices.reduce((sum, one) => sum + one.ms, 0), untracked: loose }
 }
+const later = (top: Span | null, one: Span): Span =>
+  !top || one.start > top.start || (one.start === top.start && one.id > top.id) ? one : top
 function slicesIn(spans: readonly Span[], start: number, end: number, now: number): Slice[] {
   const pieces = piecesIn(spans, start, end, now, isOwn).filter((one) => one.to > one.from)
   const edges = [...new Set(pieces.flatMap((one) => [one.from, one.to]))].sort((one, other) => one - other)
   const by = new Map<string | null, number>()
+  let begun = 0
+  let open: Piece[] = []
   for (const [index, from] of edges.entries()) {
-    const to = edges[index + 1]
-    if (to === undefined) break
-    let top: Span | null = null
-    for (const piece of pieces) {
-      if (piece.from > from || piece.to < to) continue
-      if (!top || piece.span.start > top.start || (piece.span.start === top.start && piece.span.id > top.id)) {
-        top = piece.span
-      }
+    const to = edges[index + 1] ?? from
+    for (let one = pieces[begun]; one && one.from <= from; one = pieces[begun]) {
+      open.push(one)
+      begun += 1
     }
+    open = open.filter((one) => one.to > from)
+    const top = open.map((one) => one.span).reduce<Span | null>(later, null)
     if (!top) continue
     by.set(top.activity, (by.get(top.activity) ?? 0) + to - from)
   }
