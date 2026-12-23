@@ -32,7 +32,7 @@ beforeEach(() => {
     path: NOTE,
     doc: 'what nobody may read\n\n---\n\nnor this',
     name: 'Diary.md',
-    note: { path: NOTE, kind: 'note', text: 'what nobody may read', latest: '' },
+    note: { path: NOTE, kind: 'note', text: 'what nobody may read' },
   } as never)
 })
 afterEach(() => {

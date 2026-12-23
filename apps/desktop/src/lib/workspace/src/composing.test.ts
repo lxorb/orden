@@ -57,7 +57,6 @@ function space(notes: Record<string, string>, openAt?: string) {
     active: tab,
     tabs: tab ? [tab] : [],
     undone: new FileActions(),
-    flush: () => undefined,
     documentAt: () => null,
     fileGone: async (path: string, _kind: string, back?: string) => {
       told.push(`gone ${path}`)

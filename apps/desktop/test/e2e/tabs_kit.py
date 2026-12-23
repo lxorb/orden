@@ -81,7 +81,7 @@ def tree(page: Any) -> None:
 def shut_all(page: Any) -> None:
     page.evaluate("() => { const ws = window.ordenApp.workspace; for (const one of [...ws.tabs]) ws.close(one.id) }")
 def holds(drive: Drive, page: Any, words: str, what: str, patience: float = 20) -> None:
-    drive.wait_for(page, f"{WS}.active?.note.latest.includes({json.dumps(words)})", what, patience)
+    drive.wait_for(page, f"{WS}.active?.note.text.includes({json.dumps(words)})", what, patience)
 def file(page: Any, name: str) -> str:
     return page.evaluate("(name) => window.ordenApp.workspace.noteText(`${window.ordenApp.workspace.activeSpace.root.replace(/\\/+$/, '')}/${name}`)", name) or ""  # type: ignore[no-any-return]
 def write(page: Any, files: dict[str, str], space: str = "") -> None:
@@ -116,7 +116,7 @@ def draft(drive: Drive, page: Any, words: str) -> None:
     page.evaluate(f"() => {WS}.openBlank()")
     drive.wait_for(page, f"{WS}.active?.path === null", "a new note")
     put_in(page, words)
-    drive.wait_for(page, f"{WS}.active.note.latest.includes({json.dumps(words)})", f"{words} typed")
+    drive.wait_for(page, f"{WS}.active.note.text.includes({json.dumps(words)})", f"{words} typed")
 def once(drive: Drive, page: Any, path: str, words: Sequence[str], patience: float = 20) -> None:
     good = f"{json.dumps(list(words))}.every((one) => text.split(one).length === 2)"
     try:

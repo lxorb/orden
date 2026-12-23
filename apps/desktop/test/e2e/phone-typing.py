@@ -5,7 +5,7 @@ from touch_kit import middle, small, swallows, swipe
 
 DRIVE = Drive(__file__)
 check, wait_for, waited = DRIVE.check, DRIVE.wait_for, DRIVE.waited
-WORDS = "window.ordenApp.workspace.active?.note?.latest"
+WORDS = "window.ordenApp.workspace.active?.note?.text"
 HEARD = "document.querySelector('.cm-content')?.editContext?.text"
 DOCKED = ".orden-bar.docked"
 TEN = ["Undo", "Redo", "Task list", "Bulleted list", "Heading 2", "Bold", "Italic", "Outdent", "Indent", "Handwriting"]

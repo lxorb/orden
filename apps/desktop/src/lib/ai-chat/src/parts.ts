@@ -11,7 +11,7 @@ export { checkpoints } from './review/changes'
 export { spaceNamed, verbOf } from './review/files'
 export { following, toggleFollow } from './review/index'
 export { review } from './review/review.svelte'
-export { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
+export { noteInFront, SELECTION_CHIP, selectionHere, tabInFront } from './store/around'
 export { chatPaths, followPath, pathMenu } from './store/path-open'
 export { chat }
 export const { switchBranch } = chat

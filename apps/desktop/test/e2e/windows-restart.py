@@ -36,7 +36,7 @@ CUT = """
       if (named !== 2) sessionStorage.setItem('launch-lost', String(named))
       if (building && ws.tabs.length > 2) clearInterval(every)
     } else if (armed === 'closed with its list up' ? ws.tree && !ws.tabs.length
-      : building && !ws.tabs.some((tab) => tab.note.latest.includes('AWAY'))) {
+      : building && !ws.tabs.some((tab) => tab.note.text.includes('AWAY'))) {
       clearInterval(every)
       go(ws)
     }
@@ -53,7 +53,7 @@ def close(*pages: Page) -> None:
         with page.expect_event("close"):
             page.close(run_before_unload=True)
 def held(page: Page, words: str, what: str) -> None:
-    many = f"{WS}.tabs.filter((one) => one.note.latest.includes({json.dumps(words)})).length === 1"
+    many = f"{WS}.tabs.filter((one) => one.note.text.includes({json.dumps(words)})).length === 1"
     DRIVE.wait_for(page, many, f"{words} in one tab {what}")
 @DRIVE.part(bare=True)
 def the_drafts_of_every_window(browser: Browser) -> None:
@@ -113,7 +113,7 @@ def old_words(browser: Browser, gone: bool) -> None:
         DRIVE.wait_for(b, f"!{WS}.active.note.dirty", "B's words written")
     c = launch(context)
     DRIVE.wait_for(
-        c, f"{WS}.tabs.some((one) => one.note.latest.includes('OLD-FROM-A'))", "the words of the window that went"
+        c, f"{WS}.tabs.some((one) => one.note.text.includes('OLD-FROM-A'))", "the words of the window that went"
     )
     if gone:
         c.evaluate(f"async () => {{ await {WS}.writesSettled(); await {WS}.loadTree() }}")
@@ -121,7 +121,7 @@ def old_words(browser: Browser, gone: bool) -> None:
             not c.evaluate(f"(path) => {WS}.files.some((one) => one.path === path)", path), "a file deleted came back with old words"
         )
         DRIVE.check(
-            c.evaluate(f"() => {WS}.tabs.find((one) => one.note.latest.includes('OLD-FROM-A')).path") is None, "old words sit on a file that is gone"
+            c.evaluate(f"() => {WS}.tabs.find((one) => one.note.text.includes('OLD-FROM-A')).path") is None, "old words sit on a file that is gone"
         )
     else:
         holds(DRIVE, b, "OLD-FROM-A", "the other window to hear the old words")

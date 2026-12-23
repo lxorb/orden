@@ -9,7 +9,7 @@ DRIVE = Drive(__file__)
 MODEL = kit.Model(DRIVE)
 HERONS = "# Herons\n\nA heron stands still in the shallows.\n\n```ai\nSummarise @note\n```\n\nAfter the block.\n"
 PLAN = "# Plan\n\nThe first line.\n\nThe heron line we ask about.\n\nThe last line.\n"
-TEXT = "window.ordenApp.workspace.active.note.latest"
+TEXT = "window.ordenApp.workspace.active.note.text"
 RUN = ".orden-fence-run"
 CARD = "[data-scratchpad-card] .cm-content"
 def text(page: Any) -> str:

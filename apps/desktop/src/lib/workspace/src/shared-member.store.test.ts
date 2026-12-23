@@ -30,7 +30,7 @@ test('a note opened from its link as a guest, then by its path as a member, is o
   expect(plans()).toHaveLength(1)
   expect(plans()[0]?.path).toBe(PATH)
   expect(workspace.active?.path).toBe(PATH)
-  expect([plans()[0]?.note.latest, plans()[0]?.dirty]).toEqual(['# Plan\n\nwords\n\nmore from the guest\n', true])
+  expect([plans()[0]?.note.text, plans()[0]?.dirty]).toEqual(['# Plan\n\nwords\n\nmore from the guest\n', true])
 })
 test('and the other way round, opened by its path first, its link shows that same tab', async () => {
   await workspace.openEntry(PATH)
@@ -51,5 +51,5 @@ test('words a member has not saved stay when what the guest typed can be merged 
   disk.files.set(path, base)
   workspace.active?.note.replace(`${base}\nnot saved yet\n`)
   await workspace.openEntry(path)
-  expect(workspace.active?.note.latest).toBe('# Plan\n\nSeven red hens cross a road at noon\n\nnot saved yet\n')
+  expect(workspace.active?.note.text).toBe('# Plan\n\nSeven red hens cross a road at noon\n\nnot saved yet\n')
 })

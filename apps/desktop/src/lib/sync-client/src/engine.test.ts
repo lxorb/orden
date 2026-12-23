@@ -306,7 +306,7 @@ describe('an open note', () => {
     const theirs = `${before}\nFROM THE OTHER WINDOW\n`
     one.disk.files.set(path, theirs)
     await one.engine.foreign(path)
-    expect(note.latest).toBe(theirs)
+    expect(note.text).toBe(theirs)
     expect(note.onDisk).toBe(theirs)
     part?.()
   })
@@ -319,10 +319,9 @@ describe('an open note', () => {
     const appended = `${before}\nAPPENDED BY GIT\n`
     one.disk.files.set(path, appended)
     await one.engine.foreign(path)
-    expect(note.latest).toBe(appended)
+    expect(note.text).toBe(appended)
     const end = note.live.text.length
     note.live.edit([{ from: end, to: end, insert: 'typed on\n' }], { userEvent: 'input' })
-    note.flush()
     const across = new Across(
       {
         documents: [note],
@@ -365,7 +364,7 @@ describe('an open note', () => {
     const card = await workspace.glance(path)
     expect(workspace.openNotes.map((open) => open.note)).toEqual([card?.note])
     const part = await attach(one.engine, PLAN, card!.note, () => true)
-    expect(card?.note.latest).toBe(theirs)
+    expect(card?.note.text).toBe(theirs)
     expect((await noteOf(one.engine, PLAN))?.text()).toBe(theirs)
     part?.()
     card?.release()
@@ -384,7 +383,7 @@ describe('an open note', () => {
     await here.engine.pass(SPACE)
     expect(here.disk.files.get(path)).toBe(theirs)
     const part = await attach(here.engine, PLAN, note, () => true)
-    expect(note.latest).toBe(theirs)
+    expect(note.text).toBe(theirs)
     await here.engine.pass(SPACE)
     expect(await textOn(account, PLAN)).toBe(theirs)
     part?.()
@@ -415,10 +414,10 @@ describe('an open note', () => {
     type(0, 'Typed. ')
     one.disk.files.set(path, `${read}one\n`)
     await one.engine.foreign(path)
-    expect(note.latest).toBe(`Typed. ${read}one\n`)
-    type(note.latest.length, 'two\n')
+    expect(note.text).toBe(`Typed. ${read}one\n`)
+    type(note.text.length, 'two\n')
     await one.engine.foreign(path)
-    expect(note.latest).toBe(`Typed. ${read}one\ntwo\n`)
+    expect(note.text).toBe(`Typed. ${read}one\ntwo\n`)
     part?.()
   })
   test('in every order of reading, joining, typing, arriving and an outside write, each side’s words stay, once', async () => {
@@ -462,7 +461,7 @@ describe('an open note', () => {
       }
       for (const step of order) await steps[step]?.()
       await here.engine.pass(SPACE)
-      const shown = (note as NoteDoc | null)?.latest ?? ''
+      const shown = (note as NoteDoc | null)?.text ?? ''
       const once = ['TYPED', 'ELSEWHERE', 'OUTSIDE'].every((word) => shown.split(word).length === 2)
       if (!once || (await textOn(account, PLAN)) !== shown) wrong.push(`${order.join(' ')}: ${JSON.stringify(shown)}`)
     }
@@ -476,7 +475,7 @@ describe('an open note', () => {
     const part = await attach(
       one.engine,
       PLAN,
-      { live: note, latest: note.text.toString(), onDisk: SEEDED[0]!.text },
+      { live: note, text: note.text.toString(), onDisk: SEEDED[0]!.text },
       () => true,
     )
     expect(part).not.toBeNull()
@@ -487,7 +486,7 @@ describe('an open note', () => {
   test('words typed before the document arrived go into it as this device’s', async () => {
     const one = await device()
     const note = new SharedDoc(`Typed first. ${SEEDED[0]?.text ?? ''}`)
-    await attach(one.engine, PLAN, { live: note, latest: note.text.toString(), onDisk: SEEDED[0]!.text }, () => true)
+    await attach(one.engine, PLAN, { live: note, text: note.text.toString(), onDisk: SEEDED[0]!.text }, () => true)
     expect((await noteOf(one.engine, PLAN))?.text()).toBe(note.text.toString())
   })
   test('another device’s words arrive as the edit they are, and nothing typed here moves', async () => {
@@ -501,7 +500,7 @@ describe('an open note', () => {
       arrived.push(changes)
       arrive(changes)
     }
-    await attach(here.engine, PLAN, { live: note, latest: note.text.toString(), onDisk: SEEDED[0]!.text }, () => true)
+    await attach(here.engine, PLAN, { live: note, text: note.text.toString(), onDisk: SEEDED[0]!.text }, () => true)
     const doc = await there.engine.hold(PLAN)
     const live = doc?.live
     live?.transact(() => live.getText(TEXT).insert(live.getText(TEXT).length, 'From there.'), HERE)
@@ -526,7 +525,7 @@ describe('an open note', () => {
     await one.engine.letGo(PLAN)
     const mine = seeded.replace('Monday', 'Tuesday')
     const note = new SharedDoc(mine)
-    const part = await attach(one.engine, PLAN, { live: note, latest: mine, onDisk: seeded }, () => true)
+    const part = await attach(one.engine, PLAN, { live: note, text: mine, onDisk: seeded }, () => true)
     expect(one.engine.core.isHeld(PLAN)).toBe(false)
     expect(note.text.toString()).toBe(mine)
     const kept = (one.engine.core.spaces.get(SPACE)?.outbox ?? []).flatMap(({ record }) =>
@@ -549,7 +548,7 @@ describe('an open note', () => {
     }, HERE)
     await one.engine.letGo(PLAN)
     const mine = seeded.replace('Monday', 'Tuesday')
-    const part = await attach(one.engine, PLAN, { live: new SharedDoc(mine), latest: mine, onDisk: seeded }, () => true)
+    const part = await attach(one.engine, PLAN, { live: new SharedDoc(mine), text: mine, onDisk: seeded }, () => true)
     const kept = () =>
       (one.engine.core.spaces.get(SPACE)?.outbox ?? []).flatMap(({ record }) =>
         record.t === 'keep' ? [record.keep.text] : [],
@@ -580,7 +579,7 @@ describe('an open note', () => {
     }, HERE)
     await one.engine.letGo(PLAN)
     const mine = seeded.replace('Monday', 'Tuesday')
-    const part = await attach(one.engine, PLAN, { live: new SharedDoc(mine), latest: mine, onDisk: seeded }, () => true)
+    const part = await attach(one.engine, PLAN, { live: new SharedDoc(mine), text: mine, onDisk: seeded }, () => true)
     const kept = () =>
       (one.engine.core.spaces.get(SPACE)?.outbox ?? []).flatMap(({ record }) =>
         record.t === 'keep' ? [record.keep.text] : [],
@@ -625,7 +624,7 @@ describe('a key typed while a note and its document are brought together', () =>
       {
         live: note,
         onDisk: seeded,
-        get latest() {
+        get text() {
           return note.text.toString()
         },
       },
@@ -660,7 +659,7 @@ describe('words that reach the document while a note and its document are brough
   const held = (note: SharedDoc) => ({
     live: note,
     onDisk: SEEDED[0]!.text,
-    get latest() {
+    get text() {
       return note.text.toString()
     },
   })
@@ -719,7 +718,7 @@ describe('an open note held apart from its document (#543)', () => {
     const held = {
       live: note,
       onDisk: SEEDED[0]!.text,
-      get latest() {
+      get text() {
         return note.text.toString()
       },
     }

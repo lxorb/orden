@@ -82,14 +82,14 @@ describe.each(Object.entries(ways))('%s', (_, back) => {
     const file = disk.files.get(PATH) ?? ''
     expect(file.match(/TYPED/g)).toHaveLength(1)
     expect(file.match(/NEWER/g)).toHaveLength(1)
-    expect(tab.note.latest).toBe(file)
+    expect(tab.note.text).toBe(file)
   })
   test('the file went on with those words in it: the file, clean, nothing written', async () => {
     const landed = `${WORDS}NEWER\n`
     await fresh(landed)
     await back()
     const tab = await after()
-    expect(tab.note.latest).toBe(landed)
+    expect(tab.note.text).toBe(landed)
     expect(tab.note.dirty).toBe(false)
     expect(writes).toEqual([])
   })
@@ -98,7 +98,7 @@ describe.each(Object.entries(ways))('%s', (_, back) => {
     await back()
     const tab = await after()
     await vi.waitFor(() => expect(disk.files.get(PATH)).toBe(WORDS), { timeout: 3_000 })
-    expect(tab.note.latest).toBe(WORDS)
+    expect(tab.note.text).toBe(WORDS)
     expect(versions).toContain(BASE)
   })
   test('the file gone: a draft, and the file stays gone', async () => {
@@ -106,7 +106,7 @@ describe.each(Object.entries(ways))('%s', (_, back) => {
     await back()
     const tab = await after()
     expect(tab.path).toBeNull()
-    expect(tab.note.latest).toBe(WORDS)
+    expect(tab.note.text).toBe(WORDS)
     expect(disk.files.has(PATH)).toBe(false)
   })
 })
@@ -130,7 +130,7 @@ describe('the closed stack and its base', () => {
     writes.length = 0
     await workspace.reopenClosed()
     await workspace.writesSettled()
-    expect(workspace.tabs.at(-1)?.note.latest).toBe(newer)
+    expect(workspace.tabs.at(-1)?.note.text).toBe(newer)
     expect(writes).toEqual([])
   })
   test('a write that was refused keeps its base: reopened over a newer file, it merges', async () => {

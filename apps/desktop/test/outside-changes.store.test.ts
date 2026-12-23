@@ -67,7 +67,7 @@ describe('a file another program wrote', () => {
     if (heard) await modified()
     await workspace.writesSettled()
     const both = 'THEIRS\n\none\n\ntwo\ntyped\n'
-    expect([files.get(N), note.latest, note.dirty]).toEqual([both, both, false])
+    expect([files.get(N), note.text, note.dirty]).toEqual([both, both, false])
   })
   test('keeps both where both wrote one line', async () => {
     const { note } = await opened('one\n')
@@ -81,7 +81,7 @@ describe('a file another program wrote', () => {
     const { note } = await opened('mine\n')
     files.set(N, 'mine\nAND THEIRS\n')
     await modified()
-    expect([note.latest, note.dirty]).toEqual(['mine\nAND THEIRS\n', false])
+    expect([note.text, note.dirty]).toEqual(['mine\nAND THEIRS\n', false])
     await workspace.writesSettled()
     expect(writes).toEqual([])
     typed('typed\n')
@@ -108,7 +108,7 @@ describe('a file that went', () => {
       files.delete(N)
       if (heard) await removed()
       await workspace.writesSettled()
-      expect([files.has(N), note.path, note.latest]).toEqual([false, null, 'mine\ntyped\n'])
+      expect([files.has(N), note.path, note.text]).toEqual([false, null, 'mine\ntyped\n'])
     },
   )
   test('by the reader’s delete does not come back for a key still owed', async () => {
@@ -169,7 +169,7 @@ describe('a tab closed right after the last key', () => {
     files.set(N, '# a\ntyped\nTHEIRS\n')
     writes.length = 0
     await reopen()
-    expect([workspace.active?.note.latest, files.get(N), writes]).toEqual([
+    expect([workspace.active?.note.text, files.get(N), writes]).toEqual([
       '# a\ntyped\nTHEIRS\n',
       '# a\ntyped\nTHEIRS\n',
       [],
@@ -180,7 +180,7 @@ describe('a tab closed right after the last key', () => {
     typed('typed\n')
     workspace.close(tab.id)
     await reopen()
-    expect([workspace.active?.note.latest, files.get(N)]).toEqual(['# a\ntyped\n', '# a\ntyped\n'])
+    expect([workspace.active?.note.text, files.get(N)]).toEqual(['# a\ntyped\n', '# a\ntyped\n'])
   })
   test.each([true, false])(
     'keeps words no disk took, though the file goes, and gives them back as a draft, heard: %s',
@@ -195,7 +195,7 @@ describe('a tab closed right after the last key', () => {
       if (heard) await removed()
       else await workspace.fileGone(N, 'file')
       await reopen()
-      expect(workspace.tabs.at(-1)?.note).toMatchObject({ path: null, latest: 'old\nPRECIOUS\n' })
+      expect(workspace.tabs.at(-1)?.note).toMatchObject({ path: null, text: 'old\nPRECIOUS\n' })
       expect(files.has(N)).toBe(false)
     },
   )
@@ -211,7 +211,7 @@ describe('a tab closed right after the last key', () => {
     workspace.tabs = []
     workspace.closed.stack = [{ paneId, at: 0, draft: { ...draft, kind: 'note' } }]
     await reopen()
-    expect(workspace.active?.note.latest).toContain('PRECIOUS')
+    expect(workspace.active?.note.text).toContain('PRECIOUS')
     expect(files.get(N)).toContain('PRECIOUS')
     expect(versions).toContain('old\nTHEIRS\n')
   })

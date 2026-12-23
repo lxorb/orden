@@ -90,5 +90,5 @@ test('a notebook that does not read is not opened as a blank one, nor put back a
   expect(disk.current.files.get(LECTURE)).toBe(broken)
   disk.current.files.set(LECTURE, good)
   await workspace.lookAgain()
-  await vi.waitFor(() => expect(workspace.documentAt(LECTURE)?.latest).toBe(good))
+  await vi.waitFor(() => expect(workspace.documentAt(LECTURE)?.text).toBe(good))
 })

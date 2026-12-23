@@ -123,8 +123,8 @@ export class Across {
     for (let tries = 1; ; tries += 1) {
       const said = await oneWriteAt(path, (turn) => this.attempt(note, path, write, turn, alone))
       if (said === null || said === GONE || !('hands' in said)) return said
-      const { latest: words, revision } = note
-      const handed = await said.hands(unixLines(words))
+      const { text: words, revision } = note
+      const handed = await said.hands(words)
       if (this.elsewhere(note, path)) return null
       if (handed === 'waits') {
         void said.free.then(() => this.desk.owed(note))
@@ -187,9 +187,8 @@ export class Across {
       await this.takeIn(note, path, seen.disk, seen.read.text)
     }
     if (this.letGo(note, path)) return null
-    let { latest: words, revision } = note
-    let now = unixLines(words)
-    const said = await joined?.landing(seen.disk, now)
+    let { text: words, revision } = note
+    const said = await joined?.landing(seen.disk, words)
     if (said === 'again') return this.met(note, path, write, turn, seen, alone)
     if (said === 'asked') {
       void joined?.free.then(() => this.desk.owed(note))
@@ -198,13 +197,12 @@ export class Across {
     if (said === 'unread') {
       if (asText(note)) throw new Error(`${path} is not read by sync yet`)
       if (seen.disk !== null) await this.takeIn(note, path, seen.disk, seen.read.text)
-      ;({ latest: words, revision } = note)
-      now = unixLines(words)
-      await joined?.landing(null, now)
+      ;({ text: words, revision } = note)
+      await joined?.landing(null, words)
     }
     if (this.elsewhere(note, path)) return null
-    if (!mine || seen.disk !== now) {
-      await turn.write(() => this.send(note, now, seen.disk, () => write(words, wasOf(seen.read))))
+    if (!mine || seen.disk !== words) {
+      await turn.write(() => this.send(note, words, seen.disk, () => write(words, wasOf(seen.read))))
     }
     if (this.elsewhere(note, path)) return null
     const sent = this.sent.get(note)
@@ -229,7 +227,7 @@ export class Across {
   private sentBefore(note: NoteDoc, disk: string): boolean {
     if (!this.isSent(note, disk)) return false
     note.onDisk = disk
-    if (unixLines(note.latest) !== disk) note.unlanded()
+    if (note.text !== disk) note.unlanded()
     return true
   }
   private elsewhere(note: NoteDoc, path: string): boolean {
@@ -256,23 +254,23 @@ export class Across {
       await this.desk.keepVersion(path, raw)
       const merge = asText(note) ? null : (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles
       if (!samePath(note.path, path)) return
-      const mine = unixLines(note.latest)
+      const mine = note.text
       const words = mine === note.onDisk ? disk : (merge?.(note.onDisk ?? '', mine, disk) ?? mine)
       if (words !== mine) this.into(note, mine, words)
       note.onDisk = disk
       return
     }
     const base = unixLines(note.onDisk)
-    const kept = bothRewrote(base, unixLines(note.latest), disk) && (await this.desk.keepVersion(path, raw))
+    const kept = bothRewrote(base, note.text, disk) && (await this.desk.keepVersion(path, raw))
     if (!samePath(note.path, path)) return
-    const mine = unixLines(note.latest)
+    const mine = note.text
     const words = mine === base ? disk : kept ? mine : mergedOn(base, mine, disk)
     if (words !== mine) this.into(note, mine, words)
     note.onDisk = disk
   }
   private into(note: NoteDoc, mine: string, words: string) {
     try {
-      note.took(fold(mine, words), words)
+      note.took(fold(mine, words))
     } catch (error) {
       log('error', `across: ${note.path ?? 'a draft'} took the whole words - ${String(error)}`)
       note.tookWhole(words)
@@ -300,7 +298,7 @@ export class Across {
   }
   private async tookFromDisk(note: NoteDoc, path: string, disk: string, raw: string) {
     const by = this.desk.joined(note)
-    if (by && 'hands' in by && unixLines(note.latest) !== note.onDisk) return
+    if (by && 'hands' in by && note.text !== note.onDisk) return
     const joined = by && 'landing' in by ? by : null
     if (!joined && !note.dirty && (note.onDisk === null || !asText(note)) && !this.isSent(note, disk)) {
       note.readFromDisk(disk)
@@ -317,7 +315,7 @@ export class Across {
       throw error
     }
     if (holdingBack(note)) note.unlanded()
-    else if (note.latest === disk) note.landedAt(note.revision)
+    else if (note.text === disk) note.landedAt(note.revision)
     else if (joined && asText(note)) note.unlanded()
     if (note.dirty) this.desk.owed(note)
   }

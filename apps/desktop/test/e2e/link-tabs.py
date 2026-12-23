@@ -30,7 +30,7 @@ def links(browser) -> None:
     DRIVE.open(page)
     DRIVE.seed(page, NOTE)
     DRIVE.open_note(page, "Kestrel")
-    written = page.evaluate(f"() => {WS}.active.note.latest")
+    written = page.evaluate(f"() => {WS}.active.note.text")
     link = f".orden-link[data-href='{SITE}']"
     pressed(page, link, SITE, False, "Control")
     pressed(page, link, SITE, False, button="middle")
@@ -46,7 +46,7 @@ def links(browser) -> None:
     page.locator(".orden-link[data-refused]").first.click(modifiers=["Control"])
     page.locator("p:not(.orden-said)", has_text="This link can\u2019t be opened").wait_for()
     DRIVE.check(page.evaluate(f"() => window.left.length === 2 && {PAGES} === ''"), "a file: link left the note")
-    DRIVE.check(page.evaluate(f"() => {WS}.active.note.latest") == written, "opening a link changed the note")
+    DRIVE.check(page.evaluate(f"() => {WS}.active.note.text") == written, "opening a link changed the note")
     reading(page, True)
     anchor = f".read a[href='{SITE}']"
     pressed(page, anchor, SITE, True)

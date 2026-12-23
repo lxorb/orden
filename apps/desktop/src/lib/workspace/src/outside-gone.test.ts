@@ -129,7 +129,7 @@ const kept = (note: NoteDoc) => ({
   onDisk: note.onDisk,
   dirty: note.dirty,
   home: note.home,
-  words: note.latest,
+  words: note.text,
   open: workspace.tabs.some((tab) => tab.note === note),
 })
 const draft = { path: null, onDisk: null, dirty: true, home: 'S', words: 'diary, typed\n', open: true }

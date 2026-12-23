@@ -143,7 +143,6 @@ def the_outline_and_the_scratchpad_take_turns(page: Any) -> None:
     waited(page, f"{SIDES} === 'outline'", "the outline back in the scratchpad's place")
     page.locator("[data-tab=scratchpad]").last.click()
     waited(page, f"{SIDES} === 'scratchpad'", "the scratchpad again")
-    page.evaluate("() => window.ordenApp.workspace.flush?.()")
     page.reload(wait_until="domcontentloaded")
     DRIVE.ready(page)
     waited(page, f"{SIDES} === 'scratchpad'", "the scratchpad still there after a restart")

@@ -59,7 +59,6 @@ function space(notes: Record<string, string>, items: Record<string, ItemMeta> = 
     documentAt: () => null,
     undone: new FileActions(),
     tags: [],
-    flush: () => undefined,
     loadTree: () => Promise.resolve(),
     persist: () => undefined,
   } as unknown as HoldsNotes

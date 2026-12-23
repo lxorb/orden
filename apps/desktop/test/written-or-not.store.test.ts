@@ -97,7 +97,7 @@ test('the person’s change refused after an arrival is still theirs, and its un
   refusing.gate = true
   arrive()
   await workspace.writeNoteText(PLAN, `${WORDS.slice(0, -1)}${ARRIVED}\n`, `${AFTER.slice(0, -1)}${ARRIVED}\n`)
-  expect(note()?.arrivedOnly(note()?.latest ?? '')).toBe(false)
+  expect(note()?.arrivedOnly(note()?.text ?? '')).toBe(false)
   await workspace.writesSettled()
   expect(disk.files.get(PLAN)).toBe(WORDS)
   refusing.gate = false

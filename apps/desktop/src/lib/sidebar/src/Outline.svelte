@@ -52,7 +52,9 @@
     const headings = workspace.headings
     if (!tab || !headings.length) return -1
     const line =
-      byTop && tab.anchor !== undefined ? lineOf(tab.doc, tab.anchor) : (tab.line ?? lineOf(tab.doc, tab.cursor ?? 0))
+      byTop && tab.anchor !== undefined
+        ? lineOf(tab.drawn, tab.anchor)
+        : (tab.line ?? lineOf(tab.drawn, tab.cursor ?? 0))
     return headingAt(headings, line)
   })
   let dropAt = $state<number | null>(null)

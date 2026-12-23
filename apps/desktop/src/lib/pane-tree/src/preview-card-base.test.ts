@@ -145,7 +145,7 @@ describe('words typed in the card', () => {
     release()
     await workspace.writesSettled()
     expect(words()).toBe('# b\n')
-    expect(workspace.documentAt(LINKED)?.latest).toBe('# b\nonly here')
+    expect(workspace.documentAt(LINKED)?.text).toBe('# b\nonly here')
     await vi.waitFor(async () => {
       await workspace.writesSettled()
       expect(workspace.saveTrouble).toBe('b could not be written.')
@@ -164,7 +164,7 @@ describe('words typed in the card', () => {
     await workspace.writesSettled()
     await workspace.open(LINKED)
     expect(workspace.active?.path).toBe(LINKED)
-    expect(workspace.active?.note.latest).toBe('# b\nonly here')
+    expect(workspace.active?.note.text).toBe('# b\nonly here')
   })
   test('are in the session while they wait, so they outlive the app', async () => {
     const { release, type } = await card()
@@ -208,7 +208,7 @@ describe('words typed in the card', () => {
     note.live.edit([{ from: 4, to: 4, insert: 'pane ' }])
     expect(view.state.doc.toString()).toBe('# b\npane ')
     type('card')
-    expect(note.latest).toBe('# b\npane card')
+    expect(note.text).toBe('# b\npane card')
     release()
     await workspace.writesSettled()
     expect(words()).toBe('# b\npane card')
@@ -244,7 +244,7 @@ describe('words typed in the card', () => {
     expect(trashed).toEqual([])
     expect(await closedInSession()).toEqual([[null, '# b\nonly here', true]])
     await workspace.reopenClosed()
-    expect(workspace.active?.note.latest).toBe('# b\nonly here')
+    expect(workspace.active?.note.text).toBe('# b\nonly here')
   })
 })
 describe('a card over a note', () => {
@@ -274,7 +274,7 @@ describe('a card over a note', () => {
     type('typed')
     const open = workspace.documents.filter((one) => one.path === LINKED)
     expect(open).toEqual([workspace.active?.note])
-    expect(open[0]?.latest).toBe('# b\ntyped')
+    expect(open[0]?.text).toBe('# b\ntyped')
   })
   test('leaves the note to open as any other: a tab, and among the recent', async () => {
     const { release } = await card()

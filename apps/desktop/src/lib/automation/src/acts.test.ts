@@ -52,7 +52,6 @@ vi.mock('../../workspace/src/api', () => ({
     files: [],
     panes: { focusedId: null },
     tabs: [{ path: '/Work/notes/Plan.md' }],
-    flush: () => undefined,
     showSpace: () => Promise.resolve(),
     openEntry: (path: string) => {
       opened.push(path)

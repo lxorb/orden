@@ -12,7 +12,7 @@ type MergedOver = Awaited<ReturnType<typeof loadUnwritten>>['mergedOver']
 function wordsOf(guest: NoteDoc, now: string, mergedOver: MergedOver | null): string | null {
   if (!guest.dirty) return now
   const unsent = guest.unsent()
-  return mergedOver && guest.kind === 'note' && 'read' in unsent ? mergedOver(unsent.read, guest.latest, now) : null
+  return mergedOver && guest.kind === 'note' && 'read' in unsent ? mergedOver(unsent.read, guest.text, now) : null
 }
 export async function boundAgain(ws: Binds, path: string, how: OpenHow): Promise<boolean> {
   const id = syncStore()?.idOf(path)
@@ -20,7 +20,7 @@ export async function boundAgain(ws: Binds, path: string, how: OpenHow): Promise
   const text = guest ? await readText(path) : null
   if (!guest || text === null) return false
   const mergedOver = guest.dirty ? (await loadUnwritten()).mergedOver : null
-  const now = ws.opened.at(path)?.latest ?? unixLines(text)
+  const now = ws.opened.at(path)?.text ?? unixLines(text)
   const words = wordsOf(guest, now, mergedOver)
   if (words === null) return false
   const note = ws.opened.make({ kind: guest.wants, path, name: nameOf(path), text, dirty: false })

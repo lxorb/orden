@@ -21,7 +21,7 @@ let warming: Promise<unknown> = Promise.resolve()
 let warmTimer: ReturnType<typeof setTimeout> | undefined
 function warmable(tab: Tab): boolean {
   const how = TAB_KINDS[tab.kind].preview
-  return how === 'scrollback' || ((how === 'reading' || how === 'picture') && tab.doc !== '')
+  return how === 'scrollback' || ((how === 'reading' || how === 'picture') && tab.drawn !== '')
 }
 const inFront = (tab: Tab, fronts: ReadonlySet<string>): boolean =>
   TAB_KINDS[tab.kind].preview === 'picture' && fronts.has(tab.id)

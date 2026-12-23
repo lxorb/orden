@@ -87,6 +87,6 @@ test('a save that read the note before sync wrote what another device changed ke
   await workspace.savingSettled()
   const note = workspace.active!.note
   expect(d.files.get(PATH)).toBe('plan, typed\n')
-  expect(note.latest).toBe('plan, typed\n')
+  expect(note.text).toBe('plan, typed\n')
   expect(note.dirty).toBe(false)
 })

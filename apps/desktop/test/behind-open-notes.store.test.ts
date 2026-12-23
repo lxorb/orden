@@ -43,10 +43,7 @@ const FIRST = 'first\n\nsecond\n'
 const SPLIT = 'first\n\n'.length
 const type = (path: string, words = TYPED) =>
   workspace.documentAt(path)!.live.edit([{ from: 0, to: 0, insert: words }], { userEvent: 'input' })
-const text = (path: string) => {
-  workspace.documentAt(path)?.flush()
-  return workspace.documentAt(path)?.text
-}
+const text = (path: string) => workspace.documentAt(path)?.text
 const merge = () => workspace.mergeInto(IDEA, PLAN)
 const split = () => workspace.splitAtCaret(SPLIT)
 const undo = async () => {

@@ -11,7 +11,7 @@ export function unsavedHits(matcher: Matcher, space: string | null, most: number
     if (workspace.spaceOf(note) !== space) continue
     seen.add(note)
     const found = matcher.hits(
-      { path: `unsaved:${note.key}`, relative: note.shown, name: note.shown, body: note.latest },
+      { path: `unsaved:${note.key}`, relative: note.shown, name: note.shown, body: note.text },
       most - out.length,
     )
     out.push(...found.map((hit) => ({ ...hit, tab: tab.id })))

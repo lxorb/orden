@@ -115,14 +115,11 @@ describe('a tab unloaded', () => {
   })
   test('has what it owed the disk written first', async () => {
     const [one] = three()
-    const said: string[] = []
-    vi.spyOn(workspace, 'flush').mockImplementation(() => void said.push('flush'))
-    vi.spyOn(workspace, 'writesSettled').mockImplementation(async () => {
-      said.push('settled')
+    const settled = vi.spyOn(workspace, 'writesSettled').mockImplementation(async () => {
       expect(one.unloaded).toBe(false)
     })
     await unload(one, 'tab')
-    expect(said).toEqual(['flush', 'settled'])
+    expect(settled).toHaveBeenCalledOnce()
     expect(one.unloaded).toBe(true)
   })
   test('in front hands the pane to the tab used before it', async () => {

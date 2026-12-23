@@ -127,7 +127,7 @@ def lies_over_the_app(page: Page) -> None:
     DRIVE.check(not foreign, f"the app lies over the overview: {foreign}")
     page.keyboard.type("LEAK")
     DRIVE.check(
-        "LEAK" not in page.evaluate(f"() => {WS}.active.note.latest"), "words typed over the overview went into the note behind it"
+        "LEAK" not in page.evaluate(f"() => {WS}.active.note.text"), "words typed over the overview went into the note behind it"
     )
     page.keyboard.press("Control+k")
     page.locator(".palette input").click()

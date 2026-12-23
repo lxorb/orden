@@ -78,10 +78,7 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
     documentAt: (path) => documents.get(path) ?? null,
     noteText: (path) => {
       const note = documents.get(path)
-      if (note) {
-        note.flush()
-        return Promise.resolve(note.text)
-      }
+      if (note) return Promise.resolve(note.text)
       return Promise.resolve(disk.get(path) ?? null)
     },
     replaceInNotes: (changes, keeping) => {

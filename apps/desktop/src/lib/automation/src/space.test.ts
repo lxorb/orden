@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from 'vitest'
 
 const space = { id: 'work', name: 'Work', root: '/Work' }
 let open: { path: string | null; doc: string } | null = null
-let flushed = 0
 const texts: Record<string, string> = { '/Work/notes/Plan.md': '# Plan' }
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
@@ -11,9 +10,6 @@ vi.mock('../../workspace/src/api', () => ({
     activeSpaceId: space.id,
     get active() {
       return open
-    },
-    flush: () => {
-      flushed += 1
     },
     showSpace: () => Promise.resolve(),
     noteText: (path: string) => Promise.resolve(texts[path] ?? null),
@@ -28,12 +24,10 @@ async function refusal(run: Promise<unknown>): Promise<Error> {
 describe('the note on screen', () => {
   test('is the verb’s note, as the space speaks of it', async () => {
     open = { path: '/Work/notes/Plan.md', doc: '# Plan' }
-    const before = flushed
     const note = await noteFor({})
     expect(note.relative).toBe('notes/Plan.md')
     expect(note.path).toBe('/Work/notes/Plan.md')
     expect(note.text).toBe('# Plan')
-    expect(flushed).toBe(before + 1)
   })
   test('is no note at all when it was opened from outside every space', async () => {
     open = { path: '/Users/me/Downloads/theirs.md', doc: '# somebody else’s' }

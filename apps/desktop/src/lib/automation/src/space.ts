@@ -60,7 +60,6 @@ export async function noteFor(args: Said, name = 'path', writing = false): Promi
     const relative = withinSpace(space.root, path)
     if (relative === null) throw new Error('no note of this space is open, so say which path')
     agentsMayAll(path, relative)
-    workspace.flush()
     return { relative, path, text: open.doc }
   }
   const relative = relativeIn(args, name)

@@ -88,7 +88,7 @@ export function openNote(desk: Desk, note: Located): NoteDoc | null {
   return open?.kind === 'note' ? open : null
 }
 export async function wordsOf(desk: Desk, note: Located): Promise<string> {
-  const text = note.draft ? note.draft.latest : await desk.noteText(note.path)
+  const text = note.draft ? note.draft.text : await desk.noteText(note.path)
   if (text === null) throw new DocError('no_such_note', note.relative, `there is no note at ${note.relative}`)
   return oneEnding(text)
 }

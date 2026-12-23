@@ -22,7 +22,7 @@ function noteOf(key: string, words: string) {
     shared: null,
     kind: 'note',
     live,
-    get latest() {
+    get text() {
       return live.text.toString()
     },
   } as unknown as NoteDoc
@@ -151,14 +151,14 @@ describe('a note open in a window that does not sync', () => {
     expect(device.words).toBe('# Plan\ntyped in the second tab')
     expect(shown.text.toString()).toBe('# Plan\ntyped in the second tab')
     device.live.getText(TEXT).insert(0, 'from another device ')
-    expect(note.latest).toBe('from another device # Plan\ntyped in the second tab')
+    expect(note.text).toBe('from another device # Plan\ntyped in the second tab')
   })
   test('takes the words the syncing window holds when its own file is behind', async () => {
     const device = new Device('# Plan\nnewer')
     const note = noteOf('k1', '# Plan\n')
     device.window('w2').follow([{ key: 'k1', path: 'Notes/plan.md', note }], () => ID)
     await settled()
-    expect(note.latest).toBe('# Plan\nnewer')
+    expect(note.text).toBe('# Plan\nnewer')
     expect(device.words).toBe('# Plan\nnewer')
   })
   test('never doubles a word, however often a change is heard', async () => {
@@ -172,8 +172,8 @@ describe('a note open in a window that does not sync', () => {
     type(two, 2, 'c')
     for (const { from, said } of [...device.ups]) device.relay.up(from, said)
     expect(device.words).toBe('abc')
-    expect(one.latest).toBe('abc')
-    expect(two.latest).toBe('abc')
+    expect(one.text).toBe('abc')
+    expect(two.text).toBe('abc')
   })
   test('says which words its own were made from, and sends up a key typed meanwhile', async () => {
     const note = Object.assign(noteOf('k1', 'read, typed'), { onDisk: 'read' })
@@ -185,7 +185,7 @@ describe('a note open in a window that does not sync', () => {
       },
       ask: (_what, { mine, base }) => {
         said.push([base, mine])
-        type(note, note.latest.length, '!')
+        type(note, note.text.length, '!')
         doc.getText(TEXT).insert(0, String(mine))
         return Promise.resolve({ gen: 1, whole: Y.encodeStateAsUpdate(doc) })
       },
@@ -196,7 +196,7 @@ describe('a note open in a window that does not sync', () => {
     await settled()
     window.clear()
     expect(said).toEqual([['read', 'read, typed']])
-    expect([note.latest, doc.getText(TEXT).toJSON()]).toEqual(['read, typed!', 'read, typed!'])
+    expect([note.text, doc.getText(TEXT).toJSON()]).toEqual(['read, typed!', 'read, typed!'])
   })
   test('shows its caret to the room and the room’s carets to it', async () => {
     const device = new Device('# Plan\n')
@@ -226,9 +226,9 @@ describe('a note open in a window that does not sync', () => {
     window.unjoined()
     window.unjoined()
     await settled()
-    type(note, note.latest.length, 'joined')
+    type(note, note.text.length, 'joined')
     expect(device.words).toBe('while apart # Plan\njoined')
-    expect(note.latest).toBe('while apart # Plan\njoined')
+    expect(note.text).toBe('while apart # Plan\njoined')
   })
   test('takes its caret out of the room once the tab closes the note', async () => {
     const device = new Device('# Plan\n')
@@ -253,7 +253,7 @@ describe('a note open in a window that does not sync', () => {
     type(note, 3, '!')
     device.relay.up('w2', { ...stale, id: ID, update: Y.encodeStateAsUpdate(new Y.Doc()) })
     expect(device.words).toBe('old!')
-    expect(note.latest).toBe('old!')
+    expect(note.text).toBe('old!')
   })
 })
 describe('a canvas open in a window that does not sync', () => {
@@ -387,8 +387,8 @@ describe('two notes a window opens at once', () => {
     letB()
     await settled()
     lives.get('b')?.getText(TEXT).insert(0, 'then ')
-    type(b, b.latest.length, ' typed')
-    expect(b.latest).toBe('then B meanwhile typed')
+    type(b, b.text.length, ' typed')
+    expect(b.text).toBe('then B meanwhile typed')
     expect(lives.get('b')?.getText(TEXT).toJSON()).toBe('then B meanwhile typed')
   })
 })

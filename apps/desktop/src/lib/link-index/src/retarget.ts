@@ -185,7 +185,6 @@ export async function retargetIn(
     let read = note
     let was: string | null = null
     if (doc && drawn && rewrite) {
-      doc.flush()
       const before = doc.text
       if (drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))) was = before
     }
