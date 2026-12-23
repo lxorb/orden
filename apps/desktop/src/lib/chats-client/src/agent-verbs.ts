@@ -172,6 +172,7 @@ function viaOf(call: Call): { via: { agent: string } } | Record<string, never> {
 export async function draftMessage(call: Call): Promise<AgentAnswer> {
   const { store, chat, words } = await writing(call)
   const parent = maybe(call, 'reply_to') ?? undefined
+  if (parent) await seqOf(store, chat, parent)
   store.drafts.offer(chat.entry.id, words, parent ? { parent } : {})
   if (chat.entry.path) {
     await import('./view/host-here')

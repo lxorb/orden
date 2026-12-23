@@ -55,7 +55,7 @@ export interface Draft {
 }
 export const draftKeyOf = (chat: string, parent?: string): string => (parent ? `${chat}/${parent}` : chat)
 export const editKeyOf = (chat: string, message: string): string => `${chat}/edit/${message}`
-export const pollKeyOf = (chat: string): string => `${chat}/poll`
+export const pollKeyOf = (chat: string): string => `${chat}/poll/`
 export function joined(before: string, text: string): string {
   if (!before) return text
   return before === text || before.endsWith(`\n\n${text}`) ? before : `${before}\n\n${text}`
