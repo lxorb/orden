@@ -160,7 +160,7 @@ function headOf(thread: Thread): Head {
     usage: { ...thread.usage },
     archived: !!thread.archived,
     goal: thread.goal ? { ...thread.goal, budget: { ...thread.goal.budget } } : null,
-    kept: thread.turns.length > 0,
+    kept: !isNew(thread),
     elsewhere: !!thread.elsewhere,
   }
 }
@@ -286,7 +286,7 @@ class Chat implements Panel {
     const id =
       heads.find((one) => one.id === last)?.id ?? heads.find((one) => before.includes(one.id) && !one.archived)?.id
     const open = this.open
-    if (id && !open?.turns.length && !(open && this.running.includes(open.id))) await this.openThread(id, false)
+    if (id && (!open || (isNew(open) && !this.running.includes(open.id)))) await this.openThread(id, false)
   }
   private async adoptOldAsk(space: string): Promise<void> {
     const left = () => oldSpaces(stored(OLD_KEY))

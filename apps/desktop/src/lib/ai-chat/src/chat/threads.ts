@@ -1,4 +1,14 @@
-import { isRecord, isString, isNative, invoke, parsed, stands, waited, windows } from '../../../platform/src/api'
+import {
+  isNumber,
+  isRecord,
+  isString,
+  isNative,
+  invoke,
+  parsed,
+  stands,
+  waited,
+  windows,
+} from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
 import { FIRST_MODE, topIn, type Effort, type Mode, type Thread, type ThreadHead } from '../../../ai-providers/src/api'
 import { answerFreed, claimAnswer, isLost, stillAnswering, unclaimAnswer, whoAnswers } from './claims'
@@ -255,7 +265,8 @@ function headsIn(raw: string | undefined): unknown[] {
 export async function listThreads(space: string): Promise<ThreadHead[]> {
   const read = isNative ? await invoke<unknown>('ai_threads_list', { space }) : await (await web(space)).heads()
   const lines: unknown[] = Array.isArray(read) ? read : []
-  const answering = await whoAnswers()
+  const marked = lines.some((one) => isRecord(one) && isNumber(one.answeringAt))
+  const answering = marked ? await whoAnswers() : () => 'nowhere' as const
   const heads = lines.map((one) => headIn(one, answering)).filter((one) => one !== null)
   return heads.sort((a, b) => b.updated - a.updated)
 }
