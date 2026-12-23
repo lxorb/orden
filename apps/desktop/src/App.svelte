@@ -258,7 +258,7 @@
   $effect(() => watchTextSize())
   $effect(() => workspace.onePane())
   $effect(() => {
-    const who = account.user?.id ?? (account.guest && `guest:${account.guest.id}`)
+    const { who } = account
     if (!who) return
     const held = workspace.spaces.flatMap((space) => {
       const id = sync.remoteIdFor(space.root)

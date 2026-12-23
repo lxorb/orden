@@ -5,13 +5,14 @@ import { mayCarry, notices, pointersMoving, workspace } from '../../workspace/sr
 import { carryQuestion } from './carry-question'
 import { listChats, moveChat } from './http'
 import { chatName, readPointer } from './pointers'
-import { keepOwnPointer, lastMoved, movedHere, ownPointer } from './places'
+import { lastMoved, movedHere, ownPointersHere } from './places'
 
 export async function chatsCarried(path: string, folder: string): Promise<() => Promise<void>> {
   const none = () => Promise.resolve()
   const from = spaceHolding(workspace.spaces, path)
   const to = spaceHolding(workspace.spaces, folder)
   if (!from || !to || samePath(from.root, to.root)) return none
+  const mine = ownPointersHere()
   const pointers = await pointersMoving(path)
   if (!pointers.length) return none
   const moved: string[] = []
@@ -22,7 +23,7 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
     for (const chat of moved) {
       if (await moveChat(chat, home).catch(() => false)) movedHere(chat, home)
     }
-    for (const [chat, pointer] of owned) keepOwnPointer(chat, pointer)
+    for (const [chat, pointer] of owned) mine?.keep(chat, pointer)
   }
   const refuse = async (error: Error): Promise<never> => {
     await back()
@@ -44,7 +45,7 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
     const lives = spaces ? (spaces.get(chat) ?? null) : lastMoved(chat)
     if (lives === null && !spaces) await refuse(new Error('the account could not be reached'))
     if (lives !== home) continue
-    const own = ownPointer(chat)
+    const own = mine?.of(chat) ?? null
     const staying =
       own !== null &&
       within(from.root, own) !== null &&
@@ -65,7 +66,7 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
     if (moving === false) await refuse(new Error('the account could not be reached'))
     moved.push(chat)
     movedHere(chat, space)
-    keepOwnPointer(chat, joinPath(folder, nameOf(path)) + pointer.slice(path.length))
+    mine?.keep(chat, joinPath(folder, nameOf(path)) + pointer.slice(path.length))
     owned.push([chat, pointer])
   }
   return back

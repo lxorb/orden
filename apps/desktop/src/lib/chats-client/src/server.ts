@@ -1,5 +1,5 @@
 import { type Event, mentionsIn, type Post, type Who } from '@orden/chats'
-import type { ChatList, Result } from '@orden/chats/wire'
+import { type ChatList, isWho, type Result } from '@orden/chats/wire'
 import type { ChatPlaces } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import type { Remote } from './engine'
@@ -30,11 +30,16 @@ async function live(chat: string, since: () => number, heard: Heard): Promise<Li
   return signIn.lend((token) => new ChatSocket(chat, token, device, since, heard))
 }
 function me(): Who | null {
-  if (account.user) return `user:${account.user.id}`
-  return account.guest ? `guest:${account.guest.id}` : null
+  const { who, accountId } = account
+  if (accountId !== null) return `user:${accountId}`
+  return isWho(who) ? who : null
 }
 export const onAccount: Grounds = { server: { ...http, live }, me, places, cache: cacheOf }
 export const idOf = (who: Who): string => who.slice(who.indexOf(':') + 1)
+export function idHere(): string | null {
+  const who = me()
+  return who && idOf(who)
+}
 
 async function named(event: Event, membersOf: () => Promise<readonly ChatMember[] | null>): Promise<Event | null> {
   const post = postIn(event)

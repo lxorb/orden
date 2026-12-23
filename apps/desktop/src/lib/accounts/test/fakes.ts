@@ -8,6 +8,8 @@ export interface AccountDouble {
   token: string | null
   user: Account | null
   readonly known: Account | null
+  readonly who: string | null
+  readonly accountId: string | null
   guest: null
   spaces: RemoteSpace[]
   readonly signIn: SignIn | null
@@ -33,6 +35,12 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
     spaces: [],
     get known() {
       return double.user
+    },
+    get who() {
+      return double.accountId
+    },
+    get accountId() {
+      return double.user?.id ?? null
     },
     get signIn() {
       return double.token ? new SignIn(double.token, () => double.token) : null
