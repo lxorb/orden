@@ -38,7 +38,7 @@ impl Working {
         self.0.held()
     }
 }
-const KEPT: &str = ".orden";
+pub(crate) const KEPT: &str = ".orden";
 const WORKING: &str = ".work";
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

@@ -203,6 +203,20 @@ describe('a folder Orden keeps', () => {
     await folder.purge('internal-2')
     expect(bytes.blobs.size).toBe(0)
   })
+  test('puts a note whose bytes cannot take new words into its trash by name, and writes them beside it', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
+    await folder.write('Work/Old.md', latin)
+    await folder.write('Work/Old.md', 'words')
+    const again = await opened(bytes)
+    expect(await again.readText('Work/Old.md')).toBe('words')
+    const [binned] = await again.trash()
+    expect(binned).toMatchObject({ name: 'Old.md', from: 'Work/Old.md' })
+    await again.fromTrash(binned?.id ?? '', 'Work/Old 2.md')
+    expect(await again.read('Work/Old 2.md')).toEqual(latin)
+    expect(await again.readText('Work/Old.md')).toBe('words')
+  })
   test('says every change exactly, as a watcher that is never wrong would', async () => {
     const folder = await opened()
     const heard: unknown[] = []

@@ -22,7 +22,8 @@ export class MemoryBytes implements InternalBytes {
   }
   async rewrite(from: string, key: string, text: string) {
     const content = words(this.blobs.get(from) ?? new Uint8Array())
-    const bytes = new TextEncoder().encode(shaped(content === null ? undefined : { content }, text))
+    if (content === null) return null
+    const bytes = new TextEncoder().encode(shaped({ content }, text))
     await this.write(key, bytes)
     return bytes.byteLength
   }

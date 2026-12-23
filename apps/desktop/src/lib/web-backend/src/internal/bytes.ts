@@ -1,4 +1,4 @@
-import type { Read } from '@orden/contracts'
+import type { Read, WroteOver } from '@orden/contracts'
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
@@ -38,7 +38,7 @@ export function folderBytes(folder: string): InternalBytes {
     },
     async rewrite(from, key, text) {
       await invoke('copy_path', { from: at(from), to: at(key) })
-      await invoke('write_note', { path: at(key), content: text })
+      if ((await invoke<WroteOver>('write_note', { path: at(key), content: text })) === 'changed') return null
       const made = await mustRead('file_stamp', { path: at(key) }, invoke)
       if (!made) throw new Error(`${at(key)} went as it was written`)
       return made.len

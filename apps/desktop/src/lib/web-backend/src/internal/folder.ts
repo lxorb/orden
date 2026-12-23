@@ -32,7 +32,7 @@ export interface InternalBytes {
   readText(key: string): Promise<string | null>
   read(key: string, piece?: Piece): Promise<Uint8Array | null>
   write(key: string, bytes: Uint8Array): Promise<void>
-  rewrite(from: string, key: string, text: string): Promise<number>
+  rewrite(from: string, key: string, text: string): Promise<number | null>
   remove(key: string): Promise<void>
   slot(at: 0 | 1): Promise<Uint8Array | null>
   writeSlot(at: 0 | 1, text: string): Promise<void>
@@ -396,10 +396,15 @@ export class InternalFolder {
         const at = Math.max(this.world.now(), (there?.modified ?? 0) + 1)
         const from = there?.key
         const key = from ? rekeyed(from, this.world.key()) : this.newKey(path)
-        const size = await this.keep(key, what, from).catch(async (error: unknown) => {
+        let rewrote: number | null | undefined
+        let size: number
+        try {
+          if (from && typeof what === 'string') rewrote = await this.bytes.rewrite(from, key, what)
+          size = rewrote ?? (await this.keep(key, what))
+        } catch (error) {
           await this.bytes.remove(key).catch(() => undefined)
           throw error
-        })
+        }
         const now = from ? this.namedFor(path, from) : null
         wrote = at
         const changes: InternalChange[] = []
@@ -407,15 +412,20 @@ export class InternalFolder {
         const entry = { made: at, ...now?.entry, key, modified: at, size }
         this.paths.set(this.keyOf(now?.path ?? path), { path: now?.path ?? path, entry })
         changes.push({ kind: now ? 'modified' : 'created', path: now?.path ?? path, ...toldOf(entry) })
-        old = now && from
+        if (now && rewrote === null) this.trashed.push(this.setAside(now, at))
+        else old = now && from
         return changes
       })
       if (old) await this.bytes.remove(old).catch(() => undefined)
     })
     return wrote
   }
-  private async keep(key: string, what: string | Uint8Array, over?: string | null): Promise<number> {
-    if (over && typeof what === 'string') return this.bytes.rewrite(over, key, what)
+  private setAside({ path, entry }: Named, trashedAt: number): InternalTrashed {
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    const id = `internal-${this.world.key()}`
+    return { id, kind: 'note', name, from: path, trashedAt, apart: true, held: [['', entry]] }
+  }
+  private async keep(key: string, what: string | Uint8Array): Promise<number> {
     const bytes = typeof what === 'string' ? encoder.encode(what) : what
     await this.bytes.write(key, bytes)
     return bytes.byteLength

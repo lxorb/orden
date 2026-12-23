@@ -23,6 +23,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::aside::aside_of;
 use crate::encoding::{rewritten, words_in};
+use crate::space_watch::KEPT;
 
 pub use crate::space_watch::identity::{held, Held};
 pub type Identity = fn(&fs::File) -> Option<Held>;
@@ -212,8 +213,7 @@ pub async fn write_note(
                 named_for_every_machine(&target)?;
             }
             let Some(was) = was else {
-                return note_written(&spaces, &target, &path, &content)
-                    .map(|()| Wrote::Landed(None));
+                return note_written(&spaces, &target, &path, &content);
             };
             written_if(&spaces, &target, &path, &content, &was, held)
         })
@@ -249,7 +249,7 @@ fn written_over<'a>(
     identity: Identity,
     new: &[u8],
     pour: impl FnOnce(&[u8]) -> Option<Cow<'a, [u8]>>,
-    today: impl FnOnce() -> Result<(), String>,
+    today: impl FnOnce() -> Result<Wrote, String>,
 ) -> Result<Wrote, String> {
     let token = match was {
         Was::Nothing(Nothing::None) => {
@@ -274,15 +274,19 @@ fn written_over<'a>(
     if !still() {
         return Ok(Wrote::Changed);
     }
-    today().map(|()| Wrote::Landed(None))
+    today()
 }
-fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Result<(), String> {
+fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Result<Wrote, String> {
     let read = at_most(target, MOST_NOTE_BYTES).ok().flatten();
     let body = read.and_then(|read| rewritten(&read, content));
     if body.is_none() && fs::symlink_metadata(target).is_ok_and(|meta| meta.is_file()) {
+        if below(&spaces.join(KEPT), target).is_some() {
+            return Ok(Wrote::Changed);
+        }
         aside_unless_gone(spaces, target)?;
     }
     write_file(target, shown, body.as_deref().unwrap_or(content.as_bytes()))
+        .map(|()| Wrote::Landed(None))
 }
 fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
     match crate::trash::set_aside(spaces, target) {
@@ -367,9 +371,9 @@ pub fn bytes_over(
     was: Option<&Was>,
     identity: Identity,
 ) -> Result<Wrote, String> {
-    let today = || write_file(target, shown, bytes);
+    let today = || write_file(target, shown, bytes).map(|()| Wrote::Landed(None));
     let Some(was) = was else {
-        return today().map(|()| Wrote::Landed(None));
+        return today();
     };
     written_over(target, was, identity, bytes, |_| Some(Cow::Borrowed(bytes)), today)
 }
@@ -898,7 +902,7 @@ mod tests {
     }
     fn write_note(path: String, content: String) -> Result<(), String> {
         let target = Path::new(&path);
-        super::note_written(target.parent().expect("a folder"), target, &path, &content)
+        super::note_written(target.parent().expect("a folder"), target, &path, &content).map(drop)
     }
     fn set_aside(dir: &tempfile::TempDir) -> Vec<std::path::PathBuf> {
         let Ok(slots) = fs::read_dir(dir.path().join(orden_base::paths::TRASH)) else {
@@ -999,6 +1003,19 @@ mod tests {
         let kept = set_aside(&dir);
         assert_eq!(kept.len(), 1, "{kept:?}");
         assert_eq!(fs::read(&kept[0]).expect("the old bytes"), b"Caf\xe9s\r\n");
+    }
+    #[test]
+    fn a_file_a_kept_space_holds_is_never_set_aside_under_the_key_it_has_there() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let entries = dir.path().join(super::KEPT).join("Plans").join(".entries");
+        fs::create_dir_all(&entries).expect("a kept space");
+        let entry = entries.join("k1.md");
+        fs::write(&entry, b"Caf\xe9").expect("a windows-1252 note");
+        let write = |words: &str| super::note_written(dir.path(), &entry, "k1.md", words);
+        assert_eq!(write("Caf\u{e9}s"), Ok(super::Wrote::Landed(None)));
+        assert_eq!(write("Caf\u{e9} \u{2615}"), Ok(super::Wrote::Changed));
+        assert_eq!(fs::read(&entry).expect("the note"), b"Caf\xe9s");
+        assert!(set_aside(&dir).is_empty());
     }
     #[cfg(unix)]
     #[test]
