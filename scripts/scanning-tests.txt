@@ -70,6 +70,7 @@ apps/desktop/src/lib/web-tab/src/page-keys.test.ts
 apps/desktop/src/lib/web-tab/src/reader.test.ts
 apps/desktop/src/lib/web-tab/src/scrim-marks.test.ts
 apps/desktop/src/lib/web-tab/src/seek.test.ts
+apps/desktop/src/lib/web-tab/src/typed.test.ts
 apps/desktop/src/lib/web-tab/src/unplayable.test.ts
 apps/desktop/src/lib/workspace/src/former-home.test.ts
 apps/desktop/src/lib/workspace/test/contract.test.ts
