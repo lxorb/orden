@@ -16,11 +16,10 @@
   const full = worker || page
   const DEFAULT_STORE = 'firefox-default'
   const OURS = ['orden/firefox.js', 'orden/browser-polyfill.js']
-  const withOurs = (files) => [...new Set([...OURS, ...files.map((one) => String(one).replace(/^\//, ''))])]
+  const bare = (file) => String(file).replace(/^\//, '')
+  const withOurs = (files) => [...new Set([...OURS, ...files.map(bare)])]
   const fileOf = (file) =>
-    page
-      ? decodeURIComponent(new URL(String(file), globalThis.location.href).pathname).slice(1)
-      : String(file).replace(/^\//, '')
+    page ? decodeURIComponent(new URL(String(file), globalThis.location.href).pathname).slice(1) : bare(file)
   const matching = (patterns, url) => {
     let address
     try {
@@ -95,6 +94,10 @@
   function put(on, name, value) {
     if (on && on[name] === undefined) on[name] = value
   }
+  function offer(on, works) {
+    for (const [name, work] of Object.entries(works)) put(on, name, promised(work))
+  }
+  const nothing = promised(() => undefined)
   function wrapped(on, name, wrap) {
     const own = on?.[name]
     if (typeof own === 'function') on[name] = wrap(own.bind(on))
@@ -140,16 +143,14 @@
     return value
   }
   if (LAYER.manifest) chrome.runtime.getManifest = () => worded(LAYER.manifest)
-  put(
-    chrome.runtime,
-    'getBrowserInfo',
-    promised(() => ({
+  offer(chrome.runtime, {
+    getBrowserInfo: () => ({
       name: 'Firefox',
       vendor: 'Mozilla',
       version: LAYER.firefox ?? '140.0',
       buildID: '20250101000000',
-    })),
-  )
+    }),
+  })
   if (chrome.extension) put(chrome.extension, 'getURL', (path) => chrome.runtime.getURL(path))
   else chrome.extension = { getURL: (path) => chrome.runtime.getURL(path) }
   if (page) {
@@ -166,7 +167,8 @@
   let registered = 0
   put(chrome, 'contentScripts', {
     register: promised(async (options) => {
-      const files = (options.js ?? []).filter((one) => one.file).map((one) => one.file.replace(/^\//, ''))
+      const filed = (all) => (all ?? []).filter((one) => one.file).map((one) => bare(one.file))
+      const files = filed(options.js)
       if ((options.js ?? []).some((one) => one.code))
         throw new Error('A content script of code is not supported in Orden.')
       const id = `orden-${Date.now()}-${++registered}`
@@ -176,7 +178,7 @@
           matches: options.matches,
           excludeMatches: options.excludeMatches,
           js: files.length ? withOurs(files) : undefined,
-          css: (options.css ?? []).filter((one) => one.file).map((one) => one.file.replace(/^\//, '')),
+          css: filed(options.css),
           allFrames: options.allFrames,
           matchOriginAsFallback: options.matchAboutBlank,
           runAt: options.runAt,
@@ -217,10 +219,9 @@
     }
     for (const name of ['contains', 'request']) {
       wrapped(chrome.permissions, name, (own) =>
-        promised(async (asked) => {
+        promised((asked) => {
           const { only, rest } = split(asked)
-          if (only.length) return false
-          return own(rest)
+          return only.length ? false : own(rest)
         }),
       )
     }
@@ -230,7 +231,7 @@
     const action = chrome.action
     wrapped(action, 'setIcon', (own) => (details, ...rest) => {
       const paths = typeof details?.path === 'string' ? [details.path] : Object.values(details?.path ?? {})
-      if (paths.some((one) => /\.svg(#|$)/i.test(one))) return promised(() => undefined)(...rest)
+      if (paths.some((one) => /\.svg(#|$)/i.test(one))) return nothing(...rest)
       return own(details, ...rest)
     })
     put(chrome, 'browserAction', action)
@@ -250,13 +251,13 @@
             isShown: ({ tabId }) => action.isEnabled(tabId),
           })
         : {
-            show: promised(() => undefined),
-            hide: promised(() => undefined),
+            show: nothing,
+            hide: nothing,
             isShown: promised(() => false),
-            setTitle: promised(() => undefined),
+            setTitle: nothing,
             getTitle: promised(() => ''),
-            setIcon: promised(() => undefined),
-            setPopup: promised(() => undefined),
+            setIcon: nothing,
+            setPopup: nothing,
             getPopup: promised(() => ''),
             onClicked: event(),
           }
@@ -277,8 +278,7 @@
         out.contexts = [
           ...new Set(out.contexts.filter((one) => !ONLY_FIREFOX.has(one)).map((one) => PLACES[one] ?? one)),
         ]
-        if (!out.contexts.length) out.visible = false
-        if (!out.contexts.length) out.contexts = ['page']
+        if (!out.contexts.length) Object.assign(out, { visible: false, contexts: ['page'] })
       }
       for (const field of ['documentUrlPatterns', 'targetUrlPatterns']) {
         if (Array.isArray(out[field])) out[field] = out[field].map(ours)
@@ -299,11 +299,7 @@
       extra,
     }))
     put(menus, 'overrideContext', () => undefined)
-    put(
-      menus,
-      'refresh',
-      promised(() => undefined),
-    )
+    put(menus, 'refresh', nothing)
     put(menus, 'onShown', event())
     put(menus, 'onHidden', event())
     put(menus, 'getTargetElement', () => null)
@@ -333,6 +329,11 @@
     { cookieStoreId: 'firefox-container-4', name: 'Shopping', color: 'pink', icon: 'cart' },
   ]
   const identities = async () => [...(await local.get(IDENTITIES, FIRST))]
+  const placed = (all, id) => {
+    const at = all.findIndex((one) => one.cookieStoreId === id)
+    if (at < 0) throw new Error(`Invalid contextual identity: ${id}`)
+    return at
+  }
   const containers = {
     onCreated: event(),
     onUpdated: event(),
@@ -344,9 +345,8 @@
         .map(identity),
     ),
     get: promised(async (id) => {
-      const one = (await identities()).find((held) => held.cookieStoreId === id)
-      if (!one) throw new Error(`Invalid contextual identity: ${id}`)
-      return identity(one)
+      const all = await identities()
+      return identity(all[placed(all, id)])
     }),
     create: promised(async ({ name, color, icon }) => {
       const all = await identities()
@@ -359,20 +359,15 @@
     }),
     update: promised(async (id, details) => {
       const all = await identities()
-      const at = all.findIndex((one) => one.cookieStoreId === id)
-      if (at < 0) throw new Error(`Invalid contextual identity: ${id}`)
+      const at = placed(all, id)
       all[at] = { ...all[at], ...details, cookieStoreId: id }
       await local.set(IDENTITIES, all)
       return identity(all[at])
     }),
     remove: promised(async (id) => {
       const all = await identities()
-      const one = all.find((held) => held.cookieStoreId === id)
-      if (!one) throw new Error(`Invalid contextual identity: ${id}`)
-      await local.set(
-        IDENTITIES,
-        all.filter((held) => held !== one),
-      )
+      const [one] = all.splice(placed(all, id), 1)
+      await local.set(IDENTITIES, all)
       return identity(one)
     }),
     querySiteAssociations: promised(() => []),
@@ -447,42 +442,22 @@
         }),
       )
     }
-    put(
-      tabs,
-      'hide',
-      promised(async (ids) => {
-        const gone = await hidden()
+    offer(tabs, {
+      async hide(ids) {
         const list = [].concat(ids)
-        for (const id of list) gone.add(id)
-        await session.set(HIDDEN, [...gone])
+        await session.set(HIDDEN, [...new Set([...(await hidden()), ...list])])
         return list
-      }),
-    )
-    put(
-      tabs,
-      'show',
-      promised(async (ids) => {
+      },
+      async show(ids) {
         const gone = await hidden()
         for (const id of [].concat(ids)) gone.delete(id)
         await session.set(HIDDEN, [...gone])
-      }),
-    )
+      },
+      captureTab: (tabId, options) => tabs.captureVisibleTab(undefined, options),
+    })
     put(tabs, 'toggleReaderMode', refused('tabs.toggleReaderMode'))
-    put(
-      tabs,
-      'moveInSuccession',
-      promised(() => undefined),
-    )
-    put(
-      tabs,
-      'warmup',
-      promised(() => undefined),
-    )
-    put(
-      tabs,
-      'captureTab',
-      promised((tabId, options) => tabs.captureVisibleTab(undefined, options)),
-    )
+    put(tabs, 'moveInSuccession', nothing)
+    put(tabs, 'warmup', nothing)
     filtered(tabs.onUpdated, (listener, [filter]) => ({
       listener: (tabId, change, tab) => {
         if (filter?.tabId !== undefined && filter.tabId !== tabId) return
@@ -498,9 +473,9 @@
         listener: (first, ...rest) => listener(name === 'onCreated' ? dressed(first, new Set()) : first, ...rest),
         extra: [],
       }))
+    const orActive = async (tabId) => tabId ?? (await tabs.query({ active: true, currentWindow: true }))[0]?.id
     const into = async (tabId, details = {}) => {
-      const id = tabId ?? (await tabs.query({ active: true, currentWindow: true }))[0]?.id
-      const target = { tabId: id }
+      const target = { tabId: await orActive(tabId) }
       if (details.allFrames) target.allFrames = true
       else if (details.frameId !== undefined) target.frameIds = [details.frameId]
       return target
@@ -508,10 +483,18 @@
     const split = (args) =>
       typeof args[0] === 'object' && args[0] !== null ? [undefined, args[0]] : [args[0], args[1]]
     if (chrome.scripting) {
-      put(
-        tabs,
-        'executeScript',
-        promised(async (...args) => {
+      const styled =
+        (name) =>
+        async (...args) => {
+          const [tabId, details] = split(args)
+          await chrome.scripting[name]({
+            target: await into(tabId, details),
+            ...(details.file ? { files: [fileOf(details.file)] } : { css: details.code }),
+            origin: details.cssOrigin === 'user' ? 'USER' : 'AUTHOR',
+          })
+        }
+      offer(tabs, {
+        async executeScript(...args) {
           const [tabId, details] = split(args)
           if (details?.code !== undefined)
             throw new Error('Running a string of code in a tab is not supported in Orden.')
@@ -521,32 +504,13 @@
             injectImmediately: details.runAt === 'document_start',
           })
           return results.map((one) => one.result)
-        }),
-      )
-      for (const [name, own] of [
-        ['insertCSS', 'insertCSS'],
-        ['removeCSS', 'removeCSS'],
-      ]) {
-        put(
-          tabs,
-          name,
-          promised(async (...args) => {
-            const [tabId, details] = split(args)
-            await chrome.scripting[own]({
-              target: await into(tabId, details),
-              ...(details.file ? { files: [fileOf(details.file)] } : { css: details.code }),
-              origin: details.cssOrigin === 'user' ? 'USER' : 'AUTHOR',
-            })
-          }),
-        )
-      }
+        },
+        insertCSS: styled('insertCSS'),
+        removeCSS: styled('removeCSS'),
+      })
       wrapped(chrome.scripting, 'executeScript', (own) => (injection, ...rest) => {
-        if (injection?.files && injection.world !== 'MAIN')
-          injection = {
-            ...injection,
-            files: withOurs(injection.files),
-          }
-        return own(injection, ...rest)
+        const files = injection?.files && injection.world !== 'MAIN' ? { files: withOurs(injection.files) } : null
+        return own(files ? { ...injection, ...files } : injection, ...rest)
       })
       wrapped(
         chrome.scripting,
@@ -560,58 +524,45 @@
       )
     }
     const FOUND = 'orden-find'
+    const run = async (tabId, args, func) =>
+      chrome.scripting.executeScript({ target: { tabId: await orActive(tabId) }, args, func })
     put(chrome, 'find', {
       find: promised(async (query, options = {}) => {
-        const id = options.tabId ?? (await tabs.query({ active: true, currentWindow: true }))[0]?.id
-        const [done] = await chrome.scripting.executeScript({
-          target: { tabId: id },
-          args: [String(query), !!options.caseSensitive, !!options.entireWord, FOUND],
-          func: (asked, cased, whole, name) => {
-            const ranges = []
-            const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT)
-            const flags = cased ? 'g' : 'gi'
-            const escaped = asked.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-            const pattern = new RegExp(whole ? `\\b${escaped}\\b` : escaped, flags)
-            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-              for (const match of node.data.matchAll(pattern)) {
-                const range = document.createRange()
-                range.setStart(node, match.index)
-                range.setEnd(node, match.index + match[0].length)
-                ranges.push(range)
-              }
+        const args = [String(query), !!options.caseSensitive, !!options.entireWord, FOUND]
+        const [done] = await run(options.tabId, args, (asked, cased, whole, name) => {
+          const ranges = []
+          const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT)
+          const escaped = asked.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          const pattern = new RegExp(whole ? `\\b${escaped}\\b` : escaped, cased ? 'g' : 'gi')
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            for (const match of node.data.matchAll(pattern)) {
+              const range = document.createRange()
+              range.setStart(node, match.index)
+              range.setEnd(node, match.index + match[0].length)
+              ranges.push(range)
             }
-            globalThis[`__${name}`] = ranges
-            return { count: ranges.length }
-          },
+          }
+          globalThis[`__${name}`] = ranges
+          return { count: ranges.length }
         })
         return done?.result ?? { count: 0 }
       }),
       highlightResults: promised(async (options = {}) => {
-        const id = options.tabId ?? (await tabs.query({ active: true, currentWindow: true }))[0]?.id
-        await chrome.scripting.executeScript({
-          target: { tabId: id },
-          args: [FOUND],
-          func: (name) => {
-            const ranges = globalThis[`__${name}`] ?? []
-            if (!globalThis.CSS?.highlights) return
-            CSS.highlights.set(name, new Highlight(...ranges))
-            if (!document.getElementById(name)) {
-              const style = document.createElement('style')
-              style.id = name
-              style.textContent = `::highlight(${name}) { background: #ffde4a; color: #000 }`
-              document.documentElement.append(style)
-            }
-            ranges[0]?.startContainer.parentElement?.scrollIntoView({ block: 'center' })
-          },
+        await run(options.tabId, [FOUND], (name) => {
+          const ranges = globalThis[`__${name}`] ?? []
+          if (!globalThis.CSS?.highlights) return
+          CSS.highlights.set(name, new Highlight(...ranges))
+          if (!document.getElementById(name)) {
+            const style = document.createElement('style')
+            style.id = name
+            style.textContent = `::highlight(${name}) { background: #ffde4a; color: #000 }`
+            document.documentElement.append(style)
+          }
+          ranges[0]?.startContainer.parentElement?.scrollIntoView({ block: 'center' })
         })
       }),
       removeHighlighting: promised(async (tabId) => {
-        const id = tabId ?? (await tabs.query({ active: true, currentWindow: true }))[0]?.id
-        await chrome.scripting.executeScript({
-          target: { tabId: id },
-          args: [FOUND],
-          func: (name) => globalThis.CSS?.highlights?.delete(name),
-        })
+        await run(tabId, [FOUND], (name) => globalThis.CSS?.highlights?.delete(name))
       }),
     })
   }
@@ -620,32 +571,19 @@
     const values = () => session.get(VALUES, {})
     const keyOf = (kind, id, key) => `${kind}:${id}:${key}`
     for (const kind of ['Tab', 'Window']) {
-      put(
-        chrome.sessions,
-        `set${kind}Value`,
-        promised(async (id, key, value) => {
-          const all = await values()
-          all[keyOf(kind, id, key)] = JSON.stringify(value)
-          await session.set(VALUES, all)
-        }),
-      )
-      put(
-        chrome.sessions,
-        `get${kind}Value`,
-        promised(async (id, key) => {
+      offer(chrome.sessions, {
+        async [`set${kind}Value`](id, key, value) {
+          await session.set(VALUES, { ...(await values()), [keyOf(kind, id, key)]: JSON.stringify(value) })
+        },
+        async [`get${kind}Value`](id, key) {
           const held = (await values())[keyOf(kind, id, key)]
           return held === undefined ? undefined : JSON.parse(held)
-        }),
-      )
-      put(
-        chrome.sessions,
-        `remove${kind}Value`,
-        promised(async (id, key) => {
-          const gone = keyOf(kind, id, key)
-          const all = Object.entries(await values()).filter(([held]) => held !== gone)
+        },
+        async [`remove${kind}Value`](id, key) {
+          const all = Object.entries(await values()).filter(([one]) => one !== keyOf(kind, id, key))
           await session.set(VALUES, Object.fromEntries(all))
-        }),
-      )
+        },
+      })
     }
   }
   if (chrome.webRequest) {
@@ -713,6 +651,9 @@
     panel: LAYER.sidebar ? chrome.runtime.getURL(LAYER.sidebar) : '',
     title: LAYER.sidebarTitle ?? '',
   }
+  const openSidebar = promised(() =>
+    SIDEBAR.panel && chrome.tabs ? chrome.tabs.create({ url: SIDEBAR.panel }).then(() => undefined) : undefined,
+  )
   put(chrome, 'sidebarAction', {
     setPanel: promised(
       ({ panel }) => void (SIDEBAR.panel = panel ? new URL(panel, chrome.runtime.getURL('/')).href : ''),
@@ -720,45 +661,25 @@
     getPanel: promised(() => SIDEBAR.panel),
     setTitle: promised(({ title }) => void (SIDEBAR.title = title ?? '')),
     getTitle: promised(() => SIDEBAR.title),
-    setIcon: promised(() => undefined),
-    open: promised(() =>
-      SIDEBAR.panel && chrome.tabs ? chrome.tabs.create({ url: SIDEBAR.panel }).then(() => undefined) : undefined,
-    ),
-    close: promised(() => undefined),
-    toggle: promised(() =>
-      SIDEBAR.panel && chrome.tabs ? chrome.tabs.create({ url: SIDEBAR.panel }).then(() => undefined) : undefined,
-    ),
+    setIcon: nothing,
+    open: openSidebar,
+    close: nothing,
+    toggle: openSidebar,
     isOpen: promised(() => false),
   })
   put(chrome, 'theme', {
     getCurrent: promised(() => ({ colors: null, images: null, properties: null })),
     update: refused('theme.update'),
-    reset: promised(() => undefined),
+    reset: nothing,
     onUpdated: event(),
   })
-  put(
-    chrome.commands,
-    'update',
-    promised(() => undefined),
-  )
-  put(
-    chrome.commands,
-    'reset',
-    promised(() => undefined),
-  )
+  put(chrome.commands, 'update', nothing)
+  put(chrome.commands, 'reset', nothing)
   if (chrome.search && !chrome.search.search) {
-    chrome.search.search = promised((properties = {}) =>
-      chrome.search.query({
-        text: properties.query,
-        tabId: properties.tabId,
-        disposition: properties.disposition,
-      }),
-    )
-    put(
-      chrome.search,
-      'get',
-      promised(() => []),
-    )
+    offer(chrome.search, {
+      search: ({ query, tabId, disposition } = {}) => chrome.search.query({ text: query, tabId, disposition }),
+      get: () => [],
+    })
   }
   put(chrome, 'dns', { resolve: refused('dns.resolve') })
   put(chrome, 'pkcs11', {

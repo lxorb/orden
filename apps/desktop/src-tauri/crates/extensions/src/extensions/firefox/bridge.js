@@ -93,23 +93,21 @@
       }
     })
   }
+  function told(answered, callback) {
+    answered.then(callback, (error) => {
+      globalThis.__ordenLastError = { message: error.message }
+      try {
+        callback()
+      } finally {
+        globalThis.__ordenLastError = undefined
+      }
+    })
+  }
   function call(path, answer = (value) => value) {
     return function (...args) {
       const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null
       const answered = ask(path, args).then(answer)
-      if (!callback) return answered
-      answered.then(
-        (value) => callback(value),
-        (error) => {
-          globalThis.__ordenLastError = { message: error.message }
-          try {
-            callback()
-          } finally {
-            globalThis.__ordenLastError = undefined
-          }
-        },
-      )
-      return undefined
+      return callback ? told(answered, callback) : answered
     }
   }
   function event(path) {
@@ -196,17 +194,7 @@
           event([path[0], 'onClicked']).addListener((info, tab) => pressed.get(info.menuItemId)?.(info, tab))
         }
       }
-      ask([...path, 'create'], [{ ...rest, id }]).then(
-        () => callback?.(),
-        (error) => {
-          globalThis.__ordenLastError = { message: error.message }
-          try {
-            callback?.()
-          } finally {
-            globalThis.__ordenLastError = undefined
-          }
-        },
-      )
+      told(ask([...path, 'create'], [{ ...rest, id }]), () => callback?.())
       return id
     }
   }
