@@ -8,7 +8,7 @@ const A_DAY = 24 * 60 * 60 * 1000
 beforeEach(() => {
   localStorage.clear()
   vi.resetModules()
-  vi.useFakeTimers()
+  vi.useFakeTimers({ now: new Date(2026, 0, 15, 12) })
 })
 afterEach(() => {
   vi.useRealTimers()

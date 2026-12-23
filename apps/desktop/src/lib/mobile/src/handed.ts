@@ -6,7 +6,7 @@ import { workspace } from '../../workspace/src/api'
 import { eachShared, sharedBytes } from '../../share-sheet/src/api'
 import { watchWidgets } from './widgets.svelte'
 
-export const HANDED: ReadonlySet<string> = new Set(['new', 'search-space', 'record', 'quick-add'])
+const HANDED: ReadonlySet<string> = new Set(['new', 'search-space', 'record', 'quick-add'])
 async function run(id: string): Promise<void> {
   if (!HANDED.has(id)) return
   await commandRowsLoaded()
@@ -14,7 +14,7 @@ async function run(id: string): Promise<void> {
   const found = appCommands(view).find((one) => one.id === id)
   if (found && !found.disabled) found.run()
 }
-export function openable(said: string): string | null {
+function openable(said: string): string | null {
   const found = insideAnyOf(
     workspace.spaces.map((one) => one.root),
     said,
