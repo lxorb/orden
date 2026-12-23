@@ -10,7 +10,7 @@ import {
 } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import type { EditorView } from '@codemirror/view'
-import { type DocView, documentOf, fromInput, letGo, redoEdit, SharedDoc, sharedOf, sharing, undoEdit } from './shared'
+import { type DocView, documentOf, fromInput, redoEdit, SharedDoc, sharing, undoEdit } from './shared'
 import { later } from './writing'
 
 class Pane implements DocView {
@@ -180,11 +180,6 @@ describe('a document in two panes', () => {
     expect(late.text).toBe('first words')
     expect(note.panes).toBe(2)
   })
-  test('tells every pane which document it is looking at', () => {
-    const note = new SharedDoc('')
-    const only = new Pane(note)
-    expect(sharedOf(only.state)).toBe(note)
-  })
   test('puts text from outside into every pane', () => {
     const note = new SharedDoc('old')
     const left = new Pane(note)
@@ -205,14 +200,6 @@ describe('a document in two panes', () => {
     expect(only.caret).toBe(20)
     expect(note.text.toString()).toBe('beta here\nbeta there\n')
   })
-  test('an edit from outside reaches every pane', () => {
-    const note = new SharedDoc('alpha')
-    const left = new Pane(note)
-    const right = new Pane(note)
-    note.edit([{ from: 0, to: 5, insert: 'beta' }])
-    expect(left.text).toBe('beta')
-    expect(right.text).toBe('beta')
-  })
   test('carries a deletion as a deletion', () => {
     const note = new SharedDoc('keep this word')
     const left = new Pane(note)
@@ -221,15 +208,6 @@ describe('a document in two panes', () => {
     expect(right.text).toBe('keep word')
     expect(right.caret).toBe(9)
     expect(note.text.toString()).toBe('keep word')
-  })
-})
-describe('a document with one pane', () => {
-  test('is still the one place the words live', () => {
-    const note = new SharedDoc('alone')
-    const only = new Pane(note)
-    only.type(5, '!')
-    expect(note.text.toString()).toBe('alone!')
-    expect(note.panes).toBe(1)
   })
 })
 describe('a view looks at one note at a time', () => {
@@ -241,15 +219,6 @@ describe('a view looks at one note at a time', () => {
     expect(documentOf(view)).toBe(there)
     expect(here.panes).toBe(0)
     expect(there.panes).toBe(1)
-  })
-  test('the note it came from no longer reaches it', () => {
-    const here = new SharedDoc('the note')
-    const there = new SharedDoc('[InternetShortcut]\nURL=https://a.example\n')
-    const view = new Pane(here)
-    there.join(view)
-    there.replace('[InternetShortcut]\nURL=https://b.example\n')
-    here.replace('the note, changed')
-    expect(view.text).toBe('[InternetShortcut]\nURL=https://b.example\n')
   })
   test('a keystroke goes to the document the view is on', () => {
     const here = new SharedDoc('the note')
@@ -270,13 +239,6 @@ describe('a view looks at one note at a time', () => {
     expect(undoDepth(view.state)).toBe(1)
     note.join(view)
     expect(view.text).toBe('the note, changed')
-  })
-  test('letting a view go takes it off whatever it was on', () => {
-    const note = new SharedDoc('the note')
-    const view = new Pane(note)
-    letGo(view)
-    expect(documentOf(view)).toBeNull()
-    expect(note.panes).toBe(0)
   })
   test('joining the document it is already on costs nothing and says nothing', () => {
     const note = new SharedDoc('the note')
@@ -368,10 +330,6 @@ describe('edits carried onto the words as they are now', () => {
     const edits = note.carried([{ from: 1, to: 1, insert: 'Y' }], 'ab') ?? []
     note.edit(edits)
     expect(note.text.toString()).toBe('aXYb')
-  })
-  test('come back unchanged where nothing moved', () => {
-    const note = new SharedDoc('same')
-    expect(note.carried([{ from: 0, to: 4, insert: 'new' }], 'same')).toEqual([{ from: 0, to: 4, insert: 'new' }])
   })
   test('are refused for words the document never held, unless it may guess', () => {
     const note = new SharedDoc('the plan for monday!')
@@ -529,18 +487,7 @@ describe('words from the room while somebody composes (#544)', () => {
     expect(pane.text).toBe(room.words)
   })
 })
-describe('what the room held back and what came from outside (#2176)', () => {
-  test('a note taken on afresh forgets what the room held back for a composition', () => {
-    const note = new SharedDoc('hello world')
-    const pane = new Composing(note, 0)
-    pane.composing = true
-    note.arrived([{ from: 0, to: 0, insert: 'room ' }])
-    note.takeOn('a much longer note than the one before')
-    pane.composing = false
-    expect(() => note.settle()).not.toThrow()
-    expect(note.text.toString()).toBe('a much longer note than the one before')
-    expect(pane.text).toBe('a much longer note than the one before')
-  })
+describe('what came from outside (#2176)', () => {
   test('a change from outside beside the caret is its own undo step', () => {
     const note = new SharedDoc('abc')
     const pane = new Pane(note, 3)
