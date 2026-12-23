@@ -35,8 +35,9 @@ const opensBlock = (text: string): boolean =>
 function intoEmptyItem(state: EditorState, range: SelectionRange, text: string): Landing | null {
   const line = state.doc.lineAt(range.from)
   if (!range.empty || !isItem(text)) return null
-  const { indent, marker, words } = leadOf(line.text)
-  if (!marker || line.text.slice(words).trim() || range.from < line.from + words) return null
+  const { indent, marker, item, words } = leadOf(line.text)
+  if (!marker || item === indent + marker.length || line.text.slice(words).trim() || range.from < line.from + words)
+    return null
   const kept = line.text.slice(0, indent)
   const body = text.replace(/\n/g, `\n${kept}`)
   const from = line.from + kept.length
@@ -65,6 +66,7 @@ export function placed(state: EditorState, written: string): TransactionSpec {
 }
 const quoteDepth = (text: string): number => leadOf(text).quotes
 const unquoted = (line: string, marks: number): string => line.slice(quoteEnd(line, marks) ?? quoteEnd(line))
+const holdersBefore = (before: string): number => holdersEnd(`${before}|`)
 function placedAt(state: EditorState, range: SelectionRange, written: string): Landing {
   const special = intoEmptyItem(state, range, written)
   if (special) return special
@@ -72,7 +74,7 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
   const end = state.doc.lineAt(range.to)
   const before = line.text.slice(0, range.from - line.from)
   const after = end.text.slice(range.to - end.from)
-  const prefix = before.slice(0, holdersEnd(before))
+  const prefix = before.slice(0, holdersBefore(before))
   const lead = spaced(prefix)
   const gap = `\n${lead.trimEnd()}\n${lead}`
   const inFront = before.length === prefix.length
