@@ -263,13 +263,16 @@ pub fn on_tab(
         Ok(page) => page,
         Err(refused) => return refused,
     };
-    let held = crate::quiet::dialog_of(&page.label);
-    if held.is_some() && !lets_through {
+    let held = || {
+        let held = crate::quiet::dialog_of(&page.label);
+        seen(page.limits.as_ref(), held.map(|(_, dialog)| dialog))
+    };
+    let before = held();
+    if before.is_some() && !lets_through {
         return failed("the page is holding a dialog: answer it with browser_dialog first")
-            .with_dialog(seen(page.limits.as_ref(), held));
+            .with_dialog(before);
     }
-    let answered = act(&place, &page);
-    answered.with_dialog(seen(page.limits.as_ref(), crate::quiet::dialog_of(&page.label)))
+    act(&place, &page).with_dialog(held())
 }
 fn seen(limits: Option<&(Grant, Store)>, held: Option<Dialog>) -> Option<Dialog> {
     held.map(|mut one| {
@@ -834,7 +837,7 @@ fn act(doing: Doing<'_, '_>, verb: Verb) -> Answer {
                 from_page(Answer::ok(Evaluated { value }))
             }
             Verb::Dialog(answer) => {
-                let Some(held) = crate::quiet::dialog_of(&page.label) else {
+                let Some((number, held)) = crate::quiet::dialog_of(&page.label) else {
                     return Err(Answer::error(Code::NoDialog, "the page is holding no dialog"));
                 };
                 if let Err(why) =
@@ -861,9 +864,9 @@ fn act(doing: Doing<'_, '_>, verb: Verb) -> Answer {
                     username: answer.username,
                     password: answer.password,
                 };
-                crate::quiet::answer_dialog(&page.label, said).map_err(failed)?;
-                std::thread::sleep(Duration::from_millis(50));
-                page.settle(page.navigations());
+                let before = page.navigations();
+                crate::quiet::answer_dialog(&page.heard(), number, said).map_err(failed)?;
+                page.settle(before);
                 acted(page)
             }
             Verb::Storage(storage) => {

@@ -1,12 +1,14 @@
+use orden_base::watched::Watched;
 use orden_base::Held as _;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
 use crate::engines::View;
+use crate::quiet::Asks;
 use orden_agents::verbs::{ConsoleLine, Request};
 
 pub const PATIENCE: Duration = Duration::from_secs(30);
@@ -110,6 +112,8 @@ pub struct Heard {
     pub loads: u64,
     pub main_frame: Option<String>,
     pub dragged: Option<Value>,
+    pub(crate) dialog: Option<Asks>,
+    pub(crate) asked: Vec<Weak<Answered>>,
     used: Option<Instant>,
     awake: bool,
     console_on: bool,
@@ -440,19 +444,22 @@ impl Heard {
             .collect()
     }
 }
-static HEARD: Mutex<Option<HashMap<String, Arc<Mutex<Heard>>>>> = Mutex::new(None);
-pub fn heard(label: &str) -> Arc<Mutex<Heard>> {
-    let mut all = HEARD.held();
-    Arc::clone(all.get_or_insert_with(HashMap::new).entry(label.to_string()).or_default())
+static HEARD: Mutex<BTreeMap<String, Arc<Watched<Heard>>>> = Mutex::new(BTreeMap::new());
+pub fn heard(label: &str) -> Arc<Watched<Heard>> {
+    Arc::clone(HEARD.held().entry(label.to_string()).or_default())
+}
+pub fn known(label: &str) -> Option<Arc<Watched<Heard>>> {
+    HEARD.held().get(label).cloned()
 }
 pub fn forget(label: &str) {
-    let mut all = HEARD.held();
-    if let Some(all) = all.as_mut() {
-        all.remove(label);
-    }
+    crate::quiet::release(label);
+    HEARD.held().remove(label);
 }
-pub fn labels() -> Vec<String> {
-    HEARD.held().as_ref().map(|all| all.keys().cloned().collect()).unwrap_or_default()
+pub fn wake_all() {
+    let pages = HEARD.held().clone();
+    for page in pages.values() {
+        page.change(|_| ());
+    }
 }
 const EVENTS: &str = concat!(
     "Network.requestWillBeSent|Network.responseReceived|Network.loadingFinished",
@@ -465,13 +472,13 @@ const EVENTS: &str = concat!(
 );
 pub fn follow_view(view: &View, label: &str) {
     let page = heard(label);
-    if std::mem::replace(&mut page.held().followed, true) {
+    if page.change(|held| std::mem::replace(&mut held.followed, true)) {
         return;
     }
     let hearing = move |method: &str, session: Option<&str>, params: &Value| {
         if EVENTS.split('|').any(|one| one == method) {
-            let mut held = page.held();
-            heard_event(&mut held, method, session.unwrap_or_default(), params.clone());
+            let session = session.unwrap_or_default();
+            page.change(|held| heard_event(held, method, session, params.clone()));
         }
     };
     match view {
@@ -609,12 +616,11 @@ pub use crate::engines::cut;
 
 pub fn awake(view: &View, label: &str, own: bool) {
     let page = heard(label);
-    let asleep = {
-        let mut held = page.held();
+    let awake = page.change(|held| {
         held.used = Some(Instant::now());
-        !std::mem::replace(&mut held.awake, true)
-    };
-    if !asleep {
+        std::mem::replace(&mut held.awake, true)
+    });
+    if awake {
         return;
     }
     follow_view(view, label);
@@ -628,10 +634,10 @@ pub fn awake(view: &View, label: &str, own: bool) {
     }
     if let Ok(tree) = call(view, "Page.getFrameTree", &json!({})) {
         if let Some(tree) = tree.get("frameTree") {
-            page.held().frame_tree("", tree);
+            page.change(|held| held.frame_tree("", tree));
         }
     }
-    let frames = page.held().frames();
+    let frames = page.seen().frames();
     for (_, frame) in frames {
         for method in ["Network.enable", "Page.enable"] {
             let _ = call_in(
@@ -650,7 +656,7 @@ pub fn awake(view: &View, label: &str, own: bool) {
             crate::page::FRAME_PATIENCE,
         ) {
             if let Some(tree) = tree.get("frameTree") {
-                page.held().frame_tree(&frame.session, tree);
+                page.change(|held| held.frame_tree(&frame.session, tree));
             }
         }
     }
@@ -662,19 +668,16 @@ const DEEPEST_FRAMES: usize = 32;
 pub fn follow_nested(view: &View, label: &str, patience: Duration) -> Result<(), String> {
     let page = heard(label);
     for _ in 0..DEEPEST_FRAMES {
-        let sessions = page.held().not_nested();
+        let sessions = page.seen().not_nested();
         if sessions.is_empty() {
             return Ok(());
         }
         for session in sessions {
-            let asked =
-                call_in(view, Some(&session), "Target.setAutoAttach", &auto_attach(), patience);
-            let mut held = page.held();
-            match asked {
+            match call_in(view, Some(&session), "Target.setAutoAttach", &auto_attach(), patience) {
                 Ok(_) => {
-                    held.nested.insert(session);
+                    page.change(|held| held.nested.insert(session));
                 }
-                Err(why) if held.not_nested().contains(&session) => return Err(why),
+                Err(why) if page.seen().not_nested().contains(&session) => return Err(why),
                 Err(_) => {}
             }
         }
@@ -709,24 +712,21 @@ fn attach_existing(view: &View) {
     }
 }
 pub fn listen_to_console(view: &View, label: &str) {
-    let page = heard(label);
-    let first = !std::mem::replace(&mut page.held().console_on, true);
-    if first {
+    if !heard(label).change(|held| std::mem::replace(&mut held.console_on, true)) {
         let _ = call_in(view, None, "Runtime.enable", &json!({}), Duration::from_secs(3));
     }
 }
 pub fn sleep_idle(app: &tauri::AppHandle) {
-    for label in labels() {
-        let page = heard(&label);
-        let sleepy = {
-            let mut held = page.held();
+    let pages = HEARD.held().clone();
+    for (label, page) in pages {
+        let sleepy = page.change(|held| {
             let idle = held.awake && held.used.is_none_or(|at| at.elapsed() >= AWAKE);
             if idle {
                 held.awake = false;
                 held.console_on = false;
             }
             idle
-        };
+        });
         if !sleepy {
             continue;
         }

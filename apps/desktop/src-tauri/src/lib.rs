@@ -724,6 +724,7 @@ fn first_of_all(handle: &tauri::AppHandle) {
         lent: orden_ai::ai_agent::lent,
         close_tabs: |app| orden_agent_web::tabs::close_all(app, None),
         left: orden_agent_web::tabs::bye,
+        turned: orden_agent_web::cdp::wake_all,
         page_up: launch::page_up,
         hold_stop: |app, key| hotkeys::hold(app, hotkeys::Which::StopAgents, key),
         quit: lifecycle::quit,
