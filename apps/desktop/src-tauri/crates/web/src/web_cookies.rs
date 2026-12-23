@@ -1,4 +1,5 @@
 use crate::web_state::cookies::Cookie;
+use orden_base::Held as _;
 
 pub fn keep(view: &tauri::Webview, done: impl FnOnce() + Send + 'static) {
     use serde_json::json;
@@ -36,9 +37,7 @@ pub fn leaving(window: &tauri::Window, event: &tauri::WindowEvent) {
     }
     let label = window.label().to_string();
     {
-        let Ok(mut leaving) = LEAVING.lock() else {
-            return;
-        };
+        let mut leaving = LEAVING.held();
         if let Some(at) = leaving.iter().position(|one| *one == label) {
             leaving.remove(at);
             return;
@@ -71,7 +70,7 @@ pub fn kept(window: &tauri::Window, then: impl FnOnce() + Send + 'static) {
     }
     let then: Arc<Then> = Arc::new(Mutex::new(Some(Box::new(then))));
     let go = move |then: &Then| {
-        let taken = then.lock().ok().and_then(|mut then| then.take());
+        let taken = then.held().take();
         if let Some(then) = taken {
             then();
         }

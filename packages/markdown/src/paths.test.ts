@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { conflictPath, freeName, freePath, numbered, unstacked, withoutForbidden } from './paths'
+import { diskName } from './disk-names'
+import { conflictPath, freeName, freePath, keptBeside, numbered, unstacked, withoutForbidden } from './paths'
 
 describe('stepping a name that is taken', () => {
   test('leaves the first one as it is; numbers from two, the way the app numbers a duplicate; puts the number before the extension', () => {
@@ -55,17 +56,23 @@ describe('where the other copy goes', () => {
   })
   test('and a file with no extension still gets a name of its own', () => {
     const on = new Date('2026-09-13T10:00:00Z')
-    expect(conflictPath('Notes', on)).toBe('Notes (from another device 2026-09-13)')
-    expect(conflictPath('notes/README', on)).toBe('notes/README (from another device 2026-09-13)')
-    expect(conflictPath('v1.2/README', on)).toBe('v1.2/README (from another device 2026-09-13)')
-    expect(conflictPath('C:\\v1.2\\README', on)).toBe('C:\\v1.2\\README (from another device 2026-09-13)')
+    expect(conflictPath('v1.2/README', 1, on)).toBe('v1.2/README (from another device 2026-09-13)')
+    expect(conflictPath('C:\\v1.2\\README', 2, on)).toBe('C:\\v1.2\\README (from another device 2026-09-13) 2')
+    expect(conflictPath('Plan.md', 2, on)).toBe('Plan (from another device 2026-09-13) 2.md')
   })
-  test('is never the file it is a copy of; steps aside by number when that name is taken too', () => {
-    for (const path of ['README', 'a/README', 'trailing.', '.hidden', 'a.b/c', 'a/.md', 'a.md']) {
-      expect(conflictPath(path)).not.toBe(path)
+  test('is a name a disk takes and nothing has yet, however long the name and however many are taken (lxorb/orden-issues#2495)', async () => {
+    for (const letter of ['n', 'ü', '漢', '🙂', '.b', '?']) {
+      const path = `v1.2/${letter.repeat(252 / new TextEncoder().encode(letter).length)}.md`
+      const taken = new Set([path])
+      for (let copies = 0; copies < 25; copies += 1) {
+        taken.add(await keptBeside(path, (at) => Promise.resolve(taken.has(at) ? null : at)))
+      }
+      expect(taken.size).toBe(26)
+      taken.delete(path)
+      for (const at of taken) {
+        expect(at).toMatch(/^v1\.2\/[^/]+ \(from another device [\d-]+\)( \d+)?\.md$/u)
+        expect(new TextEncoder().encode(diskName(at.slice('v1.2/'.length))).length).toBeLessThanOrEqual(255)
+      }
     }
-    const beside = conflictPath('Plan.md', new Date('2026-09-13T10:00:00Z'))
-    expect(beside).toBe('Plan (from another device 2026-09-13).md')
-    expect(numbered(beside, 2)).toBe('Plan (from another device 2026-09-13) 2.md')
   })
 })

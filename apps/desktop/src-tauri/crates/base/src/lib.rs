@@ -33,9 +33,17 @@ pub type Engine = tauri::Wry;
 pub type Engine = tauri::DynRuntime;
 pub trait Held<T: ?Sized> {
     fn held(&self) -> std::sync::MutexGuard<'_, T>;
+    fn held_now(&self) -> Option<std::sync::MutexGuard<'_, T>>;
 }
 impl<T: ?Sized> Held<T> for std::sync::Mutex<T> {
     fn held(&self) -> std::sync::MutexGuard<'_, T> {
         self.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+    fn held_now(&self) -> Option<std::sync::MutexGuard<'_, T>> {
+        match self.try_lock() {
+            Ok(held) => Some(held),
+            Err(std::sync::TryLockError::Poisoned(held)) => Some(held.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        }
     }
 }

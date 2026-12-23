@@ -1,3 +1,4 @@
+use orden_base::Held as _;
 use serde::Serialize;
 
 pub const PRESSED: &str = "orden://web-key";
@@ -156,17 +157,16 @@ impl Chord {
         Some(Self { vk, held: Held { ctrl: asked.ctrl, shift: asked.shift, alt: asked.alt } })
     }
 }
-static TAKEN: std::sync::RwLock<Vec<(String, Vec<Chord>)>> = std::sync::RwLock::new(Vec::new());
+static TAKEN: std::sync::Mutex<Vec<(String, Vec<Chord>)>> = std::sync::Mutex::new(Vec::new());
 fn take(window: &str, chords: Vec<Chord>) {
-    let mut taken = TAKEN.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut taken = TAKEN.held();
     taken.retain(|(one, _)| one != window);
     taken.push((window.to_owned(), chords));
 }
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn app_chords(window: &str) -> Vec<Chord> {
     TAKEN
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .held()
         .iter()
         .find(|(one, _)| one == window)
         .map(|(_, chords)| chords.clone())
@@ -174,12 +174,7 @@ fn app_chords(window: &str) -> Vec<Chord> {
 }
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn every_chord() -> Vec<Chord> {
-    TAKEN
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .iter()
-        .flat_map(|(_, chords)| chords.iter().copied())
-        .collect()
+    TAKEN.held().iter().flat_map(|(_, chords)| chords.iter().copied()).collect()
 }
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn app_s(vk: u32, held: Held, down: bool, repeat: bool, taken: &[Chord]) -> Option<Pressed> {
@@ -322,14 +317,14 @@ fn vk_of_code(code: &str) -> Option<u32> {
     }
 }
 type Keyed = Vec<(u32, AppKey)>;
-static APP_KEYS: std::sync::RwLock<Vec<(String, Keyed)>> = std::sync::RwLock::new(Vec::new());
+static APP_KEYS: std::sync::Mutex<Vec<(String, Keyed)>> = std::sync::Mutex::new(Vec::new());
 fn hand_keys(window: &str, keys: Vec<AppKey>) {
     let keys = keys
         .into_iter()
         .filter(AppKey::chorded)
         .filter_map(|one| Some((vk_of_code(&one.code)?, one)))
         .collect();
-    let mut all = APP_KEYS.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut all = APP_KEYS.held();
     all.retain(|(one, _)| one != window);
     all.push((window.to_owned(), keys));
 }
@@ -337,7 +332,7 @@ pub fn app_key(window: &str, press: Press, unused: bool) -> Option<Played> {
     if press.altgr {
         return None;
     }
-    let all = APP_KEYS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let all = APP_KEYS.held();
     let (_, keys) = all.iter().find(|(one, _)| one == window)?;
     let (_, one) = keys.iter().find(|(vk, one)| one.yields == unused && one.heard(*vk, press))?;
     Some(Played {

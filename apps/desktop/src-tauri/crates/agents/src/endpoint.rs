@@ -5,11 +5,12 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 use orden_base::paths::{config_dir, made, write_privately};
+use orden_base::Held as _;
 
 const TAKES: Duration = Duration::from_millis(1500);
 const ASKED: &str = "orden://automation";
@@ -48,30 +49,22 @@ pub struct Waiting(
 );
 impl Waiting {
     fn listens(&self, label: &str) {
-        if let Ok(mut heard) = self.1.lock() {
-            heard.insert(label.to_owned());
-        }
+        self.1.held().insert(label.to_owned());
         self.2.notify_all();
     }
     fn page_started(&self, label: &str) {
-        if let Ok(mut pages) = self.4.lock() {
-            *pages.entry(label.to_owned()).or_default() += 1;
-        }
+        *self.4.held().entry(label.to_owned()).or_default() += 1;
         self.listens(label);
     }
     fn page_of(&self, label: &str) -> u64 {
-        self.4.lock().map_or(0, |pages| pages.get(label).copied().unwrap_or_default())
+        self.4.held().get(label).copied().unwrap_or_default()
     }
     fn ask_of(&self, id: u64, label: &str) {
-        if let Ok(mut asked) = self.3.lock() {
-            asked.insert(id, label.to_owned());
-        }
+        self.3.held().insert(id, label.to_owned());
     }
     fn claim(&self, id: u64, label: &str) -> bool {
         self.listens(label);
-        let Ok(mut asked) = self.3.lock() else {
-            return false;
-        };
+        let mut asked = self.3.held();
         if asked.get(&id).is_some_and(|one| one == label) {
             asked.remove(&id);
             self.2.notify_all();
@@ -80,7 +73,7 @@ impl Waiting {
         false
     }
     fn gave_up(&self, id: u64) -> bool {
-        self.3.lock().map_or(true, |mut asked| asked.remove(&id).is_none())
+        self.3.held().remove(&id).is_none()
     }
     fn taken_within(&self, id: u64, patience: Duration) -> bool {
         let deadline = Instant::now() + patience;
@@ -88,26 +81,23 @@ impl Waiting {
             let Some(left) = deadline.checked_duration_since(Instant::now()) else {
                 return self.gave_up(id);
             };
-            if self.3.lock().map_or(true, |asked| !asked.contains_key(&id)) {
+            if !self.3.held().contains_key(&id) {
                 return true;
             }
             std::thread::sleep(left.min(Duration::from_millis(5)));
         }
     }
     fn passed_over(&self, label: &str, page: u64) {
-        if let Ok(mut heard) = self.1.lock() {
-            if self.page_of(label) == page {
-                heard.remove(label);
-            }
-        }
-    }
-    pub fn forget(&self, label: &str) {
-        if let Ok(mut heard) = self.1.lock() {
+        let mut heard = self.1.held();
+        if self.page_of(label) == page {
             heard.remove(label);
         }
     }
+    pub fn forget(&self, label: &str) {
+        self.1.held().remove(label);
+    }
     pub fn hears(&self, label: &str) -> bool {
-        self.1.lock().is_ok_and(|heard| heard.contains(label))
+        self.1.held().contains(label)
     }
     fn listener_within(
         &self,
@@ -115,13 +105,17 @@ impl Waiting {
         windows: impl Fn() -> Vec<String>,
     ) -> Option<String> {
         let deadline = Instant::now() + patience;
-        let mut heard = self.1.lock().ok()?;
+        let mut heard = self.1.held();
         loop {
             if let Some(found) = windows().into_iter().find(|one| heard.contains(one)) {
                 return Some(found);
             }
             let left = deadline.checked_duration_since(Instant::now())?;
-            heard = self.2.wait_timeout(heard, left.min(Duration::from_millis(250))).ok()?.0;
+            heard = self
+                .2
+                .wait_timeout(heard, left.min(Duration::from_millis(250)))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
     }
 }
@@ -187,10 +181,7 @@ pub fn automation_claim(
 }
 #[tauri::command]
 pub fn automation_result(waiting: tauri::State<'_, Waiting>, id: u64, result: serde_json::Value) {
-    let Ok(mut held) = waiting.0.lock() else {
-        return;
-    };
-    if let Some(send) = held.remove(&id) {
+    if let Some(send) = waiting.0.held().remove(&id) {
         let _ = send.try_send(result.to_string());
     }
 }
@@ -416,12 +407,7 @@ fn ask_the_window_within(
     else {
         return Err("the window is not listening yet".to_owned());
     };
-    {
-        let Ok(mut held) = waiting.0.lock() else {
-            return Err("the app cannot take a request just now".to_owned());
-        };
-        held.insert(id, send);
-    }
+    waiting.0.held().insert(id, send);
     let outcome = asked_of_one(
         &waiting,
         id,
@@ -438,9 +424,7 @@ fn ask_the_window_within(
         let page = waiting.page_of(&window);
         awaited(&answered, deadline, || waiting.hears(&window) && waiting.page_of(&window) == page)
     });
-    if let Ok(mut held) = waiting.0.lock() {
-        held.remove(&id);
-    }
+    waiting.0.held().remove(&id);
     outcome
 }
 fn asked_of_one(

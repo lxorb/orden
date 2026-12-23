@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager as _};
 
 use orden_base::paths::{folded, path_key, unnamed, Named, Place, Rooted};
+use orden_base::Held as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Use {
@@ -47,13 +48,11 @@ impl Explored {
     }
     fn saw_within(&self, folder: &Path, most: usize) {
         let key = path_key(folder);
-        if let Ok(mut seen) = self.0.lock() {
-            seen.saw(key, most);
-        }
+        self.0.held().saw(key, most);
     }
     pub(crate) fn seen(&self, folder: &Path) -> bool {
         let key = path_key(folder);
-        self.0.lock().is_ok_and(|seen| seen.last.contains_key(&key))
+        self.0.held().last.contains_key(&key)
     }
 }
 pub(crate) struct Fences {

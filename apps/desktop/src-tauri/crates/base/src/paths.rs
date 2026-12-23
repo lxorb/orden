@@ -10,6 +10,8 @@ use std::sync::Mutex;
 use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
+use crate::Held as _;
+
 pub const MARKDOWN: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
 pub const TRASH: &str = ".trash";
 const ORDEN_DIR: &str = ".orden";
@@ -242,9 +244,7 @@ fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
     let outside = outside_folder(said.as_deref(), &[Some(fresh.as_path()), former.as_deref()]);
     let old = former.filter(|dir| dir.is_dir());
     if let Some(outside) = outside {
-        if let Ok(mut pending) = SPACES_OUTSIDE.lock() {
-            *pending = Some(outside);
-        }
+        *SPACES_OUTSIDE.held() = Some(outside);
         return Ok(spaces_folder(None, old, fresh));
     }
     let chosen = spaces_folder(said.as_deref(), old, fresh);
@@ -691,20 +691,16 @@ impl Picked {
                 _ => path,
             }
         };
-        if let Ok(mut picked) = self.0.lock() {
-            picked.insert(reach);
-        }
+        self.0.held().insert(reach);
     }
     fn reach(&self, target: &Path) -> bool {
-        self.0.lock().is_ok_and(|picked| picked.iter().any(|one| inside(one, target)))
+        self.0.held().iter().any(|one| inside(one, target))
     }
 }
 #[cfg(desktop)]
 pub fn picked_for_an_agent(app: &AppHandle, reach: &Path) {
     if let Some(picked) = app.try_state::<Picked>() {
-        if let Ok(mut all) = picked.0.lock() {
-            all.insert(folded(reach));
-        }
+        picked.0.held().insert(folded(reach));
     }
 }
 pub fn hear_picks(app: &AppHandle) {
@@ -860,7 +856,7 @@ fn into_file(
             let _ = fs::remove_file(&copy);
             Err(cannot("save", target, &error))
         }
-        Err(_) => fs::rename(&copy, target)
+        Err(_) => crate::carry::replace(&copy, target)
             .map(|()| false)
             .map_err(|error| cannot("save", target, &error)),
     }
@@ -894,7 +890,7 @@ fn poured(file: &mut impl Pourable, bytes: &[u8], shrink_first: bool) -> std::io
 }
 fn written(target: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     let temp = staged(target, bytes, private)?;
-    match fs::rename(&temp, target) {
+    match crate::carry::replace(&temp, target) {
         Ok(()) => Ok(()),
         Err(error) => {
             let poured = held_open(&error) && poured_over(target, bytes);
@@ -995,7 +991,10 @@ pub enum Taken {
 }
 fn landed(target: &Path, made: std::io::Result<()>) -> Result<bool, String> {
     match made {
-        Ok(()) => Ok(true),
+        Ok(()) => {
+            crate::carry::settled(target);
+            Ok(true)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(_) if fs::symlink_metadata(target).is_ok() => Ok(false),
         Err(error) => Err(cannot("create", target, &error)),

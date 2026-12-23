@@ -31,7 +31,7 @@ pub struct TakenIn {
     left: Vec<String>,
 }
 fn outside_pending() -> Option<PathBuf> {
-    SPACES_OUTSIDE.lock().ok()?.clone()
+    SPACES_OUTSIDE.held().clone()
 }
 #[tauri::command]
 pub fn outside_spaces() -> Option<String> {
@@ -64,9 +64,7 @@ pub fn settle_outside(app: AppHandle) -> Result<(), String> {
     let settings = config_dir(&app)?;
     write_atomically(&settings.join(SPACES_KEPT), own.to_string_lossy().as_bytes())?;
     let _ = fs::remove_file(settings.join(TAKEN));
-    if let Ok(mut pending) = SPACES_OUTSIDE.lock() {
-        *pending = None;
-    }
+    *SPACES_OUTSIDE.held() = None;
     Ok(())
 }
 fn take_in_from(folder: &Path, own: &Path, record: &Path) -> TakenIn {

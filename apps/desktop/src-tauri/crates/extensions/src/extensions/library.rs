@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use orden_base::carry::rename_new;
 use orden_base::kept::Start;
 use orden_base::real::{plain, real_spelling};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -98,7 +99,7 @@ fn moved(from: &Path, to: &Path, one: &Kept) -> std::io::Result<()> {
     }
     fs::create_dir_all(to)?;
     let _ = fs::remove_dir_all(&home);
-    fs::rename(from, home)
+    rename_new(from, &home)
 }
 pub fn key(path: &Path) -> String {
     orden_base::paths::path_key(&real_spelling(path).unwrap_or_else(|| plain(path)))
@@ -174,7 +175,7 @@ fn unpack_with(
         let _ = fs::remove_dir_all(&making);
     } else {
         let _ = fs::remove_dir_all(&target);
-        fs::rename(&making, &target).map_err(|error| error.to_string())?;
+        rename_new(&making, &target).map_err(|error| error.to_string())?;
     }
     Ok(version)
 }

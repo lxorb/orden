@@ -124,10 +124,7 @@ fn write() {
     let held = MINE.held();
     let Some(mine) = held.as_ref() else { return };
     let text = serde_json::to_vec(mine).unwrap_or_default();
-    let partial = path.with_extension("part");
-    if std::fs::write(&partial, text).is_ok() {
-        let _ = std::fs::rename(&partial, path);
-    }
+    let _ = orden_base::paths::write_atomically(path, &text);
 }
 pub fn alive() {
     let crumbs = report::crumbs();

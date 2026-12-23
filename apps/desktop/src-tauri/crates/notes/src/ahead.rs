@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,7 @@ use tauri::AppHandle;
 use crate::spaces::{list_spaces, Space};
 use crate::tree::{read_tree, Entry, TreeOptions};
 use orden_base::paths::{config_dir, made, openable, write_atomically};
+use orden_base::Held as _;
 
 const FILE: &str = "launch.json";
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -54,23 +55,19 @@ pub fn start(app: &AppHandle) -> bool {
         return false;
     };
     let web = plan.web;
-    if let Ok(mut reading) = READING.lock() {
-        *reading = Reading::Busy;
-    }
+    *READING.held() = Reading::Busy;
     let app = app.clone();
     let spawned = std::thread::Builder::new().name("launch ahead".into()).spawn(move || {
         let answer = read(&app, plan);
-        if let Ok(mut reading) = READING.lock() {
-            if matches!(*reading, Reading::Busy) {
-                *reading = Reading::Ready(Box::new(answer));
-            }
+        let mut reading = READING.held();
+        if matches!(*reading, Reading::Busy) {
+            *reading = Reading::Ready(Box::new(answer));
         }
+        drop(reading);
         READ.notify_all();
     });
     if spawned.is_err() {
-        if let Ok(mut reading) = READING.lock() {
-            *reading = Reading::Idle;
-        }
+        *READING.held() = Reading::Idle;
     }
     web
 }
@@ -116,9 +113,9 @@ pub async fn launch_ahead(app: AppHandle) -> Option<Answer> {
     .await
 }
 fn taken() -> Option<Answer> {
-    let reading = READING.lock().ok()?;
-    let (mut reading, _) =
-        READ.wait_timeout_while(reading, PATIENCE, |now| matches!(now, Reading::Busy)).ok()?;
+    let (mut reading, _) = READ
+        .wait_timeout_while(READING.held(), PATIENCE, |now| matches!(now, Reading::Busy))
+        .unwrap_or_else(PoisonError::into_inner);
     match std::mem::replace(&mut *reading, Reading::Taken) {
         Reading::Ready(answer) => Some(*answer),
         _ => None,

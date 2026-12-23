@@ -11,6 +11,7 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 use orden_base::clock;
 use orden_base::labels::PRINT;
 use orden_base::paths::{cannot, chosen};
+use orden_base::Held as _;
 
 const SETTLE: Duration = Duration::from_millis(300);
 const PATIENCE: Duration = Duration::from_secs(45);
@@ -117,7 +118,7 @@ where
             if payload.event() != PageLoadEvent::Finished {
                 return;
             }
-            let Some(print) = print.lock().ok().and_then(|mut held| held.take()) else {
+            let Some(print) = print.held().take() else {
                 return;
             };
             let done = done.clone();

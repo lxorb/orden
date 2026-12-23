@@ -105,16 +105,21 @@ pub struct Downloads {
 }
 impl Downloads {
     fn busy(&self, page: &str) -> bool {
-        self.held
-            .lock()
-            .is_ok_and(|held| held.iter().any(|one| one.page == page && one.state == State::Going))
+        self.held.held().iter().any(|one| one.page == page && one.state == State::Going)
     }
-    fn start(&self, page: &str, url: &str, suggested: &Path, folder: &Path) -> Option<Download> {
+    fn start(&self, page: &str, url: &str, suggested: &Path, folder: &Path) -> Download {
         let name = clean_name(suggested.file_name().unwrap_or_default());
-        let mut held = self.held.lock().ok()?;
-        let path = free_path(folder, &name, |one| {
-            on_disk(one) || held.iter().any(|other| other.writing() && same_path(&other.path, one))
-        });
+        let written = |held: &[Download], path: &Path| {
+            held.iter().any(|one| one.writing() && same_path(&one.path, path))
+        };
+        let (path, mut held) = loop {
+            let path =
+                free_path(folder, &name, |one| on_disk(one) || written(&self.held.held(), one));
+            let held = self.held.held();
+            if !written(&held, &path) {
+                break (path, held);
+            }
+        };
         let made = Download {
             id: held.last().map_or(1, |last| last.id + 1).max(now_ms()),
             tab: crate::web_tabs::opened_for(page).unwrap_or_default().to_string(),
@@ -130,10 +135,10 @@ impl Downloads {
             ended: false,
         };
         held.push(made.clone());
-        Some(made)
+        made
     }
     fn finish(&self, url: &str, path: Option<&Path>, success: bool) -> Option<Download> {
-        let mut held = self.held.lock().ok()?;
+        let mut held = self.held.held();
         let one = held.iter_mut().find(|one| {
             one.writing()
                 && match path {
@@ -143,8 +148,10 @@ impl Downloads {
         })?;
         if one.state == State::Cancelled {
             one.ended = true;
+            let path = one.path.clone();
+            drop(held);
             if success {
-                let _ = std::fs::remove_file(&one.path);
+                let _ = std::fs::remove_file(path);
             }
             return None;
         }
@@ -155,7 +162,7 @@ impl Downloads {
         Some(one.clone())
     }
     fn moved(&self, path: &Path, received: u64, total: Option<u64>) -> Option<Download> {
-        let mut held = self.held.lock().ok()?;
+        let mut held = self.held.held();
         let one =
             held.iter_mut().find(|one| one.state == State::Going && same_path(&one.path, path))?;
         one.received = received;
@@ -163,35 +170,32 @@ impl Downloads {
         Some(one.clone())
     }
     fn going_from(&self, page: &str, url: &str, taken: &[u64]) -> Option<(u64, PathBuf)> {
-        self.held.lock().ok().and_then(|held| {
-            held.iter()
-                .filter(|one| one.page == page && one.url == url)
-                .find(|one| one.state == State::Going && !taken.contains(&one.id))
-                .map(|one| (one.id, one.path.clone()))
-        })
+        self.held
+            .held()
+            .iter()
+            .filter(|one| one.page == page && one.url == url)
+            .find(|one| one.state == State::Going && !taken.contains(&one.id))
+            .map(|one| (one.id, one.path.clone()))
     }
     fn going_to(&self, id: u64) -> Option<PathBuf> {
-        self.held.lock().ok().and_then(|held| {
-            held.iter()
-                .find(|one| one.id == id && one.state == State::Going)
-                .map(|one| one.path.clone())
-        })
+        self.held
+            .held()
+            .iter()
+            .find(|one| one.id == id && one.state == State::Going)
+            .map(|one| one.path.clone())
     }
     fn cancelled(&self, id: u64) -> Option<Download> {
-        let mut held = self.held.lock().ok()?;
+        let mut held = self.held.held();
         let one = held.iter_mut().find(|one| one.id == id && one.state == State::Going)?;
         one.state = State::Cancelled;
         Some(one.clone())
     }
     fn saved(&self, id: u64) -> Result<PathBuf, String> {
         self.held
-            .lock()
-            .ok()
-            .and_then(|held| {
-                held.iter()
-                    .find(|one| one.id == id && one.state == State::Done)
-                    .map(|one| one.path.clone())
-            })
+            .held()
+            .iter()
+            .find(|one| one.id == id && one.state == State::Done)
+            .map(|one| one.path.clone())
             .ok_or_else(|| "that download is not in the folder".to_string())
     }
 }
@@ -340,10 +344,8 @@ fn heard(app: &AppHandle, page: &str, window: &str, event: DownloadEvent<'_>) ->
             };
             let _ = std::fs::create_dir_all(&folder);
             let made = downloads.start(page, url.as_str(), destination, &folder);
-            if let Some(made) = &made {
-                destination.clone_from(&made.path);
-            }
-            made
+            destination.clone_from(&made.path);
+            Some(made)
         }
         DownloadEvent::Finished { url, path, success } => {
             let ended = downloads.finish(url.as_str(), path.as_deref(), success);
@@ -366,16 +368,14 @@ pub fn linger(app: &AppHandle, page: &str) -> bool {
     if !downloads.busy(page) {
         return false;
     }
-    if let Ok(mut lingering) = downloads.lingering.lock() {
-        lingering.insert(page.to_string());
-    }
+    downloads.lingering.held().insert(page.to_string());
     true
 }
 pub fn lingers(app: &AppHandle, page: &str) -> bool {
-    held(app).lingering.lock().is_ok_and(|lingering| lingering.contains(page))
+    held(app).lingering.held().contains(page)
 }
 pub fn revive(app: &AppHandle, page: &str) -> bool {
-    held(app).lingering.lock().is_ok_and(|mut lingering| lingering.remove(page))
+    held(app).lingering.held().remove(page)
 }
 fn settle(app: &AppHandle, page: &str) {
     let closing = app.clone();
@@ -394,7 +394,7 @@ fn now_ms() -> u64 {
 #[tauri::command(async)]
 pub fn web_downloads(app: AppHandle) -> Vec<Download> {
     restore(&app);
-    held(&app).held.lock().map(|held| held.clone()).unwrap_or_default()
+    held(&app).held.held().clone()
 }
 #[tauri::command]
 pub async fn web_download_open(app: AppHandle, id: u64) -> Result<(), String> {
@@ -519,7 +519,7 @@ mod progress {
         let mut begun = BEGUN.held();
         let found = (0..begun.len()).find(|&at| begun[at].id == Some(id)).or_else(|| {
             let downloads = held(app);
-            let list = downloads.held.lock().ok()?;
+            let list = downloads.held.held();
             let one = list.iter().find(|one| one.id == id)?;
             begun.iter().position(|begun| {
                 begun.id.is_none() && begun.view == one.page && begun.url == one.url
@@ -714,7 +714,7 @@ mod tests {
     }
     const PAGE: &str = "web-t1/global";
     fn begun(downloads: &Downloads, url: &str, file: &str) -> super::Download {
-        downloads.start(PAGE, url, Path::new(file), &tmp()).expect("started")
+        downloads.start(PAGE, url, Path::new(file), &tmp())
     }
     #[test]
     fn two_downloads_of_one_name_at_once_get_two_files() {
@@ -774,9 +774,7 @@ mod tests {
         assert_eq!((one.tab.as_str(), one.page.as_str()), ("t1", PAGE));
         assert!(downloads.busy(PAGE) && !downloads.busy(OTHER));
         assert_eq!(downloads.going_from(OTHER, "https://x.example/f", &[]), None);
-        let two = downloads
-            .start(OTHER, "https://x.example/f", Path::new("f.pdf"), &tmp())
-            .expect("started");
+        let two = downloads.start(OTHER, "https://x.example/f", Path::new("f.pdf"), &tmp());
         assert_eq!(two.tab, "t1");
         downloads.cancelled(one.id).expect("stopped");
         assert!(!downloads.busy(PAGE) && downloads.busy(OTHER));

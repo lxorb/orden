@@ -692,19 +692,7 @@ fn write_record(file: &Path, record: &Record) -> Result<(), String> {
     let parent = file.parent().ok_or_else(|| "a session has a folder".to_owned())?;
     std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let bytes = serde_json::to_vec(record).map_err(|error| error.to_string())?;
-    let part = file.with_extension(format!("{}.part", std::process::id()));
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options
-        .open(&part)
-        .and_then(|mut one| one.write_all(&bytes))
-        .and_then(|()| std::fs::rename(&part, file))
-        .map_err(|error| {
-            let _ = std::fs::remove_file(&part);
-            error.to_string()
-        })
+    orden_base::paths::write_privately(file, &bytes)
 }
 pub fn read_record(file: &Path) -> Option<Record> {
     let bytes = std::fs::read(file).ok().filter(|bytes| bytes.len() <= 4096)?;

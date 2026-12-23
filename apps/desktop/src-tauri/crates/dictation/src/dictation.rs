@@ -197,6 +197,7 @@ async fn fetch_one(
     }
     .await;
     moved(unsaid);
+    let written = written.and_then(|()| file.sync_all().map_err(|error| error.to_string()));
     drop(file);
     let checked = written.and_then(|()| {
         if size == pin.size && hex(&hash.finalize()) == pin.sha256 {
@@ -206,7 +207,7 @@ async fn fetch_one(
         }
     });
     match checked {
-        Ok(()) => fs::rename(&part, path).map_err(|error| error.to_string()),
+        Ok(()) => orden_base::carry::replace(&part, path).map_err(|error| error.to_string()),
         Err(error) => {
             let _ = fs::remove_file(&part);
             Err(error)

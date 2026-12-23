@@ -14,6 +14,7 @@ use super::changes::gone;
 use super::listing::{asked, listed, touches, Entry};
 use super::reach::{Explored, Use};
 use orden_base::paths::{first_spot, inside, path_key, same_path, taken};
+use orden_base::Held as _;
 
 const PROGRESS: &str = "explorer://progress";
 const FOUND: &str = "explorer://found";
@@ -31,14 +32,13 @@ struct Job {
 }
 impl Job {
     fn begin(id: &str) -> Self {
-        let early = CANCELLED_EARLY.lock().is_ok_and(|mut early| {
+        let early = {
+            let mut early = CANCELLED_EARLY.held();
             let was = early.iter().position(|one| one == id);
             was.and_then(|at| early.remove(at)).is_some()
-        });
+        };
         let stop = Arc::new(AtomicBool::new(early));
-        if let Ok(mut running) = RUNNING.lock() {
-            running.insert(id.to_owned(), Arc::clone(&stop));
-        }
+        RUNNING.held().insert(id.to_owned(), Arc::clone(&stop));
         Self { id: id.to_owned(), stop }
     }
     fn stopped(&self) -> bool {
@@ -47,25 +47,20 @@ impl Job {
 }
 impl Drop for Job {
     fn drop(&mut self) {
-        if let Ok(mut running) = RUNNING.lock() {
-            running.remove(&self.id);
-        }
+        RUNNING.held().remove(&self.id);
     }
 }
 #[tauri::command]
 pub fn explorer_cancel(job: String) {
-    if let Ok(running) = RUNNING.lock() {
-        if let Some(stop) = running.get(&job) {
-            stop.store(true, Ordering::Relaxed);
-            return;
-        }
+    if let Some(stop) = RUNNING.held().get(&job) {
+        stop.store(true, Ordering::Relaxed);
+        return;
     }
-    if let Ok(mut early) = CANCELLED_EARLY.lock() {
-        if early.len() >= MOST_CANCELLED_EARLY {
-            early.pop_front();
-        }
-        early.push_back(job);
+    let mut early = CANCELLED_EARLY.held();
+    if early.len() >= MOST_CANCELLED_EARLY {
+        early.pop_front();
     }
+    early.push_back(job);
 }
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]

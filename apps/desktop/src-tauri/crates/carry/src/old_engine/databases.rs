@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use orden_base::carry::entries_of;
+use orden_base::carry::{entries_of, rename_new};
 use rusqlite::types::Value as Column;
 use serde_json::{json, Map, Value};
 
@@ -30,7 +30,7 @@ pub(super) fn carry_chromium(old: &Path, profile: &Path) -> Result<bool, String>
         let half = to.join(carrying);
         let _ = fs::remove_dir_all(&half);
         copied(&entry.path(), &half).map_err(|error| error.to_string())?;
-        fs::rename(&half, &target).map_err(|error| error.to_string())?;
+        rename_new(&half, &target).map_err(|error| error.to_string())?;
         carried = true;
     }
     Ok(carried)

@@ -291,7 +291,7 @@ async fn saved(
     drop(file);
     let held = trees.taken().await;
     let written = written.and_then(|()| match &held {
-        Ok(_) => std::fs::rename(&part, path).map_err(|why| failing(why.to_string())),
+        Ok(_) => orden_base::carry::replace(&part, path).map_err(|why| failing(why.to_string())),
         Err(busy) => Err(failing(busy.clone())),
     });
     if written.is_err() {

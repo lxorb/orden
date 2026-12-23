@@ -309,7 +309,7 @@ pub async fn download(
         .map_err(|why| Failure::of_disk(&why))?;
     let home = engines.folder.join(version);
     let _ = fs::remove_dir_all(&home);
-    fs::rename(&fresh, &home).map_err(|why| Failure::of_disk(&why))?;
+    orden_base::carry::rename_new(&fresh, &home).map_err(|why| Failure::of_disk(&why))?;
     let _ = fs::remove_file(&part);
     tell(Heard::Done { version: version.to_owned() });
     Ok(engines.binary_of(version))

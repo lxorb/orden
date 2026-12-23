@@ -947,9 +947,7 @@ export class NoteRoom implements DurableObject {
   }
   private async besideTheNote(held: Held, words: string): Promise<void> {
     const file = await this.env.DB.prepare('select * from notes where id = ?').bind(held.noteId).first<Note>()
-    if (file && !(await noteBeside(this.env, file, words, this.settling))) {
-      noted(`room ${held.noteId}`, new Error('there was nowhere free to keep it'), null)
-    }
+    if (file) await noteBeside(this.env, file, words, this.settling)
   }
   private async closeForEpoch(epoch: number, base: string): Promise<void> {
     const sockets = this.ctx.getWebSockets()
@@ -1164,17 +1162,11 @@ export class NoteRoom implements DurableObject {
     return after ? { note: after } : { refused: 'gone' }
   }
   private async keptBeside(file: Note, settling: string, kind: RoomKind) {
-    try {
-      const object = await this.env.NOTES.get(noteKey(file.space_id, file.id))
-      const wrote = object ? await object.text() : ''
-      if (!wrote || wrote === settling) return
-      if (kind === 'words' && inside(wrote, settling)) return
-      if (!(await noteBeside(this.env, file, wrote))) {
-        throw new Error('there was nowhere free to keep it')
-      }
-    } catch (wrong) {
-      noted(`room ${file.id}`, wrong instanceof Error ? wrong : new Error(String(wrong)), null)
-    }
+    const object = await this.env.NOTES.get(noteKey(file.space_id, file.id))
+    const wrote = object ? await object.text() : ''
+    if (!wrote || wrote === settling) return
+    if (kind === 'words' && inside(wrote, settling)) return
+    await noteBeside(this.env, file, wrote)
   }
 }
 function inside(from: string, to: string): boolean {
