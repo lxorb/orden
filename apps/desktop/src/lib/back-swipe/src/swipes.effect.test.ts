@@ -1,7 +1,7 @@
 import { providePort, webPages } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
-const front = vi.hoisted(() => ({ id: 't' }))
+const front = vi.hoisted(() => ({ id: 't', kind: 'note', paneId: 'p', canGoBack: true, canGoForward: false }))
 vi.mock('../../platform/src/tauri', () => ({ isDesktop: false, isMobile: false }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
@@ -11,7 +11,7 @@ vi.mock('../../workspace/src/api', () => ({
     goForward: () => undefined,
   },
 }))
-const { heard } = await import('./swipes')
+const { heard, listen } = await import('./swipes')
 const { swiping } = await import('./shown.svelte')
 const PAGE = {
   url: null,
@@ -63,5 +63,23 @@ describe('the arrow', () => {
     for (let at = 1; at < 40; at++) step(-3, at * 8)
     expect(swiping.tab).toBe('room')
     expect(measured).toBe(1)
+  })
+  test('comes for a finger from the edge that carries the view, not for one that draws', () => {
+    const stop = listen()
+    const paper = pane.appendChild(document.createElement('div'))
+    const touch = (type: string, clientX: number) =>
+      paper.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches: [{ clientX, clientY: 300 }] }))
+    const across = (gesture: string) => {
+      paper.dataset.gesture = gesture
+      swiping.tab = null
+      touch('touchstart', 4)
+      for (let x = 8; x < 200; x += 4) touch('touchmove', x)
+      const came = swiping.tab
+      touch('touchcancel', 200)
+      return came
+    }
+    fresh('edge')
+    expect(['pan', 'draw', 'lasso'].map(across)).toEqual(['edge', null, null])
+    stop()
   })
 })

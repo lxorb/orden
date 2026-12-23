@@ -1314,6 +1314,7 @@
   class="canvas orden-host"
   class:narrowed
   style:cursor
+  data-gesture={gesture?.kind}
   bind:this={host}
   role="application"
   aria-roledescription="Canvas"
