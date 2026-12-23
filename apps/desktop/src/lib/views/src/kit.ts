@@ -5,7 +5,7 @@ import { rootedAt } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { notePath, writeRow } from './act'
 import { addNote } from './add'
-import type { Taken } from './drag.svelte'
+import { type Taken, takenBy } from './drag.svelte'
 import { dropInto } from './drop'
 import { keyWritten, type Place, valuesAt } from './columns'
 import { pressButton } from './press'
@@ -94,7 +94,7 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
       const by = property ?? live.view?.groupBy?.property
       if (by === undefined || !writes(row)) return
       const written = live.base ? keyWritten(live.base, by, key, live.rows) : key
-      const change = dropInto(by, written, row, from?.property === by ? from.key : null)
+      const change = dropInto(by, written, row, takenBy(by, from)?.key ?? null)
       if (change) void writeRow(row, change)
     },
     add(group, template) {

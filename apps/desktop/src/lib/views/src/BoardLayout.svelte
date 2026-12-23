@@ -40,7 +40,7 @@
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
   import { displayName, editorOf, isWhen, keyWritten, optionAt, optionsAt } from './columns'
-  import { dragging, droppable, placeAmong, type Point, type Taken } from './drag.svelte'
+  import { dragging, droppable, placeAmong, type Point, type Taken, takenBy } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
     addOption,
@@ -235,10 +235,10 @@
     const lane = there && toLane !== undefined ? toLane : onlyPlace(row, sub, group?.sub)?.key
     return { column: group ? groupName(group.key) : null, lane: lane === undefined ? null : groupName(lane) }
   }
-  const takenHere = (from: Taken | undefined): Where | null =>
-    from && from.property === property
-      ? { column: groupName(from.key), lane: from.lane === undefined ? null : groupName(from.lane) }
-      : null
+  function takenHere(from: Taken | undefined): Where | null {
+    const own = takenBy(property, from)
+    return own && { column: groupName(own.key), lane: own.lane === undefined ? null : groupName(own.lane) }
+  }
   function land(
     row: Row,
     from: Taken | undefined,
@@ -377,6 +377,7 @@
   export function add() {
     const first = phone ? phoneColumn : shownGroups[0]
     if (first) openNew(first)
+    else kit.add()
   }
   const rover = $derived.by(() => {
     if (focus) {

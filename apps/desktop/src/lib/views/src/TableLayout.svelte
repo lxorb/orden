@@ -48,9 +48,9 @@
   })
   let at = $state.raw<{ line: Line; column: string; among: Line[]; edits: boolean } | null>(null)
   const editorAt = (column: string) => (live.base ? editorOf(live.base, column, live.rows) : 'none')
-  const editing = $derived(
-    at?.edits === true && at.line.kind === 'row' && typedIn(editorAt(at.column)) && kit.writes(at.line.row),
-  )
+  const typable = (line: Line, column: string) =>
+    line.kind === 'row' && typedIn(editorAt(column)) && kit.writes(line.row)
+  const editing = $derived(at?.edits === true && typable(at.line, at.column))
   const lines = $derived.by(() => {
     if (!at || !editing) return fresh
     const now = new Map(fresh.map((line) => [line.id, line]))
@@ -105,7 +105,7 @@
     const line = lines[index]
     const column = columns[place]
     if (line === undefined || column === undefined) return
-    at = { line, column, among: lines, edits }
+    at = { line, column, among: lines, edits: edits && typable(line, column) }
   }
   function stop(line: Line, column: string) {
     if (at?.line.id === line.id && at.column === column) at = { ...at, edits: false }

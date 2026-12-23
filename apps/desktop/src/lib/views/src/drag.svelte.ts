@@ -10,6 +10,8 @@ export interface Taken {
   key: Value
   lane?: Value | undefined
 }
+export const takenBy = (property: string | undefined, from: Taken | undefined): Taken | null =>
+  from?.property === property ? (from ?? null) : null
 type Take = (row: Row, at: Point, place: HTMLElement, from: Taken | undefined) => void
 const SLOP = 4
 export const HOLD = 350
