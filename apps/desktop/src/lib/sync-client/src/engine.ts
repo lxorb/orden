@@ -14,7 +14,6 @@ import {
   carried,
   described,
   intended,
-  kindOfName,
   made,
   mergeableAfter,
   moved,
@@ -25,8 +24,9 @@ import {
 } from './create'
 import { arrived, holdsDocuments, standingIn, UNPROVEN } from './arrived'
 import type { Doc } from './docs'
+import { going } from './early'
 import { HeldList, type Names } from './held'
-import { holdsDocument, unixLines } from './kinds'
+import { holdsDocument } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
 import { claimed, restNoLonger, waitsForBytes } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
@@ -413,7 +413,17 @@ export class Engine implements AskedEngine {
     const now = this.placed(to)
     const entry = was?.space.at(was.path)
     if (was && was.space !== now?.space) {
-      await this.leaving(was, entry?.id, run)
+      await this.going(was, () => this.leaving(was, entry?.id, run))
+      return
+    }
+    if (was && !this.core.firsts.has(was.space.id)) {
+      const release = await this.handle(was, entry?.id, [from, to])
+      try {
+        await run()
+        await this.moved(from, to)
+      } finally {
+        release()
+      }
       return
     }
     if (!was || !now || !entry || was.space !== now.space || inForeignCopy(now.path) || (await this.heldPaper(to))) {
@@ -455,11 +465,29 @@ export class Engine implements AskedEngine {
     const placed = this.placed(path)
     const release = await this.handle(placed, placed?.space.at(placed.path)?.id, [path])
     try {
-      const hash = placed && !this.core.firsts.has(placed.space.id) ? await this.hashAt(placed.space, path) : ''
-      const back = await run()
-      await this.core.use(() => this.remove(path, 'person', typeof back === 'string' ? back : undefined, hash))
+      const back = await (placed ? this.going(placed, run) : run())
+      await this.core.use(() => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
     } finally {
       release()
+    }
+  }
+  private async going<T>({ space, path }: Placed, run: () => Promise<T>): Promise<T> {
+    const { core } = this
+    if (core.firsts.has(space.id)) return run()
+    const gone = await going(core, space, path)
+    const added = [...gone.keys()].filter((one) => !core.early.get(space.id)?.has(one))
+    const goes = (next: Parameters<typeof core.goes>[1]) => {
+      core.goes(space.id, next)
+      return core.commit()
+    }
+    await goes((was) => new Map([...gone, ...was]))
+    try {
+      const ran = await run()
+      await goes((was) => was)
+      return ran
+    } catch (error) {
+      await goes((was) => new Map([...was].filter(([one]) => !added.includes(one))))
+      throw error
     }
   }
   private async handle(placed: Placed | null, id: string | undefined, paths: readonly string[]): Promise<() => void> {
@@ -630,29 +658,19 @@ export class Engine implements AskedEngine {
       return done
     })
   }
-  private async hashAt({ disk }: SpaceState, path: string): Promise<string> {
-    const world = this.core.world
-    if (!holdsDocument(kindOfName(path))) {
-      const bytes = await disk.readBytes(path)
-      return bytes && world.blobs ? world.blobs.hash(bytes) : ''
-    }
-    const seen = await disk.look(path)
-    return seen.kind === 'text' ? world.digest(unixLines(seen.text)) : ''
-  }
-  private async remove(path: string, by: 'person' | Absent, back?: string, hash = ''): Promise<void> {
+  private async remove(path: string, by: 'person' | Absent, back?: string): Promise<void> {
     const placed = this.placed(path)
     if (!placed) return
     if (await placed.space.disk.evicted(path)) return
     const { space } = placed
     await hashWritten(this.core, space, atOrUnder(space, placed.path))
-    this.core.removedEarly(space.id, placed.path, { hash, id: space.at(placed.path)?.id ?? null })
     removed(this.core, space, placed.path, by, back)
     await this.core.commit()
     await this.settle(placed.space)
     await this.held.refresh()
   }
   private async settle(space: SpaceState) {
-    await settleDisk(this.core, space, !isLocal(space.id))
+    if (this.core.firsts.has(space.id)) await settleDisk(this.core, space, !isLocal(space.id))
   }
   foldWritten(id: string): Promise<void> {
     return this.core.use(async () => {

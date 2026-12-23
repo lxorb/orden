@@ -2,19 +2,19 @@ import { holderOf } from '@orden/markdown/pages'
 import type { Mirror, Moving, Tracked, Untold } from '../../sync-mirror/src/api'
 import { holdsDocuments, UNPROVEN } from './arrived'
 import type { Core } from './core'
-import { deleted, kindOfName, made, moved, unsent } from './create'
+import { deleted, kindOfName, made, moved } from './create'
 import { MINE } from './docs'
+import { deletedEarly, deletesTold, pullWhole, wentEarly } from './early'
+import type { Early } from './records'
 import { copyPath, writeCopy } from './held'
 import { readFeed } from './pass'
 import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
-import type { Early } from './records'
 import { keepLosers } from './rejoin'
 import { absentFrom, judgeRoot, type SeenRoot } from '../../platform/src/api'
 import { project, wrote } from './project'
 import type { EntryRow } from './store'
-import { pullResponseOf, PULL_BATCH, type FeedItem } from '@orden/sync-core'
-import * as Y from 'yjs'
+import type { FeedItem } from '@orden/sync-core'
 import type { RootDisk } from './root-disk'
 import { wordsToKeep } from './world'
 
@@ -25,7 +25,6 @@ export interface V1Space extends SeenRoot {
   untold?: Readonly<Record<string, Untold>>
   drives?: Readonly<Record<string, string>>
 }
-const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
 interface Matched {
   entry: EntryRow
   item: FeedItem
@@ -34,17 +33,33 @@ interface Matched {
 }
 export async function firstPass(
   core: Core,
-  space: SpaceState,
+  { id }: SpaceState,
   v1: V1Space | null,
   carried: ReadonlyMap<string, string> = new Map(),
 ): Promise<boolean> {
-  const life = core.life
-  const alive = () => core.life === life
-  const world = core.world
+  const { life } = core
+  const ids = new Map(carried)
+  for (;;) {
+    const [space, early] = [core.spaces.get(id), core.early.get(id)]
+    if (!space) return false
+    const passed = await attempt(core, space, v1, ids)
+    const again = passed === 'again' || (!passed && core.early.get(id) !== early)
+    if (!again || core.life !== life) return passed === true
+  }
+}
+async function attempt(
+  core: Core,
+  space: SpaceState,
+  v1: V1Space | null,
+  carried: Map<string, string>,
+): Promise<boolean | 'again'> {
+  const { life, world } = core
+  const said = core.early.get(space.id)
+  const early = said ?? new Map<string, Early>()
+  const alive = () => core.life === life && core.spaces.get(space.id) === space && core.early.get(space.id) === said
   const full = (path: string) => world.join(space.row.root, path)
-  const byPerson = (path: string) =>
-    !!v1?.notes[path]?.removed ||
-    [...(core.early.get(space.id)?.keys() ?? [])].some((one) => `${space.key(path)}/`.startsWith(`${space.key(one)}/`))
+  const went = wentEarly(early, (path) => space.key(path))
+  const byPerson = (path: string) => !!v1?.notes[path]?.removed || went(path)
   const listing = async (disk: RootDisk) => {
     const listed = await disk.list()
     if (listed === null) return null
@@ -72,7 +87,12 @@ export async function firstPass(
   }
   if (!(await lookNow())) return false
   if ((await world.account.ask('prepare', {}, space.id)) === null || !alive()) return false
-  space.says({ cursor: 0 })
+  for (const { id, seq, kind, local_path } of space.entries.values()) {
+    if (seq === null && kind !== 'folder' && local_path) carried.set(space.key(local_path), id)
+  }
+  core.startOver(space.id)
+  space = core.spaces.get(space.id) ?? space
+  await core.commit()
   const items = new Map<string, FeedItem>()
   if (!(await readFeed(core, space, alive, (item) => items.set(item.id, item)))) return false
   const look = await lookNow()
@@ -85,9 +105,13 @@ export async function firstPass(
     const holder = one.dir ? null : holderOf(one.path)
     return holder === null || !notes.has(space.key(holder))
   })
+  const gone = await deletedEarly(core, space, early, items, (path) => v1?.notes[path]?.hash, alive)
+  if (!gone) return false
+  if (gone.size && space.outbox.length) return 'again'
+  deletesTold(core, space, items, gone)
   const wanted = space.paths()
   const matched: Matched[] = []
-  const claimed = new Set<string>()
+  const claimed = new Set(gone.keys())
   const untold = Object.entries(v1?.untold ?? {}).filter(([id, one]) => v1?.notes[one.from]?.id === id)
   const left = new Set(untold.map(([, one]) => one.from))
   const away = new Set(untold.map(([id]) => id))
@@ -210,7 +234,7 @@ export async function firstPass(
     if (folder.parent !== null) vacated.add(folder.parent)
   }
   for (const stray of strays) {
-    if (stray.dir || renamed.some((one) => one.path === stray.path)) continue
+    if (stray.dir || space.at(stray.path) || renamed.some((one) => one.path === stray.path)) continue
     const document = !!shapeOf(kindOfName(stray.path))
     if (!document && !world.blobs) continue
     const kept = document ? await wordsToKeep(space.disk, full(stray.path)) : {}
@@ -227,80 +251,9 @@ export async function firstPass(
     await space.disk.move(full(path), full(copy), 'file')
     await made(core, space, { path: copy, folder: false })
   }
-  for (const asked = new Set<string>(); ;) {
-    if (!alive()) return false
-    const early = [...(core.early.get(space.id) ?? [])].filter(([path]) => !asked.has(path))
-    if (!early.length) break
-    for (const [path] of early) asked.add(path)
-    if (!(await deletedEarly(core, space, items, early, alive))) return false
-  }
-  if (!(await space.disk.here())) return false
+  if (!(await space.disk.here()) || !alive()) return false
   core.firstDone(space.id)
   await core.commit()
-  return true
-}
-async function pullWhole<T extends { entry: EntryRow; item: FeedItem }>(
-  core: Core,
-  space: SpaceState,
-  needs: readonly T[],
-  alive: () => boolean,
-  each: (one: T, update: Uint8Array, seq: number) => Promise<void>,
-): Promise<boolean> {
-  for (let at = 0; at < needs.length; at += PULL_BATCH) {
-    let batch = needs.slice(at, at + PULL_BATCH)
-    while (batch.length) {
-      const reply = await core.world.account.ask(
-        'pull',
-        {
-          docs: batch.map((one) => ({
-            id: one.entry.id,
-            epoch: one.item.epoch ?? 1,
-            sv: EMPTY_SV,
-          })),
-          part: true,
-        },
-        space.id,
-      )
-      if (!alive() || reply === null) return false
-      const answered = new Map((pullResponseOf(reply)?.docs ?? []).map((doc) => [doc.id, doc]))
-      for (const one of batch) {
-        const whole = answered.get(one.entry.id)
-        if (whole && 'update' in whole) await each(one, whole.update, whole.seq)
-      }
-      const left = batch.filter((one) => !answered.has(one.entry.id))
-      if (left.length === batch.length) return false
-      batch = left
-    }
-  }
-  return true
-}
-async function deletedEarly(
-  core: Core,
-  space: SpaceState,
-  items: ReadonlyMap<string, FeedItem>,
-  early: readonly (readonly [string, Early])[],
-  alive: () => boolean,
-): Promise<boolean> {
-  const found: { entry: EntryRow; item: FeedItem; hash: string }[] = []
-  for (const [path, { hash, id }] of early) {
-    const entry = space.entries.get(id ?? space.wantedAt(path)[0] ?? '')
-    const item = entry && items.get(entry.id)
-    if (!entry || !item || entry.deleted || entry.kind === 'folder') continue
-    if ((await space.disk.look(core.world.join(space.row.root, path))).kind !== 'gone') continue
-    found.push({ entry, item, hash })
-  }
-  const seen = new Map(found.map((one) => [one.entry.id, one.hash !== '' && one.hash === one.item.hash]))
-  const documents = found.filter((one) => shapeOf(one.entry.kind))
-  const pulled = await pullWhole(core, space, documents, alive, async (one, update) => {
-    const words = fileOfUpdates(shapeOf(one.entry.kind) ?? 'words', update)
-    seen.set(one.entry.id, one.hash === (await core.world.digest(unixLines(words))))
-  })
-  if (!pulled) return false
-  for (const { entry, item } of found) {
-    unsent(space, entry.id)
-    space.put(entry, { local_path: '' })
-    deleted(core, space, entry.id, seen.get(entry.id) ? item.seq : 0, 'person')
-  }
   return true
 }
 interface Renamed {

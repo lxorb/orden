@@ -119,7 +119,7 @@ export class Core {
   private readonly sent = new Map<string, readonly string[]>()
   readonly wants = new Map<string, Wants>()
   readonly firsts = new Set<string>()
-  readonly early = new Map<string, Map<string, Early>>()
+  readonly early = new Map<string, ReadonlyMap<string, Early>>()
   readonly by = new Map<string, string>()
   readonly mine = new Set<string>()
   readonly carried = new Set<string>()
@@ -321,9 +321,18 @@ export class Core {
     this.wants.get(spaceId)?.clear()
     this.spaces.delete(spaceId)
     this.wants.delete(spaceId)
+    this.early.delete(spaceId)
     for (const table of ['entries', 'outbox'] as const) this.owed(`${table} of ${spaceId}`, () => clear(table, spaceId))
     this.owe('spaces', spaceId)
-    for (const key of [orderKey, goneKey, unsureKey, keepKey, rootKey]) this.owe('meta', key(spaceId))
+    for (const key of [orderKey, goneKey, unsureKey, keepKey, rootKey, earlyKey]) this.owe('meta', key(spaceId))
+  }
+  startOver(spaceId: string): void {
+    const row = this.spaces.get(spaceId)?.row
+    if (!row) return
+    const early = this.early.get(spaceId)
+    this.forgetSpace(spaceId)
+    this.addSpace(spaceId, row.root, row.role)
+    if (early) this.goes(spaceId, () => early)
   }
   firstDone(spaceId: string): void {
     this.firsts.add(spaceId)
@@ -332,11 +341,11 @@ export class Core {
     this.owe('meta', earlyKey(spaceId))
     this.owe('meta', carriedKey(this.spaces.get(spaceId)?.row.root ?? ''))
   }
-  removedEarly(spaceId: string, path: string, early: Early): void {
-    if (this.firsts.has(spaceId)) return
-    const known = this.early.get(spaceId) ?? new Map<string, Early>()
-    this.early.set(spaceId, known.set(path, early))
-    this.owe('meta', earlyKey(spaceId), () => earlyRow(spaceId, known))
+  goes(spaceId: string, next: (was: Map<string, Early>) => ReadonlyMap<string, Early>): void {
+    if (this.firsts.has(spaceId) || !this.spaces.has(spaceId)) return
+    const early = next(new Map(this.early.get(spaceId)))
+    this.early.set(spaceId, early)
+    this.owe('meta', earlyKey(spaceId), () => earlyRow(spaceId, early))
   }
   rootSeen(space: SpaceState, { rootId, left }: RootMark): void {
     Object.assign(space, { rootId, left })

@@ -807,8 +807,7 @@ class Runner {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried)))) {
               offline = true
-              engine.core.forgetSpace(id)
-              engine.core.addSpace(id, space.row.root, space.row.role)
+              engine.core.startOver(id)
               await engine.core.commit()
               return
             }
