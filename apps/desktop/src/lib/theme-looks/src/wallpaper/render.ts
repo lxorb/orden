@@ -68,7 +68,7 @@ function heldColours(pixels: Uint8ClampedArray): { span: Span; mean: string } {
   const { least, most, mean } = measured(pixels)
   return { span: { least, most }, mean: hexOf(mean) }
 }
-export function made(source: Drawable, blur: number, tone: Tone, screen: number, focus: [number, number]): Held {
+export function made(source: Drawable, blur: number, tone: Tone, screen: number): Omit<Held, 'focus'> {
   const side = sideFor(blur, screen)
   const [width, height] = fitted(source.width, source.height, side)
   const { canvas, context } = drawn(source, width, height)
@@ -81,7 +81,6 @@ export function made(source: Drawable, blur: number, tone: Tone, screen: number,
     blur,
     tone: toneKey(tone),
     ...heldColours(pixels),
-    focus,
   }
 }
 export async function sharp(

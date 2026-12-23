@@ -4,6 +4,7 @@ import { settle } from '../../../../../test/effects/settle'
 
 const faked = vi.hoisted(() => ({
   blurs: [] as number[],
+  named: undefined as string | null | undefined,
   kept: new Map<string, unknown>(),
   theme: null as null | {
     id: string
@@ -50,9 +51,12 @@ vi.mock('./render', () => ({
   toneKey: () => 'tone',
 }))
 vi.mock('./kept', () => ({
-  keepSource: async () => true,
+  keepSource: async () => {
+    await settle()
+    faked.named = localStorage.getItem('orden:wallpaper')
+  },
   keptSource: async () => null,
-  forgetSource: async () => true,
+  forgetSource: async () => undefined,
 }))
 vi.mock('./settings', () => ({
   toneOf: () => ({ saturation: 1 }),
@@ -109,6 +113,15 @@ describe('a picture used as wallpaper from another theme', () => {
     await settle()
     expect(faked.blurs[0]).toBe(60)
   })
+})
+test('a picture is kept before anything names it, and one cleared meanwhile stays away', async () => {
+  const taken = wallpaper.take(new Blob(['picture']), 'light')
+  wallpaper.clear('light')
+  expect(await taken).toBe(true)
+  await settle()
+  expect(faked.named).toBeNull()
+  expect(wallpaper.held.main).toBeNull()
+  expect(localStorage.getItem('orden:wallpaper')).toBeNull()
 })
 describe('a blur changed just before the app goes', () => {
   test('is written down as it goes', async () => {
