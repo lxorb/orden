@@ -4,7 +4,6 @@ import {
   nameOf,
   relativeTo,
   samePath,
-  within,
   isRecord,
   isString,
   recordOf,
@@ -13,7 +12,7 @@ import {
   without,
 } from '../../platform/src/api'
 import { renamedIn, withoutName } from './tree-order'
-import { carriedKeys, type Moving, moving, rekeyed } from '../../file-ops/src/api'
+import { carriedKeys, keysOutside, type Moving, moving, rekeyed } from '../../file-ops/src/api'
 
 export const STORAGE_KEY = 'orden:arranged'
 export const MOST_ARRANGED = 200
@@ -214,10 +213,7 @@ export class Arranged extends SharedBySpace<{ folders: Folders }> {
     if (root === null) return
     const at = relativeTo(root, path)
     if (!at) return
-    this.mine(root, ({ folders }) => {
-      const left = Object.entries(folders).filter(([folder]) => within(at, folder, root) === null)
-      return { folders: listing(Object.fromEntries(left), at, null) }
-    })
+    this.mine(root, ({ folders }) => ({ folders: listing(keysOutside(at, folders, root), at, null) }))
   }
   async adopt(root: string, theirs: unknown, accountId: string, readOnly = false): Promise<void> {
     if (this.meets(root, { folders: arrangedMap(theirs) }, accountId, readOnly)) await this.offer(root)

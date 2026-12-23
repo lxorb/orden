@@ -13,7 +13,7 @@ import {
   without,
   withOrWithout,
 } from '../../platform/src/api'
-import { carriedKeys, type Moving, moving, rekeyed } from '../../file-ops/src/api'
+import { carriedKeys, keysOutside, type Moving, moving, rekeyed } from '../../file-ops/src/api'
 
 const STORAGE_KEY = 'orden:item-meta'
 const BURIED_KEY = 'orden:item-meta-buried'
@@ -237,12 +237,10 @@ export class ItemMetaStore extends KeptBySpace<Held> {
     if (root === null) return
     const at = relativeTo(root, path)
     if (!at) return
-    const kept = <T>(map: Record<string, T>) =>
-      Object.fromEntries(Object.entries(map).filter(([one]) => within(at, one, root) === null))
     let under: Record<string, ItemMeta> = {}
     this.alter(root, (held) => {
       under = itemsUnder(held.items, at, root)
-      return { ...held, items: kept(held.items), unsent: kept(held.unsent) }
+      return { ...held, items: keysOutside(at, held.items, root), unsent: keysOutside(at, held.unsent, root) }
     })
     if (back) this.bury(back, under)
   }

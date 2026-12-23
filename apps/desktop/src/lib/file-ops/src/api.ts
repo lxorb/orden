@@ -84,6 +84,8 @@ export function moving(from: string, to: string, root: string, into?: string | n
 }
 export const rekeyed = <T>(held: Record<string, T>, { was, now, root }: Moving): Record<string, T> =>
   Object.fromEntries(Object.entries(held).map(([path, one]) => [movedTo(path, was, now ?? '', root) ?? path, one]))
+export const keysOutside = <T>(at: string, held: Record<string, T>, root: string): Record<string, T> =>
+  Object.fromEntries(Object.entries(held).filter(([path]) => within(at, path, root) === null))
 export function carriedKeys<T>(held: Record<string, T>, move: Moving) {
   const { left, went } = carried(
     Object.entries(held),

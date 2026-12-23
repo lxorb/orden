@@ -1,13 +1,5 @@
-import {
-  insideItsSpace,
-  relativeTo,
-  within,
-  isRecord,
-  isString,
-  SharedBySpace,
-  withOrWithout,
-} from '../../platform/src/api'
-import { carriedKeys, moving, rekeyed } from '../../file-ops/src/api'
+import { insideItsSpace, relativeTo, isRecord, isString, SharedBySpace, withOrWithout } from '../../platform/src/api'
+import { carriedKeys, keysOutside, moving, rekeyed } from '../../file-ops/src/api'
 
 const STORAGE_KEY = 'orden:folder-icons'
 export const MOST_FOLDER_ICONS = 400
@@ -101,9 +93,10 @@ export class FolderIcons extends SharedBySpace<Looks> {
     if (root === null) return
     const at = relativeTo(root, path)
     if (!at) return
-    const kept = (map: Record<string, string>) =>
-      Object.fromEntries(Object.entries(map).filter(([one]) => within(at, one, root) === null))
-    this.mine(root, ({ icons, colors }) => ({ icons: kept(icons), colors: kept(colors) }))
+    this.mine(root, ({ icons, colors }) => ({
+      icons: keysOutside(at, icons, root),
+      colors: keysOutside(at, colors, root),
+    }))
   }
   adopt(root: string, theirs: unknown, theirTints: unknown, accountId: string, readOnly = false) {
     const looks: Partial<Looks> = { icons: folderIconMap(theirs) }
