@@ -120,10 +120,10 @@ describe('an open document', () => {
     ])
     const writers = all
       .filter((one) => !/\.test\.ts$|^platform\/|\/test\//.test(one.at))
-      .filter((one) => /\bwriteInTurn\b/.test(one.text))
+      .filter((one) => /\bwriteNoteOver\b/.test(one.text))
       .map((one) => one.at)
       .sort()
-    expect(writers).toEqual(['file-writes/src/change-text.ts'])
+    expect(writers).toEqual(['documents/src/in-turn.ts', 'file-writes/src/change-text.ts'])
     const api = await import('../src/api')
     expect(Object.keys(api).filter((name) => /^write(Edited|To)$/.test(name))).toEqual([])
     expect('writeTo' in NoteDoc.prototype || 'wroteAs' in NoteDoc.prototype).toBe(false)

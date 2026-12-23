@@ -152,7 +152,6 @@ export {
   answered,
   asRead,
   deletedOver,
-  hearNoteWrites,
   keepVersion,
   landedAt,
   look,
@@ -164,7 +163,6 @@ export {
   saidElsewhere,
   writeArrivedOver,
   writeBytesOver,
-  writeInTurn,
   writeNoteNew,
   writeNoteOver,
 } from './note-files'
