@@ -4,7 +4,6 @@ use std::borrow::Cow;
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::str::from_utf8;
 use std::time::{Duration, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::AppHandle;
@@ -23,6 +22,7 @@ use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
 
 use crate::aside::aside_of;
+use crate::encoding::{rewritten, words_in};
 
 pub use crate::space_watch::identity::{held, Held};
 pub type Identity = fn(&fs::File) -> Option<Held>;
@@ -41,19 +41,13 @@ pub fn note_words(app: &AppHandle, path: &str) -> Result<String, String> {
 }
 pub fn words_of(target: &Path) -> Result<String, String> {
     let bytes = at_most(target, MOST_NOTE_BYTES)?.ok_or(TOO_LARGE)?;
-    String::from_utf8(bytes).map(unmarked).map_err(|error| cannot("read", target, &error))
+    words_in(&bytes).ok_or_else(|| cannot("read", target, &NOT_TEXT))
 }
-const MARK: char = '\u{feff}';
-fn unmarked(words: String) -> String {
-    match words.strip_prefix(MARK) {
-        Some(rest) => rest.to_owned(),
-        None => words,
-    }
-}
+const NOT_TEXT: &str = "it is not text";
 pub fn words_stamped(target: &Path) -> Result<(String, fs::Metadata), String> {
     let (bytes, meta) = at_most_stamped(target, MOST_NOTE_BYTES)?.ok_or(TOO_LARGE)?;
-    let words = String::from_utf8(bytes).map_err(|error| cannot("read", target, &error))?;
-    Ok((unmarked(words), meta))
+    let words = words_in(&bytes).ok_or_else(|| cannot("read", target, &NOT_TEXT))?;
+    Ok((words, meta))
 }
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -93,9 +87,9 @@ fn looked_as(target: &Path, identity: Identity) -> Look {
         return unopened(target);
     };
     let token = Some(token);
-    match bytes.map(String::from_utf8) {
-        Some(Ok(words)) => Look::Text { text: unmarked(words), token },
-        _ => Look::Unread { token },
+    match bytes.as_deref().and_then(words_in) {
+        Some(text) => Look::Text { text, token },
+        None => Look::Unread { token },
     }
 }
 fn unopened(target: &Path) -> Look {
@@ -245,10 +239,7 @@ pub fn written_if(
     was: &Was,
     identity: Identity,
 ) -> Result<Wrote, String> {
-    let shape = |read: &[u8]| {
-        let words = from_utf8(read).ok()?;
-        Some(Cow::Owned(shaped(crlf_in(read), words.starts_with(MARK), content).into_bytes()))
-    };
+    let shape = |read: &[u8]| rewritten(read, content).map(Cow::Owned);
     let today = || note_written(spaces, target, shown, content);
     written_over(target, was, identity, content.as_bytes(), shape, today)
 }
@@ -286,11 +277,12 @@ fn written_over<'a>(
     today().map(|()| Wrote::Landed(None))
 }
 fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Result<(), String> {
-    if fs::symlink_metadata(target).is_ok_and(|meta| meta.is_file()) && words_of(target).is_err() {
+    let read = at_most(target, MOST_NOTE_BYTES).ok().flatten();
+    let body = read.and_then(|read| rewritten(&read, content));
+    if body.is_none() && fs::symlink_metadata(target).is_ok_and(|meta| meta.is_file()) {
         aside_unless_gone(spaces, target)?;
     }
-    let body = as_written(target, content);
-    write_file(target, shown, body.as_bytes())
+    write_file(target, shown, body.as_deref().unwrap_or(content.as_bytes()))
 }
 fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
     match crate::trash::set_aside(spaces, target) {
@@ -303,40 +295,6 @@ fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
         done => done.map(drop),
     }
 }
-fn as_written(target: &Path, content: &str) -> String {
-    shaped(crlf(target), marked(target), content)
-}
-fn shaped(crlf: bool, marked: bool, content: &str) -> String {
-    let body =
-        if crlf { content.replace("\r\n", "\n").replace('\n', "\r\n") } else { content.to_owned() };
-    if marked && !body.starts_with(MARK) {
-        format!("{MARK}{body}")
-    } else {
-        body
-    }
-}
-fn marked(target: &Path) -> bool {
-    let Ok(mut file) = opened_file(target) else {
-        return false;
-    };
-    let mut head = [0_u8; 3];
-    file.read_exact(&mut head).is_ok() && head == [0xEF, 0xBB, 0xBF]
-}
-fn crlf(target: &Path) -> bool {
-    let Ok(file) = opened_file(target) else {
-        return false;
-    };
-    let mut head = [0_u8; HEAD];
-    let Ok(read) = (&file).take(HEAD as u64).read(&mut head) else {
-        return false;
-    };
-    crlf_in(&head[..read])
-}
-fn crlf_in(bytes: &[u8]) -> bool {
-    let head = &bytes[..bytes.len().min(HEAD)];
-    head.iter().position(|byte| *byte == b'\n').is_some_and(|at| at > 0 && head[at - 1] == b'\r')
-}
-const HEAD: usize = 8192;
 #[derive(serde::Deserialize)]
 struct Written {
     path: String,
@@ -957,12 +915,12 @@ mod tests {
     fn a_save_over_a_file_that_is_not_words_keeps_its_bytes_in_recently_deleted() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "note.md");
-        fs::write(&target, [0xff, 0xfe, 0x00, b'x']).expect("a file that is not words");
+        fs::write(&target, [0xff, 0x00, b'x']).expect("a file that is not words");
         write_note(target.clone(), "new\n".to_string()).expect("the write to land");
         assert_eq!(fs::read(&target).expect("the file back"), b"new\n");
         let kept = set_aside(&dir);
         assert_eq!(kept.len(), 1, "{kept:?}");
-        assert_eq!(fs::read(&kept[0]).expect("the old bytes"), [0xff, 0xfe, 0x00, b'x']);
+        assert_eq!(fs::read(&kept[0]).expect("the old bytes"), [0xff, 0x00, b'x']);
         let manifest = dir.path().join(orden_base::paths::TRASH).join("manifest.json");
         assert!(fs::read_to_string(manifest).expect("the manifest").contains("note.md"));
     }
@@ -1018,16 +976,29 @@ mod tests {
         assert!(set_aside(&dir).is_empty());
     }
     #[test]
-    fn a_utf16_file_is_set_aside_once_and_the_next_save_keeps_nothing_more() {
+    fn a_note_keeps_its_encoding_until_it_says_what_that_cannot_and_then_is_set_aside_once() {
+        use super::Wrote;
         let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "wide.md");
-        fs::write(&target, [0xff, 0xfe, b'h', 0, b'i', 0]).expect("a utf-16 file");
-        write_note(target.clone(), "one\n".to_string()).expect("the first save");
-        write_note(target.clone(), "two\n".to_string()).expect("the second save");
-        assert_eq!(fs::read(&target).expect("the file back"), b"two\n");
+        let target = path(&dir, "old.md");
+        fs::write(&target, b"Caf\xe9\r\n").expect("a windows-1252 file");
+        let at = Path::new(&target);
+        let save = |words: &str| {
+            let was = read_as(at, super::held);
+            super::written_if(dir.path(), at, &target, words, &was, super::held)
+        };
+        assert_eq!(super::words_of(at).as_deref(), Ok("Caf\u{e9}\r\n"));
+        assert_eq!(save("Caf\u{e9} \u{20ac}2\n"), Ok(Wrote::Landed(None)));
+        assert_eq!(fs::read(&target).expect("the file back"), b"Caf\xe9 \x802\r\n");
+        write_note(target.clone(), "Caf\u{e9}s\n".to_string()).expect("a save that saw nothing");
+        assert_eq!(fs::read(&target).expect("the file back"), b"Caf\xe9s\r\n");
+        assert!(set_aside(&dir).is_empty());
+        for words in ["Caf\u{e9} \u{2615}\n", "Caf\u{e9}\n"] {
+            assert_eq!(save(words), Ok(Wrote::Landed(None)));
+            assert_eq!(fs::read(&target).expect("the file back"), words.as_bytes());
+        }
         let kept = set_aside(&dir);
         assert_eq!(kept.len(), 1, "{kept:?}");
-        assert_eq!(fs::read(&kept[0]).expect("the old bytes"), [0xff, 0xfe, b'h', 0, b'i', 0]);
+        assert_eq!(fs::read(&kept[0]).expect("the old bytes"), b"Caf\xe9s\r\n");
     }
     #[cfg(unix)]
     #[test]
@@ -1326,15 +1297,6 @@ mod tests {
         fs::write(&target, b"one\r\n").expect("the file to start out with CRLF");
         write_note(target.clone(), "one\r\ntwo\n".to_string()).expect("the write to land");
         assert_eq!(fs::read(&target).expect("the file back"), b"one\r\ntwo\r\n");
-    }
-    #[test]
-    fn reads_only_the_head_of_a_file_to_answer() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "long.md");
-        let mut body = "x".repeat(super::HEAD * 2).into_bytes();
-        body.extend_from_slice(b"\r\nafter\r\n");
-        fs::write(&target, &body).expect("a long first line");
-        assert!(!super::crlf(std::path::Path::new(&target)));
     }
     #[test]
     fn a_file_takes_the_times_it_is_handed() {
