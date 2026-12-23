@@ -1,17 +1,8 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import {
-  compare,
-  explain,
-  PALETTES,
-  readBaseline,
-  ROOT,
-  RULES,
-  scanRepo,
-  scanText,
-  type Rule,
-} from '../../../scripts/kit-ratchet'
+import { count, PALETTES, RULES, scanText, seen, type Rule } from '../../../scripts/ratchets/kit-ratchet'
+import { ROOT } from './files'
 
 const COMPONENT = 'apps/desktop/src/lib/somewhere/src/Part.svelte'
 const KIT_COMPONENT = 'apps/desktop/src/lib/ui-kit/src/Part.svelte'
@@ -77,26 +68,13 @@ describe('the ratchet', () => {
       expect(scanText(path, "export const ONE = '#4285f4'\n")).toEqual([])
     expect(PALETTES.filter((path) => !existsSync(join(ROOT, path)))).toEqual([])
   })
-  test('fails a file that draws more, new ones included, and asks for a lower baseline where one draws less', () => {
-    expect(compare({ 'a.svelte': { colour: 2 } }, { 'a.svelte': { colour: 1 } }).grown).toHaveLength(1)
-    expect(compare({ 'b.svelte': { icon: 1 } }, {}).grown).toEqual([{ path: 'b.svelte', rule: 'icon', now: 1, was: 0 }])
-    expect(compare({ 'a.svelte': { colour: 1 } }, { 'a.svelte': { colour: 2 } }).shrunk).toHaveLength(1)
-    expect(compare({}, { 'gone.svelte': { icon: 1 } }).shrunk).toHaveLength(1)
-  })
-})
-describe('the kit and its tokens', () => {
-  const { counts, hits } = scanRepo()
-  const baseline = readBaseline()
-  test('the scan finds the files', () => {
-    expect(Object.keys(counts).length).toBeGreaterThan(300)
-  })
-  test('no file draws more of its own than the baseline holds', () => {
-    const { grown } = compare(counts, baseline)
-    expect(grown, explain(grown, hits)).toEqual([])
-  })
-  test('a file that draws less lowers the baseline with it', () => {
-    const { shrunk } = compare(counts, baseline)
-    const told = shrunk.map((one) => `${one.path}: ${one.rule} ${String(one.now)}, baseline ${String(one.was)}`)
-    expect(told, `Lower the baseline: node scripts/kit-ratchet.ts --write\n${told.join('\n')}`).toEqual([])
+  test('scans the files, and says where a counted one draws its own and what to take instead', () => {
+    const counted = Object.entries(count())
+    expect(counted.length).toBeGreaterThan(300)
+    const [path, many] = counted.find(([one]) => one.endsWith(' colour'))!
+    const [advice, ...places] = seen(path)
+    expect(advice).toBe(RULES.colour)
+    expect(places).toHaveLength(many)
+    expect(places.every((one) => one.startsWith(`${path.slice(0, -' colour'.length)}:`))).toBe(true)
   })
 })

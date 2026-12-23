@@ -1,9 +1,7 @@
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { perFile, ROOT } from '../per-file.mjs'
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const SUMS = 'packaging/appimage/downloads.sha256'
 const MOVING =
   /https?:\/\/[^\s'"`)]*(?:refs\/heads\/|\/(?:main|master|HEAD)(?:\/|\.(?:zip|tar\.gz)\b)|\/latest\/|@latest\b)[^\s'"`)]*/g
@@ -72,14 +70,11 @@ export function pinned(): Set<string> {
   )
 }
 
-export function count(): Record<string, number> {
+export function count() {
   const sums = pinned()
-  const out: Record<string, number> = {}
-  const files = execFileSync('git', ['ls-files', '-z', '--', '.github', 'scripts'], { cwd: ROOT, encoding: 'utf8' })
-  for (const path of files.split('\0').sort()) {
-    if (!path || /^scripts\/ratchets?[/.]/.test(path)) continue
-    const found = unpinned(readFileSync(join(ROOT, path), 'utf8'), sums, /\.(?:ya?ml|sh|ps1)$/.test(path))
-    if (found > 0) out[path] = found
-  }
-  return out
+  return perFile(
+    ['.github', 'scripts'],
+    (text: string, path: string) => unpinned(text, sums, /\.(?:ya?ml|sh|ps1)$/.test(path)),
+    (path: string) => !/^scripts\/ratchets?[/.]/.test(path),
+  )
 }

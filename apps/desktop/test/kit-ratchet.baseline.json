@@ -1,2615 +1,1567 @@
 {
-  "apps/desktop/chat.html": {
-    "colour": 3
-  },
-  "apps/desktop/handoff.html": {
-    "colour": 2
-  },
-  "apps/desktop/home.html": {
-    "colour": 2,
-    "icon": 30
-  },
-  "apps/desktop/index.html": {
-    "colour": 3
-  },
-  "apps/desktop/pass.html": {
-    "colour": 3
-  },
-  "apps/desktop/quick-add.html": {
-    "colour": 2
-  },
-  "apps/desktop/src/App.svelte": {
-    "colour": 1,
-    "fallback": 5,
-    "hand-made": 1,
-    "icon": 1,
-    "keyframes": 1,
-    "kit-name": 3,
-    "motion": 3,
-    "new-style": 1,
-    "shadow": 1
-  },
-  "apps/desktop/src/Region.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/Addresses.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/AvatarSheet.svelte": {
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/DeleteAccount.svelte": {
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/Leaving.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/MemberRows.svelte": {
-    "hand-made": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/accounts-ui/src/MembersPart.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/ProfileCard.svelte": {
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/ProfileRows.svelte": {
-    "font": 1,
-    "kit-name": 2,
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/accounts-ui/src/Security.svelte": {
-    "kit-name": 3,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/SignIn.svelte": {
-    "hand-made": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/accounts-ui/src/SpaceInvite.svelte": {
-    "hand-made": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/accounts/src/availability.ts": {
-    "icon": 4
-  },
-  "apps/desktop/src/lib/agents/src/access/Access.svelte": {
-    "hand-made": 1,
-    "icon": 2,
-    "kit-restyle": 4,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/access/AccountSteps.svelte": {
-    "hand-made": 4,
-    "icon": 1,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/agents/src/access/LocalSteps.svelte": {
-    "hand-made": 2,
-    "icon": 1,
-    "new-style": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/agents/src/settings/AgentDetail.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/agents/src/settings/AgentLog.svelte": {
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/settings/Words.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/ui/AgentRows.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/agents/src/ui/AgentSession.svelte": {
-    "icon": 2,
-    "kit-name": 1,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/ui/AgentWatch.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/ui/PairingBubble.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/ui/Question.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/ui/ReaderAsk.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/ui/Spark.svelte": {
-    "icon": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/agents/src/ui/TakeoverBar.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-chat/src/RewriteSheet.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-chat/src/api.ts": {
-    "icon": 2
-  },
-  "apps/desktop/src/lib/ai-chat/src/unread.svelte.ts": {
-    "icon": 1
-  },
-  "apps/desktop/src/lib/ai-providers/src/AddAccount.svelte": {
-    "hand-made": 2,
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-providers/src/ChatGptMark.svelte": {
-    "icon": 1
-  },
-  "apps/desktop/src/lib/ai-providers/src/PlanRows.svelte": {
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-providers/src/ProviderMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-providers/src/session-state.ts": {
-    "icon": 7
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/AiPane.svelte": {
-    "font": 2,
-    "kit-name": 5,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/AiTrouble.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte": {
-    "fallback": 1,
-    "font": 1,
-    "keyframes": 2,
-    "kit-restyle": 12,
-    "motion": 1,
-    "new-style": 1,
-    "spacing": 7
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/ChatPanel.svelte": {
-    "hand-made": 2,
-    "icon": 5,
-    "new-style": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/ChatRow.svelte": {
-    "hand-made": 1,
-    "icon": 4,
-    "kit-name": 6,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/ChatWindow.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Composer.svelte": {
-    "fallback": 1,
-    "hand-made": 8,
-    "icon": 5,
-    "kit-name": 5,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 16
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte": {
-    "colour": 1,
-    "fallback": 1,
-    "hand-made": 2,
-    "icon": 2,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/DoWithAiCard.svelte": {
-    "font": 1,
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/EditMessage.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/EngineOffer.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Explored.svelte": {
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/MentionMark.svelte": {
-    "icon": 9,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/ModeMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/ModelPicker.svelte": {
-    "font": 2,
-    "hand-made": 4,
-    "icon": 4,
-    "kit-name": 6,
-    "new-style": 1,
-    "spacing": 10
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/PartRow.svelte": {
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Queue.svelte": {
-    "hand-made": 1,
-    "icon": 2,
-    "new-style": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/QuickQuestion.svelte": {
-    "fallback": 1,
-    "hand-made": 7,
-    "icon": 8,
-    "kit-name": 7,
-    "new-style": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Reply.svelte": {
-    "hand-made": 6,
-    "kit-name": 4,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Ring.svelte": {
-    "icon": 4,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Spawned.svelte": {
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/StandingInstructions.svelte": {
-    "font": 1,
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/StateMark.svelte": {
-    "icon": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/StepLine.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "keyframes": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Suggest.svelte": {
-    "hand-made": 2,
-    "kit-name": 3,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/TaskRows.svelte": {
-    "hand-made": 2,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Thinking.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Threads.svelte": {
-    "hand-made": 3,
-    "icon": 2,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/Tool.svelte": {
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/drawn.ts": {
-    "hand-made": 2,
-    "icon": 3
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/paths.ts": {
-    "icon": 5
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/review/Asked.svelte": {
-    "kit-name": 3,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/review/Branches.svelte": {
-    "icon": 2,
-    "kit-restyle": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/review/Changes.svelte": {
-    "new-style": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/review/ChangesCard.svelte": {
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/review/Rewind.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ai-sidebar/src/review/Tally.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/archive/src/Archive.svelte": {
-    "fallback": 1,
-    "hand-made": 2,
-    "icon": 1,
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/back-swipe/src/SwipeArrow.svelte": {
-    "icon": 1,
-    "kit-restyle": 6,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/Canvas.svelte": {
-    "icon": 2,
-    "new-style": 1,
-    "radius": 3
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte": {
-    "fallback": 2,
-    "hand-made": 9,
-    "keyframes": 4,
-    "kit-name": 6,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 2,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasCatch.svelte": {
-    "hand-made": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasDial.svelte": {
-    "hand-made": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasEdges.svelte": {
-    "icon": 4,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasFind.svelte": {
-    "fallback": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasHands.svelte": {
-    "icon": 5,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasInk.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasLasso.svelte": {
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte": {
-    "colour": 1,
-    "fallback": 3,
-    "font": 2,
-    "icon": 5,
-    "kit-name": 7,
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 10
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasPdf.svelte": {
-    "colour": 1,
-    "font": 2,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasPen.svelte": {
-    "hand-made": 3,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasPicked.svelte": {
-    "font": 1,
-    "hand-made": 8,
-    "keyframes": 1,
-    "new-style": 1,
-    "shadow": 2
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasPlace.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasRub.svelte": {
-    "hand-made": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/CanvasRubbing.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/canvas/src/cursor.ts": {
-    "colour": 5,
-    "icon": 4
-  },
-  "apps/desktop/src/lib/canvas/src/far.ts": {
-    "colour": 4
-  },
-  "apps/desktop/src/lib/chat-app/src/ChatApp.svelte": {
-    "fallback": 4,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chat-app/src/ChatShare.svelte": {
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chat-app/src/Settings.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/Bell.svelte": {
-    "icon": 6,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Blocked.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/ChatHead.svelte": {
-    "hand-made": 2,
-    "icon": 1,
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/chats-client/src/view/ChatLinks.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/ChatMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/ChatTab.svelte": {
-    "keyframes": 2,
-    "motion": 2,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte": {
-    "font": 1,
-    "hand-made": 3,
-    "kit-restyle": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte": {
-    "hand-made": 1,
-    "keyframes": 2,
-    "kit-name": 5,
-    "kit-restyle": 1,
-    "motion": 4,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 7
-  },
-  "apps/desktop/src/lib/chats-client/src/view/EditInPlace.svelte": {
-    "hand-made": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Gallery.svelte": {
-    "icon": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/HitRow.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/HoverBar.svelte": {
-    "font": 1,
-    "hand-made": 5,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Kept.svelte": {
-    "kit-restyle": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Lightbox.svelte": {
-    "colour": 1,
-    "hand-made": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/MembersPanel.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/chats-client/src/view/MentionMenu.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte": {
-    "fallback": 1,
-    "font": 2,
-    "icon": 1,
-    "keyframes": 2,
-    "motion": 2,
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/chats-client/src/view/MessageSheet.svelte": {
-    "font": 1,
-    "hand-made": 4,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/NoteCard.svelte": {
-    "hand-made": 1,
-    "kit-name": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/NoteReach.svelte": {
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/NothingHere.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/PhoneChatHead.svelte": {
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/PollCard.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/PollSheet.svelte": {
-    "hand-made": 2,
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Reactions.svelte": {
-    "font": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Recorder.svelte": {
-    "hand-made": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Replies.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/ScheduleSheet.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Timeline.svelte": {
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Told.svelte": {
-    "fallback": 2
-  },
-  "apps/desktop/src/lib/chats-client/src/view/Voice.svelte": {
-    "keyframes": 2,
-    "motion": 3,
-    "new-style": 1,
-    "radius": 3,
-    "shadow": 1,
-    "spacing": 6
-  },
-  "apps/desktop/src/lib/chats-client/src/view/seed.ts": {
-    "colour": 4,
-    "icon": 3
-  },
-  "apps/desktop/src/lib/collab/src/GuestCorner.svelte": {
-    "hand-made": 1,
-    "keyframes": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/context-menu/src/ContextMenu.svelte": {
-    "fallback": 2,
-    "hand-made": 2,
-    "icon": 2,
-    "kit-name": 5,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/crash-reports/src/CrashAsk.svelte": {
-    "font": 1,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/demo/src/bibata.ts": {
-    "icon": 4
-  },
-  "apps/desktop/src/lib/demo/src/bubbles.ts": {
-    "colour": 1
-  },
-  "apps/desktop/src/lib/demo/src/pointer.ts": {
-    "colour": 13,
-    "icon": 1
-  },
-  "apps/desktop/src/lib/demo/src/scenes.ts": {
-    "colour": 6
-  },
-  "apps/desktop/src/lib/demo/src/todos.ts": {
-    "colour": 1,
-    "fallback": 1
-  },
-  "apps/desktop/src/lib/dictation/src/DictateButton.svelte": {
-    "icon": 2,
-    "keyframes": 1,
-    "new-style": 1,
-    "shadow": 1
-  },
-  "apps/desktop/src/lib/dictation/src/EngineChooser.svelte": {
-    "new-style": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/dictation/src/recorder/RecordingPill.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "keyframes": 2,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/dictation/src/spot.ts": {
-    "radius": 1
-  },
-  "apps/desktop/src/lib/emoji/src/EmojiPicker.svelte": {
-    "fallback": 1,
-    "font": 2,
-    "hand-made": 4,
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/EntryMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/ExplorerBar.svelte": {
-    "hand-made": 2,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/ExplorerColumn.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/ExplorerList.svelte": {
-    "hand-made": 2,
-    "icon": 1,
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/ExplorerLook.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/ExplorerPlaces.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/ExplorerPreview.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/ExplorerRenameMany.svelte": {
-    "hand-made": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/explorer/src/ExplorerTab.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/export/src/ExportSheet.svelte": {
-    "hand-made": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/export/src/PdfSheet.svelte": {
-    "colour": 1,
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/export/src/image.ts": {
-    "icon": 1
-  },
-  "apps/desktop/src/lib/export/src/run.ts": {
-    "colour": 2
-  },
-  "apps/desktop/src/lib/faces/src/Avatar.svelte": {
-    "fallback": 1,
-    "icon": 2,
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/feedback/src/feedback-log.ts": {
-    "icon": 3
-  },
-  "apps/desktop/src/lib/feedback/src/feedback-pictures.ts": {
-    "colour": 1
-  },
-  "apps/desktop/src/lib/fences/src/diagrams.ts": {
-    "colour": 8
-  },
-  "apps/desktop/src/lib/frame/src/FirstScreen.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/frame/src/FirstSync.svelte": {
-    "font": 1,
-    "hand-made": 1,
-    "keyframes": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/frame/src/PadColumn.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/frame/src/Progress.svelte": {
-    "keyframes": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/frame/src/PullMark.svelte": {
-    "icon": 3,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/frame/src/StatusBar.svelte": {
-    "fallback": 3,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/glyphs/src/Icon.svelte": {
-    "font": 1
-  },
-  "apps/desktop/src/lib/graph-view/src/Graph.svelte": {
-    "colour": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/graph-view/src/GraphControls.svelte": {
-    "hand-made": 9,
-    "keyframes": 1,
-    "kit-name": 6,
-    "new-style": 1,
-    "shadow": 1
-  },
-  "apps/desktop/src/lib/history/src/History.svelte": {
-    "fallback": 2,
-    "font": 7,
-    "hand-made": 1,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/icon-picker/src/IconPicker.svelte": {
-    "hand-made": 6,
-    "kit-name": 4,
-    "new-style": 1,
-    "shadow": 2,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/import/src/ImportMark.svelte": {
-    "icon": 8,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/import/src/ImportSheet.svelte": {
-    "hand-made": 6,
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/import/src/ImportTab.svelte": {
-    "font": 3,
-    "hand-made": 2,
-    "kit-name": 2,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/import/src/MigrateRows.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/import/src/evernote.ts": {
-    "hand-made": 1
-  },
-  "apps/desktop/src/lib/import/src/notion.ts": {
-    "hand-made": 2
-  },
-  "apps/desktop/src/lib/import/src/zen-icons.ts": {
-    "colour": 3
-  },
-  "apps/desktop/src/lib/keytip/src/Caps.svelte": {
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/links-panel/src/HitList.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/links-panel/src/Links.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/marks/src/FileMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/marks/src/SpaceMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/marks/src/TabMark.svelte": {
-    "icon": 2,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/marks/src/file-mark.ts": {
-    "icon": 7
-  },
-  "apps/desktop/src/lib/mascot/src/Mascot.svelte": {
-    "font": 5,
-    "keyframes": 9,
-    "motion": 11,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/matching/src/Suggest.svelte": {
-    "hand-made": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/mcp-servers/src/McpImport.svelte": {
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/mcp-servers/src/McpServers.svelte": {
-    "icon": 2,
-    "kit-restyle": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/mcp-servers/src/ServerDetail.svelte": {
-    "icon": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/mcp-servers/src/ServerForm.svelte": {
-    "hand-made": 2,
-    "icon": 2,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/mobile/src/NotesShare.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/new-here/src/NewHere.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/new-here/src/Sun.svelte": {
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/new-here/src/new-kinds.ts": {
-    "icon": 2
-  },
-  "apps/desktop/src/lib/note-head/src/Activity.svelte": {
-    "hand-made": 3,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/note-head/src/ExportTab.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/note-head/src/Icon.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/note-head/src/NoteHead.svelte": {
-    "hand-made": 4,
-    "kit-name": 4,
-    "new-style": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/note-head/src/NoteMenu.svelte": {
-    "hand-made": 3,
-    "icon": 1,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/note-head/src/PublishTab.svelte": {
-    "hand-made": 3,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/note-head/src/SharePopover.svelte": {
-    "hand-made": 1,
-    "kit-name": 2,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/note-head/src/ShareTab.svelte": {
-    "hand-made": 5,
-    "new-style": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/onboarding/src/AiStep.svelte": {
-    "font": 2,
-    "hand-made": 2,
-    "icon": 5,
-    "keyframes": 1,
-    "kit-name": 2,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/onboarding/src/AppearanceStep.svelte": {
-    "colour": 9,
-    "hand-made": 1,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 6
-  },
-  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte": {
-    "font": 2,
-    "hand-made": 3,
-    "icon": 6,
-    "keyframes": 1,
-    "kit-name": 3,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/onboarding/src/Card.svelte": {
-    "colour": 2,
-    "font": 2,
-    "hand-made": 1,
-    "kit-name": 4,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte": {
-    "colour": 5,
-    "font": 2,
-    "hand-made": 1,
-    "icon": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 4,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/onboarding/src/Guide.svelte": {
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte": {
-    "colour": 1,
-    "font": 2,
-    "hand-made": 2,
-    "icon": 7,
-    "kit-name": 1,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 3,
-    "shadow": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/onboarding/src/ImportStep.svelte": {
-    "colour": 1,
-    "keyframes": 1,
-    "motion": 4,
-    "new-style": 1,
-    "radius": 2,
-    "shadow": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/onboarding/src/Logo.svelte": {
-    "colour": 1,
-    "font": 1,
-    "new-style": 1,
-    "radius": 1
-  },
-  "apps/desktop/src/lib/onboarding/src/McpStep.svelte": {
-    "font": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/onboarding/src/MobileStep.svelte": {
-    "font": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/onboarding/src/NotesStep.svelte": {
-    "font": 4,
-    "hand-made": 2,
-    "icon": 3,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/onboarding/src/RequestRow.svelte": {
-    "font": 2,
-    "icon": 1,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/onboarding/src/SearchField.svelte": {
-    "font": 1,
-    "hand-made": 1,
-    "icon": 2,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/onboarding/src/Setup.svelte": {
-    "colour": 5,
-    "font": 3,
-    "hand-made": 1,
-    "keyframes": 1,
-    "motion": 4,
-    "new-style": 1,
-    "radius": 2,
-    "shadow": 2,
-    "spacing": 9
-  },
-  "apps/desktop/src/lib/onboarding/src/SetupShell.svelte": {
-    "colour": 2,
-    "hand-made": 1,
-    "kit-name": 1,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/onboarding/src/Tile.svelte": {
-    "colour": 2,
-    "font": 3,
-    "hand-made": 1,
-    "motion": 2,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/onboarding/src/WelcomeStep.svelte": {
-    "colour": 5,
-    "font": 2,
-    "icon": 1,
-    "new-style": 1,
-    "radius": 1
-  },
-  "apps/desktop/src/lib/overview/src/Cells.svelte": {
-    "fallback": 1,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/overview/src/Offstage.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/overview/src/Overview.svelte": {
-    "colour": 4,
-    "fallback": 9,
-    "hand-made": 3,
-    "icon": 1,
-    "kit-name": 2,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "shadow": 3
-  },
-  "apps/desktop/src/lib/overview/src/WindowFace.svelte": {
-    "colour": 1,
-    "font": 1,
-    "kit-restyle": 3,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pages/src/Pages.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pages/src/PagesNavigator.svelte": {
-    "font": 1,
-    "hand-made": 2,
-    "icon": 1,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pages/src/PagesPage.svelte": {
-    "colour": 1,
-    "fallback": 2,
-    "font": 2,
-    "kit-name": 4,
-    "new-style": 1,
-    "radius": 2,
-    "shadow": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pages/src/PagesSlot.svelte": {
-    "font": 1,
-    "icon": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pages/src/PagesTemplate.svelte": {
-    "hand-made": 2,
-    "kit-name": 2,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 1
-  },
-  "apps/desktop/src/lib/pages/src/out.ts": {
-    "colour": 14,
-    "icon": 10
-  },
-  "apps/desktop/src/lib/palette/src/Palette.svelte": {
-    "hand-made": 3,
-    "icon": 5,
-    "kit-name": 4,
-    "kit-restyle": 3,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pane-tree/src/Editor.svelte": {
-    "keyframes": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pane-tree/src/NoteHead.svelte": {
-    "font": 5,
-    "hand-made": 4,
-    "icon": 1,
-    "kit-restyle": 3,
-    "new-style": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/pane-tree/src/Pane.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "kit-name": 9,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte": {
-    "fallback": 2,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/pane-tree/src/TopStrips.svelte": {
-    "fallback": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/AddField.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/AdoptSheet.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/AliasEdit.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/AliasPanel.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/AttachmentsEdit.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/AttachmentsView.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/DeletedElsewhere.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/EditCard.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/EditField.svelte": {
-    "hand-made": 3,
-    "kit-name": 1,
-    "kit-restyle": 2,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/pass-ui/src/FieldRow.svelte": {
-    "hand-made": 1,
-    "kit-name": 3,
-    "kit-restyle": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/Gate.svelte": {
-    "keyframes": 1,
-    "kit-name": 2,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/GeneratedText.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/Generator.svelte": {
-    "hand-made": 1,
-    "kit-name": 1,
-    "kit-restyle": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/Glyph.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/HistorySheet.svelte": {
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/IdentityEdit.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/InvitesList.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/ItemEdit.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/ItemMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/ItemView.svelte": {
-    "hand-made": 2,
-    "kit-restyle": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/LinkSheet.svelte": {
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/LinksPage.svelte": {
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/Monitor.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/PassFill.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/PassList.svelte": {
-    "hand-made": 2,
-    "kit-name": 1,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 2,
-    "shadow": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/PassLock.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/PassSettings.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/PassSide.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/PassTab.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/PasskeysView.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/RecoveryKit.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/SectionsEdit.svelte": {
-    "hand-made": 1,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/SettingsAliases.svelte": {
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/SettingsExport.svelte": {
-    "hand-made": 1,
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/SettingsGeneral.svelte": {
-    "kit-name": 1,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/SettingsImport.svelte": {
-    "font": 1,
-    "hand-made": 1,
-    "icon": 1,
-    "kit-name": 2,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/SettingsSecurity.svelte": {
-    "kit-name": 2,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/ShareSheet.svelte": {
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/StrengthMeter.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/SwitchRow.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/SyncBadge.svelte": {
-    "hand-made": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/TotpRow.svelte": {
-    "font": 1,
-    "hand-made": 1,
-    "icon": 2,
-    "kit-name": 2,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/VaultSheet.svelte": {
-    "hand-made": 2,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "shadow": 2,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/WebsitesEdit.svelte": {
-    "hand-made": 1,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/web/PassWeb.svelte": {
-    "fallback": 4,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/pdf/src/raster.ts": {
-    "colour": 2
-  },
-  "apps/desktop/src/lib/phone-kit/src/EmptyState.svelte": {
-    "keyframes": 1
-  },
-  "apps/desktop/src/lib/phone-kit/src/PhoneBar.svelte": {
-    "fallback": 1,
-    "shadow": 1
-  },
-  "apps/desktop/src/lib/phone-kit/src/YouPage.svelte": {
-    "shadow": 2
-  },
-  "apps/desktop/src/lib/phone/src/PhoneShell.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/phone/src/PhoneTabs.svelte": {
-    "fallback": 1,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/phone/src/PhoneYou.svelte": {
-    "hand-made": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/phone/src/TabGrid.svelte": {
-    "font": 1,
-    "hand-made": 4,
-    "icon": 2,
-    "kit-name": 4,
-    "new-style": 1,
-    "shadow": 1
-  },
-  "apps/desktop/src/lib/plane/src/ground.ts": {
-    "colour": 2
-  },
-  "apps/desktop/src/lib/plane/src/paint.ts": {
-    "colour": 2
-  },
-  "apps/desktop/src/lib/plane/src/picture.ts": {
-    "colour": 15,
-    "font": 6,
-    "icon": 10,
-    "kit-name": 5,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/plane/src/svg.ts": {
-    "icon": 1
-  },
-  "apps/desktop/src/lib/quick-add/src/Glyph.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/quick-add/src/Picker.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/quick-add/src/QuickAdd.svelte": {
-    "hand-made": 10,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/quick-add/src/Window.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/quitting/src/HoldToQuit.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/reading/src/FindBar.svelte": {
-    "hand-made": 6,
-    "icon": 3,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/reading/src/Reading.svelte": {
-    "keyframes": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/save-place/src/SavePlace.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/scratchpad/src/ScratchpadCard.svelte": {
-    "kit-name": 3,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/search/src/SearchPanel.svelte": {
-    "hand-made": 5,
-    "icon": 9,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 7
-  },
-  "apps/desktop/src/lib/search/src/TagTree.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/settings/src/AskSettings.svelte": {
-    "hand-made": 1,
-    "icon": 3,
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/settings/src/DefaultBrowser.svelte": {
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/settings/src/FontPicker.svelte": {
-    "font": 2,
-    "hand-made": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/settings/src/RecentlyDeleted.svelte": {
-    "font": 1,
-    "hand-made": 3,
-    "icon": 1,
-    "kit-name": 2,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte": {
-    "colour": 2,
-    "font": 6,
-    "hand-made": 14,
-    "icon": 8,
-    "kit-name": 53,
-    "kit-restyle": 25,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 4,
-    "spacing": 11
-  },
-  "apps/desktop/src/lib/settings/src/SyncPane.svelte": {
-    "kit-name": 3,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/settings/src/ThemeStore.svelte": {
-    "hand-made": 3,
-    "icon": 3,
-    "kit-name": 7,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/settings/src/sections.ts": {
-    "icon": 19
-  },
-  "apps/desktop/src/lib/share-sheet/src/ShareSheet.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/share-sheet/src/SharedToast.svelte": {
-    "fallback": 4
-  },
-  "apps/desktop/src/lib/sharing/src/JoinPending.svelte": {
-    "hand-made": 1,
-    "keyframes": 2,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sharing/src/JoinSheet.svelte": {
-    "hand-made": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/sharing/src/JoinShell.svelte": {
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/sharing/src/protect/LockScreen.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sharing/src/protect/PasswordSheet.svelte": {
-    "hand-made": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sharing/src/protect/entries.ts": {
-    "icon": 1
-  },
-  "apps/desktop/src/lib/showcase/src/home.css": {
-    "colour": 11,
-    "fallback": 1,
-    "font": 15,
-    "kit-restyle": 7,
-    "radius": 2,
-    "shadow": 4,
-    "spacing": 16
-  },
-  "apps/desktop/src/lib/sidebar/src/BookmarkTile.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sidebar/src/Bookmarks.svelte": {
-    "icon": 2,
-    "kit-name": 3,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sidebar/src/CloudMark.svelte": {
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sidebar/src/NameField.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sidebar/src/Outline.svelte": {
-    "hand-made": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/sidebar/src/Sidebar.svelte": {
-    "fallback": 3,
-    "hand-made": 4,
-    "icon": 12,
-    "keyframes": 1,
-    "kit-restyle": 4,
-    "new-style": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "icon": 4,
-    "keyframes": 1,
-    "kit-restyle": 1,
-    "motion": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/sidebar/src/SpaceSwitcher.svelte": {
-    "hand-made": 1,
-    "icon": 2,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sidebar/src/SyncNotice.svelte": {
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sidebar/src/Tree.svelte": {
-    "colour": 1,
-    "fallback": 2,
-    "kit-name": 7,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sign-in/src/CodeBoxes.svelte": {
-    "font": 3,
-    "hand-made": 1,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/sign-in/src/Ground.svelte": {
-    "colour": 7,
-    "font": 2,
-    "keyframes": 2,
-    "motion": 6,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/sign-in/src/LogoTile.svelte": {
-    "colour": 4,
-    "new-style": 1,
-    "shadow": 1
-  },
-  "apps/desktop/src/lib/sign-in/src/Mark.svelte": {
-    "colour": 1,
-    "icon": 2,
-    "keyframes": 2,
-    "motion": 5,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sign-in/src/Screen.svelte": {
-    "fallback": 6,
-    "font": 5,
-    "hand-made": 1,
-    "icon": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 8
-  },
-  "apps/desktop/src/lib/sign-in/src/SignIn.svelte": {
-    "font": 3,
-    "hand-made": 2,
-    "icon": 2,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/sign-in/src/SignInScreen.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/space-pick/src/SpacePlace.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/spaces/src/ArchivedSpaces.svelte": {
-    "font": 1,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/spaces/src/RowMore.svelte": {
-    "icon": 3,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SharedFolder.svelte": {
-    "fallback": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SharedSidebar.svelte": {
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SoundMark.svelte": {
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SpaceBadge.svelte": {
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SpaceGeneral.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SpaceList.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SpaceMenu.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "icon": 2,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SpacePicker.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/spaces/src/SpaceRow.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/status-choice/src/StatusChoice.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/surfaces/src/FeedbackSheet.svelte": {
-    "hand-made": 3,
-    "kit-name": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/surfaces/src/FormatBar.svelte": {
-    "hand-made": 2,
-    "new-style": 1,
-    "shadow": 4,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/surfaces/src/FullscreenLeave.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "keyframes": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/surfaces/src/PromptSheet.svelte": {
-    "hand-made": 3,
-    "kit-name": 2,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/surfaces/src/RenameNotice.svelte": {
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/sync-client/src/Diverged.svelte": {
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/tab-fill/src/FillBar.svelte": {
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/tab-strip/src/TabCard.svelte": {
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/tab-strip/src/TabChip.svelte": {
-    "colour": 2,
-    "fallback": 1,
-    "kit-name": 2,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/tab-strip/src/TabNameField.svelte": {
-    "fallback": 2,
-    "hand-made": 1,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte": {
-    "colour": 2,
-    "fallback": 1,
-    "font": 1,
-    "hand-made": 6,
-    "icon": 6,
-    "kit-name": 23,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 1,
-    "spacing": 15
-  },
-  "apps/desktop/src/lib/tasks-views/src/ChipPick.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte": {
-    "hand-made": 3,
-    "icon": 1,
-    "keyframes": 1,
-    "kit-name": 4,
-    "kit-restyle": 8,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte": {
-    "fallback": 1,
-    "font": 1,
-    "hand-made": 3,
-    "icon": 17,
-    "keyframes": 2,
-    "motion": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 6
-  },
-  "apps/desktop/src/lib/tasks-views/src/TodosBoard.svelte": {
-    "icon": 2,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte": {
-    "hand-made": 1,
-    "icon": 2,
-    "kit-name": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/terminal/src/KeyAsk.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/terminal/src/TerminalMark.svelte": {
-    "colour": 1,
-    "icon": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/terminal/src/TerminalTab.svelte": {
-    "hand-made": 3,
-    "kit-restyle": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/terminal/src/marks.ts": {
-    "icon": 7
-  },
-  "apps/desktop/src/lib/terminal/src/online/OnlinePane.svelte": {
-    "kit-name": 5,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/terminal/src/online/OnlineStatus.svelte": {
-    "keyframes": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/terminal/src/remote/HostDetail.svelte": {
-    "icon": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/terminal/src/remote/HostMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/terminal/src/remote/HostPicker.svelte": {
-    "hand-made": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte": {
-    "hand-made": 1,
-    "icon": 3,
-    "kit-name": 1,
-    "kit-restyle": 2,
-    "new-style": 1,
-    "shadow": 1
-  },
-  "apps/desktop/src/lib/theme-looks/src/gallery/sample.ts": {
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/theme-looks/src/glass/reading.ts": {
-    "colour": 4
-  },
-  "apps/desktop/src/lib/theme-looks/src/picker/Mini.svelte": {
-    "fallback": 1,
-    "kit-name": 3,
-    "new-style": 1,
-    "radius": 6,
-    "shadow": 1,
-    "spacing": 7
-  },
-  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte": {
-    "fallback": 2,
-    "hand-made": 5,
-    "icon": 6,
-    "kit-name": 9,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 1,
-    "shadow": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/theme-looks/src/wallpaper/held.ts": {
-    "colour": 3
-  },
-  "apps/desktop/src/lib/theme-looks/src/wallpaper/look.ts": {
-    "icon": 1
-  },
-  "apps/desktop/src/lib/theme-looks/src/wallpaper/render.ts": {
-    "colour": 1
-  },
-  "apps/desktop/src/lib/theme/src/ground.ts": {
-    "colour": 1
-  },
-  "apps/desktop/src/lib/time/src/Activities.svelte": {
-    "hand-made": 3,
-    "icon": 8,
-    "new-style": 1,
-    "shadow": 2,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/time/src/ActivityButton.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/ActivityFind.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/ActivityLayer.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/ActivityMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/BlockEditor.svelte": {
-    "icon": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/time/src/Blocks.svelte": {
-    "fallback": 1,
-    "hand-made": 3,
-    "icon": 2,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/time/src/Chip.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "kit-name": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/time/src/DayLanes.svelte": {
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 6
-  },
-  "apps/desktop/src/lib/time/src/DeviceCard.svelte": {
-    "kit-name": 1,
-    "kit-restyle": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/DeviceLanes.svelte": {
-    "icon": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/time/src/NowCard.svelte": {
-    "font": 2,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/Pie.svelte": {
-    "font": 1,
-    "icon": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/time/src/PlaceIcon.svelte": {
-    "colour": 2,
-    "font": 2,
-    "new-style": 1,
-    "radius": 3
-  },
-  "apps/desktop/src/lib/time/src/Summary.svelte": {
-    "hand-made": 1,
-    "kit-name": 1,
-    "kit-restyle": 2,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/time/src/TimePanel.svelte": {
-    "hand-made": 2,
-    "icon": 2,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/TimeTab.svelte": {
-    "hand-made": 2,
-    "icon": 4,
-    "kit-name": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/time/src/TimelineView.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/ActivitiesPage.svelte": {
-    "icon": 3,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/ActivityPage.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/Asks.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/Day.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/DayPick.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/Now.svelte": {
-    "hand-made": 4,
-    "icon": 3,
-    "new-style": 1,
-    "shadow": 2
-  },
-  "apps/desktop/src/lib/time/src/track/Places.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/Spent.svelte": {
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/Stats.svelte": {
-    "hand-made": 2,
-    "icon": 2,
-    "kit-name": 2,
-    "new-style": 1,
-    "radius": 1
-  },
-  "apps/desktop/src/lib/time/src/track/Timeline.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/time/src/track/bridge.svelte.ts": {
-    "colour": 1
-  },
-  "apps/desktop/src/lib/titlebar/src/SidebarToggle.svelte": {
-    "icon": 2,
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/titlebar/src/Titlebar.svelte": {
-    "colour": 3,
-    "fallback": 3,
-    "hand-made": 4,
-    "icon": 14,
-    "kit-name": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/todo-app/src/QuickAdd.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/todo-app/src/RemindPage.svelte": {
-    "hand-made": 1,
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/todo-app/src/Settings.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/todo-app/src/Sorting.svelte": {
-    "hand-made": 4,
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/todo-app/src/TodoApp.svelte": {
-    "fallback": 4,
-    "icon": 3,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/todo-app/src/TodoList.svelte": {
-    "fallback": 1,
-    "hand-made": 1,
-    "keyframes": 1,
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/todo-app/src/TodoPage.svelte": {
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/todo-app/src/TodoShare.svelte": {
-    "icon": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/track-app/src/Settings.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/track-app/src/TrackApp.svelte": {
-    "fallback": 6,
-    "icon": 7,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/ui-controls/src/BottomSheet.svelte": {
-    "fallback": 3
-  },
-  "apps/desktop/src/lib/ui-controls/src/CanvasColours.svelte": {
-    "colour": 1,
-    "shadow": 4,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ui-controls/src/ColourPicker.svelte": {
-    "colour": 14,
-    "radius": 1,
-    "shadow": 4
-  },
-  "apps/desktop/src/lib/ui-controls/src/CopyButton.svelte": {
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ui-controls/src/Copyable.svelte": {
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ui-controls/src/Cropper.svelte": {
-    "colour": 2,
-    "shadow": 1
-  },
-  "apps/desktop/src/lib/ui-controls/src/DateField.svelte": {
-    "fallback": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ui-controls/src/Glyph.svelte": {
-    "fallback": 2
-  },
-  "apps/desktop/src/lib/ui-controls/src/QrCode.svelte": {
-    "colour": 1,
-    "fallback": 2
-  },
-  "apps/desktop/src/lib/ui-controls/src/Select.svelte": {
-    "fallback": 2,
-    "font": 1,
-    "shadow": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/ui-controls/src/Sheet.svelte": {
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ui-controls/src/Swatches.svelte": {
-    "colour": 8,
-    "shadow": 1,
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/ui-controls/src/Wheel.svelte": {
-    "colour": 2
-  },
-  "apps/desktop/src/lib/ui-controls/src/sheet-pull.ts": {
-    "motion": 1
-  },
-  "apps/desktop/src/lib/ui-kit/src/CountBadge.svelte": {
-    "font": 2,
-    "radius": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/ui-kit/src/OutlineTree.svelte": {
-    "spacing": 4
-  },
-  "apps/desktop/src/lib/ui-kit/src/Sweep.svelte": {
-    "keyframes": 1,
-    "motion": 1
-  },
-  "apps/desktop/src/lib/ui-kit/src/Toast.svelte": {
-    "colour": 3,
-    "fallback": 1,
-    "radius": 2,
-    "shadow": 2
-  },
-  "apps/desktop/src/lib/ui-kit/src/UnreadDot.svelte": {
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/ui-kit/src/overlays.ts": {
-    "colour": 1
-  },
-  "apps/desktop/src/lib/undo-toast/src/OwnUndo.svelte": {
-    "fallback": 3,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/updates/src/UpdateNotice.svelte": {
-    "kit-name": 1,
-    "kit-restyle": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/updates/src/WhatsNew.svelte": {
-    "font": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/ArrangeBuilder.svelte": {
-    "icon": 1,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/AutomationsBuilder.svelte": {
-    "hand-made": 1,
-    "icon": 3,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/BaseBlock.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/BoardCard.svelte": {
-    "colour": 1,
-    "icon": 3,
-    "kit-name": 7,
-    "new-style": 1,
-    "spacing": 5
-  },
-  "apps/desktop/src/lib/views/src/BoardColumn.svelte": {
-    "kit-name": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/BoardHead.svelte": {
-    "hand-made": 1,
-    "icon": 4,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/BoardLayout.svelte": {
-    "hand-made": 4,
-    "icon": 1,
-    "kit-name": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/BoardNew.svelte": {
-    "hand-made": 2,
-    "icon": 1,
-    "kit-name": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/ButtonBuilder.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/CardsLayout.svelte": {
-    "kit-name": 4,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/Cell.svelte": {
-    "kit-name": 1,
-    "new-style": 1,
-    "radius": 2,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/ChartLayout.svelte": {
-    "font": 4,
-    "hand-made": 1,
-    "new-style": 1,
-    "radius": 3
-  },
-  "apps/desktop/src/lib/views/src/ColourBuilder.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/DragGhost.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/FilterBuilder.svelte": {
-    "hand-made": 3,
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/FormLayout.svelte": {
-    "keyframes": 2,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/FormulaBuilder.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/OptionsBuilder.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/Popover.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/PropertyValue.svelte": {
-    "hand-made": 3,
-    "kit-name": 6,
-    "new-style": 1,
-    "spacing": 3
-  },
-  "apps/desktop/src/lib/views/src/TableLayout.svelte": {
-    "hand-made": 1,
-    "icon": 1,
-    "new-style": 1,
-    "shadow": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/views/src/TimelineLayout.svelte": {
-    "hand-made": 2,
-    "icon": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/ToneDot.svelte": {
-    "hand-made": 1,
-    "new-style": 1,
-    "shadow": 2
-  },
-  "apps/desktop/src/lib/views/src/ViewFrame.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/ViewHead.svelte": {
-    "fallback": 1,
-    "hand-made": 5,
-    "icon": 10,
-    "keyframes": 1,
-    "kit-name": 4,
-    "kit-restyle": 3,
-    "new-style": 1,
-    "shadow": 2,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/ViewSettings.svelte": {
-    "hand-made": 4,
-    "icon": 1,
-    "kit-restyle": 5,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/views/src/ViewTab.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/views/src/marks.ts": {
-    "icon": 9
-  },
-  "apps/desktop/src/lib/web-tab/src/AddressField.svelte": {
-    "kit-restyle": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/ExtensionButtons.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/ExtensionGaps.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/ExtensionRows.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/Glyph.svelte": {
-    "kit-restyle": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/PrivateMark.svelte": {
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/WebAsks.svelte": {
-    "font": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/WebBar.svelte": {
-    "font": 1,
-    "hand-made": 1,
-    "icon": 1,
-    "keyframes": 1,
-    "kit-restyle": 3,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/WebClear.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/WebDownloads.svelte": {
-    "hand-made": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1,
-    "spacing": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/WebExtensionPopup.svelte": {
-    "hand-made": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/WebExtensions.svelte": {
-    "hand-made": 1,
-    "keyframes": 1,
-    "motion": 1,
-    "new-style": 1
-  },
-  "apps/desktop/src/lib/web-tab/src/WebHistory.svelte": {
-    "hand-made": 1,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "radius": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/web-tab/src/WebSite.svelte": {
-    "hand-made": 1,
-    "new-style": 1,
-    "spacing": 2
-  },
-  "apps/desktop/src/lib/web-tab/src/WebTab.svelte": {
-    "kit-name": 2,
-    "new-style": 1
-  },
-  "apps/desktop/src/pass-link.css": {
-    "font": 1,
-    "spacing": 1
-  },
-  "apps/desktop/todo.html": {
-    "colour": 3
-  },
-  "apps/desktop/track.html": {
-    "colour": 3
-  },
-  "packages/editor/src/agent-hands.ts": {
-    "colour": 3,
-    "fallback": 3
-  },
-  "packages/editor/src/block/handle.ts": {
-    "hand-made": 1
-  },
-  "packages/editor/src/carets.ts": {
-    "colour": 2
-  },
-  "packages/editor/src/code-theme.ts": {
-    "colour": 4,
-    "fallback": 4
-  },
-  "packages/editor/src/fold.ts": {
-    "hand-made": 1
-  },
-  "packages/editor/src/icon.ts": {
-    "icon": 1
-  },
-  "packages/editor/src/live-preview/image/widget.ts": {
-    "hand-made": 1,
-    "icon": 16
-  },
-  "packages/editor/src/live-preview/widgets.ts": {
-    "hand-made": 4,
-    "icon": 3
-  },
-  "packages/editor/src/review/marks.ts": {
-    "hand-made": 1
-  },
-  "packages/editor/src/run/panel.ts": {
-    "hand-made": 2,
-    "icon": 2
-  },
-  "packages/editor/src/selection/layer.ts": {
-    "fallback": 2
-  },
-  "packages/editor/src/table/chrome.ts": {
-    "icon": 1
-  },
-  "packages/editor/src/wikilink/embed.ts": {
-    "hand-made": 2
-  },
-  "packages/markdown/src/chart.ts": {
-    "colour": 8,
-    "icon": 9
-  },
-  "packages/markdown/src/code.ts": {
-    "icon": 3
-  },
-  "services/sync/src/sync-server-accounts/src/addresses.ts": {
-    "hand-made": 1,
-    "server": 10
-  },
-  "services/sync/src/sync-server-blog/src/copy.ts": {
-    "hand-made": 1,
-    "icon": 1
-  },
-  "services/sync/src/sync-server-blog/src/page.css": {
-    "kit-name": 2,
-    "server": 10
-  },
-  "services/sync/src/sync-server-blog/src/plane.ts": {
-    "icon": 14
-  },
-  "services/sync/src/sync-server-chats/src/chats/safety.ts": {
-    "server": 2
-  },
-  "services/sync/src/sync-server-chats/src/oauth/consent.ts": {
-    "hand-made": 8,
-    "server": 46
-  },
-  "services/sync/src/sync-server-feedback/src/feedback-page.ts": {
-    "kit-name": 1,
-    "server": 30
-  },
-  "services/sync/src/sync-server-feedback/src/feedback.ts": {
-    "server": 8
-  },
-  "services/sync/src/sync-server/src/email.ts": {
-    "server": 17
-  }
+  "apps/desktop/chat.html colour": 3,
+  "apps/desktop/handoff.html colour": 2,
+  "apps/desktop/home.html colour": 2,
+  "apps/desktop/home.html icon": 30,
+  "apps/desktop/index.html colour": 3,
+  "apps/desktop/pass.html colour": 3,
+  "apps/desktop/quick-add.html colour": 2,
+  "apps/desktop/src/App.svelte colour": 1,
+  "apps/desktop/src/App.svelte fallback": 5,
+  "apps/desktop/src/App.svelte hand-made": 1,
+  "apps/desktop/src/App.svelte icon": 1,
+  "apps/desktop/src/App.svelte keyframes": 1,
+  "apps/desktop/src/App.svelte kit-name": 3,
+  "apps/desktop/src/App.svelte motion": 3,
+  "apps/desktop/src/App.svelte new-style": 1,
+  "apps/desktop/src/App.svelte shadow": 1,
+  "apps/desktop/src/Region.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/Addresses.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/AvatarSheet.svelte icon": 2,
+  "apps/desktop/src/lib/accounts-ui/src/AvatarSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/DeleteAccount.svelte kit-name": 2,
+  "apps/desktop/src/lib/accounts-ui/src/DeleteAccount.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/Leaving.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/MemberRows.svelte hand-made": 1,
+  "apps/desktop/src/lib/accounts-ui/src/MemberRows.svelte keyframes": 1,
+  "apps/desktop/src/lib/accounts-ui/src/MemberRows.svelte motion": 1,
+  "apps/desktop/src/lib/accounts-ui/src/MemberRows.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/MemberRows.svelte radius": 2,
+  "apps/desktop/src/lib/accounts-ui/src/MemberRows.svelte spacing": 2,
+  "apps/desktop/src/lib/accounts-ui/src/MembersPart.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/ProfileCard.svelte kit-name": 1,
+  "apps/desktop/src/lib/accounts-ui/src/ProfileCard.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/ProfileRows.svelte font": 1,
+  "apps/desktop/src/lib/accounts-ui/src/ProfileRows.svelte kit-name": 2,
+  "apps/desktop/src/lib/accounts-ui/src/ProfileRows.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/ProfileRows.svelte shadow": 1,
+  "apps/desktop/src/lib/accounts-ui/src/ProfileRows.svelte spacing": 2,
+  "apps/desktop/src/lib/accounts-ui/src/Security.svelte kit-name": 3,
+  "apps/desktop/src/lib/accounts-ui/src/Security.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/SignIn.svelte hand-made": 2,
+  "apps/desktop/src/lib/accounts-ui/src/SignIn.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/SpaceInvite.svelte hand-made": 1,
+  "apps/desktop/src/lib/accounts-ui/src/SpaceInvite.svelte new-style": 1,
+  "apps/desktop/src/lib/accounts-ui/src/SpaceInvite.svelte spacing": 2,
+  "apps/desktop/src/lib/accounts/src/availability.ts icon": 4,
+  "apps/desktop/src/lib/agents/src/access/Access.svelte hand-made": 1,
+  "apps/desktop/src/lib/agents/src/access/Access.svelte icon": 2,
+  "apps/desktop/src/lib/agents/src/access/Access.svelte kit-restyle": 4,
+  "apps/desktop/src/lib/agents/src/access/Access.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/access/AccountSteps.svelte hand-made": 4,
+  "apps/desktop/src/lib/agents/src/access/AccountSteps.svelte icon": 1,
+  "apps/desktop/src/lib/agents/src/access/AccountSteps.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/agents/src/access/AccountSteps.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/access/AccountSteps.svelte spacing": 3,
+  "apps/desktop/src/lib/agents/src/access/LocalSteps.svelte hand-made": 2,
+  "apps/desktop/src/lib/agents/src/access/LocalSteps.svelte icon": 1,
+  "apps/desktop/src/lib/agents/src/access/LocalSteps.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/access/LocalSteps.svelte spacing": 3,
+  "apps/desktop/src/lib/agents/src/settings/AgentDetail.svelte hand-made": 1,
+  "apps/desktop/src/lib/agents/src/settings/AgentDetail.svelte icon": 1,
+  "apps/desktop/src/lib/agents/src/settings/AgentDetail.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/settings/AgentDetail.svelte spacing": 2,
+  "apps/desktop/src/lib/agents/src/settings/AgentLog.svelte icon": 1,
+  "apps/desktop/src/lib/agents/src/settings/AgentLog.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/settings/Words.svelte hand-made": 1,
+  "apps/desktop/src/lib/agents/src/settings/Words.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/ui/AgentRows.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/agents/src/ui/AgentRows.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/ui/AgentRows.svelte radius": 1,
+  "apps/desktop/src/lib/agents/src/ui/AgentRows.svelte spacing": 1,
+  "apps/desktop/src/lib/agents/src/ui/AgentSession.svelte icon": 2,
+  "apps/desktop/src/lib/agents/src/ui/AgentSession.svelte kit-name": 1,
+  "apps/desktop/src/lib/agents/src/ui/AgentSession.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/agents/src/ui/AgentSession.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/ui/AgentWatch.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/ui/PairingBubble.svelte hand-made": 1,
+  "apps/desktop/src/lib/agents/src/ui/PairingBubble.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/ui/Question.svelte hand-made": 1,
+  "apps/desktop/src/lib/agents/src/ui/Question.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/ui/ReaderAsk.svelte hand-made": 1,
+  "apps/desktop/src/lib/agents/src/ui/ReaderAsk.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/ui/Spark.svelte icon": 1,
+  "apps/desktop/src/lib/agents/src/ui/Spark.svelte keyframes": 1,
+  "apps/desktop/src/lib/agents/src/ui/Spark.svelte motion": 1,
+  "apps/desktop/src/lib/agents/src/ui/Spark.svelte new-style": 1,
+  "apps/desktop/src/lib/agents/src/ui/TakeoverBar.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-chat/src/RewriteSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-chat/src/api.ts icon": 2,
+  "apps/desktop/src/lib/ai-chat/src/unread.svelte.ts icon": 1,
+  "apps/desktop/src/lib/ai-providers/src/AddAccount.svelte hand-made": 2,
+  "apps/desktop/src/lib/ai-providers/src/AddAccount.svelte kit-name": 2,
+  "apps/desktop/src/lib/ai-providers/src/AddAccount.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-providers/src/ChatGptMark.svelte icon": 1,
+  "apps/desktop/src/lib/ai-providers/src/PlanRows.svelte kit-name": 1,
+  "apps/desktop/src/lib/ai-providers/src/PlanRows.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-providers/src/ProviderMark.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-providers/src/session-state.ts icon": 7,
+  "apps/desktop/src/lib/ai-sidebar/src/AiPane.svelte font": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/AiPane.svelte kit-name": 5,
+  "apps/desktop/src/lib/ai-sidebar/src/AiPane.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/AiPane.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/AiPane.svelte spacing": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/AiTrouble.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte fallback": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte font": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte keyframes": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte kit-restyle": 12,
+  "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte motion": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte spacing": 7,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatPanel.svelte hand-made": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatPanel.svelte icon": 5,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatPanel.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatPanel.svelte spacing": 3,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatRow.svelte hand-made": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatRow.svelte icon": 4,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatRow.svelte kit-name": 6,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatRow.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/ChatWindow.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Composer.svelte fallback": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Composer.svelte hand-made": 8,
+  "apps/desktop/src/lib/ai-sidebar/src/Composer.svelte icon": 5,
+  "apps/desktop/src/lib/ai-sidebar/src/Composer.svelte kit-name": 5,
+  "apps/desktop/src/lib/ai-sidebar/src/Composer.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Composer.svelte radius": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Composer.svelte spacing": 16,
+  "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte colour": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte fallback": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte hand-made": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte icon": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Conversation.svelte spacing": 4,
+  "apps/desktop/src/lib/ai-sidebar/src/DoWithAiCard.svelte font": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/DoWithAiCard.svelte kit-name": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/DoWithAiCard.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/EditMessage.svelte hand-made": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/EditMessage.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/EngineOffer.svelte hand-made": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/EngineOffer.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Explored.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Explored.svelte spacing": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/MentionMark.svelte icon": 9,
+  "apps/desktop/src/lib/ai-sidebar/src/MentionMark.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/ModeMark.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/ModelPicker.svelte font": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/ModelPicker.svelte hand-made": 4,
+  "apps/desktop/src/lib/ai-sidebar/src/ModelPicker.svelte icon": 4,
+  "apps/desktop/src/lib/ai-sidebar/src/ModelPicker.svelte kit-name": 6,
+  "apps/desktop/src/lib/ai-sidebar/src/ModelPicker.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/ModelPicker.svelte spacing": 10,
+  "apps/desktop/src/lib/ai-sidebar/src/PartRow.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/PartRow.svelte spacing": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Queue.svelte hand-made": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Queue.svelte icon": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Queue.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Queue.svelte spacing": 4,
+  "apps/desktop/src/lib/ai-sidebar/src/QuickQuestion.svelte fallback": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/QuickQuestion.svelte hand-made": 7,
+  "apps/desktop/src/lib/ai-sidebar/src/QuickQuestion.svelte icon": 8,
+  "apps/desktop/src/lib/ai-sidebar/src/QuickQuestion.svelte kit-name": 7,
+  "apps/desktop/src/lib/ai-sidebar/src/QuickQuestion.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/QuickQuestion.svelte spacing": 5,
+  "apps/desktop/src/lib/ai-sidebar/src/Reply.svelte hand-made": 6,
+  "apps/desktop/src/lib/ai-sidebar/src/Reply.svelte kit-name": 4,
+  "apps/desktop/src/lib/ai-sidebar/src/Reply.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Reply.svelte radius": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Reply.svelte spacing": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Ring.svelte icon": 4,
+  "apps/desktop/src/lib/ai-sidebar/src/Ring.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Ring.svelte radius": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Ring.svelte spacing": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Spawned.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Spawned.svelte spacing": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StandingInstructions.svelte font": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StandingInstructions.svelte kit-name": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StandingInstructions.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StateMark.svelte icon": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StateMark.svelte keyframes": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StateMark.svelte motion": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StateMark.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StepLine.svelte hand-made": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StepLine.svelte icon": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StepLine.svelte keyframes": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StepLine.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StepLine.svelte radius": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/StepLine.svelte spacing": 4,
+  "apps/desktop/src/lib/ai-sidebar/src/Suggest.svelte hand-made": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Suggest.svelte kit-name": 3,
+  "apps/desktop/src/lib/ai-sidebar/src/Suggest.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Suggest.svelte spacing": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/TaskRows.svelte hand-made": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/TaskRows.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/TaskRows.svelte radius": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/TaskRows.svelte spacing": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Thinking.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Threads.svelte hand-made": 3,
+  "apps/desktop/src/lib/ai-sidebar/src/Threads.svelte icon": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Threads.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Threads.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Threads.svelte spacing": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/Tool.svelte icon": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/Tool.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/drawn.ts hand-made": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/drawn.ts icon": 3,
+  "apps/desktop/src/lib/ai-sidebar/src/paths.ts icon": 5,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Asked.svelte kit-name": 3,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Asked.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Branches.svelte icon": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Branches.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Branches.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Changes.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Changes.svelte spacing": 3,
+  "apps/desktop/src/lib/ai-sidebar/src/review/ChangesCard.svelte kit-name": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/review/ChangesCard.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/review/ChangesCard.svelte spacing": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Rewind.svelte hand-made": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Rewind.svelte icon": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Rewind.svelte new-style": 1,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Rewind.svelte spacing": 2,
+  "apps/desktop/src/lib/ai-sidebar/src/review/Tally.svelte new-style": 1,
+  "apps/desktop/src/lib/archive/src/Archive.svelte fallback": 1,
+  "apps/desktop/src/lib/archive/src/Archive.svelte hand-made": 2,
+  "apps/desktop/src/lib/archive/src/Archive.svelte icon": 1,
+  "apps/desktop/src/lib/archive/src/Archive.svelte kit-name": 1,
+  "apps/desktop/src/lib/archive/src/Archive.svelte new-style": 1,
+  "apps/desktop/src/lib/back-swipe/src/SwipeArrow.svelte icon": 1,
+  "apps/desktop/src/lib/back-swipe/src/SwipeArrow.svelte kit-restyle": 6,
+  "apps/desktop/src/lib/back-swipe/src/SwipeArrow.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/Canvas.svelte icon": 2,
+  "apps/desktop/src/lib/canvas/src/Canvas.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/Canvas.svelte radius": 3,
+  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte fallback": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte hand-made": 9,
+  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte keyframes": 4,
+  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte kit-name": 6,
+  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte radius": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte shadow": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasBar.svelte spacing": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasCatch.svelte hand-made": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasCatch.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasDial.svelte hand-made": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasDial.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasEdges.svelte icon": 4,
+  "apps/desktop/src/lib/canvas/src/CanvasEdges.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasFind.svelte fallback": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasHands.svelte icon": 5,
+  "apps/desktop/src/lib/canvas/src/CanvasHands.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasInk.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasLasso.svelte icon": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasLasso.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte colour": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte fallback": 3,
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte font": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte icon": 5,
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte kit-name": 7,
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte shadow": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte spacing": 10,
+  "apps/desktop/src/lib/canvas/src/CanvasPdf.svelte colour": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasPdf.svelte font": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasPdf.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasPdf.svelte spacing": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasPen.svelte hand-made": 3,
+  "apps/desktop/src/lib/canvas/src/CanvasPen.svelte icon": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasPen.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasPicked.svelte font": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasPicked.svelte hand-made": 8,
+  "apps/desktop/src/lib/canvas/src/CanvasPicked.svelte keyframes": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasPicked.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasPicked.svelte shadow": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasPlace.svelte hand-made": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasPlace.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasRub.svelte hand-made": 2,
+  "apps/desktop/src/lib/canvas/src/CanvasRub.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/CanvasRubbing.svelte new-style": 1,
+  "apps/desktop/src/lib/canvas/src/cursor.ts colour": 5,
+  "apps/desktop/src/lib/canvas/src/cursor.ts icon": 4,
+  "apps/desktop/src/lib/canvas/src/far.ts colour": 4,
+  "apps/desktop/src/lib/chat-app/src/ChatApp.svelte fallback": 4,
+  "apps/desktop/src/lib/chat-app/src/ChatApp.svelte new-style": 1,
+  "apps/desktop/src/lib/chat-app/src/ChatShare.svelte icon": 1,
+  "apps/desktop/src/lib/chat-app/src/ChatShare.svelte new-style": 1,
+  "apps/desktop/src/lib/chat-app/src/Settings.svelte hand-made": 1,
+  "apps/desktop/src/lib/chat-app/src/Settings.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/Bell.svelte icon": 6,
+  "apps/desktop/src/lib/chats-client/src/Bell.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Blocked.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatHead.svelte hand-made": 2,
+  "apps/desktop/src/lib/chats-client/src/view/ChatHead.svelte icon": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatHead.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatHead.svelte shadow": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatHead.svelte spacing": 3,
+  "apps/desktop/src/lib/chats-client/src/view/ChatLinks.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatMark.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatTab.svelte keyframes": 2,
+  "apps/desktop/src/lib/chats-client/src/view/ChatTab.svelte motion": 2,
+  "apps/desktop/src/lib/chats-client/src/view/ChatTab.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatTab.svelte radius": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatTab.svelte shadow": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatTab.svelte spacing": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte font": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte hand-made": 3,
+  "apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte hand-made": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte keyframes": 2,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte kit-name": 5,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte motion": 4,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte radius": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte spacing": 7,
+  "apps/desktop/src/lib/chats-client/src/view/EditInPlace.svelte hand-made": 1,
+  "apps/desktop/src/lib/chats-client/src/view/EditInPlace.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/EditInPlace.svelte spacing": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Gallery.svelte icon": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Gallery.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Gallery.svelte spacing": 1,
+  "apps/desktop/src/lib/chats-client/src/view/HitRow.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/HoverBar.svelte font": 1,
+  "apps/desktop/src/lib/chats-client/src/view/HoverBar.svelte hand-made": 5,
+  "apps/desktop/src/lib/chats-client/src/view/HoverBar.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/HoverBar.svelte spacing": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Kept.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/chats-client/src/view/Kept.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Lightbox.svelte colour": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Lightbox.svelte hand-made": 2,
+  "apps/desktop/src/lib/chats-client/src/view/Lightbox.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Lightbox.svelte spacing": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MembersPanel.svelte fallback": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MembersPanel.svelte hand-made": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MembersPanel.svelte kit-name": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MembersPanel.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MembersPanel.svelte spacing": 2,
+  "apps/desktop/src/lib/chats-client/src/view/MentionMenu.svelte hand-made": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MentionMenu.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte fallback": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte font": 2,
+  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte icon": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte keyframes": 2,
+  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte motion": 2,
+  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte shadow": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte spacing": 5,
+  "apps/desktop/src/lib/chats-client/src/view/MessageSheet.svelte font": 1,
+  "apps/desktop/src/lib/chats-client/src/view/MessageSheet.svelte hand-made": 4,
+  "apps/desktop/src/lib/chats-client/src/view/MessageSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/NoteCard.svelte hand-made": 1,
+  "apps/desktop/src/lib/chats-client/src/view/NoteCard.svelte kit-name": 2,
+  "apps/desktop/src/lib/chats-client/src/view/NoteCard.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/NoteCard.svelte spacing": 1,
+  "apps/desktop/src/lib/chats-client/src/view/NoteReach.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/NoteReach.svelte shadow": 1,
+  "apps/desktop/src/lib/chats-client/src/view/NoteReach.svelte spacing": 1,
+  "apps/desktop/src/lib/chats-client/src/view/NothingHere.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/PhoneChatHead.svelte icon": 1,
+  "apps/desktop/src/lib/chats-client/src/view/PhoneChatHead.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/PollCard.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/PollSheet.svelte hand-made": 2,
+  "apps/desktop/src/lib/chats-client/src/view/PollSheet.svelte kit-name": 1,
+  "apps/desktop/src/lib/chats-client/src/view/PollSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Reactions.svelte font": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Reactions.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Recorder.svelte hand-made": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Recorder.svelte keyframes": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Recorder.svelte motion": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Recorder.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Replies.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/ScheduleSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Timeline.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Timeline.svelte spacing": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Told.svelte fallback": 2,
+  "apps/desktop/src/lib/chats-client/src/view/Voice.svelte keyframes": 2,
+  "apps/desktop/src/lib/chats-client/src/view/Voice.svelte motion": 3,
+  "apps/desktop/src/lib/chats-client/src/view/Voice.svelte new-style": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Voice.svelte radius": 3,
+  "apps/desktop/src/lib/chats-client/src/view/Voice.svelte shadow": 1,
+  "apps/desktop/src/lib/chats-client/src/view/Voice.svelte spacing": 6,
+  "apps/desktop/src/lib/chats-client/src/view/seed.ts colour": 4,
+  "apps/desktop/src/lib/chats-client/src/view/seed.ts icon": 3,
+  "apps/desktop/src/lib/collab/src/GuestCorner.svelte hand-made": 1,
+  "apps/desktop/src/lib/collab/src/GuestCorner.svelte keyframes": 1,
+  "apps/desktop/src/lib/collab/src/GuestCorner.svelte new-style": 1,
+  "apps/desktop/src/lib/context-menu/src/ContextMenu.svelte fallback": 2,
+  "apps/desktop/src/lib/context-menu/src/ContextMenu.svelte hand-made": 2,
+  "apps/desktop/src/lib/context-menu/src/ContextMenu.svelte icon": 2,
+  "apps/desktop/src/lib/context-menu/src/ContextMenu.svelte kit-name": 5,
+  "apps/desktop/src/lib/context-menu/src/ContextMenu.svelte new-style": 1,
+  "apps/desktop/src/lib/context-menu/src/ContextMenu.svelte radius": 1,
+  "apps/desktop/src/lib/context-menu/src/ContextMenu.svelte spacing": 1,
+  "apps/desktop/src/lib/crash-reports/src/CrashAsk.svelte font": 1,
+  "apps/desktop/src/lib/crash-reports/src/CrashAsk.svelte kit-name": 1,
+  "apps/desktop/src/lib/crash-reports/src/CrashAsk.svelte new-style": 1,
+  "apps/desktop/src/lib/crash-reports/src/CrashAsk.svelte spacing": 1,
+  "apps/desktop/src/lib/demo/src/bibata.ts icon": 4,
+  "apps/desktop/src/lib/demo/src/bubbles.ts colour": 1,
+  "apps/desktop/src/lib/demo/src/pointer.ts colour": 13,
+  "apps/desktop/src/lib/demo/src/pointer.ts icon": 1,
+  "apps/desktop/src/lib/demo/src/scenes.ts colour": 6,
+  "apps/desktop/src/lib/demo/src/todos.ts colour": 1,
+  "apps/desktop/src/lib/demo/src/todos.ts fallback": 1,
+  "apps/desktop/src/lib/dictation/src/DictateButton.svelte icon": 2,
+  "apps/desktop/src/lib/dictation/src/DictateButton.svelte keyframes": 1,
+  "apps/desktop/src/lib/dictation/src/DictateButton.svelte new-style": 1,
+  "apps/desktop/src/lib/dictation/src/DictateButton.svelte shadow": 1,
+  "apps/desktop/src/lib/dictation/src/EngineChooser.svelte new-style": 1,
+  "apps/desktop/src/lib/dictation/src/EngineChooser.svelte spacing": 3,
+  "apps/desktop/src/lib/dictation/src/recorder/RecordingPill.svelte hand-made": 1,
+  "apps/desktop/src/lib/dictation/src/recorder/RecordingPill.svelte icon": 1,
+  "apps/desktop/src/lib/dictation/src/recorder/RecordingPill.svelte keyframes": 2,
+  "apps/desktop/src/lib/dictation/src/recorder/RecordingPill.svelte motion": 1,
+  "apps/desktop/src/lib/dictation/src/recorder/RecordingPill.svelte new-style": 1,
+  "apps/desktop/src/lib/dictation/src/spot.ts radius": 1,
+  "apps/desktop/src/lib/emoji/src/EmojiPicker.svelte fallback": 1,
+  "apps/desktop/src/lib/emoji/src/EmojiPicker.svelte font": 2,
+  "apps/desktop/src/lib/emoji/src/EmojiPicker.svelte hand-made": 4,
+  "apps/desktop/src/lib/emoji/src/EmojiPicker.svelte kit-name": 1,
+  "apps/desktop/src/lib/emoji/src/EmojiPicker.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/EntryMark.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerBar.svelte hand-made": 2,
+  "apps/desktop/src/lib/explorer/src/ExplorerBar.svelte icon": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerBar.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerColumn.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerList.svelte hand-made": 2,
+  "apps/desktop/src/lib/explorer/src/ExplorerList.svelte icon": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerList.svelte kit-name": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerList.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerLook.svelte hand-made": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerLook.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerPlaces.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerPreview.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerRenameMany.svelte hand-made": 2,
+  "apps/desktop/src/lib/explorer/src/ExplorerRenameMany.svelte new-style": 1,
+  "apps/desktop/src/lib/explorer/src/ExplorerTab.svelte new-style": 1,
+  "apps/desktop/src/lib/export/src/ExportSheet.svelte hand-made": 2,
+  "apps/desktop/src/lib/export/src/ExportSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/export/src/PdfSheet.svelte colour": 1,
+  "apps/desktop/src/lib/export/src/PdfSheet.svelte hand-made": 1,
+  "apps/desktop/src/lib/export/src/PdfSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/export/src/image.ts icon": 1,
+  "apps/desktop/src/lib/export/src/run.ts colour": 2,
+  "apps/desktop/src/lib/faces/src/Avatar.svelte fallback": 1,
+  "apps/desktop/src/lib/faces/src/Avatar.svelte icon": 2,
+  "apps/desktop/src/lib/faces/src/Avatar.svelte new-style": 1,
+  "apps/desktop/src/lib/faces/src/Avatar.svelte shadow": 1,
+  "apps/desktop/src/lib/faces/src/Avatar.svelte spacing": 1,
+  "apps/desktop/src/lib/feedback/src/feedback-log.ts icon": 3,
+  "apps/desktop/src/lib/feedback/src/feedback-pictures.ts colour": 1,
+  "apps/desktop/src/lib/fences/src/diagrams.ts colour": 8,
+  "apps/desktop/src/lib/frame/src/FirstScreen.svelte new-style": 1,
+  "apps/desktop/src/lib/frame/src/FirstSync.svelte font": 1,
+  "apps/desktop/src/lib/frame/src/FirstSync.svelte hand-made": 1,
+  "apps/desktop/src/lib/frame/src/FirstSync.svelte keyframes": 1,
+  "apps/desktop/src/lib/frame/src/FirstSync.svelte new-style": 1,
+  "apps/desktop/src/lib/frame/src/FirstSync.svelte spacing": 1,
+  "apps/desktop/src/lib/frame/src/PadColumn.svelte new-style": 1,
+  "apps/desktop/src/lib/frame/src/Progress.svelte keyframes": 1,
+  "apps/desktop/src/lib/frame/src/Progress.svelte new-style": 1,
+  "apps/desktop/src/lib/frame/src/Progress.svelte spacing": 1,
+  "apps/desktop/src/lib/frame/src/PullMark.svelte icon": 3,
+  "apps/desktop/src/lib/frame/src/PullMark.svelte keyframes": 1,
+  "apps/desktop/src/lib/frame/src/PullMark.svelte motion": 1,
+  "apps/desktop/src/lib/frame/src/PullMark.svelte new-style": 1,
+  "apps/desktop/src/lib/frame/src/StatusBar.svelte fallback": 3,
+  "apps/desktop/src/lib/frame/src/StatusBar.svelte new-style": 1,
+  "apps/desktop/src/lib/frame/src/StatusBar.svelte spacing": 2,
+  "apps/desktop/src/lib/glyphs/src/Icon.svelte font": 1,
+  "apps/desktop/src/lib/graph-view/src/Graph.svelte colour": 1,
+  "apps/desktop/src/lib/graph-view/src/Graph.svelte new-style": 1,
+  "apps/desktop/src/lib/graph-view/src/GraphControls.svelte hand-made": 9,
+  "apps/desktop/src/lib/graph-view/src/GraphControls.svelte keyframes": 1,
+  "apps/desktop/src/lib/graph-view/src/GraphControls.svelte kit-name": 6,
+  "apps/desktop/src/lib/graph-view/src/GraphControls.svelte new-style": 1,
+  "apps/desktop/src/lib/graph-view/src/GraphControls.svelte shadow": 1,
+  "apps/desktop/src/lib/history/src/History.svelte fallback": 2,
+  "apps/desktop/src/lib/history/src/History.svelte font": 7,
+  "apps/desktop/src/lib/history/src/History.svelte hand-made": 1,
+  "apps/desktop/src/lib/history/src/History.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/history/src/History.svelte new-style": 1,
+  "apps/desktop/src/lib/history/src/History.svelte radius": 1,
+  "apps/desktop/src/lib/history/src/History.svelte spacing": 5,
+  "apps/desktop/src/lib/icon-picker/src/IconPicker.svelte hand-made": 6,
+  "apps/desktop/src/lib/icon-picker/src/IconPicker.svelte kit-name": 4,
+  "apps/desktop/src/lib/icon-picker/src/IconPicker.svelte new-style": 1,
+  "apps/desktop/src/lib/icon-picker/src/IconPicker.svelte shadow": 2,
+  "apps/desktop/src/lib/icon-picker/src/IconPicker.svelte spacing": 2,
+  "apps/desktop/src/lib/import/src/ImportMark.svelte icon": 8,
+  "apps/desktop/src/lib/import/src/ImportMark.svelte new-style": 1,
+  "apps/desktop/src/lib/import/src/ImportSheet.svelte hand-made": 6,
+  "apps/desktop/src/lib/import/src/ImportSheet.svelte icon": 2,
+  "apps/desktop/src/lib/import/src/ImportSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/import/src/ImportTab.svelte font": 3,
+  "apps/desktop/src/lib/import/src/ImportTab.svelte hand-made": 2,
+  "apps/desktop/src/lib/import/src/ImportTab.svelte kit-name": 2,
+  "apps/desktop/src/lib/import/src/ImportTab.svelte new-style": 1,
+  "apps/desktop/src/lib/import/src/ImportTab.svelte radius": 2,
+  "apps/desktop/src/lib/import/src/ImportTab.svelte spacing": 5,
+  "apps/desktop/src/lib/import/src/MigrateRows.svelte new-style": 1,
+  "apps/desktop/src/lib/import/src/evernote.ts hand-made": 1,
+  "apps/desktop/src/lib/import/src/notion.ts hand-made": 2,
+  "apps/desktop/src/lib/import/src/zen-icons.ts colour": 3,
+  "apps/desktop/src/lib/keytip/src/Caps.svelte new-style": 1,
+  "apps/desktop/src/lib/keytip/src/Caps.svelte shadow": 1,
+  "apps/desktop/src/lib/keytip/src/Caps.svelte spacing": 2,
+  "apps/desktop/src/lib/links-panel/src/HitList.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/links-panel/src/HitList.svelte new-style": 1,
+  "apps/desktop/src/lib/links-panel/src/HitList.svelte spacing": 1,
+  "apps/desktop/src/lib/links-panel/src/Links.svelte new-style": 1,
+  "apps/desktop/src/lib/marks/src/FileMark.svelte new-style": 1,
+  "apps/desktop/src/lib/marks/src/SpaceMark.svelte new-style": 1,
+  "apps/desktop/src/lib/marks/src/TabMark.svelte icon": 2,
+  "apps/desktop/src/lib/marks/src/TabMark.svelte keyframes": 1,
+  "apps/desktop/src/lib/marks/src/TabMark.svelte motion": 1,
+  "apps/desktop/src/lib/marks/src/TabMark.svelte new-style": 1,
+  "apps/desktop/src/lib/marks/src/file-mark.ts icon": 7,
+  "apps/desktop/src/lib/mascot/src/Mascot.svelte font": 5,
+  "apps/desktop/src/lib/mascot/src/Mascot.svelte keyframes": 9,
+  "apps/desktop/src/lib/mascot/src/Mascot.svelte motion": 11,
+  "apps/desktop/src/lib/mascot/src/Mascot.svelte new-style": 1,
+  "apps/desktop/src/lib/matching/src/Suggest.svelte hand-made": 2,
+  "apps/desktop/src/lib/matching/src/Suggest.svelte new-style": 1,
+  "apps/desktop/src/lib/matching/src/Suggest.svelte spacing": 1,
+  "apps/desktop/src/lib/mcp-servers/src/McpImport.svelte new-style": 1,
+  "apps/desktop/src/lib/mcp-servers/src/McpImport.svelte spacing": 1,
+  "apps/desktop/src/lib/mcp-servers/src/McpServers.svelte icon": 2,
+  "apps/desktop/src/lib/mcp-servers/src/McpServers.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/mcp-servers/src/McpServers.svelte new-style": 1,
+  "apps/desktop/src/lib/mcp-servers/src/ServerDetail.svelte icon": 1,
+  "apps/desktop/src/lib/mcp-servers/src/ServerDetail.svelte new-style": 1,
+  "apps/desktop/src/lib/mcp-servers/src/ServerDetail.svelte spacing": 2,
+  "apps/desktop/src/lib/mcp-servers/src/ServerForm.svelte hand-made": 2,
+  "apps/desktop/src/lib/mcp-servers/src/ServerForm.svelte icon": 2,
+  "apps/desktop/src/lib/mcp-servers/src/ServerForm.svelte new-style": 1,
+  "apps/desktop/src/lib/mcp-servers/src/ServerForm.svelte spacing": 2,
+  "apps/desktop/src/lib/mobile/src/NotesShare.svelte new-style": 1,
+  "apps/desktop/src/lib/new-here/src/NewHere.svelte new-style": 1,
+  "apps/desktop/src/lib/new-here/src/Sun.svelte icon": 2,
+  "apps/desktop/src/lib/new-here/src/Sun.svelte new-style": 1,
+  "apps/desktop/src/lib/new-here/src/new-kinds.ts icon": 2,
+  "apps/desktop/src/lib/note-head/src/Activity.svelte hand-made": 3,
+  "apps/desktop/src/lib/note-head/src/Activity.svelte new-style": 1,
+  "apps/desktop/src/lib/note-head/src/Activity.svelte spacing": 2,
+  "apps/desktop/src/lib/note-head/src/ExportTab.svelte new-style": 1,
+  "apps/desktop/src/lib/note-head/src/Icon.svelte new-style": 1,
+  "apps/desktop/src/lib/note-head/src/NoteHead.svelte hand-made": 4,
+  "apps/desktop/src/lib/note-head/src/NoteHead.svelte kit-name": 4,
+  "apps/desktop/src/lib/note-head/src/NoteHead.svelte new-style": 1,
+  "apps/desktop/src/lib/note-head/src/NoteHead.svelte spacing": 5,
+  "apps/desktop/src/lib/note-head/src/NoteMenu.svelte hand-made": 3,
+  "apps/desktop/src/lib/note-head/src/NoteMenu.svelte icon": 1,
+  "apps/desktop/src/lib/note-head/src/NoteMenu.svelte kit-name": 1,
+  "apps/desktop/src/lib/note-head/src/NoteMenu.svelte new-style": 1,
+  "apps/desktop/src/lib/note-head/src/NoteMenu.svelte spacing": 3,
+  "apps/desktop/src/lib/note-head/src/PublishTab.svelte hand-made": 3,
+  "apps/desktop/src/lib/note-head/src/PublishTab.svelte kit-name": 1,
+  "apps/desktop/src/lib/note-head/src/PublishTab.svelte new-style": 1,
+  "apps/desktop/src/lib/note-head/src/PublishTab.svelte spacing": 2,
+  "apps/desktop/src/lib/note-head/src/SharePopover.svelte hand-made": 1,
+  "apps/desktop/src/lib/note-head/src/SharePopover.svelte kit-name": 2,
+  "apps/desktop/src/lib/note-head/src/SharePopover.svelte new-style": 1,
+  "apps/desktop/src/lib/note-head/src/SharePopover.svelte spacing": 2,
+  "apps/desktop/src/lib/note-head/src/ShareTab.svelte hand-made": 5,
+  "apps/desktop/src/lib/note-head/src/ShareTab.svelte new-style": 1,
+  "apps/desktop/src/lib/note-head/src/ShareTab.svelte spacing": 5,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte font": 2,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte hand-made": 2,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte icon": 5,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte keyframes": 1,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte kit-name": 2,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte motion": 1,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte radius": 1,
+  "apps/desktop/src/lib/onboarding/src/AiStep.svelte spacing": 3,
+  "apps/desktop/src/lib/onboarding/src/AppearanceStep.svelte colour": 9,
+  "apps/desktop/src/lib/onboarding/src/AppearanceStep.svelte hand-made": 1,
+  "apps/desktop/src/lib/onboarding/src/AppearanceStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/AppearanceStep.svelte radius": 2,
+  "apps/desktop/src/lib/onboarding/src/AppearanceStep.svelte spacing": 6,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte font": 2,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte hand-made": 3,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte icon": 6,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte keyframes": 1,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte kit-name": 3,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte motion": 1,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte radius": 1,
+  "apps/desktop/src/lib/onboarding/src/BrowserStep.svelte spacing": 3,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte colour": 2,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte font": 2,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte hand-made": 1,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte kit-name": 4,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte motion": 1,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte radius": 1,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte shadow": 1,
+  "apps/desktop/src/lib/onboarding/src/Card.svelte spacing": 4,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte colour": 5,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte font": 2,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte hand-made": 1,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte icon": 1,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte keyframes": 1,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte motion": 1,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte radius": 4,
+  "apps/desktop/src/lib/onboarding/src/CodeStep.svelte spacing": 5,
+  "apps/desktop/src/lib/onboarding/src/Guide.svelte kit-name": 2,
+  "apps/desktop/src/lib/onboarding/src/Guide.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte colour": 1,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte font": 2,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte hand-made": 2,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte icon": 7,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte kit-name": 1,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte motion": 1,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte radius": 3,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte shadow": 1,
+  "apps/desktop/src/lib/onboarding/src/HeardStep.svelte spacing": 4,
+  "apps/desktop/src/lib/onboarding/src/ImportStep.svelte colour": 1,
+  "apps/desktop/src/lib/onboarding/src/ImportStep.svelte keyframes": 1,
+  "apps/desktop/src/lib/onboarding/src/ImportStep.svelte motion": 4,
+  "apps/desktop/src/lib/onboarding/src/ImportStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/ImportStep.svelte radius": 2,
+  "apps/desktop/src/lib/onboarding/src/ImportStep.svelte shadow": 1,
+  "apps/desktop/src/lib/onboarding/src/ImportStep.svelte spacing": 2,
+  "apps/desktop/src/lib/onboarding/src/Logo.svelte colour": 1,
+  "apps/desktop/src/lib/onboarding/src/Logo.svelte font": 1,
+  "apps/desktop/src/lib/onboarding/src/Logo.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/Logo.svelte radius": 1,
+  "apps/desktop/src/lib/onboarding/src/McpStep.svelte font": 1,
+  "apps/desktop/src/lib/onboarding/src/McpStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/MobileStep.svelte font": 2,
+  "apps/desktop/src/lib/onboarding/src/MobileStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/NotesStep.svelte font": 4,
+  "apps/desktop/src/lib/onboarding/src/NotesStep.svelte hand-made": 2,
+  "apps/desktop/src/lib/onboarding/src/NotesStep.svelte icon": 3,
+  "apps/desktop/src/lib/onboarding/src/NotesStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/NotesStep.svelte radius": 1,
+  "apps/desktop/src/lib/onboarding/src/NotesStep.svelte spacing": 3,
+  "apps/desktop/src/lib/onboarding/src/RequestRow.svelte font": 2,
+  "apps/desktop/src/lib/onboarding/src/RequestRow.svelte icon": 1,
+  "apps/desktop/src/lib/onboarding/src/RequestRow.svelte kit-name": 1,
+  "apps/desktop/src/lib/onboarding/src/RequestRow.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/RequestRow.svelte spacing": 2,
+  "apps/desktop/src/lib/onboarding/src/SearchField.svelte font": 1,
+  "apps/desktop/src/lib/onboarding/src/SearchField.svelte hand-made": 1,
+  "apps/desktop/src/lib/onboarding/src/SearchField.svelte icon": 2,
+  "apps/desktop/src/lib/onboarding/src/SearchField.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/SearchField.svelte radius": 1,
+  "apps/desktop/src/lib/onboarding/src/SearchField.svelte spacing": 2,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte colour": 5,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte font": 3,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte hand-made": 1,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte keyframes": 1,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte motion": 4,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte radius": 2,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte shadow": 2,
+  "apps/desktop/src/lib/onboarding/src/Setup.svelte spacing": 9,
+  "apps/desktop/src/lib/onboarding/src/SetupShell.svelte colour": 2,
+  "apps/desktop/src/lib/onboarding/src/SetupShell.svelte hand-made": 1,
+  "apps/desktop/src/lib/onboarding/src/SetupShell.svelte kit-name": 1,
+  "apps/desktop/src/lib/onboarding/src/SetupShell.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/SetupShell.svelte radius": 2,
+  "apps/desktop/src/lib/onboarding/src/SetupShell.svelte spacing": 1,
+  "apps/desktop/src/lib/onboarding/src/Tile.svelte colour": 2,
+  "apps/desktop/src/lib/onboarding/src/Tile.svelte font": 3,
+  "apps/desktop/src/lib/onboarding/src/Tile.svelte hand-made": 1,
+  "apps/desktop/src/lib/onboarding/src/Tile.svelte motion": 2,
+  "apps/desktop/src/lib/onboarding/src/Tile.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/Tile.svelte radius": 1,
+  "apps/desktop/src/lib/onboarding/src/Tile.svelte shadow": 1,
+  "apps/desktop/src/lib/onboarding/src/Tile.svelte spacing": 2,
+  "apps/desktop/src/lib/onboarding/src/WelcomeStep.svelte colour": 5,
+  "apps/desktop/src/lib/onboarding/src/WelcomeStep.svelte font": 2,
+  "apps/desktop/src/lib/onboarding/src/WelcomeStep.svelte icon": 1,
+  "apps/desktop/src/lib/onboarding/src/WelcomeStep.svelte new-style": 1,
+  "apps/desktop/src/lib/onboarding/src/WelcomeStep.svelte radius": 1,
+  "apps/desktop/src/lib/overview/src/Cells.svelte fallback": 1,
+  "apps/desktop/src/lib/overview/src/Cells.svelte icon": 1,
+  "apps/desktop/src/lib/overview/src/Cells.svelte new-style": 1,
+  "apps/desktop/src/lib/overview/src/Offstage.svelte new-style": 1,
+  "apps/desktop/src/lib/overview/src/Overview.svelte colour": 4,
+  "apps/desktop/src/lib/overview/src/Overview.svelte fallback": 9,
+  "apps/desktop/src/lib/overview/src/Overview.svelte hand-made": 3,
+  "apps/desktop/src/lib/overview/src/Overview.svelte icon": 1,
+  "apps/desktop/src/lib/overview/src/Overview.svelte kit-name": 2,
+  "apps/desktop/src/lib/overview/src/Overview.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/overview/src/Overview.svelte new-style": 1,
+  "apps/desktop/src/lib/overview/src/Overview.svelte shadow": 3,
+  "apps/desktop/src/lib/overview/src/WindowFace.svelte colour": 1,
+  "apps/desktop/src/lib/overview/src/WindowFace.svelte font": 1,
+  "apps/desktop/src/lib/overview/src/WindowFace.svelte kit-restyle": 3,
+  "apps/desktop/src/lib/overview/src/WindowFace.svelte new-style": 1,
+  "apps/desktop/src/lib/overview/src/WindowFace.svelte spacing": 1,
+  "apps/desktop/src/lib/pages/src/Pages.svelte new-style": 1,
+  "apps/desktop/src/lib/pages/src/PagesNavigator.svelte font": 1,
+  "apps/desktop/src/lib/pages/src/PagesNavigator.svelte hand-made": 2,
+  "apps/desktop/src/lib/pages/src/PagesNavigator.svelte icon": 1,
+  "apps/desktop/src/lib/pages/src/PagesNavigator.svelte kit-name": 1,
+  "apps/desktop/src/lib/pages/src/PagesNavigator.svelte new-style": 1,
+  "apps/desktop/src/lib/pages/src/PagesNavigator.svelte spacing": 1,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte colour": 1,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte fallback": 2,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte font": 2,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte kit-name": 4,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte new-style": 1,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte radius": 2,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte shadow": 1,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte spacing": 1,
+  "apps/desktop/src/lib/pages/src/PagesSlot.svelte font": 1,
+  "apps/desktop/src/lib/pages/src/PagesSlot.svelte icon": 1,
+  "apps/desktop/src/lib/pages/src/PagesSlot.svelte new-style": 1,
+  "apps/desktop/src/lib/pages/src/PagesSlot.svelte radius": 1,
+  "apps/desktop/src/lib/pages/src/PagesSlot.svelte spacing": 1,
+  "apps/desktop/src/lib/pages/src/PagesTemplate.svelte hand-made": 2,
+  "apps/desktop/src/lib/pages/src/PagesTemplate.svelte kit-name": 2,
+  "apps/desktop/src/lib/pages/src/PagesTemplate.svelte new-style": 1,
+  "apps/desktop/src/lib/pages/src/PagesTemplate.svelte radius": 1,
+  "apps/desktop/src/lib/pages/src/PagesTemplate.svelte shadow": 1,
+  "apps/desktop/src/lib/pages/src/out.ts colour": 14,
+  "apps/desktop/src/lib/pages/src/out.ts icon": 10,
+  "apps/desktop/src/lib/palette/src/Palette.svelte hand-made": 3,
+  "apps/desktop/src/lib/palette/src/Palette.svelte icon": 5,
+  "apps/desktop/src/lib/palette/src/Palette.svelte kit-name": 4,
+  "apps/desktop/src/lib/palette/src/Palette.svelte kit-restyle": 3,
+  "apps/desktop/src/lib/palette/src/Palette.svelte new-style": 1,
+  "apps/desktop/src/lib/pane-tree/src/Editor.svelte keyframes": 1,
+  "apps/desktop/src/lib/pane-tree/src/Editor.svelte new-style": 1,
+  "apps/desktop/src/lib/pane-tree/src/NoteHead.svelte font": 5,
+  "apps/desktop/src/lib/pane-tree/src/NoteHead.svelte hand-made": 4,
+  "apps/desktop/src/lib/pane-tree/src/NoteHead.svelte icon": 1,
+  "apps/desktop/src/lib/pane-tree/src/NoteHead.svelte kit-restyle": 3,
+  "apps/desktop/src/lib/pane-tree/src/NoteHead.svelte new-style": 1,
+  "apps/desktop/src/lib/pane-tree/src/NoteHead.svelte spacing": 5,
+  "apps/desktop/src/lib/pane-tree/src/Pane.svelte fallback": 1,
+  "apps/desktop/src/lib/pane-tree/src/Pane.svelte hand-made": 1,
+  "apps/desktop/src/lib/pane-tree/src/Pane.svelte kit-name": 9,
+  "apps/desktop/src/lib/pane-tree/src/Pane.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pane-tree/src/Pane.svelte new-style": 1,
+  "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte fallback": 2,
+  "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte new-style": 1,
+  "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte spacing": 2,
+  "apps/desktop/src/lib/pane-tree/src/TopStrips.svelte fallback": 2,
+  "apps/desktop/src/lib/pane-tree/src/TopStrips.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/AddField.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/AdoptSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/AliasEdit.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/AliasPanel.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/AttachmentsEdit.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/AttachmentsView.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/AttachmentsView.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/DeletedElsewhere.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/DeletedElsewhere.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/EditCard.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/EditCard.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/EditField.svelte hand-made": 3,
+  "apps/desktop/src/lib/pass-ui/src/EditField.svelte kit-name": 1,
+  "apps/desktop/src/lib/pass-ui/src/EditField.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/pass-ui/src/EditField.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/EditField.svelte spacing": 2,
+  "apps/desktop/src/lib/pass-ui/src/FieldRow.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/FieldRow.svelte kit-name": 3,
+  "apps/desktop/src/lib/pass-ui/src/FieldRow.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/pass-ui/src/FieldRow.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/FieldRow.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/Gate.svelte keyframes": 1,
+  "apps/desktop/src/lib/pass-ui/src/Gate.svelte kit-name": 2,
+  "apps/desktop/src/lib/pass-ui/src/Gate.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/Gate.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/Gate.svelte radius": 1,
+  "apps/desktop/src/lib/pass-ui/src/GeneratedText.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/Generator.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/Generator.svelte kit-name": 1,
+  "apps/desktop/src/lib/pass-ui/src/Generator.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/pass-ui/src/Generator.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/Glyph.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/HistorySheet.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/HistorySheet.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/IdentityEdit.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/IdentityEdit.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/InvitesList.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/InvitesList.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/ItemEdit.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/ItemEdit.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/ItemMark.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/ItemView.svelte hand-made": 2,
+  "apps/desktop/src/lib/pass-ui/src/ItemView.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/pass-ui/src/ItemView.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/ItemView.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/LinkSheet.svelte kit-name": 1,
+  "apps/desktop/src/lib/pass-ui/src/LinkSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/LinksPage.svelte kit-name": 2,
+  "apps/desktop/src/lib/pass-ui/src/LinksPage.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/Monitor.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/Monitor.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/Monitor.svelte radius": 1,
+  "apps/desktop/src/lib/pass-ui/src/Monitor.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassFill.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassFill.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassList.svelte hand-made": 2,
+  "apps/desktop/src/lib/pass-ui/src/PassList.svelte kit-name": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassList.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassList.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassList.svelte radius": 2,
+  "apps/desktop/src/lib/pass-ui/src/PassList.svelte shadow": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassList.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassLock.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassSettings.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassSettings.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassSide.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassSide.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassSide.svelte radius": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassSide.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassTab.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/PassTab.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/PasskeysView.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/PasskeysView.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/RecoveryKit.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/SectionsEdit.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/SectionsEdit.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/SectionsEdit.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/SectionsEdit.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsAliases.svelte kit-name": 2,
+  "apps/desktop/src/lib/pass-ui/src/SettingsAliases.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsExport.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsExport.svelte kit-name": 2,
+  "apps/desktop/src/lib/pass-ui/src/SettingsExport.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsGeneral.svelte kit-name": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsGeneral.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsGeneral.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsImport.svelte font": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsImport.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsImport.svelte icon": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsImport.svelte kit-name": 2,
+  "apps/desktop/src/lib/pass-ui/src/SettingsImport.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsImport.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsSecurity.svelte kit-name": 2,
+  "apps/desktop/src/lib/pass-ui/src/SettingsSecurity.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/SettingsSecurity.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/ShareSheet.svelte kit-name": 1,
+  "apps/desktop/src/lib/pass-ui/src/ShareSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/StrengthMeter.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/StrengthMeter.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/SwitchRow.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/SwitchRow.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/SyncBadge.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/SyncBadge.svelte keyframes": 1,
+  "apps/desktop/src/lib/pass-ui/src/SyncBadge.svelte motion": 1,
+  "apps/desktop/src/lib/pass-ui/src/SyncBadge.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/TotpRow.svelte font": 1,
+  "apps/desktop/src/lib/pass-ui/src/TotpRow.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/TotpRow.svelte icon": 2,
+  "apps/desktop/src/lib/pass-ui/src/TotpRow.svelte kit-name": 2,
+  "apps/desktop/src/lib/pass-ui/src/TotpRow.svelte motion": 1,
+  "apps/desktop/src/lib/pass-ui/src/TotpRow.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/VaultSheet.svelte hand-made": 2,
+  "apps/desktop/src/lib/pass-ui/src/VaultSheet.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/VaultSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/VaultSheet.svelte shadow": 2,
+  "apps/desktop/src/lib/pass-ui/src/VaultSheet.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/WebsitesEdit.svelte hand-made": 1,
+  "apps/desktop/src/lib/pass-ui/src/WebsitesEdit.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/pass-ui/src/WebsitesEdit.svelte new-style": 1,
+  "apps/desktop/src/lib/pass-ui/src/WebsitesEdit.svelte spacing": 1,
+  "apps/desktop/src/lib/pass-ui/src/web/PassWeb.svelte fallback": 4,
+  "apps/desktop/src/lib/pass-ui/src/web/PassWeb.svelte new-style": 1,
+  "apps/desktop/src/lib/pdf/src/raster.ts colour": 2,
+  "apps/desktop/src/lib/phone-kit/src/EmptyState.svelte keyframes": 1,
+  "apps/desktop/src/lib/phone-kit/src/PhoneBar.svelte fallback": 1,
+  "apps/desktop/src/lib/phone-kit/src/PhoneBar.svelte shadow": 1,
+  "apps/desktop/src/lib/phone-kit/src/YouPage.svelte shadow": 2,
+  "apps/desktop/src/lib/phone/src/PhoneShell.svelte new-style": 1,
+  "apps/desktop/src/lib/phone/src/PhoneTabs.svelte fallback": 1,
+  "apps/desktop/src/lib/phone/src/PhoneTabs.svelte icon": 1,
+  "apps/desktop/src/lib/phone/src/PhoneTabs.svelte new-style": 1,
+  "apps/desktop/src/lib/phone/src/PhoneYou.svelte hand-made": 1,
+  "apps/desktop/src/lib/phone/src/PhoneYou.svelte keyframes": 1,
+  "apps/desktop/src/lib/phone/src/PhoneYou.svelte motion": 1,
+  "apps/desktop/src/lib/phone/src/PhoneYou.svelte new-style": 1,
+  "apps/desktop/src/lib/phone/src/TabGrid.svelte font": 1,
+  "apps/desktop/src/lib/phone/src/TabGrid.svelte hand-made": 4,
+  "apps/desktop/src/lib/phone/src/TabGrid.svelte icon": 2,
+  "apps/desktop/src/lib/phone/src/TabGrid.svelte kit-name": 4,
+  "apps/desktop/src/lib/phone/src/TabGrid.svelte new-style": 1,
+  "apps/desktop/src/lib/phone/src/TabGrid.svelte shadow": 1,
+  "apps/desktop/src/lib/plane/src/ground.ts colour": 2,
+  "apps/desktop/src/lib/plane/src/paint.ts colour": 2,
+  "apps/desktop/src/lib/plane/src/picture.ts colour": 15,
+  "apps/desktop/src/lib/plane/src/picture.ts font": 6,
+  "apps/desktop/src/lib/plane/src/picture.ts icon": 10,
+  "apps/desktop/src/lib/plane/src/picture.ts kit-name": 5,
+  "apps/desktop/src/lib/plane/src/picture.ts spacing": 5,
+  "apps/desktop/src/lib/plane/src/svg.ts icon": 1,
+  "apps/desktop/src/lib/quick-add/src/Glyph.svelte new-style": 1,
+  "apps/desktop/src/lib/quick-add/src/Picker.svelte hand-made": 1,
+  "apps/desktop/src/lib/quick-add/src/Picker.svelte icon": 1,
+  "apps/desktop/src/lib/quick-add/src/Picker.svelte new-style": 1,
+  "apps/desktop/src/lib/quick-add/src/QuickAdd.svelte hand-made": 10,
+  "apps/desktop/src/lib/quick-add/src/QuickAdd.svelte new-style": 1,
+  "apps/desktop/src/lib/quick-add/src/Window.svelte new-style": 1,
+  "apps/desktop/src/lib/quitting/src/HoldToQuit.svelte new-style": 1,
+  "apps/desktop/src/lib/reading/src/FindBar.svelte hand-made": 6,
+  "apps/desktop/src/lib/reading/src/FindBar.svelte icon": 3,
+  "apps/desktop/src/lib/reading/src/FindBar.svelte new-style": 1,
+  "apps/desktop/src/lib/reading/src/FindBar.svelte spacing": 2,
+  "apps/desktop/src/lib/reading/src/Reading.svelte keyframes": 1,
+  "apps/desktop/src/lib/reading/src/Reading.svelte new-style": 1,
+  "apps/desktop/src/lib/save-place/src/SavePlace.svelte hand-made": 1,
+  "apps/desktop/src/lib/save-place/src/SavePlace.svelte icon": 1,
+  "apps/desktop/src/lib/save-place/src/SavePlace.svelte new-style": 1,
+  "apps/desktop/src/lib/scratchpad/src/ScratchpadCard.svelte kit-name": 3,
+  "apps/desktop/src/lib/scratchpad/src/ScratchpadCard.svelte new-style": 1,
+  "apps/desktop/src/lib/search/src/SearchPanel.svelte hand-made": 5,
+  "apps/desktop/src/lib/search/src/SearchPanel.svelte icon": 9,
+  "apps/desktop/src/lib/search/src/SearchPanel.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/search/src/SearchPanel.svelte new-style": 1,
+  "apps/desktop/src/lib/search/src/SearchPanel.svelte radius": 2,
+  "apps/desktop/src/lib/search/src/SearchPanel.svelte spacing": 7,
+  "apps/desktop/src/lib/search/src/TagTree.svelte fallback": 1,
+  "apps/desktop/src/lib/search/src/TagTree.svelte hand-made": 1,
+  "apps/desktop/src/lib/search/src/TagTree.svelte kit-name": 1,
+  "apps/desktop/src/lib/search/src/TagTree.svelte new-style": 1,
+  "apps/desktop/src/lib/settings/src/AskSettings.svelte hand-made": 1,
+  "apps/desktop/src/lib/settings/src/AskSettings.svelte icon": 3,
+  "apps/desktop/src/lib/settings/src/AskSettings.svelte kit-name": 2,
+  "apps/desktop/src/lib/settings/src/AskSettings.svelte new-style": 1,
+  "apps/desktop/src/lib/settings/src/DefaultBrowser.svelte icon": 1,
+  "apps/desktop/src/lib/settings/src/DefaultBrowser.svelte new-style": 1,
+  "apps/desktop/src/lib/settings/src/FontPicker.svelte font": 2,
+  "apps/desktop/src/lib/settings/src/FontPicker.svelte hand-made": 1,
+  "apps/desktop/src/lib/settings/src/FontPicker.svelte new-style": 1,
+  "apps/desktop/src/lib/settings/src/FontPicker.svelte spacing": 1,
+  "apps/desktop/src/lib/settings/src/RecentlyDeleted.svelte font": 1,
+  "apps/desktop/src/lib/settings/src/RecentlyDeleted.svelte hand-made": 3,
+  "apps/desktop/src/lib/settings/src/RecentlyDeleted.svelte icon": 1,
+  "apps/desktop/src/lib/settings/src/RecentlyDeleted.svelte kit-name": 2,
+  "apps/desktop/src/lib/settings/src/RecentlyDeleted.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/settings/src/RecentlyDeleted.svelte new-style": 1,
+  "apps/desktop/src/lib/settings/src/RecentlyDeleted.svelte spacing": 2,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte colour": 2,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte font": 6,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte hand-made": 14,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte icon": 8,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte kit-name": 53,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte kit-restyle": 25,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte new-style": 1,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte radius": 1,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte shadow": 4,
+  "apps/desktop/src/lib/settings/src/SettingsPanel.svelte spacing": 11,
+  "apps/desktop/src/lib/settings/src/SyncPane.svelte kit-name": 3,
+  "apps/desktop/src/lib/settings/src/SyncPane.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/settings/src/SyncPane.svelte new-style": 1,
+  "apps/desktop/src/lib/settings/src/ThemeStore.svelte hand-made": 3,
+  "apps/desktop/src/lib/settings/src/ThemeStore.svelte icon": 3,
+  "apps/desktop/src/lib/settings/src/ThemeStore.svelte kit-name": 7,
+  "apps/desktop/src/lib/settings/src/ThemeStore.svelte new-style": 1,
+  "apps/desktop/src/lib/settings/src/ThemeStore.svelte radius": 1,
+  "apps/desktop/src/lib/settings/src/ThemeStore.svelte shadow": 1,
+  "apps/desktop/src/lib/settings/src/ThemeStore.svelte spacing": 5,
+  "apps/desktop/src/lib/settings/src/sections.ts icon": 19,
+  "apps/desktop/src/lib/share-sheet/src/ShareSheet.svelte fallback": 1,
+  "apps/desktop/src/lib/share-sheet/src/ShareSheet.svelte hand-made": 1,
+  "apps/desktop/src/lib/share-sheet/src/ShareSheet.svelte kit-name": 2,
+  "apps/desktop/src/lib/share-sheet/src/ShareSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/share-sheet/src/SharedToast.svelte fallback": 4,
+  "apps/desktop/src/lib/sharing/src/JoinPending.svelte hand-made": 1,
+  "apps/desktop/src/lib/sharing/src/JoinPending.svelte keyframes": 2,
+  "apps/desktop/src/lib/sharing/src/JoinPending.svelte motion": 1,
+  "apps/desktop/src/lib/sharing/src/JoinPending.svelte new-style": 1,
+  "apps/desktop/src/lib/sharing/src/JoinSheet.svelte hand-made": 1,
+  "apps/desktop/src/lib/sharing/src/JoinSheet.svelte keyframes": 1,
+  "apps/desktop/src/lib/sharing/src/JoinSheet.svelte motion": 1,
+  "apps/desktop/src/lib/sharing/src/JoinSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/sharing/src/JoinSheet.svelte spacing": 1,
+  "apps/desktop/src/lib/sharing/src/JoinShell.svelte keyframes": 1,
+  "apps/desktop/src/lib/sharing/src/JoinShell.svelte motion": 1,
+  "apps/desktop/src/lib/sharing/src/JoinShell.svelte new-style": 1,
+  "apps/desktop/src/lib/sharing/src/JoinShell.svelte radius": 1,
+  "apps/desktop/src/lib/sharing/src/JoinShell.svelte spacing": 2,
+  "apps/desktop/src/lib/sharing/src/protect/LockScreen.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/sharing/src/protect/LockScreen.svelte new-style": 1,
+  "apps/desktop/src/lib/sharing/src/protect/PasswordSheet.svelte hand-made": 2,
+  "apps/desktop/src/lib/sharing/src/protect/PasswordSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/sharing/src/protect/entries.ts icon": 1,
+  "apps/desktop/src/lib/showcase/src/home.css colour": 11,
+  "apps/desktop/src/lib/showcase/src/home.css fallback": 1,
+  "apps/desktop/src/lib/showcase/src/home.css font": 15,
+  "apps/desktop/src/lib/showcase/src/home.css kit-restyle": 7,
+  "apps/desktop/src/lib/showcase/src/home.css radius": 2,
+  "apps/desktop/src/lib/showcase/src/home.css shadow": 4,
+  "apps/desktop/src/lib/showcase/src/home.css spacing": 16,
+  "apps/desktop/src/lib/sidebar/src/BookmarkTile.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/Bookmarks.svelte icon": 2,
+  "apps/desktop/src/lib/sidebar/src/Bookmarks.svelte kit-name": 3,
+  "apps/desktop/src/lib/sidebar/src/Bookmarks.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/sidebar/src/Bookmarks.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/CloudMark.svelte keyframes": 1,
+  "apps/desktop/src/lib/sidebar/src/CloudMark.svelte motion": 1,
+  "apps/desktop/src/lib/sidebar/src/CloudMark.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/NameField.svelte hand-made": 1,
+  "apps/desktop/src/lib/sidebar/src/NameField.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/Outline.svelte hand-made": 1,
+  "apps/desktop/src/lib/sidebar/src/Outline.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/Outline.svelte spacing": 1,
+  "apps/desktop/src/lib/sidebar/src/Sidebar.svelte fallback": 3,
+  "apps/desktop/src/lib/sidebar/src/Sidebar.svelte hand-made": 4,
+  "apps/desktop/src/lib/sidebar/src/Sidebar.svelte icon": 12,
+  "apps/desktop/src/lib/sidebar/src/Sidebar.svelte keyframes": 1,
+  "apps/desktop/src/lib/sidebar/src/Sidebar.svelte kit-restyle": 4,
+  "apps/desktop/src/lib/sidebar/src/Sidebar.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/Sidebar.svelte spacing": 5,
+  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte fallback": 1,
+  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte hand-made": 1,
+  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte icon": 4,
+  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte keyframes": 1,
+  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte motion": 1,
+  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/SidebarFoot.svelte spacing": 1,
+  "apps/desktop/src/lib/sidebar/src/SpaceSwitcher.svelte hand-made": 1,
+  "apps/desktop/src/lib/sidebar/src/SpaceSwitcher.svelte icon": 2,
+  "apps/desktop/src/lib/sidebar/src/SpaceSwitcher.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/sidebar/src/SpaceSwitcher.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/SyncNotice.svelte kit-name": 1,
+  "apps/desktop/src/lib/sidebar/src/SyncNotice.svelte new-style": 1,
+  "apps/desktop/src/lib/sidebar/src/Tree.svelte colour": 1,
+  "apps/desktop/src/lib/sidebar/src/Tree.svelte fallback": 2,
+  "apps/desktop/src/lib/sidebar/src/Tree.svelte kit-name": 7,
+  "apps/desktop/src/lib/sidebar/src/Tree.svelte new-style": 1,
+  "apps/desktop/src/lib/sign-in/src/CodeBoxes.svelte font": 3,
+  "apps/desktop/src/lib/sign-in/src/CodeBoxes.svelte hand-made": 1,
+  "apps/desktop/src/lib/sign-in/src/CodeBoxes.svelte new-style": 1,
+  "apps/desktop/src/lib/sign-in/src/CodeBoxes.svelte radius": 1,
+  "apps/desktop/src/lib/sign-in/src/CodeBoxes.svelte shadow": 1,
+  "apps/desktop/src/lib/sign-in/src/CodeBoxes.svelte spacing": 1,
+  "apps/desktop/src/lib/sign-in/src/Ground.svelte colour": 7,
+  "apps/desktop/src/lib/sign-in/src/Ground.svelte font": 2,
+  "apps/desktop/src/lib/sign-in/src/Ground.svelte keyframes": 2,
+  "apps/desktop/src/lib/sign-in/src/Ground.svelte motion": 6,
+  "apps/desktop/src/lib/sign-in/src/Ground.svelte new-style": 1,
+  "apps/desktop/src/lib/sign-in/src/Ground.svelte radius": 1,
+  "apps/desktop/src/lib/sign-in/src/Ground.svelte spacing": 2,
+  "apps/desktop/src/lib/sign-in/src/LogoTile.svelte colour": 4,
+  "apps/desktop/src/lib/sign-in/src/LogoTile.svelte new-style": 1,
+  "apps/desktop/src/lib/sign-in/src/LogoTile.svelte shadow": 1,
+  "apps/desktop/src/lib/sign-in/src/Mark.svelte colour": 1,
+  "apps/desktop/src/lib/sign-in/src/Mark.svelte icon": 2,
+  "apps/desktop/src/lib/sign-in/src/Mark.svelte keyframes": 2,
+  "apps/desktop/src/lib/sign-in/src/Mark.svelte motion": 5,
+  "apps/desktop/src/lib/sign-in/src/Mark.svelte new-style": 1,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte fallback": 6,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte font": 5,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte hand-made": 1,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte icon": 1,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte keyframes": 1,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte motion": 1,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte new-style": 1,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte radius": 2,
+  "apps/desktop/src/lib/sign-in/src/Screen.svelte spacing": 8,
+  "apps/desktop/src/lib/sign-in/src/SignIn.svelte font": 3,
+  "apps/desktop/src/lib/sign-in/src/SignIn.svelte hand-made": 2,
+  "apps/desktop/src/lib/sign-in/src/SignIn.svelte icon": 2,
+  "apps/desktop/src/lib/sign-in/src/SignIn.svelte new-style": 1,
+  "apps/desktop/src/lib/sign-in/src/SignIn.svelte spacing": 2,
+  "apps/desktop/src/lib/sign-in/src/SignInScreen.svelte hand-made": 1,
+  "apps/desktop/src/lib/sign-in/src/SignInScreen.svelte new-style": 1,
+  "apps/desktop/src/lib/space-pick/src/SpacePlace.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/ArchivedSpaces.svelte font": 1,
+  "apps/desktop/src/lib/spaces/src/ArchivedSpaces.svelte kit-name": 1,
+  "apps/desktop/src/lib/spaces/src/ArchivedSpaces.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/ArchivedSpaces.svelte spacing": 1,
+  "apps/desktop/src/lib/spaces/src/RowMore.svelte icon": 3,
+  "apps/desktop/src/lib/spaces/src/RowMore.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SharedFolder.svelte fallback": 1,
+  "apps/desktop/src/lib/spaces/src/SharedFolder.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SharedSidebar.svelte kit-name": 1,
+  "apps/desktop/src/lib/spaces/src/SharedSidebar.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SoundMark.svelte icon": 2,
+  "apps/desktop/src/lib/spaces/src/SoundMark.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceBadge.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceBadge.svelte shadow": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceBadge.svelte spacing": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceGeneral.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceList.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceList.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceMenu.svelte fallback": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceMenu.svelte hand-made": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceMenu.svelte icon": 2,
+  "apps/desktop/src/lib/spaces/src/SpaceMenu.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceMenu.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceMenu.svelte spacing": 1,
+  "apps/desktop/src/lib/spaces/src/SpacePicker.svelte hand-made": 1,
+  "apps/desktop/src/lib/spaces/src/SpacePicker.svelte new-style": 1,
+  "apps/desktop/src/lib/spaces/src/SpaceRow.svelte new-style": 1,
+  "apps/desktop/src/lib/status-choice/src/StatusChoice.svelte hand-made": 1,
+  "apps/desktop/src/lib/status-choice/src/StatusChoice.svelte icon": 1,
+  "apps/desktop/src/lib/status-choice/src/StatusChoice.svelte new-style": 1,
+  "apps/desktop/src/lib/surfaces/src/FeedbackSheet.svelte hand-made": 3,
+  "apps/desktop/src/lib/surfaces/src/FeedbackSheet.svelte kit-name": 2,
+  "apps/desktop/src/lib/surfaces/src/FeedbackSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/surfaces/src/FeedbackSheet.svelte spacing": 1,
+  "apps/desktop/src/lib/surfaces/src/FormatBar.svelte hand-made": 2,
+  "apps/desktop/src/lib/surfaces/src/FormatBar.svelte new-style": 1,
+  "apps/desktop/src/lib/surfaces/src/FormatBar.svelte shadow": 4,
+  "apps/desktop/src/lib/surfaces/src/FormatBar.svelte spacing": 1,
+  "apps/desktop/src/lib/surfaces/src/FullscreenLeave.svelte hand-made": 1,
+  "apps/desktop/src/lib/surfaces/src/FullscreenLeave.svelte icon": 1,
+  "apps/desktop/src/lib/surfaces/src/FullscreenLeave.svelte keyframes": 1,
+  "apps/desktop/src/lib/surfaces/src/FullscreenLeave.svelte new-style": 1,
+  "apps/desktop/src/lib/surfaces/src/PromptSheet.svelte hand-made": 3,
+  "apps/desktop/src/lib/surfaces/src/PromptSheet.svelte kit-name": 2,
+  "apps/desktop/src/lib/surfaces/src/PromptSheet.svelte new-style": 1,
+  "apps/desktop/src/lib/surfaces/src/PromptSheet.svelte spacing": 2,
+  "apps/desktop/src/lib/surfaces/src/RenameNotice.svelte kit-name": 1,
+  "apps/desktop/src/lib/surfaces/src/RenameNotice.svelte new-style": 1,
+  "apps/desktop/src/lib/sync-client/src/Diverged.svelte new-style": 1,
+  "apps/desktop/src/lib/sync-client/src/Diverged.svelte radius": 1,
+  "apps/desktop/src/lib/sync-client/src/Diverged.svelte spacing": 2,
+  "apps/desktop/src/lib/tab-fill/src/FillBar.svelte motion": 1,
+  "apps/desktop/src/lib/tab-fill/src/FillBar.svelte new-style": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabCard.svelte kit-name": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabCard.svelte new-style": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabCard.svelte spacing": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabChip.svelte colour": 2,
+  "apps/desktop/src/lib/tab-strip/src/TabChip.svelte fallback": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabChip.svelte kit-name": 2,
+  "apps/desktop/src/lib/tab-strip/src/TabChip.svelte new-style": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabChip.svelte spacing": 2,
+  "apps/desktop/src/lib/tab-strip/src/TabNameField.svelte fallback": 2,
+  "apps/desktop/src/lib/tab-strip/src/TabNameField.svelte hand-made": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabNameField.svelte kit-name": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabNameField.svelte new-style": 1,
+  "apps/desktop/src/lib/tab-strip/src/TabNameField.svelte spacing": 2,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte colour": 2,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte fallback": 1,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte font": 1,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte hand-made": 6,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte icon": 6,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte kit-name": 23,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte new-style": 1,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte radius": 1,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte shadow": 1,
+  "apps/desktop/src/lib/tab-strip/src/Tabs.svelte spacing": 15,
+  "apps/desktop/src/lib/tasks-views/src/ChipPick.svelte hand-made": 1,
+  "apps/desktop/src/lib/tasks-views/src/ChipPick.svelte icon": 1,
+  "apps/desktop/src/lib/tasks-views/src/ChipPick.svelte new-style": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte hand-made": 3,
+  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte icon": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte keyframes": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte kit-name": 4,
+  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte kit-restyle": 8,
+  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte new-style": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte radius": 2,
+  "apps/desktop/src/lib/tasks-views/src/TodoEditor.svelte spacing": 2,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte fallback": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte font": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte hand-made": 3,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte icon": 17,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte keyframes": 2,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte motion": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte new-style": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte radius": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte spacing": 6,
+  "apps/desktop/src/lib/tasks-views/src/TodosBoard.svelte icon": 2,
+  "apps/desktop/src/lib/tasks-views/src/TodosBoard.svelte new-style": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodosBoard.svelte radius": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodosBoard.svelte spacing": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte hand-made": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte icon": 2,
+  "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte kit-name": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte new-style": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte radius": 1,
+  "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte spacing": 1,
+  "apps/desktop/src/lib/terminal/src/KeyAsk.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/TerminalMark.svelte colour": 1,
+  "apps/desktop/src/lib/terminal/src/TerminalMark.svelte icon": 1,
+  "apps/desktop/src/lib/terminal/src/TerminalMark.svelte keyframes": 1,
+  "apps/desktop/src/lib/terminal/src/TerminalMark.svelte motion": 1,
+  "apps/desktop/src/lib/terminal/src/TerminalMark.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/TerminalTab.svelte hand-made": 3,
+  "apps/desktop/src/lib/terminal/src/TerminalTab.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/terminal/src/TerminalTab.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/TerminalTab.svelte spacing": 1,
+  "apps/desktop/src/lib/terminal/src/marks.ts icon": 7,
+  "apps/desktop/src/lib/terminal/src/online/OnlinePane.svelte kit-name": 5,
+  "apps/desktop/src/lib/terminal/src/online/OnlinePane.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/terminal/src/online/OnlinePane.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/online/OnlineStatus.svelte keyframes": 1,
+  "apps/desktop/src/lib/terminal/src/online/OnlineStatus.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/remote/HostDetail.svelte icon": 1,
+  "apps/desktop/src/lib/terminal/src/remote/HostDetail.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/remote/HostDetail.svelte spacing": 2,
+  "apps/desktop/src/lib/terminal/src/remote/HostMark.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/remote/HostPicker.svelte hand-made": 2,
+  "apps/desktop/src/lib/terminal/src/remote/HostPicker.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte hand-made": 1,
+  "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte icon": 3,
+  "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte kit-name": 1,
+  "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte new-style": 1,
+  "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte shadow": 1,
+  "apps/desktop/src/lib/theme-looks/src/gallery/sample.ts spacing": 1,
+  "apps/desktop/src/lib/theme-looks/src/glass/reading.ts colour": 4,
+  "apps/desktop/src/lib/theme-looks/src/picker/Mini.svelte fallback": 1,
+  "apps/desktop/src/lib/theme-looks/src/picker/Mini.svelte kit-name": 3,
+  "apps/desktop/src/lib/theme-looks/src/picker/Mini.svelte new-style": 1,
+  "apps/desktop/src/lib/theme-looks/src/picker/Mini.svelte radius": 6,
+  "apps/desktop/src/lib/theme-looks/src/picker/Mini.svelte shadow": 1,
+  "apps/desktop/src/lib/theme-looks/src/picker/Mini.svelte spacing": 7,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte fallback": 2,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte hand-made": 5,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte icon": 6,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte kit-name": 9,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte new-style": 1,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte radius": 1,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte shadow": 1,
+  "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte spacing": 4,
+  "apps/desktop/src/lib/theme-looks/src/wallpaper/held.ts colour": 3,
+  "apps/desktop/src/lib/theme-looks/src/wallpaper/look.ts icon": 1,
+  "apps/desktop/src/lib/theme-looks/src/wallpaper/render.ts colour": 1,
+  "apps/desktop/src/lib/theme/src/ground.ts colour": 1,
+  "apps/desktop/src/lib/time/src/Activities.svelte hand-made": 3,
+  "apps/desktop/src/lib/time/src/Activities.svelte icon": 8,
+  "apps/desktop/src/lib/time/src/Activities.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/Activities.svelte shadow": 2,
+  "apps/desktop/src/lib/time/src/Activities.svelte spacing": 1,
+  "apps/desktop/src/lib/time/src/ActivityButton.svelte fallback": 1,
+  "apps/desktop/src/lib/time/src/ActivityButton.svelte hand-made": 1,
+  "apps/desktop/src/lib/time/src/ActivityButton.svelte icon": 1,
+  "apps/desktop/src/lib/time/src/ActivityButton.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/ActivityFind.svelte hand-made": 1,
+  "apps/desktop/src/lib/time/src/ActivityFind.svelte icon": 1,
+  "apps/desktop/src/lib/time/src/ActivityFind.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/time/src/ActivityFind.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/ActivityLayer.svelte hand-made": 1,
+  "apps/desktop/src/lib/time/src/ActivityLayer.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/ActivityMark.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/BlockEditor.svelte icon": 2,
+  "apps/desktop/src/lib/time/src/BlockEditor.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/BlockEditor.svelte spacing": 1,
+  "apps/desktop/src/lib/time/src/Blocks.svelte fallback": 1,
+  "apps/desktop/src/lib/time/src/Blocks.svelte hand-made": 3,
+  "apps/desktop/src/lib/time/src/Blocks.svelte icon": 2,
+  "apps/desktop/src/lib/time/src/Blocks.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/Blocks.svelte radius": 1,
+  "apps/desktop/src/lib/time/src/Blocks.svelte spacing": 4,
+  "apps/desktop/src/lib/time/src/Chip.svelte fallback": 1,
+  "apps/desktop/src/lib/time/src/Chip.svelte hand-made": 1,
+  "apps/desktop/src/lib/time/src/Chip.svelte kit-name": 2,
+  "apps/desktop/src/lib/time/src/Chip.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/Chip.svelte spacing": 1,
+  "apps/desktop/src/lib/time/src/DayLanes.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/DayLanes.svelte shadow": 1,
+  "apps/desktop/src/lib/time/src/DayLanes.svelte spacing": 6,
+  "apps/desktop/src/lib/time/src/DeviceCard.svelte kit-name": 1,
+  "apps/desktop/src/lib/time/src/DeviceCard.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/time/src/DeviceCard.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/DeviceLanes.svelte icon": 1,
+  "apps/desktop/src/lib/time/src/DeviceLanes.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/DeviceLanes.svelte radius": 1,
+  "apps/desktop/src/lib/time/src/DeviceLanes.svelte spacing": 2,
+  "apps/desktop/src/lib/time/src/NowCard.svelte font": 2,
+  "apps/desktop/src/lib/time/src/NowCard.svelte icon": 1,
+  "apps/desktop/src/lib/time/src/NowCard.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/Pie.svelte font": 1,
+  "apps/desktop/src/lib/time/src/Pie.svelte icon": 2,
+  "apps/desktop/src/lib/time/src/Pie.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/Pie.svelte spacing": 1,
+  "apps/desktop/src/lib/time/src/PlaceIcon.svelte colour": 2,
+  "apps/desktop/src/lib/time/src/PlaceIcon.svelte font": 2,
+  "apps/desktop/src/lib/time/src/PlaceIcon.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/PlaceIcon.svelte radius": 3,
+  "apps/desktop/src/lib/time/src/Summary.svelte hand-made": 1,
+  "apps/desktop/src/lib/time/src/Summary.svelte kit-name": 1,
+  "apps/desktop/src/lib/time/src/Summary.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/time/src/Summary.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/Summary.svelte radius": 1,
+  "apps/desktop/src/lib/time/src/Summary.svelte spacing": 1,
+  "apps/desktop/src/lib/time/src/TimePanel.svelte hand-made": 2,
+  "apps/desktop/src/lib/time/src/TimePanel.svelte icon": 2,
+  "apps/desktop/src/lib/time/src/TimePanel.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/time/src/TimePanel.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/TimeTab.svelte hand-made": 2,
+  "apps/desktop/src/lib/time/src/TimeTab.svelte icon": 4,
+  "apps/desktop/src/lib/time/src/TimeTab.svelte kit-name": 1,
+  "apps/desktop/src/lib/time/src/TimeTab.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/TimeTab.svelte radius": 1,
+  "apps/desktop/src/lib/time/src/TimeTab.svelte spacing": 1,
+  "apps/desktop/src/lib/time/src/TimelineView.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/ActivitiesPage.svelte icon": 3,
+  "apps/desktop/src/lib/time/src/track/ActivitiesPage.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/ActivityPage.svelte hand-made": 1,
+  "apps/desktop/src/lib/time/src/track/ActivityPage.svelte icon": 1,
+  "apps/desktop/src/lib/time/src/track/ActivityPage.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/Asks.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/Day.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/DayPick.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/Now.svelte hand-made": 4,
+  "apps/desktop/src/lib/time/src/track/Now.svelte icon": 3,
+  "apps/desktop/src/lib/time/src/track/Now.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/Now.svelte shadow": 2,
+  "apps/desktop/src/lib/time/src/track/Places.svelte hand-made": 1,
+  "apps/desktop/src/lib/time/src/track/Places.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/Spent.svelte icon": 2,
+  "apps/desktop/src/lib/time/src/track/Spent.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/Stats.svelte hand-made": 2,
+  "apps/desktop/src/lib/time/src/track/Stats.svelte icon": 2,
+  "apps/desktop/src/lib/time/src/track/Stats.svelte kit-name": 2,
+  "apps/desktop/src/lib/time/src/track/Stats.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/Stats.svelte radius": 1,
+  "apps/desktop/src/lib/time/src/track/Timeline.svelte new-style": 1,
+  "apps/desktop/src/lib/time/src/track/bridge.svelte.ts colour": 1,
+  "apps/desktop/src/lib/titlebar/src/SidebarToggle.svelte icon": 2,
+  "apps/desktop/src/lib/titlebar/src/SidebarToggle.svelte kit-name": 1,
+  "apps/desktop/src/lib/titlebar/src/SidebarToggle.svelte new-style": 1,
+  "apps/desktop/src/lib/titlebar/src/Titlebar.svelte colour": 3,
+  "apps/desktop/src/lib/titlebar/src/Titlebar.svelte fallback": 3,
+  "apps/desktop/src/lib/titlebar/src/Titlebar.svelte hand-made": 4,
+  "apps/desktop/src/lib/titlebar/src/Titlebar.svelte icon": 14,
+  "apps/desktop/src/lib/titlebar/src/Titlebar.svelte kit-name": 1,
+  "apps/desktop/src/lib/titlebar/src/Titlebar.svelte new-style": 1,
+  "apps/desktop/src/lib/titlebar/src/Titlebar.svelte spacing": 1,
+  "apps/desktop/src/lib/todo-app/src/QuickAdd.svelte new-style": 1,
+  "apps/desktop/src/lib/todo-app/src/RemindPage.svelte hand-made": 1,
+  "apps/desktop/src/lib/todo-app/src/RemindPage.svelte icon": 2,
+  "apps/desktop/src/lib/todo-app/src/RemindPage.svelte new-style": 1,
+  "apps/desktop/src/lib/todo-app/src/Settings.svelte new-style": 1,
+  "apps/desktop/src/lib/todo-app/src/Sorting.svelte hand-made": 4,
+  "apps/desktop/src/lib/todo-app/src/Sorting.svelte icon": 2,
+  "apps/desktop/src/lib/todo-app/src/Sorting.svelte new-style": 1,
+  "apps/desktop/src/lib/todo-app/src/TodoApp.svelte fallback": 4,
+  "apps/desktop/src/lib/todo-app/src/TodoApp.svelte icon": 3,
+  "apps/desktop/src/lib/todo-app/src/TodoApp.svelte new-style": 1,
+  "apps/desktop/src/lib/todo-app/src/TodoList.svelte fallback": 1,
+  "apps/desktop/src/lib/todo-app/src/TodoList.svelte hand-made": 1,
+  "apps/desktop/src/lib/todo-app/src/TodoList.svelte keyframes": 1,
+  "apps/desktop/src/lib/todo-app/src/TodoList.svelte kit-name": 1,
+  "apps/desktop/src/lib/todo-app/src/TodoList.svelte new-style": 1,
+  "apps/desktop/src/lib/todo-app/src/TodoPage.svelte icon": 2,
+  "apps/desktop/src/lib/todo-app/src/TodoPage.svelte new-style": 1,
+  "apps/desktop/src/lib/todo-app/src/TodoShare.svelte icon": 2,
+  "apps/desktop/src/lib/todo-app/src/TodoShare.svelte new-style": 1,
+  "apps/desktop/src/lib/track-app/src/Settings.svelte hand-made": 1,
+  "apps/desktop/src/lib/track-app/src/Settings.svelte new-style": 1,
+  "apps/desktop/src/lib/track-app/src/TrackApp.svelte fallback": 6,
+  "apps/desktop/src/lib/track-app/src/TrackApp.svelte icon": 7,
+  "apps/desktop/src/lib/track-app/src/TrackApp.svelte keyframes": 1,
+  "apps/desktop/src/lib/track-app/src/TrackApp.svelte motion": 1,
+  "apps/desktop/src/lib/track-app/src/TrackApp.svelte new-style": 1,
+  "apps/desktop/src/lib/ui-controls/src/BottomSheet.svelte fallback": 3,
+  "apps/desktop/src/lib/ui-controls/src/CanvasColours.svelte colour": 1,
+  "apps/desktop/src/lib/ui-controls/src/CanvasColours.svelte shadow": 4,
+  "apps/desktop/src/lib/ui-controls/src/CanvasColours.svelte spacing": 2,
+  "apps/desktop/src/lib/ui-controls/src/ColourPicker.svelte colour": 14,
+  "apps/desktop/src/lib/ui-controls/src/ColourPicker.svelte radius": 1,
+  "apps/desktop/src/lib/ui-controls/src/ColourPicker.svelte shadow": 4,
+  "apps/desktop/src/lib/ui-controls/src/CopyButton.svelte spacing": 1,
+  "apps/desktop/src/lib/ui-controls/src/Copyable.svelte spacing": 1,
+  "apps/desktop/src/lib/ui-controls/src/Cropper.svelte colour": 2,
+  "apps/desktop/src/lib/ui-controls/src/Cropper.svelte shadow": 1,
+  "apps/desktop/src/lib/ui-controls/src/DateField.svelte fallback": 1,
+  "apps/desktop/src/lib/ui-controls/src/DateField.svelte spacing": 1,
+  "apps/desktop/src/lib/ui-controls/src/Glyph.svelte fallback": 2,
+  "apps/desktop/src/lib/ui-controls/src/QrCode.svelte colour": 1,
+  "apps/desktop/src/lib/ui-controls/src/QrCode.svelte fallback": 2,
+  "apps/desktop/src/lib/ui-controls/src/Select.svelte fallback": 2,
+  "apps/desktop/src/lib/ui-controls/src/Select.svelte font": 1,
+  "apps/desktop/src/lib/ui-controls/src/Select.svelte shadow": 1,
+  "apps/desktop/src/lib/ui-controls/src/Select.svelte spacing": 4,
+  "apps/desktop/src/lib/ui-controls/src/Sheet.svelte spacing": 1,
+  "apps/desktop/src/lib/ui-controls/src/Swatches.svelte colour": 8,
+  "apps/desktop/src/lib/ui-controls/src/Swatches.svelte shadow": 1,
+  "apps/desktop/src/lib/ui-controls/src/Swatches.svelte spacing": 4,
+  "apps/desktop/src/lib/ui-controls/src/Wheel.svelte colour": 2,
+  "apps/desktop/src/lib/ui-controls/src/sheet-pull.ts motion": 1,
+  "apps/desktop/src/lib/ui-kit/src/CountBadge.svelte font": 2,
+  "apps/desktop/src/lib/ui-kit/src/CountBadge.svelte radius": 1,
+  "apps/desktop/src/lib/ui-kit/src/CountBadge.svelte spacing": 2,
+  "apps/desktop/src/lib/ui-kit/src/OutlineTree.svelte spacing": 4,
+  "apps/desktop/src/lib/ui-kit/src/Sweep.svelte keyframes": 1,
+  "apps/desktop/src/lib/ui-kit/src/Sweep.svelte motion": 1,
+  "apps/desktop/src/lib/ui-kit/src/Toast.svelte colour": 3,
+  "apps/desktop/src/lib/ui-kit/src/Toast.svelte fallback": 1,
+  "apps/desktop/src/lib/ui-kit/src/Toast.svelte radius": 2,
+  "apps/desktop/src/lib/ui-kit/src/Toast.svelte shadow": 2,
+  "apps/desktop/src/lib/ui-kit/src/UnreadDot.svelte spacing": 1,
+  "apps/desktop/src/lib/ui-kit/src/overlays.ts colour": 1,
+  "apps/desktop/src/lib/undo-toast/src/OwnUndo.svelte fallback": 3,
+  "apps/desktop/src/lib/undo-toast/src/OwnUndo.svelte new-style": 1,
+  "apps/desktop/src/lib/updates/src/UpdateNotice.svelte kit-name": 1,
+  "apps/desktop/src/lib/updates/src/UpdateNotice.svelte kit-restyle": 2,
+  "apps/desktop/src/lib/updates/src/UpdateNotice.svelte new-style": 1,
+  "apps/desktop/src/lib/updates/src/WhatsNew.svelte font": 2,
+  "apps/desktop/src/lib/updates/src/WhatsNew.svelte new-style": 1,
+  "apps/desktop/src/lib/updates/src/WhatsNew.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/ArrangeBuilder.svelte icon": 1,
+  "apps/desktop/src/lib/views/src/ArrangeBuilder.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/views/src/ArrangeBuilder.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/AutomationsBuilder.svelte hand-made": 1,
+  "apps/desktop/src/lib/views/src/AutomationsBuilder.svelte icon": 3,
+  "apps/desktop/src/lib/views/src/AutomationsBuilder.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/views/src/AutomationsBuilder.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/BaseBlock.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/BoardCard.svelte colour": 1,
+  "apps/desktop/src/lib/views/src/BoardCard.svelte icon": 3,
+  "apps/desktop/src/lib/views/src/BoardCard.svelte kit-name": 7,
+  "apps/desktop/src/lib/views/src/BoardCard.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/BoardCard.svelte spacing": 5,
+  "apps/desktop/src/lib/views/src/BoardColumn.svelte kit-name": 1,
+  "apps/desktop/src/lib/views/src/BoardColumn.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/BoardHead.svelte hand-made": 1,
+  "apps/desktop/src/lib/views/src/BoardHead.svelte icon": 4,
+  "apps/desktop/src/lib/views/src/BoardHead.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/BoardHead.svelte radius": 1,
+  "apps/desktop/src/lib/views/src/BoardHead.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/BoardLayout.svelte hand-made": 4,
+  "apps/desktop/src/lib/views/src/BoardLayout.svelte icon": 1,
+  "apps/desktop/src/lib/views/src/BoardLayout.svelte kit-name": 2,
+  "apps/desktop/src/lib/views/src/BoardLayout.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/BoardLayout.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/BoardNew.svelte hand-made": 2,
+  "apps/desktop/src/lib/views/src/BoardNew.svelte icon": 1,
+  "apps/desktop/src/lib/views/src/BoardNew.svelte kit-name": 2,
+  "apps/desktop/src/lib/views/src/BoardNew.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/BoardNew.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/ButtonBuilder.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/views/src/ButtonBuilder.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/CardsLayout.svelte kit-name": 4,
+  "apps/desktop/src/lib/views/src/CardsLayout.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/Cell.svelte kit-name": 1,
+  "apps/desktop/src/lib/views/src/Cell.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/Cell.svelte radius": 2,
+  "apps/desktop/src/lib/views/src/Cell.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/ChartLayout.svelte font": 4,
+  "apps/desktop/src/lib/views/src/ChartLayout.svelte hand-made": 1,
+  "apps/desktop/src/lib/views/src/ChartLayout.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/ChartLayout.svelte radius": 3,
+  "apps/desktop/src/lib/views/src/ColourBuilder.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/views/src/ColourBuilder.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/DragGhost.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/FilterBuilder.svelte hand-made": 3,
+  "apps/desktop/src/lib/views/src/FilterBuilder.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/views/src/FilterBuilder.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/FormLayout.svelte keyframes": 2,
+  "apps/desktop/src/lib/views/src/FormLayout.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/FormLayout.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/FormulaBuilder.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/OptionsBuilder.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/views/src/OptionsBuilder.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/Popover.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/PropertyValue.svelte hand-made": 3,
+  "apps/desktop/src/lib/views/src/PropertyValue.svelte kit-name": 6,
+  "apps/desktop/src/lib/views/src/PropertyValue.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/PropertyValue.svelte spacing": 3,
+  "apps/desktop/src/lib/views/src/TableLayout.svelte hand-made": 1,
+  "apps/desktop/src/lib/views/src/TableLayout.svelte icon": 1,
+  "apps/desktop/src/lib/views/src/TableLayout.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/TableLayout.svelte shadow": 1,
+  "apps/desktop/src/lib/views/src/TableLayout.svelte spacing": 2,
+  "apps/desktop/src/lib/views/src/TimelineLayout.svelte hand-made": 2,
+  "apps/desktop/src/lib/views/src/TimelineLayout.svelte icon": 1,
+  "apps/desktop/src/lib/views/src/TimelineLayout.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/TimelineLayout.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/ToneDot.svelte hand-made": 1,
+  "apps/desktop/src/lib/views/src/ToneDot.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/ToneDot.svelte shadow": 2,
+  "apps/desktop/src/lib/views/src/ViewFrame.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte fallback": 1,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte hand-made": 5,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte icon": 10,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte keyframes": 1,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte kit-name": 4,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte kit-restyle": 3,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte shadow": 2,
+  "apps/desktop/src/lib/views/src/ViewHead.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/ViewSettings.svelte hand-made": 4,
+  "apps/desktop/src/lib/views/src/ViewSettings.svelte icon": 1,
+  "apps/desktop/src/lib/views/src/ViewSettings.svelte kit-restyle": 5,
+  "apps/desktop/src/lib/views/src/ViewSettings.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/ViewSettings.svelte spacing": 1,
+  "apps/desktop/src/lib/views/src/ViewTab.svelte new-style": 1,
+  "apps/desktop/src/lib/views/src/marks.ts icon": 9,
+  "apps/desktop/src/lib/web-tab/src/AddressField.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/web-tab/src/ExtensionButtons.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/ExtensionGaps.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/ExtensionRows.svelte hand-made": 1,
+  "apps/desktop/src/lib/web-tab/src/ExtensionRows.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/Glyph.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/web-tab/src/Glyph.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/PrivateMark.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebAsks.svelte font": 1,
+  "apps/desktop/src/lib/web-tab/src/WebAsks.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebBar.svelte font": 1,
+  "apps/desktop/src/lib/web-tab/src/WebBar.svelte hand-made": 1,
+  "apps/desktop/src/lib/web-tab/src/WebBar.svelte icon": 1,
+  "apps/desktop/src/lib/web-tab/src/WebBar.svelte keyframes": 1,
+  "apps/desktop/src/lib/web-tab/src/WebBar.svelte kit-restyle": 3,
+  "apps/desktop/src/lib/web-tab/src/WebBar.svelte motion": 1,
+  "apps/desktop/src/lib/web-tab/src/WebBar.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebClear.svelte hand-made": 1,
+  "apps/desktop/src/lib/web-tab/src/WebClear.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebDownloads.svelte hand-made": 1,
+  "apps/desktop/src/lib/web-tab/src/WebDownloads.svelte keyframes": 1,
+  "apps/desktop/src/lib/web-tab/src/WebDownloads.svelte motion": 1,
+  "apps/desktop/src/lib/web-tab/src/WebDownloads.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebDownloads.svelte spacing": 1,
+  "apps/desktop/src/lib/web-tab/src/WebExtensionPopup.svelte hand-made": 1,
+  "apps/desktop/src/lib/web-tab/src/WebExtensionPopup.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebExtensions.svelte hand-made": 1,
+  "apps/desktop/src/lib/web-tab/src/WebExtensions.svelte keyframes": 1,
+  "apps/desktop/src/lib/web-tab/src/WebExtensions.svelte motion": 1,
+  "apps/desktop/src/lib/web-tab/src/WebExtensions.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebHistory.svelte hand-made": 1,
+  "apps/desktop/src/lib/web-tab/src/WebHistory.svelte kit-restyle": 1,
+  "apps/desktop/src/lib/web-tab/src/WebHistory.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebHistory.svelte radius": 1,
+  "apps/desktop/src/lib/web-tab/src/WebHistory.svelte spacing": 2,
+  "apps/desktop/src/lib/web-tab/src/WebSite.svelte hand-made": 1,
+  "apps/desktop/src/lib/web-tab/src/WebSite.svelte new-style": 1,
+  "apps/desktop/src/lib/web-tab/src/WebSite.svelte spacing": 2,
+  "apps/desktop/src/lib/web-tab/src/WebTab.svelte kit-name": 2,
+  "apps/desktop/src/lib/web-tab/src/WebTab.svelte new-style": 1,
+  "apps/desktop/src/pass-link.css font": 1,
+  "apps/desktop/src/pass-link.css spacing": 1,
+  "apps/desktop/todo.html colour": 3,
+  "apps/desktop/track.html colour": 3,
+  "packages/editor/src/agent-hands.ts colour": 3,
+  "packages/editor/src/agent-hands.ts fallback": 3,
+  "packages/editor/src/block/handle.ts hand-made": 1,
+  "packages/editor/src/carets.ts colour": 2,
+  "packages/editor/src/code-theme.ts colour": 4,
+  "packages/editor/src/code-theme.ts fallback": 4,
+  "packages/editor/src/fold.ts hand-made": 1,
+  "packages/editor/src/icon.ts icon": 1,
+  "packages/editor/src/live-preview/image/widget.ts hand-made": 1,
+  "packages/editor/src/live-preview/image/widget.ts icon": 16,
+  "packages/editor/src/live-preview/widgets.ts hand-made": 4,
+  "packages/editor/src/live-preview/widgets.ts icon": 3,
+  "packages/editor/src/review/marks.ts hand-made": 1,
+  "packages/editor/src/run/panel.ts hand-made": 2,
+  "packages/editor/src/run/panel.ts icon": 2,
+  "packages/editor/src/selection/layer.ts fallback": 2,
+  "packages/editor/src/table/chrome.ts icon": 1,
+  "packages/editor/src/wikilink/embed.ts hand-made": 2,
+  "packages/markdown/src/chart.ts colour": 8,
+  "packages/markdown/src/chart.ts icon": 9,
+  "packages/markdown/src/code.ts icon": 3,
+  "services/sync/src/sync-server-accounts/src/addresses.ts hand-made": 1,
+  "services/sync/src/sync-server-accounts/src/addresses.ts server": 10,
+  "services/sync/src/sync-server-blog/src/copy.ts hand-made": 1,
+  "services/sync/src/sync-server-blog/src/copy.ts icon": 1,
+  "services/sync/src/sync-server-blog/src/page.css kit-name": 2,
+  "services/sync/src/sync-server-blog/src/page.css server": 10,
+  "services/sync/src/sync-server-blog/src/plane.ts icon": 14,
+  "services/sync/src/sync-server-chats/src/chats/safety.ts server": 2,
+  "services/sync/src/sync-server-chats/src/oauth/consent.ts hand-made": 8,
+  "services/sync/src/sync-server-chats/src/oauth/consent.ts server": 46,
+  "services/sync/src/sync-server-feedback/src/feedback-page.ts kit-name": 1,
+  "services/sync/src/sync-server-feedback/src/feedback-page.ts server": 30,
+  "services/sync/src/sync-server-feedback/src/feedback.ts server": 8,
+  "services/sync/src/sync-server/src/email.ts server": 17
 }

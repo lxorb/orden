@@ -1,12 +1,18 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { ROOT } from './per-file.mjs'
 
 export type Counts = Record<string, number>
 interface Change {
   path: string
   was: number
   now: number
+  seen?: string[]
+}
+interface Counter {
+  count: () => Counts
+  seen?: (path: string) => string[]
 }
 export interface Drift {
   missing: boolean
@@ -15,7 +21,6 @@ export interface Drift {
   stale: Change[]
 }
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const counters = (root: string) => join(root, 'scripts/ratchets')
 const baseline = (name: string, root: string) => join(root, 'apps/desktop/test', `${name}.baseline.json`)
 
@@ -43,10 +48,13 @@ function drift(was: Counts | null, now: Counts): Drift {
   return out
 }
 
+const fileOf = (name: string, root: string) => join(counters(root), `${name}.ts`)
+const counterOf = async (name: string, root: string) =>
+  (await import(pathToFileURL(fileOf(name, root)).href)) as Counter
+
 async function count(name: string, root: string): Promise<Counts> {
-  const file = join(counters(root), `${name}.ts`)
-  const counter = (await import(pathToFileURL(file).href)) as { count: () => Counts | Promise<Counts> }
-  const counts = await counter.count()
+  const file = fileOf(name, root)
+  const counts = (await counterOf(name, root)).count()
   for (const [path, one] of Object.entries(counts)) {
     if (!Number.isInteger(one) || one < 0) throw new Error(`${file} counts ${String(one)} for ${path}`)
   }
@@ -62,19 +70,23 @@ export function write(name: string, now: Counts, root = ROOT): Drift {
 }
 
 export async function held(name: string, root = ROOT): Promise<Drift> {
-  return drift(readBaseline(name, root), await count(name, root))
+  const found = drift(readBaseline(name, root), await count(name, root))
+  const { seen } = await counterOf(name, root)
+  if (seen) for (const one of [...found.grown, ...found.fresh]) one.seen = seen(one.path)
+  return found
 }
 
 export function explain(name: string, found: Drift): string {
   const fix = `node scripts/ratchet.ts ${name} --write`
   const add = 'take out what was added; a baseline never grows'
   const said = (one: Change, why: string) => `  ${one.path}: ${String(one.now)}, baseline ${String(one.was)}: ${why}`
+  const seen = (one: Change) => (one.seen ?? []).map((place) => `    ${place}`)
   let lines: string[]
   if (found.missing) lines = found.fresh.length > 0 ? [`  no baseline yet: create it with ${fix}`] : []
   else if (found.grown.length + found.fresh.length > 0)
     lines = [
-      ...found.grown.map((one) => said(one, add)),
-      ...found.fresh.map((one) => `  ${one.path}: ${String(one.now)}, not in the baseline: ${add}`),
+      ...found.grown.flatMap((one) => [said(one, add), ...seen(one)]),
+      ...found.fresh.flatMap((one) => [`  ${one.path}: ${String(one.now)}, not in the baseline: ${add}`, ...seen(one)]),
     ]
   else lines = found.stale.map((one) => said(one, `run ${fix} in the same commit`))
   return lines.length > 0 ? [`ratchet ${name}:`, ...lines].join('\n') : ''
@@ -84,8 +96,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const named = process.argv.slice(2).filter((one) => !one.startsWith('--'))
   const all = existsSync(counters(ROOT)) ? readdirSync(counters(ROOT)).filter((file) => file.endsWith('.ts')) : []
   for (const name of named.length > 0 ? named : all.map((file) => file.slice(0, -3))) {
-    const found = process.argv.includes('--write') ? write(name, await count(name, ROOT)) : await held(name)
-    const told = explain(name, found)
+    if (process.argv.includes('--write')) write(name, await count(name, ROOT))
+    const told = explain(name, await held(name))
     if (told) {
       console.error(told)
       process.exitCode = 1

@@ -1,4 +1,4 @@
-import { perTestFile } from '../test-files.mjs'
+import { matches, perTestFile } from '../per-file.mjs'
 
 const QUOTED = /(['"])(?:\\.|(?!\1)[^\\\n])*\1|`(?:\\.|[^`\\])*`/g
 const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
@@ -9,6 +9,6 @@ const WAIT = new RegExp(
   'g',
 )
 
-export const ticks = (text: string): number => text.replace(QUOTED, "''").replace(COMMENT, '').match(WAIT)?.length ?? 0
+export const ticks = (text: string): number => matches(text.replace(QUOTED, "''").replace(COMMENT, ''), [WAIT])
 
-export const count = (): Record<string, number> => perTestFile(ticks)
+export const count = () => perTestFile(ticks)

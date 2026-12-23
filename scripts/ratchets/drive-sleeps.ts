@@ -1,9 +1,5 @@
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { matches, perFile } from '../per-file.mjs'
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const SHELL = /\bsleep[ \t]+\S/g
 const TIMERS = /\b(?:setTimeout|setInterval|waitForTimeout)\b/g
 const RULES: [RegExp, RegExp[]][] = [
@@ -23,15 +19,11 @@ const PLACES = [
 ]
 const SKIP = /^(scripts\/ratchets\/|scripts\/ratchet\.ts$)/
 
-export function count(): Record<string, number> {
-  const out: Record<string, number> = {}
-  const files = execFileSync('git', ['ls-files', '-z', '--', ...PLACES], { cwd: ROOT, encoding: 'utf8' })
-  for (const path of files.split('\0').sort()) {
-    const rule = RULES.find(([kind]) => kind.test(path))
-    if (!rule || SKIP.test(path) || !existsSync(join(ROOT, path))) continue
-    const text = readFileSync(join(ROOT, path), 'utf8')
-    const found = rule[1].reduce((sum, one) => sum + (text.match(one) ?? []).length, 0)
-    if (found > 0) out[path] = found
-  }
-  return out
-}
+const patterns = (path: string) => RULES.find(([kind]) => kind.test(path))?.[1] ?? []
+
+export const count = () =>
+  perFile(
+    PLACES,
+    (text: string, path: string) => matches(text, patterns(path)),
+    (path: string) => !SKIP.test(path),
+  )

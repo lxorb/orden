@@ -1,9 +1,7 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { perFile, ROOT } from '../per-file.mjs'
 
-export const ROOT = fileURLToPath(new URL('../', import.meta.url))
-const BASELINE = join(ROOT, 'apps/desktop/test/kit-ratchet.baseline.json')
 export const RULES = {
   colour: 'a raw colour: take a colour token from packages/themes',
   font: 'a raw font size, weight or family: take a type token',
@@ -26,26 +24,10 @@ interface Hit {
   line: number
   what: string
 }
-export type Counts = Record<string, Partial<Record<Rule, number>>>
-interface Change {
-  path: string
-  rule: Rule
-  now: number
-  was: number
-}
-
-const PLACES = ['apps/desktop/src', 'packages', 'services']
-const SKIP_DIRS = new Set([
-  'node_modules',
-  'dist',
-  'test',
-  'tests',
-  'fixtures',
-  'gen',
-  'target',
-  '.svelte-kit',
-  '.wrangler',
-])
+const PLACES = [':(glob)apps/desktop/*.html', 'apps/desktop/src', 'packages', 'services']
+const SCANNED = /\.(?:svelte|css|html|ts)$/
+const SKIPPED =
+  /\.(?:test|spec|fixture|d)\.ts$|(?:^|\/)(?:node_modules|dist|tests?|fixtures|gen|target|\.svelte-kit|\.wrangler)\/|^packages\/themes\//
 const GENERATED = new Set([
   'services/sync/src/sync-server-blog/src/style.ts',
   'services/sync/src/sync-server-blog/src/math.ts',
@@ -374,98 +356,19 @@ export function scanText(path: string, text: string): Hit[] {
   return hits
 }
 
-function files(dir: string): string[] {
-  let found: string[] = []
-  for (const one of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, one.name)
-    if (one.isDirectory()) {
-      if (!SKIP_DIRS.has(one.name) && !path.endsWith(join('packages', 'themes'))) found = found.concat(files(path))
-    } else if (/\.(svelte|css|html|ts)$/.test(one.name) && !/\.(test|spec|fixture|d)\.ts$/.test(one.name)) {
-      found.push(path)
-    }
-  }
-  return found
+export function count(): Record<string, number> {
+  const out: Record<string, number> = {}
+  const drawn = perFile(
+    PLACES,
+    (text: string, path: string) => scanText(path, text),
+    (path: string) => SCANNED.test(path) && !SKIPPED.test(path) && !GENERATED.has(path),
+  ) as Record<string, Hit[]>
+  for (const [path, hits] of Object.entries(drawn))
+    for (const { rule } of hits) out[`${path} ${rule}`] = (out[`${path} ${rule}`] ?? 0) + 1
+  return out
 }
-function scannedFiles(root = ROOT): string[] {
-  const top = readdirSync(join(root, 'apps/desktop'))
-    .filter((name) => name.endsWith('.html'))
-    .map((name) => join(root, 'apps/desktop', name))
-  return top
-    .concat(PLACES.flatMap((place) => files(join(root, place))))
-    .map((path) => relative(root, path).split(sep).join('/'))
-    .filter((path) => !GENERATED.has(path))
-    .sort()
-}
-export function scanRepo(root = ROOT): { counts: Counts; hits: Record<string, Hit[]> } {
-  const counts: Counts = {}
-  const hits: Record<string, Hit[]> = {}
-  for (const path of scannedFiles(root)) {
-    const found = scanText(path, readFileSync(join(root, path), 'utf8'))
-    if (found.length === 0) continue
-    hits[path] = found
-    const own: Partial<Record<Rule, number>> = {}
-    for (const one of found) own[one.rule] = (own[one.rule] ?? 0) + 1
-    counts[path] = own
-  }
-  return { counts, hits }
-}
-export function compare(now: Counts, was: Counts): { grown: Change[]; shrunk: Change[] } {
-  const grown: Change[] = []
-  const shrunk: Change[] = []
-  const paths = new Set([...Object.keys(now), ...Object.keys(was)])
-  for (const path of [...paths].sort()) {
-    const named = new Set([...Object.keys(now[path] ?? {}), ...Object.keys(was[path] ?? {})] as Rule[])
-    for (const rule of [...named].sort()) {
-      const change = { path, rule, now: now[path]?.[rule] ?? 0, was: was[path]?.[rule] ?? 0 }
-      if (change.now > change.was) grown.push(change)
-      else if (change.now < change.was) shrunk.push(change)
-    }
-  }
-  return { grown, shrunk }
-}
-export function readBaseline(path = BASELINE): Counts {
-  return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Counts) : {}
-}
-function written(counts: Counts): string {
-  const sorted: Counts = {}
-  for (const path of Object.keys(counts).sort()) {
-    const own: Partial<Record<Rule, number>> = {}
-    for (const rule of (Object.keys(counts[path] ?? {}) as Rule[]).sort()) {
-      const count = counts[path]?.[rule] ?? 0
-      if (count > 0) own[rule] = count
-    }
-    if (Object.keys(own).length > 0) sorted[path] = own
-  }
-  return `${JSON.stringify(sorted, null, 2)}\n`
-}
-export function explain(grown: Change[], hits: Record<string, Hit[]>): string {
-  const lines = grown.map((one) => {
-    const where = (hits[one.path] ?? [])
-      .filter((hit) => hit.rule === one.rule)
-      .map((hit) => `    ${one.path}:${String(hit.line)} ${hit.what}`)
-    return [
-      `  ${one.path}: ${one.rule} ${String(one.now)}, baseline ${String(one.was)} (${RULES[one.rule]})`,
-      ...where,
-    ].join('\n')
-  })
-  return ['Use the kit and its tokens; what the kit lacks goes into the kit first.', ...lines].join('\n')
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { counts, hits } = scanRepo()
-  const was = readBaseline()
-  const { grown, shrunk } = compare(counts, was)
-  const writing = process.argv.includes('--write')
-  if (grown.length > 0 && !(writing && process.argv.includes('--grow'))) {
-    console.error(explain(grown, hits))
-    console.error('A baseline only shrinks. To raise it, pass --write --grow and say why in the commit message.')
-    process.exitCode = 1
-  } else if (writing) {
-    writeFileSync(BASELINE, written(counts))
-    console.log(`wrote ${relative(ROOT, BASELINE)}: ${String(shrunk.length)} lower, ${String(grown.length)} higher`)
-  } else if (shrunk.length > 0) {
-    for (const one of shrunk) console.log(`${one.path}: ${one.rule} ${String(one.now)}, baseline ${String(one.was)}`)
-    console.log('Lower the baseline: node scripts/kit-ratchet.ts --write')
-    process.exitCode = 1
-  }
+export function seen(counted: string): string[] {
+  const [path = '', rule = ''] = counted.split(/ (?=[^ ]*$)/)
+  const hits = scanText(path, readFileSync(join(ROOT, path), 'utf8')).filter((one) => one.rule === rule)
+  return [RULES[rule as Rule], ...hits.map((one) => `${path}:${String(one.line)} ${one.what}`)]
 }

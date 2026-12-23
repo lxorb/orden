@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { findModules, ROOT } from '../modules.mjs'
+import { perFile } from '../per-file.mjs'
 
 interface Module {
   dir: string
@@ -34,20 +34,12 @@ export function count(): Record<string, number> {
     const home = modules.find((one) => `${path}/`.startsWith(`${one.dir}/src/`))
     return home !== undefined && bare(path) !== bare(`${home.dir}/${home.api}`)
   }
-  const listed = execFileSync('git', ['ls-files', '-z', '--', '*.ts', '*.js', '*.mjs', '*.svelte'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 1 << 28,
-  })
-  const out: Record<string, number> = {}
-  for (const test of listed.split('\0').filter((one) => TESTED.test(one) && existsSync(join(ROOT, one)))) {
-    const text = readFileSync(join(ROOT, test), 'utf8')
-    const names = [FROM, BARE, CALL].flatMap((one) => [...text.matchAll(one)].map((match) => match[1] ?? ''))
-    const found = names.filter((name) => {
-      const path = resolved(test, name)
-      return path !== null && inside(path)
-    }).length
-    if (found > 0) out[test] = found
-  }
-  return out
+  return perFile(
+    ['*.ts', '*.js', '*.mjs', '*.svelte'],
+    (text: string, test: string) =>
+      [FROM, BARE, CALL]
+        .flatMap((one) => [...text.matchAll(one)].map((match) => resolved(test, match[1] ?? '')))
+        .filter((path) => path !== null && inside(path)).length,
+    (path: string) => TESTED.test(path),
+  )
 }

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -44,6 +44,13 @@ describe('a rule counted per file only shrinks', () => {
     expect(found.fresh).toEqual([{ path: 'new.ts', was: 0, now: 1 }])
     expect(explain('rule', found)).toContain('a.ts: 3, baseline 2: take out what was added')
     expect(explain('rule', found)).not.toContain('--write')
+  })
+
+  test('a rule that knows where shows it under each file with too many, and under no other', async () => {
+    const root = repo({ 'a.ts': 2, 'b.ts': 1 }, { 'a.ts': 3, 'b.ts': 1, 'new.ts': 1 })
+    appendFileSync(join(root, 'scripts/ratchets/rule.ts'), 'export const seen = (path) => [`${path}:7`]\n')
+    const told = explain('rule', await held('rule', root))
+    expect(told.match(/^ {4}\S+$/gm)).toEqual(['    a.ts:7', '    new.ts:7'])
   })
 
   test('a rule without a baseline is told to create it, not to take out what it counts', async () => {

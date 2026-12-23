@@ -1,9 +1,5 @@
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { matches, perFile } from '../per-file.mjs'
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const AWAY = /^apps\/desktop\/src-tauri\/patches\/|(?:^|\/)(?:target|node_modules|dist|build)\//
 const KINDS: [RegExp, RegExp[]][] = [
   [
@@ -33,15 +29,11 @@ const KINDS: [RegExp, RegExp[]][] = [
   [/\.swift$/, [/swiftlint:disable/g]],
 ]
 
-export function count(): Record<string, number> {
-  const listed = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 })
-  const counts: Record<string, number> = {}
-  for (const path of listed.split('\0')) {
-    const marks = AWAY.test(path) ? [] : (KINDS.find(([files]) => files.test(path))?.[1] ?? [])
-    if (marks.length === 0) continue
-    const text = readFileSync(join(ROOT, path), 'utf8')
-    const found = marks.reduce((sum, mark) => sum + [...text.matchAll(mark)].length, 0)
-    if (found > 0) counts[path] = found
-  }
-  return counts
-}
+const marks = (path: string) => KINDS.find(([files]) => files.test(path))?.[1] ?? []
+
+export const count = () =>
+  perFile(
+    ['.'],
+    (text: string, path: string) => matches(text, marks(path)),
+    (path: string) => !AWAY.test(path) && marks(path).length > 0,
+  )

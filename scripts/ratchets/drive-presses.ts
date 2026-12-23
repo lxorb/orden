@@ -1,9 +1,5 @@
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { matches, perFile } from '../per-file.mjs'
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const SHARED = 'scripts/native_app.py'
 const PAGE_SCRIPT = /<script\b(?:(?!<\/script>|\.eval\(|\bdef\s)[\s\S])*<\/script>/g
 const OWN = [
@@ -19,18 +15,6 @@ const OWN = [
   /\bxdo\w*\b[^\n]*["'](?:click|mousedown|mouseup|mousemove)["']/gi,
 ]
 
-export function presses(text: string): number {
-  const own = text.replace(PAGE_SCRIPT, '')
-  return OWN.reduce((sum, one) => sum + (own.match(one) ?? []).length, 0)
-}
+export const presses = (text: string): number => matches(text.replace(PAGE_SCRIPT, ''), OWN)
 
-export function count(): Record<string, number> {
-  const out: Record<string, number> = {}
-  const files = execFileSync('git', ['ls-files', '-z', '--', 'scripts/*.py'], { cwd: ROOT, encoding: 'utf8' })
-  for (const path of files.split('\0').sort()) {
-    if (!path || path === SHARED || !existsSync(join(ROOT, path))) continue
-    const found = presses(readFileSync(join(ROOT, path), 'utf8'))
-    if (found > 0) out[path] = found
-  }
-  return out
-}
+export const count = () => perFile(['scripts/*.py'], presses, (path: string) => path !== SHARED)
