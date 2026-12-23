@@ -42,6 +42,8 @@ vi.mock('../../accounts/src/account.svelte', () => ({
     },
   },
 }))
+vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
+vi.mock('../../sync-store/src/api', () => ({ sync: { ending: () => () => Promise.resolve() } }))
 vi.mock('../../left-spaces/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../left-spaces/src/api')>()),
   leftByAnother: (root: string) => {
@@ -275,7 +277,7 @@ test('a space the disk will not make, rename or delete is told with the disk’s
   refuses = true
   expect(await addSpace(ws, 'New')).toBeUndefined()
   await renameSpace(ws, 'w', 'Studio')
-  expect(await deleteSpace(ws, 'w')).toBeNull()
+  expect(await deleteSpace(ws, 'w')).toBe(false)
   expect(said).toEqual(Array(3).fill('the disk said no'))
   expect([ws.spaces, told]).toEqual([[WORK, HOME], []])
   await expect(adoptSpace(ws, 'Notes', true)).rejects.toThrow('the disk said no')

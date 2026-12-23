@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import { sourceOf, type Source } from './sources'
 import { linkWriting, setLinkWriting } from '../../link-format/src/api'
@@ -105,11 +105,14 @@ const ws = {
     return { content: '', trashId: `t-${path}` }
   },
   fileGone: async () => undefined,
+  savedUnder: async () => undefined,
   takeBack: async (mine: { paths: string[] }) => {
     for (const path of mine.paths) await ws.bin(path)
   },
 }
 let unreadable = ''
+let inAccount: string | null = null
+const asked: string[] = []
 let garbled = ''
 vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
@@ -131,6 +134,15 @@ vi.mock('../../platform/src/tauri', () => ({
       return held ? Promise.resolve(held.slice().buffer) : Promise.reject(new Error('gone'))
     }
     if (command === 'remove_empty_folder') emptied.push(path)
+    if (command === 'read_tree' && (args.options as { showHidden?: boolean } | undefined)?.showHidden) {
+      const inside = [...wrote].filter((one) => one.startsWith(`${String(args.root)}/`))
+      const spelledByWindows = inside.map((one) => one.replaceAll('/', '\\'))
+      return Promise.resolve({
+        path: args.root,
+        is_dir: true,
+        children: spelledByWindows.map((path) => ({ path, is_dir: false, children: [] })),
+      })
+    }
     if (command === 'set_file_times') times.set(path, Number(args.modified))
     if (command === 'file_stamp') return Promise.resolve(times.has(path) ? { modified: times.get(path) } : null)
     if (typeof args.fresh === 'string') return Promise.resolve(freshAnswer(args))
@@ -144,7 +156,11 @@ vi.mock('../../workspace/src/api', () => ({
   workspace: ws,
   firstVisiting: () => Promise.resolve({ firstVisit: { fresh: false, answered: () => undefined } }),
 }))
-vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
+vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined, remoteIdFor: () => inAccount } }))
+vi.mock('../../spaces/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../spaces/src/api')>()),
+  deleteSpace: async ({ id }: { id: string }) => void asked.push(id),
+}))
 vi.mock('../../web-backend/src/api', () => ({ ownKeys: async () => ({ ownKeysTaken: () => null }) }))
 vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
@@ -325,6 +341,24 @@ describe('an import into a new space', () => {
     expect(ws.activeSpaceId).toBe('old')
     expect(runs.has(run.id)).toBe(false)
   })
+  test.each(['My first thought.md', '.env'])(
+    'cancelled once %s was put there, takes back what it brought and leaves the space with it',
+    async (name) => {
+      const run = await brought([...VAULT, file('Home.md', '# Home\n')])
+      wrote.add(`${ROOT}/${name}`)
+      await run.cancel()
+      expect([ws.deleted, [...wrote]]).toEqual([[], [`${ROOT}/.vault.json`, `${ROOT}/${name}`]])
+    },
+  )
+  test('cancelled once the account has the space, asks before the space goes', async () => {
+    inAccount = 'r1'
+    onTestFinished(() => {
+      inAccount = null
+    })
+    const run = await brought([...VAULT, file('Home.md', '# Home\n')])
+    await run.cancel()
+    expect([ws.deleted, asked, [...wrote]]).toEqual([[], ['new'], [`${ROOT}/.vault.json`]])
+  })
   test('cancelled while it reads, stops reading and leaves no space behind', async () => {
     let release = (): void => undefined
     const held = new Promise<void>((done) => (release = done))
@@ -500,7 +534,7 @@ describe('a browser brought in', () => {
     expect(run.phase).toBe('review')
     expect(run.tally).toEqual({ notes: 2, files: 0, skipped: 1, failed: 0 })
     await run.cancel()
-    expect(ws.binned).toEqual([`${HELD.root}/Read later.url`])
+    expect(ws.binned).toEqual([`${ROOT}/Favourites/Home.url`, `${HELD.root}/Read later.url`])
     expect(ws.deleted).toEqual(['new'])
   })
 })
