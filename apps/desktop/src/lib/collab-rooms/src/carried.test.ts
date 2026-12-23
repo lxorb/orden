@@ -7,58 +7,11 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protoc
 import * as Y from 'yjs'
 import type { Carrying } from './carried'
 import { relative } from './peers'
+import * as sockets from '../../../../test/room-sockets'
 
-const sockets = vi.hoisted(() => {
-  interface Wire {
-    opened: () => void
-    heard: (message: Uint8Array) => void
-    closed: (code: number, said: string) => void
-  }
-  class FakeSocket {
-    private sent: Uint8Array[] = []
-    private up = false
-    stopped = false
-    constructor(
-      readonly noteId: string,
-      readonly signIn: unknown,
-      readonly wire: Wire,
-      readonly offers: readonly string[] = [],
-    ) {
-      opened.push(this)
-    }
-    get open(): boolean {
-      return this.up
-    }
-    arrive() {
-      this.up = true
-      this.wire.opened()
-    }
-    take(): Uint8Array[] {
-      const said = this.sent
-      this.sent = []
-      return said
-    }
-    start() {
-      // Waits to be told it is up.
-    }
-    send(message: Uint8Array): boolean {
-      if (!this.up) return false
-      this.sent.push(message)
-      return true
-    }
-    close(code: number) {
-      this.up = false
-      this.wire.closed(code, '')
-    }
-    stop() {
-      this.up = false
-      this.stopped = true
-    }
-  }
-  const opened: FakeSocket[] = []
-  return { FakeSocket, opened }
-})
-vi.mock('./socket', () => ({ RoomSocket: sockets.FakeSocket }))
+vi.mock('./socket', async () => ({
+  RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
+}))
 const { CarriedRoom, CarriedPlaneRoom } = await import('./carried')
 class Server {
   readonly doc = new Y.Doc()
@@ -118,8 +71,7 @@ function join(device: Device) {
     note,
     carrying: carrying(device),
   })
-  const socket = sockets.opened.at(-1)
-  if (!socket) throw new Error('no socket')
+  const socket = sockets.latest()
   return { room, socket }
 }
 function device(account: Uint8Array, typed?: string): Device {
@@ -139,7 +91,7 @@ function device(account: Uint8Array, typed?: string): Device {
     gone: 0,
   }
 }
-async function greet(server: Server, socket: InstanceType<typeof sockets.FakeSocket>) {
+async function greet(server: Server, socket: sockets.FakeSocket) {
   socket.wire.heard(syncStep1(server.doc))
   for (const message of socket.take()) {
     const answer = server.answer(message)
@@ -223,8 +175,7 @@ describe('a room carrying the engine’s document', () => {
       note: { announce: (effects) => told.push(...effects.map((effect) => effect.value)) },
       carrying: carrying(one),
     })
-    const socket = sockets.opened.at(-1)
-    if (!socket) throw new Error('no socket')
+    const socket = sockets.latest()
     socket.arrive()
     await greet(server, socket)
     const phone = new Awareness(new Y.Doc())
@@ -268,7 +219,7 @@ describe('a room carrying the engine’s document', () => {
     socket.wire.heard(syncStep1(hall.doc))
     speak()
     expect(stayed.getStates().has(one.doc.clientID)).toBe(true)
-    socket.close(1006)
+    socket.went(1006)
     forget(hall, [one.doc.clientID], 'socket')
     expect(stayed.getStates().has(one.doc.clientID)).toBe(false)
     socket.arrive()
@@ -292,7 +243,7 @@ describe('a room carrying the engine’s document', () => {
     expect(one.acks).toEqual([[7, sv]])
     socket.wire.heard(epochFrame(2, 'base'))
     expect(one.epochs).toEqual([2])
-    socket.close(NEW_EPOCH)
+    socket.went(NEW_EPOCH)
     expect(one.gone).toBe(1)
     expect(one.live.at(-1)).toBe(false)
   })
@@ -321,8 +272,7 @@ describe('a room carrying the engine’s document', () => {
       },
       carrying: carrying(one),
     })
-    const socket = sockets.opened.at(-1)
-    if (!socket) throw new Error('no socket')
+    const socket = sockets.latest()
     expect(socket.offers).toEqual(['orden.v2', 'orden.device.laptop-device'])
     socket.arrive()
     await greet(server, socket)
@@ -360,8 +310,7 @@ describe('a carried room for a note the room says may only be read (lxorb/orden-
       },
       carrying: carrying(one),
     })
-    const socket = sockets.opened.at(-1)
-    if (!socket) throw new Error('no socket')
+    const socket = sockets.latest()
     const said: Uint8Array[] = []
     const take = socket.take.bind(socket)
     socket.take = () => {

@@ -11,57 +11,11 @@ import { elapse } from '../../../../test/effects/settle'
 import { SignIn } from '../../accounts/src/client'
 import { signedIn } from '../../../../test/signed-in'
 import type { SyncSignIn } from '@orden/contracts'
+import * as sockets from '../../../../test/room-sockets'
 
-const sockets = vi.hoisted(() => {
-  interface Wire {
-    opened: () => void
-    heard: (message: Uint8Array) => void
-    closed: (code: number, said: string) => void
-  }
-  class FakeSocket {
-    private sent: Uint8Array[] = []
-    private up = false
-    stopped = false
-    constructor(
-      readonly noteId: string,
-      readonly signIn: SyncSignIn,
-      readonly wire: Wire,
-    ) {
-      opened.push(this)
-    }
-    get open(): boolean {
-      return this.up
-    }
-    arrive() {
-      this.up = true
-      this.wire.opened()
-    }
-    went(code: number, said = '') {
-      this.up = false
-      this.wire.closed(code, said)
-    }
-    take(): Uint8Array[] {
-      const said = this.sent
-      this.sent = []
-      return said
-    }
-    start() {
-      // The real one connects here; this one waits to be told it is up.
-    }
-    send(message: Uint8Array): boolean {
-      if (!this.up) return false
-      this.sent.push(message)
-      return true
-    }
-    stop() {
-      this.up = false
-      this.stopped = true
-    }
-  }
-  const opened: FakeSocket[] = []
-  return { FakeSocket, opened }
-})
-vi.mock('../../collab-rooms/src/socket', () => ({ RoomSocket: sockets.FakeSocket }))
+vi.mock('../../collab-rooms/src/socket', async () => ({
+  RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
+}))
 vi.mock('./who', () => ({
   deviceName: () => 'Windows',
   deviceAccent: () => 'blue',
@@ -98,7 +52,7 @@ const { record } = await import('../../sync-mirror/src/api')
 const { NoteDoc } = await import('../../documents/src/api')
 type Doc = InstanceType<typeof NoteDoc>
 type Unsent = ReturnType<Doc['unsent']>
-type Socket = InstanceType<typeof sockets.FakeSocket>
+type Socket = sockets.FakeSocket
 class Server {
   readonly doc = new Y.Doc()
   private readonly awareness = new Awareness(this.doc)
@@ -133,11 +87,6 @@ function surface(): PlaneSurface {
     historyIs: () => undefined,
   }
 }
-function latest(): Socket {
-  const socket = sockets.opened.at(-1)
-  if (!socket) throw new Error('no socket was opened')
-  return socket
-}
 async function until(what: () => boolean, said: string): Promise<void> {
   for (let tries = 0; tries < 2000; tries++) {
     if (what()) return
@@ -165,7 +114,7 @@ function meets(socket: Socket, server: Server) {
   carry(socket, server)
 }
 async function joined(server: Server): Promise<Socket> {
-  const socket = latest()
+  const socket = sockets.latest()
   meets(socket, server)
   await until(() => rooms.carries(socket.noteId), 'the room to catch up')
   carry(socket, server)
@@ -174,7 +123,7 @@ async function joined(server: Server): Promise<Socket> {
 async function following(note: Doc, server: Server, held = words(note)) {
   const hash = await digestOf(held)
   rooms.follow([{ key: note.key, noteId: 'note-1', note, hash, version: 1 }])
-  const socket = latest()
+  const socket = sockets.latest()
   socket.arrive()
   carry(socket, server)
   await until(() => rooms.carries('note-1'), 'the room to catch up')
@@ -249,9 +198,9 @@ describe('a note shared alone', () => {
     socket.take()
     const back = restarted(note)
     const anew = new Server('# One\ntheirs\n')
-    const refused = latest()
+    const refused = sockets.latest()
     meets(refused, anew)
-    await until(() => latest() !== refused, 'the room to be joined with a new document')
+    await until(() => sockets.latest() !== refused, 'the room to be joined with a new document')
     await joined(anew)
     expect(words(back)).toBe('mine # One\ntheirs\n')
     expect(anew.file).toBe(words(back))
@@ -259,7 +208,7 @@ describe('a note shared alone', () => {
   test('shows a reader the words of the room, not its own that nobody took', async () => {
     const note = shared('refused # One\n', { read: '# One\n' })
     const server = new Server('# One\n')
-    const socket = latest()
+    const socket = sockets.latest()
     socket.arrive()
     socket.wire.heard(readingFrame())
     socket.wire.heard(syncStep1(server.doc))
@@ -383,7 +332,7 @@ describe('a writer made a reader while the note is open in its room', () => {
     socket.went(NOW_READS)
     expect(session.listed).toBe(1)
     await until(() => sockets.opened.length === 2, 'the room joined again')
-    const back = latest()
+    const back = sockets.latest()
     back.arrive()
     carry(back, server)
     await until(() => rooms.carries('note-1'), 'the room to catch up again')
@@ -420,7 +369,7 @@ describe('a file put into a note whose room cannot be reached (#541)', () => {
     note.replace(server.file, false)
     note.flush()
     expect(socket.stopped).toBe(true)
-    const again = latest()
+    const again = sockets.latest()
     expect(again).not.toBe(socket)
     again.arrive()
     carry(again, server)
@@ -565,7 +514,7 @@ describe('a room the service threw away and will build again', () => {
       note.live.replace('# A\ntyped in the room\nand after it went\n')
       note.flush()
       const rebuilt = new Server('# A\ntyped in the room\n')
-      const back = latest()
+      const back = sockets.latest()
       back.arrive()
       carry(back, rebuilt)
       await until(() => rooms.carries('note-1'), 'the new room to catch up')
@@ -590,7 +539,7 @@ describe('a room the service threw away and will build again', () => {
       carry(socket, server)
       socket.went(1012)
       const rebuilt = new Server('# A\nfrom the phone\n')
-      const back = latest()
+      const back = sockets.latest()
       back.arrive()
       carry(back, rebuilt)
       await until(() => rooms.carries('note-1'), 'the new room to catch up')
@@ -612,7 +561,7 @@ describe('a room the service threw away and will build again', () => {
       note.live.replace('# A\ntyped while it was away\n')
       note.flush()
       const rebuilt = new Server('# A\nand something from the phone\n')
-      const back = latest()
+      const back = sockets.latest()
       back.arrive()
       carry(back, rebuilt)
       await until(() => !!record.clashes.length, 'the clash to reach the pane')
@@ -669,7 +618,7 @@ describe('a room that will not have this device', () => {
     session.signIn = signedIn('upgraded')
     open(note)
     expect(socket.stopped).toBe(true)
-    expect(latest().signIn).toBe(session.signIn)
+    expect(sockets.latest().signIn).toBe(session.signIn)
   })
 })
 describe('a file shared on its own', () => {
