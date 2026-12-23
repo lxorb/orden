@@ -20,6 +20,7 @@ import {
   objectBody,
 } from '../../sync-server/src/api'
 import { holdsSql, vaultFor } from './access'
+import { type Ended, endedIn, membershipEnded } from './members'
 import { KEEPS_ITS_OWNER, NOT_A_KEY, NOT_EVERYONE, STALE } from './refusals'
 import { vaultRowOf } from './rows'
 import { bump, SEQ } from './seq'
@@ -28,7 +29,9 @@ import { jsonOf, optionalIn } from './trust-body'
 
 export const rotations = new Hono<App>()
 const AT_ONCE = 1000
-const MINE = `exists (select 1 from pass_vaults where id = ?1 and seq = ${SEQ} and key_version = ?2)`
+const mine = (keyVersion: string) =>
+  `exists (select 1 from pass_vaults where id = ?1 and seq = ${SEQ} and key_version = ${keyVersion})`
+const MINE = mine('?2')
 interface Resealed {
   key: string
   body: string
@@ -76,6 +79,7 @@ rotations.post('/vaults/:id/rotate', async (context) => {
   const people = entriesIn(sent.members, MOST_MEMBERS, emailIn, keyIn)
   const sealed = entriesIn(sent.items, MOST_ITEMS, (raw) => (isPassId(raw) ? raw : null), resealedIn)
   const proof = optionalIn(sent.proof, keyProofIn)
+  const gone = optionalIn(sent.gone, (raw) => (typeof raw === 'string' ? emailIn(raw) : null))
   if (
     !isCount(rev) ||
     rev < 1 ||
@@ -83,7 +87,9 @@ rotations.post('/vaults/:id/rotate', async (context) => {
     !isSealed(meta, MOST_META_BYTES) ||
     people === null ||
     sealed === null ||
-    proof === undefined
+    proof === undefined ||
+    gone === undefined ||
+    (gone !== null && people.has(gone))
   )
     return context.json({ error: NOT_A_KEY }, 400)
   const held = await vaultFor(context, id, 'manager')
@@ -113,7 +119,7 @@ rotations.post('/vaults/:id/rotate', async (context) => {
     [...sealed.entries()].sort(([a], [b]) => (a < b ? -1 : 1)),
     AT_ONCE,
   )
-  const results = await db.batch([
+  const results = await db.batch<Ended>([
     bump(db),
     db
       .prepare(
@@ -127,6 +133,7 @@ rotations.post('/vaults/:id/rotate', async (context) => {
             and ?8 in (select key from json_each(?9))`,
       )
       .bind(id, keyVersion, rev, meta, live.length, revs, jsonOf(proof), user.email, peopleJson),
+    ...(gone === null ? [] : membershipEnded(db, id, gone, mine('?3'), keyVersion)),
     db
       .prepare(
         `update pass_members set key = j.value, key_version = ?2, seq = ${SEQ},
@@ -176,6 +183,6 @@ rotations.post('/vaults/:id/rotate', async (context) => {
     }
     return context.json({ error: NOT_EVERYONE }, 409)
   }
-  await tellVault(context, id)
+  await tellVault(context, id, endedIn(results))
   return context.json({ rev: rev + 1, keyVersion })
 })

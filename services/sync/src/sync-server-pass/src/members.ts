@@ -240,6 +240,28 @@ members.put('/vaults/:id/members/:email', async (context) => {
   await tellVault(context, id)
   return context.json({ ok: true })
 })
+export interface Ended {
+  ended?: string | null
+}
+export function membershipEnded(
+  db: D1Database,
+  vault: string,
+  email: string,
+  allowed: string,
+  by: string | number,
+): D1PreparedStatement[] {
+  const theirs = `vault_id = ?1 and email = ?2 and role <> 'owner' and state <> 'removed' and ${allowed}`
+  return [
+    `delete from pass_links
+      where vault_id = ?1 and user_id = (select user_id from pass_members where ${theirs})`,
+    `delete from pass_members where ${theirs} and state <> 'active' returning user_id as ended`,
+    `update pass_members set state = 'removed', key = null, seq = ${SEQ} where ${theirs}
+      returning user_id as ended`,
+  ].map((sql) => db.prepare(sql).bind(vault, email, by))
+}
+export function endedIn(results: readonly D1Result<Ended>[]): string[] {
+  return results.flatMap((one) => one.results.flatMap(({ ended }) => ended ?? []))
+}
 members.delete('/vaults/:id/members/:email', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
@@ -251,35 +273,17 @@ members.delete('/vaults/:id/members/:email', async (context) => {
   if (!target) return context.json({ error: NO_SUCH_MEMBER }, 404)
   if (target.role === 'owner') return context.json({ error: OWNER_STAYS }, 409)
   const db = context.env.DB
-  const may = `(?2 = ?3 or ${holdsSql('?1', '?3', 'manager')})`
-  const results = await db.batch([
+  const results = await db.batch<Ended>([
     bump(db),
-    db
-      .prepare(
-        `update pass_members set state = 'removed', key = null, seq = ${SEQ}
-          where vault_id = ?1 and email = ?2 and state = 'active' and role <> 'owner' and ${may}`,
-      )
-      .bind(id, email, user.email),
-    db
-      .prepare(
-        `delete from pass_members
-          where vault_id = ?1 and email = ?2 and state in ('pending', 'confirm') and ${may}`,
-      )
-      .bind(id, email, user.email),
-    db
-      .prepare(
-        `delete from pass_links where vault_id = ?1 and user_id = ?2
-            and not exists (select 1 from pass_members where vault_id = ?1 and email = ?3
-                              and state in ('active', 'pending', 'confirm'))`,
-      )
-      .bind(id, target.user_id ?? '', email),
+    ...membershipEnded(db, id, email, `(?2 = ?3 or ${holdsSql('?1', '?3', 'manager')})`, user.email),
     db.prepare(`update pass_vaults set seq = ${SEQ} where id = ?`).bind(id),
   ])
-  if (!results[1]?.meta.changes && !results[2]?.meta.changes) {
+  const ended = endedIn(results)
+  if (!ended.length) {
     const after = await vaultFor(context, id, wanted)
     if (after instanceof Response) return after
   }
-  await tellVault(context, id, target.user_id ? [target.user_id] : [])
+  await tellVault(context, id, ended)
   return context.json({ ok: true })
 })
 members.put('/vaults/:id/owner', async (context) => {

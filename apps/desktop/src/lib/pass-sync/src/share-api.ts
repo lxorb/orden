@@ -31,6 +31,7 @@ export interface Rotation {
   meta: string
   members: Record<string, string>
   items: Record<string, Resealed>
+  gone: string
   proof: KeyProof | null
 }
 export interface Invited {

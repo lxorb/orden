@@ -340,6 +340,24 @@ describe('a new vault key', () => {
     expect(bobs.invites[0]).toMatchObject({ vault, key: null })
     expect(bobs.vaults).toEqual([])
   })
+  test('takes a member out in the same step, or neither happens', async () => {
+    vault = await sharedVault(env, ada, bob)
+    const item = anId()
+    await api.item(ada, vault, item)
+    const emails = async () => (await membersOf(ada)).map((one) => one.email)
+    const members = { [ada.email]: sealed() }
+    const body = { rev: 1, keyVersion: 2, meta: sealed(), items: { [item]: resealed(1) }, gone: bob.email, members }
+    expect((await rotate(ada, { ...body, rev: 2 })).status).toBe(409)
+    expect((await rotate(ada, { ...body, items: {} })).status).toBe(409)
+    expect((await rotate(ada, { ...body, members: { ...members, [bob.email]: sealed() } })).status).toBe(400)
+    expect((await rotate(ada, { ...body, gone: 'x' })).status).toBe(400)
+    expect(await emails()).toEqual([ada.email, bob.email])
+    expect((await rotate(ada, body)).json).toEqual({ rev: 2, keyVersion: 2 })
+    expect(await emails()).toEqual([ada.email])
+    const bobs = await api.changes(bob)
+    expect(bobs.vaults).toMatchObject([{ id: vault, key: null }])
+    expect(bobs.invites).toEqual([])
+  })
   test('is refused over an older revision or a skipped version, and from an editor', async () => {
     vault = await sharedVault(env, ada, bob)
     const body = {
