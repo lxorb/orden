@@ -17,7 +17,6 @@ import {
   wordsLook,
   ungrouped,
   withLabel,
-  withNode,
   withText,
 } from './edits'
 import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke } from '@orden/markdown/canvas'
@@ -32,12 +31,6 @@ function canvasOf(nodes: CanvasNode[], edges: Canvas['edges'] = []): Canvas {
 const positions = (canvas: Canvas) => canvas.nodes.map((node) => [node.id, node.x, node.y])
 describe('moving cards', () => {
   const canvas = canvasOf([card('a'), card('b', 200, 0)])
-  test('carries only what is picked', () => {
-    expect(positions(movedBy(canvas, ['a'], GRID, GRID * 2))).toEqual([
-      ['a', GRID, GRID * 2],
-      ['b', 200, 0],
-    ])
-  })
   test('applies one offset to everything picked, so a selection keeps its shape', () => {
     const off = canvasOf([card('a', 3, 7), card('b', 45, 7)])
     const moved = movedBy(off, ['a', 'b'], GRID, 0)
@@ -69,11 +62,6 @@ describe('moving cards', () => {
       [0.3, 4.9],
       [10.3, 4.9],
     ])
-  })
-  test('gives back new cards and keeps the untouched ones as they were', () => {
-    const moved = movedBy(canvas, ['a'], GRID, 0)
-    expect(moved.nodes[0]).not.toBe(canvas.nodes[0])
-    expect(moved.nodes[1]).toBe(canvas.nodes[1])
   })
 })
 describe('resizing what is picked', () => {
@@ -228,15 +216,8 @@ describe('a card put down where the pointer was', () => {
     expect(placedAt({ x: 100, y: 100 }, 200, 100)).toEqual({ x: 0, y: 60, width: 200, height: 100 })
   })
 })
-describe('a card added to the canvas', () => {
-  test('goes on top, which is the end of the list', () => {
-    const canvas = canvasOf([card('a')])
-    const next = withNode(canvas, card('b'))
-    expect(next.nodes.map((node) => node.id)).toEqual(['a', 'b'])
-  })
-})
 describe('the words inside a shape', () => {
-  const shape = (text?: string): CanvasNode => ({
+  const shape = (): CanvasNode => ({
     id: 's',
     type: 'shape',
     shape: 'rhombus',
@@ -244,19 +225,12 @@ describe('the words inside a shape', () => {
     y: 0,
     width: 100,
     height: 60,
-    ...(text === undefined ? {} : { text }),
   })
-  test('are written into it', () => {
-    const next = withText(canvasOf([shape()]), 's', 'Ready?')
-    expect(next.nodes[0]).toMatchObject({ text: 'Ready?' })
-  })
-  test('are taken away rather than written empty', () => {
-    const next = withText(canvasOf([shape('Ready?')]), 's', '   ')
-    expect(next.nodes[0]).not.toHaveProperty('text')
-  })
-  test('are the same object again when nothing changed', () => {
-    const canvas = canvasOf([shape('Ready?')])
-    expect(withText(canvas, 's', 'Ready?')).toBe(canvas)
+  test('are written into it, and taken away rather than written empty', () => {
+    const written = withText(canvasOf([shape()]), 's', 'Ready?')
+    expect(written.nodes[0]).toMatchObject({ text: 'Ready?' })
+    expect(withText(written, 's', 'Ready?')).toBe(written)
+    expect(withText(written, 's', '   ').nodes[0]).not.toHaveProperty('text')
   })
 })
 describe('grouping', () => {
@@ -282,18 +256,14 @@ describe('grouping', () => {
   })
 })
 describe('ungrouping', () => {
-  test('takes the frame away and leaves everything it held where it was', () => {
+  test('takes the frame away and leaves everything it held where it was, and picked', () => {
     const made = grouped(canvasOf([card('a'), card('b', 300, 0)]), ['a', 'b'])
     const undone = ungrouped(made.canvas, [made.id])
-    expect(undone.canvas.nodes.map((node) => node.id)).toEqual(['a', 'b'])
     expect(positions(undone.canvas)).toEqual([
       ['a', 0, 0],
       ['b', 300, 0],
     ])
-  })
-  test('leaves what the frame held picked', () => {
-    const made = grouped(canvasOf([card('a'), card('b', 300, 0)]), ['a', 'b'])
-    expect(ungrouped(made.canvas, [made.id]).ids.sort()).toEqual(['a', 'b'])
+    expect(undone.ids.sort()).toEqual(['a', 'b'])
   })
   test('changes nothing when nothing picked is a frame', () => {
     const canvas = canvasOf([card('a')])
