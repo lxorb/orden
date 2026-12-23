@@ -5,6 +5,7 @@ import { matrixOf, type Transform } from './highlights'
 import { layLines } from './lines'
 import { type PaperLink, paperOfDest, placed, pointingIn } from './links'
 import { type PdfHeading, readOutline } from './outline'
+import { inEveryWindow } from './sheets.svelte'
 import { PDF_TO_CSS, sheetOf } from './pages'
 import { runsOfItems, textOfRuns } from './find'
 import type { AwayDraw } from './paper-away'
@@ -22,7 +23,7 @@ import {
   mark,
 } from '../../platform/src/api'
 import { repaints } from '../../repaints/src/api'
-import { isPagesTarget } from '@orden/markdown/links'
+import { isPagesTarget, isPdfTarget } from '@orden/markdown/links'
 import { paperOf as ownPaper } from '@orden/markdown/pages'
 import { SvelteMap } from 'svelte/reactivity'
 
@@ -523,7 +524,7 @@ export function paperEdition(at: PaperAt): number {
   }
   return edition
 }
-export function paperRewritten(path: string): void {
+const rewritten = inEveryWindow('paper-written', (path) => {
   const wanted = pathKey(path)
   lentRewritten(path)
   for (const key of [...held.keys()]) {
@@ -531,6 +532,9 @@ export function paperRewritten(path: string): void {
   }
   editions.set(wanted, (editions.get(wanted) ?? 0) + 1)
   void import('./extract').then((index) => index.papersChanged())
+})
+export function paperRewritten(path: string): void {
+  if (isPdfTarget(path)) rewritten(path)
 }
 export function forgetPaper(at: PaperAt) {
   forgetKey(keyOf(at))
