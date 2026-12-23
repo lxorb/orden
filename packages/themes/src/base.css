@@ -444,6 +444,7 @@ select option {
   left: 50%;
   translate: -50% 0;
   width: min(var(--screen-width, var(--screen-ask)), calc(100vw - 2 * var(--screen-gutter)));
+  overflow-y: auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -457,7 +458,6 @@ select option {
   width: 100%;
   max-height: min(88dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
   padding-bottom: var(--screen-bottom, 0px);
-  overflow-y: auto;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 :root:not([data-touch]) .orden-screen {
