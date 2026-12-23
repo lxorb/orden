@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 
 const SCRIPT = join(import.meta.dirname, '..', 'former-layout.sh')
 const roots: string[] = []
@@ -88,101 +88,102 @@ const OLD = [
   'usr/local/bin/nib-agents',
   'usr/local/bin/nib-open',
 ]
-const linux = test.runIf(process.platform === 'linux')
-linux('a server from before the rename is moved whole, and the old layout goes only once the new one answers', () => {
-  const root = formerServer()
-  expect(run(root, 'prepare').status).toBe(0)
-  expect(read(root, 'etc/ordend/env')).toBe('ORDEND_SECRET=s3cret\nTZ=Europe/Zurich\n')
-  expect(statSync(join(root, 'etc/ordend/env')).mode & 0o777).toBe(0o600)
-  expect(read(root, 'etc/ordend/ssh_key')).toBe('ssh-ed25519 AAAA owner\n')
-  expect(read(root, 'etc/orden/machine')).toBe('ORDEN_ORIGIN=https://orden.so\n')
-  expect(has(root, 'opt/ordend/node_modules/node-pty/index.js')).toBe(true)
-  expect(has(root, 'opt/ordend/nibd.cjs')).toBe(false)
-  for (const path of OLD) expect(has(root, path), path).toBe(true)
-  expect(read(root, 'var/lib/nibd/saves/s_one.json')).toBe('a saved screen')
-  expect(calls(root)).toEqual([])
+describe.runIf(process.platform === 'linux')('a server from before the rename', () => {
+  test('a server from before the rename is moved whole, and the old layout goes only once the new one answers', () => {
+    const root = formerServer()
+    expect(run(root, 'prepare').status).toBe(0)
+    expect(read(root, 'etc/ordend/env')).toBe('ORDEND_SECRET=s3cret\nTZ=Europe/Zurich\n')
+    expect(statSync(join(root, 'etc/ordend/env')).mode & 0o777).toBe(0o600)
+    expect(read(root, 'etc/ordend/ssh_key')).toBe('ssh-ed25519 AAAA owner\n')
+    expect(read(root, 'etc/orden/machine')).toBe('ORDEN_ORIGIN=https://orden.so\n')
+    expect(has(root, 'opt/ordend/node_modules/node-pty/index.js')).toBe(true)
+    expect(has(root, 'opt/ordend/nibd.cjs')).toBe(false)
+    for (const path of OLD) expect(has(root, path), path).toBe(true)
+    expect(read(root, 'var/lib/nibd/saves/s_one.json')).toBe('a saved screen')
+    expect(calls(root)).toEqual([])
 
-  installed(root)
-  expect(run(root, 'prepare').status).toBe(0)
-  expect(read(root, 'opt/ordend/ordend.cjs')).toBe('new program')
-  expect(run(root, 'launch').status).toBe(0)
-  expect(calls(root).at(-1)).toContain('systemd-run --no-block --collect --unit=orden-former-layout')
+    installed(root)
+    expect(run(root, 'prepare').status).toBe(0)
+    expect(read(root, 'opt/ordend/ordend.cjs')).toBe('new program')
+    expect(run(root, 'launch').status).toBe(0)
+    expect(calls(root).at(-1)).toContain('systemd-run --no-block --collect --unit=orden-former-layout')
 
-  writeFileSync(join(root, 'answers'), '')
-  const switched = run(root, 'switch')
-  expect(switched.status, switched.said).toBe(0)
-  expect(read(root, 'var/lib/ordend/saves/s_one.json')).toBe('a saved screen')
-  expect(has(root, 'var/lib/ordend/holds')).toBe(true)
-  for (const path of OLD) expect(has(root, path), path).toBe(false)
-  expect(has(root, 'opt/ordend/former-layout.sh')).toBe(false)
-  expect(read(root, 'opt/ordend/ordend.cjs')).toBe('new program')
-  expect(read(root, 'sys/fs/cgroup/ordend/s_one/cgroup.procs')).toBe('4242\n')
-  const asked = calls(root)
-  const at = (call: string) => asked.indexOf(`systemctl ${call}`)
-  expect(at('stop nibd.service')).toBeGreaterThan(-1)
-  expect(at('enable ordend.service orden-agents.service')).toBeGreaterThan(at('stop nibd.service'))
-  expect(at('start ordend.service')).toBeGreaterThan(at('enable ordend.service orden-agents.service'))
-})
-linux('what is already under the new names is never written over', () => {
-  const root = formerServer()
-  put(root, 'etc/ordend/env', 'ORDEND_SECRET=another\n', 0o600)
-  const refused = run(root, 'prepare')
-  expect(refused.status).toBe(1)
-  expect(refused.said).toContain('is already there')
-  expect(read(root, 'etc/ordend/env')).toBe('ORDEND_SECRET=another\n')
-  expect(has(root, 'opt/ordend')).toBe(false)
-  for (const path of OLD) expect(has(root, path), path).toBe(true)
-  expect(run(root, 'prepare').said).toContain('failed here before')
+    writeFileSync(join(root, 'answers'), '')
+    const switched = run(root, 'switch')
+    expect(switched.status, switched.said).toBe(0)
+    expect(read(root, 'var/lib/ordend/saves/s_one.json')).toBe('a saved screen')
+    expect(has(root, 'var/lib/ordend/holds')).toBe(true)
+    for (const path of OLD) expect(has(root, path), path).toBe(false)
+    expect(has(root, 'opt/ordend/former-layout.sh')).toBe(false)
+    expect(read(root, 'opt/ordend/ordend.cjs')).toBe('new program')
+    expect(read(root, 'sys/fs/cgroup/ordend/s_one/cgroup.procs')).toBe('4242\n')
+    const asked = calls(root)
+    const at = (call: string) => asked.indexOf(`systemctl ${call}`)
+    expect(at('stop nibd.service')).toBeGreaterThan(-1)
+    expect(at('enable ordend.service orden-agents.service')).toBeGreaterThan(at('stop nibd.service'))
+    expect(at('start ordend.service')).toBeGreaterThan(at('enable ordend.service orden-agents.service'))
+  })
+  test('what is already under the new names is never written over', () => {
+    const root = formerServer()
+    put(root, 'etc/ordend/env', 'ORDEND_SECRET=another\n', 0o600)
+    const refused = run(root, 'prepare')
+    expect(refused.status).toBe(1)
+    expect(refused.said).toContain('is already there')
+    expect(read(root, 'etc/ordend/env')).toBe('ORDEND_SECRET=another\n')
+    expect(has(root, 'opt/ordend')).toBe(false)
+    for (const path of OLD) expect(has(root, path), path).toBe(true)
+    expect(run(root, 'prepare').said).toContain('failed here before')
 
-  const other = formerServer()
-  put(other, 'var/lib/ordend/saves/s_two.json', 'a newer screen')
-  expect(run(other, 'prepare').status).toBe(1)
-  expect(read(other, 'var/lib/ordend/saves/s_two.json')).toBe('a newer screen')
-  expect(read(other, 'var/lib/nibd/saves/s_one.json')).toBe('a saved screen')
-  expect(has(other, 'opt/ordend')).toBe(false)
-})
-linux('a server that does not answer from the new layout goes back to the old one, with everything it had', () => {
-  const root = formerServer()
-  expect(run(root, 'prepare').status).toBe(0)
-  installed(root)
-  const switched = run(root, 'switch')
-  expect(switched.status).toBe(1)
-  expect(switched.said).toContain('going back to the old layout')
-  expect(read(root, 'var/lib/nibd/saves/s_one.json')).toBe('a saved screen')
-  expect(read(root, 'opt/nibd/nibd.cjs')).toBe('old program')
-  expect(read(root, 'etc/nibd/env')).toBe('NIBD_SECRET=s3cret\nTZ=Europe/Zurich\n')
-  for (const path of OLD) expect(has(root, path), path).toBe(true)
-  for (const path of [
-    'opt/ordend',
-    'etc/ordend',
-    'etc/orden',
-    'var/lib/ordend',
-    'etc/systemd/system/ordend.service',
-    'etc/systemd/system/orden-agents.service',
-    'etc/profile.d/orden.sh',
-    'usr/local/bin/orden-update',
-    'usr/local/bin/orden-open',
-  ]) {
-    expect(has(root, path), path).toBe(false)
-  }
-  expect(readlinkSync(join(root, 'usr/local/bin/xdg-open'))).toBe('nib-open')
-  expect(read(root, 'sys/fs/cgroup/nibd/s_one/cgroup.procs')).toBe('4242\n')
-  expect(read(root, 'opt/nibd/carry-failed')).toContain('ordend did not answer from the new layout')
-  const asked = calls(root)
-  expect(asked).toContain('systemctl disable --now ordend.service orden-agents.service')
-  expect(asked).toContain('systemctl enable nibd.service nib-agents.service')
-  expect(asked.at(-1)).toBe('systemctl start --no-block nibd.service')
-  expect(run(root, 'prepare').status).toBe(1)
-  expect(has(root, 'opt/ordend')).toBe(false)
-})
-linux('a server that kept names of its own under the new ones gets them back when the move fails', () => {
-  const root = formerServer()
-  put(root, 'usr/local/bin/orden-open', 'the one from before', 0o755)
-  rmSync(join(root, 'usr/local/bin/nib-open'))
-  symlinkSync('orden-open', join(root, 'usr/local/bin/nib-open'))
-  expect(run(root, 'prepare').status).toBe(0)
-  installed(root)
-  expect(run(root, 'switch').status).toBe(1)
-  expect(read(root, 'usr/local/bin/orden-open')).toBe('the one from before')
-  expect(readlinkSync(join(root, 'usr/local/bin/xdg-open'))).toBe('nib-open')
+    const other = formerServer()
+    put(other, 'var/lib/ordend/saves/s_two.json', 'a newer screen')
+    expect(run(other, 'prepare').status).toBe(1)
+    expect(read(other, 'var/lib/ordend/saves/s_two.json')).toBe('a newer screen')
+    expect(read(other, 'var/lib/nibd/saves/s_one.json')).toBe('a saved screen')
+    expect(has(other, 'opt/ordend')).toBe(false)
+  })
+  test('a server that does not answer from the new layout goes back to the old one, with everything it had', () => {
+    const root = formerServer()
+    expect(run(root, 'prepare').status).toBe(0)
+    installed(root)
+    const switched = run(root, 'switch')
+    expect(switched.status).toBe(1)
+    expect(switched.said).toContain('going back to the old layout')
+    expect(read(root, 'var/lib/nibd/saves/s_one.json')).toBe('a saved screen')
+    expect(read(root, 'opt/nibd/nibd.cjs')).toBe('old program')
+    expect(read(root, 'etc/nibd/env')).toBe('NIBD_SECRET=s3cret\nTZ=Europe/Zurich\n')
+    for (const path of OLD) expect(has(root, path), path).toBe(true)
+    for (const path of [
+      'opt/ordend',
+      'etc/ordend',
+      'etc/orden',
+      'var/lib/ordend',
+      'etc/systemd/system/ordend.service',
+      'etc/systemd/system/orden-agents.service',
+      'etc/profile.d/orden.sh',
+      'usr/local/bin/orden-update',
+      'usr/local/bin/orden-open',
+    ]) {
+      expect(has(root, path), path).toBe(false)
+    }
+    expect(readlinkSync(join(root, 'usr/local/bin/xdg-open'))).toBe('nib-open')
+    expect(read(root, 'sys/fs/cgroup/nibd/s_one/cgroup.procs')).toBe('4242\n')
+    expect(read(root, 'opt/nibd/carry-failed')).toContain('ordend did not answer from the new layout')
+    const asked = calls(root)
+    expect(asked).toContain('systemctl disable --now ordend.service orden-agents.service')
+    expect(asked).toContain('systemctl enable nibd.service nib-agents.service')
+    expect(asked.at(-1)).toBe('systemctl start --no-block nibd.service')
+    expect(run(root, 'prepare').status).toBe(1)
+    expect(has(root, 'opt/ordend')).toBe(false)
+  })
+  test('a server that kept names of its own under the new ones gets them back when the move fails', () => {
+    const root = formerServer()
+    put(root, 'usr/local/bin/orden-open', 'the one from before', 0o755)
+    rmSync(join(root, 'usr/local/bin/nib-open'))
+    symlinkSync('orden-open', join(root, 'usr/local/bin/nib-open'))
+    expect(run(root, 'prepare').status).toBe(0)
+    installed(root)
+    expect(run(root, 'switch').status).toBe(1)
+    expect(read(root, 'usr/local/bin/orden-open')).toBe('the one from before')
+    expect(readlinkSync(join(root, 'usr/local/bin/xdg-open'))).toBe('nib-open')
+  })
 })

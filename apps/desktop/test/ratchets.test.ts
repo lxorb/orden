@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { explain, held } from '../../../scripts/ratchet'
 import { presses } from '../../../scripts/ratchets/drive-presses'
+import { silenced } from '../../../scripts/ratchets/silenced'
 import { ticks } from '../../../scripts/ratchets/tick-waits'
 import { pinned, unpinned } from '../../../scripts/ratchets/unpinned-fetches'
 import { ROOT } from './files'
@@ -42,6 +43,20 @@ test('a test page clicking in its own script, a key sent, a class and a word in 
     'say(f"right click at {at}")',
   ]
   expect(unseen.map(presses)).toEqual(unseen.map(() => 0))
+})
+test('an empty return in a Rust test or a macro is counted in each form it has, and no other return', () => {
+  const counted = (name: string, line: string) =>
+    silenced(`mod tests {\n    ${name}\n    fn one() {\n        ${line}\n    }\n}\n`, 'a.rs')
+  const empty = [
+    'return;',
+    'let Some(it) = found() else { return };',
+    'Err(_) => return,',
+    'Err(_) => { return }',
+    'if none() { return; }',
+  ]
+  expect(empty.map((line) => counted('#[test]', line))).toEqual(empty.map(() => 1))
+  expect(counted('macro_rules! needs {', 'return;')).toBe(1)
+  expect(counted('#[test]', 'return Some(1);') + counted('#[inline]', 'return;')).toBe(0)
 })
 const TICK = ['await', 'Promise.resolve()'].join(' ')
 test('a run of awaited ticks, with only comments between, and a for, while or do loop of them are counted', () => {
