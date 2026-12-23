@@ -1,5 +1,7 @@
 import './shell-parts'
+import { notify } from '../../notify/src/api'
 import { openTerminal } from './open'
+import { refusalWords } from './online/words'
 import type * as Closing from './closing'
 import type * as OnlineOpen from './online/open'
 import type * as Previews from './previews'
@@ -58,7 +60,9 @@ async function pickHost() {
 }
 async function machineTo(on: boolean) {
   const { machine } = await onlineMachine()
-  await machine.startStop(on)
+  const refused = await machine.startStop(on)
+  const why = refused && refusalWords(refused)
+  if (why) notify('Online terminal', why, 'online-machine')
 }
 export const terminalCommands = {
   'terminal.new': () => void openTerminal(),

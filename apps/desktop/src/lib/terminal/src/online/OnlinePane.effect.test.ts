@@ -47,7 +47,13 @@ vi.mock('../../../accounts/src/api', async (original) => {
     },
   }
 })
+const told = vi.hoisted(() => [] as string[])
+vi.mock('../../../notify/src/api', async (original) => ({
+  ...(await original<typeof import('../../../notify/src/api')>()),
+  notify: (title: string, body: string) => void told.push(`${title}: ${body}`),
+}))
 const OnlinePane = (await import('./OnlinePane.svelte')).default
+const { terminalCommands } = await import('../api')
 
 test('Settings > Online terminal shows its one machine and asks for no machine to choose from (#2474)', async () => {
   const target = document.createElement('div')
@@ -78,6 +84,10 @@ test('a machine that may not start says why, and goes on saying it once its stat
   expect(target.textContent).toContain('Online terminals are paused for now')
   await unmount(pane)
   target.remove()
+})
+test('a machine started from the palette that may not start says why', async () => {
+  terminalCommands['terminal.machine-start']()
+  await vi.waitFor(() => expect(told).toEqual(['Online terminal: Online terminals are paused for now']))
 })
 test('the disk is a quiet row of the Machine card, warning only when nearly full (lxorb/orden-issues#1917)', async () => {
   for (const [used, near] of [
