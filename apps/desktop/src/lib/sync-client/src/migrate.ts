@@ -5,15 +5,14 @@ import { holdsDocuments, UNPROVEN } from './arrived'
 import type { Core } from './core'
 import { deleted, kindOfName, made, moved } from './create'
 import { MINE } from './docs'
-import { deletedEarly, deletesTold, pullWhole, wentEarly } from './early'
-import type { Early } from './records'
-import { copyPath, writeCopy } from './held'
+import { doneEarly, type Early, type EarlyOf, placesAfter, pullWhole, told } from './early'
+import { copyPath } from './held'
 import { readFeed } from './pass'
 import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
 import { keepLosers } from './rejoin'
 import { absentFrom, judgeRoot, type SeenRoot } from '../../platform/src/api'
-import { project, wrote } from './project'
+import { wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
 import type { Looks } from './root-disk'
@@ -37,15 +36,17 @@ export async function firstPass(
   { id }: SpaceState,
   v1: V1Space | null,
   carried: ReadonlyMap<string, string> = new Map(),
+  earlyOf: EarlyOf = () => Promise.resolve(null),
 ): Promise<boolean> {
   const { life } = core
   const ids = new Map(carried)
   for (;;) {
-    const [space, early] = [core.spaces.get(id), core.early.get(id)]
+    const space = core.spaces.get(id)
     if (!space) return false
-    const passed = await attempt(core, space, v1, ids)
-    const again = passed === 'again' || (!passed && core.early.get(id) !== early)
-    if (!again || core.life !== life) return passed === true
+    const row = await earlyOf()
+    const stands = async () => (await earlyOf())?.at === row?.at
+    const passed = await attempt(core, space, v1, ids, row?.value ?? {}, stands)
+    if (core.life !== life || (passed !== 'again' && (passed || (await stands())))) return passed === true
   }
 }
 async function attempt(
@@ -53,14 +54,16 @@ async function attempt(
   space: SpaceState,
   v1: V1Space | null,
   carried: Map<string, string>,
+  early: Early,
+  stands: () => Promise<boolean>,
 ): Promise<boolean | 'again'> {
   const { life, world } = core
-  const said = core.early.get(space.id)
-  const early = said ?? new Map<string, Early>()
-  const alive = () => core.life === life && core.spaces.get(space.id) === space && core.early.get(space.id) === said
+  const here = () => core.life === life && core.spaces.get(space.id) === space
+  const alive = async () => (await stands()) && here()
   const full = (path: string) => world.join(space.row.root, path)
-  const went = wentEarly(early, (path) => space.key(path))
-  const byPerson = (path: string) => !!v1?.notes[path]?.removed || went(path)
+  const nowAt = placesAfter(early, (path) => space.key(path))
+  const byPerson = (path: string) => !!v1?.notes[path]?.removed || nowAt(path) === null
+  const touched = (path: string) => byPerson(path) || nowAt(path) !== undefined
   const listing = async (disk: Looks) => {
     const listed = await disk.list()
     if (listed === null) return null
@@ -79,15 +82,15 @@ async function attempt(
   }
   const lookNow = async () => {
     const look = await space.disk.lookedAt(listing)
-    if (!look || !alive()) return null
-    const tracked = Object.keys(v1?.notes ?? {}).filter((path) => !byPerson(path))
+    if (!look || !(await alive())) return null
+    const tracked = Object.keys(v1?.notes ?? {}).filter((path) => !touched(path))
     const found = tracked.filter((path) => look.seen.shown.has(space.key(path)))
     const holding = holdsDocuments(look.seen.everything.flatMap((one) => (one.dir ? [] : [one.path])))
     const mark = judgeRoot(space.row.root, v1 ?? {}, look.now, tracked.length, found.length, holding)
     return mark && { ...look.seen, mark }
   }
   if (!(await lookNow())) return false
-  if ((await world.account.ask('prepare', {}, space.id)) === null || !alive()) return false
+  if ((await world.account.ask('prepare', {}, space.id)) === null || !(await alive())) return false
   for (const { id, seq, kind, local_path } of space.entries.values()) {
     if (seq === null && kind !== 'folder' && local_path) carried.set(space.key(local_path), id)
   }
@@ -95,7 +98,8 @@ async function attempt(
   space = core.spaces.get(space.id) ?? space
   await core.commit()
   const items = new Map<string, FeedItem>()
-  if (!(await readFeed(core, space, alive, (item) => items.set(item.id, item)))) return false
+  const heard = (item: FeedItem) => items.set(item.id, item)
+  if (!(await readFeed(core, space, here, heard))) return false
   const look = await lookNow()
   if (!look) return false
   const { everything, mark } = look
@@ -106,20 +110,24 @@ async function attempt(
     const holder = one.dir ? null : holderOf(one.path)
     return holder === null || !notes.has(space.key(holder))
   })
-  const gone = await deletedEarly(core, space, early, items, (path) => v1?.notes[path]?.hash, alive)
-  if (!gone) return false
-  if (gone.size && space.outbox.length) return 'again'
-  deletesTold(core, space, items, gone)
+  const acts = await doneEarly(core, space, early, items, (path) => v1?.notes[path]?.hash, alive)
+  if (!acts) return false
+  if (acts.size && space.outbox.length) return 'again'
+  told(core, space, items, acts)
   const wanted = space.paths()
   const matched: Matched[] = []
-  const claimed = new Set(gone.keys())
+  const claimed = new Set([...acts].flatMap(([id, { to }]) => (to === null ? [id] : [])))
   const untold = Object.entries(v1?.untold ?? {}).filter(([id, one]) => v1?.notes[one.from]?.id === id)
   const left = new Set(untold.map(([, one]) => one.from))
   const away = new Set(untold.map(([id]) => id))
+  const baseOf = (id: string): Tracked | undefined => {
+    const hash = acts.get(id)?.base
+    return hash ? { id, version: UNSURE, hash } : undefined
+  }
   const byTracked = (path: string): EntryRow | null => {
     const tracked = left.has(path) ? undefined : v1?.notes[path]
     const entry = tracked ? space.entries.get(tracked.id) : undefined
-    return entry && !entry.deleted && !claimed.has(entry.id) ? entry : null
+    return entry && !entry.deleted && !claimed.has(entry.id) && !baseOf(entry.id) ? entry : null
   }
   const deletedUnseen = async (path: string): Promise<EntryRow | null> => {
     const tracked = left.has(path) ? undefined : v1?.notes[path]
@@ -170,7 +178,7 @@ async function attempt(
     space.put(entry, { local_path: listed.path, ...(document ? { written_hash: UNPROVEN } : {}) })
     if (!document) continue
     const seen = await space.disk.look(full(listed.path))
-    if (seen.kind === 'text') await match(entry, unixLines(seen.text), v1?.notes[listed.path])
+    if (seen.kind === 'text') await match(entry, unixLines(seen.text), baseOf(entry.id) ?? v1?.notes[listed.path])
   }
   const idOf = (path: string): { id?: string } => {
     const id = carried.get(space.key(path))
@@ -195,8 +203,8 @@ async function attempt(
     return entry && !entry.deleted && !claimed.has(id) ? [{ path, entry }] : []
   })
   const missed = {
-    lost: missing.filter(({ path }) => !byPerson(path)).length,
-    of: Object.keys(v1?.notes ?? {}).filter((path) => !byPerson(path)).length,
+    lost: missing.filter(({ path }) => !touched(path)).length,
+    of: Object.keys(v1?.notes ?? {}).filter((path) => !touched(path)).length,
   }
   const absent = Object.keys(v1?.drives ?? {}).length ? null : absentFrom(v1?.rootId, mark.rootId, missed)
   const needs: Matched[] = []
@@ -254,7 +262,7 @@ async function attempt(
     )
     await made(core, space, { path: copy, folder: false })
   }
-  if (!(await space.disk.here()) || !alive()) return false
+  if (!(await space.disk.here()) || !(await alive())) return false
   core.firstDone(space.id)
   await core.commit()
   return true
@@ -363,13 +371,15 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
     } else if (local.includes(remote)) {
       take(local)
     } else if (!one.tracked && !remote.includes(local)) {
-      const path = await writeCopy(core, space, one.entry.name, folderOf(one.entry.local_path), local)
-      await made(core, space, { path, folder: false, text: local })
+      const path = await copyPath(core, space, one.entry.name, folderOf(one.entry.local_path))
+      const copy = space.entries.get((await made(core, space, { path, folder: false, text: local })) ?? '')
+      if (copy) space.put(copy, { local_path: '', written_hash: null })
     } else if (!remote.includes(local)) {
       core.hold(doc, { t: 'file', base: remote, local }, null)
     }
   }
-  if (!core.isHeld(one.entry.id)) await project(core, space, one.entry, doc)
+  doc.filed(local)
+  if (core.numbers.get(doc.id)?.behind) core.unfolded.add(doc.id)
 }
 interface V1Note {
   id: string

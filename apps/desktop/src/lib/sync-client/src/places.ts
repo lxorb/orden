@@ -95,6 +95,23 @@ function localName(name: string, platform: World['platform']): string {
 export function windowsPath(root: string): boolean {
   return /^[a-zA-Z]:/.test(root) || root.includes('\\')
 }
+const ALIASES: readonly [RegExp, string][] = [
+  [/^(?:\\\\|\/\/)\?[\\/]UNC[\\/]/i, '//'],
+  [/^(?:\\\\|\/\/)\?[\\/]/, ''],
+  [/^\/private(?=\/(?:var|tmp|etc)(?:\/|$))/, ''],
+  [/^\/data\/user\/0(?=\/|$)/, '/data/data'],
+]
+function canonical(path: string): string {
+  return ALIASES.reduce((out, [from, to]) => out.replace(from, to), path)
+}
+export function norm(root: string, value: string): string {
+  const plain = canonical(value)
+  const windows = windowsPath(canonical(root))
+  return (windows ? plain.replace(/\\/g, '/').replace(/^[a-z]:/, (drive) => drive.toUpperCase()) : plain).replace(
+    /\/+$/,
+    '',
+  )
+}
 function added(map: Map<string, Set<string>>, key: string, id: string) {
   const ids = map.get(key)
   if (ids) ids.add(id)

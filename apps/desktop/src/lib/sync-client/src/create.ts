@@ -27,8 +27,15 @@ type Kept = Exclude<Op, { t: 'delete' }>
 function queue(core: Core, space: SpaceState, op: Kept): void {
   core.queue(space, { t: 'op', op }, op.seen)
 }
-export function deleted(core: Core, space: SpaceState, id: string, seen: number, _by: 'person' | Absent): void {
-  core.queue(space, { t: 'op', op: { op: core.nextId('o'), t: 'delete', id, seen } }, seen)
+export function deleted(
+  core: Core,
+  space: SpaceState,
+  id: string,
+  seen: number,
+  _by: 'person' | Absent,
+  heard = seen,
+): void {
+  core.queue(space, { t: 'op', op: { op: core.nextId('o'), t: 'delete', id, seen } }, heard)
 }
 function folderFor(core: Core, space: SpaceState, path: string): string | null {
   const known = space.folderAt(path)
@@ -236,29 +243,32 @@ function inside(space: SpaceState, folder: string): EntryRow[] {
   }
   return [...space.entries.values()].filter((one) => !one.deleted && one.id !== folder && holds(one.parent))
 }
+function fileShows(core: Core, space: SpaceState, entry: EntryRow): boolean {
+  const { behind, pulled } = core.numbers.get(entry.id) ?? {}
+  if (entry.local_path && (behind || (entry.file_key ?? entry.written_hash) !== entry.written_hash)) return false
+  const known = core.wanted(space.id).get(entry.id)
+  if (!known || (space.keepsFew && !core.hasDoc(entry.id))) return true
+  return pulled !== undefined && known.docSeq <= pulled
+}
 export function removed(core: Core, space: SpaceState, path: string, by: 'person' | Absent, back?: string): void {
   const entry = space.at(path)
   if (!entry) return
   const gone = atOrUnder(space, path)
-  let seen = space.row.cursor
-  const wanted = core.wanted(space.id)
-  const deleting = new Map<string, number>()
-  for (const { record } of space.outbox) {
-    if (record.t === 'op' && record.op.t === 'delete') {
-      deleting.set(record.op.id, Math.min(record.op.seen, deleting.get(record.op.id) ?? record.op.seen))
-    }
-  }
+  let heard = space.row.cursor
+  let read = heard
+  const under = new Set([...gone, ...inside(space, entry.id)])
+  const ids = new Set([...under].map((one) => one.id))
   const shown = space.shown().entries
   const shownIn = (id: string | null, depth = 0): boolean =>
     id !== null && depth <= shown.size && (id === entry.id || shownIn(shown.get(id)?.parent ?? null, depth + 1))
-  for (const [id, at] of deleting) if (shownIn(id)) seen = Math.min(seen, at)
-  for (const one of new Set([...gone, ...inside(space, entry.id)])) {
-    seen = Math.min(seen, deleting.get(one.id) ?? seen)
-    const unread = wanted.get(one.id)
-    if (!unread) continue
-    if (space.keepsFew && !core.hasDoc(one.id)) continue
-    const pulled = core.numbers.get(one.id)?.pulled
-    if (pulled === undefined || unread.docSeq > pulled) seen = Math.min(seen, pulled ?? 0)
+  for (const { row, record } of space.outbox) {
+    if (record.t !== 'op' || record.op.t !== 'delete') continue
+    if (!ids.has(record.op.id) && !shownIn(record.op.id)) continue
+    heard = Math.min(heard, row.seen)
+    read = Math.min(read, record.op.seen)
+  }
+  for (const one of under) {
+    if (!fileShows(core, space, one)) read = 0
   }
   const key = back ?? entry.id
   space.gone.delete(key)
@@ -280,7 +290,7 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
     core.letGo(one.id)
   }
   untied(core, space, pruned)
-  deleted(core, space, entry.id, seen, by)
+  deleted(core, space, entry.id, Math.min(heard, read), by, heard)
   dropUnmade(core, space, pruned)
   space.changed()
 }

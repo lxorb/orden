@@ -4,7 +4,7 @@ import type { Core } from './core'
 import { ChangedSince } from './world'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
-import type { Act, SpaceState } from './places'
+import { type Act, norm, type SpaceState } from './places'
 import { LEFT } from './root-disk'
 import type { EntryRow } from './store'
 
@@ -64,11 +64,12 @@ export function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
 }
 async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, act: Act): Promise<void> {
   if (core.pinned.has(entry.id) || space.foreign(entry.id)) return
-  if (core.inHand.has(entry.id)) {
+  const path = entry.local_path || space.placeOf(entry.id)
+  const full = core.world.join(space.row.root, path ?? '')
+  if (core.inHand.has(entry.id) || (path && core.handOn(norm(space.row.root, full)))) {
     core.unfolded.add(entry.id)
     return
   }
-  const path = entry.local_path || space.placeOf(entry.id)
   if (!path) return
   const holder = space.at(path)
   if (holder && holder !== entry) return
@@ -76,7 +77,6 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   const words = unixLines(text)
   const digest = await core.world.digest(words)
   const { local_path: local, written_hash: written } = entry
-  const full = core.world.join(space.row.root, path)
   const seen = await space.disk.look(full)
   if (seen === LEFT) wantAgain(core, space, entry, doc)
   if (seen === LEFT || (entry.local_path || space.placeOf(entry.id)) !== path) return

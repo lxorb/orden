@@ -32,6 +32,7 @@ function setUp(rows: EntryRow[], files: Record<string, string>) {
     unwrittenFor: new Map(),
     touched: new Set<string>(),
     inHand: new Map<string, number>(),
+    handOn: () => false,
     forget: () => undefined,
     landed: () => undefined,
     doc: (id: string) => Promise.resolve(texts.has(id) ? { text: () => texts.get(id) } : null),

@@ -46,7 +46,8 @@ import type { Doc } from './docs'
 import { MINE } from './docs'
 import { foldedLate, foldedOut, foldIn, readAgain } from './ingest'
 import { fileOfUpdates, holdsDocument, judge, shapeOf, turn, unixLines } from './kinds'
-import { dropUnmade, makes, type Ready, readied, unstackedNames } from './create'
+import { deleted, dropUnmade, makes, type Ready, readied, unstackedNames } from './create'
+import { wordsThere } from './early'
 import { type Outboxed, settle, type SpaceState } from './places'
 import { keptHere } from './keeping'
 import { notWritten, project, setAside, trouble } from './project'
@@ -202,7 +203,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     const lost = await lostBytes(core, space, refusedGone)
     const ready = new Map<string, Ready | null>()
     for (const op of refusedGone) if (makesAnew(op)) ready.set(op.op, await readiedAnew(core, space, op))
-    if (!alive()) return false
+    const unread: { one: Outboxed; op: Op & { t: 'delete' } }[] = []
     let byOp = opsOf(space)
     const apart = new Set<string | null>()
     const last = lastPlaced(sent)
@@ -224,6 +225,10 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
         again(one, { t: 'op', op: { ...op, op: core.nextId('o'), seen: space.row.cursor } })
         making.held.add(op.id)
         room.unanswered.set(op.id, hash)
+        continue
+      }
+      if ('refused' in result && result.refused === 'edited' && op.t === 'delete' && op.seen < one.row.seen) {
+        unread.push({ one, op })
         continue
       }
       const within = 'parent' in op && apart.has(op.parent)
@@ -267,8 +272,47 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     space.changed()
     await core.commit()
     if (!alive()) return false
+    for (const { one, op } of unread) if (!(await deletedAsRead(core, space, one, op, alive))) return false
   }
   return true
+}
+async function deletedAsRead(
+  core: Core,
+  space: SpaceState,
+  sent: Outboxed,
+  op: Op & { t: 'delete' },
+  alive: () => boolean,
+): Promise<boolean> {
+  const { seen } = sent.row
+  const gone = [...space.gone.values()]
+  const went = new Set(gone.flatMap((one) => [...one.paths.keys()]))
+  const hashes = new Map(gone.flatMap((one) => [...one.hashes]))
+  const inside = (id: string) => [...space.entries.values()].filter((one) => one.parent === id && !one.deleted)
+  const under = (one: EntryRow): EntryRow[] => [one, ...inside(one.id).flatMap(under)]
+  const top = [...space.entries.values()].filter((one) => one.id === op.id)
+  const documents = top
+    .flatMap(under)
+    .filter((entry) => hashes.has(entry.id) && shapeOf(entry.kind))
+    .map((entry) => ({ entry, item: { epoch: core.epochs.get(entry.id) ?? 1 } }))
+  const words = await wordsThere(core, space, documents, alive)
+  if (!words || !alive()) return false
+  if (!space.outbox.includes(sent)) return true
+  const had = (one: EntryRow) => hashes.has(one.id) && (words.get(one.id) ?? one.file_key) === hashes.get(one.id)
+  const hers = (one: EntryRow): boolean =>
+    one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one)
+  const parts = (one: EntryRow): string[] => (hers(one) ? [one.id] : inside(one.id).flatMap(parts))
+  const goes = top.flatMap(parts)
+  if (goes.includes(op.id)) {
+    const next = core.nextId('o')
+    space.reword(sent, { t: 'op', op: { ...op, op: next, seen } }, next)
+  } else {
+    space.outbox = space.outbox.filter((other) => other !== sent)
+    for (const id of goes) deleted(core, space, id, seen, 'person')
+    refused(core, space, op, 'edited', null)
+  }
+  space.changed()
+  await core.commit()
+  return alive()
 }
 function deleting(space: SpaceState, id: string): boolean {
   return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete' && record.op.id === id)

@@ -554,6 +554,24 @@ describe('whether a note at a path is the one sync brought back, in a window tha
     expect(await runner.broughtBack('another', '/s/A/kept.md')).toBe(false)
   })
 })
+async function pairedWithSim(root: string, run: (listing: unknown) => Promise<void>) {
+  const spaces = workspace.spaces
+  workspace.changeSpaces(() => [])
+  Object.assign(account, { token: 'session' })
+  const listing = vi.spyOn(account, 'loadSpaces').mockImplementation(() => {
+    Object.assign(account, { spaces: [{ id: 'sim', name: 'here', role: 'owner' }] })
+    return Promise.resolve()
+  })
+  const adopting = vi.spyOn(workspace, 'adoptSpace').mockResolvedValue(root)
+  try {
+    await run(listing)
+  } finally {
+    listing.mockRestore()
+    adopting.mockRestore()
+    workspace.changeSpaces(() => spaces)
+    Object.assign(account, { token: null, spaces: [] })
+  }
+}
 describe('the engine’s window reconciling with the folder of a space away', () => {
   test('keeps the words written here and not sent, and they reach the account (lxorb/orden-issues#2225)', async () => {
     const reference = new ReferenceAccount(new Clock(), SEEDED)
@@ -577,15 +595,7 @@ describe('the engine’s window reconciling with the folder of a space away', ()
     Object.assign(world, { there: () => Promise.resolve(false) })
     for (const path of [...here.disk.files.keys()]) if (path.startsWith(`${root}/`)) await here.disk.remove(path)
     here.disk.folders.delete(root)
-    const spaces = workspace.spaces
-    workspace.changeSpaces(() => [])
-    Object.assign(account, { token: 'session' })
-    const listing = vi.spyOn(account, 'loadSpaces').mockImplementation(() => {
-      Object.assign(account, { spaces: [{ id: 'sim', name: 'here', role: 'owner' }] })
-      return Promise.resolve()
-    })
-    const adopting = vi.spyOn(workspace, 'adoptSpace').mockResolvedValue(`${root} 2`)
-    try {
+    await pairedWithSim(`${root} 2`, async (listing) => {
       const { engine } = await leading('u1', here.store, world)
       await runner.passNow()
       expect(listing).toHaveBeenCalled()
@@ -597,12 +607,60 @@ describe('the engine’s window reconciling with the folder of a space away', ()
         sent = (await reference.view()).texts.n1 ?? ''
       }
       expect(sent).toContain('mk77z')
-    } finally {
-      listing.mockRestore()
-      adopting.mockRestore()
-      workspace.changeSpaces(() => spaces)
-      Object.assign(account, { token: null, spaces: [] })
-    }
+    })
+  })
+})
+describe('what is done before the first pass of a space, in a window with no engine (lxorb/orden-issues#2558)', () => {
+  test.each([true, false])('holds on the account, whether another window runs sync (%s)', async (led) => {
+    const reference = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await freshDevice(reference, 'here', Object.fromEntries(SEEDED.map((one) => [one.name, one.text])))
+    const { root } = here.space().row
+    const [plan, ideas, later] = [`${root}/Plan.md`, `${root}/Ideas.md`, `${root}/Later.md`]
+    await here.engine.core.store.close()
+    here.engine.stop()
+    worlds.made = () => here.world
+    await pairedWithSim(root, async () => {
+      workspace.changeSpaces(() => [{ id: 'local', name: 'here', root }])
+      signedInAs('u1')
+      if (led) await following('u1', {})
+      const { fileOps } = workspace
+      await fileOps.doing({ op: 'removed', path: plan, kind: 'file', root }, () => here.disk.remove(plan))
+      await fileOps.doing({ op: 'moved', from: ideas, to: later, kind: 'file', root }, () =>
+        here.disk.move(ideas, later),
+      )
+      if (led) {
+        await runner.stop()
+        locks.free('orden-sync:u1')
+      }
+      const { engine } = await leading('u1', here.store, here.world)
+      await runner.passNow()
+      for (let round = 0; round < 4; round += 1) await engine.pass('sim')
+    })
+    expect((await reference.view()).entries.map((one) => one.name)).toEqual(['Later.md'])
+    expect([...here.disk.files.keys()]).toEqual([later])
+  })
+  test('holds on the account when the folder of the space is renamed after it', async () => {
+    const reference = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await freshDevice(reference, 'here', Object.fromEntries(SEEDED.map((one) => [one.name, one.text])))
+    const { root } = here.space().row
+    const [plan, renamed] = [`${root}/Plan.md`, '/fresh/renamed']
+    await here.engine.core.store.close()
+    here.engine.stop()
+    worlds.made = () => here.world
+    await pairedWithSim(renamed, async () => {
+      workspace.changeSpaces(() => [{ id: 'local', name: 'here', root }])
+      const { engine } = await leading('u1', here.store, here.world)
+      const { fileOps } = workspace
+      await fileOps.doing({ op: 'removed', path: plan, kind: 'file', root }, () => here.disk.remove(plan))
+      await here.disk.move(root, renamed)
+      here.disk.folders.add(renamed)
+      workspace.changeSpaces(() => [{ id: 'local', name: 'renamed', root: renamed }])
+      await runner.follow({ op: 'moved', from: root, to: renamed, kind: 'space', root, into: renamed })
+      await runner.passNow()
+      for (let round = 0; round < 4; round += 1) await engine.pass('sim')
+    })
+    expect((await reference.view()).entries.map((one) => one.name)).toEqual(['Ideas.md'])
+    expect([...here.disk.files.keys()]).toEqual([`${renamed}/Ideas.md`])
   })
 })
 describe('pages of two and three windows on the real engine', () => {

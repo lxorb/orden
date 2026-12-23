@@ -24,7 +24,6 @@ import {
 } from './create'
 import { arrived, holdsDocuments, standingIn, UNPROVEN } from './arrived'
 import type { Doc } from './docs'
-import { going } from './early'
 import { HeldList, type Names } from './held'
 import { holdsDocument } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
@@ -32,7 +31,7 @@ import { claimed, restNoLonger, waitsForBytes } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
 import { away, awayUnder, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
-import { hiddenPath, type SpaceState, windowsPath } from './places'
+import { hiddenPath, norm, type SpaceState } from './places'
 import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
@@ -441,7 +440,7 @@ export class Engine implements AskedEngine {
     const now = this.placed(to)
     const entry = was?.space.at(was.path)
     if (was && was.space !== now?.space) {
-      await this.going(was, () => this.leaving(was, entry?.id, run))
+      await this.leaving(was, entry?.id, run)
       return
     }
     if (was && !this.core.firsts.has(was.space.id)) {
@@ -481,7 +480,7 @@ export class Engine implements AskedEngine {
     await this.free(path)
     const placed = this.placed(path)
     await this.inHand(placed, placed?.space.at(placed.path)?.id, [path], async () => {
-      const back = await (placed ? this.going(placed, run) : run())
+      const back = await run()
       await this.at(path, () => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
     })
   }
@@ -494,25 +493,6 @@ export class Engine implements AskedEngine {
   async isNews(path: string): Promise<boolean> {
     await Promise.allSettled(this.comingBack)
     return !this.ownWork(path) && !this.entryAt(path)
-  }
-  private async going<T>({ space, path }: Placed, run: () => Promise<T>): Promise<T> {
-    const { core } = this
-    if (core.firsts.has(space.id)) return run()
-    const gone = await going(core, space, path)
-    const added = [...gone.keys()].filter((one) => !core.early.get(space.id)?.has(one))
-    const goes = (next: Parameters<typeof core.goes>[1]) => {
-      core.goes(space.id, next)
-      return core.commit()
-    }
-    await goes((was) => new Map([...gone, ...was]))
-    try {
-      const ran = await run()
-      await goes((was) => was)
-      return ran
-    } catch (error) {
-      await goes((was) => new Map([...was].filter(([one]) => !added.includes(one))))
-      throw error
-    }
   }
   private async inHand(
     placed: Placed | null,
@@ -548,11 +528,7 @@ export class Engine implements AskedEngine {
     return norm(this.placed(path)?.space.row.root ?? path, path)
   }
   ownWork(path: string): boolean {
-    const at = this.normed(path)
-    const folded = (one: string) => (this.core.world.foldsCase ? one.toLowerCase() : one)
-    for (const one of this.core.handPaths) {
-      if (folded(at) === folded(one) || folded(at).startsWith(`${folded(one)}/`)) return true
-    }
+    if (this.core.handOn(this.normed(path))) return true
     const placed = this.placed(path)
     if (!placed) return false
     const { space } = placed
@@ -853,23 +829,6 @@ export class Engine implements AskedEngine {
     this.core.life += 1
     for (const doc of this.core.docs.values()) doc.close()
   }
-}
-const ALIASES: readonly [RegExp, string][] = [
-  [/^(?:\\\\|\/\/)\?[\\/]UNC[\\/]/i, '//'],
-  [/^(?:\\\\|\/\/)\?[\\/]/, ''],
-  [/^\/private(?=\/(?:var|tmp|etc)(?:\/|$))/, ''],
-  [/^\/data\/user\/0(?=\/|$)/, '/data/data'],
-]
-function canonical(path: string): string {
-  return ALIASES.reduce((out, [from, to]) => out.replace(from, to), path)
-}
-function norm(root: string, value: string): string {
-  const plain = canonical(value)
-  const windows = windowsPath(canonical(root))
-  return (windows ? plain.replace(/\\/g, '/').replace(/^[a-z]:/, (drive) => drive.toUpperCase()) : plain).replace(
-    /\/+$/,
-    '',
-  )
 }
 function sameFolder(root: string, folder: string, foldsCase: boolean): boolean {
   const base = norm(root, root)

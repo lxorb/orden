@@ -207,13 +207,7 @@ export async function copyPath(core: Core, space: SpaceState, name: string, fold
     if ((await space.disk.look(core.world.join(space.row.root, path))).kind === 'gone') return path
   }
 }
-export async function writeCopy(
-  core: Core,
-  space: SpaceState,
-  name: string,
-  folder: string,
-  text: string,
-): Promise<string> {
+async function writeCopy(core: Core, space: SpaceState, name: string, folder: string, text: string): Promise<string> {
   for (let tries = 1; ; tries += 1) {
     const path = await copyPath(core, space, name, folder)
     try {

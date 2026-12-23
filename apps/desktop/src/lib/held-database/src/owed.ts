@@ -16,6 +16,7 @@ export interface Owing {
   readonly next: (was: unknown) => unknown
 }
 export async function oweTogether(owing: readonly Owing[]): Promise<void> {
+  if (!owing.length) return
   await within(database, STORE, 'readwrite', (tx) => {
     const rows = tx.objectStore(STORE)
     const from = (at: number) => {

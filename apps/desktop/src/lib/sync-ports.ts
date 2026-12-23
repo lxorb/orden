@@ -8,6 +8,10 @@ import { wroteHere } from './documents/src/api'
 import { isShared } from './sharing/src/api'
 
 workspace.sharedRoot = isShared
+workspace.fileOps.doneBy(async (op, run) => {
+  const client = await import('./sync-client/src/api').catch(() => null)
+  await (client ? client.runner.doer(op, run) : run())
+})
 protection.seesFiles((path) =>
   workspace.files.filter((one) => within(folderOf(path), one.path) !== null).map((one) => one.path),
 )
@@ -45,6 +49,7 @@ providePort('sync.workspace', {
   },
   entryAt: (path) => workspace.entryAt(path),
   rootHolding: (path) => workspace.rootHolding(path),
+  listedSpaceAt: async (root) => (await import('./workspace/src/listed-spaces')).listedSpaceAt(root),
   locked: (path) => protection.locked(path),
   copied: (from, to, root, into) => protection.copied(from, to, root, into),
   open: (path) => workspace.open(path),
@@ -71,7 +76,6 @@ providePort('sync.workspace', {
   heardGone: (path) => workspace.heardGone(path),
   undoneMoved: (from, to) => workspace.undone.moved(from, to),
   holdingWrites: (path, run, stalled) => workspace.holdingWrites(path, run, stalled),
-  doneBy: (doer) => workspace.fileOps.doneBy(doer),
   placeBy: (positioned) => workspace.arranged.placeBy(positioned),
   placesFrom: (root) => workspace.arranged.fromPlaces(root),
   repositioned: () => workspace.arranged.repositioned(),

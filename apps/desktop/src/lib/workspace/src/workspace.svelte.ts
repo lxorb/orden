@@ -38,6 +38,7 @@ import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
 import { fileAddress, openerFor, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
+import { GONE_KEY, SPACES_KEY, spacesFrom } from './listed-spaces'
 import {
   kindOnDisk,
   onDisk,
@@ -263,20 +264,6 @@ const BLANK = {
 }
 export type { Heading } from '../../documents/src/api'
 const STORAGE_KEY = 'orden:workspace'
-const SPACES_KEY = 'orden:spaces'
-const GONE_KEY = 'orden:spaces-gone'
-function spacesFrom(saved: unknown): Space[] {
-  if (!Array.isArray(saved)) return []
-  const out: Space[] = []
-  for (const one of saved) {
-    if (!isRecord(one)) continue
-    const { id, name, root } = one
-    if (typeof id !== 'string' || typeof name !== 'string' || typeof root !== 'string') continue
-    if (out.some((held) => held.id === id || samePath(held.root, root))) continue
-    out.push({ id, name, root })
-  }
-  return out
-}
 function sameIds<T>(state: T, shared: readonly Space[], mine: readonly Space[]): T {
   let text = JSON.stringify(state)
   for (const one of mine) {
