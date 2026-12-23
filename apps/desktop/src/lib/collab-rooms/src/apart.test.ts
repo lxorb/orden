@@ -24,6 +24,7 @@ vi.mock('../../platform/src/tauri', () => ({
   joinPath: (...parts: string[]) => parts.join('/'),
   isDesktop: false,
   isNative: false,
+  platform: () => 'linux',
 }))
 const NOTE = { path: '/Two hands/Plan.md', id: 'n1', version: 7 }
 const THEIRS = '# Plan\n\nwhat the room holds\n'
