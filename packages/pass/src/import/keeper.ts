@@ -102,9 +102,7 @@ function placesOf(custom: Custom, type: string): IdentityValues {
 }
 function identityEntries(custom: Custom, type: string): IdentityEntry[] {
   const values: unknown[] = Array.isArray(custom.value) ? custom.value : [custom.value]
-  return values
-    .map((value) => ({ ...custom, value }))
-    .map((one) => ({ ...extraOf(one), places: placesOf(one, type) }))
+  return values.map((value) => ({ ...custom, value })).map((one) => ({ ...extraOf(one), places: placesOf(one, type) }))
 }
 function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, string>): void {
   const record = recordOf(raw)
