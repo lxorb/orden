@@ -557,7 +557,6 @@ describe('where a page keeps what the site stores', () => {
   test('a private page is built private, in the store every space shares', async () => {
     const page = pages.of('private')
     page.inPrivate = true
-    page.space = 'w'
     await built('private')
     expect(last('web_open')).toMatchObject({
       tab: 'private',
@@ -1474,7 +1473,7 @@ describe('where a page stands, in every state it can be in', () => {
   })
 })
 describe('a tab lent to an agent', () => {
-  const UNSAID = { url: null, space: null, path: null, own: null }
+  const UNSAID = { url: null, path: null, own: null }
   const AWAY = { x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY }
   const placed = () => last('web_place')
   const seen = () => calls.filter((one) => one.args.visible && (one.args.pane as typeof PANE).x === PANE.x)
@@ -1485,7 +1484,7 @@ describe('a tab lent to an agent', () => {
   test('takes what its pane would tell its page: the address and space only where it has none', async () => {
     const page = pages.of('told')
     page.url = 'https://kept.example/'
-    const as = { url: SITE, space: 'work', path: '/s/Work/A.url', own: 'apart' }
+    const as = { url: SITE, path: '/s/Work/A.url', own: 'apart' }
     await lend('told', as)
     expect(page).toMatchObject({ url: 'https://kept.example/', path: '/s/Work/A.url', own: 'apart' })
     page.own = null

@@ -1,3 +1,5 @@
+import type { Page } from './pages.svelte'
+
 export type Saver = 'off' | 'moderate' | 'balanced' | 'maximum'
 const SAVERS: readonly Saver[] = ['off', 'moderate', 'balanced', 'maximum']
 export function isSaver(value: unknown): value is Saver {
@@ -9,41 +11,26 @@ export const SAVING: Record<Exclude<Saver, 'off'>, { live: number; after: number
   balanced: { live: 10, after: 4 * 60 * 60_000 },
   maximum: { live: 6, after: 30 * 60_000 },
 }
+type Quiet = 'live' | 'onScreen' | 'frozen' | 'looked' | 'loading' | 'playing' | 'heard' | 'edited' | 'inPrivate'
 export interface Resting {
   id: string
-  live: boolean
-  onScreen: boolean
-  frozen: boolean
-  looked: number
-  loading: boolean
-  playing: boolean
-  heard: number
-  acting: boolean
-  calling: boolean
-  notifying: boolean
-  edited: boolean | null
-  inPrivate: boolean
+  busy: boolean
+  page: Pick<Page, Quiet>
 }
-function mayFreeze(page: Resting, now: number): boolean {
-  return page.live && !page.onScreen && !page.frozen && running(page, now)
+const mayFreeze = (one: Resting, now: number): boolean => !one.page.frozen && idle(one, now)
+export const mayPark = (one: Resting, now: number): boolean =>
+  one.page.edited === false && !one.page.inPrivate && idle(one, now)
+function idle({ busy, page }: Resting, now: number): boolean {
+  const quiet = !busy && !page.loading && !page.playing && now - page.heard >= FROZEN_AFTER
+  return quiet && page.live && !page.onScreen
 }
-export function mayPark(page: Resting, now: number): boolean {
-  return page.live && !page.onScreen && page.edited === false && !page.inPrivate && running(page, now)
-}
-function running(page: Resting, now: number): boolean {
-  const quiet = !page.playing && now - page.heard >= FROZEN_AFTER
-  return quiet && !page.loading && !page.acting && !page.calling && !page.notifying
-}
-export function rest(
-  page: Resting,
-  saver: Saver,
-  now: number,
-): { act: 'freeze' | 'park' | null; again: number | null } {
+export function rest(one: Resting, saver: Saver, now: number): { act: 'freeze' | 'park' | null; again: number | null } {
+  const { page } = one
   const away = now - page.looked
   const saving = saver === 'off' ? null : SAVING[saver]
-  if (saving && away >= saving.after && mayPark(page, now)) return { act: 'park', again: FROZEN_AFTER }
+  if (saving && away >= saving.after && mayPark(one, now)) return { act: 'park', again: FROZEN_AFTER }
   const answered = saving === null || page.edited !== null
-  const freezing = away >= FROZEN_AFTER && answered && mayFreeze(page, now)
+  const freezing = away >= FROZEN_AFTER && answered && mayFreeze(one, now)
   const waits = [page.frozen || freezing ? null : FROZEN_AFTER - away, saving ? saving.after - away : null].filter(
     (wait) => wait !== null,
   )
@@ -55,12 +42,12 @@ export function rest(
 }
 export function overCap(pages: readonly Resting[], saver: Saver, now: number): string[] {
   if (saver === 'off') return []
-  const live = pages.filter((page) => page.live)
+  const live = pages.filter((one) => one.page.live)
   const over = live.length - SAVING[saver].live
   if (over <= 0) return []
   return live
-    .filter((page) => mayPark(page, now))
-    .sort((one, other) => one.looked - other.looked)
+    .filter((one) => mayPark(one, now))
+    .sort((one, other) => one.page.looked - other.page.looked)
     .slice(0, over)
-    .map((page) => page.id)
+    .map((one) => one.id)
 }

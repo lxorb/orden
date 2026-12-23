@@ -62,7 +62,6 @@ export interface WebPagesPort {
 }
 export interface WebLent {
   readonly url: string | null
-  readonly space: string | null
   readonly path: string | null
   readonly own: string | null
 }

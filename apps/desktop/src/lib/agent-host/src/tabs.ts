@@ -395,7 +395,6 @@ export async function lendTab(id: string): Promise<null> {
   if (!lending.ok) return null
   await lending.value.lend(tab.id, {
     url: tab.address ?? workspace.webAddressOf(tab),
-    space: workspace.spaceOf(tab.note),
     path: tab.path,
     own: apartOf(tab),
   })
