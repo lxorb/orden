@@ -17,11 +17,9 @@
 
   const {
     onpalette,
-    onback = () => workspace.toggleSidebar(),
     panes = 0,
   }: {
     onpalette: () => void
-    onback?: () => void
     panes?: number
   } = $props()
   const BACK_MARK = 'M8.2 2.2 3.9 6.5l4.3 4.3'
@@ -194,7 +192,7 @@
 >
   {#if viewport.touch}
     {#if phone && !listless}
-      <BackButton {onback} held data-phone-back>
+      <BackButton data-phone-back>
         <svg viewBox="0 0 13 13"><path d={BACK_MARK} /></svg>
       </BackButton>
     {:else if !sideHolds}

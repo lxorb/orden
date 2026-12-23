@@ -41,7 +41,7 @@
   }: {
     ui: PassUi
     stepped?: boolean
-    heading?: { title: string; ids: readonly string[]; back: () => void } | null
+    heading?: { title: string; ids: readonly string[] } | null
     onside?: (() => void) | null
   } = $props()
   const view = $derived(ui.view)
@@ -154,10 +154,12 @@
 
 <section class="list" aria-label={title}>
   <header class="head">
-    {#if heading !== null || stepped}
-      <BackButton onback={heading ? heading.back : () => ui.back()} held title="Back">
+    {#if heading !== null}
+      <BackButton title="Back"><Glyph icon={ArrowLeft} /></BackButton>
+    {:else if stepped}
+      <button class="orden-glyph" type="button" aria-label="Back" title="Back" onclick={() => (ui.column = 'side')}>
         <Glyph icon={ArrowLeft} />
-      </BackButton>
+      </button>
     {:else if onside}
       <button class="orden-glyph" type="button" aria-label="Vaults" title="Vaults" onclick={onside}>
         <Glyph icon={Menu} />

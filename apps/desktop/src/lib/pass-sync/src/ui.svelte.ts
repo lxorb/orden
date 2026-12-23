@@ -150,11 +150,4 @@ export class PassUi {
     if (item) this.show({ item: item.id, page: 'items' })
     else if (this.view.item === null) this.column = 'list'
   }
-  back(): void {
-    if (this.column === 'item') {
-      void this.leave().then((left) => {
-        if (left) this.column = 'list'
-      })
-    } else this.column = 'side'
-  }
 }

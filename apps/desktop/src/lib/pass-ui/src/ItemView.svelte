@@ -164,7 +164,7 @@
 <article class="item" aria-label={content.title} in:fade={{ duration: dur(120) }}>
   <header class="head">
     {#if stepped}
-      <BackButton onback={() => ui.back()} held title="Back"><Glyph icon={ArrowLeft} /></BackButton>
+      <BackButton title="Back"><Glyph icon={ArrowLeft} /></BackButton>
     {/if}
     <ItemMark {content} big />
     <div class="named">

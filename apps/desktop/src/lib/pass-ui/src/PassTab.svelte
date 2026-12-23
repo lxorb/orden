@@ -3,7 +3,7 @@
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
   import { onMount, type Snippet, untrack } from 'svelte'
-  import { BackButton, BackLayer, reloading, tabKeys } from '../../ui-kit/src/api'
+  import { BackLayer, reloading, tabKeys } from '../../ui-kit/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -130,59 +130,66 @@
   {/if}
 {/snippet}
 
-<BackLayer open={goesBack !== null} onback={() => goesBack?.()} />
-<div
-  class="pass"
-  bind:clientWidth={width}
-  data-region="editor"
-  data-columns={columns}
-  {@attach tabKeys(() => focused, onkey)}
->
-  {#if pass.state === 'locked'}
-    <PassLock {focused} />
-  {:else if recovery !== null}
-    <RecoveryKit code={recovery} ondone={() => (recovery = null)} />
-  {:else if pass.state === 'loading'}
-    <div class="blank"></div>
-  {:else if pass.state === 'new'}
-    <Setup onmade={(code: string) => (recovery = code)} />
-  {:else if pass.mustChangePassword}
-    <Gate icon={KeyRound} title="Choose a new Pass password" line="You opened Pass with your recovery key.">
-      <ChangePassword ondone={() => undefined} />
-    </Gate>
-  {:else}
-    <div class="columns">
-      {#if shows.side}
-        <aside class="column side">
-          <PassSide {ui} {corner} />
-        </aside>
-      {/if}
-      {#if shows.list}
-        <div class="column list" class:is-flagged={flagged}>
-          {#if flagged && ui.flag}
-            <PassList {ui} heading={{ title: flagName(ui.flag), ids: ui.flagged, back: () => (ui.flag = null) }} />
-          {:else}
-            <PassList {ui} stepped={columns === 1} />
-          {/if}
-        </div>
-      {/if}
-      {#if shows.item}
-        <main class="column item" class:is-wide={wide}>
-          {#if wide && columns === 1}
-            <div class="wide-column">
-              <BackButton onback={() => (ui.column = 'side')} held title="Back"><Glyph icon={ArrowLeft} /></BackButton>
-              <div class="wide-body">{@render wideColumn()}</div>
-            </div>
-          {:else if wide}
-            {@render wideColumn()}
-          {:else}
-            {@render itemColumn()}
-          {/if}
-        </main>
-      {/if}
-    </div>
-  {/if}
-</div>
+<BackLayer open={goesBack !== null} onback={() => goesBack?.()}>
+  <div
+    class="pass"
+    bind:clientWidth={width}
+    data-region="editor"
+    data-columns={columns}
+    {@attach tabKeys(() => focused, onkey)}
+  >
+    {#if pass.state === 'locked'}
+      <PassLock {focused} />
+    {:else if recovery !== null}
+      <RecoveryKit code={recovery} ondone={() => (recovery = null)} />
+    {:else if pass.state === 'loading'}
+      <div class="blank"></div>
+    {:else if pass.state === 'new'}
+      <Setup onmade={(code: string) => (recovery = code)} />
+    {:else if pass.mustChangePassword}
+      <Gate icon={KeyRound} title="Choose a new Pass password" line="You opened Pass with your recovery key.">
+        <ChangePassword ondone={() => undefined} />
+      </Gate>
+    {:else}
+      <div class="columns">
+        {#if shows.side}
+          <aside class="column side">
+            <PassSide {ui} {corner} />
+          </aside>
+        {/if}
+        {#if shows.list}
+          <div class="column list" class:is-flagged={flagged}>
+            {#if flagged && ui.flag}
+              <PassList {ui} heading={{ title: flagName(ui.flag), ids: ui.flagged }} />
+            {:else}
+              <PassList {ui} stepped={columns === 1} />
+            {/if}
+          </div>
+        {/if}
+        {#if shows.item}
+          <main class="column item" class:is-wide={wide}>
+            {#if wide && columns === 1}
+              <div class="wide-column">
+                <button
+                  class="orden-glyph"
+                  type="button"
+                  aria-label="Back"
+                  title="Back"
+                  onclick={() => (ui.column = 'side')}><Glyph icon={ArrowLeft} /></button
+                >
+                <div class="wide-body">{@render wideColumn()}</div>
+              </div>
+            {:else if wide}
+              {@render wideColumn()}
+            {:else}
+              {@render itemColumn()}
+            {/if}
+          </main>
+        {/if}
+      </div>
+    {/if}
+  </div>
+</BackLayer>
 
 <Generator {ui} />
 <VaultSheet {ui} />
@@ -259,7 +266,7 @@
     flex-direction: column;
     height: 100%;
   }
-  .wide-column > :global(.back) {
+  .wide-column > .orden-glyph {
     flex: none;
     margin: var(--space-2) var(--space-2) 0;
   }

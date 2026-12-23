@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { BackButton, Cross, Facts, layer, scrollbar, viewport } from '../../ui-kit/src/api'
+  import { BackButton, BackLayer, Cross, Facts, layer, scrollbar, viewport } from '../../ui-kit/src/api'
   import { Select, trap } from '../../ui-controls/src/api'
   import { type Scheme, theme } from '../../theme/src/api'
   import {
@@ -37,8 +37,7 @@
   let previewing = $state<Scheme | null>(null)
   const sample = $derived(sampleHtml())
   const fullSample = $derived(sampleHtml(true))
-  $effect(() => layer(store.open, () => store.close()))
-  $effect(() => layer(store.open && store.chosen !== null, leavePreview))
+  $effect.pre(() => layer(store.open, () => store.close()))
   function leavePreview() {
     store.opened = null
     previewing = null
@@ -79,93 +78,95 @@
   }
 </script>
 
-{#if store.open}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={() => store.close()}></div>
+<BackLayer open={store.open && store.chosen !== null} onback={leavePreview} escape>
+  {#if store.open}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={() => store.close()}></div>
 
-  <div
-    class="orden-screen is-centred is-steady sheet"
-    use:trap
-    role="dialog"
-    aria-modal="true"
-    aria-label={store.chosen?.name ?? 'Themes'}
-    transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
-  >
-    <header role="presentation">
-      {#if store.chosen}
-        <BackButton onback={leavePreview} held />
-        <p class="title">{store.chosen.name}</p>
-      {:else}
-        <input
-          class="find"
-          bind:value={store.query}
-          placeholder="Search themes"
-          spellcheck="false"
-          autocapitalize="off"
-          autocorrect="off"
-          aria-label="Search themes"
-        />
-        <div class="sort">
-          <Select
-            value={store.order}
-            options={ORDERS}
-            onchange={(value: string) => (store.order = value === 'name' ? 'name' : 'newest')}
-            label="Sort"
-            plain={viewport.touch}
+    <div
+      class="orden-screen is-centred is-steady sheet"
+      use:trap
+      role="dialog"
+      aria-modal="true"
+      aria-label={store.chosen?.name ?? 'Themes'}
+      transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
+    >
+      <header role="presentation">
+        {#if store.chosen}
+          <BackButton />
+          <p class="title">{store.chosen.name}</p>
+        {:else}
+          <input
+            class="find"
+            bind:value={store.query}
+            placeholder="Search themes"
+            spellcheck="false"
+            autocapitalize="off"
+            autocorrect="off"
+            aria-label="Search themes"
           />
-        </div>
-      {/if}
+          <div class="sort">
+            <Select
+              value={store.order}
+              options={ORDERS}
+              onchange={(value: string) => (store.order = value === 'name' ? 'name' : 'newest')}
+              label="Sort"
+              plain={viewport.touch}
+            />
+          </div>
+        {/if}
 
-      <button class="orden-glyph shut" onclick={() => store.close()} aria-label="Close">
-        <Cross />
-      </button>
-    </header>
+        <button class="orden-glyph shut" onclick={() => store.close()} aria-label="Close">
+          <Cross />
+        </button>
+      </header>
 
-    <div class="body" data-scrolls use:scrollbar={store.opened ?? 'grid'}>
-      {#if store.chosen}
-        {@render preview(store.chosen)}
-      {:else if store.loading && !store.themes.length}
-        <div class="grid">
-          {#each WAITING as slot (slot)}
-            <div class="card waiting"><div class="frame"></div></div>
-          {/each}
-        </div>
-      {:else if store.shown.length}
-        <div class="grid">
-          {#each store.shown as one (one.id)}
-            {@const mood = moodOf(one)}
-            <button
-              class="card"
-              onclick={() => {
-                store.opened = one.id
-                previewing = null
-              }}
-              onmouseenter={() => (hovered = one.id)}
-              onmouseleave={() => (hovered = null)}
-              onfocus={() => (hovered = one.id)}
-              onblur={() => (hovered = null)}
-            >
-              <div class="frame {FRAME}" data-palette={one.id} data-theme={schemeOf(one)}>
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <div class="orden-mini-page">{@html sample}</div>
-              </div>
+      <div class="body" data-scrolls use:scrollbar={store.opened ?? 'grid'}>
+        {#if store.chosen}
+          {@render preview(store.chosen)}
+        {:else if store.loading && !store.themes.length}
+          <div class="grid">
+            {#each WAITING as slot (slot)}
+              <div class="card waiting"><div class="frame"></div></div>
+            {/each}
+          </div>
+        {:else if store.shown.length}
+          <div class="grid">
+            {#each store.shown as one (one.id)}
+              {@const mood = moodOf(one)}
+              <button
+                class="card"
+                onclick={() => {
+                  store.opened = one.id
+                  previewing = null
+                }}
+                onmouseenter={() => (hovered = one.id)}
+                onmouseleave={() => (hovered = null)}
+                onfocus={() => (hovered = one.id)}
+                onblur={() => (hovered = null)}
+              >
+                <div class="frame {FRAME}" data-palette={one.id} data-theme={schemeOf(one)}>
+                  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                  <div class="orden-mini-page">{@html sample}</div>
+                </div>
 
-              <div class="label">
-                <span class="who">
-                  <span class="name">{one.name}</span>
-                  <span class="by"><Facts line parts={[one.author, mood]} /></span>
-                </span>
-                {@render mark(one)}
-              </div>
-            </button>
-          {/each}
-        </div>
-      {:else}
-        <p class="note">{store.error ?? 'Nothing matches.'}</p>
-      {/if}
+                <div class="label">
+                  <span class="who">
+                    <span class="name">{one.name}</span>
+                    <span class="by"><Facts line parts={[one.author, mood]} /></span>
+                  </span>
+                  {@render mark(one)}
+                </div>
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <p class="note">{store.error ?? 'Nothing matches.'}</p>
+        {/if}
+      </div>
     </div>
-  </div>
-{/if}
+  {/if}
+</BackLayer>
 
 {#snippet mark(one: StoreTheme)}
   {#if store.updatable(one)}

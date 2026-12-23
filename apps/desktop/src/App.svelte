@@ -645,7 +645,6 @@
 <BackLayer open={covered && !onPhone} onback={() => workspace.closePanel()} />
 <BackLayer open={coveredRight} onback={() => workspace.closeRight()} />
 <BackLayer open={fullscreen.hides} onback={() => fullscreen.leave()} />
-<BackLayer open={listBehind} onback={backAScreen} under />
 <BackLayer open={onPhone && covered && workspace.panel !== 'tree'} onback={() => workspace.showPanel('tree')} />
 
 <p class="orden-said" role="status" aria-live="polite">{said.words}</p>
@@ -892,7 +891,9 @@
 
 {#snippet bar()}
   <Region name="title bar">
-    <Titlebar panes={workspace.panes.wide} onback={backAScreen} onpalette={showPalette} />
+    <BackLayer open={listBehind} onback={backAScreen} under>
+      <Titlebar panes={workspace.panes.wide} onpalette={showPalette} />
+    </BackLayer>
   </Region>
 {/snippet}
 
