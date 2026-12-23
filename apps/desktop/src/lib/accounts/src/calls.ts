@@ -1,5 +1,5 @@
 import { api, type By, request } from './client'
-import { isRecord, isString } from '../../platform/src/api'
+import { isRecord, isString, sha256 } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Presence, Status } from './face'
 import { type Person, readPerson, readPresence } from './read'
@@ -37,18 +37,13 @@ export async function saveProfile(token: By, changes: ProfileChanges): Promise<O
   })
   return profile
 }
-export interface Picture {
-  hash: string
-  bytes: ArrayBuffer
-  type: string
+export async function sendPicture(token: By, { type, bytes }: { type: string; bytes: ArrayBuffer }): Promise<string> {
+  const hash = await sha256(bytes)
+  await api.putBlob(token, hash, type, bytes)
+  return hash
 }
-export async function saveAvatar(token: By, pictures: { s: Picture; l: Picture }): Promise<OwnProfile> {
-  await Promise.all([pictures.s, pictures.l].map((one) => api.putBlob(token, one.hash, one.type, one.bytes)))
-  const { profile } = await request<{ profile: OwnProfile }>('/v2/me/avatar', {
-    method: 'PUT',
-    token,
-    body: { s: pictures.s.hash, l: pictures.l.hash },
-  })
+export async function saveAvatar(token: By, body: Avatar): Promise<OwnProfile> {
+  const { profile } = await request<{ profile: OwnProfile }>('/v2/me/avatar', { method: 'PUT', token, body })
   return profile
 }
 export async function dropAvatar(token: By): Promise<OwnProfile> {
