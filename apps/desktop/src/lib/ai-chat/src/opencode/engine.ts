@@ -270,7 +270,7 @@ export function createOpenCodeEngine(
     signal.addEventListener('abort', stop, { once: true })
     try {
       const own = (await setup.instructions?.(thread).catch(() => '')) ?? ''
-      await Promise.race([halted, wiring.ready(preset)])
+      await Promise.race([halted(signal, null), wiring.ready(preset)])
       if (halting()) return finish('stopped')
       const system = [SYSTEM[mode], OWN_TOOLS, own].filter(Boolean).join('\n\n')
       const how = { agent: agentOf(thread), system, ...modelOf(thread.model) }
