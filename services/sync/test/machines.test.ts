@@ -925,7 +925,12 @@ describe('a machine', () => {
     const late = await join(running, { who: idOf(READER), role: 'read' })
     const again = await join(running, { who: user, owns: true, role: 'owner', login }, 'yes')
     expect([waiting, reader, late, again].map((one) => one.closedWith?.code)).toEqual([4401, 4403, 4403, 4401])
-    expect([late, again].flatMap((one) => [...one.of('role'), ...one.of('machine')])).toEqual([])
+    env.justBefore(/^with pairs/, () => {
+      throw new Error('the database is away')
+    })
+    const unsure = await join(running, { who: idOf(WRITER), role: 'write' })
+    expect(unsure.closedWith?.code).toBe(1012)
+    expect([late, again, unsure].flatMap((one) => [...one.of('role'), ...one.of('machine')])).toEqual([])
     expect(await running.machine.state()).toBe('asleep')
     expect(running.host.calls).toEqual([])
   })
