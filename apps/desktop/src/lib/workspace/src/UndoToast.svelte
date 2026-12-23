@@ -119,7 +119,7 @@
     <Toast words="That file could not be read" ongone={() => unread.dismiss()} />
   {/if}{#if back.said}
     <Toast
-      words={`${back.said.name} is back: ${back.said.device} was writing in it`}
+      words={`${back.said.name} is back: ${back.said.device || 'another device'} was writing in it`}
       ongone={() => back.dismiss()}
       {@attach kept('back', back)}
     />
