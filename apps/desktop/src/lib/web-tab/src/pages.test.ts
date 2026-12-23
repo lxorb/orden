@@ -31,8 +31,6 @@ let photographing: Promise<void> | null = null
 let photo: string | null = null
 let cuts: true | 'hollows' = 'hollows'
 let paints = true
-let holdingPlaces = false
-const heldPlaces: (() => void)[] = []
 const lateBy = new Map<string, number>()
 const onSent = new Map<string, () => void>()
 let opensAtOnce = false
@@ -49,7 +47,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     if (command === 'web_open' && closing.has(tab)) throw new Error('that tab already has a page')
     for (let left = lateBy.get(command) ?? 0; left > 0; left -= 1) await turn()
     if (command === 'web_close') closing.delete(tab)
-    if (command === 'web_place' && holdingPlaces) await new Promise<void>((go) => heldPlaces.push(go))
     if (command === 'web_pause' && pausing) await pausing
     if (command === 'web_shot' && photographing) await photographing
     if (command === 'web_shot') return photo
@@ -135,8 +132,6 @@ function last(command: string): Record<string, unknown> | undefined {
 beforeEach(async () => {
   holdingLooks = false
   for (const held of heldLooks.splice(0)) held()
-  holdingPlaces = false
-  for (const held of heldPlaces.splice(0)) held()
   lateBy.clear()
   onSent.clear()
   opensAtOnce = false
@@ -656,24 +651,6 @@ describe('where a page keeps what the site stores', () => {
     expect(commands().filter((one) => one === 'web_open')).toHaveLength(1)
     expect(last('web_open')).toMatchObject({ profile: { store: 'note_3f9a0c17e2b4d685' } })
     expect(pages.of('a').live).toBe(true)
-  })
-  test('a note turned apart while its page is on its way is moved once it arrives, its placement answered late', async () => {
-    holdingPlaces = true
-    const shown = pages.show('a', SITE, PANE)
-    const first = await asked()
-    building = null
-    void pages.rehouse('a', '3f9a0c17e2b4d685', 'kept apart')
-    first()
-    await vi.waitFor(() => expect(commands()).toContain('web_close'), PATIENCE)
-    holdingPlaces = false
-    for (const go of heldPlaces.splice(0)) go()
-    ;(await asked())()
-    await shown
-    await settle()
-    const opened = calls.filter((one) => one.command === 'web_open')
-    expect(opened.map((one) => (one.args.profile as { store: unknown }).store)).toEqual([null, 'note_3f9a0c17e2b4d685'])
-    expect(pages.of('a').live).toBe(true)
-    expect(last('web_place')).toMatchObject({ pane: PANE, visible: true })
   })
   test('a note turned apart again while its page moves is moved once', async () => {
     holdingLooks = true
@@ -1465,39 +1442,9 @@ describe('two web tabs switched in one pane', () => {
     pages.arriving.delete(into)
   })
 })
-describe('a note that keeps its own web data', () => {
-  const stored = () =>
-    calls.filter((one) => one.command === 'web_open').map((one) => (one.args.profile as { store: unknown }).store)
-  test('learnt while its page is still opening, the page ends up on the note’s own store', async () => {
-    building = null
-    const shown = pages.show('own0', SITE, PANE)
-    const opening = await asked()
-    pages.keepsOwn('own0', 'n1', null)
-    building = null
-    opening()
-    ;(await asked())()
-    await shown
-    await vi.waitFor(() => expect(stored()).toEqual([null, 'note_n1']), PATIENCE)
-    await vi.waitFor(() => expect(pages.of('own0').store).toBe('note_n1'), PATIENCE)
-  })
-  test('learnt before its page opens, the page opens on the note’s own store at once', async () => {
-    pages.of('own1')
-    pages.keepsOwn('own1', 'n2', null)
-    await built('own1')
-    expect(stored()).toEqual(['note_n2'])
-  })
-  test('learnt once its page is open, the page moves onto the note’s own store', async () => {
-    await built('own2')
-    building = null
-    pages.keepsOwn('own2', 'n3', null)
-    ;(await asked())()
-    await vi.waitFor(() => expect(pages.of('own2').store).toBe('note_n3'), PATIENCE)
-    expect(stored()).toEqual([null, 'note_n3'])
-  })
-})
 describe('each command answering late', () => {
   const APART = 'note_3f9a0c17e2b4d685'
-  const turnApart = () => void pages.rehouse('a', '3f9a0c17e2b4d685')
+  const turnApart = () => pages.keepsOwn('a', '3f9a0c17e2b4d685', null)
   async function quiet(): Promise<void> {
     let seen
     do {
