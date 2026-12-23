@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick as laidOut, untrack } from 'svelte'
-  import { closeOnBack, chorded, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
+  import { chorded, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
   import { land as landSpring, resting as sprung, SHARE, spring, step } from '../../springs/src/api'
   import { stillness, keep, storedText } from '../../platform/src/api'
   import { zoomGlide } from '../../camera/src/api'
@@ -1010,7 +1010,7 @@
   let layers = 0
   $effect(() => {
     if (!shown || !tabOverview.open) return
-    const gone = overlays.show(close)
+    const gone = layer(true, close)
     layers = overlays.depth
     return gone
   })
@@ -1032,7 +1032,6 @@
     if (to.closest('[data-notices], [role="dialog"], [role="alertdialog"]')) return
     holdKeys()
   }
-  $effect(() => closeOnBack(shown && tabOverview.open, close))
   let arriving: string[] = []
   let arrivals = $state(0)
   $effect(() => {
