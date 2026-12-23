@@ -1,4 +1,4 @@
-import { type Base, BUTTON, groupName, type Row, type Value } from '@orden/bases'
+import { BUTTON, groupName, type Row, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -7,7 +7,7 @@ import { addNote } from './add'
 import { dropInto } from './drop'
 import { keyWritten } from './columns'
 import { pressButton } from './press'
-import type { LiveView } from './live.svelte'
+import type { BaseEdit, LiveView } from './live.svelte'
 import type { ViewSpec } from '../../tab-kinds/src/api'
 import { layoutOf } from './words'
 
@@ -26,8 +26,13 @@ export interface Kit {
   press(row: Row, column: string): void
   drop(row: Row, key: Value, property?: string, from?: Value): void
   add(group?: { property: string; key: Value }, template?: string | null): void
-  change(edit: (base: Base, at: number) => Base, unlocking?: boolean, at?: number): void
-  changed(edit: (base: Base, at: number) => Base, show?: number, at?: number): Promise<boolean>
+  change(edit: BaseEdit, how?: Changing): void
+  changed(edit: BaseEdit, how?: Changing): Promise<boolean>
+}
+interface Changing {
+  at?: number
+  show?: number
+  unlocking?: boolean
 }
 function walkOf(live: LiveView): string[] {
   const seen = new Set<string>()
@@ -106,24 +111,16 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
       }
       void addNote(base, live.at, kit.home, placed, template === undefined ? {} : { template })
     },
-    change(edit, unlocking = false, at = live.at) {
-      const base = live.base
-      if (!base || !kit.writable || at < 0) return
-      if (live.locked && !unlocking) {
-        live.refused++
-        return
-      }
-      void live.change(edit(base, at))
+    change(edit, how) {
+      void kit.changed(edit, how)
     },
-    async changed(edit, show, at = live.at) {
-      const base = live.base
-      if (!base || !kit.writable || at < 0) return false
-      if (live.locked) {
+    async changed(edit, { at = live.at, show, unlocking = false } = {}) {
+      if (!kit.writable || at < 0) return false
+      if (live.locked && !unlocking) {
         live.refused++
         return false
       }
-      await live.change(edit(base, at), show)
-      return true
+      return live.change(edit, at, show)
     },
   }
   return kit

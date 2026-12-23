@@ -2,7 +2,7 @@ import { readBase, type Row, writeBase } from '@orden/bases'
 import { links } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
 import { insideSpace, samePath, spaceHolding } from '../../platform/src/api'
-import { noteText, workspace, writeNoteText } from '../../workspace/src/api'
+import { noteText, replaceInNotes, workspace } from '../../workspace/src/api'
 import type { Shown, Source } from './live.svelte'
 import { drawnFences } from './drawn-fences'
 
@@ -13,33 +13,31 @@ export function rowAt(path: string | null): Row | undefined {
   if (path === null) return undefined
   return rows.at(path).find((one) => one.kind === 'note')
 }
-async function fileText(path: string): Promise<string> {
-  const text = await noteText(workspace, path)
-  if (text === null) throw new Error('no such base')
-  return text
+async function rewritten(path: string, after: (now: string) => string | null): Promise<boolean> {
+  let same = false
+  const make = (now: string) => {
+    const next = after(now)
+    same = next === now
+    return same ? null : next
+  }
+  return (await replaceInNotes(workspace, [{ path, make }], { anyFile: true })) > 0 || same
 }
 const watchFile = (path: string) => (changed: () => void) =>
   links.hearSaves((saved) => {
     if (samePath(saved, path)) changed()
   })
 export function fileSource(path: string, view?: string, self?: () => Row | undefined): Source {
-  let before = ''
   return {
     scope: spaceOf(path)?.name ?? null,
     path,
     view,
     ...(self ? { self } : {}),
     async load() {
-      before = await fileText(path)
-      return readBase(before)
+      const text = await noteText(workspace, path)
+      if (text === null) throw new Error('no such base')
+      return readBase(text)
     },
-    async save(next) {
-      const now = await fileText(path).catch(() => before)
-      const after = writeBase(next, now)
-      if (after === now) return
-      await writeNoteText(workspace, path, now, after)
-      before = after
-    },
+    change: (edit) => rewritten(path, (now) => writeBase(edit(readBase(now)), now)),
     watch: watchFile(path),
   }
 }
@@ -82,18 +80,19 @@ export function fenceSource(code: string, path: string | null, stranger = false)
       fixed = text === null || fenceAt(text, words) === null
       return readBase(words)
     },
-    async save(next, now) {
-      if (path === null) return
-      const text = await noteText(workspace, path)
-      if (text === null) return
-      const at = fenceAt(text, words)
-      if (!at) return
-      const written = writeBase(next, words)
-      shown = now ?? shown
-      if (shown) remember(fenceKey(path, written), shown)
-      const after = text.slice(0, at.from) + (written.endsWith('\n') ? written : `${written}\n`) + text.slice(at.to)
-      await writeNoteText(workspace, path, text, after)
-      words = written
+    async change(edit) {
+      if (path === null) return false
+      let next = words
+      const wrote = await rewritten(path, (now) => {
+        const at = fenceAt(now, words)
+        if (!at) return null
+        next = writeBase(edit(readBase(words)), words)
+        if (next === words) return now
+        if (shown) remember(fenceKey(path, next), shown)
+        return now.slice(0, at.from) + (next.endsWith('\n') ? next : `${next}\n`) + now.slice(at.to)
+      })
+      if (wrote) words = next
+      return wrote
     },
   }
 }

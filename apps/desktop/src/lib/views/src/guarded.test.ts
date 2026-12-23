@@ -25,7 +25,7 @@ const opened = async (base: typeof risky) => {
     scope: null,
     path: 'space/A.base',
     load: () => Promise.resolve(base),
-    save: () => Promise.resolve(),
+    change: () => Promise.resolve(false),
   })
   await live.reload()
   return live
@@ -58,7 +58,7 @@ test('a fence in a file somebody shared on its own is refused for a pattern that
     path: null,
     stranger: true,
     load: () => Promise.resolve(risky),
-    save: () => Promise.resolve(),
+    change: () => Promise.resolve(false),
   })
   await live.reload()
   expect(live.failed).toBe(true)

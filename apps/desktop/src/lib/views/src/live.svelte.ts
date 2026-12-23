@@ -13,7 +13,7 @@ import { nowHere, todayHere } from './days'
 export interface Source {
   scope: string | null
   load(): Promise<Base>
-  save(next: Base, shown?: Shown): Promise<void>
+  change(edit: (base: Base) => Base): Promise<boolean>
   path?: string | null
   stranger?: boolean
   fixed?: () => boolean
@@ -31,7 +31,9 @@ export type Builder =
   | { kind: 'colour' | 'automations' }
   | { kind: 'rollup' | 'button' | 'formula'; column?: string }
   | { kind: 'options' | 'name'; column: string }
+export type BaseEdit = (base: Base, at: number) => Base
 const SEARCH_QUIET = 160
+const namesOf = (base: Base | null) => (base?.views ?? []).map((one) => one.name)
 export class LiveView {
   base = $state.raw<Base | null>(null)
   #at = $state(0)
@@ -45,10 +47,8 @@ export class LiveView {
   private readonly stops: (() => void)[] = []
   private once = false
   private loads = 0
-  private changes = 0
-  private saving = 0
-  private missed = false
-  private writing: Promise<void> = Promise.resolve()
+  private changing = 0
+  private writing: Promise<unknown> = Promise.resolve()
   private readonly quiet = whenQuiet(() => (this.searched = this.typed.trim()), SEARCH_QUIET)
   fixed = $state(false)
   get writtenAt(): string | null {
@@ -72,9 +72,8 @@ export class LiveView {
     this.kept()
   }
   followed(at: number): () => number {
-    const names = () => (this.base?.views ?? []).map((one) => one.name)
-    const now = followed(names(), at)
-    return () => now(names())
+    const now = followed(namesOf(this.base), at)
+    return () => now(namesOf(this.base))
   }
   private kept() {
     this.source.keep?.({ at: this.#at, typed: this.typed })
@@ -114,18 +113,9 @@ export class LiveView {
   }
   async reload() {
     const asked = ++this.loads
-    const changes = this.changes
     try {
       const loaded = await this.source.load()
-      if (asked !== this.loads) return
-      if (this.saving > 0) {
-        this.missed = true
-        return
-      }
-      if (changes !== this.changes) {
-        void this.reload()
-        return
-      }
+      if (asked !== this.loads || this.changing > 0) return
       const base = guardedAt(loaded, this.source.path ?? null, this.source.stranger)
       if (!base) throw new Error('refused')
       this.fixed = this.source.fixed?.() ?? false
@@ -180,23 +170,25 @@ export class LiveView {
       this.searched = ''
     } else this.quiet()
   }
-  async change(next: Base, show?: number): Promise<void> {
-    this.changes++
-    this.saving++
+  async change(edit: BaseEdit, at = this.#at, show?: number): Promise<boolean> {
+    const base = this.base
+    if (!base) return false
+    const place = followed(namesOf(base), at)
+    const step = (now: Base) => {
+      const here = place(namesOf(now))
+      return here === -1 ? now : edit(now, here)
+    }
+    const next = step(base)
     const kept = next.views.findIndex((one) => one === this.view)
     this.base = next
-    this.#at = Math.max(0, Math.min(show ?? (kept < 0 ? this.#at : kept), next.views.length - 1))
-    const shown = { at: this.#at, typed: this.typed }
-    const written = this.writing.then(() => this.source.save(next, shown))
-    this.writing = written.catch(() => undefined)
+    this.at = Math.max(0, Math.min(show ?? (kept < 0 ? this.#at : kept), next.views.length - 1))
+    this.changing++
+    const written = this.writing.then(() => this.source.change(step))
+    this.writing = written.catch(() => false)
     try {
-      await written
+      return await written
     } finally {
-      this.saving--
-      if (this.saving === 0 && this.missed) {
-        this.missed = false
-        void this.reload()
-      }
+      if (--this.changing === 0) void this.reload()
     }
   }
 }
