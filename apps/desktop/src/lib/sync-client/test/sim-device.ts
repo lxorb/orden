@@ -121,6 +121,7 @@ export class EngineDevice implements DeviceAdapter {
   private engine: Engine | null = null
   private link: Link | null = null
   private heldNow: Held[] = []
+  private met: Classification[] = []
   running = true
   private life = 0
   protected readonly root: string
@@ -169,7 +170,11 @@ export class EngineDevice implements DeviceAdapter {
     })
   }
   private async launchNow() {
-    this.engine = await Engine.start(this.world(), this.store.open())
+    const engine = await Engine.start(this.world(), this.store.open())
+    const met: Classification[] = []
+    engine.core.events.met = (one) => met.push(one)
+    this.met = met
+    this.engine = engine
     await this.refreshHeld()
   }
   async engineNow(): Promise<Engine | null> {
@@ -519,6 +524,7 @@ export class EngineDevice implements DeviceAdapter {
     this.life += 1
     this.link = null
     this.engine = null
+    this.met = []
     this.heldNow = []
   }
   async launch(): Promise<void> {
@@ -578,9 +584,7 @@ export class EngineDevice implements DeviceAdapter {
     return { missing, stray }
   }
   classified(): Classification[] {
-    const engine = this.engine
-    if (!engine) return []
-    return engine.core.classified.splice(0)
+    return this.met.splice(0)
   }
 }
 export function saidIn(account: ReferenceAccount): NonNullable<World['said']> {

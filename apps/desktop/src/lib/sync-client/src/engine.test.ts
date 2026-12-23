@@ -2307,6 +2307,8 @@ describe('a note made here with the words of the account’s, whose answer was l
     await here.engine.pass(SPACE)
     expect(lost).toBe(true)
     if (relaunch) await here.launch()
+    const met: unknown[] = []
+    here.engine.core.events.met = ({ base, held, merged }) => met.push({ base, held, merged })
     const type = async (one: Device, words: string) => {
       const path = `${ROOT}/Copy.md`
       const text = `${one.disk.files.get(path) ?? ''}${words}\n`
@@ -2320,15 +2322,13 @@ describe('a note made here with the words of the account’s, whose answer was l
     await here.engine.pass(SPACE)
     const view = await account.view()
     const copies = view.entries.filter((one) => one.name.startsWith('Copy'))
-    return { here, texts: copies.map((one) => view.texts[one.id] ?? '') }
+    return { met, texts: copies.map((one) => view.texts[one.id] ?? '') }
   }
   test.each([false, true])(
     'sent again, relaunched %s, merges with what both typed, asking nothing',
     async (relaunch) => {
-      const { here, texts } = await lostThenTyped(relaunch)
-      expect(here.engine.core.classified.map(({ base, held, merged }) => ({ base, held, merged }))).toEqual([
-        { base: SAME, held: false, merged: `${SAME}mk611z\nmk612z\n` },
-      ])
+      const { met, texts } = await lostThenTyped(relaunch)
+      expect(met).toEqual([{ base: SAME, held: false, merged: `${SAME}mk611z\nmk612z\n` }])
       expect(texts).toEqual([`${SAME}mk611z\nmk612z\n`])
     },
   )
