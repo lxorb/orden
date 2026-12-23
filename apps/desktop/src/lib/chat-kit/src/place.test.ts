@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { placeNear } from './place'
 
-const WINDOW = { width: 1000, height: 800 }
+const WINDOW = { left: 8, top: 8, right: 992, bottom: 792 }
 const SIZE = { width: 300, height: 200 }
 test('under what was pressed, start edges lined up', () => {
   expect(placeNear({ left: 100, top: 100, right: 130, bottom: 120 }, SIZE, WINDOW)).toEqual({

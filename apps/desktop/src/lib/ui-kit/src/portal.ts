@@ -1,6 +1,6 @@
 import type { SettingsPartHost, SettingsPartView } from '@orden/contracts'
 import { type Component, mount, unmount } from 'svelte'
-import { viewport } from './viewport.svelte'
+import { type Box, popupRoom, type Size } from './popup-room'
 
 const origins = new WeakMap<object, Element>()
 function originOf(node: Node): Element | null {
@@ -24,12 +24,6 @@ export function portal(node: HTMLElement) {
   document.body.append(node)
   return { destroy: () => node.remove() }
 }
-export interface Box {
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
 export interface Hanging {
   side?: 'below' | 'above'
   align?: 'start' | 'end'
@@ -38,11 +32,10 @@ export interface Hanging {
   stretch?: boolean
   from?: HTMLElement | null
 }
-const MARGIN = 8
 export function placeOf(
   at: Box,
-  size: { width: number; height: number },
-  room: { width: number; height: number },
+  size: Size,
+  room: Box,
   hanging: { side: 'below' | 'above'; gap: number; inset: number; align?: 'start' | 'end' },
   rtl: boolean,
 ): { left: number; top: number; side: 'below' | 'above' } {
@@ -50,11 +43,11 @@ export function placeOf(
   const width = size.width
   const fromRight = rtl !== (hanging.align === 'end')
   const start = fromRight ? at.right - inset - width : at.left + inset
-  const left = Math.max(MARGIN, Math.min(start, room.width - MARGIN - width))
+  const left = Math.max(room.left, Math.min(start, room.right - width))
   const below = at.bottom + gap
   const above = at.top - gap - size.height
-  const fitsBelow = below + size.height <= room.height - MARGIN
-  const fitsAbove = above >= MARGIN
+  const fitsBelow = below + size.height <= room.bottom
+  const fitsAbove = above >= room.top
   const side =
     hanging.side === 'below'
       ? fitsBelow || !fitsAbove
@@ -130,7 +123,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
     const spot = placeOf(
       at,
       { width: node.offsetWidth, height: node.offsetHeight },
-      { width: window.innerWidth, height: window.innerHeight - viewport.keyboard },
+      popupRoom(),
       { side: options.side ?? 'below', gap: options.gap ?? 4, inset, align: options.align ?? 'start' },
       style.direction === 'rtl',
     )

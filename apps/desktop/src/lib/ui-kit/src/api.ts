@@ -114,6 +114,7 @@ export {
 } from './menu.svelte'
 export { attachmentsMissing, Left, message } from './message'
 export const overlays: Omit<typeof stack, 'show'> = stack
+export { type Box, keptIn, popupRoom, type Size } from './popup-room'
 export { hang, layerHolds, partView, portal } from './portal'
 export { prompt } from './prompt.svelte'
 export { fades, overlayScrollbar, scrollbar, surfaceScrollbar } from './scrollbar'

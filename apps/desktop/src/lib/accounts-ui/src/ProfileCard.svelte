@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { layer } from '../../ui-kit/src/api'
+  import { keptIn, layer, popupRoom } from '../../ui-kit/src/api'
   import { localDate } from '../../platform/src/api'
   import { fly, LAYER } from '../../platform/src/api'
   import { settingsWindow } from '@orden/contracts'
@@ -35,11 +35,11 @@
   const place = $derived.by(() => {
     if (!shown) return { left: 0, top: 0 }
     const gap = 6
-    const room = 8
-    const left = Math.min(Math.max(room, shown.at.left), window.innerWidth - width - room)
+    const room = popupRoom()
     const below = shown.at.bottom + gap
-    const top = below + height + room > window.innerHeight ? Math.max(room, shown.at.top - gap - height) : below
-    return { left, top }
+    const top = below + height > room.bottom ? shown.at.top - gap - height : below
+    const { x, y } = keptIn(room, shown.at.left, top, { width, height })
+    return { left: x, top: y }
   })
   const close = () => card.close()
   $effect(() => layer(!!shown, close, () => [box]))
