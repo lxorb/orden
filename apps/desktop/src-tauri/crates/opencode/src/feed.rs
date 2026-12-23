@@ -162,7 +162,7 @@ mod tests {
         assert!(said.iter().all(|one| !one.to_string().contains("secret-pw")), "{said:?}");
         let first = heads.recv().expect("a head");
         assert_eq!(first[0], "GET /event HTTP/1.1");
-        assert!(first.iter().any(|one| one.starts_with("Authorization: Basic ")), "{first:?}");
+        assert!(first.iter().any(|one| one.starts_with("authorization: Basic ")), "{first:?}");
         assert!(heads.recv().is_ok());
     }
     #[test]

@@ -265,15 +265,15 @@ mod tests {
         assert!(!serde_json::to_string(&answer).expect("json").contains("secret-pw"));
         let asked = String::from_utf8(heard.join().expect("heard")).expect("utf8");
         assert!(asked.starts_with("PATCH /session/ses_1 HTTP/1.1\r\n"), "{asked}");
-        assert!(asked.contains("Content-Type: application/json\r\n"), "{asked}");
+        assert!(asked.contains("content-type: application/json\r\n"), "{asked}");
         assert!(asked.ends_with("\r\n\r\n{\"title\":\"Notes\"}"), "{asked}");
-        assert!(asked.contains("Authorization: Basic "), "{asked}");
+        assert!(asked.contains("authorization: Basic "), "{asked}");
         let (port, heard) = serve(b"HTTP/1.1 204 No Content\r\ncontent-length: 0\r\n\r\n");
         let line = Line { port, password: "pw".to_owned(), token: None, keys: Vec::new() };
         let answer = call_on(&line, "POST", "/session/ses_1/abort", None).expect("answered");
         assert_eq!(answer, Answer { status: 204, body: Value::Null });
         let asked = String::from_utf8(heard.join().expect("heard")).expect("utf8");
-        assert!(asked.contains("Content-Length: 0\r\n"), "{asked}");
+        assert!(asked.contains("content-length: 0\r\n"), "{asked}");
         assert!(call_on(&line, "GET", "/session", Some(&body)).is_err());
         assert!(call_on(&line, "GET", "/session/../config", None).is_err());
         assert_eq!(body_of("plain words"), Value::String("plain words".to_owned()));

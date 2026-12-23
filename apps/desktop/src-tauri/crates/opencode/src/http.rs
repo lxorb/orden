@@ -29,7 +29,7 @@ fn opened(
     let client = Client::builder()
         .no_proxy()
         .redirect(redirect::Policy::none())
-        .http1_title_case_headers()
+        .tls_certs_only([])
         .connect_timeout(WITHIN)
         .build()
         .map_err(told)?;
