@@ -1,6 +1,6 @@
 <script lang="ts">
   import { protection } from '../../protect/src/api'
-  import { closeOnBack, Cross, overlays, scrollbar } from '../../ui-kit/src/api'
+  import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
   import { recovery } from './recovery.svelte'
   import { pageLock } from '../../page-lock/src/api'
   import { fade, forReader, LAYER } from '../../platform/src/api'
@@ -137,8 +137,7 @@
     key = keyOf(next)
     queueMicrotask(() => list?.querySelector<HTMLElement>('button.active')?.focus())
   }
-  $effect(() => (open ? overlays.show(() => (open = false)) : undefined))
-  $effect(() => closeOnBack(open, () => (open = false)))
+  $effect(() => layer(open, () => (open = false)))
 </script>
 
 {#snippet person(update: Listed)}
