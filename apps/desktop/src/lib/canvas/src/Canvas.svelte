@@ -650,9 +650,9 @@
       inkBox: box,
       pen: tools.inkAt(camera.scale),
       eraser: pens.eraser,
-      lassoBox: pens.box,
+      lassoBox: pens.held.box,
       aspect: holdsShape,
-      straighten: pens.straighten,
+      straighten: pens.held.straighten,
       penSeen: hand.penSeen,
       fingerDraws: hand.fingerDraws,
     })
@@ -710,7 +710,7 @@
         if (rubs.rub(store.canvas.ink, effect.ats, effect.reach, effect.whole) || effect.first) rubbed++
         break
       case 'catch':
-        run.lasso(store, effect.lasso, pens.partly, effect.cards ?? false)
+        run.lasso(store, effect.lasso, pens.held.partly, effect.cards ?? false)
         break
       case 'unmenu':
         menu.hide()
@@ -1155,6 +1155,7 @@
   })
   const cursor = $derived.by(() => {
     if (viewport.touch) return undefined
+    const { whole, size, stroke } = pens.eraser
     return cursorFor({
       tool: inHand,
       busy: gesture !== null,
@@ -1164,7 +1165,7 @@
         size: drawnWidth(pens.current.size, camera.scale) * camera.scale,
         colour: inkColour(pens.current.colour, palette),
       },
-      rub: { size: pens.whole ? pens.strokeRub : pens.rub, whole: pens.whole },
+      rub: { size: whole ? stroke : size, whole },
     })
   })
   const rubbing = $derived.by(() => {
@@ -1483,7 +1484,7 @@
       colour={pickedColour}
       size={pickedWidth}
       words={pickedWords}
-      recent={pens.recent}
+      recent={pens.held.recent}
       grouping={onFrame ? 'ungroup' : store.picked.length > 1 ? 'group' : null}
       oncolour={colourPicked}
       onsize={(size: number, drag: string) =>

@@ -75,7 +75,7 @@
 
   <CanvasColours
     colour={shown}
-    recent={pens.recent}
+    recent={pens.held.recent}
     bare={{ css: 'var(--text-strong)', title: 'The ink of the page' }}
     oncolour={setColour}
   />
@@ -83,13 +83,13 @@
   <div class="rest">
     <button
       type="button"
-      class:on={pens.straighten}
+      class:on={pens.held.straighten}
       title="Straighten"
       aria-label="Straighten"
-      aria-pressed={pens.straighten}
+      aria-pressed={pens.held.straighten}
       onclick={() => {
         tick()
-        pens.straightening(!pens.straighten)
+        pens.keep({ straighten: !pens.held.straighten })
       }}
     >
       <Glyph node={MARKS.straight} />

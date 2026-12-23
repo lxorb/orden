@@ -50,7 +50,7 @@ class Tools {
     this.drawing()
   }
   pickPen(index: number) {
-    pens.pick(index)
+    pens.keep({ at: index })
     this.drawing()
   }
   done() {

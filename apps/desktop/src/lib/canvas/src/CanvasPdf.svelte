@@ -49,28 +49,28 @@
     const at = { file, note, root }
     const number = page
     const asked = density
-    const asking = tries
+    const tried = tries
+    let again = 0
     paperEdition(at)
     const leaving = new AbortController()
     void paperOf(at, number, leaving.signal, false, asked).then((drawn) => {
-      if (leaving.signal.aborted || asking !== tries) return
+      if (leaving.signal.aborted) return
       if (drawn) paper = drawn
       lost = !drawn && !paper
+      if (lost && tried < MOST_TRIES) again = window.setTimeout(() => (tries += 1), RETRY)
     })
-    return () => leaving.abort()
+    return () => {
+      window.clearTimeout(again)
+      leaving.abort()
+    }
   })
+  function show(image: ImageBitmap, on: HTMLCanvasElement) {
+    on.width = image.width
+    on.height = image.height
+    on.getContext('2d')?.drawImage(image, 0, 0)
+  }
   $effect(() => {
-    if (!lost || tries >= MOST_TRIES) return
-    const timer = setTimeout(() => (tries += 1), RETRY)
-    return () => clearTimeout(timer)
-  })
-  $effect(() => {
-    const target = sheet
-    const image = paper?.image
-    if (!target || !image) return
-    target.width = image.width
-    target.height = image.height
-    target.getContext('2d')?.drawImage(image, 0, 0)
+    if (sheet && paper) show(paper.image, sheet)
   })
   const part = $derived.by((): Part | null => {
     if (!paper || !box || !seen || !fit) return null
@@ -102,16 +102,11 @@
     const leaving = new AbortController()
     const timer = setTimeout(() => {
       void closeUpOf(at, number, want, across, leaving.signal).then((image) => {
-        if (!image) return
-        if (leaving.signal.aborted || !close) {
-          image.close()
-          return
+        if (image && close && !leaving.signal.aborted) {
+          show(image, close)
+          closeUp = want
         }
-        close.width = image.width
-        close.height = image.height
-        close.getContext('2d')?.drawImage(image, 0, 0)
-        image.close()
-        closeUp = want
+        image?.close()
       })
     }, CLOSE_UP)
     return () => {

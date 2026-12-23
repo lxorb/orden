@@ -8,10 +8,11 @@
     { whole: true, word: () => 'Stroke', title: () => 'A whole stroke at a touch' },
     { whole: false, word: () => 'Area', title: () => 'Only what is under the nib' },
   ] as const
-  const wide = $derived(pens.whole ? pens.strokeRub : pens.rub)
+  const area = $derived(pens.held.area)
+  const wide = $derived(area ? pens.held.rub : pens.held.strokeRub)
   function way(whole: boolean) {
     tick()
-    pens.rubbing({ whole })
+    pens.keep({ area: !whole })
   }
 </script>
 
@@ -20,10 +21,10 @@
     {#each WAYS as one (one.whole)}
       <button
         type="button"
-        class:on={pens.whole === one.whole}
+        class:on={area !== one.whole}
         title={one.title()}
         aria-label={one.title()}
-        aria-pressed={pens.whole === one.whole}
+        aria-pressed={area !== one.whole}
         onclick={() => way(one.whole)}
       >
         {one.word()}
@@ -41,7 +42,7 @@
       step={2}
       label="Width"
       reading={String(wide)}
-      onvalue={(rub: number) => pens.rubbing(pens.whole ? { strokeRub: rub } : { rub })}
+      onvalue={(rub: number) => pens.keep(area ? { rub } : { strokeRub: rub })}
     />
   </div>
 

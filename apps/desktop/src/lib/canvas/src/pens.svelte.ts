@@ -27,14 +27,7 @@ export function nearestDock(at: { x: number; y: number }, width: number, height:
     ['top', at.y],
     ['bottom', Math.max(0, height - at.y)],
   ]
-  let best: Dock = 'bottom'
-  let least = Infinity
-  for (const [dock, gap] of away) {
-    if (gap >= least) continue
-    least = gap
-    best = dock
-  }
-  return best
+  return away.reduce((best, one) => (one[1] < best[1] ? one : best))[0]
 }
 export const MOST_RECENT = 6
 export const LEAST_WIDTH = 0.5
@@ -49,20 +42,13 @@ export function drawnWidth(size: number, scale: number): number {
 export function shownWidth(size: number, scale: number): number {
   return penWidth.does === 'screen' ? Math.round(size * scale * 10) / 10 : size
 }
-function clampSize(value: number): number {
-  if (!Number.isFinite(value)) return INK_STYLES.pen.size
-  return Math.min(MOST_WIDTH, Math.max(LEAST_WIDTH, Math.round(value * 10) / 10))
-}
-function clampRub(value: number): number {
-  if (!Number.isFinite(value)) return RUB
-  return Math.min(MOST_RUB, Math.max(LEAST_RUB, Math.round(value)))
+function within(value: unknown, least: number, most: number, otherwise: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(most, Math.max(least, value)) : otherwise
 }
 export function nibFor(tool: InkTool, colour = DEFAULT_INK): Nib {
   const style = INK_STYLES[tool]
   return { tool, size: style.size, opacity: style.opacity, colour }
 }
-const three = (held: Nib[]): Nib[] =>
-  [nibFor('pen'), nibFor('pencil'), nibFor('highlighter')].map((one, index) => held[index] ?? one)
 interface Drawing {
   pens: Nib[]
   at: number
@@ -78,30 +64,31 @@ interface Drawing {
 }
 function oneNib(held: unknown): Nib[] {
   if (!isRecord(held) || !isInkTool(held.tool)) return []
-  const style = INK_STYLES[held.tool]
+  const own = nibFor(held.tool)
   return [
     {
       tool: held.tool,
-      size: typeof held.size === 'number' ? clampSize(held.size) : style.size,
-      opacity: typeof held.opacity === 'number' ? clampOpacity(held.opacity) : style.opacity,
+      size: Math.round(within(held.size, LEAST_WIDTH, MOST_WIDTH, own.size) * 10) / 10,
+      opacity: typeof held.opacity === 'number' ? clampOpacity(held.opacity) : own.opacity,
       colour: typeof held.colour === 'string' && held.colour ? held.colour : DEFAULT_INK,
     },
   ]
 }
 export function readPens(saved: unknown): Drawing {
   const held = isRecord(saved) ? saved : {}
-  const pens = three(Array.isArray(held.pens) ? held.pens.flatMap(oneNib) : [])
+  const kept = Array.isArray(held.pens) ? held.pens.flatMap(oneNib) : []
+  const pens = (['pen', 'pencil', 'highlighter'] as const).map((tool, index) => kept[index] ?? nibFor(tool))
   return {
     pens,
-    at: typeof held.at === 'number' ? Math.min(Math.max(0, Math.trunc(held.at)), pens.length - 1) : 0,
+    at: Math.trunc(within(held.at, 0, pens.length - 1, 0)),
     recent: Array.isArray(held.recent)
       ? held.recent.filter((one): one is string => typeof one === 'string').slice(0, MOST_RECENT)
       : [],
     dock: DOCKS.find((one) => one === held.dock) ?? 'bottom',
     shut: held.shut === true,
     area: held.area === true,
-    rub: typeof held.rub === 'number' ? clampRub(held.rub) : RUB,
-    strokeRub: typeof held.strokeRub === 'number' ? clampRub(held.strokeRub) : STROKE_RUB,
+    rub: Math.round(within(held.rub, LEAST_RUB, MOST_RUB, RUB)),
+    strokeRub: Math.round(within(held.strokeRub, LEAST_RUB, MOST_RUB, STROKE_RUB)),
     straighten: held.straighten !== false,
     box: held.box === true,
     partly: held.partly === true,
@@ -109,90 +96,31 @@ export function readPens(saved: unknown): Drawing {
 }
 class Pens {
   private readonly kept = new Kept('orden:pens', readPens)
-  get list(): Nib[] {
-    return this.kept.value.pens
-  }
-  get at(): number {
-    return this.kept.value.at
-  }
-  get recent(): string[] {
-    return this.kept.value.recent
-  }
-  get dock(): Dock {
-    return this.kept.value.dock
-  }
-  get shut(): boolean {
-    return this.kept.value.shut
-  }
-  get whole(): boolean {
-    return !this.kept.value.area
-  }
-  get rub(): number {
-    return this.kept.value.rub
-  }
-  get strokeRub(): number {
-    return this.kept.value.strokeRub
-  }
-  get straighten(): boolean {
-    return this.kept.value.straighten
-  }
-  get box(): boolean {
-    return this.kept.value.box
-  }
-  get partly(): boolean {
-    return this.kept.value.partly
+  get held(): Drawing {
+    return this.kept.value
   }
   get current(): Nib {
-    return this.list[this.at] ?? nibFor('pen')
+    return this.held.pens[this.held.at] ?? nibFor('pen')
   }
   get eraser(): { whole: boolean; size: number; stroke: number } {
-    return { whole: this.whole, size: this.rub, stroke: this.strokeRub }
+    const { area, rub, strokeRub } = this.held
+    return { whole: !area, size: rub, stroke: strokeRub }
   }
-  pick(index: number) {
-    if (index < 0 || index >= this.list.length || index === this.at) return
-    this.keep({ at: index })
+  keep(changed: Partial<Drawing>) {
+    this.kept.change((held) => readPens({ ...held, ...changed }))
   }
   set(changed: Partial<Nib>) {
-    const { at } = this
-    const one = this.list[at]
-    if (!one) return
-    const next: Nib = { ...one, ...changed }
-    if (
-      next.tool === one.tool &&
-      next.size === one.size &&
-      next.opacity === one.opacity &&
-      next.colour === one.colour
-    ) {
-      return
-    }
+    const { at } = this.held
+    const next = { ...this.current, ...changed }
+    if (JSON.stringify(next) === JSON.stringify(this.current)) return
     const mixed = changed.colour?.startsWith('#') ? [changed.colour] : []
-    this.kept.change((held) => ({
-      ...held,
-      pens: held.pens.map((pen, index) => (index === at ? { ...pen, ...changed } : pen)),
-      recent: [...mixed, ...held.recent.filter((colour) => !mixed.includes(colour))].slice(0, MOST_RECENT),
-    }))
-  }
-  fold(shut: boolean) {
-    if (this.shut !== shut) this.keep({ shut })
-  }
-  dockTo(dock: Dock) {
-    if (this.dock !== dock) this.keep({ dock })
-  }
-  rubbing({ whole, rub, strokeRub }: { whole?: boolean; rub?: number; strokeRub?: number }) {
-    this.keep({
-      ...(whole !== undefined && { area: !whole }),
-      ...(rub !== undefined && { rub: clampRub(rub) }),
-      ...(strokeRub !== undefined && { strokeRub: clampRub(strokeRub) }),
-    })
-  }
-  catching(changed: { box?: boolean; partly?: boolean }) {
-    this.keep(changed)
-  }
-  straightening(on: boolean) {
-    if (this.straighten !== on) this.keep({ straighten: on })
-  }
-  private keep(changed: Partial<Drawing>) {
-    this.kept.change((held) => ({ ...held, ...changed }))
+    this.kept.change((held) =>
+      readPens({
+        ...held,
+        pens: held.pens.map((pen, index) => (index === at ? { ...pen, ...changed } : pen)),
+        recent: [...new Set([...mixed, ...held.recent])],
+      }),
+    )
   }
 }
 export const pens = new Pens()

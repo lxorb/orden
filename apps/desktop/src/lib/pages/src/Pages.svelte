@@ -916,7 +916,7 @@
     clicks: event.button === 1,
   })
   function rubFrom(event: PointerEvent, point: Point, touch: boolean) {
-    const whole = pens.whole !== event.shiftKey
+    const whole = pens.eraser.whole !== event.shiftKey
     const wide = rubReach(pens.eraser, whole, touch)
     const erasing = {
       kind: 'erase' as const,
@@ -1498,7 +1498,7 @@
       below={overPicked.below}
       colour={pickedColour}
       size={pickedWidth}
-      recent={pens.recent}
+      recent={pens.held.recent}
       grouping={null}
       oncolour={colourPicked}
       onsize={(size: number, drag: string) =>
