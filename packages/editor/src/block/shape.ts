@@ -1,4 +1,5 @@
 import { leadOf } from '@orden/markdown/lead'
+import { headingMark } from '../headings'
 
 export type BlockShape = 'heading1' | 'heading2' | 'heading3' | 'paragraph' | 'bullet' | 'numbered' | 'task' | 'quote'
 export const LISTED = new Set<BlockShape>(['bullet', 'numbered', 'task'])
@@ -11,7 +12,7 @@ export interface Words {
 }
 export function wordsOf(text: string, listed: boolean, quoted: boolean): Words {
   const { quotes, quote, indent, item, words } = leadOf(text)
-  const headed = /^#{1,6}[ \t]+/.exec(text.slice(indent))?.[0].length ?? 0
+  const headed = headingMark(text.slice(indent)).length
   const unquotes = quotes > 0 && !quoted
   return {
     lead: unquotes ? '' : text.slice(0, quote),

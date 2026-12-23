@@ -16,6 +16,7 @@ import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import type { SyntaxNode } from '@lezer/common'
 import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
+import { headingMark } from '../headings'
 import { loneCaret, nodesAt, RUN_MARKS, RUNS } from '../nodes'
 import { type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
@@ -23,7 +24,6 @@ import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
 import { quietMarks } from './reveal'
 
 export const landInWords = Annotation.define<boolean>()
-const HEADING = /^#{1,6}[ \t]+/
 interface Run {
   from: number
   to: number
@@ -35,7 +35,7 @@ function hiddenRun(state: EditorState, line: Line): Run | null {
   const quiet = state.facet(quietMarks)
   const { quote, indent, marker, item, words } = leadOf(line.text)
   const first = line.from + (line.text.length - line.text.trimStart().length)
-  const heading = HEADING.exec(line.text.slice(quote))?.[0].length ?? 0
+  const heading = headingMark(line.text.slice(quote)).length
   const drawn = marker.length === 1 ? opensWords(line.text) : words > item
   let to = quote
   if (drawn && markAt(state, line.from + indent, 'ListMark')) to = words
@@ -107,7 +107,7 @@ function pushHeadingDown(view: EditorView): boolean {
   const head = loneCaret(state)?.head
   if (head === undefined) return false
   const line = state.doc.lineAt(head)
-  if (!HEADING.test(line.text.slice(quoteEnd(line.text)))) return false
+  if (!headingMark(line.text.slice(quoteEnd(line.text)))) return false
   if (hiddenRun(state, line)?.to !== head || !state.sliceDoc(head, line.to).trim()) return false
   const quote = quoteOf(line.text)
   view.dispatch({
@@ -397,8 +397,8 @@ const wholeItems = Facet.define<boolean, boolean>({ combine: (values) => values.
 function coveredLead(state: EditorState, line: Line): number | null {
   const { indent, words } = leadOf(line.text)
   if (opensWords(line.text)) return markAt(state, line.from + indent, 'ListMark') ? words : null
-  const heading = HEADING.exec(line.text.slice(indent))
-  return heading && markAt(state, line.from + indent, 'HeaderMark') ? indent + heading[0].length : null
+  const heading = headingMark(line.text.slice(indent)).length
+  return heading && markAt(state, line.from + indent, 'HeaderMark') ? indent + heading : null
 }
 export function coveredLines(
   state: EditorState,

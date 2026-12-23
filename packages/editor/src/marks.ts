@@ -13,13 +13,14 @@ import { blockIdOf, ownLine } from '@orden/markdown/links'
 import { verbatimLines } from './block/verbatim'
 import { inVerbatimBlock } from './code'
 import { inside, openingEnd } from './commands'
+import { headingMark } from './headings'
 import { RUN_MARKS, RUNS } from './nodes'
 
 function blocksApart(text: string): boolean {
   const lines = text.split('\n').map((line) => {
     const { quotes, indent, marker } = leadOf(line)
     const words = line.slice(indent)
-    return { quotes, headed: /^#{1,6}[ \t]/.test(words), opens: marker !== '' || words === '' }
+    return { quotes, headed: headingMark(words) !== '', opens: marker !== '' || words === '' }
   })
   return lines.some(({ quotes, headed, opens }, at) => {
     const above = lines[at - 1]
