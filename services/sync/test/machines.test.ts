@@ -1385,6 +1385,35 @@ describe('a machine on a server of its own', () => {
     expect(running.host.calls).toEqual(['start machine', 'link'])
     expect(running.host.link_?.closed).toBe(true)
   })
+  const databaseAwayAt = (sql: RegExp) => {
+    env.justBefore(sql, () => {
+      throw new Error('the database is away')
+    })
+  }
+  test('a server that answers while the database is away is awake, and listed as awake once it is back', async () => {
+    env.db.prepare('update machines set server_id = null where id = ?').run(ID)
+    const running = await server()
+    running.host.failLinks = 1
+    await ownerIn(running)
+    const listed = () => env.db.prepare('select state from machines where id = ?').get(ID)
+    databaseAwayAt(/update machines set state/)
+    await later(running, 10_000)
+    expect(await running.machine.state()).toBe('awake')
+    expect(listed()).toEqual({ state: 'starting' })
+    await aMinute(running)
+    expect(listed()).toEqual({ state: 'awake' })
+    expect(running.host.calls).toEqual(['start machine', 'link', 'link'])
+  })
+  test('a minute the database missed is followed by the next', async () => {
+    const running = await server()
+    await ownerIn(running)
+    databaseAwayAt(/from online_service/)
+    await aMinute(running)
+    expect(await running.machine.state()).toBe('awake')
+    env.db.prepare("update online_service set value = 'off' where key = 'online'").run()
+    expect(await aMinute(running)).toBe(true)
+    expect(await running.machine.state()).toBe('asleep')
+  })
   test('a server still setting itself up is waited for on the alarm, then awake', async () => {
     env.db.prepare('update machines set server_id = null where id = ?').run(ID)
     const running = await server()

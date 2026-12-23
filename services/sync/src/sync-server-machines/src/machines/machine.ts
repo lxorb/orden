@@ -8,6 +8,7 @@ import {
   LATE,
   note,
   objectIn,
+  onAlarm,
   randomToken,
   SocketLock,
   stillSignedIn,
@@ -794,9 +795,11 @@ export class Machine implements DurableObject {
   private async waitFor(why: Provision['why'], rebooted: boolean): Promise<void> {
     const now = Date.now()
     const waiting = { since: now, why, rebooted } satisfies Provision
-    await this.ctx.storage.put(PROVISION, waiting)
+    await Promise.all([
+      this.ctx.storage.put(PROVISION, waiting),
+      this.ctx.storage.setAlarm(now + nextLook(waiting, now)),
+    ])
     await this.setState('starting')
-    await this.ctx.storage.setAlarm(now + nextLook(waiting, now))
   }
   private async waitForOrdend(): Promise<void> {
     const me = await this.me()
@@ -805,12 +808,13 @@ export class Machine implements DurableObject {
     const now = Date.now()
     try {
       await this.attachLink()
-      await this.ctx.storage.delete(PROVISION)
+    } catch {
+      // Not yet: said below, once it is late.
+    }
+    if (this.link) {
       await this.awoke(me, now, waiting.why === 'boot' ? 'fresh' : 'restart')
       if (waiting.why === 'recover') await audit(this.env, me.id, 'relink')
       return
-    } catch {
-      // Not yet: said below, once it is late.
     }
     const waited = now - waiting.since
     if (waiting.why === 'recover' && !waiting.rebooted && waited >= REBOOT_AFTER) {
@@ -824,7 +828,6 @@ export class Machine implements DurableObject {
         'link',
         new Error(`ordend did not answer in ${String(Math.round(waited / MINUTE))} minutes`),
       )
-      await this.ctx.storage.delete(PROVISION)
       await this.setState('asleep', 'restart')
       return
     }
@@ -861,7 +864,6 @@ export class Machine implements DurableObject {
     }
     await this.env.DB.prepare('update machines set host = ?2 where id = ?1').bind(me.id, kind).run()
     await this.ctx.storage.put(HOST, kind)
-    await this.ctx.storage.delete(PROVISION)
     this.made = null
   }
   private async failed(me: Me, step: Step, error: unknown): Promise<void> {
@@ -886,15 +888,15 @@ export class Machine implements DurableObject {
       this.everybody({ t: 'refused', error: refused })
       return
     }
-    await this.setState('starting')
     const row = await this.env.DB.prepare(
       'select server_id, snapshot, snapshot_at, snapshot_image, backup from machines where id = ?',
     )
       .bind(me.id)
       .first<Booted>()
+    const host = await this.host()
+    await this.setState('starting')
     const now = Date.now()
     const at: { step: Step } = { step: 'start' }
-    const host = await this.host()
     let from: Detail
     try {
       from = await this.boot(me, row, now, at)
@@ -917,6 +919,9 @@ export class Machine implements DurableObject {
     await this.awoke(me, now, from)
   }
   private async awoke(me: Me, now: number, from: Detail): Promise<void> {
+    const { storage } = this.ctx
+    await Promise.all([storage.put(METERED, now), storage.delete(GRACE), storage.setAlarm(now + MINUTE)])
+    await this.setState('awake')
     await this.env.DB.prepare(
       `update machines set woke_at = ?2,
          snapshot_at = case when ?3 = 'snapshot' then ?2 else snapshot_at end
@@ -925,10 +930,6 @@ export class Machine implements DurableObject {
       .bind(me.id, now, from)
       .run()
     await audit(this.env, me.id, 'wake', { detail: from })
-    await this.ctx.storage.put(METERED, now)
-    await this.ctx.storage.delete(GRACE)
-    await this.setState('awake')
-    await this.ctx.storage.setAlarm(now + MINUTE)
   }
   private async boot(me: Me, row: Booted | null, now: number, at: { step: Step }): Promise<Detail> {
     const host = await this.host()
@@ -1003,12 +1004,18 @@ export class Machine implements DurableObject {
     return me ? await whyNotWake(this.env, me.user, Date.now()) : 'gone'
   }
   async alarm(): Promise<void> {
+    await onAlarm(this.ctx, 'machine alarm', () => this.look())
+  }
+  private async look(): Promise<void> {
     const state = await this.state()
     if (state === 'starting' && (await this.ctx.storage.get<Provision>(PROVISION))) {
       await this.waitForOrdend()
       return
     }
-    if (state !== 'awake') return
+    if (state !== 'awake') {
+      await this.listed(state)
+      return
+    }
     const me = await this.me()
     if (!me) return
     const now = Date.now()
@@ -1028,11 +1035,12 @@ export class Machine implements DurableObject {
   private async decide(me: Me, now: number): Promise<DownReason | null> {
     const service = await serviceOf(this.env)
     const row = await this.env.DB.prepare(
-      `select u.online as online, m.held as held, m.keep_awake as keep
+      `select u.online as online, m.held as held, m.keep_awake as keep, m.state as state
          from users u left join machines m on m.user_id = u.id where u.id = ?`,
     )
       .bind(me.user)
-      .first<{ online: number; held: string | null; keep: number | null }>()
+      .first<{ online: number; held: string | null; keep: number | null; state: MachineState | null }>()
+    if (row?.state && row.state !== 'awake') await this.listed('awake')
     if (row?.held) return row.held === 'flag' ? 'flag' : 'stopped'
     const on = service.on && row?.online === 1
     if ((await this.host()).alwaysOn) return on ? null : 'off'
@@ -1116,19 +1124,20 @@ export class Machine implements DurableObject {
         await this.failed(me, 'snapshot', error)
       }
     }
-    const row = await this.env.DB.prepare('select backup_at, backup_key from machines where id = ?')
-      .bind(me.id)
-      .first<{ backup_at: number | null; backup_key: string | null }>()
-    const due = this.backupNow || (row?.backup_at ?? 0) < now - BACKUP_EVERY
-    if (how.backup && keeps && due) {
+    if (how.backup && keeps) {
       try {
-        const record = await capped(host.backup(me.id, HOME), how.limit, 'backup')
-        const key = keyOf(record)
-        await this.env.DB.prepare('update machines set backup = ?2, backup_key = ?3, backup_at = ?4 where id = ?1')
-          .bind(me.id, record, key, now)
-          .run()
-        if (row?.backup_key && row.backup_key !== key) await this.env.HOMES?.delete(row.backup_key)
-        await audit(this.env, me.id, 'backup')
+        const row = await this.env.DB.prepare('select backup_at, backup_key from machines where id = ?')
+          .bind(me.id)
+          .first<{ backup_at: number | null; backup_key: string | null }>()
+        if (this.backupNow || (row?.backup_at ?? 0) < now - BACKUP_EVERY) {
+          const record = await capped(host.backup(me.id, HOME), how.limit, 'backup')
+          const key = keyOf(record)
+          await this.env.DB.prepare('update machines set backup = ?2, backup_key = ?3, backup_at = ?4 where id = ?1')
+            .bind(me.id, record, key, now)
+            .run()
+          if (row?.backup_key && row.backup_key !== key) await this.env.HOMES?.delete(row.backup_key)
+          await audit(this.env, me.id, 'backup')
+        }
       } catch (error) {
         await this.failed(me, 'backup', error)
       }
@@ -1281,7 +1290,7 @@ export class Machine implements DurableObject {
       (kept === 'stopping' && !this.sleeping) ||
       (kept === 'starting' && !this.waking && !(await this.ctx.storage.get(PROVISION)))
     if (orphan) {
-      await this.ctx.storage.put(STATE, 'asleep')
+      await this.setState('asleep', (await this.down()) ?? undefined)
       return 'asleep'
     }
     return kept
@@ -1290,13 +1299,24 @@ export class Machine implements DurableObject {
     return (await this.ctx.storage.get<DownReason>(DOWN)) ?? null
   }
   private async setState(state: MachineState, reason?: DownReason): Promise<void> {
-    await this.ctx.storage.put(STATE, state)
-    if (reason) await this.ctx.storage.put(DOWN, reason)
-    else await this.ctx.storage.delete(DOWN)
+    const { storage } = this.ctx
+    await Promise.all([
+      storage.put(STATE, state),
+      reason ? storage.put(DOWN, reason) : storage.delete(DOWN),
+      ...(state === 'starting' ? [] : [storage.delete(PROVISION)]),
+    ])
+    this.everybody({ t: 'machine', state, ...(reason ? { reason } : {}) })
+    try {
+      await this.listed(state)
+    } catch (error) {
+      note('machine state', error, null)
+      await storage.setAlarm(Date.now() + MINUTE)
+    }
+  }
+  private async listed(state: MachineState): Promise<void> {
     const me = await this.me()
     if (!me) return
     await this.env.DB.prepare('update machines set state = ?2 where id = ?1').bind(me.id, state).run()
-    this.everybody({ t: 'machine', state, ...(reason ? { reason } : {}) })
     await askHub(this.env, me.user, 'machine', { 'x-orden-state': state })
   }
   private people(session: string, except?: WebSocket): void {
