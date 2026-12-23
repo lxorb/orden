@@ -60,8 +60,8 @@ describe('trading time records with the account', () => {
         else if (doing === 2 && windows < 2) {
           windows += 1
           void trade().finally(() => (windows -= 1))
-        } else waiting.splice(any(waiting.length || 1), 1)[0]?.()
-        await Promise.resolve()
+        } else waiting.splice(any(4) ? -1 : any(waiting.length || 1), 1)[0]?.()
+        for (let tick = 0; tick < 10; tick += 1) await Promise.resolve()
       }
       while (windows) {
         waiting.shift()?.()
