@@ -40,7 +40,6 @@ vi.mock('../../../workspace/src/api', () => ({
     noteText: (path: string) => Promise.resolve(disk.get(path) ?? null),
   },
 }))
-vi.mock('../../../link-index/src/api', () => ({ links: {} }))
 vi.mock('../../../scratchpad/src/api', () => ({
   pad: () => Promise.resolve({ where: () => Promise.resolve('') }),
 }))

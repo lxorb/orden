@@ -1,6 +1,6 @@
 import { providePort, type SyncStorePort } from '@orden/contracts'
 
-const QUIET: SyncStorePort = {
+export const QUIET: SyncStorePort = {
   engineReady: true,
   passing: false,
   pass: () => Promise.resolve(),

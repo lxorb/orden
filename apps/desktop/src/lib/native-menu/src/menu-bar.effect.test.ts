@@ -1,10 +1,6 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { flushSync } from 'svelte'
 
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  invoke: () => Promise.resolve(null),
-}))
 const { appMenuRows } = await import('./api')
 const { flatten } = await import('./native-menu')
 const { followDescribed } = await import('./native-menu-bar.svelte')

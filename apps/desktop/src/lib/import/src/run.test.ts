@@ -112,6 +112,7 @@ const ws = {
 let unreadable = ''
 let garbled = ''
 vi.mock('../../platform/src/tauri', () => ({
+  platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown>) => {
     const path = String(args.path)
     if (command === 'look_note') return Promise.resolve({ kind: wrote.has(path) ? 'unread' : 'gone' })
@@ -142,10 +143,6 @@ vi.mock('../../platform/src/tauri', () => ({
 vi.mock('../../workspace/src/api', () => ({
   workspace: ws,
   firstVisiting: () => Promise.resolve({ firstVisit: { fresh: false, answered: () => undefined } }),
-}))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
-vi.mock('../../link-index/src/api', () => ({
-  links: { noteSaved: () => undefined, cameBack: async () => undefined },
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 vi.mock('../../web-backend/src/api', () => ({ ownKeys: async () => ({ ownKeysTaken: () => null }) }))

@@ -47,7 +47,6 @@ vi.mock('./store.svelte', async (original) => ({
 vi.mock('./view/open', () => ({
   openChat: (path: string, how: unknown) => opened.push({ path, how }),
 }))
-vi.mock('../../sharing/src/api', () => ({ isShared: () => false }))
 const verbs = await import('./agent-verbs')
 const { protection } = await import('../../protect/src/api')
 const { chatSpaces } = await import('../../gates/src/api')

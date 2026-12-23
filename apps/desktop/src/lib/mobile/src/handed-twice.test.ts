@@ -8,7 +8,6 @@ const world = vi.hoisted(() => ({
   done: 0,
   handed: null as (() => void) | null,
 }))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 providePort('import.bring', {
   here: () => Promise.resolve(new Set()),
   browser: () => Promise.resolve([]),

@@ -1,11 +1,11 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { readBase } from '@orden/bases'
 import { render } from 'svelte/server'
 import { describe, expect, test, vi } from 'vitest'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => !path.startsWith('/theirs'),
-  trustsHtmlAt: () => true,
-}))
 const { kitFor } = await import('./kit')
 const { contextFor } = await import('./context')
 const { default: ViewHead } = await import('./ViewHead.svelte')
@@ -57,6 +57,7 @@ describe('a view whose base cannot be kept', () => {
     }
   })
   test('in a space shared to be read adds nothing either', () => {
+    theirs.add('/theirs')
     const kit = kitOf(false, '/theirs/a.md')
     expect(kit.writable).toBe(false)
     expect(kit.adds).toBe(false)

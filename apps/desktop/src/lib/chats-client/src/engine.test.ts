@@ -8,10 +8,6 @@ import { keepsRow } from './fold'
 import { Account, CHAT, chatRow, messageOf, random } from './test-account'
 import { comesBack, goesAway } from '../../../../test/away'
 
-vi.mock('../../platform/src/api', async (original) =>
-  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
-)
-
 interface Device {
   who: Who
   online: boolean

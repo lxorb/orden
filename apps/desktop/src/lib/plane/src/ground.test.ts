@@ -4,14 +4,6 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import type { CanvasNode } from '@orden/markdown/canvas'
 
-vi.mock('../../link-index/src/api', () => ({
-  links: {
-    version: 1,
-    index: (path: string | null) => ({ notes: [], path, read: () => Promise.resolve(null) }),
-    targetOf: () => null,
-    fileFor: () => null,
-  },
-}))
 vi.mock('../../modes/src/api', () => ({ choices: { exportAppearance: 'light' } }))
 const { readCanvas } = await import('@orden/markdown/canvas')
 const { inkOnPaper, isPaper, onPaper, paperInk, paperPalette, strokeOnPaper } = await import('./ground')

@@ -29,10 +29,6 @@ vi.mock('../../rows/src/rows.svelte', () => ({
     of: () => [],
   },
 }))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: () => true,
-  trustsHtmlAt: () => true,
-}))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 const { readHeld } = await import('./running')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')

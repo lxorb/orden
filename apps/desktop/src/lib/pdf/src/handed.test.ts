@@ -1,5 +1,9 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { plainWords } from '@orden/markdown/escapes'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
 interface World {
   asked: string[]
@@ -8,7 +12,6 @@ interface World {
   done: string[]
   active: string | null
   same: string | null
-  readOnly: string[]
   files: Record<string, string>
 }
 const world = vi.hoisted((): World => ({
@@ -18,7 +21,6 @@ const world = vi.hoisted((): World => ({
   done: [],
   active: 'work',
   same: null,
-  readOnly: [],
   files: {},
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -73,9 +75,6 @@ vi.mock('../../platform/src/tauri', async (actual) => ({
   },
 }))
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => !world.readOnly.some((root) => path.startsWith(root)),
-}))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     listen: (event: string, handler: () => void) => {
@@ -93,7 +92,7 @@ beforeEach(() => {
   world.done = []
   world.active = 'work'
   world.same = null
-  world.readOnly = []
+  theirs.clear()
   world.files = {}
 })
 test('listens before it asks, so no PDF falls between the two', async () => {
@@ -133,7 +132,7 @@ test('nothing but paths is read', async () => {
   ])
 })
 test('a PDF from outside goes past a space shared to be read, to one that is not', async () => {
-  world.readOnly = ['C:\\Orden\\Work']
+  theirs.add('C:\\Orden\\Work')
   await showPdfs(['C:\\Users\\me\\Downloads\\a.pdf'])
   expect(world.done).toEqual([
     'space home',
@@ -142,7 +141,7 @@ test('a PDF from outside goes past a space shared to be read, to one that is not
   ])
 })
 test('with every space shared to be read, it still opens unsaved', async () => {
-  world.readOnly = ['C:\\Orden\\Work', 'C:\\Orden\\Home']
+  theirs.add('C:\\Orden\\Work', 'C:\\Orden\\Home')
   await showPdfs(['C:\\Users\\me\\Downloads\\a.pdf'])
   expect(world.done).toEqual(['draft C:\\Users\\me\\Downloads\\a.pdf'])
 })

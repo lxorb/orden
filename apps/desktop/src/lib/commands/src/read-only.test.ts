@@ -1,10 +1,9 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
-const readOnly = new Set<string>()
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/sharing.svelte')>()),
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
-}))
 const { workspace } = await import('../../workspace/src/api')
 const { appCommands } = await import('./api')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')

@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
-  api: { saveSettings: () => Promise.resolve({ settings: {} }) },
-}))
 type Heard = (event: { key: string | null }) => void
 const windows: Heard[][] = []
 async function aWindow() {

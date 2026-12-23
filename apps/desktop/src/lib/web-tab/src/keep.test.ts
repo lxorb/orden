@@ -1,14 +1,14 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { changesIn } from '../../../../test/changes'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
 const files = new Map<string, string>()
 const written: string[] = []
 vi.mock('../../file-writes/src/api', () => changesIn(files, written))
 vi.mock('../../workspace/src/api', () => ({ workspace: {} }))
-const readOnly = new Set<string>()
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => !readOnly.has(path),
-}))
 const lockedPaths = new Set<string>()
 vi.mock('../../page-lock/src/api', () => ({
   pageLock: { state: (path: string) => (lockedPaths.has(path) ? 'locked' : null) },

@@ -38,11 +38,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return Promise.resolve(command === 'read_note' ? 'what is here' : undefined)
   }),
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
-  isNative: false,
-}))
 const { record } = await import('./record.svelte')
 function memoryStorage(): Storage {
   const store = new Map<string, string>()

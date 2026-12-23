@@ -1,8 +1,11 @@
+import { SpaceRoles } from '../../../../../test/roles'
+import { memoryStorage } from '../../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import './host-here'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
 const wrote = vi.hoisted(() => [] as string[])
-const readOnly = vi.hoisted(() => new Set<string>())
 const checked = vi.hoisted(() => [] as string[])
 vi.mock('../../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../../file-writes/src/api')>()),
@@ -17,18 +20,15 @@ vi.mock('../../../workspace/src/api', () => ({
     freeNameOnDisk: (_folder: string, wanted: string) => Promise.resolve(wanted),
     fileCame: () => Promise.resolve(),
     open: () => Promise.resolve(),
-    takesWritesAt: (...paths: string[]) => {
+    takesWritesAt: async (...paths: string[]) => {
       checked.push(...paths)
-      return Promise.resolve(paths.every((path) => ![...readOnly].some((root) => path.startsWith(`${root}/`))))
+      return paths.every((await import('../../../sharing/src/api')).canWriteAt)
     },
   },
   storeBeside: (_bytes: ArrayBuffer, beside: string, name: string) => {
     wrote.push(`${beside} + ${name}`)
     return Promise.resolve(name)
   },
-}))
-vi.mock('../../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path.startsWith(`${root}/`)),
 }))
 vi.mock('./source.svelte', () => ({
   store: () => ({

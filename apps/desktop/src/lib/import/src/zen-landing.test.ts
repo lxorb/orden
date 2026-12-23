@@ -1,3 +1,5 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { toBase64 } from '../../platform/src/bytes'
@@ -6,6 +8,8 @@ import type { Planned } from './plan'
 import type { Arriving } from './run.svelte'
 import { mozLz4Of, SIDEBAR } from './zen.fixture'
 import { ZEN_1_17, ZEN_1_17_PLACES } from './zen-versions.fixture'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
 const disk = new Map<string, string>()
 const written: { root: string; files: Planned[] }[] = []
@@ -47,10 +51,6 @@ vi.mock('./apply', () => ({
       plan.files.map((file) => ({ from: file.path, file, path: `${target.root}/${file.path}`, fresh: true })),
     )
   },
-}))
-const readOnly = new Set<string>()
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
 vi.mock('../../workspace/src/api', () => {
   let active: string | null = null

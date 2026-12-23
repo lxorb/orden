@@ -1,9 +1,11 @@
+import { SpaceRoles } from './roles'
 import '../src/lib/sync-ports'
 import { providePort } from '@orden/contracts'
 import { changeOf } from '@orden/scan/search/replace'
 import { writeShortcut } from '@orden/scan/shortcut'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { withLook } from './look'
+const shutRoots = new SpaceRoles()
 const { Disk, memoryStorage } = await import('./disk')
 const disk = new Disk()
 const { files } = disk
@@ -15,12 +17,6 @@ const OTHER = `${ROOT}/Other.md`
 const SHUT = `${ROOT}/sub/Shut.md`
 const LINK = `${ROOT}/Site.url`
 const COMING = `${ROOT}/Coming.md`
-const shutRoots = vi.hoisted(() => new Set<string>())
-const shut = (path: string) => [...shutRoots].some((root) => path === root || path.startsWith(`${root}/`))
-vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/sharing/src/api')>()),
-  canWriteAt: (path: string) => !shut(path),
-}))
 let meanwhile: { on: string; path?: string | undefined; run: () => unknown } | null = null
 const during = (on: string, path: string | undefined, run: () => unknown) => (meanwhile = { on, path, run })
 providePort('backend.web', {
@@ -69,7 +65,6 @@ beforeEach(async () => {
   await workspace.writesSettled()
   meanwhile = null
   shutRoots.clear()
-  providePort('writes.gate', { refuses: (path) => (shut(path) ? 'read' : null), holdsSpaceAt: () => false })
   disk.reset()
   for (const folder of [ROOT, HOME, `${ROOT}/sub`, `${ROOT}/pics`]) disk.folders.add(folder)
   files.set(PLAN, FIRST)

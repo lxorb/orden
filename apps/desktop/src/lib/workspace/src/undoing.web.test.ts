@@ -23,7 +23,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve(undefined)
   },
 }))
-vi.mock('../../link-index/src/api', () => ({ links: { noteSaved: () => undefined } }))
 const { putBack } = await import('./undoing')
 beforeEach(() => files.clear())
 describe('a delete undone in the browser after a note took its name', () => {

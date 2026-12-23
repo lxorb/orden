@@ -1,6 +1,8 @@
+import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { appliedEdits, type TextEdit as Edit } from '@orden/markdown/edits'
 import { frontMatterValue } from '@orden/markdown/front-matter'
+const readOnly = new SpaceRoles()
 
 vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const space = { id: 'work', name: 'Work', root: '/Work' }
@@ -110,10 +112,6 @@ vi.mock('../../file-writes/src/api', () => ({
     held.set(path, content)
     return Promise.resolve(true)
   },
-}))
-const readOnly = new Set<string>()
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
 const { appendNote, deleteFile, moveFile, newNote, openNote, runCommand, setProperty, syncNow, writeFile } =
   await import('./acts')

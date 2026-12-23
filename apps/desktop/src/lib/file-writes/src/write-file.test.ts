@@ -7,6 +7,7 @@ let alone = false
 let there = false
 let appears = false
 vi.mock('../../platform/src/tauri', () => ({
+  platform: () => 'linux',
   isNative: false,
   invoke: (command: string, args?: { taken?: string; fresh?: string }) => {
     order.push(command)
@@ -17,9 +18,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve(command === 'path_exists' ? there : undefined)
   },
   joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
-}))
-vi.mock('../../link-index/src/api', () => ({
-  links: { noteSaved: (path: string) => void order.push(`index ${path}`) },
 }))
 vi.mock('../../platform/src/windows', () => ({
   windows: {
@@ -39,6 +37,8 @@ vi.mock('../../platform/src/windows', () => ({
   },
 }))
 const { writeIfAbsent } = await import('./api')
+const { links } = await import('../../link-index/src/api')
+links.hearSaves((path) => order.push(`index ${path}`))
 afterEach(() => {
   order.length = 0
   said.length = 0

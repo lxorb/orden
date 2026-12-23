@@ -28,12 +28,6 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 vi.mock('../../protect/src/api', () => ({ protection: { agentsMay: () => true } }))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: () => true,
-  reachedAs: () => null,
-  reachedByOthers: () => false,
-  reachedByOthersIn: () => false,
-}))
 const { editBase } = await import('./tasks')
 afterEach(() => {
   disk.unread = false

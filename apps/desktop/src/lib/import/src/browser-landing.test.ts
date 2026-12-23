@@ -62,7 +62,6 @@ vi.mock('./apply', () => ({
 providePort('web.pages', {
   ...webPages(),
 })
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../workspace/src/api', () => {
   let active: string | null = null
   return {

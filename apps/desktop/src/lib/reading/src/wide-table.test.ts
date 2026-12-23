@@ -1,14 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 
-vi.mock('../../link-index/src/api', () => ({
-  links: { spaceOf: () => null, targetOf: () => null, embedNote: () => Promise.resolve(null) },
-  notePicture: (src: string) => src,
-  picturesOf: () => () => null,
-  queryRowsHtml: () => Promise.resolve(null),
-}))
-vi.mock('../../workspace/src/api', () => ({ keptCoverOf: () => null }))
 const { readingHtml } = await import('./render')
 const SHEET = join(import.meta.dirname, '../../../../../../packages/themes/src/base.css')
 const READING = join(import.meta.dirname, 'Reading.svelte')

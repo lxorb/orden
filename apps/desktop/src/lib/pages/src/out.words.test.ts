@@ -54,13 +54,6 @@ vi.mock('../../pdf/src/raster', () => ({
   paperPicture: (at: { file: string }) =>
     Promise.resolve(at.file === 'Reading.pdf' ? 'data:image/png;base64,UEFHRQ==' : null),
 }))
-vi.mock('../../link-index/src/api', () => ({
-  links: {
-    version: 1,
-    index: (path: string | null) => ({ notes: [], path, read: () => Promise.resolve(null) }),
-    targetOf: () => null,
-  },
-}))
 const { laidOf, pagesOutOf, pagesPdf, pageSvg } = await import('./out')
 const out = (canvas: Canvas) => ({ canvas, palette: {}, reach: EVERYWHERE, name: 'P', path: '/s/P.pages', root: '/s' })
 function note(pattern: PageNode['pattern'] = 'blank'): Canvas {

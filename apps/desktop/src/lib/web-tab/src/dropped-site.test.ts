@@ -1,5 +1,9 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { providePort, WriteRefused } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
 const written: { path: string; content: string }[] = []
 const GATED = '/Gated'
@@ -12,9 +16,7 @@ vi.mock('../../file-writes/src/api', async (original) => ({
   },
 }))
 const READ = '/Theirs'
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => path !== READ && !path.startsWith(`${READ}/`),
-}))
+theirs.add(READ)
 const { linkWords, siteDropped } = await import('./dropped-site')
 const sites = {
   activeSpace: null,

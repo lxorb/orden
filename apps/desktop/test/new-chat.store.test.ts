@@ -2,7 +2,7 @@ import { registerTabKind } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const CHAT = `c_${'0'.repeat(32)}`
-const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk, readOnly: false }))
+const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk }))
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   isDesktop: true,
@@ -13,10 +13,6 @@ const makes = vi.fn((_space: string) => Promise.resolve({ v: 1, chat: CHAT }))
 vi.mock('../src/lib/chats-client/src/http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/chats-client/src/http')>()),
   makeChat: makes,
-}))
-vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/sharing/src/sharing.svelte')>()),
-  canWriteAt: () => !held.readOnly,
 }))
 vi.mock('../src/lib/chats-client/src/store.svelte', async () => {
   const { placesHere } = await import('../src/lib/chats-client/src/places-here.svelte')
@@ -37,7 +33,7 @@ const { named } = await import('../src/lib/chats-client/src/view/categories.svel
 const { chatsView } = await import('../src/lib/chats-client/src/view/chats-view.svelte')
 const { chatSpaces } = await import('../src/lib/gates/src/api')
 Object.defineProperty(account, 'me', { get: () => 'token' })
-const remote = (id: string, chats: boolean) => ({ id, name: id, role: 'owner', shared: false, chats }) as never
+const remote = (id: string, chats: boolean, role = 'owner') => ({ id, name: id, role, shared: false, chats }) as never
 const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)
 const failed = vi.spyOn(busy, 'failed')
 const idFor = vi.spyOn(sync, 'remoteIdFor')
@@ -45,7 +41,6 @@ vi.spyOn(sync, 'wrote').mockImplementation(() => undefined)
 vi.spyOn(sync, 'pass').mockResolvedValue(true)
 beforeEach(async () => {
   held.disk.reset()
-  held.readOnly = false
   folders.add('/space/Work')
   files.set('/space/Work/Plan.md', '# Plan')
   files.set('/space/Taken.chat', '{"v":1,"chat":"c_other"}\n')
@@ -98,7 +93,12 @@ describe('no chat is made, and no tab', () => {
       () => makeChat('/space', 'Team'),
       offHere,
     ],
-    ['in a space shared to be read', () => (held.readOnly = true), () => nameNewChat(), null],
+    [
+      'in a space shared to be read',
+      () => (account.spaces = [remote('here', true, 'read')]),
+      () => nameNewChat(),
+      null,
+    ],
     [
       'left unnamed',
       () => undefined,

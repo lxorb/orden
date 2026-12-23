@@ -19,13 +19,6 @@ vi.mock('../../pdf/src/raster', () => ({
   sharpness: (_width: number, _height: number, wanted: number) => wanted,
   paperPicture: () => Promise.resolve(null),
 }))
-vi.mock('../../link-index/src/api', () => ({
-  links: {
-    version: 1,
-    index: (path: string | null) => ({ notes: [], path, read: () => Promise.resolve(null) }),
-    targetOf: () => null,
-  },
-}))
 const { laidOf, pageSvg } = await import('./out')
 const { paperPalette } = await import('../../plane/src/api')
 const DARK = { text: '#dde2ea', surface: '#14171c', bg: '#0e1013', line: '#2f3641', dot: '#2b323d' }

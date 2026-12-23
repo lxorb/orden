@@ -15,15 +15,6 @@ vi.mock('../../workspace/src/api', async (original) => {
     },
   }
 })
-vi.mock('../../sharing/src/api', async (original) => ({
-  ...(await original<typeof import('../../sharing/src/api')>()),
-  canWriteAt: () => true,
-}))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
-  invoke: () => Promise.resolve(null),
-  onDisk: () => Promise.resolve(false),
-}))
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),
   writeNewNote: (path: string, text: string) => {

@@ -1,3 +1,5 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { rowsOf } from '@orden/bases/rows'
 import { scanRows } from '@orden/bases/scan'
 import { scanNote } from '@orden/scan/note'
@@ -9,12 +11,9 @@ import { links } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
 import { workspace } from '../../workspace/src/api'
 import { loadViewTab } from '../src/api'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
-let writable = true
-vi.mock('../../sharing/src/api', async (original) => ({
-  ...(await original<typeof import('../../sharing/src/api')>()),
-  canWriteAt: () => writable,
-}))
 const write = vi.hoisted(() => vi.fn<typeof import('../src/act').writeRow>())
 vi.mock('../src/act', async (original) => ({
   ...(await original<typeof import('../src/act')>()),
@@ -31,7 +30,7 @@ let made: ReturnType<typeof mount> | null = null
 beforeEach(() => {
   workspace.changeSpaces(() => [{ id: 'space', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 'space'
-  writable = true
+  theirs.clear()
   hear = []
   saved = []
   write.mockReset().mockResolvedValue(true)
@@ -132,7 +131,7 @@ test('an edit taken away from under the person gives the rows back, in a browser
   expect(words()).toEqual(['b.md'])
 })
 test('a cell that may not be written holds neither the rows nor the arrow keys', async () => {
-  writable = false
+  theirs.add('/space')
   await shown(NOTES, [priced('a.md', 1), priced('b.md', 2)])
   edit(1)
   press('ArrowLeft')

@@ -1,5 +1,9 @@
+import { SpaceRoles } from '../../../../../test/roles'
+import { memoryStorage } from '../../../../../test/disk'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { newThread } from '../chat/threads'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
 const TEXTS: Record<string, string> = {
   '/own/mine.md': '---\ncommand: mine\nmode: full\n---\nMine.',
@@ -11,8 +15,6 @@ const TEXTS: Record<string, string> = {
 const front = { root: '/own' }
 const asked: string[] = []
 let cut = false
-const others = { reach: (path: string | null) => !!path?.startsWith('/team/') }
-vi.mock('../../../link-index/src/api', () => ({ links: { version: 0 } }))
 vi.mock('../../../workspace/src/api', () => ({
   workspace: {
     get activeSpace() {
@@ -45,14 +47,12 @@ vi.mock('../../../protect/src/api', () => ({
     agentsMay: (path: string) => !shut.has(path),
   },
 }))
-vi.mock('../../../sharing/src/api', () => ({
-  reachedByOthers: (path: string | null) => others.reach(path),
-}))
 const { found, foundNamed, fromOthers, wordsOf } = await import('./found')
 const { instructionsFor } = await import('./instructions')
 beforeEach(() => {
   front.root = '/own'
-  others.reach = (path) => !!path?.startsWith('/team/')
+  theirs.clear()
+  theirs.share('/team')
 })
 test('asks a space again after a search that did not finish, and not after one that did', async () => {
   cut = true
@@ -71,7 +71,7 @@ test('finds the notes of the space asked about, the one in front by default', as
 test('asks who can reach the space each time, not once when the note was found', async () => {
   const mine = await foundNamed('command', 'mine')
   expect(mine && (await fromOthers(mine.path))).toBe(false)
-  others.reach = () => true
+  theirs.share('/own')
   expect(mine && (await fromOthers(mine.path))).toBe(true)
 })
 test("marks a collaborator's words, and leaves the reader's own as they are", async () => {

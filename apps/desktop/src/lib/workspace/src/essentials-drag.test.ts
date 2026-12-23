@@ -1,5 +1,7 @@
+import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+const readOnly = new SpaceRoles()
 
 const sent: { command: string; from?: unknown; to?: unknown }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -15,11 +17,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   },
 }))
 vi.stubGlobal('localStorage', memoryStorage())
-const readOnly = vi.hoisted(() => new Set<string>())
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/sharing.svelte')>()),
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
-}))
 const { workspace } = await import('./api')
 const { place, unkeepInto } = await import('./essentials.svelte')
 type Entry = import('./api').Entry

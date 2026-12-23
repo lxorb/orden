@@ -1,8 +1,12 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 // @vitest-environment jsdom
 import { EditorState, EditorView } from '@orden/editor'
 import { select } from '@orden/editor/agent-hands'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
 interface FakeTab {
   id: string
@@ -38,7 +42,6 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const locked = new Set<string>()
-const othersWrite = new Set<string>()
 vi.mock('../../protect/src/api', () => ({
   protection: { agentsMay: (path: string) => !locked.has(path) },
 }))
@@ -68,11 +71,6 @@ vi.mock('../../agent-verbs/src/api', async (original) => ({
     if (!tab) throw new Error('no tab')
     return { tab, relative: tab.note.path }
   },
-}))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: () => true,
-  reachedAs: (path: string | null) => (path !== null && othersWrite.has(path) ? 'space' : null),
-  reachedByOthersIn: () => false,
 }))
 const { noteEditor, keepMarksOf } = await import('./editor')
 const open: EditorView[] = []
@@ -139,7 +137,7 @@ describe('a note’s editor', () => {
       selections: [{ anchor: { line: 2, ch: 0 }, head: { line: 2, ch: 6 } }],
     }
     expect(await noteEditor(call({ tab: 'n1', op: 'selection' }))).not.toHaveProperty('untrusted')
-    othersWrite.add('/s/Work/Plan.md')
+    theirs.share('/s/Work')
     try {
       expect(await noteEditor(call({ tab: 'n1', op: 'selection' }))).toMatchObject({
         untrusted: 'shared space Work',
@@ -149,7 +147,7 @@ describe('a note’s editor', () => {
         untrusted: 'shared space Work',
       })
     } finally {
-      othersWrite.clear()
+      theirs.clear()
     }
   })
   test('at most 500 selections are set or read, with at most 20000 characters of their words', async () => {

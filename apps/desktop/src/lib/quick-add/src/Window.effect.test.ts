@@ -8,10 +8,6 @@ const world = vi.hoisted(() => {
   }
 })
 let visible: DocumentVisibilityState = 'visible'
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
-  invoke: () => Promise.resolve(),
-}))
 class Channel {
   onmessage: ((event: MessageEvent) => void) | null = null
   constructor() {

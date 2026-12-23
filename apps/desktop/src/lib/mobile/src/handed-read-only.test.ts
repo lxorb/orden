@@ -1,9 +1,13 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { readShared } from '../../import/src/api'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
+theirs.add('/theirs')
 
 const world = vi.hoisted(() => ({
-  readOnly: ['/theirs'] as string[],
   spaces: [] as { id: string; name: string; root: string }[],
   chosen: null as { root: string; into: string; title: string; where: string } | null,
   asked: 0,
@@ -11,9 +15,6 @@ const world = vi.hoisted(() => ({
   said: [] as string[],
   shared: 'a link',
   done: 0,
-}))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => !world.readOnly.some((root) => path.startsWith(root)),
 }))
 const imported: { title: string; root: string; into: string | undefined }[] = []
 providePort('import.bring', {
@@ -80,7 +81,6 @@ const THEIRS = { id: 'theirs', name: 'Theirs', root: '/theirs' }
 const MINE = { id: 'mine', name: 'Mine', root: '/mine' }
 beforeEach(() => {
   imported.length = 0
-  world.readOnly = ['/theirs']
   world.spaces = [THEIRS, MINE]
   world.chosen = { root: '/mine', into: '', title: 'a link', where: 'Mine' }
   world.asked = 0

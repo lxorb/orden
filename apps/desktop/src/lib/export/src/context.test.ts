@@ -1,3 +1,5 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 // @vitest-environment jsdom
 import { EVERYWHERE } from '@orden/contracts'
 import { contrastCss } from '@orden/themes/contrast'
@@ -5,10 +7,11 @@ import { graphiteCss } from '@orden/themes/graphite'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { stamped, theme } from '../../theme/src/api'
 import '../../theme-ports'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
 const world = vi.hoisted(() => ({
   active: null as { doc: string; name: string; path: string | null; note: object } | null,
-  trusts: true,
   asked: 0,
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -22,7 +25,6 @@ vi.mock('../../workspace/src/api', () => ({
     protection: { locked: () => false },
   },
 }))
-vi.mock('../../sharing/src/api', () => ({ trustsHtmlIn: () => world.trusts }))
 vi.mock('../../modes/src/api', () => ({
   choices: { page: undefined, exportAppearance: 'light' },
 }))
@@ -38,10 +40,6 @@ vi.mock('../../link-index/src/api', () => ({
   picturesWrittenOut: (source: string) => source,
   picturePath: (src: string) =>
     ({ 'R&D.png': '/space/Notes/R&D.png', 'attachments/cat.png': '/space/attachments/cat.png' })[src] ?? null,
-}))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
-  imagePath: () => null,
 }))
 const lands = vi.hoisted(() => new Map<string, string>())
 const themeFiles = vi.hoisted(() => new Map<string, string>())
@@ -62,7 +60,7 @@ vi.mock('../../platform/src/tauri', () => ({
   assetPath: () => null,
 }))
 const { openTarget, renderOptions } = await import('./context')
-const open = (path: string | null) => ({ doc: '# Plan', name: 'Plan.md', path, note: {} })
+const open = (path: string | null) => ({ doc: '# Plan', name: 'Plan.md', path, note: { path, shared: null } })
 test('the open note is read after everything holding words of its own has handed them over', () => {
   world.active = open('Notes/plan.canvas')
   const before = world.asked
@@ -71,8 +69,8 @@ test('the open note is read after everything holding words of its own has handed
 })
 describe('the render options for the open note', () => {
   test('show its HTML as characters when it is somebody else’s', async () => {
-    world.active = open('Shared/plan.md')
-    world.trusts = false
+    world.active = open('/theirs/plan.md')
+    theirs.share('/theirs')
     expect((await renderOptions(openTarget(), EVERYWHERE)).escapeHtml).toBe(true)
   })
   test('find a picture where the note shows it, and leave one nowhere as written', async () => {
@@ -83,12 +81,10 @@ describe('the render options for the open note', () => {
   })
   test('leave it markup when it is the reader’s own', async () => {
     world.active = open('Notes/plan.md')
-    world.trusts = true
     expect((await renderOptions(openTarget(), EVERYWHERE)).escapeHtml).toBe(false)
   })
   test('look a picture up by the name it has, not as the page writes it', async () => {
     world.active = open('Notes/plan.md')
-    world.trusts = true
     expect(await (await renderOptions(openTarget(), EVERYWHERE)).resolveImage?.('R&amp;D.png')).toBe(
       '/space/Notes/R&D.png',
     )

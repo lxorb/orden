@@ -1,12 +1,9 @@
+import { SpaceRoles } from '../../../../test/roles'
 import { afterEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+const theirs = new SpaceRoles()
 
 vi.stubGlobal('localStorage', memoryStorage())
-const writable = { yes: true }
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/api')>()),
-  canWriteAt: () => writable.yes,
-}))
 const { prompt } = await import('../../ui-kit/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { renameShown } = await import('./rename')
@@ -25,7 +22,7 @@ function draft() {
 }
 afterEach(() => {
   vi.restoreAllMocks()
-  writable.yes = true
+  theirs.clear()
   workspace.tabs = []
 })
 test('asks for the name the note has and gives it the one typed', async () => {
@@ -52,7 +49,7 @@ test('names a draft without a file, and asks nothing where the note may not be w
   await renameShown(tab)
   expect(tab.note.name).toBe('Heron')
   tab.note.path = '/space/Wren.md'
-  writable.yes = false
+  theirs.add('/space')
   const asked = answers('Kite')
   await renameShown(tab)
   expect(asked).not.toHaveBeenCalled()

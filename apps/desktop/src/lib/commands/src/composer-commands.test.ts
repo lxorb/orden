@@ -1,12 +1,10 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import type { EditorView } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
-const readOnly = new Set<string>()
-const writable = (path: string) => ![...readOnly].some((root) => path.startsWith(`${root}/`))
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: writable,
-  canWriteIn: (note: { path: string | null } | null) => !note?.path || writable(note.path),
-}))
 const workspace = vi.hoisted(() => ({
   activeSpace: null as { id: string; name: string; root: string } | null,
   active: null as { path: string | null; note: { path: string | null; shared: null } } | null,

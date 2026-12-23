@@ -15,7 +15,6 @@ vi.mock('../../workspace/src/api', () => ({
   },
   spaceMoving: () => Promise.resolve({ moveToSpace: () => Promise.resolve(world.answer) }),
 }))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 const { spacesOf, toSpace } = await import('./to-space')
 type Tab = Parameters<typeof spacesOf>[0][number]
 test('the spaces a tab may go to count the space the tab is in, not only its file', () => {

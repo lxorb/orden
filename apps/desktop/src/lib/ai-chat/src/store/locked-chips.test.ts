@@ -18,10 +18,6 @@ vi.mock('@orden/contracts', async (original) => ({
       Promise.resolve({ url: 'https://x.example/', title: `page of ${tab}`, html: '<p>words</p>' }),
   }),
 }))
-vi.mock('../../../sharing/src/api', () => ({
-  reachedByOthers: () => false,
-  reachedByOthersIn: () => false,
-}))
 vi.mock('../../../workspace/src/api', () => ({
   workspace: {
     spaces: [WORK],
@@ -35,7 +31,6 @@ vi.mock('../../../workspace/src/api', () => ({
     tabs: [{ id: 'tab-bank', kind: 'web', path: '/notes/Work/Private/Bank.url' }],
   },
 }))
-vi.mock('../../../link-index/src/api', () => ({ links: {} }))
 vi.mock('../../../scratchpad/src/api', () => ({
   pad: () => Promise.resolve({ where: () => Promise.resolve('') }),
 }))

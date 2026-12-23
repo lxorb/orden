@@ -1,5 +1,9 @@
+import { SpaceRoles } from '../../../../test/roles'
+import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { PickedFile } from '@orden/contracts'
+vi.stubGlobal('localStorage', memoryStorage())
+const readOnly = new SpaceRoles()
 
 const crate = {
   trashPaths: vi.fn((paths: string[]) => Promise.resolve(paths.map((path) => ({ path, back: path, at: 1 })))),
@@ -63,10 +67,6 @@ vi.mock('../../workspace/src/api', () => ({
   fileAsking,
   notices: () => Promise.resolve({ gateNote }),
   SHARED_TO_READ: 'This folder is shared with you to read',
-}))
-const readOnly = new Set<string>()
-vi.mock('../../sharing/src/api', () => ({
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
 const asked: string[] = []
 let answer: string | null = 'keep'
