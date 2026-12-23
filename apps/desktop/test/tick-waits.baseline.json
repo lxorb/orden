@@ -1,4 +1,5 @@
 {
+  "apps/desktop/src/lib/collab-rooms/test/lent-words.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/gone-source.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/runner-named.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/runner-windows.test.ts": 1,
