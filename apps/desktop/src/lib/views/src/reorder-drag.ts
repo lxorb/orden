@@ -3,6 +3,7 @@ export interface Carry {
   id: string
   among: string
   across?: boolean
+  touch?: boolean
   place: (moving: string, target: string, after: boolean) => void
 }
 function landsAfter(at: number, start: number, size: number): boolean {
@@ -14,11 +15,9 @@ export function reorderDrag(node: HTMLElement, start: Carry) {
   let lifted = false
   let over: { row: HTMLElement; after: boolean } | null = null
   const mark = (next: typeof over) => {
-    over?.row.classList.remove('is-above', 'is-below', 'is-before', 'is-after')
+    over?.row.classList.remove('is-before', 'is-after')
     over = next
-    over?.row.classList.add(
-      over.after ? (carry.across ? 'is-after' : 'is-below') : carry.across ? 'is-before' : 'is-above',
-    )
+    over?.row.classList.add(over.after ? 'is-after' : 'is-before')
   }
   const carried = () => node.closest<HTMLElement>(`[data-${carry.among}]`) ?? node
   const lift = () => {
@@ -76,7 +75,7 @@ export function reorderDrag(node: HTMLElement, start: Carry) {
     end(false)
   }
   const down = (event: PointerEvent) => {
-    if (!carry.id || event.button !== 0 || event.pointerType === 'touch') return
+    if (!carry.id || event.button !== 0 || (event.pointerType === 'touch' && !carry.touch)) return
     if (event.target instanceof Element && event.target.closest('input, .twist')) return
     from = { x: event.clientX, y: event.clientY }
     window.addEventListener('pointermove', move, { passive: false })

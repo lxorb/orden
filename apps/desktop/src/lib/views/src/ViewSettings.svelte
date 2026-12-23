@@ -3,7 +3,7 @@
   import { type MenuEntry, segmented } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import { CARD_SIZES, sizeOf } from './board'
-  import { carryRow } from './carry-row'
+  import { reorderDrag } from './reorder-drag'
   import { displayName, knownProperties } from './columns'
   import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
   import type { Kit } from './kit'
@@ -135,9 +135,12 @@
   <div class="shown">
     {#each listed as one (one)}
       {@const on = live.columns.includes(one)}
-      <div class="property" data-carries={on ? one : undefined}>
-        <span class="grip" class:off={!on} aria-hidden="true" onpointerdown={(event) => on && carryRow(event, place)}
-          >⠿</span
+      <div class="property" data-shown={on ? one : undefined}>
+        <span
+          class="grip"
+          class:off={!on}
+          aria-hidden="true"
+          use:reorderDrag={{ id: on ? one : '', among: 'shown', touch: true, place }}>⠿</span
         >
         <div class="orden-setting pressable" role="switch" tabindex="0" {...toggle(on, () => shows(one, !on))}>
           <span class="name">{propertyName(one, live.base ? displayName(live.base, one) : undefined)}</span>

@@ -3,7 +3,7 @@
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { asOneUndo, writeEach } from './act'
-  import { carryRow } from './carry-row'
+  import { reorderDrag } from './reorder-drag'
   import { bare, optionAt, optionsAt } from './columns'
   import { addOption, type Changes, placed, removeOption, setBaseOrden, setOption, setOptions } from './edit'
   import type { Kit } from './kit'
@@ -66,8 +66,12 @@
 {:else}
   <div class="options">
     {#each options as option (option.value)}
-      <div class="row" data-carries={option.value}>
-        <span class="grip" aria-hidden="true" onpointerdown={(event) => carryRow(event, place)}>⠿</span>
+      <div class="row" data-option={option.value}>
+        <span
+          class="grip"
+          aria-hidden="true"
+          use:reorderDrag={{ id: option.value, among: 'option', touch: true, place }}>⠿</span
+        >
         <ToneDot
           tone={option.tone}
           ontone={(tone: string | null) => change(option.value, { tone: tone ?? undefined })}
