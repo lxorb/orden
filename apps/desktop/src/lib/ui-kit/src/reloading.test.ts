@@ -239,6 +239,20 @@ describe('a piece that did not arrive', () => {
     expect(serve).toHaveBeenCalledTimes(2)
     expect(reload).toHaveBeenCalledOnce()
   })
+  test.each([true, false])(
+    'with the site out of reach, says so at once only where nobody caught it: %s',
+    async (uncaught) => {
+      serve.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+      const { reloading } = await watching()
+      const reason = new TypeError('Failed to fetch dynamically imported module: /assets/ops-9f.js')
+      preloadError(reason)
+      if (uncaught) events.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }))
+      await after(0)
+      expect(reloading.shown).toBe(uncaught)
+      reloading.again()
+      expect(reloading.shown).toBe(false)
+    },
+  )
   test('offers Reload when what answers did not arrive either', async () => {
     vi.doMock('./reload-when', () => {
       throw new TypeError('Failed to fetch dynamically imported module')

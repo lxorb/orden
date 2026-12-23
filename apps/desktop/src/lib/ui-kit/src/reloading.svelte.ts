@@ -20,7 +20,8 @@ class Reloading {
   private leaving = false
   private settled: (() => Promise<boolean>) | null = null
   private readonly waiting = new SvelteMap<object, Waiting>()
-  private site: 'unasked' | 'asking' | 'answered' | 'silent' = 'unasked'
+  private site = $state<'unasked' | 'asking' | 'answered' | 'silent'>('unasked')
+  private wanted = $state(false)
   private pressed = false
   private readonly holders = new Set<() => boolean>()
   holds(busy: () => boolean): () => void {
@@ -31,7 +32,7 @@ class Reloading {
     return this.due || (this.offered && (this.tried || this.strays.size > 0))
   }
   get shown(): boolean {
-    return this.loose || (this.offered && this.strays.size > 0)
+    return this.loose || ((this.offered || (this.wanted && this.site === 'silent')) && this.strays.size > 0)
   }
   knows(error: unknown): void {
     this.strays.delete(error)
@@ -62,6 +63,7 @@ class Reloading {
     this.strays.clear()
     this.offered = false
     if (this.site !== 'asking') this.site = 'unasked'
+    this.wanted = false
   }
   private retry(which: (one: Waiting) => boolean): boolean {
     const going = [...this.waiting].filter(([, one]) => which(one))
@@ -88,6 +90,9 @@ class Reloading {
       this.strays.add(payload)
       ask()
     }
+    const unheard = (event: Event) => {
+      if (unloaded((event as PromiseRejectionEvent).reason)) this.wanted = true
+    }
     const back = () => {
       if (!this.retry((one) => !one.asked) && this.site === 'silent') ask()
     }
@@ -99,11 +104,13 @@ class Reloading {
       this.pressed = event.type === 'pointerdown'
     }
     addEventListener('vite:preloadError', missed)
+    addEventListener('unhandledrejection', unheard)
     addEventListener('online', back)
     addEventListener('offline', gone)
     for (const one of PRESSES) addEventListener(one, press, { capture: true, passive: true })
     return () => {
       removeEventListener('vite:preloadError', missed)
+      removeEventListener('unhandledrejection', unheard)
       removeEventListener('online', back)
       removeEventListener('offline', gone)
       for (const one of PRESSES) removeEventListener(one, press, true)

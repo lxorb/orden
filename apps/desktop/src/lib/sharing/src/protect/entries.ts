@@ -1,15 +1,12 @@
 import Bot from 'lucide/dist/esm/icons/bot.mjs'
 import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
 import { workspaceView } from '@orden/contracts'
-import { busy } from '../../../ui-kit/src/api'
 import type { IconNode } from 'lucide'
 import type { MenuItem } from '../../../ui-kit/src/api'
 import { relativeTo, samePath, spaceHolding, within } from '../../../platform/src/api'
 import { unlocks, protection } from '../../../protect/src/api'
 
 const unlocking = () => import('./unlocking')
-const failed = (error: unknown) =>
-  busy.failed(`That did not work: ${error instanceof Error ? error.message : String(error)}`)
 export const LOCK_MARK: IconNode = [
   ['rect', { width: '18', height: '11', x: '3', y: '11', rx: '2', ry: '2' }],
   ['path', { d: 'M7 11V7a5 5 0 0 1 10 0v4' }],
@@ -58,7 +55,7 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
         id: 'unprotect',
         label: 'Remove protection',
         icon: LockOpen,
-        run: () => void unlocking().then((one) => one.unprotect(root, path), failed),
+        run: () => void unlocking().then((one) => one.unprotect(root, path)),
       },
     ]
   }
@@ -68,7 +65,7 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
       id: 'protect',
       label: 'Protect',
       icon: LOCK_MARK,
-      run: () => void unlocking().then((one) => one.protect(root, path), failed),
+      run: () => void unlocking().then((one) => one.protect(root, path)),
     },
   ]
 }
