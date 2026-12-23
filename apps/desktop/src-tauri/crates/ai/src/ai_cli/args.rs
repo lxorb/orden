@@ -4,7 +4,10 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::ai_agent::in_mode;
 pub use crate::ai_agent::Mode;
+use crate::mcp::host::reads_only;
+use crate::mcp::tools::{table, Tool as Offered};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -102,23 +105,11 @@ impl Effort {
         })
     }
 }
-#[derive(Deserialize)]
-struct Row {
-    name: String,
-    #[serde(default)]
-    annotations: Value,
-}
-fn table() -> Vec<Row> {
-    serde_json::from_str(crate::mcp::tools::TABLE).unwrap_or_default()
-}
 pub fn kept_out(without: &[String], only: Option<&[String]>) -> Vec<String> {
     let mut out = without.to_vec();
     if let Some(only) = only {
-        for row in table() {
-            if !only.contains(&row.name) && !out.contains(&row.name) {
-                out.push(row.name);
-            }
-        }
+        let names = table().iter().map(|tool| &tool.name);
+        out.extend(names.filter(|name| !only.contains(name) && !without.contains(name)).cloned());
     }
     out
 }
@@ -132,11 +123,10 @@ pub fn left_out(mode: Option<Mode>, without: &[String]) -> String {
     mode.map(|mode| tools_of(mode, without).1.join(",")).unwrap_or_default()
 }
 pub fn tools_of(mode: Mode, without: &[String]) -> (Vec<String>, Vec<String>) {
-    let (listed, left): (Vec<Row>, Vec<Row>) = table().into_iter().partition(|row| {
-        let reads = row.annotations["readOnlyHint"].as_bool() == Some(true);
-        crate::ai_agent::in_mode(mode, &row.name, reads) && !without.contains(&row.name)
+    let (listed, left): (Vec<&Offered>, Vec<&Offered>) = table().iter().partition(|tool| {
+        in_mode(mode, &tool.name, reads_only(tool)) && !without.contains(&tool.name)
     });
-    let names = |rows: Vec<Row>| rows.into_iter().map(|row| row.name).collect();
+    let names = |tools: Vec<&Offered>| tools.into_iter().map(|tool| tool.name.clone()).collect();
     (names(listed), names(left))
 }
 pub const SERVER: &str = "orden";
@@ -177,23 +167,19 @@ pub fn checked_model(model: Option<&str>) -> Result<Option<&str>, String> {
     }
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Caps {
-    flags: Vec<String>,
-}
+pub struct Caps(BTreeSet<String>);
 impl Caps {
     pub fn from_help(help: &str) -> Self {
-        let mut flags: Vec<String> = help
-            .split(|one: char| !(one.is_ascii_alphanumeric() || one == '-'))
-            .filter(|word| word.len() > 2 && word.starts_with("--"))
-            .map(str::to_owned)
-            .collect();
-        flags.sort_unstable();
-        flags.dedup();
-        Self { flags }
+        let words = help.split(|one: char| !(one.is_ascii_alphanumeric() || one == '-'));
+        let flags = words.filter(|word| word.len() > 2 && word.starts_with("--"));
+        Self(flags.map(str::to_owned).collect())
     }
     fn has(&self, flag: &str) -> bool {
-        self.flags.binary_search_by(|one| one.as_str().cmp(flag)).is_ok()
+        self.0.contains(flag)
     }
+}
+fn with(args: &mut Vec<String>, flag: &str, value: Option<&str>) {
+    args.extend(value.into_iter().flat_map(|value| [flag, value]).map(str::to_owned));
 }
 fn claude_base(input: bool, partial: bool) -> Vec<String> {
     let mut args = vec!["-p".to_owned()];
@@ -215,12 +201,9 @@ pub fn ask(model: Option<&str>, caps: &Caps) -> Result<Vec<String>, String> {
     let mut args = claude_base(false, true);
     args.extend(["--system-prompt".to_owned(), SYSTEM.to_owned()]);
     args.extend(present(caps, &["--no-session-persistence", "--safe-mode"]));
-    if caps.has("--permission-prompts") {
-        args.extend(["--permission-prompts".to_owned(), "none".to_owned()]);
-    }
-    if let Some(model) = model {
-        args.extend(["--model".to_owned(), model.to_owned()]);
-    }
+    let nobody = caps.has("--permission-prompts").then_some("none");
+    with(&mut args, "--permission-prompts", nobody);
+    with(&mut args, "--model", model);
     Ok(args)
 }
 pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<String>, String> {
@@ -245,20 +228,14 @@ pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<St
             args.extend(["--disallowedTools".to_owned(), named(&left)]);
         }
     }
-    if caps.has("--permission-mode") {
-        args.extend(["--permission-mode".to_owned(), "dontAsk".to_owned()]);
-    }
-    if caps.has("--permission-prompts") {
-        args.extend(["--permission-prompts".to_owned(), "none".to_owned()]);
-    }
+    let mode = caps.has("--permission-mode").then_some("dontAsk");
+    with(&mut args, "--permission-mode", mode);
+    let nobody = caps.has("--permission-prompts").then_some("none");
+    with(&mut args, "--permission-prompts", nobody);
     args.extend(["--system-prompt".to_owned(), session_system(shape.mode)]);
     args.extend(present(caps, &["--no-session-persistence", "--restricted"]));
-    if let Some(model) = model {
-        args.extend(["--model".to_owned(), model.to_owned()]);
-    }
-    if let (Some(effort), true) = (effort, caps.has("--effort")) {
-        args.extend(["--effort".to_owned(), effort.to_owned()]);
-    }
+    with(&mut args, "--model", model);
+    with(&mut args, "--effort", effort.filter(|_| caps.has("--effort")));
     Ok(args)
 }
 pub fn claude_listing(caps: &Caps) -> Vec<String> {
@@ -375,9 +352,7 @@ pub fn gemini_turn(
             .map(str::to_owned)
             .to_vec();
     args.extend(present(caps, &["--skip-trust"]));
-    if let Some(model) = model {
-        args.extend(["--model".to_owned(), model.to_owned()]);
-    }
+    with(&mut args, "--model", model);
     if let Some(resume) = resume {
         if !session_ok(resume) {
             return Err(format!("{resume:?} is not a session"));

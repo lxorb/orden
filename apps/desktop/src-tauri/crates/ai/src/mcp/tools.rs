@@ -16,7 +16,7 @@ pub struct Tool {
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub annotations: Value,
 }
-pub const TABLE: &str = include_str!("../../../../../src/lib/agent-protocol/src/tools.json");
+const TABLE: &str = include_str!("../../../../../src/lib/agent-protocol/src/tools.json");
 pub fn table() -> &'static [Tool] {
     static READ: OnceLock<Vec<Tool>> = OnceLock::new();
     READ.get_or_init(|| serde_json::from_str(TABLE).unwrap_or_default())
