@@ -15,7 +15,7 @@ describe("a page's words", () => {
     expect(textOfRuns([])).toBe('')
   })
   test('and a match may run across two of them, which is why they are joined', () => {
-    expect(placesOf(textOfRuns(['the wo', 'rd here']), 'word')).toEqual([4])
+    expect(placesOf(textOfRuns(['the wo', 'rd here']), 'word')).toEqual([{ from: 4, to: 8 }])
   })
 })
 describe("a page's runs, read from the PDF", () => {
@@ -55,7 +55,7 @@ describe('where a page keeps its words', () => {
   test('so a place found in the words names the node it sits in', () => {
     const words = wordsOfRuns(runs, divs(...runs))
     const [place] = placesOf(words.text, 'again')
-    expect(locate(words.pieces, place ?? 0)).toMatchObject({ into: 1, piece: { at: 8 } })
+    expect(locate(words.pieces, place?.from ?? 0)).toMatchObject({ into: 1, piece: { at: 8 } })
   })
   test('an empty run is nothing to paint, and adds nothing to the words', () => {
     const words = wordsOfRuns(['one', '', 'two'], divs('one', null, 'two'))

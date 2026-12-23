@@ -3455,6 +3455,7 @@ dependencies = [
 name = "orden-search"
 version = "0.1.0"
 dependencies = [
+ "icu_normalizer",
  "icu_properties",
  "orden-base",
  "orden-notes",

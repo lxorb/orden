@@ -15,6 +15,7 @@ const NOTES: Record<string, string> = {
   '/space/Review.md': '- [ ] plan the quarterly review\n',
   '/space/Budget.md': '# Budget\n\nThe quarterly plan is due.\n',
   '/space/Code.md': 'call print() now\n',
+  '/space/Mac.md': 'Kla\u0308rung der U\u0308bung fu\u0308r alle\n',
 }
 const textOf = (path: string) => Promise.resolve(NOTES[path] ?? null)
 const hit = (path: string, line: number, text?: string): Hit => ({
@@ -34,6 +35,10 @@ describe('what a replacement would do', () => {
   test('replaces a word with brackets in it as typed', async () => {
     const made = await changes('print()', [hit('/space/Code.md', 0)], 'log()')
     expect(made[0]?.after).toBe('call log() now\n')
+  })
+  test('replaces a word stored as letters and marks, and leaves the marks around it as stored', async () => {
+    const made = await changes('übung', [hit('/space/Mac.md', 0, 'Klärung der Übung für alle')], 'Probe')
+    expect(made[0]?.after).toBe('Kla\u0308rung der Probe fu\u0308r alle\n')
   })
   test('and within one side of an either-or', async () => {
     const made = await changes(

@@ -387,7 +387,7 @@
   }
   function repaint() {
     const words = wording()
-    const ranges = found.flatMap((offset) => rangeOf(words, offset, query.length) ?? [])
+    const ranges = found.flatMap((place) => rangeOf(words, place) ?? [])
     if (current >= ranges.length) current = 0
     const here = ranges[current]
     paint(painter, 'orden-find', ranges)

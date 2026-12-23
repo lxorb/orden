@@ -36,8 +36,8 @@ function joined(text: string): { said: string; from: number[] } {
 export function placesOnPaper(text: string, query: string): Place[] {
   const { said, from } = joined(text)
   return placesOf(said, query).map((found) => {
-    const at = from[found] ?? found
-    const end = (from[found + query.length - 1] ?? at) + 1
+    const at = from[found.from] ?? found.from
+    const end = (from[found.to - 1] ?? at) + 1
     return { at, length: end - at }
   })
 }
