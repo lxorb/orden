@@ -8,7 +8,7 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub struct Sensed {
     idle_ms: Option<u64>,
-    front: Option<bool>,
+    front: bool,
     app: Option<String>,
     lid: Option<bool>,
     locked: Option<bool>,
@@ -24,15 +24,14 @@ static HELD: Mutex<Option<(Instant, Power)>> = Mutex::new(None);
 const POWER_EVERY: Duration = Duration::from_secs(30);
 const LONGEST_APP: usize = 80;
 #[tauri::command]
-pub async fn time_sense() -> Sensed {
-    orden_base::lane::off_the_runtime(sensed).await
+pub async fn time_sense(window: tauri::Window) -> Sensed {
+    orden_base::lane::off_the_runtime(move || sensed(orden_base::labels::in_front(&window))).await
 }
-fn sensed() -> Sensed {
-    let input = crate::presence::input_idle();
+fn sensed(front: bool) -> Sensed {
     let power = power();
     Sensed {
-        idle_ms: input.map(|one| one.idle_ms),
-        front: input.map(|one| one.front),
+        idle_ms: crate::presence::input_idle().map(|one| one.idle_ms),
+        front,
         app: platform::front_app().and_then(|(name, source)| {
             let app = app_name(&name)?;
             crate::app_icon::seen(&app, source);
@@ -263,8 +262,8 @@ mod tests {
     }
     #[test]
     fn the_system_is_asked_without_trouble() {
-        let first = super::sensed();
-        let again = super::sensed();
+        let first = super::sensed(true);
+        let again = super::sensed(true);
         assert_eq!((first.lid, first.locked), (again.lid, again.locked));
     }
 }
