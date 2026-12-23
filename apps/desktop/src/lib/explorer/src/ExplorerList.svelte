@@ -222,7 +222,6 @@
     if (folder) dropInto(view, event, folder)
   }
   function named(entry: Entry, name: string | null) {
-    if (view.renaming !== entry.name) return
     view.renaming = null
     if (name !== null) void renamePath(view, view.pathOf(entry.name), name)
   }
@@ -346,6 +345,7 @@
                   use:selectStem
                   onkeydown={(event) => nameKey(event, entry)}
                   onblur={(event) => {
+                    if (view.renaming !== entry.name) return
                     named(entry, event.currentTarget.value)
                     if (!event.relatedTarget) focus()
                   }}
