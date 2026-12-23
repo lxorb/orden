@@ -43,6 +43,13 @@ pub struct Studio {
     pub line: String,
     pub edition: String,
 }
+pub(super) fn coloured<const N: usize>(more: [(&str, &str); N]) -> Vec<(String, String)> {
+    [("TERM", "xterm-256color"), ("COLORTERM", "truecolor")]
+        .into_iter()
+        .chain(more)
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
+}
 pub trait Machine {
     fn var(&self, name: &str) -> Option<String>;
     fn exists(&self, path: &Path) -> bool;
@@ -136,11 +143,7 @@ impl Shell {
     }
     pub fn launch(&self, folder: Option<&str>, machine: &impl Machine) -> Launch {
         let mut args = self.args.clone();
-        let mut env = vec![
-            ("TERM".to_owned(), "xterm-256color".to_owned()),
-            ("COLORTERM".to_owned(), "truecolor".to_owned()),
-            ("TERM_PROGRAM".to_owned(), "orden".to_owned()),
-        ];
+        let mut env = coloured([("TERM_PROGRAM", "orden")]);
         let home =
             machine.var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
         let mut start =

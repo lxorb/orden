@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
-use super::shells::Launch;
+use super::shells::{coloured, Launch};
 
 pub const PREFIX: &str = "tmux:";
 const FORMAT: &str =
@@ -61,11 +61,7 @@ pub fn launch(name: &str, home: Option<PathBuf>) -> Result<Launch, String> {
         program,
         args: vec!["attach-session".to_owned(), "-t".to_owned(), format!("={name}")],
         folder: home,
-        env: vec![
-            ("TERM".to_owned(), "xterm-256color".to_owned()),
-            ("COLORTERM".to_owned(), "truecolor".to_owned()),
-            ("TMUX".to_owned(), String::new()),
-        ],
+        env: coloured([("TMUX", "")]),
     })
 }
 #[cfg(test)]
