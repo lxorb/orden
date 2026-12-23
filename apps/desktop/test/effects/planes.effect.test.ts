@@ -8,7 +8,7 @@ import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 import Pages from '../../src/lib/pages/src/Pages.svelte'
-import { settle } from './settle'
+import { elapse, settle } from './settle'
 
 const stored = vi.hoisted(() => ({ pictures: 0 }))
 vi.mock('../../src/lib/workspace/src/api', async (actual) => ({
@@ -181,11 +181,17 @@ describe.each(['canvas', 'pages'] as const)('on a %s', (kind) => {
     expect(store.canvas.nodes.some((node) => node.id === 'a')).toBe(true)
   })
 })
-test('the marks of a card are there only while the pointer is over it, whichever of the two moved', () => {
+test('the marks of a card are there only while the pointer is over it, whichever of the two moved', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
   open('canvas')
   store.edit((canvas) => ({ ...canvas, nodes: [text('a', 0, 0, 'one'), text('b', 0, 400, 'two')] }))
-  store.camera = { x: 0, y: 0, scale: 1 }
-  flushSync()
+  const looksAt = async (y: number) => {
+    store.camera = { x: 0, y, scale: 1 }
+    flushSync()
+    await elapse(400)
+  }
+  await looksAt(0)
   const marks = () => [...host.querySelectorAll<HTMLElement>('.port')].map((one) => one.style.top)
   const [ofA, ofB] = [
     ['0px', '50px', '100px', '50px'],
@@ -193,11 +199,9 @@ test('the marks of a card are there only while the pointer is over it, whichever
   ]
   pointer('pointermove', 1, 'mouse', 100, 50, 0)
   expect(marks()).toEqual(ofA)
-  store.camera = { x: 0, y: 400, scale: 1 }
-  flushSync()
+  await looksAt(400)
   expect(marks()).toEqual(ofB)
-  store.camera = { x: 0, y: 200, scale: 1 }
-  flushSync()
+  await looksAt(200)
   expect(marks()).toEqual([])
   store.edit((canvas) => ({ ...canvas, nodes: [text('a', 0, 200, 'one')] }))
   flushSync()
