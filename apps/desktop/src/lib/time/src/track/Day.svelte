@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { addDays } from '@orden/bases/dates'
   import { claims, goesBack, PUSH_MS, settleMs } from '../../../phone-kit/src/api'
-  import { dur, midnightOf } from '../../../platform/src/api'
-  import { stepped } from '../days'
+  import { dayOf, dur } from '../../../platform/src/api'
   import DayBlocks from './DayBlocks.svelte'
 
   const {
@@ -10,11 +10,11 @@
     day,
     onday,
     onmanage,
-  }: { now: number; day: number; onday: (day: number) => void; onmanage: () => void } = $props()
+  }: { now: number; day: string; onday: (day: string) => void; onmanage: () => void } = $props()
   const STRETCH = 0.25
-  const today = $derived(midnightOf(now))
+  const today = $derived(dayOf(now))
   let held = $state(untrack(() => day))
-  let beside = $state<number | null>(null)
+  let beside = $state<string | null>(null)
   let by = $state<-1 | 1>(1)
   let across = $state(0)
   let settle = $state(0)
@@ -29,21 +29,21 @@
     })
   })
   $effect(() => () => clearTimeout(landing))
-  function land(to: number | null) {
+  function land(to: string | null) {
     clearTimeout(landing)
     if (to !== null) held = to
     beside = null
     across = 0
     settle = 0
   }
-  function moveTo(to: number | null, ms: number, then: () => void = () => land(to)) {
+  function moveTo(to: string | null, ms: number, then: () => void = () => land(to)) {
     clearTimeout(landing)
     settle = ms
     across = to === null ? 0 : -by * (wide || 1) * side
     if (!ms || !wide) then()
     else landing = setTimeout(then, ms)
   }
-  function slide(to: number) {
+  function slide(to: string) {
     land(beside)
     by = to > held ? 1 : -1
     beside = to
@@ -59,7 +59,7 @@
     let lastAt = 0
     let speed = 0
     let state: 'maybe' | 'swipe' | null = null
-    let target: number | null = null
+    let target: string | null = null
     const start = (event: TouchEvent) => {
       const touch = event.touches.length === 1 ? event.touches[0] : undefined
       const from = event.target instanceof Element ? event.target : null
@@ -87,7 +87,7 @@
       lastX = touch.clientX
       lastAt = event.timeStamp
       const toward = dx < 0 ? 1 : -1
-      const next = stepped('day', held, toward)
+      const next = addDays(held, toward)
       target = next <= today ? next : null
       by = toward
       beside = target

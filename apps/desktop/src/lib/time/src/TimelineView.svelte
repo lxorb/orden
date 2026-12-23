@@ -2,13 +2,13 @@
   import { held, Unloaded } from '../../ui-kit/src/api'
   import DayLanes from './DayLanes.svelte'
   import { sensesDevice } from './machine'
-  import { daysAfter } from './days'
+  import { spanAt } from './days'
   import { hoursShown } from './lanes'
   import { time } from './time.svelte'
   import { watchedMinutes } from './watched.svelte'
 
-  const { day, now }: { day: number; now: number } = $props()
-  const next = $derived(daysAfter(day, 1))
+  const { day: dated, now }: { day: string; now: number } = $props()
+  const [day, next] = $derived(spanAt('day', dated))
   const minutes = watchedMinutes(() => [day, next])
   const shown = $derived(
     hoursShown(day, next, [

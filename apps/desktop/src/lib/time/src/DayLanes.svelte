@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { localDate, midnightOf } from '../../platform/src/api'
+  import { dayOf, instantAt, localDate } from '../../platform/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { isOwn } from './counted'
-  import { atClock, HOUR, piecesIn } from './days'
+  import { HOUR, piecesIn } from './days'
   import { NAMED_LANES } from './lanes'
   import { clock, length, nameOf, placeTint, tintOf } from './look'
   import type { Minute } from './minutes'
@@ -23,9 +23,11 @@
   const levels = $derived(levelsOf(minutes, from, to, slots))
   const nowShown = $derived(from <= now && now < to)
   const hours = $derived.by(() => {
-    const midnight = midnightOf(from)
+    const day = dayOf(from)
     const step = [1, 2, 3, 4, 6].find((one) => pixels(one * HOUR) >= 56) ?? 12
-    const marks = Array.from({ length: 24 / step + 1 }, (_, index) => atClock(midnight, index * step))
+    const marks = Array.from({ length: 24 / step + 1 }, (_, index) =>
+      instantAt(day, `${String(index * step).padStart(2, '0')}:00`),
+    )
     return [...new Set(marks)].filter((one) => from <= one && one <= to)
   })
 </script>

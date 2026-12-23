@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { midnightOf } from '../../../platform/src/api'
+  import { dayOf } from '../../../platform/src/api'
   import { BottomSheet, Calendar } from '../../../ui-controls/src/api'
-  import { dayIso, isoDay } from './range'
 
   const {
     open,
@@ -9,18 +8,14 @@
     day,
     onpick,
     onclose,
-  }: { open: boolean; now: number; day: number; onpick: (day: number) => void; onclose: () => void } = $props()
-  const today = $derived(midnightOf(now))
-  function picked(iso: string) {
-    const at = isoDay(iso)
-    if (at !== null) onpick(Math.min(at, today))
-  }
+  }: { open: boolean; now: number; day: string; onpick: (day: string) => void; onclose: () => void } = $props()
+  const today = $derived(dayOf(now))
 </script>
 
 <BottomSheet {open} label="Go to a day" {onclose} lands>
   <div class="pick" data-track-day-pick>
     <h2 class="title">Go to a day</h2>
-    <Calendar value={dayIso(day)} label="Day" onpick={picked} />
+    <Calendar value={day} label="Day" onpick={(picked: string) => onpick(picked < today ? picked : today)} />
     <div class="acts">
       <button type="button" class="orden-chip" onclick={() => onpick(today)}>Today</button>
     </div>

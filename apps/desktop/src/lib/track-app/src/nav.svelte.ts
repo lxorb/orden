@@ -1,6 +1,6 @@
 import type { TimeRange, TimeSpecSeen } from '@orden/contracts'
 import type { Component } from 'svelte'
-import { midnightOf } from '../../platform/src/api'
+import { dayOf } from '../../platform/src/api'
 
 export type Screen = 'now' | 'day' | 'stats'
 export const WIDE = 600
@@ -14,13 +14,13 @@ export interface Drill {
   readonly to: number
 }
 export interface TrackParts {
-  readonly Now: Component<{ now: number; onday: (at?: number) => void; onedit: (activity: string) => void }>
-  readonly Day: Component<{ now: number; day: number; onday: (day: number) => void; onmanage: () => void }>
+  readonly Now: Component<{ now: number; onday: (day?: string) => void; onedit: (activity: string) => void }>
+  readonly Day: Component<{ now: number; day: string; onday: (day: string) => void; onmanage: () => void }>
   readonly DayPick: Component<{
     open: boolean
     now: number
-    day: number
-    onpick: (day: number) => void
+    day: string
+    onpick: (day: string) => void
     onclose: () => void
   }>
   readonly Stats: Component<{
@@ -38,7 +38,7 @@ export interface TrackParts {
     importJson(): Promise<string | null>
   }>
   loadPlaces(): Promise<{ default: Component<{ span: Span; now: number }> }>
-  loadTimeline(): Promise<{ default: Component<{ day: number; title: string; now: number }> }>
+  loadTimeline(): Promise<{ default: Component<{ day: string; title: string; now: number }> }>
   readonly Spent: Component<{ drill: Drill; now: number; onedit: () => void; onmanage: () => void }>
   readonly Activities: Component<{ onopen: (activity: string) => void }>
   readonly Activity: Component<{ activity: string }>
@@ -52,20 +52,9 @@ export interface TrackParts {
 }
 const PAGES = { activity: null, activities: false, settings: false, drill: null, places: null, timeline: false }
 const KINDS = ['week', 'month', 'year'] as const
-export function specOf(spec: TimeSpecSeen): { screen: Screen; day: number | null; range: TimeRange | null } {
-  if (spec.range === 'custom' && spec.from !== null && spec.to !== null)
-    return {
-      screen: 'stats',
-      day: null,
-      range: { kind: 'custom', from: midnightOf(spec.from), to: midnightOf(spec.to) },
-    }
-  const kind = KINDS.find((one) => one === spec.range)
-  if (kind) return { screen: 'stats', day: null, range: { kind, at: spec.day === null ? null : midnightOf(spec.day) } }
-  return { screen: 'day', day: spec.day === null ? null : midnightOf(spec.day), range: null }
-}
 export class TrackNav {
   screen = $state<Screen>('now')
-  day = $state(midnightOf(Date.now()))
+  day = $state(dayOf())
   range = $state<TimeRange>({ kind: 'day', at: null })
   untracked = $state(false)
   drill = $state.raw<Drill | null>(null)
@@ -77,14 +66,18 @@ export class TrackNav {
   show(screen: Screen) {
     Object.assign(this, PAGES, { screen })
   }
-  showDay(day: number) {
+  showDay(day: string) {
     this.show('day')
-    this.day = midnightOf(day)
+    this.day = day
   }
-  open(spec: TimeSpecSeen) {
-    const to = specOf(spec)
-    if (to.range) this.range = to.range
-    if (to.screen === 'day') this.showDay(to.day ?? Date.now())
-    else this.show(to.screen)
+  open({ range, from, to, day }: TimeSpecSeen) {
+    const kind = KINDS.find((one) => one === range)
+    if (kind) this.range = { kind, at: day }
+    else if (range === 'custom' && from !== null && to !== null) this.range = { kind: 'custom', from, to }
+    else {
+      this.showDay(day ?? dayOf())
+      return
+    }
+    this.show('stats')
   }
 }

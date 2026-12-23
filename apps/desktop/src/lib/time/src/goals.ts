@@ -1,11 +1,12 @@
-import { endOf, HOUR, MINUTE, piecesIn, startOf, wholeOf } from './days'
+import { dayOf } from '../../platform/src/api'
+import { HOUR, MINUTE, piecesIn, spanAt, wholeOf } from './days'
 import type { Goal, Span } from './records'
 
 export const LONG_TIMER = 4 * HOUR
 export function reachedOf(goal: Goal, spans: readonly Span[], now: number): number {
-  const from = startOf(goal.per, now)
+  const [from, to] = spanAt(goal.per, dayOf(now))
   const mine = (span: Span) => span.activity === goal.activity
-  return wholeOf(piecesIn(spans, from, endOf(goal.per, from), now, mine))
+  return wholeOf(piecesIn(spans, from, to, now, mine))
 }
 export function lengthIn(text: string): number | null {
   const said = text.trim().replace(',', '.')
@@ -22,7 +23,7 @@ export interface Due {
 export function dueOf(goals: readonly Goal[], spans: readonly Span[], now: number, told: ReadonlySet<string>): Due[] {
   const out: Due[] = []
   for (const goal of goals) {
-    const key = `goal:${goal.id}:${startOf(goal.per, now)}`
+    const key = `goal:${goal.id}:${spanAt(goal.per, dayOf(now))[0]}`
     if (told.has(key)) continue
     if (reachedOf(goal, spans, now) >= goal.ms) {
       out.push({ key, activity: goal.activity, kind: 'goal', ms: goal.ms })

@@ -1,28 +1,19 @@
 <script lang="ts">
+  import { addDays } from '@orden/bases/dates'
+  import type { TimeRange } from '@orden/contracts'
   import { BACK_MARK, NEXT_MARK, NextRow, SwitchRow } from '../../../phone-kit/src/api'
-  import { midnightOf } from '../../../platform/src/api'
+  import { dayOf, instantAt } from '../../../platform/src/api'
   import { DateField } from '../../../ui-controls/src/api'
   import { segmented } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { isOwn } from '../counted'
-  import { daysAfter } from '../days'
   import { length, nameOf, tintOf } from '../look'
   import Pie from '../Pie.svelte'
   import { rangeTotals } from '../schedule'
   import { RANGES } from '../spec'
   import { time } from '../time.svelte'
   import { watchedMinutes } from '../watched.svelte'
-  import {
-    dayIso,
-    holdsToday,
-    isoDay,
-    rangeOf,
-    spanOf,
-    type StatsRange,
-    steppedRange,
-    titleOf,
-    withinRange,
-  } from './range'
+  import { holdsToday, rangeOf, spanOf, steppedRange, titleOf, withinRange } from './range'
 
   const {
     now,
@@ -34,19 +25,18 @@
     onplaces,
   }: {
     now: number
-    range: StatsRange
+    range: TimeRange
     untracked: boolean
-    onrange: (range: StatsRange) => void
+    onrange: (range: TimeRange) => void
     onuntracked: (on: boolean) => void
     onpick: (drill: { activity: string; from: number; to: number }) => void
     onplaces: (span: { from: number; to: number }) => void
   } = $props()
-  const today = $derived(midnightOf(now))
+  const today = $derived(dayOf(now))
   const span = $derived(spanOf(range, today))
   const from = $derived(span[0])
   const to = $derived(span[1])
   const current = $derived(holdsToday(range, today))
-  const latest = $derived(to > today)
   const minutes = watchedMinutes(() => [from, to])
   const totals = $derived(rangeTotals(time.spans, minutes.list, from, to, now, { untracked }))
   const placed = $derived(
@@ -56,13 +46,12 @@
     range.kind === 'custom' || range.kind === 'year' ? [] : time.goals.filter((one) => one.per === range.kind),
   )
   const done = (activity: string) => totals.slices.find((one) => one.activity === activity)?.ms ?? 0
-  const until = $derived(Math.min(to, daysAfter(today, 1)))
+  const until = $derived(Math.min(to, instantAt(addDays(today, 1))))
   function home() {
     if (range.kind !== 'custom') onrange({ kind: range.kind, at: null })
   }
-  function bound(which: 'from' | 'to', iso: string) {
-    const day = isoDay(iso)
-    if (day === null || range.kind !== 'custom') return
+  function bound(which: 'from' | 'to', day: string) {
+    if (day === '' || range.kind !== 'custom') return
     onrange(withinRange({ ...range, [which]: day }, which, today))
   }
   const quiet = $derived(
@@ -104,7 +93,7 @@
     class="orden-glyph step"
     aria-label="After"
     data-track-step-after
-    disabled={latest}
+    disabled={to > now}
     onclick={() => onrange(steppedRange(range, 1, today))}
   >
     <svg viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
@@ -115,8 +104,8 @@
 </div>
 {#if range.kind === 'custom'}
   <div class="bounds" data-track-bounds>
-    <DateField label="From" value={dayIso(range.from)} onchange={(iso: string) => bound('from', iso)} />
-    <DateField label="To" value={dayIso(range.to)} onchange={(iso: string) => bound('to', iso)} />
+    <DateField label="From" value={range.from} onchange={(day: string) => bound('from', day)} />
+    <DateField label="To" value={range.to} onchange={(day: string) => bound('to', day)} />
   </div>
 {/if}
 <div class="pie" data-track-total={totals.ms} data-track-untracked-ms={totals.untracked}>

@@ -1,4 +1,5 @@
-import { midnightOf } from '../../platform/src/api'
+import { addDays, addMonths, weekday } from '@orden/bases/dates'
+import { dayOf, instantAt } from '../../platform/src/api'
 import { weekStart } from '../../week/src/api'
 import type { Span } from './records'
 
@@ -11,26 +12,19 @@ export interface Piece {
   from: number
   to: number
 }
-export function daysAfter(day: number, count: number): number {
-  const date = new Date(day)
-  date.setDate(date.getDate() + count)
-  return midnightOf(date.getTime())
+export const daysAfter = (at: number, count: number): number => instantAt(addDays(dayOf(at), count))
+export function firstDay(range: Range, day: string): string {
+  if (range === 'week') return addDays(day, -((weekday(day) - weekStart() + 7) % 7))
+  if (range === 'month') return `${day.slice(0, 7)}-01`
+  return range === 'year' ? `${day.slice(0, 4)}-01-01` : day
 }
-export function startOf(range: Range, at: number): number {
-  const date = new Date(midnightOf(at))
-  if (range === 'week') date.setDate(date.getDate() - ((date.getDay() - weekStart() + 7) % 7))
-  if (range === 'month') date.setDate(1)
-  if (range === 'year') date.setMonth(0, 1)
-  return date.getTime()
+export function stepped(range: Range, day: string, by: number): string {
+  if (range === 'day' || range === 'week') return addDays(day, range === 'week' ? 7 * by : by)
+  return addMonths(day, range === 'year' ? 12 * by : by)
 }
-export const endOf = (range: Range, start: number): number => stepped(range, start, 1)
-export function stepped(range: Range, start: number, by: number): number {
-  if (range === 'day') return daysAfter(start, by)
-  if (range === 'week') return daysAfter(start, 7 * by)
-  const date = new Date(start)
-  if (range === 'year') date.setFullYear(date.getFullYear() + by)
-  else date.setMonth(date.getMonth() + by)
-  return date.getTime()
+export function spanAt(range: Range, day: string): [number, number] {
+  const first = firstDay(range, day)
+  return [instantAt(first), instantAt(stepped(range, first, 1))]
 }
 interface Reach {
   size: number
@@ -114,25 +108,18 @@ export function ticking(ms: number): string {
   const rest = String(seconds % 60).padStart(2, '0')
   return `${lasting(seconds * 1000)}:${rest}`
 }
-export const atClock = (day: number, hours: number, minutes = 0): number => new Date(day).setHours(hours, minutes)
 const START_BACK = 6 * HOUR
 const OVERNIGHT = 16 * HOUR
 export function edgeAt(edge: 'start' | 'end', clock: string, start: number, end: number): number | null {
-  const found = /^(\d{2}):(\d{2})$/.exec(clock)
-  if (!found) return null
   const was = edge === 'start' ? start : end - 1
-  const today = midnightOf(was)
+  const day = dayOf(was)
   const [least, most] =
     edge === 'start'
-      ? [Math.min(today, start - START_BACK), end - 1]
-      : [start + 1, Math.max(daysAfter(today, 1), start + OVERNIGHT)]
+      ? [Math.min(instantAt(day), start - START_BACK), end - 1]
+      : [start + 1, Math.max(instantAt(addDays(day, 1)), start + OVERNIGHT)]
   const [nearest] = [-1, 0, 1]
-    .map((days) => atClock(daysAfter(today, days), Number(found[1]), Number(found[2])))
+    .map((days) => instantAt(addDays(day, days), clock))
     .filter((at) => at >= least && at <= most)
     .sort((one, other) => Math.abs(one - was) - Math.abs(other - was))
   return nearest ?? null
-}
-export function clockOf(at: number): string {
-  const date = new Date(at)
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
