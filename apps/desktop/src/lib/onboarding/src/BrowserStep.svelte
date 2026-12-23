@@ -19,8 +19,9 @@
 
   const UNLISTED = 'unlisted'
   const CUSTOM = 'custom'
-  let view = $state<'main' | 'other'>('main')
-  let picked = $state<string | null>(null)
+  const before = setup.answers.browser
+  let view = $state<'main' | 'other'>(before === null || MAIN_BROWSERS.some((id) => id === before) ? 'main' : 'other')
+  let picked = $state(before)
   let query = $state('')
   let now = $state.raw<Preset>({ fitTabs: true, iconTabs: true, byUse: false, swipe: true })
   let changed = $state.raw<Preset>({})
