@@ -34,13 +34,14 @@
     onplay: () => void
     onscrub: (at: number) => void
   } = $props()
+  type Dial = 'depth' | 'spread' | 'distance' | 'push' | 'lines' | 'fade'
+  type Toggle = 'orphans' | 'attachments' | 'gather' | 'arrows' | 'sized'
   const CARD_MARK = 'M2 3.5h9M2 9.5h9M4.6 1.9v3.2M8.4 7.9v3.2'
   const ADD_MARK = 'M6.5 3v7M3 6.5h7'
   const DROP_MARK = 'M3.8 3.8l5.4 5.4M9.2 3.8l-5.4 5.4'
   const PLAY_MARK = 'M4 2.6 10.4 6.5 4 10.4z'
   const PAUSE_MARK = 'M4.4 3v7M8.6 3v7'
   const settings = $derived(workspace.graphSettings.here)
-  const spread = $derived(settings.spread)
   let forcing = $state(false)
   let corner = $state<HTMLElement>()
   $effect(() =>
@@ -74,6 +75,35 @@
   }
 </script>
 
+{#snippet dial(label: string, key: Dial, least: number, most: number, step: number)}
+  <div class="dial">
+    <span>{label}</span>
+    <input
+      class="orden-slider"
+      type="range"
+      min={least}
+      max={most}
+      {step}
+      value={settings[key]}
+      aria-label={label}
+      style:--fill="{((settings[key] - least) / (most - least)) * 100}%"
+      oninput={(event) => workspace.graphSettings.set({ ...settings, [key]: Number(event.currentTarget.value) })}
+    />
+  </div>
+{/snippet}
+
+{#snippet toggle(label: string, key: Toggle)}
+  <button
+    class="orden-row"
+    role="switch"
+    aria-checked={settings[key]}
+    onclick={() => workspace.graphSettings.set({ ...settings, [key]: !settings[key] })}
+  >
+    <span class="orden-row-label">{label}</span>
+    <span class="orden-switch" class:on={settings[key]} aria-hidden="true"></span>
+  </button>
+{/snippet}
+
 <div class="corner" bind:this={corner}>
   {#if open}
     <div class="orden-layer card">
@@ -89,40 +119,9 @@
         oninput={(event) => workspace.graphSettings.set({ filter: event.currentTarget.value })}
       />
 
-      <button
-        class="orden-row"
-        role="switch"
-        aria-checked={settings.orphans}
-        onclick={() => workspace.graphSettings.set({ orphans: !settings.orphans })}
-      >
-        <span class="orden-row-label">Orphans</span>
-        <span class="orden-switch" class:on={settings.orphans} aria-hidden="true"></span>
-      </button>
-
-      <button
-        class="orden-row"
-        role="switch"
-        aria-checked={settings.attachments}
-        onclick={() => workspace.graphSettings.set({ attachments: !settings.attachments })}
-      >
-        <span class="orden-row-label">Attachments</span>
-        <span class="orden-switch" class:on={settings.attachments} aria-hidden="true"></span>
-      </button>
-
-      <div class="dial">
-        <span>Depth</span>
-        <input
-          class="orden-slider"
-          type="range"
-          min={SHALLOWEST}
-          max={DEEPEST}
-          step="1"
-          value={settings.depth}
-          aria-label="Depth"
-          style:--fill="{((settings.depth - SHALLOWEST) / (DEEPEST - SHALLOWEST)) * 100}%"
-          oninput={(event) => workspace.graphSettings.set({ depth: Number(event.currentTarget.value) })}
-        />
-      </div>
+      {@render toggle('Orphans', 'orphans')}
+      {@render toggle('Attachments', 'attachments')}
+      {@render dial('Depth', 'depth', SHALLOWEST, DEEPEST, 1)}
 
       <div class="rule"></div>
 
@@ -169,111 +168,16 @@
       </button>
 
       {#if forcing}
-        <div class="dial">
-          <span>Spread</span>
-          <input
-            class="orden-slider"
-            type="range"
-            min={LEAST_SPREAD}
-            max={MOST_SPREAD}
-            step="0.25"
-            value={spread}
-            aria-label="Spread"
-            style:--fill="{((spread - LEAST_SPREAD) / (MOST_SPREAD - LEAST_SPREAD)) * 100}%"
-            oninput={(event) => workspace.graphSettings.set({ spread: Number(event.currentTarget.value) })}
-          />
-        </div>
-
-        <div class="dial">
-          <span>Link distance</span>
-          <input
-            class="orden-slider"
-            type="range"
-            min={LEAST_DISTANCE}
-            max={MOST_DISTANCE}
-            step="4"
-            value={settings.distance}
-            aria-label="Link distance"
-            style:--fill="{((settings.distance - LEAST_DISTANCE) / (MOST_DISTANCE - LEAST_DISTANCE)) * 100}%"
-            oninput={(event) => workspace.graphSettings.set({ distance: Number(event.currentTarget.value) })}
-          />
-        </div>
-
-        <div class="dial">
-          <span>Push</span>
-          <input
-            class="orden-slider"
-            type="range"
-            min={LEAST_PUSH}
-            max={MOST_PUSH}
-            step="10"
-            value={settings.push}
-            aria-label="Push"
-            style:--fill="{((settings.push - LEAST_PUSH) / (MOST_PUSH - LEAST_PUSH)) * 100}%"
-            oninput={(event) => workspace.graphSettings.set({ push: Number(event.currentTarget.value) })}
-          />
-        </div>
-
-        <button
-          class="orden-row"
-          role="switch"
-          aria-checked={settings.gather}
-          onclick={() => workspace.graphSettings.set({ gather: !settings.gather })}
-        >
-          <span class="orden-row-label">Gather</span>
-          <span class="orden-switch" class:on={settings.gather} aria-hidden="true"></span>
-        </button>
+        {@render dial('Spread', 'spread', LEAST_SPREAD, MOST_SPREAD, 0.25)}
+        {@render dial('Link distance', 'distance', LEAST_DISTANCE, MOST_DISTANCE, 4)}
+        {@render dial('Push', 'push', LEAST_PUSH, MOST_PUSH, 10)}
+        {@render toggle('Gather', 'gather')}
       {/if}
 
-      <div class="dial">
-        <span>Lines</span>
-        <input
-          class="orden-slider"
-          type="range"
-          min={LEAST_LINES}
-          max={MOST_LINES}
-          step="1"
-          value={settings.lines}
-          aria-label="Lines"
-          style:--fill="{((settings.lines - LEAST_LINES) / (MOST_LINES - LEAST_LINES)) * 100}%"
-          oninput={(event) => workspace.graphSettings.set({ lines: Number(event.currentTarget.value) })}
-        />
-      </div>
-
-      <div class="dial">
-        <span>Text fade</span>
-        <input
-          class="orden-slider"
-          type="range"
-          min={LEAST_FADE}
-          max={MOST_FADE}
-          step="0.25"
-          value={settings.fade}
-          aria-label="Text fade"
-          style:--fill="{((settings.fade - LEAST_FADE) / (MOST_FADE - LEAST_FADE)) * 100}%"
-          oninput={(event) => workspace.graphSettings.set({ fade: Number(event.currentTarget.value) })}
-        />
-      </div>
-
-      <button
-        class="orden-row"
-        role="switch"
-        aria-checked={settings.arrows}
-        onclick={() => workspace.graphSettings.set({ arrows: !settings.arrows })}
-      >
-        <span class="orden-row-label">Arrows</span>
-        <span class="orden-switch" class:on={settings.arrows} aria-hidden="true"></span>
-      </button>
-
-      <button
-        class="orden-row"
-        role="switch"
-        aria-checked={settings.sized}
-        onclick={() => workspace.graphSettings.set({ sized: !settings.sized })}
-      >
-        <span class="orden-row-label">Size by links</span>
-        <span class="orden-switch" class:on={settings.sized} aria-hidden="true"></span>
-      </button>
+      {@render dial('Lines', 'lines', LEAST_LINES, MOST_LINES, 1)}
+      {@render dial('Text fade', 'fade', LEAST_FADE, MOST_FADE, 0.25)}
+      {@render toggle('Arrows', 'arrows')}
+      {@render toggle('Size by links', 'sized')}
 
       {#if span}
         <div class="rule"></div>
