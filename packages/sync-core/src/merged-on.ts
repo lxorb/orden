@@ -1,9 +1,10 @@
-import { inCommon, linesOf } from './diff'
+import { coder, inCommon, linesOf } from './diff'
 import { mergedApart } from './merge3'
 
 interface Line {
   gap: string | null
   text: string
+  code: number
 }
 type Lines = readonly Line[]
 type Places = ReadonlyMap<number, number>
@@ -12,108 +13,123 @@ interface Read {
   lines: Lines
   tail: string
 }
-function read(text: string): Read {
+interface Part {
+  added: Line[]
+  gap: string | null
+}
+interface Counts {
+  was: Int32Array
+  one: Int32Array
+  other: Int32Array
+}
+function read(text: string, coded: (line: string) => number): Read {
   const lines: Line[] = []
   let [lead, gap, end] = ['', '', '']
   for (const piece of linesOf(text)) {
     if (piece.trim()) {
       end = piece.endsWith('\n') ? '\n' : ''
       if (!lines.length) lead = gap
-      lines.push({ gap: lines.length ? gap : null, text: piece.slice(0, piece.length - end.length) })
+      const said = piece.slice(0, piece.length - end.length)
+      lines.push({ gap: lines.length ? gap : null, text: said, code: coded(said) })
       gap = ''
     } else gap += piece
   }
   return { lead, lines, tail: end + gap }
 }
 function alike(one: Lines, other: Lines) {
-  const said = (lines: Lines) => lines.map(({ text }) => text)
-  return inCommon(said(one), said(other))
+  const codes = (lines: Lines) => Int32Array.from(lines, ({ code }) => code)
+  return inCommon(codes(one), codes(other))
 }
 function chosen(was: string | null, one: string | null, other: string | null): string | null {
   if (one === null || other === null) return one ?? other
   return one === was || (other !== was && other.length > one.length) ? other : one
 }
-function partsOf(base: Lines, side: Lines, own: Places, others: Places): Lines[] | null {
+function partsOf(base: Lines, side: Lines, own: Places, others: Places): Part[] | null {
   const places = new Map([...own].map(([at, here]) => [here, at]))
-  const parts: Line[][] = [[]]
+  let part: Part = { added: [], gap: null }
+  const parts = [part]
   for (const [here, line] of side.entries()) {
     const at = places.get(here)
-    if (at === undefined || others.has(at)) {
-      parts.at(-1)?.push(line)
-      if (at !== undefined) parts.push([])
+    if (at === undefined) part.added.push(line)
+    else if (others.has(at)) {
+      part.gap = line.gap
+      parts.push((part = { added: [], gap: null }))
     } else if (line.gap !== base[at]?.gap) return null
   }
   return parts
 }
-function united(one: Lines, other: Lines, free: (text: string) => boolean): Lines | null {
+function united(one: Lines, other: Lines, free: (line: Line) => boolean): Lines | null {
+  if (!one.length && !other.length) return one
   const out: Line[] = []
   let [from, until] = [0, 0]
   for (const [here, there] of [...alike(one, other), [one.length, other.length] as const]) {
     const [mine, theirs] = [one.slice(from, here), other.slice(until, there)]
     if (mine.length && theirs.length) return null
     const added = [...mine, ...theirs]
-    if (added.some(({ text }) => !free(text))) return null
+    if (!added.every(free)) return null
     out.push(...added)
     const [line, same] = [one[here], other[there]]
-    if (line && same) out.push({ text: line.text, gap: chosen('', line.gap, same.gap) })
+    if (line && same) out.push({ ...line, gap: chosen('', line.gap, same.gap) })
     from = here + 1
     until = there + 1
   }
   return out
 }
-function joined(base: Lines, one: Lines, other: Lines): Lines | null {
+function joined(base: Lines, one: Lines, other: Lines, counts: Counts): Lines | null {
   const [own, others] = [new Map(alike(base, one)), new Map(alike(base, other))]
   const [mine, theirs] = [partsOf(base, one, own, others), partsOf(base, other, others, own)]
   if (!mine || !theirs) return null
-  const known = new Set(base.map(({ text }) => text))
-  const left = new Set([...one, ...other].map(({ text }) => text))
+  const known = ({ code }: Line) => (counts.was[code] ?? 0) > 0
+  const left = ({ code }: Line) => (counts.one[code] ?? 0) + (counts.other[code] ?? 0) > 0
   const out: Line[] = []
   let [part, changed] = [0, false]
-  for (const at of [...base.keys(), base.length]) {
+  for (let at = 0; at <= base.length; at++) {
     const was = base[at]
-    if (was && !own.has(at) && !others.has(at) && !left.has(was.text)) changed = true
-    if (was && !(own.has(at) && others.has(at))) continue
-    const [here, there] = [mine[part] ?? [], theirs[part] ?? []]
-    const free = changed ? (text: string) => known.has(text) : () => true
-    const both = united(was ? here.slice(0, -1) : here, was ? there.slice(0, -1) : there, free)
+    if (was && !(own.has(at) && others.has(at))) {
+      changed ||= !own.has(at) && !others.has(at) && !left(was)
+      continue
+    }
+    const [here, there] = [mine[part], theirs[part]]
+    if (!here || !there) return null
+    const both = united(here.added, there.added, changed ? known : () => true)
     if (!both) return null
     out.push(...both)
     if (was) {
-      const [mineGap, theirGap] = [here.at(-1)?.gap ?? null, there.at(-1)?.gap ?? null]
-      const only = mineGap === null ? theirGap : theirGap === null ? mineGap : null
+      const only = here.gap === null ? there.gap : there.gap === null ? here.gap : null
       if (was.gap !== null && only !== null && only !== was.gap) return null
-      out.push({ text: was.text, gap: chosen(was.gap, mineGap, theirGap) })
+      out.push({ ...was, gap: chosen(was.gap, here.gap, there.gap) })
     }
     part++
     changed = false
   }
   return out
 }
-function countsOf(text: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const line of text.split('\n')) if (line.trim()) counts.set(line, (counts.get(line) ?? 0) + 1)
-  return counts
-}
-function keepsCount(base: string, local: string, remote: string, merged: string): boolean {
-  const [was, one, other, now] = [countsOf(base), countsOf(local), countsOf(remote), countsOf(merged)]
-  return [...new Set([...one.keys(), ...other.keys()])].every((line) => {
-    const [mine, theirs] = [one.get(line) ?? 0, other.get(line) ?? 0]
+function keepsCount({ was, one, other }: Counts, now: Int32Array): boolean {
+  return was.every((before, code) => {
+    const [mine, theirs] = [one[code] ?? 0, other[code] ?? 0]
+    if (!mine && !theirs) return true
     const [least, most] = mine < theirs ? [mine, theirs] : [theirs, mine]
-    const before = was.get(line) ?? 0
     if (before > 1 && least < before) return false
-    return (now.get(line) ?? 0) === Math.min(most, Math.max(least, mine + theirs - before))
+    return now[code] === Math.min(most, Math.max(least, mine + theirs - before))
   })
 }
 function byLines(base: string, local: string, remote: string): string | null {
-  const [was, mine, theirs] = [read(base), read(local), read(remote)]
+  const coded = coder()
+  const [was, mine, theirs] = [read(base, coded), read(local, coded), read(remote, coded)]
   for (const { lead, lines, tail } of [mine, theirs]) {
     if (!lines.length || lead !== was.lead || (tail.length > 1 && tail !== was.tail)) return null
   }
-  const lines = joined(was.lines, mine.lines, theirs.lines)
-  if (!lines?.length) return null
+  const most = was.lines.length + mine.lines.length + theirs.lines.length
+  const countsOf = (lines: Lines) => {
+    const counts = new Int32Array(most)
+    for (const { code } of lines) counts[code] = (counts[code] ?? 0) + 1
+    return counts
+  }
+  const counts = { was: countsOf(was.lines), one: countsOf(mine.lines), other: countsOf(theirs.lines) }
+  const lines = joined(was.lines, mine.lines, theirs.lines, counts)
+  if (!lines?.length || !keepsCount(counts, countsOf(lines))) return null
   const said = lines.map(({ gap, text }, at) => (at ? (gap ?? '') : '') + text).join('\n')
-  const out = `${was.lead}${said}${chosen(was.tail, mine.tail, theirs.tail) ?? ''}`
-  return keepsCount(base, local, remote, out) ? out : null
+  return `${was.lead}${said}${chosen(was.tail, mine.tail, theirs.tail) ?? ''}`
 }
 export function mergedOn(base: string, local: string, remote: string): string {
   return byLines(base, local, remote) ?? mergedApart(base, local, remote)
