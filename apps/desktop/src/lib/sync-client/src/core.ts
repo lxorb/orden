@@ -467,7 +467,7 @@ export class Core {
   }
   landed(id: string, words: string): void {
     this.docs.get(id)?.filed(words)
-    this.owe('written', id, () => ({ id, text: words }))
+    this.owe('written', id, () => (this.entry(id) ? { id, text: words } : null))
     const answer = this.answers.get(id)
     if (answer && words !== answer.asked) answer.landed = true
     const sent = this.sentTo(id)
