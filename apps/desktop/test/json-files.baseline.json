@@ -1,5 +1,5 @@
 {
-  "apps/desktop/src-tauri/crates/agents/src/endpoint.rs": 3,
+  "apps/desktop/src-tauri/crates/agents/src/endpoint.rs": 2,
   "apps/desktop/src-tauri/crates/agents/src/log.rs": 2,
   "apps/desktop/src-tauri/crates/ai/src/ai_cli/gemini.rs": 2,
   "apps/desktop/src-tauri/crates/ai/src/mcp/pairing.rs": 1,

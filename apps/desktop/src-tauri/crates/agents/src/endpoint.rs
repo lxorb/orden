@@ -2,13 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU16, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::verbs::Answer;
 use orden_base::paths::{config_dir, made, write_privately};
 use orden_base::Held as _;
 
@@ -23,12 +23,9 @@ const SECRET_BYTES: usize = 32;
 const MOST_AT_ONCE: usize = 32;
 static OPEN: AtomicUsize = AtomicUsize::new(0);
 static NEXT: AtomicU64 = AtomicU64::new(1);
-static PORT: AtomicU16 = AtomicU16::new(0);
+static PORT: OnceLock<u16> = OnceLock::new();
 pub fn own_port() -> Option<u16> {
-    match PORT.load(Ordering::SeqCst) {
-        0 => None,
-        port => Some(port),
-    }
+    PORT.get().copied()
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Kept {
@@ -128,7 +125,7 @@ pub fn start(app: &AppHandle) {
     };
     let app = app.clone();
     let port = address.port();
-    PORT.store(port, Ordering::SeqCst);
+    let _ = PORT.set(port);
     orden_base::lane::aside(move || {
         let Ok(kept) = remember(&app, port) else {
             return;
@@ -186,14 +183,16 @@ pub fn automation_result(waiting: tauri::State<'_, Waiting>, id: u64, result: se
     }
 }
 fn remember(app: &AppHandle, port: u16) -> Result<Kept, String> {
-    let path = endpoint_file(app)?;
+    let dir = config_dir(app)?;
+    made(&dir)?;
+    let path = dir.join("automation.json");
     let held: Option<Kept> =
         fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str(&text).ok());
     let kept = Kept {
         port,
         secret: match held.as_ref() {
             Some(one) if one.secret.len() == SECRET_BYTES * 2 => one.secret.clone(),
-            _ => fresh_secret()?,
+            _ => crate::grants::fresh_token()?,
         },
         eval: held.is_some_and(|one| one.eval),
         pid: std::process::id(),
@@ -202,17 +201,6 @@ fn remember(app: &AppHandle, port: u16) -> Result<Kept, String> {
         .map_err(|error| format!("could not write the endpoint file: {error}"))?;
     write_privately(&path, written.as_bytes())?;
     Ok(kept)
-}
-fn endpoint_file(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = config_dir(app)?;
-    made(&dir)?;
-    Ok(dir.join("automation.json"))
-}
-fn fresh_secret() -> Result<String, String> {
-    let mut bytes = [0_u8; SECRET_BYTES];
-    getrandom::fill(&mut bytes)
-        .map_err(|error| format!("no randomness to make a secret from: {error}"))?;
-    Ok(orden_base::words::hex(&bytes))
 }
 fn answer(
     app: &AppHandle,
@@ -327,17 +315,11 @@ pub fn ask(
     patience: Duration,
 ) -> Result<serde_json::Value, String> {
     let mut asked = serde_json::json!({ "verb": verb, "args": args, "rest": [] });
-    let answered = ask_the_window_within(app, &mut asked, patience)?;
-    let said: serde_json::Value =
-        serde_json::from_str(&answered).map_err(|error| error.to_string())?;
-    if said.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
-        Ok(said.get("value").cloned().unwrap_or_default())
-    } else {
-        Err(said
-            .get("error")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("the window said no")
-            .to_owned())
+    match Answer::from_window(&ask_the_window_within(app, &mut asked, patience)?) {
+        Answer::Ok { result, .. } => Ok(result),
+        Answer::Error { message, .. } | Answer::NeedsApproval { summary: message, .. } => {
+            Err(message)
+        }
     }
 }
 fn answering_order(app: &AppHandle) -> Vec<String> {
