@@ -1,5 +1,5 @@
-import { api, fromServer, type Invitation, type Joined, account } from '../../accounts/src/api'
-import { forget, inFront, keep, passing, pollDelay, storedText } from '../../platform/src/api'
+import { api, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
+import { forget, inFront, keep, pollDelay, storedText } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-mirror/src/api'
@@ -17,9 +17,6 @@ function askDelay(asked: number, hidden: boolean): number {
 export type Step = 'asking' | 'waiting' | 'declined' | 'gone' | 'unreached'
 function said(text: string): { name: string } | { email: string } {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text) ? { email: text } : { name: text }
-}
-function refused(error: unknown): boolean {
-  return fromServer(error) && error.status >= 400 && !passing(error.status)
 }
 class Joining {
   invitation = $state.raw<Invitation | null>(null)
@@ -87,7 +84,7 @@ class Joining {
       invitation = await api.invitation(token)
     } catch (error) {
       if (this.token !== token) return
-      if (!refused(error)) this.unreached(error)
+      if (!turnedDown(error)) this.unreached(error)
       else if (!(await (await import('./one-file')).backTo(token, this.wanted))) this.ranOut()
       return
     } finally {
@@ -138,7 +135,7 @@ class Joining {
       })
     } catch (error) {
       if (this.token !== token) return
-      if (!refused(error)) {
+      if (!turnedDown(error)) {
         this.error = message(error, 'could not reach the server')
         if (this.step === 'waiting') {
           if (!this.asking) this.later()

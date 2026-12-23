@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-import { deviceName, fetchInTime, imageUrl, isRecord, isString, parsed } from '../../platform/src/api'
+import { deviceName, fetchInTime, imageUrl, isRecord, isString, parsed, passing } from '../../platform/src/api'
 import { Left } from '../../ui-kit/src/api'
 
 export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
@@ -16,12 +16,11 @@ export class ApiError extends Error {
     super(message)
   }
 }
-const TRY_AGAIN: ReadonlySet<number> = new Set([401, 408, 429])
-export function turnedDown(error: unknown): boolean {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500 && !TRY_AGAIN.has(error.status)
-}
 export function fromServer(error: unknown): error is ApiError {
   return error instanceof ApiError && isRecord(error.body) && isString(error.body.error)
+}
+export function turnedDown(error: unknown): boolean {
+  return fromServer(error) && error.status !== 401 && !passing(error.status)
 }
 export class SignIn {
   readonly #token: string

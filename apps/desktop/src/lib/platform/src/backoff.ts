@@ -27,4 +27,4 @@ export const BEAT_EVERY = 10_000
 export const IDLE_AFTER = 5 * 60_000
 export const INPUT_EVERY = 30_000
 export const PRESENCE_EVERY = 60_000
-export const passing = (status: number): boolean => status === 408 || status === 429 || status >= 500
+export const passing = (status: number): boolean => [408, 425, 429].includes(status) || status >= 500

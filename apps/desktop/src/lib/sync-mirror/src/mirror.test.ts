@@ -616,7 +616,7 @@ describe('a note renamed on this machine', () => {
     const { mirror, id } = await paired('One.md', HERE)
     renameOnDisk('One.md', 'Two.md')
     const writing = fake.api.writeNote
-    fake.api.writeNote = () => Promise.reject(new ApiError(status!, 'no', {}))
+    fake.api.writeNote = () => Promise.reject(new ApiError(status!, 'no', { error: 'no' }))
     try {
       await movedHere(mirror, 'token', `${ROOT}/One.md`, `${ROOT}/Two.md`)
       for (let one = 1; one < times; one++) {

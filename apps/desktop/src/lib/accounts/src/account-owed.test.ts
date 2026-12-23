@@ -16,7 +16,7 @@ vi.mock('./client', async (importOriginal) => {
       saveSettings: (_token: string, patch: Record<string, unknown>) => {
         if (server.offline) return Promise.reject(new Error('offline'))
         if (server.refuses !== null && server.refuses in patch) {
-          return Promise.reject(new original.ApiError(400, 'refused'))
+          return Promise.reject(new original.ApiError(400, 'refused', { error: 'refused' }))
         }
         server.sent.push(patch)
         return Promise.resolve({ settings: patch })

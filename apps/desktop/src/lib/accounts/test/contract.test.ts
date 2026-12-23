@@ -13,6 +13,7 @@ import {
   heardSettings,
   readSeats,
   stands,
+  turnedDown,
 } from '../src/api'
 import { withoutMetadata } from '../src/encode'
 import { readPerson } from '../src/read'
@@ -95,6 +96,23 @@ describe('a call to the account service', () => {
     expect(fromServer(new ApiError(401, 'no', { error: 'no' }))).toBe(true)
     expect(fromServer(new ApiError(500, 'down'))).toBe(false)
     expect(fromServer(new Error('no'))).toBe(false)
+  })
+  test.each([
+    [400, true],
+    [403, true],
+    [404, true],
+    [409, true],
+    [413, true],
+    [401, false],
+    [408, false],
+    [425, false],
+    [429, false],
+    [500, false],
+    [503, false],
+    [507, false],
+  ])('a %i ends a change only in the words of the account: %s', (status, ends) => {
+    expect(turnedDown(new ApiError(status, 'no', { error: 'no' }))).toBe(ends)
+    expect(turnedDown(new ApiError(status, 'no', '<html>'))).toBe(false)
   })
 })
 describe('the places in a shared space', () => {

@@ -36,7 +36,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
     api: {
       saveSettings: (_token: string, patch: unknown) => {
         world.saved.push(patch)
-        if (world.refusing) return Promise.reject(new original.ApiError(413, 'too big'))
+        if (world.refusing) return Promise.reject(new original.ApiError(413, 'too big', { error: 'too big' }))
         return world.failing ? Promise.reject(new Error('offline')) : Promise.resolve({ settings: {} })
       },
     },

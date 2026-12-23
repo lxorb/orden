@@ -1,7 +1,7 @@
 import { isOwnFile as carriedOwn, OWN_FILE as INBOX_PATH, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
 import { inForeignCopy, hash32, isEntryId, syncDeletes } from '@orden/sync-core'
-import { api, ApiError, type RemoteNote, type SpaceFile } from '../../accounts/src/api'
+import { api, ApiError, type RemoteNote, type SpaceFile, turnedDown } from '../../accounts/src/api'
 import {
   absentFrom,
   judgeDrive,
@@ -804,7 +804,7 @@ function untoldBy(mirror: Mirror, id: string, from: string, to: string, error: u
     return
   }
   const tries = (was?.tries ?? 0) + 1
-  const forGood = status >= 400 && status !== 409
+  const forGood = turnedDown(error) && status !== 409
   if (forGood || tries >= MOST_TRIES) {
     letGo(mirror, id, from, to, `the account refused it - ${String(error)}`)
     return

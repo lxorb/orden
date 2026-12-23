@@ -1,5 +1,5 @@
-import { account, api, fromServer } from '../../accounts/src/api'
-import { isRecord, keepJson, recordOf, stored, passing } from '../../platform/src/api'
+import { account, api, turnedDown } from '../../accounts/src/api'
+import { isRecord, keepJson, recordOf, stored } from '../../platform/src/api'
 
 const MOST = 200
 export function holder(): string | null {
@@ -62,15 +62,8 @@ const orders = new Shelf<string[]>(
   (value): value is string[] => Array.isArray(value) && value.every((one) => typeof one === 'string'),
 )
 const ORDER = 'order'
-function unreachable(error: unknown): boolean {
-  if (!fromServer(error)) return true
-  return error.status === 401 || passing(error.status)
-}
 export async function settled(asking: Promise<unknown>): Promise<boolean> {
-  return await asking.then(
-    () => true,
-    (error: unknown) => !unreachable(error),
-  )
+  return await asking.then(() => true, turnedDown)
 }
 async function told(token: string, accountId: string, spaceId: string, how: Ending) {
   const asking = how === 'leave' ? api.leaveSpace(token, spaceId) : api.deleteSpace(token, spaceId)
@@ -102,7 +95,7 @@ export async function sendIcon(token: string, accountId: string, spaceId: string
   icons.put(accountId, spaceId, icon)
   const answer = await api.setSpaceIcon(token, spaceId, icon.icon, icon.tint).then(
     (said: unknown) => (keeps(said, icon) ? 'kept' : 'refused'),
-    (error: unknown) => (unreachable(error) ? 'unheard' : 'refused'),
+    (error: unknown) => (turnedDown(error) ? 'refused' : 'unheard'),
   )
   if (answer === 'kept') icons.paid(accountId, spaceId, icon)
   if (answer === 'refused') refusedIcons.set(slot(accountId, spaceId), JSON.stringify(icon))

@@ -407,7 +407,7 @@ describe('taking over what the account holds', () => {
     const { ApiError } = await import('../../accounts/src/client')
     let server: Held = { vim: false }
     api.saveSettings = async (_token: string, patch: Held) => {
-      if (patch.conflicts === 'ask') throw new ApiError(400, 'refused')
+      if (patch.conflicts === 'ask') throw new ApiError(400, 'refused', { error: 'refused' })
       server = { ...server, ...patch }
       return { settings: server }
     }
@@ -543,7 +543,7 @@ describe('taking over what the account holds', () => {
     const patches: Held[] = []
     api.saveSettings = async (_token: string, patch: Held) => {
       patches.push(patch)
-      if ('highlightTone' in patch) throw new ApiError(400, 'highlightTone is refused')
+      if ('highlightTone' in patch) throw new ApiError(400, 'refused', { error: 'refused' })
       return { settings: {} }
     }
     api.settings = async () => ({ settings: {} })

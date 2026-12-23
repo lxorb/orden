@@ -28,7 +28,10 @@ vi.mock('./store.svelte', () => ({
     },
   },
 }))
-vi.mock('../../accounts/src/api', () => ({ account: { user: { id: 'u1' }, signIn: { stands: () => true } } }))
+vi.mock('../../accounts/src/api', () => ({
+  account: { user: { id: 'u1' }, signIn: { stands: () => true } },
+  turnedDown: () => false,
+}))
 vi.mock('./http', () => ({
   endChat: (_token: string, chat: string) => {
     world.ended.push(chat)

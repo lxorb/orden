@@ -11,27 +11,23 @@ vi.stubGlobal('localStorage', {
   },
   clear: () => held.clear(),
 })
-const world = vi.hoisted(() => {
-  class Said extends Error {
-    constructor(readonly status: number) {
-      super(`said ${status}`)
-    }
-  }
-  return {
-    Said,
-    user: null as { id: string } | null,
-    guest: null as { id: string } | null,
-    known: null as { id: string } | null,
-    answer: 0,
-    asked: [] as string[],
-    kept: undefined as { icon: string | null; tint?: string | null } | undefined,
-  }
-})
-vi.mock('../../accounts/src/api', () => {
+const world = vi.hoisted(() => ({
+  user: null as { id: string } | null,
+  guest: null as { id: string } | null,
+  known: null as { id: string } | null,
+  answer: 0,
+  asked: [] as string[],
+  kept: undefined as { icon: string | null; tint?: string | null } | undefined,
+}))
+vi.mock('../../accounts/src/api', async (importOriginal) => {
+  const { ApiError, turnedDown } = await importOriginal<{
+    ApiError: new (status: number, message: string, body: unknown) => Error
+    turnedDown: (error: unknown) => boolean
+  }>()
   const ask = (what: string) => () => {
     world.asked.push(what)
     if (world.answer === 0) return Promise.reject(new Error('offline'))
-    if (world.answer !== 200) return Promise.reject(new world.Said(world.answer))
+    if (world.answer !== 200) return Promise.reject(new ApiError(world.answer, 'no', { error: 'no' }))
     return Promise.resolve(what === 'icon' && world.kept ? { space: world.kept } : undefined)
   }
   return {
@@ -53,7 +49,7 @@ vi.mock('../../accounts/src/api', () => {
       renameSpace: ask('name'),
       reorderSpaces: ask('order'),
     },
-    fromServer: (error: unknown) => error instanceof world.Said,
+    turnedDown,
   }
 })
 const owed = await import('../src/api')

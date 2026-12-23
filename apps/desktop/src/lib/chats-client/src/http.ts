@@ -14,8 +14,8 @@ import {
   statePageOf,
   type StatePage,
 } from '@orden/chats/wire'
-import { account, ApiError, BASE, fromServer, request, type SignIn } from '../../accounts/src/api'
-import { isRecord } from '../../platform/src/api'
+import { account, ApiError, BASE, request, type SignIn, turnedDown } from '../../accounts/src/api'
+import { isRecord, passing } from '../../platform/src/api'
 import type { RowChange } from './cache'
 import type { ChatMember, Hit, Scheduled } from './shapes'
 
@@ -26,7 +26,7 @@ async function ask(path: string, options: { method?: string; body?: unknown } = 
   try {
     return await request<unknown>(path, { ...options, token, device: true })
   } catch (error) {
-    if (error instanceof ApiError && error.status !== 429 && error.status < 500) throw error
+    if (error instanceof ApiError && !passing(error.status)) throw error
     return null
   }
 }
@@ -52,7 +52,7 @@ export async function changeRow(chat: string, change: RowChange['change']): Prom
     const path = chatPath(chat) + (mutes ? '/me' : '')
     return (await answered(path, { method: mutes ? 'PUT' : 'PATCH', body: change })) || null
   } catch (error) {
-    return fromServer(error) && error.status !== 401 ? false : null
+    return turnedDown(error) ? false : null
   }
 }
 export const eventsOf = async (chat: string, after: number): Promise<EventsPage | null> =>
@@ -65,7 +65,7 @@ export async function sendEvents(chat: string, events: readonly Event[]): Promis
   try {
     return resultsOf(await ask(`${chatPath(chat)}/events`, { body: { events } }))
   } catch (error) {
-    return fromServer(error) && error.status !== 401 ? 'gone' : null
+    return turnedDown(error) ? 'gone' : null
   }
 }
 export async function listBlocks(): Promise<Who[] | null> {
@@ -148,7 +148,7 @@ export async function putBlob(hash: string, bytes: Uint8Array): Promise<boolean 
     )
     if (!response || response.ok) return response?.ok ?? null
     const { status } = response
-    return status === 507 || (status < 500 && ![401, 408, 429].includes(status)) ? false : null
+    return status !== 507 && (status === 401 || passing(status)) ? null : false
   } catch {
     return null
   }
