@@ -1,3 +1,4 @@
+import { shortExpiry } from '@orden/pass/card'
 import {
   IDENTITY_FIELDS,
   type Content,
@@ -67,7 +68,7 @@ function mainOf(content: Content): ShownField[] {
       return [
         { id: 'holder', label: 'Name on card', value: content.holder, kind: 'text' },
         { id: 'number', label: 'Card number', value: content.number, kind: 'hidden' },
-        { id: 'expiry', label: 'Expiration date', value: content.expiry, kind: 'text' },
+        { id: 'expiry', label: 'Expiration date', value: shortExpiry(content.expiry), kind: 'text' },
         { id: 'code', label: 'Security code', value: content.code, kind: 'hidden' },
         { id: 'pin', label: 'PIN', value: content.pin, kind: 'hidden' },
       ]
