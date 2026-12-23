@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { memoryStorage } from '../../../../test/disk'
 import type { Session } from '../../session/src/api'
@@ -41,6 +41,7 @@ const single = (one: object) => ({
   focused: 'p1',
   frame: { kind: 'pane' as const, pane: { id: 'p1', active: 0, linked: false, tabs: [one] } },
 })
+beforeAll(() => workspace.restore())
 beforeEach(async () => {
   await workspace.writesSettled()
   disk.reset()
@@ -121,12 +122,22 @@ test('a tab closed within the pause: once the write has landed the entry holds n
     expect(session.closed.at(-1)?.draft).toMatchObject({ dirty: false, doc: '' })
   }
 })
+test('of two views of one note, the closed one keeps no words in the session', async () => {
+  disk.files.set(PATH, 'base\n')
+  await workspace.loadTree()
+  await workspace.applyLayout(split(tab({}), tab({})), false)
+  workspace.close(workspace.tabs[1]!.id)
+  workspace.tabs[0]!.note.replace('base\nNEWER\n')
+  workspace.persist()
+  const kept = JSON.parse(localStorage.getItem('orden:workspace') ?? 'null') as Session | null
+  expect(kept?.closed?.map((one) => one.draft)).toMatchObject([{ path: PATH, dirty: false, doc: '' }])
+  await workspace.writesSettled()
+})
 test('words whose write waits for an answer are in the session once another note takes their tab', async () => {
   const { acrossNow, meetAcross } = await import('../../documents/src/api')
   const { viewport } = await import('../../ui-kit/src/api')
   const { writesAsTold } = await import('../../../../test/writes-as-told')
   const [touch, was] = [vi.spyOn(viewport, 'touch', 'get').mockReturnValue(true), acrossNow()]
-  await workspace.restore()
   disk.files.set(PATH, 'base\n').set(`${ROOT}/b.md`, 'other\n')
   await workspace.loadTree()
   try {

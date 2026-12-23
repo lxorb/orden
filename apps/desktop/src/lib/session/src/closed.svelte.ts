@@ -17,6 +17,12 @@ export function tabMoved<T extends LeftTab>(closed: T, from: string, to: string)
     ...(instead ? { instead } : {}),
   }
 }
+export function wordless(closed: ClosedTab): ClosedTab {
+  if (!closed.draft.dirty || closed.draft.path === null) return closed
+  const draft: Draft = { ...closed.draft, dirty: false, doc: '' }
+  delete draft.base
+  return { ...closed, draft }
+}
 export class ClosedTabs {
   stack = $state<ClosedTab[]>([])
   readonly any = $derived(this.stack.length > 0)
@@ -49,13 +55,8 @@ export class ClosedTabs {
     if (op.op === 'moved') this.remade((closed) => tabMoved(closed, op.from, op.to))
   }
   wroteAll(path: string, key: string, words: string) {
-    this.remade((closed) => {
-      if (!closed.draft.dirty || !samePath(closed.draft.path, path)) return closed
-      if (closed.draft.share !== key && unixLines(closed.draft.doc) !== unixLines(words)) return closed
-      const draft: Draft = { ...closed.draft, dirty: false, doc: '' }
-      delete draft.base
-      return { ...closed, draft }
-    })
+    const says = ({ share, doc }: Draft) => share === key || unixLines(doc) === unixLines(words)
+    this.remade((one) => (samePath(one.draft.path, path) && says(one.draft) ? wordless(one) : one))
   }
   private remade(change: (closed: ClosedTab) => ClosedTab) {
     const stack = this.stack.map(change)
