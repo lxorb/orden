@@ -1,12 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { nameOf, within } from '../../platform/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { renameMany } from './changes'
   import { inASpace } from './open'
   import { clashing, renamedAll } from './renaming'
   import type { ExplorerView } from './view.svelte'
 
-  const { view, paths, onclose }: { view: ExplorerView; paths: readonly string[]; onclose: () => void } = $props()
+  const {
+    view,
+    paths,
+    focused,
+    onclose,
+  }: { view: ExplorerView; paths: readonly string[]; focused: boolean; onclose: () => void } = $props()
+  $effect(() => layer(focused, onclose, undefined, null))
   let find = $state('')
   let replace = $state('')
   let numbered = $state(false)
@@ -28,12 +35,10 @@
     await renameMany(view, pairs)
   }
   function onkey(event: KeyboardEvent) {
-    if (event.key === 'Escape') onclose()
-    else if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.type === 'text')
-      void apply()
-    else return
+    if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement) || event.target.type !== 'text') return
     event.preventDefault()
     event.stopPropagation()
+    void apply()
   }
 </script>
 

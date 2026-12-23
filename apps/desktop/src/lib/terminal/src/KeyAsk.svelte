@@ -1,10 +1,13 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../platform/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import type { Asking } from './sessions.svelte'
   import type { Way } from './shells.svelte'
 
-  const { asking, onanswer }: { asking: Asking; onanswer: (way: Way | null) => void } = $props()
+  const { asking, focused, onanswer }: { asking: Asking; focused: boolean; onanswer: (way: Way | null) => void } =
+    $props()
+  $effect(() => layer(focused, () => onanswer(null), undefined, null))
   const choices = $derived.by(() => {
     const terminal = ['shell', 'Terminal', asking.says] as const
     const orden = ['app', 'Orden', asking.label] as const
@@ -19,12 +22,6 @@
   aria-label={asking.key}
   tabindex="-1"
   transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
-  onkeydown={(event) => {
-    if (event.key !== 'Escape') return
-    event.preventDefault()
-    event.stopPropagation()
-    onanswer(null)
-  }}
 >
   <span class="key">{asking.key}</span>
   {#each choices as [way, who, does], at (way)}

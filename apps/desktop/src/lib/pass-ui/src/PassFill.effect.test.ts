@@ -49,7 +49,7 @@ beforeEach(() => {
 afterEach(closed)
 const showing = (bubble: PassBubble) => {
   passBubbles.show(bubble)
-  draw(PassFill, { tab: TAB })
+  draw(PassFill, { tab: TAB, focused: true })
 }
 function press(words: string) {
   const button = [...target.querySelectorAll('button')].find((one) => one.textContent.includes(words))
