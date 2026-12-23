@@ -1,3 +1,5 @@
+export const ONE_PASSAGE = 16
+export const HELD_WHOLE = 8
 const LETTERS = /^[\p{L}\p{N}\p{M}_]$/u
 const UNSPACED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]$/u
 export function isWordChar(char: string): boolean {

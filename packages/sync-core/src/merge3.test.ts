@@ -1,7 +1,8 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { changes, edited, note } from '../test/markdown'
-import { merge3, mergedOn } from './merge3'
+import { merge3 } from './merge3'
+import { mergedOn } from './merged-on'
 
 describe('merge3', () => {
   test('one side untouched is the other side', () => {
@@ -159,6 +160,8 @@ describe('mergedOn', () => {
       'b\nsome long words here and more\n',
     ],
     ['a line in common, then each its own', 'b\n', 'b\none\nmine\n', 'b\none\ntheirs\n', 'b\none\nmine\ntheirs\n'],
+    ['a line among others', 'b\n', 'b\nmilk\neggs\n', 'b\nbread\nmilk\n', 'b\nbread\nmilk\neggs\n'],
+    ['a line without its end', 'b\n', 'b\neggs\nmilk', 'b\nmilk\ntea\n', 'b\neggs\nmilk\ntea\n'],
     ['more written before', 'b\n', 'b\ntyped\n', 'b\nmore\ntyped\n', 'b\nmore\ntyped\n'],
     [
       'in the middle of what the other wrote',
@@ -175,35 +178,94 @@ describe('mergedOn', () => {
     ['words apart', 'a\n\nb\n', 'a\nmine\n\nb\n', 'a\n\nb\ntheirs\n', 'a\nmine\n\nb\ntheirs\n'],
     ['two things at one point', 'x\n', 'x\nmilk\n', 'x\neggs\n', 'x\nmilk\neggs\n'],
     ['a deletion', 'one\ntwo\n', 'one\n', 'one\ntwo\nthree\n', 'one\nthree\n'],
+    ['two tasks with a word in common', 'x\n', 'x\n- call Anna\n', 'x\n- mail Anna\n', 'x\n- call Anna\n- mail Anna\n'],
   ])('%s: as any merge', (_, base, local, remote, out) => {
     expect(mergedOn(base, local, remote)).toBe(out)
     expect(merge3(base, local, remote).text).toBe(out)
   })
-  test('words typed anywhere, the other side going on from them, are there once', () => {
-    let seed = 7
-    const next = (under: number) => {
-      seed = (seed * 48271) % 2147483647
-      return seed % under
-    }
-    const lines = Array.from({ length: 12 }, (_, at) => `line ${at} of the note`)
-    for (let round = 0; round < 300; round += 1) {
-      const base = `${lines.join('\n')}\n`
-      const at = base.indexOf('\n', next(base.length - 2))
-      const typed = next(2) ? `\nTYPED${round}` : ` TYPED${round}`
-      const local = base.slice(0, at) + typed + base.slice(at)
-      const further = next(2) ? ` and on ${round}` : `\nand on ${round}`
-      const remote = base.slice(0, at) + typed + further + base.slice(at)
-      for (const [one, other] of [
-        [local, remote],
-        [remote, local],
-      ]) {
-        const out = mergedOn(base, one!, other!)
-        expect(out, `${JSON.stringify(typed)} ${JSON.stringify(further)}`).toBe(remote)
+  test.each([' ', '\n', '\n\n'])(
+    'a passage on both sides stands once, whatever else each changed: between %j',
+    (gap) => {
+      const base = ['one', 'two', 'three', 'four']
+      interface Change {
+        at: number
+        put?: string
       }
-    }
-  })
+      const places = (put: string): Change[] => [0, 1, 2, 3, 4].map((at) => ({ at, put }))
+      const changes = (put: string) => [null, ...places(put), ...base.map((_, at): Change => ({ at }))]
+      const textOf = (list: readonly (Change | null)[]) => {
+        const left = [...base, null].flatMap((word, at) => {
+          const here = list.filter((one) => one?.at === at)
+          const put = here.flatMap((one) => one?.put ?? [])
+          return word && here.every((one) => one?.put) ? [...put, word] : put
+        })
+        return `${left.join(gap)}\n`
+      }
+      const words = (text: string) => text.split(/\s+/).sort().join(' ')
+      const wrong: string[] = []
+      for (const both of places('words that stand on both sides')) {
+        for (const [mine, theirs] of changes('here').flatMap((one) => changes('there').map((other) => [one, other]))) {
+          for (const order of [(one: Change | null) => [one, both], (one: Change | null) => [both, one]]) {
+            const [local, remote] = [textOf(order(mine ?? null)), textOf(order(theirs ?? null))]
+            const wanted = words(textOf([mine ?? null, both, theirs ?? null]))
+            for (const out of [mergedOn(textOf([]), local, remote), mergedOn(textOf([]), remote, local)]) {
+              const right = mine && theirs ? words(out) === wanted : out === (mine ? local : remote)
+              if (!right) wrong.push(JSON.stringify([local, remote, out]))
+            }
+          }
+        }
+      }
+      expect(wrong.slice(0, 3)).toEqual([])
+    },
+  )
 })
 describe('mergedOn takes nothing from either side', () => {
+  test.each([
+    [' ', 1],
+    ['\n', 1],
+    ['\n\n', 1],
+    ['\n', 6],
+    ['\n\n', 6],
+  ])('what both sides hold stands whole, wherever each moved it: %j after every %i words', (gap, many) => {
+    const passage = (word: string) => Array.from({ length: many }, (_, at) => word + 'x'.repeat(at)).join(' ')
+    const base = ['one', 'two', 'three'].map(passage)
+    const put = (words: readonly string[], at: number, word: string) => [
+      ...words.slice(0, at),
+      word,
+      ...words.slice(at),
+    ]
+    const orders = base.flatMap((word) => {
+      const rest = base.filter((one) => one !== word)
+      return [0, 1, 2].map((at) => put(rest, at, word))
+    })
+    const sides = (own: string) =>
+      orders.flatMap((order) => [
+        order,
+        ...[0, 1, 2, 3].map((at) => put(order, at, own)),
+        ...order.map((word) => order.filter((one) => one !== word)),
+      ])
+    const text = (words: readonly string[]) => `${words.join(gap)}\n`
+    const wordsIn = (note: string) =>
+      note
+        .split(gap === ' ' ? /\s+/ : /\n+/)
+        .filter(Boolean)
+        .sort()
+    const wrong: unknown[] = []
+    for (const [at, mine] of sides(passage('here')).entries()) {
+      for (const [other, theirs] of sides(passage('there')).entries()) {
+        const said = mergedOn(text(base), text(mine), text(theirs))
+        const turned = mergedOn(text(base), text(theirs), text(mine))
+        const owed = [...mine, ...theirs].filter(
+          (word) => !base.includes(word) || theirs.includes(word) === mine.includes(word),
+        )
+        const alike = Math.floor(at / 8) === Math.floor(other / 8) && gap !== ' '
+        const once = !alike || new Set(wordsIn(said)).size === wordsIn(said).length
+        const good = owed.every((word) => wordsIn(said).includes(word)) && once
+        if (!good || wordsIn(said).join() !== wordsIn(turned).join()) wrong.push([mine, theirs, said, turned])
+      }
+    }
+    expect(wrong.slice(0, 3)).toEqual([])
+  })
   const baseOf = (lines: number, ending: boolean) => {
     const made = Array.from({ length: lines }, (_, at) => `b${at}x`).join('\n')
     return ending ? `${made}\n` : made

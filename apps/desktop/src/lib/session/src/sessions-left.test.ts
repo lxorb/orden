@@ -226,13 +226,14 @@ describe('one document in two places of a left session', () => {
     share: 'k1',
     base: 'base\n',
   }
-  const kept = async (...docs: string[]) =>
+  const keptOver = async (base: string, ...docs: string[]) =>
     (
       await asDrafts(
-        docs.map((doc) => ({ ...held, doc })),
-        () => Promise.resolve('base\n'),
+        docs.map((doc) => ({ ...held, base, doc })),
+        () => Promise.resolve(base),
       )
     ).map((one) => one.doc)
+  const kept = (...docs: string[]) => keptOver('base\n', ...docs)
   test('the newer words are the ones kept, whichever is found first', async () => {
     const older = 'base\nolder\n'
     const newer = 'base\nolder\nnewer\n'
@@ -246,10 +247,13 @@ describe('one document in two places of a left session', () => {
     expect(await kept('base\nwords\n', 'base\nwords\n')).toHaveLength(1)
   })
   test('two drafts each saying the other: one of them stays', async () => {
-    expect(await kept('base\nfoo ', 'base\n foo')).toHaveLength(1)
+    const line = 'the same line of more than forty letters again\n'
+    const put = (at: number) => `${line.repeat(at)}foo\n${line.repeat(4 - at)}`
+    expect(await keptOver(line.repeat(4), put(1), put(2))).toHaveLength(1)
+    expect(await keptOver(line.repeat(4), put(1), put(2), put(3))).toHaveLength(1)
   })
-  test('however many there are of them', async () => {
-    expect((await kept('base\nfoo  ', 'base\n foo ', 'base\n  foo')).length).toBeGreaterThan(0)
+  test('two drafts that differ in their blanks are both kept', async () => {
+    expect(await kept('base\nfoo ', 'base\n foo')).toEqual(['base\nfoo ', 'base\n foo'])
   })
   test('the one holding the other is kept, even where the other came later', async () => {
     expect(await kept('base\nkeep this\n', 'base\nkeep\n')).toEqual(['base\nkeep this\n'])

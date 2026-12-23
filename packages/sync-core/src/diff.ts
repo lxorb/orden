@@ -41,7 +41,7 @@ function characters(old: string, now: string, room: Room): Diff[] {
   if (middle.to < old.length) out.push([DIFF_EQUAL, old.slice(middle.to)])
   return out
 }
-type Pair = readonly [number, number]
+export type Pair = readonly [number, number]
 function middleOf(old: Int32Array, now: Int32Array): { split: Pair; met: boolean } {
   const [n, m] = [old.length, now.length]
   const most = Math.min(n + m, Math.ceil(MOST_STEPS / (n + m)))
@@ -98,12 +98,15 @@ function matches(old: Int32Array, now: Int32Array, all: boolean): Pair[] {
       boxes.push({ at: x, to, other: y, until }, { at, to: x, other, until: y })
       continue
     }
-    const [here, there] = [heldIn(mine, theirs), heldIn(theirs, mine)]
-    const left = Int32Array.from(here, (place) => mine[place] ?? -1)
-    const right = Int32Array.from(there, (place) => theirs[place] ?? -1)
-    for (const [one, two] of matches(left, right, false)) out.push([at + (here[one] ?? 0), other + (there[two] ?? 0)])
+    for (const [one, two] of heldMatches(mine, theirs, false)) out.push([at + one, other + two])
   }
   return out
+}
+function heldMatches(old: Int32Array, now: Int32Array, all: boolean): Pair[] {
+  const [here, there] = [heldIn(old, now), heldIn(now, old)]
+  const left = Int32Array.from(here, (place) => old[place] ?? -1)
+  const right = Int32Array.from(there, (place) => now[place] ?? -1)
+  return matches(left, right, all).map(([one, two]) => [here[one] ?? 0, there[two] ?? 0])
 }
 interface Run {
   at: number
@@ -146,6 +149,10 @@ function coder(): (piece: string) => number {
     codes.set(piece, code)
     return code
   }
+}
+export function inCommon(old: readonly string[], now: readonly string[]): Pair[] {
+  const coded = coder()
+  return heldMatches(Int32Array.from(old, coded), Int32Array.from(now, coded), true)
 }
 function compared(old: readonly string[], now: readonly string[]): Diff[] {
   const coded = coder()
@@ -503,29 +510,6 @@ function spaced(text: string): string[] {
 function wordsIn(old: string, list: readonly Edit[]): number {
   const count = (text: string) => tokens(text).filter((token) => isWordChar(charAt(token, 0))).length
   return list.reduce((sum, edit) => sum + count(old.slice(edit.from, edit.to)) + count(edit.insert), 0)
-}
-interface Word {
-  text: string
-  at: number
-}
-function placed(text: string): Word[] {
-  let at = 0
-  const all = tokens(text).map((token) => ({ text: token, at: (at += token.length) - token.length }))
-  return all.filter((one) => isWordChar(charAt(one.text, 0)))
-}
-export function wordsKept(old: string, now: string): { at: number; other: number; length: number }[] {
-  if (Math.max(old.length, now.length) > MOST_DIFFED) return []
-  const [before, after] = [placed(old), placed(now)]
-  const coded = coder()
-  const codes = (words: readonly Word[]) => Int32Array.from(words, (one) => coded(one.text))
-  return matches(codes(before), codes(after), true).flatMap(([one, other]) => {
-    const [word, there] = [before[one], after[other]]
-    return word && there ? [{ at: word.at, other: there.at, length: word.text.length }] : []
-  })
-}
-export function oneWordEdit(old: string, now: string): Edit[] {
-  const one = fold(old, now)
-  return one ? worded(old, now, [one]) : []
 }
 export function wordEdits(old: string, now: string): readonly Edit[] {
   return editsOf(compared(tokens(old), tokens(now)), 0)

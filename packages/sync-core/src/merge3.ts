@@ -1,4 +1,5 @@
-import { edits, oneWordEdit, remembering, wordEdits, wordsKept } from './diff'
+import { edits, remembering, wordEdits } from './diff'
+import { HELD_WHOLE, ONE_PASSAGE } from './words'
 
 export interface Span {
   from: number
@@ -35,8 +36,6 @@ function shared(one: string, other: string): number {
   const [first, second] = one < other ? [one, other] : [other, one]
   return wordEdits(first, second).reduce((left, edit) => left - (edit.to - edit.from), first.length)
 }
-const ONE_PASSAGE = 16
-const HELD_WHOLE = 8
 function heldWhole(one: string, other: string): boolean {
   const [shorter, longer] = one.trim().length <= other.trim().length ? [one, other] : [other, one]
   const words = shorter.trim()
@@ -68,7 +67,7 @@ function wholeLines(base: string, edit: Edit): boolean {
   const ends = edit.to === edit.from || edit.to === base.length || base.charAt(edit.to - 1) === '\n'
   return lineStart(base, edit.from) === edit.from && ends && (edit.insert === '' || edit.insert.endsWith('\n'))
 }
-function reach(base: string, edit: Edit): Span {
+export function reach(base: string, edit: Edit): Span {
   if (wholeLines(base, edit)) return { from: edit.from, to: edit.to }
   const keepsEnd = edit.to > edit.from && base.charAt(edit.to - 1) === '\n' && edit.insert.endsWith('\n')
   return {
@@ -279,7 +278,7 @@ function apart(base: string, side: readonly Edit[], other: readonly Edit[]): Edi
     return finer.length > 1 && finer.every((one) => one.from === one.to && whole(one)) ? finer : [edit]
   })
 }
-function applied(base: string, side: readonly Edit[]): string {
+export function applied(base: string, side: readonly Edit[]): string {
   let out = ''
   let at = 0
   for (const edit of side) {
@@ -338,44 +337,10 @@ function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], ot
   })
 }
 export function analyse(base: string, local: string, remote: string): Analysis {
-  return remembering(() => analysed(base, local, edits(base, local, 'semantic'), edits(base, remote, 'semantic')))
+  return remembering(() => analysed(base, local, remote))
 }
-function keptIn(base: string, side: readonly Edit[]): Uint8Array {
-  const out = new Uint8Array(base.length).fill(1)
-  for (const { from, to, insert } of side) {
-    out.fill(0, from, to)
-    for (const { at, length } of wordsKept(base.slice(from, to), insert)) out.fill(1, from + at, from + at + length)
-  }
-  return out
-}
-function splitAt(base: string, edit: Edit, kept: Uint8Array): Edit[] {
-  const words = wordsKept(base.slice(edit.from, edit.to), edit.insert).filter(({ at }) => kept[edit.from + at])
-  if (!words.length) return [edit]
-  const out: Edit[] = []
-  let { from } = edit
-  let said = 0
-  const upTo = (to: number, until: number) => {
-    const start = from
-    for (const one of oneWordEdit(base.slice(start, to), edit.insert.slice(said, until))) {
-      out.push({ from: start + one.from, to: start + one.to, insert: one.insert })
-    }
-  }
-  for (const { at, other, length } of words) {
-    upTo(edit.from + at, other)
-    from = edit.from + at + length
-    said = other + length
-  }
-  upTo(edit.to, edit.insert.length)
-  return out
-}
-function analysedApart(base: string, local: string, remote: string): Analysis {
-  const [mine, theirs] = [edits(base, local, 'semantic'), edits(base, remote, 'semantic')]
-  const keptByThem = keptIn(base, theirs)
-  const kept = keptIn(base, mine).map((one, at) => one & (keptByThem[at] ?? 0))
-  const split = (side: readonly Edit[]) => side.flatMap((edit) => splitAt(base, edit, kept))
-  return analysed(base, local, split(mine), split(theirs))
-}
-function analysed(base: string, local: string, roughMine: readonly Edit[], roughTheirs: readonly Edit[]): Analysis {
+function analysed(base: string, local: string, remote: string): Analysis {
+  const [roughMine, roughTheirs] = [edits(base, local, 'semantic'), edits(base, remote, 'semantic')]
   const finerMine = apart(base, roughMine, roughTheirs)
   const theirs = heldBy(base, apart(base, roughTheirs, roughMine), finerMine, local)
   const mine = heldBy(base, finerMine, theirs, applied(base, theirs))
@@ -514,26 +479,6 @@ export function written(base: string, analysis: Analysis, writing: Writing): str
   runs.push({ text: base.slice(at), at, edit: null })
   return joined(base, runs, [analysis.local, analysis.remote])
 }
-function inWord(text: string, at: number): boolean {
-  return WORDY.test(text.charAt(at - 1)) && WORDY.test(text.charAt(at))
-}
-function heldIn(words: string, other: string): boolean {
-  const these = words.trim()
-  if (!these) return false
-  const from = other.length - other.trimStart().length
-  const to = other.trimEnd().length
-  for (let at = other.indexOf(these); at !== -1; at = other.indexOf(these, at + 1)) {
-    if (inWord(other, at) || inWord(other, at + these.length)) continue
-    if (at === from || at + these.length === to || these.length >= HELD_WHOLE) return true
-  }
-  return false
-}
-function linesAlike(one: string, other: string): string {
-  let at = 0
-  while (at < one.length && one.charAt(at) === other.charAt(at)) at++
-  if (at === 0) return ''
-  return one.slice(0, one.lastIndexOf('\n', at - 1) + 1)
-}
 export function ancestorOf(root: string, account: string, ...sides: readonly string[]): string {
   const letters = root.split('')
   for (const side of sides) for (const { from, to } of wordEdits(root, side)) letters.fill('\0', from, to)
@@ -554,42 +499,6 @@ export function ancestorOf(root: string, account: string, ...sides: readonly str
   }
   add(root.slice(at), false)
   return out
-}
-export function mergedOn(base: string, local: string, remote: string): string {
-  const analysis = remembering(() => analysedApart(base, local, remote))
-  const mine = [...analysis.alone.local, ...analysis.meetings.flatMap((one) => one.local)]
-  const theirs = [...analysis.alone.remote, ...analysis.meetings.flatMap((one) => one.remote)]
-  const placed = new Map([...theirs].reverse().map((edit) => [`${edit.from}:${edit.to}`, edit]))
-  const told = new Map<Edit, Edit | null>()
-  for (const one of mine) {
-    const other = placed.get(`${one.from}:${one.to}`)
-    if (!other) continue
-    const [shorter, longer] = one.insert.length <= other.insert.length ? [one, other] : [other, one]
-    if (heldIn(shorter.insert, longer.insert)) {
-      told.set(shorter, null)
-      continue
-    }
-    const alike = linesAlike(one.insert, other.insert)
-    if (alike) told.set(other, { ...other, insert: other.insert.slice(alike.length) })
-  }
-  const left = (side: readonly Edit[]) =>
-    side.flatMap((edit) => {
-      const said = told.has(edit) ? told.get(edit) : edit
-      return said ? [said] : []
-    })
-  return written(
-    base,
-    {
-      ...analysis,
-      meetings: analysis.meetings.map((one) => ({
-        ...one,
-        local: left(one.local),
-        remote: left(one.remote),
-      })),
-      alone: { local: left(analysis.alone.local), remote: left(analysis.alone.remote) },
-    },
-    { settle: () => 'both' },
-  )
 }
 export function merge3(
   base: string,
