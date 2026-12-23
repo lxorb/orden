@@ -2,7 +2,7 @@ import { type EditorState, type EditorView, typedOver } from '@orden/editor'
 import { canWriteAt } from '../../../sharing/src/api'
 import { isMarkdownPath } from '../../../platform/src/api'
 import { views } from '../../../panes/src/api'
-import { workspace } from '../../../workspace/src/api'
+import { type NoteDoc, workspace } from '../../../workspace/src/api'
 import { recordingNoteName } from './transcript'
 
 export function viewFor(path: string): EditorView | null {
@@ -30,12 +30,12 @@ export async function appendTo(path: string, text: string): Promise<boolean> {
 export function mayRecordInto(path: string): boolean {
   return canWriteAt(path) && viewFor(path)?.state.readOnly !== true
 }
-export async function noteToRecordInto(): Promise<string | null> {
+export async function noteToRecordInto(): Promise<NoteDoc | null> {
   const open = workspace.active
   if (open?.kind === 'note' && open.path && isMarkdownPath(open.path)) {
-    return mayRecordInto(open.path) ? open.path : null
+    return mayRecordInto(open.path) ? open.note : null
   }
   if (!workspace.activeSpace || !canWriteAt(workspace.activeSpace.root)) return null
   await workspace.createNote(undefined, `${recordingNoteName(new Date())}.md`)
-  return workspace.active?.path ?? null
+  return workspace.active?.note ?? null
 }
