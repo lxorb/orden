@@ -69,7 +69,7 @@ export { opensAt, spelled, walk } from './list-keys'
 export { keepFocus, roving } from './roving'
 export { type Followed, followed, Lit, stepped } from './lit.svelte'
 export { longPress } from './longpress'
-export { judgeTouches, withoutPalms } from './palm'
+export { judgeTouches, penDown, withoutPalms } from './palm'
 export { Reorder, slotOf } from './reorder'
 export { touchLift } from './touch-lift'
 export {

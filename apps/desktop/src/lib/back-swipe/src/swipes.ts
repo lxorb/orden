@@ -1,5 +1,5 @@
 import { mount, unmount } from 'svelte'
-import { overlays, viewport } from '../../ui-kit/src/api'
+import { overlays, penDown, viewport } from '../../ui-kit/src/api'
 import { dur, isDesktop, isMobile } from '../../platform/src/api'
 import { webPages } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
@@ -303,7 +303,7 @@ function touched(event: TouchEvent) {
   finger = null
   if (live?.source === 'touch') end('dropped')
   const touch = event.touches[0]
-  if (!swipeChoice.on || viewport.drawer || event.touches.length !== 1 || !touch) return
+  if (!swipeChoice.on || viewport.drawer || penDown() || event.touches.length !== 1 || !touch) return
   const under = tabUnder(event.target)
   if (!under) return
   const room = roomOf(under.pane)

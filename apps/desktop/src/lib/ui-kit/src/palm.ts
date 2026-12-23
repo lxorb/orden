@@ -15,6 +15,7 @@ const papers = new Set<Paper>()
 const palms = new Set<number>()
 let pen = { down: false, at: -Infinity }
 let byPalm = false
+export const penDown = (): boolean => pen.down
 function undo(paper: Paper, at: number) {
   if (paper.before && at < paper.before.until) paper.before.back()
   paper.before = null
