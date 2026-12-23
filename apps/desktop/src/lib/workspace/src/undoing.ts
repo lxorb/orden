@@ -215,7 +215,7 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
     const at = (path: string) => movedTo(path, action.path, top) ?? path
     for (const path of action.folders ?? []) await invoke('create_folder', { path: at(path) })
     const restored: string[] = []
-    for (const note of missing) restored.push(await writeBeside(at(note.path), note.content))
+    for (const note of missing) restored.push(await writeNewNote(at(note.path), note.content))
     action.restored = restored
     action.folders = (action.folders ?? []).map(at)
     return top

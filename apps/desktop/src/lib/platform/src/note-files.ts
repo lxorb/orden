@@ -134,7 +134,6 @@ export async function writeNoteNew(path: string, content: string, taken: Taken):
   const made = landedAt(path, landed)
   if (made === null) return null
   saidElsewhere(made, content)
-  ear?.(made)
   return made
 }
 export function landedAt(fresh: string, landed: unknown): string | null {

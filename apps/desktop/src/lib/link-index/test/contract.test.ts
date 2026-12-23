@@ -2,7 +2,6 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { portOf, providePort, type SyncFileOp, workspaceNotes } from '@orden/contracts'
-import { changesIn } from '../../../../test/changes'
 import { pressQueryRow, queryRowsHtml, readsWords, serveLinks, spaceLinks } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
@@ -14,6 +13,17 @@ function sources(folder: string): string[] {
     return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
   })
 }
+const notesOn = (disk: Map<string, string>) =>
+  providePort('workspace.notes', {
+    ...workspaceNotes(),
+    changeText: (path, make) => {
+      const before = disk.get(path) ?? ''
+      const said = make(before)
+      const after = said ?? before
+      disk.set(path, after)
+      return Promise.resolve({ kind: said === null ? 'left' : 'written', before, after })
+    },
+  })
 const reachedApis = () =>
   sources(SRC).flatMap((file) =>
     [...readFileSync(file, 'utf8').matchAll(/(?:from |import\()'\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map(
@@ -131,11 +141,7 @@ describe('the link index', () => {
     index.fileAdded(...papers())
     await vi.waitFor(() => expect(index.held()).toHaveLength(3))
     const saved = () => index.noteSaved('/s/Alpha.md', disk.get('/s/Alpha.md') ?? '')
-    const { changeText } = changesIn(disk)
-    const unbind = providePort('workspace.notes', {
-      ...workspaceNotes(),
-      changeText: (path, make) => changeText(null, path, make),
-    })
+    const unbind = notesOn(disk)
     const moved = async (from: string, to: string) => {
       for (const [path, text] of [...disk]) {
         const now = path === from ? to : path === `${from}.pdf` ? `${to}.pdf` : null
@@ -227,11 +233,7 @@ describe('the link index', () => {
     void index.build('/s')
     for (const [path, text] of disk) index.noteSaved(path, text)
     await vi.waitFor(() => expect(index.held()).toHaveLength(4))
-    const { changeText } = changesIn(disk)
-    const unbind = providePort('workspace.notes', {
-      ...workspaceNotes(),
-      changeText: (path, make) => changeText(null, path, make),
-    })
+    const unbind = notesOn(disk)
     const how = { part, wrote: [] as { path: string; before: string; after: string }[], touched: [] as string[] }
     await index.retarget('/s/Beta.md', '/s/Later.md', '/s', () => null, how)
     const after = '[[Later#Later]] and [[Later#^blk]] and [[Beta]] and [[Beta#intro-less-heading]]\n[m](Later.md#Later)'

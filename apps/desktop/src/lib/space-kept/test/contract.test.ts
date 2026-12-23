@@ -1,6 +1,5 @@
 import { providePort, type SyncStorePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import {
   Archive,
   ArchivedSpaces,
@@ -38,7 +37,17 @@ vi.mock('../../accounts/src/api', () => ({
     },
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
+const stored = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  getItem: (key: string) => stored.get(key) ?? null,
+  setItem: (key: string, value: string) => void stored.set(key, value),
+  removeItem: (key: string) => void stored.delete(key),
+  key: (index: number) => [...stored.keys()][index] ?? null,
+  get length() {
+    return stored.size
+  },
+  clear: () => stored.clear(),
+})
 beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()
