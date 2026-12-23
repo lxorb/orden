@@ -21,6 +21,14 @@ export function lineOfHeading(headings: readonly Heading[], name: string): numbe
     headings.find((heading) => heading.text.toLowerCase() === wanted || slugify(heading.text) === anchor)?.line ?? null
   )
 }
+export function headingAfter(headings: readonly Heading[], at: number): number {
+  const level = headings[at]?.level ?? 0
+  const next = headings.findIndex((one, index) => index > at && one.level <= level)
+  return next === -1 ? headings.length : next
+}
+export function movesSection(headings: readonly Heading[], from: number, to: number): boolean {
+  return !!headings[from] && !!headings[to] && (to < from || to >= headingAfter(headings, from))
+}
 export function headingAt(headings: readonly Heading[], line: number): number {
   let found = -1
   for (const [index, heading] of headings.entries()) {

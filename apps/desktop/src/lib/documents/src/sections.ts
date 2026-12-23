@@ -1,4 +1,4 @@
-import type { Heading } from './outline'
+import { type Heading, headingAfter, movesSection } from './outline'
 
 function offsetOf(text: string, line: number): number {
   let at = 0
@@ -9,11 +9,6 @@ function offsetOf(text: string, line: number): number {
   }
   return at
 }
-function headingAfter(headings: readonly Heading[], at: number): number {
-  const level = headings[at]?.level ?? 0
-  const next = headings.findIndex((one, index) => index > at && one.level <= level)
-  return next === -1 ? headings.length : next
-}
 export function sectionSpan(
   text: string,
   headings: readonly Heading[],
@@ -23,9 +18,6 @@ export function sectionSpan(
   if (!heading) return null
   const next = headings[headingAfter(headings, at)]
   return { from: offsetOf(text, heading.line), to: next ? offsetOf(text, next.line) : text.length }
-}
-export function movesSection(headings: readonly Heading[], from: number, to: number): boolean {
-  return !!headings[from] && !!headings[to] && (to < from || to >= headingAfter(headings, from))
 }
 const writtenEnd = (text: string, from: number, to: number): number =>
   from + text.slice(from, to).replace(/\n\s*$/, '').length

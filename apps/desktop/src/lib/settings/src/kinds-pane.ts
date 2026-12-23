@@ -1,7 +1,6 @@
 import { MARKS } from '../../marks/src/api'
 import { locked, setKind, gated, hiddenKinds } from '../../gates/src/api'
-import { kindName, kindLines, lineTitle, newKinds } from '../../new-here/src/api'
-import { formerNames } from '@orden/contracts'
+import { formerNames, kindName, kindLines, lineTitle, newKinds } from '../../new-here/src/api'
 import type { Field, Group, Pane } from './fields'
 
 function kindGroups(): Group[] {

@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import { spaceMoving } from '../../workspace/src/api'
+
+  const { mayCarry, movingOf, moveToSpace, spacesFor } = await spaceMoving()
+</script>
+
 <script lang="ts">
   import { tick as laidOut, untrack } from 'svelte'
   import { chorded, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
@@ -5,15 +11,7 @@
   import { stillness, keep, storedText } from '../../platform/src/api'
   import { zoomGlide } from '../../camera/src/api'
   import { trap } from '../../ui-controls/src/api'
-  import {
-    mayCarry,
-    movingOf,
-    spaceMoving,
-    spaceSets,
-    spacesFor,
-    tabOverview,
-    workspace,
-  } from '../../workspace/src/api'
+  import { spaceSets, tabOverview, workspace } from '../../workspace/src/api'
   import { TabMark } from '../../marks/src/api'
   import { webPages, whenLoaded } from '@orden/contracts'
   import { isDraft, type Tab } from '../../documents/src/api'
@@ -1198,7 +1196,7 @@
     aimAll()
   }
   async function carry(ids: readonly string[], into: string) {
-    const went = await (await spaceMoving()).moveToSpace(ids, into)
+    const went = await moveToSpace(ids, into)
     if (went !== null) for (const id of ids) places.forgetWindow(id, workspace.tabs)
   }
   function drop(id: string, paneId: string, before: string | null) {

@@ -37,7 +37,7 @@ const DRAWS_A_DOT = [
   'apps/desktop/src/lib/pass-ui/src/TotpRow.svelte',
   'apps/desktop/src/lib/plane/src/picture.ts',
   'apps/desktop/src/lib/quick-add/src/field.ts',
-  'apps/desktop/src/lib/shortcuts/src/toolbar.svelte.ts',
+  'apps/desktop/src/lib/surfaces/src/toolbar.svelte.ts',
   'apps/desktop/src/lib/ui-kit/src/icons.ts',
   'packages/chats/src/agent.ts',
   'scripts/fake-ai-cli.mjs',

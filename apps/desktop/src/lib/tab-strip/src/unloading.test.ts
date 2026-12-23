@@ -12,7 +12,7 @@ const { mayUnload, pickedUnloadEntries, unload, unloadEntries, unloadPicked, unl
   await import('./unloading.svelte')
 const { default: Moon } = await import('lucide/dist/esm/icons/moon.mjs')
 const { chosen } = await import('./picking.svelte')
-const { unloadTabs } = await import('./unload-choice.svelte')
+const { unloadTabs } = await import('./icon-tabs.svelte')
 type Tab = import('../../workspace/src/api').Tab
 type TabKind = import('../../tab-kinds/src/api').TabKind
 function add(kind: TabKind, name: string): Tab {

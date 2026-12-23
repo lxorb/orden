@@ -1,4 +1,4 @@
-import { account, type Account, arriving } from '../../accounts/src/api'
+import { account, type Account, arriving, type SignIn } from '../../accounts/src/api'
 import {
   amend,
   inFront,
@@ -36,13 +36,17 @@ import type { HoldCheck } from '@orden/sync-core'
 import { needPort, type SyncPairing, type SyncWorkspacePort, unawaited } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
 import { unixLines } from '../../documents/src/api'
-import { owing } from './owing'
 import type { Status } from './status'
 
 const NUDGE_DELAY = 2_000
 type OnFirst = Account & { syncVersion: 1 }
 export const onFirst = (user: Account): user is OnFirst => user.syncVersion === 1
 const workspace = (): SyncWorkspacePort => needPort('sync.workspace')
+export async function owing(signIn: SignIn | null) {
+  const owed = await import('../../space-owed/src/api')
+  const who = owed.holder()
+  return signIn?.stands() && who ? { ...owed, signIn, who } : null
+}
 class FirstEngine {
   status = $state<Status>('off')
   lastError = $state<string | null>(null)

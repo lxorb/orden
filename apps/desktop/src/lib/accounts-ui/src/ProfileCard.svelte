@@ -10,7 +10,7 @@
   import { clearsOn } from './clears'
   import { people, shownAvailability } from '../../accounts/src/api'
   import { stands } from '../../accounts/src/api'
-  import { farApart } from '../../accounts/src/api'
+  import { farApart } from './zone'
 
   const shown = $derived(card.shown)
   const person = $derived(shown ? people.of(shown.id) : undefined)

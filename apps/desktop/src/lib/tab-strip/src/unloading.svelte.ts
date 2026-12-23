@@ -6,7 +6,7 @@ import { DIVIDER, type MenuEntry, viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { closedAround } from '../../panes/src/api'
-import { unloadTabs } from './unload-choice.svelte'
+import { unloadTabs } from './icon-tabs.svelte'
 import { chosen } from './picking.svelte'
 
 const UNLOADS: ReadonlySet<TabKind> = new Set<TabKind>([
