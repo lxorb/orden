@@ -47,7 +47,6 @@ vi.spyOn(shells, 'ask').mockResolvedValue(LIST)
 vi.spyOn(shells, 'chosen', 'get').mockReturnValue(LIST[0])
 vi.spyOn(remote, 'ready').mockResolvedValue()
 vi.spyOn(remote, 'byId').mockReturnValue({ id: 'box', name: 'Box' } as unknown as ReturnType<typeof remote.byId>)
-vi.spyOn(remote, 'connected').mockImplementation(none)
 vi.spyOn(held, 'refresh').mockResolvedValue()
 
 const opening = verbsOf({

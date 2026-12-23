@@ -24,7 +24,6 @@ export async function openRemote(id: string, where: Where = {}): Promise<string 
   if (!host) return null
   const key = identifier()
   made.add(key)
-  remote.connected(id)
   const text = writeSpec({ shell: hostShell(id), folder: null, key, name: null })
   return workspace.openUnsaved('terminal', text, host.name, where.beside ?? null, !where.behind).id
 }
