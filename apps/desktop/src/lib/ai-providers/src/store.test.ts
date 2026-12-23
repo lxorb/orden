@@ -5,7 +5,7 @@ const file = { text: null as string | null, stamp: 0 }
 let heard: (() => void)[] = []
 let behind = 0
 vi.mock('./accounts-file', () => ({
-  COPY: 'orden:ai-accounts',
+  COPY: 'orden:ai-shelf',
   STALE: 'stale',
   readKept: () => Promise.resolve({ text: file.text, stamp: String(file.stamp) }),
   writeKept: (text: string, stamp: string) => {

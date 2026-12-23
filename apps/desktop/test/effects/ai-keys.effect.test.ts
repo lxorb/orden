@@ -20,7 +20,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   },
 }))
 vi.mock('../../src/lib/ai-providers/src/accounts-file', () => ({
-  COPY: 'orden:ai-accounts',
+  COPY: 'orden:ai-shelf',
   STALE: 'stale',
   readKept: () => Promise.resolve({ text: world.file.text, stamp: String(world.file.stamp) }),
   writeKept: (text: string) => {
