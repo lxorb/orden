@@ -191,11 +191,12 @@ describe('what a gesture writes', () => {
     }
     expect(writes(play([pen({ id: 3, asks: 'hand' })], where(over), pulled))).toEqual([])
   })
-  test('is as far as the hand went, in plane units and in the turned view', () => {
-    const by = (over: Partial<Context>) =>
-      play([down(on({ node: 'a' })), move(HERE, { screen: at(40) })], context(over)).gesture
-    expect(by({ scale: 0.5 })).toMatchObject({ dx: 80, dy: 0 })
-    expect(by({ turn: Math.PI / 2 })).toMatchObject({ dx: expect.closeTo(0), dy: expect.closeTo(-40) })
+  test('stays under the hand on the plane, also when the view scrolls below it', () => {
+    const { gesture } = play(
+      [down(on({ node: 'a' })), move(at(40)), move(at(40, 300), { screen: at(41) })],
+      context({ scale: 0.5 }),
+    )
+    expect(gesture).toMatchObject({ dx: 40, dy: 300 })
   })
   test('is what the hand that carries it did, whatever another pointer does', () => {
     const { gesture, machine } = play(

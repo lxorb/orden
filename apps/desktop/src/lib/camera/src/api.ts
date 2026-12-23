@@ -22,7 +22,6 @@ export {
   snapped,
   TURN_DEADBAND,
   turned,
-  turnedBy,
   turnOf,
   unsnapped,
   wheelEase,
