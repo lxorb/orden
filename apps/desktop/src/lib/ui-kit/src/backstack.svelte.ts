@@ -1,9 +1,11 @@
 import { untrack } from 'svelte'
-import { overlays } from './overlays'
+import { heldWhileShown } from '../../platform/src/api'
+import { type Holds, nextPlace, type Opener, overlays, placed } from './overlays'
 import { viewport } from './viewport.svelte'
 
 interface Layer {
   close: () => void
+  place: number
 }
 interface Entries {
   currentEntry: { index: number } | null
@@ -20,11 +22,10 @@ class BackStack {
   private at = 0
   private moving = false
   private queued = false
-  open(close: () => void, under = false): () => void {
+  open(close: () => void, place: number): () => void {
     this.listen()
-    const layer = { close }
-    if (under) this.layers.unshift(layer)
-    else this.layers.push(layer)
+    const layer = { close, place }
+    placed(this.layers, layer)
     this.grow()
     return () => {
       const index = this.layers.indexOf(layer)
@@ -77,16 +78,22 @@ class BackStack {
 const backstack = new BackStack()
 export function closeOnBack(open: boolean, close: () => void, under = false): (() => void) | undefined {
   if (!open || !viewport.touch) return
-  return backstack.open(close, under)
+  const place = under ? -nextPlace() : nextPlace()
+  return heldWhileShown(() => backstack.open(close, place))
 }
-type Rest = Parameters<typeof overlays.show> extends [unknown, ...infer More] ? More : never
+type Rest = [holds?: Holds | undefined, from?: Opener | null | undefined, keepsFocus?: boolean]
 export function layer(open: true, close: () => void, ...rest: Rest): () => void
 export function layer(open: boolean, close: () => void, ...rest: Rest): (() => void) | undefined
-export function layer(open: boolean, close: () => void, ...rest: Rest): (() => void) | undefined {
+export function layer(
+  open: boolean,
+  close: () => void,
+  ...[holds, from = untrack(() => overlays.opener()), keepsFocus]: Rest
+): (() => void) | undefined {
   if (!open) return
-  return untrack(() => {
-    const uncover = overlays.show(close, ...rest)
-    const stay = viewport.touch ? backstack.open(close) : undefined
+  const place = nextPlace()
+  return heldWhileShown(() => {
+    const uncover = overlays.show(close, holds, from, keepsFocus, place)
+    const stay = viewport.touch ? backstack.open(close, place) : undefined
     return () => {
       uncover()
       stay?.()

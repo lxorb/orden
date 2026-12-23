@@ -3,7 +3,7 @@
   import Archive from 'lucide/dist/esm/icons/archive.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import { workspaceView } from '@orden/contracts'
-  import { layerHolds, portal, SHARED_MARK, viewport } from '../../ui-kit/src/api'
+  import { layerHolds, Portal, SHARED_MARK, viewport } from '../../ui-kit/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { log, spaceHolding } from '../../platform/src/api'
@@ -122,7 +122,7 @@
     </svelte:boundary>
   {/if}
   {#if phone}
-    <div use:portal>
+    <Portal>
       <BottomSheet open={open !== null && open !== 'menu'} label="Share" onclose={() => (open = null)}>
         <svelte:boundary onerror={logged} {failed}>
           <SharePopover
@@ -135,7 +135,7 @@
           />
         </svelte:boundary>
       </BottomSheet>
-    </div>
+    </Portal>
   {/if}
 </div>
 

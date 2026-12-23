@@ -11,6 +11,12 @@ export function onceHidden(run: () => void): void {
   const shown = tabShown()
   $effect(() => (shown() ? run : undefined))
 }
+export function heldWhileShown(take: () => () => void): () => void {
+  const shown = $effect.tracking() ? tabShown() : null
+  if (!shown) return take()
+  $effect.pre(() => (shown() ? untrack(take) : undefined))
+  return () => undefined
+}
 export function whileShown(every: number | (() => number), run: () => void): void {
   const shown = tabShown()
   $effect(() => {

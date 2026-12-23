@@ -180,6 +180,11 @@ const ONLY_IN: Law[] = [
     ],
   },
   {
+    law: 'what a tab puts on the page itself goes through Portal, so its layers stay open while the tab is hidden',
+    pattern: /\buse:portal\b/,
+    only: ['lib/phone/src/TabGrid.svelte', 'lib/tab-strip/src/TabChip.svelte', 'lib/ui-kit/src/Portal.svelte'],
+  },
+  {
     law: 'a shortcut file that is there is rewritten with all it said, and written from its parts only when new',
     pattern: /\bwriteShortcut\(/,
     only: [

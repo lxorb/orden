@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DIVIDER, dropOver, message, portal, viewport, menu, retried, Unloaded } from '../../ui-kit/src/api'
+  import { DIVIDER, dropOver, message, Portal, viewport, menu, retried, Unloaded } from '../../ui-kit/src/api'
   import Camera from 'lucide/dist/esm/icons/camera.mjs'
   import ImagePlus from 'lucide/dist/esm/icons/image-plus.mjs'
   import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
@@ -260,7 +260,7 @@
 
   {#if picking}
     {#await emojis() then [float, picker]}
-      <div use:portal>
+      <Portal>
         <float.Float at={picking} label="Emoji" onclose={() => (picking = null)}>
           <picker.EmojiPicker
             onpick={(emoji: string) => {
@@ -269,7 +269,7 @@
             }}
           />
         </float.Float>
-      </div>
+      </Portal>
     {:catch}
       <Unloaded />
     {/await}

@@ -1,0 +1,8 @@
+<script lang="ts">
+  import { layer } from '../src/api'
+  import { tabLayers } from './tab-layers.svelte'
+
+  const { name }: { name: string } = $props()
+  const open = $derived(tabLayers.open.includes(name))
+  $effect(() => layer(open, () => tabLayers.shut(name)))
+</script>

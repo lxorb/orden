@@ -184,7 +184,7 @@ export type { Taken } from './note-files'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
 export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, region, systemLocale } from './region'
-export { giveTabShown, onceHidden, whileShown } from './shown.svelte'
+export { giveTabShown, heldWhileShown, onceHidden, whileShown } from './shown.svelte'
 export {
   answer,
   eachHanded,
