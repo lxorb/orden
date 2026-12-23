@@ -13,7 +13,7 @@ import {
   reachedAt,
   toBase64,
 } from '../../platform/src/api'
-import { type PaperInches, printInFrame, printsInFrame } from './frame'
+import { type PaperInches, printInFrame, printOnPhone, printsInFrame } from './frame'
 
 interface Placed {
   src: string
@@ -181,10 +181,20 @@ export async function printWithPictures(
     return
   }
   if (!printsInFrame()) {
-    await printInFrame(await wholeSheet(html, resolve), page)
+    await printOnPhone(await wholeSheet(html, resolve), page)
     return
   }
-  const links = await linked(sources, resolve)
+  await printLinked(html, await linked(sources, resolve), page)
+}
+export async function printPlaced(html: string, pictures: readonly Placed[], page?: PaperInches): Promise<void> {
+  if (!printsInFrame()) {
+    await printOnPhone(pageWith(html, pictures), page)
+    return
+  }
+  const linkOf = ({ bytes, mime }: Placed) => URL.createObjectURL(new Blob([bytes.slice()], { type: mime }))
+  await printLinked(html, new Map(pictures.map((one) => [one.src, linkOf(one)])), page)
+}
+async function printLinked(html: string, links: ReadonlyMap<string, string>, page?: PaperInches): Promise<void> {
   try {
     await printInFrame(swapped(html, links), page)
   } finally {
