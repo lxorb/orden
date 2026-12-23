@@ -2,8 +2,8 @@
   import { blank } from '@orden/pass/envelope'
   import type { Alias, Card, Content, Custom, FieldKind, Identity, Login, SshKey, Wifi } from '@orden/pass/types'
   import { normalizeUrl } from '@orden/pass/urls'
-  import { untrack } from 'svelte'
-  import { Cross } from '../../ui-kit/src/api'
+  import { onMount, untrack } from 'svelte'
+  import { Cross, viewport } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import {
     type AliasAsk,
@@ -33,9 +33,10 @@
   const { ui }: { ui: PassUi } = $props()
   const source: Editing = untrack(() => ui.editing) ?? { id: null, content: blank('note'), vault: '', folder: null }
   let id = $state(source.id)
-  let draft = $state($state.snapshot(source.content))
-  let vault = $state(source.vault)
-  let folder = $state(source.folder)
+  const typed = source.typed ?? source
+  let draft = $state($state.snapshot(typed.content))
+  let vault = $state(typed.vault)
+  let folder = $state(typed.folder)
   let placed: Pick<Editing, 'vault' | 'folder'> = source
   let written = source.content
   let adding = $state.raw<Picked[]>([])
@@ -43,10 +44,19 @@
   let aliasAsk = $state.raw<AliasAsk | null>(null)
   const doing = new Doing()
   const keyOf = () => JSON.stringify([draft, vault, folder, adding.map((one) => one.name), removing])
-  const baseline = untrack(keyOf)
+  const baseline = JSON.stringify([source.content, source.vault, source.folder, [], []])
   const changed = $derived(keyOf() !== baseline)
   $effect(() => {
     ui.dirty = changed
+  })
+  onMount(() => {
+    ui.asTyped = () => ({
+      id,
+      content: written,
+      vault: placed.vault,
+      folder: placed.folder,
+      typed: { content: $state.snapshot(draft), vault, folder },
+    })
   })
   const vaults = $derived(pass.vaults.filter(mayEdit).map((one) => ({ value: one.id, label: one.name })))
   const folders = $derived([
@@ -94,7 +104,7 @@
       item = await pass.attach(id, file)
       adding = adding.filter((one) => one !== file)
     }
-    if (ui.editing === source) ui.edited(item)
+    ui.edited(item, source)
   }
   function cancel() {
     void ui.leave().then((left) => {
@@ -153,7 +163,14 @@
     {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
 
     <EditCard>
-      <EditField label="Title" bind:value={draft.title} big placeholder="Untitled" oninput={touched} />
+      <EditField
+        label="Title"
+        bind:value={draft.title}
+        big
+        placeholder="Untitled"
+        autofocus={isNew || !viewport.touch}
+        oninput={touched}
+      />
     </EditCard>
 
     {#if draft.kind === 'login'}

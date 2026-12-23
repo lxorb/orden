@@ -40,10 +40,17 @@
   const item = $derived(ui.shownItem)
   onMount(() => {
     void pass.start()
-    return reloading.holds(() => ui.editing !== null && ui.dirty)
+    return reloading.holds(() => ui.unsaved)
   })
   $effect(() => {
     if (pass.state === 'locked') recovery = null
+  })
+  $effect(() => {
+    if (pass.state === 'open') ui.sealing = pass.sealer()
+  })
+  $effect(() => {
+    if (pass.state === 'open') untrack(() => ui.unlocked())
+    else untrack(() => ui.locked())
   })
   $effect(() => {
     if (pass.state !== 'open') return
@@ -60,16 +67,6 @@
     untrack(() => {
       ui.sheet ??= { kind: 'adopt' }
     })
-  })
-  $effect(() => {
-    if (pass.state !== 'open') {
-      untrack(() => {
-        ui.editing = null
-        ui.dirty = false
-        ui.sheet = null
-        ui.picked = null
-      })
-    }
   })
   function onkey(event: KeyboardEvent) {
     if (event.defaultPrevented || pass.state !== 'open' || recovery !== null) return

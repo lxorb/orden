@@ -1,4 +1,4 @@
-import { WrongSecret } from '@orden/pass/crypto'
+import { openText, seal, WrongSecret } from '@orden/pass/crypto'
 import { pinIn } from '@orden/pass/device'
 import { newEnvelope } from '@orden/pass/envelope'
 import { exportCsv, exportJson, sealExport } from '@orden/pass/export'
@@ -238,6 +238,13 @@ export class PassStore {
   }
   lock(): void {
     this.relock.lock()
+  }
+  sealer(): (text: string) => Promise<string> {
+    const { root } = this.held().opened
+    return (text) => seal(root, text, 'local', 'draft')
+  }
+  unsealed(text: string): Promise<string> {
+    return openText(this.held().opened.root, text, 'local', 'draft')
   }
   private shut(): void {
     this.session.abort()

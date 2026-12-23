@@ -8,11 +8,14 @@ import { pass } from './store.svelte'
 import { type Page, type PassView, type SettingsTab, viewIn, writeView } from './view'
 
 export type Column = 'side' | 'list' | 'item'
-export interface Editing {
-  id: string | null
+interface Written {
   content: Content
   vault: string
   folder: string | null
+}
+export interface Editing extends Written {
+  id: string | null
+  typed?: Written
 }
 export type PassSheet =
   | { kind: 'vault'; vault: string | null }
@@ -36,6 +39,11 @@ export class PassUi {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole after each check, never changed in place
   compromised = $state.raw<ReadonlySet<string>>(new Set())
   searchField: HTMLInputElement | null = null
+  asTyped: () => Editing | null = () => this.editing
+  sealing: ((text: string) => Promise<string>) | null = null
+  private sealed: Promise<string> | null = null
+  private sealedOf: WeakRef<Editing> | null = null
+  private opening: Promise<void> | null = null
   private readonly tab: Tab | null
   constructor(tab: Tab | null) {
     this.tab = tab
@@ -53,8 +61,13 @@ export class PassUi {
     this.view = { ...this.view, ...change }
     this.tab?.note.replace(writeView(this.view), false)
   }
+  get unsaved(): boolean {
+    return this.sealed !== null || (this.editing !== null && this.dirty)
+  }
   async leave(): Promise<boolean> {
-    if (this.editing && this.dirty) {
+    await this.opening
+    if (this.sealed) return false
+    if (this.unsaved) {
       const sure = await prompt.confirm({
         until: pass.opened,
         title: 'Discard your changes?',
@@ -92,22 +105,46 @@ export class PassUi {
     const { scope } = this.view
     const shown = scope.kind === 'vault' ? scope : { vault: null, folder: null }
     const vault = pass.vaultForNew(shown.vault)
-    this.editing = { id: null, content, vault, folder: vault === shown.vault ? shown.folder : null }
-    this.column = 'item'
+    this.begin({ id: null, content, vault, folder: vault === shown.vault ? shown.folder : null })
   }
   async edit(id: string): Promise<void> {
     const item = pass.items.find((one) => one.id === id)
     if (!item || !mayEditItem(item, pass.vaults) || !(await this.leave())) return
-    this.editing = {
-      id,
-      content: structuredClone(item.content),
-      vault: item.vault,
-      folder: item.folder,
-    }
     this.show({ item: id })
+    this.begin({ id, content: structuredClone(item.content), vault: item.vault, folder: item.folder })
+  }
+  private begin(editing: Editing): void {
+    this.editing = editing
+    this.dirty = editing.typed !== undefined
     this.column = 'item'
   }
-  edited(item: Item | null): void {
+  locked(): void {
+    if (this.editing && this.dirty) {
+      this.sealed = this.sealing?.(JSON.stringify(this.asTyped())) ?? null
+      this.sealedOf = new WeakRef(this.editing)
+    }
+    this.sealing = null
+    this.asTyped = () => this.editing
+    this.editing = null
+    this.dirty = false
+    this.sheet = null
+    this.picked = null
+  }
+  unlocked(): void {
+    this.opening = this.reopened()
+  }
+  private async reopened(): Promise<void> {
+    const { sealed } = this
+    const text = await sealed?.then((one) => pass.unsealed(one)).catch(() => null)
+    if (!sealed || this.sealed !== sealed || pass.state !== 'open') return
+    if (text) this.begin(JSON.parse(text) as Editing)
+    this.sealed = null
+  }
+  edited(item: Item | null, from = this.editing): void {
+    if (from !== this.editing) {
+      if (from === this.sealedOf?.deref()) this.sealed = null
+      return
+    }
     this.editing = null
     this.dirty = false
     if (item) this.show({ item: item.id, page: 'items' })
