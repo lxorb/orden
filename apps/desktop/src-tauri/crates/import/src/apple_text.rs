@@ -55,15 +55,8 @@ pub trait Parts {
 }
 pub fn decode(data: &[u8]) -> Option<Body> {
     let bytes = inflate(data)?;
-    let note = held(&bytes, 2).and_then(|document| held(document, 3));
-    let note = note.or_else(|| held(&bytes, 3))?;
+    let note = document(&bytes).or_else(|| held(&bytes, 3))?;
     Some(note_of(note))
-}
-fn held(bytes: &[u8], number: u32) -> Option<&[u8]> {
-    Fields::new(bytes).find_map(|(held, value)| match value {
-        Value::Bytes(inside) if held == number => Some(inside),
-        _ => None,
-    })
 }
 pub fn title(body: &Body) -> Option<String> {
     let text = String::from_utf16_lossy(&body.text).replace(OBJECT, "");
@@ -288,14 +281,13 @@ fn tidy(markdown: &str) -> String {
 pub fn table(data: &[u8], parts: &mut dyn Parts) -> Option<String> {
     let bytes = inflate(data)?;
     let store = Store::of(&bytes)?;
-    let root = store
-        .objects
-        .iter()
-        .find_map(|one| one.map.as_ref().filter(|map| store.type_is(map.kind, TABLE_TYPE)))?;
+    let mut maps = store.objects.iter().filter_map(|one| last(one, 13));
+    let kind = |map: &[u8]| store.types.get(index(map, 1)?).copied();
+    let root = maps.find(|map| kind(map) == Some(TABLE_TYPE))?;
     let (mut rows, mut columns, mut cells) = (None, None, None);
-    for (key, value) in &root.entries {
-        let object = value.object.and_then(|at| store.objects.get(at));
-        match store.key(*key) {
+    for entry in blocks(root, 3) {
+        let object = last(entry, 2).and_then(|id| store.object(id));
+        match index(entry, 1).and_then(|at| store.keys.get(at)).copied() {
             Some(ROWS) => rows = object.and_then(|one| store.places(one)),
             Some(COLUMNS) => columns = object.and_then(|one| store.places(one)),
             Some(CELLS) => cells = object,
@@ -307,43 +299,34 @@ pub fn table(data: &[u8], parts: &mut dyn Parts) -> Option<String> {
         return None;
     }
     let mut grid = vec![vec![String::new(); width]; height];
-    for (column, held) in &cells?.dictionary {
-        let Some(across) = store.target(column).and_then(|id| columns.get(&id).copied()) else {
+    for (column, held) in pairs(last(cells?, 6)) {
+        let across = store.target(column).and_then(|id| columns.get(id));
+        let (Some(&across), Some(column)) = (across, store.object(held)) else {
             continue;
         };
-        let Some(column) = held.object.and_then(|at| store.objects.get(at)) else {
-            continue;
-        };
-        for (row, cell) in &column.dictionary {
-            let Some(down) = store.target(row).and_then(|id| rows.get(&id).copied()) else {
-                continue;
-            };
-            let body =
-                cell.object.and_then(|at| store.objects.get(at)).and_then(|one| one.note.as_ref());
-            if let (Some(body), Some(slot)) =
-                (body, grid.get_mut(down).and_then(|line| line.get_mut(across)))
-            {
-                *slot = cell_words(body, parts);
+        for (row, cell) in pairs(last(column, 6)) {
+            let down = store.target(row).and_then(|id| rows.get(id));
+            let body = store.object(cell).and_then(|one| last(one, 10));
+            if let (Some(&down), Some(body)) = (down, body) {
+                grid[down][across] = cell_words(&note_of(body), parts);
             }
         }
     }
-    Some(grid_markdown(&grid))
+    let mut lines: Vec<String> =
+        grid.iter().map(|cells| format!("| {} |", cells.join(" | "))).collect();
+    lines.insert(1, format!("|{}", " --- |".repeat(width)));
+    Some(lines.join("\n"))
 }
 pub fn gallery(data: &[u8]) -> Vec<String> {
-    let Some(store) = inflate(data).and_then(|bytes| Store::of(&bytes)) else {
-        return Vec::new();
-    };
-    store
-        .objects
-        .into_iter()
-        .filter_map(|one| one.map?.entries.into_iter().next()?.1.text)
-        .filter(|id| !id.is_empty())
-        .collect()
+    let bytes = inflate(data).unwrap_or_default();
+    let objects = blocks(document(&bytes).unwrap_or_default(), 3);
+    let pages = objects.filter_map(|one| Some(text_of(last(first_id(one)?, 4)?)));
+    pages.filter(|id| !id.is_empty()).collect()
 }
-const TABLE_TYPE: &str = "com.apple.notes.ICTable";
-const ROWS: &str = "crRows";
-const COLUMNS: &str = "crColumns";
-const CELLS: &str = "cellColumns";
+const TABLE_TYPE: &[u8] = b"com.apple.notes.ICTable";
+const ROWS: &[u8] = b"crRows";
+const COLUMNS: &[u8] = b"crColumns";
+const CELLS: &[u8] = b"cellColumns";
 const MOST_CELLS: usize = 1024;
 fn cell_words(body: &Body, parts: &mut dyn Parts) -> String {
     markdown(body, parts)
@@ -354,205 +337,94 @@ fn cell_words(body: &Body, parts: &mut dyn Parts) -> String {
         .join("<br>")
         .replace('|', "\\|")
 }
-fn grid_markdown(grid: &[Vec<String>]) -> String {
-    let mut out = Vec::with_capacity(grid.len() + 1);
-    for (at, cells) in grid.iter().enumerate() {
-        out.push(format!("| {} |", cells.join(" | ")));
-        if at == 0 {
-            out.push(format!("|{}", " --- |".repeat(cells.len())));
-        }
-    }
-    out.join("\n")
+struct Store<'a> {
+    objects: Vec<&'a [u8]>,
+    keys: Vec<&'a [u8]>,
+    types: Vec<&'a [u8]>,
+    targets: Vec<Option<&'a [u8]>>,
 }
-#[derive(Default)]
-struct Id {
-    number: Option<u64>,
-    text: Option<String>,
-    object: Option<usize>,
-}
-struct Map {
-    kind: usize,
-    entries: Vec<(usize, Id)>,
-}
-#[derive(Default)]
-struct Object {
-    map: Option<Map>,
-    dictionary: Vec<(Id, Id)>,
-    order: Vec<Vec<u8>>,
-    placed: Vec<(Id, Id)>,
-    note: Option<Body>,
-}
-#[derive(Default)]
-struct Store {
-    objects: Vec<Object>,
-    keys: Vec<String>,
-    types: Vec<String>,
-    uuids: Vec<Vec<u8>>,
-}
-impl Store {
-    fn of(bytes: &[u8]) -> Option<Self> {
-        let data = held(held(bytes, 2)?, 3)?;
-        let mut store = Self::default();
-        for (number, value) in Fields::new(data) {
-            if let Value::Bytes(said) = value {
-                match number {
-                    3 => store.objects.push(object_of(said)),
-                    4 => store.keys.push(text_of(said)),
-                    5 => store.types.push(text_of(said)),
-                    6 => store.uuids.push(said.to_vec()),
-                    _ => {}
-                }
-            }
-        }
-        Some(store)
+impl<'a> Store<'a> {
+    fn of(bytes: &'a [u8]) -> Option<Self> {
+        let data = document(bytes)?;
+        let [objects, keys, types, uuids] =
+            [3, 4, 5, 6].map(|one| blocks(data, one).collect::<Vec<_>>());
+        let target = |object: &&'a [u8]| uuids.get(index(first_id(object)?, 2)?).copied();
+        let targets = objects.iter().map(target).collect();
+        Some(Self { objects, keys, types, targets })
     }
-    fn key(&self, at: usize) -> Option<&str> {
-        self.keys.get(at).map(String::as_str)
+    fn object(&self, id: &[u8]) -> Option<&'a [u8]> {
+        self.objects.get(index(id, 6)?).copied()
     }
-    fn type_is(&self, at: usize, name: &str) -> bool {
-        self.types.get(at).is_some_and(|one| one == name)
+    fn target(&self, id: &[u8]) -> Option<&'a [u8]> {
+        self.targets.get(index(id, 6)?).copied().flatten()
     }
-    fn target(&self, reference: &Id) -> Option<Vec<u8>> {
-        let object = self.objects.get(reference.object?)?;
-        let first = &object.map.as_ref()?.entries.first()?.1;
-        let at = usize::try_from(first.number?).ok()?;
-        self.uuids.get(at).cloned()
-    }
-    fn places(&self, object: &Object) -> Option<(HashMap<Vec<u8>, usize>, usize)> {
-        let count = object.order.len();
-        if count > MOST_CELLS {
+    fn places(&self, object: &[u8]) -> Option<(HashMap<&'a [u8], usize>, usize)> {
+        let orderings = || blocks(object, 16).filter_map(|one| held(one, 1));
+        let arrays = orderings().filter_map(|one| held(one, 1));
+        let order = arrays.flat_map(|one| blocks(one, 2)).filter_map(|one| held(one, 2));
+        let order: Vec<&[u8]> = order.collect();
+        if order.len() > MOST_CELLS {
             return None;
         }
-        let mut places = HashMap::new();
-        for (key, value) in &object.placed {
-            let (Some(key), Some(value)) = (self.target(key), self.target(value)) else {
-                continue;
-            };
-            if let Some(at) = object.order.iter().position(|one| *one == key) {
-                places.insert(value, at);
-            }
-        }
-        Some((places, count))
+        let places = pairs(orderings().filter_map(|one| held(one, 2)).last());
+        let places = places.filter_map(|(key, value)| {
+            let (key, value) = (self.target(key)?, self.target(value)?);
+            Some((value, order.iter().position(|one| *one == key)?))
+        });
+        Some((places.collect(), order.len()))
     }
 }
-fn object_of(bytes: &[u8]) -> Object {
-    let mut object = Object::default();
-    for (number, value) in Fields::new(bytes) {
-        let Value::Bytes(said) = value else { continue };
-        match number {
-            6 => object.dictionary = elements_of(said),
-            10 => object.note = Some(note_of(said)),
-            13 => object.map = Some(map_of(said)),
-            16 => ordered_of(said, &mut object),
-            _ => {}
-        }
-    }
-    object
+fn document(bytes: &[u8]) -> Option<&[u8]> {
+    held(held(bytes, 2)?, 3)
 }
-fn index(said: u64) -> usize {
-    usize::try_from(said).unwrap_or(usize::MAX)
+fn first_id(object: &[u8]) -> Option<&[u8]> {
+    last(held(last(object, 13)?, 3)?, 2)
 }
-fn map_of(bytes: &[u8]) -> Map {
-    let mut map = Map { kind: usize::MAX, entries: Vec::new() };
-    for (number, value) in Fields::new(bytes) {
-        match (number, value) {
-            (1, Value::Number(said)) => map.kind = index(said),
-            (3, Value::Bytes(entry)) => {
-                let mut key = usize::MAX;
-                let mut id = Id::default();
-                for (number, value) in Fields::new(entry) {
-                    match (number, value) {
-                        (1, Value::Number(at)) => key = index(at),
-                        (2, Value::Bytes(inside)) => id = id_of(inside),
-                        _ => {}
-                    }
-                }
-                map.entries.push((key, id));
-            }
-            _ => {}
-        }
-    }
-    map
+fn pairs(elements: Option<&[u8]>) -> impl Iterator<Item = (&[u8], &[u8])> {
+    let side = |element, number| last(element, number).unwrap_or_default();
+    blocks(elements.unwrap_or_default(), 1).map(move |one| (side(one, 1), side(one, 2)))
 }
-fn id_of(bytes: &[u8]) -> Id {
-    let mut id = Id::default();
-    for (number, value) in Fields::new(bytes) {
-        match (number, value) {
-            (2, Value::Number(said)) => id.number = Some(said),
-            (4, Value::Bytes(said)) => id.text = Some(text_of(said)),
-            (6, Value::Number(said)) => id.object = usize::try_from(said).ok(),
-            _ => {}
-        }
-    }
-    id
+fn held(bytes: &[u8], wanted: u32) -> Option<&[u8]> {
+    blocks(bytes, wanted).next()
 }
-fn elements_of(bytes: &[u8]) -> Vec<(Id, Id)> {
-    let mut elements = Vec::new();
-    for (number, value) in Fields::new(bytes) {
-        let (1, Value::Bytes(element)) = (number, value) else {
-            continue;
-        };
-        let (mut key, mut value) = (Id::default(), Id::default());
-        for (number, inside) in Fields::new(element) {
-            match (number, inside) {
-                (1, Value::Bytes(said)) => key = id_of(said),
-                (2, Value::Bytes(said)) => value = id_of(said),
-                _ => {}
-            }
-        }
-        elements.push((key, value));
-    }
-    elements
+fn last(bytes: &[u8], wanted: u32) -> Option<&[u8]> {
+    blocks(bytes, wanted).last()
 }
-fn ordered_of(bytes: &[u8], object: &mut Object) {
-    let Some(ordering) = held(bytes, 1) else {
-        return;
-    };
-    if let Some(array) = held(ordering, 1) {
-        for (number, value) in Fields::new(array) {
-            if let (2, Value::Bytes(attachment)) = (number, value) {
-                if let Some(uuid) = held(attachment, 2) {
-                    object.order.push(uuid.to_vec());
-                }
-            }
-        }
-    }
-    if let Some(contents) = held(ordering, 2) {
-        object.placed = elements_of(contents);
-    }
+fn index(bytes: &[u8], wanted: u32) -> Option<usize> {
+    usize::try_from(numbers(bytes, wanted).last()?).ok()
+}
+fn blocks(bytes: &[u8], wanted: u32) -> impl Iterator<Item = &[u8]> {
+    Fields(bytes).filter_map(move |one| match one {
+        (number, Value::Bytes(said)) if number == wanted => Some(said),
+        _ => None,
+    })
+}
+fn numbers(bytes: &[u8], wanted: u32) -> impl Iterator<Item = u64> + '_ {
+    Fields(bytes).filter_map(move |one| match one {
+        (number, Value::Number(said)) if number == wanted => Some(said),
+        _ => None,
+    })
 }
 enum Value<'a> {
     Number(u64),
     Bytes(&'a [u8]),
 }
-struct Fields<'a> {
-    bytes: &'a [u8],
-    at: usize,
-}
+struct Fields<'a>(&'a [u8]);
 impl<'a> Fields<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, at: 0 }
-    }
     fn varint(&mut self) -> Option<u64> {
         let mut value = 0_u64;
-        let mut shift = 0_u32;
-        while let Some(byte) = self.bytes.get(self.at) {
-            self.at += 1;
+        for shift in (0..64_u32).step_by(7) {
+            let byte = self.take(1)?[0];
             value |= u64::from(byte & 0x7f) << shift;
             if byte & 0x80 == 0 {
                 return Some(value);
             }
-            shift += 7;
-            if shift > 63 {
-                return None;
-            }
         }
         None
     }
-    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
-        let end = self.at.checked_add(count)?;
-        let taken = self.bytes.get(self.at..end)?;
-        self.at = end;
+    fn take(&mut self, count: u64) -> Option<&'a [u8]> {
+        let (taken, rest) = self.0.split_at_checked(usize::try_from(count).ok()?)?;
+        self.0 = rest;
         Some(taken)
     }
 }
@@ -560,39 +432,31 @@ impl<'a> Iterator for Fields<'a> {
     type Item = (u32, Value<'a>);
     fn next(&mut self) -> Option<Self::Item> {
         let tag = self.varint()?;
-        let number = u32::try_from(tag >> 3).ok()?;
-        match tag & 7 {
-            0 => Some((number, Value::Number(self.varint()?))),
-            1 => Some((number, Value::Number(number_of(self.take(8)?)))),
+        let value = match tag & 7 {
+            0 => Value::Number(self.varint()?),
+            1 => Value::Number(number_of(self.take(8)?)),
             2 => {
-                let count = usize::try_from(self.varint()?).ok()?;
-                Some((number, Value::Bytes(self.take(count)?)))
+                let count = self.varint()?;
+                Value::Bytes(self.take(count)?)
             }
-            5 => Some((number, Value::Number(number_of(self.take(4)?)))),
-            _ => None,
-        }
+            5 => Value::Number(number_of(self.take(4)?)),
+            _ => return None,
+        };
+        Some((u32::try_from(tag >> 3).ok()?, value))
     }
 }
 fn number_of(bytes: &[u8]) -> u64 {
     bytes.iter().rev().fold(0_u64, |value, byte| (value << 8) | u64::from(*byte))
 }
 fn signed(value: u64) -> i32 {
-    let low = u32::try_from(value & 0xffff_ffff).unwrap_or(0);
-    i32::from_ne_bytes(low.to_ne_bytes())
+    u32::try_from(value & 0xffff_ffff).unwrap_or(0).cast_signed()
 }
 fn text_of(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).to_string()
+    String::from_utf8_lossy(bytes).into_owned()
 }
 fn note_of(bytes: &[u8]) -> Body {
-    let mut text = Vec::new();
-    let mut runs = Vec::new();
-    for (number, value) in Fields::new(bytes) {
-        match (number, value) {
-            (2, Value::Bytes(said)) => text = text_of(said).encode_utf16().collect(),
-            (5, Value::Bytes(run)) => runs.push(run_of(run)),
-            _ => {}
-        }
-    }
+    let text: Vec<u16> = text_of(last(bytes, 2).unwrap_or_default()).encode_utf16().collect();
+    let mut runs: Vec<Run> = blocks(bytes, 5).map(run_of).collect();
     let covered = runs.iter().fold(0_usize, |sum, run| sum.saturating_add(run.length));
     if covered < text.len() {
         runs.push(Run { length: text.len() - covered, ..Run::default() });
@@ -601,8 +465,8 @@ fn note_of(bytes: &[u8]) -> Body {
 }
 fn run_of(bytes: &[u8]) -> Run {
     let mut run = Run::default();
-    for (number, value) in Fields::new(bytes) {
-        match (number, value) {
+    for field in Fields(bytes) {
+        match field {
             (1, Value::Number(said)) => run.length = usize::try_from(said).unwrap_or(0),
             (2, Value::Bytes(said)) => paragraph_of(said, &mut run),
             (5, Value::Number(said)) => run.marks.weight = signed(said),
@@ -618,54 +482,30 @@ fn run_of(bytes: &[u8]) -> Run {
     run
 }
 fn paragraph_of(bytes: &[u8], run: &mut Run) {
-    for (number, value) in Fields::new(bytes) {
-        match (number, value) {
+    for field in Fields(bytes) {
+        match field {
             (1, Value::Number(said)) => run.style = Some(signed(said)),
             (4, Value::Number(said)) => {
                 run.indent = u32::try_from(said).map_or(0, |deep| deep.min(DEEPEST) as usize);
             }
-            (5, Value::Bytes(said)) => run.done = ticked(said),
+            (5, Value::Bytes(said)) => run.done = matches!(numbers(said, 2).next(), Some(1..)),
             (8, Value::Number(said)) => run.quote = said != 0,
             _ => {}
         }
     }
 }
-fn ticked(bytes: &[u8]) -> bool {
-    for (number, value) in Fields::new(bytes) {
-        if number == 2 {
-            if let Value::Number(done) = value {
-                return done != 0;
-            }
-        }
-    }
-    false
-}
 fn attachment_of(bytes: &[u8]) -> Option<(String, String)> {
-    let mut id = String::new();
-    let mut uti = String::new();
-    for (number, value) in Fields::new(bytes) {
-        match (number, value) {
-            (1, Value::Bytes(said)) => id = text_of(said),
-            (2, Value::Bytes(said)) => uti = text_of(said),
-            _ => {}
-        }
-    }
-    if id.is_empty() {
-        return None;
-    }
-    Some((id, uti))
+    let id = last(bytes, 1).filter(|id| !id.is_empty())?;
+    Some((text_of(id), text_of(last(bytes, 2).unwrap_or_default())))
 }
 fn inflate(data: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
-    let read = match data.first().copied() {
-        Some(0x1f) => GzDecoder::new(data).take(MOST_BYTES).read_to_end(&mut out).ok()?,
-        Some(0x78) => ZlibDecoder::new(data).take(MOST_BYTES).read_to_end(&mut out).ok()?,
+    let read = match data.first()? {
+        0x1f => GzDecoder::new(data).take(MOST_BYTES).read_to_end(&mut out).ok()?,
+        0x78 => ZlibDecoder::new(data).take(MOST_BYTES).read_to_end(&mut out).ok()?,
         _ => return None,
     };
-    if u64::try_from(read).ok()? >= MOST_BYTES {
-        return None;
-    }
-    Some(out)
+    (u64::try_from(read).ok()? < MOST_BYTES).then_some(out)
 }
 #[cfg(test)]
 pub(crate) mod tests {
