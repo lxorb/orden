@@ -8,7 +8,7 @@ const copied: unknown[] = []
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'web_download_open') system.push(args?.id)
+    if (command === 'web_download_open' && args?.withSystem) system.push(args.id)
     return Promise.resolve(undefined)
   },
 }))

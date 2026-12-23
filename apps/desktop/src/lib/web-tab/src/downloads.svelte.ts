@@ -68,10 +68,17 @@ class Downloads {
       .sort((one, other) => one.id - other.id)
   }
   async open(one: Download): Promise<void> {
-    if (opensFromOutside(one.path)) {
-      const { showPdfs } = await (await import('../../pdf/src/api')).handed()
-      await showPdfs([one.path])
-    } else await invoke('web_download_open', { id: one.id }).catch(() => undefined)
+    const inOrden = opensFromOutside(one.path)
+    try {
+      await invoke('web_download_open', { id: one.id, withSystem: !inOrden })
+    } catch {
+      const { unread } = await (await import('../../workspace/src/api')).notices()
+      unread.say(one.path)
+      return
+    }
+    if (!inOrden) return
+    const { showPdfs } = await (await import('../../pdf/src/api')).handed()
+    await showPdfs([one.path])
   }
   async show(one: Download): Promise<void> {
     const { reveal } = await import('../../files-out/src/api')

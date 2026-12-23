@@ -2,13 +2,19 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const asked: { command: string; id: unknown }[] = []
 let earlier: unknown[] = []
+let gone = false
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args?: Record<string, unknown>) => {
     asked.push({ command, id: args?.id })
     if (command === 'web_downloads') return Promise.resolve(earlier)
+    if (command === 'web_download_open' && gone) return Promise.reject(new Error('gone'))
     return Promise.resolve(undefined)
   },
+}))
+const unread: string[] = []
+vi.mock('../../workspace/src/api', () => ({
+  notices: () => Promise.resolve({ unread: { say: (path: string) => unread.push(path) } }),
 }))
 const shown: unknown[] = []
 vi.mock('../../pdf/src/api', () => ({
@@ -117,6 +123,14 @@ test('a row goes back to the crate by id, never by a path, and shows in its fold
     { command: 'web_download_cancel', id: 4 },
   ])
   expect(revealed).toEqual(['/home/me/Downloads/slides (4).pdf'])
+  expect(shown).toEqual([])
+})
+test('a download of any kind whose file is gone is said to be unreadable, and nothing is opened', async () => {
+  gone = true
+  const paths = ['/d/a.zip', '/d/a.pdf', '/d/a.md', '/d/a.html']
+  for (const path of paths) await downloads.open(one(4, { path }))
+  gone = false
+  expect(unread).toEqual(paths)
   expect(shown).toEqual([])
 })
 test('a report on its way when the reader stopped a download does not bring it back', () => {

@@ -33,7 +33,7 @@ class GateNote extends Lingering {
 class Unread extends Lingering {
   shown = $state(false)
   say(path: string) {
-    log('warn', `open: ${path} is there and would not read`)
+    log('warn', `open: ${path} would not read`)
     this.shown = true
     this.told()
   }
