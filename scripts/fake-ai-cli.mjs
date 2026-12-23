@@ -292,7 +292,6 @@ function claudeSession() {
       say({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual' } })
       return result('')
     }
-    if (text.startsWith('/goal')) return result(`goal ${text.slice(6) || 'shown'}`)
     if (mode === 'signed-out') {
       return say({
         type: 'result',
@@ -591,22 +590,6 @@ function appServer() {
           turnId: 'compact',
           item: { type: 'contextCompaction', id: 'cc-1' },
         })
-      case 'thread/goal/set':
-      case 'thread/goal/get': {
-        const goal = {
-          threadId: params.threadId,
-          objective: params.objective ?? 'a goal',
-          status: params.status ?? 'active',
-          tokenBudget: params.tokenBudget ?? null,
-          tokensUsed: 0,
-          timeUsedSeconds: 0,
-        }
-        reply(id, { goal })
-        return tell('thread/goal/updated', { threadId: params.threadId, turnId: null, goal })
-      }
-      case 'thread/goal/clear':
-        reply(id, { cleared: true })
-        return tell('thread/goal/cleared', { threadId: params.threadId })
       case 'account/rateLimits/read':
         return reply(id, {
           rateLimits: {

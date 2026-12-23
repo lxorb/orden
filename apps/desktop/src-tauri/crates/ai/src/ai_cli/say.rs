@@ -12,15 +12,6 @@ pub struct Image {
     pub data: String,
 }
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(tag = "do", rename_all = "camelCase")]
-pub enum GoalSay {
-    Set { objective: String, budget: Option<u64> },
-    Pause,
-    Resume,
-    Clear,
-    Get,
-}
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Say {
     Turn {
@@ -46,9 +37,6 @@ pub enum Say {
         focus: String,
     },
     Context,
-    Goal {
-        goal: GoalSay,
-    },
 }
 impl Say {
     pub fn checked(self) -> Result<Self, String> {
@@ -64,7 +52,6 @@ impl Say {
                 return Err(format!("{model:?} is not a model name"))
             }
             Self::Compact { focus } => fits(focus)?,
-            Self::Goal { goal: GoalSay::Set { objective, .. } } => fits(objective)?,
             _ => {}
         }
         Ok(self)
@@ -141,10 +128,6 @@ mod tests {
             assert!(said(odd.clone()).is_err(), "{odd} was taken");
         }
         assert!(said(json!({ "kind": "effort", "effort": null })).is_ok());
-        assert!(said(
-            json!({ "kind": "goal", "goal": { "do": "set", "objective": "file the inbox" } })
-        )
-        .is_ok());
     }
     #[test]
     fn a_long_message_is_refused() {

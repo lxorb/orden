@@ -740,7 +740,6 @@ async fn ask_program(
 #[cfg(test)]
 mod tests {
     use super::run::{run_to_end, start, Ended, Heard};
-    use super::say::GoalSay;
     use super::*;
     use serde_json::json;
     use std::sync::mpsc::{self, Receiver};
@@ -1189,14 +1188,6 @@ exec node '{}' {name} \"$@\"
         assert!(heard.iter().any(|one| line_has(one, "You asked: what is a heron")));
         let others: Vec<Message> = second.try_iter().collect();
         assert!(others.iter().all(|one| !line_has(one, "agentMessage")));
-        host.say(
-            "one",
-            Say::Goal {
-                goal: GoalSay::Set { objective: "file the inbox".into(), budget: Some(1000) },
-            },
-        )
-        .expect("said");
-        until(&first, TELLING, |one| reply_to(one, "goal"));
         host.say("one", Say::Compact { focus: String::new() }).expect("said");
         until(&first, TELLING, |one| reply_to(one, "compact"));
         let models = host.models(TELLING).expect("models");

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::args::{Effort, Tool};
 use super::run::{self, Heard, Running};
-use super::say::{one_line, GoalSay, Image, Message, Say};
+use super::say::{one_line, Image, Message, Say};
 
 enum Asked {
     Window(&'static str),
@@ -71,7 +71,6 @@ impl Claude {
             Say::Context => {
                 self.control(json!({ "subtype": "get_context_usage" }), Some("context"))
             }
-            Say::Goal { goal } => goal_line(goal)?,
         };
         self.running
             .write_line(&line)
@@ -118,16 +117,6 @@ fn user(text: &str, images: &[Image]) -> String {
     };
     content.push(json!({ "type": "text", "text": words }));
     message(Value::Array(content))
-}
-fn goal_line(goal: &GoalSay) -> Result<String, String> {
-    match goal {
-        GoalSay::Set { objective, .. } => Ok(command(&format!("/goal {}", one_line(objective)))),
-        GoalSay::Clear => Ok(command("/goal clear")),
-        GoalSay::Pause | GoalSay::Resume => {
-            Err("Claude Code's goal is set or cleared, never paused".into())
-        }
-        GoalSay::Get => Err("Claude Code says where a goal is as it goes".into()),
-    }
 }
 fn command(line: &str) -> String {
     message(json!([{ "type": "text", "text": line }]))
@@ -192,18 +181,6 @@ mod tests {
 
     fn parsed(line: &str) -> Value {
         serde_json::from_str(line).expect("JSON")
-    }
-    #[test]
-    fn a_goal_is_set_or_cleared_and_never_paused() {
-        let text = |goal: &GoalSay| {
-            goal_line(goal).map(|line| parsed(&line)["message"]["content"][0]["text"].clone())
-        };
-        let set = GoalSay::Set { objective: "tests\npass".into(), budget: Some(9) };
-        assert_eq!(text(&set), Ok(json!("/goal tests pass")));
-        assert_eq!(text(&GoalSay::Clear), Ok(json!("/goal clear")));
-        assert!(text(&GoalSay::Pause).is_err());
-        assert!(text(&GoalSay::Resume).is_err());
-        assert!(text(&GoalSay::Get).is_err());
     }
     #[test]
     fn a_turn_is_a_user_message_with_its_pictures_first() {

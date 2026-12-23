@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 use super::args::{codex_thread, with_token, Effort, Mode, Tool};
 use super::run::{self, Ended, Heard, Running};
-use super::say::{GoalSay, Image, Message, Say};
+use super::say::{Image, Message, Say};
 
 pub type Output = Arc<dyn Fn(Message) + Send + Sync>;
 struct Route {
@@ -282,28 +282,6 @@ fn say_now(state: &mut State, running: &Running, id: &str, say: Say) -> Result<(
             ("thread/compact/start", json!({ "threadId": thread }), reply("compact"))
         }
         Say::Context => return Err("Codex says how full its window is after each turn".into()),
-        Say::Goal { goal } => {
-            let (method, params) = match goal {
-                GoalSay::Set { objective, budget } => (
-                    "thread/goal/set",
-                    json!({
-                        "threadId": thread,
-                        "objective": objective,
-                        "status": "active",
-                        "tokenBudget": budget,
-                    }),
-                ),
-                GoalSay::Pause => {
-                    ("thread/goal/set", json!({ "threadId": thread, "status": "paused" }))
-                }
-                GoalSay::Resume => {
-                    ("thread/goal/set", json!({ "threadId": thread, "status": "active" }))
-                }
-                GoalSay::Clear => ("thread/goal/clear", json!({ "threadId": thread })),
-                GoalSay::Get => ("thread/goal/get", json!({ "threadId": thread })),
-            };
-            (method, params, reply("goal"))
-        }
     };
     send(state, running, method, &params, waiter)
 }
