@@ -5,6 +5,8 @@ import { settle } from '../../../../../test/effects/settle'
 const faked = vi.hoisted(() => ({
   blurs: [] as number[],
   named: undefined as string | null | undefined,
+  sources: new Map<string, unknown>(),
+  full: false,
   kept: new Map<string, unknown>(),
   theme: null as null | {
     id: string
@@ -41,22 +43,24 @@ vi.mock('./render', () => ({
   copyOf: async () => new Blob(['copy']),
   made: (_source: unknown, blur: number) => {
     faked.blurs.push(blur)
-    return { picture: 'data:image/png;base64,', blur, tone: 'tone' }
+    return { picture: 'data:image/png;base64,OURS', blur, tone: 'tone' }
   },
   sharp: async () => ({
     picture: new Blob(['sharp']),
-    span: { least: 0, most: 1 },
+    span: { least: [0, 0, 0], most: [1, 1, 1] },
     mean: '#000000',
   }),
   toneKey: () => 'tone',
 }))
 vi.mock('./kept', () => ({
-  keepSource: async () => {
+  keepSource: async (picture: Blob, name: string) => {
     await settle()
+    if (faked.full) throw new Error('full')
     faked.named = localStorage.getItem('orden:wallpaper')
+    faked.sources.set(name, picture)
   },
-  keptSource: async () => null,
-  forgetSource: async () => undefined,
+  keptSource: async (name: string) => faked.sources.get(name) ?? null,
+  forgetSource: async (name: string) => void faked.sources.delete(name),
 }))
 vi.mock('./settings', () => ({
   toneOf: () => ({ saturation: 1 }),
@@ -70,6 +74,7 @@ const { settleUp, written } = await import('../../../parting/src/api')
 beforeEach(() => {
   faked.blurs = []
   faked.kept.clear()
+  faked.full = false
   localStorage.removeItem('orden:wallpaper')
   if (!faked.theme) return
   Object.assign(faked.theme, {
@@ -122,6 +127,21 @@ test('a picture is kept before anything names it, and one cleared meanwhile stay
   expect(faked.named).toBeNull()
   expect(wallpaper.held.main).toBeNull()
   expect(localStorage.getItem('orden:wallpaper')).toBeNull()
+})
+test('what names a picture always names its own original, whichever window or failure comes between', async () => {
+  const worn = () => JSON.parse(localStorage.getItem('orden:wallpaper') ?? '{}') as { source: string }
+  expect(await wallpaper.take(new Blob(['one']), 'light')).toBe(true)
+  const first = worn().source
+  faked.full = true
+  expect(await wallpaper.take(new Blob(['two']), 'light')).toBe(false)
+  expect([worn().source, faked.sources.has(first)]).toEqual([first, true])
+  faked.full = false
+  expect(await wallpaper.take(new Blob(['three']), 'light')).toBe(true)
+  expect([faked.sources.has(first), faked.sources.has(worn().source)]).toEqual([false, true])
+  const theirs = JSON.stringify({ ...worn(), source: 'theirs' })
+  localStorage.setItem('orden:wallpaper', theirs)
+  wallpaper.place('light', 1, 1, true)
+  expect(localStorage.getItem('orden:wallpaper')).toBe(theirs)
 })
 describe('a blur changed just before the app goes', () => {
   test('is written down as it goes', async () => {
