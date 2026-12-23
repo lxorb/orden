@@ -10,7 +10,7 @@
     type PresetSetting,
     SETTING_NAMES,
   } from './catalog'
-  import { matching, requestKey, typedName } from './flow'
+  import { matching, typedName } from './flow'
   import RequestRow from './RequestRow.svelte'
   import Screen from './Screen.svelte'
   import SearchField from './SearchField.svelte'
@@ -146,7 +146,7 @@
     </div>
   {:else if asked}
     <div class="o-list pane-in">
-      <RequestRow name={asked.name} colour={asked.colour} asked={requestKey('browser', asked.name)} />
+      <RequestRow name={asked.name} colour={asked.colour} />
     </div>
   {/if}
 

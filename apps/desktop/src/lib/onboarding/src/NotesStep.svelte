@@ -2,7 +2,7 @@
   import { CopyButton } from '../../ui-controls/src/api'
   import { bringing as bring } from './bring'
   import { importPrompt, MAIN_NOTES, NOTES_APPS, type NotesApp } from './catalog'
-  import { matching, phoneBringing, requestKey, typedName } from './flow'
+  import { matching, phoneBringing, typedName } from './flow'
   import RequestRow from './RequestRow.svelte'
   import Screen from './Screen.svelte'
   import SearchField from './SearchField.svelte'
@@ -112,12 +112,7 @@
   {#if chosen && !chosen.bring}
     <div class="ask pane-in">
       <div class="o-list">
-        <RequestRow
-          name={chosen.name}
-          icon={chosen.icon}
-          colour={chosen.colour}
-          asked={requestKey('notes', chosen.name)}
-        />
+        <RequestRow name={chosen.name} icon={chosen.icon} colour={chosen.colour} />
       </div>
       <div class="anyway">
         <div class="anyway-head">
