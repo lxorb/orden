@@ -1,43 +1,14 @@
 <script lang="ts">
-  import ChartColumn from 'lucide/dist/esm/icons/chart-column.mjs'
-  import ChartGantt from 'lucide/dist/esm/icons/chart-gantt.mjs'
-  import ClipboardList from 'lucide/dist/esm/icons/clipboard-list.mjs'
-  import Copy from 'lucide/dist/esm/icons/copy.mjs'
-  import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
-  import Database from 'lucide/dist/esm/icons/database.mjs'
-  import File from 'lucide/dist/esm/icons/file.mjs'
-  import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
-  import FileText from 'lucide/dist/esm/icons/file-text.mjs'
-  import LayoutGrid from 'lucide/dist/esm/icons/layout-grid.mjs'
-  import LayoutTemplate from 'lucide/dist/esm/icons/layout-template.mjs'
-  import Link from 'lucide/dist/esm/icons/link.mjs'
-  import Lock from 'lucide/dist/esm/icons/lock.mjs'
-  import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
-  import Palette from 'lucide/dist/esm/icons/palette.mjs'
-  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
-  import Plus from 'lucide/dist/esm/icons/plus.mjs'
-  import Rows2 from 'lucide/dist/esm/icons/rows-2.mjs'
-  import Rows3 from 'lucide/dist/esm/icons/rows-3.mjs'
-  import Rows4 from 'lucide/dist/esm/icons/rows-4.mjs'
-  import SquareKanban from 'lucide/dist/esm/icons/square-kanban.mjs'
-  import Table from 'lucide/dist/esm/icons/table.mjs'
-  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
-  import UnfoldVertical from 'lucide/dist/esm/icons/unfold-vertical.mjs'
-  import Zap from 'lucide/dist/esm/icons/zap.mjs'
-  import type { IconNode } from 'lucide'
-  import { type Base, blankView, writeBase } from '@orden/bases'
-  import { DIVIDER, menu, type MenuEntry, ORDER_MARK, segmented } from '../../ui-kit/src/api'
-  import { relativeTo, shownName } from '../../platform/src/api'
+  import type { Snippet } from 'svelte'
+  import { ORDER_MARK, segmented } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import AutomationsBuilder from './AutomationsBuilder.svelte'
   import ButtonBuilder from './ButtonBuilder.svelte'
   import ColourBuilder from './ColourBuilder.svelte'
-  import { grouped, menuOf } from './column-menu'
-  import { copyCsv, saveCsv } from './csv'
-  import { addView, freeViewName, removeView, renameView, setBaseOrden, setViewOrden } from './edit'
+  import { renameView, setBaseOrden, setViewOrden } from './edit'
   import FilterBuilder from './FilterBuilder.svelte'
   import type { Kit } from './kit'
-  import { layoutsFor, pickLayout, switched } from './layout'
+  import { layoutsFor, pickLayout } from './layout'
   import type { Builder, Panel } from './live.svelte'
   import { ADD_MARK, FILTER_MARK, GROUP_MARK, LAYOUT_MARKS } from './marks'
   import { LOCK_MARK } from '../../sharing/src/api'
@@ -45,13 +16,11 @@
   import NameBuilder from './NameBuilder.svelte'
   import OptionsBuilder from './OptionsBuilder.svelte'
   import RollupBuilder from './RollupBuilder.svelte'
-  import { homeOf, templates } from './templates'
   import Popover from './Popover.svelte'
-  import { copiesToBase, copyToBase } from './save'
   import NameField from './NameField.svelte'
-  import { copyText } from '../../ui-controls/src/api'
   import ViewSettings from './ViewSettings.svelte'
-  import { type Layout, layoutName, layoutOf, propertyName } from './words'
+  import { UNLOCKING, viewMenus, viewTitle } from './view-menus'
+  import { layoutName, layoutOf, propertyName } from './words'
 
   const {
     kit,
@@ -66,9 +35,6 @@
   const view = $derived(live.view)
   const base = $derived(live.base)
   const layout = $derived(layoutOf(view?.type ?? 'table'))
-  const named = $derived(kit.spec.builtin !== 'todos' && view?.name.trim() ? view.name : title)
-  const offered = $derived(layoutsFor(kit))
-  const UNLOCKING = { unlocking: true }
   type Tool = 'filter' | 'sort' | 'group'
   const TOOLS = [
     { id: 'filter', mark: FILTER_MARK, label: 'Filter' },
@@ -87,187 +53,10 @@
     formula: 'Formula',
     name: 'Rename',
   }
-  const HEIGHTS = [
-    { lines: 1, label: 'Short', icon: Rows4 },
-    { lines: 2, label: 'Medium', icon: Rows3 },
-    { lines: 4, label: 'Tall', icon: Rows2 },
-  ]
-  const LAYOUT_ICONS: Record<Layout, IconNode> = {
-    table: Table,
-    cards: LayoutGrid,
-    kanban: SquareKanban,
-    timeline: ChartGantt,
-    chart: ChartColumn,
-    form: ClipboardList,
-  }
-  async function templateRows(chosen: string | undefined, pick: (link: string | null) => void): Promise<MenuEntry[]> {
-    const found = await templates(homeOf(kit.home))
-    return [
-      { label: 'Blank', icon: File, checked: chosen === undefined, run: () => pick(null) },
-      ...found.map((one) => ({
-        label: shownName(one.name),
-        icon: FileText,
-        checked: chosen === one.link,
-        run: () => pick(one.link),
-      })),
-    ]
-  }
-  function plusMenu(event: MouseEvent) {
-    if (!notes || !base) return
-    event.preventDefault()
-    void templateRows(undefined, (link) => kit.add(undefined, link)).then((items) =>
-      menu.show(event, items, { title: 'New note' }),
-    )
-  }
   let renaming = $state.raw<(() => number) | null>(null)
+  const menus = $derived(viewMenus(kit, title, (place) => (renaming = place)))
   const shut = () => (live.panel = null)
   const toggle = (which: Panel) => (live.panel = live.panel === which ? null : which)
-  const viewActs = (place: () => number) => ({
-    rename: { label: 'Rename', icon: Pencil, run: () => (renaming = place) },
-    copy: {
-      label: 'Duplicate view',
-      icon: CopyPlus,
-      run: () => void kit.changed(addView, { at: place(), show: place() + 1 }),
-    },
-    remove: {
-      label: 'Delete view',
-      icon: Trash2,
-      danger: true,
-      run: () => void kit.changed(removeView, { at: place() }),
-    },
-  })
-  function viewRows(base: Base): MenuEntry[] {
-    const views = base.views
-    const acts = viewActs(live.followed(live.at))
-    const several = views.length > 1
-    const places = views.map((one, at) => {
-      const place = live.followed(at)
-      return {
-        label: one.name ? one.name : title,
-        icon: LAYOUT_ICONS[layoutOf(one.type)],
-        checked: at === live.at,
-        run: () => (live.at = place()),
-      }
-    })
-    return menuOf(
-      ...(several ? places : []),
-      DIVIDER,
-      kit.writable && (tabbed || several) && acts.rename,
-      kit.writable && { label: 'New view', icon: Plus, run: () => kit.change(addView, 'table') },
-      kit.writable && acts.copy,
-      kit.writable && several && acts.remove,
-      DIVIDER,
-      kit.file === null &&
-        copiesToBase(kit.home) && {
-          label: 'Copy to a base',
-          icon: Database,
-          run: () => void copyToBase(writeBase(base), named, kit.home),
-        },
-    )
-  }
-  function moreRows(event?: MouseEvent): MenuEntry[] {
-    if (!base) return []
-    if (!kit.writable) return csvRows()
-    const viewLocked = view?.orden.locked
-    const baseLocked = base.orden.locked
-    return menuOf(
-      {
-        label: 'Colour',
-        icon: Palette,
-        checked: view?.orden.colour !== undefined,
-        run: () => (live.panel = { kind: 'colour' }),
-      },
-      layout === 'table' &&
-        grouped(event, 'Row height', UnfoldVertical, () =>
-          HEIGHTS.map((one) => ({
-            label: one.label,
-            icon: one.icon,
-            checked: (view?.orden.lines ?? 1) === one.lines,
-            run: () => kit.change(setViewOrden, { lines: one.lines === 1 ? undefined : one.lines }),
-          })),
-        ),
-      kit.file !== null && {
-        label: 'Automations',
-        icon: Zap,
-        checked: Array.isArray(base.orden.kept.automations),
-        run: () => (live.panel = { kind: 'automations' }),
-      },
-      notes &&
-        grouped(event, 'Default template', LayoutTemplate, () =>
-          templateRows(view?.orden.template ?? base.orden.template, (link) =>
-            kit.change(setViewOrden, { template: link ?? undefined }),
-          ),
-        ),
-      DIVIDER,
-      ...csvRows(),
-      DIVIDER,
-      {
-        label: viewLocked ? 'Unlock view' : 'Lock view',
-        icon: viewLocked ? LockOpen : Lock,
-        run: () =>
-          void kit.changed((b, at) => setViewOrden(b, at, { locked: viewLocked ? undefined : true }), UNLOCKING),
-      },
-      kit.file !== null && {
-        label: baseLocked ? 'Unlock base' : 'Lock base',
-        icon: baseLocked ? LockOpen : Lock,
-        run: () => void kit.changed((b) => setBaseOrden(b, { locked: baseLocked ? undefined : true }), UNLOCKING),
-      },
-    )
-  }
-  const csvRows = (): MenuEntry[] => [
-    { label: 'Copy as CSV', icon: Copy, run: () => void copyCsv(live) },
-    { label: 'Save as CSV', icon: FileDown, run: () => void saveCsv(live, named) },
-  ]
-  function nameMenu(event: MouseEvent) {
-    if (!base) return
-    menu.show(event, [...viewRows(base), DIVIDER, ...moreRows(event)], { title: named })
-  }
-  function addTab(event: MouseEvent) {
-    if (!base) return
-    menu.show(
-      event,
-      offered.map((one) => ({
-        label: layoutName(one),
-        icon: LAYOUT_ICONS[one],
-        run: () =>
-          void kit.changed(
-            (b, at) => {
-              const rows = b.views[at]?.orden.rows
-              const fresh = blankView('table', freeViewName(b, layoutName(one)))
-              if (rows) fresh.orden.rows = rows
-              return switched({ ...b, views: [...b.views, fresh] }, b.views.length, one, live.rows)
-            },
-            { show: live.base?.views.length ?? 0 },
-          ),
-      })),
-      { title: 'New view' },
-    )
-  }
-  function tabMenu(event: MouseEvent, at: number) {
-    if (!base) return
-    event.preventDefault()
-    const one = base.views[at]
-    const acts = viewActs(live.followed(at))
-    const file = kit.file
-    menu.show(
-      event,
-      menuOf(
-        ...(kit.writable ? [acts.rename, acts.copy] : csvRows()),
-        file !== null &&
-          !!one?.name && {
-            label: 'Copy link',
-            icon: Link,
-            run: () => {
-              const root = homeOf(file)?.root ?? ''
-              void copyText(`![[${relativeTo(root, file)}#${one.name}]]`)
-            },
-          },
-        DIVIDER,
-        kit.writable && base.views.length > 1 && acts.remove,
-      ),
-      { title: one?.name.trim() ? one.name : title },
-    )
-  }
   const sortWords = $derived((view?.sort ?? []).map((one) => propertyName(one.property, base)).join(', '))
   const active = $derived({
     filter: view?.filters !== undefined,
@@ -362,27 +151,44 @@
     <ArrangeBuilder {kit} part={tool} />
   {/if}
 {/snippet}
+{#snippet opener(which: Panel & string, label: string, mark: Snippet, inside: Snippet, set = false)}
+  <div class="tool">
+    <button
+      type="button"
+      class="orden-glyph"
+      class:set
+      class:open={live.panel === which}
+      data-opens-popover
+      title={label}
+      aria-label={label}
+      aria-expanded={live.panel === which}
+      onclick={() => toggle(which)}
+    >
+      {@render mark()}
+    </button>
+    <Popover open={live.panel === which} {label} onclose={shut}>
+      {@render inside()}
+    </Popover>
+  </div>
+{/snippet}
 {#snippet tools(which: readonly Tool[])}
   {#each TOOLS.filter((one) => which.includes(one.id)) as tool (tool.id)}
-    <div class="tool">
-      <button
-        type="button"
-        class="orden-glyph"
-        class:set={active[tool.id]}
-        class:open={live.panel === tool.id}
-        data-opens-popover
-        title={tool.label}
-        aria-label={tool.label}
-        aria-expanded={live.panel === tool.id}
-        onclick={() => toggle(tool.id)}
-      >
-        <svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>
-      </button>
-      <Popover open={live.panel === tool.id} label={tool.label} onclose={shut}>
-        {@render arranger(tool.id)}
-      </Popover>
-    </div>
+    {#snippet mark()}<svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>{/snippet}
+    {#snippet inside()}{@render arranger(tool.id)}{/snippet}
+    {@render opener(tool.id, tool.label, mark, inside, active[tool.id])}
   {/each}
+{/snippet}
+{#snippet dots()}
+  <svg viewBox="0 0 13 13" aria-hidden="true" class="dots"
+    ><circle cx="3" cy="6.5" r="0.9" /><circle cx="6.5" cy="6.5" r="0.9" /><circle cx="10" cy="6.5" r="0.9" /></svg
+  >
+{/snippet}
+{#snippet settings()}
+  <ViewSettings
+    {kit}
+    more={(event?: MouseEvent) =>
+      menus.more(event).map((row) => (row ? { ...row, run: () => (shut(), row.run()) } : row))}
+  />
 {/snippet}
 {#snippet plusButton()}
   {#if kit.adds}
@@ -392,7 +198,7 @@
       title="New note"
       aria-label={notes ? 'New note' : 'Add task'}
       onclick={onadd}
-      oncontextmenu={plusMenu}
+      oncontextmenu={menus.newNote}
     >
       <svg viewBox="0 0 13 13"><path d={ADD_MARK} /></svg>
     </button>
@@ -439,7 +245,7 @@
               ondblclick={() => {
                 if (kit.writable) renaming = live.followed(at)
               }}
-              oncontextmenu={(event) => tabMenu(event, at)}
+              oncontextmenu={(event) => menus.tab(event, at)}
             >
               <svg viewBox="0 0 13 13" aria-hidden="true"><path d={LAYOUT_MARKS[layoutOf(one.type)]} /></svg>
               <span class="words">{one.name || title}</span>
@@ -447,7 +253,7 @@
           {/if}
         {/each}
         {#if kit.writable}
-          <button type="button" class="orden-glyph" title="New view" aria-label="New view" onclick={addTab}>
+          <button type="button" class="orden-glyph" title="New view" aria-label="New view" onclick={menus.newView}>
             <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
           </button>
         {/if}
@@ -456,35 +262,7 @@
       <span class="spring"></span>
       {#if kit.writable}{@render tools(['filter', 'sort'])}{/if}
       {@render searchField()}
-      {#if kit.writable}<div class="tool">
-          <button
-            type="button"
-            class="orden-glyph"
-            class:open={live.panel === 'settings'}
-            data-opens-popover
-            title="Settings"
-            aria-label="Settings"
-            aria-expanded={live.panel === 'settings'}
-            onclick={() => toggle('settings')}
-          >
-            <svg viewBox="0 0 13 13" aria-hidden="true" class="dots"
-              ><circle cx="3" cy="6.5" r="0.9" /><circle cx="6.5" cy="6.5" r="0.9" /><circle
-                cx="10"
-                cy="6.5"
-                r="0.9"
-              /></svg
-            >
-          </button>
-          <Popover open={live.panel === 'settings'} label="Settings" onclose={shut}>
-            <ViewSettings
-              {kit}
-              more={(event?: MouseEvent) => {
-                const rows = moreRows(event)
-                return rows.map((row) => (row ? { ...row, run: () => (shut(), row.run()) } : row))
-              }}
-            />
-          </Popover>
-        </div>{/if}
+      {#if kit.writable}{@render opener('settings', 'Settings', dots, settings)}{/if}
       <div class="tool">{@render layer(false)}</div>
       {#if !kit.compact || notes}{@render plusButton()}{/if}
     </div>
@@ -501,8 +279,8 @@
       {@render nameField(view?.name ?? '')}
     {:else}
       <div class="tool named">
-        <button type="button" class="name" onclick={nameMenu} oncontextmenu={nameMenu}>
-          <span class="words">{named}</span>
+        <button type="button" class="name" onclick={menus.name} oncontextmenu={menus.name}>
+          <span class="words">{viewTitle(kit, title)}</span>
           <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M3.8 5.2l2.7 2.7 2.7-2.7" /></svg>
         </button>
         {@render layer(true)}
@@ -513,7 +291,7 @@
 
     {#if kit.writable}
       <div class="orden-segmented layouts" role="tablist" aria-label="Layout" use:segmented>
-        {#each offered as one (one)}
+        {#each layoutsFor(kit) as one (one)}
           <button
             type="button"
             role="tab"
@@ -586,7 +364,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .name svg,
   .head svg {
     flex: none;
     width: var(--icon-md);
