@@ -35,8 +35,8 @@ async function begun() {
   account.user = { id: 'ana', email: 'ana@example.com', name: null }
   const [{ chats }, { Attachments, hold }] = await Promise.all([chatStore(), chatFiles()])
   await chats.start('ana')
-  const photo = (draft: string) =>
-    hold([{ blob: new Blob(['photo']), preview: new Blob(['small']), name: 'photo.webp', type: 'image/webp' }], {
+  const photo = (draft: string, words = 'photo') =>
+    hold([{ blob: new Blob([words]), preview: new Blob(['small']), name: 'photo.webp', type: 'image/webp' }], {
       who: 'ana',
       draft,
     }).then(([one]) => one?.ref)
@@ -133,6 +133,49 @@ test('a WebP that moves goes as it is, without where it was taken', async () => 
   const asFile = { name: 'scan.tiff', size: 3, type: 'image/tiff' }
   expect(unread.files.map((one) => one.ref)).toMatchObject([moving, asFile])
   expect(unread.list.map((one) => [one.name, one.failed])).toContainEqual(['cut.png', true])
+})
+test('a page that dies once its message was sent finds the message waiting with its file, never the file back in the draft', async () => {
+  const other = `c_${'3'.repeat(32)}`
+  const { chats, photo, held } = await begun()
+  await photo(other)
+  const { owed } = await import('../../held-database/src/api')
+  const rows = await owed<{ draft: string }>('chat-file').of('ana')
+  const file = rows.find((one) => one.value.draft === other)?.at
+  const gone = Reflect.get(IDBObjectStore.prototype, 'delete') as (key: unknown) => IDBRequest<undefined>
+  const dying = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+    const asked = gone.call(this, key)
+    if (key !== file) return asked
+    this.transaction.onabort = null
+    this.transaction.abort()
+    return asked
+  })
+  const died = vi.waitFor(() => expect(dying).toHaveBeenCalledWith(file))
+  const sending = (one: Event) => one.kind === 'schedule' && one.post.body === 'Look again'
+  await chats.schedule(other, { body: 'Look again', files: held(other).files, account: 'ana' }, Date.now() + 3_600_000)
+  await died
+  dying.mockRestore()
+  const next = await begun()
+  expect(next.held(other).list).toEqual([])
+  await vi.waitFor(() => expect(new Set(server.sent.filter(sending).map((one) => one.id)).size).toBe(1))
+  await vi.waitFor(() => expect(server.sent.filter(sending)).toHaveLength(2))
+  await vi.waitFor(async () => expect((await begun()).chats.open(other).pending).toEqual([]))
+  expect((await begun()).held(other).list).toEqual([])
+})
+test('a file taken out of the draft in a window that does not know it was sent stays with its message', async () => {
+  const other = `c_${'4'.repeat(32)}`
+  const sender = await begun()
+  const ref = await sender.photo(other, 'another photo')
+  const window = await begun()
+  const [shown] = window.held(other).files
+  server.blobs = 503
+  await sender.chats.post(other, { body: 'Yours', files: sender.held(other).files, account: 'ana' })
+  window.held(other).remove(shown?.id ?? '')
+  await sender.chats.forget()
+  await window.chats.forget()
+  server.blobs = 200
+  await begun()
+  await vi.waitFor(() => expect(server.up).toContain(ref?.hash), 4000)
+  await vi.waitFor(() => expect(server.sent.map((one) => 'body' in one && one.body)).toContain('Yours'), 4000)
 })
 test('a file this device has no room for never becomes a file of the draft, and says that it failed', async () => {
   const { held } = await begun()

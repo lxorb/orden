@@ -138,7 +138,7 @@ class Store {
     unawaited(this.loadBlocks())
     engine.listen((change) => {
       if (this.here !== here) return
-      if (change.t === 'outbox') heldFiles.follow(engine.rows)
+      if (change.t === 'outbox') heldFiles.stand(engine.rows, change.went)
       if (change.t === 'messages') {
         counts.again(change.chat)
         const arrived = change.arrived.filter((one) => !this.hidden.has(one.author))
@@ -162,7 +162,7 @@ class Store {
     if (accountGone && who) {
       this.held.get(who)?.letGo()
       this.held.delete(who)
-      heldFiles.letGo((one) => one.who === who)
+      heldFiles.forget(who)
       unawaited(import('./voice').then((voice) => voice.dropLeft(who)))
     }
     const saved = this.here?.drafts.save()
@@ -388,8 +388,8 @@ class Store {
   edit(chat: string, message: string, body: string, as: string | null): Promise<void> {
     return this.send(chat, { kind: 'edit', id: newId(), target: message, body }, as, editKeyOf(chat, message))
   }
-  async remove(chat: string, message: string, as: string | null): Promise<void> {
-    await this.outboxOf(as).takeBack(chat, { kind: 'delete', id: newId(), target: message })
+  async remove(chat: string, message: string, as: string | null, back = false): Promise<void> {
+    await this.outboxOf(as).takeBack(chat, { kind: 'delete', id: newId(), target: message }, back)
   }
   react(chat: string, message: string, emoji: string, on: boolean, as: string | null): Promise<void> {
     return this.send(chat, { kind: 'react', id: newId(), target: message, emoji, on }, as)
@@ -413,8 +413,7 @@ class Store {
       .at(-1)
     if (waiting?.event.kind === 'post') {
       const { body, message } = waiting.event
-      heldFiles.stand(here.engine.rows.filter((one) => one !== waiting))
-      await this.remove(chat, message, as)
+      await this.remove(chat, message, as, true)
       return body
     }
     const last = (await here.cache.window({ chat, limit: 20 }))

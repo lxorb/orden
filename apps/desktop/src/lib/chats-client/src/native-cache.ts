@@ -1,6 +1,7 @@
 import type { Kept } from '@orden/chats'
 import { chatRowOf, eventOf, messageOf, REFUSALS } from '@orden/chats/wire'
-import { isRecord, isString, invoke } from '../../platform/src/api'
+import { oweTogether } from '../../held-database/src/api'
+import { isRecord, isString, invoke, log } from '../../platform/src/api'
 import {
   type CacheChange,
   type CachedChat,
@@ -13,6 +14,7 @@ import {
   type SearchAsk,
   type WindowAsk,
 } from './cache'
+import { filesLeft, filesTaken } from './kept-cache'
 
 type Row = Record<string, unknown>
 const num = (value: unknown): number => (typeof value === 'number' ? value : 0)
@@ -91,8 +93,9 @@ function wired(change: CacheChange): Row {
     }
     case 'draft':
       return { t: 'draft', ...change.draft }
-    case 'unmessage':
     case 'unqueue':
+      return { t: 'unqueue', id: change.id }
+    case 'unmessage':
     case 'mark':
     case 'undraft':
     case 'forget':
@@ -127,7 +130,15 @@ export function nativeCache(account: string): ChatCache {
         at: num(row.at),
       })),
     write: async (changes) => {
-      if (changes.length) await invoke('chat_store_write', { account, changes: changes.map(wired) })
+      if (!changes.length) return
+      const left = filesLeft(account, changes)
+      if (left.length) await oweTogether(left)
+      await invoke('chat_store_write', { account, changes: changes.map(wired) })
+      const taken = filesTaken(account, changes)
+      if (!taken.length) return
+      await oweTogether(taken).catch((error: unknown) =>
+        log('warn', `chats: the files of a waiting message are not marked as its own: ${String(error)}`),
+      )
     },
     forget: () => invoke('chat_store_forget', { account }),
   }

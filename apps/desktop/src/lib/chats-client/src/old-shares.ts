@@ -1,8 +1,7 @@
 import type { FileRef, Post } from '@orden/chats'
 import { ulidTime } from '@orden/chats/ids'
 import { log } from '../../platform/src/api'
-import { kept } from './held-files.svelte'
-import { cacheOf } from './kept-cache'
+import { cacheOf, kept } from './kept-cache'
 import { described } from './view/attachments.svelte'
 import { prepared } from './view/prepare'
 
