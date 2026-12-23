@@ -180,13 +180,6 @@
     font-weight: var(--weight-strong);
     overflow-wrap: anywhere;
   }
-  h3 {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2));
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    color: var(--muted-strong);
-  }
   .mono {
     font-family: var(--font-mono);
   }

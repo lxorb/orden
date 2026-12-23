@@ -305,14 +305,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
-  .setting .name {
-    flex: 1;
-  }
   .picture {
     position: relative;
     flex: none;
@@ -361,18 +353,6 @@
     .edit {
       transition: none;
     }
-  }
-  :global(.sheet.phone) .card {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  :global(.sheet.phone) .setting {
-    gap: var(--touch-gap);
-    min-height: var(--touch-row);
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
   }
   .said {
     display: flex;

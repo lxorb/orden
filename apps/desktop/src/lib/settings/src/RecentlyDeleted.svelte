@@ -242,20 +242,6 @@
   .end {
     height: 1px;
   }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  .hint.bad {
-    color: var(--danger);
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .tools {
     display: flex;
     flex-wrap: wrap;

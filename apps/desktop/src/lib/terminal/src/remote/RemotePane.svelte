@@ -137,18 +137,6 @@
     gap: var(--space-4);
     width: 100%;
   }
-  .remote :global(h3) {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2));
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    color: var(--muted-strong);
-  }
-  .remote :global(.card) {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   .remote :global(.orden-setting .name) {
     flex: 1;
     display: flex;
@@ -158,15 +146,6 @@
   .remote :global(.orden-setting .name small) {
     font-size: var(--text-xs);
     color: var(--muted);
-  }
-  .remote :global(.hint) {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  .remote :global(.hint.bad) {
-    color: var(--danger);
   }
   .open {
     flex: 1;
