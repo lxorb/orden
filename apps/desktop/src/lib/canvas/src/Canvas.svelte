@@ -8,6 +8,7 @@
     tabKeys,
     viewport,
     menu,
+    withoutPalms,
   } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import { wordsBesidePicture } from '@orden/editor'
@@ -57,7 +58,6 @@
     Stylus,
     leadPoint,
     samplesOf,
-    withoutPalms,
     penFelt,
     transformed,
     inkColour,
@@ -765,12 +765,15 @@
     return withoutPalms({
       host,
       paper,
-      view: () => ({ camera: store.camera, picked: store.picked, caught: machine.caught }),
-      back: (to) => {
-        store.camera = to.camera
-        store.picked = to.picked
-        store.keepPicked()
-        machine = { ...machine, caught: to.caught }
+      hold: () => {
+        const { camera, picked } = store
+        const { caught } = machine
+        return () => {
+          store.camera = camera
+          store.picked = picked
+          store.keepPicked()
+          machine = { ...machine, caught }
+        }
       },
       drop: () => menu.hide(),
     })

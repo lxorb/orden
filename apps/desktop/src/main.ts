@@ -15,7 +15,7 @@ import '@orden/themes'
 import { mount } from 'svelte'
 import App from './App.svelte'
 import { watchPresses } from './lib/downloads/src/api'
-import { holdComposingKeys } from './lib/ui-kit/src/api'
+import { holdComposingKeys, judgeTouches } from './lib/ui-kit/src/api'
 
 mark('modules evaluated')
 Object.assign(window, { ordenBuild: __ORDEN_BUILD__ })
@@ -45,6 +45,7 @@ if (isDesktop && (await (await import('./lib/workspace/src/former-home')).finish
 }
 await Reflect.get(window, 'ordenDemo')
 mark('mounting')
+judgeTouches()
 watchFirstInput()
 watchPresses()
 holdComposingKeys()

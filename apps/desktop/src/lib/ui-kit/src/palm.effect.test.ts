@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { withoutPalms } from './api'
+import { judgeTouches, withoutPalms } from './api'
 
-const HEARD = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchcancel', 'click']
+const HEARD = [
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'pointercancel',
+  'touchstart',
+  'touchcancel',
+  'click',
+  'dblclick',
+  'contextmenu',
+]
 let host: HTMLElement
 let paper: HTMLElement
 let bar: HTMLElement
@@ -9,6 +19,8 @@ let reached: string[]
 let view: number
 let dropped: number
 let now: number
+let leave: () => void
+let heard: AbortController
 let stop: () => void
 beforeEach(() => {
   document.body.innerHTML = '<div id="host"><div id="paper"></div><div id="bar"></div></div><div id="beside"></div>'
@@ -19,15 +31,32 @@ beforeEach(() => {
   view = 0
   dropped = 0
   now = 10_000
+  stop = judgeTouches()
+  heard = new AbortController()
   for (const type of HEARD) {
-    host.addEventListener(type, (event) => {
-      const { pointerType, pointerId } = event as PointerEvent
-      reached.push(pointerType ? `${type} ${pointerType} ${pointerId}` : type)
-    })
+    window.addEventListener(
+      type,
+      (event) => {
+        const { pointerType, pointerId } = event as PointerEvent
+        reached.push(pointerType ? `${type} ${pointerType} ${pointerId}` : type)
+      },
+      { capture: true, signal: heard.signal },
+    )
   }
-  stop = withoutPalms({ host, paper, view: () => view, back: (to) => (view = to), drop: () => dropped++ })
+  const hold = () => {
+    const was = view
+    return () => (view = was)
+  }
+  leave = withoutPalms({ host, paper, hold, drop: () => dropped++ })
+  pen('pointermove', 0)
+  now += 10_000
+  reached = []
 })
-afterEach(() => stop())
+afterEach(() => {
+  leave()
+  heard.abort()
+  stop()
+})
 function sent(type: string, over: PropertyDescriptorMap, on: Element) {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true })
   Object.defineProperties(event, { timeStamp: { value: now }, ...over })
@@ -46,7 +75,7 @@ const finger = (id: number, x = 0) => ({
 const touch = (type: string, id = 2, x = 0, on: Element = paper) => sent(type, finger(id, x), on)
 const touches = () => reached.filter((one) => !one.includes('pen'))
 
-test('a touch that lands while the pen writes is a palm until it lifts, however long the pen is still or gone', () => {
+test('nothing on the window hears a touch that lands while the pen writes, however long the pen is still or gone', () => {
   pen('pointerdown')
   now += 5_000
   expect(touch('pointerdown').defaultPrevented).toBe(true)
@@ -56,6 +85,8 @@ test('a touch that lands while the pen writes is a palm until it lifts, however 
   touch('pointermove', 2, 300)
   touch('pointerup', 2, 300)
   touch('click')
+  touch('contextmenu')
+  sent('dblclick', {}, paper)
   expect(touches()).toEqual([])
 })
 test.each([
@@ -178,7 +209,7 @@ test('a finger on the bars is no palm, whatever the pen does', () => {
   expect(touches()).toEqual(['pointerdown touch 3', 'touchstart', 'pointerup touch 3', 'click touch 3'])
 })
 test('a glass that is gone hears nothing more', () => {
-  stop()
+  leave()
   pen('pointerdown')
   touch('pointerdown', 2)
   expect(touches()).toEqual(['pointerdown touch 2'])

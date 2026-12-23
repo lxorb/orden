@@ -8,6 +8,7 @@ import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { hand } from '../../src/lib/canvas/src/hand.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
+import { judgeTouches } from '../../src/lib/ui-kit/src/api'
 import Pages from '../../src/lib/pages/src/Pages.svelte'
 import { settle } from './settle'
 
@@ -20,9 +21,11 @@ vi.mock('../../src/lib/workspace/src/api', async (actual) => ({
   },
 }))
 Element.prototype.hasPointerCapture = () => false
+judgeTouches()
 let host: HTMLElement
 let store: CanvasStore
 let close: () => void
+let later = 0
 const line = [0, 1, 2, 3, 4].map((step) => ({ x: 100 + step * 10, y: 100, pressure: 0.5, tiltX: 0, tiltY: 0, t: step }))
 const text = (id: string, x: number, y: number, words: string): Card => ({
   id,
@@ -40,6 +43,7 @@ const width = (at: number) => {
   return Math.max(...xs) - Math.min(...xs)
 }
 function open(kind: 'canvas' | 'pages') {
+  later += 1000
   const ink = [{ id: 's', tool: 'pen' as const, color: '#000000', size: 4, points: line }]
   const blank = kind === 'canvas' ? emptyCanvas() : emptyPages('a4')
   const name = `Board.${kind}`
@@ -59,6 +63,7 @@ function pointer(type: string, id: number, kind: string, x: number, y: number, b
   Object.defineProperties(event, {
     pointerType: { value: kind },
     pointerId: { value: id },
+    timeStamp: { value: event.timeStamp + later },
     pressure: { value: buttons ? 0.5 : 0 },
     tiltX: { value: 0 },
     tiltY: { value: 0 },

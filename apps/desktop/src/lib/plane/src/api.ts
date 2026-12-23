@@ -102,7 +102,6 @@ export {
   wipe,
 } from './paint'
 export { LiveInk, union } from './live'
-export { withoutPalms } from './palm'
 export { DEFAULT_INK, paletteOf, readPalette, shownColour, shownInk } from './palette'
 export {
   drawnNode,

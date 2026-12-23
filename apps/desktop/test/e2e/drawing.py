@@ -123,6 +123,21 @@ def hand_rests(page) -> None:
         ck.touch(page, "touchEnd")
         DRIVE.check(ck.still(DRIVE, page) == before, f"[{kind}] a hand resting on the glass while the pen writes moved the view")
         ck.strokes(DRIVE, page, 2, f"[{kind}] two lines and nothing drawn by the hand")
+        chosen = page.locator(".cluster:visible button.pen").first.bounding_box()
+        tip = chosen["x"] + chosen["width"] / 2, chosen["y"] + chosen["height"] / 2
+        panel = page.locator(".cluster:visible .panel")
+        for _ in range(3):
+            if not panel.count():
+                ck.pen(page, tip)
+                page.wait_for_timeout(300)
+        panel.wait_for()
+        ck.nib(page, "mouseMoved", tip)
+        ck.touch(page, "touchStart", ck.middle(page, 0, -150))
+        ck.touch(page, "touchEnd")
+        page.wait_for_timeout(500)
+        DRIVE.check(panel.count() == 1, f"[{kind}] a hand landing beside the pen closed the panel the pen had opened")
+        page.keyboard.press("Escape")
+        panel.wait_for(state="detached")
         page.wait_for_timeout(700)
         ck.fingers(page, (ck.middle(page, 0, 100), ck.middle(page, 0, 10)))
         DRIVE.check(ck.still(DRIVE, page) != before, f"[{kind}] a finger beside a pen did not move the view")
