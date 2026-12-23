@@ -7,6 +7,7 @@ const SPARE = 512
 const CLAIM = 5 * 60 * 1000
 const FIRST_WAIT = 60 * 1000
 const LONGEST_WAIT = 6 * 60 * 60 * 1000
+const waitAfter = (tries: number) => Math.min(LONGEST_WAIT, FIRST_WAIT * 2 ** Math.min(tries, 20))
 const AT_ONCE = 10
 export function markOf(id: string): string {
   return `<!-- orden-feedback:${id} -->`
@@ -98,6 +99,11 @@ function asked(to: Github, path: string, init: RequestInit = {}): Promise<Respon
     signal: AbortSignal.timeout(10_000),
   })
 }
+async function answered<T>(to: Github, path: string, sent?: object): Promise<T> {
+  const response = await asked(to, path, sent && { method: 'POST', body: JSON.stringify(sent) })
+  if (!response.ok) throw new Error(`GitHub answered ${String(response.status)}`)
+  return await response.json<T>()
+}
 interface Issue {
   number: number
   html_url: string
@@ -110,12 +116,10 @@ function isMarked(body: string | null | undefined, id: string): boolean {
 async function openedBefore(to: Github, report: Report): Promise<Issue | null> {
   const since = new Date(report.createdAt - 60_000).toISOString()
   for (let page = 1; page <= 5; page++) {
-    const response = await asked(
+    const issues = await answered<Issue[]>(
       to,
       `/repos/${to.repo}/issues?state=all&labels=feedback&since=${since}&per_page=100&page=${String(page)}`,
     )
-    if (!response.ok) throw new Error(`GitHub answered ${String(response.status)}`)
-    const issues = await response.json<Issue[]>()
     const found = issues.find((one) => isMarked(one.body, report.id))
     if (found) return found
     if (issues.length < 100) return null
@@ -124,35 +128,11 @@ async function openedBefore(to: Github, report: Report): Promise<Issue | null> {
 }
 async function opened(to: Github, report: Report): Promise<Issue> {
   const label = platformLabel(report.platform)
-  const response = await asked(to, `/repos/${to.repo}/issues`, {
-    method: 'POST',
-    body: JSON.stringify({
-      title: issueTitle(report.text),
-      body: issueBody(report),
-      labels: label ? ['feedback', label] : ['feedback'],
-    }),
+  return await answered<Issue>(to, `/repos/${to.repo}/issues`, {
+    title: issueTitle(report.text),
+    body: issueBody(report),
+    labels: label ? ['feedback', label] : ['feedback'],
   })
-  if (!response.ok) throw new Error(`GitHub answered ${String(response.status)}`)
-  return await response.json<Issue>()
-}
-interface Row {
-  id: string
-  user_id: string | null
-  text: string
-  version: string
-  platform: string
-  log: string
-  created_at: number
-  issue_tries: number
-  board_tries: number
-}
-async function reportOf(env: Env, id: string): Promise<Row | null> {
-  return await env.DB.prepare(
-    `select id, user_id, text, version, platform, log, created_at, issue_tries, board_tries
-       from feedback where id = ?`,
-  )
-    .bind(id)
-    .first<Row>()
 }
 export async function imagesOf(env: Env, id: string): Promise<string[]> {
   const { results } = await env.DB.prepare('select name from feedback_images where feedback_id = ? order by position')
@@ -199,18 +179,14 @@ export async function openIssue(env: Env, id: string, at = now()): Promise<boole
     .bind(id, at, at - CLAIM)
     .run()
   if (!claimed.meta.changes) return false
-  const row = await reportOf(env, id)
+  const row = await env.DB.prepare(
+    `select id, user_id as account, text, version, platform, log, created_at as createdAt, issue_tries, board_tries
+       from feedback where id = ?`,
+  )
+    .bind(id)
+    .first<Report & { issue_tries: number; board_tries: number }>()
   if (!row) return false
-  const report: Report = {
-    id: row.id,
-    text: row.text,
-    version: row.version,
-    platform: row.platform,
-    log: row.log,
-    createdAt: row.created_at,
-    account: row.user_id,
-    images: await imagesOf(env, row.id),
-  }
+  const report: Report = { ...row, images: await imagesOf(env, id) }
   try {
     const issue = (row.issue_tries > 0 ? await openedBefore(to, report) : null) ?? (await opened(to, report))
     const written = await env.DB.prepare(
@@ -231,7 +207,7 @@ export async function openIssue(env: Env, id: string, at = now()): Promise<boole
     return true
   } catch (error) {
     const tries = row.issue_tries + 1
-    const wait = Math.min(LONGEST_WAIT, FIRST_WAIT * 2 ** Math.min(tries - 1, 20))
+    const wait = waitAfter(row.issue_tries)
     console.warn(`feedback ${id}: no issue yet (${String(error)})`)
     await env.DB.prepare(`update feedback set issue_tries = ?2, issue_next_at = ?3, issue_claim = null where id = ?1`)
       .bind(id, tries, at + wait)
@@ -268,12 +244,7 @@ function board(env: Env): { owner: string; number: number } | null {
   return named?.[1] && named[2] ? { owner: named[1], number: Number(named[2]) } : null
 }
 async function graphql<T>(to: Github, query: string, variables: object): Promise<T> {
-  const response = await asked(to, '/graphql', {
-    method: 'POST',
-    body: JSON.stringify({ query, variables }),
-  })
-  if (!response.ok) throw new Error(`GitHub answered ${String(response.status)}`)
-  const answer = await response.json<{ data?: T; errors?: { message: string }[] }>()
+  const answer = await answered<{ data?: T; errors?: { message: string }[] }>(to, '/graphql', { query, variables })
   if (answer.errors?.length || !answer.data) {
     throw new Error(answer.errors?.map((one) => one.message).join('; ') ?? 'no answer')
   }
@@ -351,16 +322,11 @@ async function putOnBoard(env: Env, id: string, node: string, tries: number, at:
           }
         }
       `,
-      {
-        project: on.project,
-        item: added.addProjectV2ItemById.item.id,
-        field: on.status,
-        option: on.todo,
-      },
+      { project: on.project, item: added.addProjectV2ItemById.item.id, field: on.status, option: on.todo },
     )
     await env.DB.prepare('update feedback set board_at = ?2 where id = ?1').bind(id, at).run()
   } catch (error) {
-    const wait = Math.min(LONGEST_WAIT, FIRST_WAIT * 2 ** Math.min(tries, 20))
+    const wait = waitAfter(tries)
     console.warn(`feedback ${id}: not on the board yet (${String(error)})`)
     await env.DB.prepare('update feedback set board_tries = ?2, board_next_at = ?3 where id = ?1')
       .bind(id, tries + 1, at + wait)
