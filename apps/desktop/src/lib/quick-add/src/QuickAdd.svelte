@@ -1,28 +1,26 @@
 <script lang="ts">
   import type { Priority } from '@orden/markdown/task-line'
-  import { parseTodo, type QuickFields, type TypedTodo } from '@orden/bases/language'
+  import { parseTodo, type TypedTodo } from '@orden/bases/language'
   import { todayOf } from '@orden/bases'
   import type { MenuEntry } from '../../ui-kit/src/api'
-  import Bell from 'lucide/dist/esm/icons/bell.mjs'
   import Calendar from 'lucide/dist/esm/icons/calendar.mjs'
   import Flag from 'lucide/dist/esm/icons/flag.mjs'
   import Repeat from 'lucide/dist/esm/icons/repeat.mjs'
   import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
   import Tag from 'lucide/dist/esm/icons/tag.mjs'
   import Target from 'lucide/dist/esm/icons/target.mjs'
-  import Timer from 'lucide/dist/esm/icons/timer.mjs'
   import { onMount, tick, untrack } from 'svelte'
   import type { Dictates } from '../../dictation/src/api'
   import { ChipInput, DateAsk, longPaste, type Spot, suggestions, type Token } from '../../ui-controls/src/api'
   import type { Provider } from '../../ai-providers/src/api'
   import type { QuickAddPrefill } from '@orden/contracts'
-  import type { Entry } from './entry'
+  import type { Entry, Fields } from './entry'
   import { pastedLines, without } from './field'
   import Glyph from './Glyph.svelte'
   import { priorityOf, priorityTone } from '../../tasks-model/src/api'
-  import { dayWords, durationLabel } from './labels'
+  import { dayWords } from './labels'
   import Picker from './Picker.svelte'
-  import { type Ask, dayRows, durationRows, priorityRows, remindRows, tagRows } from './pickers'
+  import { type Ask, dayRows, priorityRows, tagRows } from './pickers'
 
   const {
     langs,
@@ -52,8 +50,6 @@
     due?: string | null
     time?: string | null
     priority?: Priority
-    remind?: QuickFields['remind']
-    duration?: number | null
     deadline?: string | null
     deadlineTime?: string | null
     tags?: string[]
@@ -64,14 +60,12 @@
   let pasted = $state<string[] | null>(null)
   const today = $derived(todayOf())
   const read = $derived(smart ? parseTodo(text, langs, new Date(), { keep }) : plainTodo(text))
-  const fields = $derived.by((): QuickFields => {
-    const out: QuickFields = { ...todoFields(read), tags: read.labels, remind: picked.remind ?? [] }
+  const fields = $derived.by((): Fields => {
+    const out: Fields = { ...todoFields(read), tags: read.labels }
     if (picked.due === null) delete out.due
     else if (picked.due !== undefined) out.due = picked.due
     if (picked.time === null) delete out.time
     else if (picked.time !== undefined) out.time = picked.time
-    if (picked.duration === null) delete out.duration
-    else if (picked.duration !== undefined) out.duration = picked.duration
     if (picked.deadline === null) delete out.deadline
     else if (picked.deadline !== undefined) out.deadline = picked.deadline
     if (picked.deadlineTime === null) delete out.deadlineTime
@@ -207,25 +201,7 @@
       }),
     )
   }
-  function askRemind(event: MouseEvent) {
-    ask(
-      event,
-      remindRows(fields.remind, fields, today, (remind) => {
-        picked = { ...picked, remind }
-        input?.focus()
-      }),
-    )
-  }
-  function askDuration(event: MouseEvent) {
-    ask(
-      event,
-      durationRows(fields.duration, (duration) => {
-        picked = { ...picked, duration }
-        input?.focus()
-      }),
-    )
-  }
-  function entryOf(said: string, own: QuickFields): Entry | null {
+  function entryOf(said: string, own: Fields): Entry | null {
     if (!said) return null
     const entry: Entry = { text: said, fields: own }
     if (description?.trim()) entry.description = description
@@ -262,9 +238,8 @@
       .catch(() => null)
     thinking = false
     if (!made) return submit(false)
-    const own = { ...fields, ...made.fields, remind: fields.remind }
-    own.tags = [...new Set([...fields.tags, ...made.fields.tags])]
-    const entry = entryOf(made.text, own)
+    const tagged = [...new Set([...fields.tags, ...made.fields.tags])]
+    const entry = entryOf(made.text, { ...fields, ...made.fields, tags: tagged })
     if (!entry) return
     await handOver(entry, false, typed)
   }
@@ -276,7 +251,7 @@
     try {
       for (const [index, line] of lines.entries()) {
         const said = smart ? parseTodo(line, langs, new Date()) : null
-        const own: QuickFields = said ? { ...fields, ...todoFields(said) } : fields
+        const own: Fields = said ? { ...fields, ...todoFields(said) } : fields
         if (said) own.tags = [...new Set([...fields.tags, ...said.labels])]
         const entry = entryOf(said ? said.title || line : line, own)
         if (entry && (await onsubmit(entry, false)) === false) {
@@ -295,8 +270,8 @@
   function quickPriority(level: 0 | 1 | 2 | 3): Priority {
     return (4 - level) as Priority
   }
-  function todoFields(said: TypedTodo): Partial<QuickFields> {
-    const out: Partial<QuickFields> = {}
+  function todoFields(said: TypedTodo): Partial<Fields> {
+    const out: Partial<Fields> = {}
     if (said.start !== undefined) out.due = said.start
     if (said.startTime !== undefined) out.time = said.startTime
     if (said.deadline !== undefined) out.deadline = said.deadline
@@ -439,26 +414,6 @@
       <button type="button" class="control" class:set={fields.tags.length > 0} onclick={askTags} aria-label="Labels">
         <Glyph icon={Tag} />
         {#if fields.tags.length}<span>{fields.tags.length}</span>{/if}
-      </button>
-      <button
-        type="button"
-        class="control"
-        class:set={fields.remind.length > 0}
-        onclick={askRemind}
-        aria-label="Reminder"
-      >
-        <Glyph icon={Bell} />
-        {#if fields.remind.length > 1}<span>{fields.remind.length}</span>{/if}
-      </button>
-      <button
-        type="button"
-        class="control"
-        class:set={fields.duration !== undefined}
-        onclick={askDuration}
-        aria-label={fields.duration === undefined ? 'Duration' : undefined}
-      >
-        <Glyph icon={Timer} />
-        {#if fields.duration !== undefined}<span>{durationLabel(fields.duration)}</span>{/if}
       </button>
       {#if provider}
         <button

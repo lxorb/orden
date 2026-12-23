@@ -13,15 +13,12 @@ describe('Add with AI', () => {
       '```json\n{"text": "Do the laundry", "tags": ["#chores", "laundry"], "start": "2026-10-21", "deadline": "2026-10-23", "priority": 3, "note": "Household"}\n```'
     expect(entryFrom(reply, SAID, TAGS)).toEqual({
       text: 'Do the laundry',
-      fields: { tags: ['chores'], remind: [], due: '2026-10-21', deadline: '2026-10-23', priority: 3 },
+      fields: { tags: ['chores'], due: '2026-10-21', deadline: '2026-10-23', priority: 3 },
     })
   })
   test('keeps the sentence where the reply says nothing that checks out', () => {
     const reply = '{"tags": "chores", "start": "2026-02-30", "deadline": "Friday", "priority": 9, "note": "Elsewhere"}'
-    expect(entryFrom(reply, SAID, TAGS)).toEqual({
-      text: SAID,
-      fields: { tags: [], remind: [] },
-    })
+    expect(entryFrom(reply, SAID, TAGS)).toEqual({ text: SAID, fields: { tags: [] } })
   })
   test('throws on a reply that is not JSON', () => {
     expect(() => entryFrom('Sure! Here is your task.', SAID, TAGS)).toThrow()

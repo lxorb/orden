@@ -1,5 +1,3 @@
-import Bell from 'lucide/dist/esm/icons/bell.mjs'
-import BellOff from 'lucide/dist/esm/icons/bell-off.mjs'
 import CalendarDays from 'lucide/dist/esm/icons/calendar-days.mjs'
 import CalendarRange from 'lucide/dist/esm/icons/calendar-range.mjs'
 import CalendarSearch from 'lucide/dist/esm/icons/calendar-search.mjs'
@@ -7,12 +5,10 @@ import CalendarX from 'lucide/dist/esm/icons/calendar-x.mjs'
 import Clock from 'lucide/dist/esm/icons/clock.mjs'
 import Flag from 'lucide/dist/esm/icons/flag.mjs'
 import Hash from 'lucide/dist/esm/icons/hash.mjs'
-import Timer from 'lucide/dist/esm/icons/timer.mjs'
-import TimerOff from 'lucide/dist/esm/icons/timer-off.mjs'
 import { addDays, weekday } from '@orden/bases'
-import type { Priority, Remind } from '@orden/markdown/task-line'
+import type { Priority } from '@orden/markdown/task-line'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
-import { dayWords, durationLabel, remindLabel } from './labels'
+import { dayWords } from './labels'
 
 export interface When {
   due?: string | undefined
@@ -61,39 +57,6 @@ export const priorityRows = (current: Priority, set: (priority: Priority) => voi
     checked: current === level,
     run: () => set(level),
   }))
-export function remindRows(
-  current: readonly Remind[],
-  when: When,
-  today: string,
-  set: (remind: Remind[]) => void,
-): MenuEntry[] {
-  const has = (one: Remind) => current.some((held) => JSON.stringify(held) === JSON.stringify(one))
-  const toggle = (one: Remind) => ({
-    label: remindLabel(one, today),
-    icon: Bell,
-    checked: has(one),
-    run: () =>
-      set(has(one) ? current.filter((held) => JSON.stringify(held) !== JSON.stringify(one)) : [...current, one]),
-  })
-  const timed: Remind[] = when.time
-    ? [{ before: 0 }, { before: 15 }, { before: 30 }, { before: 60 }]
-    : [{ time: '09:00' }]
-  const morning: Remind = { at: addDays(when.due ?? today, when.due ? -1 : 1), time: '09:00' }
-  return [
-    ...timed.map(toggle),
-    toggle(morning),
-    ...(current.length ? [DIVIDER, { label: 'Remove', icon: BellOff, run: () => set([]) }] : []),
-  ]
-}
-export const durationRows = (current: number | undefined, set: (minutes: number | null) => void): MenuEntry[] => [
-  ...[15, 30, 45, 60, 90, 120].map((minutes) => ({
-    label: durationLabel(minutes),
-    icon: Timer,
-    checked: current === minutes,
-    run: () => set(minutes),
-  })),
-  ...(current === undefined ? [] : [DIVIDER, { label: 'Remove', icon: TimerOff, run: () => set(null) }]),
-]
 export function tagRows(
   current: readonly string[],
   known: readonly string[],

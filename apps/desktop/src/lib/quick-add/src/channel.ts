@@ -1,4 +1,3 @@
-import type { Remind } from '@orden/markdown/task-line'
 import type { Entry } from './entry'
 import { isRecord } from '../../platform/src/api'
 
@@ -12,24 +11,13 @@ export type Said =
 const isString = (value: unknown): value is string => typeof value === 'string'
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString)
 const optional = (value: unknown, check: (one: unknown) => boolean) => value === undefined || check(value)
-function isRemind(value: unknown): value is Remind {
-  if (!isRecord(value)) return false
-  if (typeof value.before === 'number') return true
-  if (isString(value.at)) return isString(value.time)
-  return isString(value.time)
-}
 function isEntry(value: unknown): value is Entry {
   if (!isRecord(value) || !isString(value.text) || !isRecord(value.fields)) return false
   const { fields } = value
   return (
     strings(fields.tags) &&
-    Array.isArray(fields.remind) &&
-    fields.remind.every(isRemind) &&
-    ['due', 'time', 'recurrence', 'assignee', 'deadline', 'deadlineTime'].every((key) =>
-      optional(fields[key], isString),
-    ) &&
+    ['due', 'time', 'recurrence', 'deadline', 'deadlineTime'].every((key) => optional(fields[key], isString)) &&
     optional(fields.priority, (one) => one === 1 || one === 2 || one === 3 || one === 4) &&
-    optional(fields.duration, (one) => typeof one === 'number' && one > 0) &&
     optional(value.description, isString)
   )
 }

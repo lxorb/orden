@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { addingOnce, asking, heard, type Said } from './channel'
 
 describe('what the global window and the app say', () => {
-  const task = { text: 'Call mum', fields: { tags: ['family'], remind: [{ before: 15 }] } }
+  const task = { text: 'Call mum', fields: { tags: ['family'], due: '2026-11-20' } }
   test('is heard when it is one of ours', () => {
     expect(heard({ kind: 'hello' })).toEqual({ kind: 'hello' })
     expect(heard({ kind: 'task', id: 'a3', entry: task, open: false })).toEqual({
@@ -36,7 +36,7 @@ describe('what the global window and the app say', () => {
   })
 })
 describe('a task the app was slow to answer for', () => {
-  const task = { text: 'Call mum', fields: { tags: [], remind: [] } }
+  const task = { text: 'Call mum', fields: { tags: [] } }
   afterEach(() => {
     vi.useRealTimers()
   })

@@ -18,7 +18,7 @@ describe('a task added from text longer than a title', () => {
     const made = await quickAdd({
       text: paragraph,
       description: 'notes',
-      fields: { tags: [], remind: [] },
+      fields: { tags: [] },
     })
     expect(made?.title.length).toBeLessThanOrEqual(LIMITS.title)
     expect(made?.description).toBe(`${paragraph}\n\nnotes`)
@@ -44,7 +44,7 @@ describe('a task added from long text cut where a character of two halves stands
     const made = await quickAdd({
       text: paragraph,
       description: 'n'.repeat(LIMITS.description),
-      fields: { tags: [], remind: [] },
+      fields: { tags: [] },
     })
     expect(made?.description.startsWith(`${paragraph}\n\nnnn`)).toBe(true)
     expect(made?.description.length).toBeLessThanOrEqual(LIMITS.description)
