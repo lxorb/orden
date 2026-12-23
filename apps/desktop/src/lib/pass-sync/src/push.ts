@@ -1,5 +1,5 @@
 import { mergedKeyring } from '@orden/pass/keyring'
-import { sealedRevOf, sealItem } from '@orden/pass/keys'
+import { sealItem } from '@orden/pass/keys'
 import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import type { ItemRow, KeyringRow, VaultRow } from './local'
 import { attachmentsUnder } from './item-keys'
@@ -7,7 +7,7 @@ import { mergedEnvelope } from './merge'
 import { intoOwnVault } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
-import { historyUnder, holdsAll, keptUnder, openedRow, pendingRow, tombstoneOf, versionsOf } from './rows'
+import { historyUnder, holdsAll, keptUnder, nextRevOf, openedRow, pendingRow, tombstoneOf, versionsOf } from './rows'
 import type { Answer, Landed } from './sync'
 import { currentItem, currentKeyring, currentVault } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, STALE } from './sync'
@@ -218,9 +218,6 @@ async function settledTombstone(world: SyncWorld, sent: ItemRow, rev: number | n
     const items = now?.pending && now.deleted ? [{ ...now, rev: rev ?? now.rev, pending: false }] : []
     return { change: { meta, items }, answer: 'sent' }
   })
-}
-function nextRevOf(rev: number, ...bodies: string[]): number {
-  return bodies.map((one) => (sealedRevOf(one) ?? 0) + 1).reduce((high, one) => Math.max(high, one), rev)
 }
 async function mergedItem(world: SyncWorld, sent: ItemRow, current: WireItem): Promise<ItemRow | null> {
   return await world.exclusive(async (held) => {

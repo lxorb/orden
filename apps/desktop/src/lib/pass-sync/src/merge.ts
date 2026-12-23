@@ -1,4 +1,4 @@
-import { isFields, type Fields } from '@orden/pass/shape'
+import { isFields } from '@orden/pass/shape'
 import type { Attachment, Content, Envelope } from '@orden/pass/types'
 
 type Side = 'mine' | 'theirs'
@@ -12,44 +12,37 @@ interface Picked<T> {
 }
 const UNKNOWN: unique symbol = Symbol('unknown')
 type Base = unknown
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 function idOf(value: unknown): string | null {
   return isFields(value) && typeof value.id === 'string' ? value.id : null
 }
-function isListById(value: unknown): value is Fields[] {
-  return Array.isArray(value) && value.every((one) => idOf(one) !== null)
+function byKey(value: unknown): Map<string, unknown> | null {
+  return isFields(value) ? new Map(Object.entries(value)) : null
 }
-function byId(list: readonly Fields[]): Map<string, Fields> {
-  return new Map(list.map((one) => [idOf(one) ?? '', one]))
+function byId(value: unknown): Map<string, unknown> | null {
+  if (!Array.isArray(value)) return null
+  const ids = value.map(idOf)
+  return ids.includes(null) ? null : new Map(value.map((one, index) => [ids[index] ?? '', one]))
 }
-function under(base: Base, key: string): Base {
-  if (base === UNKNOWN) return UNKNOWN
-  return isFields(base) ? base[key] : undefined
-}
-function pickedList(base: Base, mine: Fields[], theirs: Fields[], mineWins: boolean): Picked<Fields[]> {
-  const was = base === UNKNOWN ? null : byId(isListById(base) ? base : [])
-  const ours = byId(mine)
-  const yours = byId(theirs)
-  const order = [...ours.keys(), ...[...yours.keys()].filter((id) => !ours.has(id))]
+function pickedEach(
+  partsOf: (value: unknown) => Map<string, unknown> | null,
+  base: Base,
+  mine: unknown,
+  theirs: unknown,
+  mineWins: boolean,
+): Picked<[string, unknown][]> | null {
+  const ours = partsOf(mine)
+  const yours = partsOf(theirs)
+  if (!ours || !yours) return null
+  const was = partsOf(base)
   let clashed = false
-  const value: Fields[] = []
-  for (const id of order) {
-    const one = picked(was ? was.get(id) : UNKNOWN, ours.get(id), yours.get(id), mineWins)
+  const value: [string, unknown][] = []
+  for (const key of new Set([...ours.keys(), ...yours.keys()])) {
+    const one = picked(base === UNKNOWN ? UNKNOWN : was?.get(key), ours.get(key), yours.get(key), mineWins)
     clashed ||= one.clashed
-    if (one.value !== undefined) value.push(one.value as Fields)
-  }
-  return { value, clashed }
-}
-function pickedFields(base: Base, mine: Fields, theirs: Fields, mineWins: boolean): Picked<Fields> {
-  const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])]
-  let clashed = false
-  const value: Fields = {}
-  for (const key of keys) {
-    const one = picked(under(base, key), mine[key], theirs[key], mineWins)
-    clashed ||= one.clashed
-    if (one.value !== undefined) value[key] = one.value
+    if (one.value !== undefined) value.push([key, one.value])
   }
   return { value, clashed }
 }
@@ -57,62 +50,42 @@ function picked(base: Base, mine: unknown, theirs: unknown, mineWins: boolean): 
   if (same(mine, theirs)) return { value: mine, clashed: false }
   if (base !== UNKNOWN && same(base, mine)) return { value: theirs, clashed: false }
   if (base !== UNKNOWN && same(base, theirs)) return { value: mine, clashed: false }
-  if (isFields(mine) && isFields(theirs)) return pickedFields(base, mine, theirs, mineWins)
-  if (isListById(mine) && isListById(theirs)) return pickedList(base, mine, theirs, mineWins)
+  const fields = pickedEach(byKey, base, mine, theirs, mineWins)
+  if (fields) return { value: Object.fromEntries(fields.value), clashed: fields.clashed }
+  const list = pickedEach(byId, base, mine, theirs, mineWins)
+  if (list) return { value: list.value.map(([, one]) => one), clashed: list.clashed }
   return { value: mineWins ? mine : theirs, clashed: true }
 }
-function pickedContent(base: Content | null, mine: Content, theirs: Content, mineWins: boolean): Picked<Content> {
+function pickedContent(base: Content | null, mine: Content, theirs: Content, mineWins: boolean): Picked<unknown> {
   if (mine.kind !== theirs.kind) return { value: mineWins ? mine : theirs, clashed: true }
-  const was: Base = base?.kind === mine.kind ? base : UNKNOWN
-  const one = pickedFields(was, mine as unknown as Fields, theirs as unknown as Fields, mineWins)
-  return { value: one.value as unknown as Content, clashed: one.clashed }
+  return picked(base?.kind === mine.kind ? base : UNKNOWN, mine, theirs, mineWins)
 }
-export function mergedFields<T extends object>(base: T | null, mine: T, theirs: T): T {
-  const was: Base = base ?? UNKNOWN
-  return pickedFields(was, mine as unknown as Fields, theirs as unknown as Fields, true).value as T
-}
-function pickedOne<T>(base: Base, mine: T, theirs: T, mineWins: boolean): T {
-  return picked(base, mine, theirs, mineWins).value as T
+export function mergedFields<T extends object>(base: T | null, mine: T, theirs: T, mineWins = true): T {
+  return picked(base ?? UNKNOWN, mine, theirs, mineWins).value as T
 }
 export function mergedAttachments(
   base: readonly Attachment[] | null,
   mine: readonly Attachment[],
   theirs: readonly Attachment[],
 ): Attachment[] {
-  const had = new Set((base ?? []).map((one) => one.id))
-  const kept = (side: readonly Attachment[]) => new Set(side.map((one) => one.id))
-  const mineIds = kept(mine)
-  const theirIds = kept(theirs)
-  const out = new Map<string, Attachment>()
-  for (const one of [...mine, ...theirs]) {
-    const removed = had.has(one.id) && (!mineIds.has(one.id) || !theirIds.has(one.id))
-    if (!removed && !out.has(one.id)) out.set(one.id, one)
-  }
-  return [...out.values()]
-}
-function laterOf(a: number | null, b: number | null): number | null {
-  if (a === null) return b
-  if (b === null) return a
-  return Math.max(a, b)
+  const idsOf = (side: readonly Attachment[]) => new Set(side.map((one) => one.id))
+  const had = idsOf(base ?? [])
+  const here = idsOf(mine)
+  const there = idsOf(theirs)
+  const all = [...mine, ...theirs.filter((one) => !here.has(one.id))]
+  return all.filter(({ id }) => !had.has(id) || (here.has(id) && there.has(id)))
 }
 export function mergedEnvelope(base: Envelope | null, mine: Envelope, theirs: Envelope): Merged {
   const mineWins = mine.modified >= theirs.modified
-  const was = (key: keyof Envelope): Base => (base === null ? UNKNOWN : base[key])
-  const content = pickedContent(base?.content ?? null, mine.content, theirs.content, mineWins)
-  const loserSide: Side = mineWins ? 'theirs' : 'mine'
-  const loser = mineWins ? theirs.content : mine.content
+  const { value, clashed } = pickedContent(base?.content ?? null, mine.content, theirs.content, mineWins)
   const envelope: Envelope = {
-    v: 1,
-    content: content.value,
-    folder: pickedOne(was('folder'), mine.folder, theirs.folder, mineWins),
-    trashed: pickedOne(was('trashed'), mine.trashed, theirs.trashed, mineWins),
-    pinned: pickedOne(was('pinned'), mine.pinned, theirs.pinned, mineWins),
-    monitored: pickedOne(was('monitored'), mine.monitored, theirs.monitored, mineWins),
+    ...mergedFields(base, mine, theirs, mineWins),
+    content: value as Content,
     attachments: mergedAttachments(base?.attachments ?? null, mine.attachments, theirs.attachments),
     created: Math.min(mine.created, theirs.created),
     modified: Math.max(mine.modified, theirs.modified),
-    used: laterOf(mine.used, theirs.used),
+    used: mine.used !== null && theirs.used !== null ? Math.max(mine.used, theirs.used) : (mine.used ?? theirs.used),
   }
-  const lost = content.clashed && !same(loser, envelope.content) ? loserSide : null
-  return { envelope, lost }
+  const [side, loser]: [Side, Envelope] = mineWins ? ['theirs', theirs] : ['mine', mine]
+  return { envelope, lost: clashed && !same(loser.content, value) ? side : null }
 }
