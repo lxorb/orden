@@ -2543,8 +2543,7 @@
     "fallback": 3
   },
   "packages/editor/src/block/handle.ts": {
-    "hand-made": 1,
-    "icon": 1
+    "hand-made": 1
   },
   "packages/editor/src/carets.ts": {
     "colour": 2
@@ -2555,6 +2554,9 @@
   },
   "packages/editor/src/fold.ts": {
     "hand-made": 1
+  },
+  "packages/editor/src/icon.ts": {
+    "icon": 1
   },
   "packages/editor/src/live-preview/image/widget.ts": {
     "hand-made": 1,
@@ -2575,7 +2577,7 @@
     "fallback": 2
   },
   "packages/editor/src/table/chrome.ts": {
-    "icon": 2
+    "icon": 1
   },
   "packages/editor/src/wikilink/embed.ts": {
     "hand-made": 2

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { noteView } from '../../test/notes'
 import { keptViews } from '../../test/views'
 import { createEditor } from '../editor'
@@ -30,8 +30,7 @@ function typed(view: EditorView, language: string): HTMLInputElement {
 }
 async function left(field: HTMLInputElement) {
   field.blur()
-  await Promise.resolve()
-  await Promise.resolve()
+  await vi.waitFor(() => expect(field.isConnected).toBe(false))
 }
 test.each([
   ['```js\na\n```\n', 'python', '```python\na\n```\n'],
@@ -73,7 +72,5 @@ test('a header drawn anew while its field is typed in keeps what was typed', asy
   open.push(view)
   typed(view, 'python')
   view.dispatch({ changes: { from: view.state.doc.line(3).to, insert: 'on' } })
-  await Promise.resolve()
-  await Promise.resolve()
-  expect(view.state.doc.toString()).toBe('Above\n\n```python a.json\na\n```\n')
+  await expect.poll(() => view.state.doc.toString()).toBe('Above\n\n```python a.json\na\n```\n')
 })

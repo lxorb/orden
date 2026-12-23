@@ -710,7 +710,6 @@
   "apps/desktop/src/lib/palette/test/contract.test.ts": 4,
   "apps/desktop/src/lib/pane-tree/src/editor-states.test.ts": 1,
   "apps/desktop/src/lib/pane-tree/src/flush-survives.effect.test.ts": 4,
-  "apps/desktop/src/lib/pane-tree/src/front-watch.effect.test.ts": 5,
   "apps/desktop/src/lib/pane-tree/src/kept-editors.effect.test.ts": 5,
   "apps/desktop/src/lib/pane-tree/src/keyboard-back.effect.test.ts": 4,
   "apps/desktop/src/lib/pane-tree/src/keyboard-fold.effect.test.ts": 1,
