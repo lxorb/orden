@@ -292,9 +292,9 @@ describe('the todos, with Orden closed', () => {
     expect(await tool(await connector(true), 'add_task', { title: 'No' })).toMatch(/only read/)
     const key = await connector()
     expect(await tool(key, 'update_task', { id: 'nothing', done: true })).toBe('There is no todo nothing.')
-    expect(await tool(key, 'add_task', { title: 'Soon', deadline: 'tomorrow' })).toBe(
-      'deadline is a day as YYYY-MM-DD.',
-    )
+    for (const deadline of ['tomorrow', '2026-02-30']) {
+      expect(await tool(key, 'add_task', { title: 'Soon', deadline })).toBe('deadline is a day as YYYY-MM-DD.')
+    }
     expect(await tool(key, 'add_task', { title: '  ' })).toBe('A todo needs a title.')
     expect(await tool(key, 'list_tasks', { limit: 0 })).toMatch(/whole number/)
   })
