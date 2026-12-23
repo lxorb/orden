@@ -52,7 +52,7 @@ import {
   trees,
 } from './store'
 import { markSeedSpace, markSeeded, wasSeeded } from '../../../seeded/src/api'
-import { type Read, WELCOME, WELCOME_PATH, WELCOME_SPACE, type WroteOver } from '@orden/contracts'
+import { type Read, tokenFor, WELCOME, WELCOME_PATH, WELCOME_SPACE, type WroteOver } from '@orden/contracts'
 
 interface Entry {
   name: string
@@ -277,12 +277,8 @@ async function heldAt(path: string, raw: unknown): Promise<Held | null> {
   const asset = await assets.get(normalise(path))
   return asset ? { data: asset.data, type: asset.type } : null
 }
-function tokenOf(held: Held): Promise<string> {
-  const bytes = 'content' in held ? new TextEncoder().encode(held.content) : fromBase64(held.data)
-  const unnamed = new Uint8Array(bytes.length + 1)
-  unnamed.set(bytes, 1)
-  return sha256(unnamed)
-}
+const tokenOf = async (held: Held): Promise<string> =>
+  tokenFor(await sha256(''), await sha256('content' in held ? held.content : fromBase64(held.data)))
 type Asked = 'none' | { token: string | null }
 function askedOf(path: string, was: unknown): Asked | undefined {
   if (was === undefined || was === null || was === 'none') return was ?? undefined
@@ -833,7 +829,6 @@ const SCRATCHPAD = '/.orden/Scratchpad.md'
 const UNSUPPORTED: Record<string, unknown> = {
   has_pandoc: false,
   web_pass_fill: false,
-  file_stamp: null,
   mcp_config: null,
   owner_can: false,
   write_log: null,
@@ -927,6 +922,17 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if (await unreadAt(path)) await trashItem(path, 'note', true, arrived === true)
     await writeNote(path, content)
     return null
+  },
+  async file_stamp({ path }) {
+    const at = normalise(path)
+    const words = await files.get(at)
+    if (words) {
+      const len = new TextEncoder().encode(words.content).byteLength
+      return { modified: words.modified, created: words.created, len }
+    }
+    const asset = await assets.get(at)
+    if (!asset) return null
+    return { modified: asset.modified, created: asset.modified, len: fromBase64(asset.data).byteLength }
   },
   async set_file_times({ path, modified, created }) {
     const at = normalise(path)

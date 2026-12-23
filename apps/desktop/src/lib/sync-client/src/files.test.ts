@@ -1,8 +1,13 @@
-import { describe, expect, test } from 'vitest'
+import '../../sync-ports'
+import type { Read } from '@orden/contracts'
+import { describe, expect, test, vi } from 'vitest'
+import { prompt } from '../../ui-kit/src/api'
+import { workspace } from '../../workspace/src/api'
+import { runner } from './api'
 import { recoverLost, settleFiles } from './files'
 import { settleDisk } from './pass'
 import { MemoryDisk } from './memory-disk'
-import { SpaceState } from './places'
+import { SpaceState, Unsent } from './places'
 import type { Change, EntryRow } from './store'
 
 const ROOT = '/r'
@@ -24,6 +29,7 @@ function row(id: string, name: string, local: string, key: string): EntryRow {
 }
 function fixture(bytes: string, role = 'owner') {
   const disk = new MemoryDisk()
+  disk.hashed = (one) => `hash:${new TextDecoder().decode(one)}`
   disk.folders.add(ROOT)
   const encoded = new TextEncoder().encode(bytes)
   void disk.writeBytes(`${ROOT}/App.application`, encoded)
@@ -42,8 +48,8 @@ function fixture(bytes: string, role = 'owner') {
     join: (root: string, path: string) => `${root}/${path}`,
     blobs: {
       read: (path: string) => disk.readBytes(path),
-      write: (path: string, one: Uint8Array, as: 'new' | 'over') => disk.writeBytes(path, one, as),
-      hash: (one: Uint8Array) => Promise.resolve(`hash:${new TextDecoder().decode(one)}`),
+      write: (path: string, one: Uint8Array, was: Read) => disk.writeBytes(path, one, was),
+      hash: (one: Uint8Array) => Promise.resolve(disk.hashed(one)),
       down: (_space: string, id: string) => {
         downs.push(id)
         return Promise.resolve(new TextEncoder().encode('from the account'))
@@ -67,7 +73,7 @@ function fixture(bytes: string, role = 'owner') {
   )
   const held = new Set<string>()
   const core = {
-    touched: new Set<string>(),
+    touched: new Unsent(),
     refusedBytes: new Map(),
     stampWaiting: new Map(),
     unreadFor: new Map(),
@@ -78,6 +84,7 @@ function fixture(bytes: string, role = 'owner') {
     hasPending: () => false,
     inHand: new Set<string>(),
     forgetChanges: () => [],
+    letGoChanges: () => [],
     entryChanges: () => [],
     holdBlobChanges: (id: string) => {
       held.add(id)
@@ -131,6 +138,7 @@ describe('a file changed on another device', () => {
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     const kept = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe('edited here')
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(held.has('a')).toBe(true)
   })
   test('nor over a file another program puts at its place while its bytes come down', async () => {
@@ -152,9 +160,9 @@ describe('a file changed on another device', () => {
     entry.file_key = 'hash:from the account'
     await disk.remove(`${ROOT}/App.application`)
     const write = core.world.blobs.write
-    core.world.blobs.write = async (path, one, as) => {
+    core.world.blobs.write = async (path, one, was) => {
       await disk.writeBytes(path, new TextEncoder().encode('made here'))
-      return write(path, one, as)
+      return write(path, one, was)
     }
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     const kept = await disk.readBytes(`${ROOT}/App.application`)
@@ -252,6 +260,42 @@ describe('a file changed here whose bytes the account says it lacks', () => {
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(core.touched.has('a')).toBe(true)
   })
+})
+test('a file changed here counts as unsent, so signing out asks first, until the account has what is on the disk (lxorb/orden-issues#2376)', async () => {
+  const { disk, entry, space, core: bare, sent } = fixture('first', 'write')
+  Object.assign(entry, { local_path: 'App.application', file_key: 'hash:old', written_hash: 'hash:old' })
+  const core = Object.assign(bare, { spaces: new Map([['s', space]]), firsts: new Set(['s']) })
+  const save = (words: string) => disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode(words))
+  const pass = () => settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })
+  const asked = vi.spyOn(prompt, 'choose').mockResolvedValue('stay')
+  workspace.spaces = [{ id: '1', name: 'r', root: ROOT }]
+  runner.runs({ core, waiting: () => false, stop: () => undefined } as never)
+  const { up } = core.world.blobs
+  core.world.blobs.up = async (hash) => {
+    expect(await runner.sentBeforeLeaving()).toBe(false)
+    if (hash === 'hash:first') await save('second, which nobody reports')
+    return up(hash)
+  }
+  core.touched.add('a')
+  await pass()
+  expect(await runner.sentBeforeLeaving()).toBe(false)
+  const look = disk.look.bind(disk)
+  let looks = 0
+  disk.look = async (path) => {
+    const seen = await look(path)
+    looks += 1
+    if (looks === 2) {
+      await save('third, reported as the last look ends')
+      core.touched.add('a')
+    }
+    return seen
+  }
+  await pass()
+  expect(await runner.sentBeforeLeaving()).toBe(false)
+  await pass()
+  expect(await runner.sentBeforeLeaving()).toBe(true)
+  expect(sent.at(-1)).toBe('replace a hash:third, reported as the last look ends')
+  asked.mockRestore()
 })
 describe('a file changed here whose delete is heard from the account (#2247)', () => {
   function heard(bytes: string) {

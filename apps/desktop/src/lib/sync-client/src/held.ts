@@ -5,6 +5,7 @@ import type { HeldAnswer, Held, HeldNotes, Side } from './asking.svelte'
 import type { Core, Holding } from './core'
 import { made } from './create'
 import { type Doc, MINE } from './docs'
+import { leaving, still, tookAway } from './files'
 import { turn } from './kinds'
 import { folderOf, joined, type SpaceState } from './places'
 import { foldIn } from './ingest'
@@ -128,7 +129,7 @@ export class HeldList implements HeldNotes {
     if (!holding || !space || !entry) return undefined
     const { against } = holding
     if (against.t === 'blob') {
-      const copy = await this.fileAnswered(space, entry, against.theirs, answer)
+      const copy = await this.fileAnswered(space, entry, against, answer)
       await this.read()
       return copy
     }
@@ -164,25 +165,27 @@ export class HeldList implements HeldNotes {
   private async fileAnswered(
     space: SpaceState,
     entry: EntryRow,
-    shown: string,
+    against: Extract<Holding['against'], { t: 'blob' }>,
     answer: HeldAnswer,
   ): Promise<string | undefined> {
     const core = this.core
-    const full = core.world.join(space.row.root, entry.local_path)
-    const changes: Change[] = [...core.letGoChanges(entry.id)]
+    const changes: Change[] = []
     let copy: string | undefined
     if (answer === 'mine') {
-      entry.written_hash = shown
+      entry.written_hash = against.theirs
       core.touched.add(entry.id)
-    } else if (answer === 'theirs') {
-      if (entry.local_path) await space.disk.remove(full, await space.disk.look(full))
-    } else {
+    } else if (entry.local_path && answer === 'theirs') {
+      const was = await still(core, space, entry, against.mine)
+      if (was && was !== 'large') await tookAway(core, space, entry, was)
+    } else if (entry.local_path) {
       const path = await copyPath(core, space, entry.name, folderOf(entry.local_path))
-      await space.disk.move(full, core.world.join(space.row.root, path), 'file')
-      changes.push(...(await made(core, space, { path, folder: false, kind: entry.kind as EntryKind })).changes)
-      copy = core.world.join(space.row.root, path)
+      const to = core.world.join(space.row.root, path)
+      if (await leaving(core, space, entry, (full) => space.disk.move(full, to, 'file'))) {
+        changes.push(...(await made(core, space, { path, folder: false, kind: entry.kind as EntryKind })).changes)
+        copy = to
+      }
     }
-    changes.push(put('entries', { ...entry }))
+    changes.push(...core.letGoChanges(entry.id), put('entries', { ...entry }))
     await core.commit(changes)
     return copy
   }

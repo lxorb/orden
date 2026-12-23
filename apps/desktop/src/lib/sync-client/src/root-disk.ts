@@ -85,8 +85,8 @@ export class RootDisk implements Required<Disk> {
   write(path: string, text: string, was: Read): Promise<void> {
     return this.does(() => this.bare.disk.write(path, text, was))
   }
-  writeBytes(path: string, bytes: Uint8Array, as: 'new' | 'over'): Promise<void> {
-    return this.does(async () => this.bare.blobs?.write(path, bytes, as))
+  writeBytes(path: string, bytes: Uint8Array, was: Read): Promise<void> {
+    return this.does(async () => this.bare.blobs?.write(path, bytes, was))
   }
   move(from: string, to: string, kind: FileKind): Promise<void> {
     return this.does(() => this.bare.disk.move(from, to, kind))

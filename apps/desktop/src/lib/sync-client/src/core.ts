@@ -2,7 +2,7 @@ import type { Times } from '@orden/sync-core'
 import { SvelteMap } from 'svelte/reactivity'
 import { Doc } from './docs'
 import { holdsDocument, shapeOf, type Shape } from './kinds'
-import { SpaceState, type Outboxed } from './places'
+import { SpaceState, Unsent, type Outboxed } from './places'
 import {
   againstBytes,
   againstOf,
@@ -105,7 +105,7 @@ export class Core {
   readonly asked = new Set<string>()
   readonly epochs = new Map<string, number>()
   readonly classified: Classification[] = []
-  readonly touched = new Set<string>()
+  readonly touched = new Unsent()
   readonly stampWaiting = new Map<string, { mtime: number; size: number }>()
   readonly unreadFor = new Map<string, number>()
   readonly unfolded = new Set<string>()

@@ -594,11 +594,11 @@ describe('in the browser store, a was', () => {
     const found = await webInvoke<{ notes: { path: string; icon?: string }[] }>('scan_links', { root })
     expect(found.notes.find((one) => one.path === 'Board.canvas')?.icon).toBe('rocket')
   })
-  test('carries the token the desktop gives a file with no identity: a hash of a zero byte and every byte', async () => {
+  test('carries the token the desktop gives a file with no identity: a hash of nothing and one of every byte', async () => {
     const path = fresh('/Notes')
     await write(path, 'words')
-    const desktop = await crypto.subtle.digest('SHA-256', new Uint8Array([0, ...new TextEncoder().encode('words')]))
-    const hex = [...new Uint8Array(desktop)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-    expect(await token(path)).toBe(hex)
+    const nothing = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+    const words = 'dba36bffa5cab0f922d087a3aeb179f9d4e745df40b323e1b1471402848c8a3e'
+    expect(await token(path)).toBe(`${nothing}.${words}`)
   })
 })

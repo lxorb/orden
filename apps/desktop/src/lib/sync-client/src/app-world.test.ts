@@ -1,7 +1,7 @@
 import { tokenOf, withLook } from '../../../../test/look'
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { providePort, type Read, WriteRefused } from '@orden/contracts'
+import { ChangedSince, providePort, type Read, WriteRefused } from '@orden/contracts'
 
 const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
@@ -418,7 +418,7 @@ describe('a space whose folder is not there', () => {
     await expect(disk.mkdir('/s/Trip')).rejects.toThrow(refused)
     await expect(disk.move('/s/Plan.md', '/s/Moved.md', 'file')).rejects.toThrow(refused)
     await expect(disk.remove('/s/Plan.md', await disk.look('/s/Plan.md'))).rejects.toThrow(refused)
-    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]), 'new')).rejects.toThrow(refused)
+    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]), GONE)).rejects.toThrow(refused)
     expect([...notes.keys()]).toEqual(['/s/Plan.md'])
     rootIs.id = 'disk'
     await disk.write('/s/New.md', 'words', GONE)
@@ -429,7 +429,7 @@ describe('a space whose folder is not there', () => {
     rootIs.leaves = true
     await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow('/s is not there')
     rootIs.id = 'disk'
-    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]), 'new')).rejects.toThrow('/s is not there')
+    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]), GONE)).rejects.toThrow('/s is not there')
     rootIs.leaves = false
   })
   test('is not there while another folder is at its path, or before a look at it', async () => {
@@ -628,8 +628,12 @@ describe('a space shared to read', () => {
       await disk.move('/Shared/Later.md', '/Shared/Trip/Later.md', 'file')
       await disk.remove('/Shared/Old.md', await disk.look('/Shared/Old.md'))
       await disk.mkdir('/Shared/Folder')
-      await blobs?.write('/Shared/cat.png', new Uint8Array([1, 2, 3]), 'new')
-      await expect(blobs?.write('/Shared/cat.png', new Uint8Array([4]), 'new')).rejects.toThrow()
+      await blobs?.write('/Shared/cat.png', new Uint8Array([1]), GONE)
+      const seen = await disk.look('/Shared/cat.png')
+      await blobs?.write('/Shared/cat.png', new Uint8Array([1, 2, 3]), seen)
+      for (const was of [GONE, seen, { kind: 'unread' } as const]) {
+        await expect(blobs?.write('/Shared/cat.png', new Uint8Array(4), was)).rejects.toThrow(ChangedSince)
+      }
       expect(Object.fromEntries([...notes].filter(([path]) => path.startsWith('/Shared/')))).toEqual({
         '/Shared/New.md': '# New\n',
         '/Shared/Trip/Later.md': '# Plan, changed\n',

@@ -1,7 +1,7 @@
 import { nameKey, syncDeletes } from '@orden/sync-core'
 import { iCloud, isReserved } from '../../platform/src/api'
 import { folderOf, nameOf } from './places'
-import type { Read } from '@orden/contracts'
+import { type Read, tokenFor } from '@orden/contracts'
 import { ChangedSince, type Disk, type World } from './world'
 
 const bare = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
@@ -24,15 +24,22 @@ export class MemoryDisk implements Disk {
   readonly files = new Map<string, string>()
   readonly bytes = new Map<string, Uint8Array>()
   readonly folders = new Set<string>()
+  hashed = (bytes: Uint8Array): string => `h-${new TextDecoder('latin1').decode(bytes)}`
   constructor(readonly platform: World['platform'] = 'mac') {}
   readBytes(path: string): Promise<Uint8Array | null> {
     return settled(() => this.bytes.get(this.found(path) ?? path) ?? null)
   }
   private readonly ids = new Map<string, number>()
   private made = 0
-  writeBytes(path: string, bytes: Uint8Array, as: 'new' | 'over' = 'over'): Promise<void> {
+  private lookedAt(path: string, was: Read): Read {
+    const now = this.lookNow(path)
+    const read = was.kind === 'gone' ? now.kind === 'gone' : now.kind !== 'gone' && now.token === was.token
+    if (!read || (was.kind !== 'gone' && was.token === undefined)) throw new ChangedSince(path)
+    return now
+  }
+  writeBytes(path: string, bytes: Uint8Array, was?: Read): Promise<void> {
     return settled(() => {
-      if (as === 'new' && this.lookNow(path).kind !== 'gone') throw new ChangedSince(path)
+      if (was) this.lookedAt(path, was)
       const at = this.placed(path)
       this.files.delete(at)
       this.bytes.set(at, bytes)
@@ -49,17 +56,14 @@ export class MemoryDisk implements Disk {
     const bytes = this.bytes.get(at)
     const raw = this.files.get(at)
     const text = raw ?? (bytes ? wordsOf(bytes) : null)
-    const token = `${String(this.ids.get(at))}:${raw ?? bytes?.join(',') ?? ''}`
+    const token = tokenFor(String(this.ids.get(at)), this.hashed(bytes ?? new TextEncoder().encode(raw)))
     if (text !== null) return { kind: 'text', text: text.replace(/^\uFEFF/, ''), token }
     if (bytes) return { kind: 'unread', token }
     return this.folders.has(at) ? { kind: 'unread' } : { kind: 'gone' }
   }
   write(path: string, text: string, was: Read): Promise<void> {
     return settled(() => {
-      const now = this.lookNow(path)
-      const read = was.kind === 'gone' ? now.kind === 'gone' : now.kind !== 'gone' && now.token === was.token
-      if (!read || (was.kind !== 'gone' && was.token === undefined)) throw new ChangedSince(path)
-      if (now.kind === 'unread') this.bin(this.found(path) ?? path)
+      if (this.lookedAt(path, was).kind === 'unread') this.bin(this.found(path) ?? path)
       this.typedNow(path, text)
     })
   }

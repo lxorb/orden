@@ -355,7 +355,7 @@ describe('notes', () => {
     const look = (path: string) => webInvoke<{ kind: string; text?: string; token?: string }>('look_note', { path })
     await write('/Notes/Idea.md', 'words')
     const first = await look('/Notes/Idea.md')
-    expect(first).toEqual({ kind: 'text', text: 'words', token: expect.any(String) })
+    expect(first).toEqual({ kind: 'text', text: 'words', token: expect.stringMatching(/\.dba36bffa5cab0f9/) })
     await write('/Notes/Idea.md', 'wordz')
     expect((await look('/Notes/Idea.md')).token).not.toBe(first.token)
     await write('/Notes/Idea.md', 'words')
@@ -1083,10 +1083,17 @@ describe('installed themes', () => {
     expect(stampOf(read)).toEqual({ id: 'rose', name: 'Rose', author: 'Orden', version: '2.0.0' })
   })
 })
+test('the stamp of a file counts its bytes, so sync knows one too large to send (lxorb/orden-issues#2376)', async () => {
+  await webInvoke('write_bytes', { path: '/Notes/a.png', bytes: new Uint8Array(4).fill(200) })
+  await webInvoke('write_note', { path: '/Notes/Idea.md', content: 'für' })
+  for (const path of ['/Notes/a.png', '/Notes/Idea.md']) {
+    expect(await webInvoke('file_stamp', { path })).toMatchObject({ len: 4 })
+  }
+  expect(await webInvoke('file_stamp', { path: '/Notes' })).toBeNull()
+})
 describe('what the browser cannot do', () => {
   test('answers the shape that makes the app hide the feature', async () => {
     expect(await webInvoke('has_pandoc')).toBe(false)
-    expect(await webInvoke('file_stamp', { path: '/Notes/Idea.md' })).toBeNull()
     expect(await webInvoke('theme_dir')).toBe('')
   })
   test('says so outright for a command nobody has stood in for', async () => {

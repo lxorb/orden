@@ -113,12 +113,10 @@ fn tokened(file: &mut fs::File, Held(id): &Held) -> std::io::Result<Tokened> {
     let size = file.metadata()?.len().min(MOST_NOTE_BYTES + 1);
     let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
     (&mut *file).take(MOST_NOTE_BYTES + 1).read_to_end(&mut bytes)?;
-    let mut hash = Sha256::new_with_prefix(id);
-    hash.update([0_u8]);
-    hash.update(&bytes);
+    let mut hash = Sha256::new_with_prefix(&bytes);
     let whole = std::io::copy(file, &mut hash)? == 0
         && u64::try_from(bytes.len()).is_ok_and(|len| len <= MOST_NOTE_BYTES);
-    Ok((whole.then_some(bytes), format!("{:x}", hash.finalize())))
+    Ok((whole.then_some(bytes), format!("{:x}.{:x}", Sha256::digest(id), hash.finalize())))
 }
 struct Seen {
     file: fs::File,

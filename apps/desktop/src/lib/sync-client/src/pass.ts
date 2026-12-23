@@ -10,6 +10,7 @@ import {
   restUnanswered,
   type Room,
   settleFiles,
+  still,
 } from './files'
 import {
   actedOn,
@@ -574,6 +575,14 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
       core.hasPending(id) ||
       core.isHeld(id) ||
       (sending && core.touched.has(id) && space.entries.get(id)?.deleted === true),
+    judged: async (entry) => {
+      const heard = sending && entry.deleted
+      const same = heard && !holdsDocument(entry.kind) ? await still(core, space, entry, entry.written_hash) : 'large'
+      if (same !== 'large') return same
+      const was = await space.disk.look(core.world.join(space.row.root, entry.local_path))
+      if (heard && was.kind === 'text') await core.commit(await foldIn(core, space, entry))
+      return was
+    },
     forget: (id) => forgets.push(...core.forgetChanges(id)),
     busy: (id) => core.inHand.has(id),
   })

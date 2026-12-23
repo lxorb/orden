@@ -18,6 +18,10 @@ const row = (id: string, kind: string, parent: string | null, name: string, loca
   seq: 1,
   deleted: false,
 })
+const looks =
+  (disk: MemoryDisk, root = '/r') =>
+  (one: EntryRow) =>
+    disk.look(`${root}/${one.local_path}`)
 describe('a folder renamed while a note was moved into it', () => {
   test.each(['the note first', 'the folder first'])(
     'goes to its new name whole, with the note in it, listed %s',
@@ -42,6 +46,7 @@ describe('a folder renamed while a note was moved into it', () => {
         disk,
         join: (a: string, b: string) => `${a}/${b}`,
         keeps: () => false,
+        judged: looks(disk),
         forget: () => undefined,
       }
       await settle(space, how)
@@ -76,6 +81,7 @@ describe('a folder moved into a new folder that took its old name', () => {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
       keeps: () => false,
+      judged: looks(disk),
       forget: () => undefined,
     })
     expect([fresh.local_path, old.local_path, plan.local_path]).toEqual([
@@ -111,6 +117,7 @@ describe('a move the disk refuses', () => {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
       keeps: () => false,
+      judged: looks(disk),
       forget: () => undefined,
     })
     expect([pdf.local_path, note.local_path]).toEqual(['X.pdf', 'b.md'])
@@ -142,6 +149,7 @@ describe('a delete or a new folder the disk refuses', () => {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
       keeps: () => false,
+      judged: looks(disk),
       forget: (id) => forgotten.push(id),
     })
     expect([pdf.local_path, note.local_path]).toEqual(['X.pdf', 'b.md'])
@@ -172,6 +180,7 @@ describe('a delete or a new folder the disk refuses', () => {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
       keeps: () => false,
+      judged: looks(disk),
       forget: () => undefined,
     })
     expect([folder.local_path, into.local_path, other.local_path]).toEqual(['', 'a.md', 'd.md'])
@@ -208,6 +217,7 @@ describe('a file waiting aside', () => {
         disk,
         join: (a: string, b: string) => `${a}/${b}`,
         keeps: () => false,
+        judged: looks(disk, '/spaces/Shared'),
         forget: () => undefined,
       })
       const waiting = moves.find((to) => to.includes('.orden-moving-'))
@@ -344,6 +354,7 @@ describe('a tree of many folders gone from the account', () => {
       disk,
       join: (root, path) => `${root}/${path}`,
       keeps: () => false,
+      judged: looks(disk),
       forget: (id) => forgotten.push(id),
     })
     expect(walks.mock.calls.length).toBeLessThan(10)
@@ -474,7 +485,13 @@ describe('a note wanted at the name of the folder it was left in', () => {
       { platform: 'linux', foldsCase: true } as never,
     )
     space.emptied.add('work')
-    const how = { disk, join: (a: string, b: string) => `${a}/${b}`, keeps: () => false, forget: () => undefined }
+    const how = {
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
+      keeps: () => false,
+      judged: looks(disk),
+      forget: () => undefined,
+    }
     await settle(space, how)
     expect([folder.local_path, note.local_path]).toEqual(['work', 'Old'])
     expect([...disk.files.keys()]).toEqual(['/r/Old'])

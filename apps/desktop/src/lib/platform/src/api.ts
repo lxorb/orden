@@ -157,7 +157,7 @@ export {
   removeTaking,
   saidElsewhere,
   writeArrivedOver,
-  writeBytesMade,
+  writeBytesOver,
   writeInTurn,
   writeNoteNew,
   writeNoteOver,

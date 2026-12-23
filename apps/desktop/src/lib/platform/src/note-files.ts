@@ -44,9 +44,9 @@ async function writeNoteMade(path: string, content: string): Promise<null> {
   await folderFor(invoke, path)
   return over(invoke, 'write_note', { path, content }, 'none')
 }
-export async function writeBytesMade(send: Call, path: string, bytes: Uint8Array, how: Sent = {}): Promise<null> {
-  await folderFor(send, path, how)
-  return over(send, 'write_bytes', { path, bytes, ...how }, 'none')
+export async function writeBytesOver(send: Call, path: string, bytes: Uint8Array, was: Was, how: Sent = {}) {
+  if (was === 'none') await folderFor(send, path, how)
+  return over<null>(send, 'write_bytes', { path, bytes, ...how }, was)
 }
 export async function writeArrivedOver(path: string, content: string, was: Was, how: Sent = {}): Promise<null> {
   if (was === 'none') await folderFor(invokeArriving, path, { arrived: true })

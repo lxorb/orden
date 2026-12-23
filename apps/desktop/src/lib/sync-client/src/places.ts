@@ -1,3 +1,4 @@
+import type { Read } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import {
   inForeignCopy,
@@ -25,10 +26,28 @@ import { emptyKeeping } from './keeping'
 import { emptyOrdering, type Gone, type Keeping, type Ordering, type Outgoing } from './records'
 import type { EntryRow, OutboxRow, SpaceRow } from './store'
 import { type Bare, RootDisk } from './root-disk'
-import { type Disk, type FileKind, UNREAD, type World } from './world'
+import { type Disk, UNREAD, type World } from './world'
 export interface Outboxed {
   row: OutboxRow
   record: Outgoing
+}
+export class Unsent {
+  private readonly marks = new Map<string, object>()
+  has(id: string): boolean {
+    return this.marks.has(id)
+  }
+  mark(id: string): object | undefined {
+    return this.marks.get(id)
+  }
+  [Symbol.iterator](): Iterator<string> {
+    return this.marks.keys()
+  }
+  add(id: string): void {
+    this.marks.set(id, {})
+  }
+  settled(id: string, mark: object | undefined): void {
+    if (this.marks.get(id) === mark) this.marks.delete(id)
+  }
 }
 export const SEP = '/'
 export function folderOf(path: string): string {
@@ -531,6 +550,7 @@ export interface Settling {
   disk: Disk
   join: (root: string, path: string) => string
   keeps: (id: string) => boolean
+  judged: (entry: EntryRow) => Promise<Read | null>
   forget: (id: string) => void
   busy?: (id: string) => boolean
 }
@@ -586,9 +606,20 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     if (!done) await lostFrom(entry, from)
     return done
   }
-  const removes = async (path: string, kind: FileKind, kept = false) => {
+  const going = new Map<string, Read | null>()
+  const toGo = async (entry: EntryRow): Promise<Read | 'folder' | null> => {
+    if (entry.kind === 'folder') return entry.kind
+    if (how.keeps(entry.id)) return null
+    if (!going.has(entry.id)) going.set(entry.id, madeByAnother(entry) ? UNREAD : await how.judged(entry))
+    return how.keeps(entry.id) ? null : (going.get(entry.id) ?? null)
+  }
+  const holdsKept = async (folder: string) => {
+    for (const one of space.inside(folder)) if (!(await toGo(one))) return true
+    return false
+  }
+  const removes = async (path: string, was: Read | 'folder' | null) => {
+    if (!was) return false
     try {
-      const was = kind === 'folder' ? kind : kept ? UNREAD : await how.disk.look(full(path))
       await how.disk.remove(full(path), was)
       await leftBehind(space, how.disk, full, folderOf(path))
       return true
@@ -625,8 +656,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       .sort((a, b) => depth(b.local_path) - depth(a.local_path))
     for (const one of tracked) {
       if (!(await how.disk.exists(full(one.local_path)))) continue
-      if (one.kind !== 'folder') await removes(one.local_path, 'file')
-      else if (!(await strays(one.local_path))) await removes(one.local_path, 'folder')
+      if (one.kind !== 'folder' || !(await strays(one.local_path))) await removes(one.local_path, await toGo(one))
     }
   }
   const loose = space.looseIds()
@@ -655,15 +685,14 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     if (entry.kind === 'folder') await leavesFirst(entry.local_path)
     if (
       entry.kind === 'folder' &&
-      (holdsKept(space, entry, how) || space.inside(entry.local_path).some((one) => busy(one.id)))
+      (space.inside(entry.local_path).some((one) => busy(one.id)) || (await holdsKept(entry.local_path)))
     )
       continue
     const mine =
       inForeignCopy(entry.local_path) || (hiddenPath(entry.local_path) && !nameOf(entry.local_path).startsWith(ASIDE))
     if (!mine && (await how.disk.exists(full(entry.local_path)))) {
-      const kind = entry.kind === 'folder' ? 'folder' : 'file'
-      if (kind === 'folder' && (await strays(entry.local_path))) await clears(entry.local_path)
-      else if (!(await removes(entry.local_path, kind, madeByAnother(entry)))) continue
+      if (entry.kind === 'folder' && (await strays(entry.local_path))) await clears(entry.local_path)
+      else if (!(await removes(entry.local_path, await toGo(entry)))) continue
     }
     if (entry.kind === 'folder') forgetUnder(space, entry.local_path, moved, how)
     entry.local_path = ''
@@ -797,7 +826,4 @@ function forgetUnder(space: SpaceState, folder: string, moved: Set<EntryRow>, ho
 }
 function madeByAnother(entry: EntryRow): boolean {
   return entry.kind === 'url' && entry.deleted && entry.name === entry.id
-}
-function holdsKept(space: SpaceState, folder: EntryRow, how: Settling): boolean {
-  return space.inside(folder.local_path).some((one) => one.kind !== 'folder' && how.keeps(one.id))
 }

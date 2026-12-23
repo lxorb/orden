@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Engine } from '../src/engine'
 import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
@@ -19,14 +20,12 @@ export interface Making {
   base?: string
   lazy?: boolean
 }
-async function sha256(data: string | Uint8Array): Promise<string> {
-  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data)
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-}
+const hashed = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex')
+const sha256 = (data: string | Uint8Array): Promise<string> => Promise.resolve(hashed(data))
 export async function testDevice(making: Making): Promise<TestDevice> {
   const root = '/device/space'
   const disk = new MemoryDisk()
+  disk.hashed = hashed
   disk.folders.add(root)
   for (const [path, held] of Object.entries(making.files ?? {})) {
     if (typeof held === 'string') await disk.typed(`${root}/${path}`, held)

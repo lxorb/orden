@@ -183,6 +183,20 @@ fn a_token_changes_with_every_byte_and_comes_back_with_the_same_bytes_in_the_sam
     assert_eq!(token(&note), first);
 }
 #[test]
+fn a_token_ends_in_the_hash_of_the_bytes_on_disk() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let marked = "1c28dc3f1f804a1ad9c9b4b4cf5e2658d16ad4ed08e3020d04a8d2865018947c";
+    for (name, bytes, hash) in
+        [("a.md", b"abc".as_slice(), abc), ("b.md", b"\xef\xbb\xbfabc", marked)]
+    {
+        let file = dir.path().join(name);
+        std::fs::write(&file, bytes).expect("a file");
+        let whole = token(&file);
+        assert_eq!(whole.split_once('.').map(|(_, contents)| contents), Some(hash));
+    }
+}
+#[test]
 fn a_renamed_file_keeps_its_token() {
     let dir = tempfile::tempdir().expect("a folder");
     let (before, after) = (dir.path().join("a.md"), dir.path().join("b.md"));

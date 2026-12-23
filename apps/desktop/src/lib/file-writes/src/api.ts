@@ -4,7 +4,7 @@ import {
   landedAt,
   invoke,
   oneWriteAt,
-  writeBytesMade,
+  writeBytesOver,
   writeNoteNew,
   writeTaking,
 } from '../../platform/src/api'
@@ -50,7 +50,7 @@ export async function writeIfAbsent(path: string, content: string): Promise<bool
   return true
 }
 export async function writeBytesIfAbsent(path: string, bytes: Uint8Array): Promise<void> {
-  await writeBytesMade(invoke, path, bytes)
+  await writeBytesOver(invoke, path, bytes, 'none')
   await links.cameBack(path, false)
   await hearing?.made(path)
 }

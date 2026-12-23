@@ -14,7 +14,7 @@ import {
   removedOver,
   rootIdentity,
   writeArrivedOver,
-  writeBytesMade,
+  writeBytesOver,
 } from '../../platform/src/api'
 import { ancestry } from '../../sync-mirror/src/api'
 import { keptMounts } from '../../web-backend/src/api'
@@ -225,10 +225,9 @@ export function appWorld(
         const stamp = await invoke<{ len: number } | null>('file_stamp', { path }).catch(() => null)
         return stamp?.len ?? null
       },
-      async write(path, bytes, as) {
-        if (as === 'new') await writeBytesMade(invoke, path, bytes, { arrived: true, ...raw() })
-        else await invoke('write_bytes', { path, bytes })
-        telling.written(path, as === 'new')
+      async write(path, bytes, was) {
+        await writeBytesOver(invoke, path, bytes, wasOf(was), { arrived: true, ...raw() })
+        telling.written(path, was.kind === 'gone')
       },
       hash: (bytes) => sha256(bytes),
       ...remoteFiles(reaching),

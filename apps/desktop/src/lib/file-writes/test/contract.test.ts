@@ -21,7 +21,7 @@ vi.mock('../../platform/src/api', () => ({
   },
   writeNoteNew: (path: string, _words: string, taken?: string) =>
     Promise.resolve(taken === 'refuse' && disk.has(path) ? null : (answers.get(path) ?? path)),
-  writeBytesMade: (_send: unknown, path: string) => Promise.resolve(void disk.set(path, 'bytes')),
+  writeBytesOver: (_send: unknown, path: string) => Promise.resolve(void disk.set(path, 'bytes')),
   landedAt: (fresh: string, landed: unknown) => {
     if (typeof landed !== 'string') throw new Error(`${fresh} was not said to be made`)
     return `${fresh.slice(0, fresh.lastIndexOf('/'))}/${landed}`

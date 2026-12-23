@@ -482,11 +482,12 @@ describe('an older copy that took the place of the space', () => {
     const path = `${one.root}/Paper.pdf`
     const sent: string[] = []
     const bytesOf = (text: string) => new TextEncoder().encode(text)
+    disk.hashed = (bytes) => new TextDecoder().decode(bytes)
     here.world.blobs = {
       read: (from) => disk.readBytes(from),
       write: (to, bytes) => disk.writeBytes(to, bytes),
       size: async (from) => (await disk.readBytes(from))?.byteLength ?? null,
-      hash: (bytes) => Promise.resolve(new TextDecoder().decode(bytes)),
+      hash: (bytes) => Promise.resolve(disk.hashed(bytes)),
       up: () => Promise.resolve(true),
       down: () => Promise.resolve(null),
       replace: (_space, _id, hash) => {
