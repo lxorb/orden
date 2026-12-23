@@ -1,5 +1,5 @@
 import type { EditorView } from '@orden/editor'
-import { samePath, isNumber, isRecord, isString, stored, mark, wordsHash } from '../../platform/src/api'
+import { samePath, stored, mark, wordsHash } from '../../platform/src/api'
 import type { Draft, Session } from '../../session/src/api'
 
 export const KEY = 'orden:first-screen'
@@ -27,50 +27,6 @@ export interface Kept {
 }
 export const NAMED = String.fromCharCode(0x37c)
 export const RENAMED = String.fromCharCode(0x37d)
-const box = (value: unknown): value is Kept['box'] =>
-  isRecord(value) && isNumber(value.left) && isNumber(value.top) && isNumber(value.width) && isNumber(value.height)
-const level = (value: unknown): value is Level =>
-  isRecord(value) && isString(value.tag) && isString(value.className) && isString(value.style)
-export function keptOf(value: unknown): Kept | null {
-  if (!isRecord(value)) return null
-  const { build, path, words, area, levels, shift, inset, anchor, at, lines, css, look } = value
-  if (
-    !isString(build) ||
-    (path !== null && !isString(path)) ||
-    !isString(words) ||
-    !isRecord(area) ||
-    !isNumber(area.width) ||
-    !isNumber(area.height) ||
-    !box(value.box) ||
-    !Array.isArray(levels) ||
-    levels.length !== 4 ||
-    !levels.every(level) ||
-    !isNumber(shift) ||
-    !isNumber(inset) ||
-    !isNumber(anchor) ||
-    !isNumber(at) ||
-    !isString(lines) ||
-    !isString(css) ||
-    !isRecord(look)
-  ) {
-    return null
-  }
-  return {
-    build,
-    path,
-    words,
-    area: { width: area.width, height: area.height },
-    box: value.box,
-    levels,
-    shift,
-    inset,
-    anchor,
-    at,
-    lines,
-    css,
-    look: Object.fromEntries(Object.entries(look).filter(([, one]) => isString(one))) as Look,
-  }
-}
 export function sameNote(one: string | null, other: string | null): boolean {
   return one === null || other === null ? one === other : samePath(one, other)
 }
@@ -98,7 +54,7 @@ class FirstScreen {
   async arm(state: Session, words: (front: Draft) => Promise<string | null>): Promise<void> {
     const front = frontOf(state)
     if (!front) return
-    const kept = keptOf(stored(KEY))
+    const kept = stored(KEY) as Kept | null
     if (kept?.build !== __ORDEN_BUILD__ || !sameNote(kept.path, front.path)) return
     const text = front.dirty ? front.doc : await words(front)
     if (text === null || wordsHash(text) !== kept.words) return

@@ -4,6 +4,7 @@ import { type Feel, PIXELS, resting, SHARE, spring, type Spring as Sprung, step 
 const OPENING: Feel = { response: 0.43, damping: 0.72 }
 const CLOSING: Feel = { response: 0.34, damping: 1 }
 const FOLLOWING: Feel = { response: 0.21, damping: 0.87 }
+const PULL = ':pull'
 
 export class Spring {
   value = $state(0)
@@ -80,47 +81,33 @@ class Springs {
   }
 }
 
-const keyOf = (slot: number, kind: string) => `${slot}:${kind}`
 export class Motion extends Springs {
-  private lifts = $state.raw<Record<number, Spring>>({})
-  private grows = $state.raw<Record<string, Spring>>({})
-  private pulls = $state.raw<Record<string, Spring>>({})
+  private held = $state.raw<Partial<Record<string, Spring>>>({})
   fit(slots: readonly (readonly string[] | null)[]) {
-    const lifts = { ...this.lifts }
-    const grows = { ...this.grows }
-    const pulls = { ...this.pulls }
-    let added = false
+    const held = { ...this.held }
+    const grows = () => this.add(new Spring(OPENING, CLOSING))
     for (const [slot, kinds] of slots.entries()) {
       if (!kinds) continue
-      if (!(slot in lifts)) {
-        lifts[slot] = this.add(new Spring(OPENING, CLOSING))
-        added = true
-      }
+      held[slot] ??= grows()
       for (const kind of kinds) {
-        if (keyOf(slot, kind) in grows) continue
-        grows[keyOf(slot, kind)] = this.add(new Spring(OPENING, CLOSING))
-        pulls[keyOf(slot, kind)] = this.add(new Spring(FOLLOWING, FOLLOWING, PIXELS))
-        added = true
+        held[`${slot}:${kind}`] ??= grows()
+        held[`${slot}:${kind}${PULL}`] ??= this.add(new Spring(FOLLOWING, FOLLOWING, PIXELS))
       }
     }
-    if (!added) return
-    this.lifts = lifts
-    this.grows = grows
-    this.pulls = pulls
+    if (Object.keys(held).length > Object.keys(this.held).length) this.held = held
   }
   private static readonly RESTING = new Spring(OPENING)
   lift(slot: number): Spring {
-    return this.lifts[slot] ?? Motion.RESTING
+    return this.held[slot] ?? Motion.RESTING
   }
   grow(slot: number, kind: string): Spring {
-    return this.grows[keyOf(slot, kind)] ?? Motion.RESTING
+    return this.held[`${slot}:${kind}`] ?? Motion.RESTING
   }
   pull(slot: number, kind: string): Spring {
-    return this.pulls[keyOf(slot, kind)] ?? Motion.RESTING
+    return this.held[`${slot}:${kind}${PULL}`] ?? Motion.RESTING
   }
   get pulled(): number {
-    let most = 0
-    for (const one of Object.values(this.pulls)) most = Math.max(most, one.value)
-    return most
+    const pulls = Object.entries(this.held).filter(([key]) => key.endsWith(PULL))
+    return pulls.reduce((most, [, one]) => Math.max(most, one?.value ?? 0), 0)
   }
 }
