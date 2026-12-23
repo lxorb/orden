@@ -213,7 +213,8 @@ def sorted_away(browser: Any) -> None:
 @DRIVE.part(bare=True)
 def linked(browser: Any) -> None:
     TEAM.note("Before.md", "# Before\n")
-    TEAM.says("Emil", TEAM.chat("Links"), "[[After]] and [[Before]]")
+    TEAM.note("Sketch.pages", '{"nodes":[],"edges":[],"orden":{"version":1,"pages":[]}}')
+    TEAM.says("Emil", TEAM.chat("Links"), "[[After]] and [[Before]] and [[Sketch.pages]]")
     lucile = desk(browser, "Lucile", "Links")
     said = row(lucile, "After and Before")
     said.locator(".body a", has_text="Before").wait_for()
@@ -224,5 +225,6 @@ def linked(browser: Any) -> None:
     listed(lucile)
     if not lucile.locator(".chat-tab .main .scroller").count():
         opened(lucile, "Links")
-    said.locator(".body a", has_text="Before").wait_for()
+    for name in ("Before", "Sketch"):
+        said.locator(".body a", has_text=name).wait_for()
 raise SystemExit(DRIVE.play("chats between three browsers: live, offline, found again, filed and deleted", TEAM.start, args=AWAKE))

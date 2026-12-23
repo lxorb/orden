@@ -1076,6 +1076,13 @@ class Runner {
     if (this.current !== engine || this.indexing !== indexing) return
     keptAway.answeredBy(indexing.scans(), indexing.search)
     for (const one of refreshed) links.indexed(one.root, one.scans)
+    const away = engine.awayFiles()
+    for (const { id, root } of engine.keepingFew()) {
+      links.named(
+        root,
+        away.filter((one) => one.space === id).map((one) => one.relative),
+      )
+    }
     if (!engine.keepingFew().length) await this.awayHeard(engine, false)
   }
   private trimTimer: ReturnType<typeof setTimeout> | undefined

@@ -566,10 +566,12 @@ class Links {
   indexed(root: string, scans: readonly ScannedNote[]) {
     if (!scans.length) return
     if (this === links) for (const hear of indexing) hear(root, scans)
-    if (this.root !== null && samePath(root, this.root)) {
-      this.fileAdded(...scans.map((one) => one.path).filter((path) => !isMarkdownPath(path)))
-      this.put(...scans)
-    } else if (this.others.delete(root)) this.changed()
+    if (this.root !== null && samePath(root, this.root)) this.put(...scans)
+    else if (this.others.delete(root)) this.changed()
+  }
+  named(root: string, paths: readonly string[]) {
+    if (this.root === null || !samePath(root, this.root)) return
+    this.fileAdded(...paths.filter((path) => !isMarkdownPath(path) && !isHiddenPath(path)))
   }
   hearIndexed(hear: (root: string, scans: readonly ScannedNote[]) => void): () => void {
     indexing.add(hear)
@@ -1392,7 +1394,8 @@ class Links {
   }
   fileAdded(...relative: string[]) {
     this.editFiles((files) => {
-      const fresh = relative.filter((one) => one && !isChatTarget(one) && !files.includes(one))
+      const held = new Set(files)
+      const fresh = relative.filter((one) => one && !isChatTarget(one) && !held.has(one))
       return fresh.length ? [...files, ...fresh].sort() : files
     })
   }
