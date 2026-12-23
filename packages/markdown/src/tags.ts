@@ -1,7 +1,13 @@
 import type { MarkedExtension, Token, TokenizerAndRendererExtension, TokenizerExtension, Tokens } from 'marked'
+import { closingTicks } from './fences'
 import { attributeUrl, escapeAll } from './html'
 
 export const PUNCTUATION = /[!-/:-@[-`{-~]/
+const TICKS = /`+/y
+function ticksAt(text: string, at: number): string {
+  TICKS.lastIndex = at
+  return TICKS.exec(text)?.[0] ?? ''
+}
 export function codeAndWords(text: string): { code: boolean; text: string }[] {
   const out: { code: boolean; text: string }[] = []
   let words = ''
@@ -18,8 +24,8 @@ export function codeAndWords(text: string): { code: boolean; text: string }[] {
       at += 1
       continue
     }
-    const run = /^`+/.exec(text.slice(at))?.[0] ?? '`'
-    const close = closingRun(text, at + run.length, run.length)
+    const run = ticksAt(text, at)
+    const close = closingTicks(text, at + run.length, run.length)
     if (close === -1) {
       words += run
       at += run.length
@@ -42,15 +48,15 @@ export function codeSpans(text: string): [number, number][] {
   }
   return out
 }
-export const inCode = (code: [number, number][], at: number): boolean =>
-  code.some(([from, to]) => at >= from && at < to)
-function closingRun(text: string, from: number, length: number): number {
-  for (let at = text.indexOf('`', from); at !== -1;) {
-    const run = /^`+/.exec(text.slice(at))?.[0].length ?? 1
-    if (run === length) return at
-    at = text.indexOf('`', at + run)
+export function inCode(code: readonly [number, number][], at: number): boolean {
+  let low = 0
+  let high = code.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if ((code[middle]?.[1] ?? 0) <= at) low = middle + 1
+    else high = middle
   }
-  return -1
+  return (code[low]?.[0] ?? Infinity) <= at
 }
 const NAME_CHARS = String.raw`\p{L}\p{M}\p{N}\p{Extended_Pictographic}`
 export const TAG_NAME = String.raw`(?!\p{N}+(?![${NAME_CHARS}\-_/]))[${NAME_CHARS}][${NAME_CHARS}\-_/]*`

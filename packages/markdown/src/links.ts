@@ -1,7 +1,8 @@
 import { stripLine } from './comments'
-import { closingTicks, CodeBlocks, OPENS, WORDS } from './fences'
+import { CodeBlocks, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { columnOf, indentOf, offsetAt } from './lead'
+import { codeAndWords } from './tags'
 import { readInQuotes } from './yaml'
 
 export interface Wikilink {
@@ -243,33 +244,9 @@ function escaped(line: string, from: number, at: number): boolean {
   return slashes % 2 === 1
 }
 export function withoutCode(line: string): string {
-  let out = ''
-  let at = 0
-  while (at < line.length) {
-    const tick = line.indexOf('`', at)
-    if (tick === -1) {
-      out += line.slice(at)
-      break
-    }
-    if (escaped(line, at, tick)) {
-      out += line.slice(at, tick + 1)
-      at = tick + 1
-      continue
-    }
-    let openEnd = tick
-    while (openEnd < line.length && line[openEnd] === '`') openEnd++
-    const marks = line.slice(tick, openEnd)
-    const close = closingTicks(line, openEnd, marks.length)
-    out += line.slice(at, tick)
-    if (close === -1) {
-      out += marks
-      at = openEnd
-      continue
-    }
-    out += ' '.repeat(close + marks.length - tick)
-    at = close + marks.length
-  }
-  return out
+  if (!line.includes('`')) return line
+  const parts = codeAndWords(line)
+  return parts.map((one) => (one.code ? ' '.repeat(one.text.length) : one.text)).join('')
 }
 export function findLinks(text: string, loose = false): FoundLink[] {
   const found: FoundLink[] = []

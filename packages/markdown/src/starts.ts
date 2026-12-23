@@ -1,13 +1,7 @@
+const PARAGRAPH_END = /\n(?:[ \t]*\r?\n| {0,3}(?=#{1,6}(?:[ \t\r\n]|$)))/g
 export function paragraphWindow(src: string): number {
-  for (let at = 0; ;) {
-    const end = src.indexOf('\n', at)
-    if (end === -1) return src.length
-    let next = end + 1
-    while (next < src.length && (src[next] === ' ' || src[next] === '\t')) next++
-    if (next >= src.length) return src.length
-    if (src[next] === '\n' || src[next] === '\r') return next + 1
-    at = next
-  }
+  PARAGRAPH_END.lastIndex = 0
+  return PARAGRAPH_END.test(src) ? PARAGRAPH_END.lastIndex : src.length
 }
 export function firstStart(
   src: string,

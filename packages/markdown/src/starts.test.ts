@@ -117,7 +117,8 @@ describe('a construct on a line of its own still ends the paragraph above it', (
 })
 describe('a paragraph of many breaks', () => {
   const quick = (source: (size: number) => string, size: number) => linearly((one) => renderMarkdown(source(one)), size)
-  test('renders in linear time', () => {
+  test('renders in linear time, and so do headings with no blank line between them', () => {
+    quick((n) => '# Part\ntext\n'.repeat(n), 8_000)
     quick((n) => '!a '.repeat(n), 66_000)
     quick((n) => '[[a '.repeat(n), 25_000)
     quick((n) => '==a '.repeat(n), 25_000)
