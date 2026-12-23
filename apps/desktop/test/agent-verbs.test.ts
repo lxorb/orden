@@ -1,5 +1,13 @@
 import { tokenOf, withLook } from './look'
-import { type AgentTool, providePort, type Reach, runAgentVerb, type WebLent, webPages } from '@orden/contracts'
+import {
+  type AgentTool,
+  providePort,
+  type Reach,
+  runAgentVerb,
+  TODO_TOOLS,
+  type WebLent,
+  webPages,
+} from '@orden/contracts'
 import { bodyFor } from '@orden/markdown/note-name'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
@@ -564,7 +572,7 @@ function afresh() {
 }
 beforeEach(afresh)
 const TOOLS = new Map<string, AgentTool['inputSchema']>(
-  Object.entries(TOOL_TABLE).map(([name, one]) => [name, one.inputSchema]),
+  Object.entries({ ...TOOL_TABLE, ...TODO_TOOLS }).map(([name, one]) => [name, one.inputSchema]),
 )
 const takes = (verb: string, name: string) => name in (TOOLS.get(verb)?.properties ?? {})
 const READS: Record<string, Args> = {
