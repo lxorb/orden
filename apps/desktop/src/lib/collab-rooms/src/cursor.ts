@@ -5,7 +5,7 @@ type Place = () => Record<string, unknown> | null
 export class OwnCursor {
   private last: { field: string; place: Place } | null = null
   private beat: number | null = null
-  constructor(private readonly say: (field: string, value: () => unknown) => void) {}
+  constructor(readonly say: (field: string, value: () => unknown) => void) {}
   moved(field: string, place: Place) {
     this.last = { field, place }
     if (this.beat !== null) this.tell()

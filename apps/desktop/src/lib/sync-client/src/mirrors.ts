@@ -6,13 +6,11 @@ import * as Y from 'yjs'
 import { roomKindOf, rooms } from '../../collab/src/api'
 import {
   bind,
-  HAND,
-  handsIn,
+  Hands,
   OwnCursor,
   peersIn,
   PlaneBinding,
   relative,
-  saidHand,
   TheirCursors,
   type Who,
 } from '../../collab-rooms/src/api'
@@ -79,6 +77,7 @@ export class Mirror {
   private scheme: Scheme
   private readonly cursor = new OwnCursor((field, value) => this.awareness.setLocalStateField(field, value()))
   private readonly theirs = new TheirCursors(() => this.showPresent())
+  private readonly hands = new Hands(this.awareness, this.doc, this.cursor, this.theirs)
   constructor(
     readonly key: string,
     readonly id: string,
@@ -157,8 +156,7 @@ export class Mirror {
       push: binding.push.bind(binding),
       undo: binding.undo.bind(binding),
       redo: binding.redo.bind(binding),
-      hand: (at: Point | null, drawing: InkStroke | null) =>
-        this.cursor.moved(HAND, () => (at ? saidHand(at, drawing) : null)),
+      hand: (at: Point | null, drawing: InkStroke | null) => this.hands.moved(at, drawing),
     }
     surface.shared = shared
     this.unbind = () => {
@@ -244,7 +242,7 @@ export class Mirror {
   private showPresent() {
     if (this.left) return
     if (this.surface) {
-      const { present, hands, seen } = handsIn(this.awareness, this.doc, this.scheme, this.theirs)
+      const { present, hands, seen } = this.hands.seen(this.scheme)
       if (this.joined) this.surface.handsAre(hands)
       rooms.heard(this.key, present, seen)
       return
