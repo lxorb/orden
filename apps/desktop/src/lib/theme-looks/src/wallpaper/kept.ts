@@ -16,11 +16,11 @@ export async function keptSource(key: string): Promise<Blob | null> {
     return null
   }
 }
-export async function forgetOthers(named: readonly (string | null)[]): Promise<void> {
+export async function forgetOthers(named: readonly unknown[]): Promise<void> {
   await asked('readwrite', (store) => {
     const keys = store.getAllKeys()
     keys.onsuccess = () => {
-      for (const key of keys.result) if (!named.includes(String(key))) store.delete(key)
+      for (const key of keys.result) if (!named.includes(key)) store.delete(key)
     }
     return keys
   }).catch(() => undefined)

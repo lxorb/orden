@@ -82,29 +82,32 @@ class Wallpaper {
     return scheme === 'dark' && this.held.dark ? 'dark' : 'main'
   }
   take(picture: Blob, scheme: Scheme = 'light'): Promise<boolean> {
-    return this.inTurn(() => inTurn(ORIGINALS, () => this.taken(picture, scheme === 'dark' ? 'dark' : 'main')))
-  }
-  private async taken(picture: Blob, slot: Slot): Promise<boolean> {
-    const name = crypto.randomUUID()
-    try {
-      const copy = await copyOf(await decode(picture))
-      const source = { name, picture: await decode(copy) }
-      await keepSource(copy, name).catch(() => {
-        throw new Error(UNKEPT)
-      })
-      const { held, crisp } = await this.make(source, true)
-      this.name(slot, { ...held, focus: [0.5, 0.5] })
-      this.sources[slot] = source
-      this.sharpened[slot] = crisp
-      await this.wearSharp()
-      theme.rewear(WALLPAPER_THEME)
-      if (theme.id !== WALLPAPER_THEME) theme.select(WALLPAPER_THEME)
-      return true
-    } catch (error) {
-      if (this.named(slot) !== name) await forgetSource(name)
-      sayNotice(message(error, 'That picture could not be read.'))
-      return false
-    }
+    const slot: Slot = scheme === 'dark' ? 'dark' : 'main'
+    return this.inTurn(async () => {
+      const name = crypto.randomUUID()
+      try {
+        const copy = await copyOf(await decode(picture))
+        const source = { name, picture: await decode(copy) }
+        const { held, crisp } = await this.make(source, true)
+        const keepAndName = async () => {
+          await keepSource(copy, name).catch(() => {
+            throw new Error(UNKEPT)
+          })
+          this.name(slot, { ...held, focus: [0.5, 0.5] })
+        }
+        await inTurn(ORIGINALS, (turn) => turn.write(keepAndName))
+        this.sources[slot] = source
+        this.sharpened[slot] = crisp
+        await this.wearSharp()
+        theme.rewear(WALLPAPER_THEME)
+        if (theme.id !== WALLPAPER_THEME) theme.select(WALLPAPER_THEME)
+        return true
+      } catch (error) {
+        if (this.named(slot) !== name) await forgetSource(name)
+        sayNotice(message(error, 'That picture could not be read.'))
+        return false
+      }
+    })
   }
   async choose(scheme: Scheme = 'light'): Promise<void> {
     const [file] = await chooseFiles({ accept: PICTURES })
@@ -146,7 +149,7 @@ class Wallpaper {
       const held = this.held[slot]
       return held !== null && (held.span === undefined || held.tone !== toneKey(toneDial()))
     })
-    void inTurn(ORIGINALS, () => forgetOthers([...this.namedFirst, ...this.names()]))
+    void inTurn(ORIGINALS, (turn) => turn.write(() => forgetOthers([...this.namedFirst, ...this.names()])))
     await this.inTurn(() => (stale ? this.keepMade() : this.wearSharp()))
   }
   async redial(): Promise<void> {
