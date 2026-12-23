@@ -1,10 +1,9 @@
-import { foldable, syntaxTree } from '@codemirror/language'
 import type { EditorState, Line, Text } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { leadOf } from '@orden/markdown/lead'
 import { ownLine } from '@orden/markdown/links'
 import { headingLevel } from '../headings'
-import { enclosing, LISTS, topBlockAt } from '../nodes'
+import { foldAt, LISTS, nodesAt, topBlockAt, treeTo } from '../nodes'
 
 export type BlockKind =
   'heading' | 'paragraph' | 'list' | 'quote' | 'code' | 'table' | 'math' | 'front-matter' | 'rule' | 'block'
@@ -32,13 +31,12 @@ function kindOf(name: string): BlockKind | null {
   if (headingLevel(name) !== null) return 'heading'
   return KINDS[name] ?? null
 }
-function spanOf(state: EditorState, node: SyntaxNode, kind: BlockKind): BlockSpan {
+type Ends = (state: EditorState, heading: Line) => number
+const sectionEnd: Ends = (state, heading) => foldAt(state, heading)?.to ?? heading.to
+function spanOf(state: EditorState, node: SyntaxNode, kind: BlockKind, ends = sectionEnd): BlockSpan {
   const doc = state.doc
   const first = doc.lineAt(node.from)
-  if (kind === 'heading') {
-    const section = foldable(state, first.from, first.to)
-    return { from: first.from, to: section ? section.to : first.to, kind }
-  }
+  if (kind === 'heading') return { from: first.from, to: ends(state, first), kind }
   const to = doc.lineAt(Math.min(node.to, doc.length)).to
   const named = kind !== 'list' && (!node.parent || node.parent.name === 'Document')
   return { from: first.from, to: named ? ownIdEnd(doc, to) : to, kind }
@@ -50,17 +48,23 @@ export function ownIdEnd(doc: Text, to: number): number {
   const line = doc.line(number)
   return ownLine(line.text) ? line.to : to
 }
-export function blocksIn(state: EditorState, from: number, to: number): BlockSpan[] {
+export function blocksIn(
+  state: EditorState,
+  from: number,
+  to: number,
+  ends = sectionEnd,
+  tree = treeTo(state, to),
+): BlockSpan[] {
   const doc = state.doc
   const found: BlockSpan[] = []
   const taken = new Set<number>()
-  syntaxTree(state).iterate({
+  tree.iterate({
     from,
     to,
     enter: (node) => {
       const kind = kindOf(node.name)
       if (!kind) return true
-      const span = spanOf(state, node.node, kind)
+      const span = spanOf(state, node.node, kind, ends)
       const line = doc.lineAt(span.from).from
       const id = kind === 'paragraph' && ownLine(doc.lineAt(span.from).text)
       const named =
@@ -77,14 +81,14 @@ export function blocksIn(state: EditorState, from: number, to: number): BlockSpa
   })
   return found.sort((one, other) => one.from - other.from)
 }
-function withinQuote(state: EditorState, node: SyntaxNode): BlockSpan | null {
+function withinQuote(state: EditorState, node: SyntaxNode, ends: Ends): BlockSpan | null {
   const line = state.doc.lineAt(node.from).from
   let top = node
   for (let up = node.parent; up && up.name !== 'Blockquote'; up = up.parent) {
     if (kindOf(up.name) && state.doc.lineAt(up.from).from === line) top = up
   }
   const kind = kindOf(top.name)
-  return kind ? spanOf(state, top, kind) : null
+  return kind ? spanOf(state, top, kind, ends) : null
 }
 function namedAbove(state: EditorState, line: Line): BlockSpan | null {
   const above = writtenLine(state, line.number - 1, -1)
@@ -112,20 +116,21 @@ export function withListIds(state: EditorState, spans: readonly BlockSpan[]): Bl
   const whole = last.to === end && spans.some((span) => span.from === start)
   return whole ? [...spans.slice(0, -1), { ...last, to: ownIdEnd(doc, end) }] : [...spans]
 }
-export function blockAt(state: EditorState, pos: number): BlockSpan | null {
+export function blockAt(state: EditorState, pos: number, ends = sectionEnd): BlockSpan | null {
   const line = state.doc.lineAt(pos)
   const owner = ownLine(line.text) ? namedAbove(state, line) : null
   if (owner) return owner
-  const starting = blocksIn(state, line.from, line.to).find((span) => state.doc.lineAt(span.from).from === line.from)
+  const spans = blocksIn(state, line.from, line.to, ends)
+  const starting = spans.find((span) => state.doc.lineAt(span.from).from === line.from)
   if (starting) return starting
-  for (const node of enclosing(syntaxTree(state).resolveInner(pos, -1))) {
+  for (const node of nodesAt(state, pos, -1)) {
     const kind = kindOf(node.name)
     if (!kind) continue
     const first = state.doc.lineAt(node.from)
-    if (first.from === line.from) return spanOf(state, node.node, kind)
-    const outer = blockAt(state, first.from)
+    if (first.from === line.from) return spanOf(state, node.node, kind, ends)
+    const outer = blockAt(state, first.from, ends)
     const nested = outer?.kind === 'quote' && kind !== 'quote' && outer.from !== first.from
-    return nested ? withinQuote(state, node.node) : outer
+    return nested ? withinQuote(state, node.node, ends) : outer
   }
   return null
 }

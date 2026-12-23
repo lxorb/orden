@@ -1,12 +1,8 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState, Line, SelectionRange, Text } from '@codemirror/state'
-import type { SyntaxNode, Tree } from '@lezer/common'
+import type { SyntaxNode } from '@lezer/common'
 import { columnOf, leadOf, offsetAt, quoteEnd } from '@orden/markdown/lead'
-import { enclosing, enclosingNamed } from './nodes'
+import { enclosing, enclosingNamed, nodeAt } from './nodes'
 
-export const PARSE_BUDGET = 200
-export const treeTo = (state: EditorState, to: number): Tree =>
-  ensureSyntaxTree(state, to, PARSE_BUDGET) ?? syntaxTree(state)
 const CODE = new Set(['InlineCode', 'CodeText', 'CodeMark', 'CodeInfo', 'FencedCode', 'CodeBlock'])
 export const NOT_PROSE: ReadonlySet<string> = new Set([
   ...CODE,
@@ -22,9 +18,9 @@ export const NOT_PROSE: ReadonlySet<string> = new Set([
   'LinkTitle',
 ])
 export const inCode = (state: EditorState, pos: number, side: -1 | 1 = 1): boolean =>
-  enclosingNamed(syntaxTree(state).resolveInner(pos, side), CODE) !== null
+  enclosingNamed(nodeAt(state, pos, side), CODE) !== null
 export function insideCode(state: EditorState, pos: number, side: -1 | 1 = 1): boolean {
-  const node = enclosingNamed(syntaxTree(state).resolveInner(pos, side), CODE)
+  const node = enclosingNamed(nodeAt(state, pos, side), CODE)
   const span = node && enclosingNamed(node, 'InlineCode')
   if (!span) return node !== null
   const [open, close] = span.getChildren('CodeMark')
@@ -46,7 +42,7 @@ function betweenMarks(node: SyntaxNode, mark: string, pos: number): boolean {
   return open !== undefined && pos >= open.to && (close === undefined || pos <= close.from)
 }
 function insideWrittenAsIs(state: EditorState, pos: number, side: -1 | 1): boolean {
-  const node = enclosingNamed(syntaxTree(state).resolveInner(pos, side), new Set(Object.keys(WRITTEN_AS_IS)))
+  const node = enclosingNamed(nodeAt(state, pos, side), new Set(Object.keys(WRITTEN_AS_IS)))
   if (node) return betweenMarks(node, WRITTEN_AS_IS[node.name] ?? '', pos)
   const line = state.doc.lineAt(pos)
   const around = state.sliceDoc(Math.max(line.from, pos - 2), Math.min(line.to, pos + 2))
@@ -65,10 +61,9 @@ export const VERBATIM_BLOCKS: ReadonlySet<string> = new Set([
   'CommentBlock',
 ])
 export function verbatimBlockAt(state: EditorState, line: { from: number; to: number }): SyntaxNode | null {
-  const tree = treeTo(state, line.to)
   return (
-    enclosingNamed(tree.resolveInner(line.to, -1), VERBATIM_BLOCKS) ??
-    enclosingNamed(tree.resolveInner(line.from, 1), VERBATIM_BLOCKS)
+    enclosingNamed(nodeAt(state, line.to, -1), VERBATIM_BLOCKS) ??
+    enclosingNamed(nodeAt(state, line.from, 1), VERBATIM_BLOCKS)
   )
 }
 export function inVerbatimBlock(state: EditorState, line: { from: number; to: number }): boolean {
@@ -82,7 +77,6 @@ export interface Place {
 }
 const spaced = (lead: string): string => (lead.endsWith('>') ? `${lead} ` : lead)
 export function placeOf(state: EditorState, line: Line): Place {
-  const tree = treeTo(state, line.to)
   let at = line.from
   let under = ''
   let opens: number | null = null
@@ -90,7 +84,7 @@ export function placeOf(state: EditorState, line: Line): Place {
     const space = /^[ \t]*/.exec(line.text.slice(at - line.from))?.[0] ?? ''
     at += space.length
     under += space
-    const mark = tree.resolveInner(at, 1)
+    const mark = nodeAt(state, at, 1)
     const quote = mark.name === 'QuoteMark'
     if (at >= line.to || mark.from !== at || (!quote && mark.name !== 'ListMark')) break
     const begins = !quote || [...enclosing(mark)].some((node) => node.name === 'Blockquote' && node.from === at)

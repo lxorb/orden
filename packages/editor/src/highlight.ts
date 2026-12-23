@@ -1,4 +1,3 @@
-import { syntaxTree } from '@codemirror/language'
 import { type ChangeSpec, EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import {
   HIGHLIGHT_COLOURS,
@@ -10,7 +9,7 @@ import {
 import { takesWords } from './code'
 import { inside, spansLines, splitPoints } from './commands'
 import { highlightAcross } from './line-door'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, nodeAt } from './nodes'
 
 const MARK = '=='
 let sticky: HighlightColour = highlightTone(null)
@@ -41,7 +40,7 @@ function highlighted(
   return null
 }
 function runAt(state: EditorState, pos: number): { from: number; to: number; inner: string } | null {
-  const run = enclosingNamed(syntaxTree(state).resolveInner(pos, 0), 'Highlight')
+  const run = enclosingNamed(nodeAt(state, pos), 'Highlight')
   if (!run || pos < run.from + MARK.length || pos > run.to - MARK.length) return null
   return {
     from: run.from,

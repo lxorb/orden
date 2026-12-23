@@ -1,4 +1,3 @@
-import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Extension } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
@@ -6,7 +5,7 @@ import { door } from '@orden/markdown/door'
 import { escapeAll } from '@orden/markdown/html'
 import { copyWords } from './clipboard'
 import { coveredLines } from './live-preview/item-start'
-import { enclosingNamed, nodesAt } from './nodes'
+import { enclosingNamed, nodeAt, nodesAt } from './nodes'
 
 const OURS = 'data-orden="markdown"'
 export const MOST_DRAWN = 256 * 1024
@@ -33,7 +32,7 @@ function codeWords(state: EditorState, code: SyntaxNode): { from: number; to: nu
   }
 }
 function drawnAsCode(state: EditorState, from: number, to: number): string | null {
-  const code = enclosingNamed(syntaxTree(state).resolveInner(from, 1), CODE)
+  const code = enclosingNamed(nodeAt(state, from, 1), CODE)
   if (!code) return null
   const words = codeWords(state, code)
   if (from < words.from || to > words.to) return null

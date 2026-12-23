@@ -1,4 +1,3 @@
-import { syntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
 import {
   type ChangeSpec,
@@ -14,7 +13,7 @@ import { verbatimLines } from './block/verbatim'
 import { inVerbatimBlock } from './code'
 import { inside, openingEnd } from './commands'
 import { headingMark } from './headings'
-import { RUN_MARKS, RUNS } from './nodes'
+import { RUN_MARKS, RUNS, treeTo } from './nodes'
 
 function blocksApart(text: string): boolean {
   const lines = text.split('\n').map((line) => {
@@ -199,7 +198,7 @@ function codeRun(state: EditorState, code: SyntaxNode): Run {
 }
 function runsOver(state: EditorState, from: number, to: number): Run[] {
   const runs: Run[] = []
-  syntaxTree(state).iterate({
+  treeTo(state, to).iterate({
     from,
     to,
     enter: (node) => {

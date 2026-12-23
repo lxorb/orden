@@ -15,10 +15,8 @@ const SEEN_FOR = 1400
 const gone = StateEffect.define()
 function markedAt(state: EditorState, pos: number): { from: number; to: number } | null {
   if (pos < 0 || pos > state.doc.length) return null
-  const block = blockAt(state, pos)
-  const line = state.doc.lineAt(pos)
-  if (!block || block.kind === 'heading') return { from: line.from, to: line.to }
-  return { from: block.from, to: block.to }
+  const { from, to } = blockAt(state, pos, (_state, heading) => heading.to) ?? state.doc.lineAt(pos)
+  return { from, to }
 }
 const marked = StateField.define<{ from: number; to: number } | null>({
   create: () => null,

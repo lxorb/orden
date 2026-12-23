@@ -1,3 +1,4 @@
+import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Extension, type Line, StateEffect, StateField } from '@codemirror/state'
 import {
   type BlockInfo,
@@ -163,7 +164,7 @@ function build(view: EditorView): DecorationSet {
   const marks = []
   const taken = new Set<number>()
   for (const { from, to } of view.visibleRanges) {
-    for (const span of blocksIn(view.state, from, to)) {
+    for (const span of blocksIn(view.state, from, to, () => Infinity, syntaxTree(view.state))) {
       const line = view.state.doc.lineAt(span.from).from
       if (taken.has(line)) continue
       taken.add(line)

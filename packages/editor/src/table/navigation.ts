@@ -1,8 +1,6 @@
-import { syntaxTree } from '@codemirror/language'
 import { Annotation, type ChangeSet, type ChangeSpec, EditorState, type Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { treeTo } from '../code'
-import { enclosingNamed } from '../nodes'
+import { enclosingNamed, nodeAt, treeTo } from '../nodes'
 import { noReveal, overlaps } from '../live-preview/reveal'
 import { tableLead, type TableModel, unled } from './model'
 
@@ -32,9 +30,10 @@ export function selectedOver(state: EditorState, span: TableSpan): boolean {
   if (state.facet(noReveal)) return false
   return !state.selection.ranges.some((range) => range.from >= span.from && range.to <= span.to)
 }
-export function renderedTables(state: EditorState): TableSpan[] {
+export function renderedTables(state: EditorState, to = state.doc.length): TableSpan[] {
   const spans: TableSpan[] = []
-  syntaxTree(state).iterate({
+  treeTo(state, to).iterate({
+    to,
     enter: (node) => {
       if (node.name !== 'Table') return true
       if (!placeOf(state, node.from)) return false
@@ -46,14 +45,14 @@ export function renderedTables(state: EditorState): TableSpan[] {
   return spans
 }
 export function tableAt(state: EditorState, pos: number): TableSpan | null {
-  const node = enclosingNamed(syntaxTree(state).resolveInner(pos, -1), 'Table')
+  const node = enclosingNamed(nodeAt(state, pos, -1), 'Table')
   return node && tableSpan(state, node.from, node.to)
 }
 export function tableCrossed(state: EditorState, from: number, to: number): TableSpan | null {
   const low = Math.min(from, to)
   const high = Math.max(from, to)
   return (
-    renderedTables(state).find(
+    renderedTables(state, high).find(
       (span) => (span.from > low && span.from <= high) || (span.to >= low && span.to < high),
     ) ?? null
   )
@@ -142,10 +141,17 @@ function tablesBeside(made: Transaction): TableSpan[] {
   const found = new Map<number, TableSpan>()
   const edited = new Set<number>()
   made.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-    const from = doc.line(Math.max(1, doc.lineAt(fromA).number - 2)).from
+    const line = doc.lineAt(fromA)
+    const from = doc.line(Math.max(1, line.number - 2)).from
     const to = doc.line(Math.min(doc.lines, doc.lineAt(toA).number + 2)).to
     const said = inserted.toString()
-    syntaxTree(startState).iterate({
+    const inLine = toA <= line.to && inserted.lines === 1 && line.text.trim() !== ''
+    if (inLine && doc.sliceString(line.from, fromA).includes('|')) return
+    let [top, bottom] = inLine ? [line, line] : [doc.lineAt(from), doc.lineAt(to)]
+    while (top.from > 0 && top.text.trim()) top = doc.lineAt(top.from - 1)
+    while (bottom.to < doc.length && bottom.text.trim()) bottom = doc.lineAt(bottom.to + 1)
+    if (!doc.sliceString(top.from, bottom.to).includes('|')) return
+    treeTo(startState, to).iterate({
       from,
       to,
       enter: (node) => {
@@ -169,7 +175,7 @@ function partings(made: Transaction, span: TableSpan): ChangeSpec[] {
   const from = made.changes.mapPos(span.from, 1)
   const to = made.changes.mapPos(span.to, -1)
   if (doc.sliceString(from, to) !== before.doc.sliceString(span.from, span.to)) return []
-  const table = enclosingNamed(treeTo(after, Math.min(doc.length, to + 1)).resolveInner(from, 1), 'Table')
+  const table = enclosingNamed(nodeAt(after, from, 1), 'Table')
   const kept = table?.from === from ? table : null
   const parted: ChangeSpec[] = []
   const first = doc.lineAt(from)

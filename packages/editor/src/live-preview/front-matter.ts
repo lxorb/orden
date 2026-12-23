@@ -1,15 +1,15 @@
-import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { TextEdit } from '@orden/markdown/edits'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { treeTo } from '../nodes'
 
 export interface FrontMatterSpan {
   end: number
   after: number
 }
 export function frontMatterSpan(state: EditorState): FrontMatterSpan | null {
-  const first = syntaxTree(state).topNode.firstChild
+  const first = treeTo(state, 0).topNode.firstChild
   if (first?.name !== 'FrontMatter' || first.from !== 0) return null
   if (first.getChildren('FrontMatterMark').length < 2) return null
   const end = state.doc.lineAt(first.to).to

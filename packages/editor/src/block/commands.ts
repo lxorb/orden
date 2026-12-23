@@ -1,5 +1,4 @@
 import type { ChangeSpec, EditorState, Line, StateCommand } from '@codemirror/state'
-import { syntaxTree } from '@codemirror/language'
 import type { Command, EditorView } from '@codemirror/view'
 import {
   blockIdOf,
@@ -15,7 +14,7 @@ import { columnOf, leadOf, quoteEnd } from '@orden/markdown/lead'
 import { indentItems, outdentItems } from '../list-keys'
 import { headingLevel, headingText } from '../headings'
 import { landInWords } from '../live-preview/item-start'
-import { enclosing } from '../nodes'
+import { nodesAt, treeTo } from '../nodes'
 import { copyBlock, cutBlock, moveBlock } from './move'
 import { spaceBefore } from './separation'
 import { verbatimLines } from './verbatim'
@@ -131,7 +130,7 @@ function blockTarget(view: EditorView, pos: number): string | null {
   return `#^${id}`
 }
 function itemIndent(state: EditorState, span: BlockSpan, last: Line): string {
-  const item = [...enclosing(syntaxTree(state).resolveInner(last.to, -1))].find(
+  const item = [...nodesAt(state, last.to, -1)].find(
     (node) => node.name === 'ListItem' && state.doc.lineAt(node.from).from <= span.from,
   )
   if (!item) return ''
@@ -152,7 +151,7 @@ function ownEnd(state: EditorState, span: BlockSpan): number {
 const PROSE = new Set<BlockKind>(['heading', 'paragraph', 'list', 'quote'])
 function startsAnItem(state: EditorState, line: Line): boolean {
   let found = false
-  syntaxTree(state).iterate({
+  treeTo(state, line.to).iterate({
     from: line.from,
     to: line.to,
     enter: (node) => {
@@ -246,8 +245,7 @@ function beside(state: EditorState, run: BlockSpan, delta: -1 | 1): BlockSpan | 
   return { from: line.from, to: line.to, kind: 'paragraph' }
 }
 function levelAt(state: EditorState, pos: number): number | null {
-  const node = syntaxTree(state).resolveInner(pos, 1)
-  for (const found of enclosing(node)) {
+  for (const found of nodesAt(state, pos, 1)) {
     const level = headingLevel(found.name)
     if (level !== null) return level
   }
@@ -257,7 +255,7 @@ function sectionAbove(state: EditorState, run: BlockSpan): BlockSpan | null {
   const level = levelAt(state, run.from)
   if (level === null) return null
   const found: number[] = []
-  syntaxTree(state).iterate({
+  treeTo(state, run.from).iterate({
     to: run.from,
     enter: (node) => {
       if (node.name === 'Document') return true

@@ -1,11 +1,10 @@
-import { syntaxTree } from '@codemirror/language'
 import { calloutHead } from '@orden/markdown/callouts'
 import type { ChangeSpec, EditorState, Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { frontMatterSpan } from '../live-preview/front-matter'
 import { leadOf, quoteEnd, quotesIn } from '@orden/markdown/lead'
 import { TAB_STOP, verbatimBlockAt } from '../code'
-import { enclosing } from '../nodes'
+import { nodesAt } from '../nodes'
 import { above, below, gap, spaceBefore, itemsAround, holderQuote, type Side } from './separation'
 import type { BlockSpan } from './span'
 import { writtenLine } from './span'
@@ -44,7 +43,7 @@ function settled(state: EditorState, pos: number): number {
 const OPEN = new Set(['Document', 'BulletList', 'OrderedList'])
 function strangerAt(state: EditorState, block: Measured, at: number): SyntaxNode | null {
   let found: SyntaxNode | null = null
-  for (const node of enclosing(syntaxTree(state).resolveInner(at, 1))) {
+  for (const node of nodesAt(state, at, 1)) {
     const holds = node.from <= block.first.from && node.to >= block.last.to
     if (!OPEN.has(node.name) && !holds && state.doc.lineAt(node.from).from < at) found = node
   }
@@ -53,7 +52,7 @@ function strangerAt(state: EditorState, block: Measured, at: number): SyntaxNode
 function opensCalloutAt(state: EditorState, block: Measured, at: number): boolean {
   const doc = state.doc
   const inside = block.first.from + leadOf(block.first.text).indent
-  for (const node of enclosing(syntaxTree(state).resolveInner(inside, 1))) {
+  for (const node of nodesAt(state, inside, 1)) {
     if (node.name !== 'Blockquote' || node.from >= inside) continue
     const first = doc.lineAt(node.from)
     if (first.from === at && calloutHead(first.text)) return true
