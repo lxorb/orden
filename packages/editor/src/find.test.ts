@@ -68,14 +68,15 @@ describe('with the engine here', () => {
     expect(findTally(state)).toEqual({ count, current, capped: count === 300 })
   })
   test.each([
-    ['say «"\\n"» then a\nnew line', '"\\n"'],
-    ['«C:\\\\Users» or C:\\Users', 'C:\\\\Users'],
-    ['C:\\\\Users «or C:\\Users»', 'or C:\\Users'],
-    ['«a.b(c)» and axbc', 'a.b(c)'],
-    ['«one\ntwo», one two', 'one\ntwo'],
-    ['the« wind »came', 'wind'],
-  ])('the bar opens on the words picked in %j and finds just them', async (marked, words) => {
-    for (const regexp of [false, true]) {
+    ['say «"\\n"» then a\nnew line', '"\\n"', '"\\n"'],
+    ['«C:\\\\Users» or C:\\Users', 'C:\\\\Users', 'C:\\\\Users'],
+    ['$\\nabla$ of «\\theta»', '\\theta', '\\theta'],
+    ['«a.b(c)» and axbc', 'a.b(c)', 'a.b(c)'],
+    ['«one\ntwo», one two', 'one\ntwo', ''],
+    ['the« wind »came', 'wind', 'wind'],
+  ])('the bar opens on the words picked in %j as they are and finds just them', async (marked, words, typed) => {
+    expect(termAt(noteState(marked))).toBe(typed)
+    for (const regexp of typed ? [false, true] : [true]) {
       const view = await looking(marked, { query: termAt(noteState(marked), regexp), regexp })
       expect(selectEveryMatch(view)).toBe(true)
       expect(picked(view)).toEqual([words])
@@ -85,7 +86,8 @@ describe('with the engine here', () => {
     for (const marked of ['the ‸wind', `«${'x'.repeat(200)}»`]) expect(termAt(noteState(marked))).toBe('')
   })
   test.each<[string, Partial<FindSpec>, string]>([
-    ['one\ntwo', { query: 'one\\ntwo', replace: 'x' }, 'x'],
+    ['one\ntwo', { query: 'one\\ntwo', regexp: true, replace: 'x' }, 'x'],
+    ['$\\nabla$', { query: '\\nabla', replace: '\\theta' }, '$\\theta$'],
     ['the wind', { query: 'wind', replace: 'C:\\new\\table' }, 'the C:\\new\\table'],
     ['the wind', { query: 'wind', replace: 'a\\\\b' }, 'the a\\\\b'],
     ['the wind', { query: 'w(i)nd', regexp: true, replace: '$1\\n' }, 'the i\n'],
