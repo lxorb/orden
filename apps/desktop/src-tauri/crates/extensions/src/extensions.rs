@@ -151,19 +151,19 @@ fn align(app: &AppHandle, data: &WebData) -> Result<(), String> {
 fn aligned_with(
     root: &Path,
     data: &WebData,
-    aligned: impl FnOnce(&[chromium::Wanted]) -> Result<chromium::Done, String>,
+    aligned: impl FnOnce(&[chromium::Wanted]) -> Result<chromium::Left, String>,
 ) -> Result<(), String> {
     let _changing = CHANGING.held();
     let wanted = wanted(root)?;
-    let done = aligned(&wanted);
+    let left = aligned(&wanted);
     for one in &wanted {
-        let problem = match &done {
-            Ok(done) => trouble(done, one),
+        let problem = match &left {
+            Ok(left) => trouble(left, one),
             Err(why) => Some(why.clone()),
         };
         went(&one.id, data, problem);
     }
-    done.map(|_| ())
+    left.map(|_| ())
 }
 fn everywhere(
     all: &[WebData],
@@ -194,7 +194,7 @@ fn aligned_at_opening(
     });
     let pages = pages.filter(|_| !ready);
     let before = PROBLEMS.held().clone();
-    let settled = align(app, data).is_ok() || chromium::blocked();
+    let settled = align(app, data).is_ok();
     drop(pages);
     if before != *PROBLEMS.held() {
         changed(app);
@@ -207,12 +207,12 @@ fn aligned_at_opening(
     orden_base::logs::say(app, "info", &took);
     settled.then_some(()).ok_or(Missed::Failed)
 }
-fn trouble(done: &chromium::Done, one: &chromium::Wanted) -> Option<String> {
-    done.iter().find_map(|(step, result)| match (step, result) {
-        (chromium::Step::Load(at), Err(why)) if Some(at) == one.folder.as_ref() => {
+fn trouble(left: &chromium::Left, one: &chromium::Wanted) -> Option<String> {
+    left.iter().find_map(|(step, why)| match step {
+        chromium::Step::Load(at) if Some(at) == one.folder.as_ref() => {
             Some(format!("Chromium did not load it: {why}"))
         }
-        (chromium::Step::Turn(id, _), Err(why)) if *id == one.id => Some(why.clone()),
+        chromium::Step::Turn(id, _) if *id == one.id => Some(why.clone()),
         _ => None,
     })
 }
@@ -309,7 +309,7 @@ async fn from_amo(app: AppHandle, slug: &str, anyway: bool) -> Result<Done, Stri
         if !anyway && !gaps.is_empty() && !kept(&app)?.iter().any(|one| one.id == id) {
             let folder = root.join(&id).join(&version);
             let name = manifest::read(&folder).map(|about| about.name).unwrap_or_default();
-            library::prune(&root, &id, "");
+            library::forget(&root, &id);
             return Ok(Done::Asks { name, asks: gaps });
         }
         listed_as(&app, &root, Store::Firefox, &id, version, Some(listing.slug))
@@ -491,8 +491,8 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{
-        aligned_with, chromium, everywhere, library, merged, page_for, problem_of, shown, trouble,
-        wanted, went, About, Kept, Store, WebData, LARGEST,
+        aligned_with, everywhere, library, merged, page_for, problem_of, shown, wanted, went,
+        About, Kept, Store, WebData, LARGEST,
     };
 
     const RUNS: &str = r#"{"manifest_version": 3, "name": "Pass", "version": "1.2.3"}"#;
@@ -649,21 +649,6 @@ mod tests {
             assert_eq!(unread, Err("unread".to_owned()), "{failing:?}");
         }
         assert_eq!(everywhere(&all, &id, |_| Ok(())), Ok(()));
-    }
-    #[test]
-    fn what_chromium_did_not_do_for_an_extension_is_told_of_that_extension() {
-        let root = Path::new("/library");
-        let one = kept();
-        let folder = one.folder(root);
-        let one = chromium::Wanted { id: one.id, folder: Some(folder.clone()), on: true };
-        let refused = || Err("refused".to_owned());
-        let turned = vec![(chromium::Step::Turn(one.id.clone(), false), refused())];
-        assert_eq!(trouble(&turned, &one), Some("refused".to_owned()));
-        let loaded = vec![(chromium::Step::Load(folder), refused())];
-        let why = "Chromium did not load it: refused".to_owned();
-        assert_eq!(trouble(&loaded, &one), Some(why));
-        let other = vec![(chromium::Step::Turn("b".repeat(32), false), refused())];
-        assert_eq!(trouble(&other, &one), None);
     }
     #[test]
     fn a_change_is_done_only_with_the_library_that_was_read_for_it_and_a_failure_is_passed_on() {

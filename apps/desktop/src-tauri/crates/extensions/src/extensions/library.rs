@@ -202,11 +202,6 @@ fn cleared(home: &Path, current: Option<&str>, held: &[String]) {
         let _ = fs::remove_dir(home);
     }
 }
-pub fn prune(root: &Path, id: &str, keep: &str) {
-    if let Some(home) = home_of(root, id) {
-        cleared(&home, Some(keep), &[]);
-    }
-}
 pub fn forget(root: &Path, id: &str) {
     for home in [true, false].into_iter().filter_map(|on| home_of(&place(root, on), id)) {
         cleared(&home, None, &[]);
@@ -634,7 +629,6 @@ mod amo_tests {
         };
         write(&root, std::slice::from_ref(&kept)).expect("written");
         tidy(&root);
-        super::prune(&root, &id, "1.0");
         super::forget(&root, &id);
         write(&root, &[]).expect("written");
         tidy(&root);

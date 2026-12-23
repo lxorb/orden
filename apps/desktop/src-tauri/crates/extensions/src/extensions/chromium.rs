@@ -1,7 +1,6 @@
 use orden_base::Held as _;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -19,7 +18,6 @@ const CONTROL: &str = "extensions-control";
 const LEAVING: &str = "extension-leaving";
 const PATIENCE: Duration = Duration::from_secs(20);
 static USING: Mutex<()> = Mutex::new(());
-static UNREACHABLE: AtomicBool = AtomicBool::new(false);
 static OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 pub fn own_pages_open() -> Vec<String> {
     OPEN.held().clone()
@@ -90,7 +88,8 @@ fn goes(page: &Page, id: &str) -> Option<bool> {
     Some(false)
 }
 pub fn installed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
-    let Some(all) = controlled(app, &WebData::GLOBAL, |page| asked(&page.page, LIST)) else {
+    let data = &WebData::GLOBAL;
+    let Some(all) = controlled(app, data, |control| held_in(data, &control.page)) else {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| {
             orden_base::logs::say(
@@ -106,7 +105,7 @@ pub fn installed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
     else {
         return Vec::new();
     };
-    entries(all.as_array().map(Vec::as_slice).unwrap_or_default(), &profile)
+    entries(&all, &profile)
 }
 fn entries(all: &[Value], profile: &Path) -> Vec<(Kept, PathBuf)> {
     all.iter()
@@ -148,7 +147,7 @@ fn set(page: &Page, id: &str, on: bool) -> Result<(), String> {
     let asking = format!("chrome.management.setEnabled({id}, {on}).then(() => true, () => false)");
     match asked(page, &asking).and_then(|done| done.as_bool()) {
         Some(true) => Ok(()),
-        Some(false) => Err("the engine did not change it".to_owned()),
+        Some(false) => Err(UNCHANGED.to_owned()),
         None => Err(UNREACHED.to_owned()),
     }
 }
@@ -163,7 +162,16 @@ pub enum Step {
     Turn(String, bool),
     Remove(String),
 }
-pub type Done = Vec<(Step, Result<(), String>)>;
+pub type Left = Vec<(Step, String)>;
+const UNCHANGED: &str = "the engine did not change it";
+fn refused(left: Vec<Step>, tried: &[(Step, Result<(), String>)]) -> Left {
+    let with_why = |step| {
+        let result = tried.iter().find(|(one, _)| *one == step).map(|(_, result)| result.clone());
+        let why = result.and_then(Result::err).unwrap_or_else(|| UNCHANGED.to_owned());
+        (step, why)
+    };
+    left.into_iter().map(with_why).collect()
+}
 fn steps(all: &[Value], wanted: &[Wanted], library: &Path, removes: bool) -> Vec<Step> {
     let mut steps = Vec::new();
     for one in wanted {
@@ -207,37 +215,32 @@ pub fn aligned(
     library: &Path,
     removes: bool,
     wanted: &[Wanted],
-) -> Result<Done, String> {
+) -> Result<Left, String> {
     let place = data.store().unwrap_or("the global web data");
-    let reached = controlled(app, data, |control| {
+    let say = |level: &str, said: String| {
+        orden_base::logs::say(app, level, &format!("extensions: {place} {said}"));
+    };
+    let left = controlled(app, data, |control| {
         let page = &control.page;
         let developer = asked(page, DEVELOPER).is_some();
-        let all = asked(page, LIST)?;
-        let all = all.as_array().map(Vec::as_slice).unwrap_or_default();
-        all.iter().filter_map(|one| one["id"].as_str()).for_each(|id| met(data, id));
-        let mut done = Vec::new();
-        for step in steps(all, wanted, library, removes) {
+        let all = held_in(data, page)?;
+        say("info", format!("holds {all:?}, developer mode kept on: {developer}"));
+        let mut tried = Vec::new();
+        for step in steps(&all, wanted, library, removes) {
             let result = match &step {
                 Step::Load(folder) => handed(app, data, control, folder),
                 Step::Turn(id, on) => set(page, id, *on),
                 Step::Remove(id) => removed(app, data, page, id),
             };
-            done.push((step, result));
+            say(if result.is_ok() { "info" } else { "warn" }, format!("{step:?}: {result:?}"));
+            tried.push((step, result));
         }
-        Some((format!("{all:?}, developer mode kept on: {developer}"), done))
+        let now = held_in(data, page)
+            .or_else(|| reached(app, data, |fresh| held_in(data, &fresh.page)))?;
+        Some(refused(steps(&now, wanted, library, removes), &tried))
     });
-    match &reached {
-        Some((held, done)) => {
-            orden_base::logs::say(app, "info", &format!("extensions: {place} holds {held}"));
-            for (step, result) in done {
-                let level = if result.is_ok() { "info" } else { "warn" };
-                let line = format!("extensions: {place}: {step:?}: {result:?}");
-                orden_base::logs::say(app, level, &line);
-            }
-        }
-        None => orden_base::logs::say(app, "info", &format!("extensions: {place} was not reached")),
-    }
-    reached.map(|(_, done)| done).ok_or_else(|| UNREACHED.to_owned())
+    say("info", left.as_ref().map_or("was not reached".into(), |left| format!("lacks {left:?}")));
+    left.ok_or_else(|| UNREACHED.to_owned())
 }
 pub struct Recorded {
     pub id: String,
@@ -343,9 +346,6 @@ fn controlled<T>(
     data: &WebData,
     with: impl FnOnce(&Borrowed<Page>) -> Option<T>,
 ) -> Option<T> {
-    if blocked() {
-        return None;
-    }
     let _using = USING.held();
     reached(app, data, with)
 }
@@ -358,10 +358,7 @@ fn reached<T>(
         let page = borrowed(app, CONTROL, "chrome://extensions/", data)?;
         for _ in 0..looks {
             match told(&page.page, REFUSED_OR_AT, LOOK_PATIENCE) {
-                Some(Value::Bool(true)) => {
-                    UNREACHABLE.store(true, Ordering::SeqCst);
-                    return None;
-                }
+                Some(Value::Bool(true)) => return None,
                 Some(Value::String(at)) if at == page.page.origin => return with(&page),
                 _ => std::thread::sleep(LOOK_EVERY),
             }
@@ -372,7 +369,6 @@ fn reached<T>(
 const DEVELOPER: &str =
     "chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }).then(() => true)";
 const LOAD: &str = "chrome.developerPrivate.loadUnpacked({ failQuietly: true, populateError: true }).then((failed) => (failed ? { refused: failed.error || 'it was refused' } : {}), (error) => ({ unavailable: String((error && error.message) || error) }))";
-const FOUND: &str = "chrome.developerPrivate.getExtensionsInfo({ includeDisabled: true, includeTerminated: true }).then((all) => all.map((one) => ({ id: one.id, path: one.path || null })))";
 fn loaded(Borrowed { label, page, .. }: &Borrowed<Page>, folder: &Path) -> Result<(), String> {
     if asked(page, DEVELOPER).is_none() {
         return Err("Extensions.loadUnpacked: developer mode could not be turned on".to_owned());
@@ -380,15 +376,14 @@ fn loaded(Borrowed { label, page, .. }: &Borrowed<Page>, folder: &Path) -> Resul
     orden_web::engine::pick_folder(label, Some(folder))?;
     let said = asked(page, LOAD);
     let _ = orden_web::engine::pick_folder(label, None);
-    said_by_load(said.as_ref())?;
-    asked(page, FOUND)
-        .and_then(|all| which(&all, super::manifest::id(folder).as_deref(), folder))
-        .map(|_| ())
-        .ok_or_else(|| "Chromium did not say which extension it loaded".to_owned())
+    said_by_load(said.as_ref())
 }
 static MET: Mutex<BTreeSet<(WebData, String)>> = Mutex::new(BTreeSet::new());
-fn met(data: &WebData, id: &str) {
-    MET.held().insert((data.clone(), id.to_owned()));
+fn held_in(data: &WebData, page: &Page) -> Option<Vec<Value>> {
+    let Value::Array(all) = asked(page, LIST)? else { return None };
+    let ids = all.iter().filter_map(|one| one["id"].as_str());
+    MET.held().extend(ids.map(|id| (data.clone(), id.to_owned())));
+    Some(all)
 }
 fn handed(
     app: &AppHandle,
@@ -407,9 +402,7 @@ fn handed(
             done?;
         }
     }
-    loaded(control, folder)?;
-    met(data, &id);
-    Ok(())
+    loaded(control, folder)
 }
 fn remembered(profile: &Path, id: &str) -> Option<String> {
     let recorded = recorded_in([profile.to_owned(), profile.join("Default")])?;
@@ -427,24 +420,8 @@ fn said_by_load(said: Option<&Value>) -> Result<(), String> {
     };
     Err(format!("Extensions.loadUnpacked: {why}"))
 }
-fn which(all: &Value, expected: Option<&str>, folder: &Path) -> Option<String> {
-    let all = all.as_array()?;
-    let id = |one: &Value| one["id"].as_str().map(str::to_owned);
-    match expected {
-        Some(expected) => all.iter().filter_map(id).find(|one| one == expected),
-        None => all
-            .iter()
-            .find(|one| {
-                one["path"].as_str().is_some_and(|at| plain(Path::new(at)) == plain(folder))
-            })
-            .and_then(id),
-    }
-}
 fn same_folder(one: &Path, other: &Path) -> bool {
     plain(one) == plain(other)
-}
-pub fn blocked() -> bool {
-    UNREACHABLE.load(Ordering::SeqCst)
 }
 fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Option<Webview> {
     let window = app.get_window("main")?;
@@ -643,6 +620,29 @@ mod tests {
         assert_eq!(steps(&all, &[unknown], nowhere, true), [Step::Turn(id("c"), true)]);
     }
     #[test]
+    fn an_extension_has_no_problem_only_where_chromium_s_own_list_has_it_as_wanted() {
+        let home = tempfile::tempdir().expect("a home");
+        let (older, newer) = (folder(&home.path().join("1.0")), folder(&home.path().join("1.1")));
+        let id = "a".repeat(32);
+        let holds = |at: &Path, on: bool| {
+            vec![json!({ "id": id, "enabled": on, "path": at.to_string_lossy() })]
+        };
+        let problem = |now: &[Value], on: bool, said: Result<(), &str>| {
+            let wanted = [Wanted { id: id.clone(), folder: Some(newer.clone()), on }];
+            let tried = [Step::Load(newer.clone()), Step::Turn(id.clone(), on)]
+                .map(|step| (step, said.map_err(str::to_owned)));
+            let left = refused(steps(now, &wanted, home.path(), true), &tried);
+            super::super::trouble(&left, &wanted[0])
+        };
+        let told = |why: &str| Some(why.to_owned());
+        assert_eq!(problem(&holds(&newer, true), true, Err("no answer")), None);
+        assert_eq!(problem(&holds(&newer, false), true, Ok(())), told(UNCHANGED));
+        assert_eq!(problem(&holds(&newer, true), false, Err("no")), told("no"));
+        for now in [holds(&older, true), Vec::new()] {
+            assert_eq!(problem(&now, true, Err("no")), told("Chromium did not load it: no"));
+        }
+    }
+    #[test]
     fn the_folders_every_web_data_still_loads_from_are_read_from_its_preferences() {
         let engine = tempfile::tempdir().expect("an engine folder");
         let write = |at: PathBuf, path: &str, location: u64| {
@@ -780,7 +780,7 @@ mod tests {
         let body = code.split("pub fn aligned(").nth(1).unwrap_or_default();
         let body = body.split("\n}\n").next().unwrap_or_default();
         let developer = body.find("asked(page, DEVELOPER)").expect("developer mode asked");
-        let listed = body.find("asked(page, LIST)").expect("what the web data holds");
+        let listed = body.find("held_in(data, page)").expect("what the web data holds");
         assert!(developer < listed, "{body}");
     }
     #[test]
@@ -796,29 +796,6 @@ mod tests {
         );
         assert!(asks < loads && loads < forgets && forgets < usize::MAX, "{loading}");
         assert!(!code.contains("set_focus"));
-    }
-    #[test]
-    fn the_extension_loaded_is_known_by_its_own_id_or_by_its_folder_however_that_folder_is_reached()
-    {
-        let home = tempfile::tempdir().expect("a home");
-        let real = folder(&home.path().join("real").join("x").join("1.0"));
-        let linked = home.path().join("linked");
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(home.path().join("real"), &linked).expect("a link");
-        #[cfg(windows)]
-        std::os::windows::fs::symlink_dir(home.path().join("real"), &linked).expect("a link");
-        let through_link = linked.join("x").join("1.0");
-        let (own, other) = ("a".repeat(32), "b".repeat(32));
-        let all = json!([
-            { "id": other, "path": home.path().join("elsewhere").to_string_lossy() },
-            { "id": own, "path": real.to_string_lossy() },
-        ]);
-        assert_eq!(which(&all, None, &through_link), Some(own.clone()));
-        assert_eq!(which(&all, None, &real), Some(own.clone()));
-        assert_eq!(which(&all, Some(&other), &through_link), Some(other.clone()));
-        assert_eq!(which(&all, Some(&"c".repeat(32)), &real), None);
-        assert_eq!(which(&all, None, &home.path().join("nowhere")), None);
-        assert_eq!(which(&json!(null), None, &real), None);
     }
     #[test]
     fn a_load_that_did_not_happen_says_why_in_chromium_s_words() {
@@ -855,7 +832,6 @@ mod tests {
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
         assert_eq!(code.matches("told(").count(), 3);
-        assert_eq!(code.matches("UNREACHABLE.store(true").count(), 1);
         assert!(REFUSED_OR_AT.starts_with("location.protocol === 'chrome-error:' ||"));
         assert!(code.contains(".on_navigation(move |to| *to == only)"));
     }
