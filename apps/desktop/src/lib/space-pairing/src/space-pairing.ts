@@ -5,7 +5,7 @@ import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
 import { untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
 import { mendSharedCopies } from './shared-copies'
-import { samePath, invoke, isNative, readText } from '../../platform/src/api'
+import { log, samePath, invoke, isNative, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '../../space-owed/src/api'
 
@@ -115,7 +115,10 @@ async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Pr
         (one) =>
           one.name === space.name && (theirs(one.root) || paired().some((pair) => samePath(pair.root, one.root))),
       )
-    const root = await workspace.adoptSpace(space.name, taken, space.id).catch(() => null)
+    const root = await workspace.adoptSpace(space.name, taken, space.id).catch((error: unknown) => {
+      log('warn', `pairing: ${space.id} was not made here: ${String(error)}`)
+      return null
+    })
     if (root) pairing.pair(root, space.id, shared(space.id))
     if (root && who) leaveSpaces(who, [root])
   }

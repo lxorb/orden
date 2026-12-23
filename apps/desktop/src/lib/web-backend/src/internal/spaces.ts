@@ -188,12 +188,19 @@ export async function removeKept(root: string, forGood: boolean): Promise<unknow
   const folder = found.mount.folder.name
   const was = fromOf.get(root)
   if (was && (await lines(RETIRED)) === null) throw new Error(`${RETIRED} will not read, so nothing is written over it`)
-  await (await work()).letGoWorking(folder, 'gone')
+  if (was) await addLine(RETIRED, was)
+  await (await work()).letGoWorking(folder)
   await found.mount.folder.retire()
-  if (was) {
-    await addLine(RETIRED, was)
-    fromOf.delete(root)
-  }
   unmount(root)
-  return forGood ? crate('delete_folder', { path: folder }) : crate('trash_item', { path: folder, kind: 'space' })
+  try {
+    const gone = await (forGood
+      ? crate('delete_folder', { path: folder })
+      : crate('trash_item', { path: folder, kind: 'space' }))
+    fromOf.delete(root)
+    await (await work()).letGoWorking(folder, 'gone')
+    return gone
+  } catch (error) {
+    await mounted(root, folder)
+    throw error
+  }
 }

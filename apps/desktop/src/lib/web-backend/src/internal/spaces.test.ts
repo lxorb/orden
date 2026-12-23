@@ -3,7 +3,6 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/disk'
 import { brokeAsMeant } from '../../../../../test/invariants'
-import { withLook } from '../../../../../test/look'
 
 vi.hoisted(() => vi.stubGlobal('window', { __TAURI_INTERNALS__: {} }))
 const disk = vi.hoisted(() => {
@@ -85,6 +84,15 @@ const disk = vi.hoisted(() => {
         const held = files.get(path)
         if (held === undefined) throw new Error('no such note')
         return typeof held === 'string' ? held : new TextDecoder('utf-8', { fatal: true }).decode(held)
+      }
+      case 'look_note': {
+        const held = files.get(path)
+        if (held === undefined) return { kind: 'gone' }
+        try {
+          return { kind: 'text', text: crate('read_note', args), token: 'looked' }
+        } catch {
+          return { kind: 'unread', token: 'looked' }
+        }
       }
       case 'read_file': {
         const held = files.get(path)
@@ -168,13 +176,13 @@ const disk = vi.hoisted(() => {
   }
 })
 vi.mock('../../../crate/src/native', () => ({
-  invoke: withLook((command: string, args: Record<string, unknown> = {}) => {
+  invoke: (command: string, args: Record<string, unknown> = {}) => {
     try {
       return Promise.resolve(disk.crate(command, args))
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
-  }),
+  },
 }))
 const dialogs = vi.hoisted(() => ({ opened: 0 }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({
@@ -259,7 +267,7 @@ describe('a new space', () => {
     expect(await read(`${made.path}/Work/Plan.md`)).toBe('ship it')
     const stored = [...disk.files.keys()].filter((one) => one.includes('/.entries/'))
     expect(stored).toHaveLength(1)
-    expect(disk.files.get(stored[0] ?? '')).toBe('ship it')
+    expect(disk.crate('read_note', { path: stored[0] })).toBe('ship it')
     expect(() => disk.crate('write_note', { path: `${made.path}/Lost.md`, content: 'x' })).toThrow('is a file')
     expect(await call('create_space', { name: 'Disk' })).toEqual({
       name: 'Disk 2',
@@ -563,6 +571,20 @@ describe('a space that is a folder', () => {
     await call('delete_space', { path: root })
     expect(await call('list_spaces')).toEqual([])
   })
+  test('a kept space the disk would not delete is still open, its notes read and written', async () => {
+    const { path: root } = await call<{ path: string }>('create_space', { name: 'Stays' })
+    await put(`${root}/Plan.md`, 'ship it')
+    for (const command of ['delete_space', 'trash_item']) {
+      const refused = (asked: string, args: Record<string, unknown>) => {
+        if (args.path === '/spaces/.orden/Stays' && /^(delete_folder|trash_item)$/.test(asked))
+          throw new Error('in use')
+      }
+      await expect(tapped(refused, () => call(command, { path: root, kind: 'space' }))).rejects.toThrow('in use')
+      expect(await read(`${root}/Plan.md`)).toBe('ship it')
+    }
+    await put(`${root}/Plan.md`, 'shipped')
+    expect(await read(`${root}/Plan.md`)).toBe('shipped')
+  })
   test('stays the folder where a copy does not read back as it was', async () => {
     const { convertSpace } = await import('./convert')
     disk.dirs.add('/spaces/Notes')
@@ -658,7 +680,7 @@ describe('a space written out as Markdown and folders', () => {
     const { exportSpaceTo } = await import('./export')
     const made = await call<{ path: string }>('create_space', { name: 'Odd' })
     await put(`${made.path}/Q1: costs/What? Now.md`, 'ask')
-    await put(`${made.path}/CON.md`, 'device')
+    await call('write_note', { path: `${made.path}/CON.md`, content: 'device', arrived: true })
     await exportSpaceTo(made.path, 'Odd', '/picked')
     expect(disk.files.get('/picked/Odd/Q1： costs/What？ Now.md')).toEqual(new TextEncoder().encode('ask'))
     expect(disk.files.get('/picked/Odd/ＣON.md')).toEqual(new TextEncoder().encode('device'))
