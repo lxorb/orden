@@ -1,5 +1,6 @@
 import type { PaperTwips } from '../../files-out/src/api'
-import { type Align, type Block, type Doc, type Item, type Span, sizedPicture } from './document'
+import { type Align, type Block, type Doc, type Item, type Size, type Span, sizedPicture } from './document'
+import { pixelsOf } from './picture-size'
 import type { Picture } from './pictures'
 
 const BLACK = 1
@@ -115,60 +116,7 @@ function footnote(label: string, sheet: Sheet): string {
   sheet.open.delete(label)
   return `{\\super\\chftn}{\\footnote\\pard\\plain\\fs20\\chftn\\space\\tab ${words}}`
 }
-interface Size {
-  width: number
-  height: number
-}
-function be16(bytes: Uint8Array, at: number): number | null {
-  const high = bytes[at]
-  const low = bytes[at + 1]
-  return high === undefined || low === undefined ? null : high * 256 + low
-}
-function be32(bytes: Uint8Array, at: number): number | null {
-  const high = be16(bytes, at)
-  const low = be16(bytes, at + 2)
-  return high === null || low === null ? null : high * 65536 + low
-}
-function sized(width: number | null, height: number | null): Size | null {
-  if (width === null || height === null || width < 1 || height < 1) return null
-  return { width, height }
-}
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-const IHDR = 0x49484452
-function pngSize(bytes: Uint8Array): Size | null {
-  if (PNG_SIGNATURE.some((byte, at) => bytes[at] !== byte)) return null
-  if (be32(bytes, 12) !== IHDR) return null
-  return sized(be32(bytes, 16), be32(bytes, 20))
-}
-const BARE = new Set([0x01, 0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9])
-const isFrame = (marker: number): boolean =>
-  marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc
-function jpegSize(bytes: Uint8Array): Size | null {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
-  let at = 2
-  while (at + 1 < bytes.length) {
-    if (bytes[at] !== 0xff) return null
-    const marker = bytes[at + 1]
-    if (marker === undefined) return null
-    if (marker === 0xff) {
-      at += 1
-      continue
-    }
-    if (BARE.has(marker)) {
-      at += 2
-      continue
-    }
-    const length = be16(bytes, at + 2)
-    if (length === null || length < 2) return null
-    if (isFrame(marker)) return sized(be16(bytes, at + 7), be16(bytes, at + 5))
-    at += 2 + length
-  }
-  return null
-}
-const BLIPS: Record<string, { word: string; size: (bytes: Uint8Array) => Size | null }> = {
-  'image/png': { word: '\\pngblip', size: pngSize },
-  'image/jpeg': { word: '\\jpegblip', size: jpegSize },
-}
+const BLIPS: Record<string, string> = { 'image/png': '\\pngblip', 'image/jpeg': '\\jpegblip' }
 const PER_PIXEL = 1440 / 96
 function goal(size: Size, column: number): Size {
   const width = Math.round(size.width * PER_PIXEL)
@@ -188,10 +136,10 @@ function hex(bytes: Uint8Array): string {
 function pictureRun(span: Span, sheet: Sheet): string {
   const found = sheet.pictures.get(span.picture ?? '')
   const blip = found ? BLIPS[found.mime] : undefined
-  const size = found && blip ? blip.size(found.bytes) : null
+  const size = found && blip ? pixelsOf(found) : null
   if (!found || !blip || !size) return `[${escaped(span.text === '' ? 'picture' : span.text)}]`
   const drawn = goal(sizedPicture(size, span), sheet.column)
-  const props = `${blip.word}\\picw${size.width}\\pich${size.height}`
+  const props = `${blip}\\picw${size.width}\\pich${size.height}`
   return `{\\pict${props}\\picwgoal${drawn.width}\\pichgoal${drawn.height}\n${hex(found.bytes)}}`
 }
 function runOf(span: Span, sheet: Sheet): string {

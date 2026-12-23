@@ -1,4 +1,3 @@
-import { htmlToMarkdown } from '@orden/markdown/from-html'
 import { shownName } from '@orden/markdown/note-name'
 import { shownPath } from '@orden/markdown/shown'
 import { folderPlan } from './folder'
@@ -8,6 +7,7 @@ import { baseBlock, type Database, databaseOf, type Kind, kindOf, notionDate, va
 import type { ImportPlan } from './plan'
 import type { Source } from './sources'
 import { elements, closingOf, tagsIn, unescapeXml } from './xml'
+import { pageMarkdown } from './from-page'
 
 const HTML = /\.html?$/i
 const MARKDOWN = /\.(md|markdown)$/i
@@ -371,12 +371,7 @@ async function readNotionHtml(sources: readonly Source[]): Promise<ImportPlan> {
         read: (text) => {
           const said = notionHtml(text)
           return {
-            text: htmlToMarkdown(said.html, {
-              fileTargets: true,
-              appTargets: true,
-              mediaLinks: true,
-              plainTasks: true,
-            }),
+            text: pageMarkdown(said.html),
             title: null,
             meta: said.meta,
           }

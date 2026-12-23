@@ -1,5 +1,4 @@
 import { fromBase64, MIME_TYPES } from '../../platform/src/api'
-import { htmlToMarkdown } from '@orden/markdown/from-html'
 import { taskLine } from '@orden/markdown/task-edits'
 import { NO_PRIORITY, plainTaskWords, type Remind } from '@orden/markdown/task-line'
 import { dayOf, noteText, wallClock, type Meta } from './meta'
@@ -11,6 +10,7 @@ import type { Source } from './sources'
 import { closingOf, element, elements, plainText, textOf, textsOf } from './xml'
 import { counted } from './counted'
 import { attachmentsMissing } from '../../ui-kit/src/api'
+import { pageMarkdown } from './from-page'
 
 const ASSETS = 'assets'
 const EXTENSIONS: Readonly<Record<string, string>> = {
@@ -80,16 +80,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
       missing += Math.max(unreadable, enml.missing)
       const attributes = element(note.inner, 'note-attributes')?.inner ?? ''
       if (hadReminder(attributes)) reminders += 1
-      const words = withTasks(
-        htmlToMarkdown(placed.html, {
-          fileTargets: true,
-          appTargets: true,
-          mediaLinks: true,
-          plainTasks: true,
-        }),
-        placed.order,
-        groups,
-      )
+      const words = withTasks(pageMarkdown(placed.html), placed.order, groups)
       const said = textOf(note.inner, 'title')?.trim()
       const title = (said ? safeName(said) : titleFrom(words)) ?? 'Untitled'
       const path = names.free(`${notebook ? `${notebook}/` : ''}${title}.md`)

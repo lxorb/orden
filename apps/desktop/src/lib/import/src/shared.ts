@@ -3,7 +3,7 @@ import { escapeText, plainWords } from '@orden/markdown/escapes'
 import { encodeTarget } from '@orden/markdown/links'
 import { stemOf } from '@orden/markdown/shown'
 import { plainTaskWords, taskWords } from '@orden/markdown/task-line'
-import { asWords, OPENS_MARKUP } from '@orden/markdown/words'
+import { asWords } from '@orden/markdown/words'
 import type { Arrived, Shared, SharedItem } from '@orden/contracts'
 import { arrivedFrom, isNote, isPicture } from '../../share-sheet/src/api'
 import { joinPath } from '../../platform/src/api'
@@ -14,6 +14,7 @@ import { dayOf, noteText } from './meta'
 import { Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import { decoded } from './sources'
+import { linkWords } from './words'
 
 export { arrivedFrom, isNote, isPicture }
 const ADDRESS = /https?:\/\/[^\s<>"')]+/
@@ -58,9 +59,8 @@ export function sharedTask(arrived: Arrived): string {
 export function embedFor(item: SharedItem, src: string): string {
   const at = encodeTarget(src)
   if (isPicture(item)) return `![](${at})`
-  return `[${asWords(item.name.replace(LITERAL, (one) => `\\${one}`))}](${at})`
+  return `[${asWords(linkWords(item.name))}](${at})`
 }
-const LITERAL = new RegExp(`\\\\(?!\\\\*${OPENS_MARKUP.source})|[[\\]]`, 'g')
 function lonePaper(arrived: Arrived): boolean {
   const [only, ...rest] = arrived.items
   return only !== undefined && !rest.length && isPaper(only)

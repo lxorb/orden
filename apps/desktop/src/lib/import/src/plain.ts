@@ -1,10 +1,10 @@
 import { plainWords } from '@orden/markdown/escapes'
-import { htmlToMarkdown } from '@orden/markdown/from-html'
 import { folderPlan, isNoteFile } from './folder'
 import type { Meta } from './meta'
 import { keptName, Names, safeName, safeParts, withoutNotionId } from './names'
 import type { FormatId, ImportPlan } from './plan'
 import type { Source } from './sources'
+import { pageMarkdown } from './from-page'
 
 const HTML = /\.(html?|xhtml)$/i
 const TEXT = /\.txt$/i
@@ -61,12 +61,7 @@ export async function readPlain(sources: readonly Source[], options: PlainOption
         return {
           to,
           read: (text) => ({
-            text: htmlToMarkdown(text, {
-              fileTargets: true,
-              appTargets: true,
-              mediaLinks: true,
-              plainTasks: true,
-            }),
+            text: pageMarkdown(text),
             title: null,
           }),
         }

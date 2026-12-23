@@ -31,8 +31,9 @@ import {
 } from 'docx'
 import { fromBase64 } from '../../platform/src/api'
 import { type PaperTwips, TWIPS_PER_INCH } from '../../files-out/src/api'
-import { type Align, type Block, type Doc, type Entry, type Item, type Span, sizedPicture } from './document'
+import { type Align, type Block, type Doc, type Entry, type Item, type Size, type Span, sizedPicture } from './document'
 import { ommlFor } from './omml'
+import { pixelsOf } from './picture-size'
 import type { Picture } from './pictures'
 import { legalXml } from './xml-legal'
 
@@ -146,54 +147,6 @@ const IMAGE_TYPES: Record<string, 'png' | 'jpg' | 'gif' | 'bmp'> = {
   'image/gif': 'gif',
   'image/bmp': 'bmp',
 }
-const JPEG_FRAMES = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf])
-interface Size {
-  width: number
-  height: number
-}
-const reader = (bytes: Uint8Array): DataView => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-function pngSize(bytes: Uint8Array): Size | null {
-  if (bytes.length < 24) return null
-  const png = reader(bytes)
-  if (png.getUint32(0) !== 0x89504e47) return null
-  return { width: png.getUint32(16), height: png.getUint32(20) }
-}
-function jpegSize(bytes: Uint8Array): Size | null {
-  if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
-  const jpeg = reader(bytes)
-  let at = 2
-  while (at + 9 < bytes.length) {
-    if (bytes[at] !== 0xff) {
-      at++
-      continue
-    }
-    const marker = bytes[at + 1] ?? 0
-    if (JPEG_FRAMES.has(marker)) {
-      return { width: jpeg.getUint16(at + 7), height: jpeg.getUint16(at + 5) }
-    }
-    if (marker === 0xff) at++
-    else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) at += 2
-    else at += 2 + Math.max(jpeg.getUint16(at + 2), 2)
-  }
-  return null
-}
-function gifSize(bytes: Uint8Array): Size | null {
-  if (bytes.length < 10) return null
-  const gif = reader(bytes)
-  return { width: gif.getUint16(6, true), height: gif.getUint16(8, true) }
-}
-function bmpSize(bytes: Uint8Array): Size | null {
-  if (bytes.length < 26) return null
-  const bmp = reader(bytes)
-  return { width: bmp.getInt32(18, true), height: Math.abs(bmp.getInt32(22, true)) }
-}
-function sizeOf(bytes: Uint8Array, mime: string): Size | null {
-  if (mime === 'image/png') return pngSize(bytes)
-  if (mime === 'image/jpeg') return jpegSize(bytes)
-  if (mime === 'image/gif') return gifSize(bytes)
-  if (mime === 'image/bmp') return bmpSize(bytes)
-  return null
-}
 function fitted(size: Size, column: number): Size {
   if (size.width <= column) return size
   return { width: column, height: Math.round((size.height * column) / size.width) }
@@ -219,8 +172,8 @@ function drawnPicture(span: Span, writer: Writer): Drawn | null {
   if (picture === undefined) return null
   const type = IMAGE_TYPES[picture.mime]
   if (type === undefined) return null
-  const size = sizeOf(picture.bytes, picture.mime)
-  if (size === null || size.width <= 0 || size.height <= 0) return null
+  const size = pixelsOf(picture)
+  if (size === null) return null
   return { picture, type, size: fitted(sizedPicture(size, span), writer.column) }
 }
 const pictureWords = (span: Span): string => (span.text ? `[${span.text}]` : '[picture]')

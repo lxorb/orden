@@ -1,10 +1,13 @@
 import { plainWords } from '@orden/markdown/escapes'
-import { asWords, OPENS_MARKUP } from '@orden/markdown/words'
+import { asWords } from '@orden/markdown/words'
 import { dayOf, noteText, type Meta } from './meta'
 import { nameKey, Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
 import { closingOf, element, tagsIn, textOf, textsOf, unescapeXml } from './xml'
+import { folderOf, relativePath } from '../../platform/src/api'
+import { linkPath, linkWords } from './words'
+import { leftUnread } from './counted'
 
 const NOTEBOOK = /^system:notebook:(.*)$/i
 const SYSTEM = /^system:/i
@@ -72,13 +75,7 @@ export async function readTomboy(sources: readonly Source[]): Promise<ImportPlan
       text: noteText(note.title, tomboyMarkdown(note.content, link), note.meta),
     }
   })
-  const lost = unreadable
-    ? [
-        unreadable === 1
-          ? '1 file could not be read, so it was left out'
-          : `${unreadable} files could not be read, so they were left out`,
-      ]
-    : []
+  const lost = unreadable ? [leftUnread(unreadable)] : []
   return { format: 'tomboy', files: written, lost }
 }
 export function tomboyMarkdown(content: string, link: (title: string) => string = (title) => `[[${title}]]`): string {
@@ -226,22 +223,5 @@ function linkTo(to: string, from: string, title: string, shared: boolean): strin
     const shown = /[\]|\n]/.test(title) || title === name ? '' : `|${title}`
     return `[[${name}${shown}]]`
   }
-  return `[${asWords(title.replace(LITERAL, (one) => `\\${one}`))}](${encoded(relative(to, from))})`
-}
-const LITERAL = new RegExp(`\\\\(?!\\\\*${OPENS_MARKUP.source})|[[\\]]`, 'g')
-function relative(to: string, from: string): string {
-  const here = from.split('/').slice(0, -1)
-  const there = to.split('/')
-  let same = 0
-  while (same < here.length && same < there.length - 1 && here[same] === there[same]) same += 1
-  return [...here.slice(same).map(() => '..'), ...there.slice(same)].join('/')
-}
-function encoded(path: string): string {
-  return path
-    .replace(/%/g, '%25')
-    .replace(/#/g, '%23')
-    .replace(/ /g, '%20')
-    .replace(/\(/g, '%28')
-    .replace(/\)/g, '%29')
-    .replace(/\^/g, '%5E')
+  return `[${asWords(linkWords(title))}](${linkPath(relativePath(folderOf(from), to))})`
 }

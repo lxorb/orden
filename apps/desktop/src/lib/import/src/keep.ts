@@ -4,8 +4,9 @@ import { dayOf, noteText, type Meta } from './meta'
 import { Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
-import { counted } from './counted'
+import { counted, leftUnread } from './counted'
 import { attachmentsMissing } from '../../ui-kit/src/api'
+import { linkPath } from './words'
 
 const ASSETS = 'assets'
 const ARCHIVE = 'Archive'
@@ -78,7 +79,7 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
         copied.set(file, path)
         written.push({ kind: 'file', path, bytes: await file.bytes() })
       }
-      pictures.push(`![](${folder ? '../' : ''}${encoded(path)})`)
+      pictures.push(`![](${folder ? '../' : ''}${linkPath(path)})`)
     }
     if (pictures.length) words.push(pictures.join('\n'))
     const body = words.join('\n\n')
@@ -101,13 +102,7 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
   if (archived) {
     lost.push(counted(archived, 'archived note is', 'archived notes are') + ' in a folder called Archive')
   }
-  if (unreadable) {
-    lost.push(
-      unreadable === 1
-        ? '1 file could not be read, so it was left out'
-        : `${unreadable} files could not be read, so they were left out`,
-    )
-  }
+  if (unreadable) lost.push(leftUnread(unreadable))
   if (missing) lost.push(attachmentsMissing(missing))
   if (colours) {
     lost.push('The colours a note had are not kept')
@@ -157,9 +152,6 @@ function linksOf(said: unknown, text: string): string[] {
     links.push(shown ? `- [${shown}](<${url}>)` : `- <${url}>`)
   }
   return links
-}
-function encoded(path: string): string {
-  return path.replace(/%/g, '%25').replace(/#/g, '%23').replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29')
 }
 function labelNames(said: unknown): string[] {
   if (!Array.isArray(said)) return []

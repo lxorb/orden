@@ -1,13 +1,14 @@
 import { parseRule, ruleText } from '@orden/bases'
 import { taskLine } from '@orden/markdown/task-edits'
 import { NO_PRIORITY, type Priority, type Remind, type TaskFields } from '@orden/markdown/task-line'
-import { asWords, OPENS_MARKUP } from '@orden/markdown/words'
+import { asWords } from '@orden/markdown/words'
 import { readCsv } from './csv'
 import { dayOf, wallClock } from './meta'
 import { safeName } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
 import { isRecord } from '../../platform/src/api'
+import { linkWords } from './words'
 
 interface Project {
   id: string
@@ -248,9 +249,8 @@ function linkTo(file: Json): string {
   if (!url) return ''
   const name = text(file.file_name) || text(file.title) || url
   const target = /[\s()<>]/.test(url) ? `<${url.replace(/[<>]/g, encodeURIComponent)}>` : url
-  return `[${name.replace(LITERAL, '\\$&')}](${target})`
+  return `[${linkWords(name)}](${target})`
 }
-const LITERAL = new RegExp(`\\\\(?!\\\\*${OPENS_MARKUP.source})|[[\\]]`, 'g')
 const personOf = (said: string) => said.replace(/\s*\(\d+\)\s*$/, '').trim()
 export function csvProject(name: string, text: string, at: number): Account {
   const project: Project = { id: `csv-${at}`, name, inbox: /^inbox$/i.test(name), about: [] }

@@ -8,6 +8,7 @@ import { Names, pageLink, safeName } from './names'
 import type { ImportPlan } from './plan'
 import type { Source } from './sources'
 import { counted } from './counted'
+import { MONTHS } from './words'
 
 const APP = /^logseq\//i
 const PROPERTY = /^\s*(?:-\s+)?([A-Za-z][\w -]{0,39}):: *(.*?)\r?$/
@@ -25,20 +26,6 @@ const COLLAPSED = /^\s*collapsed:: *(?:true|false)\s*$/i
 const FENCE = /^\s*(?:-\s+)?(`{3,}|~{3,})/
 const TITLE_FORMAT = 'MMM do, yyyy'
 const FILE_FORMAT = 'yyyy_MM_dd'
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 interface Graph {
   blocks: ReadonlyMap<string, string>

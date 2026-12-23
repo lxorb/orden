@@ -1,0 +1,21 @@
+import { OPENS_MARKUP } from '@orden/markdown/words'
+
+const LITERAL = new RegExp(`\\\\(?!\\\\*${OPENS_MARKUP.source})|[[\\]]`, 'g')
+export const linkWords = (text: string): string => text.replace(LITERAL, (one) => `\\${one}`)
+const MARKS: Record<string, string> = { '%': '%25', '#': '%23', ' ': '%20', '(': '%28', ')': '%29', '^': '%5E' }
+export const linkPath = (path: string): string => path.replace(/[%# ()^]/g, (one) => MARKS[one] ?? one)
+export const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+export const monthOf = (name = ''): number => MONTHS.findIndex((one) => one.toLowerCase() === name.toLowerCase()) + 1

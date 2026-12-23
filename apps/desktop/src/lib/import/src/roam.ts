@@ -5,24 +5,11 @@ import { Names, pageLink, safeName } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
 import { counted } from './counted'
+import { monthOf } from './words'
 
 const JOURNALS = 'Journals'
 const DAY =
   /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})(?:st|nd|rd|th),\s+(\d{4})$/
-const MONTHS = [
-  'january',
-  'february',
-  'march',
-  'april',
-  'may',
-  'june',
-  'july',
-  'august',
-  'september',
-  'october',
-  'november',
-  'december',
-]
 const EMBED = String.raw`\{\{\s*(?:\[\[)?embed(?:-path)?(?:\]\])?\s*:\s*`
 const BLOCK_EMBED = new RegExp(`${EMBED}\\(\\(([^()\\s]+)\\)\\)\\s*\\}\\}`, 'g')
 const ALONE = new RegExp(`^\\s*${BLOCK_EMBED.source}\\s*$`)
@@ -241,7 +228,7 @@ function runAt(text: string, at: number): number {
 export function dayName(title: string): string | null {
   const found = DAY.exec(title)
   if (!found) return null
-  const month = MONTHS.indexOf((found[1] ?? '').toLowerCase()) + 1
+  const month = monthOf(found[1])
   return dayOf(`${found[3]}-${String(month).padStart(2, '0')}-${(found[2] ?? '').padStart(2, '0')}`)
 }
 const asNumber = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)

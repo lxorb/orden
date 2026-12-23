@@ -2,6 +2,7 @@ import { type Base, type PropertyConfig, writeBase } from '@orden/bases'
 import { recordsOf } from './csv'
 import { numberIn, type Property } from './meta'
 import { pageLink, safeName, withoutNotionId } from './names'
+import { monthOf } from './words'
 
 export type Kind = 'text' | 'number' | 'checkbox' | 'date' | 'list' | 'pages'
 export interface Database {
@@ -13,20 +14,6 @@ const CHECKBOX = /^(yes|no)$/i
 const NOTION_DATE =
   /^([A-Za-z]+) (\d{1,2}), (\d{4})(?: (\d{1,2}):(\d{2})(?: ?([AP]M))?)?(?: \(GMT[+-]\d{1,2}(?::\d{2})?\))?$/i
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/
-const MONTHS = [
-  'january',
-  'february',
-  'march',
-  'april',
-  'may',
-  'june',
-  'july',
-  'august',
-  'september',
-  'october',
-  'november',
-  'december',
-]
 const PAGE = / \(((?:[^()\s]|\([^()\s]*\))+\.md)\)(?:, |$)/g
 const LABEL = /^[^.!?\n]{1,40}$/
 export function databaseOf(text: string): Database {
@@ -78,7 +65,7 @@ export function notionDate(value: string): string | null {
   if (ISO_DATE.test(value)) return value
   const found = NOTION_DATE.exec(value)
   if (!found) return null
-  const month = MONTHS.indexOf((found[1] ?? '').toLowerCase()) + 1
+  const month = monthOf(found[1])
   const day = Number(found[2])
   const year = Number(found[3])
   if (!month || day < 1 || day > 31) return null

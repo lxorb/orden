@@ -6,6 +6,7 @@ import { readPlain } from './plain'
 import type { ImportPlan } from './plan'
 import type { Source } from './sources'
 import { counted } from './counted'
+import { linkPath } from './words'
 
 const ARCHIVE = 'Archive'
 const BUNDLE = /^(.*?\.textbundle)(?:\/|$)/i
@@ -78,7 +79,7 @@ export function bearWords(text: string, from = '', notes: NoteIndex = EMPTY): st
         if (!to) return whole
         const folder = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : ''
         const words = (shown.slice(1) || target).replace(/[[\]\\]/g, (one) => `\\${one}`)
-        return `[${words}](${encoded(relativePath(folder, to))})`
+        return `[${words}](${linkPath(relativePath(folder, to))})`
       })
       .replace(WIKILINK, (whole, bang: string, target: string, shown: string) => {
         const heading = notes.heading(target)
@@ -88,12 +89,9 @@ export function bearWords(text: string, from = '', notes: NoteIndex = EMPTY): st
         const to = notes.find(address)
         if (!to) return whole
         const folder = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : ''
-        return `](${encoded(relativePath(folder, to))})`
+        return `](${linkPath(relativePath(folder, to))})`
       }),
   )
-}
-function encoded(path: string): string {
-  return path.replace(/%/g, '%25').replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/#/g, '%23')
 }
 interface NoteIndex {
   find(address: string): string | null
