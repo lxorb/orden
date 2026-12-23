@@ -1510,15 +1510,18 @@ textarea.orden-field.is-value {
   padding-block-start: calc(var(--space-2) + 1px);
   line-height: 1.4;
 }
+[data-touch] .orden-setting:has(> .orden-field.is-value) > .name {
+  flex: 0 1 auto;
+  min-inline-size: 0 !important;
+}
 [data-touch] .orden-setting > .orden-field.is-value {
   flex: 1 1 0;
   inline-size: auto;
-  min-inline-size: 0;
-  max-inline-size: 60%;
+  min-inline-size: 40%;
 }
 [data-touch] .orden-setting > .orden-field.is-value,
 [data-touch] .orden-setting > .orden-setting-value > .orden-field.is-value {
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-1);
   font-size: var(--touch-text);
   text-align: end;
 }
