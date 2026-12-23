@@ -3,10 +3,11 @@ import { newKey } from '@orden/pass/crypto'
 import { newEnvelope } from '@orden/pass/envelope'
 import type { ImportedVault } from '@orden/pass/import/types'
 import { openItem, openVault, openVersion, sealedRevOf, sealItem, sealVersion, unwrapVaultKey } from '@orden/pass/keys'
-import type { Content, Envelope, Folder, Item, Vault, VaultMeta } from '@orden/pass/types'
+import type { Envelope, Folder, Item, Vault, VaultMeta } from '@orden/pass/types'
 import { log } from '../../platform/src/api'
 import { attachmentsUnder } from './item-keys'
 import type { Change, ItemRef, ItemRow, VaultRow, VersionRow } from './local'
+import { same } from './merge'
 import { mayEdit } from './share-rules'
 import { NOT_YOUR_ROLE } from './sync'
 import { replacedMeta, replacedOf, type DeviceRows, type ItemBase } from './synced'
@@ -81,12 +82,9 @@ export function envelopeOf(item: Item): Envelope {
     used: item.used,
   }
 }
-function sameContent(a: Content, b: Content): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
-}
 export function holdsAll(theirs: Envelope, mine: Envelope): boolean {
   const there = new Set(theirs.attachments.map((one) => one.id))
-  return sameContent(mine.content, theirs.content) && mine.attachments.every((one) => there.has(one.id))
+  return same(mine.content, theirs.content) && mine.attachments.every((one) => there.has(one.id))
 }
 export function tombstoneOf(row: ItemRow, at: number): ItemRow {
   return { ...row, rev: row.rev + 1, key: '', body: '', at, pending: true, deleted: true }
@@ -97,6 +95,9 @@ export function pendingRow(
   { key, body }: { key: string; body: string },
 ): ItemRow {
   return { vault, id, rev, key, body, keyVersion, at, pending: true, deleted: false }
+}
+export function nextRevOf(rev: number, ...bodies: string[]): number {
+  return bodies.reduce((high, one) => Math.max(high, (sealedRevOf(one) ?? 0) + 1), rev)
 }
 export async function openedRow(
   vaultKey: Uint8Array<ArrayBuffer>,
@@ -137,7 +138,7 @@ export async function replacedVersion(
 ): Promise<VersionRow[]> {
   const old = (await openedRow(key, was)) ?? (await openedRow(before, was))
   const next = await openedRow(key, now)
-  if (!old || (next && sameContent(old.envelope.content, next.envelope.content))) return []
+  if (!old || (next && same(old.envelope.content, next.envelope.content))) return []
   return await versionsOf(rows, key, was, [{ ...old, at: was.at }])
 }
 export async function replacedKept(rows: DeviceRows, held: Held): Promise<Change> {
@@ -178,9 +179,6 @@ function folderFor(folders: Folder[], path: string | null): string | null {
   }
   return parent
 }
-function sameVault(one: VaultRow, other: VaultRow): boolean {
-  return JSON.stringify(one) === JSON.stringify(other)
-}
 function sameItem(one: ItemRow, other: ItemRow): boolean {
   const same = one.vault === other.vault && one.rev === other.rev && one.pending === other.pending
   return same && one.key === other.key && one.body === other.body
@@ -188,7 +186,7 @@ function sameItem(one: ItemRow, other: ItemRow): boolean {
 async function vaultHeld({ opened, vaults }: Held, row: VaultRow): Promise<HeldVault | null> {
   const box = vaults.get(row.id)
   if (row.deleted) return null
-  if (box && sameVault(box.row, row)) return box
+  if (box && same(box.row, row)) return box
   try {
     const key = await unwrapVaultKey(row.key, opened.pair, row.id)
     return { key, row, vault: vaultOf(row, await openVault(key, row.id, row.meta)) }
@@ -297,21 +295,21 @@ export async function sealPuts(rows: DeviceRows, held: Held, puts: readonly Put[
     const { vault, id, fresh } = put
     const box = heldVault(held, vault, mayEdit)
     const was = held.items.get(id)
-    const moved = was !== undefined && was.row.vault !== vault
-    const prior = fresh || (was && !moved) ? null : await rows.item(vault, id)
-    const renewed = moved ? newKey() : null
-    const envelope = moved && renewed ? await attachmentsUnder(put.envelope, id, was.key, renewed) : put.envelope
+    const from = was && was.row.vault !== vault ? was : null
+    const prior = fresh || (was && !from) ? null : await rows.item(vault, id)
+    const renewed = from && newKey()
+    const envelope = from && renewed ? await attachmentsUnder(put.envelope, id, from.key, renewed) : put.envelope
+    const { keyVersion } = box.row
     const rev = Math.max(prior?.rev ?? 0, was?.row.rev ?? 0) + 1
-    const last = Math.max(sealedRevOf(prior?.body ?? '') ?? 0, sealedRevOf(was?.row.body ?? '') ?? 0)
-    const sealing = { keyVersion: box.row.keyVersion, rev: Math.max(rev, last + 1) }
+    const sealing = { keyVersion, rev: nextRevOf(rev, prior?.body ?? '', was?.row.body ?? '') }
     const sealed = await sealItem(box.key, vault, id, envelope, sealing, put.itemKey ?? renewed ?? was?.key)
-    const row = pendingRow(put, { rev, keyVersion: box.row.keyVersion, at }, sealed)
-    if (was && moved) {
-      items.push(tombstoneOf(was.row, at))
-      dropVersions.push(was.row)
-      const history = await historyUnder(rows, heldVault(held, was.row.vault).key, was.row, sealed.itemKey)
+    const row = pendingRow(put, { rev, keyVersion, at }, sealed)
+    if (from) {
+      items.push(tombstoneOf(from.row, at))
+      dropVersions.push(from.row)
+      const history = await historyUnder(rows, heldVault(held, from.row.vault).key, from.row, sealed.itemKey)
       versions.push(...(await versionsOf(rows, box.key, put, history)))
-    } else if (was && !sameContent(was.item.content, envelope.content)) {
+    } else if (was && !same(was.item.content, envelope.content)) {
       const old = { envelope: envelopeOf(was.item), itemKey: was.key, at: was.row.at }
       versions.push(...(await versionsOf(rows, box.key, was.row, [old])))
     }
