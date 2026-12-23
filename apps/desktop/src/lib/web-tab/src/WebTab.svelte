@@ -75,7 +75,7 @@
   const locked = $derived(pageLock.state(tab.path))
   const picture = $derived(page.shot ?? page.under?.picture ?? null)
   let hole = $state<HTMLElement>()
-  let marked = $state(true)
+  let broken = $state<string | null>(null)
   $effect(() => {
     const slot = hole
     if (!slot) return
@@ -130,7 +130,7 @@
   }
   let scheduled = 0
   let ready = false
-  const watching = typeof ResizeObserver === 'function' ? new ResizeObserver(() => now()) : null
+  const watching = typeof ResizeObserver === 'function' ? new ResizeObserver(() => void now()) : null
   $effect(() => {
     const room = hole
     if (!room || !watching) return
@@ -149,15 +149,7 @@
   $effect(() => hushArrivals(pages.still))
   $effect(() => {
     const on = shown
-    untrack(() => {
-      if (!isDesktop || !ready) return
-      cancelAnimationFrame(scheduled)
-      if (on) {
-        void look()
-        return
-      }
-      left()
-    })
+    untrack(() => (on ? void now() : left()))
   })
   function left() {
     const held = pages.peek(tab.id)
@@ -171,19 +163,19 @@
     if (held?.onScreen) pages.hide(tab.id)
   }
   function heldOrLet(..._now: unknown[]) {
-    untrack(now)
+    untrack(() => void now())
   }
   function follow(_cause?: unknown) {
-    if (!isDesktop || !ready) return
     cancelAnimationFrame(scheduled)
-    scheduled = requestAnimationFrame(() => void look())
+    if (ready) scheduled = requestAnimationFrame(() => void look())
   }
-  function now() {
-    void lookNow()
+  function now(): Promise<void> | undefined {
+    cancelAnimationFrame(scheduled)
+    return look()
   }
   let chasing = 0
   function chase() {
-    now()
+    void now()
     if (chasing) return
     let was = JSON.stringify(rect())
     let calm = 0
@@ -198,13 +190,8 @@
     }
     chasing = requestAnimationFrame(step)
   }
-  function lookNow(): Promise<void> | undefined {
-    if (!isDesktop || !ready) return
-    cancelAnimationFrame(scheduled)
-    return look()
-  }
   function look(): Promise<void> | undefined {
-    if (!isDesktop || !ready || own || !shown) return
+    if (!ready || own || !shown) return
     if (pages.still || (workspace.panes.steady !== null && !page.live)) return
     const box = rect()
     if (!box) {
@@ -260,7 +247,7 @@
         .catch(() => undefined)
     }
     const asking = () => {
-      ready = true
+      ready = isDesktop && !gone
       void look()
     }
     if (startup.reached('rooms')) asking()
@@ -284,7 +271,7 @@
     window.addEventListener('keyup', released, true)
     const unwatch = overlays.watch(follow)
     const unkeys = isDesktop ? keysFollowLayers() : () => undefined
-    const unarrive = watchArrivals(lookNow)
+    const unarrive = watchArrivals(now)
     return () => {
       gone = true
       unheard?.()
@@ -355,9 +342,6 @@
         icon,
       }),
     )
-  })
-  $effect(() => {
-    if (address) marked = true
   })
   type Sheet = 'site' | 'downloads' | 'extensions'
   let sheet = $state<Sheet | null>(null)
@@ -726,14 +710,14 @@
     <div class="card" class:acted={worn !== null} class:resting={worn?.stopped} style:--agent={worn?.colour}>
       {#if address}
         {@const mark = siteMark(page.icon, address) ?? favicon(address)}
-        {#if marked && mark}
+        {#if mark && mark !== broken}
           <img
             class="mark"
             src={mark}
             data-ink={inkOf(mark, !page.inPrivate)}
             alt=""
             draggable="false"
-            onerror={() => (marked = false)}
+            onerror={() => (broken = mark)}
           />
         {/if}
         <p class="name">{page.title || plainOrigin(address)}</p>

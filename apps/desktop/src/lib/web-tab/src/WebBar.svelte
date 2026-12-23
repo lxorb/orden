@@ -84,10 +84,7 @@
   const progress = $derived(progressOf(downloads.list))
   const RING = 2 * Math.PI * 10
   const mark = $derived(siteMark(page.icon, page.url))
-  let marked = $state(true)
-  $effect(() => {
-    if (mark) marked = true
-  })
+  let broken = $state<string | null>(null)
   let field = $state<{ take(): void; keep(): void }>()
   const resting = $derived(shownUrl(page.url ?? ''))
   function arrive() {
@@ -215,14 +212,14 @@
     disabled={page.url === null || !isWebAddress(page.url)}
     onclick={onsite}
   >
-    {#if mark && marked}
+    {#if mark && mark !== broken}
       <img
         class="mark"
         src={mark}
         data-ink={inkOf(mark, !page.inPrivate)}
         alt=""
         draggable="false"
-        onerror={() => (marked = false)}
+        onerror={() => (broken = mark)}
       />
     {:else}
       <Glyph icon={isOwnPage(page.url) ? MARKS.history : page.url?.startsWith('https:') ? LOCK_MARK : Globe} />
