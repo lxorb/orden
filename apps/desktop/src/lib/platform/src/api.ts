@@ -56,7 +56,7 @@ export {
   TITLE_CHARS,
 } from '@orden/markdown/note-name'
 export { mustRead, onDisk, readDisk, type Standing, takenOnDisk, VAULT_MARK } from './on-disk'
-export { filledIn, listTurned, meet, readEach, spacesOf, stepBack, withNewest, withOrWithout, without } from './records'
+export { listTurned, meet, readEach, spacesOf, stepBack, withNewest, withOrWithout, without } from './records'
 export { Kept, KeptBySpace, KeptSwitch, KeptText, type Pace, UNLESS_EMPTY } from './kept.svelte'
 export type { Folded, Folding } from './records'
 export {
@@ -64,7 +64,6 @@ export {
   coveredBy,
   folderOf,
   foldsIn,
-  insideAnyOf,
   insideItsSpace,
   insideSpace,
   isHiddenPath,
@@ -183,7 +182,6 @@ export {
   writeNoteNew,
   writeNoteOver,
 } from './note-files'
-export type { Taken } from './note-files'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
 export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, region, systemLocale } from './region'

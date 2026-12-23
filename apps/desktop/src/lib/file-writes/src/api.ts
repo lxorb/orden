@@ -1,6 +1,16 @@
 import { unawaited } from '@orden/contracts'
 import { links } from '../../link-index/src/api'
-import { hearNoteWrites, landedAt, invoke, oneWriteAt, writeBytesOver, writeNoteNew } from '../../platform/src/api'
+import {
+  foldedPath,
+  folderOf,
+  hearNoteWrites,
+  joinPath,
+  landedAt,
+  invoke,
+  oneWriteAt,
+  writeBytesOver,
+  writeNoteNew,
+} from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { changeText, type HoldsOpen } from './change-text'
@@ -70,20 +80,12 @@ async function told(made: string, content: string) {
   await hearing?.made(made)
   unawaited(wroteHere(made))
 }
-function besideNote(notePath: string, relative: string): string {
-  const parts = notePath.split(/[/\\]/).slice(0, -1)
-  for (const part of relative.split('/')) {
-    if (part === '..') parts.pop()
-    else if (part && part !== '.') parts.push(part)
-  }
-  return parts.join(notePath.includes('\\') ? '\\' : '/')
-}
 const EDITED_IN_PLACE = /\.(md|markdown|mdown|mkd|canvas|base|pages|url|webloc|chat|term)$/i
 export const editedInPlace = (name: string): boolean => EDITED_IN_PLACE.test(name.trim())
 export async function saveAsset(notePath: string, folder: string, name: string, bytes: Uint8Array): Promise<string> {
   const fresh = editedInPlace(name)
   const relative = await invoke<string>('save_asset', { notePath, folder, name, fresh, bytes })
-  await hearing?.made(besideNote(notePath, relative))
+  await hearing?.made(foldedPath(joinPath(folderOf(notePath), relative)))
   return relative
 }
 export async function writeHighlights(path: string, content: string): Promise<void> {

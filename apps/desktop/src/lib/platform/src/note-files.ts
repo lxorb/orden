@@ -1,5 +1,5 @@
 import { ChangedSince, sentWas, unawaited, wasOf, type Read, type Was, type WroteOver } from '@orden/contracts'
-import { pictureBytes } from './images'
+import { BASE, pictureBytes } from './images'
 import { fileThere } from './root-there'
 import { internal, isNative, joinPath } from './tauri'
 import { invoke, invokeArriving } from './writes'
@@ -8,7 +8,6 @@ import { Unanswered } from './locks'
 import { waited } from './timing'
 import { turnsAt, windows } from './windows'
 
-const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const HOSTS = ['orden.so', 'www.orden.so', 'api.orden.so', 'nibeditor.com', 'www.nibeditor.com', 'api.nibeditor.com']
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const OWN = [...HOSTS.map((host) => `(?:https?:)?//${escaped(host)}`), escaped(BASE)].join('|')

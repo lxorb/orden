@@ -35,7 +35,7 @@ function sameName(one: string, other: string, folds: () => boolean, last: boolea
   const b = spelled(other, last)
   return a === b || (caseless(a) === caseless(b) && folds())
 }
-function foldsAt(path: string): boolean {
+export function foldsIn(path: string): boolean {
   for (const [root, folds] of folding) {
     if (holds(steps(root), steps(path), () => true)) return folds
   }
@@ -48,9 +48,8 @@ export function samePath(one: string | null | undefined, other: string | null | 
   if (one == null || other == null) return false
   const a = steps(one)
   const b = steps(other)
-  return a.length === b.length && holds(a, b, () => foldsAt(root ?? one))
+  return a.length === b.length && holds(a, b, () => foldsIn(root ?? one))
 }
-export const foldsIn = foldsAt
 export function rootedAt<T extends { readonly root: string }>(
   spaces: Iterable<T>,
   root: string | null | undefined,
@@ -63,7 +62,7 @@ export function pathKeyAs(path: string, folds: boolean): string {
   const key = parts.map((one, at) => spelled(one, at === parts.length - 1)).join('/')
   return folds ? caseless(key) : key
 }
-export const pathKey = (path: string, root?: string) => pathKeyAs(path, foldsAt(root ?? path))
+export const pathKey = (path: string, root?: string) => pathKeyAs(path, foldsIn(root ?? path))
 export const pathKeys = (paths: Iterable<string>, root?: string) => new Set([...paths].map((one) => pathKey(one, root)))
 export function sameSpelling(one: string, other: string): boolean {
   const a = steps(one)
@@ -79,7 +78,7 @@ export function within(folder: string, path: string, root?: string): string | nu
   }
   const head = steps(folder)
   const file = steps(path)
-  return holds(head, file, () => foldsAt(root ?? folder)) ? inward(file.slice(head.length)) : null
+  return holds(head, file, () => foldsIn(root ?? folder)) ? inward(file.slice(head.length)) : null
 }
 export function movedTo(path: string, from: string, to: string, root?: string): string | null {
   const rest = within(from, path, root)
@@ -135,17 +134,6 @@ export const insideItsSpace = (path: string): boolean =>
   !/^[A-Za-z]:/.test(path) &&
   !/\p{Cc}/u.test(path) &&
   !path.split('/').includes('..')
-export function insideAnyOf(roots: readonly string[], said: string): string | null {
-  const folded = said.replace(/\\/g, '/').trim()
-  for (const root of roots) {
-    if (!root) continue
-    const head = root.replace(/\\/g, '/').replace(/\/+$/, '')
-    if (!folded.startsWith(`${head}/`)) continue
-    const safe = insideOnly(folded.slice(head.length).replace(/^\/+/, ''))
-    if (safe) return insideSpace(root, safe)
-  }
-  return null
-}
 const cut = (path: string) => Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
 export const folderOf = (path: string) => path.slice(0, Math.max(0, cut(path)))
 export const nameOf = (path: string) => path.slice(cut(path) + 1)

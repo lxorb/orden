@@ -5,7 +5,7 @@ import { folderOf } from './space-paths'
 import { assetUrl, joinPath } from './tauri'
 import { fetchInTime } from './timing'
 
-const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
+export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const KEPT = /^(?:https?:)?\/\/(?:www\.|api\.)?(?:nibeditor\.com|orden\.so)\/i\/([\da-f]{64}(?:\.\w+)?)$/i
 const AFAR = /^([a-z]+:)?\/\//i
 const HOMES = (BASE ? [BASE] : ['', (globalThis as { location?: Location }).location?.origin ?? '']).map((one) =>

@@ -9,7 +9,6 @@ import {
   dayOf,
   endingOf,
   fetchInTime,
-  filledIn,
   fromBase64,
   heardLinks,
   hiddenUnder,
@@ -289,11 +288,9 @@ describe('what this machine keeps', () => {
     expect(amend('k', () => 1)).toBe(false)
     expect(stored('k')).toBeNull()
   })
-  test('records fold with and without a key, and fill in what is missing', () => {
+  test('records fold with and without a key', () => {
     expect(withOrWithout({ a: 1 }, 'b', 2)).toEqual({ a: 1, b: 2 })
     expect(withOrWithout({ a: 1, b: 2 }, 'b', null)).toEqual({ a: 1 })
-    expect(filledIn({ a: 1 }, { a: 5, b: 2 })).toEqual({ a: 1, b: 2 })
-    expect(filledIn({ a: 1 }, { a: 5 })).toBeNull()
   })
   test('meeting a server value: ours is folded in and told, theirs is taken as is', () => {
     const folding = { fold: (theirs: number, mine: number) => theirs + mine, same: Object.is }

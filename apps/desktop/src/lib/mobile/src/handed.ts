@@ -1,5 +1,5 @@
 import { commandRowsLoaded, needPort } from '@orden/contracts'
-import { eachHanded, type Handed, insideAnyOf, log, onTheActivity } from '../../platform/src/api'
+import { eachHanded, type Handed, insideSpace, log, onTheActivity, withinSpace } from '../../platform/src/api'
 import { appCommands } from '../../commands/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -15,12 +15,12 @@ async function run(id: string): Promise<void> {
   if (found && !found.disabled) found.run()
 }
 export function openable(said: string): string | null {
-  const found = insideAnyOf(
-    workspace.spaces.map((one) => one.root),
-    said,
-  )
-  if (!found) log('error', `handed: ${said} is not a note in any space`)
-  return found
+  for (const { root } of workspace.spaces) {
+    const inside = withinSpace(root, said.trim())
+    if (inside) return insideSpace(root, inside)
+  }
+  log('error', `handed: ${said} is not a note in any space`)
+  return null
 }
 async function take(asked: Handed): Promise<void> {
   const open = asked.open ? openable(asked.open) : null
