@@ -38,7 +38,6 @@ impl Client {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
-    pub agent: String,
     pub token: String,
 }
 fn file(dir: &Path, client: &Client) -> PathBuf {
@@ -96,7 +95,7 @@ mod tests {
         let claude = Client::from_info(&json!({ "name": "claude-code" }));
         let codex = Client::from_info(&json!({ "name": "codex-mcp-client" }));
         assert_eq!(kept(dir.path(), &claude), None);
-        let token = Kept { agent: "claude-code".into(), token: "t".repeat(64) };
+        let token = Kept { token: "t".repeat(64) };
         keep(dir.path(), &claude, &token).expect("kept");
         assert_eq!(kept(dir.path(), &claude), Some(token));
         assert_eq!(kept(dir.path(), &codex), None);

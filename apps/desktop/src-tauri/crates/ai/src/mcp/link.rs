@@ -128,11 +128,9 @@ impl Link {
         }
     }
     fn pair(&self, dir: &Path, endpoint: &Endpoint) -> bool {
-        if let Some(token) = handed() {
-            return self.prove_handed(endpoint, token);
-        }
+        let handed = handed().map(|token| Kept { token });
         loop {
-            if let Some(kept) = pairing::kept(dir, &self.client) {
+            if let Some(kept) = handed.clone().or_else(|| pairing::kept(dir, &self.client)) {
                 match grant_of(endpoint, &kept.token, &self.session) {
                     Ok(grant) => {
                         self.change(|held| {
@@ -140,6 +138,9 @@ impl Link {
                             held.seen.grant = Some(grant);
                         });
                         return true;
+                    }
+                    Err(Refusal::Unknown) if handed.is_some() => {
+                        return self.ended(Standing::Removed);
                     }
                     Err(Refusal::Unknown) => pairing::forget(dir, &self.client),
                     Err(Refusal::Unreachable(why)) => {
@@ -167,10 +168,7 @@ impl Link {
             };
             match said {
                 Outcome::Done { result, .. } => {
-                    let Ok(kept) = serde_json::from_value::<Kept>(json!({
-                        "agent": result.get("agent"),
-                        "token": result.get("token"),
-                    })) else {
+                    let Ok(kept) = serde_json::from_value::<Kept>(result) else {
                         return self.ended(Standing::Unreachable(
                             "Orden paired this client without a token".to_owned(),
                         ));
@@ -191,19 +189,6 @@ impl Link {
                     return self.ended(Standing::Unreachable(message))
                 }
             }
-        }
-    }
-    fn prove_handed(&self, endpoint: &Endpoint, token: String) -> bool {
-        match grant_of(endpoint, &token, &self.session) {
-            Ok(grant) => {
-                self.change(|held| {
-                    held.kept = Some(Kept { agent: grant.id.clone(), token });
-                    held.seen.grant = Some(grant);
-                });
-                true
-            }
-            Err(Refusal::Unknown) => self.ended(Standing::Removed),
-            Err(Refusal::Unreachable(why)) => self.ended(Standing::Unreachable(why)),
         }
     }
     fn ask_window(&self, endpoint: &Endpoint, patience: Duration) {
