@@ -41,7 +41,6 @@ export class Hub {
   device: string | null = null
   private token: string | null = null
   private socket: HubSocket | null = null
-  private refused = false
   private readonly retry = retrying(() => this.connect(), { after: inFront })
   private stopBeat: (() => void) | null = null
   private opening: ReturnType<typeof setTimeout> | undefined
@@ -76,7 +75,6 @@ export class Hub {
   follow(token: string | null): void {
     if (token === this.token) return
     this.token = token
-    this.refused = false
     this.join()
     if (!this.leading) {
       this.elect()
@@ -173,8 +171,8 @@ export class Hub {
         closed: (code) => {
           if (this.socket !== socket) return
           this.lost(null)
-          if (turnedAway(code)) this.refused = true
-          else if (shutOut(code)) this.shut()
+          if (turnedAway(code)) return
+          if (shutOut(code)) this.shut()
           else this.again()
         },
       })
