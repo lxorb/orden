@@ -3,6 +3,8 @@ import { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { noteState, noteView, shown, typed } from '../test/notes'
+import { keptViews } from '../test/views'
+import { createEditor } from './editor'
 import {
   type FindAsk,
   findExtensions,
@@ -25,7 +27,9 @@ import {
 } from './find'
 import { foldHeadings, foldLines } from './fold'
 import { ordenBindings, standardBindings } from './keymap'
+import { SharedDoc } from './shared'
 
+const open = keptViews()
 const NOTE = 'the wind came up, and the Wind dropped. a windmill turned. wind.'
 async function looking(marked: string, spec: Partial<FindSpec>, readOnly = false): Promise<EditorView> {
   const view = noteView(marked, { readOnly })
@@ -97,6 +101,19 @@ describe('with the engine here', () => {
       await findReady(one)
     }
     expect(one.state.doc.toString()).toBe(wanted)
+  })
+  test('Replace all that waited writes nothing into the note that took the place of its own', async () => {
+    const note = new SharedDoc('aab aab')
+    const view = createEditor({ parent: document.body, shared: note })
+    open.push(view)
+    await setFind(view, { ...NO_FIND, query: 'a+b', replace: 'x', regexp: true })
+    view.dispatch({ changes: { from: 0, insert: 'k' } })
+    expect(replaceEverywhere(view)).toBe(true)
+    expect(note.text.toString()).toBe('kaab aab')
+    note.takeOn('another aab')
+    await findReady(view)
+    await new Promise((settle) => setTimeout(settle, 0))
+    expect(note.text.toString()).toBe('another aab')
   })
   test('nothing asked for is nothing to select', async () => {
     expect(selectEveryMatch(await looking(NOTE, { query: '' }))).toBe(false)

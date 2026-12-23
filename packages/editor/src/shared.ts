@@ -52,7 +52,8 @@ function carriedPast(selection: EditorSelection, changes: ChangeDesc, side: numb
 }
 export function stillOn(view: Pick<DocView, 'state'>): () => boolean {
   const note = documentOf(view)
-  return () => documentOf(view) === note
+  const turn = note?.turn
+  return () => documentOf(view) === note && note?.turn === turn
 }
 export const letGo = (view: DocView) => documentOf(view)?.leave(view)
 const cellComposes = new WeakMap<DocView, () => boolean>()
