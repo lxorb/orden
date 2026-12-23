@@ -26,7 +26,7 @@ function seed(database: DatabaseSync): void {
   )
 }
 function nowOf(database: DatabaseSync): number {
-  return Number(database.prepare('select unixepoch() * 1000 as now').get()?.now)
+  return Number(Object.values(database.prepare('select unixepoch() * 1000').get() ?? {})[0])
 }
 function indexes(database: DatabaseSync, table: string): string[] {
   return database
