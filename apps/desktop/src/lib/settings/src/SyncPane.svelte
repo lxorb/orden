@@ -72,17 +72,6 @@
 {/if}
 
 <style>
-  h3 {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2));
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    color: var(--muted-strong);
-  }
-  h3:first-child,
-  :global(.orden-pane-head) + h3 {
-    margin-top: 0;
-  }
   .card {
     display: flex;
     flex-direction: column;
@@ -93,12 +82,6 @@
     font-size: var(--text-sm);
     color: var(--muted);
     line-height: 1.5;
-  }
-  :global(.sheet.phone) .card {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: hidden;
   }
   :global(.sheet.phone) .clash {
     padding: var(--space-2) var(--touch-pad);
@@ -112,7 +95,8 @@
     width: 100%;
     padding: var(--space-2) 0;
   }
-  .clash .name {
+  .clash .name,
+  .held .name {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -126,13 +110,6 @@
   }
   .held {
     gap: var(--space-3);
-  }
-  .held .name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   :global(.sheet.phone) .held {
     padding: 0 var(--touch-pad);

@@ -221,10 +221,6 @@ export function generalPane(): Pane {
                   get: () => fitTabs.on,
                   set: (on) => fitTabs.set(on),
                 },
-              ] satisfies Field[])),
-          ...(isMobile
-            ? []
-            : ([
                 {
                   kind: 'switch',
                   key: 'general.swipeBetweenPages',

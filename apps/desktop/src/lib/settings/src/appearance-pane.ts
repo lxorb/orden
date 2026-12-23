@@ -54,7 +54,6 @@ function themeField(setting: ThemeSetting, owner = theme.id): Field {
   const common = {
     label,
     hint: setting.hint,
-    initial: setting.initial,
     key: drawer === SHARED ? `appearance.${setting.id}` : `themes.${owner}.${setting.id}`,
   }
   if (setting.kind === 'range') {
