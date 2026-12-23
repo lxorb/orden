@@ -108,8 +108,8 @@ pub(super) mod tests {
         fake.held.borrow_mut().push("late".into());
         fake.held.borrow_mut().push("done".into());
         let plan = wanted(&[("past", 500), ("late", 900)]);
-        let changes = make_so(&fake, &plan, &["late".to_owned()], &Words::default(), 1000)
-            .expect("the pass");
+        let changes =
+            make_so(&fake, &plan, &["late".to_owned()], &Words::default(), 1000).expect("the pass");
         assert_eq!(changes, Changes { added: Vec::new(), removed: vec!["done".into()] });
     }
     #[test]
