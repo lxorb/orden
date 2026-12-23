@@ -95,11 +95,7 @@ pub fn telling(told: u32, fingers: u32, ours: bool) -> Option<u32> {
     (now != told).then_some(now)
 }
 #[cfg(windows)]
-pub fn start(app: &tauri::AppHandle) {
-    raw::start(app);
-}
-#[cfg(windows)]
-static ON_THE_PAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub use raw::start;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod raw {
@@ -275,7 +271,6 @@ mod raw {
             let told = fingers.and_then(|fingers| telling(kept.told, fingers, front));
             if let Some(now) = told {
                 kept.told = now;
-                super::ON_THE_PAD.store(now, std::sync::atomic::Ordering::Relaxed);
             }
             Some((told, pans))
         });
