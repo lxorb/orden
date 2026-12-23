@@ -204,4 +204,4 @@ export function matches(query: SearchQuery, hit: Hit): boolean {
   if (query.since !== undefined && day < query.since) return false
   return query.until === undefined || day < query.until
 }
-const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+export const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()

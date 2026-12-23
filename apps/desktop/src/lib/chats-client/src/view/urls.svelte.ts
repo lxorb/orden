@@ -1,98 +1,65 @@
-import { SvelteMap } from 'svelte/reactivity'
+import { createSubscriber } from 'svelte/reactivity'
 import { giveOut } from '../../../downloads/src/api'
 import type { Chats } from '../shapes'
 import { store } from './source.svelte'
 
 const FIRST_WAIT = 2_000
 const LONGEST_WAIT = 5 * 60_000
-interface Miss {
-  tries: number
-  timer: ReturnType<typeof setTimeout> | null
-}
-const known = new SvelteMap<string, string>()
-const freed = new SvelteMap<string, number>()
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- what was asked; nothing draws from it
-const asked = new Set<string>()
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- asks still out; nothing draws from it
-const out = new Set<string>()
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- the misses; nothing draws from it
-const missed = new Map<string, Miss>()
-let session: { store: Chats; me: string | null; epoch: number; n: number } = {
-  store: store(),
-  me: null,
-  epoch: 0,
-  n: 0,
-}
-let listening = false
-export function fileUrl(chat: string, hash: string): string | null {
-  const current = store()
-  const { me, fileEpoch } = current
-  if (current !== session.store || me !== session.me || fileEpoch !== session.epoch) {
-    begin(current)
-  }
-  const key = `${session.n}/${chat}/${hash}`
-  freed.get(key)
-  if (!asked.has(key)) {
-    asked.add(key)
-    ask(chat, hash, key)
-  }
-  return known.get(key) ?? null
-}
-function begin(current: Chats): void {
-  session = { store: current, me: current.me, epoch: current.fileEpoch, n: session.n + 1 }
-  asked.clear()
-  out.clear()
-  for (const { timer } of missed.values()) if (timer) clearTimeout(timer)
-  missed.clear()
-  const stale = `${session.n - 1}/`
-  queueMicrotask(() => {
-    for (const map of [known, freed]) {
-      for (const key of [...map.keys()]) if (key.startsWith(stale)) map.delete(key)
+class DrawnFile {
+  private held: string | null = null
+  private asking = false
+  private tries = 0
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private redraw: (() => void) | null = null
+  private readonly drawn = createSubscriber((redraw) => {
+    this.redraw = redraw
+    const online = () => {
+      this.tries = 0
+      this.ask()
+    }
+    window.addEventListener('online', online)
+    this.ask()
+    return () => {
+      this.redraw = null
+      window.removeEventListener('online', online)
+      clearTimeout(this.timer)
     }
   })
-}
-function ask(chat: string, hash: string, key: string): void {
-  const asking = session
-  const answered = (url: string | null) => {
-    if (session !== asking) return
-    out.delete(key)
-    if (url) {
-      missed.delete(key)
-      known.set(key, url)
-    } else miss(key)
+  constructor(private readonly fetched: () => Promise<string | null>) {}
+  get url(): string | null {
+    this.drawn()
+    return this.held
   }
-  out.add(key)
-  queueMicrotask(() => {
-    if (session === asking && !freed.has(key)) freed.set(key, 0)
-  })
-  void store()
-    .fileUrl(chat, hash)
-    .then(answered, () => answered(null))
-}
-function miss(key: string): void {
-  const was = missed.get(key)
-  if (was?.timer) clearTimeout(was.timer)
-  const tries = (was?.tries ?? 0) + 1
-  const wait = Math.min(FIRST_WAIT * 2 ** (tries - 1), LONGEST_WAIT) * (0.75 + Math.random() / 2)
-  missed.set(key, { tries, timer: setTimeout(() => free(key), wait) })
-  if (!listening && typeof window !== 'undefined') {
-    listening = true
-    window.addEventListener('online', again)
+  private ask(): void {
+    if (this.held !== null || this.asking) return
+    clearTimeout(this.timer)
+    this.asking = true
+    void this.fetched()
+      .catch(() => null)
+      .then((url) => {
+        this.asking = false
+        this.held = url
+        if (!this.redraw) return
+        if (url !== null) this.redraw()
+        else this.timer = setTimeout(() => this.ask(), this.nextWait())
+      })
+  }
+  private nextWait(): number {
+    return Math.min(FIRST_WAIT * 2 ** this.tries++, LONGEST_WAIT) * (0.75 + Math.random() / 2)
   }
 }
-function free(key: string): void {
-  const was = missed.get(key)
-  if (was) was.timer = null
-  asked.delete(key)
-  freed.set(key, (freed.get(key) ?? 0) + 1)
+interface Session {
+  from: Chats
+  me: string | null
+  epoch: number
+  files: Record<string, DrawnFile>
 }
-function again(): void {
-  for (const [key, was] of missed) {
-    if (out.has(key) || !asked.has(key)) continue
-    if (was.timer) clearTimeout(was.timer)
-    was.tries = 0
-    free(key)
-  }
+let session: Session | null = null
+export function fileUrl(chat: string, hash: string): string | null {
+  const from = store()
+  const { me, fileEpoch: epoch } = from
+  if (session?.from !== from || session.me !== me || session.epoch !== epoch) session = { from, me, epoch, files: {} }
+  return (session.files[`${chat}/${hash}`] ??= new DrawnFile(() => from.fileUrl(chat, hash))).url
 }
 export function saveFile(event: MouseEvent, chat: string, file: { name: string; hash: string }): void {
   event.preventDefault()

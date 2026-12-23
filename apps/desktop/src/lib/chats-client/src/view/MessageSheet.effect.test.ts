@@ -1,9 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ChatPage } from './chat.svelte'
 import { messageMenu } from './message-menu'
-import { LUCILE, seeded } from './seed'
-import { useStore } from './source.svelte'
+import { seeded } from './seed'
 
 const MessageSheet = (await import('./MessageSheet.svelte')).default
 let shown: ReturnType<typeof mount> | undefined
@@ -13,11 +11,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 function held() {
-  const { store, thesis } = seeded()
-  useStore(store)
-  const page = new ChatPage(thesis)
-  const message = page.messages.find((one) => one.author === LUCILE && !one.deleted)
-  if (!message) throw new Error('no message of Lucile')
+  const { page, theirs: message } = seeded()
   const ran: string[] = []
   const closed = vi.fn()
   const more = vi.fn()

@@ -16,7 +16,8 @@
   import { PhoneHeader } from '../../../phone-kit/src/api'
   import { membersOpen } from './members-open.svelte'
   import { accountOf, faceOf, nameOf } from './people'
-  import { grouped, linesOf, type Listed, listedOf, placed, type Rank, visible } from './roster'
+  import { grouped, linesOf, type Listed, listedOf, type Rank } from './roster'
+  import { Heights } from './window'
 
   const {
     page,
@@ -51,14 +52,9 @@
   }
   const listed = $derived(listedOf(page.view.members, (who) => nameOf(who, page.members, space), presenceOf))
   const groups = $derived(grouped(listed, filter))
-  const laid = $derived(placed(linesOf(groups), HEIGHTS))
-  const shown = $derived(
-    visible(laid.rows, top - HEIGHTS.member * SPARE, top + height + HEIGHTS.member * SPARE).map((row) =>
-      row.line.kind === 'group'
-        ? { key: `g:${row.line.rank}`, top: row.top, height: row.height, group: row.line }
-        : { key: row.line.member.who, top: row.top, height: row.height, member: row.line.member },
-    ),
-  )
+  const lines = $derived(linesOf(groups))
+  const heights = $derived(new Heights(lines.map((line) => HEIGHTS[line.kind])))
+  const drawn = $derived(heights.span(top, height, HEIGHTS.member * SPARE))
   const RANK_WORDS: Record<Rank, string> = { owner: 'Owners', member: 'Members', bot: 'Bots' }
   $effect(() => (sheet ? overlays.show(onclose, () => [panel]) : undefined))
   $effect(() => closeOnBack(sheet, onclose))
@@ -157,32 +153,34 @@
     bind:clientHeight={height}
     onscroll={(event) => (top = event.currentTarget.scrollTop)}
   >
-    {#if laid.rows.length}
-      <div class="room" style:height="{laid.total}px">
-        {#each shown as row (row.key)}
-          {#if 'group' in row}
-            <h3 class="group" style:top="{row.top}px" style:height="{row.height}px">
-              <span class="group-name">{RANK_WORDS[row.group.rank]}</span>
-              <span class="group-count">{localNumber(row.group.count)}</span>
+    {#if lines.length}
+      <div class="room" style:height="{heights.total}px">
+        {#each lines.slice(drawn.from, drawn.to) as line, at (line.kind === 'group' ? line.rank : line.member.who)}
+          {@const top = heights.top(drawn.from + at)}
+          {#if line.kind === 'group'}
+            <h3 class="group" style:top="{top}px" style:height="{HEIGHTS.group}px">
+              <span class="group-name">{RANK_WORDS[line.rank]}</span>
+              <span class="group-count">{localNumber(line.count)}</span>
             </h3>
           {:else}
+            {@const member = line.member}
             <button
               type="button"
               role="listitem"
               class="member"
-              data-who={row.member.who}
-              style:top="{row.top}px"
-              style:height="{row.height}px"
-              onclick={(event) => press(event, row.member)}
-              oncontextmenu={(event) => showMenu(event, row.member)}
+              data-who={member.who}
+              style:top="{top}px"
+              style:height="{HEIGHTS.member}px"
+              onclick={(event) => press(event, member)}
+              oncontextmenu={(event) => showMenu(event, member)}
             >
               <Avatar
-                face={faceOf(row.member.who, page.members, space)}
+                face={faceOf(member.who, page.members, space)}
                 size={32}
-                status={statusOf(row.member.who, row.member.presence)}
+                status={statusOf(member.who, member.presence)}
               />
               <span class="words">
-                <span class="name">{row.member.name}</span>
+                <span class="name">{member.name}</span>
               </span>
             </button>
           {/if}

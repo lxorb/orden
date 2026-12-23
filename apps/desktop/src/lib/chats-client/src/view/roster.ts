@@ -1,4 +1,5 @@
 import type { Who } from '@orden/chats'
+import { folded } from '@orden/chats/search'
 import type { Presence } from '../../../accounts/src/api'
 import type { ChatMember } from '../shapes'
 
@@ -31,21 +32,14 @@ export function listedOf(
     presence: presence(one.who),
   }))
 }
-function fold(text: string): string {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-}
-function matches(member: Listed, filter: string): boolean {
-  const wanted = fold(filter.trim())
-  if (!wanted) return true
-  return fold(member.name).includes(wanted)
-}
 const ORDER: Record<Presence, number> = { active: 0, away: 1, offline: 2 }
 function standing(member: Listed): number {
   return member.presence ? ORDER[member.presence] : 2
 }
 export function grouped(list: readonly Listed[], filter = ''): Group[] {
   const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-  const kept = list.filter((one) => matches(one, filter))
+  const wanted = folded(filter.trim())
+  const kept = list.filter((one) => folded(one.name).includes(wanted))
   return RANKS.flatMap((rank) => {
     const members = kept
       .filter((one) => one.rank === rank)
@@ -58,39 +52,4 @@ export function linesOf(groups: readonly Group[]): Line[] {
     { kind: 'group', rank: group.rank, count: group.members.length },
     ...group.members.map((member) => ({ kind: 'member' as const, member })),
   ])
-}
-export interface Placed {
-  line: Line
-  top: number
-  height: number
-}
-export function placed(
-  lines: readonly Line[],
-  heights: { group: number; member: number },
-): { rows: Placed[]; total: number } {
-  let top = 0
-  const rows = lines.map((line) => {
-    const height = line.kind === 'group' ? heights.group : heights.member
-    const row = { line, top, height }
-    top += height
-    return row
-  })
-  return { rows, total: top }
-}
-export function visible(rows: readonly Placed[], from: number, to: number): Placed[] {
-  let low = 0
-  let high = rows.length
-  while (low < high) {
-    const middle = (low + high) >> 1
-    const row = rows[middle]
-    if (row && row.top + row.height <= from) low = middle + 1
-    else high = middle
-  }
-  const shown: Placed[] = []
-  for (let at = low; at < rows.length; at++) {
-    const row = rows[at]
-    if (!row || row.top >= to) break
-    shown.push(row)
-  }
-  return shown
 }

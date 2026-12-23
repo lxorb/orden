@@ -1,4 +1,5 @@
 import { type Event, type Has, hasOf, type Message, type Who } from '@orden/chats'
+import { folded } from '@orden/chats/search'
 import type { ChatRow, Refusal } from '@orden/chats/wire'
 import type { Kept } from './fold'
 
@@ -77,9 +78,6 @@ export function isMain(message: Message): boolean {
 }
 export function hasColumn(message: Message): string {
   return ` ${hasOf(message).join(' ')} `
-}
-function folded(text: string): string {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 }
 function wordsOf(text: string): string[] {
   return folded(text)

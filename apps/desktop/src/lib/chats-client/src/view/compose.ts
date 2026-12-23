@@ -1,5 +1,6 @@
 import type { Member, Who } from '@orden/chats'
 import { MOST_BODY } from '@orden/chats/limits'
+import { folded } from '@orden/chats/search'
 
 export type EnterDoes = 'send' | 'line' | 'editor'
 export function enterDoes(before: string, held: { shift: boolean; mod: boolean }): EnterDoes {
@@ -36,21 +37,14 @@ export function mentionChoices(
   me: Who | null,
   first = false,
 ): (Member | Special)[] {
-  const wanted = fold(query)
+  const wanted = folded(query)
   const named = members.filter((one) => one.who !== me)
-  const starts = named.filter((one) =>
-    [one.nick, one.name].some((name) => name !== undefined && fold(name).startsWith(wanted)),
-  )
+  const names = (one: Member) => [one.nick ?? '', one.name].map(folded)
+  const starts = named.filter((one) => names(one).some((name) => name.startsWith(wanted)))
   const inside = named.filter(
     (one) =>
       !starts.includes(one) &&
-      [one.nick, one.name].some(
-        (name) =>
-          name !== undefined &&
-          fold(name)
-            .split(/\s+/)
-            .some((word) => word.startsWith(wanted)),
-      ),
+      names(one).some((name) => name.split(/\s+/).some((word) => word.startsWith(wanted))),
   )
   const specials = (['orden', 'here', 'everyone'] as const).filter(
     (one) => one.startsWith(wanted) && (first || one !== 'orden'),
@@ -62,9 +56,6 @@ export function mentionText(choice: Member | Special): string {
 }
 export function trimmed(text: string): string {
   return text.replace(/^\s*\n/, '').replace(/\s+$/, '')
-}
-function fold(text: string): string {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 }
 export function asFile(words: string, name: string): File | null {
   return words.length > MOST_BODY ? new File([words], `${name}.md`, { type: 'text/markdown' }) : null
