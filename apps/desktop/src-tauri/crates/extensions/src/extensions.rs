@@ -48,7 +48,7 @@ fn tidied(app: &AppHandle) {
     static TIDIED: std::sync::Once = std::sync::Once::new();
     if let (Ok(root), Ok(engine)) = (root(app), orden_web::engine::root(app)) {
         TIDIED.call_once(|| {
-            let recorded = chromium::recorded(&engine);
+            let held = chromium::recorded(&engine);
             let settled = library::change(&root, |_| Ok(()));
             if let Err(why) = settled {
                 orden_base::logs::say(app, "warn", &format!("extensions: {why}"));
@@ -57,7 +57,6 @@ fn tidied(app: &AppHandle) {
                 let said = "extensions: the library is made again from the extensions on disk";
                 orden_base::logs::say(app, "warn", said);
             }
-            let held = recorded.as_deref().map(chromium::held);
             let said = format!("extensions: web data load from {held:?}");
             orden_base::logs::say(app, "info", &said);
             library::tidy_keeping(&root, held.as_deref());

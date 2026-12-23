@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager as _, Webview, WebviewBuilder, WebviewUrl,
@@ -60,58 +61,47 @@ fn is_gone(page: &Page, id: &str) -> Option<bool> {
     asked(page, &asking)?.as_bool()
 }
 fn goes(page: &Page, id: &str) -> Option<bool> {
-    for _ in 0..50 {
-        if is_gone(page, id)? {
-            return Some(true);
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    Some(false)
+    looked(50, || Some(is_gone(page, id)).filter(|gone| *gone != Some(false)))
+        .unwrap_or(Some(false))
+}
+fn looked<T>(times: u32, mut look: impl FnMut() -> Option<T>) -> Option<T> {
+    (0..times).find_map(|_| {
+        look().or_else(|| {
+            std::thread::sleep(LOOK_EVERY);
+            None
+        })
+    })
 }
 pub fn installed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
     let data = &WebData::GLOBAL;
-    let Some(all) = controlled(app, data, |page| held_in(data, page)) else {
+    let all = controlled(app, data, |page| held_in(data, page));
+    let (Some(all), Ok(root)) = (all, orden_web::engine::root(app)) else {
         static SAID: std::sync::Once = std::sync::Once::new();
-        SAID.call_once(|| {
-            orden_base::logs::say(
-                app,
-                "warn",
-                "extensions: Chromium's extensions page cannot be opened here, so only Orden's own extensions are listed",
-            );
-        });
+        let said = "extensions: Chromium's extensions page cannot be opened here, so only Orden's own extensions are listed";
+        SAID.call_once(|| orden_base::logs::say(app, "warn", said));
         return Vec::new();
     };
-    let Ok(profile) =
-        orden_web::engine::root(app).map(|root| root.join("Default").join("Extensions"))
-    else {
-        return Vec::new();
-    };
-    entries(&all, &profile)
+    entries(all, &root.join("Default").join("Extensions"))
 }
-fn entries(all: &[Value], profile: &Path) -> Vec<(Kept, PathBuf)> {
-    all.iter()
-        .filter_map(|one| {
-            let id = one["id"].as_str()?.to_owned();
-            let version = one["version"].as_str()?.to_owned();
-            let folder = match one["path"].as_str().filter(|path| !path.is_empty()) {
-                Some(path) => Some(PathBuf::from(path)).filter(|folder| folder.is_dir()),
-                None => unpacked(&profile.join(&id), &version),
-            }?;
-            let kept = Kept {
-                id,
-                store: if one["edge"].as_bool() == Some(true) {
-                    Store::Edge
-                } else {
-                    Store::Chrome
-                },
-                version,
-                enabled: one["enabled"].as_bool().unwrap_or(true),
-                pinned: true,
-                addon: None,
-            };
-            Some((kept, folder))
-        })
-        .collect()
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct Held {
+    id: String,
+    version: String,
+    enabled: bool,
+    edge: bool,
+    path: Option<PathBuf>,
+}
+fn entries(all: Vec<Held>, profile: &Path) -> Vec<(Kept, PathBuf)> {
+    let entry = |Held { id, version, enabled, edge, path }| {
+        let folder = match path {
+            Some(path) => Some(path).filter(|folder| folder.is_dir()),
+            None => unpacked(&profile.join(&id), &version),
+        }?;
+        let store = if edge { Store::Edge } else { Store::Chrome };
+        Some((Kept { id, store, version, enabled, pinned: true, addon: None }, folder))
+    };
+    all.into_iter().filter_map(entry).collect()
 }
 const LIST: &str = "Promise.all([chrome.management.getAll(), chrome.developerPrivate ? chrome.developerPrivate.getExtensionsInfo({ includeDisabled: true, includeTerminated: true }).catch(() => []) : []]).then(([all, info]) => all.filter(one => one.type === 'extension').map(one => ({ id: one.id, version: one.version, enabled: one.enabled, edge: (one.updateUrl || '').includes('edge.microsoft.com'), path: (info.find(said => said.id === one.id) || {}).path || null })))";
 fn unpacked(home: &Path, version: &str) -> Option<PathBuf> {
@@ -147,46 +137,32 @@ pub type Left = Vec<(Step, String)>;
 const UNCHANGED: &str = "the engine did not change it";
 fn refused(left: Vec<Step>, tried: &[(Step, Result<(), String>)]) -> Left {
     let with_why = |step| {
-        let result = tried.iter().find(|(one, _)| *one == step).map(|(_, result)| result.clone());
-        let why = result.and_then(Result::err).unwrap_or_else(|| UNCHANGED.to_owned());
-        (step, why)
+        let said = tried.iter().find(|(one, _)| *one == step);
+        let said = said.and_then(|(_, done)| done.clone().err());
+        (step, said.unwrap_or_else(|| UNCHANGED.to_owned()))
     };
     left.into_iter().map(with_why).collect()
 }
-fn steps(all: &[Value], wanted: &[Wanted], library: &Path, removes: bool) -> Vec<Step> {
+fn steps(all: &[Held], wanted: &[Wanted], library: &Path, removes: bool) -> Vec<Step> {
     let mut steps = Vec::new();
     for one in wanted {
-        let there = all.iter().find(|held| held["id"].as_str() == Some(one.id.as_str()));
-        let enabled = there.and_then(|held| held["enabled"].as_bool());
-        let elsewhere = |folder: &Path| {
-            there.is_none_or(|held| {
-                held["path"].as_str().is_some_and(|at| !same_folder(Path::new(at), folder))
-            })
+        let there = all.iter().find(|held| held.id == one.id);
+        let elsewhere = |folder: &PathBuf| {
+            there.is_none_or(|held| held.path.as_ref().is_some_and(|at| plain(at) != plain(folder)))
         };
-        match (&one.folder, there) {
-            (Some(folder), _) if one.on && elsewhere(folder) => {
-                steps.push(Step::Load(folder.clone()));
-                if enabled != Some(true) {
-                    steps.push(Step::Turn(one.id.clone(), true));
-                }
-            }
-            (_, Some(_)) if enabled != Some(one.on) => {
-                steps.push(Step::Turn(one.id.clone(), one.on));
-            }
-            _ => {}
+        let load = one.folder.as_ref().filter(|folder| one.on && elsewhere(folder));
+        steps.extend(load.cloned().map(Step::Load));
+        if (load.is_some() || there.is_some()) && there.is_none_or(|held| held.enabled != one.on) {
+            steps.push(Step::Turn(one.id.clone(), one.on));
         }
     }
-    if !removes {
-        return steps;
-    }
-    let inside = format!("{}\u{0}", plain(library));
-    for held in all {
-        let (Some(id), Some(at)) = (held["id"].as_str(), held["path"].as_str()) else {
-            continue;
+    if removes {
+        let inside = format!("{}\u{0}", plain(library));
+        let ours = |held: &&Held| {
+            held.path.as_ref().is_some_and(|at| plain(at).starts_with(&inside))
+                && !wanted.iter().any(|one| one.id == held.id)
         };
-        if !wanted.iter().any(|one| one.id == id) && plain(Path::new(at)).starts_with(&inside) {
-            steps.push(Step::Remove(id.to_owned()));
-        }
+        steps.extend(all.iter().filter(ours).map(|held| Step::Remove(held.id.clone())));
     }
     steps
 }
@@ -222,70 +198,42 @@ pub fn aligned(
     say("info", left.as_ref().map_or("was not reached".into(), |left| format!("lacks {left:?}")));
     left.ok_or_else(|| UNREACHED.to_owned())
 }
-pub struct Recorded {
-    pub id: String,
-    pub on: bool,
-    held: Option<PathBuf>,
+pub fn recorded(engine: &Path) -> Option<Vec<PathBuf>> {
+    let profiles = std::fs::read_dir(engine).ok()?.flatten().map(|entry| entry.path());
+    Some(recorded_in(profiles)?.into_iter().filter_map(|one| one.path).collect())
 }
-pub fn recorded(engine: &Path) -> Option<Vec<Recorded>> {
-    let profiles = std::fs::read_dir(engine)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .flat_map(|profile| [profile.clone(), profile.join("Default")]);
-    recorded_in(profiles)
-}
-fn recorded_in(profiles: impl IntoIterator<Item = PathBuf>) -> Option<Vec<Recorded>> {
+fn recorded_in(profiles: impl IntoIterator<Item = PathBuf>) -> Option<Vec<Held>> {
     let mut recorded = Vec::new();
     for file in profiles
         .into_iter()
+        .flat_map(|profile| [profile.clone(), profile.join("Default")])
         .flat_map(|profile| ["Preferences", "Secure Preferences"].map(|name| profile.join(name)))
         .filter(|file| file.is_file())
     {
-        let prefs: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
-        let Some(all) = prefs.pointer("/extensions/settings").and_then(Value::as_object) else {
-            continue;
-        };
-        recorded.extend(all.iter().map(|(id, one)| {
-            Recorded {
-                id: id.clone(),
-                on: turned_on(one),
-                held: one["path"]
-                    .as_str()
-                    .filter(|_| one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE))
-                    .map(PathBuf::from),
-            }
+        let prefs: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+        let all = prefs["extensions"]["settings"].as_object().into_iter().flatten();
+        recorded.extend(all.map(|(id, one)| {
+            let path = one["path"].as_str().filter(|_| one["location"] != FROM_THE_COMMAND_LINE);
+            let (id, path) = (id.clone(), path.map(PathBuf::from));
+            Held { id, enabled: turned_on(one), path, ..Held::default() }
         }));
     }
     Some(recorded)
 }
 pub fn already_there(profile: &Path, wanted: &[Wanted], library: &Path, removes: bool) -> bool {
-    recorded_in([profile.to_owned(), profile.join("Default")]).is_some_and(|recorded| {
-        let held: Vec<Value> = recorded
-            .iter()
-            .filter_map(|one| {
-                let path = one.held.as_ref().filter(|path| path.is_dir())?;
-                Some(json!({ "id": one.id, "enabled": one.on, "path": path.to_string_lossy() }))
-            })
-            .collect();
+    recorded_in([profile.to_owned()]).is_some_and(|mut held| {
+        held.retain(|one| one.path.as_ref().is_some_and(|path| path.is_dir()));
         steps(&held, wanted, library, removes).is_empty()
     })
 }
 fn turned_on(one: &Value) -> bool {
-    let reasons = match &one["disable_reasons"] {
-        Value::Null => true,
-        Value::Number(reasons) => reasons.as_u64() == Some(0),
-        Value::Array(reasons) => reasons.is_empty(),
-        _ => false,
-    };
-    reasons && one["state"].as_u64() != Some(0)
-}
-pub fn held(recorded: &[Recorded]) -> Vec<PathBuf> {
-    recorded.iter().filter_map(|one| one.held.clone()).collect()
+    let reasons = &one["disable_reasons"];
+    let none = reasons.is_null() || *reasons == 0 || reasons.as_array().is_some_and(Vec::is_empty);
+    none && one["state"] != 0
 }
 const FROM_THE_COMMAND_LINE: u64 = 8;
 pub fn remove(app: &AppHandle, data: &WebData, id: &str) -> Result<(), String> {
-    if id.len() != 32 || !id.bytes().all(|byte| (b'a'..=b'p').contains(&byte)) {
+    if !super::link::is_id(id) {
         return Err("that is not an extension".to_string());
     }
     controlled(app, data, |page| {
@@ -298,14 +246,11 @@ fn removed(app: &AppHandle, data: &WebData, page: &Page, id: &str) -> Result<(),
     if let Some(own) =
         borrowed(app, LEAVING, &format!("chrome-extension://{id}/manifest.json"), data)
     {
-        for _ in 0..50 {
+        looked(50, || {
             let ready = asked(&own, "typeof chrome.management?.uninstallSelf === 'function'");
-            if ready == Some(Value::Bool(true)) {
-                let _ = asked(&own, "(chrome.management.uninstallSelf(), true)");
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
+            (ready == Some(Value::Bool(true)))
+                .then(|| asked(&own, "(chrome.management.uninstallSelf(), true)"))
+        });
     }
     match goes(page, id).or_else(|| reached(app, data, |fresh| goes(fresh, id))) {
         Some(true) => Ok(()),
@@ -331,12 +276,12 @@ fn controlled<T>(
 fn reached<T>(app: &AppHandle, data: &WebData, with: impl FnOnce(&Page) -> Option<T>) -> Option<T> {
     for looks in LOOKS_AT_EACH_PAGE {
         let page = borrowed(app, CONTROL, "chrome://extensions/", data)?;
-        for _ in 0..looks {
-            match told(&page, REFUSED_OR_AT, LOOK_PATIENCE) {
-                Some(Value::Bool(true)) => return None,
-                Some(Value::String(at)) if at == page.origin => return with(&page),
-                _ => std::thread::sleep(LOOK_EVERY),
-            }
+        let there = looked(looks, || match told(&page, REFUSED_OR_AT, LOOK_PATIENCE)? {
+            Value::Bool(true) => Some(false),
+            at => (at == page.origin).then_some(true),
+        });
+        if let Some(there) = there {
+            return there.then(|| with(&page)).flatten();
         }
     }
     None
@@ -354,10 +299,9 @@ fn loaded(page: &Page, folder: &Path) -> Result<(), String> {
     said_by_load(said.as_ref())
 }
 static MET: Mutex<BTreeSet<(WebData, String)>> = Mutex::new(BTreeSet::new());
-fn held_in(data: &WebData, page: &Page) -> Option<Vec<Value>> {
-    let Value::Array(all) = asked(page, LIST)? else { return None };
-    let ids = all.iter().filter_map(|one| one["id"].as_str());
-    MET.held().extend(ids.map(|id| (data.clone(), id.to_owned())));
+fn held_in(data: &WebData, page: &Page) -> Option<Vec<Held>> {
+    let all: Vec<Held> = serde_json::from_value(asked(page, LIST)?).ok()?;
+    MET.held().extend(all.iter().map(|one| (data.clone(), one.id.clone())));
     Some(all)
 }
 fn handed(app: &AppHandle, data: &WebData, page: &Page, folder: &Path) -> Result<(), String> {
@@ -375,23 +319,16 @@ fn handed(app: &AppHandle, data: &WebData, page: &Page, folder: &Path) -> Result
     loaded(page, folder)
 }
 fn remembered(profile: &Path, id: &str) -> Option<String> {
-    let recorded = recorded_in([profile.to_owned(), profile.join("Default")])?;
-    let folder = recorded.into_iter().filter(|one| one.id == id).find_map(|one| one.held)?;
+    let recorded = recorded_in([profile.to_owned()])?;
+    let folder = recorded.into_iter().filter(|one| one.id == id).find_map(|one| one.path)?;
     let version = folder.file_name()?.to_string_lossy().to_string();
     super::library::plain_version(&version).then_some(version)
 }
 fn said_by_load(said: Option<&Value>) -> Result<(), String> {
-    let why = match said {
-        None => "Chromium did not answer",
-        Some(said) => match said["refused"].as_str().or(said["unavailable"].as_str()) {
-            None => return Ok(()),
-            Some(why) => why,
-        },
-    };
-    Err(format!("Extensions.loadUnpacked: {why}"))
-}
-fn same_folder(one: &Path, other: &Path) -> bool {
-    plain(one) == plain(other)
+    let why = said.map_or(Some("Chromium did not answer"), |said| {
+        said["refused"].as_str().or(said["unavailable"].as_str())
+    });
+    why.map_or(Ok(()), |why| Err(format!("Extensions.loadUnpacked: {why}")))
 }
 fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Option<Webview> {
     let window = app.get_window("main")?;
@@ -426,22 +363,15 @@ fn only_at(origin: &str, expression: &str) -> String {
     format!("(() => {{ if (location.origin !== {origin}) throw new Error('elsewhere'); return ({expression}) }})()")
 }
 fn told(page: &Page, expression: &str, patience: Duration) -> Option<Value> {
-    let view = match &page.shown {
-        Shown::View(view) => view,
-        Shown::Window(ask) => return ask(expression, patience),
-    };
-    let said = devtools::call(
-        view,
-        None,
-        "Runtime.evaluate",
-        &json!({ "expression": expression, "awaitPromise": true, "returnByValue": true }),
-        patience,
-    )
-    .ok()?;
-    if said.get("exceptionDetails").is_some() {
-        return None;
+    match &page.shown {
+        Shown::View(view) => evaluated(view, expression, patience),
+        Shown::Window(ask) => ask(expression, patience),
     }
-    said.get("result")?.get("value").cloned()
+}
+pub fn evaluated(view: &Webview, expression: &str, patience: Duration) -> Option<Value> {
+    let asking = json!({ "expression": expression, "awaitPromise": true, "returnByValue": true });
+    let said = devtools::call(view, None, "Runtime.evaluate", &asking, patience).ok()?;
+    said["result"].get("value").filter(|_| said.get("exceptionDetails").is_none()).cloned()
 }
 #[cfg(test)]
 mod tests {
@@ -451,15 +381,19 @@ mod tests {
         std::fs::create_dir_all(at).expect("a folder");
         at.to_path_buf()
     }
+    fn listed(said: Value) -> Vec<Held> {
+        serde_json::from_value(said).expect("Chromium's own list")
+    }
     #[test]
     fn one_from_a_store_is_read_where_chromium_unpacked_it() {
         let profile = tempfile::tempdir().expect("a profile");
         let id = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
         folder(&profile.path().join(id).join("4.9.0_0"));
         let newest = folder(&profile.path().join(id).join("4.9.0_1"));
-        let all =
-            [json!({ "id": id, "version": "4.9.0", "enabled": true, "edge": false, "path": null })];
-        let found = entries(&all, profile.path());
+        let all = listed(json!([
+            { "id": id, "version": "4.9.0", "enabled": true, "edge": false, "path": null },
+        ]));
+        let found = entries(all, profile.path());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].1, newest);
         assert_eq!(found[0].0.store, Store::Chrome);
@@ -469,14 +403,14 @@ mod tests {
         let profile = tempfile::tempdir().expect("a profile");
         let loaded = tempfile::tempdir().expect("a folder of its own");
         let id = "ddkjiahejlhfcafbddmgiahcphecmpfh";
-        let all = [json!({
+        let all = listed(json!([{
             "id": id,
             "version": "2026.1",
             "enabled": false,
             "edge": true,
             "path": loaded.path().to_string_lossy(),
-        })];
-        let found = entries(&all, profile.path());
+        }]));
+        let found = entries(all, profile.path());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].1, loaded.path());
         assert!(!found[0].0.enabled);
@@ -485,11 +419,11 @@ mod tests {
     #[test]
     fn one_whose_files_are_nowhere_is_left_out() {
         let profile = tempfile::tempdir().expect("a profile");
-        let all = [
-            json!({ "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "version": "1", "enabled": true, "path": null }),
-            json!({ "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "version": "1", "enabled": true, "path": r"C:\nowhere\at\all" }),
-        ];
-        assert!(entries(&all, profile.path()).is_empty());
+        let all = listed(json!([
+            { "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "version": "1", "enabled": true, "path": null },
+            { "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "version": "1", "enabled": true, "path": r"C:\nowhere\at\all" },
+        ]));
+        assert!(entries(all, profile.path()).is_empty());
     }
     #[test]
     fn a_web_data_that_holds_an_extension_where_orden_keeps_it_is_never_handed_it_again() {
@@ -505,8 +439,8 @@ mod tests {
             on,
         };
         let held = |letter: &str, folder: Option<&Path>, enabled: bool| {
-            let path = folder.map(|at| at.to_string_lossy());
-            json!({ "id": id(letter), "enabled": enabled, "path": path })
+            let path = folder.map(Path::to_path_buf);
+            Held { id: id(letter), enabled, path, ..Held::default() }
         };
         let spelled = format!("{}{}", kept.join(".").display(), std::path::MAIN_SEPARATOR);
         let all = [
@@ -564,9 +498,9 @@ mod tests {
         let (older, newer) = (folder(&home.path().join("1.0")), folder(&home.path().join("1.1")));
         let id = "a".repeat(32);
         let holds = |at: &Path, on: bool| {
-            vec![json!({ "id": id, "enabled": on, "path": at.to_string_lossy() })]
+            listed(json!([{ "id": id, "enabled": on, "path": at.to_string_lossy() }]))
         };
-        let problem = |now: &[Value], on: bool, said: Result<(), &str>| {
+        let problem = |now: &[Held], on: bool, said: Result<(), &str>| {
             let wanted = [Wanted { id: id.clone(), folder: Some(newer.clone()), on }];
             let tried = [Step::Load(newer.clone()), Step::Turn(id.clone(), on)]
                 .map(|step| (step, said.map_err(str::to_owned)));
@@ -595,7 +529,7 @@ mod tests {
         write(engine.path().join("store-note_x").join("Secure Preferences"), "/kept/a/0.9", 4);
         write(engine.path().join("app").join("Preferences"), "/kept/a/0.8", 8);
         orden_base::paths::put(engine.path().join("Local State"), "{}").expect("a file");
-        let mut still = held(&recorded(engine.path()).expect("every web data read"));
+        let mut still = recorded(engine.path()).expect("every web data read");
         still.sort();
         assert_eq!(still, [PathBuf::from("/kept/a/0.9"), PathBuf::from("/kept/a/1.0")]);
         orden_base::paths::put(engine.path().join("app").join("Preferences"), "{\"extensions\": {")
@@ -614,7 +548,7 @@ mod tests {
             r#"{"manifest_version": 3, "name": "x", "version": "1.0"}"#,
         )
         .expect("a manifest");
-        let held = [json!({ "id": id, "enabled": true, "path": at.to_string_lossy() })];
+        let held = listed(json!([{ "id": id, "enabled": true, "path": at.to_string_lossy() }]));
         let entry = |version: &str| {
             format!(
                 r#"[{{"id":"{id}","store":"chrome","version":"{version}","enabled":true,"pinned":true}}]"#
@@ -625,10 +559,8 @@ mod tests {
         orden_base::paths::put(&library, entry("1.0")).expect("a library");
         assert_eq!(steps(&held, &wanted().expect("read"), root, true), []);
         let bare = folder(&root.join("b".repeat(32)).join("1.0"));
-        let both = [
-            held[0].clone(),
-            json!({ "id": "b".repeat(32), "enabled": true, "path": bare.to_string_lossy() }),
-        ];
+        let other = Held { id: "b".repeat(32), path: Some(bare), ..held[0].clone() };
+        let both = [held[0].clone(), other];
         orden_base::paths::put(&library, entry("1.0-beta")).expect("an entry it cannot take");
         assert!(wanted().is_err());
         for damaged in [true, false] {
@@ -646,7 +578,7 @@ mod tests {
     }
     #[test]
     fn whether_a_web_data_keeps_an_extension_on_is_read_from_its_preferences() {
-        let engine = tempfile::tempdir().expect("an engine folder");
+        let profile = tempfile::tempdir().expect("a profile");
         let settings = json!({
             "a".repeat(32): { "path": "/kept/a/1.0", "location": 4, "disable_reasons": [] },
             "b".repeat(32): { "path": "/kept/b/1.0", "location": 4, "disable_reasons": [1] },
@@ -655,14 +587,12 @@ mod tests {
             "e".repeat(32): { "path": "/kept/e/1.0", "location": 4, "state": 0 },
             "f".repeat(32): { "path": "/kept/f/1.0", "location": 4, "state": 1 },
         });
-        let profile = engine.path().join("Default");
-        std::fs::create_dir_all(&profile).expect("a profile");
         let prefs = json!({ "extensions": { "settings": settings } }).to_string();
-        orden_base::paths::put(profile.join("Preferences"), prefs).expect("preferences");
-        let mut on: Vec<String> = recorded(engine.path())
+        orden_base::paths::put(profile.path().join("Preferences"), prefs).expect("preferences");
+        let mut on: Vec<String> = recorded_in([profile.path().to_owned()])
             .expect("read")
             .into_iter()
-            .filter(|one| one.on)
+            .filter(|one| one.enabled)
             .map(|one| one.id)
             .collect();
         on.sort();
