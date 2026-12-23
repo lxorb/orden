@@ -17,7 +17,7 @@ import {
   type Write,
 } from '../src/api'
 import type { TimeDisk } from '../src/disk'
-import type { Row } from '../src/ledger'
+import { memoryDisk as memory } from '../src/fake-disk'
 import { TimeStore } from '../src/store.svelte'
 import { csvOf, jsonOf, recordsIn } from '../src/written'
 
@@ -179,23 +179,6 @@ describe('the day in numbers, for the pie', () => {
     expect(dayTotals(spans, next, next + 5 * H)).toEqual({ slices: [{ activity: 'night', ms: 2 * H }], ms: 2 * H })
   })
 })
-function memory(name: string): TimeDisk {
-  const rows: Record<string, Row> = {}
-  return {
-    name,
-    rows: () => Promise.resolve(Object.values(rows)),
-    put: (list) => {
-      for (const one of list) rows[`${one.kind}:${one.id}`] = one
-      return Promise.resolve()
-    },
-    read: () => Promise.resolve(undefined),
-    keep: () => Promise.resolve(),
-    clear: () => Promise.resolve(),
-    minutes: () => Promise.resolve([]),
-    keepMinutes: () => Promise.resolve(),
-    close: () => undefined,
-  }
-}
 describe('an edit to the schedule that removes or cuts recorded time can be taken back', () => {
   async function opened(name: string) {
     const store = new TimeStore(() => Promise.resolve(memory(name)))

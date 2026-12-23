@@ -372,23 +372,51 @@ describe('the time a person records', () => {
     expect(two.span(timer.id)?.end).toBe(30 * M)
     expect(one.span(timer.id)?.end).toBe(30 * M)
   })
-  test('a window keeps its own later change over an older one heard from another', async () => {
+  test('two windows that change one entry at once both show the one that is on the disk', async () => {
     const who = owner()
     const one = await opened(who, null)
     const two = await opened(who, null)
     const span = one.addSpan({ start: 0, end: M, note: 'first' })
     await vi.waitFor(() => expect(two.span(span.id)?.note).toBe('first'))
-    const at = Date.now()
-    const now = vi.spyOn(Date, 'now')
-    now.mockReturnValue(at + 60_000)
-    two.changeSpan(span.id, { note: 'later' })
-    now.mockReturnValue(at + 30_000)
-    one.changeSpan(span.id, { note: 'earlier' })
-    now.mockRestore()
-    await vi.waitFor(() => expect(one.span(span.id)?.note).toBe('later'))
-    await new Promise((go) => setTimeout(go, 20))
-    expect(two.span(span.id)?.note).toBe('later')
+    two.changeSpan(span.id, { note: 'two' })
+    one.changeSpan(span.id, { note: 'one' })
+    await new Promise((go) => setTimeout(go, 50))
+    const kept = (await opened(who, null)).span(span.id)?.note
+    expect([one.span(span.id)?.note, two.span(span.id)?.note]).toEqual([kept, kept])
   })
+  test.each(['', 'the account was not reached again', 'the disk refused the page'])(
+    'an entry changed while it is sent is on the disk as changed, and nothing of another device is lost (%s)',
+    async (then) => {
+      const who = owner()
+      const server = new FakeTimeServer()
+      const store = await opened(who, server)
+      await store.exchange()
+      const span = store.addSpan({ start: M, end: 10 * M, note: 'before' })
+      const sent = store.addSpan({ start: 20 * M, end: 30 * M, note: 'sent' })
+      await store.keeps(() => null)
+      const pull = vi.spyOn(server, 'pull').mockImplementationOnce(async () => {
+        await store.keeps(() => store.changeSpan(span.id, { note: 'after' }))
+        await server.push([{ kind: 'span', id: sent.id, value: { start: 20 * M, end: 30 * M, note: 'theirs' } }])
+        if (then === 'the account was not reached again') throw new Error('offline')
+        pull.mockRestore()
+        const page = await server.pull(0)
+        if (then !== 'the disk refused the page') return page
+        const refusing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => {
+          refusing.mockRestore()
+          throw new Error('disk full')
+        })
+        return page
+      })
+      await store.exchange()
+      pull.mockRestore()
+      const again = await opened(who, null)
+      expect(again.span(span.id)?.note).toBe('after')
+      await again.opened({ owner: who, server, device: 'here' })
+      await again.exchange()
+      expect([again.span(span.id)?.note, again.span(sent.id)?.note]).toEqual(['after', 'theirs'])
+      expect(server.entries.get(`span:${sent.id}`)?.value?.note).toBe('theirs')
+    },
+  )
   test('a window opened as another writes still hears what it wrote', async () => {
     const who = owner()
     const one = await opened(who, null)

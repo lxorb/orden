@@ -1,92 +1,94 @@
 import { describe, expect, test } from 'vitest'
+import { memoryDisk } from './fake-disk'
 import { FakeTimeServer, OLD_SERVER } from './fake-server'
 import { exchange } from './exchange'
-import { Ledger } from './ledger'
+import { type Key, Ledger, type Row } from './ledger'
 import { activityOf, spanOf } from './records'
 
-const entry = (id: string, value: Record<string, unknown> | null, seq: number) => ({
-  kind: 'span',
-  id,
-  value,
-  seq,
-  at: seq,
-})
+const row = (id: string, note: string, dirty = 1): Row => ({ kind: 'span', id, value: { note }, dirty, at: 0 })
 describe('the ledger of time records', () => {
-  test('takes what the account says about a record it has no change of its own to', () => {
+  test('shows a change before the disk has it, and what the disk holds once it refused', () => {
     const ledger = new Ledger()
-    ledger.pulled([entry('a', { start: 1 }, 1)])
-    expect(ledger.get('span', 'a')?.value).toEqual({ start: 1 })
-  })
-  test('keeps a change not sent yet over what the account says', () => {
-    const ledger = new Ledger()
-    ledger.write('span', 'a', { start: 5 }, 0)
-    ledger.pulled([entry('a', { start: 1 }, 1)])
-    expect(ledger.get('span', 'a')?.value).toEqual({ start: 5 })
-  })
-  test('counts a change sent only when nothing newer was written while it went', () => {
-    const ledger = new Ledger()
-    const first = ledger.write('span', 'a', { start: 1 }, 0)
-    ledger.write('span', 'a', { start: 2 }, 0)
-    expect(ledger.sent([first])).toEqual([])
-    expect(ledger.pending(10)).toHaveLength(1)
-  })
-  test('holds a taken-away record as a tombstone, and lists only the live ones', () => {
-    const ledger = new Ledger()
-    ledger.write('span', 'a', { start: 1 }, 0)
-    ledger.write('span', 'a', null, 0)
-    ledger.write('span', 'b', { start: 1 }, 0)
-    expect(ledger.live('span').map((one) => one.id)).toEqual(['b'])
-    expect(ledger.pending(10).map((one) => one.id)).toEqual(['a', 'b'])
-  })
-  test('goes on numbering its changes after the ones it was opened with', () => {
-    const ledger = new Ledger([{ kind: 'span', id: 'a', value: {}, dirty: 7, at: 0 }])
-    expect(ledger.write('span', 'b', {}, 0).dirty).toBe(8)
+    ledger.take([row('a', 'held', 0)])
+    const change = ledger.write('span', 'a', null, 0)
+    expect(ledger.live('span')).toEqual([])
+    ledger.take([row('a', 'heard', 0)])
+    expect(ledger.live('span')).toEqual([])
+    ledger.answered([change])
+    expect(ledger.get('span', 'a')?.value).toEqual({ note: 'heard' })
   })
 })
 describe('trading time records with the account', () => {
-  test('sends what is pending, then takes every page since the cursor', async () => {
-    const server = new FakeTimeServer()
-    await server.push([{ kind: 'span', id: 'theirs', value: { start: 2 } }])
-    const ledger = new Ledger()
-    ledger.write('span', 'mine', { start: 1 }, 0)
-    const done = await exchange(ledger, server, 0)
-    expect(done.cursor).toBe(2)
-    expect(ledger.pending(10)).toEqual([])
-    expect(
-      ledger
-        .live('span')
-        .map((one) => one.id)
-        .sort(),
-    ).toEqual(['mine', 'theirs'])
-  })
-  test('two devices end with the same records, the later write of one record winning', async () => {
-    const server = new FakeTimeServer()
-    const one = new Ledger()
-    const other = new Ledger()
-    one.write('span', 'a', { start: 1 }, 0)
-    const cursors = [(await exchange(one, server, 0)).cursor, (await exchange(other, server, 0)).cursor]
-    other.write('span', 'a', { start: 9 }, 0)
-    one.write('span', 'b', { start: 3 }, 0)
-    cursors[1] = (await exchange(other, server, cursors[1] ?? 0)).cursor
-    cursors[0] = (await exchange(one, server, cursors[0] ?? 0)).cursor
-    await exchange(other, server, cursors[1])
-    const seen = (ledger: Ledger) =>
-      ledger
-        .live('span')
-        .map((row) => [row.id, row.value.start])
-        .sort()
-    expect(seen(one)).toEqual([
-      ['a', 9],
-      ['b', 3],
-    ])
-    expect(seen(other)).toEqual(seen(one))
+  test('in any order of what two windows of one disk and another device do, the disk ends with what the account has', async () => {
+    const KEYS: Key[] = [
+      { kind: 'span', id: 'a' },
+      { kind: 'span', id: 'b' },
+    ]
+    for (let seed = 1; seed <= 3000; seed += 1) {
+      let state = seed
+      const any = (below: number) => (state = (state * 48_271) % 2_147_483_647) % below
+      const server = new FakeTimeServer()
+      const disk = memoryDisk('one')
+      const waiting: (() => void)[] = []
+      const turn = () => new Promise<void>((go) => waiting.push(go))
+      const slowly =
+        <Given extends unknown[], Answer>(run: (...given: Given) => Promise<Answer>) =>
+        async (...given: Given) => {
+          await turn()
+          const answer = await run(...given)
+          await turn()
+          return answer
+        }
+      const slowDisk = { rows: slowly(disk.rows), put: slowly(disk.put), cursor: slowly(disk.cursor) }
+      const slowServer = {
+        pull: slowly((since: number) => server.pull(since)),
+        push: slowly((changes: Parameters<FakeTimeServer['push']>[0]) => server.push(changes)),
+      }
+      const trade = () =>
+        exchange(
+          slowDisk,
+          slowServer,
+          () => KEYS,
+          () => undefined,
+        )
+      let windows = 0
+      let written = 0
+      for (let step = 0; step < 60; step += 1) {
+        const doing = any(12)
+        const id = any(2) ? 'a' : 'b'
+        if (doing === 0) await disk.put([row(id, `here ${(written += 1)}`)])
+        else if (doing === 1) await server.push([{ kind: 'span', id, value: { note: `there ${(written += 1)}` } }])
+        else if (doing === 2 && windows < 2) {
+          windows += 1
+          void trade().finally(() => (windows -= 1))
+        } else waiting.splice(any(waiting.length || 1), 1)[0]?.()
+        await new Promise((go) => setImmediate(go))
+      }
+      while (windows) {
+        waiting.shift()?.()
+        await new Promise((go) => setImmediate(go))
+      }
+      await exchange(
+        disk,
+        server,
+        () => KEYS,
+        () => undefined,
+      )
+      const held = (await disk.rows()).map((one) => [one.id, one.value, one.dirty]).sort()
+      const kept = [...server.entries.values()].map((one) => [one.id, one.value, 0]).sort()
+      expect(held, `seed ${seed}`).toEqual(kept)
+    }
   })
   test('keeps everything on the device when the account has no time records yet', async () => {
-    const ledger = new Ledger()
-    ledger.write('span', 'a', { start: 1 }, 0)
-    const done = await exchange(ledger, OLD_SERVER, 4)
-    expect(done).toEqual({ cursor: 4, written: [] })
-    expect(ledger.pending(10)).toHaveLength(1)
+    const disk = memoryDisk('old')
+    await disk.put([row('a', 'mine')])
+    await exchange(
+      disk,
+      OLD_SERVER,
+      () => [{ kind: 'span', id: 'a' }],
+      () => undefined,
+    )
+    expect(await disk.rows()).toEqual([row('a', 'mine')])
   })
 })
 describe('reading a time record', () => {
