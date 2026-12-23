@@ -14,9 +14,15 @@ export function handing(typed: () => string, cut: (length: number) => void): (ha
     return ok
   }
   return (hand) => {
-    const [all, before] = [typed(), asked.join('')]
-    const words = all.startsWith(before) ? all.slice(before.length) : all
-    if (words.trim()) asked = [...asked, words]
+    let rest = typed()
+    const still: string[] = []
+    for (const words of asked) {
+      const there = rest.startsWith(words)
+      if (!there && still.length) break
+      still.push(words)
+      if (there) rest = rest.slice(words.length)
+    }
+    asked = rest.trim() ? [...still, rest] : still
     by = hand
     return (going ??= each().finally(() => (going = null)))
   }
