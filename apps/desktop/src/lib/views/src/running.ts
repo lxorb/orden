@@ -24,6 +24,7 @@ import { notify } from '../../notify/src/api'
 import { rows, noteRowsOf, type RowsChange } from '../../rows/src/api'
 import { basesOn } from '../../gates/src/api'
 import { workspace } from '../../workspace/src/api'
+import { joinLast } from '../../file-undo/src/api'
 import { changeText, writeIfAbsent } from '../../file-writes/src/api'
 import { writeEach } from './act'
 import { type HeldBase, planned } from './automate'
@@ -146,10 +147,9 @@ async function run(space: string, path: string, removed: readonly Row[]) {
   const today = todayHere()
   const context = contextFor({ rows: all, today, now: nowHere() })
   const plan = planned(bases, removed, rowsOf(space, path), all, context, clock())
-  for (const write of plan.writes) ours.add(keyOf(write.row.space, write.row.path))
-  if (plan.writes.length && !(await writeEach(plan.writes, true))) {
-    for (const write of plan.writes) ours.delete(keyOf(write.row.space, write.row.path))
-  }
+  const changing = ({ space, path }: Row) => ours.add(keyOf(space, path))
+  if (await writeEach(plan.writes, changing)) await joinLast(workspace.undone)
+  else for (const { row } of plan.writes) ours.delete(keyOf(row.space, row.path))
   for (const move of plan.moves) {
     const said = move.folder.replace(/^\/+|\/+$/g, '')
     const inside = said ? insideOnly(said) : ''

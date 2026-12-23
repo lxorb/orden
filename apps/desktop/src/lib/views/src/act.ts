@@ -1,4 +1,4 @@
-import { gatherLast, joinLast } from '../../file-undo/src/api'
+import { gatherLast } from '../../file-undo/src/api'
 import type { Row } from '@orden/bases'
 import { blockIds, freeBlockId } from '@orden/markdown/links'
 import { changed, type RowChange } from '../../rows/src/api'
@@ -36,7 +36,10 @@ export async function asOneUndo(steps: readonly (() => Promise<unknown>)[]): Pro
   if (made < 2) return
   for (; made > 1; made--) if (!(await gatherLast(workspace.undone))) return
 }
-export async function writeEach(pairs: readonly { row: Row; change: RowChange }[], join = false): Promise<boolean> {
+export async function writeEach(
+  pairs: readonly { row: Row; change: RowChange }[],
+  changes?: (row: Row) => void,
+): Promise<boolean> {
   const notes = new Map<string, After>()
   for (const { row, change } of pairs) {
     const path = notePath(row)
@@ -44,12 +47,13 @@ export async function writeEach(pairs: readonly { row: Row; change: RowChange }[
     const before = notes.get(path) ?? ((now) => now)
     notes.set(path, (now) => {
       const next = before(now)
-      return next === null ? null : (changed(next, row, change) ?? next)
+      const made = next === null ? null : changed(next, row, change)
+      if (made === null || made === next) return next
+      changes?.(row)
+      return made
     })
   }
-  if (!(await rewrite(notes))) return false
-  if (join) await joinLast(workspace.undone)
-  return true
+  return rewrite(notes)
 }
 export const writeRow = (row: Row, change: RowChange): Promise<boolean> => writeEach([{ row, change }])
 async function rewriteTask(

@@ -2,7 +2,7 @@ import type { Entry } from '@orden/contracts'
 import { type Base, readBase, writeBase } from '@orden/bases'
 import { links } from '../../link-index/src/api'
 import { relativeTo } from '../../platform/src/api'
-import { noteText, workspace, writeNoteText } from '../../workspace/src/api'
+import { replaceInNotes, workspace } from '../../workspace/src/api'
 import { drawnFences } from './drawn-fences'
 
 function movedId(id: string, from: string, to: string): string {
@@ -64,10 +64,9 @@ export async function orderMoved(tree: Entry, root: string, from: string, to: st
   if (!was || !now || was === now) return
   const files = baseFiles(tree).map((path) => ({ path: movedPath(path, from, to), fenced: false }))
   const notes = links.basesIn(root).map((path) => ({ path: movedPath(path, from, to), fenced: true }))
-  for (const { path, fenced } of [...files, ...notes]) {
-    const before = await noteText(workspace, path)
-    if (!before?.includes(was)) continue
-    const after = movedWords(before, fenced, was, now)
-    if (after !== null && after !== before) await writeNoteText(workspace, path, before, after, { undoable: false })
-  }
+  const changes = [...files, ...notes].map(({ path, fenced }) => ({
+    path,
+    make: (words: string) => (words.includes(was) ? movedWords(words, fenced, was, now) : null),
+  }))
+  await replaceInNotes(workspace, changes, { undoable: false, anyFile: true })
 }
