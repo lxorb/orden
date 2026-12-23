@@ -5,184 +5,8 @@ import { memoryStorage } from '../../../../../test/disk'
 import { brokeAsMeant } from '../../../../../test/invariants'
 
 vi.hoisted(() => vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: {} })))
-const disk = vi.hoisted(() => {
-  const files = new Map<string, string | Uint8Array>()
-  const dirs = new Set<string>(['/spaces'])
-  const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
-  const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-  const under = (root: string, path: string) => path === root || path.startsWith(`${root}/`)
-  const mkdirs = (path: string) => {
-    for (let at = path; at && at !== '/'; at = parentOf(at)) {
-      if (files.has(at)) throw new Error(`${at} is a file`)
-      dirs.add(at)
-    }
-  }
-  const moveAll = (from: string, to: string) => {
-    for (const held of [files, dirs] as (Map<string, unknown> | Set<string>)[]) {
-      const keys = [...held.keys()].filter((one) => under(from, one))
-      for (const one of keys) {
-        const value = held instanceof Map ? held.get(one) : undefined
-        held.delete(one)
-        if (held instanceof Map) held.set(`${to}${one.slice(from.length)}`, value)
-        else held.add(`${to}${one.slice(from.length)}`)
-      }
-    }
-  }
-  let trashed = 0
-  const rehomed: string[] = []
-  const trash: { id: string; kind: string; name: string; from: string; trashedAt: number }[] = []
-  interface Node {
-    name: string
-    path: string
-    is_dir: boolean
-    children: Node[]
-  }
-  const tree = (root: string, hidden: boolean): Node => ({
-    name: nameOf(root),
-    path: root,
-    is_dir: true,
-    children: [...new Set([...files.keys(), ...dirs])]
-      .filter((one) => parentOf(one) === root && (hidden || !nameOf(one).startsWith('.')))
-      .sort()
-      .map((one) =>
-        dirs.has(one) ? tree(one, hidden) : { name: nameOf(one), path: one, is_dir: false, children: [] },
-      ),
-  })
-  const crate = (command: string, args: Record<string, unknown>): unknown => {
-    const path = args.path as string
-    switch (command) {
-      case 'spaces_root':
-        return '/spaces'
-      case 'list_spaces':
-        return [...dirs]
-          .filter((one) => parentOf(one) === '/spaces' && !nameOf(one).startsWith('.'))
-          .sort()
-          .map((one) => ({ name: nameOf(one), path: one }))
-      case 'create_space':
-        mkdirs(`/spaces/${String(args.name)}`)
-        return { name: args.name, path: `/spaces/${String(args.name)}` }
-      case 'read_tree': {
-        const root = args.root as string
-        if (!dirs.has(root)) throw new Error(`${root} is not a folder`)
-        return tree(root, (args.options as { showHidden?: boolean } | undefined)?.showHidden === true)
-      }
-      case 'write_note':
-        mkdirs(parentOf(path))
-        files.set(path, args.content as string)
-        return undefined
-      case 'write_bytes': {
-        const was = args.was as 'none' | { token: string } | undefined
-        if (was && String(files.get(path) ?? 'none') !== (was === 'none' ? was : was.token)) return 'changed'
-        mkdirs(parentOf(path))
-        files.set(
-          path,
-          args.bytes instanceof Uint8Array
-            ? args.bytes
-            : Uint8Array.from(atob(args.base64 as string), (one) => one.charCodeAt(0)),
-        )
-        return undefined
-      }
-      case 'read_note': {
-        const held = files.get(path)
-        if (held === undefined) throw new Error('no such note')
-        return typeof held === 'string' ? held : new TextDecoder('utf-8', { fatal: true }).decode(held)
-      }
-      case 'look_note': {
-        const held = files.get(path)
-        if (held === undefined) return { kind: 'gone' }
-        try {
-          return { kind: 'text', text: crate('read_note', args), token: String(held) }
-        } catch {
-          return { kind: 'unread', token: String(held) }
-        }
-      }
-      case 'read_file': {
-        const held = files.get(path)
-        if (held === undefined) throw new Error('no such file')
-        return (typeof held === 'string' ? new TextEncoder().encode(held) : held).slice().buffer
-      }
-      case 'copy_path': {
-        const from = args.from as string
-        const to = args.to as string
-        if (files.has(to) || dirs.has(to)) throw new Error('something already lives there')
-        mkdirs(parentOf(to))
-        for (const one of [...dirs]) if (under(from, one)) dirs.add(`${to}${one.slice(from.length)}`)
-        for (const [one, held] of [...files]) {
-          if (under(from, one)) files.set(`${to}${one.slice(from.length)}`, held)
-        }
-        return undefined
-      }
-      case 'rehome_snapshots':
-        rehomed.push(`${String(args.from)} -> ${String(args.to)}`)
-        return 1
-      case 'root_identity':
-        return dirs.has(path) ? 'disk' : null
-      case 'path_taken':
-      case 'file_there':
-        return files.has(path) || dirs.has(path)
-      case 'file_stamp': {
-        const held = files.get(path)
-        return held === undefined ? null : { modified: 1, created: 2, len: held.length }
-      }
-      case 'delete_note':
-        files.delete(path)
-        return undefined
-      case 'create_folder':
-        mkdirs(path)
-        return undefined
-      case 'remove_empty_folder':
-        if ([...files.keys(), ...dirs].some((one) => one.startsWith(`${path}/`))) return 'filled'
-        dirs.delete(path)
-        return null
-      case 'delete_folder':
-        for (const one of [...files.keys()]) if (under(path, one)) files.delete(one)
-        for (const one of [...dirs]) if (under(path, one)) dirs.delete(one)
-        return undefined
-      case 'rename_note':
-        moveAll(args.from as string, args.to as string)
-        return undefined
-      case 'trash_item': {
-        const id = `t${String((trashed += 1))}`
-        moveAll(path, `/spaces/.trash/${id}`)
-        const entry = {
-          id,
-          kind: args.kind as string,
-          name: nameOf(path),
-          from: path,
-          trashedAt: 1,
-        }
-        trash.push(entry)
-        return entry
-      }
-      case 'list_trash':
-        return [...trash]
-      case 'restore_trash': {
-        const at = trash.findIndex((one) => one.id === args.id)
-        const [entry] = trash.splice(at, 1)
-        if (!entry) throw new Error('nothing to restore')
-        moveAll(`/spaces/.trash/${entry.id}`, entry.from)
-        return entry.from
-      }
-      default:
-        throw new Error(`the memory crate has no ${command}`)
-    }
-  }
-  return {
-    files,
-    dirs,
-    rehomed,
-    trash,
-    crate,
-  }
-})
 vi.mock('../../../crate/src/native', () => ({
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
-    try {
-      return Promise.resolve(disk.crate(command, args))
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-    }
-  },
+  invoke: (command: string, args?: Record<string, unknown>) => disk.invoke(command, args),
 }))
 const dialogs = vi.hoisted(() => ({ opened: 0 }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({
@@ -193,17 +17,44 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 }))
 const said = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(said))
+const { MemoryCrate, insideOf } = await import('./memory')
+const disk = new MemoryCrate('/spaces')
 const { internalInvoke } = await import('./route')
+const { mountOf } = await import('./roots')
+const { convertAll, convertSpace } = await import('./convert')
+const { busy } = await import('../../../ui-kit/src/api')
 providePort('backend.internal', { invoke: internalInvoke })
-const call = <T>(command: string, args: Record<string, unknown> = {}) => internalInvoke<T>(command, args)
-function workspace(...roots: string[]) {
+type Args = Record<string, unknown>
+const call = <T>(command: string, args: Args = {}) => internalInvoke<T>(command, args)
+const read = (path: string) => call('read_note', { path })
+const put = (path: string, content: string) => call('write_note', { path, content })
+const made = async (name: string) => (await call<{ path: string }>('create_space', { name })).path
+const kept = (name: string) => `/spaces/.orden/${name}/${name}`
+const keeps = async (name: string) => {
+  const mount = mountOf(kept(name))?.mount
+  if (!mount) throw new Error(`${name} is not kept`)
+  return insideOf(mount.folder)
+}
+const entries = () => [...disk.files.keys()].filter((path) => path.includes('/.entries/'))
+const failing = (fails: (command: string, path: string) => boolean) => (command: string, args: Args) => {
+  if (fails(command, String(args.path ?? args.root))) throw new Error('in use')
+}
+const indexOf = (gen: number, ...names: string[]) =>
+  JSON.stringify({
+    index: 1,
+    gen,
+    paths: Object.fromEntries(names.map((name) => [name, { key: `${name}.k`, made: 1, modified: 1, size: 1 }])),
+    trash: [],
+  })
+const earlier = (name: string, slots: (string | Uint8Array | null)[]) => {
+  const all = { [name]: '', '.entries/A.md.k': 'a', '.entries/B.md.k': 'b' }
+  const index = slots.flatMap((held, at) => (held === null ? [] : [[`.index.${String(at)}.json`, held] as const]))
+  disk.fill(`/spaces/.orden/${name}`, { ...all, ...Object.fromEntries(index) })
+}
+function workspace(...names: string[]) {
   const said: string[] = []
   const ws = {
-    spaces: roots.map((root, at) => ({
-      id: `s${String(at)}`,
-      name: root.split('/').pop() ?? '',
-      root,
-    })),
+    spaces: names.map((name, at) => ({ id: `s${String(at)}`, name, root: `/spaces/${name}` })),
     changeSpaces(make: (all: { id: string; name: string; root: string }[]) => typeof all) {
       ws.spaces = make(ws.spaces)
     },
@@ -223,385 +74,201 @@ function workspace(...roots: string[]) {
   }
   return { ws, said }
 }
-async function tapped<T>(
-  before: (command: string, args: Record<string, unknown>) => unknown,
-  run: () => Promise<T>,
-): Promise<T> {
-  const write = disk.crate
-  disk.crate = (command, args) => write(command, (before(command, args) as typeof args | undefined) ?? args)
-  try {
-    return await run()
-  } finally {
-    disk.crate = write
-  }
-}
-const read = (path: string) => call('read_note', { path })
-const convertAll = async (ws: ReturnType<typeof workspace>['ws']) => (await import('./convert')).convertAll(ws)
-const put = (path: string, content: string) => call('write_note', { path, content })
+disk.put('/spaces', null)
 afterEach(async () => {
-  for (const space of await call<{ path: string }[]>('list_spaces')) {
-    if (space.path.includes('/.orden/')) await call('delete_space', { path: space.path })
+  for (const { path } of await call<{ path: string }[]>('list_spaces')) {
+    if (path.includes('/.orden/')) await call('delete_space', { path })
   }
-  disk.files.clear()
-  for (const one of [...disk.dirs]) if (one !== '/spaces') disk.dirs.delete(one)
-  disk.rehomed.length = 0
-  disk.trash.length = 0
+  disk.clear()
+  disk.put('/spaces', null)
   said.clear()
+  busy.clear()
 })
 describe('a new space', () => {
   test("is a folder of Orden's own, listed beside the crate's, its root a file nothing goes under", async () => {
-    disk.dirs.add('/spaces/Disk')
-    const made = await call<{ name: string; path: string }>('create_space', { name: 'Plans' })
-    expect(made).toEqual({ name: 'Plans', path: '/spaces/.orden/Plans/Plans' })
+    disk.put('/spaces/Disk', null)
+    expect(await call('create_space', { name: 'Plans' })).toEqual({ name: 'Plans', path: kept('Plans') })
     expect(await call('list_spaces')).toEqual([
       { name: 'Disk', path: '/spaces/Disk' },
-      { name: 'Plans', path: '/spaces/.orden/Plans/Plans' },
+      { name: 'Plans', path: kept('Plans') },
     ])
-    await put(`${made.path}/Work/Plan.md`, 'ship it')
-    expect(await read(`${made.path}/Work/Plan.md`)).toBe('ship it')
-    const stored = [...disk.files.keys()].filter((one) => one.includes('/.entries/'))
-    expect(stored).toHaveLength(1)
-    expect(disk.crate('read_note', { path: stored[0] })).toBe('ship it')
-    expect(() => disk.crate('write_note', { path: `${made.path}/Lost.md`, content: 'x' })).toThrow('is a file')
-    expect(await call('create_space', { name: 'Disk' })).toEqual({
-      name: 'Disk 2',
-      path: '/spaces/.orden/Disk 2/Disk 2',
-    })
+    await put(`${kept('Plans')}/Work/Plan.md`, 'ship it')
+    expect(await read(`${kept('Plans')}/Work/Plan.md`)).toBe('ship it')
+    expect(Object.values(disk.inside('/spaces/.orden/Plans/.entries'))).toEqual(['ship it'])
+    expect(() => disk.put(`${kept('Plans')}/Lost.md`, 'x')).toThrow('is a file')
+    expect(await made('Disk')).toBe(kept('Disk 2'))
   })
   test('is found where an earlier session left it, and renamed with nothing in it moving', async () => {
-    const folder = '/spaces/.orden/Plans'
-    disk.dirs.add('/spaces/.orden')
-    disk.dirs.add(folder)
-    disk.files.set(`${folder}/.entries/k1.md`, 'ship it')
-    const entry = { key: 'k1.md', made: 1, modified: 1, size: 7 }
-    disk.files.set(
-      `${folder}/.index.0.json`,
-      JSON.stringify({ index: 1, gen: 1, paths: { 'Plan.md': entry }, trash: [] }),
-    )
-    expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: `${folder}/Plans` }])
-    expect(disk.files.has(`${folder}/Plans`)).toBe(true)
-    expect(await read(`${folder}/Plans/Plan.md`)).toBe('ship it')
-    const renamed = await call<{ path: string }>('rename_space', {
-      from: `${folder}/Plans`,
-      name: 'Goals',
-    })
-    expect(renamed.path).toBe('/spaces/.orden/Goals/Goals')
-    expect(await read(`${renamed.path}/Plan.md`)).toBe('ship it')
-    expect(disk.files.get('/spaces/.orden/Goals/.entries/k1.md')).toBe('ship it')
+    earlier('Plans', [indexOf(1, 'A.md')])
+    disk.dirs.delete(kept('Plans'))
+    disk.files.delete(kept('Plans'))
+    expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: kept('Plans') }])
+    expect(disk.files.has(kept('Plans'))).toBe(true)
+    expect(await read(`${kept('Plans')}/A.md`)).toBe('a')
+    expect(await call('rename_space', { from: kept('Plans'), name: 'Goals' })).toMatchObject({ path: kept('Goals') })
+    expect(await read(`${kept('Goals')}/A.md`)).toBe('a')
+    expect(disk.files.get('/spaces/.orden/Goals/.entries/A.md.k')).toBe('a')
     expect(disk.files.has('/spaces/.orden/Goals/Plans')).toBe(false)
-    expect(await call('list_spaces')).toEqual([{ name: 'Goals', path: renamed.path }])
+    expect(await call('list_spaces')).toEqual([{ name: 'Goals', path: kept('Goals') }])
+  })
+  test('left by an earlier session is waited for and read off its index, never listed as a folder of nothing', async () => {
+    const { listInternal } = await import('./watch')
+    earlier('Plans', [indexOf(1, 'A.md')])
+    expect((await listInternal(kept('Plans')))?.map((one) => one.path)).toEqual([`${kept('Plans')}/A.md`])
+    expect(await listInternal('/spaces/Disk')).toBeNull()
   })
   test('renamed while a save is on its way, takes the save along and leaves nothing under the old name', async () => {
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await put(`${made.path}/Plan.md`, 'one')
-    const write = disk.crate
+    await made('Plans')
+    await put(`${kept('Plans')}/Plan.md`, 'one')
     let release = (): void => undefined
-    const held = new Promise<void>((done) => (release = done))
-    disk.crate = (command, args) => {
-      if (command === 'write_note' && String(args.path).includes('/.entries/')) {
-        disk.crate = write
-        return held.then(() => write(command, args))
-      }
-      return write(command, args)
-    }
-    try {
-      const saving = call('write_note', { path: `${made.path}/Plan.md`, content: 'two' })
-      const renaming = call<{ path: string }>('rename_space', { from: made.path, name: 'Goals' })
+    const slow = new Promise<void>((done) => (release = done))
+    const slowly = (command: string, args: Args) =>
+      command === 'write_note' && String(args.path).includes('Plans/.entries/') ? slow : undefined
+    await disk.during(slowly, async () => {
+      const saving = put(`${kept('Plans')}/Plan.md`, 'two')
+      const renaming = call('rename_space', { from: kept('Plans'), name: 'Goals' })
       for (let turn = 0; turn < 50 && !disk.dirs.has('/spaces/.orden/Goals'); turn += 1) {
         await new Promise((later) => setTimeout(later, 0))
       }
       release()
-      await saving
-      const renamed = await renaming
-      expect(await read(`${renamed.path}/Plan.md`)).toBe('two')
-    } finally {
-      disk.crate = write
-    }
-    const left = [...disk.files.keys(), ...disk.dirs].filter((one) => one.startsWith('/spaces/.orden/Plans'))
-    expect(left).toEqual([])
-  })
-  test('goes to Recently deleted whole and comes back from it', async () => {
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await put(`${made.path}/Plan.md`, 'ship it')
-    const item = await call<{ id: string; kind: string }>('trash_item', {
-      path: made.path,
-      kind: 'space',
+      await Promise.all([saving, renaming])
     })
-    expect(item.kind).toBe('space')
+    expect(await keeps('Goals')).toEqual({ 'Plan.md': 'two' })
+    expect(disk.has('/spaces/.orden/Plans')).toBe(false)
+  })
+  test('goes to Recently deleted whole and comes back from it, but not by one who says what it read', async () => {
+    await made('Plans')
+    await put(`${kept('Plans')}/Plan.md`, 'ship it')
+    const bin = (was?: unknown) => call<{ id: string }>('trash_item', { path: kept('Plans'), kind: 'space', was })
+    for (const was of ['none', { token: 'x' }, {}]) expect(await bin(was)).toBe('changed')
+    const item = await bin()
+    expect(item).toMatchObject({ kind: 'space' })
     expect(await call('list_spaces')).toEqual([])
     await call('restore_trash', { id: item.id })
-    expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: made.path }])
-    expect(await read(`${made.path}/Plan.md`)).toBe('ship it')
+    expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: kept('Plans') }])
+    expect(await keeps('Plans')).toEqual({ 'Plan.md': 'ship it' })
   })
-  test('is not binned by one who says what it read: a space is no file that was read, as on the desktop', async () => {
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await put(`${made.path}/Plan.md`, 'ship it')
-    for (const was of ['none', { token: 'x' }, {}]) {
-      expect(await call('trash_item', { path: made.path, kind: 'space', was })).toBe('changed')
+  test('the disk would not delete is still open, its notes read and written', async () => {
+    await made('Stays')
+    await put(`${kept('Stays')}/Plan.md`, 'ship it')
+    for (const command of ['delete_space', 'trash_item']) {
+      const refused = failing(
+        (asked, path) => path === '/spaces/.orden/Stays' && /^(delete_folder|trash_item)$/.test(asked),
+      )
+      const going = disk.during(refused, () => call(command, { path: kept('Stays'), kind: 'space' }))
+      await expect(going).rejects.toThrow('in use')
+      expect(await read(`${kept('Stays')}/Plan.md`)).toBe('ship it')
     }
-    expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: made.path }])
-    expect(await read(`${made.path}/Plan.md`)).toBe('ship it')
+    await put(`${kept('Stays')}/Plan.md`, 'shipped')
+    expect(await read(`${kept('Stays')}/Plan.md`)).toBe('shipped')
   })
-  test('takes a note in from a folder, and gives one back, bytes and all', async () => {
-    disk.dirs.add('/spaces/Disk')
-    disk.files.set('/spaces/Disk/Paper.pdf', new Uint8Array([1, 2, 3]))
-    disk.files.set('/spaces/Disk/Paper.pdf.highlights.json', '[]')
-    disk.files.set('/spaces/Disk/Work/Plan.md', 'ship it')
-    disk.dirs.add('/spaces/Disk/Work')
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await call('rename_note', { from: '/spaces/Disk/Paper.pdf', to: `${made.path}/Paper.pdf` })
-    await call('rename_note', { from: '/spaces/Disk/Work', to: `${made.path}/Work` })
-    expect(disk.files.has('/spaces/Disk/Paper.pdf')).toBe(false)
-    expect(disk.files.has('/spaces/Disk/Paper.pdf.highlights.json')).toBe(false)
-    expect(disk.dirs.has('/spaces/Disk/Work')).toBe(false)
-    expect(await call('read_highlights', { path: `${made.path}/Paper.pdf` })).toBe('[]')
-    expect(await read(`${made.path}/Work/Plan.md`)).toBe('ship it')
-    expect(new Uint8Array(await call<ArrayBuffer>('read_file', { path: `${made.path}/Paper.pdf` }))).toEqual(
-      new Uint8Array([1, 2, 3]),
-    )
-    await call('rename_note', { from: `${made.path}/Work`, to: '/spaces/Disk/Back' })
-    expect(disk.files.get('/spaces/Disk/Back/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
-    expect(await call('path_exists', { path: `${made.path}/Work` })).toBe(false)
-    const other = await call<{ path: string }>('create_space', { name: 'Other' })
-    await call('rename_note', { from: `${made.path}/Paper.pdf`, to: `${other.path}/Paper.pdf` })
-    expect(await call('read_highlights', { path: `${other.path}/Paper.pdf` })).toBe('[]')
-    expect(await call('path_exists', { path: `${made.path}/Paper.pdf` })).toBe(false)
+  test('is never moved or taken away as a folder, and nothing in it leaves the spaces (lxorb/orden-issues#2552)', async () => {
+    const path = await made('Notes')
+    await put(`${path}/Notes.md`, 'home')
+    for (const [command, args] of [
+      ['rename_note', { from: path, to: '/spaces/.orden/Notes/Overview' }],
+      ['rename_note', { from: `${path}/Notes.md`, to: '/spaces/.orden/Notes/Notes.md' }],
+      ['rename_note', { from: `${path}/Notes.md`, to: '/spaces/Disk/../Notes.md' }],
+      ['delete_folder', { path }],
+      ['remove_empty_folder', { path }],
+      ['trash_item', { path, kind: 'folder' }],
+    ] as const) {
+      await expect(call(command, args)).rejects.toThrow('is not in a space')
+    }
+    expect(await keeps('Notes')).toEqual({ 'Notes.md': 'home' })
   })
 })
-test('a kept space is never moved or taken away as a folder, and nothing in it leaves the spaces (lxorb/orden-issues#2552)', async () => {
-  const { path } = await call<{ path: string }>('create_space', { name: 'Notes' })
-  await put(`${path}/Notes.md`, 'home')
-  for (const [command, args] of [
-    ['rename_note', { from: path, to: '/spaces/.orden/Notes/Overview' }],
-    ['rename_note', { from: `${path}/Notes.md`, to: '/spaces/.orden/Notes/Notes.md' }],
-    ['rename_note', { from: `${path}/Notes.md`, to: '/spaces/Disk/../Notes.md' }],
-    ['delete_folder', { path }],
-    ['remove_empty_folder', { path }],
-    ['trash_item', { path, kind: 'folder' }],
-  ] as const) {
-    await expect(call(command, args)).rejects.toThrow('is not in a space')
-  }
-  expect(await read(`${path}/Notes.md`)).toBe('home')
-})
-describe('a note carried in from a folder', () => {
-  test('in a folder deeper than the listing reaches leaves what it could not carry where it was', async () => {
-    disk.dirs.add('/spaces/Disk')
-    disk.dirs.add('/spaces/Disk/Work')
-    disk.dirs.add('/spaces/Disk/Work/Deep')
-    disk.files.set('/spaces/Disk/Work/Plan.md', 'ship it')
-    disk.files.set('/spaces/Disk/Work/Deep/Far.md', 'far down')
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    const write = disk.crate
-    disk.crate = (command, args) => {
-      const listed = write(command, args) as { children?: { path: string; children?: unknown[] }[] }
-      if (command !== 'read_tree') return listed
-      for (const child of listed.children ?? []) child.children = []
-      return listed
-    }
-    try {
-      await call('rename_note', { from: '/spaces/Disk/Work', to: `${made.path}/Work` })
-    } finally {
-      disk.crate = write
-    }
-    expect(await read(`${made.path}/Work/Plan.md`)).toBe('ship it')
-    expect(disk.files.has('/spaces/Disk/Work/Plan.md')).toBe(false)
-    expect(disk.files.get('/spaces/Disk/Work/Deep/Far.md')).toBe('far down')
-  })
-  test('that is not UTF-8 text goes byte for byte', async () => {
+describe('a file carried in from a folder', () => {
+  test('goes byte for byte, words or not, a paper with its highlights, and comes back the same', async () => {
     const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
-    disk.dirs.add('/spaces/Disk')
-    disk.files.set('/spaces/Disk/Old.md', latin)
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    const path = `${made.path}/Old.md`
-    await call('rename_note', { from: '/spaces/Disk/Old.md', to: path })
-    expect(new Uint8Array(await call<ArrayBuffer>('read_file', { path }))).toEqual(latin)
+    const all = { 'Paper.pdf': latin, 'Paper.pdf.highlights.json': '[]', 'Old.md': latin }
+    disk.fill('/spaces/Disk', all)
+    const way = ['/spaces/Disk', await made('Plans'), await made('Other'), '/spaces/Disk']
+    for (const [at, to] of way.slice(1).entries()) {
+      for (const name of ['Paper.pdf', 'Old.md'])
+        await call('rename_note', { from: `${way[at] ?? ''}/${name}`, to: `${to}/${name}` })
+      for (const name of Object.keys(all))
+        expect(await call('file_there', { path: `${way[at] ?? ''}/${name}` })).toBe(false)
+      expect(await call('read_highlights', { path: `${to}/Paper.pdf` })).toBe(at === 2 ? null : '[]')
+    }
+    expect(disk.files.get('/spaces/Disk/Paper.pdf')).toEqual(latin)
+    expect(disk.files.get('/spaces/Disk/Old.md')).toEqual(latin)
+    expect(disk.inside('/spaces/Disk')).toMatchObject({ 'Paper.pdf.highlights.json': '[]' })
+  })
+  test('in a folder deeper than the listing reaches stays where it was', async () => {
+    disk.fill('/spaces/Disk', { 'Work/Plan.md': 'ship it', 'Work/Deep/Far.md': 'far down' })
+    await made('Plans')
+    const { invoke } = disk
+    const shallow = vi.spyOn(disk, 'invoke').mockImplementation(async (command, args) => {
+      const answer = await invoke(command, args)
+      if (command === 'read_tree') for (const child of (answer as { children: Args[] }).children) child.children = []
+      return answer
+    })
+    await call('rename_note', { from: '/spaces/Disk/Work', to: `${kept('Plans')}/Work` })
+    shallow.mockRestore()
+    expect(await keeps('Plans')).toEqual({ Work: null, 'Work/Deep': null, 'Work/Plan.md': 'ship it' })
+    expect(disk.inside('/spaces/Disk/Work')).toEqual({ Deep: null, 'Deep/Far.md': 'far down' })
   })
   test('is refused where a note of the same name, spelled another way, already lives', async () => {
-    const nfc = 'Caf\u00e9.md'
-    const nfd = 'Cafe\u0301.md'
-    disk.dirs.add('/spaces/Disk')
-    disk.files.set(`/spaces/Disk/${nfd}`, 'from the folder')
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await put(`${made.path}/${nfc}`, 'kept here')
-    await expect(call('rename_note', { from: `/spaces/Disk/${nfd}`, to: `${made.path}/${nfd}` })).rejects.toThrow(
-      'something already lives there',
-    )
-    await expect(call('copy_path', { from: `/spaces/Disk/${nfd}`, to: `${made.path}/${nfd}` })).rejects.toThrow(
-      'something already lives there',
-    )
-    expect(await read(`${made.path}/${nfc}`)).toBe('kept here')
-    expect(disk.files.get(`/spaces/Disk/${nfd}`)).toBe('from the folder')
-  })
-})
-describe('a space that is a folder', () => {
-  test('stays a folder when it shows nothing any more at the second look, as a drive that went does', async () => {
-    disk.dirs.add('/spaces/Notes')
-    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
-    const { ws, said } = workspace('/spaces/Notes')
-    const whole = disk.crate
-    ws.during = () => {
-      disk.files.delete('/spaces/Notes/Plan.md')
-      disk.crate = (command, args) => (command === 'root_identity' ? 'mount point' : whole(command, args))
+    const [nfc, nfd] = ['Caf\u00e9.md', 'Cafe\u0301.md']
+    disk.fill('/spaces/Disk', { [nfd]: 'from the folder' })
+    await made('Plans')
+    await put(`${kept('Plans')}/${nfc}`, 'kept here')
+    for (const command of ['rename_note', 'copy_path']) {
+      const going = call(command, { from: `/spaces/Disk/${nfd}`, to: `${kept('Plans')}/${nfd}` })
+      await expect(going).rejects.toThrow('something already lives there')
     }
-    try {
-      await convertAll(ws)
-      expect(said).toEqual([])
-      expect(ws.spaces[0]?.root).toBe('/spaces/Notes')
-      ws.during = () => undefined
-      disk.dirs.add('/spaces/Notes/Work')
-      const asked: string[] = []
-      disk.crate = (command, args) => {
-        asked.push(command)
-        return whole(command, args)
-      }
-      await convertAll(ws)
-      expect(asked, 'nothing is made for a folder that shows no file').not.toContain('copy_path')
-      expect(ws.spaces[0]?.root).toBe('/spaces/Notes')
-    } finally {
-      disk.crate = whole
-    }
-  })
-  test('has notes that read the same before and after it is moved, the addresses of their pictures too', async () => {
-    const { readText } = await import('../../../platform/src/api')
-    const hash = 'c3'.repeat(32)
-    disk.dirs.add('/spaces/Notes')
-    disk.files.set('/spaces/Notes/Plan.md', `![tram](assets/${hash}.png)\n`)
-    const words = `![tram](https://orden.so/i/${hash}.png)\n`
-    expect(await readText('/spaces/Notes/Plan.md')).toBe(words)
-    const { ws } = workspace('/spaces/Notes')
-    await convertAll(ws)
-    expect(ws.spaces[0]?.root).toBe('/spaces/.orden/Notes/Notes')
-    expect(await readText('/spaces/.orden/Notes/Notes/Plan.md')).toBe(words)
-  })
-  test('is copied whole, checked, and moved to its new root; the folder stays as it was', async () => {
-    const { convertAll } = await import('./convert')
-    disk.dirs.add('/spaces/Notes')
-    disk.dirs.add('/spaces/Notes/Work')
-    disk.dirs.add('/spaces/Notes/Empty')
-    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
-    disk.files.set('/spaces/Notes/Work/cat.png', new Uint8Array([1, 2]))
-    disk.files.set('/spaces/Notes/.Inbox.md', '- [ ] eggs')
-    disk.dirs.add('/spaces/Notes/.obsidian')
-    disk.files.set('/spaces/Notes/.obsidian/app.json', '{}')
-    disk.files.set('/spaces/Notes/.obsidian/workspace.json', '{}')
-    disk.files.set('/spaces/Notes/.obsidian/plugins.json', 'theirs')
-    const before = new Map(disk.files)
-    disk.files.set('/spaces/Notes/Old.md', 'old')
-    disk.files.set('/spaces/Notes/Trip', 'a file')
-    disk.files.set('/spaces/Notes/case.md', 'case')
-    const { ws, said } = workspace('/spaces/Notes')
-    ws.during = () => {
-      disk.files.set('/spaces/Notes/Plan.md', 'ship it today')
-      for (const gone of ['Old.md', 'Trip', 'case.md']) disk.files.delete(`/spaces/Notes/${gone}`)
-      disk.files.set('/spaces/Notes/Case.md', 'case')
-      disk.dirs.add('/spaces/Notes/Trip')
-      disk.files.set('/spaces/Notes/Trip/Day.md', 'a folder now')
-    }
-    await convertAll(ws)
-    const root = '/spaces/.orden/Notes/Notes'
-    expect(said).toEqual([`space /spaces/Notes -> ${root}`])
-    expect(ws.spaces[0]?.root).toBe(root)
-    expect(ws.held).toEqual(['/spaces/Notes'])
-    expect(await read(`${root}/Plan.md`)).toBe('ship it today')
-    expect(await read(`${root}/.Inbox.md`)).toBe('- [ ] eggs')
-    expect(new Uint8Array(await call<ArrayBuffer>('read_file', { path: `${root}/Work/cat.png` }))).toEqual(
-      new Uint8Array([1, 2]),
-    )
-    expect(await read(`${root}/Trip/Day.md`)).toBe('a folder now')
-    expect(await read(`${root}/Case.md`)).toBe('case')
-    expect(await call('path_exists', { path: `${root}/Old.md` })).toBe(false)
-    expect(await call('path_exists', { path: `${root}/Empty` })).toBe(true)
-    expect(await call('path_exists', { path: `${root}/.obsidian/app.json` })).toBe(true)
-    expect(await call('path_exists', { path: `${root}/.obsidian/workspace.json` })).toBe(true)
-    expect(await call('path_exists', { path: `${root}/.obsidian/plugins.json` })).toBe(false)
-    expect(await call('file_stamp', { path: `${root}/.Inbox.md` })).toEqual({ modified: 1, created: 2, len: 10 })
-    expect(disk.rehomed).toEqual([`/spaces/Notes -> ${root}`])
-    for (const [path, held] of before) {
-      if (path !== '/spaces/Notes/Plan.md') expect(disk.files.get(path)).toEqual(held)
-    }
-    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: root }])
-    const backup = [...disk.dirs].find((one) => one.startsWith('/spaces/.orden/.backups/Notes '))
-    expect(disk.files.get(`${backup ?? ''}/Plan.md`)).toBe('ship it')
-    expect(disk.files.get(`${backup ?? ''}/Work/cat.png`)).toEqual(new Uint8Array([1, 2]))
-    await convertAll(ws)
-    expect(said).toHaveLength(1)
-    await call('delete_space', { path: root })
-    expect(await call('list_spaces')).toEqual([])
-  })
-  test('a kept space the disk would not delete is still open, its notes read and written', async () => {
-    const { path: root } = await call<{ path: string }>('create_space', { name: 'Stays' })
-    await put(`${root}/Plan.md`, 'ship it')
-    for (const command of ['delete_space', 'trash_item']) {
-      const refused = (asked: string, args: Record<string, unknown>) => {
-        if (args.path === '/spaces/.orden/Stays' && /^(delete_folder|trash_item)$/.test(asked))
-          throw new Error('in use')
-      }
-      await expect(tapped(refused, () => call(command, { path: root, kind: 'space' }))).rejects.toThrow('in use')
-      expect(await read(`${root}/Plan.md`)).toBe('ship it')
-    }
-    await put(`${root}/Plan.md`, 'shipped')
-    expect(await read(`${root}/Plan.md`)).toBe('shipped')
+    expect(await keeps('Plans')).toEqual({ [nfc]: 'kept here' })
+    expect(disk.inside('/spaces/Disk')).toEqual({ [nfd]: 'from the folder' })
   })
 })
 describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-issues#2240)', () => {
-  async function kept() {
-    disk.dirs.add('/spaces/Notes')
-    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
-    await convertAll(workspace('/spaces/Notes').ws)
-  }
   const odd = new Uint8Array([0xff, 0xfe, 0x00])
+  const moved = async () => {
+    disk.fill('/spaces/Notes', { 'Plan.md': 'ship it' })
+    await convertAll(workspace('Notes').ws)
+  }
   test('is not written over when a space is removed, and the space stays', async () => {
-    await kept()
-    disk.files.set('/spaces/.orden/.retired', odd)
-    await expect(call('delete_space', { path: '/spaces/.orden/Notes/Notes' })).rejects.toThrow('will not read')
+    await moved()
+    disk.put('/spaces/.orden/.retired', odd)
+    await expect(call('delete_space', { path: kept('Notes') })).rejects.toThrow('will not read')
     expect(disk.files.get('/spaces/.orden/.retired')).toBe(odd)
-    expect(await read('/spaces/.orden/Notes/Notes/Plan.md')).toBe('ship it')
+    expect(await keeps('Notes')).toEqual({ 'Plan.md': 'ship it' })
     disk.files.delete('/spaces/.orden/.retired')
   })
-  test('stops a folder from being converted again rather than taken for empty', async () => {
-    await kept()
-    disk.dirs.add('/spaces/Other')
+  test('is never taken for empty, so no folder is moved in again', async () => {
+    await moved()
+    disk.put('/spaces/Other', null)
     for (const [list, words] of [
       ['/spaces/.orden/Notes/.from', '/spaces/Notes'],
       ['/spaces/.orden/.retired', ''],
     ] as const) {
-      disk.files.set(list, odd)
-      await expect(convertAll(workspace('/spaces/Other').ws)).rejects.toThrow('will not read')
-      disk.files.set(list, words)
+      disk.put(list, odd)
+      await expect(convertAll(workspace('Other').ws)).rejects.toThrow('will not read')
+      disk.put(list, words)
     }
-  })
-  test('nor is a folder of kept spaces that will not be listed taken for none', async () => {
-    await kept()
-    const locked = (command: string, args: Record<string, unknown>) => {
-      if (command === 'read_tree' && args.root === '/spaces/.orden') throw new Error('in use')
-    }
-    await tapped(locked, async () => {
-      await expect(call('list_spaces')).rejects.toThrow('in use')
-      await expect(call('create_space', { name: 'Notes' })).rejects.toThrow('in use')
-      await expect(convertAll(workspace('/spaces/Notes').ws)).rejects.toThrow('in use')
-    })
+    await disk.during(
+      failing((command, path) => command === 'read_tree' && path === '/spaces/.orden'),
+      async () => {
+        await expect(call('list_spaces')).rejects.toThrow('in use')
+        await expect(made('Notes')).rejects.toThrow('in use')
+        await expect(convertAll(workspace('Notes').ws)).rejects.toThrow('in use')
+      },
+    )
   })
 })
 describe('a space written out as Markdown and folders', () => {
-  const written = (folder: string) =>
-    Object.fromEntries(
-      [...disk.files]
-        .filter(([path]) => path.startsWith(`${folder}/`))
-        .map(([path, body]) => [
-          path.slice(folder.length + 1),
-          typeof body === 'string' ? body : String.fromCharCode(...body),
-        ]),
-    )
   test('is every file of a kept one, its inbox too, in a folder of its own, under names a disk can hold', async () => {
     const { exportSpaceTo } = await import('./export')
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await put(`${made.path}/Q1: costs/What? Now.md`, 'ship it')
-    await put(`${made.path}/.Inbox.md`, '- [ ] eggs')
-    await call('write_note', { path: `${made.path}/CON.md`, content: 'device', arrived: true })
-    await call('write_bytes', { path: `${made.path}/cat.png`, base64: 'AQI=' })
-    disk.dirs.add('/picked/Plans')
-    expect(await exportSpaceTo(made.path, 'Plans', '/picked')).toBe('/picked/Plans 2')
-    expect(written('/picked/Plans 2')).toEqual({
+    const root = await made('Plans')
+    await put(`${root}/Q1: costs/What? Now.md`, 'ship it')
+    await put(`${root}/.Inbox.md`, '- [ ] eggs')
+    await call('write_note', { path: `${root}/CON.md`, content: 'device', arrived: true })
+    await call('write_bytes', { path: `${root}/cat.png`, base64: 'AQI=' })
+    disk.put('/picked/Plans', null)
+    expect(await exportSpaceTo(root, 'Plans', '/picked')).toBe('/picked/Plans 2')
+    expect(disk.inside('/picked/Plans 2')).toEqual({
+      'Q1： costs': null,
       'Q1： costs/What？ Now.md': 'ship it',
       '.Inbox.md': '- [ ] eggs',
       'ＣON.md': 'device',
@@ -610,29 +277,22 @@ describe('a space written out as Markdown and folders', () => {
   })
   test('has the icon and cover of a note as front matter, bytes that are not words as they are, and nothing it is told to leave out (#1210, lxorb/orden-issues#1033)', async () => {
     const { exportSpaceTo } = await import('./export')
-    for (const dir of ['', '/Work', '/Diary']) disk.dirs.add(`/spaces/Disk${dir}`)
-    disk.files.set('/spaces/Disk/Work/Plan.md', '# Plan\n')
-    disk.files.set('/spaces/Disk/Bare.md', 'words\n')
-    disk.files.set('/spaces/Disk/.Inbox.md', '- [ ] eggs')
-    disk.files.set('/spaces/Disk/Old.md', new Uint8Array([0x43, 0x61, 0x66, 0xe9]))
-    disk.files.set('/spaces/Disk/Diary/Day.md', 'what I felt')
+    const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
+    const plain = { 'Bare.md': 'words\n', '.Inbox.md': '- [ ] eggs' }
+    disk.fill('/spaces/Disk', { ...plain, 'Work/Plan.md': '# Plan\n', 'Old.md': latin, 'Diary/Day.md': 'what I felt' })
     const meta: Record<string, Record<string, string>> = {
       'Work/Plan.md': { icon: 'rocket', 'icon-color': 'red', cover: 'cat.png' },
       'Old.md': { icon: 'rocket' },
     }
-    await exportSpaceTo(
-      '/spaces/Disk',
-      'Disk',
-      '/picked',
-      (path) => meta[path] ?? null,
-      (path) => path.startsWith('Diary/'),
-    )
-    expect(written('/picked/Disk')).toEqual({
+    const metaOf = (path: string) => meta[path] ?? null
+    await exportSpaceTo('/spaces/Disk', 'Disk', '/picked', metaOf, (path) => path.startsWith('Diary/'))
+    expect(disk.inside('/picked/Disk')).toEqual({
+      ...plain,
+      Work: null,
       'Work/Plan.md': '---\nicon: rocket\nicon-color: red\ncover: cat.png\n---\n# Plan\n',
-      'Bare.md': 'words\n',
-      '.Inbox.md': '- [ ] eggs',
-      'Old.md': 'Caf\u00e9',
+      'Old.md': new TextDecoder().decode(latin),
     })
+    expect(disk.files.get('/picked/Disk/Old.md')).toEqual(latin)
   })
   test.each([
     ['the path an agent named, with no dialog', () => Promise.resolve('/agent'), '/agent/Disk', 0],
@@ -640,323 +300,252 @@ describe('a space written out as Markdown and folders', () => {
     ['where the reader says in the dialog when no agent answered', undefined, '/shown/Disk', 1],
   ])('goes to %s (#1078)', async (_where, answer, into, shown) => {
     const { exportSpace } = await import('./export')
-    disk.dirs.add('/spaces/Disk')
-    disk.files.set('/spaces/Disk/Plan.md', 'ship it')
-    const opened = dialogs.opened
-    const out = exportSpace(
-      '/spaces/Disk',
-      'Disk',
-      () => null,
-      () => false,
-      answer,
-    )
-    expect(await out).toBe(into)
+    disk.fill('/spaces/Disk', { 'Plan.md': 'ship it' })
+    const { opened } = dialogs
+    const [metaOf, leftOut] = [() => null, () => false]
+    expect(await exportSpace('/spaces/Disk', 'Disk', metaOf, leftOut, answer)).toBe(into)
     expect(dialogs.opened - opened).toBe(shown)
     expect(disk.files.size).toBe(into ? 2 : 1)
   })
 })
-describe('a kept space the launch has not mounted yet', () => {
-  test('is waited for and read off its index, never listed as a folder of nothing', async () => {
-    const { listInternal } = await import('./watch')
-    const { keptShaped } = await import('../../../platform/src/api')
-    const folder = '/spaces/.orden/Plans'
-    disk.dirs.add('/spaces/.orden')
-    disk.dirs.add(folder)
-    disk.files.set(`${folder}/Plans`, '')
-    disk.files.set(`${folder}/.entries/k1.md`, 'ship it')
-    const entry = { key: 'k1.md', made: 1, modified: 1, size: 7 }
-    disk.files.set(
-      `${folder}/.index.0.json`,
-      JSON.stringify({ index: 1, gen: 1, paths: { 'Plan.md': entry }, trash: [] }),
-    )
-    expect(keptShaped(`${folder}/Plans`)).toBe(true)
-    expect(keptShaped('/spaces/Plans')).toBe(false)
-    expect(keptShaped('/spaces/.orden/Plans/Other')).toBe(false)
-    expect((await listInternal(`${folder}/Plans`))?.map((one) => one.path)).toEqual([`${folder}/Plans/Plan.md`])
-    expect(await listInternal('/spaces/Disk')).toBeNull()
-  })
-})
-describe('a kept space whose index cannot be read', () => {
-  test('writes nothing and never reads as empty, reports an index that will not read again, and is whole once it reads', async () => {
-    const index = (gen: number, ...names: string[]) =>
-      JSON.stringify({
-        index: 1,
-        gen,
-        paths: Object.fromEntries(names.map((name) => [name, { key: `${name}.k`, made: 1, modified: 1, size: 1 }])),
-        trash: [],
-      })
-    const whole = [index(1, 'A.md'), index(2, 'A.md', 'B.md')]
-    const newer = new TextEncoder().encode(index(2, 'A.md', 'Caf\u00e9.md'))
-    const cut = newer.slice(0, newer.indexOf(0xc3) + 1)
-    const kept: Record<string, { slots: (string | Uint8Array | null)[]; locked: number[] }> = {
-      Newest: { slots: whole, locked: [1] },
-      Older: { slots: whole, locked: [0] },
-      Both: { slots: whole, locked: [0, 1] },
-      Torn: { slots: ['{"index":1,"gen":3,"pa', '{"index":1,"gen":4,"pa'], locked: [] },
-      Alone: { slots: ['{"index":1,"gen":1,"pa', null], locked: [] },
-      Later: { slots: [index(1, 'A.md'), '{"index":2,"gen":2,"paths":{}}'], locked: [] },
-      Split: { slots: [index(1, 'A.md'), cut], locked: [] },
+describe('a kept space whose index', () => {
+  test('cannot be read writes nothing and never reads as empty, tells of one that will not read again, and is whole once it reads', async () => {
+    const whole = [indexOf(1, 'A.md'), indexOf(2, 'A.md', 'B.md')]
+    const newer = new TextEncoder().encode(indexOf(2, 'A.md', 'Caf\u00e9.md'))
+    const all: Record<string, { slots: (string | Uint8Array | null)[]; locked?: string; why?: string }> = {
+      Newest: { slots: whole, locked: '1' },
+      Older: { slots: whole, locked: '0' },
+      Both: { slots: whole, locked: '01' },
+      Torn: { slots: ['{"index":1,"gen":3,"pa', '{"index":1,"gen":4,"pa'], why: 'invariant broken' },
+      Alone: { slots: ['{"index":1,"gen":1,"pa', null], why: 'invariant broken' },
+      Later: { slots: [indexOf(1, 'A.md'), '{"index":2,"gen":2,"paths":{}}'], why: 'cannot be read' },
+      Split: { slots: [indexOf(1, 'A.md'), newer.slice(0, newer.indexOf(0xc3) + 1)] },
     }
-    const passing = ['Newest', 'Older', 'Both']
-    const broken = ['Torn', 'Alone', 'Later']
-    const reason = (name: string) => (name === 'Later' ? 'cannot be read' : 'invariant broken')
-    const locked = new Set<string>()
-    const slots = new Map<string, string | Uint8Array>()
-    disk.dirs.add('/spaces/.orden')
-    for (const [name, one] of Object.entries(kept)) {
-      const folder = `/spaces/.orden/${name}`
-      disk.dirs.add(folder)
-      disk.files.set(`${folder}/${name}`, '')
-      disk.files.set(`${folder}/.entries/A.md.k`, 'a')
-      disk.files.set(`${folder}/.entries/B.md.k`, 'b')
-      one.slots.forEach((held, at) => {
-        if (held === null) return
-        disk.files.set(`${folder}/.index.${String(at)}.json`, held)
-        slots.set(`${folder}/.index.${String(at)}.json`, held)
-      })
-      for (const at of one.locked) locked.add(`${folder}/.index.${String(at)}.json`)
-    }
-    const inUse = (command: string, args: Record<string, unknown>) => {
-      if (command === 'look_note' && locked.has(String(args.path))) throw new Error('the file is in use')
-    }
-    const root = (name: string) => `/spaces/.orden/${name}/${name}`
-    const refused = async (name: string, why: string) => {
-      await expect(put(`${root(name)}/C.md`, 'c')).rejects.toThrow(why)
-      await expect(call('read_tree', { root: root(name) })).rejects.toThrow(why)
-    }
-    const untouched = (names: string[]) => {
-      for (const [path, held] of slots) {
-        if (names.some((name) => path.startsWith(`/spaces/.orden/${name}/`))) expect(disk.files.get(path)).toEqual(held)
-      }
-    }
-    await tapped(inUse, async () => {
-      expect((await call<{ name: string }[]>('list_spaces')).map((one) => one.name)).toEqual(Object.keys(kept).sort())
-      for (const name of passing) await refused(name, 'the file is in use')
-      for (const name of broken) await refused(name, reason(name))
+    for (const [name, { slots }] of Object.entries(all)) earlier(name, slots)
+    const before = new Map(disk.files)
+    const inUse = failing((command, path) => {
+      const [, name = '', slot = 'none'] = /\/([^/]+)\/\.index\.(\d)\.json$/.exec(path) ?? []
+      return command === 'look_note' && all[name]?.locked?.includes(slot) === true
     })
-    untouched([...passing, ...broken])
-    for (const name of broken) await refused(name, reason(name))
+    const refused = async (name: string, why: string) => {
+      await expect(put(`${kept(name)}/C.md`, 'c')).rejects.toThrow(why)
+      await expect(call('read_tree', { root: kept(name) })).rejects.toThrow(why)
+    }
+    await disk.during(inUse, async () => {
+      expect((await call<{ name: string }[]>('list_spaces')).map((one) => one.name)).toEqual(Object.keys(all).sort())
+      for (const [name, { locked, why }] of Object.entries(all)) if (locked ?? why) await refused(name, why ?? 'in use')
+    })
+    for (const [name, { why }] of Object.entries(all)) if (why) await refused(name, why)
     brokeAsMeant('a kept space has an index this build can read')
-    untouched(broken)
-    for (const name of passing) {
-      await put(`${root(name)}/C.md`, 'c')
-      for (const one of ['A', 'B', 'C']) expect(await read(`${root(name)}/${one}.md`)).toBe(one.toLowerCase())
+    for (const [path, held] of before) if (!path.includes('/Split/')) expect(disk.files.get(path)).toEqual(held)
+    for (const [name, { why, locked }] of Object.entries(all)) {
+      if (why) continue
+      await put(`${kept(name)}/C.md`, 'c')
+      expect(await keeps(name)).toEqual({ 'A.md': 'a', ...(locked && { 'B.md': 'b' }), 'C.md': 'c' })
     }
-    await put(`${root('Split')}/C.md`, 'c')
-    expect(await read(`${root('Split')}/A.md`)).toBe('a')
-    expect(await read(`${root('Split')}/C.md`)).toBe('c')
   })
-})
-describe('a kept space whose index reads again', () => {
-  test('tells the person while it cannot be read, and has every listener read it whole once it can, at the latest when the person comes back to the window', async () => {
+  test('reads again tells the person until then, and has every listener read it whole, at the latest when the person comes back to the window', async () => {
     const { hearInternal } = await (await import('../api')).keptMounts()
-    const { busy } = await import('../../../ui-kit/src/api')
-    const folder = '/spaces/.orden/Plans'
-    const root = `${folder}/Plans`
-    const entry = { key: 'k1.md', made: 1, modified: 1, size: 7 }
-    disk.dirs.add('/spaces/.orden')
-    disk.dirs.add(folder)
-    disk.files.set(root, '')
-    disk.files.set(`${folder}/.entries/k1.md`, 'ship it')
-    disk.files.set(
-      `${folder}/.index.0.json`,
-      JSON.stringify({ index: 1, gen: 1, paths: { 'Plan.md': entry }, trash: [] }),
-    )
-    const inUse = (command: string, args: Record<string, unknown>) => {
-      if (command === 'look_note' && String(args.path).endsWith('.index.0.json')) throw new Error('the file is in use')
-    }
+    const root = kept('Plans')
+    earlier('Plans', [indexOf(1, 'A.md')])
+    const inUse = failing((command, path) => command === 'look_note' && path.endsWith('.index.0.json'))
     const scans: boolean[] = []
-    const stop = await tapped(inUse, async () => {
+    const stop = await disk.during(inUse, async () => {
       expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: root }])
       expect(busy.trouble).toContain('Plans')
       const stop = hearInternal(root, (news) => scans.push(news.scan))
-      await expect(call('read_tree', { root })).rejects.toThrow('the file is in use')
+      await expect(call('read_tree', { root })).rejects.toThrow('in use')
       return stop
     })
     expect(scans).toEqual([])
     window.dispatchEvent(new Event('focus'))
     await vi.waitFor(() => expect(scans).toEqual([true]))
     const tree = await call<{ children: { name: string }[] }>('read_tree', { root })
-    expect(tree.children.map((one) => one.name)).toEqual(['Plan.md'])
+    expect(tree.children.map((one) => one.name)).toEqual(['A.md'])
     stop?.()
   })
 })
-describe('a file in a kept space that will not read for a moment', () => {
-  test('is still there: a paste or a copy onto its name never writes over it', async () => {
-    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await put(`${made.path}/Plan.md`, 'plan')
-    await put(`${made.path}/Goals.md`, 'goals')
-    await call('save_asset', { notePath: `${made.path}/Plan.md`, name: 'photo.png', bytes: new Uint8Array([1, 2, 3]) })
-    const held = new Map([...disk.files].filter(([path]) => path.includes('/.entries/')))
-    const inUse = (command: string, args: Record<string, unknown>) => {
-      if (/^read_(note|file)$/.test(command) && held.has(String(args.path))) throw new Error('the file is in use')
-    }
-    await tapped(inUse, async () => {
-      await call('save_asset', {
-        notePath: `${made.path}/Plan.md`,
-        name: 'photo.png',
-        bytes: new Uint8Array([9]),
-      }).catch(() => undefined)
-      await call('copy_path', { from: `${made.path}/Plan.md`, to: `${made.path}/Goals.md` }).catch(() => undefined)
-    })
-    for (const [path, bytes] of held) expect(disk.files.get(path)).toEqual(bytes)
-    expect(await read(`${made.path}/Goals.md`)).toBe('goals')
+test('a file in a kept space that will not read for a moment is still there: nothing put onto its name writes over it', async () => {
+  const root = await made('Plans')
+  await put(`${root}/Plan.md`, 'plan')
+  await put(`${root}/Goals.md`, 'goals')
+  const paste = (bytes: Uint8Array) => call('save_asset', { notePath: `${root}/Plan.md`, name: 'photo.png', bytes })
+  await paste(new Uint8Array([1, 2, 3]))
+  const held = entries().map((path) => [path, disk.files.get(path)] as const)
+  const inUse = failing((command, path) => /^read_(note|file)$/.test(command) && held.some(([one]) => one === path))
+  await disk.during(inUse, async () => {
+    await paste(new Uint8Array([9])).catch(() => undefined)
+    await call('copy_path', { from: `${root}/Plan.md`, to: `${root}/Goals.md` }).catch(() => undefined)
   })
+  expect(held).toHaveLength(3)
+  for (const [path, bytes] of held) expect(disk.files.get(path)).toEqual(bytes)
+  expect(await read(`${root}/Goals.md`)).toBe('goals')
 })
-describe('making a folder a kept space, whatever happens on the way', () => {
-  const notes = () => {
-    disk.dirs.add('/spaces/Notes')
-    disk.dirs.add('/spaces/Notes/Work')
-    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
-    disk.files.set('/spaces/Notes/Work/Old.md', 'old')
-  }
-  test.each([
-    ['the disk fills up halfway', 'No space left on device'],
-    ['a copy does not read back as it was', null],
-  ])('stays the folder, whole, where %s', async (_, refused) => {
-    const { convertSpace } = await import('./convert')
-    notes()
-    const before = new Map(disk.files)
-    const { ws, said } = workspace('/spaces/Notes')
-    let written = 0
-    const spoilt = (command: string, args: Record<string, unknown>) => {
-      if (command !== 'write_bytes' || !String(args.path).includes('/.entries/') || ++written < 2) return args
-      if (refused) throw new Error(refused)
-      return { ...args, bytes: Uint8Array.of(0) }
+describe('a folder moved in as a kept space', () => {
+  const NOTES = { 'Plan.md': 'ship it', 'Work/Old.md': 'old' }
+  const HELD = { ...NOTES, Work: null }
+  const landing = (command: string, args: Args) => command === 'write_bytes' && String(args.path).includes('/.entries/')
+  const backups = () => [...disk.dirs].filter((one) => /^\/spaces\/\.orden\/\.backups\/[^/]+$/.test(one))
+  test('is copied whole, checked, with what changed meanwhile, and opened at its new root; the folder stays as it was', async () => {
+    const same = {
+      'Work/cat.png': '\u0001\u0002',
+      Empty: null,
+      '.Inbox.md': '- [ ] eggs',
+      '.obsidian/app.json': '{}',
+      '.obsidian/workspace.json': '{}',
     }
-    expect(await tapped(spoilt, () => convertSpace(ws, 's0'))).toBe(false)
-    expect(said).toEqual([])
-    for (const [path, held] of before) expect(disk.files.get(path)).toEqual(held)
-    expect(disk.dirs.has('/spaces/.orden/Notes')).toBe(false)
-    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
-  })
-  test('cut short by a crash, is never listed half made, and goes on from what had landed', async () => {
-    const { InternalFolder } = await import('./folder')
-    const { arrivingFrom, folderBytes } = await import('./bytes')
-    notes()
-    disk.files.set('/spaces/Notes/Gone.md', 'gone')
-    const [half, backup] = ['/spaces/.orden/Notes', '/spaces/.orden/.backups/Notes earlier']
-    disk.dirs.add(backup)
-    await call('write_note', { path: `${half}/.converting`, content: `/spaces/Notes\n${backup}\n` })
-    const world = { now: () => 1, key: () => crypto.randomUUID(), foldsCase: false }
-    const before = await InternalFolder.open(half, folderBytes(half), world)
-    const landed = ['Plan.md', 'Work/Old.md', 'Gone.md']
-    const take = (rest: string) => ({ rest, take: () => arrivingFrom(`/spaces/Notes/${rest}`) })
-    await before.bring('', landed.map(take))
-    before.close()
-    disk.files.delete('/spaces/Notes/Gone.md')
-    disk.files.set('/spaces/Notes/Work/Old.md', 'older')
-    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
-    const written: string[] = []
-    const counted = (command: string, args: Record<string, unknown>) => {
-      if (command === 'write_bytes' && String(args.path).includes('/.entries/')) written.push(String(args.path))
+    const theirs = { '.obsidian/plugins.json': 'theirs' }
+    disk.fill('/spaces/Notes', { ...same, ...theirs, ...NOTES, 'Gone.md': 'gone', Trip: 'a file', 'case.md': 'case' })
+    const before = disk.inside('/spaces/Notes')
+    const { ws, said } = workspace('Notes')
+    ws.during = () => {
+      for (const gone of ['Gone.md', 'Trip', 'case.md']) disk.files.delete(`/spaces/Notes/${gone}`)
+      disk.fill('/spaces/Notes', { 'Plan.md': 'ship it today', 'Case.md': 'case', 'Trip/Day.md': 'a folder now' })
     }
-    const { ws, said } = workspace('/spaces/Notes')
-    await tapped(counted, () => Promise.all([convertAll(ws), convertAll(ws)]))
-    const root = `${half}/Notes`
-    expect(said).toEqual([`space /spaces/Notes -> ${root}`])
-    expect(written).toHaveLength(1)
-    expect(disk.files.has(`${half}/.converting`)).toBe(false)
-    expect(await read(`${root}/Plan.md`)).toBe('ship it')
-    expect(await read(`${root}/Work/Old.md`)).toBe('older')
-    expect(await call('path_exists', { path: `${root}/Gone.md` })).toBe(false)
-    expect([...disk.dirs].filter((one) => /^\/spaces\/\.orden\/\.backups\/[^/]+$/.test(one))).toEqual([backup])
+    await convertAll(ws)
+    const now = {
+      ...same,
+      ...HELD,
+      'Plan.md': 'ship it today',
+      'Case.md': 'case',
+      Trip: null,
+      'Trip/Day.md': 'a folder now',
+    }
+    expect(await keeps('Notes')).toEqual({ ...now, '.obsidian': null })
+    expect(disk.inside('/spaces/Notes')).toEqual({ ...now, ...theirs, '.obsidian': null })
+    expect(disk.inside(backups()[0] ?? '')).toEqual(before)
+    expect(said).toEqual([`space /spaces/Notes -> ${kept('Notes')}`])
+    expect(ws.spaces[0]?.root).toBe(kept('Notes'))
+    expect(ws.held).toEqual(['/spaces/Notes'])
+    const stamp = await call('file_stamp', { path: `${kept('Notes')}/.Inbox.md` })
+    expect(stamp).toEqual({ modified: 1, created: 2, len: 10 })
+    const rehomed = disk.calls.filter((one) => one.command === 'rehome_snapshots').map((one) => one.args)
+    expect(rehomed).toEqual([{ from: '/spaces/Notes', to: kept('Notes') }])
+    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: kept('Notes') }])
+    await convertAll(ws)
+    expect(said).toHaveLength(1)
+    await call('delete_space', { path: kept('Notes') })
+    expect(await call('list_spaces')).toEqual([])
   })
-  test('takes a free name where Orden already keeps a space of that name', async () => {
-    const { convertSpace } = await import('./convert')
-    notes()
-    disk.dirs.add('/spaces/.orden')
-    disk.dirs.add('/spaces/.orden/Notes')
-    disk.files.set('/spaces/.orden/Notes/Notes', '')
-    const { ws, said } = workspace('/spaces/Notes')
+  test('has notes that read the same before and after, the addresses of their pictures too', async () => {
+    const { readText } = await import('../../../platform/src/api')
+    const hash = 'c3'.repeat(32)
+    disk.fill('/spaces/Notes', { 'Plan.md': `![tram](assets/${hash}.png)\n` })
+    const words = `![tram](https://orden.so/i/${hash}.png)\n`
+    expect(await readText('/spaces/Notes/Plan.md')).toBe(words)
+    await convertAll(workspace('Notes').ws)
+    expect(await readText(`${kept('Notes')}/Plan.md`)).toBe(words)
+  })
+  test('keeps names of every kind, under a free name where Orden already keeps a space of its own', async () => {
+    const odd = ['Ünïcode café.md', '日本語/ノート.md', 'a #b%c&+.md', '😀 smile.md', 'Ω.pages']
+    const all = Object.fromEntries(odd.map((name) => [name, name]))
+    disk.fill('/spaces/Notes', all)
+    disk.put(kept('Notes'), '')
+    const { ws } = workspace('Notes')
     expect(await convertSpace(ws, 's0')).toBe(true)
-    const root = '/spaces/.orden/Notes 2/Notes 2'
-    expect(said).toEqual([`space /spaces/Notes -> ${root}`])
-    expect(ws.spaces).toEqual([{ id: 's0', name: 'Notes 2', root }])
-    expect(await read(`${root}/Plan.md`)).toBe('ship it')
+    expect(ws.spaces).toEqual([{ id: 's0', name: 'Notes 2', root: kept('Notes 2') }])
+    expect(await keeps('Notes 2')).toEqual({ ...all, 日本語: null })
     expect(await convertSpace(ws, 's0')).toBe(false)
   })
-  test('writes its index once for some hundred files, not once a file', async () => {
-    const { convertSpace } = await import('./convert')
-    disk.dirs.add('/spaces/Big')
-    for (let at = 0; at < 510; at += 1) disk.files.set(`/spaces/Big/${String(at)}.md`, String(at))
-    let indexed = 0
-    const counted = (command: string, args: Record<string, unknown>) => {
-      if (command === 'write_bytes' && /\/\.index\.[01]\.json$/.test(String(args.path))) indexed += 1
-    }
-    const { ws } = workspace('/spaces/Big')
-    const seen: [number, number][] = []
-    const told = {
-      progress: (done: number, total: number) => seen.push([done, total]),
-      failed: () => undefined,
-    }
-    expect(await tapped(counted, () => convertSpace(ws, 's0', told))).toBe(true)
-    expect(indexed).toBe(2)
-    expect(seen).toHaveLength(510)
-    expect(seen.at(-1)).toEqual([510, 510])
-    expect(await read('/spaces/.orden/Big/Big/509.md')).toBe('509')
+  const spoilt = (spoil: (args: Args) => Args) => {
+    let written = 0
+    return (command: string, args: Args) => (landing(command, args) && ++written > 1 ? spoil(args) : args)
+  }
+  const full = () => {
+    throw new Error('No space left on device')
+  }
+  test.each<[string, Record<string, string>, ((command: string, args: Args) => unknown) | null]>([
+    ['the disk fills up halfway', NOTES, spoilt(full)],
+    ['a copy does not read back as it was', NOTES, spoilt((args) => ({ ...args, bytes: Uint8Array.of(0) }))],
+    ['two names are one name here', { 'plan.md': 'one', 'Plan.md': 'two' }, null],
+  ])('stays the folder, whole, where %s', async (_, all, before) => {
+    disk.fill('/spaces/Notes', all)
+    const was = disk.inside('/spaces/Notes')
+    const { ws, said } = workspace('Notes')
+    expect(await disk.during(before ?? (() => undefined), () => convertSpace(ws, 's0'))).toBe(false)
+    expect(said).toEqual([])
+    expect(disk.inside('/spaces/Notes')).toEqual(was)
+    expect(disk.has('/spaces/.orden/Notes')).toBe(false)
+    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
   })
-  test('shows how far it is while it goes, and says so when a space stays a folder', async () => {
-    const { convertAll } = await import('./convert')
-    const { busy } = await import('../../../ui-kit/src/busy.svelte')
-    notes()
-    disk.dirs.add('/spaces/Stuck')
-    disk.files.set('/spaces/Stuck/Plan.md', 'stuck')
-    const shown: string[] = []
-    const stuck = (command: string, args: Record<string, unknown>) => {
-      if (busy.told) shown.push(`${busy.label ?? ''} · ${busy.told}`)
-      if (command === 'write_bytes' && String(args.path).startsWith('/spaces/.orden/Stuck/')) {
-        throw new Error('No space left on device')
-      }
+  test('stays a folder when it shows nothing any more at the second look, as a drive that went does, and none is made of one that shows no file', async () => {
+    disk.fill('/spaces/Notes', { 'Plan.md': 'ship it' })
+    const { ws, said } = workspace('Notes')
+    const { invoke } = disk
+    ws.during = () => {
+      disk.files.delete('/spaces/Notes/Plan.md')
+      vi.spyOn(disk, 'invoke').mockImplementation((command, args) =>
+        command === 'root_identity' ? Promise.resolve('mount point') : invoke(command, args),
+      )
     }
-    const notesSpace = workspace('/spaces/Notes', '/spaces/Stuck').ws
-    await tapped(stuck, () => convertAll(notesSpace))
-    expect(shown).toContain('Moving Notes into Orden’s storage · 2 of 2')
-    expect(busy.told).toBeNull()
-    expect(busy.active).toBe(false)
-    expect(busy.trouble).toContain('Stuck')
-    expect(busy.trouble).not.toContain('Notes,')
-    expect(notesSpace.spaces[1]?.root).toBe('/spaces/Stuck')
-    expect(disk.files.get('/spaces/Stuck/Plan.md')).toBe('stuck')
-    expect(disk.dirs.has('/spaces/.orden/Stuck')).toBe(false)
-    busy.clear()
+    await convertAll(ws)
+    vi.restoreAllMocks()
+    ws.during = null
+    disk.put('/spaces/Notes/Work', null)
+    disk.calls.length = 0
+    await convertAll(ws)
+    expect(disk.calls.map((one) => one.command)).not.toContain('copy_path')
+    expect([said, ws.spaces[0]?.root]).toEqual([[], '/spaces/Notes'])
   })
-  test('converts once when two windows ask at once', async () => {
-    notes()
-    const { convertAll } = await import('./convert')
+  test('cut short by a crash is never listed half made, and goes on from what had landed, once though two windows ask', async () => {
+    const { InternalFolder } = await import('./folder')
+    const { arrivingFrom, folderBytes } = await import('./bytes')
     const away = './convert?window=two'
     const other = (await import(away)) as typeof import('./convert')
     expect(other.convertAll).not.toBe(convertAll)
-    const one = workspace('/spaces/Notes')
-    const two = workspace('/spaces/Notes')
-    await Promise.all([convertAll(one.ws), other.convertAll(two.ws)])
-    const root = '/spaces/.orden/Notes/Notes'
-    expect([...one.said, ...two.said]).toEqual([`space /spaces/Notes -> ${root}`])
-    const { busy } = await import('../../../ui-kit/src/busy.svelte')
+    const tram = `(assets/${'c3'.repeat(32)}.png)`
+    disk.fill('/spaces/Notes', { ...NOTES, 'Gone.md': 'gone', 'Tram.md': `![tram]${tram}` })
+    const [half, backup] = ['/spaces/.orden/Notes', '/spaces/.orden/.backups/Notes earlier']
+    disk.put(backup, null)
+    disk.put(`${half}/.entries/unnamed.md`, 'landed, but the crash came before the index')
+    disk.put(`${half}/.converting`, `/spaces/Notes\n${backup}\n`)
+    const world = { now: () => 1, key: () => crypto.randomUUID(), foldsCase: false }
+    const before = await InternalFolder.open(half, folderBytes(half), world)
+    const take = (rest: string) => ({ rest, take: () => arrivingFrom(`/spaces/Notes/${rest}`) })
+    await before.bring('', ['Plan.md', 'Work/Old.md', 'Gone.md', 'Tram.md'].map(take))
+    before.close()
+    disk.files.delete('/spaces/Notes/Gone.md')
+    disk.put('/spaces/Notes/Work/Old.md', 'older')
+    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
+    disk.calls.length = 0
+    const [one, two] = [workspace('Notes'), workspace('Notes')]
+    await Promise.all([convertAll(one.ws), convertAll(one.ws), other.convertAll(two.ws)])
+    expect([...one.said, ...two.said]).toEqual([`space /spaces/Notes -> ${kept('Notes')}`])
     expect(busy.trouble).toBeNull()
-    expect(disk.files.has(root)).toBe(true)
-    expect([...disk.files.keys()].filter((one) => one.includes('/.backups/'))).toHaveLength(2)
-    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: root }])
-    expect([...disk.dirs].filter((dir) => /^\/spaces\/\.orden\/[^/.][^/]*$/.test(dir))).toEqual([
-      '/spaces/.orden/Notes',
-    ])
-    expect(await read(`${root}/Work/Old.md`)).toBe('old')
+    expect(disk.calls.filter(({ command, args }) => landing(command, args))).toHaveLength(1)
+    const pictured = `![tram]${tram.replace('assets', 'https://orden.so/i')}`
+    expect(await keeps('Notes')).toEqual({ ...HELD, 'Work/Old.md': 'older', 'Tram.md': pictured })
+    expect(disk.has(`${half}/.converting`)).toBe(false)
+    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: kept('Notes') }])
+    expect(entries()).toHaveLength(3)
+    expect(backups()).toEqual([backup])
   })
-  test('keeps names of every kind, and refuses two that are one name here', async () => {
-    const { convertSpace } = await import('./convert')
-    disk.dirs.add('/spaces/Notes')
-    disk.dirs.add('/spaces/Notes/日本語')
-    const odd = ['Ünïcode café.md', '日本語/ノート.md', 'a #b%c&+.md', '😀 smile.md', 'Ω.pages']
-    for (const name of odd) disk.files.set(`/spaces/Notes/${name}`, name)
-    const { ws } = workspace('/spaces/Notes')
-    expect(await convertSpace(ws, 's0')).toBe(true)
-    for (const name of odd) expect(await read(`/spaces/.orden/Notes/Notes/${name}`)).toBe(name)
-    disk.dirs.add('/spaces/Twice')
-    disk.files.set('/spaces/Twice/plan.md', 'one')
-    disk.files.set('/spaces/Twice/Plan.md', 'two')
-    const twice = workspace('/spaces/Twice')
-    expect(await convertSpace(twice.ws, 's0')).toBe(false)
-    expect(disk.files.get('/spaces/Twice/plan.md')).toBe('one')
-    expect(disk.files.get('/spaces/Twice/Plan.md')).toBe('two')
+  test('writes its index once for some hundred files, not once a file', async () => {
+    const all = Object.fromEntries(Array.from({ length: 510 }, (_, at) => [`${String(at)}.md`, String(at)]))
+    disk.fill('/spaces/Big', all)
+    const seen: [number, number][] = []
+    const told = { progress: (done: number, total: number) => seen.push([done, total]), failed: () => undefined }
+    expect(await convertSpace(workspace('Big').ws, 's0', told)).toBe(true)
+    const indexed = ({ command, args }: { command: string; args: Args }) =>
+      command === 'write_bytes' && /\/\.index\.[01]\.json$/.test(String(args.path))
+    expect(disk.calls.filter(indexed)).toHaveLength(2)
+    expect([seen.length, seen.at(-1)]).toEqual([510, [510, 510]])
+    expect(await keeps('Big')).toEqual(all)
+  })
+  test('shows how far it is while it goes, and says so when a space stays a folder', async () => {
+    disk.fill('/spaces/Notes', NOTES)
+    disk.fill('/spaces/Stuck', { 'Plan.md': 'stuck' })
+    const shown: string[] = []
+    const stuck = (command: string, args: Args) => {
+      if (busy.told) shown.push(`${busy.label ?? ''} ${busy.told}`)
+      if (command === 'write_bytes' && String(args.path).startsWith('/spaces/.orden/Stuck/')) full()
+    }
+    const { ws } = workspace('Notes', 'Stuck')
+    await disk.during(stuck, () => convertAll(ws))
+    expect(shown).toContain('Moving Notes into Orden’s storage 2 of 2')
+    expect([busy.told, busy.active]).toEqual([null, false])
+    expect(busy.trouble).toContain('Stuck')
+    expect(busy.trouble).not.toContain('Notes,')
+    expect(ws.spaces.map((one) => one.root)).toEqual([kept('Notes'), '/spaces/Stuck'])
   })
 })
