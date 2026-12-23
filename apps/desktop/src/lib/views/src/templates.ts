@@ -9,6 +9,7 @@ import { rows } from '../../rows/src/api'
 import {
   folderOf,
   insideSpace,
+  nameOf,
   relativeTo,
   spaceHolding,
   until,
@@ -60,7 +61,10 @@ export async function templatePath(link: string, home: Home): Promise<string | n
   return (called('relative') ?? called('name'))?.path ?? null
 }
 export async function templateWords(path: string | null, title: string): Promise<string | null> {
-  if (path !== null && protection.locked(path)) return ''
+  if (path !== null && protection.locked(path)) {
+    sayNotice(`${shownName(nameOf(path))} is protected`)
+    return null
+  }
   const text = path === null ? null : await workspace.noteText(path)
   if (text !== null) return bodyFor(title, withoutTemplateKeys(fillTemplate(text, { title, ...clockHere() })))
   if (path === null || !(await (await notices()).unread.there(path))) sayNotice(NO_TEMPLATE)
