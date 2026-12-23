@@ -19,7 +19,15 @@ export { mayCarry, pointersMoving } from './chat-carry'
 export { dropOnList, fileClipboard, listMotion, moving } from './list-landing.svelte'
 export { hiddenTabs } from './hidden-tabs.svelte'
 export { keptCoverOf, setCoverPosition } from './kept-cover'
-export { type HoldsNotes, type Keeping, noteText, replaceInNotes, writeNoteText } from './note-text'
+export {
+  carvable,
+  type HoldsNotes,
+  type Keeping,
+  mergeable,
+  noteText,
+  replaceInNotes,
+  writeNoteText,
+} from './note-text'
 export { isHiddenTabs, ownerOf } from './sets'
 export { movingOf, spacesFor } from './space-move'
 export const fileAsking = () => import('./asking')
@@ -45,7 +53,6 @@ export const acrossStarting = () => import('./across')
 export const blankTabs = () => import('./blank-tabs.svelte')
 export const outsideHearing = () => import('./outside.svelte')
 export { howFor, linkAsk, middleOpens, type Press, type TabAsk, tabAsk } from './new-tab'
-export { carvable, mergeable } from './composing'
 export {
   accountAddress,
   fileInto,

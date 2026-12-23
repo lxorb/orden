@@ -6,7 +6,7 @@ import { taskAt } from '@orden/markdown/tasks'
 import type { SpaceTag } from '@orden/editor'
 import { links } from '../../link-index/src/api'
 import { lineStarts } from '@orden/scan/search/lines'
-import { asked, isMarkdownPath, samePath, readText } from '../../platform/src/api'
+import { asked, isMarkdownPath, samePath, readText, withinSpace } from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import { changeText, type HoldsOpen, type Make, unwritten } from '../../file-writes/src/api'
 import type { Space } from './workspace.svelte'
@@ -22,6 +22,12 @@ export interface HoldsNotes extends HoldsOpen {
   flush(): void
   loadTree(): Promise<void>
   persist(): unknown
+}
+export function mergeable(root: string | null, path: string, writable: (path: string) => boolean): boolean {
+  return root !== null && isMarkdownPath(path) && withinSpace(root, path) !== null && writable(path)
+}
+export function carvable(path: string, writable: (path: string) => boolean): boolean {
+  return isMarkdownPath(path) && writable(path)
 }
 export async function loadTags(ws: HoldsNotes): Promise<void> {
   const root = ws.activeSpace?.root

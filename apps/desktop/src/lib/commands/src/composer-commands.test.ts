@@ -20,8 +20,8 @@ const workspace = vi.hoisted(() => ({
   },
 }))
 vi.mock('../../workspace/src/api', async () => {
-  const { carvable, mergeable } = await vi.importActual<typeof import('../../workspace/src/composing')>(
-    '../../workspace/src/composing',
+  const { carvable, mergeable } = await vi.importActual<typeof import('../../workspace/src/note-text')>(
+    '../../workspace/src/note-text',
   )
   return { workspace, carvable, mergeable }
 })

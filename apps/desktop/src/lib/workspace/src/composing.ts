@@ -8,20 +8,19 @@ import {
   nameOf,
   samePath,
   shownName,
-  withinSpace,
   joinPath,
   keepVersion,
   look,
   readText,
   removeTaking,
 } from '../../platform/src/api'
-import { type Tab, UNTITLED, unixLines } from '../../documents/src/api'
+import { UNTITLED, unixLines } from '../../documents/src/api'
 import { changeText, type HoldsOpen, turned, unwritten, writeNewNote } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'
+import { carvable, mergeable } from './note-text'
 
 export interface Composes extends HoldsOpen {
   readonly activeSpace: { root: string } | null
-  readonly active: Tab | null
   readonly undone: FileActions
   flush(): void
   fileGone(path: string, kind: 'file', back?: string): Promise<void>
@@ -35,14 +34,12 @@ export interface Composes extends HoldsOpen {
     copied(from: string, to: string, root: string | null, into: string | null): void
   }
 }
+export interface Whole {
+  readonly path: string
+  readonly doc: string
+}
 function keptLike(ws: Composes, from: string, to: string): void {
   ws.protection.copied(from, to, ws.rootHolding(from), ws.rootHolding(to))
-}
-export function mergeable(root: string | null, path: string, writable: (path: string) => boolean): boolean {
-  return root !== null && isMarkdownPath(path) && withinSpace(root, path) !== null && writable(path)
-}
-export function carvable(path: string, writable: (path: string) => boolean): boolean {
-  return isMarkdownPath(path) && writable(path)
 }
 export async function mergeInto(ws: Composes, from: string, into: string): Promise<void> {
   if (samePath(from, into)) return
@@ -96,21 +93,11 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   await ws.open(into)
 }
 const stemOf = (path: string): string | null => (isMarkdownPath(path) ? shownName(nameOf(path)) : null)
-export async function splitAtCaret(ws: Composes, at: number): Promise<void> {
-  const tab = ws.active
-  if (!tab?.path) return
-  ws.flush()
-  const doc = tab.doc
-  const path = tab.path
+export async function splitAtCaret(ws: Composes, { path, doc }: Whole, at: number): Promise<void> {
   const { splitAt } = await carving()
   await carve(ws, path, doc, (named) => splitAt(doc, at, UNTITLED, named, stemOf(path) ?? undefined), 'split')
 }
-export async function extractSelection(ws: Composes, from: number, to: number): Promise<void> {
-  const tab = ws.active
-  if (!tab?.path) return
-  ws.flush()
-  const doc = tab.doc
-  const path = tab.path
+export async function extractSelection(ws: Composes, { path, doc }: Whole, from: number, to: number): Promise<void> {
   const { extracted } = await carving()
   await carve(ws, path, doc, (named) => extracted(doc, from, to, UNTITLED, named, stemOf(path) ?? undefined), 'extract')
 }

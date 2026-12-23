@@ -176,7 +176,7 @@ import {
   type KeptByPath,
   type Kind,
 } from '../../file-ops/src/api'
-import * as composing from './composing'
+import type { Whole } from './composing'
 import { type Filling, fills } from './panel-fills'
 import * as spaces from './spaces'
 import * as ahead from './ahead'
@@ -280,6 +280,7 @@ const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
 const unread = (path: string) => import('./notices.svelte').then((one) => one.unread.there(path))
 const changes = () => import('./space-changes')
+const composing = () => import('./composing')
 const essentials = () => import('./essentials.svelte')
 const paneStays = (strip: number, showing: Tab | null) => strip > 0 || (showing?.essential ?? null) !== null
 const sets = () => import('./sets.svelte').then((one) => one.sets)
@@ -3572,13 +3573,20 @@ class Workspace {
     return path
   }
   async mergeInto(from: string, into: string) {
-    await composing.mergeInto(this, from, into)
+    await (await composing()).mergeInto(this, from, into)
+  }
+  private wholeNow(): Whole | null {
+    this.flush()
+    const tab = this.active
+    return tab?.path ? { path: tab.path, doc: tab.doc } : null
   }
   async splitAtCaret(at: number) {
-    await composing.splitAtCaret(this, at)
+    const whole = this.wholeNow()
+    if (whole) await (await composing()).splitAtCaret(this, whole, at)
   }
   async extractSelection(from: number, to: number) {
-    await composing.extractSelection(this, from, to)
+    const whole = this.wholeNow()
+    if (whole) await (await composing()).extractSelection(this, whole, from, to)
   }
   async createUniqueNote(folder?: string) {
     const dir = folder ?? this.activeSpace?.root

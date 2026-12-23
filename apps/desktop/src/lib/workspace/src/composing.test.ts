@@ -39,9 +39,13 @@ vi.mock('../../sharing/src/api', () => ({
   canWriteAt: (path: string) => ![...readOnly].some((root) => path.startsWith(`${root}/`)),
 }))
 const { freePath } = await import('@orden/markdown/paths')
-const { extractSelection, mergeInto, splitAtCaret } = await import('./composing')
+const composing = await import('./composing')
+const { mergeInto } = composing
 const { FileActions } = await import('../../file-undo/src/api')
-type Composes = import('./composing').Composes
+type Whole = Parameters<typeof composing.splitAtCaret>[1]
+type Composes = import('./composing').Composes & { active: Whole }
+const splitAtCaret = (ws: Composes, at: number) => composing.splitAtCaret(ws, ws.active, at)
+const extractSelection = (ws: Composes, from: number, to: number) => composing.extractSelection(ws, ws.active, from, to)
 const SPACE = '/space'
 const OTHER = '/other'
 function space(notes: Record<string, string>, openAt?: string) {
@@ -283,11 +287,6 @@ describe('a note split at the caret', () => {
     await splitAtCaret(ws, DOC.length)
     expect(sent).toEqual([])
     expect(ws.undone.stack).toEqual([])
-  })
-  test('and nothing happens in a pane holding no file', async () => {
-    const ws = space({ [NOTE]: DOC })
-    await splitAtCaret(ws, 3)
-    expect(sent).toEqual([])
   })
 })
 describe('a selection made into a note of its own', () => {
