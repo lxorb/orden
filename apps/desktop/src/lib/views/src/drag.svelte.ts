@@ -36,7 +36,6 @@ export function holdsThumb(node: HTMLElement) {
 }
 type PullState = 'pressed' | 'lifted' | 'moved'
 export interface Pull {
-  id: number
   state: () => PullState
   cancel: () => void
 }
@@ -57,7 +56,7 @@ export function pull(
     end: (event: PointerEvent | null, was: PullState) => void
   },
 ): Pull | null {
-  if (running?.id === down.pointerId) running.cancel()
+  if (down.isPrimary) running?.cancel()
   if (running) return null
   const thumb = hold && down.pointerType === 'touch'
   let state: PullState = 'pressed'
@@ -118,7 +117,7 @@ export function pull(
     { signal },
   )
   window.addEventListener('keydown', escaped, { capture: true, signal })
-  running = { id: down.pointerId, state: () => state, cancel: () => finish(null, true) }
+  running = { state: () => state, cancel: () => finish(null, true) }
   return running
 }
 function swallow(event: MouseEvent) {
