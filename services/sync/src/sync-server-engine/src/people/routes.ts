@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import {
   type App,
-  askHub,
   cleanPersonName,
   type Env,
   isHash,
@@ -77,7 +76,6 @@ people.put('/me/profile', async (context) => {
       .bind(...changed.map(([, value]) => value), user.id)
       .run()
     await profileTold(context.env, user)
-    await askHub(context.env, user.id, 'me').catch(() => null)
   }
   return context.json({ profile: await own(context.env, user) })
 })

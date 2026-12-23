@@ -18,7 +18,7 @@ export interface Host {
   entry(chat: string): ChatEntry | null
   live(chat: string, since: () => number, heard: Heard): Promise<Live | null>
   members(chat: string): Promise<ChatMember[]>
-  profile(who: Who): void
+  profile(chat: string, who: Who): void
   release(chat: string): boolean
   seen: Seen
 }
@@ -312,7 +312,7 @@ export class View extends Listing {
       here: (who) => {
         this.presence = { ...this.presence, here: who }
       },
-      profile: (who) => this.host.profile(who),
+      profile: (who) => this.host.profile(this.chat, who),
       state: (open) => {
         if (!open) {
           this.presence = { ...this.presence, here: [] }
