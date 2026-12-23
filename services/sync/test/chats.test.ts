@@ -1491,6 +1491,12 @@ describe('chats', () => {
       await sweepChats(env, T0 + 8 * A_DAY)
       expect(rowOf(unlinked)).toMatchObject({ ended_at: null })
       expect(rowOf(unread)).toMatchObject({ ended_at: null })
+      const held = env.NOTES.get.bind(env.NOTES)
+      env.NOTES.get = () => Promise.resolve(null)
+      await fillFronts(env)
+      await sweepChats(env, T0 + 8 * A_DAY)
+      expect(rowOf(unread)).toMatchObject({ ended_at: null })
+      env.NOTES.get = held
       await fillFronts(env)
       expect((await listed('owner')).sort()).toEqual([unlinked, unread].sort())
     })

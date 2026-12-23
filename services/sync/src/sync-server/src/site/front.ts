@@ -87,7 +87,7 @@ export function readFront(raw: string | null): NoteFront {
   return front
 }
 export const FRONT_REV = 4
-export function writeFront(source: string): string {
-  return JSON.stringify({ ...frontOf(source), chat: chatOf(source)?.chat ?? null })
+export function writeFront(source: string, whole = true): string {
+  return JSON.stringify({ ...frontOf(source), ...(whole && { chat: chatOf(source)?.chat ?? null }) })
 }
 export const UNREAD_CHAT = "(path like '%.chat' and kind != 'file' and json_type(front, '$.chat') is null)"

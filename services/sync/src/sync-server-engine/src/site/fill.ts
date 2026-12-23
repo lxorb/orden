@@ -1,6 +1,6 @@
 import { keepAssets } from '../notes'
 import { noteText } from '../text'
-import { type Env, forgetWords, FRONT_REV, UNREAD_CHAT, writeFront } from '../../../sync-server/src/api'
+import { type Env, forgetWords, FRONT_REV, sha256, UNREAD_CHAT, writeFront } from '../../../sync-server/src/api'
 
 const AT_ONCE = 200
 export async function fillFronts(env: Env): Promise<number> {
@@ -20,7 +20,7 @@ export async function fillFronts(env: Env): Promise<number> {
       return [
         forgetWords(env, row.id),
         env.DB.prepare('update notes set front = ?, front_rev = ? where id = ? and hash = ?').bind(
-          writeFront(source),
+          writeFront(source, (await sha256(source)) === row.hash),
           kept ? FRONT_REV : 0,
           row.id,
           row.hash,
