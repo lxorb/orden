@@ -514,6 +514,7 @@ function placed(text: string): Word[] {
   return all.filter((one) => isWordChar(charAt(one.text, 0)))
 }
 export function wordsKept(old: string, now: string): { at: number; other: number; length: number }[] {
+  if (Math.max(old.length, now.length) > MOST_DIFFED) return []
   const [before, after] = [placed(old), placed(now)]
   const coded = coder()
   const codes = (words: readonly Word[]) => Int32Array.from(words, (one) => coded(one.text))

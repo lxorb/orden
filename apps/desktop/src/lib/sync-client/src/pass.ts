@@ -817,9 +817,9 @@ async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
   const answer = reply === null ? null : pullResponseOf(reply)
   const whole = answer?.docs.find((one) => one.id === doc.id)
   if (!whole || !('update' in whole)) return
-  const base = doc.confirmedText()
-  const local = doc.text()
   const remote = fileOfUpdates(doc.shape, whole.update)
+  const base = doc.baseAgainst(remote)
+  const local = doc.text()
   doc.restart(whole.update, whole.seq, epoch, core.freshClient())
   if (local === remote || local === base) {
     await project(core, space, entry, doc)
@@ -843,6 +843,7 @@ async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
   const resolution = judged.resolution
   keepLosers(core, space, doc.id, judged.lost, local, remote)
   doc.write((live) => turn(doc.shape, live, remote, resolution, MINE))
+  doc.joined(base)
   doc.flush()
   await project(core, space, entry, doc)
 }
