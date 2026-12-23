@@ -1,5 +1,6 @@
 use notify::event::{AccessKind, AccessMode};
 use notify::{ErrorKind, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use orden_base::paths::below;
 use orden_base::Held as _;
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
@@ -28,17 +29,14 @@ impl Root {
             .ancestors()
             .find_map(|above| {
                 let real = fs::canonicalize(above).ok()?;
-                let rest = given.strip_prefix(above).ok()?;
+                let rest = below(above, &given)?;
                 Some(if rest.as_os_str().is_empty() { real } else { real.join(rest) })
             })
             .unwrap_or_else(|| given.clone());
         Self { given, real }
     }
     fn inside(&self, watched: &Path, path: &Path) -> Option<PathBuf> {
-        path.strip_prefix(watched)
-            .or_else(|_| path.strip_prefix(&self.given))
-            .ok()
-            .map(Path::to_path_buf)
+        below(watched, path).or_else(|| below(&self.given, path)).map(Path::to_path_buf)
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -237,8 +235,8 @@ fn watch_tree(watcher: &mut RecommendedWatcher, dir: &Path) -> notify::Result<()
     let Err(error) = watcher.watch(dir, RecursiveMode::Recursive) else {
         return Ok(());
     };
-    let below = error.paths.iter().any(|path| path != dir && path.starts_with(dir));
-    if !below || matches!(error.kind, ErrorKind::MaxFilesWatch) {
+    let deeper = error.paths.iter().any(|path| path != dir && below(dir, path).is_some());
+    if !deeper || matches!(error.kind, ErrorKind::MaxFilesWatch) {
         return Err(error);
     }
     let mut outcome = Ok(());

@@ -259,6 +259,30 @@ fn in_a_release_build_a_broken_invariant_answers_false_and_its_name_is_reported_
     assert_eq!(times("a kept invariant"), 0);
 }
 #[test]
+fn a_real_path_is_inside_a_root_as_the_file_system_names_it_and_a_sibling_never_is() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = dir.path().join("Root");
+    for folder in ["Root", "Root-other"] {
+        std::fs::create_dir(dir.path().join(folder)).expect("a folder");
+        std::fs::write(dir.path().join(folder).join("a.md"), "a").expect("a note");
+    }
+    let real = real::real_spelling(&root.join("a.md"));
+    assert_eq!(real::real_inside(&root, &root.join("a.md")), real);
+    assert_eq!(real::real_inside(&root, &dir.path().join("Root-other").join("a.md")), None);
+    let respelled = dir.path().join("ROOT").join("A.MD");
+    if respelled.exists() {
+        assert_eq!(real::real_inside(&root, &respelled), real);
+        assert_eq!(real::real_inside(&dir.path().join("rOOT"), &root.join("a.md")), real);
+        assert_eq!(paths::below(&root, &respelled), Some(Path::new("A.MD")));
+    }
+}
+#[cfg(windows)]
+#[test]
+fn a_path_is_said_without_the_mark_of_a_verbatim_one() {
+    assert_eq!(real::plain(Path::new(r"\\?\C:\Users\a.md")), Path::new(r"C:\Users\a.md"));
+    assert_eq!(real::plain(Path::new(r"\\?\UNC\host\share\a.md")), Path::new(r"\\host\share\a.md"));
+}
+#[test]
 fn a_file_is_held_by_the_space_it_really_lies_in_however_its_path_is_written() {
     let dir = tempfile::tempdir().expect("a folder");
     let here = real::plain(&std::fs::canonicalize(dir.path()).expect("the folder"));

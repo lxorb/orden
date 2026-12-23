@@ -1,6 +1,8 @@
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+use orden_base::paths::{below, folded};
 use tauri::AppHandle;
 
 pub const VERB: &str = "agent.working_folder";
@@ -21,18 +23,11 @@ fn same_name(one: &str, other: &str) -> bool {
     }
 }
 fn kept(spaces: &Path, path: &Path) -> Kept {
-    let home = spaces.join(KEPT);
-    if !orden_base::paths::inside(&home, path) {
+    let path = folded(path);
+    let Some(rest) = below(&spaces.join(KEPT), &path) else {
         return Kept::No;
-    }
-    let names: Vec<String> = orden_base::paths::folded(path)
-        .components()
-        .skip(orden_base::paths::folded(&home).components().count())
-        .filter_map(|part| match part {
-            Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect();
+    };
+    let names: Vec<_> = rest.iter().map(OsStr::to_string_lossy).collect();
     match names.as_slice() {
         [first, ..] if same_name(first, WORKING) => Kept::No,
         [name, root, ..] if !name.starts_with('.') && same_name(name, root) => Kept::Space,
@@ -40,11 +35,8 @@ fn kept(spaces: &Path, path: &Path) -> Kept {
     }
 }
 pub fn kept_twin(spaces: &Path, path: &Path) -> Option<PathBuf> {
-    let rest = orden_base::paths::folded(path)
-        .strip_prefix(orden_base::paths::folded(spaces))
-        .ok()?
-        .to_path_buf();
-    let mut parts = rest.components();
+    let path = folded(path);
+    let mut parts = below(spaces, &path)?.components();
     let Some(Component::Normal(name)) = parts.next() else {
         return None;
     };

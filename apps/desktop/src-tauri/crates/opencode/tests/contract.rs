@@ -19,7 +19,7 @@ fn the_server_lives_in_ordens_folder_and_says_its_state_plainly() {
     let env = env_of(&launch, "pw", std::path::Path::new("/bin/sh"), |_| None);
     for var in MOVED {
         let given = env.iter().find(|(name, _)| name == var).map(|(_, value)| PathBuf::from(value));
-        assert!(given.is_some_and(|path| path.starts_with(&root)), "{var}");
+        assert!(given.is_some_and(|path| orden_base::paths::inside(&root, &path)), "{var}");
     }
     assert_eq!(
         serde_json::to_value(orden_opencode::host::status()).expect("json"),

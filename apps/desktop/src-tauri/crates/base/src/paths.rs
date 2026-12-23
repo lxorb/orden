@@ -313,20 +313,24 @@ pub fn inside(root: &Path, path: &Path) -> bool {
     inside_as(NAMING, root, path)
 }
 fn inside_as(naming: Naming, root: &Path, path: &Path) -> bool {
+    below_as(naming, root, &folded(path))
+        .is_some_and(|rest| !rest.components().any(|part| unspoken(naming, part)))
+}
+pub fn same_path(one: &Path, other: &Path) -> bool {
+    inside(one, other) && inside(other, one)
+}
+pub fn below<'a>(root: &Path, path: &'a Path) -> Option<&'a Path> {
+    below_as(NAMING, root, path)
+}
+fn below_as<'a>(naming: Naming, root: &Path, path: &'a Path) -> Option<&'a Path> {
     let root = folded(root);
-    let path = folded(path);
-    if root.as_os_str().is_empty() {
-        return false;
-    }
     let last = path.components().count();
-    let mut theirs = path.components().enumerate();
-    for ours in root.components() {
-        match theirs.next() {
-            Some((at, mine)) if same_part(naming, ours, mine, at + 1 == last) => {}
-            _ => return false,
-        }
+    let mut rest = path.components();
+    for (at, ours) in root.components().enumerate() {
+        rest.next().filter(|mine| same_part(naming, ours, *mine, at + 1 == last))?;
     }
-    !theirs.any(|(_, part)| unspoken(naming, part))
+    let climbs = rest.clone().any(|part| part == Component::ParentDir);
+    (!root.as_os_str().is_empty() && !climbs).then_some(rest.as_path())
 }
 pub fn stays_in_space(spaces: &Path, target: &Path) -> Result<(), String> {
     let Some(space) = space_root(spaces, target) else {
@@ -345,30 +349,17 @@ pub fn really_under(space: &Path, folder: &Path) -> Result<(), String> {
     if there == space || !inside(space, there) {
         return Ok(());
     }
-    let out = || format!("{} goes through a link out of its space", folder.display());
-    let real_space = fs::canonicalize(space).map_err(|_| out())?;
-    let real = fs::canonicalize(there).map_err(|_| out())?;
-    if real.starts_with(&real_space) {
-        Ok(())
-    } else {
-        Err(out())
+    match crate::real::real_inside(space, there) {
+        Some(_) => Ok(()),
+        None => Err(format!("{} goes through a link out of its space", folder.display())),
     }
 }
 pub fn space_root(spaces: &Path, path: &Path) -> Option<PathBuf> {
     let spaces = folded(spaces);
     let path = folded(path);
-    if !inside(&spaces, &path) {
-        return None;
-    }
-    let mut parts = path.components().skip(spaces.components().count());
-    let first = spaces.join(parts.next()?);
-    let working = first.join(".work");
-    match (parts.next(), parts.next()) {
-        (Some(second), Some(third)) if first.ends_with(".orden") && working.ends_with(second) => {
-            Some(working.join(third))
-        }
-        _ => Some(first),
-    }
+    [spaces.join(ORDEN_DIR).join(".work"), spaces]
+        .iter()
+        .find_map(|home| Some(home.join(below(home, &path)?.components().next()?)))
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Naming {
@@ -642,8 +633,7 @@ pub fn a_space(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
 }
 fn judged_space(root: &Path, path: &str) -> Result<PathBuf, String> {
     let target = folded(Path::new(path));
-    let directly_inside =
-        target.parent().is_some_and(|parent| inside(root, parent) && inside(parent, root));
+    let directly_inside = target.parent().is_some_and(|parent| same_path(root, parent));
     let hidden =
         target.file_name().and_then(OsStr::to_str).is_some_and(|name| name.starts_with('.'));
     if !directly_inside || hidden {
@@ -687,9 +677,6 @@ fn is_own_file(app: &AppHandle, target: &Path) -> bool {
             .iter()
             .any(|own| same_path(&dir.join(own), target))
     })
-}
-fn same_path(one: &Path, other: &Path) -> bool {
-    inside(one, other) && inside(other, one)
 }
 #[derive(Default)]
 pub struct Picked(Mutex<HashSet<PathBuf>>);
@@ -766,7 +753,7 @@ fn kept_folder_named(root: &Path, name: &str, path: &str) -> PathBuf {
 }
 pub const ORIGIN: &str = "origin.txt";
 pub fn relative_to(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
+    below(root, path).unwrap_or(path).to_string_lossy().replace('\\', "/")
 }
 pub fn opened_file(path: &Path) -> std::io::Result<fs::File> {
     opened(path, false)
@@ -1705,6 +1692,11 @@ mod tests {
         let spaces = path(&["Documents", "Orden"]);
         let working = path(&["Documents", "Orden", ".orden", ".work", "Notes"]);
         assert_eq!(space_root(&spaces, &working), Some(working.clone()));
+        #[cfg(any(windows, target_os = "macos"))]
+        assert_eq!(
+            space_root(&spaces, &path(&["documents", "orden", ".ORDEN", ".WORK", "Notes", "a.md"])),
+            Some(working.clone())
+        );
         assert_eq!(space_root(&spaces, &working.join("Work").join("Plan.md")), Some(working));
         assert_eq!(
             space_root(&spaces, &path(&["Documents", "Orden", ".orden", "Notes"])),

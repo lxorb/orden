@@ -72,8 +72,7 @@ fn climbed(from: &Path, to: &Path) -> Option<String> {
     Some(ups.chain(downs).collect::<Vec<_>>().join("/"))
 }
 fn homed(spaces: &Spaces) -> Option<String> {
-    let rest = spaces.folder.strip_prefix(spaces.home.as_ref()?).ok()?;
-    let rest = slashed(rest);
+    let rest = slashed(orden_base::paths::below(spaces.home.as_ref()?, &spaces.folder)?);
     (!rest.is_empty()).then_some(rest)
 }
 pub fn shut(spaces: &Spaces) -> Value {

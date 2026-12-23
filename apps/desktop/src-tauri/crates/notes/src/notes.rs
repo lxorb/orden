@@ -12,11 +12,11 @@ use tauri::AppHandle;
 #[cfg(any(target_os = "macos", test))]
 pub mod icloud;
 
-use orden_base::carry::{copy_whole, move_whole, rename_new, respell};
+use orden_base::carry::{copy_whole, into_itself, move_whole, rename_new, respell};
 use orden_base::clock;
 use orden_base::paths::{
-    at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held, in_spaces, is_pdf,
-    made, made_new, move_held, move_paper, named_for_every_machine, openable, opened_file,
+    at_most, at_most_stamped, below, cannot, chosen, claimed_as, copy_held, drop_held, in_spaces,
+    is_pdf, made, made_new, move_held, move_paper, named_for_every_machine, openable, opened_file,
     opened_to_pour, paper_in_the_way, pour_into, same_entry, spaces_dir, write_in_place,
 };
 use orden_base::trees::trees_of;
@@ -214,7 +214,7 @@ pub async fn write_note(
                 return fresh_unless_was(&target, &top, content.as_bytes(), taken, was.as_ref());
             }
             let spaces = spaces_dir(&app)?;
-            if !may_arrive(arrived) && !target.exists() && target.starts_with(&spaces) {
+            if !may_arrive(arrived) && !target.exists() && below(&spaces, &target).is_some() {
                 named_for_every_machine(&target)?;
             }
             let Some(was) = was else {
@@ -422,10 +422,9 @@ pub fn fresh_written(
     bytes: &[u8],
     taken: Taken,
 ) -> Result<Option<String>, String> {
-    let rest = target
-        .strip_prefix(top)
-        .map_err(|_| format!("{} is not inside {}", target.display(), top.display()))?;
-    for one in target.ancestors().take_while(|one| one.starts_with(top)) {
+    let rest = below(top, target)
+        .ok_or_else(|| format!("{} is not inside {}", target.display(), top.display()))?;
+    for one in target.ancestors().take_while(|one| below(top, one).is_some()) {
         named_for_every_machine(one)?;
     }
     let folder = top.parent().ok_or_else(|| format!("{} has no folder", top.display()))?;
@@ -445,8 +444,8 @@ pub fn fresh_written(
         inside?
     };
     Ok(made.map(|made| {
-        let below = made.strip_prefix(folder).unwrap_or(made.as_path());
-        below
+        below(folder, &made)
+            .unwrap_or(&made)
             .components()
             .map(|one| one.as_os_str().to_string_lossy())
             .collect::<Vec<_>>()
@@ -567,9 +566,7 @@ pub async fn copy_path(app: AppHandle, from: String, to: String) -> Result<(), S
 }
 fn copied(source: &Path, target: &Path) -> Result<(), String> {
     named_for_every_machine(target)?;
-    if target.starts_with(source) {
-        return Err(format!("{} cannot be copied into itself", source.display()));
-    }
+    into_itself(source, target)?;
     if let Some(there) = paper_in_the_way(source, target, same_entry) {
         return Err(format!("{} is already there", there.display()));
     }
@@ -1181,7 +1178,7 @@ mod tests {
         let source = dir.path().join("Trip");
         fs::create_dir_all(&source).expect("the folder");
         let error = copied(&source, &source.join("Trip")).expect_err("a copy into itself");
-        assert!(error.contains("into itself"), "{error}");
+        assert!(error.contains("inside itself"), "{error}");
     }
     #[test]
     fn a_copy_that_cannot_finish_leaves_nothing_behind() {

@@ -2,11 +2,13 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
 use serde::Serialize;
 use std::collections::VecDeque;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use orden_base::clock;
-use orden_base::paths::{folded, inside, MAX_DEPTH};
+use orden_base::paths::{below, folded, same_path, MAX_DEPTH};
+use orden_base::real::real_inside;
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Vault {
@@ -105,23 +107,18 @@ fn known(vault: &str, listed: &[PathBuf]) -> Result<PathBuf, String> {
     let asked = folded(Path::new(vault));
     listed
         .iter()
-        .find(|one| inside(one, &asked) && inside(&asked, one))
+        .find(|one| same_path(one, &asked))
         .cloned()
         .ok_or_else(|| format!("{vault} is not a vault Obsidian lists"))
 }
 fn file_in(root: &Path, path: &str) -> Result<PathBuf, String> {
     let asked = Path::new(path);
     let plain = asked.components().all(|part| matches!(part, Component::Normal(_)));
-    if !plain {
-        return Err(format!("{path} is not a file inside the vault"));
-    }
-    let file = root.join(asked);
-    let real = fs::canonicalize(&file).map_err(|error| format!("{path}: {error}"))?;
-    let real_root = fs::canonicalize(root).map_err(|error| format!("the vault: {error}"))?;
-    if !inside(&real_root, &real) || !real.is_file() {
-        return Err(format!("{path} is not a file inside the vault"));
-    }
-    Ok(real)
+    plain
+        .then(|| real_inside(root, &root.join(asked)))
+        .flatten()
+        .filter(|real| real.is_file())
+        .ok_or_else(|| format!("{path} is not a file inside the vault"))
 }
 fn files_of(root: &Path) -> Vec<VaultFile> {
     let mut found = Vec::new();
@@ -172,9 +169,7 @@ fn read_into(root: &Path, folder: &Path, found: &mut Vec<VaultFile>) -> Vec<Path
     folders
 }
 fn relative(root: &Path, path: &Path) -> Option<String> {
-    let rest = path.strip_prefix(root).ok()?;
-    let parts: Option<Vec<&str>> =
-        rest.components().map(|part| part.as_os_str().to_str()).collect();
+    let parts: Option<Vec<&str>> = below(root, path)?.iter().map(OsStr::to_str).collect();
     Some(parts?.join("/"))
 }
 fn left(folder: &str) -> bool {

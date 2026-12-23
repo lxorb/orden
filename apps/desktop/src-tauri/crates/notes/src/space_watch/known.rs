@@ -64,6 +64,7 @@ impl Space {
         }
         was
     }
+    #[expect(clippy::disallowed_methods)]
     fn move_tree(&mut self, from: &Path, to: &Path) {
         let under: Vec<PathBuf> = self.under(from).collect();
         for path in under {
@@ -78,6 +79,7 @@ impl Space {
             self.paths.insert(moved, known);
         }
     }
+    #[expect(clippy::disallowed_methods)]
     fn under<'a>(&'a self, rel: &'a Path) -> impl Iterator<Item = PathBuf> + 'a {
         self.paths
             .range(rel.to_path_buf()..)
@@ -85,6 +87,7 @@ impl Space {
             .take_while(move |path| path.starts_with(rel))
             .cloned()
     }
+    #[expect(clippy::disallowed_methods)]
     pub fn moves_into(&self, now: &Space, root: &Path) -> Vec<Seen> {
         let mut moves: Vec<(&PathBuf, &PathBuf)> = now
             .ids

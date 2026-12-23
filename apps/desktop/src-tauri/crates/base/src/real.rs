@@ -20,6 +20,10 @@ pub fn plain(path: &Path) -> PathBuf {
 pub fn real_spelling(path: &Path) -> Option<PathBuf> {
     std::fs::canonicalize(path).ok().map(|found| plain(&found))
 }
+pub fn real_inside(root: &Path, path: &Path) -> Option<PathBuf> {
+    let root = real_spelling(root)?;
+    real_spelling(path).filter(|real| crate::paths::inside(&root, real))
+}
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 pub struct Held {
     pub root: Option<PathBuf>,
@@ -47,7 +51,7 @@ pub fn held_at(path: &Path, spaces: &Path, roots: &[PathBuf]) -> Option<Held> {
         .iter()
         .filter_map(|root| {
             let real_root = real_spelling(root)?;
-            let rest = real.strip_prefix(&real_root).ok()?.to_path_buf();
+            let rest = crate::paths::below(&real_root, &real)?;
             Some((root, real_root.components().count(), rest))
         })
         .collect();
@@ -55,7 +59,8 @@ pub fn held_at(path: &Path, spaces: &Path, roots: &[PathBuf]) -> Option<Held> {
         holders.iter().find(|(root, _, _)| written.as_ref() == Some(*root)).or_else(|| {
             holders.iter().max_by(|one, other| one.1.cmp(&other.1).then(other.0.cmp(one.0)))
         });
-    let in_spaces = real_spelling(spaces).is_some_and(|spaces| real.starts_with(spaces));
+    let in_spaces =
+        real_spelling(spaces).is_some_and(|spaces| crate::paths::below(&spaces, &real).is_some());
     match holding {
         Some((root, _, rest)) => {
             Some(Held { root: Some((*root).clone()), written, path: root.join(rest) })

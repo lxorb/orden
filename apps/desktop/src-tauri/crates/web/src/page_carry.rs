@@ -245,7 +245,7 @@ mod tests {
             .map(|one| one.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["Idea.md", "Paper.pdf"]);
-        assert!(carried.files.iter().all(|one| one.starts_with(&root)));
+        assert!(carried.files.iter().all(|one| orden_base::paths::inside(&root, one)));
         assert_eq!(std::fs::read_to_string(&carried.files[0]).unwrap(), "# Idea\n\nwords");
         assert_eq!(carried.text.as_deref(), Some("# Idea\n\nwords"));
         assert!(note.is_file());

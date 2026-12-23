@@ -11,7 +11,8 @@ use crate::grants::{Grant, Mode, Scope};
 use crate::verbs::{Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp};
 use crate::Caller;
 use orden_base::paths::{
-    at_most, own_folders, placed, real, real_entry, unnamed, Place, Rooted, MOST_PICTURE,
+    at_most, below, own_folders, placed, real, real_entry, relative_to, unnamed, Place, Rooted,
+    MOST_PICTURE,
 };
 use orden_base::trees::trees_of;
 
@@ -530,10 +531,7 @@ fn walk(
                 }
                 continue;
             }
-            let relative = path
-                .strip_prefix(root)
-                .map_or_else(|_| String::new(), |one| one.to_string_lossy().replace('\\', "/"));
-            if keep(&relative, &found) {
+            if keep(&relative_to(root, &path), &found) {
                 out.entries.push(found);
             }
         }
@@ -596,9 +594,8 @@ fn matched(
     found
 }
 pub fn hidden_within(root: &Path, path: &Path) -> bool {
-    path.strip_prefix(root).map_or(true, |rest| {
-        rest.components().any(|step| step.as_os_str().to_string_lossy().starts_with('.'))
-    })
+    below(root, path)
+        .is_none_or(|rest| rest.iter().any(|step| step.to_string_lossy().starts_with('.')))
 }
 #[cfg(test)]
 mod tests {

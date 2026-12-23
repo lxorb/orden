@@ -212,7 +212,7 @@ mod tests {
     fn the_first_folder_that_holds_one_wins_and_an_exe_before_npm_s_cmd() {
         let folders = [PathBuf::from("a"), PathBuf::from("b")];
         let names = endings("claude");
-        let held = |path: &Path| path.starts_with("b");
+        let held = |path: &Path| path.parent() == Some(Path::new("b"));
         assert_eq!(first_in(&folders, &names, held), Some(PathBuf::from("b").join(&names[0])));
         assert_eq!(first_in(&folders, &names, |_| false), None);
         if cfg!(windows) {

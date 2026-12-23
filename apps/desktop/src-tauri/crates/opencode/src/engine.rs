@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use flate2::read::GzDecoder;
+use orden_base::paths::below;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 
@@ -144,7 +145,7 @@ impl Engines {
         )
     }
     pub fn tidy(&self, keep: &[&Path]) {
-        let kept = |path: &Path| keep.iter().any(|one| one.starts_with(path));
+        let kept = |path: &Path| keep.iter().any(|one| below(path, one).is_some());
         for one in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = one.path();
             if path.is_dir() && !kept(&path) {

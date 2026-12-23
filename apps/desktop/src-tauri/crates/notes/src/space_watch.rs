@@ -20,7 +20,7 @@ use tauri::{AppHandle, Manager};
 use crate::aside::restored_in;
 use crate::tree::MAX_ENTRIES;
 use known::Seen;
-use orden_base::paths::{a_space, cannot, folded, in_spaces, inside, openable, spaces_dir};
+use orden_base::paths::{a_space, cannot, folded, in_spaces, openable, same_path, spaces_dir};
 use walk::Walked;
 use watching::{armed, Heard, Root, Said, Watch, MOST_CHANGES};
 
@@ -143,8 +143,7 @@ fn judged_root(app: &AppHandle, root: &str) -> Result<Root, String> {
 fn working_copy(spaces: &Path, path: &str) -> Result<PathBuf, String> {
     let target = folded(Path::new(path));
     let home = spaces.join(KEPT).join(WORKING);
-    let directly_inside =
-        target.parent().is_some_and(|parent| inside(&home, parent) && inside(parent, &home));
+    let directly_inside = target.parent().is_some_and(|parent| same_path(&home, parent));
     let hidden =
         target.file_name().and_then(OsStr::to_str).is_none_or(|name| name.starts_with('.'));
     if !directly_inside || hidden {

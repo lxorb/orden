@@ -9,7 +9,8 @@ use tauri::AppHandle;
 use std::os::windows::process::CommandExt;
 
 use crate::assets::safe_name;
-use orden_base::paths::{cannot, chosen, in_spaces, inside, space_root, spaces_dir, MOST_PICTURE};
+use orden_base::paths::{below, cannot, chosen, in_spaces, space_root, spaces_dir, MOST_PICTURE};
+use orden_base::real::{real_inside, real_spelling};
 use orden_base::trees::trees_of;
 
 const READ_AS: &str =
@@ -204,7 +205,7 @@ fn gathered(
             continue;
         }
         *total += size;
-        let (Ok(relative), Ok(bytes)) = (path.strip_prefix(top), fs::read(&path)) else {
+        let (Some(relative), Ok(bytes)) = (below(top, &path), fs::read(&path)) else {
             continue;
         };
         let link = relative
@@ -426,7 +427,7 @@ fn admitted(link: &str, place: &Place) -> Option<PathBuf> {
     if link.is_empty() || has_scheme(link) {
         return None;
     }
-    let space = fs::canonicalize(place.space).ok()?;
+    let space = real_spelling(place.space)?;
     let bare = link.split(['?', '#']).next().unwrap_or(link);
     [link, bare].into_iter().find_map(|one| {
         let name = decoded(one)?;
@@ -434,11 +435,10 @@ fn admitted(link: &str, place: &Place) -> Option<PathBuf> {
         if start.clone().count() == 2 && start.all(|one| one == '/' || one == '\\') {
             return None;
         }
-        let path = place.folder.join(name);
-        let real = fs::canonicalize(path).ok()?;
-        let below = real.components().skip(space.components().count());
-        let hidden = below.clone().any(|part| part.as_os_str().to_string_lossy().starts_with('.'));
-        (real.is_file() && inside(&space, &real) && !hidden).then_some(real)
+        let real = real_inside(&space, &place.folder.join(name))?;
+        let hidden =
+            below(&space, &real)?.iter().any(|part| part.to_string_lossy().starts_with('.'));
+        (real.is_file() && !hidden).then_some(real)
     })
 }
 fn has_scheme(link: &str) -> bool {
@@ -783,7 +783,7 @@ mod tests {
     fn only_a_picture_inside_the_space_is_admitted() {
         let shared = shared();
         let place = shared.place();
-        let dot = fs::canonicalize(shared.folder.join("dot.png")).expect("there");
+        let dot = super::real_spelling(&shared.folder.join("dot.png")).expect("there");
         for inside in ["dot.png", "./dot.png", "../notes/dot.png", "d%6Ft.png", "dot.png?v=2"] {
             assert_eq!(admitted(inside, &place), Some(dot.clone()), "{inside}");
         }

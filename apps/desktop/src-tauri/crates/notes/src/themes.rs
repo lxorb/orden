@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 use orden_base::paths::{
-    cannot, config_dir, folded, inside, made, write_atomically, CUSTOM_CSS_FILE, SCRATCHPAD_FILE,
-    SNIPPETS_FILE,
+    cannot, config_dir, folded, made, same_path, write_atomically, CUSTOM_CSS_FILE,
+    SCRATCHPAD_FILE, SNIPPETS_FILE,
 };
 
 const CUSTOM_CSS: &str = "/* Loaded after the active theme. Anything here wins. */\n";
@@ -59,9 +59,7 @@ pub fn read_theme(app: AppHandle, path: String) -> Result<String, String> {
     fs::read_to_string(&target).map_err(|error| cannot("read", &target, &error))
 }
 fn is_a_theme(dir: &Path, target: &Path) -> bool {
-    let directly_inside =
-        target.parent().is_some_and(|parent| inside(dir, parent) && inside(parent, dir));
-    directly_inside && is_css(target)
+    target.parent().is_some_and(|parent| same_path(dir, parent)) && is_css(target)
 }
 #[tauri::command(async)]
 pub fn write_theme(app: AppHandle, id: String, css: String) -> Result<String, String> {

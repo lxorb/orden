@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
+use orden_base::paths::below;
 use serde_json::{json, Value};
 
 use crate::env::{env_of, Dirs, Launch};
@@ -40,12 +41,7 @@ fn binary() -> Option<PathBuf> {
     std::env::var_os(BINARY_VAR).filter(|one| !one.is_empty()).map(PathBuf::from)
 }
 fn real(path: &Path) -> PathBuf {
-    let full = std::fs::canonicalize(path).expect("a real folder");
-    let text = full.to_string_lossy();
-    match text.strip_prefix(r"\\?\") {
-        Some(plain) if !plain.starts_with("UNC") => PathBuf::from(plain),
-        _ => full,
-    }
+    orden_base::real::real_spelling(path).expect("a real folder")
 }
 pub(crate) fn wrapper() -> Option<PathBuf> {
     if !cfg!(windows) {
@@ -621,7 +617,7 @@ fn the_engine_reads_and_writes_nothing_in_the_reader_s_own_home() {
     let mut after = BTreeMap::new();
     walked(&home, &mut after);
     let system = [home.join("AppData"), home.join("Library")];
-    let ours = |path: &&PathBuf| *path == &home || !system.iter().any(|one| path.starts_with(one));
+    let ours = |path: &&PathBuf| !system.iter().any(|one| below(one, path).is_some());
     before.retain(|path, _| ours(&path));
     after.retain(|path, _| ours(&path));
     let changed: Vec<&PathBuf> = after

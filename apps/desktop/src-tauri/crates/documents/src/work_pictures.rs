@@ -1,8 +1,8 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager as _};
 
 use orden_base::paths::{at_most, inside, MOST_PICTURE};
+use orden_base::real::{real_inside, real_spelling};
 
 const WORK_FOLDERS: [&str; 2] = ["opencode", "ai"];
 const PICTURES: [&str; 9] = ["png", "apng", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"];
@@ -29,7 +29,7 @@ pub fn work_picture(roots: &[PathBuf], target: &str) -> Option<PathBuf> {
     }
     let name = asked.file_name()?;
     for root in roots {
-        let Ok(within) = fs::canonicalize(root) else {
+        let Some(within) = real_spelling(root) else {
             continue;
         };
         let candidates = if asked.has_root() {
@@ -38,13 +38,13 @@ pub fn work_picture(roots: &[PathBuf], target: &str) -> Option<PathBuf> {
             vec![root.join(asked), root.join("assets").join(name), root.join(name)]
         };
         let named_inside = |one: &PathBuf| inside(root, one) || inside(&within, one);
-        for one in candidates.into_iter().filter(named_inside) {
-            let Ok(real) = fs::canonicalize(&one) else {
-                continue;
-            };
-            if real.starts_with(&within) && real.is_file() && is_picture(&real) {
-                return Some(real);
-            }
+        let found = candidates
+            .into_iter()
+            .filter(named_inside)
+            .filter_map(|one| real_inside(root, &one))
+            .find(|real| real.is_file() && is_picture(real));
+        if found.is_some() {
+            return found;
         }
     }
     None

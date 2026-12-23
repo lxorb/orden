@@ -1,5 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
+use orden_base::paths::below;
+
 const STORE: &str = "/nix/store";
 const NAME: &str = "orden";
 const WRAPPED: &str = ".orden-wrapped";
@@ -30,14 +32,13 @@ fn chosen(
     };
     let lasting = path
         .iter()
-        .filter(|folder| folder.has_root() && !folder.starts_with(STORE))
+        .filter(|folder| folder.has_root() && below(Path::new(STORE), folder).is_none())
         .map(|folder| folder.join(NAME))
-        .find(|candidate| resolve(candidate).is_some_and(|target| target.starts_with(&copy)));
+        .find(|candidate| resolve(candidate).is_some_and(|target| below(&copy, &target).is_some()));
     lasting.unwrap_or_else(|| unwrapped(exe))
 }
 fn store_copy(exe: &Path) -> Option<PathBuf> {
-    let inside = exe.strip_prefix(STORE).ok()?;
-    let Some(Component::Normal(package)) = inside.components().next() else {
+    let Some(Component::Normal(package)) = below(Path::new(STORE), exe)?.components().next() else {
         return None;
     };
     Some(Path::new(STORE).join(package))

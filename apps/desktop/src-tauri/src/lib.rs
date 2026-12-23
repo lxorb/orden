@@ -948,11 +948,7 @@ pub(crate) fn sources() -> Vec<(String, std::path::PathBuf)> {
                     pending.push(path);
                     continue;
                 }
-                let name = path
-                    .strip_prefix(&root)
-                    .expect("under the source")
-                    .to_string_lossy()
-                    .replace('\\', "/");
+                let name = orden_base::paths::relative_to(&root, &path);
                 if prefix.is_empty() && name == "scans.rs" {
                     continue;
                 }
@@ -1809,25 +1805,17 @@ mod space_locks {
 mod inside_answers {
     const INSIDE: &str = concat!("ins", "ide");
     const ASKED: [&str; 2] = ["(", "_as("];
-    const ALLOWS: [(&str, &str); 21] = [
+    const ALLOWS: [(&str, &str); 13] = [
+        ("crates/agent-web/src/browser.rs", "files_of"),
         ("crates/base/src/paths.rs", "inside"),
         ("crates/base/src/paths.rs", "judged_as"),
-        ("crates/base/src/paths.rs", "judged_space"),
         ("crates/base/src/paths.rs", "reach"),
         ("crates/base/src/paths.rs", "same_path"),
         ("crates/base/src/real.rs", "held_at"),
+        ("crates/base/src/real.rs", "real_inside"),
         ("crates/documents/src/assets.rs", "asset_dir"),
-        ("crates/documents/src/dropped_paths.rs", "same_dropped"),
-        ("crates/documents/src/handed_pdfs.rs", "same_handed"),
-        ("crates/documents/src/pandoc.rs", "admitted"),
         ("crates/documents/src/work_pictures.rs", "work_picture"),
-        ("crates/explorer/src/explorer/bin.rs", "newest_from"),
-        ("crates/explorer/src/explorer/jobs.rs", "same"),
-        ("crates/import/src/obsidian_vaults.rs", "file_in"),
-        ("crates/import/src/obsidian_vaults.rs", "known"),
         ("crates/notes/src/history.rs", "read_snapshot"),
-        ("crates/notes/src/space_watch.rs", "working_copy"),
-        ("crates/notes/src/themes.rs", "is_a_theme"),
         ("crates/notes/src/trash.rs", "restore_target"),
         ("crates/notes/src/tree.rs", "in_the_space"),
         ("siri.rs", "inbox_in"),
@@ -1841,12 +1829,10 @@ mod inside_answers {
     const NAMED_OF: &str =
         "fn of(path: &Path) -> Result<Self, &'static str> { match unnamed(path) { \
         Some(why) => Err(why), None => Ok(Self(path.to_path_buf())), } }";
-    const REFUSES_JUDGED_KEPT_BY_REVIEW: [(&str, &str); 7] = [
-        ("crates/agents/src/working.rs", "kept"),
+    const REFUSES_JUDGED_KEPT_BY_REVIEW: [(&str, &str); 5] = [
         ("crates/base/src/paths.rs", "judged_below"),
         ("crates/base/src/paths.rs", "judged_beyond"),
         ("crates/base/src/paths.rs", "really_under"),
-        ("crates/base/src/paths.rs", "space_root"),
         ("crates/explorer/src/explorer/jobs.rs", "planned_by"),
         ("crates/notes/src/outside.rs", "spaces_outside"),
     ];

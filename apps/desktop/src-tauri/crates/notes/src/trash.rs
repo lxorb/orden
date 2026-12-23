@@ -12,7 +12,7 @@ use orden_base::clock;
 use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
-    folded, free_spot, in_spaces, inside, is_reserved, made, move_held, move_paper,
+    below, folded, free_spot, in_spaces, inside, is_reserved, made, move_held, move_paper,
     rejoins_highlights, restore_held, spaces_dir, stays_in_space, write_atomically, HIGHLIGHTS,
     TRASH,
 };
@@ -159,9 +159,8 @@ fn words_kept(base: &Path, source: &Path, content: &str) -> Result<TrashEntry, S
     })
 }
 fn manifest_place(base: &Path, source: &Path) -> Result<(String, String), String> {
-    let relative = source
-        .strip_prefix(base)
-        .map_err(|_| format!("{} is not in the notes folder", source.display()))?;
+    let relative = below(base, source)
+        .ok_or_else(|| format!("{} is not in the notes folder", source.display()))?;
     if relative.as_os_str().is_empty() {
         return Err("that cannot be deleted".into());
     }

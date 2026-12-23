@@ -378,9 +378,10 @@ mod tests {
     fn a_link_into_a_fence_is_the_fence() {
         let seen = Explored::default();
         seen.saw(Path::new("/home/me/Desktop"));
-        let real = |path: &Path| match path.strip_prefix("/home/me/Desktop/settings") {
-            Ok(rest) => Path::new("/home/me/.config/orden").join(rest),
-            Err(_) => path.to_path_buf(),
+        let link = Path::new("/home/me/Desktop/settings");
+        let real = |path: &Path| match orden_base::paths::below(link, path) {
+            Some(rest) => Path::new("/home/me/.config/orden").join(rest),
+            None => path.to_path_buf(),
         };
         let asked = "/home/me/Desktop/settings/agents.json";
         seen.saw(Path::new("/home/me/Desktop/settings"));

@@ -1,3 +1,4 @@
+use orden_base::paths::below;
 use orden_base::Held as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -56,7 +57,7 @@ fn spaces_folders(config: &Path) -> Vec<PathBuf> {
 }
 fn line_moved(line: &str, pairs: &[(PathBuf, PathBuf)]) -> Option<String> {
     pairs.iter().find_map(|(old, new)| {
-        let rest = Path::new(line).strip_prefix(old).ok()?;
+        let rest = below(old, Path::new(line))?;
         let moved = if rest.as_os_str().is_empty() { new.clone() } else { new.join(rest) };
         Some(moved.to_string_lossy().into_owned())
     })
@@ -240,7 +241,7 @@ fn repoint(file: &Path, old: &Path, new: &Path) {
     let Ok(said) = fs::read_to_string(file) else {
         return;
     };
-    let Ok(rest) = Path::new(said.trim()).strip_prefix(old) else {
+    let Some(rest) = below(old, Path::new(said.trim())) else {
         return;
     };
     let _ = fs::write(file, new.join(rest).to_string_lossy().as_bytes());

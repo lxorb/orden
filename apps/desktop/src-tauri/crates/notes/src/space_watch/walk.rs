@@ -463,7 +463,7 @@ mod tests {
         fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
         let (all, unread) = walked.expect("a walk");
         assert_eq!(all, [("Half".into(), false), ("Open.md".into(), false)]);
-        assert_eq!(unread, [half.strip_prefix(root).expect("inside").join("Inside.md")]);
+        assert_eq!(unread, [Path::new("Half").join("Inside.md")]);
     }
     #[cfg(unix)]
     type Names = (Vec<(PathBuf, bool)>, Vec<PathBuf>);

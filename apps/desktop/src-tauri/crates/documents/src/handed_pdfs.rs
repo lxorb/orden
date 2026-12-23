@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, Url};
 
 use orden_base::kept::Kept;
-use orden_base::paths::{a_space, cannot, data_dir, folded, inside, is_markdown, is_pdf};
+use orden_base::paths::{a_space, cannot, data_dir, folded, is_markdown, is_pdf, same_path};
 use orden_notes::space_watch::space_files;
 
 const LONGEST: usize = 32 * 1024;
@@ -24,7 +24,7 @@ impl Handed {
         said
     }
     fn holds(&self, path: &Path) -> bool {
-        self.0.lock().is_ok_and(|held| held.iter().any(|one| same_handed(one, path)))
+        self.0.lock().is_ok_and(|held| held.iter().any(|one| same_path(one, path)))
     }
     fn listed(&self) -> Vec<PathBuf> {
         self.0.lock().map(|held| held.clone()).unwrap_or_default()
@@ -43,13 +43,10 @@ impl Handed {
     }
 }
 fn joined(mut old: Vec<PathBuf>, new: Vec<PathBuf>) -> Vec<PathBuf> {
-    old.retain(|one| !new.iter().any(|other| same_handed(one, other)));
+    old.retain(|one| !new.iter().any(|other| same_path(one, other)));
     old.extend(new);
     old.drain(..old.len().saturating_sub(MOST_KEPT));
     old
-}
-fn same_handed(one: &Path, other: &Path) -> bool {
-    inside(one, other) && inside(other, one)
 }
 fn read_handed_list(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let kept = KEPT.read(dir)?;

@@ -13,7 +13,7 @@ use super::bin::{self, Ticket};
 use super::changes::gone;
 use super::listing::{asked, listed, touches, Entry};
 use super::reach::{Explored, Use};
-use orden_base::paths::{first_spot, inside, path_key, taken};
+use orden_base::paths::{first_spot, inside, path_key, same_path, taken};
 
 const PROGRESS: &str = "explorer://progress";
 const FOUND: &str = "explorer://found";
@@ -133,7 +133,7 @@ pub async fn explorer_clashes(
     .await
 }
 fn same(one: &Path, other: &Path) -> bool {
-    (inside(one, other) && inside(other, one))
+    same_path(one, other)
         || orden_base::paths::same_entry(one, other)
         || (!fs::symlink_metadata(other).is_ok_and(|meta| meta.file_type().is_symlink())
             && matches!(

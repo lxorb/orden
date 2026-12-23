@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use orden_base::kept::Start;
+use orden_base::real::{plain, real_spelling};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::firefox::{self, Gaps};
@@ -100,14 +101,7 @@ fn moved(from: &Path, to: &Path, one: &Kept) -> std::io::Result<()> {
     fs::rename(from, home)
 }
 pub fn key(path: &Path) -> String {
-    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let text = real.to_string_lossy();
-    let text = text
-        .strip_prefix(r"\\?\UNC\")
-        .map(|rest| format!(r"\\{rest}"))
-        .or_else(|| text.strip_prefix(r"\\?\").map(str::to_owned))
-        .unwrap_or_else(|| text.to_string());
-    orden_base::paths::path_key(Path::new(&text))
+    orden_base::paths::path_key(&real_spelling(path).unwrap_or_else(|| plain(path)))
 }
 pub fn plain_version(version: &str) -> bool {
     !version.is_empty()

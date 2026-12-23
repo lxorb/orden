@@ -132,10 +132,7 @@ fn newest_from<T>(
 ) -> Option<T> {
     let back = plain(back);
     held.filter(|(_, from, when)| {
-        let from = plain(from);
-        *when >= at - 2
-            && orden_base::paths::inside(&from, &back)
-            && orden_base::paths::inside(&back, &from)
+        *when >= at - 2 && orden_base::paths::same_path(&plain(from), &back)
     })
     .max_by_key(|(_, _, when)| *when)
     .map(|(item, _, _)| item)

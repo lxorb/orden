@@ -17,7 +17,8 @@ use orden_agents::verbs::{
     World, EVENT,
 };
 use orden_agents::Caller;
-use orden_base::paths::{placed, Place as Placed};
+use orden_base::paths::{below, placed, Place as Placed};
+use orden_base::real::{plain, real_spelling};
 
 const WAIT: Duration = Duration::from_secs(30);
 const LONGEST_WAIT: Duration = Duration::from_secs(120);
@@ -1187,18 +1188,17 @@ fn files_of(
                 if twin.is_some() {
                     return Ok((path, inside));
                 }
-                let real = (std::fs::canonicalize(root), std::fs::canonicalize(&path));
-                let (Ok(root), Ok(real)) = real else {
+                let (Some(root), Some(real)) = (real_spelling(root), real_spelling(&path)) else {
                     return Ok((path, false));
                 };
-                inside = inside && real.starts_with(&root);
+                inside = inside && orden_base::paths::inside(&root, &real);
                 if inside && beyond_the_grant(&root, &real, &grant.spaces) {
                     return Err(absent());
                 }
                 if real != logical {
                     kept_from_agents(app, inside.then_some(root.as_path()), &real)?;
                 }
-                return Ok((orden_base::real::plain(&real), inside));
+                return Ok((real, inside));
             }
             Ok((path, inside))
         })
@@ -1220,15 +1220,9 @@ fn kept_from_agents(app: &AppHandle, root: Option<&Path>, path: &Path) -> Result
     }
     Ok(())
 }
-fn plainly(path: &Path) -> String {
-    let spelled = path.to_string_lossy();
-    if let Some(share) = spelled.strip_prefix(r"\\?\UNC\") {
-        return format!(r"\\{share}");
-    }
-    spelled.strip_prefix(r"\\?\").unwrap_or(&spelled).to_owned()
-}
 fn may_hand(app: &AppHandle, path: &Path) -> bool {
-    let asked = orden_agents::verbs::window::HandAsk { path: plainly(path) };
+    let path = plain(path).to_string_lossy().into_owned();
+    let asked = orden_agents::verbs::window::HandAsk { path };
     orden_agents::endpoint::ask(
         app,
         orden_agents::verbs::window::MAY_HAND,
@@ -1244,7 +1238,7 @@ fn beyond_the_grant(root: &Path, path: &Path, spaces: &Spaces) -> bool {
     if matches!(spaces, Spaces::All(_)) {
         return false;
     }
-    let Ok(rest) = path.strip_prefix(root) else {
+    let Some(rest) = below(root, path) else {
         return true;
     };
     let mut parts = rest.components();
@@ -1257,8 +1251,8 @@ mod tests {
     #[cfg(unix)]
     use super::handed_from_own;
     use super::{
-        beyond_the_grant, handing_granted, hidden_within, in_the_spaces, modifiers, plainly,
-        policy, question_key, seen, Act, Caller, Facts, Grant, Scope,
+        beyond_the_grant, handing_granted, hidden_within, in_the_spaces, modifiers, policy,
+        question_key, seen, Act, Caller, Facts, Grant, Scope,
     };
 
     #[test]
@@ -1322,18 +1316,6 @@ mod tests {
     use orden_agents::verbs::{Dialog, DialogKind, Modifier, Store};
     use std::path::Path;
 
-    #[test]
-    fn a_file_is_asked_about_as_the_window_spells_it() {
-        assert_eq!(
-            plainly(Path::new(r"\\?\C:\Users\me\Private\Diary.md")),
-            r"C:\Users\me\Private\Diary.md"
-        );
-        assert_eq!(
-            plainly(Path::new(r"\\?\UNC\server\share\Diary.md")),
-            r"\\server\share\Diary.md"
-        );
-        assert_eq!(plainly(Path::new("/home/me/Diary.md")), "/home/me/Diary.md");
-    }
     fn key_of(name: &str, dialog: &str) -> String {
         let facts = Facts {
             tag: "button".into(),
