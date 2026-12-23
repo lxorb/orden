@@ -11,7 +11,7 @@ import {
   Refused,
   readerPort,
   stopRefused,
-  stopSignal,
+  untilStopped,
 } from '../../agent-verbs/src/api'
 
 const WAIT = 60_000
@@ -85,12 +85,12 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
   return heard(reader, call, asked, patience)
 }
 async function heard(reader: AgentReaderPort, call: Call, id: string, patience: number): Promise<AgentAnswer> {
-  const halting = await stopSignal(call)
-  const said = await reader.heard(id, patience, halting.signal).finally(halting.end)
-  if (halting.signal.aborted && said === null) {
+  const said = await untilStopped(call, async (stopped) => {
+    const answer = await reader.heard(id, patience, stopped)
+    if (answer !== null || !stopped.aborted) return answer
     reader.answer(id, null)
     throw stopRefused(`question ${id} was put away`)
-  }
+  })
   if (said === null) return done({ id, waiting: true })
   return said.answer === null ? done({ id, dismissed: true }) : done({ id, answer: said.answer })
 }

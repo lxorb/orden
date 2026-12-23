@@ -77,7 +77,7 @@ test('the clipboard is read as words not the reader’s, and written only once t
   expect(await use({ op: 'write', text: 'hi' })).toMatchObject({ result: { written: 2 } })
   expect([copied, asked]).toEqual([['hi'], []])
   answer = { status: 'needs_approval', approval: 'a1', summary: 'Copy' }
-  expect(await use({ op: 'write', text: 'no' }, 'confirm')).toMatchObject({ status: 'needs_approval' })
+  await expect(use({ op: 'write', text: 'no' }, 'confirm')).rejects.toMatchObject({ approval: 'a1' })
   expect(copied).toEqual(['hi'])
   expect(asked).toMatchObject([{ command: 'agents_ask', args: { category: 'writing', call: 'this call' } }])
   await expect(use({ op: 'paste' })).rejects.toMatchObject(refused)

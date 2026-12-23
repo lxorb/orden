@@ -1,8 +1,7 @@
 import { type AgentHeard, providePort } from '@orden/contracts'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
   answerOf,
-  asked,
   type Call,
   count,
   done,
@@ -11,10 +10,10 @@ import {
   maybe,
   need,
   needScope,
+  permitted,
   Refused,
   short,
-  stopSignal,
-  stopWatch,
+  untilStopped,
   verbsOf,
   writerOf,
 } from '../src/api'
@@ -72,8 +71,8 @@ describe('answers', () => {
     expect(answerOf(new Error('broke'))).toMatchObject({ code: 'failed', message: 'broke' })
   })
   test('the reader and an agent with full permissions are never asked', async () => {
-    expect(await asked(call({}), 'writing', 'Write Plan.md')).toBeNull()
-    expect(await asked(call({}, agent([], 'autonomous')), 'writing', 'Write Plan.md')).toBeNull()
+    await expect(permitted(call({}), 'writing', 'Write Plan.md')).resolves.toBeUndefined()
+    await expect(permitted(call({}, agent([], 'autonomous')), 'writing', 'Write Plan.md')).resolves.toBeUndefined()
   })
 })
 describe('a table of verbs', () => {
@@ -120,20 +119,22 @@ describe('a chat ending its thread', () => {
       { verb: 'run_terminal', args: {}, caller: { ...agent([]), thread: 'thread-u' } },
       { verb: 'run_terminal', args: {}, caller: agent([]) },
     ]
-    const halting = await Promise.all(calls.map(stopSignal))
-    const checks = await Promise.all(calls.map(stopWatch))
+    const signals: AbortSignal[] = []
+    const over = Promise.withResolvers<null>()
+    const running = calls.map((one, at) =>
+      untilStopped(one, (stopped) => {
+        signals[at] = stopped
+        return over.promise
+      }),
+    )
+    const aborted = () => signals.map((one) => one.aborted)
+    await vi.waitFor(() => expect(aborted()).toEqual([false, false, false]))
     for (const hear of hearers) hear({ kind: 'ended', agent: 'claude', thread: 'thread-t' })
-    const refused = (check: (done: string) => void) => {
-      try {
-        check('the command ran')
-        return false
-      } catch {
-        return true
-      }
-    }
-    expect(halting.map((one) => one.signal.aborted)).toEqual([true, false, false])
-    expect(checks.map(refused)).toEqual([true, false, false])
-    for (const one of halting) one.end()
+    expect(aborted()).toEqual([true, false, false])
+    over.resolve(null)
+    await Promise.all(running)
+    for (const hear of hearers) hear({ kind: 'stopped' })
+    expect(aborted()).toEqual([true, false, false])
     unprovide()
   })
 })

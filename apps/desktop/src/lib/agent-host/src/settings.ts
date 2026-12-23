@@ -2,7 +2,7 @@ import type { AgentAnswer } from '../../automation/src/api'
 import { ACCENTS, theme } from '../../theme/src/api'
 import { LINE_HEIGHTS, modes, WIDTHS } from '../../modes/src/api'
 import { type Field, settingDeclarations, settingSchema } from '../../settings/src/api'
-import { asked, type Call, done, need, Refused } from '../../agent-verbs/src/api'
+import { permitted, type Call, done, need, Refused } from '../../agent-verbs/src/api'
 
 interface Setting {
   about: string
@@ -212,8 +212,7 @@ export async function writeSetting(call: Call): Promise<AgentAnswer> {
   const was = await setting.read(call)
   if (JSON.stringify(was) === JSON.stringify(value)) return done({ key, value, changed: false })
   const change = await setting.write(value, call)
-  const question = await asked(call, 'settings', `Change ${key} to ${JSON.stringify(value)}`)
-  if (question) return question
+  await permitted(call, 'settings', `Change ${key} to ${JSON.stringify(value)}`)
   await change()
   return done({ key, value: await setting.read(call), changed: true })
 }

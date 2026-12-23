@@ -7,7 +7,7 @@ import { folderOf, spaceHolding, within } from '../../platform/src/api'
 import type { TrashItem } from '../../trash/src/api'
 import type { Space } from '../../workspace/src/api'
 import { reachedByOthersIn } from '../../sharing/src/api'
-import { asked, type Call, done, need, Refused, reachable } from '../../agent-verbs/src/api'
+import { permitted, type Call, done, need, Refused, reachable } from '../../agent-verbs/src/api'
 
 interface Place {
   space: Space
@@ -85,8 +85,7 @@ export async function recentlyDeleted(call: Call): Promise<AgentAnswer> {
     throw new Refused('read_only', `${found.from} is shared with you to read`)
   }
   await nothingLockedWaits(found.item)
-  const question = await asked(call, null, `Put back ${shownPath(found.name)}`)
-  if (question) return question
+  await permitted(call, null, `Put back ${shownPath(found.name)}`)
   await trash.restore(found.item)
   if (trash.error) throw new Refused('failed', trash.error)
   return done({ id, name: found.name, from: found.from, restored: true })

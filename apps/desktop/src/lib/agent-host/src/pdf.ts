@@ -16,7 +16,7 @@ import {
 } from '../../pdf/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import {
-  asked,
+  permitted,
   type Call,
   done,
   maybe,
@@ -108,8 +108,7 @@ export async function pdfHighlights(call: Call): Promise<AgentAnswer> {
       needScope(call, 'notes.write', 'a highlight')
       if (!canWriteAt(path)) throw new Refused('read_only', 'that PDF is shared with you to read')
       const mark = await markOf(call, path)
-      const question = await asked(call, null, `Highlight "${mark.text.slice(0, 80)}" in ${shownPath(relative)}`)
-      if (question) return question
+      await permitted(call, null, `Highlight "${mark.text.slice(0, 80)}" in ${shownPath(relative)}`)
       const written = await editHighlights(path, (now) => ({
         ...now,
         highlights: [...now.highlights, mark],
