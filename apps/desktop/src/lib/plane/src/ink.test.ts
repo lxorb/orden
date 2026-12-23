@@ -627,10 +627,7 @@ describe('one sample of one pen, whatever platform it came from', () => {
   test('is a finger or a mouse: the middle of the range, level, and no gain', () => {
     for (const pointerType of ['touch', 'mouse']) {
       expect(
-        penFelt(
-          { pointerType, button: 0, buttons: 1, pressure: 0, tiltX: 40, tiltY: 40 },
-          { flat: false, gain: 0.8 },
-        ),
+        penFelt({ pointerType, button: 0, buttons: 1, pressure: 0, tiltX: 40, tiltY: 40 }, { flat: false, gain: 0.8 }),
       ).toEqual({ pressure: 0.5, tiltX: 0, tiltY: 0 })
     }
   })
