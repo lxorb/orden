@@ -66,7 +66,7 @@
     return rows.findIndex((row) => 'cells' in row && emoji !== undefined && row.cells.includes(emoji))
   }
   function onKey(event: KeyboardEvent) {
-    if (event.isComposing || !cells.length) return
+    if (!cells.length) return
     const step: Record<string, number> = {
       ArrowRight: 1,
       ArrowLeft: -1,

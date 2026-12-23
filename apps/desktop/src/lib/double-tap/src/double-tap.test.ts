@@ -88,7 +88,7 @@ describe('Shift doing its usual job', () => {
     const taps = new DoubleTap()
     taps.pressed({ key: 'Shift' }, 0)
     taps.released({ key: 'Shift' }, 50)
-    taps.pressed({ key: 'Shift', isComposing: true }, 100)
+    taps.pressed({ key: 'Shift', keyCode: 229 }, 100)
     expect(taps.released({ key: 'Shift' }, 150)).toBeNull()
     taps.pressed({ key: 'Shift' }, 1000)
     taps.released({ key: 'Shift' }, 1050)

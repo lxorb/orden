@@ -61,7 +61,7 @@
     aria-label="Filter"
     placeholder={EXAMPLE}
     onkeydown={(event) => {
-      if (event.key === 'Enter' && !event.isComposing) {
+      if (event.key === 'Enter') {
         event.preventDefault()
         readTyped()
       }

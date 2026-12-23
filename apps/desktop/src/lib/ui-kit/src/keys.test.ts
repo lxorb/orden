@@ -100,8 +100,8 @@ describe('matching a keystroke against a binding', () => {
     expect(matchesCombination(binding, press(key, mods, code), platform)).toBe(answers)
   })
   test('nothing is a chord while an input method is composing', () => {
-    expect(matchesCombination('Alt-3', { ...press('3', 'alt', 'Digit3'), isComposing: true }, 'win')).toBe(false)
-    expect(matchesCombination('Mod-Space', { ...press(' ', 'ctrl', 'Space'), isComposing: true }, 'win')).toBe(false)
+    expect(matchesCombination('Alt-3', { ...press('3', 'alt', 'Digit3'), keyCode: 229 }, 'win')).toBe(false)
+    expect(matchesCombination('Mod-Space', { ...press(' ', 'ctrl', 'Space'), keyCode: 229 }, 'win')).toBe(false)
   })
 })
 describe('showing a combination', () => {

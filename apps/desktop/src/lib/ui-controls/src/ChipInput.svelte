@@ -76,7 +76,7 @@
     })
   }
   function offerKey(event: KeyboardEvent): boolean {
-    if (!offered.length || event.isComposing) return false
+    if (!offered.length) return false
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const by = event.key === 'ArrowDown' ? 1 : -1
@@ -102,7 +102,7 @@
     kept = [...kept, { from: chip.from, to: chip.to }]
   }
   function chipKey(event: KeyboardEvent): boolean {
-    if (event.key !== 'Backspace' || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return false
+    if (event.key !== 'Backspace' || event.altKey || event.ctrlKey || event.metaKey) return false
     const field = input
     if (!field || field.selectionStart !== field.selectionEnd) return false
     const chip = chipEndingAt(chips, field.selectionStart ?? -1)

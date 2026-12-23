@@ -22,7 +22,11 @@ test('every law is on for the files it names, whatever other laws the same files
     const { rules } = (await eslint.calculateConfigForFile(path)) as { rules: Record<string, [number]> }
     return Object.keys(syntaxRules).filter((name) => rules[`orden/${name}`]?.[0] === 2)
   }
-  expect(await Promise.all(AT.map(on))).toEqual([['note-writes', 'account-token'], ['stored-fetch'], ['read-by-path']])
+  expect(await Promise.all(AT.map(on))).toEqual([
+    ['note-writes', 'account-token', 'ime-keys'],
+    ['stored-fetch'],
+    ['read-by-path'],
+  ])
 })
 test('no list of forbidden forms is given twice, since the second would replace the first', async () => {
   const { default: blocks } = (await import(pathToFileURL(join(ROOT, 'eslint.config.js')).href)) as {

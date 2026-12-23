@@ -58,7 +58,7 @@
       quick.close()
       return
     }
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+    if (event.key !== 'Enter' || event.shiftKey) return
     event.preventDefault()
     void quick.ask()
   }

@@ -239,12 +239,12 @@
       else onclose()
       return
     }
-    if (event.key === 'ArrowDown' && event.currentTarget === input && !event.isComposing) {
+    if (event.key === 'ArrowDown' && event.currentTarget === input) {
       event.preventDefault()
       openDescription()
       return
     }
-    if (event.key !== 'Enter' || event.isComposing) return
+    if (event.key !== 'Enter') return
     if (event.shiftKey && event.currentTarget === input) {
       event.preventDefault()
       openDescription()

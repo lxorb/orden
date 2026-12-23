@@ -1,4 +1,5 @@
 import { shortcuts } from '../../shortcuts/src/api'
+import { imeTook } from '../../ui-kit/src/api'
 import { type Dictates, voice } from './voice.svelte'
 import type { Field } from './spot'
 
@@ -6,7 +7,7 @@ export const HOLD = 350
 export function dictating(field: Field, owner: Dictates) {
   let held: { at: number; started: boolean } | null = null
   const down = (event: KeyboardEvent) => {
-    if (event.isComposing) return
+    if (imeTook(event)) return
     const now = voice.of(owner)
     if (shortcuts.pressed('field.dictate', event)) {
       event.preventDefault()

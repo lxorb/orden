@@ -23,7 +23,7 @@
   const uid = $props.id()
   const offered = $derived(choices?.filter((one) => !property.items.includes(one)) ?? [])
   function commitOnEnter(event: KeyboardEvent) {
-    if (event.key !== 'Enter' || event.isComposing) return
+    if (event.key !== 'Enter') return
     event.preventDefault()
     if (event.currentTarget instanceof HTMLElement) event.currentTarget.blur()
   }
@@ -59,7 +59,7 @@
         list={offered.length ? `${uid}-offered` : undefined}
         use:focusOnMount
         onkeydown={(event) => {
-          if (event.key !== 'Enter' || event.isComposing) return
+          if (event.key !== 'Enter') return
           event.preventDefault()
           addItem(event.currentTarget)
         }}

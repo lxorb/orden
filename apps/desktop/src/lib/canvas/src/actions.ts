@@ -506,14 +506,14 @@ const TOOL_KEYS: readonly (readonly [string, Tool])[] = [
   ['canvas.tool.arrow', 'arrow'],
   ['canvas.tool.elbow', 'elbow'],
 ]
-const keystroke = (event: KeyboardEvent): Keystroke => ({
+const keystroke = (event: Keystroke): Keystroke => ({
   key: event.key,
   code: event.code,
   ctrlKey: event.ctrlKey,
   metaKey: event.metaKey,
   altKey: event.altKey,
   shiftKey: event.shiftKey,
-  isComposing: event.isComposing,
+  keyCode: event.keyCode,
 })
 const NUDGES: readonly (readonly [string, number, number])[] = [
   ['canvas.nudge.left', -1, 0],

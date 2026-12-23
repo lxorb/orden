@@ -1,4 +1,4 @@
-import type { Platform } from '../../ui-kit/src/api'
+import { imeTook, type Platform } from '../../ui-kit/src/api'
 
 export type Modifier = 'Shift' | 'Control' | 'Alt' | 'Meta'
 const MODIFIERS: readonly Modifier[] = ['Shift', 'Control', 'Alt', 'Meta']
@@ -24,7 +24,7 @@ export const WITHIN = 350
 export interface Stroke {
   key: string
   repeat?: boolean
-  isComposing?: boolean
+  keyCode?: number
   shiftKey?: boolean
   ctrlKey?: boolean
   altKey?: boolean
@@ -47,7 +47,7 @@ export class DoubleTap {
   }
   pressed(stroke: Stroke, now: number) {
     if (stroke.repeat) return
-    if (stroke.isComposing || stroke.key === 'Process') {
+    if (imeTook(stroke)) {
       this.broken()
       return
     }

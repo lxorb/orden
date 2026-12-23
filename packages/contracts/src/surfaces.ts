@@ -62,7 +62,7 @@ export interface KeySeen {
   metaKey?: boolean | undefined
   altKey?: boolean | undefined
   shiftKey?: boolean | undefined
-  isComposing?: boolean | undefined
+  keyCode?: number | undefined
 }
 export interface KeysPort {
   pressed(id: string, event: KeySeen): boolean

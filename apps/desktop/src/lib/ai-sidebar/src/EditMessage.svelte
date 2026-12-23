@@ -19,7 +19,6 @@
     if (!empty) onsend(words)
   }
   function onKey(event: KeyboardEvent) {
-    if (event.isComposing) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       send()

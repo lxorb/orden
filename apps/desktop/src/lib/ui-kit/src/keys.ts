@@ -83,7 +83,7 @@ export interface Keystroke {
   metaKey?: boolean | undefined
   altKey?: boolean | undefined
   shiftKey?: boolean | undefined
-  isComposing?: boolean | undefined
+  keyCode?: number | undefined
 }
 function held(event: Keystroke) {
   return {
@@ -166,7 +166,7 @@ function isDigit(key: string): boolean {
   return key.length === 1 && key >= '0' && key <= '9'
 }
 export function matchesCombination(text: string, event: Keystroke, platform: Platform): boolean {
-  if (event.isComposing === true || event.key === 'Process') return false
+  if (imeTook(event)) return false
   const wanted = parseCombination(text, platform)
   if (!wanted) return false
   const down = held(event)
@@ -227,22 +227,18 @@ export function showCombination(text: string, platform: Platform): string {
   parts.push(key)
   return parts.join('+')
 }
-const KEEPS_ITS_OWN_KEYS = '.xterm, .cm-editor'
 const IME_KEY_CODE = 229
-interface ImeCoded {
-  readonly keyCode?: number
-}
-export function composing(event: KeyboardEvent): boolean {
-  const coded: ImeCoded = event
-  return event.key === 'Process' || coded.keyCode === IME_KEY_CODE
+export function imeTook(event: Pick<Keystroke, 'key' | 'keyCode'>): boolean {
+  return event.key === 'Process' || event.keyCode === IME_KEY_CODE
 }
 function plainField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return false
-  return target.closest(KEEPS_ITS_OWN_KEYS) === null
+  return target.closest('.xterm') === null
 }
-export function holdComposing(event: KeyboardEvent) {
-  if (composing(event) && plainField(event.target)) event.stopImmediatePropagation()
+function holdImeKeys(event: KeyboardEvent) {
+  if (imeTook(event) && plainField(event.target)) event.stopImmediatePropagation()
 }
+if (typeof window !== 'undefined' && 'addEventListener' in window) window.addEventListener('keydown', holdImeKeys, true)
 const played = new WeakSet<Event>()
 export function fromPage(event: Event): boolean {
   return played.has(event)

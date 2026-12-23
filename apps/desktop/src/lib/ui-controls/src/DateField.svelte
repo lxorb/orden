@@ -73,7 +73,6 @@
     else keep(said.iso, said.clock)
   }
   function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
-    if (event.isComposing) return
     if (event.key === 'Enter') {
       settle(event.currentTarget)
     } else if (event.key === 'ArrowDown' && !open) {
@@ -82,7 +81,7 @@
     }
   }
   function onPopKey(event: KeyboardEvent) {
-    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.isComposing) {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
       event.preventDefault()
       if (!event.target.hasAttribute('aria-invalid')) close(true)
       return
