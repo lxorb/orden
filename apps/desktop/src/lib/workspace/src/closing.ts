@@ -1,5 +1,5 @@
 import { GIVE_UP, isLeaving, leave, settleUp, trayKeeper, tuckedAway, writeOwed, written } from '../../parting/src/api'
-import { currentWindow, isDesktop, isMobile, waited } from '../../platform/src/api'
+import { currentWindow, inTime, isDesktop, isMobile } from '../../platform/src/api'
 import { installStaged, settledForInstaller } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { workspace } from './workspace.svelte'
@@ -52,7 +52,7 @@ async function quit(window: Closable): Promise<void> {
   leave(true)
   try {
     settle()
-    await Promise.race([owed(), waited(GIVE_UP)])
+    await inTime(owed(), GIVE_UP)
     await installStaged(true)
   } finally {
     await window.destroy().catch((error: unknown) => {

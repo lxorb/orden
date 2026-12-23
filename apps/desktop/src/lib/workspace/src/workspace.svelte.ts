@@ -59,7 +59,7 @@ import {
   nameFromContent,
   shownName,
   afterQuiet,
-  waited,
+  inTime,
   isRecord,
   Kept as KeptValue,
   keepJson,
@@ -3417,11 +3417,11 @@ class Workspace {
   }
   async savingSettled() {
     this.saving.wordsNow()
-    await Promise.race([this.saving.settled(), waited(GIVE_UP)])
+    await inTime(this.saving.settled(), GIVE_UP)
   }
   async savedUnder(paths: readonly string[]) {
     this.saving.wordsNow()
-    await Promise.race([this.saving.settledUnder(paths), waited(GIVE_UP)])
+    await inTime(this.saving.settledUnder(paths), GIVE_UP)
   }
   bin(path: string, isFolder: boolean, how: Binning = {}): Promise<Kept | null> {
     return import('./binning').then((one) => one.bin(this, path, isFolder, how))
