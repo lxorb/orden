@@ -15,9 +15,8 @@ export async function makeNote(shared: SharedWithYou, item: SharedItem) {
   for (let count = 2; taken.has(`${name.toLowerCase()}.md`); count++) name = `Untitled ${String(count)}`
   try {
     const made = await api.makeShared(signIn, item.id, `${name}.md`, '')
-    const tree = await api.sharedTree(signIn, item.id).catch(() => null)
+    await shared.ask(item.id, signIn)
     if (!signIn.stands()) return
-    if (tree) shared.trees = { ...shared.trees, [item.id]: tree }
     workspaceView().openShared({ ...item, id: made.note.id, path: made.path, name }, '')
   } catch (error) {
     sayNotice(message(error, 'That note could not be made.'))
