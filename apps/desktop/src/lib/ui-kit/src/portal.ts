@@ -1,5 +1,6 @@
 import type { SettingsPartHost, SettingsPartView } from '@orden/contracts'
-import { type Component, mount, unmount } from 'svelte'
+import type { Component } from 'svelte'
+import { mountInTab } from '../../platform/src/api'
 import { viewport } from './viewport.svelte'
 
 const origins = new WeakMap<object, Element>()
@@ -171,8 +172,7 @@ export function partView<Props extends Record<string, unknown>>(
   return {
     show: (target, host) => {
       if (!(target instanceof HTMLElement)) return () => undefined
-      const shown = mount(component, { target, props: props(host) })
-      return () => void unmount(shown)
+      return mountInTab(component, target, props(host))
     },
   }
 }

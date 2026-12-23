@@ -27,7 +27,7 @@
   import { EditorStates, foldsKeyboard, type Handoff, type Parked } from './editor-states'
   import { headOf } from './head-mount'
   import { firstScreen } from '../../first-screen/src/api'
-  import { mark, onPicturesMoved, pictureNote } from '../../platform/src/api'
+  import { mark, onPicturesMoved, pictureNote, tabRoom } from '../../platform/src/api'
   import { modes } from '../../modes/src/api'
   import { carriedIntoNotes, type OverlayScrollbar, overlayScrollbar, viewport } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -149,6 +149,7 @@
   function built() {
     const first = tab
     const created = createEditor({ parent: host, ...optionsFor(first) })
+    tabRoom(created.dom, () => shown)
     mark('editor built')
     if (!parked || !states.resumed(first, parked)) states.started(first, created, placeOf(first))
     modes.apply(created)

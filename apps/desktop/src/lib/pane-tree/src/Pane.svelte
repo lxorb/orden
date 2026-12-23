@@ -46,7 +46,7 @@
     views,
   } from '../../panes/src/api'
   import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
-  import { isDesktop, isRemote, keyboardOutOfPages, log } from '../../platform/src/api'
+  import { isDesktop, isRemote, keyboardOutOfPages, log, tabRoom } from '../../platform/src/api'
   import { sharedFromVault, sharedWithYou } from '../../sharing/src/api'
   import Editor from './Editor.svelte'
   import Shown from './Shown.svelte'
@@ -422,7 +422,14 @@
 
     {#each keptOwn as one (one.id)}
       {@const here = one.id === shownKept}
-      <div class:front={here} class:kept={!here} hidden={!here} inert={!here} data-kept={one.id}>
+      <div
+        class:front={here}
+        class:kept={!here}
+        hidden={!here}
+        inert={!here}
+        data-kept={one.id}
+        {@attach (node: Element) => tabRoom(node, () => here)}
+      >
         <svelte:boundary failed={unreachable}>
           <Shown shown={here}>{@render own(one, here)}</Shown>
         </svelte:boundary>
