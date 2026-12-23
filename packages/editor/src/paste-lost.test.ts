@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest'
 import { noteView, shown } from '../test/notes'
+import { keptViews } from '../test/views'
+import { createEditor } from './editor'
 import { pasteHere, pastePlain } from './paste'
+import { SharedDoc } from './shared'
 
 vi.mock('./line-commands', () => Promise.reject(new Error('This part is no longer on the server.')))
+const open = keptViews()
 afterEach(() => vi.unstubAllGlobals())
 
 const item = '- bread'
@@ -25,3 +29,23 @@ test.each([
   paste(view)
   await vi.waitFor(() => expect(shown(view.state)).toBe(wanted))
 })
+test.each([pasteHere, pastePlain])(
+  'a paste whose note was replaced writes nothing and fails nowhere',
+  async (paste) => {
+    vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve(item) } })
+    const failed = vi.fn()
+    process.on('unhandledRejection', failed)
+    const note = new SharedDoc('one')
+    const view = createEditor({ parent: document.body, shared: note })
+    open.push(view)
+    const beside = noteView('‸')
+    paste(view)
+    paste(beside)
+    note.takeOn('two')
+    await vi.waitFor(() => expect(shown(beside.state)).toBe(`${item}‸`), 10_000)
+    await new Promise((settle) => setTimeout(settle, 0))
+    process.off('unhandledRejection', failed)
+    expect(failed).not.toHaveBeenCalled()
+    expect(note.text.toString()).toBe('two')
+  },
+)

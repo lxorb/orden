@@ -139,7 +139,11 @@ export async function pastedMarkdown(html: string, text: string): Promise<string
 type Make = (state: EditorState) => TransactionSpec | null
 function pasting(view: EditorView) {
   const land = later(view)
-  return (text: string, made: Promise<Make>) => made.catch((): Make => (state) => asText(state, text)).then(land)
+  return (text: string, made: Promise<Make>) =>
+    made
+      .catch((): Make => (state) => asText(state, text))
+      .then(land)
+      .catch(() => undefined)
 }
 const inWrittenAsIs = (state: EditorState): boolean =>
   state.selection.ranges.some((range) => rangeWrittenAsIs(state, range))
