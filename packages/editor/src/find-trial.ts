@@ -54,27 +54,23 @@ function once(source: string, flags: string, text: string, lines: boolean): Prom
   return new Promise<number | null>((settle) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     let begun = 0
-    const done = (quick: boolean) => {
+    const done = (cost: number | null, ended: boolean) => {
       clearTimeout(timer)
       away.onmessage = null
       away.onerror = null
-      if (!quick) shut(away)
-      settle(quick ? performance.now() - begun : null)
+      if (!ended) shut(away)
+      settle(cost)
     }
     away.onmessage = (event: MessageEvent<Said>) => {
       if (event.data.id !== id) return
       if (event.data.begun) {
         begun = performance.now()
-        timer = setTimeout(() => done(false), TRIAL_MS)
-      } else done(true)
+        timer = setTimeout(() => done(null, false), TRIAL_MS)
+      } else done(performance.now() - begun, true)
     }
     away.onerror = (event) => {
       event.preventDefault()
-      clearTimeout(timer)
-      away.onmessage = null
-      away.onerror = null
-      shut(away)
-      settle(0)
+      done(0, false)
     }
     away.postMessage({ id, source, flags, text, lines })
   })

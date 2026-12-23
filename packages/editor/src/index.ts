@@ -137,14 +137,7 @@ export { insertTableToEdit, tableBindings } from './table/keymap'
 export { imageBindings } from './live-preview/image'
 export { itemStartBindings } from './live-preview/item-start'
 export { ordenBindings, selectWord, standardBindings } from './keymap'
-export {
-  type BindingSpec,
-  bindings,
-  defaultKeyFor,
-  type KeyOverrides,
-  setShortcutKeys,
-  shortcutEffect,
-} from './shortcuts'
+export { type BindingSpec, defaultKeyFor, type KeyOverrides, setShortcutKeys, shortcutEffect } from './shortcuts'
 export { caretLine, placeAt, showLine, type Spot, spotOf, TOP, topLine, toSpot } from './scroll'
 export { EditorView } from '@codemirror/view'
 export { ChangeSet, EditorSelection, EditorState, StateEffect, Text } from '@codemirror/state'

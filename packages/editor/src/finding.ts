@@ -193,17 +193,12 @@ const findHighlighter = ViewPlugin.fromClass(
         void clear(update.view)
         return
       }
-      const query = getSearchQuery(update.state)
-      const before = getSearchQuery(update.startState)
       if (
         update.transactions.some((one) => one.effects.some((effect) => effect.is(remark))) ||
         update.docChanged ||
         update.selectionSet ||
         update.viewportChanged ||
-        query.search !== before.search ||
-        query.caseSensitive !== before.caseSensitive ||
-        query.regexp !== before.regexp ||
-        query.wholeWord !== before.wholeWord ||
+        !getSearchQuery(update.state).eq(getSearchQuery(update.startState)) ||
         update.state.field(vetting) !== update.startState.field(vetting)
       ) {
         this.decorations = marksIn(update.view)
