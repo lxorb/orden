@@ -17,6 +17,7 @@ function widthsNote(model: TableModel): string {
 }
 const ROW_NAME = /[ \t]\^([A-Za-z0-9-]+)[ \t]*$/
 export function displayWidth(text: string): number {
+  if (/^[ -~]*$/.test(text)) return text.length
   let width = 0
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0
@@ -113,13 +114,13 @@ export function cellSpans(source: string): (CellSpan & { row: number; column: nu
     })
   })
 }
-export function afterRow(model: TableModel, row: number): string {
+function afterRow(model: TableModel, row: number): string {
   const name = model.names?.[row]
   return (row === 0 ? widthsNote(model) : '') + (name ? ` ^${name}` : '')
 }
 const MIN_CELL = 3
 const WIDEST_PADDED = 40
-export const paddedWidth = (text: string): number => Math.min(WIDEST_PADDED, displayWidth(text))
+const paddedWidth = (text: string): number => Math.min(WIDEST_PADDED, displayWidth(text))
 const padCell = (text: string, width: number): string => text + ' '.repeat(Math.max(0, width - displayWidth(text)))
 function delimiterCell(align: Align, width: number): string {
   switch (align) {
@@ -133,24 +134,20 @@ function delimiterCell(align: Align, width: number): string {
       return '-'.repeat(Math.max(MIN_CELL, width))
   }
 }
-export function columnWidth(model: TableModel, column: number): number {
-  return model.rows.reduce(
-    (most, row) => Math.max(most, paddedWidth(row[column] ?? '')),
-    Math.max(MIN_CELL, paddedWidth(model.header[column] ?? '')),
-  )
-}
-export function columnWidths(model: TableModel): number[] {
+export function serializeTable(model: TableModel): string {
   const columns = Math.max(model.header.length, model.align.length)
-  return Array.from({ length: columns }, (_, column) => columnWidth(model, column))
-}
-export function serializeRow(cells: readonly string[], widths: readonly number[]): string {
-  return `| ${widths.map((width, i) => padCell(cells[i] ?? '', width)).join(' | ')} |`
-}
-export function serializeTable(model: TableModel, widths = columnWidths(model)): string {
+  const widths = Array.from({ length: columns }, (_, column) =>
+    model.rows.reduce(
+      (most, row) => Math.max(most, paddedWidth(row[column] ?? '')),
+      Math.max(MIN_CELL, paddedWidth(model.header[column] ?? '')),
+    ),
+  )
+  const line = (cells: readonly string[]) =>
+    `| ${widths.map((width, i) => padCell(cells[i] ?? '', width)).join(' | ')} |`
   return [
-    serializeRow(model.header, widths),
+    line(model.header),
     `| ${widths.map((width, i) => delimiterCell(model.align[i] ?? null, width)).join(' | ')} |`,
-    ...model.rows.map((cells, row) => serializeRow(cells, widths) + afterRow(model, row)),
+    ...model.rows.map((cells, row) => line(cells) + afterRow(model, row)),
   ].join('\n')
 }
 export const same = (one: readonly unknown[], other: readonly unknown[]): boolean =>
