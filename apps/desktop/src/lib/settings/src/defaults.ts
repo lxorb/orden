@@ -1,5 +1,5 @@
 import { longPress } from '../../ui-kit/src/api'
-import type { Field } from './fields'
+import { choicesOf, type Field, put, type Value, wordOf } from './fields'
 
 export interface Default {
   said: string
@@ -7,41 +7,17 @@ export interface Default {
   locked: boolean
   reset(): void
 }
-type Value = boolean | number | string
 const LONGEST = 32
-interface Option {
-  value: string
-  label: string
-  disabled?: boolean
-}
-function optionOf(field: { options: readonly Option[] }, value: Value): Option | undefined {
-  return field.options.find((one) => one.value === value)
-}
 function saidOf(field: Field, value: Value): string {
-  switch (field.kind) {
-    case 'switch':
-      return value ? 'On' : 'Off'
-    case 'slider':
-      return `${String(value)}${field.unit ?? ''}`
-    case 'select':
-    case 'segmented':
-    case 'swatches':
-      return optionOf(field, value)?.label ?? String(value)
-    case 'text':
-    case 'picture':
-    case 'value': {
-      const text = String(value)
-      return field.shows?.(text) ?? (text === '' ? 'Empty' : text)
-    }
-  }
+  if (field.kind !== 'text') return wordOf(field, value)
+  return field.shows?.(String(value)) ?? (value === '' ? 'Empty' : String(value))
 }
 function offered(field: Field, value: Value): boolean {
-  if (field.kind === 'select' || field.kind === 'segmented' || field.kind === 'swatches') {
-    const one = optionOf(field, value)
-    if (one) return !one.disabled
-    return field.kind === 'select' ? field.open === true : field.kind === 'swatches' && field.pair !== undefined
-  }
-  return field.kind !== 'switch' || !(field.locked?.() ?? false)
+  const one = choicesOf(field).find((choice) => choice.value === value)
+  if (one) return !one.disabled
+  if (field.kind === 'select') return field.open === true
+  if (field.kind === 'swatches') return field.pair !== undefined
+  return field.kind !== 'segmented' && !(field.kind === 'switch' && field.locked?.())
 }
 function short(text: string): string {
   return text.length > LONGEST ? `${text.slice(0, LONGEST - 1)}…` : text
@@ -49,12 +25,11 @@ function short(text: string): string {
 export function defaultOf(field: Field, reset?: () => void): Default | null {
   if (field.kind === 'value' || field.kind === 'picture' || field.initial === undefined) return null
   const value = field.initial
-  const setting = field as { set(value: Value): void }
   return {
     said: short(saidOf(field, value)),
     held: field.get() === value,
     locked: !offered(field, value),
-    reset: reset ?? (() => setting.set(value)),
+    reset: reset ?? (() => put(field, value)),
   }
 }
 export function resettable(one: () => Default | null) {

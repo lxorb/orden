@@ -1,5 +1,5 @@
 import type { SettingsSectionId } from '@orden/contracts'
-import type { Field, Pane } from './fields'
+import { choicesOf, type Field, type Pane, put, type Value, wordOf } from './fields'
 import type { Place } from './settings-search'
 
 export interface Offer {
@@ -9,7 +9,6 @@ export interface Offer {
   where: string
   field?: Field
 }
-type Value = string | number | boolean
 export interface Change {
   offer: Offer
   field: Field
@@ -29,16 +28,7 @@ function changeable(field: Field): boolean {
   if (field.kind === 'switch') return !(field.locked?.() ?? false)
   return ['select', 'segmented', 'swatches', 'slider'].includes(field.kind)
 }
-function choices(field: Field): { value: string; label: string }[] {
-  if (field.kind === 'select' || field.kind === 'swatches') return field.options
-  if (field.kind === 'segmented') return field.options.filter((one) => !one.disabled)
-  return []
-}
-function valueWord(field: Field, value: Value): string {
-  if (field.kind === 'switch') return value ? 'On' : 'Off'
-  if (field.kind === 'slider') return `${String(value)}${field.unit ?? ''}`
-  return choices(field).find((one) => one.value === value)?.label ?? String(value)
-}
+const choices = (field: Field) => choicesOf(field).filter((one) => !one.disabled)
 export function offers(
   panes: readonly Pane[],
   places: readonly Place[],
@@ -66,7 +56,7 @@ export function offers(
 function line(offer: Offer): string {
   const field = offer.field
   if (!field || !changeable(field)) return `${offer.id} | ${offer.where} | where only`
-  const now = valueWord(field, field.get())
+  const now = wordOf(field, field.get())
   if (field.kind === 'switch') return `${offer.id} | ${offer.where} | switch | ${now} | true, false`
   if (field.kind === 'slider') {
     const range = `${field.min} to ${field.max} by ${field.step}`
@@ -110,8 +100,7 @@ export function answerOf(reply: string, all: readonly Offer[]): Answer {
     if (changes.some((one) => one.offer.id === offer.id)) continue
     const value = valueFor(field, to)
     if (value === null || value === field.get()) continue
-    const from = valueWord(field, field.get())
-    changes.push({ offer, field, to: value, from, shown: valueWord(field, value) })
+    changes.push({ offer, field, to: value, from: wordOf(field, field.get()), shown: wordOf(field, value) })
   }
   const say = typeof read.say === 'string' ? read.say.trim() : ''
   return { say, show, changes }
@@ -119,14 +108,6 @@ export function answerOf(reply: string, all: readonly Offer[]): Answer {
 export function apply(change: Change): boolean {
   const { field, to } = change
   if (!changeable(field) || valueFor(field, to) === null) return false
-  if (field.get() === to) return true
-  if (field.kind === 'switch' && typeof to === 'boolean') field.set(to)
-  else if (field.kind === 'slider' && typeof to === 'number') field.set(to)
-  else if (
-    (field.kind === 'select' || field.kind === 'segmented' || field.kind === 'swatches') &&
-    typeof to === 'string'
-  )
-    field.set(to)
-  else return false
+  if (field.get() !== to) put(field, to)
   return true
 }

@@ -3,7 +3,6 @@
     SEARCH_MARK,
     closeOnBack,
     arrive,
-    segmented,
     whileHere,
     scrollbar,
     showCombination,
@@ -20,7 +19,7 @@
   import { cubicOut } from 'svelte/easing'
   import { Swatches } from '../../ui-controls/src/api'
   import { account, readableSize, usage } from '../../accounts/src/api'
-  import { accelerator, EditRow, Glyph, Hint, Switch, Select } from '../../ui-controls/src/api'
+  import { accelerator, EditRow, Glyph, Hint, Segmented, Switch, Select } from '../../ui-controls/src/api'
   import DefaultBrowser from './DefaultBrowser.svelte'
   import { doubles } from './doubles'
   import FontPicker from './FontPicker.svelte'
@@ -528,20 +527,12 @@
           {/each}
         </div>
       {:else}
-        <div class="orden-segmented" role="radiogroup" aria-label={field.label} use:segmented>
-          {#each field.options as one (one.value)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={one.value === held}
-              class:on={one.value === held}
-              disabled={one.disabled}
-              onclick={() => field.set(one.value)}
-            >
-              {one.label}
-            </button>
-          {/each}
-        </div>
+        <Segmented
+          label={field.label}
+          options={field.options}
+          value={held}
+          onpick={(value: string) => field.set(value)}
+        />
       {/if}
     </div>
   {:else if field.kind === 'swatches'}
@@ -802,22 +793,14 @@
     {/if}
   {:else if settings.section === 'shortcuts'}
     {@render keyboard()}
-  {:else if settings.section === 'ai' || settings.section === 'agents' || settings.section === 'llm'}
-    {@render parts('ai')}
-  {:else if settings.section === 'archived'}
-    {@render parts(settings.section)}
-  {:else if settings.section === 'space'}
-    {@render parts('space')}
-  {:else if settings.section === 'members'}
-    {@render parts('members')}
   {:else if settings.section === 'trash'}
     {#await recentlyDeleted() then RecentlyDeleted}
       <RecentlyDeleted />
     {:catch}
       <Unloaded />
     {/await}
-  {:else if settings.section === 'import'}
-    {@render parts('import')}
+  {:else}
+    {@render parts(settings.section)}
   {/if}
 {/snippet}
 
@@ -826,6 +809,24 @@
     <NameRow />
     <Addresses />
   </div>
+{/snippet}
+
+{#snippet revert(disabled: boolean, reset: () => void)}
+  <button class="orden-glyph revert" {disabled} title="Reset" aria-label="Reset" onclick={reset}>
+    <svg viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M4.4 2.6v2.6h2.6" /></svg>
+  </button>
+{/snippet}
+
+{#snippet clashOf(ids: readonly string[])}
+  {#if rebind.clash && ids.includes(rebind.clash.id)}
+    <div class="clash" transition:slide={{ duration: dur(160) }}>
+      <span>
+        {shown(rebind.clash.key) ?? ''} already runs {rebind.clash.holders.map((one) => one.label()).join(', ')}.
+      </span>
+      <button class="orden-chip" onclick={() => rebind.takeOver()}>Take it over</button>
+      <button class="orden-chip is-quiet" onclick={() => (rebind.clash = null)}>Cancel</button>
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet keyboard()}
@@ -849,17 +850,7 @@
               {/each}
             </span>
           </div>
-          {#if rebind.clash && clash.ids.includes(rebind.clash.id)}
-            <div class="clash" transition:slide={{ duration: dur(160) }}>
-              <span>
-                {shown(rebind.clash.key) ?? ''} already runs {rebind.clash.holders
-                  .map((one) => one.label())
-                  .join(', ')}.
-              </span>
-              <button class="orden-chip" onclick={() => rebind.takeOver()}>Take it over</button>
-              <button class="orden-chip is-quiet" onclick={() => (rebind.clash = null)}>Cancel</button>
-            </div>
-          {/if}
+          {@render clashOf(clash.ids)}
         {/each}
         {#if terminalKeys && shared.length}
           {@const keys = terminalKeys}
@@ -870,30 +861,18 @@
               <span class="name">
                 <span class="what">{row.label}</span>
               </span>
-              <div class="orden-segmented" role="radiogroup" aria-label={row.keys} use:segmented>
-                {#each OWNERS as [value, said] (value)}
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={way === value}
-                    class:on={way === value}
-                    disabled={row.locked}
-                    title={value === 'shell' ? row.says : row.label}
-                    onclick={() => keys.give(row, value)}>{said}</button
-                  >
-                {/each}
-              </div>
-              <button
-                class="orden-glyph revert"
-                disabled={row.locked || way === row.initial}
-                title="Reset"
-                aria-label="Reset"
-                onclick={() => keys.give(row, null)}
-              >
-                <svg viewBox="0 0 16 16">
-                  <path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M4.4 2.6v2.6h2.6" />
-                </svg>
-              </button>
+              <Segmented
+                label={row.keys}
+                options={OWNERS.map(([value, label]) => ({
+                  value,
+                  label,
+                  disabled: row.locked,
+                  title: value === 'shell' ? row.says : row.label,
+                }))}
+                value={way}
+                onpick={(value: 'app' | 'shell') => keys.give(row, value)}
+              />
+              {@render revert(row.locked || way === row.initial, () => keys.give(row, null))}
             </div>
           {/each}
           <div class="orden-setting setting">
@@ -988,31 +967,11 @@
                 >
                   {rebind.listening === entry.id ? 'Press a key…' : (shown(key) ?? 'Not set')}
                 </button>
-                <button
-                  class="orden-glyph revert"
-                  disabled={!shortcuts.changed(entry.id)}
-                  title="Reset"
-                  aria-label="Reset"
-                  onclick={() => rebind.reset(entry.id)}
-                >
-                  <svg viewBox="0 0 16 16">
-                    <path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M4.4 2.6v2.6h2.6" />
-                  </svg>
-                </button>
+                {@render revert(!shortcuts.changed(entry.id), () => rebind.reset(entry.id))}
               {/if}
             </div>
 
-            {#if rebind.clash?.id === entry.id}
-              <div class="clash" transition:slide={{ duration: dur(160) }}>
-                <span>
-                  {shown(rebind.clash.key) ?? ''} already runs {rebind.clash.holders
-                    .map((one) => one.label())
-                    .join(', ')}.
-                </span>
-                <button class="orden-chip" onclick={() => rebind.takeOver()}>Take it over</button>
-                <button class="orden-chip is-quiet" onclick={() => (rebind.clash = null)}>Cancel</button>
-              </div>
-            {/if}
+            {@render clashOf([entry.id])}
           {/each}
         </div>
       </section>
@@ -1388,7 +1347,7 @@
     font-size: var(--text-xs);
     color: var(--muted);
   }
-  .setting .orden-segmented {
+  .setting :global(.orden-segmented) {
     flex: none;
     min-width: min(var(--setting-value), 100%);
   }
@@ -1532,9 +1491,6 @@
     font-size: var(--text-xs);
     color: var(--accent);
     cursor: default;
-  }
-  .conflicts .orden-segmented {
-    flex: none;
   }
   .setting .name small.reach {
     overflow-wrap: anywhere;
@@ -1862,11 +1818,6 @@
     min-height: var(--touch-target);
     padding: 7px 10px;
     font-size: var(--text-sm);
-  }
-  .sheet.phone .setting .mark {
-    width: 34px;
-    height: 34px;
-    font-size: var(--text-base);
   }
   .sheet.phone .clash {
     padding: 10px var(--touch-pad);
