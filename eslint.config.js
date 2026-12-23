@@ -508,11 +508,7 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: [
-      'apps/desktop/public/*.js',
-      'apps/desktop/src-tauri/**/*.{js,mjs}',
-      'packages/editor/src/frame-script.js',
-    ],
+    files: ['apps/desktop/public/*.js', 'apps/desktop/src-tauri/**/*.{js,mjs}', 'packages/editor/src/frame-script.js'],
     ...tseslint.configs.disableTypeChecked,
   },
   {
