@@ -8,27 +8,17 @@ import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { isDraft } from '../../documents/src/api'
 import { type Desk, located, type NoteAt, SCRATCHPAD_TAB } from './desk'
-import {
-  changeNote,
-  editNote,
-  type NoteEdited,
-  putBackAt,
-  undoAgent,
-  tracksCame,
-  tracksMoved,
-  tracksRemoved,
-  undoSomeAt,
-  writeNote,
-} from './edit'
+import { changeNote, editNote, type NoteEdited, putBackAt, undoAgent, undoSomeAt, writeNote } from './edit'
 import type { Agent } from './presence'
 import { DocError } from './problem'
 import { type NoteRead, readNote } from './read'
+import { tracksCame, tracksMoved, tracksRemoved } from './tracks'
 
 export type { Agent } from './presence'
 export type { NoteRead } from './read'
 export { DocError } from './problem'
 export { whereIn } from './read'
-export { onTracks, trackedAgents, tracksAside, tracksOf } from './edit'
+export { onTracks, trackedAgents, tracksAside, tracksOf } from './tracks'
 workspace.fileOps.follow((op) => {
   if (op.op === 'moved') tracksMoved(op.from, op.to, op.root ?? undefined)
   if (op.op === 'removed') tracksRemoved(op.path)

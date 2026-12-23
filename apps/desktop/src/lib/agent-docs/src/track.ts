@@ -44,8 +44,7 @@ export interface TurnedBack {
 export class Track {
   readonly steps = new Steps()
   versionKept = false
-  private held: { note: NoteDoc; stop: () => void } | null = null
-  private seen: string | null = null
+  private at: { note: NoteDoc; stop: () => void } | { words: string } | null = null
   private making = false
   private said = 0
   private readonly where = new Map<string, Span[]>()
@@ -54,7 +53,7 @@ export class Track {
   private readonly takenBack = new Map<string, { ids: string[]; changes: ChangeSet }>()
   constructor(
     private readonly prefix: string,
-    private readonly told: (edits: number) => void,
+    private readonly told: () => void,
   ) {}
   nextId(thread?: string): string {
     minted++
@@ -62,31 +61,29 @@ export class Track {
     if (thread) this.whose.set(id, thread)
     return id
   }
-  catchUp(open: NoteDoc | null, words: string) {
-    if (open && this.held?.note === open) return
+  catchUp(at: NoteDoc | string) {
+    if (this.at && 'note' in this.at && this.at.note === at) return
     this.letGo()
-    if (this.seen !== null && this.seen !== words) {
-      const since = open?.live.since(this.seen) ?? null
-      const span = since ? null : fold(this.seen, words)
-      this.carry(since?.desc ?? ChangeSet.of(span ? [span] : [], this.seen.length).desc)
+    const [open, words] = typeof at === 'string' ? [null, at] : [at, at.live.text.toString()]
+    const says = this.says
+    if (says !== null && says !== words) {
+      const since = open?.live.since(says) ?? null
+      const span = since ? null : fold(says, words)
+      this.carry(since?.desc ?? ChangeSet.of(span ? [span] : [], says.length).desc)
     }
-    this.seen = words
-    if (open) this.hold(open)
+    this.at = open ? { note: open, stop: open.live.listen((heard) => this.heard(heard)) } : { words }
     this.tell()
   }
   applyOpen(note: NoteDoc, edits: readonly Replacement[], id: string): ChangeSet {
-    this.catchUp(note, note.live.text.toString())
+    this.catchUp(note)
     const before = note.live.text
     const changes = this.editOpen(note, edits, [id], false)
     this.recorded(id, changes, before)
     return changes
   }
   recordClosed(before: string, edits: readonly Replacement[], after: string, id: string) {
-    this.seen = after
+    this.leftAt(after)
     this.recorded(id, ChangeSet.of(edits, before.length), ropeOf(before))
-  }
-  follow(open: NoteDoc) {
-    if (this.held?.note !== open) this.catchUp(open, open.live.text.toString())
   }
   get ids(): string[] {
     return this.steps.ids
@@ -122,12 +119,12 @@ export class Track {
     turn: (before: Text, edit: (changes: ChangeSet, ids: string[], undone: boolean) => ChangeSet) => string[] | null,
   ): TurnedBack | null {
     const [open, before] = typeof at === 'string' ? [null, ropeOf(at)] : [at, at.live.text]
-    this.catchUp(open, before.toString())
+    this.catchUp(at)
     const refused = this.saved()
     let edits: Replacement[] = []
     const ids = turn(before, (changes, back, undone) => {
       if (open) return this.editOpen(open, changes, back, undone)
-      this.seen = changes.apply(before).toString()
+      this.leftAt(changes.apply(before).toString())
       edits = replacementsOf(changes)
       return changes
     })
@@ -135,13 +132,12 @@ export class Track {
   }
   private saved(): () => void {
     const steps = this.steps.saved()
-    const seen = this.seen
+    const says = this.says
     const where = [...this.where]
     const takenBack = [...this.takenBack]
     return () => {
       steps()
-      this.letGo()
-      this.seen = seen
+      this.leftAt(says)
       this.where.clear()
       for (const [id, spans] of where) this.where.set(id, spans)
       this.takenBack.clear()
@@ -193,24 +189,16 @@ export class Track {
       else this.where.delete(id)
     }
   }
-  private hold(note: NoteDoc) {
-    const stop = note.live.listen((heard) => {
-      this.heard(heard)
-    })
-    this.held = { note, stop }
-    this.seen = null
-  }
-  setAside() {
-    this.letGo()
-  }
   get says(): string | null {
-    return this.held ? this.held.note.live.text.toString() : this.seen
+    if (!this.at) return null
+    return 'note' in this.at ? this.at.note.live.text.toString() : this.at.words
   }
-  private letGo() {
-    if (!this.held) return
-    this.seen = this.held.note.live.text.toString()
-    this.held.stop()
-    this.held = null
+  letGo() {
+    this.leftAt(this.says)
+  }
+  private leftAt(words: string | null) {
+    if (this.at && 'note' in this.at) this.at.stop()
+    this.at = words === null ? null : { words }
   }
   private heard(heard: Heard) {
     if (this.making) return
@@ -234,7 +222,7 @@ export class Track {
     }
     if (this.steps.size === this.said) return
     this.said = this.steps.size
-    this.told(this.said)
+    this.told()
   }
   private editOpen(
     note: NoteDoc,

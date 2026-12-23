@@ -1,16 +1,15 @@
 import { oneEdit } from '@orden/markdown/edits'
 import { applied, changeOf, type Edit } from '@orden/scan/search/replace'
 import type { Keeping } from '../../workspace/src/api'
-import { folderOf, movedTo, nameOf, samePath, within } from '../../platform/src/api'
 import type { NoteDoc } from '../../documents/src/api'
-import type { Selected } from './anchors'
+import { oneEnding, type Selected } from './anchors'
 import { type Desk, type Located, type NoteAt, openNote, reachable, TYPING, wordsOf } from './desk'
 import { type Planned, plan, readEdits } from './edits'
 import { type Agent, showAgent } from './presence'
 import { DocError } from './problem'
 import { revOf } from './rev'
-import { touch, touchedBy, touchedMoved, type Touched } from './touched'
-import { Track, type TurnedBack } from './track'
+import type { Track, TurnedBack } from './track'
+import { trackAt, trackFor } from './tracks'
 import { inTurn, startsBefore, waitedUntil } from './turns'
 
 export const PATIENCE = 20_000
@@ -20,138 +19,8 @@ export interface NoteEdited {
   edits: number
   lines: number[]
 }
-const tracks = new Map<string, Track>()
 function keyOf(agent: string, path: string): string {
   return `${agent}\n${path}`
-}
-function trackOf(agent: Agent, path: string): Track {
-  const key = keyOf(agent.id, path)
-  const found = tracks.get(key)
-  if (found) return found
-  const made: Track = new Track(agent.id, (edits) => {
-    const now = placed.get(made) ?? path
-    touch(now, agent, edits)
-    for (const listener of listeners) listener(agent.id, now)
-  })
-  placed.set(made, path)
-  tracks.set(key, made)
-  return made
-}
-const placed = new WeakMap<Track, string>()
-type Held = { track: Track; row: Touched | null }[]
-const waiting = new Map<string, Held>()
-function heldMoved(held: Map<string, Held>, from: string, to: string, root: string | undefined, join: boolean): void {
-  for (const [key, one] of [...held]) {
-    const [agent, path] = partsOf(key)
-    const now = movedTo(path, from, to, root)
-    if (now === null || now === path || now === to) continue
-    const moved = keyOf(agent, now)
-    held.delete(key)
-    held.set(moved, join ? [...(held.get(moved) ?? []), ...one] : one)
-  }
-}
-export function tracksMoved(from: string, to: string, root?: string): void {
-  heldMoved(aside, from, to, root, true)
-  heldMoved(waiting, from, to, root, false)
-  for (const [key, track] of [...tracks]) {
-    const [agent, path] = partsOf(key)
-    const now = movedTo(path, from, to, root)
-    if (now === null || now === path) continue
-    const moved = keyOf(agent, now)
-    tracks.delete(key)
-    const there = tracks.get(moved)
-    const row = touchedMoved(path, now, agent)
-    if (there) {
-      const gathered = waiting.get(moved)
-      if (gathered) gathered.push({ track: there, row })
-      else waiting.set(moved, [{ track: there, row }])
-    }
-    tracks.set(moved, track)
-    placed.set(track, now)
-    const back = waiting.get(key)?.pop()
-    if (back) {
-      tracks.set(key, back.track)
-      if (back.row) touch(path, back.row, back.row.edits)
-    }
-    for (const listener of listeners) listener(agent, now, path)
-  }
-}
-const aside = new Map<string, Held>()
-export function tracksRemoved(path: string): void {
-  for (const [key, track] of [...tracks]) {
-    const [agent, at] = partsOf(key)
-    if (within(path, at) === null) continue
-    track.setAside()
-    tracks.delete(key)
-    const row = touchedBy(at).find((one) => one.id === agent) ?? null
-    touch(at, { id: agent, name: row?.name ?? agent }, 0)
-    const gathered = aside.get(key)
-    if (gathered) gathered.push({ track, row })
-    else aside.set(key, [{ track, row }])
-    for (const listener of listeners) listener(agent, at)
-  }
-}
-function besideName(at: string, path: string): boolean {
-  if (!samePath(folderOf(at), folderOf(path))) return false
-  const name = nameOf(at)
-  const dot = name.lastIndexOf('.')
-  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
-  const there = nameOf(path)
-  return (
-    there.startsWith(`${stem} `) &&
-    there.endsWith(end) &&
-    /^[1-9]\d*$/.test(there.slice(stem.length + 1, there.length - end.length))
-  )
-}
-export async function tracksCame(
-  path: string,
-  read: (path: string) => Promise<string | null>,
-  putBack = false,
-): Promise<void> {
-  for (const [key, held] of [...aside]) {
-    const [agent, was] = partsOf(key)
-    const at = putBack && within(path, was) === null && besideName(was, path) ? path : was
-    const now = keyOf(agent, at)
-    if (within(path, at) === null || tracks.has(now)) continue
-    const words = await read(at)
-    if (words === null || tracks.has(now)) continue
-    const says = words.replace(/\r\n?/g, '\n')
-    const back = [...held].reverse().find((one) => one.track.says === says)
-    if (!back) continue
-    held.splice(held.indexOf(back), 1)
-    if (!held.length) aside.delete(key)
-    tracks.set(now, back.track)
-    placed.set(back.track, at)
-    if (back.row) touch(at, back.row, back.row.edits)
-    for (const listener of listeners) listener(agent, at)
-  }
-}
-export function tracksAside(agent: string): [string, Track][] {
-  const prefix = keyOf(agent, '')
-  return [...aside].flatMap(([key, held]) =>
-    key.startsWith(prefix) ? held.map(({ track }): [string, Track] => [key.slice(prefix.length), track]) : [],
-  )
-}
-function partsOf(key: string): [string, string] {
-  const split = key.indexOf('\n')
-  return [key.slice(0, split), key.slice(split + 1)]
-}
-const listeners = new Set<Listener>()
-type Listener = (agent: string, path: string, was?: string) => void
-export function onTracks(listener: Listener): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-export function trackedAgents(): string[] {
-  return [...new Set([...tracks.keys()].map((key) => key.slice(0, key.indexOf('\n'))))]
-}
-export function tracksOf(agent: string): Map<string, Track> {
-  const prefix = keyOf(agent, '')
-  const found = new Map<string, Track>()
-  for (const [key, track] of tracks) {
-    if (key.startsWith(prefix)) found.set(key.slice(prefix.length), track)
-  }
-  return found
 }
 type Planner = (text: string, selected: Selected | null, open: NoteDoc | null, again: boolean) => Planned
 export async function editNote(
@@ -196,7 +65,7 @@ export async function writeNote(
   deadline?: AbortSignal,
 ): Promise<NoteEdited> {
   const note = reachable(desk, at)
-  const wanted = text.replace(/\r\n?/g, '\n')
+  const wanted = oneEnding(text)
   let first: { text: string; planned: Planned } | null = null
   return changed(desk, agent, note, { ifRev, deadline }, (words, _selected, open) => {
     if (first) {
@@ -295,7 +164,7 @@ function changeOpen(
   if (!planned.edits.length) return answer(note, text, planned, null)
   const typed = open.live.touchedWithin(TYPING)
   if (planned.edits.some((edit) => typed.some((one) => meet(one, edit)))) return null
-  const track = trackOf(agent, note.path)
+  const track = trackFor(agent, note.path)
   const changes = track.applyOpen(open, planned.edits, track.nextId(agent.thread))
   if (!track.versionKept && !note.draft) void desk.snapshot(note.path, text)
   track.versionKept = true
@@ -316,8 +185,8 @@ async function changeClosed(
   const planned = planner(before, null, null, false)
   if (!planned.edits.length) return answer(note, before, planned, null)
   const after = applied(before, planned.edits)
-  const track = trackOf(agent, note.path)
-  track.catchUp(null, before)
+  const track = trackFor(agent, note.path)
+  track.catchUp(before)
   const id = track.nextId(agent.thread)
   const wrote = await writeClosed(desk, note, before, planned.edits, { snapshot: !track.versionKept })
   if (!wrote) {
@@ -381,9 +250,8 @@ async function turnedBack(
   note: Located,
   turn: (track: Track, at: NoteDoc | string) => TurnedBack | null,
 ): Promise<string[]> {
-  const key = keyOf(agent.id, note.path)
-  return inTurn(key, async () => {
-    const track = tracks.get(key)
+  return inTurn(keyOf(agent.id, note.path), async () => {
+    const track = trackAt(agent.id, note.path)
     if (!track) return []
     const words = openNote(desk, note) ? '' : await wordsOf(desk, note)
     const open = openNote(desk, note)
