@@ -20,6 +20,3 @@ export function covers(root: string, path: string): boolean {
 export function coveringRoots(path: string, roots: readonly string[]): string[] {
   return roots.filter((root) => covers(root, path))
 }
-export function subnotesOf(root: string, paths: readonly string[]): string[] {
-  return paths.filter((one) => one !== root && covers(root, one))
-}

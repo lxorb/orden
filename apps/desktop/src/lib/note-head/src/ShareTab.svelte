@@ -37,7 +37,7 @@
   $effect(() => () => said.stop())
   function lookAt(note: string) {
     const here = spaceHolding(workspaceView().spaces, note)
-    if (here) void share.lookItem(here, note)
+    if (here) void share.look(here, note)
   }
   $effect(() => {
     const note = path

@@ -296,10 +296,8 @@ export function looksLikeAddress(one: string): boolean {
   return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(one)
 }
 class Share {
-  open = $state(false)
-  space = $state.raw<WorkspaceSpace | null>(null)
   spaceId = $state<string | null>(null)
-  item = $state.raw<{ id: string; path: string } | null>(null)
+  item = $state<string | null>(null)
   who = $state.raw<Sharing | null>(null)
   working = $state<string | null>(null)
   private sheet = 0
@@ -319,21 +317,16 @@ class Share {
   waiting(about: string): boolean {
     return this.working === about
   }
-  async show(space: WorkspaceSpace) {
-    await this.about(space, null)
-  }
-  async look(space: WorkspaceSpace) {
-    await this.about(space, null, false)
-  }
-  async showItem(space: WorkspaceSpace, path: string) {
-    const id = isWebNote(path) ? null : idOf(path)
-    if (!id) return
-    await this.about(space, { id, path })
-  }
-  async lookItem(space: WorkspaceSpace, path: string) {
-    const id = isWebNote(path) ? null : idOf(path)
-    if (!id) return
-    await this.about(space, { id, path }, false)
+  look(space: WorkspaceSpace, path: string | null = null): Promise<unknown> {
+    return untrack(() => {
+      const spaceId = remoteIdFor(space.root)
+      const item = path === null || isWebNote(path) ? null : idOf(path)
+      if (!spaceId || (path !== null && !item)) return Promise.resolve()
+      this.forget()
+      this.spaceId = spaceId
+      this.item = item
+      return this.run((asking) => api.sharing(asking.me, asking.id, asking.item), 'sheet')
+    })
   }
   async linkUrl(): Promise<string | null> {
     const held = this.who?.link
@@ -341,38 +334,16 @@ class Share {
     if (!(await this.setLink('read', 'approval'))) return null
     return this.who?.link?.url ?? null
   }
-  private about(space: WorkspaceSpace, item: { id: string; path: string } | null, open = true): Promise<void> {
-    return untrack(() => this.reading(space, item, open))
-  }
-  private async reading(space: WorkspaceSpace, item: { id: string; path: string } | null, open: boolean) {
-    const id = remoteIdFor(space.root)
-    if (!id) return
-    this.sheet += 1
-    this.space = space
-    this.spaceId = id
-    this.item = item
-    this.who = null
-    this.error = null
-    this.email = ''
-    this.wrongAddress = false
-    this.role = 'write'
-    this.working = null
-    this.open = open
-    await this.run((asking) => api.sharing(asking.me, asking.id, asking.item), 'sheet')
-  }
-  close() {
-    this.open = false
-  }
   forget() {
     this.sheet += 1
-    this.open = false
-    this.space = null
     this.spaceId = null
     this.item = null
     this.who = null
     this.working = null
     this.error = null
     this.email = ''
+    this.wrongAddress = false
+    this.role = 'write'
   }
   async invite() {
     if (isFull(this.seats)) return
@@ -420,15 +391,6 @@ class Share {
   setLink(role: GivenRole, mode: 'open' | 'approval') {
     return this.change(({ me, id, item }) => api.setShareLink(me, id, role, mode, item), 'link')
   }
-  revoke() {
-    return this.change(({ me, id, item }) => api.revokeShareLink(me, id, item), 'link')
-  }
-  reset(role: GivenRole, mode: 'open' | 'approval') {
-    return this.change(async ({ me, id, item }) => {
-      await api.revokeShareLink(me, id, item)
-      return api.setShareLink(me, id, role, mode, item)
-    }, 'link')
-  }
   accept(person: Someone) {
     return this.change(
       ({ me, id, item }) =>
@@ -460,7 +422,7 @@ class Share {
     const id = this.spaceId
     if (!me || !id) return false
     if (this.working !== null) return false
-    const asking: Asking = { me, id, item: this.item?.id ?? '' }
+    const asking: Asking = { me, id, item: this.item ?? '' }
     const sheet = this.sheet
     this.working = about
     this.error = null

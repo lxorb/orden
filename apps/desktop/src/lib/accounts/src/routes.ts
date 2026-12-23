@@ -279,15 +279,6 @@ function about(item: string): string {
   return item ? `?item=${encodeURIComponent(item)}` : ''
 }
 const HEARD_WITHIN = 120_000
-const listen = through(async (token, wav: Uint8Array<ArrayBuffer>, query: string) => {
-  const heard = await answered(`/v1/ask/heard${query}`, token, {
-    method: 'POST',
-    headers: { 'content-type': 'audio/wav' },
-    body: wav,
-    signal: AbortSignal.timeout(HEARD_WITHIN),
-  })
-  return parsed(await heard.text()) as { said: string | null; language: string }
-})
 export const routes = {
   requestCode: (email: string) => request<{ ok: true; resendIn: number }>('/v1/auth/code', { body: { email } }),
   verifyCode: (email: string, code: string, guest?: string) =>
@@ -316,10 +307,16 @@ export const routes = {
   warm: async (): Promise<void> => {
     await fetch(`${BASE}/health`, { method: 'GET', keepalive: true }).catch(() => undefined)
   },
-  askHeard: (token: By, wav: Uint8Array<ArrayBuffer>, like = '') =>
-    listen(token, wav, like ? `?like=${encodeURIComponent(like.slice(0, 300))}` : ''),
-  askPiece: (token: By, wav: Uint8Array<ArrayBuffer>, like = '') =>
-    listen(token, wav, `?piece=1${like ? `&like=${encodeURIComponent(like.slice(0, 300))}` : ''}`),
+  askPiece: through(async (token, wav: Uint8Array<ArrayBuffer>, like = '') => {
+    const query = `?piece=1${like ? `&like=${encodeURIComponent(like.slice(0, 300))}` : ''}`
+    const heard = await answered(`/v1/ask/heard${query}`, token, {
+      method: 'POST',
+      headers: { 'content-type': 'audio/wav' },
+      body: wav,
+      signal: AbortSignal.timeout(HEARD_WITHIN),
+    })
+    return parsed(await heard.text()) as { said: string | null; language: string }
+  }),
   putBlob: through(
     async (
       token,
@@ -448,8 +445,6 @@ export const routes = {
       token,
       body: { role, mode },
     }),
-  revokeShareLink: (token: By, id: string, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share/link${about(item)}`, { method: 'DELETE', token }),
   acceptGuest: (token: By, id: string, guest: string, item = '') =>
     request<Sharing>(`/v1/spaces/${id}/share/guests/${encodeURIComponent(guest)}${about(item)}`, {
       method: 'POST',

@@ -21,7 +21,6 @@ describe('the people in a space', () => {
   })
   test('Settings reads them through a store of its own, apart from the Share sheet', () => {
     expect(members).not.toBe(share)
-    expect(members.open).toBe(false)
     expect(members.who).toBeNull()
   })
 })

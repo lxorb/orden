@@ -110,7 +110,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       acceptGuest: (_token: string, _id: string, id2: string, item = '') => answer(`accept guest ${id2}${about(item)}`),
       setShareLink: (_token: string, _id: string, role: string, mode: string, item = '') =>
         answer(`link ${role} ${mode}${about(item)}`),
-      revokeShareLink: (_token: string, _id: string, item = '') => answer(`revoke${about(item)}`),
       acceptRequest: (_token: string, _id: string, email: string, item = '') => answer(`accept ${email}${about(item)}`),
       declineRequest: (_token: string, _id: string, email: string, item = '') =>
         answer(`decline ${email}${about(item)}`),
@@ -321,11 +320,7 @@ beforeEach(() => {
   account.listed = false
   storage.clear()
   rolesOnDevice({})
-  share.close()
-  share.who = null
-  share.error = null
-  share.email = ''
-  share.wrongAddress = false
+  share.forget()
   share.role = 'write'
 })
 describe('the addresses in the field', () => {
@@ -613,11 +608,11 @@ describe('the people mark on a sidebar row (lxorb/orden-issues#1924)', () => {
   test('comes as a link is made and goes as it is taken back', async () => {
     account.spaces = [linked([], [])]
     world.listing = [linked([], ['root'])]
-    await share.showItem(local('Notes'), 'Notes/A/A.md')
+    await share.look(local('Notes'), 'Notes/A/A.md')
     await share.setLink('read', 'open')
     expect(hasOwnLink('Notes/A/A.md')).toBe(true)
     world.listing = [linked([], [])]
-    await share.revoke()
+    await share.setLink('read', 'approval')
     expect(hasOwnLink('Notes/A/A.md')).toBe(false)
   })
 })
@@ -802,18 +797,16 @@ describe('the Share sheet', () => {
   beforeEach(async () => {
     world.mirrors = { Notes: 'space-1' }
     account.spaces = [remote('space-1', 'owner')]
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     world.asked = []
   })
   test('opens on who is already in the space', () => {
-    expect(share.open).toBe(true)
     expect(share.who?.owner.name).toBe('Emil')
   })
-  test('does not open on a folder the account has never seen', async () => {
-    share.close()
+  test('asks nothing about a folder the account has never seen', async () => {
     world.mirrors = {}
-    await share.show(local('Elsewhere'))
-    expect(share.open).toBe(false)
+    await share.look(local('Elsewhere'))
+    expect(world.asked).toEqual([])
   })
   test('invites the address that was typed, at the role beside it', async () => {
     share.email = '  Ada@example.com '
@@ -892,7 +885,7 @@ describe('the Share sheet', () => {
   })
   test('takes one change at a time, and says which row it is about', async () => {
     world.sharing.members = [member('ada@example.com')]
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     expect(share.busy).toBe(false)
     const removing = share.remove(member('ada@example.com'))
     expect(share.busy).toBe(true)
@@ -905,7 +898,7 @@ describe('the Share sheet', () => {
   })
   test('reads the list again rather than complaining when they are already out', async () => {
     world.sharing.members = [member('ada@example.com')]
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     world.refuse = 'nobody by that address'
     world.refuseStatus = 404
     const done = share.setRole(member('ada@example.com'), 'read')
@@ -946,7 +939,7 @@ describe('who manages a space', () => {
   })
   test('makes somebody an admin, and asks again an admin who has not answered', async () => {
     account.spaces = [remote('space-1', 'owner')]
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     world.asked = []
     await share.setRole(member('ada@example.com'), 'admin')
     await share.resend({ email: 'bob@example.com', guest: null, role: 'write', admin: true })
@@ -961,10 +954,10 @@ describe('who manages a space', () => {
   })
   test('makes no guest an admin, nor anybody on the sheet about one file', async () => {
     account.spaces = [remote('space-1', 'owner')]
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     world.asked = []
     expect(await share.setRole(guest('g1', 'Windows wren'), 'admin')).toBe(false)
-    await share.showItem(local('Notes'), 'Notes/plan.md')
+    await share.look(local('Notes'), 'Notes/plan.md')
     world.asked = []
     expect(await share.setRole(member('ada@example.com'), 'admin')).toBe(false)
     share.email = 'grace@example.com'
@@ -976,8 +969,6 @@ describe('who manages a space', () => {
     account.spaces = [remote('space-1', 'owner')]
     world.sharing.members = [member('ada@example.com')]
     await members.look(local('Notes'))
-    expect(members.open).toBe(false)
-    expect(share.open).toBe(false)
     expect(share.who).toBeNull()
     expect(members.who?.members).toEqual([member('ada@example.com')])
     await members.setRole(member('ada@example.com'), 'read')
@@ -989,14 +980,13 @@ describe('the people of a space read for one account', () => {
     world.mirrors = { Notes: 'space-1' }
     account.spaces = [remote('space-1', 'owner')]
     world.sharing.members = [member('ada@example.com')]
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     share.email = 'bob@example.com'
     world.holding = true
     const looking = members.look(local('Notes'))
     await account.signOut()
     await land()
     await looking
-    expect(share.open).toBe(false)
     expect(share.who).toBeNull()
     expect(share.email).toBe('')
     expect(members.who).toBeNull()
@@ -1010,13 +1000,13 @@ describe('the places in a shared space', () => {
   })
   test('are read as the server counted them', async () => {
     world.sharing.seats = { used: 3, most: 10 }
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     expect(share.seats).toEqual({ used: 3, most: 10 })
     expect(share.full).toBe(false)
   })
   test('once all taken, leave the space full and nobody is invited', async () => {
     world.sharing.seats = { used: 10, most: 10 }
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     world.asked = []
     share.email = 'ada@example.com'
     await share.invite()
@@ -1026,7 +1016,7 @@ describe('the places in a shared space', () => {
   })
   test('stop the invitations the moment the last one is taken', async () => {
     world.sharing.seats = { used: 9, most: 10 }
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     world.asked = []
     world.sharing = { ...world.sharing, seats: { used: 10, most: 10 } }
     share.email = 'ada@example.com, bob@example.com'
@@ -1035,7 +1025,7 @@ describe('the places in a shared space', () => {
     expect(share.email).toBe('bob@example.com')
   })
   test('are not counted by a server that says nothing of them', async () => {
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     world.asked = []
     expect(share.seats).toBeNull()
     expect(share.full).toBe(false)
@@ -1045,12 +1035,12 @@ describe('the places in a shared space', () => {
   })
   test('are nothing to a count that is not one', async () => {
     world.sharing.seats = { used: '3', most: 10 }
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     expect(share.seats).toBeNull()
   })
   test('are not counted on the sheet about one file', async () => {
     world.sharingOf['note-1'] = { ...world.sharing, seats: { used: 10, most: 10 } }
-    await share.showItem(local('Notes'), 'Notes/plan.md')
+    await share.look(local('Notes'), 'Notes/plan.md')
     world.asked = []
     expect(share.seats).toBeNull()
     share.email = 'ada@example.com'
@@ -1065,17 +1055,17 @@ describe('the sheet about one file', () => {
     account.spaces = [remote('space-1', 'owner')]
   })
   test('asks about the file, and says which file it is about', async () => {
-    await share.showItem(local('Notes'), 'Notes/plan.md')
-    expect(share.item).toEqual({ id: 'note-1', path: 'Notes/plan.md' })
+    await share.look(local('Notes'), 'Notes/plan.md')
+    expect(share.item).toBe('note-1')
     expect(world.asked).toEqual(['read space-1 about note-1'])
   })
   test('and the same sheet about the space carries no file at all', async () => {
-    await share.show(local('Notes'))
+    await share.look(local('Notes'))
     expect(share.item).toBeNull()
     expect(world.asked).toEqual(['read space-1'])
   })
   test('carries the file through every control on it', async () => {
-    await share.showItem(local('Notes'), 'Notes/plan.md')
+    await share.look(local('Notes'), 'Notes/plan.md')
     world.asked = []
     share.email = 'ada@example.com'
     await share.invite()
@@ -1088,8 +1078,6 @@ describe('the sheet about one file', () => {
     await share.accept(member('bob@example.com'))
     await share.decline(member('bob@example.com'))
     await share.setLink('read', 'approval')
-    await share.revoke()
-    await share.reset('write', 'open')
     expect(world.asked).toEqual([
       'invite ada@example.com as write to space-1 about note-1',
       'ada@example.com is now read in space-1 about note-1',
@@ -1101,15 +1089,11 @@ describe('the sheet about one file', () => {
       'accept bob@example.com about note-1',
       'decline bob@example.com about note-1',
       'link read approval about note-1',
-      'revoke about note-1',
-      'revoke about note-1',
-      'link write open about note-1',
     ])
   })
   test('opens on nothing at all where the file never reached the account', async () => {
     world.notes = {}
-    await share.showItem(local('Notes'), 'Notes/plan.md')
-    expect(share.open).toBe(false)
+    await share.look(local('Notes'), 'Notes/plan.md')
     expect(world.asked).toEqual([])
   })
 })
@@ -1123,9 +1107,8 @@ describe('a sheet opened on another file while the first is still being read', (
     link: { url, role: 'read', mode: 'open' },
   })
   const twoSheets = () => {
-    const first = share.showItem(local('Notes'), PLAN)
-    share.close()
-    const second = share.showItem(local('Notes'), DIARY)
+    const first = share.look(local('Notes'), PLAN)
+    const second = share.look(local('Notes'), DIARY)
     return Promise.all([first, second])
   }
   beforeEach(() => {
@@ -1142,7 +1125,7 @@ describe('a sheet opened on another file while the first is still being read', (
     const both = twoSheets()
     await land(1, 0)
     await both
-    expect(share.item?.id).toBe('note-2')
+    expect(share.item).toBe('note-2')
     expect(share.who?.members.map((one) => one.email)).toEqual(['bob@example.com'])
     expect(share.who?.link?.url).toBe('https://orden.test/diary')
     world.holding = false
@@ -1161,17 +1144,17 @@ describe('a sheet opened on another file while the first is still being read', (
   })
   test('and a list read again after a change had already happened is dropped as well', async () => {
     world.holding = false
-    await share.showItem(local('Notes'), PLAN)
+    await share.look(local('Notes'), PLAN)
     world.holding = true
     world.refuse = 'nobody by that address'
     world.refuseStatus = 404
     const removing = share.remove(member('ada@example.com'))
     world.refuse = null
     await land()
-    const second = share.showItem(local('Notes'), DIARY)
+    const second = share.look(local('Notes'), DIARY)
     await land()
     await Promise.all([removing, second])
-    expect(share.item?.id).toBe('note-2')
+    expect(share.item).toBe('note-2')
     expect(share.who?.members.map((one) => one.email)).toEqual(['bob@example.com'])
   })
 })
@@ -1215,11 +1198,9 @@ describe('whether a file can be shared from here', () => {
     expect(canShareItem('Notes/Docs.url')).toBe(false)
     expect(canShareItem('Notes/Mail.URL')).toBe(false)
     expect(canShareItem('Notes/plan.md')).toBe(true)
-    share.close()
     const was = share.item
     await shareThisFile('Notes/Docs.url')
     expect(share.item).toBe(was)
-    expect(share.open).toBe(false)
   })
   test('and no, for nothing at all', () => {
     expect(canShareItem(null)).toBe(false)
