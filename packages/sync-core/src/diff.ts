@@ -142,7 +142,7 @@ function runsOf(old: Int32Array, now: Int32Array): Run[] {
   }
   return out
 }
-function coder(): (piece: string) => number {
+export function coder(): (piece: string) => number {
   const codes = new Map<string, number>()
   return (piece) => {
     const code = codes.get(piece) ?? codes.size
@@ -150,9 +150,8 @@ function coder(): (piece: string) => number {
     return code
   }
 }
-export function inCommon(old: readonly string[], now: readonly string[]): Pair[] {
-  const coded = coder()
-  return heldMatches(Int32Array.from(old, coded), Int32Array.from(now, coded), true)
+export function inCommon(old: Int32Array, now: Int32Array): Pair[] {
+  return heldMatches(old, now, true)
 }
 function compared(old: readonly string[], now: readonly string[]): Diff[] {
   const coded = coder()
