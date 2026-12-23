@@ -1,9 +1,10 @@
 import { readTask } from '@orden/markdown/task-line'
 
 export function taskHash(text: string): string {
+  const said = text.normalize('NFC')
   let hash = 0x811c9dc5
-  for (let at = 0; at < text.length; at++) {
-    hash ^= text.charCodeAt(at)
+  for (let at = 0; at < said.length; at++) {
+    hash ^= said.charCodeAt(at)
     hash = Math.imul(hash, 0x01000193)
   }
   return (hash >>> 0).toString(36)

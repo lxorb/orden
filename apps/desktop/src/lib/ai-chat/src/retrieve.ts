@@ -1,4 +1,5 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { composed } from '@orden/scan/search/composed'
 import type { Hit } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
 import { searched } from '../../search/src/api'
@@ -40,7 +41,7 @@ const STOP = new Set(
   ).split(' '),
 )
 export function searchWords(question: string, most = 8): string[] {
-  const words = question
+  const words = composed(question)
     .toLowerCase()
     .split(/[^\p{L}\p{N}_#-]+/u)
     .map((one) => one.replace(/^-+|-+$/g, ''))
@@ -97,10 +98,12 @@ export function ranked(hits: readonly Hit[], words: readonly string[]): Ranked[]
 export function linesSaying(text: string, words: readonly string[]): number[] {
   if (!words.length) return []
   const out: number[] = []
-  text.split('\n').forEach((line, at) => {
-    const folded = line.toLowerCase()
-    if (words.some((word) => folded.includes(word))) out.push(at)
-  })
+  composed(text)
+    .split('\n')
+    .forEach((line, at) => {
+      const folded = line.toLowerCase()
+      if (words.some((word) => folded.includes(word))) out.push(at)
+    })
   return out
 }
 function firstLine(text: string): number {

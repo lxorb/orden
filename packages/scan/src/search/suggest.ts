@@ -1,3 +1,4 @@
+import { composed } from './composed'
 import { fit } from './fuzzy'
 import { OPERATORS } from './query'
 
@@ -34,12 +35,12 @@ export function naming(source: string, caret: number): Completing | null {
 }
 const MOST = 12
 export function offered(typed: string, values: readonly string[]): string[] {
-  const needle = typed.trim().toLowerCase()
+  const needle = composed(typed.trim()).toLowerCase()
   if (!needle) return values.slice(0, MOST)
   const starts: string[] = []
   const holds: string[] = []
   for (const value of values) {
-    const folded = value.toLowerCase()
+    const folded = composed(value).toLowerCase()
     if (folded.startsWith(needle)) starts.push(value)
     else if (folded.includes(needle)) holds.push(value)
   }

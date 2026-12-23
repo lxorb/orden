@@ -3,6 +3,7 @@ use std::cell::{Cell, OnceCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
+use icu_normalizer::ComposingNormalizerBorrowed;
 use serde::Serialize;
 
 use crate::code_blocks::{heading, CodeBlocks, CodeLine};
@@ -41,21 +42,33 @@ pub struct Hit {
 }
 pub struct Note<'a> {
     pub path: &'a str,
-    pub relative: &'a str,
-    pub name: &'a str,
-    pub body: &'a str,
-    pub(crate) seen: Cow<'a, str>,
+    pub relative: Cow<'a, str>,
+    pub name: Cow<'a, str>,
+    pub body: Cow<'a, str>,
+    without_pictures: Option<String>,
     pictures: Vec<Region>,
     lowered: OnceCell<String>,
 }
 impl<'a> Note<'a> {
     #[must_use]
     pub fn new(path: &'a str, relative: &'a str, name: &'a str, body: &'a str) -> Self {
-        let (seen, pictures) = blanked(body);
-        Self { path, relative, name, body, seen, pictures, lowered: OnceCell::new() }
+        let body = composed(body);
+        let (without_pictures, pictures) = blanked(&body);
+        Self {
+            path,
+            relative: composed(relative),
+            name: composed(name),
+            body,
+            without_pictures,
+            pictures,
+            lowered: OnceCell::new(),
+        }
+    }
+    pub(crate) fn seen(&self) -> &str {
+        self.without_pictures.as_deref().unwrap_or(&self.body)
     }
     pub(crate) fn folded(&self) -> &str {
-        self.lowered.get_or_init(|| fold(&self.seen))
+        self.lowered.get_or_init(|| fold(self.seen()))
     }
     fn touches(&self, span: &Span) -> bool {
         self.pictures.iter().any(|one| span.to > one.from && span.from < one.to)
@@ -67,7 +80,10 @@ impl<'a> Note<'a> {
         })
     }
 }
-fn blanked(body: &str) -> (Cow<'_, str>, Vec<Region>) {
+pub(crate) fn composed(text: &str) -> Cow<'_, str> {
+    ComposingNormalizerBorrowed::new_nfc().normalize(text)
+}
+fn blanked(body: &str) -> (Option<String>, Vec<Region>) {
     static PICTURE: Written =
         Written::new(|| written("data:image/[A-Za-z0-9_.+;=-]{1,99};base64,"));
     let mut pictures = Vec::new();
@@ -84,10 +100,10 @@ fn blanked(body: &str) -> (Cow<'_, str>, Vec<Region>) {
         at = to;
     }
     if pictures.is_empty() {
-        return (Cow::Borrowed(body), pictures);
+        return (None, pictures);
     }
     seen.push_str(body.get(at..).unwrap_or_default());
-    (Cow::Owned(seen), pictures)
+    (Some(seen), pictures)
 }
 enum Term {
     All(Vec<Term>),
@@ -311,7 +327,7 @@ impl Matcher {
         if most == 0 {
             return Vec::new();
         }
-        let facts = self.facts(&note.seen);
+        let facts = self.facts(note.seen());
         let whole = Region { from: 0, to: note.body.len() };
         let spans = walk(&self.root, note, &facts, whole);
         if facts.budget.left.get() == 0 {
@@ -321,9 +337,9 @@ impl Matcher {
             return Vec::new();
         };
         if spans.is_empty() {
-            let past = past_front_matter(note.body, facts.starts());
+            let past = past_front_matter(&note.body, facts.starts());
             let line = (past..facts.starts().len())
-                .find(|&index| !line_text(note.body, facts.starts(), index).trim().is_empty())
+                .find(|&index| !line_text(&note.body, facts.starts(), index).trim().is_empty())
                 .unwrap_or(0);
             return vec![row(note, facts.starts(), line, &[])];
         }
@@ -452,8 +468,8 @@ fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Found {
         }
         Term::Not(of) => walk(of, note, facts, region).not(),
         Term::Text { needle, folded, body } => {
-            let words = if *body { words_in(note.body) } else { 0 };
-            let hay = if *folded { note.folded() } else { &note.seen };
+            let words = if *body { words_in(&note.body) } else { 0 };
+            let hay = if *folded { note.folded() } else { note.seen() };
             let Some(within) = clip(Region { from: words, to: note.body.len() }, region) else {
                 return Found::No;
             };
@@ -463,9 +479,9 @@ fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Found {
         }
         Term::Regex(None) => Found::Unsure,
         Term::Regex(Some(pattern)) => {
-            let mut spans = patterned(pattern, &note.seen, region, &facts.budget);
+            let mut spans = patterned(pattern, note.seen(), region, &facts.budget);
             if spans.iter().any(|span| note.touches(span)) {
-                spans = patterned(pattern, note.body, region, &facts.budget);
+                spans = patterned(pattern, &note.body, region, &facts.budget);
                 spans.retain(|span| !note.cuts(span));
             }
             if spans.is_empty() && facts.budget.left.get() == 0 {
@@ -474,8 +490,8 @@ fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Found {
                 Found::at(spans)
             }
         }
-        Term::Path { needle, folded } => Found::said(holds(note.relative, needle, *folded)),
-        Term::File { needle, folded } => Found::said(holds(note.name, needle, *folded)),
+        Term::Path { needle, folded } => Found::said(holds(&note.relative, needle, *folded)),
+        Term::File { needle, folded } => Found::said(holds(&note.name, needle, *folded)),
         Term::Tag(wanted) => {
             Found::said(facts.tags.iter().any(|tag| tag == wanted || under(tag, wanted)))
         }
@@ -600,7 +616,7 @@ fn line_text<'a>(body: &'a str, starts: &[usize], line: usize) -> &'a str {
 }
 fn row(note: &Note, starts: &[usize], line: usize, spans: &[Span]) -> Hit {
     let from = starts.get(line).copied().unwrap_or_default();
-    let raw = line_text(note.body, starts, line);
+    let raw = line_text(&note.body, starts, line);
     let lead = raw.len() - raw.trim_start_matches(is_space).len();
     let trimmed = raw.trim_matches(is_space);
     let text: String = trimmed.chars().take(LINE).collect();
@@ -621,35 +637,49 @@ fn row(note: &Note, starts: &[usize], line: usize, spans: &[Span]) -> Hit {
         bare: !spans.iter().any(|span| span.from < span.to),
     }
 }
+fn needle(text: &str, folded: bool, fold: fn(&str) -> String) -> String {
+    let text = composed(text);
+    if folded {
+        fold(&text)
+    } else {
+        text.into_owned()
+    }
+}
 fn compile(query: Query, needs: &mut Needs) -> Term {
     match query {
         Query::All { of } => Term::All(of.into_iter().map(|one| compile(one, needs)).collect()),
         Query::Any { of } => Term::Any(of.into_iter().map(|one| compile(one, needs)).collect()),
         Query::Not { of } => Term::Not(Box::new(compile(*of, needs))),
         Query::Text { text, fold: folded } => {
-            Term::Text { needle: if folded { fold(&text) } else { text }, folded, body: false }
+            Term::Text { needle: needle(&text, folded, fold), folded, body: false }
         }
         Query::Content { text, fold: folded } => {
-            Term::Text { needle: if folded { fold(&text) } else { text }, folded, body: true }
+            Term::Text { needle: needle(&text, folded, fold), folded, body: true }
         }
         Query::Regex { source, fold, refused } => {
-            let made = if refused { None } else { Pattern::compile(&source, fold) };
+            let made = if refused { None } else { Pattern::compile(&composed(&source), fold) };
             needs.refused |= made.is_none();
             Term::Regex(made)
         }
         Query::Path { text, fold: folded } => {
-            Term::Path { needle: if folded { text.to_lowercase() } else { text }, folded }
+            Term::Path { needle: needle(&text, folded, str::to_lowercase), folded }
         }
         Query::File { text, fold: folded } => {
-            Term::File { needle: if folded { text.to_lowercase() } else { text }, folded }
+            Term::File { needle: needle(&text, folded, str::to_lowercase), folded }
         }
         Query::Tag { tag } => {
             needs.tags = true;
-            Term::Tag(tag_path(&tag))
+            Term::Tag(tag_path(&composed(&tag)))
         }
         Query::Property { name, value, compare, upto } => {
             needs.front = true;
-            Term::Property { name: name.to_lowercase(), value, compare, upto }
+            let said = |one: String| composed(&one).into_owned();
+            Term::Property {
+                name: composed(&name).to_lowercase(),
+                value: value.map(said),
+                compare,
+                upto: upto.map(said),
+            }
         }
         Query::Scope { unit, of } => {
             needs.units[slot(unit)] = true;

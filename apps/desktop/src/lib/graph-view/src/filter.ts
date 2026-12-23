@@ -1,5 +1,6 @@
 import { backtracksWildly } from '@orden/markdown/pattern-cost'
 import type { GraphNode } from '../../graph/src/api'
+import { composed } from '@orden/scan/search/composed'
 import { aKindOfLine, type Query } from '@orden/scan/search/query'
 
 export type Keeps = (node: GraphNode) => boolean
@@ -32,15 +33,15 @@ export function graphFilter(query: Query): Keeps | null {
       return (node) => folded(node.name, query.fold).includes(wanted)
     }
     case 'tag': {
-      const wanted = query.tag
-      return (node) => node.tags.some((tag) => tag === wanted || tag.startsWith(`${wanted}/`))
+      const wanted = folded(query.tag, true)
+      return (node) => node.tags.some((tag) => `${folded(tag, true)}/`.startsWith(`${wanted}/`))
     }
     case 'regex': {
-      const pattern = compiled(query.source, query.fold)
+      const pattern = compiled(composed(query.source), query.fold)
       if (!pattern) return null
       return (node) => {
         pattern.lastIndex = 0
-        return pattern.test(node.name)
+        return pattern.test(composed(node.name))
       }
     }
     case 'scope':
@@ -51,7 +52,7 @@ export function graphFilter(query: Query): Keeps | null {
   }
 }
 const known = (parts: readonly (Keeps | null)[]): Keeps[] => parts.filter((one): one is Keeps => one !== null)
-const folded = (text: string, fold: boolean): string => (fold ? text.toLowerCase() : text)
+const folded = (text: string, fold: boolean): string => (fold ? composed(text).toLowerCase() : composed(text))
 function compiled(source: string, fold: boolean): RegExp | null {
   try {
     return backtracksWildly(source, 'u') ? null : new RegExp(source, fold ? 'iu' : 'u')

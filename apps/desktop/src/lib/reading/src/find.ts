@@ -14,9 +14,9 @@ export function wordsOf(root: HTMLElement): Words {
   }
   return { text: parts.join(''), pieces }
 }
-export function rangeOf(words: Words, offset: number, length: number): Range | null {
-  const start = locate(words.pieces, offset)
-  const end = locate(words.pieces, offset + length)
+export function rangeOf(words: Words, place: { from: number; to: number }): Range | null {
+  const start = locate(words.pieces, place.from)
+  const end = locate(words.pieces, place.to)
   if (!start || !end) return null
   const range = start.piece.node.ownerDocument.createRange()
   range.setStart(start.piece.node, Math.min(start.into, start.piece.node.length))

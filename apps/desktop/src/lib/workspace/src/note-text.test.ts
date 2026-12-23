@@ -215,6 +215,11 @@ describe('a space shared to be read', () => {
     expect(said).toMatch(/^- \[ \] new\n- \[ \] Alpha\n- \[x\] Bravo/)
     expect(await toggleTaskAt(ws, `${SPACE}/todo.md`, 0, taskHash('gone'))).toBe(false)
   })
+  test('a task whose marks are stored apart is ticked by the words a search shows', async () => {
+    const { taskHash } = await import('@orden/bases')
+    const { ws } = space({ [`${SPACE}/todo.md`]: '- [ ] U\u0308bung\n' })
+    expect(await toggleTaskAt(ws, `${SPACE}/todo.md`, 0, taskHash('\u00dcbung'))).toBe(true)
+  })
   test('a box inside a code fence is an example, never ticked', async () => {
     const path = `${SPACE}/syntax.md`
     const body = '# Syntax\n```md\n- [ ] example\n```\n~~~\n- [ ] also\n~~~\n'

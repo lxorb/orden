@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { lineAt, lineStarts } from './lines'
-import { type Hit, Matcher } from './match'
+import { type Hit, lineNow, Matcher } from './match'
 import table from './match-table.json'
 import { pieces } from './task'
 import { parseQuery, type Query } from './query'
@@ -274,4 +274,9 @@ test('a hit is drawn with every letter once, though two words of the search shar
   const drawn = pieces(hit!.text, hit!.ranges)
   expect(drawn.map((one) => one.text).join('')).toBe('no planning, a plan')
   expect(drawn.filter((one) => one.mark).map((one) => one.text)).toEqual(['plan', 'ning', 'plan'])
+})
+test('a row leads to its line, though the note stores the marks apart', () => {
+  const body = 'eins\nKla\u0308rung\n'
+  const [hit] = new Matcher(parseQuery('klärung')).hits(note(body), 5)
+  expect(hit && lineNow(hit, `null\n${body}`)).toBe(2)
 })

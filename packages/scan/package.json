@@ -14,6 +14,7 @@
     "./own-keys": "./src/own-keys.ts",
     "./own-pages": "./src/own-pages.ts",
     "./rows": "./src/note-rows.ts",
+    "./search/composed": "./src/search/composed.ts",
     "./search/find": "./src/search/find.ts",
     "./search/fuzzy": "./src/search/fuzzy.ts",
     "./search/lines": "./src/search/lines.ts",
