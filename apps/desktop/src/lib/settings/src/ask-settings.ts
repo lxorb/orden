@@ -98,6 +98,7 @@ export function answerOf(reply: string, all: readonly Offer[]): Answer {
   const say = typeof read.say === 'string' ? read.say.trim() : ''
   return { say, show, changes }
 }
+export const made = ({ field, from }: Change): boolean => wordOf(field, field.get()) !== from
 export function apply(change: Change): boolean {
   const { field, to } = change
   if (!changeable(field) || valueFor(field, to) === null) return false
