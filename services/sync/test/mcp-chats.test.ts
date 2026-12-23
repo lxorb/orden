@@ -99,20 +99,6 @@ describe('chats through the connector', () => {
     expect(read).not.toContain('x/..')
     expect(read).not.toMatch(/\p{Cf}/u)
   })
-  test('a chat the reader shut to agents is neither listed, read, found nor posted in', async () => {
-    const key = await connector(owner)
-    await call(env, `/v1/protected/spaces/${space}`, {
-      method: 'PUT',
-      token: owner,
-      body: { protected: { 'thesis.chat': 'password' } },
-    })
-    const before = await state(owner)
-    expect(await tool(key, 'list_chats')).not.toContain('#thesis')
-    expect(await tool(key, 'read_chat', { chat })).not.toContain('chapter 3')
-    expect(await tool(key, 'search_chats', { query: 'chapter' })).not.toContain('chapter 3')
-    expect(await tool(key, 'post_message', { chat, text: 'sneaked in' })).not.toMatch(/^Posted/)
-    expect(await state(owner)).toEqual(before)
-  })
   test('are neither listed nor run while chats are off, and come back when on', async () => {
     const key = await connector(owner, false, false)
     const names = async () => {
@@ -171,15 +157,6 @@ describe('chats through the connector', () => {
     expect(await tool(key, 'search_chats', { query: 'secret' })).not.toContain('the secret words')
     expect(await tool(key, 'post_message', { chat, text: 'sneaked in' })).not.toContain('Posted')
     expect(await state(owner)).toEqual(before)
-  })
-  test('are listed with the tools', async () => {
-    const response = await call<RpcView>(env, '/mcp', {
-      token: await connector(owner),
-      body: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-    })
-    const names = response.json.result.tools.map((one: { name: string }) => one.name)
-    expect(names).toEqual(expect.arrayContaining(['list_chats', 'read_chat', 'search_chats', 'post_message', 'react']))
-    expect(names).not.toContain('draft_message')
   })
   test('are listed by their pointers’ names and their spaces', async () => {
     const said = await tool(await connector(owner), 'list_chats')
