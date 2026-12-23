@@ -1333,6 +1333,10 @@ impl<T: UserEvent> WinitCefApp<T> {
       WebviewMessage::CanGoForward(tx) => _ = tx.send(Ok(child.browser.can_go_forward() == 1)),
       WebviewMessage::Close => child.host.close_browser(crate::capture::closing(child.browser.identifier())),
       WebviewMessage::SetFocus => {
+        #[cfg(not(target_os = "macos"))]
+        if child.offscreen.is_none() && !crate::platform::in_front(child.host.window_handle()) {
+          return;
+        }
         child.host.set_focus(1);
         #[cfg(windows)]
         if child.offscreen.is_none() {
