@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { documentOf, parsedOnScreen } from '@orden/editor'
+  import { documentOf, later, parsedOnScreen, typedOver } from '@orden/editor'
   import { firstScreen, type Kept, sameNote } from '../../first-screen/src/api'
   import { mark } from '../../platform/src/api'
   import { views } from '../../panes/src/api'
@@ -101,8 +101,7 @@
     firstScreen.typed = null
     const view = views.of(workspace.panes.focusedId)
     if (view && documentOf(view) === tab.note.live) {
-      view.dispatch(view.state.replaceSelection(typed.words))
-      view.focus()
+      if (!view.state.readOnly) later(view, undefined, true)((state) => typedOver(state, typed.words, 'input.type'))
       return
     }
     const at = Math.min(tab.cursor ?? 0, tab.note.live.text.length)
