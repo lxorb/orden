@@ -19,6 +19,9 @@ describe('a task card dropped on a board grouped by one of its fields', () => {
     expect(dropInto('task.tags', 'home', task({ tags: ['work'] }), 'work')).toEqual({ task: { tags: ['home'] } })
     expect(dropInto('task.assignee', 'Ana', task({}))).toEqual({ task: { assignee: 'Ana' } })
   })
+  test('keeps the tags it has when it comes from outside the board', () => {
+    expect(dropInto('task.tags', 'home', task({ tags: ['work'] }))).toEqual({ task: { tags: ['work', 'home'] } })
+  })
   test('changes nothing when it lands in its own column', () => {
     expect(dropInto('task.status', ' ', task({}))).toBeNull()
     expect(dropInto('task.priority', 4, task({}))).toBeNull()

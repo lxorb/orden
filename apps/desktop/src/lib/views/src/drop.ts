@@ -22,7 +22,7 @@ function datedDrop(field: string, key: Value, row: Row, today: string): RowChang
   }
   return { task: change }
 }
-function taskDrop(field: string, key: Value, row: Row, today: string, from?: Value): RowChange | null {
+function taskDrop(field: string, key: Value, row: Row, today: string, from: Value): RowChange | null {
   const task = row.task
   if (row.kind !== 'task' || !task) return null
   if (field === 'tags') {
@@ -46,7 +46,13 @@ function taskDrop(field: string, key: Value, row: Row, today: string, from?: Val
   }
   return null
 }
-export function dropInto(property: string, key: Value, row: Row, from?: Value, today = todayOf()): RowChange | null {
+export function dropInto(
+  property: string,
+  key: Value,
+  row: Row,
+  from: Value = null,
+  today = todayOf(),
+): RowChange | null {
   if (property.startsWith('task.')) return taskDrop(property.slice(5), key, row, today, from)
   if (isWhen(property)) {
     if (!row.task || row.task.done || row.task.cancelled) return null
@@ -69,9 +75,9 @@ export function dropInto(property: string, key: Value, row: Row, from?: Value, t
   if (JSON.stringify(now) === JSON.stringify(next)) return null
   return { note: { [name]: next } }
 }
-function swapped(now: readonly Value[], key: Value, from: Value | undefined): Value {
+function swapped(now: readonly Value[], key: Value, from: Value): Value {
   if (Array.isArray(key)) return key
-  if (from === undefined || Array.isArray(from)) return key === null ? null : [key]
+  if (Array.isArray(from)) return key === null ? null : [key]
   const named = (one: Value) => (one === null ? '' : groupName(one))
   if (named(from) === named(key)) return [...now]
   const kept = named(from) === '' ? [...now] : now.filter((one) => named(one) !== named(from))

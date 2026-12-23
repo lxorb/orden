@@ -5,6 +5,7 @@ import { rootedAt } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { notePath, writeRow } from './act'
 import { addNote } from './add'
+import type { Taken } from './drag.svelte'
 import { dropInto } from './drop'
 import { keyWritten } from './columns'
 import { pressButton } from './press'
@@ -25,7 +26,7 @@ export interface Kit {
   readonly adds: boolean
   write(row: Row, change: RowChange): void
   press(row: Row, column: string): void
-  drop(row: Row, key: Value, property?: string, from?: Value): void
+  drop(row: Row, key: Value, property?: string, from?: Taken): void
   add(group?: { property: string; key: Value }, template?: string | null): void
   change(edit: BaseEdit, how?: Changing): void
   changed(edit: BaseEdit, how?: Changing): Promise<boolean>
@@ -93,7 +94,7 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
       const by = property ?? live.view?.groupBy?.property
       if (by === undefined || !writes(row)) return
       const written = live.base ? keyWritten(live.base, by, key, live.rows) : key
-      const change = dropInto(by, written, row, from ?? null)
+      const change = dropInto(by, written, row, from?.property === by ? from.key : null)
       if (change) void writeRow(row, change)
     },
     add(group, template) {

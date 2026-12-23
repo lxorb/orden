@@ -66,7 +66,7 @@
           style:--row-tone={tone}
           role="button"
           tabindex="0"
-          use:draggable={{ row, label: title, from: group.key }}
+          use:draggable={{ row, label: title, from: { property, key: group.key } }}
           onclick={(event) => kit.open(row, linkModifier(event) ? 'tab' : 'aside')}
           onkeydown={(event) => {
             if (event.key === 'Enter') kit.open(row, 'aside')

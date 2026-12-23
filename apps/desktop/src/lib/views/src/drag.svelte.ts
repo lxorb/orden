@@ -5,7 +5,12 @@ export interface Point {
   x: number
   y: number
 }
-type Take = (row: Row, at: Point, place: HTMLElement, from: Value | undefined) => void
+export interface Taken {
+  property: string | undefined
+  key: Value
+  lane?: Value | undefined
+}
+type Take = (row: Row, at: Point, place: HTMLElement, from: Taken | undefined) => void
 const SLOP = 4
 export const HOLD = 350
 export const THUMB_SLOP = SLOP * 2
@@ -94,7 +99,7 @@ export interface Carry {
   row: Row
   label: string
   disabled?: boolean
-  from?: Value | undefined
+  from?: Taken
 }
 export function draggable(node: HTMLElement, start: Carry) {
   let carry = start

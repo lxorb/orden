@@ -3,7 +3,7 @@
   import { linkModifier } from '@orden/editor'
   import { cardLine, type CardLine } from './board'
   import { toneColour, valueText } from './chips'
-  import { draggable } from './drag.svelte'
+  import { draggable, type Taken } from './drag.svelte'
   import type { Kit } from './kit'
   import { optionAt } from './columns'
 
@@ -17,6 +17,7 @@
     pending = false,
     focused = false,
     carry = true,
+    from,
     onmenu,
     onfocus,
   }: {
@@ -29,6 +30,7 @@
     pending?: boolean
     focused?: boolean
     carry?: boolean
+    from: Taken
     onmenu: (event: MouseEvent, row: Row) => void
     onfocus: () => void
   } = $props()
@@ -101,7 +103,7 @@
     role="button"
     tabindex={focused ? 0 : -1}
     aria-label={title}
-    use:draggable={{ row, label: title, disabled: !carry }}
+    use:draggable={{ row, label: title, disabled: !carry, from }}
     onclick={(event) => kit.choose(row, linkModifier(event))}
     onkeydown={keydown}
     oncontextmenu={(event) => onmenu(event, row)}

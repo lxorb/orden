@@ -55,7 +55,7 @@ export function droppableBy(property: string | undefined, rows: 'notes' | 'tasks
 export interface Pending {
   card: string
   row: Row
-  from: string
+  from: string | null
   to: string
   key: Value
   fromLane?: string
