@@ -221,7 +221,8 @@ export class InternalFolder {
     void this.fresh().catch(() => undefined)
   }
   async fresh(): Promise<void> {
-    if (this.reading.kind !== 'current' && !this.changing) await this.load()
+    if (this.changing) return
+    if (this.reading.kind !== 'current') await this.load()
     this.tell(this.untold.splice(0))
   }
   heard(listener: (changes: InternalChange[]) => void): () => void {
@@ -289,6 +290,7 @@ export class InternalFolder {
       } finally {
         const named = this.named()
         for (const key of spare) if (!named.has(key)) await this.bytes.remove(key).catch(() => this.loose.add(key))
+        if (this.untold.length) await this.fresh().catch(() => undefined)
       }
     }
     const turn = this.last.then(() => this.world.exclusive?.(`orden:internal:${this.name}`, run) ?? run())
@@ -617,6 +619,22 @@ export class InternalFolder {
         return top ? [top, ...beyond].map(goneOf) : [{ kind: 'removed', path, dir: true, id: null }]
       })
       return removed
+    })
+  }
+  async removeFolder(path: string, empty: boolean): Promise<boolean> {
+    return this.op(async () => {
+      let filled = false
+      await this.change(() => {
+        const going = this.under(path)
+        const top = going.find((one) => !one.rest)
+        const file = !!top?.entry.key
+        if (file && !empty) throw new Error(`${path} is not a folder`)
+        filled = !file && empty && going.some((one) => one.rest)
+        if (file || filled || !going.length) return null
+        this.forget(going)
+        return [{ kind: 'removed', path: top?.path ?? path, dir: true, id: null }]
+      })
+      return !filled
     })
   }
   async trash(): Promise<InternalTrashed[]> {
