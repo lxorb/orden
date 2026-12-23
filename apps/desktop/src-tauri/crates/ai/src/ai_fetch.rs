@@ -2,12 +2,12 @@ use orden_base::Held as _;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use base64::Engine as _;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, COOKIE, ORIGIN, REFERER};
-use reqwest::{redirect, Client, Method, Response, Url};
+use reqwest::{redirect, Client, Method, RequestBuilder, Response, Url};
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::async_runtime::JoinHandle;
@@ -20,18 +20,12 @@ pub struct Head {
     pub status: u16,
     pub headers: Vec<(String, String)>,
 }
-struct Asked {
-    method: Method,
-    url: Url,
-    headers: HeaderMap,
-    body: Option<Vec<u8>>,
-}
 fn asked_of(
     url: &str,
     method: &str,
     headers: Vec<(String, String)>,
     body: Option<String>,
-) -> Result<Asked, String> {
+) -> Result<RequestBuilder, String> {
     let parsed = Url::parse(url.trim()).map_err(|_| format!("{url} is not an address"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err(format!("{url} is not an http or https address"));
@@ -53,12 +47,11 @@ fn asked_of(
         .map(|said| base64::engine::general_purpose::STANDARD.decode(said))
         .transpose()
         .map_err(|_| "the body is not base64".to_owned())?;
-    Ok(Asked { method, url: parsed, headers: map, body })
-}
-fn same_origin(one: &Url, other: &Url) -> bool {
-    one.scheme() == other.scheme()
-        && one.host_str() == other.host_str()
-        && one.port_or_known_default() == other.port_or_known_default()
+    let asked = client()?.request(method, parsed).headers(map);
+    Ok(match body {
+        Some(body) => asked.body(body),
+        None => asked,
+    })
 }
 fn client() -> Result<Client, String> {
     static ONE: OnceLock<Result<Client, String>> = OnceLock::new();
@@ -69,31 +62,23 @@ fn built() -> Result<Client, String> {
     Client::builder()
         .connect_timeout(CONNECT_WITHIN)
         .redirect(redirect::Policy::custom(|hop| {
-            let first = hop.previous().first().cloned();
-            match first {
-                Some(first)
-                    if hop.previous().len() <= MOST_HOPS && same_origin(&first, hop.url()) =>
-                {
-                    hop.follow()
-                }
-                _ => hop.stop(),
+            let passed = hop.previous();
+            let near = passed.first().is_some_and(|first| first.origin() == hop.url().origin());
+            if near && passed.len() <= MOST_HOPS {
+                hop.follow()
+            } else {
+                hop.stop()
             }
         }))
         .build()
         .map_err(|why| why.to_string())
 }
-async fn opened(asked: Asked) -> Result<Response, String> {
-    let url = asked.url.to_string();
-    let mut sending = client()?.request(asked.method, asked.url).headers(asked.headers);
-    if let Some(body) = asked.body {
-        sending = sending.body(body);
-    }
-    sending.send().await.map_err(|why| {
-        if why.is_connect() || why.is_timeout() || why.is_request() {
+async fn opened(asked: RequestBuilder) -> Result<Response, String> {
+    asked.send().await.map_err(|why| match why.url() {
+        Some(url) if why.is_connect() || why.is_timeout() || why.is_request() => {
             format!("Could not reach {url}")
-        } else {
-            why.to_string()
         }
+        _ => why.to_string(),
     })
 }
 fn head_of(response: &Response) -> Head {
@@ -130,20 +115,17 @@ async fn pump(mut response: Response, mut send: impl FnMut(Value) -> bool) {
 }
 type Key = (String, u32);
 type Running = HashMap<Key, (u64, JoinHandle<()>)>;
-static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+static RUNNING: LazyLock<Mutex<Running>> = LazyLock::new(Mutex::default);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 fn run(key: Key, task: impl Future<Output = ()> + Send + 'static) {
     let turn = NEXT.fetch_add(1, Ordering::Relaxed);
-    let mut running = RUNNING.held();
-    let all = running.get_or_insert_with(HashMap::new);
+    let mut all = RUNNING.held();
     let ending = key.clone();
     let handle = tauri::async_runtime::spawn(async move {
         task.await;
-        let mut running = RUNNING.held();
-        if let Some(all) = running.as_mut() {
-            if all.get(&ending).is_some_and(|one| one.0 == turn) {
-                all.remove(&ending);
-            }
+        let mut all = RUNNING.held();
+        if all.get(&ending).is_some_and(|one| one.0 == turn) {
+            all.remove(&ending);
         }
     });
     if let Some((_, before)) = all.insert(key, (turn, handle)) {
@@ -151,14 +133,14 @@ fn run(key: Key, task: impl Future<Output = ()> + Send + 'static) {
     }
 }
 fn stop(key: &Key) {
-    let gone = RUNNING.held().as_mut().and_then(|all| all.remove(key));
+    let gone = RUNNING.held().remove(key);
     if let Some((_, handle)) = gone {
         handle.abort();
     }
 }
 async fn fetched(
     key: Key,
-    asked: Asked,
+    asked: RequestBuilder,
     send: impl FnMut(Value) -> bool + Send + 'static,
 ) -> Result<Head, String> {
     let (told, heard) = tokio::sync::oneshot::channel();
@@ -231,7 +213,7 @@ mod tests {
         let _ = write!(stream, "{:x}\r\n{words}\r\n", words.len());
         let _ = stream.flush();
     }
-    fn asked(url: &str, headers: &[(&str, &str)]) -> Asked {
+    fn asked(url: &str, headers: &[(&str, &str)]) -> RequestBuilder {
         let headers = headers.iter().map(|(a, b)| ((*a).to_owned(), (*b).to_owned())).collect();
         asked_of(url, "POST", headers, Some(base64::engine::general_purpose::STANDARD.encode("{}")))
             .expect("asked")
@@ -343,7 +325,7 @@ mod tests {
         while said.try_recv().is_ok() {}
         std::thread::sleep(Duration::from_millis(300));
         assert!(said.try_recv().is_err());
-        assert!(RUNNING.held().as_ref().is_none_or(|all| !all.contains_key(&key)));
+        assert!(!RUNNING.held().contains_key(&key));
     }
     #[test]
     fn requests_to_one_server_share_one_connection() {
