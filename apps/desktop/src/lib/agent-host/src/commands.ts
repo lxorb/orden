@@ -130,7 +130,7 @@ function scopesOf(id: string): readonly Scope[] | null {
   return null
 }
 function asksOfSetting(id: string): boolean {
-  return /^(theme|scheme|accent|properties):/.test(id) || id === 'read-only'
+  return /^(theme|scheme|accent):/.test(id)
 }
 export async function runCommand(call: Call): Promise<AgentAnswer> {
   placeFor(call, null)
@@ -163,8 +163,9 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
   await keptOut(call, id, scopes ?? [])
   const category = ASKS[id] ?? (asksOfSetting(id) ? 'settings' : null)
-  const onFront = { ...call, args: { ...call.args, tab: workspace.active?.id } }
-  const question = await asked(onFront, category, found.label)
+  const ofApp = category === 'settings' && id !== 'source'
+  const on = ofApp ? call : { ...call, args: { ...call.args, tab: workspace.active?.id } }
+  const question = await asked(on, category, found.label)
   if (question) return question
   sameFront(front, id)
   await keptOut(call, id, scopes ?? [])

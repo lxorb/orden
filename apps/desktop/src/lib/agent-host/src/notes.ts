@@ -264,14 +264,14 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
   if (!isPropertyName(key)) throw new Refused('bad_arguments', `${key} is not a key`)
   if (!('value' in call.args)) throw new Refused('bad_arguments', 'say the value, or null')
   const value = yamlOf(call.args.value)
-  const question = await asked(call, null, `Set ${key} of ${shownPath(relative)}`)
-  if (question) return question
   const { OWN_KEYS } = await import('@orden/scan/own-keys')
   const own = OWN_KEYS.find((one) => one === key.toLowerCase())
+  if (own && named.tab !== undefined) {
+    throw new Refused('bad_arguments', `${own} belongs to a file, and this note has none: save it into a space first`)
+  }
+  const question = await asked(call, null, `Set ${key} of ${shownPath(relative)}`)
+  if (question) return question
   if (own) {
-    if (named.tab !== undefined) {
-      throw new Refused('bad_arguments', `${own} belongs to a file, and this note has none: save it into a space first`)
-    }
     const said = call.args.value
     const kept =
       typeof said === 'string' || typeof said === 'number' || typeof said === 'boolean' ? String(said) || null : null
