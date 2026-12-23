@@ -9,6 +9,7 @@ const { useStore } = await import('./source.svelte')
 const { chats } = await import('../store.svelte')
 const { chatsView } = await import('./chats-view.svelte')
 const ChatsPanel = (await import('./ChatsPanel.svelte')).default
+const Kept = (await import('./Kept.svelte')).default
 
 afterEach(() => {
   useStore(chats)
@@ -44,5 +45,24 @@ test('the Chats list holds the chats of the space worked in alone, and its searc
       .filter((line) => line.includes('launch plan'))
   await vi.waitFor(() => expect(found()).toEqual(['the launch plan for home']))
   await unmount(panel)
+  target.remove()
+})
+test('an open Activity says when nobody answered, and shows a mention as it comes (lxorb/orden-issues#2560)', async () => {
+  workspace.changeSpaces(() => [{ id: 'lab', name: 'Lab', root: '/spaces/Lab' }])
+  workspace.activeSpaceId = 'lab'
+  const server = new MemoryServer('user:me')
+  const chat = server.add('/spaces/Lab/Lab talk.chat', [
+    { who: 'user:me', name: 'Me', role: 'owner' },
+    { who: 'user:ana', name: 'Ana', role: 'write' },
+  ])
+  vi.spyOn(server, 'searchOnAccount').mockResolvedValueOnce(null as never)
+  useStore(await server.store())
+  const target = document.createElement('div')
+  document.body.append(target)
+  const activity = mount(Kept, { target, props: { which: 'activity' } })
+  await vi.waitFor(() => expect(target.textContent).toContain('Could not reach the server'))
+  server.speak(chat, 'user:ana', '@Me look at this', { mentions: ['user:me'] })
+  await vi.waitFor(() => expect(target.textContent).toContain('look at this'))
+  await unmount(activity)
   target.remove()
 })

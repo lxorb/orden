@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { Glyph } from '../../../chat-kit/src/api'
+  import { oneAtATime } from '../../../platform/src/api'
   import type { Hit } from '../shapes'
   import { firstLine } from './body'
   import { NO_ANSWER } from './found'
@@ -21,12 +22,28 @@
   const waitingHere = $derived(onlyHere(reminders.waiting, here))
   const wentHere = $derived(onlyHere(reminders.went, here))
   const mentions = $derived(onlyHere(activity ?? [], here))
+  let missing = false
+  const look = oneAtATime(async () => {
+    const found = await store().search('mentions:me')
+    missing = !found
+    activity = found ?? activity ?? null
+  })
   onMount(() => {
     void reminders.load()
-    if (which === 'activity')
-      void store()
-        .search('mentions:me')
-        .then((found) => (activity = found))
+    if (which !== 'activity') return
+    void look()
+    const ends = [
+      store().heard((_, messages) => {
+        const { me } = store()
+        if (me && messages.some((one) => one.mentions.includes(me))) void look()
+      }),
+      store().watch(() => {
+        if (missing) void look()
+      }),
+    ]
+    return () => {
+      for (const end of ends) end()
+    }
   })
   function open(chat: string, message?: string) {
     const entry = store().list.find((one) => one.id === chat)
