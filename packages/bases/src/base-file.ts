@@ -1,4 +1,4 @@
-import { isMap, isNode, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from 'yaml'
+import { isCollection, isMap, isNode, isPair, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from 'yaml'
 import { BasesError } from './errors'
 import { readFilter } from './filter'
 import { isPlain, type Plain, present, rest, word, wordsAt } from './plain'
@@ -272,11 +272,20 @@ const itemName = (item: unknown): string => {
   const name = isPlain(item) ? (item.name ?? item.property ?? item.value ?? item) : item
   return isPlain(name) ? JSON.stringify(name) : String(name)
 }
+function commentToFirst(node: unknown): void {
+  if (!isCollection(node) || node.flow || node.commentBefore == null) return
+  const [first] = node.items
+  const owner = isPair(first) ? first.key : first
+  if (!isNode(owner)) return
+  owner.commentBefore = [node.commentBefore, owner.commentBefore].filter((one) => one != null).join('\n')
+  node.commentBefore = null
+}
 function merged(document: Document, node: unknown, value: unknown): unknown {
   if (isPlain(value) && isMap(node)) {
     renamed(node, value)
     for (const [key, one] of Object.entries(value)) {
       const pair = node.items.find((item) => keyText(item.key) === key)
+      commentToFirst(pair?.value)
       if (pair) pair.value = merged(document, pair.value, one)
       else node.items.push(document.createPair(key, one))
     }

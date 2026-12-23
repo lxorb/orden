@@ -236,29 +236,44 @@ describe('writing a change', () => {
     )
     expect(readBase(written)).toEqual(base)
   })
-  test('a comment stays with its view, sort or filter when another one goes or they change places', () => {
+  test('a comment stays with its view, sort, filter or name when another one goes or they change places', () => {
     const source = `# mine
 filters:
   and:
+    # to begin with
     - a == 1 # first
     - b == 2 # second
+properties:
+  # when
+  due:
+    displayName: Due
+  # who
+  by:
+    displayName: By
 views:
+  # shown first
   - type: table # all of them
     name: All
   - type: board # by state
     name: Board
     sort:
+      # at the top
       - due # soonest
       - property: name # then by name
 `
     const base = readBase(source)
     base.filters = { and: ['b == 2'] }
+    delete base.properties.due
     base.views.reverse()
     base.views[0]?.sort.reverse()
     expect(writeBase(base, source)).toBe(`# mine
 filters:
   and:
     - b == 2 # second
+properties:
+  # who
+  by:
+    displayName: By
 views:
   - type: board # by state
     name: Board
@@ -267,6 +282,7 @@ views:
         direction: ASC
       - property: due
         direction: ASC
+  # shown first
   - type: table # all of them
     name: All
 `)
