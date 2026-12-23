@@ -5,7 +5,7 @@ import { modes } from './modes/src/api'
 import { shortcuts } from './shortcuts/src/api'
 import { spaceArchiving } from './spaces/src/api'
 import { keyboardStays, overlays, takesCaret, viewport } from './ui-kit/src/api'
-import { paneMoves, workspace } from './workspace/src/api'
+import { focusEditor, workspace } from './workspace/src/api'
 import type { EditorView } from '@orden/editor'
 
 interface Hears {
@@ -105,17 +105,11 @@ export function caretAfterPaint(take: () => void, early: () => void = take, at: 
   })
   return stop
 }
-let moves: Awaited<ReturnType<typeof paneMoves>> | null = null
-void paneMoves().then((one) => (moves = one))
 interface Shown {
   kind: NonNullable<Parameters<typeof takesCaret>[0]>['kind']
   reading: boolean
 }
-export function caretInto(
-  current: EditorView | null | undefined,
-  tab: Shown | null | undefined,
-  pane: string,
-): () => void {
+export function caretInto(current: EditorView | null | undefined, tab: Shown | null | undefined): () => void {
   const free = () => overlays.depth === 0 && workspace.naming === null && !viewport.touch && !keyboardStays()
   const note = () =>
     !!current &&
@@ -129,6 +123,6 @@ export function caretInto(
   }
   return caretAfterPaint(intoNote, () => {
     if (note()) intoNote()
-    else if (free()) moves?.keyboardInto(pane)
+    else if (free()) focusEditor()
   })
 }

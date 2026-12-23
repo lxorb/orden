@@ -1,3 +1,5 @@
+import { boxOfPane, paneAround } from '../../panes/src/api'
+import { isDesktop, keyboardBack } from '../../platform/src/api'
 import type { Panel } from '../../session/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { isRegion, type Region, REGIONS, stepRegion } from './regions'
@@ -27,8 +29,8 @@ function boxOf(name: Region): HTMLElement | null {
   for (const found of document.querySelectorAll<HTMLElement>(`[data-region="${name}"]`)) {
     if (!standing(found)) continue
     if (found.dataset.panel !== undefined && found.dataset.panel !== workspace.panel) continue
-    const pane = found.dataset.strip ?? found.closest<HTMLElement>('[data-pane]')?.dataset.pane
-    if (pane !== undefined && pane !== workspace.panes.focused.id) continue
+    const pane = found.dataset.strip ?? paneAround(found)?.id
+    if (pane !== undefined && pane !== workspace.panes.focusedId) continue
     return found
   }
   return null
@@ -47,9 +49,10 @@ function within(name: Region, panel?: Panel): HTMLElement | null {
   return (panel ? region?.querySelector<HTMLElement>(`[data-panel="${panel}"]`) : null) ?? region
 }
 function entryOf(name: Region, panel?: Panel): HTMLElement | null {
-  const box = within(name, panel)
+  const region = within(name, panel) ?? (name === 'editor' ? boxOfPane(workspace.panes.focusedId) : null)
+  const box = shownIn(region, '.column.is-active') ?? region
   if (!box) return null
-  const writing = shownIn(box, '.cm-content, [data-entry]')
+  const writing = shownIn(box, '.cm-content, .xterm textarea, [data-entry]')
   if (writing) return writing
   for (const one of box.querySelectorAll<HTMLElement>(FOCUSABLE)) {
     if (reachable(one) && one.getAttribute('role') !== 'separator') return one
@@ -70,7 +73,11 @@ function focusRegion(name: Region, panel?: Panel): boolean {
   return document.activeElement === entry
 }
 export function focusEditor(): boolean {
-  return focusRegion('editor')
+  const tab = workspace.active
+  if (tab?.kind !== 'web' || !isDesktop) return focusRegion('editor')
+  stopGoing()
+  void keyboardBack(tab.id)
+  return true
 }
 export function focusList(): boolean {
   return focusRegion('list')

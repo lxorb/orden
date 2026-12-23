@@ -1,12 +1,12 @@
 import { tick } from 'svelte'
 import { askSheet, unawaited, webPages } from '@orden/contracts'
 import { focusEditor } from './focus'
-import { identifier, log, without, forget, isRecord, stored, isDesktop, keyboardBack } from '../../platform/src/api'
+import { identifier, log, without, forget, isRecord, stored, isDesktop } from '../../platform/src/api'
 import { IN_A_PAGE } from '../../ui-controls/src/api'
 import type { Tab } from '../../documents/src/api'
 import { archivedRefused, workspace } from './workspace.svelte'
-import { type Frame, pane, paneIn, panesIn } from '../../panes/src/api'
-import { focusIn, GLOBAL, ownerOf, readSets, type SetDraft, type SetsDraft, setKey, sharedGoesTo, tidied } from './sets'
+import { type Frame, pane, paneIn, paneInUse, panesIn } from '../../panes/src/api'
+import { GLOBAL, ownerOf, readSets, type SetDraft, type SetsDraft, setKey, sharedGoesTo, tidied } from './sets'
 import { TABS_KEY, tabSets } from './spaces'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 
@@ -114,7 +114,7 @@ class Sets {
     this.on = key
     const frame = set ? this.tidy(set.frame) : pane(identifier())
     ws.panes.swapping = true
-    ws.panes.restore(frame, set ? focusIn(frame, set.focused) : frame.id)
+    ws.panes.restore(frame, set?.focused ?? frame.id)
     ws.panes.fills = set?.fills && paneIn(frame, set.fills) ? set.fills : null
     ws.previewTabId = set?.preview ?? null
     ws.heldTabId = set?.held ?? null
@@ -122,10 +122,8 @@ class Sets {
   private async settle(left: string, to: string, coming: Aside | undefined) {
     setTimeout(() => (workspace.panes.swapping = false))
     await tick()
-    const front = workspace.active
-    if (coming?.inPage && front?.kind === 'web') {
-      unawaited(keyboardBack(front.id))
-    } else if (coming && typeof document !== 'undefined' && front?.kind === 'note') {
+    const front = workspace.active?.kind
+    if (coming && typeof document !== 'undefined' && (front === 'note' || (front === 'web' && coming.inPage))) {
       focusEditor()
     }
     if (!isDesktop) return
@@ -218,12 +216,10 @@ class Sets {
     if (key === this.on) {
       this.carry(moving, ws.panes.focusedId)
     } else if (set) {
-      const into = paneIn(set.frame, set.focused) ?? panesIn(set.frame)[0]
-      if (into) {
-        this.carry(moving, into.id)
-        workspace.panes.arrived(moving.map((tab) => tab.id))
-        into.activeTabId = moving.at(-1)?.id ?? into.activeTabId
-      }
+      const into = paneInUse(set.frame, set.focused)
+      this.carry(moving, into.id)
+      workspace.panes.arrived(moving.map((tab) => tab.id))
+      into.activeTabId = moving.at(-1)?.id ?? into.activeTabId
     } else {
       this.aside = { ...this.aside, [key]: this.fresh(moving) }
     }
@@ -255,7 +251,7 @@ class Sets {
     const set = this.aside[key]
     if (!set) return
     const frame = this.tidy(set.frame)
-    this.aside = { ...this.aside, [key]: { ...set, frame, focused: focusIn(frame, set.focused) } }
+    this.aside = { ...this.aside, [key]: { ...set, frame, focused: paneInUse(frame, set.focused).id } }
   }
   private built(key: string): Promise<void> {
     const under = this.building.get(key)
@@ -273,7 +269,7 @@ class Sets {
           ...this.aside,
           [key]: {
             frame,
-            focused: focusIn(frame, draft.layout.focused),
+            focused: paneInUse(frame, draft.layout.focused).id,
             fills: null,
             preview: null,
             held: null,

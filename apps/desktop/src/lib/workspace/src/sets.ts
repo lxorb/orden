@@ -1,5 +1,5 @@
 import { isRecord, spaceHolding } from '../../platform/src/api'
-import { type Frame, paneIn, panesIn, withoutPane } from '../../panes/src/api'
+import { type Frame, panesIn, withoutPane } from '../../panes/src/api'
 import { isPanel, type Layout, readLayout, type Panel } from '../../session/src/api'
 
 export const GLOBAL = 'global'
@@ -43,9 +43,6 @@ export function tidied(
     one.activeTabId = next(tabs)
   }
   return out
-}
-export function focusIn(frame: Frame, focused: string): string {
-  return paneIn(frame, focused) ? focused : (panesIn(frame)[0]?.id ?? focused)
 }
 export interface SetDraft {
   layout: Layout

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { even, type Frame, joined, pane, panesIn, successor } from '../../panes/src/api'
-import { focusIn, GLOBAL, isHiddenTabs, onLeaving, ownerOf, readSets, setKey, sharedGoesTo, tidied } from './sets'
+import { even, type Frame, joined, pane, paneInUse, panesIn, successor } from '../../panes/src/api'
+import { GLOBAL, isHiddenTabs, onLeaving, ownerOf, readSets, setKey, sharedGoesTo, tidied } from './sets'
 
 describe('which set a space shows', () => {
   test('its own, every space', () => {
@@ -99,8 +99,8 @@ describe('a frame put right after its tabs changed out of sight', () => {
   })
   test('the focus stays where its pane still is, and goes to the first where it went', () => {
     const frame = two()
-    expect(focusIn(frame, 'right')).toBe('right')
-    expect(focusIn(frame, 'gone')).toBe('left')
+    expect(paneInUse(frame, 'right').id).toBe('right')
+    expect(paneInUse(frame, 'gone').id).toBe('left')
   })
 })
 describe('the sets as the session writes them', () => {

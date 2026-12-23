@@ -553,15 +553,13 @@
     settling = false
     requestAnimationFrame(() => shown.settle())
   })
-  const showing = $derived(workspace.showing(workspace.panes.focusedId))
   $effect(() => {
     const current = view
-    const reasons = [showing?.id, showing?.kind, showing?.reading, workspace.naming, palette]
+    const tab = workspace.active
+    const reasons = [workspace.panes.focusedId, tab?.id, tab?.kind, tab?.reading, workspace.naming, palette]
     if (!reasons.length) return
-    const pane = workspace.panes.focusedId
-    const tab = showing
     let stop: (() => void) | null = null
-    const arm = (one: NonNullable<typeof kit>) => (stop = one.caretInto(current, tab, pane))
+    const arm = (one: NonNullable<typeof kit>) => (stop = one.caretInto(current, tab))
     const off = kit ? undefined : whenLoaded(support, arm)
     if (kit) arm(kit)
     return () => {

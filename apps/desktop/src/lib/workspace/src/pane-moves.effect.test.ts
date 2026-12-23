@@ -38,11 +38,12 @@ vi.mock('./workspace.svelte', () => ({
       },
     },
     focusPane: (id: string) => (state.focused = id),
-    showing: (id: string) => (id === state.web ? { id: `tab-${id}`, kind: 'web' } : { kind: 'note' }),
+    get active() {
+      return state.focused === state.web ? { id: `tab-${state.focused}`, kind: 'web' } : { kind: 'note' }
+    },
   },
 }))
-vi.stubGlobal('CSS', { escape: (text: string) => text })
-const { followPointer, keyboardInto, keyboardStays, movePane } = await import('./pane-moves')
+const { followPointer, keyboardStays, movePane } = await import('./pane-moves')
 followPointer()
 function panes() {
   document.body.innerHTML =
@@ -93,19 +94,13 @@ describe('Alt and a way', () => {
     expect(state.focused).toBe('a')
     expect(document.activeElement).toBe(note('a'))
   })
-})
-describe('the keyboard sent into a pane', () => {
-  test('lands in the surface it shows, past a terminal kept hidden, and a web tab takes it back by the crate', async () => {
+  test('into the column in use of a pane that stacks its notes, not into its first', () => {
+    const column = (name: string) =>
+      `<div class="column ${name}"><div class="cm-content" contenteditable="true" tabindex="0"></div></div>`
     const box = document.querySelector('[data-pane="b"]')!
-    box.innerHTML =
-      '<div class="kept" hidden inert><div class="xterm"><textarea class="away"></textarea></div></div>' +
-      '<div class="xterm"><textarea class="here"></textarea></div>'
-    keyboardInto('b')
-    expect(document.activeElement).toBe(box.querySelector('.here'))
-    state.web = 'a'
-    keyboardInto('a')
-    await settle()
-    expect(state.asked).toEqual([{ command: 'keyboard_back', args: { tab: 'tab-a' } }])
+    box.innerHTML = column('first') + column('is-active')
+    movePane('right')
+    expect(document.activeElement).toBe(box.querySelector('.is-active .cm-content'))
   })
 })
 describe('the pointer over another pane', () => {
