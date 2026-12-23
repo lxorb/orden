@@ -86,8 +86,9 @@
   let wrong = $state(false)
   const isOpen = (path: string) => host.isExpanded(path)
   const live = $derived(flatRows(tree, isOpen))
-  let frozen = $state.raw<FlatRow[] | null>(null)
-  const flat = $derived(frozen ?? live)
+  let folding = $state.raw<{ fold: Fold; keep: FlatRow[] | null } | null>(null)
+  const fold = $derived(folding?.fold ?? null)
+  const flat = $derived(folding?.keep ?? live)
   const at = $derived(rowIndex(flat))
   const ids = $derived(flat.map((row) => rowIds.idOf(row.entry.path)))
   const atId = $derived(indexed(ids))
@@ -110,7 +111,6 @@
   $effect(() => {
     where.refresh(tokenRow(viewport.touch))
   })
-  let fold = $state.raw<Fold | null>(null)
   let standing = $state<string | null>(null)
   let reaching = $state<string | null>(null)
   let standingAt = -1
@@ -578,49 +578,38 @@
     }
     return { at: head, rows: many }
   }
-  let wasPaths: string[] = []
-  let wasRows: FlatRow[] = []
-  let wasIds: string[] = []
+  let laid: { rows: FlatRow[]; ids: string[] } = { rows: [], ids: [] }
   let sliding: number | null = null
   function slide(twist: number, many: number, shutting: boolean, keep: FlatRow[]) {
     if (sliding !== null) cancelAnimationFrame(sliding)
     const ms = dur(FOLDING)
     if (ms === 0) {
-      fold = null
-      frozen = null
+      folding = null
       return
     }
-    frozen = shutting ? keep : null
+    const grow = (grown: number) => (folding = { fold: { at: twist, rows: many, grown }, keep: shutting ? keep : null })
     const started = performance.now()
     const step = (now: number) => {
       const along = Math.min(1, (now - started) / ms)
-      const eased = cubicOut(along)
-      const out = shutting ? 1 - eased : eased
-      fold = { at: twist, rows: many, grown: many * out }
-      if (along < 1) {
-        sliding = requestAnimationFrame(step)
+      if (along >= 1) {
+        sliding = null
+        folding = null
         return
       }
-      sliding = null
-      fold = null
-      frozen = null
+      const eased = cubicOut(along)
+      grow(many * (shutting ? 1 - eased : eased))
+      sliding = requestAnimationFrame(step)
     }
-    fold = { at: twist, rows: many, grown: shutting ? many : 0 }
+    grow(shutting ? many : 0)
     sliding = requestAnimationFrame(step)
   }
   $effect.pre(() => {
-    const now = live
-    const paths = now.map((one) => one.entry.path)
-    const before = wasRows
-    const beforeIds = wasIds
-    const nowIds = now.map((one) => rowIds.idOf(one.entry.path))
-    const moved = blockMoved(wasPaths, paths)
-    wasPaths = paths
-    wasRows = now
-    wasIds = nowIds
+    const was = laid
+    const now = { rows: live, ids: live.map((one) => rowIds.idOf(one.entry.path)) }
+    laid = now
     untrack(keepFocus)
-    if (twisted(moved, before, now)) return
-    untrack(() => settleRows(beforeIds, nowIds))
+    if (twisted(blockMoved(was.ids, now.ids), was.rows, now.rows)) return
+    untrack(() => settleRows(was.ids, now.ids))
   })
   function twisted(moved: { at: number; rows: number } | null, before: FlatRow[], now: FlatRow[]): boolean {
     if (!moved || moved.at < 1) return false
@@ -643,7 +632,7 @@
   }
   function settleRows(was: string[], now: string[]) {
     const box = where.box
-    if (!list || !box || fold !== null || frozen !== null) return
+    if (!list || !box || folding !== null) return
     if (carrying.length || workspace.arranged.dragging) return
     if (!samePath(host.root, listed)) return
     settle(was, now, { list, box, row: rowHeight, top: where.top, refresh: () => where.refresh() })
@@ -656,8 +645,8 @@
     if (own !== undefined) return own
     return at.get(folderOfNote([{ root: host.root ?? '' }], note) ?? '') ?? null
   }
-  let showing: string | null = null
-  let opened = false
+  const seenAs = (path: string | null) => ({ path, id: path === null ? undefined : rowIds.peek(path) })
+  let seen: ReturnType<typeof seenAs> | null = null
   let listed = untrack(() => host.root)
   $effect.pre(() => {
     const root = host.root
@@ -666,25 +655,14 @@
     standing = null
     reaching = null
     wrong = false
-    wasRows = untrack(() => live)
-    wasPaths = wasRows.map((one) => one.entry.path)
-    wasIds = wasRows.map((one) => rowIds.idOf(one.entry.path))
-    showing = untrack(() => host.active)
-    showingId = showing === null ? undefined : rowIds.peek(showing)
-    opened = true
+    seen = seenAs(untrack(() => host.active))
   })
-  let showingId: string | undefined
   $effect(() => {
     const note = host.active
-    if (note === showing) return
-    const was = showingId
-    showing = note
-    showingId = note === null ? undefined : rowIds.peek(note)
-    if (was !== undefined && showingId === was) return
-    if (!opened) {
-      opened = true
-      return
-    }
+    if (note === (seen?.path ?? null)) return
+    const was = seen
+    seen = seenAs(note)
+    if (!was || (was.id !== undefined && seen.id === was.id)) return
     const index = note === null ? null : rowOfNote(note)
     const row = index === null ? undefined : flat[index]
     if (!row || !host.isSelected(row.entry.path)) host.clearSelection()
