@@ -11,7 +11,10 @@ import {
 } from './region'
 
 const AFTERNOON = Date.UTC(2026, 10, 12, 13, 5)
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 describe('the region the app formats with', () => {
   test('is the one the desktop system tells, whatever language the engine runs in', () => {
     vi.stubGlobal('__ORDEN_REGION__', 'de-CH')
@@ -40,6 +43,18 @@ describe('the region the app formats with', () => {
     )
     expect(localNumber(12345.5)).toBe(new Intl.NumberFormat(region()).format(12345.5))
     expect(region()).toMatch(/^en\b/)
+  })
+  test.each([
+    ['Europe/Zurich', '14:05', 'Thursday'],
+    ['Asia/Tokyo', '22:05', 'Thursday'],
+    ['Asia/Kolkata', '18:35', 'Thursday'],
+    ['Pacific/Auckland', '02:05', 'Friday'],
+  ])('is said on the clock of the zone the device is in now, %s', (zone, clock, weekday) => {
+    vi.stubGlobal('__ORDEN_REGION__', 'de-CH')
+    vi.stubEnv('TZ', zone)
+    expect(localDate(AFTERNOON, { hour: '2-digit', minute: '2-digit' })).toBe(clock)
+    expect(localDate(new Date(AFTERNOON), { weekday: 'long' })).toBe(weekday)
+    expect(localDate(AFTERNOON, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tokyo' })).toBe('22:05')
   })
 })
 describe('the language the system reads in', () => {

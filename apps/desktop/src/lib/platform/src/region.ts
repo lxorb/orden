@@ -36,10 +36,10 @@ export function localDate(at: Date | number, options: Intl.DateTimeFormatOptions
   const asked = `${region()} ${JSON.stringify(options)}`
   let made = dates.get(asked)
   if (!made) {
-    made = new Intl.DateTimeFormat(region(), options)
+    made = new Intl.DateTimeFormat(region(), { ...options, timeZone: options.timeZone ?? 'UTC' })
     dates.set(asked, made)
   }
-  return made.format(at)
+  return made.format(options.timeZone ? at : +at - new Date(at).getTimezoneOffset() * 60_000)
 }
 export function localNumber(value: number, options: Intl.NumberFormatOptions = {}): string {
   const asked = `${region()} ${JSON.stringify(options)}`
