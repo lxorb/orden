@@ -39,7 +39,6 @@ import { baseOf, behind, unixLines } from './ancestry'
 import { type Clash, type ConflictRule, DEFAULT_RULE } from './conflicts'
 import { ASIDE, ASIDES, isAside } from './former-aside'
 import {
-  baseVersion,
   fileStamp,
   heldBy,
   type Mirror,
@@ -47,6 +46,7 @@ import {
   removedHere,
   type Tracked,
   type TrackedFile,
+  undecided,
 } from './mirror'
 import { isGone, letGoOf, present, Root } from './standing'
 import { type Folded, foldWebCopies } from './web-copies'
@@ -125,6 +125,7 @@ async function carriedElsewhere(joined: Joined, id: string, path: string, conten
   const { readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
   return writeCanvas(readCanvas(held)) !== writeCanvas(readCanvas(content))
 }
+type Asked = (id: string) => number | undefined
 export interface Waiting {
   listed?: (paths: string[]) => void
   wrote?: (path: string) => void
@@ -135,7 +136,7 @@ export interface Waiting {
   rule?: ConflictRule
   clashed?: (clash: Clash) => void
   held?: ReadonlySet<string>
-  asked?: ReadonlySet<string>
+  asked?: Asked
   kept?: (path: string) => boolean
 }
 interface Placed extends Entry {
@@ -355,7 +356,7 @@ async function pulled(there: Root, mirror: Mirror, token: string, joined: Joined
         const target = joinPath(root, remote.path)
         if (remote.deleted || waits.has(remote.id)) continue
         const tracked = mirror.notes[remote.path]
-        if (tracked?.version === remote.version) continue
+        if (tracked?.version === remote.version || waiting?.asked?.(remote.id) === remote.version) continue
         const keep = () => {
           mirror.notes[remote.path] = { id: remote.id, version: remote.version, hash: remote.hash }
         }
@@ -421,7 +422,7 @@ async function pulled(there: Root, mirror: Mirror, token: string, joined: Joined
               theirs: content,
               at: Date.now(),
             })
-            mirror.notes[remote.path] = { id: remote.id, version: remote.version, hash: '', undecided: true }
+            mirror.notes[remote.path] = undecided(remote.id)
             continue
           }
           if (rule === 'newest' && (await theirsIsNewer(target, remote.updatedAt))) {
@@ -719,7 +720,7 @@ async function toldAgain(
   there: Root,
   mirror: Mirror,
   token: string,
-  asked: ReadonlySet<string> = new Set(),
+  asked: Asked = () => undefined,
   clashed?: (clash: Clash) => void,
 ): Promise<boolean> {
   let done = false
@@ -741,7 +742,7 @@ async function toldAgain(
         told(mirror, id)
         continue
       }
-      if (words === null || asked.has(id)) continue
+      if (words === null || asked(id) !== undefined) continue
       try {
         if (!(await there.remove(token, one.from, id, ONE))) continue
       } catch (error) {
@@ -772,7 +773,8 @@ async function toldAgain(
       told(mirror, id)
       continue
     }
-    await movedOne(mirror, token, one.from, one.to, asked.has(id) ? new Set([id]) : new Set(), clashed)
+    const held = new Set(asked(id) === undefined ? [] : [id])
+    await movedOne(mirror, token, one.from, one.to, held, clashed)
   }
   return done
 }
@@ -833,15 +835,16 @@ async function movedOne(
   mirror.untold = { ...mirror.untold, [id]: { tries: 0, ...mirror.untold?.[id], from: was, to: now } }
   try {
     if (held.has(tracked.id)) {
-      const moved = await heldMovedUpThere(token, tracked, now)
+      const there = await api.readNote(token, id)
+      const { note } = await api.writeNote(token, id, now, there.content, there.note.version)
       clashed?.({
         path: joinPath(mirror.root, now),
-        id: tracked.id,
-        version: moved.tracked.version,
-        theirs: moved.words,
+        id,
+        version: note.version,
+        theirs: there.content,
         at: Date.now(),
       })
-      mirror.notes = { ...without(mirror.notes, was), [now]: moved.tracked }
+      mirror.notes = { ...without(mirror.notes, was), [now]: undecided(id, tracked.hash) }
     } else {
       const moved = await renamedUpThere(token, tracked, now, content)
       mirror.notes = { ...without(mirror.notes, was), [now]: moved }
@@ -854,21 +857,9 @@ async function movedOne(
   mirror.offered = without(mirror.offered, was)
   return true
 }
-async function heldMovedUpThere(
-  token: string,
-  tracked: Tracked,
-  path: string,
-): Promise<{ tracked: Tracked; words: string }> {
-  const there = await api.readNote(token, tracked.id)
-  const { note } = await api.writeNote(token, tracked.id, path, there.content, there.note.version)
-  return {
-    tracked: { id: note.id, version: note.version, hash: tracked.hash, undecided: true },
-    words: there.content,
-  }
-}
 async function renamedUpThere(token: string, tracked: Tracked, path: string, content: string): Promise<Tracked> {
   try {
-    const { note } = await api.writeNote(token, tracked.id, path, content, baseVersion(tracked))
+    const { note } = await api.writeNote(token, tracked.id, path, content, tracked.version)
     return { id: note.id, version: note.version, hash: note.hash }
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 409) throw error
@@ -880,7 +871,7 @@ async function renamedUpThere(token: string, tracked: Tracked, path: string, con
 export interface Sending {
   held?: ReadonlySet<string>
   papers?: boolean
-  asked?: ReadonlySet<string>
+  asked?: Asked
   rule?: ConflictRule
   clashed?: (clash: Clash) => void
   sent?: (path: string) => void
@@ -1067,7 +1058,7 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
     const earlier = mirror.offered[path]
     mirror.offered = { ...mirror.offered, [path]: hash }
     try {
-      const { note } = await api.writeNote(token, tracked.id, path, content, baseVersion(tracked))
+      const { note } = await api.writeNote(token, tracked.id, path, content, tracked.version)
       mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
       mirror.offered = without(mirror.offered, path)
       sending.sent?.(path)
@@ -1107,7 +1098,7 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
       names.has(path) ||
       inForeignCopy(path) ||
       waits.has(tracked.id) ||
-      sending.asked?.has(tracked.id) ||
+      sending.asked?.(tracked.id) !== undefined ||
       mirror.untold?.[tracked.id] ||
       underUnread(path, unread)
     )
@@ -1386,7 +1377,7 @@ async function keepBoth(
       theirs: sent,
       at: Date.now(),
     })
-    mirror.notes[path] = { ...theirsHeld, hash: '', undecided: true }
+    mirror.notes[path] = undecided(tracked.id)
     return
   }
   if (rule === 'newest') {

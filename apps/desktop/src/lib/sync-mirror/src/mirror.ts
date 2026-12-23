@@ -17,9 +17,8 @@ export interface Tracked extends Marks {
   id: string
   version: number
   hash: string
-  undecided?: true
 }
-export const baseVersion = (one: Tracked): number => (one.undecided ? 0 : one.version)
+export const undecided = (id: string, hash = ''): Tracked => ({ id, version: 0, hash })
 export interface TrackedFile extends Marks {
   hash: string
   modified: number
@@ -127,10 +126,9 @@ export function backHere(mirror: Mirror, path: string): boolean {
   return marked.length > 0
 }
 export function decidedHere(mirror: Mirror, id: string, version: number): boolean {
-  const one = Object.values(mirror.notes).find((note) => note.id === id && note.version === version)
-  if (!one?.undecided) return false
-  delete one.undecided
-  return true
+  const one = Object.values(mirror.notes).find((note) => note.id === id && note.version === 0)
+  if (one) one.version = version
+  return one !== undefined
 }
 function readUntold(value: unknown): { untold?: Record<string, Untold> } {
   if (!isRecord(value)) return {}
@@ -168,8 +166,7 @@ function readTracked(value: unknown): Record<string, Tracked> {
   for (const [path, one] of Object.entries(value)) {
     if (!isRecord(one) || !isString(one.id) || !isString(one.hash)) continue
     if (typeof one.version !== 'number') continue
-    const undecided = one.undecided === true ? { undecided: true as const } : {}
-    out[path] = { id: one.id, version: one.version, hash: one.hash, ...undecided, ...readMarks(one) }
+    out[path] = { id: one.id, version: one.version, hash: one.hash, ...readMarks(one) }
   }
   return out
 }
