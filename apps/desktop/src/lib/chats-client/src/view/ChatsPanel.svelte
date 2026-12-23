@@ -7,7 +7,7 @@
   import { host } from './host'
   import { Glyph } from '../../../chat-kit/src/api'
   import { Select } from '../../../ui-controls/src/api'
-  import { chatName, nameChat } from './open'
+  import { chatName } from './open'
   import type { ChatCategory } from '@orden/chats/wire'
   import {
     categoryMenu,
@@ -18,14 +18,13 @@
     makeChatIn,
     MOVE_ICON,
     moveRows,
-    namedCategory,
+    named,
     placeBefore,
-    renamedCategory,
   } from './categories.svelte'
   import { chatsView } from './chats-view.svelte'
   import { unreadCount } from '../unread'
   import { messagesFor } from './found'
-  import { chatRowMenu, renamed } from './row-menu'
+  import { chatRowMenu } from './row-menu'
   import { CountBadge, longPress, menu, selectAll, viewport } from '../../../ui-kit/src/api'
   import { firstLine } from './body'
   import { reminders } from './reminders.svelte'
@@ -51,8 +50,11 @@
       .filter((one) => (one.name ?? '').toLowerCase().includes(asked))
   })
   if (__AI__) startPriorities()
+  const naming = $derived(chatsView.naming)
+  const makes = $derived(naming?.what === 'new chat' || naming?.what === 'new category')
+  const leveled = $derived(priorities.on && arranged === 'priority' && !makes)
   const byLevel = $derived.by(() => {
-    if (!priorities.on || arranged !== 'priority') return { pending: [], rest: [] }
+    if (!leveled) return { pending: [], rest: [] }
     const ranked = chats.map((entry) => ({
       entry,
       level: priorities.levelOf(entry.id),
@@ -104,10 +106,14 @@
   }
   function emptyMenu(event: MouseEvent) {
     if (showing !== 'chats' || (event.target as Element | null)?.closest('button, input, a, .head, label')) return
-    const rows = listMenu(writes)
-    if (!rows.length) return
+    if (!writes) return
     event.preventDefault()
-    menu.show(event, rows)
+    menu.show(event, listMenu(spaceHere))
+  }
+  const renames = (what: 'chat' | 'category', id: string) => naming?.what === what && 'id' in naming && naming.id === id
+  function taken(field: HTMLInputElement) {
+    const asked = chatsView.naming
+    field.addEventListener('blur', () => void named(asked, field.value))
   }
   function rowMenu(event: MouseEvent, chat: ChatEntry) {
     event.preventDefault()
@@ -164,15 +170,8 @@
   {@const count = unreadCount(chat, now)}
   {@const unread = count > 0}
   {@const on = host().isOpen(chat)}
-  {#if chatsView.renaming === chat.id}
-    {@render namer(
-      chat.name ?? 'Chat',
-      'Rename',
-      (typed) => {
-        if (chatsView.renaming === chat.id) void renamed(chat, typed)
-      },
-      () => (chatsView.renaming = null),
-    )}
+  {#if renames('chat', chat.id)}
+    {@render namer(chat.name ?? 'Chat', 'Rename')}
   {:else}<button
       type="button"
       class="orden-row entry"
@@ -197,23 +196,23 @@
     </button>{/if}
 {/snippet}
 
-{#snippet namer(value: string, label: string, commit: (typed: string) => void, cancel: () => void)}
+{#snippet namer(value: string, label: string)}
   <input
     class="orden-field namer"
     {value}
     aria-label={label}
     use:selectAll
+    use:taken
     onkeydown={(event) => {
       if (event.key === 'Enter') {
         event.preventDefault()
-        commit(event.currentTarget.value)
+        event.currentTarget.blur()
       } else if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        cancel()
+        chatsView.naming = null
       }
     }}
-    onblur={(event) => commit(event.currentTarget.value)}
   />
 {/snippet}
 
@@ -241,17 +240,19 @@
   {#snippet ranked(one: { entry: ChatEntry; level: Level | null })}
     {@const count = unreadCount(one.entry, now)}
     <div class="ranked" class:unread={count > 0}>
-      <button
-        type="button"
-        class="orden-row entry"
-        onclick={() => open(one.entry)}
-        oncontextmenu={(event) => rowMenu(event, one.entry)}
-        use:longPress={(event) => menu.show(event, chatRowMenu(one.entry))}
-      >
-        <span class="orden-row-mark"><ChatMark path={one.entry.path} /></span>
-        <span class="orden-row-label">{one.entry.name ?? 'Chat'}</span>
-        {#if count}<span class="orden-row-meta count">{localNumber(count)}</span>{/if}
-      </button>
+      {#if renames('chat', one.entry.id)}
+        {@render namer(one.entry.name ?? 'Chat', 'Rename')}
+      {:else}<button
+          type="button"
+          class="orden-row entry"
+          onclick={() => open(one.entry)}
+          oncontextmenu={(event) => rowMenu(event, one.entry)}
+          use:longPress={(event) => menu.show(event, rowRows(one.entry), { title: one.entry.name ?? 'Chat' })}
+        >
+          <span class="orden-row-mark"><ChatMark path={one.entry.path} /></span>
+          <span class="orden-row-label">{one.entry.name ?? 'Chat'}</span>
+          {#if count}<span class="orden-row-meta count">{localNumber(count)}</span>{/if}
+        </button>{/if}
       <span class="level">
         <Select
           plain
@@ -265,7 +266,7 @@
     </div>
   {/snippet}
 
-  {#if showing === 'chats' && priorities.on && arranged === 'priority'}
+  {#if showing === 'chats' && leveled}
     <p class="orden-section">Pending</p>
     {#each byLevel.pending as one (one.entry.id)}
       {@render ranked(one)}
@@ -310,13 +311,8 @@
                 >
               {/if}
             </div>
-          {:else if chatsView.renamingCategory === category.id}
-            {@render namer(
-              category.name,
-              'Rename category',
-              (typed) => void renamedCategory(category, typed),
-              () => (chatsView.renamingCategory = null),
-            )}
+          {:else if renames('category', category.id)}
+            {@render namer(category.name, 'Rename category')}
           {:else}
             <div
               class="head"
@@ -348,31 +344,18 @@
               {/if}
             </div>
           {/if}
-          {#if chatsView.naming !== null && chatsView.category === (category?.id ?? null)}
-            {@render namer(
-              chatName(host().freeName(chatsView.naming, 'Chat.chat')),
-              'New chat',
-              (typed) => void nameChat(typed),
-              () => {
-                chatsView.naming = null
-                chatsView.category = null
-              },
-            )}
+          {#if naming?.what === 'new chat' && naming.category === (category?.id ?? null)}
+            {@render namer(chatName(host().freeName(naming.folder, 'Chat.chat')), 'New chat')}
           {/if}
           {#each folded ? group.chats.filter((one) => host().isOpen(one) || unreadCount(one, now) > 0) : group.chats as chat (chat.id)}
             {@render row(chat)}
           {/each}
         </div>
       {/each}
-      {#if chatsView.namingCategory}
-        {@render namer(
-          'New category',
-          'New category',
-          (typed) => void namedCategory(spaceHere, typed),
-          () => (chatsView.namingCategory = false),
-        )}
+      {#if naming?.what === 'new category'}
+        {@render namer('New category', 'New category')}
       {/if}
-      {#if !chats.length && chatsView.naming === null && store().ready}
+      {#if !chats.length && naming?.what !== 'new chat' && store().ready}
         {#if chatsView.query.trim()}
           {#if !hitsHere.length}<NothingHere roomy={!!phone} mood="shrug" words="Nothing found" />{/if}
         {:else}

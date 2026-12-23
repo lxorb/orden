@@ -20,7 +20,7 @@ function actsOn(entry: ChatEntry): Acts | null {
   if (path)
     return {
       writable: host().canWrite(path),
-      rename: () => renaming(entry.id),
+      rename: () => (chatsView.naming = { what: 'chat', id: entry.id }),
       remove: () => void deleted(path),
     }
   const remote = host().remote
@@ -41,10 +41,6 @@ export function chatRowMenu(entry: ChatEntry): MenuEntry[] {
     ...(acts.writable ? [DIVIDER, { label: 'Delete', icon: Trash2, danger: true, run: acts.remove }] : []),
   ]
 }
-function renaming(chat: string): void {
-  chatsView.naming = null
-  chatsView.renaming = chat
-}
 async function deleted(path: string): Promise<void> {
   if ((await mayDelete([path])) !== false) await host().remove(path)
 }
@@ -57,8 +53,6 @@ async function removedThere(entry: ChatEntry): Promise<void> {
   if (!(await mayDeleteChat(entry))) return
   if (!(await host().remote?.remove(entry))) busy.failed(`${entry.name ?? 'The chat'} could not be deleted.`)
 }
-export async function renamed(entry: ChatEntry, typed: string): Promise<void> {
-  chatsView.renaming = null
-  const name = typed.trim()
-  if (entry.path && name && name !== entry.name) await host().rename(entry.path, `${name}.chat`)
+export async function renamed(entry: ChatEntry | null, name: string): Promise<void> {
+  if (entry?.path && name && name !== entry.name) await host().rename(entry.path, `${name}.chat`)
 }

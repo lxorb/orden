@@ -32,7 +32,8 @@ const { sync } = await import('../src/lib/sync-store/src/api')
 const { account } = await import('../src/lib/accounts/src/account.svelte')
 const { busy } = await import('../src/lib/ui-kit/src/busy.svelte')
 await import('../src/lib/chats-client/src/view/host-here')
-const { makeChat, nameChat, openChat } = await import('../src/lib/chats-client/src/view/open')
+const { makeChat, nameNewChat, openChat } = await import('../src/lib/chats-client/src/view/open')
+const { named } = await import('../src/lib/chats-client/src/view/categories.svelte')
 const { chatsView } = await import('../src/lib/chats-client/src/view/chats-view.svelte')
 const { chatSpaces } = await import('../src/lib/gates/src/api')
 Object.defineProperty(account, 'me', { get: () => 'token' })
@@ -61,17 +62,20 @@ beforeEach(async () => {
 })
 const chats = () => [...files.keys()].filter((path) => path.endsWith('.chat') && path !== '/space/Taken.chat')
 test.each([
-  ['from the Chats panel, which stays (#2269)', 'chats', undefined, 'Team', '/space/Team.chat'],
-  ['in the folder it was asked in', 'tree', '/space/Work', 'Thesis', '/space/Work/Thesis.chat'],
-  ['beside a chat of its name', 'tree', undefined, 'Taken', '/space/Taken 2.chat'],
-  ['with nothing typed', 'tree', undefined, '  ', '/space/Chat.chat'],
+  ['from the Chats panel, which stays (#2269)', 'chats', 'Team', '/space/Team.chat'],
+  ['beside a chat of its name', 'tree', 'Taken', '/space/Taken 2.chat'],
+  ['with nothing typed', 'tree', '  ', '/space/Chat.chat'],
 ] as const)('a new chat is named in the list first and then opens as a tab on its file, %s', async (...row) => {
-  const [, panel, folder, name, path] = row
+  const [, panel, name, path] = row
   workspace.panel = panel
   const openView = vi.spyOn(workspace, 'openView')
-  await makeChat(folder)
-  expect([workspace.panel, chatsView.naming, makes.mock.calls]).toEqual(['chats', folder ?? '/space', []])
-  await nameChat(name)
+  nameNewChat()
+  expect([workspace.panel, chatsView.naming, makes.mock.calls]).toEqual([
+    'chats',
+    { what: 'new chat', folder: '/space', category: null },
+    [],
+  ])
+  await named(chatsView.naming, name)
   expect(JSON.parse(files.get(path)!)).toEqual({ v: 1, chat: CHAT })
   expect([chats(), files.get('/space/Taken.chat')]).toEqual([[path], '{"v":1,"chat":"c_other"}\n'])
   expect(workspace.active).toMatchObject({ path, kind: 'channel', name: path.split('/').pop()!.replace('.chat', '') })
@@ -81,7 +85,7 @@ describe('no chat is made, and no tab', () => {
   const off = 'Chats are off. The owner or an admin of a space turns them on in its settings.'
   const offHere = 'Chats are off in this space. Its owner or an admin turns them on in Settings, Space.'
   test.each<[string, () => unknown, () => unknown, string | null]>([
-    ['while no space has chats on', () => (account.spaces = [remote('here', false)]), () => makeChat(), off],
+    ['while no space has chats on', () => (account.spaces = [remote('here', false)]), () => nameNewChat(), off],
     [
       'opened while none has',
       () => (account.spaces = [remote('here', false)]),
@@ -94,14 +98,15 @@ describe('no chat is made, and no tab', () => {
       () => makeChat('/space', 'Team'),
       offHere,
     ],
-    ['in a space shared to be read', () => (held.readOnly = true), () => makeChat(), null],
+    ['in a space shared to be read', () => (held.readOnly = true), () => nameNewChat(), null],
     [
       'left unnamed',
       () => undefined,
       async () => {
-        await makeChat()
+        nameNewChat()
+        const asked = chatsView.naming
         chatsView.naming = null
-        await nameChat('Late')
+        await named(asked, 'Late')
       },
       null,
     ],
@@ -116,8 +121,8 @@ describe('no chat is made, and no tab', () => {
     ['refused by the account, which is said', () => makes.mockRejectedValueOnce(new Error('403')), true],
   ])('%s', async (_what, given, said) => {
     given()
-    await makeChat()
-    await nameChat('Team')
+    nameNewChat()
+    await named(chatsView.naming, 'Team')
     expect([chats(), workspace.tabs]).toEqual([[], []])
     if (said) expect(failed).toHaveBeenCalled()
   })

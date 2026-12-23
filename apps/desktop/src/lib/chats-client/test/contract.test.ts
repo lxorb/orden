@@ -88,11 +88,12 @@ describe('the voice', () => {
 })
 describe('the Chats view', () => {
   test('a new chat is named in the Chats list, never in the file tree (#2269)', async () => {
-    const { makeChat } = await import('../src/view/open')
+    const { nameNewChat } = await import('../src/view/open')
+    const { named } = await import('../src/view/categories.svelte')
     const { chatsView } = await import('../src/view/chats-view.svelte')
-    await makeChat()
-    expect([asked.panels, asked.namings, chatsView.naming, asked.made]).toEqual([['chats'], 0, '/spaces/Lab', []])
-    await makeChat('/spaces/Lab', 'Team')
+    nameNewChat()
+    expect([asked.panels, asked.namings, asked.made]).toEqual([['chats'], 0, []])
+    await named(chatsView.naming, 'Team')
     expect(asked.made).toEqual([['/spaces/Lab', 'Team']])
   })
   test('its search, once words are typed, lists the messages that match as well as the chats (#2269)', async () => {

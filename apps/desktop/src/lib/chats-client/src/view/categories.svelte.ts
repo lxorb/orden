@@ -10,9 +10,10 @@ import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
 import { Kept, until } from '../../../platform/src/api'
 import { busy, DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import type { ChatEntry } from '../shapes'
-import { chatsView } from './chats-view.svelte'
+import { chatsView, type Naming } from './chats-view.svelte'
 import { host } from './host'
-import { makeChat } from './open'
+import { makeChat, nameNewChat } from './open'
+import { renamed } from './row-menu'
 import { store } from './source.svelte'
 
 const FOLDED = 'orden:chat-categories-folded'
@@ -50,14 +51,28 @@ export function placeBefore(categories: readonly ChatCategory[], moving: string,
   if (after === undefined) return (prior ?? 0) + 1
   return prior === undefined ? after - 1 : (prior + after) / 2
 }
-async function makeCategoryThere(): Promise<void> {
-  const space = host().makesIn()
-  const name = (await prompt.ask({ title: 'New category', placeholder: 'Name' }))?.trim()
-  if (space && name && !(await store().makeCategory(space, name))) busy.failed(`${name} could not be made.`)
+async function makeCategory(space: string | null, name = ''): Promise<void> {
+  if (name && !(space && (await store().makeCategory(space, name)))) busy.failed(`${name} could not be made.`)
 }
-async function renameCategoryThere(category: ChatCategory): Promise<void> {
-  const name = (await prompt.ask({ title: 'Rename', value: category.name, confirmLabel: 'Rename' }))?.trim()
-  if (name && name !== category.name) await store().changeCategory(category.id, { name })
+async function renameCategory(id: string, name = ''): Promise<void> {
+  const was = store().categories.find((one) => one.id === id)?.name
+  if (!was || !name || name === was || (await store().changeCategory(id, { name }))) return
+  busy.failed(`${was} could not be renamed.`)
+}
+export async function named(asked: Naming | null, typed: string): Promise<void> {
+  if (!asked || chatsView.naming !== asked) return
+  chatsView.naming = null
+  const name = typed.trim()
+  switch (asked.what) {
+    case 'new chat':
+      return makeChat(asked.folder, name, asked.category)
+    case 'new category':
+      return makeCategory(asked.space, name)
+    case 'chat':
+      return renamed(store().entry(asked.id), name)
+    case 'category':
+      return renameCategory(asked.id, name)
+  }
 }
 async function makeChatThere(category: string | null): Promise<void> {
   const remote = host().remote
@@ -75,41 +90,26 @@ async function makeChatThere(category: string | null): Promise<void> {
   const entry = store().entry(chat)
   if (entry) host().openEntry(entry)
 }
-function makeCategoryHere(): void {
-  if (host().remote) {
-    void makeCategoryThere()
-    return
-  }
-  chatsView.naming = null
-  chatsView.renaming = null
-  chatsView.renamingCategory = null
-  chatsView.namingCategory = true
+function startCategory(space: string | null): void {
+  if (!host().remote) chatsView.naming = { what: 'new category', space }
+  else
+    void prompt.ask({ title: 'New category', placeholder: 'Name' }).then((typed) => makeCategory(space, typed?.trim()))
 }
-export async function namedCategory(space: string | null, typed: string): Promise<void> {
-  if (!chatsView.namingCategory) return
-  chatsView.namingCategory = false
-  const name = typed.trim()
-  if (space && name) await store().makeCategory(space, name)
-}
-export async function renamedCategory(category: ChatCategory, typed: string): Promise<void> {
-  if (chatsView.renamingCategory !== category.id) return
-  chatsView.renamingCategory = null
-  const name = typed.trim()
-  if (name && name !== category.name) await store().changeCategory(category.id, { name })
+function startRename({ id, name }: ChatCategory): void {
+  if (!host().remote) chatsView.naming = { what: 'category', id }
+  else
+    void prompt
+      .ask({ title: 'Rename', value: name, confirmLabel: 'Rename' })
+      .then((typed) => renameCategory(id, typed?.trim()))
 }
 export function makeChatIn(category: string | null): void {
-  if (host().remote) {
-    void makeChatThere(category)
-    return
-  }
-  chatsView.category = category
-  void makeChat()
+  if (host().remote) void makeChatThere(category)
+  else nameNewChat(category)
 }
-export function listMenu(writes: boolean): MenuEntry[] {
-  if (!writes) return []
+export function listMenu(space: string | null): MenuEntry[] {
   return [
     { label: 'New chat', icon: MessageSquare, run: () => makeChatIn(null) },
-    { label: 'New category', icon: Folder, run: makeCategoryHere },
+    { label: 'New category', icon: Folder, run: () => startCategory(space) },
   ]
 }
 export function categoryMenu(category: ChatCategory, all: readonly ChatCategory[]): MenuEntry[] {
@@ -118,18 +118,7 @@ export function categoryMenu(category: ChatCategory, all: readonly ChatCategory[
     void store().changeCategory(category.id, { place: placeBefore(all, category.id, before) })
   return [
     { label: 'New chat', icon: MessageSquare, run: () => makeChatIn(category.id) },
-    {
-      label: 'Rename',
-      icon: Pencil,
-      run: () => {
-        if (host().remote) {
-          void renameCategoryThere(category)
-          return
-        }
-        chatsView.namingCategory = false
-        chatsView.renamingCategory = category.id
-      },
-    },
+    { label: 'Rename', icon: Pencil, run: () => startRename(category) },
     { label: 'Move up', icon: ArrowUp, disabled: at <= 0, run: () => move(all[at - 1]?.id ?? null) },
     { label: 'Move down', icon: ArrowDown, disabled: at >= all.length - 1, run: () => move(all[at + 2]?.id ?? null) },
     DIVIDER,

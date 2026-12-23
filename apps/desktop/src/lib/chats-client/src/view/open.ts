@@ -30,43 +30,35 @@ export async function openChatLink(href: string, how: OpenHow = {}): Promise<voi
   if (entry && host().opens(entry)) host().openEntry(entry, link.message, how)
   else busy.failed('that link could not be followed')
 }
-export async function nameChat(typed: string): Promise<void> {
-  const dir = chatsView.naming
-  const category = chatsView.category
-  if (dir === null) return
-  chatsView.naming = null
-  chatsView.category = null
-  const path = await makeChat(dir, typed)
-  const chat = path && category ? await store().chatAt(path) : null
-  if (chat && category) await store().fileChat(chat, category, null)
-}
-export async function makeChat(folder?: string, named?: string): Promise<string | null> {
-  if (!chatsAreOn()) return null
+function takesChats(folder: string | null): folder is string {
+  if (!chatsAreOn()) return false
   if (!account.me) {
     account.ask()
-    return null
+    return false
   }
-  const dir = folder ?? host().activeRoot()
-  if (!dir || !host().canWrite(dir)) return null
-  if (__ORDEN_APP__ === 'orden' && !chatsIn(dir)) {
-    busy.failed(OFF_HERE)
-    return null
-  }
-  if (named === undefined) {
-    chatsView.renaming = null
-    chatsView.naming = dir
-    host().showChats()
-    return null
-  }
-  const name = chatName(named.trim() || host().freeName(dir, `Chat.chat`))
+  if (!folder || !host().canWrite(folder)) return false
+  if (__ORDEN_APP__ !== 'orden' || chatsIn(folder)) return true
+  busy.failed(OFF_HERE)
+  return false
+}
+export function nameNewChat(category: string | null = null): void {
+  const folder = host().activeRoot()
+  if (!takesChats(folder)) return
+  chatsView.naming = { what: 'new chat', folder, category }
+  host().showChats()
+}
+export async function makeChat(folder: string, named: string, category: string | null = null): Promise<void> {
+  if (!takesChats(folder)) return
+  const name = chatName(named.trim() || host().freeName(folder, `Chat.chat`))
   const path = await store()
-    .make(dir, name)
+    .make(folder, name)
     .catch(() => null)
   if (!path) {
     busy.failed(`${name} could not be written.`)
-    return null
+    return
   }
   openChat(path)
   host().loadTree()
-  return path
+  const chat = category ? await store().chatAt(path) : null
+  if (chat) await store().fileChat(chat, category, null)
 }
