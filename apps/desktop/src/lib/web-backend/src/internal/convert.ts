@@ -88,7 +88,7 @@ async function begun(from: string): Promise<{ taken: string[]; half: string | nu
     const said = await lookThrough(crate, joinPath(path, CONVERTING))
     const [was, backup] = said.kind === 'text' ? said.text.split('\n') : []
     if (was !== from) found.taken.push(name)
-    else Object.assign(found, { half: path, backup: backup?.trim() || null })
+    else Object.assign(found, { half: path, backup: backup?.trim() ?? null })
   }
   return found
 }

@@ -224,7 +224,7 @@ export class InternalFolder {
       this.changing = true
       this.paths = new Map(paths)
       this.trashed = [...trashed]
-      let changes: SpaceChange[] | null = null
+      let changes: SpaceChange[] | null
       let done = false
       try {
         changes = await change(wrote)
