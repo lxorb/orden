@@ -15,7 +15,7 @@ import type { Tab } from '../../documents/src/api'
 import { workspace, tabAsk } from '../../workspace/src/api'
 import { isMadeName, isOnlineTab, termName } from '../../online-terms/src/api'
 import { remote } from './remote/hosts.svelte'
-import { madeNow, markMade } from './remote/open'
+import { begun, madeNow, markMade } from './remote/open'
 import { markPlain } from './remote/plain'
 import { Arrival, type Status } from './online/arrival.svelte'
 import { LocalEcho } from './online/echo-view'
@@ -27,7 +27,7 @@ import { Finding } from './finding.svelte'
 import { Foreground, type Fronted } from './foreground'
 import { Handing, type Taker } from './handing'
 import { type History, historyOf, moveLegacy, type Place, restoredAbove, restoredLine } from './history'
-import { named, placeOf, shellTabs } from './leaving.svelte'
+import { placeOf, shellTabs } from './leaving.svelte'
 import { linkPresses } from './link-press'
 import { AddressLinks } from './links'
 import { monospace } from './look'
@@ -36,7 +36,7 @@ import { terminalName } from './naming'
 import { type Look, lookNow } from './painting.svelte'
 import { cdLine } from './paste'
 import { Recording } from './recording'
-import { type Run, sessions, type Shell } from './running'
+import { allowance, type Allowed, type Run, sessions, type Shell } from './running'
 import { shellName, shells } from './shells.svelte'
 import { clipboardWrite, type Notice, osc777Notice, osc9Notice } from './signals'
 import { PtySource, type Said, type Source } from './source'
@@ -216,6 +216,7 @@ class Session implements Fronted, Taker {
     term.parser.registerOscHandler(52, (data) => this.clipboard(data))
     term.parser.registerOscHandler(TMUX_HERE, () => {
       this.tmux = true
+      begun(this.spec().key)
       this.steady()
       return true
     })
@@ -391,7 +392,7 @@ class Session implements Fronted, Taker {
   }
   reconnect() {
     if (!this.drawn || (!this.online && this.pty !== null)) return
-    if (this.online) this.source?.end()
+    if (this.online) this.source?.leave()
     else {
       const host = hostIdOf(this.spec().shell)
       if (host !== null) remote.connected(host)
@@ -540,11 +541,10 @@ class Session implements Fronted, Taker {
   }
   detachSession() {
     if (!this.detachable) return
-    this.source?.detach?.()
-    this.shell = { is: 'closed', run: null }
+    allowance(this.tab.id)
     workspace.close(this.tab.id)
   }
-  end() {
+  end(may: Allowed | null) {
     this.retrying.cancel()
     this.steady.cancel()
     this.waitingIdle.cancel()
@@ -552,9 +552,8 @@ class Session implements Fronted, Taker {
     this.unwatch()
     if (this.online) this.remember()
     else this.record.close()
-    if (this.source) this.source.end()
-    else if (!this.online && !this.closed && !this.ended && !named(this.place().key))
-      void endLeft(this.spec(), this.started > 0)
+    if (may && !this.online && !this.ended) void endLeft(this.spec(), may, this.local)
+    else this.source?.leave()
     this.shell = { is: 'closed', run: null }
     this.arrival.stop()
     marks.delete(this.tab.id)

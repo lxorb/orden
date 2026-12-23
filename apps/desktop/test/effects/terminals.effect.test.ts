@@ -64,7 +64,7 @@ vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
     write: () => Promise.resolve(),
     resize: () => undefined,
     seen: () => undefined,
-    end: () => undefined,
+    leave: () => undefined,
   }),
 }))
 vi.stubGlobal('matchMedia', () => ({

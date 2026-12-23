@@ -3,7 +3,7 @@ import type { Tab } from '../../documents/src/api'
 import { isOnlineTab } from '../../online-terms/src/api'
 import { workspace } from '../../workspace/src/api'
 import { keepReopened, type Place, shelveHistory } from './history'
-import { sessions } from './running'
+import { allowance, sessions } from './running'
 import { readSpec } from './spec'
 
 export function placeOf(tab: Tab): Place {
@@ -14,10 +14,11 @@ export const shellTabs = (): Tab[] =>
   [...workspace.tabs, ...workspace.tucked].filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab))
 export const named = (key: string): boolean => shellTabs().some((tab) => placeOf(tab).key === key)
 function leftUnshown(tab: Tab): void {
+  const may = allowance(tab.id)
   const spec = readSpec(tab.doc)
   if (!spec?.key || named(spec.key)) return
   shelveHistory(placeOf(tab))
-  void import('./ending').then((one) => one.endLeft(spec))
+  if (may) void import('./ending').then((one) => one.endLeft(spec, may))
 }
 let before: readonly Tab[] = []
 $effect.root(() => {
@@ -28,7 +29,7 @@ $effect.root(() => {
       for (const [id, one] of sessions) {
         if (open.has(id)) continue
         sessions.delete(id)
-        one.end()
+        one.end(allowance(id))
       }
       before = shellTabs()
       keepReopened(() => before.map(placeOf))

@@ -11,6 +11,9 @@ export function madeNow(key: string): boolean {
 export function markMade(key: string): void {
   made.add(key)
 }
+export function begun(key: string): void {
+  made.delete(key)
+}
 interface Where {
   beside?: string
   behind?: boolean

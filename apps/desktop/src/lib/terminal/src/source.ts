@@ -3,6 +3,7 @@ import type { DownReason, ImageKind } from '@orden/online/wire'
 import { Channel } from '../../crate/src/api'
 import { isNumber, isRecord, invoke } from '../../platform/src/api'
 import type { Destination } from './remote/hosts'
+import type { Allowed } from './running'
 
 export type Machine = 'awake' | 'starting' | 'asleep' | 'stopping' | 'down' | 'near'
 export type Said =
@@ -29,8 +30,7 @@ export interface Source {
   write(data: string, binary: boolean): Promise<void>
   resize(cols: number, rows: number): void
   seen(bytes: number): void
-  end(): void
-  detach?(): void
+  leave(): void
   again?(): void
   take?(): void
   image?(bytes: Uint8Array, kind: ImageKind): Promise<string>
@@ -48,7 +48,8 @@ export function remoteShell(host: string): Promise<string | null> {
   }
   return asked
 }
-export const endKept = (key: string): void => void invoke('pty_end', { key }).catch(() => undefined)
+export const endKept = (key: string, _may: Allowed): Promise<unknown> =>
+  invoke('pty_end', { key }).catch(() => undefined)
 export class PtySource implements Source {
   private spawned: Promise<unknown> | null = null
   constructor(
@@ -86,9 +87,6 @@ export class PtySource implements Source {
     })
     await this.spawned
   }
-  private async parted(command: 'pty_kill' | 'pty_detach'): Promise<void> {
-    await this.spawned?.then(() => invoke(command, { id: this.id })).catch(() => undefined)
-  }
   async write(data: string, binary: boolean): Promise<void> {
     await invoke('pty_write', { id: this.id, data, binary }).catch(() => undefined)
   }
@@ -98,12 +96,11 @@ export class PtySource implements Source {
   seen(bytes: number): void {
     void invoke('pty_seen', { id: this.id, bytes }).catch(() => undefined)
   }
-  end(): void {
-    if (this.spawned) void this.parted('pty_kill')
-    else endKept(this.key)
+  get begun(): Promise<unknown> {
+    return Promise.resolve(this.spawned).catch(() => undefined)
   }
-  detach(): void {
-    void this.parted('pty_detach')
+  leave(): void {
+    void this.spawned?.then(() => invoke('pty_detach', { id: this.id })).catch(() => undefined)
   }
   take(): void {
     void invoke('pty_take', { id: this.id }).catch(() => undefined)

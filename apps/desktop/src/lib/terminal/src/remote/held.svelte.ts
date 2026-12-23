@@ -1,6 +1,8 @@
 import { identifier, invoke, isNumber, isRecord, isString } from '../../../platform/src/api'
 import { spaceMoving, spaceSets, workspace } from '../../../workspace/src/api'
 import type { Tab } from '../../../documents/src/api'
+import type { Allowed } from '../running'
+import { endKept } from '../source'
 import { hostIdOf, readSpec, writeSpec } from '../spec'
 
 export interface HeldRow {
@@ -37,7 +39,7 @@ function heldOf(value: unknown): HeldRow | null {
     program: text(value.program),
     last: isNumber(value.last) ? value.last : 0,
     open: value.open === true,
-    watched: isNumber(value.clients) && value.clients > 0,
+    watched: isNumber(value.clients) && value.clients > (value.open === true ? 1 : 0),
     ended: isNumber(value.exit),
   }
 }
@@ -113,16 +115,21 @@ class HeldSessions {
   idle(now = Date.now()): HeldRow[] {
     return this.list.filter((row) => !row.open && !row.watched && now - row.last > IDLE_FOR)
   }
-  async endIdle(): Promise<void> {
+  async endIdle(may: Allowed): Promise<void> {
     const idle = this.idle()
-    for (const row of idle) await invoke('pty_end', { key: row.key }).catch(() => undefined)
+    for (const row of idle) await endKept(row.key, may)
     if (idle.length) await this.refresh()
   }
-  async end(row: HeldRow): Promise<void> {
-    this.list = this.list.filter((one) => one.key !== row.key)
-    const here = tabOf(row.key)
-    if (here) workspace.close(here.id, false)
-    else await invoke('pty_end', { key: row.key }).catch(() => undefined)
+  async end({ key }: HeldRow, may: Allowed): Promise<void> {
+    this.list = this.list.filter((one) => one.key !== key)
+    await endKept(key, may)
+    const ended = holds(key)
+    for (const { id } of workspace.tabs) {
+      const behind = workspace.twinOf(id)
+      if (behind && ended(behind)) workspace.untuck(id)
+    }
+    const gone = workspace.tabs.filter(ended).map((tab) => tab.id)
+    workspace.closeEach(gone, false)
     await this.refresh()
   }
 }

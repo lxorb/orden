@@ -84,10 +84,11 @@ beforeEach(() => {
   place.size = { cols: 132, rows: 40 }
   place.sized.clear()
 })
-afterEach(() => {
+afterEach(async () => {
   const strays = holder.strays.map((one) => one.command)
   vi.useRealTimers()
   for (const page of pages.splice(0)) page.act(() => page.desk.clear())
+  await new Promise((left) => setTimeout(left))
   holder.reset()
   expect(strays).toEqual([])
 })
@@ -144,7 +145,10 @@ async function running(page: Page, key: string, folder?: string): Promise<Tab> {
 const session = (page: Page, tab: Tab) => page.sessions.sessionOf(tab)
 const screen = (page: Page, tab: Tab) => page.sessions.screenOf(tab)?.text ?? ''
 const type = (page: Page, tab: Tab, data: string) => page.act(() => session(page, tab).term.input(data, true))
-const close = (page: Page, tab: Tab) => page.act(() => page.desk.close(tab.id))
+const gone = (page: Page, tab: Tab) => page.act(() => page.desk.close(tab.id))
+async function close(page: Page, tab: Tab): Promise<void> {
+  if (await page.act(() => page.api.mayEnd([tab]))) gone(page, tab)
+}
 const box = [{ contentRect: { width: 900, height: 600 } }]
 function unsized(page: Page, key: string) {
   const tab = tabIn(page, key)
@@ -253,7 +257,7 @@ describe('a terminal tab runs one shell, kept by a holder under the tab key', ()
     place.size = null
     const one = unsized(page, 'unsized-3')
     await one.attached
-    close(page, one.tab)
+    gone(page, one.tab)
     place.size = { cols: 101, rows: 33 }
     one.seen()
     await framePassed(page)
@@ -267,7 +271,7 @@ describe('a terminal tab runs one shell, kept by a holder under the tab key', ()
     place.size = { cols: 101, rows: 33 }
     place.sized.set(one.at, place.size)
     one.seen()
-    close(page, one.tab)
+    gone(page, one.tab)
     await framePassed(page)
     expect(spawned('unsized-4')).toBe(false)
   })
@@ -364,9 +368,8 @@ describe('closing a tab ends its shell, and asks first when something runs in it
   test('a tab with nothing running closes without a question and its shell ends', async () => {
     const page = await pageOf('main')
     const tab = await running(page, 'close-1')
-    expect(await page.act(() => page.api.mayEnd([tab]))).toBe(true)
+    await close(page, tab)
     expect(asked.titles).toEqual([])
-    close(page, tab)
     await vi.waitFor(() => expect(holder.runs('close-1')).toBe(false))
   })
   test('a tab with something running asks before it closes, and stays when the answer is no', async () => {
@@ -386,6 +389,19 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     await vi.waitFor(() => expect(holder.asked('pty_detach')).toHaveLength(1))
     expect(holder.runs('detach-1')).toBe(true)
   })
+  test('a tab nobody closed, gone with its space, lets go of its shell and leaves it running, shown or not', async () => {
+    const before = await pageOf('before')
+    await running(before, 'dropped-1')
+    holder.reload('before')
+    const page = await pageOf('main')
+    const [unshown, tab] = [tabIn(page, 'dropped-1'), await running(page, 'dropped-2')]
+    flushSync()
+    gone(page, unshown)
+    gone(page, tab)
+    await vi.waitFor(() => expect(holder.asked('pty_detach')).toHaveLength(1))
+    await framePassed(page)
+    expect([holder.runs('dropped-1'), holder.runs('dropped-2')]).toEqual([true, true])
+  })
   test('a tab closed while its shell is starting ends that shell once it has started', async () => {
     const page = await pageOf('main')
     const release = holder.stall('pty_spawn')
@@ -393,11 +409,11 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     const later = await shown(page, 'orphan-2')
     await vi.waitFor(() => expect(holder.asked('pty_spawn')).toHaveLength(2))
     type(page, later, 'x')
-    close(page, tab)
+    await close(page, tab)
     await vi.waitFor(() => expect(page.desk.tabs).not.toContain(tab))
     release()
     await vi.waitFor(() => expect(holder.typed('orphan-2')).toBe('x'))
-    await vi.waitFor(() => expect(holder.asked('pty_kill')).toHaveLength(1))
+    await vi.waitFor(() => expect(holder.asked('pty_end')).toEqual([{ key: 'orphan-1' }]))
     expect(holder.runs('orphan-1')).toBe(false)
     expect(holder.runs('orphan-2')).toBe(true)
   })
@@ -412,7 +428,7 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     await one.attached
     expect(page.api.shellRunning(one.tab.id)).toBe(false)
     expect(session(page, one.tab).agentBlocked()).toEqual({ why: 'its shell is not running', lasting: false })
-    close(page, one.tab)
+    await close(page, one.tab)
     await vi.waitFor(() => expect(holder.runs('kept-1')).toBe(false))
     expect(holder.started('kept-1')).toBe(1)
   })
@@ -425,13 +441,15 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     const [one, twin] = [tabIn(page, 'unshown-1'), tabIn(page, 'unshown-1')]
     await vi.waitFor(() => expect(page.desk.tabs).toContain(twin))
     flushSync()
-    close(page, twin)
+    await close(page, twin)
     flushSync()
+    expect(asked.titles).toEqual([])
     asked.stop = false
-    expect(await page.act(() => page.api.mayEnd([one]))).toBe(false)
+    await close(page, one)
     expect(asked.titles).toEqual(['Stop what is running in bash?'])
     expect(holder.runs('unshown-1')).toBe(true)
-    close(page, one)
+    asked.stop = true
+    await close(page, one)
     await vi.waitFor(() => expect(holder.runs('unshown-1')).toBe(false))
   })
 })
@@ -534,7 +552,9 @@ describe('a host with a command of its own runs that command as its session', ()
       holder.exit('command-1', code)
     }
     await vi.waitFor(() => expect(session(page, tab).status).toEqual({ press: 'Reconnect' }))
-    close(page, tab)
+    await close(page, tab)
+    await vi.waitFor(() => expect(holder.asked('pty_held')).toContainEqual({ key: 'command-1' }))
+    await framePassed(page)
     expect(holder.asked('remote_end')).toHaveLength(0)
   })
 })
@@ -555,14 +575,20 @@ describe('today: one shell can be shown in two windows, and the newer one types'
     await vi.waitFor(() => expect(screen(first, here)).toBe('shared more'))
     expect(holder.asked('pty_write', 'first')).toEqual([])
   })
-  test('today: closing the terminal in either window ends the shell for both', async () => {
-    const first = await pageOf('first')
-    const here = await running(first, 'two-2')
-    const second = await pageOf('second')
-    const there = await running(second, 'two-2')
-    close(second, there)
+  test('closing the terminal in one window leaves the shell to the other, and closing the last one ends it', async () => {
+    const page = await pageOf('main')
+    const here = await running(page, 'two-2')
+    holder.now('two-2', { busy: true })
+    const closeOther = holder.shownElsewhere('two-2')
+    await close(page, here)
+    await vi.waitFor(() => expect(holder.asked('pty_detach')).toHaveLength(1))
+    expect(asked.titles).toEqual([])
+    expect(holder.runs('two-2')).toBe(true)
+    const again = await running(page, 'two-2')
+    closeOther()
+    await close(page, again)
     await vi.waitFor(() => expect(holder.runs('two-2')).toBe(false))
-    await vi.waitFor(() => expect(screen(first, here)).toContain('Exited with code 1'))
+    expect(asked.titles).toHaveLength(1)
   })
 })
 describe('go to folder types a cd line into an idle shell at an empty prompt', () => {

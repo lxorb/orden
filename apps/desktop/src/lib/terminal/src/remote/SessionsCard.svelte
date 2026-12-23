@@ -3,6 +3,7 @@
   import { localDate } from '../../../platform/src/api'
   import { held, type HeldRow } from './held.svelte'
   import { remote } from './hosts.svelte'
+  import type { Allowed } from '../running'
 
   $effect(() => {
     void held.refresh()
@@ -24,19 +25,17 @@
     if (typed !== null) await held.rename(row, typed)
   }
   const idle = $derived(held.idle().length)
-  const sure = (title: string, them: string) =>
-    prompt.confirm({
-      title,
-      detail: `What runs in ${them} stops.`,
-      confirmLabel: 'End',
-      danger: true,
-    })
+  async function sure(title: string, them: string): Promise<Allowed | null> {
+    const detail = `What runs in ${them} stops.`
+    return (await prompt.confirm({ title, detail, confirmLabel: 'End', danger: true })) ? { by: 'person' } : null
+  }
   async function endIdle() {
-    const title = idle === 1 ? 'End the idle session?' : `End ${idle} idle sessions?`
-    if (await sure(title, 'them')) await held.endIdle()
+    const may = await sure(idle === 1 ? 'End the idle session?' : `End ${idle} idle sessions?`, 'them')
+    if (may) await held.endIdle(may)
   }
   async function end(row: HeldRow) {
-    if (await sure(`End ${named(row)}?`, 'it')) await held.end(row)
+    const may = await sure(`End ${named(row)}?`, 'it')
+    if (may) await held.end(row, may)
   }
 </script>
 

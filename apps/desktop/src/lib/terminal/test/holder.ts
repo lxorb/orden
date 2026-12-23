@@ -149,6 +149,14 @@ export class FakeHolder {
       .filter((one) => one.command === command && (page === undefined || one.page === page))
       .map((one) => one.args)
   }
+  shownElsewhere(key: string): () => void {
+    const shell = this.running(key)
+    const other: Client = { id: `other/${key}`, page: 'other', output: { id: 0 }, writer: false, at: 0, acked: 0 }
+    shell.clients.push(other)
+    return () => {
+      shell.clients = shell.clients.filter((one) => one !== other)
+    }
+  }
   private release(command: string): void {
     const waiting = this.stalled.get(command) ?? []
     this.stalled.delete(command)
@@ -294,8 +302,10 @@ export class FakeHolder {
         this.histories.delete(place)
         return null
       case 'terminal_sessions':
-        return [...this.shells.values()].map(({ key, program, exit }) => ({
+        return [...this.shells.values()].map(({ key, program, exit, clients }) => ({
           key,
+          clients: clients.length,
+          open: clients.some((one) => one.page === page),
           label: { shell: 'bash' },
           program,
           exit,

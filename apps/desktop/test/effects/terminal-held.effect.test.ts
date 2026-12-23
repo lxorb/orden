@@ -130,6 +130,8 @@ const { workspace } = await import('../../src/lib/workspace/src/api')
 const { writeSpec } = await import('../../src/lib/terminal/src/spec')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
 const { openRemote } = await import('../../src/lib/terminal/src/remote/open')
+const { mayEnd } = await import('../../src/lib/terminal/src/api')
+const { prompt } = await import('../../src/lib/ui-kit/src/api')
 const { shells } = await import('../../src/lib/terminal/src/shells.svelte')
 const { held } = await import('../../src/lib/terminal/src/remote/held.svelte')
 const { renameTerminal } = await import('../../src/lib/terminal/src/rename')
@@ -170,6 +172,11 @@ function reopened(shell: string, key: string) {
   const tab = workspace.tabs.at(-1)
   if (!tab) throw new Error('no tab')
   return tab
+}
+async function closed(tab: ReturnType<typeof reopened>) {
+  flushSync()
+  if (await mayEnd([tab])) workspace.close(tab.id)
+  flushSync()
 }
 async function connected() {
   await openRemote('pi')
@@ -229,35 +236,39 @@ test('a connection that keeps failing, also right after it was up, goes on tryin
   expect(spawns()).toHaveLength(2)
   await vi.waitFor(() => expect(spawns()).toHaveLength(3), { timeout: 3000 })
 })
-test('closing a tab ends its session, and Detach lets it go on running', async () => {
-  const one = reopened('pwsh', 'k-close')
-  await sessionOf(one).attach(place, false)
-  await vi.waitFor(() => expect(spawns()).toHaveLength(1))
-  workspace.close(one.id)
-  flushSync()
-  await settle()
-  expect(calls('pty_kill')).toHaveLength(1)
-  expect(calls('pty_detach')).toHaveLength(0)
-  const other = reopened('pwsh', 'k-detach')
-  const session = sessionOf(other)
-  await session.attach(place, false)
-  await vi.waitFor(() => expect(spawns()).toHaveLength(2))
-  expect(session.detachable).toBe(true)
-  session.detachSession()
-  flushSync()
-  expect(workspace.tabs.some((tab) => tab.id === other.id)).toBe(false)
-  await settle()
-  expect(calls('pty_detach')).toHaveLength(1)
-  expect(calls('pty_kill')).toHaveLength(1)
+test.each([
+  ['nobody has looked at since a restart', 'r-unshown', false],
+  ['that waits for Reconnect', 'r-down', true],
+])('a remote tab %s asks before the session its host may keep is ended', async (_what, key, shown) => {
+  const tab = reopened('ssh:pi', key)
+  if (shown) {
+    await sessionOf(tab).attach(place, false)
+    await vi.waitFor(() => expect(sessionOf(tab).offline).toBe(true))
+  }
+  const sure = vi.spyOn(prompt, 'confirm').mockResolvedValue(false)
+  await closed(tab)
+  expect(sure).toHaveBeenCalledOnce()
+  expect(workspace.tabs).toContain(tab)
+  sure.mockResolvedValue(true)
+  await closed(tab)
+  await vi.waitFor(() => expect(calls('remote_end').map((one) => one.args)).toEqual([{ host: 'pi', key }]))
 })
-test('closing a remote tab while it is disconnected asks the host to end the session', async () => {
-  const tab = reopened('ssh:pi', 'r-down')
-  await sessionOf(tab).attach(place, false)
+test('a remote tab whose host was never reached closes without a question', async () => {
+  const tab = await connected()
+  said({ exit: 255 })
   await vi.waitFor(() => expect(sessionOf(tab).offline).toBe(true))
-  workspace.close(tab.id)
-  flushSync()
-  await vi.waitFor(() => expect(calls('remote_end')).toHaveLength(1))
-  expect(calls('remote_end')[0]?.args).toEqual({ host: 'pi', key: 'r-down' })
+  const sure = vi.spyOn(prompt, 'confirm').mockResolvedValue(false)
+  await closed(tab)
+  expect(sure).not.toHaveBeenCalled()
+  expect(workspace.tabs).not.toContain(tab)
+})
+test('a session a tab names again before its end is sent goes on running', async () => {
+  const tab = reopened('ssh:pi', 'r-again')
+  vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
+  await closed(tab)
+  reopened('ssh:pi', 'r-again')
+  await idle(80)
+  expect(calls('remote_end')).toHaveLength(0)
 })
 test('a host without tmux is connected to plainly and said to be not persistent', async () => {
   const tab = await connected()
@@ -342,12 +353,11 @@ test('the session list opens a detached session in a tab of its own, and ends on
   const tab = workspace.tabs.find((it) => it.id === id)
   expect(JSON.parse(tab?.doc ?? '{}')).toMatchObject({ shell: 'pwsh', key: 'd1', name: 'Build' })
   expect(held.open(held.list[1] as never)).toBe(id)
-  await held.end(held.list[0] as never)
-  expect(calls('pty_end').at(-1)?.args).toEqual({ key: 'd2' })
-  await held.end(held.list[1] as never)
+  const twin = reopened('pwsh', 'd1')
+  for (const at of [0, 1]) await held.end(held.list[at] as never, { by: 'person' })
   flushSync()
-  expect(workspace.tabs.some((it) => it.id === id)).toBe(false)
-  expect(calls('pty_end')).toHaveLength(1)
+  expect(workspace.tabs.filter((it) => it.id === id || it === twin)).toEqual([])
+  expect(calls('pty_end').map((call) => call.args.key)).toEqual(['d2', 'd1'])
 })
 test('sessions let go of and left alone for a week are offered for ending, and only they end', async () => {
   const now = Date.now()
@@ -359,7 +369,7 @@ test('sessions let go of and left alone for a week are offered for ending, and o
   ]
   await held.refresh()
   expect(held.idle(now).map((row) => row.key)).toEqual(['old'])
-  await held.endIdle()
+  await held.endIdle({ by: 'person' })
   expect(calls('pty_end').map((call) => call.args.key)).toEqual(['old'])
 })
 test('the Remote settings list every session here with where it runs and what to do with it', async () => {

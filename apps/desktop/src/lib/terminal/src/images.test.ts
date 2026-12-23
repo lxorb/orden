@@ -16,7 +16,7 @@ function machine(where: (at: number) => string | Error): Source & { sizes: numbe
     write: () => Promise.resolve(),
     resize: () => undefined,
     seen: () => undefined,
-    end: () => undefined,
+    leave: () => undefined,
     image: (bytes) => {
       sizes.push(bytes.length)
       const path = where(sizes.length)

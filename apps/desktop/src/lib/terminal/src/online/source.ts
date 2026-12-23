@@ -255,7 +255,7 @@ export class OnlineSource implements Source {
     this.link = null
     this.told?.({ refused: refusalWords('signed-out') ?? '' })
   }
-  end(): void {
+  leave(): void {
     live.delete(this)
     this.ended = true
     for (const settle of this.pictures.values()) settle(null)

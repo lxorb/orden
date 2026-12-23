@@ -1,8 +1,11 @@
 import { invoke } from '../../platform/src/api'
+import { named } from './leaving.svelte'
+import { heldRows } from './remote/held.svelte'
 import { remote } from './remote/hosts.svelte'
 import { madeNow } from './remote/open'
 import { isPlain } from './remote/plain'
-import { endKept } from './source'
+import type { Allowed } from './running'
+import { endKept, type PtySource } from './source'
 import { hostIdOf, type Spec } from './spec'
 
 export function held(key: string): Promise<boolean> {
@@ -15,13 +18,19 @@ export function held(key: string): Promise<boolean> {
 export function holds(host: string): boolean {
   return !isPlain(host) && !remote.byId(host)?.command
 }
-export async function endLeft({ shell, key, via }: Spec, begun = false): Promise<void> {
-  if (!key) return
+export async function onHost({ shell, key, via }: Spec): Promise<string | null> {
   const host = hostIdOf(shell)
-  if (host === null || via || (await held(key))) {
-    endKept(key)
-    return
-  }
+  if (host === null || via) return null
   await remote.ready()
-  if (holds(host) && (begun || !madeNow(key))) await invoke('remote_end', { host, key }).catch(() => undefined)
+  return holds(host) && !madeNow(key) ? host : null
+}
+export async function endLeft(spec: Spec, may: Allowed, source: PtySource | null = null): Promise<void> {
+  const { key } = spec
+  await source?.begun
+  const row = (await heldRows()).find((one) => one.key === key)
+  const host = row || (await held(key)) ? null : await onHost(spec)
+  source?.leave()
+  if (!key || named(key) || row?.watched) return
+  if (host === null) await endKept(key, may)
+  else await invoke('remote_end', { host, key }).catch(() => undefined)
 }

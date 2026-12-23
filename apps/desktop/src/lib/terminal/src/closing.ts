@@ -3,9 +3,16 @@ import { isOnlineTab } from '../../online-terms/src/api'
 import { invoke } from '../../platform/src/api'
 import { isUnsaved, type Tab } from '../../documents/src/api'
 import { placeOf, shellTabs } from './leaving.svelte'
-import { ptyOf, sessionEnded, sessions } from './running'
+import { allow, ptyOf, sessionEnded } from './running'
+import { readSpec } from './spec'
 
+const shellsOf = (tabs: readonly Tab[]) => tabs.filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab))
 export async function mayEnd(closing: readonly Tab[], every: readonly Tab[] = closing): Promise<boolean> {
+  if (!(await agreed(closing, every))) return false
+  for (const tab of shellsOf(closing)) allow(tab.id)
+  return true
+}
+async function agreed(closing: readonly Tab[], every: readonly Tab[]): Promise<boolean> {
   if (!(await mayStop(closing))) return false
   const loose = unkeptOnline(closing, every)
   const [one] = loose
@@ -40,17 +47,21 @@ async function endSessions(tabs: readonly Tab[]): Promise<void> {
   await Promise.all(sessions.map((one) => endSession(one).catch(() => undefined)))
 }
 async function runs(tab: Tab, closing: readonly Tab[]): Promise<boolean> {
+  const spec = readSpec(tab.doc)
+  const key = spec?.key
+  if (!key || shellTabs().some((one) => !closing.includes(one) && placeOf(one).key === key)) return false
   const id = ptyOf(tab.id)
-  if (id !== undefined) return invoke<boolean>('pty_busy', { id }).catch(() => false)
-  const { key } = placeOf(tab)
-  const stays = shellTabs().some((one) => !closing.includes(one) && placeOf(one).key === key)
-  if (!key || stays || sessions.has(tab.id)) return false
-  const { heldRows } = await import('./remote/held.svelte')
+  const idle = id !== undefined && !(await invoke<boolean>('pty_busy', { id }).catch(() => false))
+  if (idle) return false
+  const [{ heldRows }, { held, onHost }] = await Promise.all([import('./remote/held.svelte'), import('./ending')])
   const row = (await heldRows()).find((one) => one.key === key)
-  return row !== undefined && !row.ended && (row.host !== null || row.program !== null)
+  if (row?.ended || row?.watched) return false
+  if (id !== undefined) return true
+  if (row) return row.host !== null || row.program !== null
+  return (await held(key)) || (await onHost(spec)) !== null
 }
 async function mayStop(closing: readonly Tab[]): Promise<boolean> {
-  const shells = closing.filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab))
+  const shells = shellsOf(closing)
   const busy = await Promise.all(shells.map((tab) => runs(tab, closing)))
   const asking = shells.filter((_, at) => busy[at])
   const [only] = asking

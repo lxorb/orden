@@ -32,7 +32,7 @@ vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
     },
     resize: () => undefined,
     seen: () => undefined,
-    end: () => undefined,
+    leave: () => undefined,
     again: () => asked.push('again'),
     take: () => asked.push('take'),
   }),

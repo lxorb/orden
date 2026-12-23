@@ -236,7 +236,7 @@ describe('an online source when the account is forgotten (#2167)', () => {
     const late: Said[] = []
     const ended = source()
     await ended.start(80, 24, (what) => late.push(what))
-    ended.end()
+    ended.leave()
     const closed = seen.closed
     for (const forget of seen.forgets) forget()
     expect(seen.closed).toBeGreaterThan(closed)
