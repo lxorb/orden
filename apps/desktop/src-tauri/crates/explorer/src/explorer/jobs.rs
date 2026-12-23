@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
-use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -18,7 +17,6 @@ use orden_base::Held as _;
 const PROGRESS: &str = "explorer://progress";
 const FOUND: &str = "explorer://found";
 const EVERY: Duration = Duration::from_millis(120);
-const CHUNK: usize = 1024 * 1024;
 const MOST_FOUND: usize = 5_000;
 const MOST_WALKED: usize = 500_000;
 static RUNNING: LazyLock<Mutex<HashMap<String, Arc<AtomicBool>>>> =
@@ -395,52 +393,20 @@ fn carried(from: &Path, to: &Path, how: How, running: &Job, meter: &mut Meter) -
     if to.parent().is_some_and(|folder| into_itself(from, folder)) {
         return Err(Stop::Failed(INTO_ITSELF.to_owned()));
     }
-    if how == How::Move {
-        let bytes = weight(from, running);
-        let counted = meter.bytes;
-        orden_base::carry::move_kept_by(from, to, &mut |from, to, meta| {
-            copied(from, to, meta, running, meter)
-        })?;
-        if meter.bytes == counted {
-            meter.add(bytes, "");
-        }
-        return Ok(());
+    let bytes = if how == How::Move { weight(from, running) } else { 0 };
+    let counted = meter.bytes;
+    let mut watch = |file: &Path, more: u64| {
+        meter.add(more, &file.file_name().unwrap_or_default().to_string_lossy());
+        !running.stopped()
+    };
+    let done = match how {
+        How::Move => orden_base::carry::move_whole_by(from, to, &mut watch),
+        How::Copy => orden_base::carry::copy_kept_by(from, to, &mut watch),
+    };
+    if done.is_ok() && meter.bytes == counted {
+        meter.add(bytes, "");
     }
-    orden_base::carry::copy_kept_by(from, to, &mut |from, to, meta| {
-        copied(from, to, meta, running, meter)
-    })
-}
-fn copied(
-    from: &Path,
-    to: &Path,
-    meta: &fs::Metadata,
-    running: &Job,
-    meter: &mut Meter,
-) -> Result<(), Stop> {
-    let fail = |why: std::io::Error| Stop::Failed(format!("{}: {why}", from.display()));
-    if running.stopped() {
-        return Err(Stop::Cancelled);
-    }
-    if meta.is_dir() {
-        return orden_base::carry::finished(to, meta).map_err(fail);
-    }
-    let name = from.file_name().map(|one| one.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut source = orden_base::paths::opened_file(from).map_err(fail)?;
-    let mut target = fs::File::create_new(to).map_err(fail)?;
-    let mut buffer = vec![0; CHUNK];
-    loop {
-        if running.stopped() {
-            return Err(Stop::Cancelled);
-        }
-        let read = source.read(&mut buffer).map_err(fail)?;
-        if read == 0 {
-            break;
-        }
-        target.write_all(&buffer[..read]).map_err(fail)?;
-        meter.add(read as u64, &name);
-    }
-    drop(target);
-    orden_base::carry::finished(to, meta).map_err(fail)
+    done.map_err(|why| if running.stopped() { Stop::Cancelled } else { Stop::Failed(why) })
 }
 #[derive(Deserialize, Clone, Debug)]
 pub struct Pair {

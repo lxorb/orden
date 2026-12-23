@@ -31,6 +31,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 percent-encoding = "2"
 libc = "0.2"
+xattr = "1"
 windows = "0.58"
 tempfile = "3"
 dirs = "6"
