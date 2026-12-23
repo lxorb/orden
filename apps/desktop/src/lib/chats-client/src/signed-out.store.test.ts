@@ -263,6 +263,54 @@ describe('words and the draft they were written in change places in one write (l
       expect(onDisk()).toEqual([[], { [CHAT]: 'Dear all' }])
     })
   })
+  const slowly = () => {
+    const waiting: { done: () => void; fail: (error: Error) => void }[] = []
+    const queued = () => new Promise<void>((done, fail) => waiting.push({ done, fail }))
+    return { waiting, queued }
+  }
+  test('so every send takes the words of its moment, and what is typed meanwhile stays (lxorb/orden-issues#2652)', async () => {
+    await signedIn('kim')
+    const { drafts } = chats
+    const { waiting, queued } = slowly()
+    drafts.keep(CHAT, 'one')
+    const first = drafts.hand(CHAT, queued)
+    expect(drafts.of(CHAT)).toBe('')
+    drafts.keep(CHAT, 'two')
+    const second = drafts.hand(CHAT, queued)
+    drafts.keep(CHAT, 'three')
+    await drafts.save()
+    expect(onDisk()).toEqual([[], { [CHAT]: 'one\n\ntwo\n\nthree' }])
+    for (const one of waiting) one.done()
+    await Promise.all([first, second])
+    expect(drafts.of(CHAT)).toBe('three')
+  })
+  test('so sends that fail give their words back in the order they were written', async () => {
+    await signedIn('kim')
+    const { drafts } = chats
+    const { waiting, queued } = slowly()
+    const sent = ['ok', 'two', 'ok'].map((words) => {
+      drafts.keep(CHAT, words)
+      return drafts.hand(CHAT, queued).catch(() => undefined)
+    })
+    drafts.keep(CHAT, 'four')
+    waiting[2]?.done()
+    waiting[1]?.fail(new Error('disk full'))
+    waiting[0]?.fail(new Error('disk full'))
+    await Promise.all(sent)
+    expect(drafts.of(CHAT)).toBe('ok\n\ntwo\n\nfour')
+  })
+  test('so a poll that fails while the next one is written leaves the next one whole', async () => {
+    await signedIn('kim')
+    const { drafts } = chats
+    const { waiting, queued } = slowly()
+    const poll = `${CHAT}/poll/`
+    drafts.keep(poll, '{"question":"one"}')
+    const sent = drafts.hand(poll, queued).catch(() => undefined)
+    drafts.keep(poll, '{"question":"two"}')
+    waiting[0]?.fail(new Error('disk full'))
+    await sent
+    expect(drafts.of(poll)).toBe('{"question":"two"}')
+  })
 })
 test('nothing done on a page of one account enters the outbox of another (lxorb/orden-issues#2512)', async () => {
   await signedIn('bo')
