@@ -347,8 +347,10 @@ export class ChatEngine {
     holds: readonly string[] = [],
   ): Promise<void> {
     const row: OwedRow = { id: event.id, chat, event, madeAt: this.now(), tries: 0, refused: null, holds }
-    await this.cache.write([{ t: 'queue', row }, ...over])
-    this.outbox = [...this.outbox.filter((one) => one.id !== row.id), row]
+    await this.line(`owe ${chat}`, async () => {
+      await this.cache.write([{ t: 'queue', row }, ...over])
+      this.outbox = [...this.outbox.filter((one) => one.id !== row.id), row]
+    })
     this.say({ t: 'outbox', chat })
     unawaited(this.flush(chat))
   }

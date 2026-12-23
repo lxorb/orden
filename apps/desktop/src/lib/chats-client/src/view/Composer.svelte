@@ -225,8 +225,9 @@
     if (rewriting) {
       const held = rewriting
       if (!words.trim() && !held.post.files?.length && !held.post.poll) return
-      await page.reschedule(held.post, words, held.sendAt, place)
+      const asked = page.reschedule(held.post, words, held.sendAt, place)
       rewriting = null
+      await asked
       return
     }
     if (!attachments.ready) return
@@ -255,10 +256,15 @@
       if (said !== 'send') return
     }
     const more = { ...(parent ? { parent, alsoToChat } : {}), files: attachments.files }
-    await (long ? page.post('', more) : page.post(text(), { ...more, from: place }))
+    const also = alsoToChat
+    const asked = (long ? page.post('', more) : page.post(text(), { ...more, from: place })).catch((error: unknown) => {
+      alsoToChat ||= also
+      throw error
+    })
     offered = null
     dropped = null
     alsoToChat = false
+    if (more.files.length) await asked
   }
   function seat(into: HTMLElement) {
     const made = untrack(() => editor)
