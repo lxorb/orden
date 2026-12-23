@@ -77,6 +77,8 @@ const refusing = () =>
   vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
     throw new DOMException('full', 'QuotaExceededError')
   })
+const transaction = Object.getOwnPropertyDescriptor(IDBDatabase.prototype, 'transaction')!
+  .value as IDBDatabase['transaction']
 const silent = () =>
   vi.spyOn(IDBDatabase.prototype, 'transaction').mockReturnValue({
     objectStore: () => ({ get: () => ({}), put: () => ({}) }),
@@ -206,6 +208,56 @@ describe('words no file has yet', () => {
     expect(await wordsBack()).toEqual([])
     expect(await takenAsDrafts()).toEqual([])
     expect(await rows()).toEqual([])
+  })
+  describe('of a long text with a file', () => {
+    const long = (doc: string) => session([draft('a', doc + 'x'.repeat(100_001), { base: 'on the disk' })])
+    const written = session([draft('a', '')])
+    const back = async () => (await wordsBack()).map(({ doc, dirty }) => [doc.slice(0, 5), dirty])
+    test('are never in the session, and a page that dies before they land leaves the file as it was', async () => {
+      await writeApart(KEY, session([draft('b', 'short')]))
+      const put = vi.spyOn(localStorage, 'setItem')
+      const silence = silent()
+      void writeSession(KEY, long('FIRST'))
+      await vi.waitFor(() => expect(silence).toHaveBeenCalled())
+      await startAgain()
+      silence.mockRestore()
+      expect(await back()).toEqual([['', false]])
+      expect(await writeSession(KEY, long('FIRST'))).toBe(true)
+      await startAgain()
+      expect(await back()).toEqual([['FIRST', true]])
+      expect(put.mock.calls.filter(([, text]) => text.length > 100_000)).toEqual([])
+    })
+    test('that the file has are not given back, though they landed after it was written', async () => {
+      await writeApart(KEY, long('FIRST'))
+      const silence = silent().mockImplementationOnce(function (this: IDBDatabase, ...asked) {
+        void writeSession(KEY, written)
+        return transaction.apply(this, asked)
+      })
+      void writeSession(KEY, long('SAVED'))
+      await vi.waitFor(() => expect(silence).toHaveBeenCalledTimes(2))
+      void writeSession(KEY, long('AFTER'))
+      await startAgain()
+      silence.mockImplementationOnce(transaction)
+      await wordsBack()
+      void writeSession(KEY, long('AGAIN'))
+      await startAgain()
+      silence.mockRestore()
+      expect(await back()).toEqual([['', false]])
+      expect(await takenAsDrafts()).toEqual([])
+    })
+  })
+  test('that the file has are not given back at a later start, though nothing was written in between', async () => {
+    const long = (doc: string) => session([draft('a', doc + 'x'.repeat(100_001), { base: 'on the disk' })])
+    await writeApart(KEY, long('SAVED'))
+    const silence = silent()
+    void writeSession(KEY, session([draft('a', '')]))
+    await startAgain()
+    silence.mockImplementationOnce(transaction)
+    await wordsBack()
+    void writeSession(KEY, long('AGAIN'))
+    await startAgain()
+    silence.mockRestore()
+    expect((await wordsBack()).map(({ doc, dirty }) => [doc, dirty])).toEqual([['', false]])
   })
   test('of the first form of the store are read as they were', async () => {
     const request = indexedDB.open('orden-unwritten', 1)
