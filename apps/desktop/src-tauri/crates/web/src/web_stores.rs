@@ -1,6 +1,5 @@
 use orden_web_engine::StoreName;
 
-pub const STORES: &str = "web-stores";
 pub fn named(asked: Option<&str>) -> Result<Option<&str>, String> {
     StoreName::parse(asked).map(|name| name.and(asked))
 }

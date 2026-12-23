@@ -4,7 +4,7 @@ mod isolated;
 mod merge;
 mod restore_view;
 
-use tauri::{Manager as _, Webview};
+use tauri::Webview;
 
 pub(super) const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
 const DUMP: &str = include_str!("web_state/scripts/dump.js");
@@ -13,28 +13,12 @@ fn ours(webview: &Webview) -> Result<(), String> {
     orden_base::labels::own_window(webview).map(drop)
 }
 #[tauri::command]
-pub async fn web_merge(
-    webview: Webview,
-    from: String,
-    origins: Vec<String>,
-) -> Result<merge::Merged, String> {
+pub async fn web_merge(webview: Webview, from: String, origins: Vec<String>) -> Result<(), String> {
     ours(&webview)?;
     let Some(from) = crate::web_stores::named(Some(&from))? else {
         return Err("the shared store is merged into nothing".to_owned());
     };
-    let origins: Vec<String> = origins
-        .into_iter()
-        .filter(|one| one.starts_with("https://") || one.starts_with("http://"))
-        .collect();
-    let used = crate::engine::root(webview.app_handle()).ok().map(|global| {
-        let store = global.parent().map(|config| config.join(crate::web_stores::STORES).join(from));
-        (store.as_deref().and_then(merge::last_used), merge::last_used(&global))
-    });
-    let from_used_last = match used {
-        Some((Some(store), Some(global))) => store >= global,
-        _ => true,
-    };
-    merge::merge(&webview, from, None, &origins, from_used_last).await
+    merge::merge(&webview, from, None, &origins).await
 }
 #[tauri::command]
 pub async fn web_copy(
@@ -42,14 +26,10 @@ pub async fn web_copy(
     from: String,
     into: String,
     origins: Vec<String>,
-) -> Result<merge::Merged, String> {
+) -> Result<(), String> {
     ours(&webview)?;
     let (from, into) = copy_stores(&from, &into)?;
-    let origins: Vec<String> = origins
-        .into_iter()
-        .filter(|one| one.starts_with("https://") || one.starts_with("http://"))
-        .collect();
-    merge::merge(&webview, from, Some(into), &origins, true).await
+    merge::merge(&webview, from, Some(into), &origins).await
 }
 fn copy_stores<'a>(from: &'a str, into: &'a str) -> Result<(&'a str, &'a str), String> {
     let (Some(from), Some(into)) =
