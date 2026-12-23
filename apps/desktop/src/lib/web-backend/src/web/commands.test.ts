@@ -237,7 +237,6 @@ test('a change that landed answers so, though no other tab could be told', async
 })
 describe('what goes with a file', () => {
   const paper = '/Notes/Talk.pages.pdf'
-  const marks = `${paper}.highlights.json`
   beforeEach(async () => {
     await write('/Notes/Talk.pages', '{}')
     await put(paper, 'paper')

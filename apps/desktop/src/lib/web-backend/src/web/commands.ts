@@ -279,6 +279,7 @@ async function writePaperText(path: string, content: string): Promise<void> {
   if (content) await meta.put(`${PAPERS}${content.length}:${wanted}`, content)
 }
 const SCRATCHPAD = '/.orden/Scratchpad.md'
+const FORMER_SCRATCHPAD = '/.nib/Scratchpad.md'
 const UNSUPPORTED: Record<string, unknown> = {
   has_pandoc: false,
   web_pass_fill: false,
@@ -562,17 +563,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   async scratchpad_path() {
     const rows = rowsAt(SCRATCHPAD)
     if (await rows.holds(SCRATCHPAD)) return SCRATCHPAD
-    const { carryScratchpad } = await import('./carry-scratchpad')
-    const path = await carryScratchpad(SCRATCHPAD, {
-      read: async (at) => {
-        const row = await rows.at(at)
-        return row && 'content' in row ? row.content : null
-      },
-      write: (at, content) => rows.write(at, { content }),
-      remove: (at) => rows.drop(at, []),
-    })
-    if (path === SCRATCHPAD) await rows.swap(SCRATCHPAD, null, { content: '' }, true)
-    return path
+    if (!(await rows.move(FORMER_SCRATCHPAD, SCRATCHPAD, []))) {
+      await rows.swap(SCRATCHPAD, null, { content: '' }, true)
+    }
+    return SCRATCHPAD
   },
   new_window: () => void window.open(location.href, '_blank'),
   show_window: () => window.focus(),
