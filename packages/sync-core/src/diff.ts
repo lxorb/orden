@@ -13,7 +13,7 @@ import type { Edit, Span } from './merge3'
 import { charAt, charBefore, isWordChar, tokens, wordEnd, wordStart } from './words'
 
 const MOST_DIFFED = 5_000
-const MOST_STEPS = 10_000_000
+const MOST_STEPS = 30_000_000
 const UNCLOCKED = { diffTimeout: 0 }
 interface Room {
   characters: number
@@ -83,17 +83,14 @@ function matches(old: Int32Array, now: Int32Array, all: boolean): Pair[] {
   const boxes = [{ at: 0, to: old.length, other: 0, until: now.length }]
   for (let box = boxes.pop(); box; box = boxes.pop()) {
     let { at, to, other, until } = box
-    const [mine, theirs] = [old.subarray(at, to), now.subarray(other, until)]
-    if (!mine.length || !theirs.length) continue
     while (at < to && other < until && old[at] === now[other]) out.push([at++, other++])
     while (at < to && other < until && old[to - 1] === now[until - 1]) {
       to--
       until--
     }
-    if (at > box.at || to < box.to) {
-      boxes.push({ at: to, to: box.to, other: until, until: box.until }, { at, to, other, until })
-      continue
-    }
+    if (to < box.to) boxes.push({ at: to, to: box.to, other: until, until: box.until })
+    if (at === to || other === until) continue
+    const [mine, theirs] = [old.subarray(at, to), now.subarray(other, until)]
     const { split, met } = middleOf(mine, theirs)
     if (met || !all) {
       const [x, y] = [at + split[0], other + split[1]]
@@ -107,6 +104,40 @@ function matches(old: Int32Array, now: Int32Array, all: boolean): Pair[] {
   }
   return out
 }
+interface Run {
+  at: number
+  other: number
+  length: number
+}
+function runsOf(old: Int32Array, now: Int32Array): Run[] {
+  const runs: Run[] = []
+  for (const [at, other] of matches(old, now, true)) {
+    const last = runs.at(-1)
+    if (last && at === last.at + last.length && other === last.other + last.length) last.length++
+    else runs.push({ at, other, length: 1 })
+  }
+  const out: Run[] = []
+  for (const run of runs) {
+    out.push(run)
+    for (let last = out.at(-2); last; last = out.at(-2)) {
+      const [from, until] = [last.at + last.length, last.other + last.length]
+      if (from < run.at && until < run.other) break
+      const [list, start, end] = from < run.at ? [old, from, run.at] : [now, until, run.other]
+      const alike = (one: number, two: number, length: number) =>
+        length <= end - start && list.subarray(one, one + length).every((piece, i) => piece === list[two + i])
+      if (alike(start - last.length, end - last.length, last.length)) {
+        run.at -= last.length
+        run.other -= last.length
+        run.length += last.length
+        out.splice(-2, 1)
+      } else {
+        if (alike(start, end, run.length)) last.length += out.pop()?.length ?? 0
+        break
+      }
+    }
+  }
+  return out
+}
 function compared(old: readonly string[], now: readonly string[]): Diff[] {
   const codes = new Map<string, number>()
   const coded = (piece: string) => {
@@ -114,21 +145,15 @@ function compared(old: readonly string[], now: readonly string[]): Diff[] {
     codes.set(piece, code)
     return code
   }
-  const pairs = matches(Int32Array.from(old, coded), Int32Array.from(now, coded), true)
   const out: Diff[] = []
-  const add = (operation: Diff[0], pieces: readonly string[]) => {
-    const text = pieces.join('')
-    const last = out.at(-1)
-    if (last?.[0] === operation) last[1] += text
-    else if (text) out.push([operation, text])
-  }
-  let [at, other] = [0, 0]
-  for (const [nextAt, nextOther] of [...pairs, [old.length, now.length] as const]) {
-    if (nextAt > at) add(DIFF_DELETE, old.slice(at, nextAt))
-    if (nextOther > other) add(DIFF_INSERT, now.slice(other, nextOther))
-    add(DIFF_EQUAL, old.slice(nextAt, nextAt + 1))
-    at = nextAt + 1
-    other = nextOther + 1
+  let [from, until] = [0, 0]
+  const end = { at: old.length, other: now.length, length: 0 }
+  for (const { at, other, length } of [...runsOf(Int32Array.from(old, coded), Int32Array.from(now, coded)), end]) {
+    if (at > from) out.push([DIFF_DELETE, old.slice(from, at).join('')])
+    if (other > until) out.push([DIFF_INSERT, now.slice(until, other).join('')])
+    from = at + length
+    until = other + length
+    if (length) out.push([DIFF_EQUAL, old.slice(at, from).join('')])
   }
   return out
 }

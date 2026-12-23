@@ -301,6 +301,13 @@ function counted(text: string): Map<string, number> {
   for (const word of text.split(/\s+/)) if (word) counts.set(word, (counts.get(word) ?? 0) + 1)
   return counts
 }
+function wordsHeld(base: string, once: string, other: string): boolean {
+  const before = counted(base)
+  const there = counted(other)
+  return [...counted(once)].every(
+    ([word, count]) => count <= (before.get(word) ?? 0) || count <= (there.get(word) ?? 0),
+  )
+}
 const NEARBY = 2_000
 const MOST_READ = 1_000 * (2 * NEARBY) ** 2
 function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], other: string): Edit[] {
@@ -309,7 +316,6 @@ function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], ot
   const said = new Set(others.map(named))
   let left = MOST_READ
   let first = 0
-  let words: { base: Map<string, number>; other: Map<string, number> } | null = null
   return side.filter((edit) => {
     if (!besideACopy(base, edit) || said.has(named(edit))) return true
     while ((changes[first]?.to ?? Infinity) < edit.from - NEARBY) first++
@@ -327,15 +333,8 @@ function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], ot
         passage,
         list.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
       )
-    const once = passageWith([edit])
-    if (cost(edits(once, passageWith(near), 'semantic')) + cost([edit]) !== whole) return true
-    words ??= { base: counted(base), other: counted(other) }
-    const { base: inBase, other: inOther } = words
-    const before = counted(passage)
-    return [...counted(once)].some(([word, count]) => {
-      const more = count - (before.get(word) ?? 0)
-      return more > 0 && (inBase.get(word) ?? 0) + more > (inOther.get(word) ?? 0)
-    })
+    const [once, there] = [passageWith([edit]), passageWith(near)]
+    return cost(edits(once, there, 'semantic')) + cost([edit]) !== whole || !wordsHeld(passage, once, there)
   })
 }
 export function analyse(base: string, local: string, remote: string): Analysis {
