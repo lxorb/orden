@@ -3,7 +3,7 @@ import { compile, formulaReader } from './expr/compile'
 import { refusing, underGuard } from './expr/pattern'
 import { fieldOf, type Scope, settled, sortCompare, text, type Val } from './expr/runtime'
 import { compileFilters } from './filter'
-import { bare } from './plain'
+import { bare, held } from './plain'
 import { summarize } from './summaries'
 import type { Answer, Base, Context, Group, Row, Sort, Value, View } from './types'
 import { BasesError } from './errors'
@@ -94,7 +94,7 @@ function byNoteName(a: string, b: string): number {
   return sortCompare(name(a), name(b)) || sortCompare(a, b)
 }
 const optionOrder = (base: Base, property: string): string[] =>
-  base.orden.properties[bare(property)]?.options?.map((option) => option.value) ?? []
+  held(base.orden.properties, bare(property))?.options?.map((option) => option.value) ?? []
 export interface CompiledView {
   view: View
   answer: (rows: readonly Row[], context: Context) => Answer
@@ -296,7 +296,7 @@ export function compileView(base: Base, which?: string | number): CompiledView {
       })
     }
     const ordered = <T extends { row: Row }>(members: T[], name: string): T[] => {
-      const manual = view.orden.order?.[name]
+      const manual = held(view.orden.order, name)
       if (!manual?.length) return members
       const place = new Map(manual.map((id, at) => [id, at]))
       const rank = (one: T) => place.get(orderId(one.row)) ?? place.get(rowId(one.row)) ?? manual.length

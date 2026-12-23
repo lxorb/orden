@@ -1,4 +1,4 @@
-import { groupName, placeOfKey, type Value } from '@orden/bases'
+import { groupName, held, placeOfKey, type Value } from '@orden/bases'
 import { shownName } from '../../platform/src/api'
 import { bare, isWhen } from './columns'
 import { dayWords } from '@orden/editor/task-days'
@@ -56,9 +56,7 @@ const FIELD_NAMES: Record<string, string> = {
 }
 export function propertyName(property: string, displayName?: string): string {
   if (displayName) return displayName
-  const known = FIELD_NAMES[property]
-  if (known) return known
-  return bare(property).replace(/^(formula|button)\./, '')
+  return held(FIELD_NAMES, property) ?? bare(property).replace(/^(formula|button)\./, '')
 }
 const priorityName = (priority: number): string => `p${priority}`
 export type NoteNames = ReadonlyMap<string, number>
@@ -82,10 +80,7 @@ export function groupLabel(property: string | undefined, value: Value, today: st
     if (value === null || value === '') return 'No date'
   }
   if (value === null || value === '') return 'None'
-  if (property === 'task.status' && typeof value === 'string') {
-    const known = STATUS_NAMES[value]
-    return known ?? value
-  }
+  if (property === 'task.status' && typeof value === 'string') return held(STATUS_NAMES, value) ?? value
   if (property === 'task.priority' && typeof value === 'number') return priorityName(value)
   if (typeof value === 'boolean') return value ? '✓' : '–'
   if ((property === 'file.path' || property === 'file.basename') && typeof value === 'string')
@@ -134,7 +129,4 @@ const SUMMARY_NAMES: Record<string, string> = {
   Filled: 'With a value',
   Unique: 'Unique',
 }
-export const summaryName = (name: string): string => {
-  const known = SUMMARY_NAMES[name]
-  return known ?? name
-}
+export const summaryName = (name: string): string => held(SUMMARY_NAMES, name) ?? name

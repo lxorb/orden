@@ -4,7 +4,7 @@
   import Hash from 'lucide/dist/esm/icons/hash.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { keyElsewhere, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
-  import { type Answer, groupName, type Group, orderId, type Row, rowId, type Value } from '@orden/bases'
+  import { type Answer, groupName, type Group, held, orderId, type Row, rowId, type Value } from '@orden/bases'
   import { tick, untrack } from 'svelte'
   import { asOneUndo, writeRow } from './act'
   import AddRow from './AddRow.svelte'
@@ -285,7 +285,7 @@
     pending = [...pending.filter((one) => one.card !== card), moving]
     announce(`${titleOf(row)} moved to ${columnName(group)}`)
     const others = ids.filter((one) => one !== id).length
-    const stored = (view?.orden.order?.[name]?.length ?? 0) > 0
+    const stored = (held(view?.orden.order, name)?.length ?? 0) > 0
     const keepOrder = !sorted && (stored || index < others)
     const write = async () => {
       let wrote = false as boolean

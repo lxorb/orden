@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Value } from '@orden/bases'
+  import { held, type Value } from '@orden/bases'
   import { menu } from '../../ui-kit/src/api'
   import { DateField, Select } from '../../ui-controls/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -39,10 +39,10 @@
     if (!base || sending || !kit.adds) return
     const properties: Record<string, Value> = {}
     for (const field of fields) {
-      const value = valueOf(field, values[field] ?? '')
+      const value = valueOf(field, held(values, field) ?? '')
       if (value !== null) properties[bare(field)] = value
     }
-    missing = fields.filter((one) => required.has(bare(one)) && !(bare(one) in properties))
+    missing = fields.filter((one) => required.has(bare(one)) && !Object.hasOwn(properties, bare(one)))
     if (missing.length) return
     sending = true
     try {

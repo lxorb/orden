@@ -2,14 +2,14 @@ import { frontMatterList, isPropertyName } from '@orden/markdown/front-matter'
 import { type ListItem, writeList, writeProperty } from '@orden/markdown/property-edits'
 import { blankView } from '../answer'
 import { readFilter } from '../filter'
+import { bare, held, isPlain } from '../plain'
 import { fillTemplate, withoutTemplateKeys } from '../templates'
 import type { Base, Context, Filter, Sort, View } from '../types'
 import { AgentError } from './tasks'
 
 type Args = Record<string, unknown>
-const isRecord = (value: unknown): value is Args => value !== null && typeof value === 'object' && !Array.isArray(value)
 function keyOf(name: string): string | null {
-  const key = name.startsWith('note.') ? name.slice(5) : name
+  const key = bare(name)
   if (/^(?:file|formula)\./.test(key) || !isPropertyName(key)) return null
   return key
 }
@@ -134,7 +134,7 @@ function sortsOf(value: unknown): Sort[] {
   const list = Array.isArray(value) ? value : value === undefined ? [] : [value]
   return list.map((one) => {
     if (typeof one === 'string') return { property: one, direction: 'ASC' }
-    if (!isRecord(one) || typeof one.property !== 'string') {
+    if (!isPlain(one) || typeof one.property !== 'string') {
       throw new AgentError('bad_arguments', 'a sort is {property, direction: ASC or DESC}')
     }
     return {
@@ -207,7 +207,7 @@ export function editedBase(base: Base, ops: unknown): Base {
     properties: { ...base.properties },
   }
   for (const raw of ops) {
-    if (!isRecord(raw)) throw new AgentError('bad_arguments', 'an op is an object with op')
+    if (!isPlain(raw)) throw new AgentError('bad_arguments', 'an op is an object with op')
     switch (raw.op) {
       case 'add_view':
         next.views.push(newlyNamed(next, viewWith(blankView(), raw)))
@@ -239,7 +239,7 @@ export function editedBase(base: Base, ops: unknown): Base {
         const name = words(raw.name, 'name')
         const displayName = typeof raw.displayName === 'string' ? raw.displayName : undefined
         next.properties[name] = {
-          ...(next.properties[name] ?? { kept: {} }),
+          ...(held(next.properties, name) ?? { kept: {} }),
           ...(displayName ? { displayName } : {}),
         }
         break
