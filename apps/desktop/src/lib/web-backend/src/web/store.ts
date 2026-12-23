@@ -244,6 +244,9 @@ export function shaped(over: Held | undefined, content: string): string {
   const body = crlf ? content.replace(/\r?\n/g, '\r\n') : content
   return over.content.startsWith(MARK) && !body.startsWith(MARK) ? MARK + body : body
 }
+const stillAs = (row: Row | undefined, seen: Held): boolean =>
+  !!row &&
+  ('content' in seen ? 'content' in row && row.content === seen.content : 'data' in row && row.data === seen.data)
 function asKept(path: string, held: Held): Held {
   const content = 'data' in held && readsAsText(path) ? wordsOf(held.data) : null
   return content === null ? held : { content }
@@ -345,12 +348,8 @@ class Change {
   holds(path: string): Promise<boolean> {
     return heldIn(this.transaction, path)
   }
-  async matches(path: string, seen: Held): Promise<boolean> {
-    const row = await rowIn(this.transaction, path)
-    if (!row) return false
-    return 'content' in seen
-      ? 'content' in row && row.content === seen.content
-      : 'data' in row && row.data === seen.data
+  row(path: string): Promise<Row | undefined> {
+    return rowIn(this.transaction, path)
   }
   async stat(path: string): Promise<StatRow | undefined> {
     return (await asked(this.store('stats').get(path))) as StatRow | undefined
@@ -360,9 +359,8 @@ class Change {
     this.store('stats').put(stat)
     this.told[kindOf(row)].set(row.path, true)
   }
-  async place(path: string, next: Held, made = this.at) {
-    const held =
-      'content' in next ? { content: shaped(await rowIn(this.transaction, path), next.content) } : asKept(path, next)
+  async place(path: string, next: Held, was?: Held, made = this.at) {
+    const held = 'content' in next ? { content: shaped(was, next.content) } : asKept(path, next)
     await this.drop([path])
     if ('content' in held) this.put({ path, content: held.content, created: made, modified: this.at })
     else this.put({ path, type: assetType(path), data: held.data, modified: this.at })
@@ -455,21 +453,26 @@ export interface Rows {
 }
 const OWN: Rows = {
   at: (path) => within(KINDS, 'readonly', (transaction) => rowIn(transaction, path)),
-  write: (path, next) => Change.over(async (change) => change.place(path, next, (await change.stat(path))?.created)),
+  write: (path, next) =>
+    Change.over(async (change) => {
+      const was = 'content' in next ? await change.row(path) : undefined
+      await change.place(path, next, was, (await change.stat(path))?.created)
+    }),
   swap: (path, seen, next, folders = false) =>
     Change.over(async (change) => {
-      if (seen ? !(await change.matches(path, seen)) : await change.holds(path)) return false
+      const was = seen ? await change.row(path) : undefined
+      if (seen ? !stillAs(was, seen) : await change.holds(path)) return false
       const folder = parent(path)
       if (!seen && folder !== '/' && !(await change.holds(folder))) {
         if (!folders) return false
         change.keep(folder)
       }
-      await change.place(path, next, seen ? (await change.stat(path))?.created : undefined)
+      await change.place(path, next, was, seen ? (await change.stat(path))?.created : undefined)
       return true
     }),
   drop: (path, beside, seen) =>
     Change.over(async (change) => {
-      if (seen && !(await change.matches(path, seen))) return false
+      if (seen && !stillAs(await change.row(path), seen)) return false
       return change.drop([path, ...beside.map((rest) => `${path}${rest}`)])
     }),
   mkdir: (path) =>
@@ -532,7 +535,7 @@ const OWN: Rows = {
   trash: {
     take: (path, item, beside, seen) =>
       Change.over(async (change) => {
-        if (seen && !(await change.matches(path, seen))) return null
+        if (seen && !stillAs(await change.row(path), seen)) return null
         if (!(await change.carryAll(path, `${TRASH}/${item.id}/${item.name}`, beside))) return null
         const entry = { ...item, from: path }
         await change.binned((all) => [...all, entry])
