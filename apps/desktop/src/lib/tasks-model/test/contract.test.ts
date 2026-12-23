@@ -27,9 +27,9 @@ import { TodoRecords } from '../src/records'
 class HeldDisk extends MemoryTodoDisk {
   holding = false
   readonly waiting: (() => void)[] = []
-  override put(items: Parameters<MemoryTodoDisk['put']>[0]): ReturnType<MemoryTodoDisk['put']> {
-    if (!this.holding) return super.put(items)
-    return new Promise((done) => this.waiting.push(() => void super.put(items).then(done)))
+  override put(...[items, cursor]: Parameters<MemoryTodoDisk['put']>): ReturnType<MemoryTodoDisk['put']> {
+    if (!this.holding) return super.put(items, cursor)
+    return new Promise((done) => this.waiting.push(() => void super.put(items, cursor).then(done)))
   }
 }
 const TODAY = '2026-11-14'
@@ -953,8 +953,7 @@ describe('tasks-model contract', () => {
       put: (items) =>
         holding ? new Promise((done) => waiting.push(() => void inner.put(items).then(done))) : inner.put(items),
       cursor: () => inner.cursor(),
-      keepCursor: (cursor) => inner.keepCursor(cursor),
-      clear: () => inner.clear(),
+      drop: (items) => inner.drop(items),
       close: () => undefined,
     }
     const plain: Disk = { ...held, put: (items) => inner.put(items) }

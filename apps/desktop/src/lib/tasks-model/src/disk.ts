@@ -1,5 +1,5 @@
 import { heldDatabase, within } from '../../held-database/src/api'
-import { type Kept, keptOver, type TodoDisk } from './records'
+import { alike, joined, type Kept, type TodoDisk } from './records'
 
 const ITEMS = 'items'
 const META = 'meta'
@@ -29,33 +29,35 @@ export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
       const all = await within(held, ITEMS, 'readonly', (tx) => tx.objectStore(ITEMS).getAll())
       return all.map(keptOf).filter((one): one is Kept => one !== null)
     },
-    put: async (items) => {
-      if (!items.length) return []
-      return within(held, ITEMS, 'readwrite', (tx) => {
+    put: (items, cursor) =>
+      within(held, [ITEMS, META], 'readwrite', (tx) => {
         const store = tx.objectStore(ITEMS)
         const result: Kept[] = []
         for (const item of items) {
           const read = store.get(item.id)
           read.onsuccess = () => {
-            const kept = keptOver(keptOf(read.result) ?? undefined, item)
+            const kept = joined(keptOf(read.result), item)
             store.put(kept)
             result.push(kept)
           }
         }
+        if (cursor !== undefined) tx.objectStore(META).put(cursor, CURSOR)
         return { result }
-      })
-    },
+      }),
     cursor: async () => {
       const read = await within<unknown>(held, META, 'readonly', (tx) => tx.objectStore(META).get(CURSOR))
       return typeof read === 'number' ? read : 0
     },
-    keepCursor: async (cursor) => {
-      await within(held, META, 'readwrite', (tx) => tx.objectStore(META).put(cursor, CURSOR))
-    },
-    clear: () =>
-      within(held, [ITEMS, META], 'readwrite', (tx) => {
-        tx.objectStore(ITEMS).clear()
-        return tx.objectStore(META).clear()
+    drop: (items) =>
+      within(held, ITEMS, 'readwrite', (tx) => {
+        const store = tx.objectStore(ITEMS)
+        for (const item of items) {
+          const read = store.get(item.id)
+          read.onsuccess = () => {
+            if (alike(keptOf(read.result), item)) store.delete(item.id)
+          }
+        }
+        return { result: undefined }
       }),
     close: () => held.close(),
   }

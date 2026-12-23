@@ -46,6 +46,11 @@ interface Moved {
   readonly before: InboxFields | null
   readonly after: InboxFields
 }
+interface Open {
+  readonly owner: string | null
+  readonly records: TodoRecords
+  readonly close: () => void
+}
 const tools = () => Promise.all([import('@orden/bases'), import('@orden/bases/occurrence')])
 type Tools = Awaited<ReturnType<typeof tools>>
 function checked(patch: TodoPatch, [{ parseRule, ruleText }]: Tools, was?: Todo): Result<TodoPatch> {
@@ -61,17 +66,17 @@ function checked(patch: TodoPatch, [{ parseRule, ruleText }]: Tools, was?: Todo)
 export class TodoStore {
   todos = $state.raw<readonly Todo[]>([])
   board = $state<Board>(boardOf(null))
-  openedFor = $state<string | null | undefined>(undefined)
-  private records: TodoRecords | null = null
+  private open = $state.raw<Open | null>(null)
   private moved: readonly Moved[] = []
-  private disk: TodoDisk | null = null
   private owner: string | null | undefined = undefined
   private server: TodoServer | null = null
   private device = 'device'
   private opening: Promise<void> = Promise.resolve()
-  private channel: ReturnType<StoreWorld['channel']> = null
   private cancelSend: () => void = () => undefined
   constructor(private readonly world: StoreWorld) {}
+  get openedFor(): string | null | undefined {
+    return this.open?.owner
+  }
   opened(how: Opening): Promise<void> {
     this.server = how.server
     this.device = how.device
@@ -88,56 +93,51 @@ export class TodoStore {
     return this.opening
   }
   private async switchTo(owner: string | null): Promise<void> {
-    this.channel?.close()
-    this.channel = null
-    this.disk?.close()
-    this.disk = null
-    this.records = null
-    this.openedFor = undefined
-    this.todos = []
-    const channel = this.world.channel(`orden-todos:${owner ?? ''}`)
-    const early = { heard: false }
-    let loaded: TodoRecords | null = null
-    if (channel) {
-      channel.onmessage = () => {
-        if (loaded) void loaded.load()
-        else early.heard = true
-      }
-    }
+    this.open?.close()
+    this.open = null
+    this.told()
     const disk = await this.world.openDisk(owner)
-    const records = new TodoRecords(disk, this.device, () => this.world.now())
-    await records.load()
-    const carried = owner !== null && (await this.carry(records))
-    if (this.owner !== owner) {
+    const channel = this.world.channel(`orden-todos:${owner ?? ''}`)
+    const records = new TodoRecords(
+      disk,
+      this.device,
+      () => this.world.now(),
+      () => this.told(),
+      () => channel?.postMessage('changed'),
+    )
+    if (channel) channel.onmessage = () => void records.load()
+    const close = () => {
       channel?.close()
       disk.close()
+    }
+    try {
+      await records.load()
+      if (owner !== null) await this.carry(records)
+    } catch (error) {
+      close()
+      throw error
+    }
+    if (this.owner !== owner) {
+      close()
       return
     }
-    this.disk = disk
-    this.records = records
-    this.channel = channel
-    records.told = () => this.told()
-    loaded = records
-    if (early.heard) void records.load()
-    if (carried) channel?.postMessage('changed')
-    this.openedFor = owner
+    this.open = { owner, records, close }
     this.told()
     if (this.server) void this.exchange()
   }
-  private async carry(into: TodoRecords): Promise<boolean> {
+  private async carry(into: TodoRecords): Promise<void> {
     const local = await this.world.openDisk(null)
     try {
       const items = await local.items()
-      if (!items.length) return false
+      if (!items.length) return
       await into.adopt(items)
-      await local.clear()
-      return true
+      await local.drop(items)
     } finally {
       local.close()
     }
   }
   private told(): void {
-    const records = this.records
+    const records = this.open?.records
     this.board = boardOf(records?.fieldsOf(BOARD_ID) ?? null)
     this.todos = records
       ? records
@@ -153,26 +153,34 @@ export class TodoStore {
       this.world.warn(`the todos were not kept: ${String(error)}`)
       return missing('the todo was not kept')
     }
-    this.channel?.postMessage('changed')
     if (this.server) {
       this.cancelSend()
       this.cancelSend = this.world.later(() => void this.exchange(), SEND_AFTER)
     }
     return ok(undefined)
   }
+  private async wrote(
+    records: TodoRecords,
+    id: string,
+    fields: InboxFields,
+    ...also: Parameters<TodoRecords['change']>[0]
+  ): Promise<Result<Todo>> {
+    const kept = await this.write(records, [...also, { id, fields }])
+    return kept.ok ? this.named(id) : kept
+  }
+  private named(id: string): Result<Todo> {
+    const found = this.todo(id)
+    return found ? ok(found) : missing(`no todo ${id}`)
+  }
   async ready(): Promise<boolean> {
     return (await this.openRecords()) !== null
   }
   private async openRecords(): Promise<TodoRecords | null> {
     await this.opening
-    return this.records
+    return this.open?.records ?? null
   }
   todo(id: string): Todo | null {
     return this.todos.find((one) => one.id === id) ?? null
-  }
-  private held(id: string): Todo | null {
-    const fields = this.records?.fieldsOf(id)
-    return fields ? todoOf(id, fields) : null
   }
   async add(patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
     const records = await this.openRecords()
@@ -195,20 +203,16 @@ export class TodoStore {
     })
     const whole = { ...fields, kind: KIND, created: now, doneAt: null }
     const fits = fitsOneChange(id, whole, this.device)
-    if (!fits.ok) return fits
-    const wrote = await this.write(records, [{ id, fields: whole }])
-    if (!wrote.ok) return wrote
-    const made = this.todo(id)
-    return made ? ok(made) : missing('the todo was not kept')
+    return fits.ok ? this.wrote(records, id, whole) : fits
   }
   async update(id: string, change: TodoChange, seen?: string | null): Promise<Result<Todo>> {
     await this.openRecords()
-    const first = this.held(id)
+    const first = this.todo(id)
     const saw = seen !== undefined ? seen : first ? occurrenceOf(first) : undefined
     const loaded = await tools()
-    const records = this.records
+    const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
-    const was = this.held(id)
+    const was = this.todo(id)
     if (!was) return missing(`no todo ${id}`)
     const read = checked(typeof change === 'function' ? change(was) : change, loaded, was)
     if (!read.ok) return read
@@ -227,11 +231,7 @@ export class TodoStore {
     if (patch.done !== undefined && patch.done !== was.done) fields.doneAt = patch.done ? this.world.now() : null
     if (!Object.keys(fields).length) return ok(was)
     const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields }, this.device)
-    if (!fits.ok) return fits
-    const wrote = await this.write(records, [{ id, fields }])
-    if (!wrote.ok) return wrote
-    const now = this.todo(id)
-    return now ? ok(now) : missing(`no todo ${id}`)
+    return fits.ok ? this.wrote(records, id, fields) : fits
   }
   private async moveOn(
     records: TodoRecords,
@@ -263,17 +263,17 @@ export class TodoStore {
       subtasks: subtasks.map((one) => ({ ...one, done: false })),
     })
     const before = records.fieldsOf(was.id)
-    const wrote = await this.write(records, [
-      { id: next.copy, fields: { ...kept, kind: KIND, created: now, doneAt: now, gone: false } },
-      { id: was.id, fields },
-    ])
-    if (!wrote.ok) return wrote
-    this.moved = [
-      ...this.moved.filter((one) => one.was.id !== was.id),
-      { was, copy: next.copy, before, after: { ...before, ...fields } },
-    ]
-    const moved = this.todo(was.id)
-    return moved ? ok(moved) : missing(`no todo ${was.id}`)
+    const wrote = await this.wrote(records, was.id, fields, {
+      id: next.copy,
+      fields: { ...kept, kind: KIND, created: now, doneAt: now, gone: false },
+    })
+    if (wrote.ok) {
+      this.moved = [
+        ...this.moved.filter((one) => one.was.id !== was.id),
+        { was, copy: next.copy, before, after: { ...before, ...fields } },
+      ]
+    }
+    return wrote
   }
   private async moveBack(records: TodoRecords, was: Todo, back: Moved): Promise<Result<Todo>> {
     const now = records.fieldsOf(was.id)
@@ -282,29 +282,22 @@ export class TodoStore {
       done: one.done || back.was.subtasks.some((old) => old.id === one.id && old.done),
     }))
     const next: InboxFields = { ...turned(now, back.after, back.before), ...fieldsOf({ subtasks }) }
-    const wrote = await this.write(records, [
-      { id: was.id, fields: Object.fromEntries(unlike(now, next).map((key) => [key, next[key] ?? null])) },
-      { id: back.copy, fields: { gone: true } },
-    ])
-    if (!wrote.ok) return wrote
-    this.moved = this.moved.filter((one) => one !== back)
-    const shown = this.todo(was.id)
-    return shown ? ok(shown) : missing(`no todo ${was.id}`)
+    const changed = Object.fromEntries(unlike(now, next).map((key) => [key, next[key] ?? null]))
+    const wrote = await this.wrote(records, was.id, changed, { id: back.copy, fields: { gone: true } })
+    if (wrote.ok) this.moved = this.moved.filter((one) => one !== back)
+    return wrote
   }
   async remove(id: string): Promise<Result<void>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
-    if (!this.held(id)) return missing(`no todo ${id}`)
+    if (!this.todo(id)) return missing(`no todo ${id}`)
     return this.write(records, [{ id, fields: { gone: true } }])
   }
   async restore(id: string): Promise<Result<Todo>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     if (records.fieldsOf(id)?.gone !== true) return missing(`no deleted todo ${id}`)
-    const wrote = await this.write(records, [{ id, fields: { gone: false } }])
-    if (!wrote.ok) return wrote
-    const back = this.todo(id)
-    return back ? ok(back) : missing(`no todo ${id}`)
+    return this.wrote(records, id, { gone: false })
   }
   async arrange(change: BoardChange): Promise<Result<Board>> {
     const records = await this.openRecords()
@@ -315,14 +308,10 @@ export class TodoStore {
   }
   readonly exchange = oneAtATime(() => this.exchanged())
   private async exchanged(): Promise<boolean> {
-    const server = this.server
-    const records = this.records
-    if (!server || !records || this.openedFor !== this.owner) return false
+    const { server, open } = this
+    if (!server || !open || open.owner !== this.owner) return false
     try {
-      const before = this.todos
-      const answered = await records.exchange(server)
-      if (records === this.records && this.todos !== before) this.channel?.postMessage('changed')
-      return answered
+      return await open.records.exchange(server)
     } catch (error) {
       this.world.warn(`the todos did not reach the account: ${String(error)}`)
       return false
