@@ -251,7 +251,7 @@
     )
     if (!change) return
     const moving: Pending = { row, from, to: { key: group.key, lane }, index }
-    moves = [...pending.filter((one) => rowKey(one.row) !== rowKey(row)), moving]
+    moves = [...pending, moving]
     said = `${row.file.basename} moved to ${columnName(group)}`
     const others = ids.filter((one) => one !== id).length
     const stored = (held(view?.orden.order, name)?.length ?? 0) > 0
