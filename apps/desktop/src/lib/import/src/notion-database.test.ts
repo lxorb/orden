@@ -37,6 +37,9 @@ describe('what a column holds', () => {
     expect(kindOf(['Yes', 'No', ''])).toBe('checkbox')
     expect(kindOf(['12', '3.5', '-1'])).toBe('number')
     expect(kindOf(['12', '007'])).toBe('text')
+    for (const kept of ['3.10', '12345678901234567890', '0.1234567890123456789', 'Infinity']) {
+      expect([kindOf(['12', kept]), valueAs('number', kept)], kept).toEqual(['text', kept])
+    }
     expect(kindOf(['March 4, 2026', 'May 1, 2026 9:00 AM'])).toBe('date')
     expect(kindOf([])).toBe('text')
   })
