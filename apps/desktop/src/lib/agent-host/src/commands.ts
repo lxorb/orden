@@ -1,4 +1,4 @@
-import { commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
+import { type AgentScope as Scope, commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
 import { appCommands, type Command } from '../../commands/src/api'
 import { type AgentAnswer, isExport, keptFromAgents, NOTE_TREE, NOTE_WRITES, undoes } from '../../automation/src/api'
 import { readable, seen } from '../../reader-verbs/src/api'
@@ -7,7 +7,6 @@ import { views } from '../../panes/src/api'
 import { nothingLockedWaits } from './deleted'
 import { readersView } from './reader-view'
 import { workspace } from '../../workspace/src/api'
-import type { AgentScope as Scope } from '@orden/contracts'
 import type { Category } from '../../agent-protocol/src/api'
 import {
   askCrate,
@@ -45,9 +44,19 @@ const ASKS: Record<string, Category> = {
   'zoom-reset': 'settings',
 }
 const WINDOW = new Set(['new-window', 'close-window', 'update', 'logs', 'themes-folder'])
-const SCREEN = new Set([
+const MAKES_NOTE = new Set([
+  'new-canvas',
+  'new-database',
+  'new-from-template',
+  'new-pages',
+  'new-unique',
+  'new-web-note',
+])
+const MOVES_VIEW = new Set([
+  ...MAKES_NOTE,
   'agents-panel',
   'always-on-top',
+  'ask-panel',
   'back',
   'close',
   'close-all',
@@ -57,25 +66,38 @@ const SCREEN = new Set([
   'deselect-all',
   'deselect-tab',
   'duplicate-tab',
+  'files',
   'focus-pane',
+  'fold-list',
+  'footnotes-panel',
   'forward',
   'full-window',
   'fullscreen',
   'graph',
   'history',
+  'hold-panel',
+  'links-panel',
   'move-tab-pane',
   'new',
   'new-website',
+  'outline-panel',
   'pin',
   'print',
+  'quick-question',
   'random-note',
   'reading',
   'region-next',
   'region-previous',
   'reopen',
+  'reveal',
+  'right-sidebar',
   'save-layout',
+  'scratchpad',
+  'search-space',
   'settings',
   'shortcuts',
+  'sidebar',
+  'space',
   'space-next',
   'space-previous',
   'spaces',
@@ -91,34 +113,8 @@ const SCREEN = new Set([
   'web-reload',
   'web-stop',
 ])
-const MAKES_NOTE = new Set([
-  'new-canvas',
-  'new-database',
-  'new-from-template',
-  'new-pages',
-  'new-unique',
-  'new-web-note',
-])
-const MAKES_SPACE = new Set(['space'])
-const PANELS = new Set([
-  'ask-panel',
-  'files',
-  'fold-list',
-  'footnotes-panel',
-  'hold-panel',
-  'links-panel',
-  'outline-panel',
-  'quick-question',
-  'reveal',
-  'right-sidebar',
-  'scratchpad',
-  'search-space',
-  'sidebar',
-])
 function movesTheView(id: string): boolean {
-  return (
-    SCREEN.has(id) || PANELS.has(id) || MAKES_NOTE.has(id) || MAKES_SPACE.has(id) || /^(view|space|layout)[.:]/.test(id)
-  )
+  return MOVES_VIEW.has(id) || /^(view|space|layout)[.:]/.test(id)
 }
 function scopesOf(id: string): readonly Scope[] | null {
   if (movesTheView(id)) return []

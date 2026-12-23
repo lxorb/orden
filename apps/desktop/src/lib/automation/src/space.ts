@@ -38,8 +38,18 @@ export function insidePath(asked: string): string {
   if (namesByShortName(safe)) throw new Error(`${asked} is a short name: give each name in full`)
   return safe
 }
-export function agentsMayAll(path: string, relative: string): void {
+export function pathIn(space: Space, relative: string): string {
+  const path = insideSpace(space.root, relative)
+  agentsMayAll(path, relative)
+  return path
+}
+function agentsMayAll(path: string, relative: string): void {
   if (!protection.agentsMayAll(path)) throw new Error(`${relative} is protected`)
+}
+export async function textAt(path: string, relative: string): Promise<string> {
+  const text = await workspace.noteText(path)
+  if (text === null) throw new Error(`there is no note at ${relative}`)
+  return text
 }
 export async function noteFor(args: Said, name = 'path', writing = false): Promise<Note> {
   const space = await (writing ? spaceToWrite : spaceFor)(args)
@@ -54,9 +64,6 @@ export async function noteFor(args: Said, name = 'path', writing = false): Promi
     return { relative, path, text: open.doc }
   }
   const relative = relativeIn(args, name)
-  const path = insideSpace(space.root, relative)
-  agentsMayAll(path, relative)
-  const text = await workspace.noteText(path)
-  if (text === null) throw new Error(`there is no note at ${relative}`)
-  return { relative, path, text }
+  const path = pathIn(space, relative)
+  return { relative, path, text: await textAt(path, relative) }
 }

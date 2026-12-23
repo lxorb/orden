@@ -12,6 +12,7 @@ import {
 } from '@orden/editor/agent-hands'
 import type { AgentAnswer } from '../../automation/src/api'
 import { views } from '../../panes/src/api'
+import { isRecord } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, docSource, done, need, Refused, namedTab } from '../../agent-verbs/src/api'
@@ -58,7 +59,7 @@ export function keepMarksOf(agents: ReadonlySet<string>): void {
   }
 }
 function placeIn(value: unknown, name: string): AgentPlace {
-  const record = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  const record = isRecord(value) ? value : {}
   const line = Number(record.line)
   const ch = Number(record.ch ?? 0)
   if (!Number.isFinite(line) || !Number.isFinite(ch)) {
@@ -70,7 +71,7 @@ function listOf(call: Call, name: string, most: number): Record<string, unknown>
   const value = call.args[name]
   if (!Array.isArray(value)) throw new Refused('bad_arguments', `say ${name}, a list`)
   if (value.length > most) throw new Refused('bad_arguments', `at most ${most} ${name}`)
-  return value.map((one) => (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>)
+  return value.map((one) => (isRecord(one) ? one : {}))
 }
 const SEVERITIES: readonly Severity[] = ['error', 'warning', 'info']
 export async function noteEditor(call: Call): Promise<AgentAnswer> {

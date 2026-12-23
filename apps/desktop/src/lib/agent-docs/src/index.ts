@@ -27,6 +27,7 @@ import { type NoteRead, readNote } from './read'
 export type { Agent } from './presence'
 export type { NoteRead } from './read'
 export { DocError } from './problem'
+export { whereIn } from './read'
 export { onTracks, trackedAgents, tracksAside, tracksOf } from './edit'
 workspace.fileOps.follow((op) => {
   if (op.op === 'moved') tracksMoved(op.from, op.to, op.root ?? undefined)

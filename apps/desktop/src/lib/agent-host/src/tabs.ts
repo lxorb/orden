@@ -16,11 +16,9 @@ import { isOnlineTab } from '../../online-terms/src/api'
 import { views } from '../../panes/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import { hostOf } from '@orden/scan/visits'
-import { agentMarks } from '../../workspace/src/api'
 import { apartOf } from '@orden/scan/shortcut'
-import type { Tab } from '../../documents/src/api'
-import { workspace } from '../../workspace/src/api'
-import { fileNamed, isDraft, isUnsaved } from '../../documents/src/api'
+import { agentMarks, workspace } from '../../workspace/src/api'
+import { fileNamed, isDraft, isUnsaved, type Tab } from '../../documents/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 import { ACTIVE_FOR, type ReaderTab } from '../../agent-protocol/src/api'
 import { TYPING } from '../../agent-docs/src/api'
@@ -30,6 +28,7 @@ import {
   done,
   maybe,
   need,
+  oneOf,
   text,
   writerOf,
   Refused,
@@ -49,11 +48,10 @@ import {
 } from '../../agent-verbs/src/api'
 import * as view from './reader-view'
 import { entryIn, moveFile } from './tree'
-import { notes } from './docs'
+import { notes, whereIn } from './docs'
 
 const LONGEST_SELECTION = 20_000
 const NEW_KINDS = ['note', 'canvas', 'pages', 'web', 'terminal', 'online'] as const
-type NewKind = (typeof NEW_KINDS)[number]
 function front(tab: Tab): boolean {
   return workspace.showing(tab.paneId)?.id === tab.id
 }
@@ -86,23 +84,7 @@ function tabOf(tab: Tab) {
 }
 function inNote(tab: Tab) {
   const view = views.of(tab.paneId)
-  if (!view || documentOf(view) !== tab.note.live) return null
-  const { state } = view
-  const { from, to, head } = state.selection.main
-  const caret = state.doc.lineAt(head)
-  const shown = view.visibleRanges
-  const selected = state.sliceDoc(from, Math.min(to, from + LONGEST_SELECTION))
-  return {
-    from,
-    to,
-    selected,
-    ...(to - from > LONGEST_SELECTION ? { truncated: true } : {}),
-    caret: { line: caret.number - 1, column: head - caret.from },
-    visible: {
-      from: state.doc.lineAt(shown[0]?.from ?? 0).number - 1,
-      to: state.doc.lineAt(shown.at(-1)?.to ?? state.doc.length).number - 1,
-    },
-  }
+  return view && documentOf(view) === tab.note.live ? whereIn(view, LONGEST_SELECTION) : null
 }
 async function selectionIn(tab: Tab): Promise<unknown> {
   if (tab.path !== null && !seen(tab.path)) return null
@@ -208,8 +190,7 @@ const MOVED: Readonly<Record<string, SettingsSectionId>> = {
 }
 function showSettings(call: Call): AgentAnswer {
   const asked = maybe(call, 'section') ?? 'general'
-  const section = SECTIONS.find((one) => one === (MOVED[asked] ?? asked))
-  if (!section) throw new Refused('bad_arguments', `section is one of ${SECTIONS.join(', ')}`)
+  const section = oneOf('section', MOVED[asked] ?? asked, SECTIONS)
   view.showSettings(call, section)
   return done({ settings: section })
 }
@@ -231,14 +212,8 @@ async function openSomething(call: Call): Promise<AgentAnswer> {
   const tab = place.open ? await view.openFile(call, path) : await view.openInSpace(call, place.space.id, path, link)
   return answered(tab, place)
 }
-function newKindOf(call: Call): NewKind {
-  const kind = maybe(call, 'kind') ?? 'note'
-  const found = NEW_KINDS.find((one) => one === kind)
-  if (!found) throw new Refused('bad_arguments', `kind is one of ${NEW_KINDS.join(', ')}`)
-  return found
-}
 async function newTab(call: Call): Promise<AgentAnswer> {
-  const kind = newKindOf(call)
+  const kind = oneOf('kind', maybe(call, 'kind') ?? 'note', NEW_KINDS)
   placeFor(call, null)
   await permitted(call, null, `A new ${kind} tab`)
   switch (kind) {

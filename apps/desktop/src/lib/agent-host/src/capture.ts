@@ -8,7 +8,6 @@ import { choices } from '../../modes/src/api'
 import { paperInches } from '../../files-out/src/api'
 import { notePath, invoke, isPicturePath, decoded } from '../../platform/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
-import { noteEdited, writing } from './written'
 import { CAPTURE_AS, type CaptureAs, type Overview } from '../../agent-protocol/src/api'
 import {
   askCrate,
@@ -20,6 +19,7 @@ import {
   maybe,
   need,
   needScope,
+  oneOf,
   Refused,
   judgedForWriting,
   onDisk,
@@ -29,7 +29,7 @@ import {
   tabsInReach,
   writableAt,
 } from '../../agent-verbs/src/api'
-import { made, madeOrChanged } from './notes'
+import { madeOrAdded } from './notes'
 import { freshPath } from './new-files'
 import { readable } from '../../reader-verbs/src/api'
 import { noteBehind } from '../../protect/src/api'
@@ -45,9 +45,6 @@ interface Page {
   title: string
   html: string
   file: Kept | null
-}
-function isShape(value: string): value is Shape {
-  return SHAPES.some((one) => one === value)
 }
 async function pageIn(call: Call, tab: string, shape: Shape): Promise<Page> {
   const reader = workspace.tabs.find((one) => one.id === tab && one.kind === 'web')
@@ -140,8 +137,7 @@ function stemOf(title: string): string {
   return words.trim().slice(0, 80) || 'Untitled'
 }
 export async function captureToNote(call: Call): Promise<AgentAnswer> {
-  const shape = maybe(call, 'as') ?? 'clip'
-  if (!isShape(shape)) throw new Refused('bad_arguments', `as is one of ${SHAPES.join(', ')}`)
+  const shape = oneOf('as', maybe(call, 'as') ?? 'clip', SHAPES)
   const place = placeOf(call)
   const folder = maybe(call, 'folder')
   const within = folder === null ? null : judgedForWriting(folder)
@@ -160,20 +156,8 @@ export async function captureToNote(call: Call): Promise<AgentAnswer> {
   const under = maybe(call, 'under')
   const title = page.title.trim() || page.url
   const section = `## ${asWords(title)}\n\n${shape === 'clip' ? `<${page.url}>\n\n` : ''}${body(words).replace(/^# .*\n+/, '')}`
-  const created = await madeOrChanged(
-    place,
-    relative,
-    async () => {
-      await made(place, relative, words, null)
-      return true
-    },
-    async () => {
-      const note = await writing(call, { place, relative })
-      await noteEdited(call, note, [{ at: under === null ? { end: true } : { heading: under }, insert_after: section }])
-      return false
-    },
-    call.deadline,
-  )
+  const at = under === null ? { end: true } : { heading: under }
+  const created = await madeOrAdded(call, { place, relative }, words, { at, insert_after: section })
   return done({ path: relative, space: place.space.id, source: page.url, created }, page.url)
 }
 async function attachment(place: Place, notePath: string, file: Kept): Promise<string> {

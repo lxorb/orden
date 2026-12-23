@@ -1,7 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
 import type { AgentAnswer } from '../../automation/src/api'
 import { notePath, invoke } from '../../platform/src/api'
-import { noteEdited, writing } from './written'
 import {
   permitted,
   type Call,
@@ -14,7 +13,7 @@ import {
   placeOf,
   writableAt,
 } from '../../agent-verbs/src/api'
-import { made, madeOrChanged } from './notes'
+import { madeOrAdded } from './notes'
 
 interface Line {
   at: number
@@ -77,13 +76,6 @@ export async function attachAgentLog(call: Call): Promise<AgentAnswer> {
   const name = call.caller.agent?.name ?? 'orden'
   const section = `## ${name}, ${day}\n\n${shown.map(lineOf).join('\n')}`
   await permitted(call, null, `Write the log of ${day} into ${shownPath(relative)}`)
-  await madeOrChanged(
-    place,
-    relative,
-    () => made(place, relative, `${section}\n`, null),
-    async () =>
-      noteEdited(call, await writing(call, { place, relative }), [{ at: { end: true }, insert_after: section }]),
-    call.deadline,
-  )
+  await madeOrAdded(call, { place, relative }, `${section}\n`, { at: { end: true }, insert_after: section })
   return done({ path: relative, calls: shown.length })
 }
