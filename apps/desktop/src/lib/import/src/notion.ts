@@ -383,7 +383,7 @@ function notionHtml(text: string): { html: string; meta: Meta } {
   table?.remove()
   for (const box of page.querySelectorAll('div.checkbox')) {
     const on = box.classList.contains('checkbox-on')
-    if (!box.nextElementSibling?.className.startsWith('to-do-children')) {
+    if (!box.nextElementSibling?.matches('[class^="to-do-children"]')) {
       box.replaceWith(on ? 'Yes' : 'No')
       continue
     }
