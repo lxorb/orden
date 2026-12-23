@@ -23,4 +23,13 @@ describe('a question the crate asks', () => {
       heard?.({ payload: { kind: 'asked', approval } })
     expect(asked).toEqual([said])
   })
+  test('is answered for the chat though the answer came before the chat waited for it', async () => {
+    const never = new AbortController().signal
+    await crateAnswers.asked({ agent: 'orden-cc', thread: 'thread-b' }, () => undefined)
+    heard?.({ payload: { kind: 'answered', approval: { id: 'q2', answer: 'allowed' } } })
+    expect(await crateAnswers.answered('q2', never)).toBe(true)
+    const waiting = crateAnswers.answered('q3', never)
+    heard?.({ payload: { kind: 'answered', approval: { id: 'q3', answer: 'denied' } } })
+    expect(await waiting).toBe(false)
+  })
 })

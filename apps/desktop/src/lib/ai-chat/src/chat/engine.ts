@@ -357,23 +357,20 @@ export function createApiEngine(setup: Setup): Engine {
     const over = new AbortController()
     const end = () => over.abort()
     signal.addEventListener('abort', end, { once: true })
-    const questioned = calls.some((call) => call.name === ASKS)
-    const unhear = !questioned
-      ? null
-      : await answers
-          .asked({ agent: agentOf(provider.id), thread: thread.id }, (asked) => {
-            if (!asked.questions) return
-            const part = turn.parts[askedAt(turn.parts, asked)]
-            const call = part?.kind === 'tool' ? calls.find((one) => one.id === part.id) : undefined
-            if (!call) return
-            replaced(call, { state: 'asking', result: askedResult(asked) })
-            void answers.answered(asked.id, over.signal).then(() => {
-              if (over.signal.aborted) return answers.answer(asked.id, false)
-              const shown = turn.parts.some((one) => one.kind === 'tool' && one.result?.approval === asked.id)
-              if (shown) replaced(call, { state: 'running' })
-            })
-          })
-          .catch(() => null)
+    const unhear = await answers
+      .asked({ agent: agentOf(provider.id), thread: thread.id }, (asked) => {
+        if (!asked.questions) return
+        const part = turn.parts[askedAt(turn.parts, asked)]
+        const call = part?.kind === 'tool' ? calls.find((one) => one.id === part.id) : undefined
+        if (!call) return
+        replaced(call, { state: 'asking', result: askedResult(asked) })
+        void answers.answered(asked.id, over.signal).then(() => {
+          if (over.signal.aborted) return answers.answer(asked.id, false)
+          const shown = turn.parts.some((one) => one.kind === 'tool' && one.result?.approval === asked.id)
+          if (shown) replaced(call, { state: 'running' })
+        })
+      })
+      .catch(() => null)
     const ran = Promise.all(
       calls.map(async (call) => {
         const ask = (args = call.args): Promise<ToolOutput> =>

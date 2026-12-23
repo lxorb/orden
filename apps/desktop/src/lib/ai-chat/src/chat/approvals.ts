@@ -1,4 +1,4 @@
-import { type AgentAsked, portOf } from '@orden/contracts'
+import { type AgentAsked, portOf, unawaited } from '@orden/contracts'
 import { actOf } from '../../../agent-protocol/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import type { Part, Question, ToolOutput } from '../../../ai-providers/src/api'
@@ -76,11 +76,47 @@ export async function replyTo(id: string, given: string[][] | null): Promise<voi
   const { opencode } = await import('../../../opencode-client/src/api')
   await (given ? opencode.answer(id, given) : opencode.dismiss(id))
 }
-async function heard(on: (payload: unknown) => void): Promise<() => void> {
-  if (!isDesktop) return () => undefined
-  const { listen } = await import('@tauri-apps/api/event')
-  return listen<unknown>('orden://agent', ({ payload }) => on(payload))
+type Asker = (id: string, approval: Record<string, unknown>) => void
+const askers = new Set<Asker>()
+interface Verdict {
+  said: Promise<boolean>
+  say: (allowed: boolean) => void
 }
+const verdicts = new Map<string, Verdict>()
+function verdictOf(id: string): Verdict {
+  let one = verdicts.get(id)
+  if (!one) {
+    let say: Verdict['say'] = () => undefined
+    const said = new Promise<boolean>((resolve) => (say = resolve))
+    one = { said, say }
+    verdicts.set(id, one)
+  }
+  return one
+}
+let listening: Promise<unknown> | null = null
+function listens(): Promise<unknown> {
+  if (!isDesktop) return Promise.resolve()
+  listening ??= import('@tauri-apps/api/event')
+    .then(({ listen }) =>
+      listen<unknown>('orden://agent', ({ payload }) => {
+        const { kind, approval } = questionIn(payload)
+        if (typeof approval.id !== 'string') return
+        if (kind === 'asked') for (const ask of askers) ask(approval.id, approval)
+        else if (kind === 'answered')
+          verdictOf(approval.id).say(approval.answer === 'allowed' || approval.answer === 'done')
+      }),
+    )
+    .catch((error: unknown) => {
+      listening = null
+      throw error
+    })
+  return listening
+}
+const aborted = (signal: AbortSignal) =>
+  new Promise<false>((resolve) => {
+    if (signal.aborted) resolve(false)
+    else signal.addEventListener('abort', () => resolve(false), { once: true })
+  })
 export const crateAnswers: Answers = {
   async answer(id, allow, always = false) {
     if (id.startsWith(OPENCODE)) {
@@ -105,49 +141,34 @@ export const crateAnswers: Answers = {
       await reader()?.gone(id, signal)
       return !signal.aborted
     }
-    return new Promise((resolve) => {
-      let done = false
-      let stop: (() => void) | null = null
-      const end = (allowed: boolean) => {
-        if (done) return
-        done = true
-        stop?.()
-        signal.removeEventListener('abort', aborted)
-        resolve(allowed)
-      }
-      const aborted = () => end(false)
-      signal.addEventListener('abort', aborted)
-      void heard((payload) => {
-        const { kind, approval } = questionIn(payload)
-        if (kind !== 'answered' || approval.id !== id) return
-        end(approval.answer === 'allowed' || approval.answer === 'done')
-      }).then((unlisten) => {
-        if (done) unlisten()
-        else stop = unlisten
-      })
-      if (signal.aborted) end(false)
-    })
+    unawaited(listens().catch(() => undefined))
+    return Promise.race([verdictOf(id).said, aborted(signal)]).finally(() => verdicts.delete(id))
   },
   async asked(of, on) {
     const theirs = (one: { agent?: unknown; thread?: unknown }) => one.agent === of.agent && one.thread === of.thread
     const unasked = await reader()?.asked((one) => {
       if (theirs(one)) on(readerAsked(one))
     })
-    const unheard = await heard((payload) => {
-      const { kind, approval } = questionIn(payload)
-      if (kind !== 'asked' || typeof approval.id !== 'string' || !theirs(approval)) return
+    const ask: Asker = (id, approval) => {
+      if (!theirs(approval)) return
       const words = (value: unknown) => (typeof value === 'string' ? value : '')
       on({
-        id: approval.id,
+        id,
         verb: words(approval.verb),
         category: words(approval.category),
         ...(words(approval.site) ? { site: words(approval.site) } : {}),
         ...(words(approval.summary) ? { summary: words(approval.summary) } : {}),
       })
-    })
-    return () => {
-      unasked?.()
-      unheard()
     }
+    askers.add(ask)
+    const end = () => {
+      unasked?.()
+      askers.delete(ask)
+    }
+    await listens().catch((error: unknown) => {
+      end()
+      throw error
+    })
+    return end
   },
 }
