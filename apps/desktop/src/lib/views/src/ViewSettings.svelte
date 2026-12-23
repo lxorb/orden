@@ -130,7 +130,7 @@
   <div class="shown">
     {#each listed as one (one)}
       {@const on = live.columns.includes(one)}
-      <div class="property" data-shown={on ? one : undefined}>
+      <div class="property orden-place" data-shown={on ? one : undefined}>
         <span
           class="grip"
           class:off={!on}
@@ -203,9 +203,10 @@
     white-space: nowrap;
   }
   .shown {
+    --place-gap: 2px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--place-gap);
   }
   .property {
     display: flex;

@@ -764,6 +764,39 @@ select option {
 .orden-tile.is-after::before {
   inset-inline-end: calc(-1 * var(--tile-gap) / 2 - 1px);
 }
+.orden-place.is-carried {
+  opacity: 0.45;
+}
+.orden-place:is(.is-before, .is-after) {
+  --place-edge: calc(var(--place-gap) / -2 - 1px);
+  position: relative;
+}
+.orden-place:is(.is-before, .is-after)::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.orden-place.is-before::before {
+  top: var(--place-edge);
+}
+.orden-place.is-after::before {
+  bottom: var(--place-edge);
+}
+.orden-place.is-across:is(.is-before, .is-after)::before {
+  inset: 0 auto;
+  width: 2px;
+  height: auto;
+}
+.orden-place.is-across.is-before::before {
+  left: var(--place-edge);
+}
+.orden-place.is-across.is-after::before {
+  right: var(--place-edge);
+}
 .orden-tile-face {
   --icon-md: var(--icon-lg);
   display: grid;

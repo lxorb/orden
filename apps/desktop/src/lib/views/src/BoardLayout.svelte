@@ -550,7 +550,7 @@
   {@const lane = laneKey === undefined ? null : groupName(laneKey)}
   {@const tone = toneOfGroup(group)}
   <div
-    class="column"
+    class="column orden-place is-across"
     class:washed={tone !== null && notes}
     class:closed={!carries}
     style:--wash={tone}
@@ -764,6 +764,7 @@
     margin: var(--space-2) 0 0;
   }
   .column {
+    --place-gap: var(--space-3);
     flex: none;
     display: flex;
     flex-direction: column;
@@ -834,30 +835,6 @@
       background: var(--surface-2);
       color: var(--text);
     }
-  }
-  .column:global(.is-carried) {
-    opacity: 0.45;
-  }
-  .column:global(.is-before),
-  .column:global(.is-after) {
-    position: relative;
-  }
-  .column:global(.is-before)::before,
-  .column:global(.is-after)::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    border-radius: 1px;
-    background: var(--accent);
-    pointer-events: none;
-  }
-  .column:global(.is-before)::before {
-    left: calc(var(--space-3) / -2 - 1px);
-  }
-  .column:global(.is-after)::after {
-    right: calc(var(--space-3) / -2 - 1px);
   }
   .column:global(.is-taking) {
     box-shadow: inset 0 0 0 1px var(--accent);
