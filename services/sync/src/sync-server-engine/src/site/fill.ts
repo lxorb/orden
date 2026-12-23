@@ -19,10 +19,11 @@ export async function fillFronts(env: Env): Promise<number> {
       const kept = await keepAssets(env, row, source, row.fresh === 1)
       return [
         forgetWords(env, row.id),
-        env.DB.prepare('update notes set front = ?, front_rev = ? where id = ?').bind(
+        env.DB.prepare('update notes set front = ?, front_rev = ? where id = ? and hash = ?').bind(
           writeFront(source),
           kept ? FRONT_REV : 0,
           row.id,
+          row.hash,
         ),
       ]
     }),

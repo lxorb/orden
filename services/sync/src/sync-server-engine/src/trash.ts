@@ -216,7 +216,9 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
     leftover(wordsLeftover(note.id)),
     forgetReminders(env, note.id),
     forgetPictures(env, note.id),
-    env.DB.prepare("update notes set size = 0, hash = '', paper = null, deleted_at = null where id = ?").bind(note.id),
+    env.DB.prepare(
+      "update notes set size = 0, hash = '', front = null, paper = null, deleted_at = null where id = ?",
+    ).bind(note.id),
     ...noteUnused(env, note.space_id, used, at),
     leftover(`rooms/${note.id}`),
     env.DB.prepare('delete from form_answers where note_id = ?').bind(note.id),

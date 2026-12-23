@@ -5,6 +5,7 @@ import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { sweepChats } from '../src/sync-server-chats/src/chats/sweep'
+import { fillFronts } from '../src/sync-server-engine/src/site/fill'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { saveNote } from '../src/sync-server-engine/src/notes'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
@@ -136,6 +137,17 @@ describe('a note purged from Recently deleted', () => {
     })
     expect(value.docs[0]).toMatchObject({ refused: 'gone' })
     expect(JSON.stringify(value)).not.toContain('PURGE')
+  })
+  test('leaves none of its words in its row, not even by a fill that had read them before', async () => {
+    const id = await purged()
+    const row = () => env.db.prepare('select front, hash from notes where id = ?').get(id)
+    expect(row()).toEqual({ front: null, hash: '' })
+    env.db.prepare("update notes set deleted = 0, hash = 'read' where id = ?").run(id)
+    env.justBefore(/update notes set front = \?/, () => {
+      env.db.prepare("update notes set deleted = 1, hash = '' where id = ?").run(id)
+    })
+    await fillFronts(env)
+    expect(row()).toEqual({ front: null, hash: '' })
   })
   test('has its room emptied at once, and the sweep still names it', async () => {
     const id = await purged()
