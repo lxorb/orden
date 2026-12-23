@@ -333,7 +333,7 @@
     if (to.tab === workspace.activeTabId) void workspace.walk(to.at, to.tab)
     else workspace.activate(to.tab)
   }
-  const listBehind = $derived(onPhone && !covered && !bare && !alone.on && workspace.spaces.length > 0)
+  const listless = $derived(workspace.restored && !workspace.spaces.length && !workspace.tabs.length)
   $effect(() => fullscreen.follow())
   $effect(() => {
     const host = middle
@@ -891,8 +891,8 @@
 
 {#snippet bar()}
   <Region name="title bar">
-    <BackLayer open={listBehind} onback={backAScreen} under>
-      <Titlebar panes={workspace.panes.wide} onpalette={showPalette} />
+    <BackLayer open={onPhone && !covered && !listless} onback={backAScreen} under>
+      <Titlebar panes={workspace.panes.wide} {listless} onpalette={showPalette} />
     </BackLayer>
   </Region>
 {/snippet}

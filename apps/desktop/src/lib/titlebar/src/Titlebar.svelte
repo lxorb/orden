@@ -18,9 +18,11 @@
   const {
     onpalette,
     panes = 0,
+    listless = false,
   }: {
     onpalette: () => void
     panes?: number
+    listless?: boolean
   } = $props()
   const BACK_MARK = 'M8.2 2.2 3.9 6.5l4.3 4.3'
   const MORE_MARK = 'M3 6.5h.1M6.5 6.5h.1M10 6.5h.1'
@@ -68,7 +70,6 @@
     else delete document.documentElement.dataset.lights
   })
   const sideHolds = $derived(!!workspace.openOn('left') && !viewport.drawer && workspace.panes.fills === null)
-  const listless = $derived(workspace.restored && !workspace.spaces.length && !workspace.tabs.length)
   const cornered = $derived(lights && !(workspace.panel && !viewport.drawer))
   const bare = $derived(!(isDesktop && !mac && modes.worn === 'orden'))
   $effect(() => (isDesktop ? shape.follow(currentWindow) : undefined))
