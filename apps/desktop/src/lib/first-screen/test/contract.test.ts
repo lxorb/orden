@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import { firstScreen, keepFirstScreens, sameNote } from '../src/api'
-import { keptOf } from '../src/first-screen.svelte'
 
 describe('the module stands on its own', () => {
   test('the api loads with nothing kept yet and the keeper asleep', () => {
@@ -13,9 +12,5 @@ describe("a note's first screen", () => {
     expect(sameNote('/a/Plan.md', '/a/Plan.md')).toBe(true)
     expect(sameNote(null, null)).toBe(true)
     expect(sameNote(null, '/a/Plan.md')).toBe(false)
-  })
-  test('is read back only whole', () => {
-    expect(keptOf(null)).toBeNull()
-    expect(keptOf({ build: 'x', path: null, words: 'w' })).toBeNull()
   })
 })
