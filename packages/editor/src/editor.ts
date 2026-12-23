@@ -28,16 +28,16 @@ import {
   type ImageSink,
   type Storing,
 } from './images'
-import { linkClicks, type LinkPress, linkOpener } from './links'
+import { linkClicks, type LinkPress, linkOpener, modifierWatch } from './links'
 import { tagClicks, tagOpener, type TagOpener } from './tag-press'
 import { coverMover, keptCoverExtension } from './live-preview/kept-cover'
 import { measuring } from './measure-again'
 import { noteTitle, type TitleMount, upIntoTitle } from './note-title'
 import { trustedMarkup } from './markup'
-import { wikilinks } from './wikilink'
 import { blockNamer } from './wikilink/block-namer'
 import { noteCarrier, noteDrops } from './wikilink/drop'
-import { type PreviewMount, previewEditor } from './wikilink/hover'
+import { noteClicks } from './wikilink/follow'
+import { notePreviews, type PreviewMount, previewEditor } from './wikilink/hover'
 import {
   type LinkWrite,
   linkWriter,
@@ -163,7 +163,9 @@ export function editorState(options: StateOptions): EditorState {
       ...(options.imageNotes ? [imageNotes.of(options.imageNotes)] : []),
       linkClicks,
       ...(openLink ? [linkOpener.of(openLink)] : []),
-      wikilinks(),
+      modifierWatch,
+      noteClicks,
+      notePreviews,
       noteIndexExtension(options.notes),
       trustedMarkup(options.trustedMarkup),
       ...(options.place ? [aiPlace.of(options.place)] : []),
