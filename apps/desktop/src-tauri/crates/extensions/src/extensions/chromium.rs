@@ -52,7 +52,7 @@ fn borrowed(app: &AppHandle, name: &str, address: &str, data: &WebData) -> Optio
     };
     Some(Page { label, origin: origin_of(address), shown })
 }
-fn origin_of(address: &str) -> String {
+pub fn origin_of(address: &str) -> String {
     address.split('/').take(3).collect::<Vec<_>>().join("/")
 }
 const UNREACHED: &str = "the engine's extensions could not be reached";
