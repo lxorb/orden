@@ -72,7 +72,7 @@ class Listing {
     const atStart = rows.length < limit && this.complete()
     return (span) => {
       const older = rows.filter((one) => one.message.seq < (firstOf(span) ?? Infinity))
-      return { rows: [...older, ...span.rows], atStart, atEnd: span.atEnd }
+      return older.length || atStart ? { rows: [...older, ...span.rows], atStart, atEnd: span.atEnd } : span
     }
   }
   async newer(): Promise<void> {
@@ -108,8 +108,9 @@ class Listing {
     where: { before?: number; around?: number; limit: number },
     enough: (rows: readonly Kept[]) => boolean,
   ): Promise<Kept[]> {
+    const more = () => this.host.engine.fill(this.chat).catch(() => false)
     let rows = await this.rows(where)
-    while (!enough(rows) && (await this.host.engine.fill(this.chat))) rows = await this.rows(where)
+    while (!enough(rows) && (await more())) rows = await this.rows(where)
     return rows
   }
   private rows(where: { before?: number; after?: number; around?: number; limit: number }) {
@@ -307,6 +308,7 @@ export class View extends Listing {
           return
         }
         void engine.sync(this.chat)
+        if (this.span.rows.length < OPENING) void this.older()
         if (this.untold) this.tellRead(this.untold)
       },
       ended: () => void engine.refresh(),
