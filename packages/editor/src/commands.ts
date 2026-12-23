@@ -16,7 +16,7 @@ import {
 } from '@codemirror/state'
 import { type Callout, calloutOf } from '@orden/markdown/callouts'
 import { blockIdOf } from '@orden/markdown/links'
-import { columnOf, holdersEnd, type Lead, leadOf, offsetAt, quoteEnd, quoteOf } from '@orden/markdown/lead'
+import { calloutEnd, columnOf, holdersEnd, type Lead, leadOf, offsetAt, quoteEnd, quoteOf } from '@orden/markdown/lead'
 import { taskAt } from '@orden/markdown/tasks'
 import { isWritten, writtenLine } from './block/span'
 import {
@@ -176,10 +176,13 @@ export function spansLines(state: EditorState, range: SelectionRange): boolean {
   const { from, to } = inside(state, range.from, range.to)
   return state.doc.lineAt(from).number !== state.doc.lineAt(to).number
 }
-const OPENS_WORDS = /^(?:\[![^\]\s]+\][+-]?[ \t]*|#{1,6}[ \t]+|\[\^[^\]\s]+\]:[ \t]*)/u
+const OPENS_WORDS = /^(?:#{1,6}[ \t]+|\[\^[^\]\s]+\]:[ \t]*)/u
 export function openingEnd(text: string): number {
-  const { marker, words } = leadOf(text)
-  return words + (marker ? 0 : (OPENS_WORDS.exec(text.slice(words))?.[0].length ?? 0))
+  const { quotes, marker, words } = leadOf(text)
+  if (marker) return words
+  const rest = text.slice(words)
+  const callout = quotes > 0 ? calloutEnd(rest) : 0
+  return words + (callout || (OPENS_WORDS.exec(rest)?.[0].length ?? 0))
 }
 function pastOpening(state: EditorState, start: number, end: number): number {
   const first = state.doc.lineAt(start)
@@ -228,14 +231,13 @@ interface Words {
   from: number
   text: string
 }
-const CALLOUT_MARK = /^\[![^\]\s]+\][+-]?[ \t]*/
 function inItemBody(state: EditorState, line: Line, words: number): boolean {
   const nodes = enclosing(syntaxTree(state).resolveInner(line.from + words, 1))
   return [...nodes].some((node) => node.name === 'ListItem' && node.from < line.from)
 }
 function wordsOfLine(state: EditorState, line: Line): Words {
   const { quote, indent, marker, item } = leadOf(line.text)
-  const callout = quote ? (CALLOUT_MARK.exec(line.text.slice(quote))?.[0].length ?? 0) : 0
+  const callout = quote ? calloutEnd(line.text.slice(quote)) : 0
   const headed = marker && /^#{1,6}(?:[ \t]|$)/.test(line.text.slice(item))
   const from = callout ? quote + callout : headed ? item : inItemBody(state, line, indent) ? indent : quote
   return { from: line.from + from, text: line.text.slice(from) }

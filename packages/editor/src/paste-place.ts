@@ -1,6 +1,6 @@
 import { EditorSelection, type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
-import { holdersEnd, isItem, leadOf, quoteEnd } from '@orden/markdown/lead'
+import { calloutEnd, holdersEnd, isItem, leadOf, quoteEnd } from '@orden/markdown/lead'
 import { enclosingNamed } from './nodes'
 import { everywhere, type Landing, plainAt, withLineFeeds } from './paste'
 
@@ -65,7 +65,6 @@ export function placed(state: EditorState, written: string): TransactionSpec {
 }
 const quoteDepth = (text: string): number => leadOf(text).quotes
 const unquoted = (line: string, marks: number): string => line.slice(quoteEnd(line, marks) ?? quoteEnd(line))
-const CALLOUT_HEAD = /^[ \t]*\[![^\]\s]+\]/
 function placedAt(state: EditorState, range: SelectionRange, written: string): Landing {
   const special = intoEmptyItem(state, range, written)
   if (special) return special
@@ -78,7 +77,7 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
   const gap = `\n${lead.trimEnd()}\n${lead}`
   const inFront = before.length === prefix.length
   const pastedDepth = inFront && quoteDepth(prefix) > 0 ? quoteDepth(written) : 0
-  const nested = CALLOUT_HEAD.test(unquoted(written, pastedDepth)) ? 0 : pastedDepth
+  const nested = calloutEnd(unquoted(written, pastedDepth).trimStart()) ? 0 : pastedDepth
   const text = nested
     ? written
         .split('\n')
