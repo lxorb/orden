@@ -2,17 +2,22 @@ import { bestContainer, extensionOf } from './container'
 
 const HANDOVER = 5_000
 const PATIENCE = 20_000
+export function closeMicrophone(stream: MediaStream): void {
+  for (const track of stream.getTracks()) track.stop()
+}
 export async function openMicrophone(): Promise<MediaStream> {
+  const opening = navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  })
   let ran = 0
+  const gaveUp = new Promise<never>((_resolve, reject) => {
+    ran = window.setTimeout(() => {
+      reject(new Error('That microphone could not be opened.'))
+      opening.then(closeMicrophone, () => undefined)
+    }, PATIENCE)
+  })
   try {
-    return await Promise.race([
-      navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      }),
-      new Promise<never>((_resolve, reject) => {
-        ran = window.setTimeout(() => reject(new Error('That microphone could not be opened.')), PATIENCE)
-      }),
-    ])
+    return await Promise.race([opening, gaveUp])
   } finally {
     window.clearTimeout(ran)
   }
@@ -51,7 +56,7 @@ export async function listen(piece: (blob: Blob, type: string) => void, full?: (
           recorder.onstop = () => done()
           recorder.stop()
         })
-      for (const track of stream.getTracks()) track.stop()
+      closeMicrophone(stream)
     },
   }
 }
