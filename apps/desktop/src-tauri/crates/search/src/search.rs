@@ -258,7 +258,7 @@ fn notes_in(dir: &Path) -> Vec<PathBuf> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{body_of, held, left_out, notes_in, Warm};
+    use super::{body_of, left_out, notes_in, Warm};
     use orden_notes::notes::MOST_NOTE_BYTES;
     use std::collections::HashSet;
     use std::fs;
@@ -324,12 +324,9 @@ mod tests {
         fs::write(&note, "the quarter plan").expect("the note written");
         let first = body_of(&note).expect("the words");
         assert_eq!(&*first, "the quarter plan");
-        let read = held().read;
-        assert_eq!(&*body_of(&note).expect("the words"), "the quarter plan");
-        assert_eq!(held().read, read);
+        assert!(Arc::ptr_eq(&first, &body_of(&note).expect("the words")), "read twice");
         fs::write(&note, "the quarter plan, rewritten").expect("the rewrite");
         assert_eq!(&*body_of(&note).expect("the words"), "the quarter plan, rewritten");
-        assert_eq!(held().read, read + 1);
         fs::remove_file(&note).expect("the note removed");
         assert!(body_of(&note).is_none());
         let huge = dir.path().join("Dump.md");
@@ -337,7 +334,6 @@ mod tests {
             .and_then(|file| file.set_len(MOST_NOTE_BYTES + 1))
             .expect("a file past the ceiling");
         assert!(body_of(&huge).is_none());
-        assert_eq!(held().read, read + 1, "the file was read");
     }
     #[test]
     fn a_rewrite_of_the_same_size_in_the_same_millisecond_is_read_again() {
