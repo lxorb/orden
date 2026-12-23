@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 import { render } from 'svelte/server'
 
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
