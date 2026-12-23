@@ -35,7 +35,7 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   'agent-rows': Component<{ open: string | null; onopen: (agent: string) => void }>
   'agent-session': Component<{ agent: string }>
   archive: Component
-  ask: Component<Goes & { wide?: boolean; tab?: Tab; onretry?: () => void }>
+  ask: Component<Goes & { wide?: boolean; tab?: Tab }>
   'chat-links': Component<{ path: string }>
   chats: Component
   'crash-ask': Component
