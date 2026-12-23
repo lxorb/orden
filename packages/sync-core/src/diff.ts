@@ -522,6 +522,10 @@ export function wordsKept(old: string, now: string): { at: number; other: number
     return word && there ? [{ at: word.at, other: there.at, length: word.text.length }] : []
   })
 }
+export function oneWordEdit(old: string, now: string): Edit[] {
+  const one = fold(old, now)
+  return one ? worded(old, now, [one]) : []
+}
 export function wordEdits(old: string, now: string): readonly Edit[] {
   return editsOf(compared(tokens(old), tokens(now)), 0)
 }
