@@ -295,6 +295,23 @@ describe('the panel’s chats', () => {
     await chat.openThread(made[0]?.id ?? '', false)
     expect(chat.thread?.title).toBe('Chat 0')
   })
+  test('show the one picked last, however long an earlier one takes to read', async () => {
+    const [plan, garden] = [await had('work', 'Quarterly plan', 5_000), await had('work', 'Garden', 4_000)]
+    const chat = await opened()
+    chat.newThread()
+    let read: () => void = () => undefined
+    slow.read = new Promise((resolve) => (read = resolve))
+    const first = chat.openThread(plan.id, false)
+    slow.read = null
+    await chat.openThread(garden.id, false)
+    read()
+    await first
+    expect(chat.thread?.id).toBe(garden.id)
+    const again = chat.openThread(plan.id, false)
+    chat.send('Water them')
+    await again
+    expect(chat.thread?.id).toBe(garden.id)
+  })
   test('stay as they are when the space changes: the open one, its draft, its space', async () => {
     const plan = await had('work', 'Quarterly plan', 5_000)
     await had('home', 'Garden', 4_000)

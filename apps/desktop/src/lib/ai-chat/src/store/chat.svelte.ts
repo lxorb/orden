@@ -391,6 +391,7 @@ class Chat implements Panel {
     void this.loadModels(provider)
   }
   private show(thread: Thread): void {
+    this.choices++
     if (thread !== this.open) this.editing = null
     const left = thread !== this.open && this.holding ? this.open : null
     if (left) this.holding = null
@@ -416,9 +417,11 @@ class Chat implements Panel {
     this.open = fresh
     this.redraw()
   }
+  private choices = 0
   async openThread(id: string, focus = true): Promise<void> {
+    const choice = ++this.choices
     const held = await this.held(id)
-    if (!held) return
+    if (!held || choice !== this.choices) return
     this.listing = false
     agentMarks.open = null
     this.show(held)
@@ -428,6 +431,7 @@ class Chat implements Panel {
     this.listing = false
     this.popover = null
     agentMarks.open = null
+    this.choices++
     const open = this.open
     if (open && !open.turns.length && !this.running.includes(open.id) && !this.queued[open.id]?.length) {
       this.focus()
@@ -744,8 +748,8 @@ class Chat implements Panel {
   }
   around: (() => Around) | null = null
   private say(text: string, chips: Mention[], around: Around): void {
-    const thread = this.open ?? this.fresh()
-    if (!this.open) this.show(thread)
+    const thread = this.ensure()
+    this.choices++
     this.enqueue(thread, { id: crypto.randomUUID(), text, chips, around })
   }
   private enqueue(thread: Thread, send: Queued): void {
