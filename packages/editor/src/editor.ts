@@ -27,6 +27,7 @@ import {
   type ImageSink,
   type Storing,
 } from './images'
+import { keyboardHelp } from './keyboard-help'
 import { linkClicks, type LinkPress, linkOpener, modifierWatch } from './links'
 import { tagClicks, tagOpener, type TagOpener } from './tag-press'
 import { coverMover, keptCoverExtension } from './live-preview/kept-cover'
@@ -149,6 +150,7 @@ export function editorState(options: StateOptions): EditorState {
       EditorView.lineWrapping,
       ...(options.coveredBelow ? [coveredBelow(options.coveredBelow)] : []),
       EditorView.contentAttributes.of({ class: 'orden-write' }),
+      keyboardHelp,
       syntaxHighlighting(ordenHighlightStyle),
       codeHighlighting,
       modeExtensions(text.length, options.readOnly === true),
