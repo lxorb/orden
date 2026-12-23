@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { FakeHolder } from './holder'
 
@@ -406,6 +407,24 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     close(page, one.tab)
     await vi.waitFor(() => expect(holder.runs('kept-1')).toBe(false))
     expect(holder.started('kept-1')).toBe(1)
+  })
+  test('a tab put back after a restart and never shown asks and ends its shell as a shown one does', async () => {
+    const before = await pageOf('before')
+    await running(before, 'unshown-1')
+    holder.reload('before')
+    holder.now('unshown-1', { program: 'make' })
+    const page = await pageOf('main')
+    const [one, twin] = [tabIn(page, 'unshown-1'), tabIn(page, 'unshown-1')]
+    await vi.waitFor(() => expect(page.desk.tabs).toContain(twin))
+    flushSync()
+    close(page, twin)
+    flushSync()
+    asked.stop = false
+    expect(await page.act(() => page.api.mayEnd([one]))).toBe(false)
+    expect(asked.titles).toEqual(['Stop what is running in bash?'])
+    expect(holder.runs('unshown-1')).toBe(true)
+    close(page, one)
+    await vi.waitFor(() => expect(holder.runs('unshown-1')).toBe(false))
   })
 })
 describe('a tab comes back with what its terminal showed', () => {
