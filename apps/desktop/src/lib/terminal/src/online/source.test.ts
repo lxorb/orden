@@ -38,8 +38,8 @@ vi.mock('../../../accounts/src/account.svelte', () => ({
 }))
 vi.mock('../../../sync-store/src/api', () => ({
   sync: {
-    get version() {
-      return seen.version
+    get first() {
+      return seen.version === 1 ? {} : null
     },
   },
 }))

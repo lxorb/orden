@@ -294,9 +294,15 @@ async function signIn() {
   account.email = 'me@example.com'
   expect(await account.verify('123456')).toBe(true)
 }
+function begun() {
+  inAWindow()
+  sync.start()
+  vi.clearAllTimers()
+}
 async function inStep() {
   await signIn()
   account.settled()
+  begun()
   await sync.pass()
 }
 async function passMuchLater() {
@@ -316,6 +322,7 @@ describe('signing in on a machine that already holds notes', () => {
     expect([account.signedIn, account.syncable, remote.calls]).toEqual([true, false, []])
     account.settled()
     expect(account.syncable).toBe(true)
+    begun()
     await sync.pass()
     expect(remote.calls).toEqual(['createSpace Notes', 'createNote Read me.md'])
     expect([names(), disk.get('/Account/Hello.md')]).toEqual([['Account', 'Notes'], HELLO])
@@ -418,7 +425,7 @@ describe('a space', () => {
     await inStep()
     await fake.invoke('delete_space', { path: '/Account' })
     holdSpaces()
-    await sync.run()
+    await sync.first?.run()
     expect(remote.calls).toEqual([])
   })
   test('whose folder was renamed here keeps its one space on the account, under the new name', async () => {
@@ -429,8 +436,8 @@ describe('a space', () => {
       disk.set(path.replace('/Account/', '/Journal/'), text)
     }
     holdSpaces({ ...workspace.spaces[0]!, name: 'Journal', root: '/Journal' })
-    await sync.renamed('/Account', '/Journal', 'Journal')
-    await sync.run()
+    await sync.first?.renamed('/Account', '/Journal', 'Journal')
+    await sync.first?.run()
     expect(remote.calls).toEqual(['renameSpace s-Account Journal'])
     expect([sync.remoteIdFor('/Journal'), sync.remoteIdFor('/Account')]).toEqual(['s-Account', null])
   })
@@ -443,6 +450,7 @@ describe('a space', () => {
       await new Promise((settle) => setTimeout(settle, 50))
       return createSpace(token, name)
     })
+    begun()
     await Promise.all([sync.pass(), sync.pass()])
     await vi.waitFor(() => expect(sync.passing).toBe(false))
     await sync.pass()
@@ -552,7 +560,7 @@ describe('what this machine remembers of the account', () => {
     remembered({ account: 'u1', mirrors })
     await started()
     await account.signOut()
-    await sync.renamed('/Notes', '/Renamed', 'Renamed')
+    await sync.first?.renamed('/Notes', '/Renamed', 'Renamed')
     expect([kept().account, Object.keys(kept().mirrors)]).toEqual(['u1', ['/Renamed']])
   })
   test('is found under the spelling this device gives the folder, and its notes come down', async () => {
@@ -580,6 +588,7 @@ describe('what this machine remembers of the account', () => {
       setItem(key, value)
     }
     vi.stubGlobal('localStorage', storage)
+    begun()
     await sync.pass()
     const { cursor, notes, dropped } = kept().mirrors['/Account'] ?? {}
     expect({ cursor, notes, dropped }).toEqual(left)
@@ -633,7 +642,7 @@ describe('the loop', () => {
     vi.spyOn(fake.api, 'changes').mockRejectedValue(new ApiError(401, 'unauthorized', null))
     const me = vi.spyOn(fake.api, 'me')
     if (body) me.mockRejectedValue(new ApiError(401, 'sign in first', body))
-    await sync.run()
+    await sync.first?.run()
     await vi.waitFor(() => expect(me).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(account.token).toBe(token))
     expect(sync.status).not.toBe('error')
@@ -714,8 +723,8 @@ describe('the second engine', () => {
     await machineWithNotes()
     await signIn()
     account.settled()
-    const passes = vi.spyOn(sync, 'pass')
     sync.start()
+    const passes = vi.spyOn(sync.first!, 'passNow')
     await vi.advanceTimersByTimeAsync(100)
     await vi.waitFor(() =>
       expect([passes.mock.calls.length > 0, sync.passing, sync.status]).toEqual([true, false, 'idle']),
@@ -726,7 +735,7 @@ describe('the second engine', () => {
     await launched()
     await vi.waitFor(() => expect(runner.start).toHaveBeenCalledTimes(1), 5000)
     await vi.advanceTimersByTimeAsync(300_000)
-    expect([sync.version, passes.mock.calls.length, runner.passNow.mock.calls.length]).toEqual([2, before, 0])
+    expect([sync.first, passes.mock.calls.length, runner.passNow.mock.calls.length]).toEqual([null, before, 0])
   })
 })
 async function mirrored(

@@ -16,18 +16,19 @@ providePort('sync.pairing', {
   },
 })
 const { account } = await import('../../accounts/src/api')
-const { sync } = await import('./sync.svelte')
+const { firstEngineFor } = await import('./first-engine.svelte')
 test('a space the account was let into is paired at the next pass, not a minute later (lxorb/orden-issues#1973)', async () => {
   account.token = 'session'
+  const engine = firstEngineFor({ id: 'u1', email: 'one@example.com', name: 'One' })
   account.loadSpaces = () => Promise.resolve()
-  sync.run = () => Promise.resolve(false)
-  await sync.pass()
+  engine.run = () => Promise.resolve(false)
+  await engine.passNow()
   expect(paired).toEqual([[]])
-  await sync.pass()
+  await engine.passNow()
   expect(paired).toEqual([[]])
   account.spaces = [{ id: 'let-in' }] as unknown as typeof account.spaces
-  await sync.pass()
+  await engine.passNow()
   expect(paired).toEqual([[], ['let-in']])
-  await sync.pass()
+  await engine.passNow()
   expect(paired).toEqual([[], ['let-in']])
 })

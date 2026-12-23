@@ -45,7 +45,7 @@ async function answeredFor(id: string, at: At, until: number): Promise<Term> {
 async function socketName(at: At, until: number): Promise<{ name: string } | { refused: string }> {
   const other = { refused: refusalWords('other') ?? '' }
   const { sync } = await import('../../../sync-store/src/api')
-  if (sync.version === 1) {
+  if (sync.first) {
     try {
       const held = sessionIn(await readText(at()))
       if (held) return { name: held }

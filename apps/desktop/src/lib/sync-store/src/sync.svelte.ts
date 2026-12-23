@@ -1,69 +1,29 @@
-import { type SignIn, type SpaceRole, account, arriving, GUEST_WAS } from '../../accounts/src/api'
-import {
-  without,
-  forget,
-  log,
-  keep,
-  amend,
-  stored,
-  storedText,
-  inFront,
-  pollDelay,
-  RECONCILE_INTERVAL,
-  isDesktop,
-  isNative,
-  joinPath,
-  rootedAt,
-  samePath,
-  within,
-  readText,
-} from '../../platform/src/api'
+import { account, type Account, arriving, GUEST_WAS, type SpaceRole } from '../../accounts/src/api'
+import { forget, isDesktop, joinPath, keep, log, storedText, within } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { untrack } from 'svelte'
-import { rooms } from '../../collab/src/api'
-import { modes } from '../../modes/src/api'
-import {
-  decidedHere,
-  type Folded,
-  type Joined,
-  MIRRORS_KEY,
-  type Mirror,
-  mirrorHolding,
-  newMirror,
-  notePass,
-  record,
-  backHere,
-  removedHere,
-  savedRecord,
-  type Tracked,
-  type Waiting,
-} from '../../sync-mirror/src/api'
+import { record } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
-import {
-  needPort,
-  providePort,
-  type SyncPairing,
-  type SyncWorkspacePort,
-  unawaited,
-  whenPortProvided,
-} from '@orden/contracts'
+import { needPort, providePort, whenPortProvided } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
-import { unixLines } from '../../documents/src/api'
+import { firstEngineFor } from './first-engine.svelte'
+import { owing } from './owing'
+import type { Light, Status } from './status'
 
-export type Status = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
-interface Light {
-  status: Status
-  lastError: string | null
-  lastSyncedAt: number | null
-}
 const VERSION = 'orden:sync-version'
-const NUDGE_DELAY = 2_000
 type Runner = (typeof import('../../sync-client/src/api'))['runner']
-const workspace = (): SyncWorkspacePort => needPort('sync.workspace')
+type FirstEngine = ReturnType<typeof firstEngineFor>
+type By = { first: FirstEngine; engine: null } | { first: null; engine: Runner }
 class Sync {
   readonly light = $state<Light>({ status: 'off', lastError: null, lastSyncedAt: null })
+  private by = $state.raw<By | null>(null)
+  private local: Runner | null = null
+  private generation = 0
+  private get running(): FirstEngine | Runner | null {
+    return this.by && (this.by.first ?? this.by.engine)
+  }
   private get shown(): Light {
-    return this.v2 ?? this.light
+    return this.running ?? this.light
   }
   get status(): Status {
     return this.shown.status
@@ -74,69 +34,24 @@ class Sync {
   get lastSyncedAt(): number | null {
     return this.shown.lastSyncedAt
   }
-  private mirrors = $state.raw<Record<string, Mirror>>({})
-  private moving = $state.raw<readonly { path: string; tracked: Tracked }[]>([])
-  private timer: (() => void) | null = null
-  private dueAt = 0
-  private running = false
-  private ticking = false
-  private owed = false
-  private spacesOwe = () => false
-  private quiet = 0
-  private reconciledAt = 0
-  private generation = 0
-  private first = false
-  private seen = false
-  private owner: string | null = null
-  private readonly pairing: SyncPairing = {
-    pairs: () =>
-      Object.values(this.mirrors).map((one) => ({
-        root: one.root,
-        spaceId: one.spaceId,
-        shared: one.shared,
-      })),
-    pair: (root, spaceId, shared) => {
-      this.mirrors[this.keyAt(root) ?? root] = newMirror(spaceId, root, shared)
-    },
-    unpair: (root) => {
-      this.mirrors = without(this.mirrors, this.keyAt(root) ?? root)
-    },
-    share: (root, shared) => {
-      const mirror = this.mirrorAt(root)
-      if (mirror) mirror.shared = shared
-    },
+  get first(): FirstEngine | null {
+    return this.by?.first ?? null
   }
-  private keyAt(root: string): string | undefined {
-    if (this.mirrors[root]) return root
-    return Object.keys(this.mirrors).find((key) => samePath(key, root))
-  }
-  private mirrorAt(root: string): Mirror | undefined {
-    const key = this.keyAt(root)
-    return key === undefined ? undefined : this.mirrors[key]
-  }
-  private respell(): void {
-    for (const space of workspace().spaces) {
-      const key = this.keyAt(space.root)
-      const mirror = this.mirrors[key ?? '']
-      if (key === undefined || !mirror || key === space.root) continue
-      mirror.root = space.root
-      this.mirrors = { ...without(this.mirrors, key), [space.root]: mirror }
-    }
-  }
-  version = $state<1 | 2>(1)
-  private v2 = $state.raw<Runner | null>(null)
-  private local: Runner | null = null
   get engine(): Runner | null {
-    return this.v2
+    return this.by?.engine ?? null
   }
-  private wantsV2(): boolean {
-    return !!account.guest || account.user?.syncVersion === 2 || storedText(VERSION) === '2'
+  get engineReady(): boolean {
+    return this.by !== null
+  }
+  get passing(): boolean {
+    return this.running?.passing ?? false
   }
   start() {
     this.generation++
     const mine = this.generation
     this.leaveLocal()
     const stopping = this.leaveEngine()
+    this.by = null
     if (!stopping) {
       this.begin()
       return
@@ -146,20 +61,24 @@ class Sync {
     })
   }
   private begin() {
-    const was = account.user ? storedText(GUEST_WAS) : null
-    if (!account.user || was === null) {
-      this.beginNow()
+    const { user, guest } = account
+    if (!user) {
+      if (guest) this.startSecond(null)
+      return
+    }
+    const was = storedText(GUEST_WAS)
+    if (was === null) {
+      this.beginFor(user)
       return
     }
     const mine = this.generation
-    void this.handedOver(was, account.user.id).then(() => {
-      if (mine === this.generation) this.beginNow()
+    void this.handedOver(was, user.id).then(() => {
+      if (mine === this.generation) this.beginFor(user)
     })
   }
   private async handedOver(guestId: string, userId: string): Promise<void> {
     try {
       const { runner } = await import('../../sync-client/src/api')
-      await known()
       await runner.handOver(guestId, userId)
     } catch (error) {
       log('warn', `sync: what the guest here left unsent was not handed over - ${String(error)}`)
@@ -167,42 +86,38 @@ class Sync {
       forget(GUEST_WAS)
     }
   }
-  private beginNow() {
-    if (this.wantsV2()) {
-      this.startV2()
-      return
-    }
-    this.startV1()
+  private beginFor(user: Account) {
+    if (user.syncVersion === 2 || storedText(VERSION) === '2') this.startSecond(user)
+    else this.startFirst(user)
   }
-  private leaveEngine(): Promise<void> | null {
-    this.timer?.()
-    this.timer = null
-    document.removeEventListener('visibilitychange', this.onVisibility)
-    window.removeEventListener('focus', this.onReturn)
-    if (!this.v2) return null
-    const runner = this.v2
-    this.v2 = null
-    return runner.stop()
+  private leaveEngine(): Promise<unknown> | null {
+    const { first, engine } = this
+    if (first) return first.rest()
+    if (!engine) return null
+    this.by = null
+    return engine.stop()
   }
-  private startV2() {
+  private startFirst(user: Account) {
+    const first = firstEngineFor(user)
+    this.by = { first, engine: null }
+    first.start()
+  }
+  private startSecond(user: Account | null) {
     const mine = this.generation
-    this.version = 2
     arriving.settled()
     void (async () => {
       await startup.turn('rooms')
       const { runner } = await import('../../sync-client/src/api')
-      await known()
       if (mine !== this.generation || !account.signedIn) return
-      if (account.user?.syncVersion !== 2 && !account.guest) {
+      if (user && user.syncVersion !== 2) {
         this.light.status = 'offline'
         if (!(await runner.walkBack(() => mine === this.generation))) return
         keep(VERSION, '1')
-        this.version = 1
-        this.startV1()
+        this.startFirst(user)
         return
       }
       keep(VERSION, '2')
-      this.v2 = runner
+      this.by = { first: null, engine: runner }
       await runner.start(account.guest?.id)
     })()
   }
@@ -226,25 +141,6 @@ class Sync {
       await runner.dropLocal()
     })()
   }
-  private startV1() {
-    this.version = 1
-    this.owner = account.user?.id ?? null
-    const held = this.load(this.owner)
-    this.mirrors = held.mirrors
-    this.seen = held.seen
-    this.quiet = 0
-    this.reconciledAt = 0
-    this.first = true
-    document.addEventListener('visibilitychange', this.onVisibility)
-    window.addEventListener('focus', this.onReturn)
-    if (this.seen) arriving.settled()
-    else arriving.begin()
-    this.owed = true
-    this.schedule(0)
-  }
-  get passing(): boolean {
-    return this.v2?.passing ?? this.running
-  }
   stop() {
     this.generation++
     const mine = this.generation
@@ -252,98 +148,21 @@ class Sync {
     void stopping.then(() => this.startLocal(mine))
     this.light.status = 'off'
   }
-  private notesOnTheirWay(): number {
-    let waiting = 0
-    for (const mirror of Object.values(this.mirrors)) {
-      if (mirror.cursor !== 0) continue
-      waiting += account.spaces.find((one) => one.id === mirror.spaceId)?.notes ?? 0
-    }
-    return waiting
-  }
-  private readonly pulling = new Set<string>()
-  private readonly toldUnwritten = new Set<string>()
   follow(op: FileOp): Promise<void> | undefined {
-    if (this.v2) return this.v2.follow(op)
-    if (this.local) return this.local.follow(op)
-    this.marked(op)
-    if (op.op !== 'moved') return undefined
-    if (this.pulling.has(`${op.from}\n${op.to}`)) return undefined
-    if (op.kind !== 'space') return this.moved(op.from, op.to)
-    const name = workspace().spaces.find((one) => samePath(one.root, op.to))?.name
-    return name === undefined ? undefined : this.renamed(op.from, op.to, name)
+    return (this.engine ?? this.local ?? this.first)?.follow(op)
   }
   marked(op: FileOp) {
-    if (this.v2 || this.local) return
-    const from = op.op === 'removed' ? op.path : op.op === 'moved' ? op.from : null
-    const to = op.op === 'created' ? op.path : op.op === 'moved' ? op.to : null
-    let marked = false
-    for (const mirror of Object.values(this.mirrors)) {
-      if (this.reads(mirror.spaceId)) continue
-      const stays = to !== null && within(mirror.root, to) !== null
-      if (from !== null && !stays && !op.outside && removedHere(mirror, from)) marked = true
-      if (to !== null && backHere(mirror, to)) marked = true
-    }
-    if (marked) this.save()
-  }
-  async renamed(from: string, to: string, name: string) {
-    const key = this.keyAt(from)
-    const mirror = key === undefined ? undefined : this.mirrors[key]
-    if (key === undefined || !mirror) return
-    mirror.root = to
-    this.mirrors = { ...without(this.mirrors, key), [to]: mirror }
-    this.save()
-    const { signIn } = account
-    const listed = account.spaces.find((one) => one.id === mirror.spaceId)
-    const { manages } = await import('../../sync-client/src/api')
-    if (listed && !manages(listed)) return
-    const owes = await owing(signIn)
-    if (owes) await owes.sendName(owes.signIn, owes.who, mirror.spaceId, name)
-  }
-  async moved(from: string, to: string) {
-    const { signIn } = account
-    if (!signIn) return
-    const moving = this.movingFrom(from, to)
-    if (moving.length) this.moving = [...this.moving, ...moving]
-    const held = new Set(record.clashes.map((one) => one.id))
-    try {
-      const { movedHere } = await notePass()
-      for (const mirror of Object.values(this.mirrors)) {
-        if (await movedHere(mirror, signIn, from, to, held, (one) => record.clash(one))) this.save()
-      }
-    } finally {
-      if (moving.length) this.moving = this.moving.filter((one) => !moving.includes(one))
-    }
-  }
-  decided(id: string, version: number) {
-    if (Object.values(this.mirrors).some((mirror) => decidedHere(mirror, id, version))) this.save()
-  }
-  private movingFrom(from: string, to: string): { path: string; tracked: Tracked }[] {
-    const out: { path: string; tracked: Tracked }[] = []
-    for (const mirror of Object.values(this.mirrors)) {
-      const was = within(mirror.root, from)
-      const now = within(mirror.root, to)
-      if (!was || !now) continue
-      for (const [path, tracked] of Object.entries(mirror.notes)) {
-        if (path !== was && !path.startsWith(`${was}/`)) continue
-        out.push({ path: joinPath(mirror.root, now + path.slice(was.length)), tracked })
-      }
-    }
-    return out
+    if (!this.local) this.first?.marked(op)
   }
   async forget(root: string, role: SpaceRole | null) {
     const { signIn } = account
     if (this.local) await this.local.forget(root)
     const spaceId = this.remoteIdFor(root)
     if (spaceId === null) return
-    const shared = !this.v2 && !!this.mirrorAt(root)?.shared
+    const shared = this.first?.shares(root) ?? false
     const theirs = shared || (role !== null && role !== 'owner')
     const mine = !shared && role === 'owner'
-    if (this.v2) {
-      await this.v2.forget(root)
-    } else {
-      this.mirrors = without(this.mirrors, this.keyAt(root) ?? root)
-      this.save()
-    }
+    await this.running?.forget(root)
     const owes = theirs || mine ? await owing(signIn) : null
     if (owes) await owes.endSpace(owes.signIn, owes.who, spaceId, theirs ? 'leave' : 'delete')
   }
@@ -354,321 +173,56 @@ class Sync {
     await owes.sendIcon(owes.signIn, owes.who, spaceId, { icon, tint })
     await account.loadSpaces().catch(() => undefined)
   }
-  wrote(path: string): void {
-    if (this.v2) void this.v2.wrote(path)
-    else if (this.local) void this.local.wrote(path)
-    else this.nudge()
-  }
-  mergeable(path: string): void {
-    const engine = this.v2 ?? this.local
-    engine?.mergeable(path)
-  }
-  nudge() {
-    if (this.v2) {
-      this.v2.nudge()
-      return
-    }
-    if (!this.timer) return
-    this.quiet = 0
-    this.owed = true
-    if (!this.ticking) this.schedule(Math.min(NUDGE_DELAY, Math.max(0, this.dueAt - Date.now())))
-  }
-  private readonly onVisibility = () => {
-    if (!document.hidden) this.onReturn()
-    else if (!this.owed) this.schedule()
-  }
-  private readonly onReturn = () => {
-    if (!this.timer) return
-    this.quiet = 0
-    this.reconciledAt = 0
-    this.schedule(0)
-  }
-  private schedule(delay = pollDelay(this.quiet, document.hidden)) {
-    this.timer?.()
-    this.dueAt = Date.now() + delay
-    this.timer = inFront(
-      () => void this.tick(),
-      delay,
-      () => this.owed || this.spacesOwe(),
-    )
-  }
-  private taken(): boolean {
-    const owed = this.owed
-    this.owed = false
-    return owed
-  }
-  private async tick() {
-    const mine = this.generation
-    const sending = this.taken()
-    let moved = false
-    this.ticking = true
-    try {
-      moved = await this.pass()
-    } catch (error) {
-      if (mine === this.generation) {
-        this.light.status = 'error'
-        this.light.lastError = error instanceof Error ? error.message : 'sync failed'
-      }
-    } finally {
-      this.ticking = false
-    }
-    if (mine !== this.generation) return
-    const nudged = this.owed
-    this.owed ||= sending && (this.light.status === 'error' || this.light.status === 'offline')
-    this.quiet = moved || nudged ? 0 : Math.min(this.quiet + 1, 8)
-    this.schedule(nudged ? NUDGE_DELAY : undefined)
-  }
-  get engineComing(): boolean {
-    return this.version === 2 && !this.v2
-  }
-  get engineReady(): boolean {
-    return !this.engineComing
-  }
-  async pass(): Promise<boolean> {
-    if (this.v2) return await this.v2.passNow()
-    if (this.engineComing) return false
-    const first = this.first
-    this.first = false
-    try {
-      this.spacesOwe = (await import('../../space-owed/src/api')).spacesOwe
-      await this.reconcile()
-      if (first) arriving.expect(this.notesOnTheirWay())
-      return await this.run()
-    } finally {
-      if (first) arriving.settled()
-    }
-  }
-  private async reconcile() {
-    const { signIn } = account
-    if (!signIn) return
-    this.respell()
-    const held = new Set(Object.values(this.mirrors).map((one) => one.spaceId))
-    const missing =
-      workspace().spaces.some((space) => !this.mirrors[space.root]) || account.spaces.some((one) => !held.has(one.id))
-    const due = Date.now() - this.reconciledAt >= RECONCILE_INTERVAL
-    if (!missing && !due) return
-    const mine = this.generation
-    try {
-      await account.loadSpaces()
-      this.reconciledAt = Date.now()
-    } catch {
-      return
-    }
-    if (mine !== this.generation || !signIn.stands()) return
-    await needPort('sync.pairing').pairSpaces(signIn, this.pairing)
-    this.save()
-  }
   async pushSpaceOrder() {
     const owes = await owing(account.signIn)
     if (!owes) return
-    const order = workspace()
+    const order = needPort('sync.workspace')
       .spaces.map((space) => this.remoteIdFor(space.root))
       .filter((id): id is string => !!id)
     if (!order.length) return
     await owes.sendOrder(owes.signIn, owes.who, order)
     await account.loadSpaces().catch(() => undefined)
   }
+  wrote(path: string): void {
+    const second = this.engine ?? this.local
+    if (second) void second.wrote(path)
+    else this.nudge()
+  }
+  mergeable(path: string): void {
+    const second = this.engine ?? this.local
+    second?.mergeable(path)
+  }
+  nudge() {
+    this.running?.nudge()
+  }
+  async pass(): Promise<boolean> {
+    return (await this.running?.passNow()) ?? false
+  }
   remoteIdFor(root: string): string | null {
-    if (this.v2) return this.v2.remoteIdFor(root)
-    return this.mirrorAt(root)?.spaceId ?? null
+    return this.running?.remoteIdFor(root) ?? null
   }
   roleKept(root: string): string | null {
-    if (this.v2) return this.v2.roleKept(root)
-    const mirror = this.mirrorAt(root)
-    return mirror && !mirror.shared ? 'owner' : null
-  }
-  private reads(spaceId: string): boolean {
-    return account.spaces.find((one) => one.id === spaceId)?.role === 'read'
+    return this.running?.roleKept(root) ?? null
   }
   async broughtBack(id: string, path: string): Promise<boolean> {
-    if (this.v2) return this.v2.broughtBack(id, path)
-    return this.tracked(path)?.id === id && (await this.holds(path))
+    return (await this.running?.broughtBack(id, path)) ?? false
   }
   pathOf(id: string): string | null {
-    if (this.v2) return this.v2.fileOf(id)
-    for (const mirror of Object.values(this.mirrors)) {
-      for (const [path, held] of Object.entries(mirror.notes)) {
-        if (held.id === id) return joinPath(mirror.root, path)
-      }
-    }
-    return null
+    return this.running?.fileOf(id) ?? null
   }
   entryIdAt(root: string, path: string): string | null {
-    return this.v2?.tracked(joinPath(root, path))?.id ?? null
+    return this.engine?.tracked(joinPath(root, path))?.id ?? null
   }
   entryPathOf(root: string, id: string): string | null {
-    const file = this.v2?.fileOf(id)
+    const file = this.engine?.fileOf(id)
     return file ? within(root, file) : null
   }
   tracked(path: string): { id: string; version: number; hash: string } | null {
-    if (this.v2) return this.v2.tracked(path)
-    for (const mirror of Object.values(this.mirrors)) {
-      const relative = within(mirror.root, path)
-      const held = relative === null ? undefined : mirror.notes[relative]
-      if (held) return { id: held.id, version: held.version, hash: held.hash }
-    }
-    const moving = this.moving.find((one) => samePath(one.path, path))?.tracked
-    return moving ? { id: moving.id, version: moving.version, hash: moving.hash } : null
+    return this.running?.tracked(path) ?? null
   }
   async holds(path: string, how: HoldCheck = {}): Promise<boolean> {
-    if (this.v2) return this.v2.holds(path, how)
-    for (const mirror of Object.values(this.mirrors)) {
-      const relative = within(mirror.root, path)
-      if (relative === null) continue
-      const { mirrorHolds } = await mirrorHolding()
-      return mirrorHolds(mirror, relative, path, how)
-    }
-    return false
+    return (await this.running?.holds(path, how)) ?? false
   }
-  private waiting(mirror: Mirror, joined: Joined): Waiting {
-    const open = new Set([...workspace().openPaths].flatMap((one) => within(mirror.root, one) ?? []))
-    return {
-      listed: (paths) => arriving.listing(paths),
-      notWritten: (path) => this.notWritten(joinPath(mirror.root, path)),
-      wrote: (path) => {
-        arriving.arrived()
-        void workspace().arrived(path)
-        void this.refresh(path, joined)
-      },
-      save: () => this.save(),
-      moved: async (from, to) => {
-        const key = `${from}\n${to}`
-        this.pulling.add(key)
-        try {
-          await workspace().fileMoved(from, to, 'file')
-          await workspace().undoneMoved(from, to)
-        } finally {
-          this.pulling.delete(key)
-        }
-      },
-      wanted: open,
-      rule: modes.conflicts,
-      clashed: (clash) => record.clash(clash),
-      held: record.held,
-      asked: (id) => record.clashes.find((one) => one.id === id)?.version,
-      kept: (path) => workspace().archivedIn(mirror.root, path),
-    }
-  }
-  private async refresh(path: string, joined: Joined) {
-    const id = this.tracked(path)?.id
-    if (id !== undefined && joined.has(id)) return
-    const shown = workspace().shownText(path)
-    if (shown === null) return
-    const content = await readText(path)
-    if (content === null || unixLines(content) === shown) return
-    if (id !== undefined) rooms.letGoUnreached(id)
-    await workspace().wroteHere(path)
-  }
-  private notWritten(path: string) {
-    if (this.toldUnwritten.has(path)) return
-    this.toldUnwritten.add(path)
-    void import('../../sync-client/src/api').then(({ unsynced }) => unsynced.show(path.split(/[\\/]/).pop() ?? path))
-  }
-  async run(): Promise<boolean> {
-    if (this.v2) return await this.v2.passNow()
-    if (this.running) this.owed = true
-    const { signIn } = account
-    if (this.running || !signIn) return false
-    const mine = this.generation
-    const joined: Joined = { has: (id) => rooms.carries(id), words: (id) => rooms.wordsOf(id) }
-    this.running = true
-    this.light.status = 'syncing'
-    this.light.lastError = null
-    let moved = false as boolean
-    let shown = false as boolean
-    try {
-      const { pull, push } = await notePass()
-      const { eachDue } = await import('../../sync-client/src/api')
-      this.respell()
-      const mirrors = new Map(Object.values(this.mirrors).map((one) => [one.root, one]))
-      await eachDue(
-        new Set(mirrors.keys()),
-        () => true,
-        async (root) => {
-          const mirror = mirrors.get(root)
-          if (!mirror) return
-          if (rootedAt(workspace().spaces, mirror.root) === undefined) return
-          const waiting = this.waiting(mirror, joined)
-          if (await pull(mirror, signIn, joined, waiting)) {
-            moved = true
-            if (samePath(mirror.root, workspace().activeSpace?.root)) shown = true
-          }
-          if (this.reads(mirror.spaceId)) return
-          const sending = {
-            held: record.held,
-            papers: isNative,
-            ...(waiting.asked ? { asked: waiting.asked } : {}),
-            ...(waiting.rule ? { rule: waiting.rule } : {}),
-            ...(waiting.clashed ? { clashed: waiting.clashed } : {}),
-            refused: (path: string) => this.notWritten(joinPath(mirror.root, path)),
-            folded: ({ kept, gone }: Folded) => {
-              void this.refresh(kept, joined)
-              void workspace().fileGone(gone, 'file')
-              if (samePath(mirror.root, workspace().activeSpace?.root)) shown = true
-            },
-          }
-          if (await push(mirror, signIn, joined, sending)) moved = true
-          mirror.dropped = false
-        },
-      )
-      unawaited(
-        import('../../sync-client/src/api')
-          .then((one) => one.papersCarrying())
-          .then(({ carryNow, mirroredPages }) =>
-            carryNow(() => mirroredPages(Object.values(this.mirrors), workspace().spaces, (id) => this.reads(id))),
-          ),
-      )
-      if (shown) await workspace().loadTree()
-      if (moved) await workspace().leaveTheWelcomeNote()
-      this.seen = true
-      this.save()
-      if (mine !== this.generation) return moved
-      this.light.lastSyncedAt = Date.now()
-      this.light.status = Object.keys(this.mirrors).length ? 'idle' : 'off'
-    } catch (error) {
-      this.save()
-      if (mine !== this.generation) return moved
-      if (account.signedOutBy(error)) {
-        this.light.status = 'offline'
-        return moved
-      }
-      this.light.status = 'error'
-      this.light.lastError = error instanceof Error ? error.message : 'sync failed'
-    } finally {
-      this.running = false
-    }
-    return moved
-  }
-  private load(accountId: string | null): { mirrors: Record<string, Mirror>; seen: boolean } {
-    const saved = savedRecord(stored(MIRRORS_KEY))
-    if (!saved) return { mirrors: {}, seen: false }
-    if (saved.whose !== null && saved.whose !== accountId) return { mirrors: {}, seen: false }
-    return { mirrors: saved.mirrors, seen: saved.seen }
-  }
-  private save() {
-    this.mirrors = { ...this.mirrors }
-    if (this.write(this.mirrors)) return
-    if (this.write(withoutCaches(this.mirrors))) {
-      log('warn', 'sync: storage is full, so the note caches went and the cursors stayed')
-      return
-    }
-    log('error', 'sync: storage would take no cursors, so the next pass reads the account again')
-  }
-  private write(mirrors: Record<string, Mirror>): boolean {
-    return amend(MIRRORS_KEY, () => ({ account: this.owner, seen: this.seen, mirrors }))
-  }
-}
-function withoutCaches(mirrors: Record<string, Mirror>): Record<string, Mirror> {
-  const out: Record<string, Mirror> = {}
-  for (const [root, mirror] of Object.entries(mirrors)) {
-    out[root] = { ...mirror, notes: {}, files: {}, dropped: true }
-  }
-  return out
-}
-async function owing(signIn: SignIn | null) {
-  const owed = await import('../../space-owed/src/api')
-  const who = owed.holder()
-  return signIn?.stands() && who ? { ...owed, signIn, who } : null
 }
 function known(): Promise<void> {
   if (account.signedIn || !account.signIn) return Promise.resolve()
@@ -698,8 +252,8 @@ providePort('sync.store', {
   roleKept: (root) => sync.roleKept(root),
   pathOf: (id) => sync.pathOf(id),
   idOf: (path) => sync.tracked(path)?.id ?? null,
-  moved: (from, to) => sync.moved(from, to),
-  decided: (id, version) => sync.decided(id, version),
+  moved: (from, to) => sync.first?.moved(from, to),
+  decided: (id, version) => sync.first?.decided(id, version),
   entryIdAt: (root, path) => sync.entryIdAt(root, path),
   entryPathOf: (root, id) => sync.entryPathOf(root, id),
 })

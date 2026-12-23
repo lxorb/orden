@@ -22,8 +22,9 @@ vi.stubGlobal('document', { ...listening, hidden: false })
 vi.stubGlobal('window', listening)
 test('a pass fetches the file of a tab that waits for its words first', async () => {
   account.token = 'session'
+  account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
   sync.start()
-  await sync.run()
+  await sync.first?.run()
   expect(pull).toHaveBeenCalledOnce()
   expect(pull.mock.calls[0]?.[3]).toMatchObject({ wanted: new Set(['waiting.md']) })
 })
