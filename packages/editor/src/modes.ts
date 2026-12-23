@@ -205,14 +205,12 @@ export const setModes = (view: EditorView, settings: Partial<ModeSettings>) =>
   view.dispatch({ effects: modeEffects(settings) })
 export const setSourceMode = (view: EditorView, source: boolean) => setModes(view, { source })
 export const setReadOnlyMode = (view: EditorView, readOnly: boolean) => setModes(view, { readOnly })
-export function setMeasure(view: EditorView, rem: number) {
-  view.dom.style.setProperty('--measure', `${rem}rem`)
+function shape(view: EditorView, property: string, value: string) {
+  view.dom.style.setProperty(property, value)
   remeasure(view)
 }
-export function setLineHeight(view: EditorView, height: number) {
-  view.dom.style.setProperty('--leading-content', String(height))
-  remeasure(view)
-}
+export const setMeasure = (view: EditorView, rem: number) => shape(view, '--measure', `${rem}rem`)
+export const setLineHeight = (view: EditorView, height: number) => shape(view, '--leading-content', String(height))
 export function remeasure(view: EditorView) {
   if (view.dom.isConnected) measureAgain(view)
 }
