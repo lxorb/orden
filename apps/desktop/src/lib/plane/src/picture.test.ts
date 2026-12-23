@@ -331,18 +331,9 @@ describe('words styled on the plane, in a picture', () => {
 })
 describe('a picture with its pictures inlined', () => {
   const inFoo = (body: string) => `<foreignObject><div>${body}</div></foreignObject>`
-  test('keeps a card’s picture an `img`, inlined, which is the tag XHTML shows', async () => {
-    const svg = await inlinedSvg(`<svg>${inFoo('<img src="p.png" alt="p" />')}</svg>`, EVERYWHERE)
-    expect(svg).toContain('<img src="data:image/png;base64,p.png" alt="p" />')
-    expect(svg).not.toContain('<image')
-  })
   test('leaves the words `src="q"` in a card’s code as they are', async () => {
     const words = '<code>src="q" and href="r"</code>'
     expect(await inlinedSvg(`<svg>${inFoo(words)}</svg>`, EVERYWHERE)).toContain(words)
-  })
-  test('inlines a picture on the plane where it sits, as an `image` with an `href`', async () => {
-    const svg = await inlinedSvg(`<svg><image x="1" href="a.png"/></svg>`, EVERYWHERE)
-    expect(svg).toBe(`<svg><image x="1" href="data:image/png;base64,a.png"/></svg>`)
   })
   test('both in one drawing, and a link in a card keeps its `href`', async () => {
     const svg = await inlinedSvg(

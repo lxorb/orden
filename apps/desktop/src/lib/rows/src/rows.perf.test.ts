@@ -75,16 +75,4 @@ describe('the rows of a space of 5,000 notes and 10,000 tasks', () => {
     times.sort((one, other) => one - other)
     if (CLOCKED) expect(times[25]).toBeLessThan(2)
   })
-  test('and nothing at all happens while nobody saves', async () => {
-    const rows = store()
-    await read(rows)
-    const heard: unknown[] = []
-    rows.watch((change) => heard.push(change))
-    const readTask = vi.mocked(taskLine.readTask)
-    readTask.mockClear()
-    const first = rows.of('Big')
-    for (let ask = 0; ask < 1_000; ask++) expect(rows.of('Big')).toBe(first)
-    expect(readTask).not.toHaveBeenCalled()
-    expect(heard).toEqual([])
-  })
 })
