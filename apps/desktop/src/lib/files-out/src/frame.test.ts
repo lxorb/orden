@@ -20,7 +20,7 @@ afterEach(() => {
 })
 describe('printing on an iPhone', () => {
   test('hands the page and its paper to the system print sheet', async () => {
-    await printOnPhone('<p>hello</p>', PAGE)
+    await printOnPhone(new Blob(['<p>hello</p>']), PAGE)
     expect(world.asked).toEqual([
       {
         command: 'print_page',
@@ -36,11 +36,11 @@ describe('printing on an iPhone', () => {
     expect(new TextDecoder().decode(sent as Uint8Array)).toBe('<p>h\u00e9llo</p>')
   })
   test('says no paper when the caller knows none', async () => {
-    await printOnPhone('<p>hello</p>')
+    await printOnPhone(new Blob(['<p>hello</p>']))
     expect(world.asked[0]?.args?.page).toBeNull()
   })
   test('lets the caller go when the sheet cannot be shown', async () => {
     world.refuse = true
-    await expect(printOnPhone('<p>hello</p>', PAGE)).resolves.toBeUndefined()
+    await expect(printOnPhone(new Blob(['<p>hello</p>']), PAGE)).resolves.toBeUndefined()
   })
 })

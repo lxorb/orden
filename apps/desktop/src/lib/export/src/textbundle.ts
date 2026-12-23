@@ -19,18 +19,17 @@ const info = (): string =>
 export interface BundleOptions {
   link?: (link: FoundLink) => string | null
 }
-export function bundleFiles(source: string, pictures: readonly Picture[], options: BundleOptions = {}): Entry[] {
+export function noteFiles(path: string, source: string, pictures: readonly Picture[], options: BundleOptions): Entry[] {
   const inside = new Map(pictures.map((picture) => [picture.src, `${ASSETS}/${addressOf(picture.name)}`]))
-  const text = toMarkdown(source, {
-    ...(options.link ? { link: options.link } : {}),
-    picture: (src) => inside.get(src) ?? null,
-  })
   return [
-    { path: 'info.json', body: info() },
-    { path: 'text.md', body: text },
+    { path, body: toMarkdown(source, { ...options, picture: (src) => inside.get(src) ?? null }) },
     ...pictures.map((picture) => ({ path: `${ASSETS}/${picture.name}`, body: picture.bytes })),
   ]
 }
+export const bundleFiles = (source: string, pictures: readonly Picture[], options: BundleOptions = {}): Entry[] => [
+  { path: 'info.json', body: info() },
+  ...noteFiles('text.md', source, pictures, options),
+]
 function addressOf(name: string): string {
   return name.replace(/[%#?]/g, (one) => `%${one.charCodeAt(0).toString(16).toUpperCase()}`)
 }

@@ -19,19 +19,30 @@ vi.mock('../../platform/src/tauri', async (original) => {
 vi.mock('./image', () => ({ toImages: () => Promise.resolve([new Uint8Array([1])]) }))
 vi.mock('../../files-out/src/api', async (original) => ({
   ...(await original<typeof import('../../files-out/src/api')>()),
-  chooseTarget: (...args: unknown[]) => {
-    given.push(args[3])
-    return Promise.resolve(null)
-  },
   deliver: (_name: string, _extension: string, _label: string, payload: Payload, answer: unknown) => {
     handed.push(payload)
     given.push(answer)
     return Promise.resolve('/out/Trip.md')
   },
-  printPlaced: (sheet: string) => {
+}))
+vi.mock('../../files-out/src/save', async (original) => ({
+  ...(await original<typeof import('../../files-out/src/save')>()),
+  chooseTarget: (...args: unknown[]) => {
+    given.push(args[3])
+    return Promise.resolve(null)
+  },
+}))
+vi.mock('../../files-out/src/frame', async (original) => ({
+  ...(await original<typeof import('../../files-out/src/frame')>()),
+  printInFrame: (sheet: string) => {
     printed.push(sheet)
     return Promise.resolve()
   },
+}))
+vi.mock('../../platform/src/bytes', async (original) => ({
+  ...(await original<typeof import('../../platform/src/bytes')>()),
+  fileBytes: (path: string) =>
+    path.includes('gone') ? Promise.reject(new Error('gone')) : Promise.resolve(new Uint8Array([1])),
 }))
 vi.mock('./pictures', async (original) => ({
   ...(await original<typeof import('./pictures')>()),

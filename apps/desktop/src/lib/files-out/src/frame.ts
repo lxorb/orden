@@ -6,12 +6,11 @@ export interface PaperInches {
   margin: number
   landscape: boolean
 }
-export const pageBytes = async (page: string | Blob): Promise<Uint8Array> =>
-  typeof page === 'string' ? new TextEncoder().encode(page) : new Uint8Array(await page.arrayBuffer())
-export function printOnPhone(html: string | Blob, page?: PaperInches): Promise<void> {
+export function printOnPhone(html: Blob, page?: PaperInches): Promise<void> {
   if (printsOut()) return printOut(html, page).then(() => undefined)
-  return pageBytes(html)
-    .then((bytes) => invoke('print_page', { bytes, page: page ?? null }))
+  return html
+    .arrayBuffer()
+    .then((bytes) => invoke('print_page', { bytes: new Uint8Array(bytes), page: page ?? null }))
     .then(
       () => undefined,
       () => undefined,
