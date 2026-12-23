@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/disk'
 import { brokeAsMeant } from '../../../../../test/invariants'
 
-vi.hoisted(() => vi.stubGlobal('window', { __TAURI_INTERNALS__: {} }))
+vi.hoisted(() => vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: {} })))
 const disk = vi.hoisted(() => {
   const files = new Map<string, string | Uint8Array>()
   const dirs = new Set<string>(['/spaces'])
@@ -834,7 +834,7 @@ describe('a kept space whose index cannot be read', () => {
   })
 })
 describe('a kept space whose index reads again', () => {
-  test('tells the person while it cannot be read, and has every listener read it whole once it can', async () => {
+  test('tells the person while it cannot be read, and has every listener read it whole once it can, at the latest when the person comes back to the window', async () => {
     const { hearInternal } = await (await import('../api')).keptMounts()
     const { busy } = await import('../../../ui-kit/src/api')
     const folder = '/spaces/.orden/Plans'
@@ -860,9 +860,10 @@ describe('a kept space whose index reads again', () => {
       return stop
     })
     expect(scans).toEqual([])
+    window.dispatchEvent(new Event('focus'))
+    await vi.waitFor(() => expect(scans).toEqual([true]))
     const tree = await call<{ children: { name: string }[] }>('read_tree', { root })
     expect(tree.children.map((one) => one.name)).toEqual(['Plan.md'])
-    expect(scans).toEqual([true])
     stop?.()
   })
 })

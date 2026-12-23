@@ -49,11 +49,14 @@ export async function mountInternal(
   }
   told(opened.now)
   opened.readable(told)
+  const again = () => void opened.fresh().catch(() => undefined)
+  window.addEventListener('focus', again)
   count += 1
   const web = `/internal-${String(count)}`
   const unmount = mountRows(web, internalRows(opened, web))
   const unroot = mountRoot({ root, web, folder: opened })
   return () => {
+    window.removeEventListener('focus', again)
     unroot()
     unmount()
     opened.close()
