@@ -130,10 +130,10 @@ def the_notes_own_menu(page: Page) -> None:
     page.locator(".cm-line", has_text="first para").click()
     by_menu(page, "Duplicate")
     DRIVE.wait_for(
-        page, f"{WS}.active.note.latest.split('first para here').length === 3", "Duplicate of the caret's block"
+        page, f"{WS}.active.note.text.split('first para here').length === 3", "Duplicate of the caret's block"
     )
     DRIVE.check(
-        page.evaluate(f"() => {WS}.active.note.latest.split('last words').length") == 2, "another block was duplicated"
+        page.evaluate(f"() => {WS}.active.note.text.split('last words').length") == 2, "another block was duplicated"
     )
 @DRIVE.part(**DESK)
 def the_palette_and_the_spaces(page: Page) -> None:

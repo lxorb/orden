@@ -1,4 +1,5 @@
 import type { SharedDoc } from '@orden/editor'
+import type { Tab } from '../../../documents/src/api'
 import { withinSpace } from '../../../platform/src/api'
 import { views } from '../../../panes/src/api'
 import { protection } from '../../../protect/src/api'
@@ -6,12 +7,15 @@ import { workspace } from '../../../workspace/src/api'
 import type { Front, Picked } from './gather'
 import type { Mention } from './mentions'
 
-export function noteInFront(root: string | null): Front | null {
+export function tabInFront(root: string | null): { path: string; tab: Tab } | null {
   const tab = workspace.panelTab
   if (tab?.kind !== 'note' || !tab.path || !root) return null
   const path = withinSpace(root, tab.path)
-  if (path === null) return null
-  return { path, name: tab.shown, text: tab.note.latest }
+  return path === null ? null : { path, tab }
+}
+export function noteInFront(root: string | null): Front | null {
+  const held = tabInFront(root)
+  return held && { path: held.path, name: held.tab.shown, text: held.tab.doc }
 }
 export function selectionHere(): { text: string; picked: Picked | null } {
   const text = views.chosen > 0 ? views.selectedText() : ''

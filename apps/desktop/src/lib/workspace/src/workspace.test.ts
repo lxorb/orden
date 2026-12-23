@@ -3057,7 +3057,6 @@ describe('two opens of one path', () => {
     release()
     await both
     workspace.documentAt('/space/a.md')!.readFromDisk('# a, from elsewhere')
-    workspace.flush()
     for (const note of over('/space/a.md')) {
       expect(note.text).toBe('# a, from elsewhere')
       expect(note.dirty).toBe(false)

@@ -145,7 +145,7 @@ export class OpenDocuments {
     const kind = path === null ? null : isPagesTarget(path) ? 'pages' : isCanvasTarget(path) ? 'canvas' : null
     if (path === null || kind === null || kind === note.wants) return
     if (!TAB_KINDS[note.wants].plane) return
-    this.show(this.make({ kind, path, name: note.name, text: note.latest, dirty: note.dirty, waits: note.waits }), note)
+    this.show(this.make({ kind, path, name: note.name, text: note.text, dirty: note.dirty, waits: note.waits }), note)
   }
   async arranging<T>(run: () => Promise<T>): Promise<T> {
     this.arrangements++

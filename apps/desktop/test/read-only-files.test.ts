@@ -107,7 +107,7 @@ async function opened(path: string) {
 }
 type Note = Awaited<ReturnType<typeof opened>>
 const arrives = (note: Note, words: string) =>
-  note.live.arrived([{ from: note.latest.length, to: note.latest.length, insert: words }])
+  note.live.arrived([{ from: note.text.length, to: note.text.length, insert: words }])
 const late = async (note: Note, path: string, caught: string) => {
   const now = files.get(path) ?? ''
   await downFor(note, path)(caught, { kind: 'text', text: now, token: tokenOf(now) }).catch(() => null)
@@ -180,7 +180,7 @@ describe('an open note in a space shared to be read', () => {
     theirs.add('/theirs')
     await act(note)
     await settle()
-    expect([files.get(path), note.latest, note.dirty]).toEqual([onDisk, shown, dirty])
+    expect([files.get(path), note.text, note.dirty]).toEqual([onDisk, shown, dirty])
   })
   test('in any order of arrivals, the person’s changes, takings in and late saves, the file only ever holds what arrived, in order', async () => {
     fakeTime()
@@ -202,16 +202,16 @@ describe('an open note in a space shared to be read', () => {
           arrives(note, ` A${String(n)}`)
           allowed.push(`${theirs()} A${String(n)}`)
         },
-        typed: (n) => note.replace(`MINE${String(n)} ${note.latest}`, true),
-        typedBack: () => note.replace(note.latest.replace(/ A\d+|MINE\d+ /, ''), true),
+        typed: (n) => note.replace(`MINE${String(n)} ${note.text}`, true),
+        typedBack: () => note.replace(note.text.replace(/ A\d+|MINE\d+ /, ''), true),
         byTool(n) {
           const words = `MINE${String(n)} `
-          note.edited([{ from: 0, to: 0, insert: words }], words + note.latest)
+          note.edited([{ from: 0, to: 0, insert: words }], words + note.text)
           void workspace.saveNow(note, path)
         },
         tookWhole() {
           files.set(path, theirs())
-          const [base, mine] = [note.onDisk ?? '', note.latest]
+          const [base, mine] = [note.onDisk ?? '', note.text]
           note.tookWhole(mine === base ? theirs() : mergedOn(base, mine, theirs()))
         },
         readAgain() {
@@ -219,8 +219,8 @@ describe('an open note in a space shared to be read', () => {
           files.set(path, theirs())
           note.readFromDisk(theirs())
         },
-        caught: () => caught.push(note.latest),
-        lateSave: () => late(note, path, caught[next(caught.length || 1)] ?? note.latest),
+        caught: () => caught.push(note.text),
+        lateSave: () => late(note, path, caught[next(caught.length || 1)] ?? note.text),
         settle,
         waits: () => elapse(next(2000)),
       }

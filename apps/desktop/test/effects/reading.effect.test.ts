@@ -46,11 +46,13 @@ const tab = {
   get doc() {
     return world.doc
   },
+  get drawn() {
+    return world.doc
+  },
   note: {
     get revision() {
       return world.revision
     },
-    flush: () => undefined,
   },
 }
 vi.mock('../../src/lib/workspace/src/api', () => ({

@@ -58,7 +58,7 @@ test('words the disk refused in a note opened from Essentials are there after a 
   expect(disk.files.get(B)).toBe('# b\n')
   await startAgain()
   expect(workspace.active?.path).toBe(B)
-  expect(workspace.active?.note.latest).toBe('# b\nTYPED WORDS\n')
+  expect(workspace.active?.note.text).toBe('# b\nTYPED WORDS\n')
 })
 test('every open tab comes back as what it was, with the same one in front', async () => {
   await workspace.open(A)
@@ -86,7 +86,7 @@ test('words of an Essential whose file is gone come back as a draft in the strip
     disk.files.delete(B)
   })
   expect(open()).toEqual([{ path: null, essential: null }])
-  expect(workspace.tabs[0]?.note.latest).toBe('# b\nTYPED WORDS\n')
+  expect(workspace.tabs[0]?.note.text).toBe('# b\nTYPED WORDS\n')
 })
 test('a closed Essential reopens as itself', async () => {
   await workspace.open(A)

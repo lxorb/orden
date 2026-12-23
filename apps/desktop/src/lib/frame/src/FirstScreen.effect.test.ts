@@ -24,7 +24,7 @@ test.each([
   const tab = workspace.openUnsaved('note', 'there', 'Untitled')
   tab.note.reads = reads
   flushSync()
-  expect(tab.note.latest).toBe(words)
+  expect(tab.note.text).toBe(words)
   expect(firstScreen.typed).toBeNull()
   workspace.close(tab.id, false)
   await unmount(drawn)

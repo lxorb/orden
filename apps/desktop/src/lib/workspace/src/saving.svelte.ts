@@ -104,13 +104,9 @@ export class Saving {
   rolesChanged() {
     for (const note of this.ws.documents) if (note.dirty) this.owed(note)
   }
-  flush() {
-    for (const note of this.ws.documents) note.flush()
-  }
   wordsNow() {
     flushTableEdits()
     surfacesToWords()
-    this.flush()
   }
   restoreVersion(text: string, target?: Tab) {
     const note = (target ?? this.ws.active)?.note
@@ -296,7 +292,6 @@ export class Saving {
     }
   }
   get worthKeeping(): { key: string; path: string; text: string; revision: number }[] {
-    this.flush()
     const out: { key: string; path: string; text: string; revision: number }[] = []
     for (const note of this.ws.documents) {
       const path = note.path
@@ -307,7 +302,7 @@ export class Saving {
   }
   private async writeOne(write: Write, waited: boolean): Promise<Told> {
     const { note } = write
-    note.flush()
+    note.draw()
     const asked = note.path
     if (asked === null || !holdsWords(note.kind)) return { kind: 'gone', why: 'it has no file of words' }
     const content = note.text

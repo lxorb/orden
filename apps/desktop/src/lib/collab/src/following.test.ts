@@ -25,6 +25,7 @@ vi.mock('./who', () => ({
 let ended = false
 const session = vi.hoisted(() => ({ signIn: null as SyncSignIn | null, name: null, rechecked: 0, listed: 0 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
+  SETTINGS_HEARD: 'orden:settings-heard',
   account: Object.assign(session, {
     forgetWithSession: () => undefined,
     holdsNoAccount: () => undefined,
@@ -100,7 +101,6 @@ function carry(socket: Socket, server: Server) {
   }
 }
 function words(note: Doc): string {
-  note.flush()
   return note.text
 }
 async function digestOf(text: string): Promise<string> {
@@ -326,7 +326,6 @@ describe('a writer made a reader while the note is open in its room', () => {
     const server = new Server('# A\n')
     const socket = await following(note, server)
     note.live.replace('# A\ntyped after it was made a reader\n')
-    note.flush()
     socket.take()
     socket.went(NOW_READS)
     expect(session.listed).toBe(1)
@@ -366,7 +365,6 @@ describe('a file put into a note whose room cannot be reached (#541)', () => {
     server.doc.getText(TEXT).insert(4, 'from the phone\n')
     rooms.letGoUnreached('note-1')
     note.replace(server.file, false)
-    note.flush()
     expect(socket.stopped).toBe(true)
     const again = sockets.latest()
     expect(again).not.toBe(socket)
@@ -504,14 +502,12 @@ describe('a room the service threw away and will build again', () => {
       const server = new Server('# A\n')
       const socket = await following(note, server)
       note.live.replace('# A\ntyped in the room\n')
-      note.flush()
       carry(socket, server)
       expect(server.file).toBe('# A\ntyped in the room\n')
       socket.went(1012)
       expect(socket.stopped).toBe(true)
       expect(rooms.carries('note-1')).toBe(false)
       note.live.replace('# A\ntyped in the room\nand after it went\n')
-      note.flush()
       const rebuilt = new Server('# A\ntyped in the room\n')
       const back = sockets.latest()
       back.arrive()
@@ -534,7 +530,6 @@ describe('a room the service threw away and will build again', () => {
       const server = new Server('# A\n')
       const socket = await following(note, server)
       note.live.replace('# A\ntyped in the room\n')
-      note.flush()
       carry(socket, server)
       socket.went(1012)
       const rebuilt = new Server('# A\nfrom the phone\n')
@@ -558,7 +553,6 @@ describe('a room the service threw away and will build again', () => {
       const socket = await following(note, server)
       socket.went(1012)
       note.live.replace('# A\ntyped while it was away\n')
-      note.flush()
       const rebuilt = new Server('# A\nand something from the phone\n')
       const back = sockets.latest()
       back.arrive()

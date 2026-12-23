@@ -47,7 +47,7 @@ def at(page: Page, name: str) -> str:
 def same(a: Page, b: Page) -> None:
     for page in (a, b):
         DRIVE.wait_for(page, CLEAN, "every word written")
-    said = [page.evaluate(f"() => {WS}.active.note.latest") for page in (a, b)]
+    said = [page.evaluate(f"() => {WS}.active.note.text") for page in (a, b)]
     DRIVE.check(said[0] == said[1], f"the two windows hold different words: {said}")
 def insert(page: Page, words: str, end: bool) -> None:
     page.evaluate(
@@ -80,7 +80,7 @@ def each_hears_the_other(browser: Browser) -> None:
     insert(b, "LATE-B ", False)
     a.evaluate(f"async (path) => {WS}.remove(path, false)", path)
     DRIVE.wait_for(b, f"!{WS}.files.some((one) => one.name === 'Both.md')", "a note deleted in A gone from B's list")
-    DRIVE.wait_for(b, f"{WS}.tabs.some((one) => one.note.latest.includes('LATE-B'))", "the words B had not written yet")
+    DRIVE.wait_for(b, f"{WS}.tabs.some((one) => one.note.text.includes('LATE-B'))", "the words B had not written yet")
     b.evaluate(f"async () => {{ await {WS}.writesSettled(); await {WS}.loadTree() }}")
     DRIVE.check(
         not b.evaluate(f"() => {WS}.files.some((one) => one.name === 'Both.md')"), "a note deleted in A came back when B typed"

@@ -130,7 +130,7 @@ export class Mirror {
     }
     const note = this.note
     if (!note) return
-    const mine = note.latest
+    const mine = note.text
     const disk = note.onDisk
     const said = await this.line.ask('live-meet', { id: this.id, mine, ...baseOf(note) })
     const met = metOf(said)
@@ -139,9 +139,9 @@ export class Mirror {
     if (this.gone() || !met) return
     askedLast.delete(note)
     this.metWith(met)
-    turn('words', this.doc, mine, note.latest, MINE)
+    turn('words', this.doc, mine, note.text, MINE)
     const text = this.doc.getText(TEXT)
-    const change = fold(note.latest, text.toJSON())
+    const change = fold(note.text, text.toJSON())
     if (change) note.live.arrived([change])
     this.unbind = bind(note.live, text, () => !this.left)
     this.present()
@@ -272,7 +272,7 @@ export class Mirrors {
       const still = wanted.get(key)
       if (still?.id === mirror.id && mirror.holds(still.shown)) continue
       const { id, joined, note } = mirror
-      if (joined && note) givenLast.set(note, { to: this.leader, id, words: note.latest })
+      if (joined && note) givenLast.set(note, { to: this.leader, id, words: note.text })
       mirror.leave()
       this.held.delete(key)
     }

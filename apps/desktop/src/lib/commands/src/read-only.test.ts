@@ -47,7 +47,7 @@ describe('the note in front', () => {
       path: NOTE,
       doc: '',
       name: 'Plan.md',
-      note: { path: NOTE, kind: 'note', text: '', latest: '' },
+      note: { path: NOTE, kind: 'note', text: '' },
     } as never)
     vi.spyOn(workspace, 'canRenameFromTab').mockReturnValue(true)
     vi.spyOn(workspace, 'shownSpaces', 'get').mockReturnValue([

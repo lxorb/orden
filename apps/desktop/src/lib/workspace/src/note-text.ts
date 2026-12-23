@@ -16,7 +16,6 @@ export interface HoldsNotes extends HoldsOpen {
   readonly notes: Entry[]
   readonly documents: NoteDoc[]
   readonly undone: FileActions
-  flush(): void
   loadTree(): Promise<void>
   persist(): unknown
 }
@@ -38,7 +37,6 @@ export async function retagNotes(ws: HoldsNotes, from: string, to: string | null
   return replaceInNotes(ws, changes)
 }
 export async function noteText(ws: HoldsNotes, path: string): Promise<string | null> {
-  ws.flush()
   const open = ws.documentAt(path)
   if (open) return open.text
   return readText(path)

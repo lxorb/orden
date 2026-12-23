@@ -116,7 +116,7 @@ def under_the_pen(page: Page) -> None:
     drawn_again(page, "a stroke under the pen", look, still(page, look))
     page.mouse.move(x + 160, y, steps=10)
     page.mouse.up()
-    strokes = f"JSON.parse({WS}.active.note.latest).orden.ink"
+    strokes = f"JSON.parse({WS}.active.note.text).orden.ink"
     DRIVE.wait_for(page, f"{strokes}.length === 3", "the stroke to be written")
     across = page.evaluate(f"() => {strokes}.at(-1).points.filter((_, at) => at % 6 === 0)")
     DRIVE.check(max(across) - min(across) > 150, f"the stroke was cut to {max(across) - min(across):.0f}")

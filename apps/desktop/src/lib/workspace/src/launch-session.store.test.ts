@@ -141,7 +141,7 @@ async function allIn(workspace: Workspace) {
     await last
     await settle()
   } while (last !== workspace.persisted)
-  return workspace.tabs.map((tab) => tab.note.latest)
+  return workspace.tabs.map((tab) => tab.note.text)
 }
 async function goodLaunch() {
   held.stopAt = -1
@@ -224,13 +224,13 @@ describe('a persist while the session is coming back', () => {
     held.stuck = null
     await workspace.reopenClosed()
     const note = workspace.active!.note
-    expect(note.latest).toContain(CLOSED)
+    expect(note.text).toContain(CLOSED)
     await workspace.writesSettled()
     note.replace('base\n', true)
     await workspace.writesSettled()
     answer()
     await allIn(workspace)
-    expect([note.latest, disk.files.get(own)]).toEqual(['base\n', 'base\n'])
+    expect([note.text, disk.files.get(own)]).toEqual(['base\n', 'base\n'])
   })
   test('a launch that fails keeps what it read for the next', async () => {
     freshRound()
@@ -263,7 +263,7 @@ describe('a persist while the session is coming back', () => {
     await restoring
     const paths = workspace.tabs.map((tab) => tab.path)
     expect(paths.filter((one) => one === `${ONE}/gap.md`)).toHaveLength(1)
-    expect(workspace.tabs.map((tab) => tab.note.latest)).toContain(DRAFT)
+    expect(workspace.tabs.map((tab) => tab.note.text)).toContain(DRAFT)
   })
   test.each([
     [
@@ -309,6 +309,6 @@ describe('a persist while the session is coming back', () => {
     workspace.persist()
     expect(session()).toContain(IN_A_SET.trim())
     await sets.wake()
-    expect(workspace.tabs.map((tab) => tab.note.latest)).toContain(IN_A_SET)
+    expect(workspace.tabs.map((tab) => tab.note.text)).toContain(IN_A_SET)
   })
 })

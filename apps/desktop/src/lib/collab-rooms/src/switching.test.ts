@@ -28,7 +28,6 @@ class Server {
   }
 }
 function words(note: InstanceType<typeof NoteDoc>): string {
-  note.flush()
   return note.text
 }
 function paneOn(note: InstanceType<typeof NoteDoc>) {

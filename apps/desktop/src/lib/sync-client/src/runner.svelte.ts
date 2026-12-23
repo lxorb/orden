@@ -1124,7 +1124,7 @@ class Runner {
           op.kind === 'folder' || !holdsDocument(kindOfName(op.path))
             ? {}
             : document
-              ? { text: document.latest }
+              ? { text: document.text }
               : disk && (await wordsToKeep(disk, op.path))
         const mergeable = this.mergeables.delete(op.path) ? '' : undefined
         const back = op.back ? await engine.restored(op.path, op.back) : false

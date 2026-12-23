@@ -70,7 +70,6 @@ async function unloadAll(going: readonly Tab[], stay: Tab | null): Promise<void>
   if (!going.length || !(await mayLose(going))) return
   stepAside(going, stay)
   await tick()
-  workspace.flush()
   await workspace.writesSettled()
   const parks: Promise<void>[] = []
   for (const one of going) {

@@ -193,7 +193,6 @@ export class CanvasStore implements PlaneSurface {
   static change(note: NoteDoc, tabs: readonly Tab[], change: (canvas: Canvas) => Canvas, aside = false): boolean {
     const store = CanvasStore.drawing(note, tabs)
     if (store) return aside ? store.relinked(change) : store.edit(change)
-    note.flush()
     const before = readCanvas(note.text)
     const after = stamped(before, change(before), Date.now())
     if (after !== before) note.replace(writeCanvas(after))

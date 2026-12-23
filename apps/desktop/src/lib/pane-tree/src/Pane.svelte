@@ -116,7 +116,7 @@
   const stacking = $derived(columns.length > 1 && columns.some((one) => one.id === tab?.id))
   const KEPT = 6
   const emptyFolder = (one: Tab) =>
-    !!one.note.shared && !one.note.text.trim() && (sharedWithYou.trees[one.note.shared]?.notes.length ?? 0) > 1
+    !!one.note.shared && !one.note.drawn.trim() && (sharedWithYou.trees[one.note.shared]?.notes.length ?? 0) > 1
   const inEditor = (one: Tab) =>
     one.kind === 'note' && !one.reading && !protection.locked(noteBehind(one)) && !emptyFolder(one)
   const keepsAlive = (one: Tab) => !one.coming && !protection.locked(noteBehind(one))
@@ -256,7 +256,7 @@
   function resolveImage(src: string, from: Tab, wikilink = false): string {
     if (from.note.shared !== null && !isRemote(src))
       return sharedWithYou.picture(from.note.shared, src, wikilink) ?? src
-    return notePicture(src, from.path, from.doc, wikilink)
+    return notePicture(src, from.path, from.drawn, wikilink)
   }
   function nameBlock(path: string, line: number, from: Tab): Promise<string | null> {
     return links.nameBlock(path, line, from.path)

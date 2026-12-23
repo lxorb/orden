@@ -41,7 +41,7 @@ async function opened(words: string) {
   return workspace.tabs[0]!.note
 }
 function change(note: Awaited<ReturnType<typeof opened>>, words: string) {
-  note.edited([{ from: 0, to: note.latest.length, insert: words }], words)
+  note.edited([{ from: 0, to: note.text.length, insert: words }], words)
 }
 function account() {
   const offers: string[] = []

@@ -37,8 +37,7 @@ export async function convertSyntax() {
           ],
         })
   if (!where) return
-  const notes =
-    where === 'note' && open?.path ? [{ path: open.path, text: (workspace.flush(), open.doc) }] : await everyNote()
+  const notes = where === 'note' && open?.path ? [{ path: open.path, text: open.doc }] : await everyNote()
   const { changes, rewrites } = syntaxChanges(notes, names)
   if (!rewrites) {
     await prompt.confirm({
@@ -55,7 +54,6 @@ export async function convertSyntax() {
   if (sure) await workspace.replaceInNotes(changes)
 }
 async function everyNote(): Promise<{ path: string; text: string }[]> {
-  workspace.flush()
   const found: { path: string; text: string }[] = []
   for (const entry of workspace.notes) {
     if (protection.locked(entry.path)) continue

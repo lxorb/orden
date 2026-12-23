@@ -55,7 +55,7 @@
   const words = $derived.by(() => {
     if (kind !== 'note' || !isMarkdownPath(path)) return null
     const tab = workspace.tabs.find((one) => one.path === path)
-    return tab ? wordsIn(tab.doc) : null
+    return tab ? wordsIn(tab.drawn) : null
   })
   $effect(() => {
     const at = path

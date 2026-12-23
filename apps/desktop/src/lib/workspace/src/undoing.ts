@@ -305,7 +305,6 @@ async function stillSaying(ws: PutsBack, path: string, words: string): Promise<R
   const read = await look(path)
   if (read.kind === 'unread') throw new Error(`${path} could not be read`)
   const open = ws.documentAt(path)
-  open?.flush()
   const says = (now: string) => unixLines(now) === unixLines(words)
   return read.kind === 'text' && says(read.text) && says(open?.text ?? words) ? read : null
 }

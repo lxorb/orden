@@ -14,7 +14,7 @@ def typed(page: Page, words: str) -> None:
         page, f"{WS}.active?.path === null && document.activeElement?.closest('.cm-content')", "the caret in a new note"
     )
     page.keyboard.type(words)
-    DRIVE.wait_for(page, f"{WS}.active.note.latest === {json.dumps(words)}", f"{words!r} in the new note")
+    DRIVE.wait_for(page, f"{WS}.active.note.text === {json.dumps(words)}", f"{words!r} in the new note")
     DRIVE.waited(page, DOT, f"the dot on the tab of {words!r}", 10)
 def saved(page: Page, name: str, what: str) -> None:
     DRIVE.wait_for(page, f"{WS}.files.some((one) => one.path.endsWith('/{name}'))", what, 10)
@@ -65,7 +65,7 @@ def asked_before_it_closes(page: Page) -> None:
     page.keyboard.press("Control+w")
     page.keyboard.press("Control+Shift+t")
     page.keyboard.press("Control+Shift+t")
-    back = f"{WS}.tabs.some((one) => one.path === null && one.note?.latest === 'Scratch thought')"
+    back = f"{WS}.tabs.some((one) => one.path === null && one.note?.text === 'Scratch thought')"
     DRIVE.waited(page, back, "Ctrl+Shift+T to bring the words back", 10)
     typed(page, "Kept thought")
     page.keyboard.press("Control+w")
@@ -81,7 +81,7 @@ def back_after_a_restart(page: Page) -> None:
     page.reload()
     DRIVE.ready(page)
     DRIVE.wait_for(
-        page, f"{WS}.tabs.some((one) => one.path === null && one.note?.latest === 'Not yet a file')", "the unsaved note after a reload"
+        page, f"{WS}.tabs.some((one) => one.path === null && one.note?.text === 'Not yet a file')", "the unsaved note after a reload"
     )
     page.locator(tab(name)).first.click()
     DRIVE.waited(page, DOT, "its dot after a reload", 10)

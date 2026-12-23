@@ -67,6 +67,16 @@ describe('an open document', () => {
     await expect(fresh.writer()).resolves.toBe(found)
     expect(tries).toBe(2)
   })
+  test('its text is the words as they stand at every moment, and only what is drawn waits', () => {
+    const doc = note('words\r\n')
+    const heard: string[] = []
+    doc.live.onLocal = () => void heard.push(doc.text)
+    doc.live.edit([{ from: 0, to: 0, insert: 'typed ' }], { userEvent: 'input' })
+    doc.live.arrived([{ from: 0, to: 0, insert: 'then ' }])
+    expect([heard, doc.text, doc.drawn]).toEqual([['typed words\n'], 'then typed words\n', 'words\n'])
+    doc.draw()
+    expect(doc.drawn).toBe('then typed words\n')
+  })
   test('a change taken in by a tool is not taken for written until it is', () => {
     const doc = note('words', '/s/Plan.md')
     doc.onDisk = 'words'

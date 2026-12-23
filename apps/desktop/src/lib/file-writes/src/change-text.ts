@@ -52,7 +52,6 @@ export async function changeText(
   for (let tries = 1; ; tries += 1) {
     const open = opened()
     if (open) {
-      open.flush()
       const { edits, ...made } = madeOf(open.text, make, (before) => open.live.since(before))
       if (edits.length) open.edited(edits, made.after)
       else if (made.kind === 'left' || !open.dirty) return made

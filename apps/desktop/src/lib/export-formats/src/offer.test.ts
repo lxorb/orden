@@ -151,7 +151,7 @@ describe('the menu, the palette and the shortcut settings', () => {
   test('offer a note with rules in it, once a deck, what any note gets, its text kept', async () => {
     await only(() => workspace.openBlank('Talk.md', RULED))
     expect(workspace.active?.kind).toBe('note')
-    expect(workspace.active?.note.latest).toBe(RULED)
+    expect(workspace.active?.note.text).toBe(RULED)
     expect(offeredIds()).toEqual([...offeredBy('note')])
     expect(offeredIds().some((id) => id.startsWith('slides'))).toBe(false)
   })

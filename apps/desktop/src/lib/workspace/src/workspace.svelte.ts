@@ -783,7 +783,7 @@ class Workspace {
   }
   private get markdownOfPanel(): string {
     const tab = this.panelTab
-    return tab?.kind === 'note' && !this.protection.locked(tab.path) ? tab.doc : ''
+    return tab?.kind === 'note' && !this.protection.locked(tab.path) ? tab.drawn : ''
   }
   readonly files = $derived.by((): Entry[] => filesUnder(this.tree))
   readonly notes = $derived(this.files.filter((one) => !isTabFile(one.name)))
@@ -957,7 +957,7 @@ class Workspace {
       const { asDrafts, takeSessionsLeft } = await loadSessionsLeft()
       const waiting = await takeSessionsLeft(slot, async (drafts) => {
         const says = async (path: string) =>
-          this.documents.find((one) => samePath(one.path, path))?.latest ?? (await readText(path))
+          this.documents.find((one) => samePath(one.path, path))?.text ?? (await readText(path))
         const tabs = await this.tabsFrom(
           await asDrafts(drafts, says, (path) => this.spaceIdAt(path)),
           this.panes.focusedId,
@@ -1069,8 +1069,8 @@ class Workspace {
     const words = unixLines(draft.doc)
     const path = draft.path
     if ((path === null && !draft.lent) || !holdsWords(open.wants)) return open
-    if (unixLines(open.latest) === words) return open
-    const holds = unixLines(open.latest)
+    if (open.text === words) return open
+    const holds = open.text
     const merged = wordsOnto(draft, open.kind, holds)
     let met = open
     if (merged === null || open.live.holdingBack) {
@@ -1274,7 +1274,7 @@ class Workspace {
     this.persist()
   }
   layout(frame = this.panes.frame, focused = this.panes.focusedId, panel = this.panel): Layout {
-    this.flush()
+    for (const note of this.documents) note.draw()
     return {
       frame: frameDraft(frame, (pane) => {
         const tabs = this.heldIn(pane.id).filter((tab) => !tab.inPrivate && !readOnly(tab))
@@ -1322,7 +1322,6 @@ class Workspace {
     }
   }
   private closedWith(stack: ClosedTabs['stack'], note: NoteDoc): ClosedTabs['stack'] {
-    note.flush()
     const paneId = this.panes.focusedId
     const draft = this.draftOf(new Tab(note, paneId))
     const listed = stack.some((one) => one.draft.share === note.key)
@@ -2477,7 +2476,6 @@ class Workspace {
     const going = to === tab.at ? null : { to, path }
     tab.going = going
     if (!going) return
-    this.flush()
     const note = await this.opened.opening(path, (at) => this.stepped(tab, path, at))
     if (tab.going !== going) return
     tab.going = null
@@ -2620,7 +2618,6 @@ class Workspace {
   private shut(tab: Tab, reopenable: boolean, batch?: number): ClosedTab | null {
     const { id, paneId } = tab
     const at = this.tabsIn(paneId).indexOf(tab)
-    this.flush()
     const closed =
       reopenable && worthReopening(tab)
         ? { draft: this.draftOf(tab), paneId, at: Math.max(at, 0), ...(batch ? { batch } : {}) }
@@ -2705,9 +2702,6 @@ class Workspace {
     const index = after ? rest.findIndex((one) => one.id === after.id) : -1
     if (index < 0) return [...rest, tab]
     return [...rest.slice(0, index), tab, ...rest.slice(index)]
-  }
-  flush() {
-    this.saving.flush()
   }
   wordsNow() {
     this.saving.wordsNow()
@@ -2871,7 +2865,7 @@ class Workspace {
     if (note.path !== null) await this.savingSettled()
     const bytes =
       note.path === null
-        ? new TextEncoder().encode(note.latest)
+        ? new TextEncoder().encode(note.text)
         : await invoke<ArrayBuffer>('read_file', { path: note.path }).catch(() => null)
     if (bytes !== null) await this.bringIn([new File([bytes], name)], intoFolder)
   }
@@ -3258,7 +3252,6 @@ class Workspace {
     const kind = await kindOnDisk(path)
     this.showMove(path, target, kind)
     const rewrote = await this.relocated(path, target, kind, hold ? { hold } : {})
-    this.opened.at(path)?.flush()
     await this.fileMoved(path, target, kind)
     if (undoable) this.undone.record({ kind: 'rename', from: path, to: target, ...rewrote })
     await this.loadTree()
@@ -3468,7 +3461,6 @@ class Workspace {
     await (await composing()).mergeInto(this, from, into)
   }
   private wholeNow(): Whole | null {
-    this.flush()
     const tab = this.active
     return tab?.path ? { path: tab.path, doc: tab.doc } : null
   }

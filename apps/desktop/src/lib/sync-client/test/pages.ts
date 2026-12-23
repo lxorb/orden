@@ -57,7 +57,7 @@ class Page {
     this.across = new Across({ ...asks, ...knows, look: disk.look.bind(disk), documents: this.shown }, line)
   }
   get text() {
-    return this.note.latest
+    return this.note.text
   }
   put(insert: string, from = this.text.length, to = from) {
     this.note.live.edit([{ from, to, insert }])

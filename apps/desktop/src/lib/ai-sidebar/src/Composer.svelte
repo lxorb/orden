@@ -18,8 +18,8 @@
   import { DictateButton, canDictate, dictating, showsDictateButton } from '../../dictation/src/api'
   import type { Dictates } from '../../dictation/src/api'
   import { chat, dictation, estimateText, mentionAt, mentionOf, minutes } from './chat-parts'
-  import { noteInFront, ranked, sameMention, SELECTION_CHIP, selectionHere } from './chat-parts'
-  import { tokens, type Front, type Mention, type PanelCommand, type Row } from './chat-parts'
+  import { noteInFront, ranked, sameMention, SELECTION_CHIP, selectionHere, tabInFront } from './chat-parts'
+  import { tokens, type Mention, type PanelCommand, type Row } from './chat-parts'
   import { agentName, FIRST_AGENT, openCodeAgents, openCodeSessions } from './chat-parts'
   import { hostHere } from './host'
   import MentionMark from './MentionMark.svelte'
@@ -55,20 +55,19 @@
   const head = $derived(chat.head)
   const root = $derived(chat.root)
   const home = $derived(root !== null && samePath(root, workspace.activeSpace?.root))
-  const front = $derived.by((): (Front & { key: string }) | null => {
-    const note = noteInFront(root)
-    return note ? { ...note, key: `note:${note.path}` } : null
+  const front = $derived.by(() => {
+    const held = tabInFront(root)
+    return held && { ...held, name: held.tab.shown, key: `note:${held.path}` }
   })
   const selection = $derived(views.chosen > 0 ? views.selectedText() : '')
   const selectionKey = $derived(`selection:${selection.slice(0, 60)}`)
   const frontOn = $derived(!!front && !chat.dropped.includes(front.key))
   const selectionOn = $derived(!!selection.trim() && !chat.dropped.includes(selectionKey))
   function around() {
-    const on = front && !chat.dropped.includes(front.key) ? front : null
     const picked = selectionHere()
     const pickedOn = !!picked.text && !chat.dropped.includes(`selection:${picked.text.slice(0, 60)}`)
     return {
-      front: on ? { path: on.path, name: on.name, text: on.text } : null,
+      front: frontOn ? noteInFront(root) : null,
       selection: pickedOn ? picked.text : '',
       picked: pickedOn ? picked.picked : null,
     }
@@ -83,7 +82,7 @@
   const attached = $derived.by(() => {
     let sum = 0
     if (frontOn && front && head?.mode !== 'approve')
-      sum += Math.min(FRONT_MOST, estimateText(front.text.slice(0, FRONT_MOST * 4)))
+      sum += Math.min(FRONT_MOST, estimateText(front.tab.drawn.slice(0, FRONT_MOST * 4)))
     if (selectionOn) sum += estimateText(selection)
     for (const chip of chat.chips) {
       if (chip.text) sum += estimateText(chip.text)

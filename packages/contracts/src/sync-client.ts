@@ -69,7 +69,7 @@ export interface SyncNote {
   readonly path: string | null
   readonly kind: string
   readonly shared: string | null
-  readonly latest: string
+  readonly text: string
   onDisk: string | null
   readonly live: object
   reads: boolean

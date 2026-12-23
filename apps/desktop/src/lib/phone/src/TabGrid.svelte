@@ -55,7 +55,7 @@
     if (event.key === 'Escape') onclose()
   }
   function preview(tab: Tab): string | null {
-    return TAB_KINDS[tab.kind].editor ? tab.doc.trimStart().slice(0, PREVIEW) : null
+    return TAB_KINDS[tab.kind].editor ? tab.drawn.trimStart().slice(0, PREVIEW) : null
   }
 </script>
 

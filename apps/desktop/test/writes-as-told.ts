@@ -5,7 +5,7 @@ export const writesAsTold: Across = {
   wroteHere: () => Promise.resolve(),
   listed: () => undefined,
   writing: (note, _path, write) => {
-    const words = note.latest
+    const words = note.text
     const revision = note.revision
     const known = note.onDisk
     return write(words, known === null ? 'none' : { kind: 'text', text: known, token: tokenOf(known) }).then(() => {

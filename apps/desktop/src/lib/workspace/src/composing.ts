@@ -22,7 +22,6 @@ import { carvable, mergeable } from './note-text'
 export interface Composes extends HoldsOpen {
   readonly activeSpace: { root: string } | null
   readonly undone: FileActions
-  flush(): void
   fileGone(path: string, kind: 'file', back?: string): Promise<void>
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
   open(path: string): Promise<void>
@@ -46,7 +45,6 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const root = ws.activeSpace?.root ?? null
   const { canWriteAt } = await import('../../sharing/src/api')
   if (!mergeable(root, from, canWriteAt) || !mergeable(root, into, canWriteAt)) return
-  ws.flush()
   const words = (path: string) => ws.documentAt(path)?.text ?? readText(path)
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
@@ -70,7 +68,6 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   await ws.retarget(from, into, { touched: relinked, wrote: relinks })
   const intoAfter = (await words(into)) ?? wrote.after
   await keepVersion(from, fromContent)
-  ws.flush()
   const seen = ws.documentAt(from) ? undefined : await look(from)
   const left = ws.documentAt(from)?.text ?? (seen?.kind === 'text' ? seen.text : null)
   const said = [...relinks].reverse().find((one) => samePath(one.path, from))?.after ?? fromContent

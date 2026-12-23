@@ -39,7 +39,7 @@ async function opened(words: string) {
   return workspace.tabs[0]!.note
 }
 function change(note: Awaited<ReturnType<typeof opened>>, words: string) {
-  note.edited([{ from: 0, to: note.latest.length, insert: words }], words)
+  note.edited([{ from: 0, to: note.text.length, insert: words }], words)
 }
 test('an outside edit it had not heard of is taken in, not replaced', async () => {
   const note = await opened('a [[old]]\n\nend\n')
@@ -49,7 +49,7 @@ test('an outside edit it had not heard of is taken in, not replaced', async () =
   const written = await workspace.saveNow(note, PATH)
   expect(disk.files.get(PATH)).toBe('a [[new]]\n\nend\nfrom a git pull\n')
   expect(written).toEqual({ kind: 'written', words: 'a [[new]]\n\nend\nfrom a git pull\n' })
-  expect(note.latest).toBe('a [[new]]\n\nend\nfrom a git pull\n')
+  expect(note.text).toBe('a [[new]]\n\nend\nfrom a git pull\n')
   expect(note.dirty).toBe(false)
 })
 test('a refused write stays owed and lands', async () => {
@@ -79,7 +79,7 @@ test('a write that lands between the save’s read and its write is not written 
   }
   expect(await workspace.saveNow(note, PATH)).toEqual({ kind: 'written', words: 'a\nB\nc\nd\n' })
   expect(disk.files.get(PATH)).toBe('a\nB\nc\nd\n')
-  expect(note.latest).toBe('a\nB\nc\nd\n')
+  expect(note.text).toBe('a\nB\nc\nd\n')
   expect(note.dirty).toBe(false)
 })
 test('a file that changes before every write of a save is tried three times, then the save is owed and not shown saved', async () => {
@@ -245,7 +245,7 @@ describe('a write that never answers', () => {
       vi.useRealTimers()
     }
     await workspace.writesSettled()
-    expect([disk.files.get(PATH), note.latest, note.dirty]).toEqual([then, then, false])
+    expect([disk.files.get(PATH), note.text, note.dirty]).toEqual([then, then, false])
     return land
   }
   test('leaves the note unsaved, the words typed after it land, and the late write is refused', async () => {
@@ -264,7 +264,7 @@ describe('a write that never answers', () => {
     const { wroteHere } = await import('../../documents/src/api')
     await wroteHere(PATH)
     await workspace.writesSettled()
-    expect([disk.files.get(PATH), note.latest, note.dirty]).toEqual(['a b\n', 'a b\n', false])
+    expect([disk.files.get(PATH), note.text, note.dirty]).toEqual(['a b\n', 'a b\n', false])
   })
   test('is forgotten once other words landed, so the same words from outside are an edit again', async () => {
     await givenUp('a\n', 'late', 'a b c\n')
@@ -273,7 +273,7 @@ describe('a write that never answers', () => {
     const { wroteHere } = await import('../../documents/src/api')
     await wroteHere(PATH)
     await workspace.writesSettled()
-    expect([disk.files.get(PATH), note.latest, note.dirty]).toEqual(['a\n', 'a\n', false])
+    expect([disk.files.get(PATH), note.text, note.dirty]).toEqual(['a\n', 'a\n', false])
   })
   test('answers whoever writes a file no tab shows, and comes too late to touch the words written next', async () => {
     const { changeText } = await import('../../file-writes/src/api')
@@ -308,7 +308,7 @@ describe('a write that never answers', () => {
     const { wroteHere } = await import('../../documents/src/api')
     await wroteHere(at)
     await workspace.writesSettled()
-    expect([disk.files.get(at), note.latest, note.dirty]).toEqual([was, was, false])
+    expect([disk.files.get(at), note.text, note.dirty]).toEqual([was, was, false])
   })
   test.each(['at once', 'late'] as const)(
     'by an undo of a replacement that landed %s is not taken for an edit of somebody else when undone again',

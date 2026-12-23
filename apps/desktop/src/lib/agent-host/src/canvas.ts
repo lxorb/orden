@@ -86,10 +86,7 @@ async function canvasAt(target: Target): Promise<Canvas> {
   const drawn = await drawnAt(target)
   if (drawn) return drawn.canvas
   const open = openAs(target)
-  if (open) {
-    open.flush()
-    return parse(open.text)
-  }
+  if (open) return parse(open.text)
   const words = target.reached === null ? null : await wordsAt(target.reached, target.relative)
   if (words === null) throw new Refused('no_such_file', 'there is no canvas there')
   return parse(words)
@@ -184,9 +181,7 @@ async function edited(target: Target, change: Change): Promise<string[]> {
     made = done.made
     return writeCanvas(stamped(before, done.canvas, Date.now()))
   }
-  if (target.draft) {
-    target.draft.flush()
-    target.draft.replace(make(target.draft.text))
-  } else if (target.writing) await fileChanged(target.writing, make, true)
+  if (target.draft) target.draft.replace(make(target.draft.text))
+  else if (target.writing) await fileChanged(target.writing, make, true)
   return made
 }

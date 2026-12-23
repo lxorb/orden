@@ -69,15 +69,11 @@
     const after = cover ? cover.nextSibling : page.firstChild
     if (head.parentNode !== page || head.previousSibling !== (cover ?? null)) page.insertBefore(head, after)
   }
-  const reach = $derived(reachKey(tab.doc, tab.path, links))
-  const note = () =>
-    untrack(() => {
-      tab.note.flush()
-      return { text: tab.doc, path: tab.path }
-    })
+  const reach = $derived(reachKey(tab.drawn, tab.path, links))
+  let read = ''
   async function draw() {
     const mine = ++latest
-    const source = note()
+    const source = untrack(() => ({ text: tab.doc, path: tab.path }))
     const next = await readingHtml(source, theme.current, trustsHtmlIn(tab.note), tagAnchor).catch((error: unknown) => {
       console.error('the note could not be rendered', error)
       return unreadableHtml(source.text)
@@ -86,6 +82,7 @@
     const kept = html !== '' && scroller && surface ? (held ?? spotIn(scroller, surface)) : untrack(() => tab.spot)
     const sizes = surface ? sizesOf(surface) : []
     html = next
+    read = source.text
     await tick()
     if (surface) {
       carrySizes(surface, sizes)
@@ -141,7 +138,7 @@
   })
   const style = $derived(`--measure: ${modes.width}rem; --leading-content: ${modes.lineHeight}`)
   const direction = $derived(modes.rtl ? 'rtl' : 'ltr')
-  const drawnPlaces = () => (surface ? placesOf(surface, tab.doc) : { elements: [], offsets: [] })
+  const drawnPlaces = () => (surface ? placesOf(surface, read) : { elements: [], offsets: [] })
   function spanOf(
     box: HTMLElement,
     page: HTMLElement,
@@ -165,7 +162,7 @@
       box.scrollTop = 0
       return
     }
-    const { index, fraction } = sectionAt(position, offsets, tab.doc.length)
+    const { index, fraction } = sectionAt(position, offsets, read.length)
     const target = elements[index]
     if (target && !fraction) {
       target.scrollIntoView({ block: 'start' })
@@ -225,7 +222,7 @@
       if (!box) return
       const { section, offsets } = placeNow()
       if (surface) tab.spot = spotIn(box, surface)
-      workspace.notePlace(tab.id, box.scrollTop, positionOf(section, offsets, tab.doc.length))
+      workspace.notePlace(tab.id, box.scrollTop, positionOf(section, offsets, read.length))
     })
   }
   $effect(() => () => {
@@ -315,11 +312,11 @@
     void tick().then(() => requestAnimationFrame(() => land(asked.line)))
   })
   function land(line: number) {
-    const named = blockIds(tab.doc).find((one) => one.line === line)
+    const named = blockIds(read).find((one) => one.line === line)
     if (named) jump(`^${named.id}`)
     else show(offsetOf(line))
   }
-  const offsetOf = (line: number) => tab.doc.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0)
+  const offsetOf = (line: number) => read.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0)
   const written = (target: string): string => decodeTarget(target)
   function jump(fragment: string) {
     const page = surface
@@ -332,7 +329,7 @@
       return
     }
     if (!said.startsWith('^')) return
-    const line = blockIds(tab.doc).find((one) => one.id === said.slice(1))?.line
+    const line = blockIds(read).find((one) => one.id === said.slice(1))?.line
     if (line !== undefined) show(offsetOf(line))
   }
   function showMenu(event: MouseEvent) {

@@ -139,7 +139,7 @@ test.each(Object.entries(AWAY))('tabs outlast starts while %s, and fill in once 
   expect(workspace.active?.path).toBe(B)
   expect(waiting()).toBe(4)
   await backAgain()
-  expect(workspace.tabs.map((one) => one.note.latest)).toEqual([A, C, PLAN, B].map((path) => FILES[path]))
+  expect(workspace.tabs.map((one) => one.note.text)).toEqual([A, C, PLAN, B].map((path) => FILES[path]))
   expect(workspace.tabs.some((one) => one.dirty)).toBe(false)
   await startAgain()
   expect(open()).toEqual(was)
@@ -156,7 +156,7 @@ test('a note whose folder does not answer gives nobody empty words for its file'
   await givesNothing()
   putBack()
   await workspace.loadTree()
-  await vi.waitFor(() => expect(workspace.documentAt(A)?.latest).toBe(FILES[A]))
+  await vi.waitFor(() => expect(workspace.documentAt(A)?.text).toBe(FILES[A]))
   expect(workspace.openNotes).toHaveLength(1)
   expect(await exported()).toBe(FILES[A])
 })
@@ -193,7 +193,7 @@ test('a waiting tab takes no edit and no old version, and its file is what it fi
   await backAgain()
   await workspace.writesSettled()
   expect(tab).toMatchObject({ path: A, dirty: false })
-  expect(tab.note.latest).toBe(FILES[A])
+  expect(tab.note.text).toBe(FILES[A])
   expect(await mayEdit()).toBe(true)
   expect(disk.files.get(A)).toBe(FILES[A])
 })
@@ -206,7 +206,7 @@ test('a waiting drawing renamed to a notebook still waits', async () => {
   disk.files.set(to, FILES[PLAN]!)
   await backAgain()
   expect(workspace.active).toMatchObject({ path: to, kind: 'pages' })
-  expect(workspace.active?.note.latest).toBe(FILES[PLAN])
+  expect(workspace.active?.note.text).toBe(FILES[PLAN])
 })
 test('a tab whose file went while its folder was away goes once the folder is back', async () => {
   await startAway(A, B)
@@ -224,7 +224,7 @@ test('words put into a waiting tab never reach its file, not even over a start',
   expect(workspace.active).toMatchObject({ path: A, coming: true })
   await backAgain()
   await workspace.writesSettled()
-  expect(workspace.active?.note.latest).toBe(FILES[A])
+  expect(workspace.active?.note.text).toBe(FILES[A])
   expect(disk.files.get(A)).toBe(FILES[A])
 })
 test('a tab fills in with what is in its file when another window took its turn at it', async () => {
@@ -238,7 +238,7 @@ test('a tab fills in with what is in its file when another window took its turn 
   }
   await workspace.arrived(A)
   Reflect.deleteProperty(navigator, 'locks')
-  expect(workspace.active?.note.latest).toBe('# a\nof the other window\n')
+  expect(workspace.active?.note.text).toBe('# a\nof the other window\n')
 })
 test('a file outside every space that was deleted leaves its unwritten words as a draft', async () => {
   disk.files.set(OUTSIDE, '# x\n')
@@ -249,7 +249,7 @@ test('a file outside every space that was deleted leaves its unwritten words as 
   await vi.waitFor(() => expect(workspace.active?.path).toBeNull())
   await startAgain()
   expect(workspace.active).toMatchObject({ path: null, dirty: true })
-  expect(workspace.active?.note.latest).toBe('# x\nTYPED WORDS\n')
+  expect(workspace.active?.note.text).toBe('# x\nTYPED WORDS\n')
 })
 test('a file outside every space that is gone at a start keeps only unwritten words', async () => {
   disk.files.set(OUTSIDE, '# x\n')
@@ -267,7 +267,7 @@ test('a file outside every space that is gone at a start keeps only unwritten wo
   })
   await workspace.writesSettled()
   expect(workspace.active).toMatchObject({ path: null, dirty: true })
-  expect(workspace.active?.note.latest).toBe('# x\nTYPED WORDS\n')
+  expect(workspace.active?.note.text).toBe('# x\nTYPED WORDS\n')
 })
 test('words typed after a tab filled in outlast a second look', async () => {
   await startAway(A)
@@ -276,7 +276,7 @@ test('words typed after a tab filled in outlast a second look', async () => {
   await looks[0]
   workspace.active!.note.replace('# a\nTYPED WORDS\n')
   await looks[1]
-  expect(workspace.active?.note.latest).toBe('# a\nTYPED WORDS\n')
+  expect(workspace.active?.note.text).toBe('# a\nTYPED WORDS\n')
 })
 test('unsaved words for the file of a waiting tab come in as a note of their own', async () => {
   await workspace.open(A)
@@ -288,10 +288,10 @@ test('unsaved words for the file of a waiting tab come in as a note of their own
   await startAgain(() => localStorage.setItem('orden:workspace', kept))
   expect(waiting()).toBe(1)
   await workspace.applyLayout(layout)
-  expect(workspace.tabs.filter((one) => one.note.latest === '# a\nTYPED WORDS\n')).toHaveLength(1)
+  expect(workspace.tabs.filter((one) => one.note.text === '# a\nTYPED WORDS\n')).toHaveLength(1)
   putBack()
   await workspace.arrived()
-  expect(workspace.tabs.filter((one) => one.note.latest === '# a\nTYPED WORDS\n')).toHaveLength(1)
+  expect(workspace.tabs.filter((one) => one.note.text === '# a\nTYPED WORDS\n')).toHaveLength(1)
   expect(disk.files.get(A)).toBe(FILES[A])
 })
 test('a window that gets the focus looks for the folder again', async () => {
@@ -300,7 +300,7 @@ test('a window that gets the focus looks for the folder again', async () => {
   hearOutside()
   putBack()
   window.dispatchEvent(new Event('focus'))
-  await vi.waitFor(() => expect(workspace.documentAt(A)?.latest).toBe(FILES[A]))
+  await vi.waitFor(() => expect(workspace.documentAt(A)?.text).toBe(FILES[A]))
 })
 test.each(Object.entries(AWAY))('words the disk had not taken keep their file while %s', async (_, goAway) => {
   await workspace.open(A)
@@ -311,7 +311,7 @@ test.each(Object.entries(AWAY))('words the disk had not taken keep their file wh
   await workspace.writesSettled()
   await startAgain()
   expect(workspace.active).toMatchObject({ path: A, dirty: true })
-  expect(workspace.active?.note.latest).toBe('# a\nTYPED WORDS\n')
+  expect(workspace.active?.note.text).toBe('# a\nTYPED WORDS\n')
   putBack()
   await workspace.loadSpaces()
   workspace.owedWords(workspace.active!.note)
@@ -421,7 +421,7 @@ test.each(Object.entries(NOT_TOLD).map(([what, goes], at) => [what, [A, PLAN][at
     for (let starts = 0; starts < 2; starts += 1) {
       await startAgain()
       expect(workspace.active).toMatchObject({ path, dirty: true })
-      expect(workspace.active!.note.latest === long).toBe(true)
+      expect(workspace.active!.note.text === long).toBe(true)
     }
   },
 )
@@ -441,12 +441,12 @@ test('a very long text whose write never answers outlasts a start, and so does i
     await workspace.restore()
   }
   await again()
-  expect(workspace.active!.note.latest === long).toBe(true)
+  expect(workspace.active!.note.text === long).toBe(true)
   workspace.close(workspace.active!.id)
   await again()
   expect(workspace.tabs).toEqual([])
   await workspace.reopenClosed()
-  expect(workspace.active!.note.latest === long).toBe(true)
+  expect(workspace.active!.note.text === long).toBe(true)
   answer()
 })
 test('a note moved or saved into another space is known by the folder it is in now', async () => {
@@ -491,7 +491,7 @@ test('stepping back to a note whose folder does not answer keeps the way back', 
   putBack()
   await workspace.walk(0)
   expect(tab).toMatchObject({ path: A, trail: [A, B], at: 0 })
-  expect(tab.note.latest).toBe(FILES[A])
+  expect(tab.note.text).toBe(FILES[A])
   await seen(A)
   disk.files.delete(B)
   await workspace.walk(1)

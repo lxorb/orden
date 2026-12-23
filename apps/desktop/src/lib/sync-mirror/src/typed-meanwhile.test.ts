@@ -80,7 +80,7 @@ test('words typed after sync looked at a note stay when it writes what another d
   await pull(mirror, 't', joined, { rule: 'both' })
   expect(typing).toBeNull()
   expect(d.files.get(PATH)).toBe('plan, typed\n')
-  expect(workspace.active!.note.latest).toBe('plan, typed\n')
+  expect(workspace.active!.note.text).toBe('plan, typed\n')
   await pull(mirror, 't', joined, { rule: 'both' })
   expect(d.files.get(PATH)).toBe('plan, typed\n')
   expect([...d.files.values()]).toContain('plan\ntheirs\n')

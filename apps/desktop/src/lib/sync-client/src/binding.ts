@@ -11,7 +11,7 @@ import { judge, turn } from './kinds'
 
 interface Meeting {
   readonly live: Pick<SharedDoc, 'arrived'>
-  readonly latest: string
+  readonly text: string
 }
 export interface Held extends Meeting {
   readonly live: SharedDoc
@@ -38,7 +38,7 @@ export function baseOf(note: { readonly onDisk: string | null }, to?: object, id
 }
 function agree(engine: Engine, id: string, note: Meeting, doc: Doc, { base, asked }: Base): () => Promise<void> {
   const { shape } = doc
-  const mine = note.latest
+  const mine = note.text
   const theirs = doc.text()
   if (mine === theirs) return NOTHING
   const answer = engine.core.answers.get(id)
@@ -81,7 +81,7 @@ export function meetWords(
   return engine.core.use(async () => {
     await engine.foldWritten(id)
     if (mine === doc.text()) return 'joined'
-    if (!engine.core.isHeld(id)) await agree(engine, id, { live: ELSEWHERE, latest: mine }, doc, base)()
+    if (!engine.core.isHeld(id)) await agree(engine, id, { live: ELSEWHERE, text: mine }, doc, base)()
     if (!engine.core.isHeld(id)) return 'joined'
     return askedAbout(engine, id, mine) ? 'asked' : 'waits'
   })
@@ -119,7 +119,7 @@ export async function attach(
     const [base, disk] = [baseOf(note, engine, id), note.onDisk]
     await engine.foldWritten(id)
     if (gone() || unbind || !engine.joins(id)) return
-    const mine = note.latest
+    const mine = note.text
     const kept = engine.core.isHeld(id) ? NOTHING : agree(engine, id, note, doc, base)
     if (!engine.core.isHeld(id) || mine === doc.text()) join()
     else if (askedAbout(engine, id, mine)) askedLast.set(note, { disk, words: mine })
@@ -137,13 +137,13 @@ export async function attach(
     text = fresh.getText(TEXT)
     if (!unbind) return
     unbind()
-    const was = note.latest
+    const was = note.text
     arrive(note, was, text.toJSON())
     join()
     again?.()
   }
   const part = () => {
-    if (unbind && !gone()) givenLast.set(note, { to: engine, id, words: note.latest })
+    if (unbind && !gone()) givenLast.set(note, { to: engine, id, words: note.text })
     parted = true
     for (const stop of hearing) stop()
     unbind?.()

@@ -54,7 +54,7 @@ def a_menu_stays_or_is_slid_onto(page: Page) -> None:
     words = middle(page, ".cm-line:has-text('Words about')")
     right_click(page, words)
     held(page, words, "Duplicate")
-    DRIVE.wait_for(page, f"{WS}.active.note.latest.split('Words about').length === 3", "Duplicate by letting go on it")
+    DRIVE.wait_for(page, f"{WS}.active.note.text.split('Words about').length === 3", "Duplicate by letting go on it")
 def surface(page: Page, kind: str) -> Spot:
     selector, make = SURFACES[kind]
     page.evaluate(f"() => {WS}.{make}()")
@@ -147,7 +147,7 @@ def several_cursors(browser) -> None:
     page.mouse.click(*at("gamma one"))
     page.keyboard.up("Alt")
     page.keyboard.type("X")
-    DRIVE.wait_for(page, f"{WS}.active.note.latest.split('X').length === 3", "a letter at both cursors")
+    DRIVE.wait_for(page, f"{WS}.active.note.text.split('X').length === 3", "a letter at both cursors")
     page.keyboard.press("Escape")
     page.mouse.click(*at("one alpha"))
     for _ in range(3):

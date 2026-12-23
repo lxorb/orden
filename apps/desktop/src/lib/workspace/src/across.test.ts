@@ -191,7 +191,7 @@ describe('one note in two windows', () => {
     await a.save(inA)
     await wires.deliver()
     expect(disk.get(PATH)).toBe(`${BASE}FROM-A `)
-    expect(inB.latest).toBe(`${BASE}FROM-A `)
+    expect(inB.text).toBe(`${BASE}FROM-A `)
     expect(inB.dirty).toBe(false)
     expect(b.owed).toEqual([])
   })
@@ -205,7 +205,7 @@ describe('one note in two windows', () => {
     b.type(inB, 'MORE ')
     await a.save(inA)
     await wires.deliver()
-    expect(inB.latest).toBe(`${BASE}FROM-A MORE `)
+    expect(inB.text).toBe(`${BASE}FROM-A MORE `)
     expect(inB.onDisk).toBe(`${BASE}FROM-A `)
   })
   test('a window that starts hearing late takes in what was written before it listened', async () => {
@@ -219,7 +219,7 @@ describe('one note in two windows', () => {
     const b = aWindow(wires.end(), disk)
     const inB = b.open(BASE)
     await b.across.heardSoFar()
-    expect(inB.latest).toBe(`${BASE}FROM-A `)
+    expect(inB.text).toBe(`${BASE}FROM-A `)
     expect(inB.dirty).toBe(false)
     expect(b.owed).toEqual([])
   })
@@ -233,10 +233,10 @@ describe('one note in two windows', () => {
     await b.save(inB)
     expect(disk.get(PATH)).toContain('FROM-A')
     expect(disk.get(PATH)).toContain('FROM-B')
-    expect(inB.latest).toBe(disk.get(PATH))
+    expect(inB.text).toBe(disk.get(PATH))
     await wires.deliver()
-    expect(inA.latest).toBe(disk.get(PATH))
-    expect(inB.latest).toBe(disk.get(PATH))
+    expect(inA.text).toBe(disk.get(PATH))
+    expect(inB.text).toBe(disk.get(PATH))
   })
   test('words typed here are merged with what arrives, and owed to the file', async () => {
     const { wires, disk, a, b } = twoWindows()
@@ -246,13 +246,13 @@ describe('one note in two windows', () => {
     a.type(inA, 'FROM-A ')
     await a.save(inA)
     await wires.deliver()
-    expect(inB.latest).toBe(`TOP ${BASE}FROM-A `)
+    expect(inB.text).toBe(`TOP ${BASE}FROM-A `)
     expect(inB.dirty).toBe(true)
     expect(b.owed).toEqual([inB])
     await b.save(inB)
     await wires.deliver()
     expect(disk.get(PATH)).toBe(`TOP ${BASE}FROM-A `)
-    expect(inA.latest).toBe(disk.get(PATH))
+    expect(inA.text).toBe(disk.get(PATH))
   })
   test('a key pressed while a merge is on its way stays', async () => {
     const { disk, a, b } = twoWindows()
@@ -265,9 +265,9 @@ describe('one note in two windows', () => {
     inB.live.edit([{ from: 0, to: 0, insert: 'KEY ' }])
     await saving
     expect(disk.get(PATH)).toContain('FROM-A')
-    expect(inB.latest).toContain('KEY')
-    expect(inB.latest).toContain('FROM-A')
-    expect(inB.latest).toContain('FROM-B')
+    expect(inB.text).toContain('KEY')
+    expect(inB.text).toContain('FROM-A')
+    expect(inB.text).toContain('FROM-B')
   })
   test('both at one place in one moment come to the same words in both', async () => {
     const { wires, disk, a, b } = twoWindows()
@@ -284,8 +284,8 @@ describe('one note in two windows', () => {
     }
     expect(disk.get(PATH)).toContain('AAA')
     expect(disk.get(PATH)).toContain('BBB')
-    expect(inA.latest).toBe(disk.get(PATH))
-    expect(inB.latest).toBe(disk.get(PATH))
+    expect(inA.text).toBe(disk.get(PATH))
+    expect(inB.text).toBe(disk.get(PATH))
   })
   test('a note deleted in one does not come back when the other types, and keeps its words', async () => {
     const { wires, disk, a, b } = twoWindows()
@@ -299,7 +299,7 @@ describe('one note in two windows', () => {
     await wires.deliver()
     expect(b.heard.at(-1)).toMatchObject({ op: 'removed', heard: true })
     expect(inB.path).toBeNull()
-    expect(inB.latest).toContain('AFTER-DELETE')
+    expect(inB.text).toContain('AFTER-DELETE')
     expect(await b.save(inB)).toBeNull()
     expect(disk.has(PATH)).toBe(false)
   })
@@ -327,7 +327,7 @@ describe('one note in two windows', () => {
     expect(await b.save(inB)).toBeNull()
     expect(disk.has(PATH)).toBe(false)
     expect(inB.path).toBeNull()
-    expect(inB.latest).toContain('typed')
+    expect(inB.text).toContain('typed')
   })
   test('a version of what a write replaces is the file as it stood, its line endings too', async () => {
     const { disk, b } = twoWindows()
@@ -351,7 +351,7 @@ describe('one note in two windows', () => {
     expect(cards(disk.get(PATH))).toEqual(['a', 'b', 'old'])
     expect(b.versions).toEqual([plane('old', 'a')])
     await wires.deliver()
-    expect([inA.latest, inA.dirty, inB.latest]).toEqual([disk.get(PATH), false, disk.get(PATH)])
+    expect([inA.text, inA.dirty, inB.text]).toEqual([disk.get(PATH), false, disk.get(PATH)])
   })
   test('a save whose turn another window took while this one was stuck writes nothing stale, and saves again in its next turn', async () => {
     let steal: (() => void) | undefined
@@ -384,10 +384,10 @@ describe('one note in two windows', () => {
     const inA = a.open(BASE)
     a.type(inA, 'FROM-A ')
     const saved = await a.save(inA)
-    expect(saved?.words).toBe(inA.latest)
-    expect(disk.get(PATH)).toBe(inA.latest)
-    expect(inA.latest.split('FROM-B')).toHaveLength(2)
-    expect(inA.latest.split('FROM-A')).toHaveLength(2)
+    expect(saved?.words).toBe(inA.text)
+    expect(disk.get(PATH)).toBe(inA.text)
+    expect(inA.text.split('FROM-B')).toHaveLength(2)
+    expect(inA.text.split('FROM-A')).toHaveLength(2)
   })
 })
 function random(seed: number) {
@@ -405,7 +405,7 @@ describe('a whole file written by the app in this window', () => {
     const note = one.open(BASE)
     disk.set(PATH, `${BASE}- [ ] added by the app\n`)
     await one.across.wroteHere(PATH)
-    expect(note.latest).toBe(`${BASE}- [ ] added by the app\n`)
+    expect(note.text).toBe(`${BASE}- [ ] added by the app\n`)
     expect(note.dirty).toBe(false)
   })
   test('merges with words typed there and not yet written, and owes them to the file', async () => {
@@ -415,7 +415,7 @@ describe('a whole file written by the app in this window', () => {
     one.type(note, 'typed ')
     disk.set(PATH, `top\n${BASE}`)
     await one.across.wroteHere(PATH)
-    expect(note.latest).toBe(`top\n${BASE}typed `)
+    expect(note.text).toBe(`top\n${BASE}typed `)
     expect(note.dirty).toBe(true)
     await one.save(note)
     expect(disk.get(PATH)).toBe(`top\n${BASE}typed `)
@@ -426,7 +426,7 @@ describe('a whole file written by the app in this window', () => {
     const note = one.open(BASE)
     disk.set('/Notes/Other.md', 'other')
     await one.across.wroteHere('/Notes/Other.md')
-    expect(note.latest).toBe(BASE)
+    expect(note.text).toBe(BASE)
   })
 })
 describe('whatever order the news arrives in', () => {
@@ -443,8 +443,8 @@ describe('whatever order the news arrives in', () => {
     await wires.deliver()
     for (const token of ['ONE ', 'TWO ', 'BEE ']) {
       expect(count(disk.get(PATH) ?? '', token)).toBe(1)
-      expect(count(inA.latest, token)).toBe(1)
-      expect(count(inB.latest, token)).toBe(1)
+      expect(count(inA.text, token)).toBe(1)
+      expect(count(inB.text, token)).toBe(1)
     }
   })
   test.each(Array.from({ length: 80 }, (_, seed) => seed))(
@@ -495,7 +495,7 @@ describe('whatever order the news arrives in', () => {
       }
       const final = disk.get(PATH) ?? ''
       for (const token of tokens) expect([token, count(final, token)]).toEqual([token, 1])
-      for (const note of notes) expect(note.latest).toBe(final)
+      for (const note of notes) expect(note.text).toBe(final)
     },
   )
 })
@@ -518,8 +518,8 @@ describe('around one write', () => {
     }
     expect(disk.get(PATH)).toContain('FROM-A')
     expect(disk.get(PATH)).toContain('FROM-B')
-    expect(inA.latest).toBe(disk.get(PATH))
-    expect(inB.latest).toBe(disk.get(PATH))
+    expect(inA.text).toBe(disk.get(PATH))
+    expect(inB.text).toBe(disk.get(PATH))
   })
   test('a file that will not read is not an empty file: nothing doubles, and the write is refused', async () => {
     const { disk, b } = twoWindows()
@@ -528,7 +528,7 @@ describe('around one write', () => {
     b.failRead(true)
     await expect(b.save(inB)).rejects.toMatchObject({ name: 'WillNotRead' })
     expect(disk.get(PATH)).toBe(BASE)
-    expect(count(inB.latest, 'base line')).toBe(1)
+    expect(count(inB.text, 'base line')).toBe(1)
     b.failRead(false)
     expect(await b.save(inB)).toBeTruthy()
     expect(disk.get(PATH)).toBe(`${BASE}typed`)
@@ -561,7 +561,7 @@ describe('without locks, a read that another write of the same note overtook (lx
     read.release()
     await slow
     expect(disk.get(PATH)).toBe(`${BASE}typed more `)
-    expect(inB.latest).toBe(`${BASE}typed more `)
+    expect(inB.text).toBe(`${BASE}typed more `)
   })
   test('news of the file does not take the old file back into the note', async () => {
     const { disk, b } = twoWindows()
@@ -575,7 +575,7 @@ describe('without locks, a read that another write of the same note overtook (lx
     read.release()
     await hearing
     expect(disk.get(PATH)).toBe(`${BASE}typed `)
-    expect(inB.latest).toBe(`${BASE}typed `)
+    expect(inB.text).toBe(`${BASE}typed `)
   })
   test('a write whose every read is overtaken stops after a few and is refused, its words kept', async () => {
     const { disk, b } = twoWindows()
@@ -592,7 +592,7 @@ describe('without locks, a read that another write of the same note overtook (lx
     await expect(b.save(inB)).rejects.toThrow(PATH)
     expect(reads).toBe(3)
     expect(disk.get(PATH)).toBe(BASE)
-    expect(inB.latest).toBe(`${BASE}typed `)
+    expect(inB.text).toBe(`${BASE}typed `)
   })
 })
 function savingLikeTheCrate(window: ReturnType<typeof aWindow>, disk: Map<string, string>) {
@@ -612,14 +612,12 @@ const LF = CRLF.replace(/\r\n/g, '\n')
 describe('a file with CRLF endings', () => {
   test('holds one line ending, whatever way the words came in', () => {
     const doc = new NoteDoc({ kind: 'note', path: PATH, name: 'Both.md', text: CRLF, dirty: false }, () => undefined)
-    expect(doc.latest).toBe(LF)
     expect(doc.text).toBe(LF)
     expect(doc.onDisk).toBe(LF)
     doc.replace('a\r\nb\rc\n', false)
-    expect(doc.latest).toBe('a\nb\nc\n')
+    expect(doc.text).toBe('a\nb\nc\n')
     expect(doc.onDisk).toBe('a\nb\nc\n')
     doc.replace('p\r\nq', true)
-    doc.flush()
     expect(doc.text).toBe('p\nq')
     doc.edited([], 'p\r\nq', 'p\r\nq')
     expect(doc.dirty).toBe(false)
@@ -636,7 +634,7 @@ describe('a file with CRLF endings', () => {
     b.type(inB, 'FROM-B ')
     await savingLikeTheCrate(b, disk)(inB)
     await wires.deliver()
-    expect(inA.latest).toBe(`${LF}FROM-B `)
+    expect(inA.text).toBe(`${LF}FROM-B `)
     expect(inA.dirty).toBe(false)
     inA.live.edit([{ from: 0, to: 0, insert: 'FROM-A ' }])
     expect(inA.dirty).toBe(true)
@@ -644,8 +642,8 @@ describe('a file with CRLF endings', () => {
     await savingLikeTheCrate(a, disk)(inA)
     await wires.deliver()
     const words = `FROM-A ${LF}FROM-B `
-    expect(inA.latest).toBe(words)
-    expect(inB.latest).toBe(words)
+    expect(inA.text).toBe(words)
+    expect(inB.text).toBe(words)
     expect(disk.get(PATH)).toBe(words.replace(/\n/g, '\r\n'))
   })
   test('words typed before the news arrives merge with it, in both orders', async () => {
@@ -656,15 +654,15 @@ describe('a file with CRLF endings', () => {
     b.type(inB, 'BBB ')
     await savingLikeTheCrate(b, disk)(inB)
     await wires.deliver()
-    expect(inA.latest).toContain('AAA')
-    expect(inA.latest).toContain('BBB')
-    expect(inA.latest).not.toContain('\r')
+    expect(inA.text).toContain('AAA')
+    expect(inA.text).toContain('BBB')
+    expect(inA.text).not.toContain('\r')
     await savingLikeTheCrate(a, disk)(inA)
     await wires.deliver()
     expect(disk.get(PATH)).toContain('AAA')
     expect(disk.get(PATH)).toContain('BBB')
-    expect(inB.latest).toBe(inA.latest)
-    expect(count(inB.latest, 'Third one.')).toBe(1)
+    expect(inB.text).toBe(inA.text)
+    expect(count(inB.text, 'Third one.')).toBe(1)
   })
   test.each([
     ['at the end', (end: number) => ({ from: end, to: end, insert: 'TYPED' })],
@@ -679,7 +677,7 @@ describe('a file with CRLF endings', () => {
     const wanted = inA.live.text.toString()
     await savingLikeTheCrate(a, disk)(inA)
     expect(disk.get(PATH)?.replace(/\r\n/g, '\n')).toBe(wanted)
-    expect(inA.latest).toBe(wanted)
+    expect(inA.text).toBe(wanted)
     expect(inA.dirty).toBe(false)
     expect(a.versions).toEqual([])
   })
@@ -692,7 +690,7 @@ describe('a file with CRLF endings', () => {
     await savingLikeTheCrate(a, disk)(inA)
     await wires.deliver()
     expect(disk.get(PATH)).toBe(`${LF}TYPED`.replace(/\n/g, '\r\n'))
-    expect(count(inA.latest, 'First paragraph')).toBe(1)
+    expect(count(inA.text, 'First paragraph')).toBe(1)
   })
   test.each(Array.from({ length: 20 }, (_, seed) => seed))(
     'three windows on it, seed %i: no word lost and none twice',
@@ -742,7 +740,7 @@ describe('a file with CRLF endings', () => {
       }
       const final = (disk.get(PATH) ?? '').replace(/\r\n/g, '\n')
       for (const token of tokens) expect([token, count(final, token)]).toEqual([token, 1])
-      for (const note of notes) expect(note.latest).toBe(final)
+      for (const note of notes) expect(note.text).toBe(final)
     },
   )
 })
@@ -780,7 +778,7 @@ describe('a merge that throws does not stop the saving', () => {
       edited.push(one),
     )
     const restore = refusing(note)
-    expect(() => note.took({ from: 0, to: 0, insert: 'x' }, `x${BASE}`)).toThrow()
+    expect(() => note.took({ from: 0, to: 0, insert: 'x' })).toThrow()
     restore()
     note.live.edit([{ from: 0, to: 0, insert: 'typed' }])
     expect(note.dirty).toBe(true)
@@ -795,7 +793,7 @@ describe('a merge that throws does not stop the saving', () => {
     await b.save(inB)
     await wires.deliver()
     restore()
-    expect(inA.latest).toBe(`${BASE}FROM-B `)
+    expect(inA.text).toBe(`${BASE}FROM-B `)
     expect(inA.dirty).toBe(false)
     inA.live.edit([{ from: 0, to: 0, insert: 'typed' }])
     expect(inA.dirty).toBe(true)
@@ -810,7 +808,7 @@ describe('a merge that throws does not stop the saving', () => {
     await b.save(inB)
     await wires.deliver()
     restore()
-    expect(inA.latest).toBe(`TOP ${BASE}FROM-B `)
+    expect(inA.text).toBe(`TOP ${BASE}FROM-B `)
     expect(inA.dirty).toBe(true)
     expect(a.owed).toContain(inA)
     await a.save(inA)
@@ -856,7 +854,7 @@ describe('a merge that throws does not stop the saving', () => {
     await wires.deliver()
     expect(a.owed).toContain(inA)
     expect(inA.dirty).toBe(true)
-    expect(inA.latest).toContain('TOP')
+    expect(inA.text).toContain('TOP')
     restore()
     replacing.mockRestore()
     expect(await a.save(inA)).toBeTruthy()
@@ -879,7 +877,7 @@ describe('a merge that throws does not stop the saving', () => {
     await a.across.wroteHere(PATH)
     halfway.mockRestore()
     replacing.mockRestore()
-    expect(note.latest).toBe(`${BASE}FRO`)
+    expect(note.text).toBe(`${BASE}FRO`)
     expect(note.dirty).toBe(true)
     expect(a.owed).toEqual([note])
   })
@@ -912,9 +910,9 @@ describe('while an input method is composing', () => {
     await wires.deliver()
     for (const token of ['ONE ', 'TWO ']) {
       expect(count(disk.get(PATH) ?? '', token)).toBe(1)
-      expect(count(inA.latest, token)).toBe(1)
+      expect(count(inA.text, token)).toBe(1)
     }
-    expect(inA.latest).toBe(disk.get(PATH))
+    expect(inA.text).toBe(disk.get(PATH))
   })
 })
 describe('a file operation in another window', () => {
@@ -936,7 +934,7 @@ describe('a file operation in another window', () => {
     await Promise.all([saving, deleting])
     expect(disk.has(PATH)).toBe(false)
     expect(inA.path).toBeNull()
-    expect(inA.latest).toContain('WORDS')
+    expect(inA.text).toContain('WORDS')
   })
   test('a rename heard during the read: the write follows the note', async () => {
     const { disk, a } = twoWindows()

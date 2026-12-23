@@ -83,17 +83,13 @@ function space(notes: Record<string, string>, openAt?: string) {
     documents: open,
     documentAt: (path: string) => open.find((one) => one.path === path) ?? null,
     undone: new FileActions(),
-    flushed: 0,
-    flush() {
-      this.flushed += 1
-    },
     loadTree: () => Promise.resolve(),
     persist: () => undefined,
     takesWritesAt: () => Promise.resolve(true),
     saveNow: (note: Doc, path: string, first?: () => Promise<unknown>) => saving.now(note, path, first),
   }
   const saving = new Saving({ tabs: [], documents: open, active: null, previewTabId: null, ...idle })
-  return { ws: ws as unknown as HoldsNotes & { flushed: number }, edits, saving }
+  return { ws: ws as unknown as HoldsNotes, edits, saving }
 }
 beforeEach(() => {
   meetAcross(writesAsTold)
@@ -283,7 +279,6 @@ describe("a note's words as they stand", () => {
     const { ws } = space({ [`${SPACE}/a.md`]: 'on disk' }, `${SPACE}/a.md`)
     disk.set(`${SPACE}/a.md`, 'on disk')
     expect(await noteText(ws, `${SPACE}/a.md`)).toBe('on disk')
-    expect(ws.flushed).toBe(1)
     expect(sent).toEqual([])
   })
   test('are read off the disk otherwise', async () => {
@@ -439,7 +434,6 @@ describe('a replacement while the reader types', () => {
     release()
     await writing
     expect(live()).toBe('Re: the plan for tuesday')
-    note.flush()
     expect(note.text).toBe('Re: the plan for tuesday')
     expect(disk.get(NOTE) === live() || note.dirty).toBe(true)
   })
@@ -450,7 +444,6 @@ describe('a replacement while the reader types', () => {
     type(0, 'Re: ')
     await writeNoteText(ws, NOTE, before, 'the plan for tuesday')
     expect(live()).toBe('Re: the plan for tuesday')
-    note.flush()
     expect(note.text).toBe('Re: the plan for tuesday')
     expect(disk.get(NOTE) === live() || note.dirty).toBe(true)
     expect(ws.undone.stack).toEqual([
@@ -530,7 +523,6 @@ describe('a replacement taken back while the reader types', () => {
     type(0, 'Re: ')
     await undoLastFileAction(ws as unknown as PutsBack)
     expect(live()).toBe('Re: the plan for monday')
-    note.flush()
     expect(note.text).toBe('Re: the plan for monday')
     expect(disk.get(NOTE) === live() || note.dirty).toBe(true)
   })
@@ -661,10 +653,10 @@ describe('with another window here', () => {
     const across = {
       alone: false,
       writing: async (one: typeof note, _path: string, write: (words: string, was: Was) => Promise<unknown>) => {
-        seen.push({ base: one.onDisk, words: one.latest, dirty: one.dirty })
-        await write(one.latest, { kind: 'text', text: one.onDisk ?? '', token: tokenOf(one.onDisk ?? '') })
-        one.onDisk = one.latest
-        return { words: one.latest, revision: one.revision }
+        seen.push({ base: one.onDisk, words: one.text, dirty: one.dirty })
+        await write(one.text, { kind: 'text', text: one.onDisk ?? '', token: tokenOf(one.onDisk ?? '') })
+        one.onDisk = one.text
+        return { words: one.text, revision: one.revision }
       },
     }
     meetAcross(across as never)
@@ -717,7 +709,7 @@ describe('with another window here', () => {
       },
     ])
     expect(note.dirty).toBe(true)
-    expect(note.latest).toBe('ONE\n')
+    expect(note.text).toBe('ONE\n')
   })
   test('a window alone looks at the disk first as well: a file has more writers', async () => {
     const { ws } = space({ '/space/a.md': 'one\n' }, '/space/a.md')
