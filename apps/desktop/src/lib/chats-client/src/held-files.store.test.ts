@@ -87,6 +87,20 @@ test('a scheduled message takes the files of its draft, and changing it later le
   expect(await placed(2)).toMatchObject({ body: 'At ten', files: [ref] })
   expect(held(other).list).toHaveLength(1)
 })
+test('a WebP that moves goes as it is, without where it was taken', async () => {
+  const { held } = await begun()
+  vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 4, height: 3, close: () => undefined }))
+  const chunk = (name: string, data: string) => `${name}${String.fromCharCode(data.length)}\0\0\0${data}`
+  const webp = (flags: string, place = '') => {
+    const frames = `${chunk('VP8X', `${flags}\0\0\0\x03\0\0\x02\0\0`)}${chunk('ANIM', 'ab')}${chunk('ANMF', 'cd')}`
+    return new File([chunk('RIFF', `WEBP${frames}${place}`)], 'wave.webp', { type: 'image/webp' })
+  }
+  const draft = held('moving')
+  await draft.add([webp('\x0a', chunk('EXIF', '47N'))])
+  const { sha256 } = await import('../../platform/src/api')
+  const hash = await sha256(await webp('\x02').arrayBuffer())
+  expect(draft.files).toEqual([{ hash, name: 'wave.webp', size: 50, type: 'image/webp', width: 4, height: 3 }])
+})
 test('a file this device has no room for never becomes a file of the draft, and says that it failed', async () => {
   const { held } = await begun()
   const refusing = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore) {

@@ -1,4 +1,5 @@
 import { stemOf } from '@orden/markdown/shown'
+import { faceMaking } from '../../../accounts/src/api'
 import { barsOf } from './media'
 
 export interface Prepared {
@@ -12,6 +13,7 @@ export interface Prepared {
   wave?: number[]
 }
 const PREVIEW_SIDE = 480
+const WEBP_MOVES = 0x02
 const AS_THEY_ARE = new Set(['image/gif', 'image/svg+xml'])
 export async function prepared(file: File): Promise<Prepared> {
   const plain: Prepared = {
@@ -31,6 +33,8 @@ export async function prepared(file: File): Promise<Prepared> {
 async function picture(file: File): Promise<Prepared> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   try {
+    const moving = file.type === 'image/webp' ? await movingWebp(file) : null
+    if (moving) return { blob: moving, name: file.name, type: file.type, width: bitmap.width, height: bitmap.height }
     const blob = await encoded(bitmap, bitmap.width, bitmap.height, 0.92)
     const preview = await previewOf(bitmap, bitmap.width, bitmap.height)
     return {
@@ -44,6 +48,14 @@ async function picture(file: File): Promise<Prepared> {
   } finally {
     bitmap.close()
   }
+}
+async function movingWebp(file: File): Promise<Blob | null> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const extended = String.fromCharCode(...bytes.subarray(12, 16)) === 'VP8X'
+  if (!extended || !((bytes[20] ?? 0) & WEBP_MOVES)) return null
+  const { withoutMetadata } = await faceMaking()
+  const kept = withoutMetadata(bytes)
+  return kept && new Blob([kept.slice()], { type: file.type })
 }
 async function encoded(source: CanvasImageSource, width: number, height: number, quality: number): Promise<Blob> {
   const canvas = document.createElement('canvas')
