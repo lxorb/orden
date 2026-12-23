@@ -14,7 +14,7 @@ export function snapped(value: number): number {
 export function boxOf(node: CanvasNode): Box {
   return { x: node.x, y: node.y, width: node.width, height: node.height }
 }
-function centreOf(box: Box): Point {
+export function centreOf(box: Box): Point {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 export function sidePoint(box: Box, side: Side): Point {
@@ -238,7 +238,7 @@ export function awayFromSegment(point: Point, from: Point, to: Point): number {
   const y = point.y - (from.y + along * dy)
   return Math.sqrt(x * x + y * y)
 }
-function grown(box: Box, by: number): Box {
+export function grown(box: Box, by: number): Box {
   return { x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by }
 }
 function inset(box: Box, by: number): Box {
@@ -268,21 +268,22 @@ export function overlaps(one: Box, other: Box): boolean {
 export function caught(nodes: readonly CanvasNode[], band: Box): string[] {
   return nodes.filter((node) => overlaps(boxOf(node), band)).map((node) => node.id)
 }
-export function bounds(boxes: readonly Box[]): Box | null {
-  const [first] = boxes
+export function around(points: readonly Point[]): Box | null {
+  const [first] = points
   if (!first) return null
-  let least = first.x
-  let most = first.x + first.width
-  let lowest = first.y
-  let highest = first.y + first.height
-  for (const box of boxes) {
-    least = Math.min(least, box.x)
-    most = Math.max(most, box.x + box.width)
-    lowest = Math.min(lowest, box.y)
-    highest = Math.max(highest, box.y + box.height)
+  let { x: left, x: right, y: top, y: bottom } = first
+  for (const { x, y } of points) {
+    if (x < left) left = x
+    if (x > right) right = x
+    if (y < top) top = y
+    if (y > bottom) bottom = y
   }
-  return { x: least, y: lowest, width: most - least, height: highest - lowest }
+  return { x: left, y: top, width: right - left, height: bottom - top }
 }
+export const bounds = (boxes: readonly Box[]): Box | null =>
+  around(boxes.flatMap((box) => [box, { x: box.x + box.width, y: box.y + box.height }]))
+export const union = (one: Box | null, other: Box | null): Box | null =>
+  one && other ? bounds([one, other]) : (one ?? other)
 export function insideGroup(group: Box, node: Box): boolean {
   return (
     node.x >= group.x &&

@@ -44,7 +44,7 @@ function shifted(canvas: Canvas, moves: ReadonlyMap<string, { dx: number; dy: nu
     }),
     ink: canvas.ink.map((stroke) => {
       const move = byId.get(stroke.id)
-      return move ? transformed(stroke, { ...move, sx: 1, sy: 1, turn: 0, about: { x: 0, y: 0 } }) : stroke
+      return move ? transformed(stroke, move) : stroke
     }),
   }
 }

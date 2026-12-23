@@ -20,10 +20,21 @@ import {
 } from '../../files-out/src/api'
 import { type Canvas, type CanvasNode, DEFAULT_INK, type TextAlign } from '@orden/markdown/canvas'
 import { planeBox, shownSize } from './edits'
-import { arrowAt, type Box, boxOf, edgeEnds, edgeMiddle, edgePath, isLineShape, shapeLine, shapePath } from './geometry'
+import {
+  arrowAt,
+  type Box,
+  boxOf,
+  edgeEnds,
+  edgeMiddle,
+  edgePath,
+  grown,
+  isLineShape,
+  shapeLine,
+  shapePath,
+} from './geometry'
 import { inkSvg } from './svg'
 import { paletteOf } from './palette'
-import type { Palette } from './paint'
+import { inkColour, type Palette } from './paint'
 import { cardHtml, fileUrl, isPicture } from './render'
 import { type Faces, faceOf, NO_FACES, pdfFaces } from './faces'
 import { message } from '../../ui-kit/src/api'
@@ -32,11 +43,9 @@ import { stemOf } from '@orden/markdown/shown'
 import { inkOnPaper, isPaper, onPaper, paperPalette } from './ground'
 
 const PADDING = 32
-function colourOf(node: { color?: string }, palette: Palette, fallback: string): string {
-  const colour = node.color
-  if (colour === undefined) return fallback
-  return palette[colour] ?? colour
-}
+const EMPTY: Box = { x: 0, y: 0, width: 400, height: 300 }
+const colourOf = ({ color }: { color?: string }, palette: Palette, fallback: string): string =>
+  color === undefined ? fallback : inkColour(color, palette)
 export function styles(palette: Palette): string {
   return `
     .card { box-sizing: border-box; width: 100%; height: 100%; padding: 8px 12px;
@@ -239,20 +248,16 @@ function drawnEdges(canvas: Canvas, palette: Palette): string {
     if (!from || !to) continue
     const colour = colourOf(edge, palette, palette.muted ?? '#8a9099')
     const ends = edgeEnds(edge, boxOf(from), boxOf(to))
-    const heads: string[] = []
-    for (const head of [
-      edge.fromEnd === 'arrow' ? arrowAt(ends.from, ends.fromSide) : null,
-      edge.toEnd === 'none' ? null : arrowAt(ends.to, ends.toSide),
-    ]) {
-      if (head) {
-        heads.push(
-          `<path d="M 0 0 L -9 -4.5 L -9 4.5 Z" fill="${colour}" transform="translate(${head.x} ${head.y}) rotate(${head.angle})"/>`,
-        )
-      }
-    }
-    const middle = edge.label === undefined ? '' : edgeMiddle(ends)
+    const heads = [
+      ...(edge.fromEnd === 'arrow' ? [arrowAt(ends.from, ends.fromSide)] : []),
+      ...(edge.toEnd === 'none' ? [] : [arrowAt(ends.to, ends.toSide)]),
+    ].map(
+      ({ x, y, angle }) =>
+        `<path d="M 0 0 L -9 -4.5 L -9 4.5 Z" fill="${colour}" transform="translate(${x} ${y}) rotate(${angle})"/>`,
+    )
+    const middle = edgeMiddle(ends)
     const label =
-      typeof middle === 'string' || edge.label === undefined
+      edge.label === undefined
         ? ''
         : `<text x="${middle.x}" y="${middle.y}" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="${palette.text ?? '#111'}" paint-order="stroke" stroke="${palette.bg ?? '#fff'}" stroke-width="4" stroke-linejoin="round" class="label">${escapeAll(edge.label)}</text>`
     out.push(
@@ -260,6 +265,15 @@ function drawnEdges(canvas: Canvas, palette: Palette): string {
     )
   }
   return out.join('')
+}
+function framed(canvas: Canvas, view: Box | null = null): Box {
+  const { x, y, width, height } = view ?? grown(planeBox(canvas) ?? EMPTY, PADDING)
+  return {
+    x: Math.round(x),
+    y: Math.round(y),
+    width: Math.max(1, Math.round(width)),
+    height: Math.max(1, Math.round(height)),
+  }
 }
 export function canvasSvg(
   canvas: Canvas,
@@ -271,18 +285,7 @@ export function canvasSvg(
   faces: Faces = NO_FACES,
   view: Box | null = null,
 ): string {
-  const box = planeBox(canvas) ?? {
-    x: 0,
-    y: 0,
-    width: 400,
-    height: 300,
-  }
-  const room = view ? 0 : PADDING
-  const shown = view ?? box
-  const x = Math.round(shown.x - room)
-  const y = Math.round(shown.y - room)
-  const width = Math.max(1, Math.round(shown.width + 2 * room))
-  const height = Math.max(1, Math.round(shown.height + 2 * room))
+  const { x, y, width, height } = framed(canvas, view)
   const papers = canvas.nodes.filter(isPaper)
   const paper = papers.length ? paperPalette() : palette
   const nodes = canvas.nodes
@@ -301,18 +304,7 @@ export function canvasSvg(
 }
 const PNG_SCALE = 2
 const PNG_MOST = 8000
-function viewOf(svg: string): Box {
-  const size = /viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/.exec(svg)
-  return {
-    x: Number(size?.[1] ?? 0),
-    y: Number(size?.[2] ?? 0),
-    width: Number(size?.[3] ?? 800),
-    height: Number(size?.[4] ?? 600),
-  }
-}
-const sizeOf = (svg: string): { width: number; height: number } => viewOf(svg)
-async function svgToPng(svg: string, whole: string | Blob): Promise<Blob | null> {
-  const { width, height } = sizeOf(svg)
+async function svgToPng({ width, height }: Box, whole: string | Blob): Promise<Blob | null> {
   const scale = Math.min(PNG_SCALE, PNG_MOST / Math.max(width, height, 1))
   const url = URL.createObjectURL(new Blob([whole], { type: 'image/svg+xml' }))
   try {
@@ -346,21 +338,10 @@ export interface Drawing {
   trusted: boolean
   reach: Reach
 }
-async function readySvg(
-  drawing: Drawing,
-  palette: Palette,
-  plain = false,
-): Promise<{ svg: string; whole: string | Blob }> {
-  const svg = canvasSvg(
-    drawing.canvas,
-    palette,
-    drawing.path,
-    drawing.root,
-    plain,
-    drawing.trusted,
-    await facesOf(drawing),
-  )
-  return { svg, whole: await wholeSheet(svg, assetWithin(drawing.reach)) }
+async function readySvg(drawing: Drawing, palette: Palette, plain = false): Promise<string | Blob> {
+  const { canvas, path, root, trusted, reach } = drawing
+  const svg = canvasSvg(canvas, palette, path, root, plain, trusted, await facesOf(drawing))
+  return wholeSheet(svg, assetWithin(reach))
 }
 export const linkHostsRead = (nodes: readonly CanvasNode[]): Promise<void> =>
   hostsReadFor(nodes.flatMap((node) => (node.type === 'link' ? [node.url] : [])).join(' '))
@@ -390,7 +371,7 @@ export async function inlinedSvg(svg: string, reach: Reach): Promise<string> {
   }
 }
 export async function exportCanvasSvg(drawing: Drawing, answer: DialogAnswer | undefined) {
-  const { whole } = await readySvg(drawing, chosenPalette(drawing))
+  const whole = await readySvg(drawing, chosenPalette(drawing))
   return deliver(
     `${stem(drawing.name)}.svg`,
     'svg',
@@ -403,9 +384,9 @@ export async function canvasPng(
   drawing: Drawing,
   palette = chosenPalette(drawing),
 ): Promise<{ blob: Blob; box: Box } | null> {
-  const { svg, whole } = await readySvg(drawing, palette, true)
-  const blob = await svgToPng(svg, whole).catch(() => null)
-  return blob ? { blob, box: viewOf(svg) } : null
+  const box = framed(drawing.canvas)
+  const blob = await svgToPng(box, await readySvg(drawing, palette, true)).catch(() => null)
+  return blob ? { blob, box } : null
 }
 export async function exportCanvasPng(drawing: Drawing, answer: DialogAnswer | undefined) {
   const blob = (await canvasPng(drawing))?.blob
@@ -420,7 +401,7 @@ function sheetOf(drawing: Drawing, faces: Faces, palette: Palette) {
   const reader = drawing.reach === EVERYWHERE
   const svg = reader ? drawn : inlinedOnly(drawn)
   const policy = reader ? SHEET_POLICY : INLINED_POLICY
-  const { width, height } = sizeOf(svg)
+  const { width, height } = framed(drawing.canvas)
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>${escapeAll(stem(drawing.name))}</title><style>@page{size:${width}px ${height}px;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`
   return { html, page: { width: width / 96, height: height / 96, margin: 0, landscape: false } }
 }

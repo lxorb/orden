@@ -32,9 +32,7 @@ export function cardHtml(text: string, canvasPath: string | null, trusted: boole
   cache.set(key, html)
   return html
 }
-export function isPicture(file: string): boolean {
-  return isPicturePath(file)
-}
+export { isPicturePath as isPicture }
 export function pageOfFile(node: { subpath?: string }): number {
   return pageOfSubpath(node.subpath) ?? 1
 }

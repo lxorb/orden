@@ -1,5 +1,5 @@
 import { drawnUnit, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
-import type { Box, Point } from './geometry'
+import { around, type Box, type Point, union } from './geometry'
 import {
   bent,
   between,
@@ -31,38 +31,17 @@ export const CHUNK = 64
 const OVERLAP = 2
 const ROOM = 12
 const fresh = (): Flow => ({ from: null, over: 0, last: null, run: 0, begun: false })
-export function union(one: Box | null, other: Box | null): Box | null {
-  if (!one || !other) return one ?? other
-  const x = Math.min(one.x, other.x)
-  const y = Math.min(one.y, other.y)
-  return {
-    x,
-    y,
-    width: Math.max(one.x + one.width, other.x + other.width) - x,
-    height: Math.max(one.y + one.height, other.y + other.height) - y,
-  }
-}
 const meets = (one: Box, other: Box): boolean =>
   one.x <= other.x + other.width &&
   other.x <= one.x + one.width &&
   one.y <= other.y + other.height &&
   other.y <= one.y + one.height
 function pieceOf(ring: readonly Point[]): Piece | null {
-  const [first] = ring
-  if (!first || ring.length < 3) return null
-  let left = first.x
-  let right = first.x
-  let top = first.y
-  let bottom = first.y
-  for (const at of ring) {
-    if (at.x < left) left = at.x
-    if (at.x > right) right = at.x
-    if (at.y < top) top = at.y
-    if (at.y > bottom) bottom = at.y
-  }
+  const box = ring.length < 3 ? null : around(ring)
+  if (!box) return null
   const path = new Path2D()
   traceInk(ring, path)
-  return { path, box: { x: left, y: top, width: right - left, height: bottom - top } }
+  return { path, box }
 }
 export class LiveInk {
   #stroke: InkStroke | null = null

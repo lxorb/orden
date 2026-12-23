@@ -9,7 +9,7 @@ import {
   type InkTool,
   roundedTo,
 } from '@orden/markdown/canvas'
-import { awayFromSegment, type Box, insidePolygon, type Point } from './geometry'
+import { around, awayFromSegment, type Box, grown, insidePolygon, type Point, within } from './geometry'
 
 export interface InkStyle {
   thinning: number
@@ -396,26 +396,8 @@ export function strokeBox(stroke: InkStroke): Box {
   return box
 }
 function measured(stroke: InkStroke): Box {
-  const points = smoothed(stroke.points, coarseStep(stroke.size, drawnUnit(stroke.unit)))
-  const [first] = points
-  if (!first) return { x: 0, y: 0, width: 0, height: 0 }
-  let least = first.x
-  let most = first.x
-  let lowest = first.y
-  let highest = first.y
-  for (const point of points) {
-    if (point.x < least) least = point.x
-    if (point.x > most) most = point.x
-    if (point.y < lowest) lowest = point.y
-    if (point.y > highest) highest = point.y
-  }
-  const room = stroke.size
-  return {
-    x: least - room,
-    y: lowest - room,
-    width: most - least + 2 * room,
-    height: highest - lowest + 2 * room,
-  }
+  const box = around(smoothed(stroke.points, coarseStep(stroke.size, drawnUnit(stroke.unit))))
+  return box ? grown(box, stroke.size) : { x: 0, y: 0, width: 0, height: 0 }
 }
 function stays(points: readonly InkPoint[], within: number): boolean {
   const [first] = points
@@ -479,15 +461,7 @@ export function tidied(stroke: InkStroke, scale: number): InkStroke {
 }
 export function nearStroke(stroke: InkStroke, point: Point, reach: number): boolean {
   const room = reach + stroke.size / 2
-  const box = strokeBox(stroke)
-  if (
-    point.x < box.x - room ||
-    point.x > box.x + box.width + room ||
-    point.y < box.y - room ||
-    point.y > box.y + box.height + room
-  ) {
-    return false
-  }
+  if (!within(grown(strokeBox(stroke), room), point)) return false
   const points = stroke.points
   if (points.length === 1) {
     const only = points[0]
@@ -615,14 +589,16 @@ export interface InkTransform {
   turn: number
   about: Point
 }
-export function transformed(stroke: InkStroke, by: InkTransform): InkStroke {
+const STILL: InkTransform = { dx: 0, dy: 0, sx: 1, sy: 1, turn: 0, about: { x: 0, y: 0 } }
+export function transformed(stroke: InkStroke, how: Partial<InkTransform>): InkStroke {
+  const by = { ...STILL, ...how }
   const cos = Math.cos(by.turn)
   const sin = Math.sin(by.turn)
-  const grown = Math.min(Math.abs(by.sx), Math.abs(by.sy))
+  const scale = Math.min(Math.abs(by.sx), Math.abs(by.sy))
   return {
     ...stroke,
-    size: stroke.size * grown,
-    ...(grown === 1 ? {} : { unit: (stroke.unit ?? 1) * grown }),
+    size: stroke.size * scale,
+    ...(scale === 1 ? {} : { unit: (stroke.unit ?? 1) * scale }),
     points: stroke.points.map((point) => {
       const x = (point.x - by.about.x) * by.sx
       const y = (point.y - by.about.y) * by.sy

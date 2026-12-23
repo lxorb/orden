@@ -68,6 +68,7 @@ export {
   sidePoint,
   SIDES,
   snapped,
+  union,
   within,
 } from './geometry'
 export {
@@ -106,7 +107,7 @@ export {
   type View,
   wipe,
 } from './paint'
-export { LiveInk, union } from './live'
+export { LiveInk } from './live'
 export { DEFAULT_INK, paletteOf, readPalette, shownColour, shownInk } from './palette'
 export {
   drawnNode,
