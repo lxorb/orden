@@ -178,7 +178,7 @@
   let panesWide = $state(0)
   const noticesOver = $derived(viewport.drawer || (panesWide > 0 && panesWide < NOTICE_ROOM))
   let palette = $state(false)
-  let paletteScreen = $state<{ showCommands(): void; dismiss(): void }>()
+  let paletteScreen = $state<{ showCommands(): void }>()
   let formatBar = $state<{ follow(view: EditorView): void }>()
   let middle = $state<HTMLElement>()
   $effect(() => {
@@ -600,6 +600,7 @@
     .then(({ hear }) => later.keep(hear(appContext)))
   onDestroy(() => later.end())
   async function showCommands() {
+    palette = true
     await paletteDoor.ask()
     await tick()
     paletteScreen?.showCommands()
@@ -609,7 +610,7 @@
     return {
       view: writingIn,
       palette: (mode, again) => {
-        if (again && palette) paletteScreen?.dismiss()
+        if (again && palette) overlays.escape()
         else if (mode === 'commands') void showCommands()
         else showPalette()
       },

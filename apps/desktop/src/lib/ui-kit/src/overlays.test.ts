@@ -215,6 +215,7 @@ describe('what hides a web page', () => {
   const read = (path: string) => readFileSync(join(src, path), 'utf8')
   const LAYERS = [
     'App.svelte',
+    'lib/ui-kit/src/doors.svelte.ts',
     'lib/canvas/src/CanvasBar.svelte',
     'lib/canvas/src/CanvasPicked.svelte',
     'lib/context-menu/src/ContextMenu.svelte',

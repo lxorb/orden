@@ -22,7 +22,6 @@
     whileHere,
     staysOn,
     Door,
-    quietly,
   } from '../../ui-kit/src/api'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { quintOut } from 'svelte/easing'
@@ -887,9 +886,9 @@
               </span>
             {/if}
           </button>
-          {#if tab.naming && parts.title}
-            {#await quietly(tabNameField()) then Field}<Field {tab} />{/await}
-          {/if}
+          <Door open={tab.naming && parts.title} load={() => tabNameField()} loud>
+            {#snippet children(Field)}<Field {tab} />{/snippet}
+          </Door>
           {#if !icon}
             <button
               class="shut"

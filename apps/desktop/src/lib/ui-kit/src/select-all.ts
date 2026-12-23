@@ -1,3 +1,4 @@
+const MEANT = ['keydown', 'pointerdown', 'input']
 function takes(node: HTMLInputElement, place: (node: HTMLInputElement) => void) {
   const take = () => {
     node.focus()
@@ -5,16 +6,14 @@ function takes(node: HTMLInputElement, place: (node: HTMLInputElement) => void) 
   }
   const settled = () => {
     cancelAnimationFrame(again)
-    window.removeEventListener('keydown', settled, true)
-    window.removeEventListener('pointerdown', settled, true)
+    for (const one of MEANT) window.removeEventListener(one, settled, true)
   }
   take()
   const again = requestAnimationFrame(() => {
     settled()
     take()
   })
-  window.addEventListener('keydown', settled, true)
-  window.addEventListener('pointerdown', settled, true)
+  for (const one of MEANT) window.addEventListener(one, settled, true)
   return { destroy: settled }
 }
 export function selectAll(node: HTMLInputElement) {
