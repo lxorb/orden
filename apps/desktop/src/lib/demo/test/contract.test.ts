@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { builtAt, PARTS, planOf } from '../src/doc'
 import { SHAPES, shapeOf } from '../src/bibata'
 import { holdDatabases } from '../src/held'
-import { keysOf, moveAt, PAUSE, replacement, typedAt } from '../src/motion'
+import { keysOf, moveAt, PAUSE, typedAt } from '../src/motion'
 
 const PREFIX = 'orden-demo:'
 const SCRIPT = readFileSync(join(import.meta.dirname, '../../../../public/demo.js'), 'utf8')
@@ -198,15 +198,6 @@ describe('a demo framed in a page', () => {
   })
   test('and as a phone when the page asks for one', () => {
     expect(visitor('?demo=chat&loop&phone').root.dataset.demo).toBe('phone')
-  })
-})
-describe('two teammates writing', () => {
-  test('change only what changed', () => {
-    const from = 'one\n- [ ] Ride\ntwo\n- [ ] Lights and '
-    const to = 'one\n- [ ] Ride test\ntwo\n- [ ] Lig'
-    const change = replacement(from, to)
-    expect(change && from.slice(0, change.from) + change.insert + from.slice(change.to)).toBe(to)
-    expect(replacement(to, to)).toBe(null)
   })
 })
 describe('the demo', () => {

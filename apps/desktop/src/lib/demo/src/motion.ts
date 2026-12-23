@@ -78,19 +78,6 @@ export function typedAt(keys: Keys, ms: number): string {
   }
   return keys.shown[low] ?? ''
 }
-export function replacement(from: string, to: string): { from: number; to: number; insert: string } | null {
-  if (from === to) return null
-  let head = 0
-  while (head < from.length && head < to.length && from[head] === to[head]) head++
-  let tail = 0
-  while (
-    tail < from.length - head &&
-    tail < to.length - head &&
-    from[from.length - 1 - tail] === to[to.length - 1 - tail]
-  )
-    tail++
-  return { from: head, to: from.length - tail, insert: to.slice(head, to.length - tail) }
-}
 export interface Move {
   at: number
   to: () => Point | null
