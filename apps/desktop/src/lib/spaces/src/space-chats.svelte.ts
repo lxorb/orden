@@ -1,5 +1,5 @@
 import { sidebarPart, syncStore } from '@orden/contracts'
-import { account, api } from '../../accounts/src/api'
+import { account } from '../../accounts/src/api'
 import { chatsIn } from '../../gates/src/api'
 import { managesSpace } from '../../sharing/src/api'
 import { busy } from '../../ui-kit/src/api'
@@ -13,17 +13,11 @@ export async function turnChats(root: string, on: boolean): Promise<void> {
   const { me } = account
   const id = spaceIdOf(root)
   if (!me || !id || !turnsChats(root)) return
-  const before = account.spaces
-  account.spaces = before.map((one) => (one.id === id ? { ...one, chats: on } : one))
   try {
-    await api.setSpaceChats(me, id, on)
+    await account.turnChats(id, on)
   } catch {
-    if (!me.stands()) return
-    account.spaces = before
-    busy.failed(on ? 'Chats could not be turned on.' : 'Chats could not be turned off.')
-    return
+    if (me.stands()) busy.failed(on ? 'Chats could not be turned on.' : 'Chats could not be turned off.')
   }
-  await account.loadSpaces().catch(() => undefined)
 }
 export const chatsShown = (root: string): boolean =>
   (__ORDEN_APP__ === 'orden' || __ORDEN_APP__ === 'chat') && !!account.user && !!spaceIdOf(root)
