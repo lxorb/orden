@@ -182,11 +182,13 @@ export function tabMenuTitle(tab: Tab, paneId: string): string {
   return many ? (many === 1 ? '1 tab' : `${many} tabs`) : tab.shown
 }
 export function trailMenu(tab: Tab): MenuEntry[] {
-  return tab.trail
-    .slice(0, tab.at)
-    .map((path, at) => ({ label: shownName(nameOf(path)), at }))
-    .reverse()
-    .map((row) => ({ label: row.label, icon: ArrowLeft, run: () => void workspace.walk(row.at, tab.id) }))
+  const { trail } = tab
+  const rows = trail.slice(0, tab.at).map((path, at) => ({
+    label: shownName(nameOf(path)),
+    icon: ArrowLeft,
+    run: () => void workspace.walk(tab.trail === trail ? at : tab.trail.lastIndexOf(path), tab.id),
+  }))
+  return rows.reverse()
 }
 export function tabMenu(tab: Tab, paneId: string): MenuEntry[] {
   const many = pickOf(tab, paneId)
