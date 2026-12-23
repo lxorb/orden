@@ -11,7 +11,7 @@
   import ShieldOff from 'lucide/dist/esm/icons/shield-off.mjs'
   import Smartphone from 'lucide/dist/esm/icons/smartphone.mjs'
   import { message } from '../../ui-kit/src/api'
-  import { fetcher, flagName, pass, type PassUi } from '../../pass-sync/src/api'
+  import { fetcher, flagName, orSaid, pass, type PassUi } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
   const { ui }: { ui: PassUi } = $props()
@@ -60,17 +60,14 @@
   function turnOn() {
     pass.setSetting('checkBreaches', true)
   }
-  async function keptKey(event: SubmitEvent) {
-    event.preventDefault()
-    await pass.setHibpKey(typedKey)
-    key = typedKey.trim()
-    typedKey = ''
-  }
-  async function forgetKey() {
-    await pass.setHibpKey('')
-    key = ''
-    breaches = {}
-  }
+  const keepKey = (next: string) =>
+    orSaid(
+      pass.setHibpKey(next).then(() => {
+        key = next
+        typedKey = ''
+        breaches = {}
+      }),
+    )
   async function lookUp() {
     const next: Record<string, Breach[] | string> = {}
     for (const email of emails) {
@@ -173,7 +170,13 @@
       </span>
     </div>
     {#if keyRead && key === ''}
-      <form class="key" onsubmit={keptKey}>
+      <form
+        class="key"
+        onsubmit={(event) => {
+          event.preventDefault()
+          keepKey(typedKey.trim())
+        }}
+      >
         <input
           class="orden-field is-value"
           type="password"
@@ -202,7 +205,7 @@
           <p class="pass-quiet">No email addresses in your logins</p>
         {/each}
         <div class="buttons pass-buttons">
-          <button class="orden-button is-quiet" type="button" onclick={() => void forgetKey()}>Remove key</button>
+          <button class="orden-button is-quiet" type="button" onclick={() => keepKey('')}>Remove key</button>
           <button class="orden-button" type="button" disabled={!emails.length} onclick={() => void lookUp()}
             >Check</button
           >

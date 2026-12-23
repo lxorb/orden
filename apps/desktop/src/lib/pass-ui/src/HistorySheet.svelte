@@ -73,14 +73,9 @@
             <span class="title">{version.content.title || 'Untitled'}</span>
             <span class="when">{when(version.modified)}</span>
           </span>
-          <button
-            class="orden-chip"
-            type="button"
-            disabled={!mayEditItem(version, pass.vaults)}
-            onclick={() => void restored(version.rev)}
-          >
-            Restore
-          </button>
+          {#if mayEditItem(version, pass.vaults)}
+            <button class="orden-chip" type="button" onclick={() => void restored(version.rev)}>Restore</button>
+          {/if}
         </div>
       {/each}
     </div>

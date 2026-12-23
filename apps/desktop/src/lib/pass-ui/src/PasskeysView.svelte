@@ -5,7 +5,7 @@
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { localDate } from '../../platform/src/api'
   import Glyph from './Glyph.svelte'
-  import { mayEditItem, pass } from '../../pass-sync/src/api'
+  import { mayEditItem, orSaid, pass } from '../../pass-sync/src/api'
 
   const { item, content }: { item: Item; content: Login } = $props()
   const editable = $derived(item.trashed === null && mayEditItem(item, pass.vaults))
@@ -18,8 +18,10 @@
       danger: true,
     })
     if (!sure) return
-    await pass.update(item.id, (now) =>
-      now.kind === 'login' ? { ...now, passkeys: now.passkeys.filter((one) => one.id !== id) } : now,
+    orSaid(
+      pass.update(item.id, (now) =>
+        now.kind === 'login' ? { ...now, passkeys: now.passkeys.filter((one) => one.id !== id) } : now,
+      ),
     )
   }
 </script>

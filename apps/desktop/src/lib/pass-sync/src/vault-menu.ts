@@ -9,6 +9,7 @@ import Users from 'lucide/dist/esm/icons/users.mjs'
 import { iconChoice } from '../../icon-picker/src/api'
 import { DIVIDER, type MenuEntry, prompt } from '../../ui-kit/src/api'
 import { subtreeOf } from './list'
+import { orSaid } from './or-said'
 import { newId } from './rows'
 import { mayEdit, mayManage } from './share-rules'
 import { pass } from './store.svelte'
@@ -45,25 +46,29 @@ async function deleteVault(ui: PassUi, vault: Vault): Promise<void> {
 }
 export function vaultEntries(ui: PassUi, vault: Vault): MenuEntry[] {
   const share = () => (ui.sheet = { kind: 'share', vault: vault.id })
-  const disabled = !mayManage(vault)
+  const managed = (entry: MenuEntry) => (mayManage(vault) ? [entry] : [])
   return [
-    { label: 'Edit vault', icon: Pencil, disabled, run: () => (ui.sheet = { kind: 'vault', vault: vault.id }) },
+    ...managed({ label: 'Edit vault', icon: Pencil, run: () => (ui.sheet = { kind: 'vault', vault: vault.id }) }),
     { label: 'Share', icon: Share, run: share },
     { label: 'Manage access', icon: Users, run: share },
-    { label: 'New folder', icon: FolderPlus, disabled, run: () => void newFolder(vault, null) },
-    {
-      label: 'Move all items',
-      icon: FolderInput,
-      disabled: !mayEdit(vault) || othersThan(vault).length === 0,
-      run: () => void moveAll(ui, vault),
-    },
+    ...managed({ label: 'New folder', icon: FolderPlus, run: () => orSaid(newFolder(vault, null)) }),
+    ...(mayEdit(vault)
+      ? [
+          {
+            label: 'Move all items',
+            icon: FolderInput,
+            disabled: othersThan(vault).length === 0,
+            run: () => orSaid(moveAll(ui, vault)),
+          },
+        ]
+      : []),
     DIVIDER,
     {
       label: 'Delete vault',
       icon: Trash2,
       danger: true,
       disabled: pass.vaults.length < 2,
-      run: () => void deleteVault(ui, vault),
+      run: () => orSaid(deleteVault(ui, vault)),
     },
   ]
 }
@@ -102,16 +107,16 @@ async function deleteFolder(ui: PassUi, vault: Vault, folder: Folder): Promise<v
 }
 function chooseFolderIcon(vault: Vault, folder: Folder): void {
   iconChoice.pass(folder.mark ?? null, (mark) => {
-    void changeFolder(vault, folder, { mark: mark ?? undefined })
+    orSaid(changeFolder(vault, folder, { mark: mark ?? undefined }))
   })
 }
 export function folderEntries(ui: PassUi, vault: Vault, folder: Folder): MenuEntry[] {
-  const disabled = !mayManage(vault)
+  if (!mayManage(vault)) return []
   return [
-    { label: 'Rename', icon: Pencil, disabled, run: () => void renameFolder(vault, folder) },
-    { label: 'Choose an icon', icon: Sticker, disabled, run: () => chooseFolderIcon(vault, folder) },
-    { label: 'New folder', icon: FolderPlus, disabled, run: () => void newFolder(vault, folder.id) },
+    { label: 'Rename', icon: Pencil, run: () => orSaid(renameFolder(vault, folder)) },
+    { label: 'Choose an icon', icon: Sticker, run: () => chooseFolderIcon(vault, folder) },
+    { label: 'New folder', icon: FolderPlus, run: () => orSaid(newFolder(vault, folder.id)) },
     DIVIDER,
-    { label: 'Delete folder', icon: Trash2, danger: true, disabled, run: () => void deleteFolder(ui, vault, folder) },
+    { label: 'Delete folder', icon: Trash2, danger: true, run: () => orSaid(deleteFolder(ui, vault, folder)) },
   ]
 }

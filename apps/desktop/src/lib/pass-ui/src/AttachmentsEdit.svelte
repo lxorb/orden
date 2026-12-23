@@ -28,16 +28,15 @@
     wrong = null
     const fitting = files.filter((one) => one.size <= MOST_FILE_BYTES)
     if (fitting.length < files.length) wrong = 'A file can be at most 100 MB.'
-    const read = await Promise.all(
-      fitting.map(async (one) => ({
-        name: one.name,
-        type: one.type,
-        bytes: new Uint8Array(await one.arrayBuffer()),
-      })),
-    )
-    if (!read.length) return
-    adding = [...adding, ...read]
-    oninput()
+    for (const one of fitting) {
+      try {
+        const bytes = new Uint8Array(await one.arrayBuffer())
+        adding = [...adding, { name: one.name, type: one.type, bytes }]
+        oninput()
+      } catch {
+        wrong = `${one.name} could not be read.`
+      }
+    }
   }
   const choose = () => void chooseFiles({ multiple: true }).then(took)
   function dropped(event: DragEvent) {

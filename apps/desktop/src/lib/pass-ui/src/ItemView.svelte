@@ -23,7 +23,16 @@
   import { iconChoice } from '../../icon-picker/src/api'
   import { DIVIDER, menu, type MenuEntry, prompt, said, TRASH_X } from '../../ui-kit/src/api'
   import { QrCode } from '../../ui-controls/src/api'
-  import { groupsOf, hidesPasswords, mayEdit, noteHtml, openSite, pass, type PassUi } from '../../pass-sync/src/api'
+  import {
+    groupsOf,
+    hidesPasswords,
+    mayEdit,
+    noteHtml,
+    openSite,
+    orSaid,
+    pass,
+    type PassUi,
+  } from '../../pass-sync/src/api'
   import AliasPanel from './AliasPanel.svelte'
   import AttachmentsView from './AttachmentsView.svelte'
   import FieldRow from './FieldRow.svelte'
@@ -39,7 +48,6 @@
   const vault = $derived(pass.vaults.find((one) => one.id === item.vault) ?? null)
   const sealed = $derived(vault !== null && hidesPasswords(vault))
   const editable = $derived(mayEdit(vault))
-  const disabled = $derived(!editable)
   const trashed = $derived(item.trashed !== null)
   const groups = $derived(groupsOf(content))
   const monitored = $derived(report(pass.items, ui.compromised))
@@ -110,46 +118,45 @@
     if (now.kind !== 'custom') return
     const id = item.id
     iconChoice.pass(now.mark ?? null, (mark) => {
-      void pass.update(id, (now) => ({ ...now, mark: mark ?? undefined }))
+      orSaid(pass.update(id, (now) => ({ ...now, mark: mark ?? undefined })))
     })
   }
+  function readEntries(): MenuEntry[] {
+    if (sealed || trashed) return []
+    return [
+      { label: 'Duplicate', icon: CopyPlus, run: () => orSaid(duplicated()) },
+      { label: 'History', icon: RotateCcwClock, run: () => (ui.sheet = { kind: 'history', item: item.id }) },
+    ]
+  }
   function entries(from: Element): MenuEntry[] {
+    if (!editable) return readEntries()
     if (trashed) {
       return [
-        { label: 'Restore', icon: Undo2, disabled, run: () => void pass.restore([item.id]) },
-        { label: 'Delete permanently', icon: TRASH_X, danger: true, disabled, run: () => void removeForGood() },
+        { label: 'Restore', icon: Undo2, run: () => orSaid(pass.restore([item.id])) },
+        { label: 'Delete permanently', icon: TRASH_X, danger: true, run: () => orSaid(removeForGood()) },
       ]
     }
     return [
       {
         label: item.pinned ? 'Unpin' : 'Pin',
         icon: item.pinned ? PinOff : Pin,
-        disabled,
-        run: () => void pass.pin(item.id, !item.pinned),
+        run: () => orSaid(pass.pin(item.id, !item.pinned)),
       },
-      { label: 'Move to…', icon: FolderInput, disabled, run: () => (ui.sheet = { kind: 'move', ids: [item.id] }) },
-      ...(sealed
-        ? []
-        : [
-            { label: 'Duplicate', icon: CopyPlus, run: () => void duplicated() },
-            { label: 'History', icon: RotateCcwClock, run: () => (ui.sheet = { kind: 'history', item: item.id }) },
-          ]),
-      ...(content.kind === 'custom' && editable
-        ? [{ label: 'Choose an icon', icon: Sticker, run: () => chooseIcon() }]
-        : []),
-      ...(editable ? [{ label: 'Share', icon: Share, more: shareEntries, run: () => shareShown(from) }] : []),
+      { label: 'Move to…', icon: FolderInput, run: () => (ui.sheet = { kind: 'move', ids: [item.id] }) },
+      ...readEntries(),
+      ...(content.kind === 'custom' ? [{ label: 'Choose an icon', icon: Sticker, run: () => chooseIcon() }] : []),
+      { label: 'Share', icon: Share, more: shareEntries, run: () => shareShown(from) },
       ...(content.kind === 'login'
         ? [
             {
               label: item.monitored ? 'Exclude from Monitor' : 'Include in Monitor',
               icon: item.monitored ? ShieldOff : ShieldCheck,
-              disabled,
-              run: () => void pass.monitor(item.id, !item.monitored),
+              run: () => orSaid(pass.monitor(item.id, !item.monitored)),
             },
           ]
         : []),
       DIVIDER,
-      { label: 'Move to trash', icon: Trash2, danger: true, disabled, run: () => void moveToTrash() },
+      { label: 'Move to trash', icon: Trash2, danger: true, run: () => orSaid(moveToTrash()) },
     ]
   }
 </script>
@@ -175,27 +182,24 @@
       {/if}
     </div>
     <div class="acts">
-      {#if trashed}
-        <button
-          class="orden-button is-quiet is-soft"
-          type="button"
-          {disabled}
-          onclick={() => void pass.restore([item.id])}
-        >
+      {#if editable && trashed}
+        <button class="orden-button is-quiet is-soft" type="button" onclick={() => orSaid(pass.restore([item.id]))}>
           Restore
         </button>
-      {:else}
-        <button class="orden-button" type="button" {disabled} onclick={() => void ui.edit(item.id)}>Edit</button>
+      {:else if editable}
+        <button class="orden-button" type="button" onclick={() => void ui.edit(item.id)}>Edit</button>
       {/if}
-      <button
-        class="orden-glyph"
-        type="button"
-        aria-label="More"
-        title="More"
-        onclick={(event) => menu.show(event, entries(event.currentTarget), { until: pass.opened })}
-      >
-        <Glyph icon={Ellipsis} />
-      </button>
+      {#if editable || readEntries().length}
+        <button
+          class="orden-glyph"
+          type="button"
+          aria-label="More"
+          title="More"
+          onclick={(event) => menu.show(event, entries(event.currentTarget), { until: pass.opened })}
+        >
+          <Glyph icon={Ellipsis} />
+        </button>
+      {/if}
     </div>
   </header>
 

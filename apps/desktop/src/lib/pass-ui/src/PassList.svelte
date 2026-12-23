@@ -28,6 +28,7 @@
     KIND_ICONS,
     scopeName,
     sortName,
+    orSaid,
     pass,
     type PassUi,
   } from '../../pass-sync/src/api'
@@ -131,7 +132,7 @@
       confirmLabel: 'Empty trash',
       danger: true,
     })
-    if (sure) await pass.emptyTrash()
+    if (sure) orSaid(pass.emptyTrash())
   }
   async function removePicked(ids: string[]) {
     const sure = await prompt.confirm({
@@ -140,12 +141,9 @@
       confirmLabel: 'Delete',
       danger: true,
     })
-    if (sure) await unpick(pass.remove(ids))
+    if (sure) unpick(pass.remove(ids))
   }
-  async function unpick(done: Promise<unknown>) {
-    await done
-    ui.picked = null
-  }
+  const unpick = (done: Promise<unknown>) => orSaid(done.then(() => (ui.picked = null)))
 </script>
 
 {#snippet act(label: string, run: () => void, danger = false)}
@@ -195,11 +193,11 @@
     <div class="bar picking" role="toolbar" aria-label="Selected items">
       <span class="count">{picked.length === 1 ? '1 selected' : `${picked.length} selected`}</span>
       {#if trash}
-        {@render act('Restore', () => void unpick(pass.restore(picked)))}
+        {@render act('Restore', () => unpick(pass.restore(picked)))}
         {@render act('Delete', () => void removePicked(picked), true)}
       {:else}
         {@render act('Move', () => (ui.sheet = { kind: 'move', ids: picked }))}
-        {@render act('Trash', () => void unpick(pass.trash(picked)), true)}
+        {@render act('Trash', () => unpick(pass.trash(picked)), true)}
       {/if}
       <button class="orden-button is-quiet is-soft" type="button" onclick={() => (ui.picked = null)}>Done</button>
     </div>

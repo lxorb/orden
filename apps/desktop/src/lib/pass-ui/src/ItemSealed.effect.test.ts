@@ -1,8 +1,9 @@
+import { providePort } from '@orden/contracts'
 import { blank, newEnvelope } from '@orden/pass/envelope'
 import type { Content, Item } from '@orden/pass/types'
 import { flushSync } from 'svelte'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { button, closed, showing, target, vaultAs } from '../test/drawn'
+import { closed, showing, target, vaultAs } from '../test/drawn'
 import { opened, pass } from '../test/opened'
 
 const { PassUi } = await import('../../pass-sync/src/ui.svelte')
@@ -29,16 +30,21 @@ beforeAll(async () => {
 afterEach(closed)
 const wifi = (): Content => ({ ...blank('wifi'), title: 'Home', ssid: 'Home', password: SECRET })
 const login = (): Content => ({ ...blank('login'), title: 'Bank', totp: TOTP })
+test('an action that fails says so', async () => {
+  const say = vi.fn()
+  providePort('shell.notice', { say })
+  vi.spyOn(pass, 'pin').mockRejectedValueOnce(new Error('the disk is full'))
+  viewing(itemIn(pass.vaults[0]?.id ?? '', login()))
+  expect(menuLabels()).toContain('Pin')
+  menu.items.find((one) => one?.label === 'Pin')?.run()
+  await vi.waitFor(() => expect(say).toHaveBeenCalledWith('the disk is full'))
+})
 describe('an item in a vault that hides passwords from its viewers', () => {
-  test('shows a viewer no 2FA code, no WiFi QR code, no Edit, and no Duplicate or History', () => {
+  test('shows a viewer no 2FA code, no WiFi QR code, and nothing to do with the item', () => {
     viewing(itemIn('hidden', login()))
     expect(target.querySelector('.totp')).toBeNull()
     expect(target.querySelector('[data-field="2FA code"][data-sealed]')).not.toBeNull()
-    expect(button('Edit').disabled).toBe(true)
-    const labels = menuLabels()
-    expect(labels).toContain('Move to trash')
-    expect(labels).not.toContain('Duplicate')
-    expect(labels).not.toContain('History')
+    expect(target.querySelectorAll('.acts button')).toHaveLength(0)
     closed()
     viewing(itemIn('hidden', wifi()))
     expect(target.textContent).not.toContain('Show QR code')
@@ -47,7 +53,7 @@ describe('an item in a vault that hides passwords from its viewers', () => {
   test('shows them all where the vault does not hide them', () => {
     viewing(itemIn('open', login()))
     expect(target.querySelector('.totp')).not.toBeNull()
-    expect(menuLabels()).toEqual(expect.arrayContaining(['Duplicate', 'History']))
+    expect(menuLabels()).toEqual(['Duplicate', 'History'])
     closed()
     viewing(itemIn('open', wifi()))
     expect(target.textContent).toContain('Show QR code')
