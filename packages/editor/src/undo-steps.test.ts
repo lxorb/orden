@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorSelection } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { press } from '../test/notes'
 import { noRects } from '../test/views'
 import { askAiFence, aiFenceAt, setAiRunner } from './ai/run'
 import { deleteBlocks, turnBlocksInto } from './block/commands'
@@ -114,6 +115,22 @@ describe.each(Object.keys(NOTE_KINDS) as (keyof typeof NOTE_KINDS)[])('One undo 
     const { undone } = stepsOf(kind, doc, [selected, writes])
     expect(undone).toEqual([doc])
   })
+})
+test.each([
+  ['Z', true, 'redo'],
+  ['z', true, 'redo'],
+  ['z', false, 'undo'],
+  ['Z', false, 'undo'],
+])('Ctrl and %j, Shift held %j, is %s whether Caps Lock is on or not', (key, shiftKey, wanted) => {
+  const ran: string[] = []
+  const says = (word: string) => () => ran.push(word) > 0
+  const keys = [
+    { key: 'Ctrl-z', run: says('undo') },
+    { key: 'Ctrl-Shift-z', run: says('redo') },
+  ]
+  view = new EditorView({ extensions: keymap.of(keys) })
+  press(view, key, { ctrlKey: true, shiftKey, keyCode: 90 })
+  expect(ran).toEqual([wanted])
 })
 test('One undo takes back an answer that came in pieces, and not the words typed elsewhere meanwhile', async () => {
   const doc = 'two\n\n```ai\nask\n```'
