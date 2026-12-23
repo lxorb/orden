@@ -1,6 +1,6 @@
 import { settingsWindow } from '@orden/contracts'
 import { isEffort } from '../chat/effort'
-import { type Effort, type Thread, FIRST_MODE, noMoreThan } from '../../../ai-providers/src/api'
+import { type Effort, type Thread, noMoreThan } from '../../../ai-providers/src/api'
 import { sign, doctor, status, usage } from './account'
 import { availability } from './available'
 import { catchup, reply } from './chats'
@@ -27,13 +27,13 @@ const loadReview = Object.values(REVIEW)[0]
 async function reviewCommand(which: keyof ReviewCommands, context: CommandContext): Promise<void> {
   if (loadReview) await (await loadReview())[which](context)
 }
-function threadOf(context: CommandContext): Thread | null {
-  return context.thread ?? context.panel.ensure?.() ?? null
+function threadOf(context: CommandContext): Thread {
+  return context.thread ?? context.panel.ensure()
 }
 async function report(host: Host, context: CommandContext, said: Promise<string>): Promise<void> {
   const thread = threadOf(context)
   const words = await said
-  if (thread) host.line(thread, words)
+  host.line(thread, words)
 }
 export function effortIn(args: string): Effort | 'next' {
   const word = args.trim().toLowerCase()
@@ -65,20 +65,14 @@ const RUNS: Record<string, Run> = {
   },
   rewind: (context) => reviewCommand('rewind', context),
   compact: ({ args, panel }) => panel.compact(args || undefined),
-  autocompact: (context, host) => {
-    const thread = threadOf(context)
-    if (thread) autocompact(host, thread, context.args)
-  },
+  autocompact: (context, host) => autocompact(host, threadOf(context), context.args),
   context: ({ panel }) => panel.openContext(),
   btw: async ({ args, thread, panel }) => {
-    const { quick, side } = await import('../quick.svelte')
-    const main = thread ?? panel.ensure?.()
-    const asked = main ? side : quick
-    if (main) side.aside(main)
-    else quick.show()
-    if (args && asked.open) {
-      asked.question = args
-      await asked.ask()
+    const { side } = await import('../quick.svelte')
+    side.aside(thread ?? panel.ensure())
+    if (args && side.open) {
+      side.question = args
+      await side.ask()
     }
   },
   copy: async ({ args, thread }) => {
@@ -94,24 +88,15 @@ const RUNS: Record<string, Run> = {
     panel.stop()
     if (thread) tasks.stop(thread.id)
   },
-  jobs: (context, host) => {
-    const thread = threadOf(context)
-    if (thread) listJobs(host, thread)
-  },
+  jobs: (context, host) => listJobs(host, threadOf(context)),
   focus: ({ panel }) => panel.toggleFolded(),
-  help: ({ panel }) => {
-    if (panel.text === undefined) {
-      settingsWindow().show('shortcuts')
-      return
-    }
-    panel.text = '/'
-  },
+  help: ({ panel }) => void (panel.text = '/'),
   model: ({ args, panel }) => {
     if (!args || !panel.modelNamed(args)) panel.openModels()
   },
   effort: ({ args, panel }) => panel.setEffort(effortIn(args)),
   fast: ({ args, panel }) => panel.setFast(onOff(args)),
-  'output-style': ({ args, thread }, host) => outputStyle(host, thread, args),
+  'output-style': (context, host) => outputStyle(host, threadOf(context), context.args),
   approve: ({ args, panel }) => {
     panel.setMode('approve')
     if (args) panel.send(args)
@@ -128,19 +113,13 @@ const RUNS: Record<string, Run> = {
     panel.setMode('full')
     if (args) panel.send(args)
   },
-  agents: ({ args, thread }, host) => agents(host, thread, args),
+  agents: (context, host) => agents(host, threadOf(context), context.args),
   permissions: () => settingsWindow().show('agents'),
-  goal: (context, host) => {
-    const thread = threadOf(context)
-    if (thread) goal(host, thread, context.args)
-  },
-  loop: (context, host) => {
-    const thread = threadOf(context)
-    if (thread) loop(host, thread, context.args)
-  },
+  goal: (context, host) => goal(host, threadOf(context), context.args),
+  loop: (context, host) => loop(host, threadOf(context), context.args),
   subtask: async (context, host) => {
     const thread = threadOf(context)
-    if (thread && context.args) await subtask(host, thread, context.args)
+    if (context.args) await subtask(host, thread, context.args)
   },
   bg: ({ args, panel }) => {
     if (args) panel.send(args)
@@ -148,11 +127,11 @@ const RUNS: Record<string, Run> = {
   },
   batch: async (context, host) => {
     const thread = threadOf(context)
-    if (thread && context.args) await batch(host, thread, context.args)
+    if (context.args) await batch(host, thread, context.args)
   },
   'deep-research': async (context, host) => {
     const thread = threadOf(context)
-    if (thread && context.args) await research(host, thread, context.args)
+    if (context.args) await research(host, thread, context.args)
   },
   mention: ({ args }, host) => mention(host, args),
   'add-space': ({ args }, host) => mention(host, args),
@@ -166,24 +145,15 @@ const RUNS: Record<string, Run> = {
   summarize: ({ args, thread }, host) => summarize(host, thread, args),
   review: ({ args, thread }, host) => review(host, thread, args),
   diff: (context) => reviewCommand('changes', context),
-  tasks: async (context, host) => {
-    const thread = threadOf(context)
-    if (thread) await showTasks(host, thread, context.args)
-  },
+  tasks: (context, host) => showTasks(host, threadOf(context), context.args),
   today: ({ args, thread }, host) => planDay(host, thread, args),
-  catchup: async (context, host) => {
-    const thread = threadOf(context)
-    if (thread) await catchup(host, thread, context.args)
-  },
-  reply: async (context, host) => {
-    const thread = threadOf(context)
-    if (thread) await reply(host, thread, context.args)
-  },
-  status: (context, host) => report(host, context, status(context.thread, host.panel.provider ?? null)),
-  usage: (context, host) => report(host, context, usage(context.thread, host.panel.provider ?? null)),
-  login: (_context, host) => sign(host.panel.provider ?? null, false),
-  logout: (_context, host) => sign(host.panel.provider ?? null, true),
-  doctor: (context, host) => report(host, context, doctor(host.panel.provider ?? null)),
+  catchup: (context, host) => catchup(host, threadOf(context), context.args),
+  reply: (context, host) => reply(host, threadOf(context), context.args),
+  status: (context, host) => report(host, context, status(context.thread, host.panel.provider)),
+  usage: (context, host) => report(host, context, usage(context.thread, host.panel.provider)),
+  login: (_context, host) => sign(host.panel.provider, false),
+  logout: (_context, host) => sign(host.panel.provider, true),
+  doctor: (context, host) => report(host, context, doctor(host.panel.provider)),
   config: () => settingsWindow().show('ai'),
   keybindings: () => settingsWindow().show('shortcuts'),
   theme: async () => (await import('../../../theme-looks/src/api')).pickTheme(),
@@ -191,7 +161,7 @@ const RUNS: Record<string, Run> = {
     const { modes } = await import('../../../modes/src/api')
     modes.toggle('vim')
   },
-  voice: ({ args, panel }) => panel.voice?.(onOff(args)),
+  voice: ({ args, panel }) => panel.voice(onOff(args)),
 }
 async function guarded(host: Host, context: CommandContext, run: Run | undefined): Promise<void> {
   try {
@@ -202,7 +172,7 @@ async function guarded(host: Host, context: CommandContext, run: Run | undefined
 }
 function noteRow(note: NoteCommand, host: Host): PanelCommand {
   const onceIn = async (thread: Thread | null) => {
-    const held = () => (thread ?? host.panel.ensure?.())?.mode ?? FIRST_MODE
+    const held = () => (thread ?? host.panel.ensure()).mode
     const theirs = note.mode ? await fromOthers(note.path) : false
     const mode = note.mode && theirs ? noMoreThan(note.mode, held()) : note.mode
     return {

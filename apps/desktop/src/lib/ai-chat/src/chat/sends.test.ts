@@ -2,13 +2,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { answeringAt, onSend, watching } from './sends'
 import type { Engine, Thread } from '../../../ai-providers/src/chat/types'
 
-function fakeEngine(): Engine & { extra: () => string } {
+function fakeEngine(): Engine {
   return {
     models: () => Promise.resolve([]),
     send: () => new Promise((done) => setTimeout(done, 5)),
     steer: () => Promise.resolve(true),
     compact: () => Promise.resolve(),
-    extra: () => 'kept',
   }
 }
 const thread = (id: string, provider: string) => ({ id, provider }) as Thread
@@ -41,11 +40,5 @@ describe('which thread was answering when', () => {
     expect(answeringAt('own', after + 1)).toBeNull()
     expect(answeringAt('other', before)).toBeNull()
     stop()
-  })
-  test('keeps the engine’s own, whatever it grows, and is the same engine twice', () => {
-    const raw = fakeEngine()
-    const engine = watching(raw) as typeof raw
-    expect(engine.extra()).toBe('kept')
-    expect(watching(raw)).toBe(engine)
   })
 })

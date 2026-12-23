@@ -68,7 +68,10 @@ function fakePanel(thread: Thread) {
       )
       return Promise.resolve(ended)
     },
+    turnWith: () => Promise.resolve(ended),
+    voice: log('voice'),
     touched: log('touched'),
+    answered: () => undefined,
     adopt: log('adopt'),
   } satisfies Panel
   return { panel, calls }

@@ -4,7 +4,7 @@ import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
 import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import type { Setup } from '../chat/engine'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { errorText, modelTurn, userStep, youTurn } from '../chat/transcript'
+import { errorText, modelTurn, openTurn, userStep } from '../chat/transcript'
 import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
 
@@ -160,10 +160,7 @@ export function createOpenCodeEngine(
     const fresh = !thread.turns.length
     const { mode } = thread
     const preset = presetOf(mode)
-    const you = youTurn(thread, message)
-    thread.turns.push(you)
-    if (!thread.title) thread.title = message.text.trim().split('\n')[0]?.slice(0, 80) ?? ''
-    on({ type: 'turn', turn: you })
+    openTurn(thread, message, on)
     const mine = new Map<string, Turn>()
     const marks = new Map<Turn, string[]>()
     const askedByOrden = new Map<string, Asked>()

@@ -5,9 +5,8 @@ import type { Host } from './host'
 import { type Held, STYLES } from './instructions'
 import { commandName } from './notes'
 
-export function mention(host: Host, thing: string): void {
-  const { panel } = host
-  if (panel.text !== undefined) panel.text = `@${thing.trim().replace(/^@/, '')}`
+export function mention({ panel }: Host, thing: string): void {
+  panel.text = `@${thing.trim().replace(/^@/, '')}`
 }
 function listed(names: readonly string[], chosen?: string, prefix = ''): string {
   return names.map((name) => `${name === chosen ? '● ' : ''}${prefix}${name}`).join('  ') || '∅'
@@ -34,9 +33,7 @@ async function inThreadSpace(thread: Thread) {
   const root = rootOfSpace(thread.space)
   return root ? await found(root) : []
 }
-export async function agents(host: Host, thread: Thread | null, args: string): Promise<void> {
-  const open = thread ?? host.panel.ensure?.() ?? null
-  if (!open) return
+export async function agents(host: Host, open: Thread, args: string): Promise<void> {
   const held = open as Held
   const name = commandName(args)
   if (!name) {
@@ -61,9 +58,7 @@ export async function agents(host: Host, thread: Thread | null, args: string): P
   if (profile.mode && !(await fromOthers(profile.path))) host.panel.setMode(profile.mode)
   host.touched(open)
 }
-export async function outputStyle(host: Host, thread: Thread | null, args: string): Promise<void> {
-  const open = thread ?? host.panel.ensure?.() ?? null
-  if (!open) return
+export async function outputStyle(host: Host, open: Thread, args: string): Promise<void> {
   const held = open as Held
   const name = commandName(args)
   const notes = (await inThreadSpace(open)).filter((one) => one.kind === 'output-style').map((one) => one.name)

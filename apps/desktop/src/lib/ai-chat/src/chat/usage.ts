@@ -1,4 +1,4 @@
-import type { AutoCompact, Draft, Usage } from '../../../ai-providers/src/api'
+import type { AutoCompact, Draft, Thread, Usage } from '../../../ai-providers/src/api'
 
 export function noUsage(window: number | null): Usage {
   return { input: 0, cached: 0, output: 0, reasoning: 0, window }
@@ -68,6 +68,15 @@ export function added(before: Usage, after: Usage): Usage {
     reasoning: before.reasoning + after.reasoning,
     window: after.window ?? before.window,
     ...(before.cost !== undefined || after.cost !== undefined ? { cost } : {}),
+  }
+}
+export function spend(thread: Thread, usage: Usage): void {
+  const before = thread.spent ?? { input: 0, output: 0 }
+  const cost = (before.cost ?? 0) + (usage.cost ?? 0)
+  thread.spent = {
+    input: before.input + usage.input,
+    output: before.output + usage.output,
+    ...(before.cost !== undefined || usage.cost !== undefined ? { cost } : {}),
   }
 }
 export function filled(usage: Usage): number {

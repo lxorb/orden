@@ -39,15 +39,15 @@ export interface Panel {
   compact(focus?: string): void
   openContext(): void
   toggleFolded(): void
-  text?: string
-  readonly provider?: Provider | null
-  ensure?(): Thread
-  voice?(on?: boolean): void
-  turn?(thread: Thread, text: string, once?: Once): Promise<Ended>
-  turnWith?(thread: Thread, text: string, attached: readonly Attached[], once?: Once): Promise<Ended>
-  adopt?(thread: Thread, open?: boolean): void
-  touched?(thread: Thread): void
-  answered?(thread: Thread): void
+  text: string
+  readonly provider: Provider | null
+  ensure(): Thread
+  voice(on?: boolean): void
+  turn(thread: Thread, text: string, once?: Once): Promise<Ended>
+  turnWith(thread: Thread, text: string, attached: readonly Attached[]): Promise<Ended>
+  adopt(thread: Thread): void
+  touched(thread: Thread): void
+  answered(thread: Thread): void
 }
 export interface CommandContext {
   args: string

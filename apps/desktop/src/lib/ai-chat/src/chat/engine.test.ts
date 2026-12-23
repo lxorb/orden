@@ -6,11 +6,10 @@ vi.mock('../../../ai-providers/src/keys', async (original) => ({
 }))
 const page = new EventTarget()
 vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
-const { createApiEngine, engineFor, MOST_ROUNDS, registerLocalEngine } = await import('./engine')
+const { createApiEngine, MOST_ROUNDS } = await import('./engine')
 const { forgetLearnt, learnt } = await import('./learned')
 const { newThread } = await import('./threads')
 const { body, events } = await import('./recorded/read')
-const { watching } = await import('./sends')
 const { tokensIn } = await import('./window')
 const { pacing, TRIES } = await import('./request')
 const waits: number[] = []
@@ -701,25 +700,6 @@ describe('compaction', () => {
     expect(asked.messages.map((one) => one.role)).toEqual(['system', 'user', 'user'])
     expect(asked.messages[1]?.content).toContain('A summary of it.')
     expect(asked.messages[2]?.content).toBe('two')
-  })
-})
-describe('the registry', () => {
-  test('one API engine a setup, so words steered reach the send they were meant for', async () => {
-    const setup = { provider: () => null }
-    const first = await engineFor('anthropic', setup)
-    expect(await engineFor('compatible', setup)).toBe(first)
-    expect(await engineFor('openai', { provider: () => null })).not.toBe(first)
-  })
-  test('a program’s engine is its own, built for the setup it is asked with', async () => {
-    const setup = { provider: () => null }
-    const asked: unknown[] = []
-    registerLocalEngine('codex', (given) => {
-      asked.push(given)
-      return Promise.resolve(engine)
-    })
-    expect(await engineFor('codex', setup)).toBe(watching(engine))
-    expect(await engineFor('codex', setup)).toBe(watching(engine))
-    expect(asked).toEqual([setup])
   })
 })
 describe('a stream that stops before it says it is done', () => {

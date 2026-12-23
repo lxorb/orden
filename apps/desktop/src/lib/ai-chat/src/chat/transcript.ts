@@ -5,6 +5,7 @@ import type {
   Compaction,
   Draft,
   Effort,
+  EngineEvent,
   Part,
   Thread,
   ToolOutput,
@@ -51,6 +52,17 @@ export function continuedWith(thread: Pick<Thread, 'turns' | 'provider'>, name: 
 export function youTurn(thread: Thread, draft: Draft, more: Partial<Turn> = {}): Turn {
   const { effort, mode } = thread
   return { id: crypto.randomUUID(), role: 'you', at: Date.now(), draft, parts: [], effort, mode, ...more }
+}
+export function openTurn(
+  thread: Thread,
+  draft: Draft,
+  on: (event: EngineEvent) => void,
+  more: Partial<Turn> = {},
+): void {
+  const turn = youTurn(thread, draft, more)
+  thread.turns.push(turn)
+  if (!thread.title) thread.title = draft.text.trim().split('\n')[0]?.slice(0, 80) ?? ''
+  on({ type: 'turn', turn })
 }
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const MARK = 'untrusted'

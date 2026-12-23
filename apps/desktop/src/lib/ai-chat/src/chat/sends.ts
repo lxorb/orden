@@ -54,11 +54,8 @@ export function answering(): Thread[] {
   const threads = sends.flatMap((send) => (send.to === null && send.held ? [send.held] : []))
   return [...new Set(threads)]
 }
-const watched = new WeakMap<Engine, Engine>()
 export function watching(engine: Engine): Engine {
-  const held = watched.get(engine)
-  if (held) return held
-  const made = Object.assign(Object.create(engine) as Engine, {
+  return Object.assign(Object.create(engine) as Engine, {
     async send(...[thread, message, on, signal]: Parameters<Engine['send']>) {
       const ended = began(thread)
       try {
@@ -68,6 +65,4 @@ export function watching(engine: Engine): Engine {
       }
     },
   })
-  watched.set(engine, made)
-  return made
 }

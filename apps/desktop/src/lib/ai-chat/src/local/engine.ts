@@ -2,13 +2,14 @@ import {
   continuedWith,
   errorText,
   modelTurn,
+  openTurn,
   readOutside,
   sinceCompaction,
   summaryOf,
   userStep,
   youTurn,
 } from '../chat/transcript'
-import { estimateText } from '../chat/usage'
+import { estimateText, spend } from '../chat/usage'
 import { windowOf } from '../chat/window'
 import { instructionsKept } from '../store/standing.svelte'
 import {
@@ -223,11 +224,8 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     pursuit: Pursuit | null = null,
   ): Promise<Stop> {
     const switched = [...thread.turns].reverse().find((one) => one.role === 'model')?.model
-    const you = youTurn(thread, message)
     const before: Thread = { ...thread, turns: [...thread.turns] }
-    thread.turns.push(you)
-    if (!thread.title) thread.title = message.text.trim().split('\n')[0]?.slice(0, 80) ?? ''
-    on({ type: 'turn', turn: you })
+    openTurn(thread, message, on)
     const begin = (made: Turn) => {
       thread.turns.push(made)
       on({ type: 'turn', turn: made })
@@ -581,12 +579,4 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
 }
 function finished(heard: Read): boolean {
   return !!heard.compacted || !!heard.ended
-}
-function spend(thread: Thread, usage: Usage): void {
-  const before = thread.spent ?? { input: 0, output: 0 }
-  thread.spent = {
-    ...before,
-    input: before.input + usage.input,
-    output: before.output + usage.output,
-  }
 }

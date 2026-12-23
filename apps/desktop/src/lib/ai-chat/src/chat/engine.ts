@@ -1,6 +1,4 @@
 import {
-  type LocalKind,
-  isLocal,
   onMoves,
   signedIn,
   type Provider,
@@ -26,7 +24,6 @@ import { completions } from './completions'
 import { gemini } from './gemini'
 import { within } from './effort'
 import { learn, learnt } from './learned'
-import { watching } from './sends'
 import { Refused, wasStopped } from './request'
 import { responses } from './responses'
 import { type Adjusted, round } from './round'
@@ -38,15 +35,15 @@ import {
   continuedWith,
   errorText,
   modelTurn,
+  openTurn,
   stepsOf,
   type Step,
   youTurn,
 } from './transcript'
-import { added, estimate, noUsage, shouldCompact } from './usage'
+import { added, estimate, noUsage, shouldCompact, spend } from './usage'
 import type { Ask, ToolDef, Wire } from './wire'
 import { fitOutputs, limitOf, roomFor, tokensIn, windowOf } from './window'
 import { allows } from './reach'
-import { opencodeOn } from '../../../gates/src/api'
 import { SYSTEM } from './system'
 import { agentOf } from '../review/changes'
 
@@ -142,10 +139,7 @@ export function createApiEngine(setup: Setup): Engine {
       on({ type: 'turn', turn: made })
       return made
     }
-    const you = youTurn(thread, message, context ? { context } : {})
-    thread.turns.push(you)
-    if (!thread.title) thread.title = message.text.trim().split('\n')[0]?.slice(0, 80) ?? ''
-    on({ type: 'turn', turn: you })
+    openTurn(thread, message, on, context ? { context } : {})
     let turn = begin(modelTurn(thread))
     const say = (part: Part) => {
       turn.parts.push(part)
@@ -441,57 +435,4 @@ export function createApiEngine(setup: Setup): Engine {
       await compactBy(await providerOf(thread), thread, focus, signal)
     },
   }
-}
-function spend(thread: Thread, usage: Usage): void {
-  const before = thread.spent ?? { input: 0, output: 0 }
-  const cost = (before.cost ?? 0) + (usage.cost ?? 0)
-  thread.spent = {
-    input: before.input + usage.input,
-    output: before.output + usage.output,
-    ...(before.cost !== undefined || usage.cost !== undefined ? { cost } : {}),
-  }
-}
-const loadLocal = (kind: LocalKind) => async (setup: Setup) =>
-  (await import('../local/engine')).createLocalEngine(kind, setup)
-const localEngines: Partial<Record<LocalKind, (setup: Setup) => Promise<Engine>>> = {
-  'claude-code': loadLocal('claude-code'),
-  codex: loadLocal('codex'),
-}
-export function registerLocalEngine(kind: LocalKind, load: (setup: Setup) => Promise<Engine>): void {
-  localEngines[kind] = load
-  localBuilt.delete(kind)
-}
-const localBuilt = new Map<LocalKind, WeakMap<Setup, Engine>>()
-const built = new WeakMap<Setup, Engine>()
-const openCodeBuilt = new WeakMap<Setup, Engine>()
-async function openCodeEngine(setup: Setup): Promise<Engine> {
-  const held = openCodeBuilt.get(setup)
-  if (held) return held
-  const [{ createOpenCodeEngine }, { openCodeWiring }, { openCodeAgents }] = await Promise.all([
-    import('../opencode/engine'),
-    import('../opencode/wiring'),
-    import('../opencode/agents.svelte'),
-  ])
-  const engine = watching(createOpenCodeEngine(setup, await openCodeWiring(), (thread) => openCodeAgents.of(thread.id)))
-  openCodeBuilt.set(setup, engine)
-  return engine
-}
-export async function engineFor(kind: ProviderKind, setup: Setup): Promise<Engine> {
-  if (opencodeOn()) return await openCodeEngine(setup)
-  if (isLocal(kind)) {
-    const load = localEngines[kind]
-    if (!load) throw new Error('That provider is not set up yet.')
-    const mine = localBuilt.get(kind) ?? new WeakMap<Setup, Engine>()
-    localBuilt.set(kind, mine)
-    const kept = mine.get(setup)
-    if (kept) return kept
-    const engine = watching(await load(setup))
-    mine.set(setup, engine)
-    return engine
-  }
-  const held = built.get(setup)
-  if (held) return held
-  const engine = watching(createApiEngine(setup))
-  built.set(setup, engine)
-  return engine
 }

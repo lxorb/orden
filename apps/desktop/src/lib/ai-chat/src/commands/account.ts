@@ -2,7 +2,7 @@ import { settingsWindow } from '@orden/contracts'
 import { localDate } from '../../../platform/src/api'
 import { isLocal, KIND_NAMES, type Provider, type Thread } from '../../../ai-providers/src/api'
 import { filled } from '../chat/usage'
-import { engineFor } from '../chat/engine'
+import { engineOf } from '../store/setup'
 
 function rows(pairs: readonly (readonly [string, string | number | null | undefined])[]): string {
   return pairs
@@ -67,7 +67,7 @@ export async function doctor(provider: Provider | null): Promise<string> {
   } else if (provider.baseUrl) {
     out.push(['Address', provider.baseUrl])
   }
-  const listed = await engineFor(provider.kind, { provider: () => provider })
+  const listed = await engineOf(provider.kind)
     .then((engine) => engine.models(provider))
     .then(
       (models) => `✓ ${models.length}`,

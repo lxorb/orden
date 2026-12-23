@@ -3,7 +3,7 @@ import { chatsOn } from '../../../gates/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { ai, type Thread } from '../../../ai-providers/src/api'
 import type { Host } from './host'
-import type { Attached, Panel } from './types'
+import type { Panel } from './types'
 
 const MOST_CHATS = 8
 const CATCHUP = [
@@ -27,11 +27,6 @@ function answerOf(turn: { parts: readonly { kind: string; text?: string }[] } | 
     .map((one) => one.text?.trim() ?? '')
   return texts.at(-1) ?? ''
 }
-async function sendWith(panel: Panel, thread: Thread, text: string, attached: Attached[]) {
-  if (panel.turnWith) return await panel.turnWith(thread, text, attached)
-  panel.send([text, ...attached.map((one) => one.text)].join('\n\n'))
-  return null
-}
 async function askReply(
   panel: Panel,
   thread: Thread,
@@ -43,8 +38,8 @@ async function askReply(
   if (!chats) return null
   const part = await chats.part(chat, 'unread-or-newest')
   const asked = wishes.trim() ? `${wishes.trim()}\n\n${REPLY}` : `Write my reply. ${REPLY}`
-  const drafted = sendWith(panel, thread, asked, part ? [part] : []).then(async (ended) => {
-    const answer = answerOf(ended?.turn ?? null)
+  const drafted = panel.turnWith(thread, asked, part ? [part] : []).then(async (ended) => {
+    const answer = answerOf(ended.turn)
     if (answer) await chats.offer(chat, answer, parent)
     return answer !== ''
   })
@@ -85,7 +80,7 @@ export async function catchup(host: Host, thread: Thread, args: string): Promise
     host.line(thread, 'Nothing unread')
     return
   }
-  await sendWith(host.panel, thread, CATCHUP, parts)
+  await host.panel.turnWith(thread, CATCHUP, parts)
 }
 export async function askOrden(chat: string, question: string, parent?: string): Promise<boolean> {
   const [{ chat: panel }, { revealChat }] = await Promise.all([
