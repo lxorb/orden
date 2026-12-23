@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack, overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { fade, LAYER, region, scale } from '../../platform/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { quickAdd } from './asked.svelte'
@@ -12,8 +12,7 @@
   import { addTask } from './write'
 
   const labels = $derived(labelsOf(todos.todos, {}))
-  $effect(() => (quickAdd.open ? overlays.show(() => quickAdd.hide()) : undefined))
-  $effect(() => closeOnBack(quickAdd.open, () => quickAdd.hide()))
+  $effect(() => layer(quickAdd.open, () => quickAdd.hide()))
   async function added(entry: Entry, open: boolean): Promise<boolean> {
     const went = (await addTask(entry, { open })) !== null
     if (went && open) quickAdd.hide()

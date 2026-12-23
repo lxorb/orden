@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { fade, LAYER } from '../../platform/src/api'
-  import { DIVIDER, type MenuEntry, walkableRows } from '../../ui-kit/src/api'
+  import { DIVIDER, layer, type MenuEntry, walkableRows } from '../../ui-kit/src/api'
   import { spendClick } from '../../ui-controls/src/api'
 
   const {
@@ -16,6 +16,7 @@
   const walkable = $derived(walkableRows(rows))
   let cursor = $state(0)
   let list = $state<HTMLElement>()
+  $effect(() => layer(true, onclose))
   onMount(() => {
     const checked = rows.findIndex((row) => row !== DIVIDER && row.checked === true)
     cursor = Math.max(walkable.indexOf(checked), 0)
@@ -35,7 +36,7 @@
       event.preventDefault()
       const row = rows[walkable[cursor] ?? -1]
       if (row !== undefined) choose(row)
-    } else if (event.key === 'Escape' || event.key === 'Tab') {
+    } else if (event.key === 'Tab') {
       event.preventDefault()
       event.stopPropagation()
       onclose()
