@@ -1097,15 +1097,10 @@
   function relaid(now: Laid) {
     if (now.slots.length && untrack(() => shown)) untrack(aimAll)
   }
-  function open(tab: Tab) {
-    workspace.activate(tab.id)
-    if (workspace.panes.at(tab.paneId)) close()
-    else void cameForward(tab).then(close)
-  }
-  async function cameForward(tab: Tab) {
-    for (let wait = 0; wait < 60 && !workspace.panes.at(tab.paneId); wait++) {
-      await new Promise((go) => requestAnimationFrame(go))
-    }
+  async function open(tab: Tab) {
+    if (workspace.panes.at(tab.paneId)) workspace.activate(tab.id)
+    else await (await spaceSets()).sets.reveal(tab.id)
+    close()
   }
   let pressed: { id: string; x: number; y: number; pointer: number } | null = null
   let dragged = false
@@ -1124,7 +1119,7 @@
       chosen = chosen.includes(tab.id) ? chosen.filter((one) => one !== tab.id) : [...chosen, tab.id]
       return
     }
-    open(tab)
+    void open(tab)
   }
   function carriedWith(id: string): string[] {
     const lying = (one: string) => flights.has(one) && resting.some((slot) => slot.id === one)
