@@ -20,7 +20,7 @@ import {
   modeIn,
   isSessionState,
   movedSince,
-  type SessionState,
+  topIn,
   type Compaction,
   type Effort,
   type Mode,
@@ -89,21 +89,21 @@ export function wordsOf(thread: Thread): string {
     .replace(/\s+/g, ' ')
     .slice(0, WORDS)
 }
+const PLACE = {
+  parent: (value: unknown) => isString(value) && value !== '',
+  answered: isNumber,
+  seen: isNumber,
+  state: isSessionState,
+  pinned: isNumber,
+}
+type Place = Pick<ThreadHead, keyof typeof PLACE>
+function placeIn(value: { readonly [Name in keyof Place]?: unknown }): Place {
+  const names = Object.keys(PLACE) as (keyof Place)[]
+  return Object.fromEntries(names.filter((name) => PLACE[name](value[name])).map((name) => [name, value[name]]))
+}
 export function headOf(thread: Thread, words = wordsOf(thread)): ThreadHead {
-  return {
-    id: thread.id,
-    title: thread.title,
-    ...(thread.parent ? { parent: thread.parent } : {}),
-    ...(thread.answered ? { answered: thread.answered } : {}),
-    ...(thread.seen ? { seen: thread.seen } : {}),
-    provider: thread.provider,
-    model: thread.model,
-    updated: thread.updated,
-    ...(thread.archived ? { archived: true } : {}),
-    ...(thread.state ? { state: thread.state } : {}),
-    ...(thread.pinned ? { pinned: thread.pinned } : {}),
-    words,
-  }
+  const { id, title, provider, model, updated, archived } = thread
+  return { id, title, provider, model, updated, words, ...placeIn(thread), ...(archived ? { archived } : {}) }
 }
 export function chatsOf<T extends ThreadHead>(heads: readonly T[]): T[] {
   const ids = new Set(heads.map((one) => one.id))
@@ -112,14 +112,15 @@ export function chatsOf<T extends ThreadHead>(heads: readonly T[]): T[] {
 function copied<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
+export function forgetCutCompaction(thread: Thread): void {
+  if (!thread.turns.some((one) => one.id === thread.compaction?.upTo)) delete thread.compaction
+}
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
   const copy = copied(thread)
   takeBack(copy)
   const at = copy.turns.findIndex((one) => one.id === upTo)
   if (at >= 0) copy.turns = copy.turns.slice(0, at + 1)
-  if (copy.compaction && !copy.turns.some((one) => one.id === copy.compaction?.upTo)) {
-    delete copy.compaction
-  }
+  forgetCutCompaction(copy)
   delete copy.goal
   delete (copy as Thread & { helpers?: string[] }).helpers
   delete copy.parent
@@ -293,10 +294,8 @@ let answersOthers = false
 function answerOthers(): void {
   if (answersOthers) return
   answersOthers = true
-  windows.hear('thread-answering?', (said) => {
-    if (typeof said.id === 'string' && answeringHere.has(said.id)) {
-      windows.say('thread-answering', { id: said.id })
-    }
+  heardOf('thread-answering?')((id) => {
+    if (answeringHere.has(id)) windows.say('thread-answering', { id })
   })
   windows.hear('thread-fields', ({ id, change, fields }) => {
     const thread = isString(id) ? answeringHere.get(id) : undefined
@@ -457,19 +456,15 @@ export function unclaimAnswer(id: string): void {
   claims.get(id)?.release()
   claims.delete(id)
 }
-export function otherWindowWrote(listener: (id: string) => void): () => void {
-  return windows.hear('thread-written', (said) => {
-    if (typeof said.id === 'string') listener(said.id)
+const heardOf = (kind: string) => (listener: (id: string) => void) =>
+  windows.hear(kind, ({ id }) => {
+    if (isString(id)) listener(id)
   })
-}
+export const otherWindowWrote = heardOf('thread-written')
 export function sayStopped(id: string): void {
   windows.say('thread-stopped', { id })
 }
-export function otherWindowStopped(listener: (id: string) => void): () => void {
-  return windows.hear('thread-stopped', (said) => {
-    if (isString(said.id)) listener(said.id)
-  })
-}
+export const otherWindowStopped = heardOf('thread-stopped')
 export function otherWindowDeleted(listener: (id: string) => void): () => void {
   return windows.hear('thread-deleted', (said) => {
     const { id, space } = said
@@ -525,23 +520,17 @@ export function threadIn(value: unknown, gone = false): Thread | null {
     'always',
     'without',
     'only',
-    'parent',
-    'answered',
-    'seen',
     'answering',
     'answeringAt',
     'answeringIn',
     'elsewhere',
-    'state',
-    'pinned',
+    ...Object.keys(PLACE),
   ].reduce(without, value)
   return {
     ...(rest as unknown as Thread),
     id,
     space,
     title: isString(title) ? title : '',
-    ...(isString(value.parent) && value.parent ? { parent: value.parent } : {}),
-    ...timesIn(value),
     ...placeIn(value),
     provider: movedSince(provider, updated),
     model,
@@ -557,31 +546,17 @@ export function threadIn(value: unknown, gone = false): Thread | null {
     ...(elsewhere ? { elsewhere } : {}),
   }
 }
-function timesIn(value: Record<string, unknown>): { answered?: number; seen?: number } {
-  return {
-    ...(isNumber(value.answered) ? { answered: value.answered } : {}),
-    ...(isNumber(value.seen) ? { seen: value.seen } : {}),
-  }
-}
-function placeIn(value: Record<string, unknown>): { state?: SessionState; pinned?: number } {
-  return {
-    ...(isSessionState(value.state) ? { state: value.state } : {}),
-    ...(isNumber(value.pinned) ? { pinned: value.pinned } : {}),
-  }
-}
 function headIn(value: unknown): ThreadHead | null {
   if (!isRecord(value) || !isString(value.id)) return null
   const updated = isNumber(value.updated) ? value.updated : 0
   return {
     id: value.id,
     title: isString(value.title) ? value.title : '',
-    ...(isString(value.parent) && value.parent ? { parent: value.parent } : {}),
-    ...timesIn(value),
+    ...placeIn(value),
     provider: isString(value.provider) ? movedSince(value.provider, updated) : '',
     model: isString(value.model) ? value.model : '',
     updated,
     ...(value.archived === true ? { archived: true } : {}),
-    ...placeIn(value),
     ...(answeredElsewhere(value) ? { elsewhere: true } : {}),
     words: isString(value.words) ? value.words : '',
   }
@@ -603,7 +578,7 @@ async function web() {
   const heads = async (space: string): Promise<unknown[]> => headsIn(await meta.get(listKey(space)))
   const relist = (space: string, change: (heads: unknown[]) => unknown[]) =>
     meta.change(listKey(space), (raw) => JSON.stringify(change(headsIn(raw))))
-  return { meta, listKey, threadKey, heads, relist }
+  return { meta, threadKey, heads, relist }
 }
 function headsIn(raw: string | undefined): unknown[] {
   try {
@@ -660,17 +635,7 @@ export async function findParents(space: string): Promise<number> {
   return wrote
 }
 export function unreadOf(heads: readonly ThreadHead[]): Set<string> {
-  const byId = new Map(heads.map((one) => [one.id, one]))
-  const topOf = (head: ThreadHead): ThreadHead => {
-    let at = head
-    for (const passed = new Set<string>(); at.parent && !passed.has(at.id);) {
-      passed.add(at.id)
-      const above = byId.get(at.parent)
-      if (!above) break
-      at = above
-    }
-    return at
-  }
+  const topOf = topIn(heads)
   const unread = new Set<string>()
   for (const head of heads) {
     if (!head.answered) continue
@@ -817,20 +782,6 @@ async function deleted(space: string, id: string): Promise<void> {
   await inTurn(space, async () => {
     await store.meta.remove(store.threadKey(space, id))
     await store.relist(space, (heads) => heads.filter((one) => headIn(one)?.id !== id))
-  })
-}
-export async function forgetSpace(space: string): Promise<void> {
-  if (isNative) {
-    await invoke<null>('ai_threads_forget', { space })
-    return
-  }
-  const store = await web()
-  await inTurn(space, async () => {
-    for (const head of await store.heads(space)) {
-      const id = headIn(head)?.id
-      if (id) await store.meta.remove(store.threadKey(space, id))
-    }
-    await store.meta.remove(store.listKey(space))
   })
 }
 const writing = new Map<string, { next: boolean; thread: Thread; done: Promise<void> }>()
