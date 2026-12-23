@@ -2,9 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { type Canvas, emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
-import { isEdit, readingFrame, receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
+import { isEdit, readingFrame, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import { ackFrame, NOW_READS } from '@orden/sync-core'
-import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { elapse } from '../../../../test/effects/settle'
@@ -53,15 +52,7 @@ const { NoteDoc } = await import('../../documents/src/api')
 type Doc = InstanceType<typeof NoteDoc>
 type Unsent = ReturnType<Doc['unsent']>
 type Socket = sockets.FakeSocket
-class Server {
-  readonly doc = new Y.Doc()
-  private readonly awareness = new Awareness(this.doc)
-  constructor(words: string) {
-    if (words) this.doc.getText(TEXT).insert(0, words)
-  }
-  answer(message: Uint8Array): Uint8Array | null {
-    return receive(message, this.doc, this.awareness, 'socket')
-  }
+class Server extends sockets.Server {
   elsewhere(at: number, words: string, socket: Socket) {
     const before = Y.encodeStateVector(this.doc)
     this.doc.getText(TEXT).insert(at, words)
@@ -70,9 +61,6 @@ class Server {
   get hand(): unknown {
     const states = [...this.awareness.getStates().values()] as { hand?: unknown }[]
     return states.find((one) => one.hand)?.hand ?? null
-  }
-  get file(): string {
-    return this.doc.getText(TEXT).toJSON()
   }
 }
 function documentOn(path: string, words: string, kind: 'note' | 'canvas' = 'note'): Doc {
@@ -166,7 +154,7 @@ describe('a note shared alone', () => {
     typed(note, 'typed ')
     await joined(server)
     expect(words(note)).toBe(kept)
-    expect(server.file).toBe(kept)
+    expect(server.words).toBe(kept)
   })
   test('holds words as unsent until the server has stored them, and sends them once after a restart', async () => {
     const note = shared('# One\n')
@@ -179,14 +167,14 @@ describe('a note shared alone', () => {
     expect(note.dirty).toBe(false)
     typed(note, 'lost ')
     socket.take()
-    server.elsewhere(server.file.length, 'theirs\n', socket)
+    server.elsewhere(server.words.length, 'theirs\n', socket)
     stored(server, socket)
     expect(note.dirty).toBe(true)
     const back = restarted(note)
-    server.doc.getText(TEXT).delete(server.file.indexOf('# '), 2)
+    server.doc.getText(TEXT).delete(server.words.indexOf('# '), 2)
     stored(server, await joined(server))
     expect(words(back)).toBe('lost taken One\ntheirs\n')
-    expect(server.file).toBe(words(back))
+    expect(server.words).toBe(words(back))
     expect(back.dirty).toBe(false)
   })
   test('puts unsent words once into a document the server began anew', async () => {
@@ -202,7 +190,7 @@ describe('a note shared alone', () => {
     await until(() => sockets.latest() !== refused, 'the room to be joined with a new document')
     await joined(anew)
     expect(words(back)).toBe('mine # One\ntheirs\n')
-    expect(anew.file).toBe(words(back))
+    expect(anew.words).toBe(words(back))
   })
   test('shows a reader the words of the room, not its own that nobody took', async () => {
     const note = shared('refused # One\n', { read: '# One\n' })
@@ -337,7 +325,7 @@ describe('a writer made a reader while the note is open in its room', () => {
     for (const message of back.take()) {
       if (!isEdit(message)) server.answer(message)
     }
-    expect(server.file).toBe('# A\n')
+    expect(server.words).toBe('# A\n')
     expect(words(note)).toBe('# A\n')
   })
 })
@@ -352,8 +340,8 @@ test('a space renamed while one of its notes is open in a room keeps the room, a
   note.live.replace('# A\nafter the rename\n')
   carry(socket, server)
   server.elsewhere(3, ' from the phone', socket)
-  expect(server.file).toBe('# A from the phone\nafter the rename\n')
-  expect(words(note)).toBe(server.file)
+  expect(server.words).toBe('# A from the phone\nafter the rename\n')
+  expect(words(note)).toBe(server.words)
 })
 describe('a file put into a note whose room cannot be reached (#541)', () => {
   test('reaches the room once, from the other device, and the note holds it once', async () => {
@@ -364,7 +352,7 @@ describe('a file put into a note whose room cannot be reached (#541)', () => {
     expect(rooms.carries('note-1')).toBe(false)
     server.doc.getText(TEXT).insert(4, 'from the phone\n')
     rooms.letGoUnreached('note-1')
-    note.replace(server.file, false)
+    note.replace(server.words, false)
     expect(socket.stopped).toBe(true)
     const again = sockets.latest()
     expect(again).not.toBe(socket)
@@ -372,7 +360,7 @@ describe('a file put into a note whose room cannot be reached (#541)', () => {
     carry(again, server)
     await until(() => rooms.carries('note-1'), 'the room joined again')
     carry(again, server)
-    expect(server.file).toBe('# A\nfrom the phone\n')
+    expect(server.words).toBe('# A\nfrom the phone\n')
     expect(words(note)).toBe('# A\nfrom the phone\n')
   })
   test('is not why a room that can be reached is let go of', async () => {
@@ -503,7 +491,7 @@ describe('a room the service threw away and will build again', () => {
       const socket = await following(note, server)
       note.live.replace('# A\ntyped in the room\n')
       carry(socket, server)
-      expect(server.file).toBe('# A\ntyped in the room\n')
+      expect(server.words).toBe('# A\ntyped in the room\n')
       socket.went(1012)
       expect(socket.stopped).toBe(true)
       expect(rooms.carries('note-1')).toBe(false)
@@ -515,7 +503,7 @@ describe('a room the service threw away and will build again', () => {
       await until(() => rooms.carries('note-1'), 'the new room to catch up')
       carry(back, rebuilt)
       expect(record.clashes).toEqual([])
-      expect(rebuilt.file).toBe('# A\ntyped in the room\nand after it went\n')
+      expect(rebuilt.words).toBe('# A\ntyped in the room\nand after it went\n')
       expect(words(note)).toBe('# A\ntyped in the room\nand after it went\n')
     } finally {
       modes.set('conflicts', 'both')
@@ -560,7 +548,7 @@ describe('a room the service threw away and will build again', () => {
       await until(() => !!record.clashes.length, 'the clash to reach the pane')
       carry(back, rebuilt)
       expect(words(note)).toBe('# A\ntyped while it was away\n')
-      expect(rebuilt.file).toBe('# A\nand something from the phone\n')
+      expect(rebuilt.words).toBe('# A\nand something from the phone\n')
       expect(rooms.carries('note-1')).toBe(false)
       expect(record.clashes.map((one) => one.theirs)).toEqual(['# A\nand something from the phone\n'])
       const opened = sockets.opened.length

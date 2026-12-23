@@ -1,5 +1,4 @@
 import { describe, expect, test, vi } from 'vitest'
-import { signedIn } from '../../../../test/signed-in'
 import { SharedDoc } from '@orden/editor'
 import { awarenessUpdate, forget, readingFrame, readSync, receive, syncStep1, TEXT, unattended } from '@orden/rooms'
 import { ackFrame, epochFrame, NEW_EPOCH } from '@orden/sync-core'
@@ -13,16 +12,8 @@ vi.mock('./socket', async () => ({
   RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
 }))
 const { CarriedRoom, CarriedPlaneRoom } = await import('./carried')
-class Server {
-  readonly doc = new Y.Doc()
-  private readonly awareness = new Awareness(this.doc)
-  answer(message: Uint8Array): Uint8Array | null {
-    return receive(message, this.doc, this.awareness, 'socket')
-  }
-  get words(): string {
-    return this.doc.getText(TEXT).toJSON()
-  }
-}
+const { entering, Server } = sockets
+type Server = sockets.Server
 function seeded(words: string): Uint8Array {
   const doc = new Y.Doc()
   doc.clientID = 1
@@ -60,14 +51,8 @@ function carrying(device: Device): Carrying {
 function join(device: Device) {
   const note = new SharedDoc(device.doc.getText(TEXT).toJSON())
   const room = new CarriedRoom({
-    noteId: 'note-1',
-    signIn: signedIn('token'),
-    who: { name: 'Laptop', accent: '#000' },
-    scheme: 'light',
-    onPeers: () => undefined,
+    ...entering(),
     gone: () => (device.gone += 1),
-    refused: () => undefined,
-    shut: () => undefined,
     holds: () => true,
     note,
     carrying: carrying(device),
@@ -157,27 +142,35 @@ describe('a room carrying the engine’s document', () => {
     expect(server.words).toBe('Room: We ship on Monday.')
     expect(one.live).not.toContain(true)
   })
-  test.each([
-    ['left', ({ room }: Joined) => room.leave(), false],
-    ['lost', ({ socket }: Joined) => socket.went(1006), false],
-    ['lost and opened again', ({ socket }: Joined) => (socket.went(1006), socket.arrive()), true],
-  ])('a connection %s while the engine still judges is not joined by that answer', async (_how, end, meetsAgain) => {
+  async function judged(ends: (joined: Joined) => void) {
     const account = seeded('We ship on Monday.')
     const server = new Server()
     Y.applyUpdate(server.doc, account)
     const one = device(account, ' Laptop.')
-    let judged: (verdict: 'go') => void = () => undefined
-    one.verdict = new Promise((resolve) => (judged = resolve))
+    let judge: (verdict: 'go') => void = () => undefined
+    one.verdict = new Promise((resolve) => (judge = resolve))
     const joined = join(one)
     joined.socket.arrive()
     await greet(server, joined.socket)
-    end(joined)
+    ends(joined)
     one.verdict = 'go'
-    judged('go')
+    judge('go')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(one.live).not.toContain(true)
-    if (!meetsAgain) return
-    await greet(server, joined.socket)
+    return { server, one, socket: joined.socket }
+  }
+  test.each([
+    ['left', ({ room }: Joined) => room.leave()],
+    ['lost', ({ socket }: Joined) => socket.went(1006)],
+  ])('a room %s while the engine still judges is not joined by that answer', async (_how, ends) => {
+    expect((await judged(ends)).one.live).toEqual([false])
+  })
+  test('a connection opened again while the engine still judges is judged anew', async () => {
+    const { server, one, socket } = await judged((joined) => {
+      joined.socket.went(1006)
+      joined.socket.arrive()
+    })
+    await greet(server, socket)
     expect(one.met).toHaveLength(2)
     expect(one.live.at(-1)).toBe(true)
     expect(server.words).toBe('We ship on Monday. Laptop.')
@@ -190,14 +183,7 @@ describe('a room carrying the engine’s document', () => {
     let bound = false
     const told: unknown[] = []
     const room = new CarriedRoom({
-      noteId: 'note-1',
-      signIn: signedIn('token'),
-      who: { name: 'Laptop', accent: '#000' },
-      scheme: 'light',
-      onPeers: () => undefined,
-      gone: () => undefined,
-      refused: () => undefined,
-      shut: () => undefined,
+      ...entering(),
       holds: () => bound,
       note: { announce: (effects) => told.push(...effects.map((effect) => effect.value)) },
       carrying: carrying(one),
@@ -281,14 +267,7 @@ describe('a room carrying the engine’s document', () => {
     const one = device(account)
     const hands: unknown[] = []
     const room = new CarriedPlaneRoom({
-      noteId: 'board-1',
-      signIn: signedIn('token'),
-      who: { name: 'Laptop', accent: '#000' },
-      scheme: 'light',
-      onPeers: () => undefined,
-      gone: () => undefined,
-      refused: () => undefined,
-      shut: () => undefined,
+      ...entering(),
       surface: {
         canvas: { nodes: [], edges: [], ink: [], at: {}, gone: {} },
         shared: null,
@@ -318,14 +297,7 @@ describe('a carried room for a note the room says may only be read (lxorb/orden-
     Y.applyUpdate(server.doc, account)
     const one = device(account)
     const room = new CarriedPlaneRoom({
-      noteId: 'board-1',
-      signIn: signedIn('token'),
-      who: { name: 'Laptop', accent: '#000' },
-      scheme: 'light',
-      onPeers: () => undefined,
-      gone: () => undefined,
-      refused: () => undefined,
-      shut: () => undefined,
+      ...entering(),
       surface: {
         canvas: { nodes: [], edges: [], ink: [], at: {}, gone: {} },
         shared: null,

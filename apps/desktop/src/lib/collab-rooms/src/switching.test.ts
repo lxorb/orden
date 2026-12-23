@@ -1,9 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { signedIn } from '../../../../test/signed-in'
 import { EditorState } from '@orden/editor'
-import { receive, TEXT } from '@orden/rooms'
-import { Awareness } from 'y-protocols/awareness'
-import * as Y from 'yjs'
 import * as sockets from '../../../../test/room-sockets'
 
 vi.mock('./socket', async () => ({
@@ -11,22 +7,6 @@ vi.mock('./socket', async () => ({
 }))
 const { Room } = await import('./room')
 const { NoteDoc } = await import('../../documents/src/api')
-class Server {
-  readonly doc = new Y.Doc()
-  private readonly awareness = new Awareness(this.doc)
-  constructor(
-    readonly path: string,
-    words: string,
-  ) {
-    if (words) this.doc.getText(TEXT).insert(0, words)
-  }
-  answer(message: Uint8Array): Uint8Array | null {
-    return receive(message, this.doc, this.awareness, 'socket')
-  }
-  get file(): string {
-    return this.doc.getText(TEXT).toJSON()
-  }
-}
 function words(note: InstanceType<typeof NoteDoc>): string {
   return note.text
 }
@@ -49,24 +29,17 @@ function previewing(path: string, words: string): InstanceType<typeof NoteDoc> {
     () => undefined,
   )
 }
-function joining(note: InstanceType<typeof NoteDoc>, server: Server, hash: string | null) {
+function joining(note: InstanceType<typeof NoteDoc>, hash: string) {
   const room = new Room({
-    noteId: server.path,
-    signIn: signedIn('session'),
+    ...sockets.entering(),
     note: note.live,
     hash,
-    who: { name: 'Windows', accent: 'blue' },
-    scheme: 'dark',
-    onPeers: () => undefined,
     digest: (text: string) => Promise.resolve(text),
-    gone: () => undefined,
-    refused: () => undefined,
-    shut: () => undefined,
     apart: () => Promise.resolve('take' as const),
   })
   return { room, socket: sockets.latest() }
 }
-function carry(socket: sockets.FakeSocket, server: Server) {
+function carry(socket: sockets.FakeSocket, server: sockets.Server) {
   for (const message of socket.take()) {
     const back = server.answer(message)
     if (back) socket.wire.heard(back)
@@ -75,15 +48,15 @@ function carry(socket: sockets.FakeSocket, server: Server) {
 describe('a room answering after the tab has moved on', () => {
   test('a room that has been left carries nothing at all', async () => {
     const note = previewing('/space/a.md', '# A\n')
-    const a = new Server('/space/a.md', '# A\n')
-    const held = joining(note, a, '# A\n')
+    const a = new sockets.Server('# A\n')
+    const held = joining(note, '# A\n')
     held.socket.arrive()
     carry(held.socket, a)
     held.room.leave()
     note.live.replace('# A\nwritten after leaving\n')
     await settled()
     carry(held.socket, a)
-    expect(a.file).toBe('# A\n')
+    expect(a.words).toBe('# A\n')
   })
 })
 describe('pressing undo', () => {
