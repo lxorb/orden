@@ -105,12 +105,10 @@ export function planeBox(canvas: Canvas): Box | null {
 const INK_STEPS = 10
 export function movedBy(canvas: Canvas, picked: readonly string[], dx: number, dy: number): Canvas {
   const moving = reach(canvas, picked)
-  if (!moving.size || (!dx && !dy)) return canvas
   const whole = canvas.nodes.some((node) => moving.has(node.id))
   const step = whole ? 1 : INK_STEPS
   const across = Math.round(dx * step) / step
   const down = Math.round(dy * step) / step
-  if (!across && !down) return canvas
   return restyled(canvas, {
     node: (node) => (moving.has(node.id) ? { ...node, x: node.x + across, y: node.y + down } : node),
     stroke: (stroke) => (moving.has(stroke.id) ? transformed(stroke, { dx: across, dy: down }) : stroke),
@@ -131,7 +129,6 @@ export function resizedPick(
   const now = aspect ? keptAspect(was, pulled, handle, LEAST) : pulled
   const sx = now.width / was.width
   const sy = now.height / was.height
-  if (sx === 1 && sy === 1 && now.x === was.x && now.y === was.y) return canvas
   const wanted = new Set(picked)
   const by = { dx: now.x - was.x * sx, dy: now.y - was.y * sy, sx, sy }
   return restyled(canvas, {
@@ -233,24 +230,10 @@ export function reattached(canvas: Canvas, id: string, end: 'from' | 'to', node:
 export function withStroke(canvas: Canvas, stroke: InkStroke): Canvas {
   return { ...canvas, ink: [...canvas.ink, stroke] }
 }
-function cutInk(canvas: Canvas, cut: (stroke: InkStroke) => InkStroke[]): Canvas {
-  let changed = false
-  const ink: InkStroke[] = []
-  for (const stroke of canvas.ink) {
-    const pieces = cut(stroke)
-    if (pieces.length === 1 && pieces[0] === stroke) {
-      ink.push(stroke)
-      continue
-    }
-    changed = true
-    ink.push(...pieces)
-  }
-  return changed ? { ...canvas, ink } : canvas
-}
 export function rubbedOut(canvas: Canvas, ats: readonly Point[], reach: number, whole: boolean): Canvas {
   const way = bounds(ats.map((at) => ({ ...at, width: 0, height: 0 })))
   if (!way) return canvas
-  return cutInk(canvas, (stroke) => rubbedStroke(stroke, ats, reach, whole, way))
+  return { ...canvas, ink: canvas.ink.flatMap((stroke) => rubbedStroke(stroke, ats, reach, whole, way)) }
 }
 export function rubbedStroke(
   stroke: InkStroke,

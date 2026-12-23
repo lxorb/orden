@@ -75,16 +75,10 @@ export class InkGrid {
     return out
   }
 }
-export function grewFrom(was: readonly InkStroke[], now: readonly InkStroke[]): boolean {
-  if (now.length < was.length) return false
-  for (let one = 0; one < was.length; one++) if (was[one] !== now[one]) return false
-  return true
-}
 export function changed(
   was: readonly InkStroke[],
   now: readonly InkStroke[],
 ): { gone: InkStroke[]; added: InkStroke[] } {
-  if (grewFrom(was, now)) return { gone: [], added: now.slice(was.length) }
   const hunks = hunksOf(was, now)
   const before = hunks.flatMap((hunk) => hunk.was)
   const after = hunks.flatMap((hunk) => hunk.is)

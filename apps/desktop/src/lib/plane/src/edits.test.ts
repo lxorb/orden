@@ -48,9 +48,6 @@ describe('moving cards', () => {
       ['b', 200, 0],
     ])
   })
-  test('leaves the canvas exactly as it was when nothing is picked', () => {
-    expect(movedBy(canvas, [], 40, 40)).toBe(canvas)
-  })
   test('moves ink alone by as little as asked, as a notebook zoomed far in drags it', () => {
     const stroke: InkStroke = {
       id: 's',
@@ -196,7 +193,8 @@ describe('colouring', () => {
   })
 })
 test('giving things what they already have is no change, so undo gets no empty step', () => {
-  const stroke: InkStroke = { id: 's', tool: 'pen', color: '3', size: 2, points: [] }
+  const points = [0.1, 70.3].map((x) => ({ x, y: x / 3, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }))
+  const stroke: InkStroke = { id: 's', tool: 'pen', color: '3', size: 2, points }
   const group: CanvasNode = { id: 'g', type: 'group', x: 0, y: 0, width: 9, height: 9, label: 'Ideas', color: '3' }
   const edge = { id: 'ab', fromNode: 'a', toNode: 'b', color: '3', label: 'leads to' }
   const ends = { ...edge, id: 'said', fromEnd: 'none', toEnd: 'arrow' } as const
@@ -211,6 +209,10 @@ test('giving things what they already have is no change, so undo gets no empty s
     withText(canvas, 'a', 'a'),
     wordsChanged(canvas, ['a'], { size: 13 }),
     wordsChanged(canvas, ['a'], { align: null }),
+    movedBy(canvas, ['g', 'a', 's'], 0, 0),
+    movedBy(canvas, [], 40, 40),
+    resizedPick(canvas, ['a'], 'se', 0, 0),
+    rubbedOut(canvas, [{ x: 500, y: 500 }], 5, true),
   ])
     expect(stamped(canvas, after, 1)).toBe(canvas)
   expect(stamped(canvas, withEnds(canvas, ['said'], true, true), 1).at).toEqual({ said: 1 })
@@ -358,10 +360,6 @@ describe('rubbing out along a way', () => {
   })
   test('takes the whole strokes it passes over', () => {
     expect(rubbedOut(plane, way, 5, true).ink).toEqual([plane.ink[1]])
-  })
-  test('leaves the plane as it was when it passes over nothing', () => {
-    expect(rubbedOut(plane, [{ x: 50, y: 25 }], 5, false)).toBe(plane)
-    expect(rubbedOut(plane, [], 5, true)).toBe(plane)
   })
 })
 describe('words given a size or an alignment', () => {

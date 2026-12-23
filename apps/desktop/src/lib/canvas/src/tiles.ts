@@ -4,7 +4,6 @@ import {
   strokeBox,
   fillInk,
   firstSeen,
-  inkKind,
   outlined,
   outlinePicked,
   PICKED_REACH,
@@ -16,7 +15,7 @@ import {
   type View,
   wipe,
 } from '../../plane/src/api'
-import { changed, grewFrom, InkGrid } from './ink-grid'
+import { changed, InkGrid } from './ink-grid'
 
 export const TILE = 512
 export const BLEED = 1
@@ -276,25 +275,12 @@ export class InkTiles {
   #follow(strokes: readonly InkStroke[]) {
     const was = this.#strokes
     this.#strokes = strokes
-    const grew = grewFrom(was, strokes)
-    let gone: InkStroke[] = []
-    let added: InkStroke[]
-    if (grew) {
-      added = strokes.slice(was.length)
-      for (const stroke of added) {
-        const kind = inkKind(stroke)
-        if (!this.#order.has(kind)) this.#order.set(kind, this.#order.size)
-      }
-    } else {
-      const delta = changed(was, strokes)
-      gone = delta.gone
-      added = delta.added
-      const order = firstSeen(strokes)
-      if (!sameOrder(this.#order, order)) {
-        for (const level of this.#levels()) for (const tile of level.tiles.values()) tile.stale = true
-      }
-      this.#order = order
+    const { gone, added } = changed(was, strokes)
+    const order = firstSeen(strokes)
+    if (!sameOrder(this.#order, order)) {
+      for (const level of this.#levels()) for (const tile of level.tiles.values()) tile.stale = true
     }
+    this.#order = order
     for (const stroke of gone) {
       this.#grid.remove(stroke)
       this.#mark(stroke, false)

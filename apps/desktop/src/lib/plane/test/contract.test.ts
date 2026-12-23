@@ -34,7 +34,7 @@ describe('an edit of a plane', () => {
     const before = plane()
     const after = movedBy(before, ['a'], 20, 0)
     expect(after.nodes.map((one) => one.x)).toEqual([20, 200])
-    expect(movedBy(before, ['a'], 0, 0)).toBe(before)
+    expect(movedBy(before, ['a'], 0, 0)).toEqual(before)
   })
   test('takes a card away with the arrows that reach it', () => {
     const after = removed(plane(), ['b'])

@@ -1,6 +1,6 @@
 import { type Canvas, noTimes, readCanvas, type Thing, timeIn, writeCanvas } from './canvas'
 import { equal } from './canvas-diff'
-import { holdsExtras, mergedExtras } from './canvas-extras'
+import { either, holdsExtras, mergedExtras } from './canvas-extras'
 import { stampedArrival, TOMBSTONE_KEPT, touchedIn } from './canvas-stamp'
 
 const byId = <T extends Thing>(things: readonly T[]): Map<string, T> =>
@@ -8,15 +8,8 @@ const byId = <T extends Thing>(things: readonly T[]): Map<string, T> =>
 const timeOf = (canvas: Canvas, id: string): number => timeIn(canvas.at, id) ?? 0
 function later<T extends Thing | string>(ours: T, ourTime: number, theirs: T, theirTime: number): T {
   if (ourTime !== theirTime) return ourTime > theirTime ? ours : theirs
-  if (equal(ours, theirs)) return ours
-  return spelled(ours) <= spelled(theirs) ? ours : theirs
+  return equal(ours, theirs) ? ours : either(ours, theirs)
 }
-const spelled = (one: unknown): string =>
-  JSON.stringify(one, (_key, value: unknown) =>
-    typeof value !== 'object' || value === null || Array.isArray(value)
-      ? value
-      : Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))),
-  )
 function mergeList<T extends Thing>(
   ours: readonly T[],
   theirs: readonly T[],

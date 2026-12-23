@@ -75,7 +75,9 @@ const none = (): Extras => ({
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
   if (isRecord(value)) {
-    const keys = Object.keys(value).sort()
+    const keys = Object.keys(value)
+      .filter((key) => value[key] !== undefined)
+      .sort()
     return `{${keys.map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
   }
   return JSON.stringify(value ?? null)
@@ -156,8 +158,7 @@ export const holdsExtras = (extras: Extras | undefined): extras is Extras =>
   (extras.buried.size > 0 ||
     LISTS.some(([, list]) => extras[list].size > 0) ||
     [extras.top, extras.orden].some((fields) => Object.keys(fields).length > 0))
-const either = (ours: unknown, theirs: unknown): unknown =>
-  JSON.stringify(ours) <= JSON.stringify(theirs) ? ours : theirs
+export const either = <T>(ours: T, theirs: T): T => (canonical(ours) <= canonical(theirs) ? ours : theirs)
 export function mergedExtras(ours: Extras = none(), theirs: Extras = none()): Extras {
   const mine = everyOf(ours)
   const yours = everyOf(theirs)
