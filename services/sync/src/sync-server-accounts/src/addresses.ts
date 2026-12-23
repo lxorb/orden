@@ -80,11 +80,19 @@ function signingInWith(env: Env, userId: string, from: string, to: Addresses): D
 }
 async function changed(env: Env, user: User, second: string | null, to: Addresses): Promise<void> {
   const token = randomToken()
+  const added = to.email === user.email ? to.second : null
   await env.DB.batch([
     ...signingInWith(env, user.id, user.email, to),
-    cacheRow(env, UNDO, await sha256(token), [user.id, user.email, to.email, second ?? ''].join(':'), UNDO_FOR),
+    cacheRow(
+      env,
+      UNDO,
+      await sha256(token),
+      [user.id, user.email, added ?? to.email, second ?? ''].join(':'),
+      UNDO_FOR,
+    ),
   ])
-  const said = addressMovedMessage(to.email, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
+  const signsIn = added ? `${added} as well as` : `${to.email} instead of`
+  const said = addressMovedMessage(signsIn, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
   await mailer(env).send(user.email, said.subject, said)
 }
 export const addresses = new Hono<App>()
@@ -125,15 +133,10 @@ addresses.post('/', async (context) => {
   const refused = await spendCode(env, email, code, TOOK_TOO_LONG)
   if (refused) return context.json({ error: refused.error }, refused.status)
   const second = await secondOf(env, user.id)
+  const to =
+    as === 'second' ? { email: user.email, second: email } : { email, second: second === email ? null : second }
   try {
-    if (as === 'primary') await changed(env, user, second, { email, second: second === email ? null : second })
-    else {
-      await env.DB.batch([
-        env.DB.prepare('delete from user_addresses where user_id = ?').bind(user.id),
-        secondRow(env, user.id, email),
-        ...movedAddress(env, email, user.email),
-      ])
-    }
+    await changed(env, user, second, to)
   } catch (error) {
     if (isTaken(error)) return context.json({ error: TAKEN }, 409)
     throw error
@@ -177,7 +180,7 @@ function undoSpent(env: Env, userId: string, key: string): D1PreparedStatement {
 addressUndo.get('/:token', async (context) => {
   const undo = await undoFor(context.env, context.req.param('token'))
   return context.html(
-    undo ? page(`Your Orden account was moved from ${undo.was} to ${undo.to}.`, true) : page(EXPIRED),
+    undo ? page(`Your Orden account was changed to sign in with ${undo.to}.`, true) : page(EXPIRED),
     undo ? 200 : 404,
     { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
   )

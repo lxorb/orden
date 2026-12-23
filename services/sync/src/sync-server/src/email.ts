@@ -115,8 +115,8 @@ export function addressMessage(code: string) {
     'If you did not ask for it, ignore this message.',
   )
 }
-export function addressMovedMessage(to: string, undo: string) {
-  const said = `Your Orden account now signs in with ${to} instead of this address.`
+export function addressMovedMessage(signsIn: string, undo: string) {
+  const said = `Your Orden account now signs in with ${signsIn} this address.`
   const unasked = 'If you did not do this, put it back within 7 days. Every device will be signed out.'
   return {
     subject: 'Your Orden address was changed',

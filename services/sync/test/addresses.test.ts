@@ -52,6 +52,18 @@ describe('a second address (#2029)', () => {
     expect(await idOf(again)).toBe(await idOf(token))
     expect(env.db.prepare('select count(*) as n from users').get()).toEqual({ n: 1 })
   })
+  test('is told to the account’s own address, with a way back to the addresses it had', async () => {
+    await confirmed('ann@home.example', 'second')
+    const { mailed } = await confirmed('ann@work.example', 'second')
+    expect(mailed).toContain('[mail] ann@example.com - Your Orden address was changed')
+    expect(mailed).toContain('now signs in with ann@work.example as well as this address')
+    expect((await call(env, `/v1/account/undo/${undoIn(mailed)}`, { method: 'POST' })).status).toBe(200)
+    const back = await signIn(env, 'ann@example.com')
+    expect((await call<Addresses>(env, '/v1/account/addresses', { token: back })).json).toEqual({
+      email: 'ann@example.com',
+      second: 'ann@home.example',
+    })
+  })
   test('is refused with a wrong code, and nothing changes', async () => {
     await mail(() => call(env, '/v1/account/addresses/code', { token, body: { email: 'ann@work.example' } }))
     const wrong = await call<Addresses>(env, '/v1/account/addresses', {
