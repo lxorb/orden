@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 from fresh_app import ended, fresh
-from native_app import INNER, App, config_of, endpoint, forward, waited
+from native_app import INNER, App, Hand, config_of, endpoint, forward, waited
 PANES = importlib.import_module("web-alone-drive").PANES
 
 LIMIT = 300
@@ -119,95 +119,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass
         self.send_response(204)
         self.end_headers()
-class Hand:
-    def __init__(self) -> None:
-        if sys.platform == "win32":
-            from ctypes import wintypes as W
-            self.u = ctypes.WinDLL("user32", use_last_error=True)
-            self.u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-            class Key(ctypes.Structure):
-                _fields_ = [("vk", W.WORD), ("scan", W.WORD), ("flags", W.DWORD), ("time", W.DWORD), ("extra", ctypes.c_size_t)]
-            class Mouse(ctypes.Structure):
-                _fields_ = [("dx", W.LONG), ("dy", W.LONG), ("data", W.DWORD), ("flags", W.DWORD), ("time", W.DWORD), ("extra", ctypes.c_size_t)]
-            class Either(ctypes.Union):
-                _fields_ = [("ki", Key), ("mi", Mouse), ("pad", ctypes.c_byte * 32)]
-            class Input(ctypes.Structure):
-                _fields_ = [("type", W.DWORD), ("u", Either)]
-            self.Key, self.Mouse, self.Input = Key, Mouse, Input
-        elif sys.platform == "darwin":
-            import Quartz
-            self.Q = Quartz
-            self.at = (0.0, 0.0)
-        else:
-            self.x = ctypes.CDLL("libX11.so.6")
-            self.t = ctypes.CDLL("libXtst.so.6")
-            self.x.XOpenDisplay.restype = ctypes.c_void_p
-            self.x.XOpenDisplay.argtypes = [ctypes.c_char_p]
-            self.x.XFlush.argtypes = [ctypes.c_void_p]
-            self.x.XStringToKeysym.restype = ctypes.c_ulong
-            self.x.XStringToKeysym.argtypes = [ctypes.c_char_p]
-            self.x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
-            self.t.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
-            self.t.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
-            self.t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
-            self.d = self.x.XOpenDisplay(os.environ.get("DISPLAY", ":0").encode())
-    def _send(self, kind: int, **fields: Any) -> None:
-        one = self.Input(type=kind)
-        if kind:
-            one.u.ki = self.Key(**fields)
-        else:
-            one.u.mi = self.Mouse(**fields)
-        self.u.SendInput(1, ctypes.byref(one), ctypes.sizeof(self.Input))
-    def move(self, x: float, y: float) -> None:
-        if sys.platform == "win32":
-            self.u.SetCursorPos(round(x), round(y))
-        elif sys.platform == "darwin":
-            self.at = (x, y)
-            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateMouseEvent(None, self.Q.kCGEventMouseMoved, (x, y), self.Q.kCGMouseButtonLeft))
-        else:
-            self.t.XTestFakeMotionEvent(self.d, -1, round(x), round(y), 0)
-            self.x.XFlush(self.d)
-    def press(self, down: bool) -> None:
-        if sys.platform == "win32":
-            self._send(0, dx=0, dy=0, data=0, flags=0x2 if down else 0x4, time=0, extra=0)
-        elif sys.platform == "darwin":
-            Q = self.Q
-            Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, Q.kCGEventLeftMouseDown if down else Q.kCGEventLeftMouseUp, self.at, Q.kCGMouseButtonLeft))
-        else:
-            self.t.XTestFakeButtonEvent(self.d, 1, down, 0)
-            self.x.XFlush(self.d)
-    def wheel(self) -> None:
-        if sys.platform == "win32":
-            self._send(0, dx=0, dy=0, data=(-120) & 0xFFFFFFFF, flags=0x800, time=0, extra=0)
-        elif sys.platform == "darwin":
-            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateScrollWheelEvent(None, self.Q.kCGScrollEventUnitLine, 1, -3))
-        else:
-            for down in (True, False):
-                self.t.XTestFakeButtonEvent(self.d, 5, down, 0)
-            self.x.XFlush(self.d)
-    def key(self, letter: str, down: bool, held: int = 0) -> None:
-        if sys.platform == "win32":
-            vk = ord(letter.upper())
-            self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=0 if down else 0x2, time=0, extra=0)
-        elif sys.platform == "darwin":
-            code = "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
-            one = self.Q.CGEventCreateKeyboardEvent(None, code, down)
-            self.Q.CGEventSetFlags(one, held)
-            self.Q.CGEventPost(self.Q.kCGHIDEventTap, one)
-        else:
-            code = self.x.XKeysymToKeycode(self.d, self.x.XStringToKeysym(letter.encode()))
-            self.t.XTestFakeKeyEvent(self.d, code, down, 0)
-            self.x.XFlush(self.d)
-    def paste(self) -> None:
-        if sys.platform == "win32":
-            for vk, flags in ((0x11, 0), (0x56, 0), (0x56, 0x2), (0x11, 0x2)):
-                self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=flags, time=0, extra=0)
-        elif sys.platform == "darwin":
-            for down in (True, False):
-                self.key("v", down, self.Q.kCGEventFlagMaskCommand)
-        else:
-            for name, down in (("Control_L", True), ("v", True), ("v", False), ("Control_L", False)):
-                self.key(name, down)
 class Drive:
     def __init__(self, app: App, hand: Hand) -> None:
         self.app, self.hand = app, hand

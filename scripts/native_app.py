@@ -1,14 +1,22 @@
 from __future__ import annotations
+import argparse
+import ctypes
+import http.server
 import json
 import os
 import pathlib
+import secrets
+import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Callable
-from fresh_app import places
+from collections.abc import Callable, Iterator
+from typing import Any
+from fresh_app import ended, fresh, places
 import crash_told
 
 def config_of(identifier: str) -> pathlib.Path:
@@ -24,6 +32,10 @@ def waited(look: Callable[[], Any], seconds: float = 30, every: float = 0.25) ->
             return last
         time.sleep(every)
     return None if isinstance(last, dict) else last
+def paced(steps: int, every: float = 0.04) -> Iterator[int]:
+    for one in range(steps):
+        yield one
+        time.sleep(every)
 class App:
     def __init__(self, port: int, secret: str, patience: float = 20, pid: int = 0, config: pathlib.Path | None = None) -> None:
         self.port, self.secret, self.patience, self.pid, self.config = port, secret, patience, pid, config
@@ -124,7 +136,6 @@ def started_by(written: int, pid: int) -> bool:
     return written == pid
 def gone(pid: int) -> str:
     if sys.platform == "win32":
-        import ctypes
         from ctypes import wintypes
         from probe_app import kernel32
         assert kernel32 is not None
@@ -227,7 +238,6 @@ def forward(app: App, pid: int) -> None:
     keyed(pid, app)
     if sys.platform != "win32":
         return
-    import ctypes
     from probe_app import main_window
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     hwnd = main_window(pid)
@@ -265,7 +275,6 @@ _refusing: list[Any] = []
 def _refuse_always() -> None:
     if _refusing:
         return
-    import threading
     import ApplicationServices
     import Quartz
     for one in ("CGWindowListCopyWindowInfo", "kCGWindowListOptionOnScreenOnly", "kCGNullWindowID"):
@@ -301,7 +310,6 @@ def in_front() -> str:
 def keyed(pid: int, app: App | None = None, seconds: float = 90) -> None:
     if sys.platform != "darwin":
         return
-    import subprocess
     from ApplicationServices import AXUIElementCreateApplication
     _refuse_always()
     own = AXUIElementCreateApplication(pid)
@@ -346,16 +354,11 @@ def shells_ended(ask: Callable[[str], Any], seconds: float = 20) -> list[str]:
     held = ask(HELD_SHELLS)
     for key in held if isinstance(held, list) else []:
         ask(f"await orden.invoke('pty_end', {{ key: {json.dumps(key)} }}); return true")
-    stop = time.monotonic() + seconds
-    while True:
-        held = ask(HELD_SHELLS)
-        if held == []:
-            return []
-        if time.monotonic() > stop:
-            return held if isinstance(held, list) else [str(held)]
-        time.sleep(0.25)
+    if waited(lambda: ask(HELD_SHELLS) == [], seconds):
+        return []
+    held = ask(HELD_SHELLS)
+    return held if isinstance(held, list) else [str(held)]
 def _close_on_windows(pid: int) -> int:
-    import ctypes
     from ctypes import wintypes
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     found: list[int] = []
@@ -408,3 +411,194 @@ def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> s
         return f"the app {how} and did not end within {seconds:.0f} s"
     print(f"the app {how} and ended with {process.returncode}", flush=True)
     return None if process.returncode == 0 else f"the app {how} and ended with {process.returncode}"
+LAUNCHED = "return !window.__leaving && performance.getEntriesByName('orden: launch order finished').length > 0 && !!orden.workspace"
+BOX = (
+    "const one = orden.pages.each().find(([id]) => id === %s)?.[1];"
+    " return one?.shown && one.sent?.visible && !one.sent.away && one.sent.pane.x + one.sent.pane.width <= innerWidth + 1 ? one.sent.pane : null"
+)
+Point = tuple[float, float]
+Answer = Callable[[http.server.BaseHTTPRequestHandler], tuple[int, dict[str, str], bytes]]
+class Site:
+    def __init__(self, page: bytes | Answer) -> None:
+        self.said: list[Any] = []
+        said = self.said
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_: Any) -> None:
+                pass
+            def do_GET(self) -> None:
+                status, headers, body = (200, {}, page) if isinstance(page, bytes) else page(self)
+                self.send_response(status)
+                for name, value in {"content-type": "text/html; charset=utf-8", "content-length": str(len(body)), **headers}.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                self.wfile.write(body)
+            def do_POST(self) -> None:
+                said.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+                self.send_response(204)
+                self.end_headers()
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+class Driven(App):
+    def __init__(self, exe: pathlib.Path, identifier: str) -> None:
+        if "probe" not in identifier:
+            raise SystemExit(f"{identifier} is not a probe identifier")
+        super().__init__(0, secrets.token_hex(32), config=config_of(identifier))
+        fresh(config_of(identifier))
+        self.exe, self.wrong = exe, list[str]()
+        self.ends: list[Callable[[], object]] = []
+        self.env = {**os.environ, "ORDEN_SPACES_DIR": str(self.folder("spaces"))}
+    def folder(self, name: str) -> pathlib.Path:
+        made = pathlib.Path(tempfile.mkdtemp(prefix=f"orden-{name}-"))
+        self.ends.append(lambda: shutil.rmtree(made, ignore_errors=True))
+        return made
+    def site(self, page: bytes | Answer) -> Site:
+        made = Site(page)
+        self.ends.append(made.server.shutdown)
+        return made
+    def start(self, *args: str) -> None:
+        assert self.config is not None
+        (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": self.secret, "eval": True}), encoding="utf-8")
+        process = subprocess.Popen([str(self.exe), *args], env=self.env, cwd=str(self.exe.parent))
+        self.ends.append(lambda: ended(process))
+        self.process = process
+        up = endpoint(self.config, process.pid, self.secret, self.patience)
+        self.port, self.pid = up.port, up.pid
+        self.front()
+        if self.until(LAUNCHED, 90) is not True:
+            raise SystemExit("the app never finished its launch")
+    def front(self) -> None:
+        forward(self, self.process.pid)
+    def opened(self, url: str) -> str:
+        tab = self.eval(f"orden.workspace.openPage({json.dumps(url)}); return orden.workspace.activeTabId")
+        if not isinstance(tab, str):
+            raise SystemExit(f"no tab opened for {url}: {tab}")
+        return tab
+def box(app: App, tab: str) -> dict[str, float]:
+    found = app.until(BOX % json.dumps(tab), 40)
+    if not isinstance(found, dict):
+        raise SystemExit(f"the page was never shown: {app.eval('return orden.pages.each().map(([tab, one]) => ({ tab, url: one.url, live: one.live, shown: one.shown, sent: one.sent }))')}")
+    return found
+def to_screen(app: App) -> Callable[[float, float], Point]:
+    inner = app.eval(INNER)
+    if not isinstance(inner, dict) or "ratio" not in inner:
+        raise SystemExit(f"the window has no place: {inner}")
+    if sys.platform == "darwin":
+        return lambda x, y: (inner["x"] / inner["scale"] + x, inner["y"] / inner["scale"] + y)
+    return lambda x, y: (inner["x"] + x * inner["ratio"], inner["y"] + y * inner["ratio"])
+def middle(box: dict[str, float]) -> Point:
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+class Hand:
+    def __init__(self) -> None:
+        if sys.platform == "win32":
+            from ctypes import wintypes as W
+            self.u = ctypes.WinDLL("user32", use_last_error=True)
+            self.u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+            class Key(ctypes.Structure):
+                _fields_ = [("vk", W.WORD), ("scan", W.WORD), ("flags", W.DWORD), ("time", W.DWORD), ("extra", ctypes.c_size_t)]
+            class Mouse(ctypes.Structure):
+                _fields_ = [("dx", W.LONG), ("dy", W.LONG), ("data", W.DWORD), ("flags", W.DWORD), ("time", W.DWORD), ("extra", ctypes.c_size_t)]
+            class Either(ctypes.Union):
+                _fields_ = [("ki", Key), ("mi", Mouse), ("pad", ctypes.c_byte * 32)]
+            class Input(ctypes.Structure):
+                _fields_ = [("type", W.DWORD), ("u", Either)]
+            self.Key, self.Mouse, self.Input = Key, Mouse, Input
+        elif sys.platform == "darwin":
+            import Quartz
+            self.Q = Quartz
+            self.at = (0.0, 0.0)
+        else:
+            self.x = ctypes.CDLL("libX11.so.6")
+            self.t = ctypes.CDLL("libXtst.so.6")
+            self.x.XOpenDisplay.restype = ctypes.c_void_p
+            self.x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            self.x.XFlush.argtypes = [ctypes.c_void_p]
+            self.x.XStringToKeysym.restype = ctypes.c_ulong
+            self.x.XStringToKeysym.argtypes = [ctypes.c_char_p]
+            self.x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            self.t.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
+            self.t.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+            self.t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+            self.d = self.x.XOpenDisplay(os.environ.get("DISPLAY", ":0").encode())
+    def _send(self, kind: int, **fields: Any) -> None:
+        one = self.Input(type=kind)
+        if kind:
+            one.u.ki = self.Key(**fields)
+        else:
+            one.u.mi = self.Mouse(**fields)
+        self.u.SendInput(1, ctypes.byref(one), ctypes.sizeof(self.Input))
+    def move(self, x: float, y: float) -> None:
+        if sys.platform == "win32":
+            self.u.SetCursorPos(round(x), round(y))
+        elif sys.platform == "darwin":
+            self.at = (x, y)
+            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateMouseEvent(None, self.Q.kCGEventMouseMoved, (x, y), self.Q.kCGMouseButtonLeft))
+        else:
+            self.t.XTestFakeMotionEvent(self.d, -1, round(x), round(y), 0)
+            self.x.XFlush(self.d)
+    def press(self, down: bool) -> None:
+        if sys.platform == "win32":
+            self._send(0, dx=0, dy=0, data=0, flags=0x2 if down else 0x4, time=0, extra=0)
+        elif sys.platform == "darwin":
+            Q = self.Q
+            Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, Q.kCGEventLeftMouseDown if down else Q.kCGEventLeftMouseUp, self.at, Q.kCGMouseButtonLeft))
+        else:
+            self.t.XTestFakeButtonEvent(self.d, 1, down, 0)
+            self.x.XFlush(self.d)
+    def wheel(self) -> None:
+        if sys.platform == "win32":
+            self._send(0, dx=0, dy=0, data=(-120) & 0xFFFFFFFF, flags=0x800, time=0, extra=0)
+        elif sys.platform == "darwin":
+            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateScrollWheelEvent(None, self.Q.kCGScrollEventUnitLine, 1, -3))
+        else:
+            for down in (True, False):
+                self.t.XTestFakeButtonEvent(self.d, 5, down, 0)
+            self.x.XFlush(self.d)
+    def key(self, letter: str, down: bool, held: int = 0) -> None:
+        if sys.platform == "win32":
+            vk = ord(letter.upper())
+            self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=0 if down else 0x2, time=0, extra=0)
+        elif sys.platform == "darwin":
+            code = "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
+            one = self.Q.CGEventCreateKeyboardEvent(None, code, down)
+            self.Q.CGEventSetFlags(one, held)
+            self.Q.CGEventPost(self.Q.kCGHIDEventTap, one)
+        else:
+            code = self.x.XKeysymToKeycode(self.d, self.x.XStringToKeysym(letter.encode()))
+            self.t.XTestFakeKeyEvent(self.d, code, down, 0)
+            self.x.XFlush(self.d)
+    def paste(self) -> None:
+        if sys.platform == "win32":
+            for vk, flags in ((0x11, 0), (0x56, 0), (0x56, 0x2), (0x11, 0x2)):
+                self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=flags, time=0, extra=0)
+        elif sys.platform == "darwin":
+            for down in (True, False):
+                self.key("v", down, self.Q.kCGEventFlagMaskCommand)
+        else:
+            for name, down in (("Control_L", True), ("v", True), ("v", False), ("Control_L", False)):
+                self.key(name, down)
+    def click(self, x: float, y: float) -> None:
+        self.move(x, y)
+        self.press(True)
+        self.press(False)
+    def glide(self, start: Point, end: Point, steps: int = 12) -> None:
+        for one in paced(steps + 1):
+            self.move(start[0] + (end[0] - start[0]) * one / steps, start[1] + (end[1] - start[1]) * one / steps)
+def run(walk: Callable[[Driven, argparse.Namespace], object], more: Callable[[argparse.ArgumentParser], object] = lambda _: None) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--exe", required=True, type=pathlib.Path)
+    parser.add_argument("--identifier", required=True)
+    more(parser)
+    args = parser.parse_args()
+    app = Driven(args.exe, args.identifier)
+    try:
+        walk(app, args)
+    except SystemExit as why:
+        app.wrong.append(str(why))
+    finally:
+        for end in reversed(app.ends):
+            end()
+        for one in app.wrong:
+            print(f"::error::{one}", flush=True)
+    print("wrong" if app.wrong else "nothing was wrong", flush=True)
+    raise SystemExit(1 if app.wrong else 0)
