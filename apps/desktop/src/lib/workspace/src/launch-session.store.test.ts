@@ -212,9 +212,12 @@ describe('a persist while the session is coming back', () => {
     await goodLaunch()
   })
   test('words deleted from a reopened note stay deleted when the disk answers late for its closed tab', async () => {
-    freshRound()
+    const own = `${ONE}/late.md`
+    const closed = SESSION.closed.map((shut) => ({ ...shut, draft: { ...shut.draft, path: own, name: 'late.md' } }))
+    freshRound({ ...SESSION, closed })
+    d.files.set(own, 'base\n')
     held.stopAt = -1
-    held.stuck = 'closed.md'
+    held.stuck = 'late.md'
     let answer: () => void = () => undefined
     held.gate = new Promise((go) => (answer = go))
     const workspace = await newWindow()
@@ -228,7 +231,7 @@ describe('a persist while the session is coming back', () => {
     await workspace.writesSettled()
     answer()
     await allIn(workspace)
-    expect([note.latest, d.files.get(`${ONE}/closed.md`)]).toEqual(['base\nBETTER\n', 'base\nBETTER\n'])
+    expect([note.latest, d.files.get(own)]).toEqual(['base\nBETTER\n', 'base\nBETTER\n'])
   })
   test('a launch that fails keeps what it read for the next', async () => {
     freshRound()
