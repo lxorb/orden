@@ -1,6 +1,6 @@
 import { CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut, TOKEN_PROTOCOL, turnedAway } from '@orden/sync-core'
 import { untrack } from 'svelte'
-import { BEAT_EVERY, heldForLife, inFront, linkDelay, roomDelay } from '../../platform/src/api'
+import { BEAT_EVERY, heldForLife, inFront, linkDelay, retrying } from '../../platform/src/api'
 import { hubDeviceOf, madeDeviceId } from './made-device'
 import { account, engine, invoke, isDesktop, platform, remote } from './ports'
 import { BEAT, readHubFrame, type FromDevice, type FromHub, type HubFrame, type HubType } from './hub-frames'
@@ -41,9 +41,8 @@ export class Hub {
   device: string | null = null
   private token: string | null = null
   private socket: HubSocket | null = null
-  private tries = 0
   private refused = false
-  private retry: (() => void) | undefined
+  private readonly retry = retrying(() => this.connect(), { after: inFront })
   private stopBeat: (() => void) | null = null
   private opening: ReturnType<typeof setTimeout> | undefined
   private quiet = 0
@@ -70,12 +69,9 @@ export class Hub {
     }
   }
   back(): void {
-    if (!this.leading || !this.token || this.refused) return
-    this.retry?.()
-    this.retry = undefined
-    this.tries = 0
-    if (this.socket) this.lost(this.socket)
-    this.connect()
+    if (!this.socket) return
+    this.lost(this.socket)
+    this.retry.now()
   }
   follow(token: string | null): void {
     if (token === this.token) return
@@ -204,7 +200,7 @@ export class Hub {
       this.again()
       return
     }
-    this.tries = 0
+    this.retry.rest()
     this.write(BEAT)
   }
   private lost(socket: HubSocket | null): void {
@@ -263,21 +259,12 @@ export class Hub {
       })
   }
   private again(shut = false): void {
-    if (!this.token || this.retry) return
-    this.tries++
+    if (!this.token) return
     const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
-    this.retry = inFront(
-      () => {
-        this.retry = undefined
-        this.connect()
-      },
-      shut ? roomDelay(this.tries) : linkDelay(this.tries, hidden),
-    )
+    this.retry.again(shut ? undefined : (tries) => linkDelay(tries, hidden))
   }
   private drop(): void {
-    this.retry?.()
-    this.retry = undefined
-    this.tries = 0
+    this.retry.rest()
     this.lost(this.socket)
   }
 }
