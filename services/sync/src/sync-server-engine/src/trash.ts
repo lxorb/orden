@@ -18,7 +18,6 @@ import {
   note as noted,
   now,
   picturesOf,
-  places,
   readSite,
   RESTAMP,
   type Space,
@@ -53,8 +52,8 @@ interface Gone {
   deleted_by: string | null
   within: string | null
 }
-type DeletedNote = Note & Gone
 type DeletedFolder = Gone & { space_id: string; name: string }
+type Table = 'notes' | 'folders'
 type After = { at: number; id: string } | null
 function afterOf(text: string | undefined): After {
   const cut = text?.indexOf('.') ?? -1
@@ -64,21 +63,10 @@ function afterOf(text: string | undefined): After {
 const cursorOf = (one: Gone) => `${one.deleted_at ?? 0}.${one.id}`
 const newestFirst = (a: Gone, b: Gone) =>
   (b.deleted_at ?? 0) - (a.deleted_at ?? 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
-const beyond = (t: string) => `(?3 is null or ${t}.deleted_at < ?3 or (${t}.deleted_at = ?3 and ${t}.id < ?4))`
 const noteHeld = (user: string) =>
   `s.user_id = ${user} and n.deleted = 1 and n.deleted_at is not null and not ${keptFrom('n', user)}`
 const folderHeld = (t: 'f' | 'p', user: string, since: string) =>
   `s.user_id = ${user} and ${t}.deleted = 1 and ${t}.deleted_at >= ${since}`
-const sameBatch = (t: string, parent: string) =>
-  `exists (select 1 from folders p where p.id = ${t}.${parent} and ${folderHeld('p', '?1', '?5')}
-              and p.deleted_in = ${t}.deleted_in)`
-function listed(t: string, inner: string): string {
-  return `select x.*, case when x.deleter is null or x.deleter = ?1 then null
-                      else coalesce((select coalesce(name, email) from users where id = x.deleter),
-                                    (select name from guests where id = x.deleter)) end as deleted_by
-       from (${inner} order by ${t}.deleted_at desc, ${t}.id desc limit ?2) x
-      order by x.deleted_at desc, x.id desc`
-}
 async function deletedSpaces(env: Env, userId: string): Promise<Space[]> {
   const { results } = await env.DB.prepare(
     `select * from spaces
@@ -100,34 +88,29 @@ function deleterOf(n: string): string {
                    ${held('sessions', 'token_hash', 'session')}, ${held('mcp_tokens', 'token_hash', 'program')},
                    ${held('oauth_grants', 'access_hash', 'program')})`
 }
-async function deletedNotes(env: Env, userId: string, after: After = null, take = AT_ONCE): Promise<DeletedNote[]> {
+async function listed<T extends Gone>(env: Env, table: Table, user: string, after: After, take: number): Promise<T[]> {
+  const [t, parent, held] =
+    table === 'notes' ? ['n', 'folder_id', noteHeld('?1')] : ['f', 'parent_id', folderHeld('f', '?1', '?5')]
   const { results } = await env.DB.prepare(
-    listed(
-      'n',
-      `select n.*, s.name as space_name, ${deleterOf('n')} as deleter,
-                   case when ${sameBatch('n', 'folder_id')} then n.folder_id end as within
-              from notes n join spaces s on s.id = n.space_id
-             where s.deleted = 0 and ${noteHeld('?1')} and ${beyond('n')}`,
-    ),
+    `select x.*, case when x.deleter is null or x.deleter = ?1 then null
+                      else coalesce((select coalesce(name, email) from users where id = x.deleter),
+                                    (select name from guests where id = x.deleter)) end as deleted_by
+       from (select ${t}.*, s.name as space_name, ${deleterOf(t)} as deleter,
+                    case when exists (select 1 from folders p
+                                       where p.id = ${t}.${parent} and ${folderHeld('p', '?1', '?5')}
+                                         and p.deleted_in = ${t}.deleted_in) then ${t}.${parent} end as within
+               from ${table} ${t} join spaces s on s.id = ${t}.space_id
+              where s.deleted = 0 and ${held}
+                and (?3 is null or ${t}.deleted_at < ?3 or (${t}.deleted_at = ?3 and ${t}.id < ?4))
+              order by ${t}.deleted_at desc, ${t}.id desc limit ?2) x
+      order by x.deleted_at desc, x.id desc`,
   )
-    .bind(userId, take, after?.at ?? null, after?.id ?? null, now() - KEEP_FOR)
-    .all<DeletedNote>()
+    .bind(user, take, after?.at ?? null, after?.id ?? null, now() - KEEP_FOR)
+    .all<T>()
   return results
 }
-async function deletedFolders(env: Env, userId: string, after: After, take: number): Promise<DeletedFolder[]> {
-  const { results } = await env.DB.prepare(
-    listed(
-      'f',
-      `select f.id, f.space_id, f.name, f.deleted_at, s.name as space_name, ${deleterOf('f')} as deleter,
-                   case when ${sameBatch('f', 'parent_id')} then f.parent_id end as within
-              from folders f join spaces s on s.id = f.space_id
-             where s.deleted = 0 and ${folderHeld('f', '?1', '?5')} and ${beyond('f')}`,
-    ),
-  )
-    .bind(userId, take, after?.at ?? null, after?.id ?? null, now() - KEEP_FOR)
-    .all<DeletedFolder>()
-  return results
-}
+const deletedNotes = (env: Env, user: string, after: After = null, take = AT_ONCE) =>
+  listed<Note & Gone>(env, 'notes', user, after, take)
 async function folderPaths(env: Env, ids: readonly string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
   const { results } = await env.DB.prepare(
@@ -142,36 +125,28 @@ async function folderPaths(env: Env, ids: readonly string[]): Promise<Map<string
     .all<{ id: string; path: string }>()
   return new Map(results.map((one) => [one.id, one.path]))
 }
-async function heldOne<T>(
+function heldOne<T>(
   env: Env,
-  table: 'notes' | 'folders',
+  table: Table,
   userId: string,
   id: string,
 ): Promise<(T & { space_deleted: number }) | null> {
   const t = table === 'notes' ? 'n' : 'f'
   const where = t === 'n' ? noteHeld('?2') : folderHeld(t, '?2', '?3')
-  return (
-    (await env.DB.prepare(
-      `select ${t}.*, s.deleted as space_deleted from ${table} ${t}
-         join spaces s on s.id = ${t}.space_id
-        where ${t}.id = ?1 and ${where}`,
-    )
-      .bind(id, userId, ...(t === 'n' ? [] : [now() - KEEP_FOR]))
-      .first<T & { space_deleted: number }>()) ?? null
+  return env.DB.prepare(
+    `select ${t}.*, s.deleted as space_deleted from ${table} ${t} join spaces s on s.id = ${t}.space_id
+      where ${t}.id = ?1 and ${where}`,
   )
+    .bind(id, userId, ...(t === 'n' ? [] : [now() - KEEP_FOR]))
+    .first()
 }
 const deletedNote = (env: Env, userId: string, id: string) => heldOne<Note>(env, 'notes', userId, id)
 const deletedFolder = (env: Env, userId: string, id: string) =>
   heldOne<{ id: string; space_id: string }>(env, 'folders', userId, id)
-async function deletedSpace(env: Env, userId: string, id: string): Promise<Space | null> {
-  return (
-    (await env.DB.prepare(
-      'select * from spaces where id = ? and user_id = ? and deleted = 1 and deleted_at is not null',
-    )
-      .bind(id, userId)
-      .first<Space>()) ?? null
-  )
-}
+const deletedSpace = (env: Env, userId: string, id: string): Promise<Space | null> =>
+  env.DB.prepare('select * from spaces where id = ? and user_id = ? and deleted = 1 and deleted_at is not null')
+    .bind(id, userId)
+    .first()
 async function usedBy(env: Env, note: Pick<Note, 'id' | 'space_id'>): Promise<Set<string>> {
   const row = await env.DB.prepare('select kind, hash, paper, front_rev, size from notes where id = ?')
     .bind(note.id)
@@ -190,6 +165,7 @@ async function usedBy(env: Env, note: Pick<Note, 'id' | 'space_id'>): Promise<Se
   }
   return used
 }
+const SHARING = ['space_members', 'space_links', 'space_requests', 'guest_members']
 async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: string | null): Promise<boolean> {
   const used = await usedBy(env, note)
   const guests = await guestsOf(env, note.space_id, note.id)
@@ -223,11 +199,9 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
     env.DB.prepare('delete from form_answers where note_id = ?').bind(note.id),
     env.DB.prepare('delete from blog_paths where note_id = ?').bind(note.id),
     terms,
-    env.DB.prepare('delete from space_members where space_id = ? and item = ?').bind(note.space_id, note.id),
-    env.DB.prepare('delete from space_links where space_id = ? and item = ?').bind(note.space_id, note.id),
-    env.DB.prepare('delete from space_requests where space_id = ? and item = ?').bind(note.space_id, note.id),
-    env.DB.prepare('delete from guest_members where space_id = ? and item = ?').bind(note.space_id, note.id),
-    env.DB.prepare('delete from once_shared where space_id = ? and item = ?').bind(note.space_id, note.id),
+    ...[...SHARING, 'once_shared'].map((table) =>
+      env.DB.prepare(`delete from ${table} where space_id = ? and item = ?`).bind(note.space_id, note.id),
+    ),
     env.DB.prepare(
       `delete from guests where id in (select value from json_each(?))
           and not exists (select 1 from guest_members where guest_id = guests.id)`,
@@ -284,36 +258,27 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
   const at = now()
   for (const chunk of chunks(results.map((note) => note.id))) {
     await hooks().machines.endTerms(env, chunk, who)
-    const list = places(chunk.length)
-    await env.DB.batch([
-      env.DB.prepare(
-        `insert into unused_blobs (user_id, hash, since)
+    const list = JSON.stringify(chunk)
+    const these = '(select value from json_each(?1))'
+    const kept = [
+      `insert into unused_blobs (user_id, hash, since)
            select sp.user_id, used.hash, ?2 from (
-             select space_id, hash from notes
-              where id in (select value from json_each(?1)) and kind = 'file' and hash != ''
+             select space_id, hash from notes where id in ${these} and kind = 'file' and hash != ''
              union
-             select space_id, paper from notes
-              where id in (select value from json_each(?1)) and paper is not null
+             select space_id, paper from notes where id in ${these} and paper is not null
              union
              select n.space_id, p.hash from note_pictures p join notes n on n.id = p.note_id
-              where p.note_id in (select value from json_each(?1))
+              where p.note_id in ${these}
            ) used join spaces sp on sp.id = used.space_id where true ${RESTAMP}`,
-      ).bind(JSON.stringify(chunk), at),
-      env.DB.prepare(
-        `insert or ignore into leftovers (what, since)
-           select 'rooms/' || id, ? from notes where id in (${list})`,
-      ).bind(at, ...chunk),
-      env.DB.prepare(
-        `insert or ignore into leftovers (what, since)
-           select distinct 'versions/' || hash, ? from note_versions where note_id in (${list})`,
-      ).bind(at, ...chunk),
-      env.DB.prepare(
-        `insert or ignore into retired_notes (id, since)
-           select id, ? from notes where id in (${list})`,
-      ).bind(at, ...chunk),
-      env.DB.prepare(`delete from note_search where note_id in (${list})`).bind(...chunk),
-      env.DB.prepare(`delete from push_reminders where note_id in (${list})`).bind(...chunk),
-      env.DB.prepare(`delete from notes where id in (${list})`).bind(...chunk),
+      `insert or ignore into leftovers (what, since) select 'rooms/' || id, ?2 from notes where id in ${these}`,
+      `insert or ignore into leftovers (what, since)
+           select distinct 'versions/' || hash, ?2 from note_versions where note_id in ${these}`,
+      `insert or ignore into retired_notes (id, since) select id, ?2 from notes where id in ${these}`,
+    ]
+    const gone = ['note_search where note_id', 'push_reminders where note_id', 'notes where id']
+    await env.DB.batch([
+      ...kept.map((sql) => env.DB.prepare(sql).bind(list, at)),
+      ...gone.map((from) => env.DB.prepare(`delete from ${from} in ${these}`).bind(list)),
     ])
   }
   if (results.length < take) {
@@ -326,13 +291,9 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
     await env.DB.batch([
       ...noteUnused(env, space.id, theme ? [...listed, theme] : listed, at),
       noteChatFiles(env, 'c.space_id = ?2', at, space.id),
-      env.DB.prepare('delete from folders where space_id = ?').bind(space.id),
-      env.DB.prepare('delete from tree_ops where space_id = ?').bind(space.id),
-      env.DB.prepare('delete from space_entries where space_id = ?').bind(space.id),
-      env.DB.prepare('delete from space_members where space_id = ?').bind(space.id),
-      env.DB.prepare('delete from space_links where space_id = ?').bind(space.id),
-      env.DB.prepare('delete from space_requests where space_id = ?').bind(space.id),
-      env.DB.prepare('delete from guest_members where space_id = ?').bind(space.id),
+      ...['folders', 'tree_ops', 'space_entries', ...SHARING].map((table) =>
+        env.DB.prepare(`delete from ${table} where space_id = ?`).bind(space.id),
+      ),
       env.DB.prepare('update chats set ended_at = ? where space_id = ? and ended_at is null').bind(at, space.id),
       env.DB.prepare("update spaces set files = '[]', deleted_at = null where id = ?").bind(space.id),
     ])
@@ -391,7 +352,7 @@ trash.get('/', async (context) => {
   )
   const [allNotes, allFolders] = await Promise.all([
     deletedNotes(env, user.id, after, AT_ONCE + 1),
-    deletedFolders(env, user.id, after, AT_ONCE + 1),
+    listed<DeletedFolder>(env, 'folders', user.id, after, AT_ONCE + 1),
   ])
   const page = [...allNotes, ...allFolders].sort(newestFirst).slice(0, AT_ONCE)
   const last = page.length < allNotes.length + allFolders.length ? page.at(-1) : undefined
