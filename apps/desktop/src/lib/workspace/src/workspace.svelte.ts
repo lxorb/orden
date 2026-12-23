@@ -538,10 +538,14 @@ class Workspace {
   readonly panes = new Panes(() => {
     this.scheduleSession()
     this.saving.hurry()
-    if (!viewport.touch) return
-    const shown = new Set(this.panes.all.map((one) => one.activeTabId))
-    for (const tab of this.tabs) if (!shown.has(tab.id) && unsaved(tab)) void this.save(tab, undefined, undefined, true)
+    this.writePutAway()
   })
+  private writePutAway() {
+    if (!viewport.touch) return
+    const covered = viewport.drawer && this.panel !== null
+    const shown = new Set(covered ? [] : this.panes.all.map((one) => one.activeTabId))
+    for (const tab of this.tabs) if (!shown.has(tab.id) && unsaved(tab)) void this.save(tab, undefined, undefined, true)
+  }
   readonly layouts = new Layouts()
   panel = $state<Panel | null>(null)
   private panelChosen = false
@@ -3540,7 +3544,9 @@ class Workspace {
   }
   private showLeft(panel: Panel | null) {
     this.panel = panel
-    if (panel) this.lastLeft = panel
+    if (!panel) return
+    this.lastLeft = panel
+    this.writePutAway()
   }
   private get phone(): boolean {
     return viewport.device === 'phone'

@@ -125,6 +125,7 @@ test.each<[string, () => unknown]>([
   ['put away by the plus', () => workspace.openBlank()],
   ['left by opening another note', () => open('One')],
   ['left by turning to another tab', () => turnTab(90, 0)],
+  ['left for the list', () => workspace.showPanel('tree')],
 ])('a draft with words on a phone, %s, is written down and stays a tab', async (_what, leave) => {
   viewport.device = 'phone'
   await open('One')
