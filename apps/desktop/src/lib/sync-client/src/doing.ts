@@ -68,7 +68,7 @@ async function ended(
     wroteNow(core, space, entry, file, one.hash, one.to)
     return
   }
-  const words = unixLines((await core.doc(entry.id))?.text() ?? '')
+  const words = await core.use(async () => unixLines((await core.doc(entry.id))?.text() ?? ''))
   const ours = (await core.world.digest(words)) === one.hash
   if (ours) wroteNow(core, space, entry, words, one.hash, one.to)
   else space.put(entry, { local_path: one.to, written_hash: UNPROVEN })
