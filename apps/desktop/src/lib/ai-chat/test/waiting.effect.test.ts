@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { flushSync } from 'svelte'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { fakeLocks } from '../../../../test/fake-locks'
 
 const shelf = vi.hoisted(() => new Map<string, string>())
@@ -173,6 +173,26 @@ test('a message on its way waits after a start until its chat holds it on disk',
   await before.quit()
   const { chat } = await start()
   await vi.waitFor(() => expect(texts(chat.queue)).toEqual(['asked just now']))
+})
+test('messages answered while the disk takes no chat wait until their chat is written, each of them', async () => {
+  const { chat, say } = await busyWith()
+  const full = vi.spyOn(shelf, 'set').mockImplementation(() => {
+    throw new Error('the disk is full')
+  })
+  onTestFinished(() => full.mockRestore())
+  engine.end()
+  await vi.waitFor(() => expect(chat.busy).toBe(false))
+  for (const [at, sent] of ['second', 'third'].entries()) {
+    say(sent)
+    await vi.waitFor(() => expect(engine.asked).toHaveLength(at + 2))
+    engine.end()
+    await vi.waitFor(() => expect(chat.busy).toBe(false))
+  }
+  expect(chat.queue).toEqual([])
+  expect(texts(chat.waiting())).toEqual(['second', 'third'])
+  full.mockRestore()
+  await Promise.all((await import('../src/chat/threads')).keepOwed())
+  expect(chat.waiting()).toEqual([])
 })
 test('a message sent is on the disk at once, before anything is gathered for it', async () => {
   engine.begins = false

@@ -461,43 +461,40 @@ describe('the field while a message is changed', () => {
     chat.startEdit('u2')
     expect(chat.editing).toBe('u2')
   })
-  function queueOf(chat: Awaited<ReturnType<typeof asked>>) {
-    const id = String(chat.thread?.id)
-    const around = { front: null, selection: '' }
-    const queued = (n: string) => ({ id: n, text: `${n} words`, chips: [], around, back: true })
-    ;(chat as unknown as { queued: Record<string, unknown[]> }).queued = {
-      [id]: [queued('q1'), queued('q2'), queued('q3')],
-    }
+  async function queueOf(chat: Awaited<ReturnType<typeof asked>>) {
+    await queuedBehind(chat)
+    for (const words of ['third', 'fourth']) chat.send(words)
+    return chat.queue[1]!.id
   }
   test('changes a queued message where it stands and leaves the draft alone (lxorb/orden-issues#1818)', async () => {
     const chat = await asked()
-    queueOf(chat)
+    const id = await queueOf(chat)
     chat.text = 'a long new draft'
     chat.chips = [note]
-    chat.holdQueued('q2')
-    expect(chat.holding).toBe('q2')
-    chat.changeQueued('q2', '  q2 changed ')
+    chat.holdQueued(id)
+    expect(chat.holding).toBe(id)
+    chat.changeQueued(id, '  third, changed ')
     expect([chat.holding, chat.text, chat.chips]).toEqual([null, 'a long new draft', [note]])
-    expect(chat.queue.map((one) => one.text)).toEqual(['q1 words', 'q2 changed', 'q3 words'])
+    expect(chat.queue.map((one) => one.text)).toEqual(['second', 'third, changed', 'fourth'])
   })
   test('takes a queued message changed down to nothing out of the queue', async () => {
     const chat = await asked()
-    queueOf(chat)
-    chat.holdQueued('q2')
-    chat.changeQueued('q2', '   ')
+    const id = await queueOf(chat)
+    chat.holdQueued(id)
+    chat.changeQueued(id, '   ')
     expect(chat.holding).toBe(null)
-    expect(chat.queue.map((one) => one.id)).toEqual(['q1', 'q3'])
+    expect(chat.queue.map((one) => one.text)).toEqual(['second', 'fourth'])
   })
   test('holds one queued message at a time, and none that is not queued', async () => {
     const chat = await asked()
-    queueOf(chat)
-    chat.holdQueued('q1')
-    chat.holdQueued('q2')
-    expect(chat.holding).toBe('q2')
+    const id = await queueOf(chat)
+    chat.holdQueued(chat.queue[0]!.id)
+    chat.holdQueued(id)
+    expect(chat.holding).toBe(id)
     chat.letQueuedGo()
     chat.holdQueued('gone')
     expect(chat.holding).toBe(null)
-    expect(chat.queue.map((one) => one.text)).toEqual(['q1 words', 'q2 words', 'q3 words'])
+    expect(chat.queue.map((one) => one.text)).toEqual(['second', 'third', 'fourth'])
   })
   test('lets the edit go when another thread comes to the front', async () => {
     const chat = await asked()
