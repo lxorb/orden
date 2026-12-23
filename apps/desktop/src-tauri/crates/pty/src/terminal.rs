@@ -300,7 +300,7 @@ pub async fn pty_end(webview: Webview, key: String) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
         owner(&webview)?;
         usable(&key)?;
-        session::told(&place(&webview)?, &key, wire::END, &[])
+        session::end(&place(&webview)?, &key)
     })
     .await
 }

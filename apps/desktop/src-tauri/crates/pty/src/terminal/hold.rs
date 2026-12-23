@@ -1,5 +1,6 @@
 use orden_base::Held as _;
 use std::collections::{BTreeMap, VecDeque};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -16,6 +17,8 @@ use super::wire;
 
 pub const MODE: &str = "terminal-hold";
 pub const SPEC: &str = "ORDEN_HOLD";
+#[cfg(windows)]
+const LEFT: &str = "ORDEN_HOLD_LEFT";
 const SAID: &str = "orden-hold ";
 const REFUSED: &str = "orden-hold-refused ";
 const KEPT: usize = 4 << 20;
@@ -263,7 +266,18 @@ fn size(cols: u16, rows: u16) -> PtySize {
         pixel_height: 0,
     }
 }
+#[cfg(windows)]
+fn left() -> std::io::Result<()> {
+    let mut command = Command::new(std::env::current_exe()?);
+    command.args(std::env::args_os().skip(1)).env(LEFT, "1");
+    spawned(command.stdin(Stdio::null()).stderr(Stdio::null())).map(drop)
+}
 pub fn serve() -> i32 {
+    #[cfg(windows)]
+    if std::env::var_os(LEFT).is_none() {
+        let left = left().inspect_err(|error| println!("{REFUSED}{error}"));
+        return i32::from(left.is_err());
+    }
     let Some(spec) =
         std::env::var(SPEC).ok().and_then(|one| serde_json::from_str::<Spec>(&one).ok())
     else {
@@ -309,11 +323,14 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
         label: spec.label.clone(),
     };
     *holder.record.held() = record.clone();
-    if let Err(error) = write_record(&spec.file, &record) {
-        say(format!("{REFUSED}{error}"));
-        end_tree(holder.shell);
-        return Err(error);
-    }
+    let _living = match claimed(&spec.file, &record) {
+        Ok(lock) => lock,
+        Err(error) => {
+            say(format!("{REFUSED}{error}"));
+            end_tree(holder.shell);
+            return Err(error);
+        }
+    };
     say(format!("{SAID}{port}"));
     let reading = Arc::clone(&holder);
     orden_base::lane::aside(move || read(&reading, reader));
@@ -345,8 +362,10 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
             .map_or_else(|poisoned| poisoned.into_inner().0, |(state, _)| state);
     }
     drop(state);
+    let one = alone(&spec.file);
+    forget(&spec.file, record.holder);
+    drop(one);
     thread::sleep(Duration::from_millis(200));
-    forget_record(&spec.file, &spec.token);
     Ok(())
 }
 type Opened = (Arc<Holder>, Box<dyn Read + Send>, Box<dyn Child + Send + Sync>, TcpListener);
@@ -357,6 +376,8 @@ fn open(spec: &Spec) -> Result<Opened, String> {
     let mut command = CommandBuilder::new(&spec.program);
     command.args(&spec.args);
     command.env_remove(SPEC);
+    #[cfg(windows)]
+    command.env_remove(LEFT);
     for (name, value) in orden_base::outside::env() {
         match value {
             Some(value) => command.env(name, value),
@@ -612,7 +633,10 @@ fn renamed(holder: &Holder, body: &[u8]) {
     let name = String::from_utf8_lossy(body).trim().to_owned();
     let mut record = holder.record.held();
     record.label.name = (!name.is_empty()).then(|| name.chars().take(200).collect());
-    let _ = write_record(&holder.file, &record);
+    let _alone = alone(&holder.file);
+    if read_record(&holder.file).is_some_and(|one| one.token == record.token) {
+        let _ = write_record(&holder.file, &record);
+    }
 }
 enum Next {
     Bytes(Vec<u8>),
@@ -692,19 +716,114 @@ fn send(
         }
     }
 }
-fn write_record(file: &Path, record: &Record) -> Result<(), String> {
+#[derive(PartialEq, Eq)]
+enum Holding {
+    Lives,
+    Gone,
+    Untold,
+}
+fn lock_of(file: &Path, holder: u32) -> PathBuf {
+    file.with_extension(format!("{holder}.lock"))
+}
+fn holding(file: &Path, holder: u32) -> Holding {
+    match File::options().write(true).open(lock_of(file, holder)) {
+        Ok(lock) if lock.try_lock().is_ok() => Holding::Gone,
+        Ok(_) => Holding::Lives,
+        Err(_) => Holding::Untold,
+    }
+}
+fn lock_at(path: &Path) -> Option<File> {
+    File::options().write(true).create(true).truncate(false).open(path).ok()
+}
+fn alone(file: &Path) -> Option<File> {
+    let lock = lock_at(&file.with_file_name("records.lock"))?;
+    while let Err(error) = lock.lock() {
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return None;
+        }
+    }
+    Some(lock)
+}
+fn claimed(file: &Path, record: &Record) -> Result<Option<File>, String> {
     let parent = file.parent().ok_or_else(|| "a session has a folder".to_owned())?;
     std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let _alone = alone(file);
+    if kept(file).is_some() {
+        return Err("the session is already held".to_owned());
+    }
+    let path = lock_of(file, record.holder);
+    let lock = lock_at(&path).filter(|lock| lock.try_lock().is_ok());
+    if lock.is_none() {
+        let _ = std::fs::remove_file(path);
+    }
+    write_record(file, record).inspect_err(|_| forget(file, record.holder))?;
+    Ok(lock)
+}
+fn write_record(file: &Path, record: &Record) -> Result<(), String> {
     let bytes = serde_json::to_vec(record).map_err(|error| error.to_string())?;
     orden_base::paths::write_privately(file, &bytes)
 }
-pub fn read_record(file: &Path) -> Option<Record> {
+fn read_record(file: &Path) -> Option<Record> {
     let bytes = std::fs::read(file).ok().filter(|bytes| bytes.len() <= 4096)?;
     serde_json::from_slice(&bytes).ok()
 }
-pub fn forget_record(file: &Path, token: &str) {
-    if read_record(file).is_some_and(|record| record.token == token) {
+fn forget(file: &Path, holder: u32) {
+    if read_record(file).is_some_and(|record| record.holder == holder) {
         let _ = std::fs::remove_file(file);
+    }
+    let _ = std::fs::remove_file(lock_of(file, holder));
+}
+fn kept(file: &Path) -> Option<Record> {
+    let record = read_record(file)?;
+    if holding(file, record.holder) == Holding::Gone {
+        forget(file, record.holder);
+        return None;
+    }
+    Some(record)
+}
+pub fn record_of(file: &Path) -> Option<Record> {
+    let _alone = alone(file);
+    kept(file)
+}
+pub fn lives_silent(file: &Path, holder: u32) -> bool {
+    lives(file, holder, false)
+}
+fn lives(file: &Path, holder: u32, killed: bool) -> bool {
+    let _alone = alone(file);
+    let lives = holding(file, holder) == Holding::Lives;
+    if !lives {
+        forget(file, holder);
+    } else if killed {
+        kill(holder);
+    }
+    lives
+}
+pub fn gone_within(file: &Path, holder: u32, patience: Duration) {
+    let since = Instant::now();
+    loop {
+        let late = since.elapsed() >= patience;
+        if !lives(file, holder, late) || late {
+            return;
+        }
+        thread::sleep(SAID_AGAIN);
+    }
+}
+#[cfg(unix)]
+fn kill(holder: u32) {
+    if let Some(pid) = i32::try_from(holder).ok().filter(|pid| *pid > 1) {
+        signal(pid, libc::SIGKILL);
+    }
+}
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn kill(holder: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    unsafe {
+        if let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, holder) {
+            let _ = TerminateProcess(process, 1);
+            let _ = CloseHandle(process);
+        }
     }
 }
 pub fn start(how: &Starter, spec: &Spec) -> Result<u16, String> {
@@ -746,6 +865,10 @@ fn spawned(command: &mut Command) -> std::io::Result<std::process::Child> {
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
     command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
     command.spawn().or_else(|_| {
+        orden_base::logs::note(
+            "warn",
+            "a terminal's shell starts in the job Orden runs in, which may end it with Orden",
+        );
         command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
         command.spawn()
     })
@@ -843,6 +966,42 @@ pub mod tests {
             .map(str::to_owned)
             .to_vec(),
         }
+    }
+    #[test]
+    fn a_holder_no_port_here_leads_to_is_not_ended_by_its_number() {
+        use crate::terminal::session::{end, Place};
+        let folder = tempfile::tempdir().expect("a folder");
+        let (program, args): (_, &[&str]) =
+            if cfg!(windows) { ("ping", &["-n", "60", "127.0.0.1"]) } else { ("sleep", &["60"]) };
+        let mut stranger =
+            Command::new(program).args(args).stdout(Stdio::null()).spawn().expect("a process");
+        let closed = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let record = Record {
+            v: wire::VERSION,
+            port: closed.local_addr().expect("its number").port(),
+            token: "far".to_owned(),
+            holder: stranger.id(),
+            shell: None,
+            started: 0,
+            label: Label::default(),
+        };
+        drop(closed);
+        let file = folder.path().join("far.json");
+        let lock = lock_at(&lock_of(&file, record.holder)).expect("a lock file");
+        lock.try_lock().expect("a free lock");
+        write_record(&file, &record).expect("a record");
+        let place = Place { folder: folder.path().to_owned(), starter: starter() };
+        assert!(end(&place, "far").is_err(), "nobody was there to be told");
+        thread::sleep(Duration::from_secs(1));
+        let left = stranger.try_wait().expect("its state").is_none();
+        let kept = file.exists();
+        drop(lock);
+        assert!(end(&place, "far").is_err());
+        let _ = stranger.kill();
+        let _ = stranger.wait();
+        assert!(left, "a process that only has the number of a holder elsewhere was ended");
+        assert!(kept, "the record of a holder that lives was removed");
+        assert!(!file.exists(), "the record of a holder that is gone stays");
     }
     fn modes(bytes: &[u8]) -> Vec<u8> {
         let mut modes = Modes::default();

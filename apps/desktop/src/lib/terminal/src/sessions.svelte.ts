@@ -649,7 +649,9 @@ class Session implements Fronted, Taker {
     const tried = this.local?.shell
     this.shell = failed
     this.broke()
-    if (this.remote) {
+    const kept = this.remote || (await held(this.spec().key))
+    if (this.shell !== failed) return
+    if (kept) {
       this.say(`Could not connect to ${this.tab.shown}`)
       this.wait()
       return

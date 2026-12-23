@@ -56,6 +56,7 @@ export class FakeHolder {
   histories = new Map<string, unknown>()
   hosts: unknown = null
   readonly refusing = new Set<string>()
+  readonly silent = new Set<string>()
   private shells = new Map<string, Shell>()
   private routes = new Map<string, Route>()
   private starts = new Map<string, number>()
@@ -98,6 +99,7 @@ export class FakeHolder {
     this.histories = new Map()
     this.hosts = null
     this.refusing.clear()
+    this.silent.clear()
     this.shells = new Map()
     this.routes = new Map()
     this.starts = new Map()
@@ -206,6 +208,7 @@ export class FakeHolder {
     const id = String(args.id)
     if (this.routes.has(id)) throw new Error(`terminal ${id} is already running`)
     const key = typeof args.key === 'string' && args.key ? args.key : id
+    if (this.silent.has(key)) throw new Error('the session did not answer')
     const held = this.shells.get(key)
     const shell: Shell = held ?? {
       key,
@@ -304,14 +307,16 @@ export class FakeHolder {
         this.histories.delete(place)
         return null
       case 'terminal_sessions':
-        return [...this.shells.values()].map(({ key, program, exit, clients }) => ({
-          key,
-          clients: clients.length,
-          open: clients.some((one) => one.page === page),
-          label: { shell: 'bash' },
-          program,
-          exit,
-        }))
+        return [...this.shells.values()]
+          .filter(({ key }) => !this.silent.has(key))
+          .map(({ key, program, exit, clients }) => ({
+            key,
+            clients: clients.length,
+            open: clients.some((one) => one.page === page),
+            label: { shell: 'bash' },
+            program,
+            exit,
+          }))
       case 'terminal_shells':
         return [{ id: 'bash', name: 'bash' }]
       case 'remote_hosts':

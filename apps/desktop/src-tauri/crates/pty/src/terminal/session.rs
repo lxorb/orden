@@ -15,7 +15,8 @@ use super::wire;
 const FRAME: Duration = Duration::from_millis(16);
 const MOST_UNSEEN: usize = 1 << 20;
 const REACHED_WITHIN: Duration = Duration::from_secs(2);
-const GREETED_WITHIN: Duration = Duration::from_secs(10);
+const GREETED_WITHIN: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 10 });
+const ENDS_WITHIN: Duration = Duration::from_secs(15);
 #[derive(Debug, PartialEq, Eq)]
 pub enum Out {
     Screen(Vec<u8>, u16, u16),
@@ -38,6 +39,8 @@ pub struct Session {
     input: Sender<Vec<u8>>,
     socket: TcpStream,
     shell: Option<u32>,
+    holder: u32,
+    file: PathBuf,
     fresh: bool,
     stream: Arc<Stream>,
 }
@@ -98,22 +101,35 @@ fn greet(port: u16, token: &str) -> Result<Greeted, String> {
     socket.set_read_timeout(None).map_err(|error| error.to_string())?;
     Ok(Greeted { socket, hi, screen })
 }
-fn found(file: &Path) -> Option<Greeted> {
-    let record = hold::read_record(file)?;
-    let greeted = greet(record.port, &record.token).ok();
-    if greeted.is_none() {
-        hold::forget_record(file, &record.token);
+fn found(file: &Path) -> Result<Option<Greeted>, String> {
+    let Some(record) = hold::record_of(file) else {
+        return Ok(None);
+    };
+    match greet(record.port, &record.token) {
+        Err(why) if hold::lives_silent(file, record.holder) => Err(why),
+        greeted => Ok(greeted.ok()),
     }
-    greeted
+}
+fn reached(port: u16) -> bool {
+    TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), REACHED_WITHIN)
+        .is_ok()
 }
 pub fn held(place: &Place, key: &str) -> bool {
-    hold::read_record(&place.file(key)).is_some_and(|record| {
-        TcpStream::connect_timeout(
-            &SocketAddr::from((Ipv4Addr::LOCALHOST, record.port)),
-            REACHED_WITHIN,
-        )
-        .is_ok()
-    })
+    let file = place.file(key);
+    hold::record_of(&file)
+        .is_some_and(|record| reached(record.port) || hold::lives_silent(&file, record.holder))
+}
+pub fn end(place: &Place, key: &str) -> Result<(), String> {
+    let file = place.file(key);
+    let record = hold::record_of(&file).ok_or_else(|| format!("no session {key}"))?;
+    let said = told(place, key, wire::END, &[]);
+    let patience = if said.is_ok() { ENDS_WITHIN } else { Duration::ZERO };
+    if said.is_ok() || reached(record.port) {
+        orden_base::lane::aside(move || hold::gone_within(&file, record.holder, patience));
+    } else {
+        hold::lives_silent(&file, record.holder);
+    }
+    said
 }
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
 pub struct Listed {
@@ -128,7 +144,7 @@ pub struct Listed {
     pub rows: u16,
 }
 fn asking(place: &Place, key: &str) -> Option<(TcpStream, wire::Hi, hold::Record)> {
-    let record = hold::read_record(&place.file(key))?;
+    let record = hold::record_of(&place.file(key))?;
     let (socket, hi) = hello(record.port, &record.token, wire::ASKING).ok()?;
     Some((socket, hi, record))
 }
@@ -180,7 +196,7 @@ impl Session {
         fresh: impl FnOnce() -> Result<Fresh, String>,
     ) -> Result<(Self, Started), String> {
         let file = place.file(key);
-        let (greeted, fresh) = if let Some(greeted) = found(&file) {
+        let (greeted, fresh) = if let Some(greeted) = found(&file)? {
             (greeted, false)
         } else {
             let Fresh { launch, farewell, label } = fresh()?;
@@ -192,13 +208,15 @@ impl Session {
                 env: launch.env,
                 cols,
                 rows,
-                file,
+                file: file.clone(),
                 token: token.clone(),
                 farewell,
                 label,
             };
-            let port = hold::start(&place.starter, &spec)?;
-            (greet(port, &token)?, true)
+            match hold::start(&place.starter, &spec) {
+                Ok(port) => (greet(port, &token)?, true),
+                Err(why) => (found(&file)?.ok_or(why)?, false),
+            }
         };
         let Greeted { socket, hi, screen } = greeted;
         let reader = socket.try_clone().map_err(|error| error.to_string())?;
@@ -213,6 +231,8 @@ impl Session {
             input,
             socket,
             shell: hi.shell,
+            holder: hi.holder,
+            file,
             fresh,
             stream: Arc::clone(&stream),
         };
@@ -275,6 +295,8 @@ impl Session {
     pub fn end(&self) {
         self.quiet();
         let _ = self.input.send(wire::frame(wire::END, &[]));
+        let (file, holder) = (self.file.clone(), self.holder);
+        orden_base::lane::aside(move || hold::gone_within(&file, holder, ENDS_WITHIN));
     }
     pub fn detach(&self) {
         self.quiet();
@@ -629,6 +651,60 @@ mod tests {
         session.end();
         assert!(soon(|| !orden_base::stat::running(pid)), "the shell {pid} outlived its end");
         assert!(soon(|| !super::held(&place, "kept")), "the ended session is still listed");
+    }
+    fn asked_for(place: &Place, key: &str) -> Result<(Session, Started), String> {
+        Session::open(place, key, 80, 24, || {
+            Ok(Fresh { launch: shell(), farewell: Vec::new(), label: hold::Label::default() })
+        })
+    }
+    fn holds_nothing_soon(place: &Place, key: &str) -> bool {
+        soon(|| !super::held(place, key))
+    }
+    #[test]
+    fn two_windows_that_ask_for_one_terminal_at_once_share_one_shell() {
+        let (_folder, place) = place();
+        let both = thread::scope(|scope| {
+            let one = scope.spawn(|| asked_for(&place, "both").expect("a shell"));
+            let other = scope.spawn(|| asked_for(&place, "both").expect("the same shell"));
+            [one.join().expect("one"), other.join().expect("the other")]
+        });
+        assert_eq!(both[0].0.pid(), both[1].0.pid(), "each window has a shell of its own");
+        assert!(both[0].0.fresh() != both[1].0.fresh(), "the shell was started once");
+        super::end(&place, "both").expect("told to end");
+        assert!(holds_nothing_soon(&place, "both"));
+    }
+    #[test]
+    fn only_a_holder_that_is_gone_is_replaced() {
+        let (_folder, place) = place();
+        let (first, _parts) = asked_for(&place, "gone").expect("a shell");
+        hold::gone_within(&first.file, first.holder, Duration::ZERO);
+        assert!(holds_nothing_soon(&place, "gone"), "a killed holder is said to hold its shell");
+        let (second, _parts) = asked_for(&place, "gone").expect("a new shell");
+        assert!(second.fresh());
+        super::end(&place, "gone").expect("told to end");
+        assert!(holds_nothing_soon(&place, "gone"));
+    }
+    #[cfg(unix)]
+    #[allow(unsafe_code)]
+    #[test]
+    fn a_holder_that_does_not_answer_is_neither_replaced_nor_left_when_its_tab_closes() {
+        let (_folder, place) = place();
+        let (first, _parts) = asked_for(&place, "silent").expect("a shell");
+        let holder = libc::pid_t::try_from(first.holder).expect("a pid");
+        first.detach();
+        unsafe { libc::kill(holder, libc::SIGSTOP) };
+        assert!(super::held(&place, "silent"));
+        let again = Session::open(&place, "silent", 80, 24, || panic!("a second shell"));
+        assert!(again.is_err(), "a stopped holder answered");
+        unsafe { libc::kill(holder, libc::SIGCONT) };
+        let (again, _parts) = asked_for(&place, "silent").expect("the same shell");
+        assert_eq!((again.fresh(), again.pid()), (false, first.pid()));
+        again.detach();
+        unsafe { libc::kill(holder, libc::SIGSTOP) };
+        assert!(super::end(&place, "silent").is_err(), "a stopped holder was told to end");
+        assert!(holds_nothing_soon(&place, "silent"), "the stopped holder was left");
+        let shell = first.pid().expect("a pid");
+        assert!(soon(|| !orden_base::stat::running(shell)), "its shell was left");
     }
     fn writer_said(heard: &Receiver<Out>) -> Option<bool> {
         let until = Instant::now() + Duration::from_secs(10);
