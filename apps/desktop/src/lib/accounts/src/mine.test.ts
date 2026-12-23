@@ -17,10 +17,15 @@ vi.mock('./calls', () => ({
       await server.held
       return nick
     }),
-  saveAvatar: () => Promise.resolve({}),
+  sendPicture: async (_me: Me, one: string) => {
+    await server.held
+    return one
+  },
+  saveAvatar: (_me: Me, avatar: unknown) => Promise.resolve({ avatar }),
   dropAvatar: () => Promise.resolve({ avatar: null }),
 }))
-const { changeProfile, nameIn } = await import('./mine')
+vi.mock('./encode', () => ({ faceFrom: (one: unknown) => Promise.resolve({ s: one, l: one }) }))
+const { changeProfile, nameIn, removeFace, wearFace } = await import('./mine')
 const account = (await import('./account.svelte')).account as unknown as AccountDouble
 function hold(): () => void {
   let free: () => void = () => undefined
@@ -52,5 +57,23 @@ describe('what this account says of itself', () => {
     free()
     await expect(naming).rejects.toBeInstanceOf(Left)
     expect(account.user?.nicks).toBeUndefined()
+  })
+  test('as a picture is the one chosen last, however long an earlier one was on its way', async () => {
+    const wear = (one: string) => wearFace(one as never, { left: 0, top: 0, side: 1 })
+    const slow = async (one: string) => {
+      const free = hold()
+      const wearing = wear(one)
+      await new Promise((done) => setTimeout(done))
+      server.held = null
+      return () => (free(), wearing)
+    }
+    const first = await slow('first')
+    await wear('second')
+    await first()
+    expect(account.user?.avatar).toEqual({ s: 'second', l: 'second' })
+    const third = await slow('third')
+    await removeFace()
+    await third()
+    expect(account.user?.avatar).toBeNull()
   })
 })

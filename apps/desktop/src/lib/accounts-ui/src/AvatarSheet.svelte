@@ -50,11 +50,12 @@
   }
   async function keep() {
     if (!picture || busy) return
+    const close = onclose
     busy = true
     wrong = null
     try {
       await wearFace(picture, { left: box.left, top: box.top, side: box.width })
-      onclose()
+      close()
     } catch (error) {
       wrong = message(error, 'that did not work')
     } finally {
