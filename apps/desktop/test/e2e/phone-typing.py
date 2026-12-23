@@ -1,3 +1,4 @@
+import time
 from typing import Any
 import kit
 from harness import Drive
@@ -61,6 +62,23 @@ def a_half_written_word_stays_in_its_own_note(page: Any) -> None:
     DRIVE.open_note(page, "First")
     first = page.evaluate(WORDS)
     check("wor" in first and "word" not in first, f"the composition did not stay in its own note: {first!r}")
+@DRIVE.part(**kit.PHONE)
+def a_key_counts_once_when_the_note_changes_with_it(page: Any) -> None:
+    DRIVE.seed(page, "# Keys\n\nheron")
+    DRIVE.open_note(page, "Keys")
+    page.locator(".cm-content").first.focus()
+    for key, wanted in (("Backspace", "hero"), ("Enter", "heron\n")):
+        for updated in (False, True):
+            page.evaluate("""(updated) => {
+              const view = window.orden
+              view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'heron' }, selection: { anchor: 5 } })
+              if (updated) view.contentDOM.addEventListener('beforeinput', () => view.dispatch({}), { once: true })
+            }""", updated)
+            time.sleep(0.2)
+            page.keyboard.press(key)
+            time.sleep(0.2)
+            words = page.evaluate("window.orden.state.doc.toString()")
+            check(words == wanted, f"{key} {'with an update beside it ' if updated else ''}made {words!r} of the word")
 @DRIVE.part(**kit.PHONE)
 def a_finger_scrolls_over_things_without_touching_them(page: Any) -> None:
     DRIVE.seed(page, GYM)
