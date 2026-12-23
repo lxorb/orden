@@ -1,5 +1,4 @@
-import { isLeaving } from '../../parting/src/api'
-import { log, invoke, isRecord } from '../../platform/src/api'
+import { log, isRecord, takesHanded } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { isExtensionPage, isWebAddress } from '@orden/scan/web-address'
 import { ownOf } from './web-data.svelte'
@@ -10,9 +9,7 @@ export async function hearPages(): Promise<() => void> {
   await takePages()
   return stop
 }
-async function takePages() {
-  if (!isLeaving()) showPages(await invoke<unknown>('take_startup_pages').catch(() => []))
-}
+const takePages = takesHanded('take_startup_pages', (page) => showPages([page]))
 const openable = (url: unknown): url is string => typeof url === 'string' && (isWebAddress(url) || isExtensionPage(url))
 function kept(said: unknown): { url: string; apart: string | null; inPrivate: boolean } | null {
   if (!isRecord(said) || !openable(said.url) || typeof said.private !== 'boolean') return null

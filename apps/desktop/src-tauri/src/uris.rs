@@ -1,10 +1,11 @@
+use crate::given::{Given, One};
 use orden_base::Held as _;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
 const OPENED: &str = "orden://open-url";
 #[derive(Default)]
-pub struct Pending(pub Mutex<Vec<String>>);
+pub struct Pending(pub Mutex<Given<String>>);
 #[cfg(mobile)]
 pub fn watch(app: &AppHandle) {
     use tauri_plugin_deep_link::DeepLinkExt as _;
@@ -18,7 +19,7 @@ pub fn watch(app: &AppHandle) {
         }
     });
     let launched = said(app.deep_link().get_current().ok().flatten().unwrap_or_default(), &schemes);
-    app.state::<Pending>().0.held().extend(launched);
+    app.state::<Pending>().0.held().add(launched);
 }
 #[cfg(desktop)]
 pub fn watch(app: &AppHandle) {
@@ -39,7 +40,7 @@ pub fn hand_over(app: &AppHandle, args: &[String]) {
         .into_iter()
         .filter(|link| !orden_reminders::reminders::answer_link(app, link));
     let links: Vec<String> = links.collect();
-    app.state::<Pending>().0.held().extend(links);
+    app.state::<Pending>().0.held().add(links);
     deliver(app);
 }
 #[cfg(desktop)]
@@ -51,7 +52,7 @@ fn links_in(args: &[String], schemes: &[String]) -> Vec<String> {
 }
 #[cfg(desktop)]
 pub fn deliver(app: &AppHandle) {
-    if crate::lifecycle::leaving(app) || app.state::<Pending>().0.held().is_empty() {
+    if crate::lifecycle::leaving(app) || !app.state::<Pending>().0.held().waits() {
         return;
     }
     let waiting = app.state::<orden_agents::endpoint::Waiting>();
@@ -71,11 +72,6 @@ pub fn deliver(app: &AppHandle) {
             }
         }
         None => crate::launch::open_for_what_waits(app),
-    }
-}
-impl Pending {
-    pub fn take(&self) -> Vec<String> {
-        std::mem::take(&mut *self.0.held())
     }
 }
 #[cfg(desktop)]
@@ -105,14 +101,18 @@ pub fn launched_quietly(app: &AppHandle) -> bool {
     quiet
 }
 #[tauri::command]
-pub fn take_startup_uris(app: AppHandle, pending: tauri::State<'_, Pending>) -> Vec<String> {
+pub fn take_startup_uris(
+    window: tauri::Window,
+    pending: tauri::State<'_, Pending>,
+    shown: Option<u32>,
+) -> Option<One<String>> {
+    let mut given = pending.0.held();
+    given.shown(shown);
     #[cfg(desktop)]
-    if crate::lifecycle::leaving(&app) {
-        return Vec::new();
+    if crate::lifecycle::leaving(window.app_handle()) {
+        return None;
     }
-    #[cfg(mobile)]
-    let _ = app;
-    pending.take()
+    given.take(window.label())
 }
 const SCHEME: &str = "orden";
 fn schemes_of(app: &AppHandle) -> Vec<String> {

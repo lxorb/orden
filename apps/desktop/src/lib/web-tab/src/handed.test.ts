@@ -7,9 +7,10 @@ interface Opened {
 }
 const world = vi.hoisted(() => ({
   opened: [] as Opened[],
-  waiting: [] as unknown,
+  waiting: [] as unknown[],
   heard: null as (() => void) | null,
   asked: [] as string[],
+  shown: [] as unknown[],
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
@@ -20,9 +21,10 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 vi.mock('../../platform/src/tauri', () => ({
-  invoke: (command: string) => {
+  invoke: (command: string, args: { shown: unknown }) => {
     world.asked.push(command)
-    return Promise.resolve(world.waiting)
+    if (args.shown !== null) world.shown.push(args.shown)
+    return Promise.resolve(world.waiting.length ? { id: world.waiting.length, what: world.waiting.shift() } : null)
   },
 }))
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
@@ -37,11 +39,13 @@ vi.mock('@tauri-apps/api/window', () => ({
 }))
 const { hearPages, showPages } = await import('./handed')
 const { leave } = await import('../../parting/src/api')
+const { takesHanded } = await import('../../platform/src/api')
 beforeEach(() => {
   world.opened = []
   world.waiting = []
   world.heard = null
   world.asked = []
+  world.shown = []
 })
 test('listens before it asks, so no page falls between the two', async () => {
   await hearPages()
@@ -61,13 +65,20 @@ test('and so does a page that arrives while it runs', async () => {
   world.heard?.()
   await vi.waitFor(() => expect(world.opened).toEqual([{ url: 'http://three.example/', ask: 'front' }]))
 })
-test('a page that is leaving takes nothing, so what comes then is still there for the next', async () => {
-  await hearPages()
+test('what hangs holds up nothing after it, and a page that is leaving neither takes nor tells what it shows', async () => {
+  world.waiting = ['hangs', 'quick', 'late']
+  const showing = new Map<unknown, () => void>()
+  const all = takesHanded('take_startup_pages', (what) => new Promise<void>((done) => showing.set(what, done)))()
+  await vi.waitFor(() => expect([...showing.keys()]).toEqual(['hangs', 'quick', 'late']))
+  showing.get('quick')?.()
+  await vi.waitFor(() => expect(world.shown).toEqual([2]))
   world.asked = []
   leave(true)
-  world.heard?.()
+  showing.get('hangs')?.()
+  showing.get('late')?.()
+  await all
   leave(false)
-  expect(world.asked).toEqual([])
+  expect([world.shown, world.asked]).toEqual([[2], []])
 })
 test('nothing but a page on the web opens anything', () => {
   showPages([

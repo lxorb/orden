@@ -46,7 +46,8 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: { id: number; result: unknown }) => {
     if (command === 'automation_result' && args) world.results.push(args)
     world.steps.push(command)
-    if (command === 'take_startup_uris') return Promise.resolve(world.links.splice(0))
+    if (command === 'take_startup_uris')
+      return Promise.resolve(world.links.length ? { id: 1, what: world.links.shift() } : null)
     return Promise.resolve(command === 'automation_claim' ? world.claims : [])
   },
   openExternal: () => Promise.resolve(),

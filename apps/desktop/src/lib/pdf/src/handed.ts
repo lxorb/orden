@@ -1,8 +1,7 @@
 import { plainWords } from '@orden/markdown/escapes'
 import { isHtmlTarget } from '@orden/markdown/links'
 import { unawaited } from '@orden/contracts'
-import { isLeaving } from '../../parting/src/api'
-import { log, invoke, isMarkdownPath, nameOf, opensFromOutside } from '../../platform/src/api'
+import { log, invoke, isMarkdownPath, nameOf, opensFromOutside, takesHanded } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { notices, workspace } from '../../workspace/src/api'
 import { arrivalOf } from './arrival'
@@ -11,12 +10,10 @@ import { stemOf } from '@orden/markdown/shown'
 export async function hearPdfs(): Promise<() => void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   const stop = await getCurrentWindow().listen('orden://open-pdfs', () => void takePdfs())
-  await takePdfs()
+  unawaited(takePdfs())
   return stop
 }
-async function takePdfs() {
-  if (!isLeaving()) unawaited(showPdfs(await invoke<unknown>('take_startup_pdfs').catch(() => [])))
-}
+const takePdfs = takesHanded('take_startup_pdfs', (path) => showPdfs([path]))
 export async function showPdfs(said: unknown) {
   if (!Array.isArray(said)) return
   for (const path of said) {

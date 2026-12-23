@@ -3,7 +3,7 @@ import { plainWords } from '@orden/markdown/escapes'
 
 interface World {
   asked: string[]
-  waiting: unknown
+  waiting: unknown[]
   heard: (() => void) | null
   done: string[]
   active: string | null
@@ -69,7 +69,7 @@ vi.mock('../../platform/src/tauri', async (actual) => ({
         ? Promise.reject(new Error('not handed'))
         : Promise.resolve(new TextEncoder().encode(text).buffer)
     }
-    return Promise.resolve(world.waiting)
+    return Promise.resolve(world.waiting.length ? { id: world.waiting.length, what: world.waiting.shift() } : null)
   },
 }))
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))

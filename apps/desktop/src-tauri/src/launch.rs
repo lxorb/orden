@@ -1,3 +1,4 @@
+use crate::given::{Given, One};
 use orden_base::handed::{BACKGROUND_FLAG, RELAUNCHED_FLAG};
 use orden_base::labels::{document_windows, host, in_front, MAIN};
 use orden_base::Held as _;
@@ -44,7 +45,7 @@ pub enum Arrived {
 }
 #[derive(Default)]
 struct Road {
-    waiting: Vec<Arrived>,
+    given: Given<Arrived>,
     listening: HashSet<String>,
 }
 impl Waiting {
@@ -54,13 +55,16 @@ impl Waiting {
             Handed::Pdfs => &mut self.pdfs,
         }
     }
+    fn settled(&mut self) {
+        self.called &= !self.pages.given.is_over() || !self.pdfs.given.is_over();
+    }
 }
 impl Pending {
     fn hold(&self, handed: Handed, arrived: Vec<String>) {
         self.keep(handed, arrived.into_iter().map(Arrived::Plain));
     }
     fn keep(&self, handed: Handed, arrived: impl IntoIterator<Item = Arrived>) {
-        self.0.held().road(handed).waiting.extend(arrived);
+        self.0.held().road(handed).given.add(arrived);
     }
     fn heard(&self, start: &Arc<Start>) -> bool {
         let mut waiting = self.0.held();
@@ -79,10 +83,10 @@ impl Pending {
         waiting.over = true;
         let mut left = std::mem::take(&mut waiting.starts);
         let called = std::mem::take(&mut waiting.called);
-        let pages = std::mem::take(&mut waiting.pages.waiting);
-        let given: Vec<String> = pages
+        let mut given = waiting.pages.given.left();
+        given.extend(waiting.pdfs.given.left());
+        let given: Vec<String> = given
             .into_iter()
-            .chain(std::mem::take(&mut waiting.pdfs.waiting))
             .filter_map(|one| match one {
                 Arrived::Plain(one) => Some(one),
                 Arrived::Kept { .. } => None,
@@ -98,27 +102,37 @@ impl Pending {
     pub fn launched(&self) {
         self.0.held().launched = true;
     }
-    pub fn forget(&self, label: &str) {
+    fn page_gone(&self, label: &str) {
         let mut waiting = self.0.held();
-        waiting.pages.listening.remove(label);
-        waiting.pdfs.listening.remove(label);
+        for handed in [Handed::Pages, Handed::Pdfs] {
+            let road = waiting.road(handed);
+            road.listening.remove(label);
+            road.given.page_gone(label);
+        }
     }
     pub fn is_listening(&self, label: &str) -> bool {
         self.0.held().pages.listening.contains(label)
     }
-    fn take(&self, handed: Handed, label: &str) -> Vec<Arrived> {
+    fn take(&self, handed: Handed, label: &str) -> Option<One<Arrived>> {
         let mut waiting = self.0.held();
         let road = waiting.road(handed);
         road.listening.insert(label.to_owned());
-        let taken = std::mem::take(&mut road.waiting);
-        waiting.called &= !waiting.pages.waiting.is_empty() || !waiting.pdfs.waiting.is_empty();
+        let taken = road.given.take(label);
+        waiting.settled();
         taken
+    }
+    fn shown(&self, handed: Handed, id: Option<u32>) {
+        let mut waiting = self.0.held();
+        waiting.road(handed).given.shown(id);
+        if id.is_some() {
+            waiting.settled();
+        }
     }
     fn next(&self, handed: Handed, windows: &[Seen]) -> Handover {
         let mut waiting = self.0.held();
         let (launched, called) = (waiting.launched, waiting.called && handed == Handed::Pages);
         let road = waiting.road(handed);
-        let carries = !road.waiting.is_empty();
+        let carries = road.given.waits();
         if !carries && !called {
             return Handover::Hold;
         }
@@ -146,21 +160,37 @@ pub fn hold_handed(app: &AppHandle, args: &[std::ffi::OsString], cwd: &std::path
 pub fn take_startup_pages(
     window: tauri::Window,
     pending: tauri::State<'_, Pending>,
-) -> Vec<Arrived> {
-    taken(&window, &pending, Handed::Pages)
+    shown: Option<u32>,
+) -> Option<One<Arrived>> {
+    taken(&window, &pending, Handed::Pages, shown)
 }
 #[tauri::command]
 pub fn take_startup_pdfs(
     window: tauri::Window,
     pending: tauri::State<'_, Pending>,
-) -> Vec<Arrived> {
-    taken(&window, &pending, Handed::Pdfs)
+    shown: Option<u32>,
+) -> Option<One<Arrived>> {
+    taken(&window, &pending, Handed::Pdfs, shown)
 }
-fn taken(window: &tauri::Window, pending: &Pending, handed: Handed) -> Vec<Arrived> {
+fn taken(
+    window: &tauri::Window,
+    pending: &Pending,
+    handed: Handed,
+    shown: Option<u32>,
+) -> Option<One<Arrived>> {
+    pending.shown(handed, shown);
     if crate::lifecycle::leaving(window.app_handle()) {
-        return Vec::new();
+        return None;
     }
     pending.take(handed, window.label())
+}
+pub fn page_gone(app: &AppHandle, label: &str) {
+    if let Some(pending) = app.try_state::<Pending>() {
+        pending.page_gone(label);
+    }
+    if let Some(links) = app.try_state::<crate::uris::Pending>() {
+        links.0.held().page_gone(label);
+    }
 }
 pub fn second_launch_heard(app: &AppHandle, argv: Vec<String>, cwd: String) {
     let start = Arc::new(Start { argv, cwd });
@@ -182,7 +212,7 @@ pub fn second_launch_heard(app: &AppHandle, argv: Vec<String>, cwd: String) {
 }
 pub fn pass_on(app: &AppHandle) {
     let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
-    let links = app.state::<crate::uris::Pending>().take();
+    let links = app.state::<crate::uris::Pending>().0.held().left();
     for start in app.state::<Pending>().left(links, &cwd) {
         started_again(app, &start);
     }
@@ -448,8 +478,11 @@ mod tests {
     fn chosen(windows: &[Seen], listening: &[&str]) -> Option<String> {
         receiver(windows, &listening.iter().map(|one| (*one).to_owned()).collect())
     }
-    fn pdf() -> Vec<Arrived> {
-        vec![Arrived::Plain(r"C:\Downloads\a.pdf".to_owned())]
+    fn pdf() -> Arrived {
+        Arrived::Plain(r"C:\Downloads\a.pdf".to_owned())
+    }
+    fn taken(pending: &Pending, handed: Handed, page: &str) -> Option<Arrived> {
+        pending.take(handed, page).map(|one| one.what)
     }
     #[test]
     fn pages_go_to_the_window_in_front() {
@@ -473,11 +506,11 @@ mod tests {
     #[test]
     fn with_no_window_at_all_one_is_opened_once_the_launch_is_through() {
         let pending = Pending::default();
-        pending.keep(Handed::Pdfs, pdf());
+        pending.keep(Handed::Pdfs, [pdf()]);
         assert_eq!(pending.next(Handed::Pdfs, &[]), Handover::Hold);
         pending.launched();
         assert_eq!(pending.next(Handed::Pdfs, &[]), Handover::Open);
-        assert_eq!(pending.take(Handed::Pdfs, "main"), pdf());
+        assert_eq!(taken(&pending, Handed::Pdfs, "main"), Some(pdf()));
         assert_eq!(pending.next(Handed::Pdfs, &[]), Handover::Hold);
     }
     #[test]
@@ -490,18 +523,38 @@ mod tests {
         let brought = || {
             let pending = Pending::default();
             pending.hold(Handed::Pages, vec![page.clone()]);
-            pending.keep(Handed::Pdfs, pdf());
+            pending.keep(Handed::Pdfs, [pdf()]);
             pending
         };
         let closed = brought();
         closed.0.held().called = true;
         closed.take(Handed::Pages, "main");
+        closed.shown(Handed::Pages, Some(1));
         assert_eq!(again(&closed, &[]), [[r"C:\Downloads\a.pdf"]]);
-        let taken = brought();
-        taken.0.held().called = true;
-        taken.take(Handed::Pages, "main");
-        taken.take(Handed::Pdfs, "main");
-        assert!(again(&taken, &[]).is_empty());
+        let given = || {
+            let given = brought();
+            given.0.held().called = true;
+            given.hold(Handed::Pdfs, vec!["b.pdf".into()]);
+            for handed in [Handed::Pages, Handed::Pdfs, Handed::Pdfs] {
+                given.take(handed, "main");
+            }
+            given
+        };
+        assert_eq!(again(&given(), &[]), [[page.as_str(), r"C:\Downloads\a.pdf", "b.pdf"]]);
+        let shown = given();
+        shown.shown(Handed::Pages, Some(1));
+        shown.shown(Handed::Pdfs, Some(1));
+        shown.page_gone("main");
+        assert_eq!(taken(&shown, Handed::Pdfs, "orden-2"), Some(Arrived::Plain("b.pdf".into())));
+        assert!(
+            again(&shown, &[]).is_empty(),
+            "what two pages went with is not given a third time"
+        );
+        let shown = given();
+        shown.shown(Handed::Pages, Some(1));
+        shown.shown(Handed::Pdfs, Some(1));
+        shown.shown(Handed::Pdfs, Some(2));
+        assert!(again(&shown, &[]).is_empty());
         assert!(again(&brought(), &[]).is_empty(), "its own launch is not started again");
         let quitting = Pending::default();
         quitting.0.held().called = true;
@@ -517,24 +570,22 @@ mod tests {
         let pending = Pending::default();
         pending.hold(Handed::Pages, vec!["https://example.com/".into()]);
         assert!(!pending.is_listening("main"));
-        assert_eq!(
-            pending.take(Handed::Pages, "main"),
-            vec![Arrived::Plain("https://example.com/".to_owned())]
-        );
+        let page = Some(Arrived::Plain("https://example.com/".to_owned()));
+        assert_eq!(taken(&pending, Handed::Pages, "main"), page);
         assert!(pending.is_listening("main"));
-        assert!(pending.take(Handed::Pages, "main").is_empty());
+        assert_eq!(taken(&pending, Handed::Pages, "main"), None);
     }
     #[test]
     fn pdfs_wait_on_a_road_of_their_own() {
         let pending = Pending::default();
         let main = [window("main", true)];
-        pending.keep(Handed::Pdfs, pdf());
-        assert!(pending.take(Handed::Pages, "main").is_empty());
+        pending.keep(Handed::Pdfs, [pdf()]);
+        assert_eq!(taken(&pending, Handed::Pages, "main"), None);
         assert_eq!(pending.next(Handed::Pdfs, &main), Handover::Hold);
-        assert_eq!(pending.take(Handed::Pdfs, "main"), pdf());
-        pending.keep(Handed::Pdfs, pdf());
+        assert_eq!(taken(&pending, Handed::Pdfs, "main"), Some(pdf()));
+        pending.keep(Handed::Pdfs, [pdf()]);
         assert_eq!(pending.next(Handed::Pdfs, &main), Handover::To("main".into()));
-        pending.forget("main");
+        pending.page_gone("main");
         assert!(!pending.is_listening("main"));
         assert_eq!(pending.next(Handed::Pdfs, &main), Handover::Hold);
     }
@@ -547,12 +598,13 @@ mod tests {
             private,
         };
         pending.keep(Handed::Pages, [page(Some("note_3f9a0c17e2b4d685"), false), page(None, true)]);
-        let taken = serde_json::to_value(pending.take(Handed::Pages, "main")).expect("said");
+        let both = [(); 2].map(|()| pending.take(Handed::Pages, "main"));
+        let taken = serde_json::to_value(both).expect("said");
         assert_eq!(
             taken,
             serde_json::json!([
-                { "url": "https://account.example/", "store": "note_3f9a0c17e2b4d685", "private": false },
-                { "url": "https://account.example/", "store": null, "private": true },
+                { "id": 1, "what": { "url": "https://account.example/", "store": "note_3f9a0c17e2b4d685", "private": false } },
+                { "id": 2, "what": { "url": "https://account.example/", "store": null, "private": true } },
             ])
         );
     }
@@ -560,7 +612,7 @@ mod tests {
     fn a_window_that_went_listens_for_nothing() {
         let pending = Pending::default();
         pending.take(Handed::Pages, "orden-2");
-        pending.forget("orden-2");
+        pending.page_gone("orden-2");
         assert!(!pending.is_listening("orden-2"));
     }
     #[test]

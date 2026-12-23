@@ -8,7 +8,9 @@ const hearing = vi.hoisted(() => ({
 vi.mock('./tauri', () => ({
   isNative: true,
   invoke: (command: string) =>
-    command === 'take_startup_uris' ? Promise.resolve(hearing.startup.splice(0)) : Promise.reject(new Error(command)),
+    command === 'take_startup_uris'
+      ? Promise.resolve(hearing.startup.length ? { id: 1, what: hearing.startup.shift() } : null)
+      : Promise.reject(new Error(command)),
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({

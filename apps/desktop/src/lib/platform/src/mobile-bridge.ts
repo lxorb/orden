@@ -1,4 +1,5 @@
-import { invoke, isMobile, isNative } from './tauri'
+import { takesHanded } from './handed'
+import { isMobile, isNative } from './tauri'
 
 export interface OrdenSystem {
   insets(): string
@@ -94,7 +95,7 @@ export function heardLinks(take: (link: string) => void): () => void {
   const each = (links: readonly string[]) => {
     if (!gone) for (const link of links) take(link)
   }
-  void invoke<string[]>('take_startup_uris').then(each, () => undefined)
+  void takesHanded('take_startup_uris', (link) => each([String(link)]))()
   void import('@tauri-apps/api/window')
     .then(({ getCurrentWindow }) =>
       getCurrentWindow().listen<string[]>('orden://open-url', (event) => each(event.payload)),

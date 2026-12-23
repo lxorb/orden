@@ -20,7 +20,7 @@ LOCKS = ("app.lock", "app-ready.lock", "app-starting.lock")
 ENDS = ("tree", "main", "unwaited", "quit") if sys.platform == "win32" else ("main", "group", "unwaited", "quit")
 GONE = 90
 STAYS = 20
-QUITS = ("just asked to quit", "ending") * 4
+QUITS = ("just asked to quit", "ending") * 10
 class Drive:
     def __init__(self, exe: pathlib.Path, identifier: str, out: pathlib.Path) -> None:
         self.exe, self.out, self.count, self.quits, self.ends = exe, out, 0, [], {}
@@ -90,8 +90,12 @@ class Drive:
             later = endpoint(self.config, 0, secret, 20, 60, key=False)
         except subprocess.TimeoutExpired:
             later = app
-        except SystemExit as error:
-            return f"no Orden came up with the file: {error}"
+        except SystemExit:
+            print("the file came before the quit, so the next start has it", flush=True)
+            next_one, secret = self.started()
+            later, why = self.up(next_one, secret)
+            if later is None:
+                return f"no Orden came up after the quit: {why}"
         print(f"the Orden asked to quit {'stayed, with a new window' if later is app else 'ended'}", flush=True)
         shown = later.until(f"return orden.workspace?.tabs.some((tab) => tab.kind === 'web' && orden.pages.of(tab.id).title === {json.dumps(title)}) || null", 60)
         failed = asked_to_quit(later.pid)

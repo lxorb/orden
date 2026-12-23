@@ -133,9 +133,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_web::keyboard::window_came_back(app, &label);
         }
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {
-            if let Some(pending) = app.try_state::<launch::Pending>() {
-                pending.forget(&label);
-            }
+            launch::page_gone(app, &label);
             app.state::<orden_agents::endpoint::Waiting>().forget(&label);
             app.state::<Installer>().gone(&label);
             orden_crashes::crashes::window_gone(&label);

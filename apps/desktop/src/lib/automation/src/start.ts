@@ -1,7 +1,6 @@
-import { portOf, startHearings } from '@orden/contracts'
-import { isLeaving } from '../../parting/src/api'
+import { portOf, startHearings, unawaited } from '@orden/contracts'
 import { busy } from '../../ui-kit/src/api'
-import { log, invoke, isDesktop, isNative, openExternal, isRecord } from '../../platform/src/api'
+import { log, invoke, isDesktop, isNative, openExternal, isRecord, takesHanded } from '../../platform/src/api'
 import { hearHere } from '../../windows/src/api'
 import { callerOf } from './caller'
 import { dueWithin } from './due'
@@ -24,9 +23,7 @@ export async function startAutomation(): Promise<() => void> {
   const followAll = async (uris: string[]) => {
     for (const uri of uris) await follow(uri)
   }
-  const takeStartup = async () => {
-    if (!isLeaving()) await followAll(await invoke<string[]>('take_startup_uris').catch(() => []))
-  }
+  const takeStartup = takesHanded('take_startup_uris', (link) => unawaited(follow(String(link))))
   if (isDesktop) stopping.push(...(await startHearings()))
   await takeStartup()
   stopping.push(

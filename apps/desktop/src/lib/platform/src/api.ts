@@ -196,6 +196,7 @@ export {
   printsOut,
   wordSaid,
 } from './mobile-bridge'
+export { takesHanded } from './handed'
 export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
   import('./hand-out').then((one) => one.handOut(name, blob))
 export const printOut = (page: string | Blob, paper?: { width: number; height: number; landscape: boolean }) =>

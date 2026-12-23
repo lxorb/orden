@@ -68,6 +68,7 @@ describe('the module stands on its own', () => {
         return [...text.matchAll(/'(\.\.\/[^']*)'/g)].map((found) => `${name}: ${found[1]}`)
       })
     expect(reaching).toEqual([
+      'handed.ts: ../../parting/src/api',
       'tauri.ts: ../../crate/src/api',
       'tauri.ts: ../../crate/src/api',
       'timing.ts: ../../parting/src/api',
