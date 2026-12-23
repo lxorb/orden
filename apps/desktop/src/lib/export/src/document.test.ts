@@ -49,6 +49,7 @@ describe('a block of raw HTML', () => {
     expect(line('see <embed src="x.pdf"> these words stay\n')).toBe('see  these words stay')
     expect(line('pic <img hidden src="x.png"> words after\n')).toBe('pic  words after')
     expect(line('w1 <span hidden>secret</span> w2\n')).toBe('w1  w2')
+    expect(line('w1 <svg/> w2\n')).toBe('w1  w2')
   })
   test('a tag is read to its end as a browser reads it, a stray < in it or not', () => {
     for (const hidden of [

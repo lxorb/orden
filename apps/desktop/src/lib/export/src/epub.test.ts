@@ -210,7 +210,7 @@ describe('what a reader that checks the book insists on', () => {
       '<table><tr><th align="center">A</th><td align="left" style="color: red">1</td></tr></table>',
     )
     expect(page).toContain('<th style="text-align: center">')
-    expect(page).toContain('<td style="color: red">')
+    expect(page).toContain('<td style="text-align: left; color: red">')
   })
   test('a paragraph inside a diagram’s label becomes a span, which may hold one', async () => {
     const page = await writtenOf(
