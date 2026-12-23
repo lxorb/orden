@@ -1,32 +1,20 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use orden_agents::grants::{Grant, Scope};
 use orden_agents::verbs::{window::AGENT_VERBS, NAMES};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Tool {
     pub name: String,
     pub description: String,
     #[serde(rename = "inputSchema")]
     pub input: Value,
-    pub annotations: Option<Value>,
-}
-impl Tool {
-    pub fn listed(&self) -> Value {
-        let mut said = json!({
-            "name": self.name,
-            "description": self.description,
-            "inputSchema": self.input,
-        });
-        if let Some(annotations) = &self.annotations {
-            said["annotations"] = annotations.clone();
-        }
-        said
-    }
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub annotations: Value,
 }
 pub const TABLE: &str = include_str!("../../../../../src/lib/agent-protocol/src/tools.json");
 pub fn table() -> &'static [Tool] {
@@ -77,6 +65,7 @@ pub fn unpaired() -> Vec<&'static Tool> {
 mod tests {
     use super::*;
     use orden_agents::verbs::Verb;
+    use serde_json::json;
     use std::collections::BTreeMap;
 
     const OWN: [&str; 2] = ["agent_pair", "agent_bye"];
@@ -130,12 +119,8 @@ mod tests {
             assert!(reaches(&grant(&[Scope::Time]), name), "{name}");
             assert!(!reaches(&grant(&[Scope::NotesRead, Scope::NotesWrite]), name), "{name}");
         }
-        let reads = |name: &str| {
-            find(name)
-                .and_then(|tool| tool.annotations.clone())
-                .and_then(|one| one["readOnlyHint"].as_bool())
-                == Some(true)
-        };
+        let reads =
+            |name: &str| find(name).is_some_and(|tool| tool.annotations["readOnlyHint"] == true);
         assert!(reads("time_summary"));
         assert!(find("time_health").is_none());
         assert!(!reads("time_tracker") && !reads("time_settings") && !reads("time_blocks"));
@@ -393,7 +378,7 @@ mod tests {
     fn the_table_stays_small() {
         let mut sizes = BTreeMap::new();
         for tool in table() {
-            sizes.insert(tool.name.clone(), tool.listed().to_string().len());
+            sizes.insert(tool.name.clone(), json!(tool).to_string().len());
         }
         let total: usize = sizes.values().sum();
         assert!(total < 46_097, "the tools are {total} characters: {sizes:?}");

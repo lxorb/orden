@@ -7,7 +7,7 @@ mod pairing;
 pub mod program;
 mod results;
 mod rpc;
-mod server;
+pub(crate) mod server;
 mod shared;
 pub(crate) mod tools;
 

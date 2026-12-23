@@ -8,7 +8,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-use crate::mcp::host;
+use crate::mcp::server::{defaults, INSTRUCTIONS};
+use crate::mcp::{host, tools};
 use orden_agents::approvals::{self, Asking};
 use orden_agents::grants::{
     fresh_token, hashed, same, Grant, Lease, Mode as GrantMode, Scope, BUILT_IN, SIDEBAR,
@@ -219,10 +220,10 @@ fn window_verbs(app: &AppHandle) -> Option<BTreeSet<String>> {
     )
 }
 fn listed(grant: &Grant, window: Option<&BTreeSet<String>>, mode: Mode) -> Vec<Value> {
-    host::listed(&supervised(grant.clone(), &Chat::of(mode)), window)
+    tools::listed(&supervised(grant.clone(), &Chat::of(mode)), window)
         .into_iter()
         .filter(|tool| in_mode(mode, &tool.name, host::reads_only(tool)))
-        .map(host::shown)
+        .map(|tool| json!(tool))
         .collect()
 }
 pub(crate) const OUTSIDE: &str = "mcp__";
@@ -287,12 +288,11 @@ fn outside_listed(outside: &impl Outside, mode: Mode) -> (Vec<Value>, BTreeSet<S
 }
 fn instructions_with(servers: &BTreeSet<String>) -> String {
     if servers.is_empty() {
-        return host::instructions().to_owned();
+        return INSTRUCTIONS.to_owned();
     }
     let names: Vec<&str> = servers.iter().map(String::as_str).collect();
     format!(
-        "{}\n\nTools named {OUTSIDE}<server>__<tool> are not Orden's: they come from outside MCP servers the reader added ({}), and each one's description starts with its server's name.",
-        host::instructions(),
+        "{INSTRUCTIONS}\n\nTools named {OUTSIDE}<server>__<tool> are not Orden's: they come from outside MCP servers the reader added ({}), and each one's description starts with its server's name.",
         names.join(", ")
     )
 }
@@ -477,7 +477,7 @@ pub async fn ai_agent_call(
         if !shown.iter().any(|one| one["name"] == tool.as_str()) {
             return Err(format!("{tool} is not a tool in this mode"));
         }
-        let args = host::with_defaults(&tool, if args.is_object() { args } else { json!({}) });
+        let args = defaults(&tool, if args.is_object() { args } else { json!({}) });
         let asked = asked_for(&tool, &args);
         let caller = Caller::Agent(Box::new(supervised(grant, &chat)));
         let (status, body) = orden_agents::endpoint::dispatch(&app, &caller, asked, false);
@@ -500,7 +500,7 @@ pub async fn ai_agent_context(
         let mut grant = grant_for(&app, &agent)?;
         grant.set_thread(thread);
         let window = window_verbs(&app);
-        let reached: BTreeSet<String> = host::listed(&grant, window.as_ref())
+        let reached: BTreeSet<String> = tools::listed(&grant, window.as_ref())
             .into_iter()
             .map(|tool| tool.name.clone())
             .collect();
@@ -1067,9 +1067,9 @@ mod tests {
                 "annotations": { "readOnlyHint": true },
             })]
         );
-        assert!(instructions_with(&servers).starts_with(host::instructions()));
+        assert!(instructions_with(&servers).starts_with(INSTRUCTIONS));
         assert!(instructions_with(&servers).contains("(Fake)"));
-        assert_eq!(instructions_with(&BTreeSet::new()), host::instructions());
+        assert_eq!(instructions_with(&BTreeSet::new()), INSTRUCTIONS);
     }
     #[test]
     fn a_servers_answer_becomes_text_and_images_for_the_chat() {

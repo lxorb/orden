@@ -3,30 +3,15 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use super::results::{rendered as written, Outcome, META};
-use super::server::{defaults, INSTRUCTIONS};
 use super::tools::{self, Tool};
-use orden_agents::grants::Grant;
 
 pub const CHAT_ARGUMENT: &str = "orden_chat";
 pub const KEPT_OUT_VAR: &str = "ORDEN_MCP_KEPT_OUT";
 pub fn kept_out_of(said: &str) -> BTreeSet<String> {
     said.split(',').map(str::trim).filter(|one| !one.is_empty()).map(str::to_owned).collect()
 }
-pub fn instructions() -> &'static str {
-    INSTRUCTIONS
-}
-pub fn listed(grant: &Grant, window: Option<&BTreeSet<String>>) -> Vec<&'static Tool> {
-    tools::listed(grant, window)
-}
-pub fn shown(tool: &Tool) -> Value {
-    tool.listed()
-}
 pub fn reads_only(tool: &Tool) -> bool {
-    tool.annotations
-        .as_ref()
-        .and_then(|one| one.get("readOnlyHint"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    tool.annotations["readOnlyHint"] == true
 }
 pub struct Hint {
     pub name: &'static str,
@@ -39,17 +24,9 @@ pub fn hints() -> Vec<Hint> {
         .map(|tool| Hint {
             name: &tool.name,
             reads_only: reads_only(tool),
-            destructive: tool
-                .annotations
-                .as_ref()
-                .and_then(|one| one.get("destructiveHint"))
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
+            destructive: tool.annotations["destructiveHint"] == true,
         })
         .collect()
-}
-pub fn with_defaults(tool: &str, args: Value) -> Value {
-    defaults(tool, args)
 }
 pub fn rendered(tool: &str, args: &Value, status: u16, body: &str) -> Value {
     let said = serde_json::from_str(body).unwrap_or_else(|_| Value::String(body.to_owned()));
