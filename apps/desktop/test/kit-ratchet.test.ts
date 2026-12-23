@@ -44,6 +44,12 @@ const SAMPLES: [Rule, string, string, string][] = [
   ...DRAWN.map(([rule, drawn, clean]): [Rule, string, string, string] => [rule, COMPONENT, drawn, clean]),
   ['icon', 'apps/desktop/src/lib/somewhere/src/marks.ts', "const MARK = 'M2 2l12 12'", "const MARK = 'Mark'"],
   [
+    'kit-restyle',
+    'apps/desktop/src/lib/somewhere/src/sheet.ts',
+    'const SHEET = `.orden-row { height: 40px; }`',
+    "const FENCE = /`{3,}/\nconst row = at.closest('.orden-row')\nconst size = { height: 4 }\nconst WORD = `row`",
+  ],
+  [
     'server',
     SERVER,
     'const page = `<p style="color: #333; padding: 10px">hi</p>`',
