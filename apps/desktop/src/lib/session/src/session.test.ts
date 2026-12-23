@@ -309,6 +309,12 @@ describe('an arrangement kept under a name', () => {
       { path: null, doc: '# nowhere else', dirty: true },
     ])
   })
+  test('holds nothing unsent of a shared note, though it was emptied', () => {
+    const emptied = { ...draft(null, ''), dirty: true, lent: { id: 'n1', to: 'ada' }, unsent: { read: 'of everybody' } }
+    const [kept] = panesOf(withoutText({ ...both, frame: onePane([emptied]) }).frame)[0]?.tabs ?? []
+    expect(kept).toMatchObject({ doc: '', dirty: false, lent: emptied.lent })
+    expect(kept?.unsent).toBeUndefined()
+  })
   test('says which tabs were views of one note', () => {
     const shared = panesRead({
       focused: 'p1',

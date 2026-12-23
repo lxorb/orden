@@ -365,6 +365,6 @@ const eachTab = (layout: Layout, change: (draft: Draft) => Draft): Layout => ({
 })
 const unbased = ({ base: _base, unsent: _unsent, ...draft }: Draft): Draft => draft
 export const withoutText = (layout: Layout): Layout =>
-  eachTab(layout, (draft) => {
-    return (draft.path || draft.lent) && draft.doc ? { ...unbased(draft), doc: '', dirty: false } : draft
-  })
+  eachTab(layout, (draft) =>
+    draft.lent || (draft.path && draft.doc) ? { ...unbased(draft), doc: '', dirty: false } : draft,
+  )
