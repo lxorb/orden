@@ -1,5 +1,6 @@
 import { type Saved, unawaited, WriteRefused } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
+import { pairOf } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
 import {
   SAVE_DELAY,
@@ -256,7 +257,6 @@ export class Saving {
     return { kind: 'placed', at: path }
   }
   private async claim(note: NoteDoc, folder: string, file: string): Promise<string | null> {
-    const { pairOf } = await import('@orden/markdown/pages')
     const { holdIfFree } = await import('../../platform/src/api')
     const found: string[] = []
     for (;;) {
