@@ -34,6 +34,7 @@ import {
   wordsOf,
   isDeleted,
   isHere,
+  isNew,
   staysDeleted,
   keepOwed,
   keepThread,
@@ -260,7 +261,7 @@ class Chat implements Panel {
   here(space: string): void {
     this.space = space
     const open = this.open
-    if (!open || open.turns.length || !space || open.space === space) return
+    if (!open || !isNew(open) || !space || open.space === space) return
     if (this.running.includes(open.id)) return
     open.space = space
   }
@@ -341,7 +342,7 @@ class Chat implements Panel {
     for (const one of read) if (!isDeleted(one.id)) lines.set(one.id, one)
     for (const thread of this.live.values()) {
       if (isDeleted(thread.id)) continue
-      const listed = thread.turns.length > 0 || this.running.includes(thread.id)
+      const listed = !isNew(thread) || this.running.includes(thread.id)
       if (listed && this.spaces.includes(thread.space)) {
         lines.set(thread.id, {
           ...listedHeadOf(thread, this.wordsIn(thread)),
@@ -378,7 +379,7 @@ class Chat implements Panel {
     if (this.lives[thread.id]?.at !== 'claiming') void this.kept(thread)
   }
   private async kept(thread: Thread): Promise<void> {
-    if (thread.turns.length) await keepThread(thread).catch(() => undefined)
+    if (!isNew(thread)) await keepThread(thread).catch(() => undefined)
   }
   worked(id: string): void {
     const thread = this.threadOf(id)
@@ -418,7 +419,7 @@ class Chat implements Panel {
   }
   follow(provider: Provider | null): void {
     const thread = this.open
-    if (!thread || thread.turns.length || !provider || thread.provider === provider.id) return
+    if (!thread || !isNew(thread) || !provider || thread.provider === provider.id) return
     if (this.running.includes(thread.id)) return
     thread.provider = provider.id
     thread.model = modelFor(provider)
@@ -469,7 +470,7 @@ class Chat implements Panel {
     agentMarks.open = null
     this.choices++
     const open = this.open
-    if (open && !open.turns.length && !this.running.includes(open.id) && !this.queued[open.id]?.length) {
+    if (open && isNew(open) && !this.running.includes(open.id) && !this.queued[open.id]?.length) {
       this.focus()
       return
     }
@@ -1008,7 +1009,7 @@ class Chat implements Panel {
   }
   private begin(thread: Thread, sent: Draft | null): AbortController {
     const stopper = new AbortController()
-    const follows = !thread.turns.length && thread.provider === this.providerForNew()?.id
+    const follows = isNew(thread) && thread.provider === this.providerForNew()?.id
     const was = this.step(thread.id, { type: 'begin', stopper, sent, follows })
     stands(!isLive(was), 'one answer at a time in a chat')
     if (thread === this.open) this.editing = null
@@ -1043,7 +1044,7 @@ class Chat implements Panel {
     this.everything = true
     if (thread === this.open) this.redraw()
     if (this.watching.has(thread)) this.drawWatched()
-    if (!thread.turns.length) {
+    if (isNew(thread)) {
       if (thread === this.open) {
         this.here(this.space)
         if (life?.follows) this.follow(this.providerForNew())
