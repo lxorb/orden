@@ -3,6 +3,7 @@
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { asOneUndo, writeEach } from './act'
+  import { carryRow } from './carry-row'
   import { bare, optionAt, optionsAt } from './columns'
   import { addOption, type Changes, placed, removeOption, setBaseOrden, setOption, setOptions } from './edit'
   import type { Kit } from './kit'
@@ -30,32 +31,14 @@
       return addOption(base, column, value)
     })
   }
-  function carry(event: PointerEvent, moving: string) {
-    event.preventDefault()
-    const list = (event.currentTarget as HTMLElement).closest('.options')
-    const up = (one: PointerEvent) => {
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      if (one.type === 'pointercancel') return
-      const rows = [...(list?.querySelectorAll<HTMLElement>('.row') ?? [])]
-      const to = rows.findIndex((row) => {
-        const box = row.getBoundingClientRect()
-        return one.clientY >= box.top && one.clientY < box.bottom
-      })
-      const target = options[to]?.value
-      if (target === undefined) return
-      const after = to > options.findIndex((option) => option.value === moving)
-      kit.change((base) =>
-        setOptions(base, column, (now) => {
-          const carried = now.find((option) => option.value === moving)
-          const beside = now.find((option) => option.value === target)
-          return carried && beside ? placed(now, carried, beside, after) : now
-        }),
-      )
-    }
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-  }
+  const place = (moving: string, target: string, after: boolean) =>
+    kit.change((base) =>
+      setOptions(base, column, (now) => {
+        const carried = now.find((option) => option.value === moving)
+        const beside = now.find((option) => option.value === target)
+        return carried && beside ? placed(now, carried, beside, after) : now
+      }),
+    )
   function prefix(words: string) {
     const base = live.base
     if (!base || !id) return
@@ -83,8 +66,8 @@
 {:else}
   <div class="options">
     {#each options as option (option.value)}
-      <div class="row">
-        <span class="grip" aria-hidden="true" onpointerdown={(event) => carry(event, option.value)}>⠿</span>
+      <div class="row" data-carries={option.value}>
+        <span class="grip" aria-hidden="true" onpointerdown={(event) => carryRow(event, place)}>⠿</span>
         <ToneDot
           tone={option.tone}
           ontone={(tone: string | null) => change(option.value, { tone: tone ?? undefined })}

@@ -3,6 +3,7 @@
   import { type MenuEntry, segmented } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import { CARD_SIZES, sizeOf } from './board'
+  import { carryRow } from './carry-row'
   import { displayName, knownProperties } from './columns'
   import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
   import type { Kit } from './kit'
@@ -48,28 +49,9 @@
     const rows = live.rows
     kit.change((one, at) => (on ? showColumn : hideColumn)(one, at, rows, property))
   }
-  function carry(event: PointerEvent, from: string) {
-    event.preventDefault()
-    const list = (event.currentTarget as HTMLElement).closest('.shown')
-    const done = () => {
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', done)
-    }
-    const up = (one: PointerEvent) => {
-      done()
-      const rows = [...(list?.querySelectorAll<HTMLElement>('[data-shown]') ?? [])]
-      const to = rows.findIndex((row) => {
-        const box = row.getBoundingClientRect()
-        return one.clientY >= box.top && one.clientY < box.bottom
-      })
-      const target = rows[to]?.dataset.shown
-      if (target === undefined || target === from) return
-      const after = to > live.columns.indexOf(from)
-      const known = live.rows
-      kit.change((base, at) => setColumns(base, at, known, (now) => placed(now, from, target, after)))
-    }
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', done)
+  function place(moving: string, target: string, after: boolean) {
+    const rows = live.rows
+    kit.change((base, at) => setColumns(base, at, rows, (now) => placed(now, moving, target, after)))
   }
   const toggle = (on: boolean, run: () => void) => ({
     onclick: run,
@@ -153,8 +135,9 @@
   <div class="shown">
     {#each listed as one (one)}
       {@const on = live.columns.includes(one)}
-      <div class="property" data-shown={on ? one : undefined}>
-        <span class="grip" class:off={!on} aria-hidden="true" onpointerdown={(event) => on && carry(event, one)}>⠿</span
+      <div class="property" data-carries={on ? one : undefined}>
+        <span class="grip" class:off={!on} aria-hidden="true" onpointerdown={(event) => on && carryRow(event, place)}
+          >⠿</span
         >
         <div class="orden-setting pressable" role="switch" tabindex="0" {...toggle(on, () => shows(one, !on))}>
           <span class="name">{propertyName(one, live.base ? displayName(live.base, one) : undefined)}</span>
