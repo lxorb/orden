@@ -7,7 +7,7 @@ import { hearHere } from '../../windows/src/api'
 const TAKING = 'orden:shortcuts-added'
 const ADDED = 'orden://shortcuts-added'
 export const TAKEN = '.shortcuts'
-const OPEN_TASK = /^\s*[-*+]\s+\[ \]\s+(.+?)\s*$/
+const OPEN_TASK = /^[-*+]\s+\[ \]\s+(.+)$/
 interface Added {
   id: string
   text: string
@@ -49,28 +49,14 @@ async function textOf(path: string): Promise<string | null> {
       return absurd(read)
   }
 }
-function lineCounts(text: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const line of text.split(/\r?\n/)) {
-    const key = line.trim()
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
-  return counts
-}
-export function tasksSince(before: string, now: string): string[] {
-  const had = lineCounts(before)
-  const out: string[] = []
-  for (const line of now.split(/\r?\n/)) {
-    const key = line.trim()
-    const left = had.get(key) ?? 0
-    if (left > 0) {
-      had.set(key, left - 1)
-      continue
-    }
-    const task = OPEN_TASK.exec(line)?.[1]
-    if (task) out.push(task)
-  }
-  return out
+const linesOf = (text: string) => text.split(/\r?\n/).map((line) => line.trim())
+function linesSince(before: string, now: string): string[] {
+  const had = linesOf(before)
+  return linesOf(now).filter((line) => {
+    const at = had.indexOf(line)
+    if (at >= 0) had.splice(at, 1)
+    return at < 0
+  })
 }
 async function backupOf(from: string, rest: string): Promise<string | null> {
   const backups = joinPath(joinPath(await crate<string>('spaces_root'), KEPT_HOME), '.backups')
@@ -105,12 +91,16 @@ async function leftBehind(add: Add): Promise<number> {
     const now = await textOf(left)
     if (now === null) return 0
     const marker = joinPath(kept.name, TAKEN)
-    const before = (await textOf(marker)) ?? (await backupOf(from, rest)) ?? (await keptText(kept, rest))
-    if (before === now) return 0
+    let had = (await textOf(marker)) ?? (await backupOf(from, rest)) ?? (await keptText(kept, rest))
+    if (had === now) return 0
     let count = 0
-    for (const task of tasksSince(before, now)) {
+    for (const line of linesSince(had, now)) {
+      const task = OPEN_TASK.exec(line)?.[1]
+      if (!task) continue
       if (!(await add(task))) return count
       count += 1
+      had += `\n${line}`
+      await crate('write_note', { path: marker, content: had })
     }
     await crate('write_note', { path: marker, content: now })
     return count
