@@ -231,7 +231,7 @@ wrap_with_args! {
     drag_drop_event_target: DragDropEventTarget,
     drag_drop_handler_enabled: bool,
     drag_drop_state: Arc<Mutex<DragDropState>>,
-    web_content_process_terminate_handler: Option<Arc<tauri_runtime::webview::OnWebContentProcessTerminateHandler>>,
+    page_end: PageEnd,
     certificate_errors: crate::CertificateErrorPolicy,
     own_page: Option<Arc<OwnPage>>,
   }
@@ -277,15 +277,11 @@ wrap_with_args! {
       error_code: ::std::os::raw::c_int,
       error_string: Option<&CefString>,
     ) {
-      let mut frame = browser.as_ref().and_then(|browser| browser.main_frame());
-      crate::frame::emit_frame_event(&self.frame_event_handler, browser, frame.as_mut(), crate::FrameEventKind::RendererTerminated);
-      if let Some(handler) = &self.web_content_process_terminate_handler {
-        handler(tauri_runtime::webview::WebContentProcessTermination {
-          reason: termination_reason(status),
-          error_code: Some(error_code),
-          error_string: error_string.map(ToString::to_string),
-        });
-      }
+      self.page_end.tell(browser, tauri_runtime::webview::WebContentProcessTermination {
+        reason: termination_reason(status),
+        error_code: Some(error_code),
+        error_string: error_string.map(ToString::to_string),
+      });
     }
 
     fn on_before_browse(
@@ -804,6 +800,67 @@ mod own_page_tests {
 
 // ==== Renderer termination boundary ====
 
+#[derive(Clone, Default)]
+pub(crate) struct PageEnd {
+  pub(crate) frame_event_handler: Option<Arc<crate::FrameEventHandler>>,
+  pub(crate) handler: Option<Arc<tauri_runtime::webview::OnWebContentProcessTerminateHandler>>,
+}
+
+impl PageEnd {
+  fn tell(
+    &self,
+    browser: Option<&mut Browser>,
+    ended: tauri_runtime::webview::WebContentProcessTermination,
+  ) {
+    let mut frame = browser.as_ref().and_then(|browser| browser.main_frame());
+    crate::frame::emit_frame_event(
+      &self.frame_event_handler,
+      browser,
+      frame.as_mut(),
+      crate::FrameEventKind::RendererTerminated,
+    );
+    if let Some(handler) = &self.handler {
+      handler(ended);
+    }
+  }
+
+  pub(crate) fn heard(&self, browser: &Browser, method: &str, params: &[u8]) {
+    if let_go(method, params) {
+      let mut told = PageLetGo::new(self.clone(), browser.clone());
+      cef::post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut told));
+    }
+  }
+}
+
+wrap_task! {
+  struct PageLetGo {
+    page_end: PageEnd,
+    browser: Browser,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      if self.browser.is_valid() == 0 {
+        return;
+      }
+      self.page_end.tell(
+        Some(&mut self.browser.clone()),
+        tauri_runtime::webview::WebContentProcessTermination {
+          reason: tauri_runtime::webview::WebContentProcessTerminationReason::Normal,
+          error_code: None,
+          error_string: None,
+        },
+      );
+    }
+  }
+}
+
+fn let_go(method: &str, params: &[u8]) -> bool {
+  method == "Inspector.detached"
+    && serde_json::from_slice::<serde_json::Value>(params)
+      .is_ok_and(|said| said["reason"] == "Render process gone.")
+}
+
 fn termination_reason(
   status: TerminationStatus,
 ) -> tauri_runtime::webview::WebContentProcessTerminationReason {
@@ -823,6 +880,15 @@ fn termination_reason(
 mod termination_tests {
   use super::*;
   use tauri_runtime::webview::WebContentProcessTerminationReason as Reason;
+
+  #[test]
+  fn a_page_process_the_engine_lets_go_is_told_from_a_page_that_closes() {
+    let gone = br#"{"reason":"Render process gone."}"#;
+    assert!(let_go("Inspector.detached", gone));
+    assert!(!let_go("Inspector.detached", br#"{"reason":"target_closed"}"#));
+    assert!(!let_go("Inspector.targetCrashed", b"{}"));
+    assert!(!let_go("Inspector.detached", b""));
+  }
 
   #[test]
   fn preserves_every_cef_termination_reason() {

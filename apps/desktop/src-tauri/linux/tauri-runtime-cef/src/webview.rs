@@ -853,6 +853,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       permission_request_handler: pending.permission_request_handler.take().map(Arc::from),
       web_content_process_terminate_handler,
     };
+    let page_end = handlers.page_end();
 
     let mut client =
       browser_client::TauriCefBrowserClient::build(browser_client::TauriCefBrowserClientArgs {
@@ -1032,6 +1033,7 @@ impl<T: UserEvent> WinitCefApp<T> {
           devtools_protocol_handlers.clone(),
           pending_initial_loads.clone(),
           dialogs.clone(),
+          page_end,
         )));
         // Before the initial navigation below, so the first request already carries it.
         if let Some(user_agent) = &user_agent {
@@ -1452,6 +1454,7 @@ impl<T: UserEvent> WinitCefApp<T> {
             child.devtools_protocol_handlers.clone(),
             Arc::new(Mutex::new(HashMap::new())),
             child.dialogs.clone(),
+            Default::default(),
           ) {
             *child.devtools_observer_registration.lock().unwrap() = Some(registration);
             let _ = tx.send(Ok(()));
@@ -2246,6 +2249,7 @@ cef::wrap_dev_tools_message_observer! {
     handlers: Arc<Mutex<Vec<Arc<DevToolsProtocolHandler>>>>,
     pending_initial_loads: PendingInitialLoads,
     dialogs: crate::dialog::DialogState,
+    page_end: request_handler::PageEnd,
   }
 
   impl DevToolsMessageObserver {
@@ -2301,9 +2305,12 @@ cef::wrap_dev_tools_message_observer! {
       method: Option<&CefString>,
       params: Option<&[u8]>,
     ) {
-      if let (Some(browser), Some(method)) = (browser, method)
-        && self.dialogs.accepts_browser(browser.identifier()) {
-        self.dialogs.on_event(&method.to_string(), params.unwrap_or_default());
+      if let (Some(browser), Some(method)) = (browser, method) {
+        let (method, params) = (method.to_string(), params.unwrap_or_default());
+        self.page_end.heard(browser, &method, params);
+        if self.dialogs.accepts_browser(browser.identifier()) {
+          self.dialogs.on_event(&method, params);
+        }
       }
       let protocol = DevToolsProtocol::Event {
         method: method.map(|m| format!("{m}")).unwrap_or_default(),
@@ -2512,9 +2519,10 @@ pub(crate) fn add_dev_tools_observer(
   handlers: Arc<Mutex<Vec<Arc<DevToolsProtocolHandler>>>>,
   pending_initial_loads: PendingInitialLoads,
   dialogs: crate::dialog::DialogState,
+  page_end: request_handler::PageEnd,
 ) -> Option<cef::Registration> {
   browser.host().and_then(|host| {
-    let mut observer = TauriDevToolsProtocolObserver::new(handlers, pending_initial_loads, dialogs);
+    let mut observer = TauriDevToolsProtocolObserver::new(handlers, pending_initial_loads, dialogs, page_end);
     let registration = host.add_dev_tools_message_observer(Some(&mut observer))?;
     if let Ok(id) = crate::devtools::allocate_runtime_devtools_message_id() {
       let message = serde_json::json!({"id":id,"method":"Page.enable","params":{}}).to_string();

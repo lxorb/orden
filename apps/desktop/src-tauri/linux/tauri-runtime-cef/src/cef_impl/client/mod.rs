@@ -71,6 +71,15 @@ pub(crate) struct TauriCefBrowserClientHandlers<T: UserEvent> {
     Option<Arc<tauri_runtime::webview::OnWebContentProcessTerminateHandler>>,
 }
 
+impl<T: UserEvent> TauriCefBrowserClientHandlers<T> {
+  pub(crate) fn page_end(&self) -> request_handler::PageEnd {
+    request_handler::PageEnd {
+      frame_event_handler: self.frame_event_handler.clone(),
+      handler: self.web_content_process_terminate_handler.clone(),
+    }
+  }
+}
+
 impl<T: UserEvent> Clone for TauriCefBrowserClientHandlers<T> {
   fn clone(&self) -> Self {
     Self {
@@ -146,8 +155,7 @@ wrap_with_args! {
           drag_drop_event_target: self.drag_drop_event_target,
           drag_drop_handler_enabled: self.drag_drop_handler_enabled,
           drag_drop_state: self.drag_drop_state.clone(),
-          web_content_process_terminate_handler:
-            self.handlers.web_content_process_terminate_handler.clone(),
+          page_end: self.handlers.page_end(),
           certificate_errors: self.context.certificate_errors,
           own_page: self.own_page.clone(),
         },

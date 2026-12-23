@@ -141,7 +141,7 @@ impl PopupFamily {
     // platform itself denies the opener across origins. An app observes popups
     // without their content through `Webview::popups`.
     let Some(observer) =
-      add_dev_tools_observer(browser, Arc::default(), Arc::default(), dialogs.clone())
+      add_dev_tools_observer(browser, Arc::default(), Arc::default(), dialogs.clone(), Default::default())
     else {
       state.close();
       host.close_browser(1);
