@@ -29,6 +29,7 @@ import { drawnAsLink, embedOfBlock, embedWidget } from '../wikilink/embed'
 import { trustChanged, trustsMarkup } from '../markup'
 import { noteIndex, type NoteIndex } from '../wikilink/notes'
 import { type Place, placeOf, selectedOver, standsAlone, tableWrite } from '../table/navigation'
+import { parseLedTable } from '../table/model'
 import { TableWidget } from '../table/widget'
 import { dragging } from './dragging'
 import { noReveal, overlaps } from './reveal'
@@ -344,7 +345,7 @@ function rebuiltAround(value: Blocks, transaction: Transaction, chosen: boolean)
   changes.iterChangedRanges((_fromA, _toA, fromB, toB) => wanted.push(withNeighbourLines(state.doc, fromB, toB)))
   if (oldEnd !== newTree.length) {
     const from = Math.min(oldEnd, newTree.length)
-    wanted.push({ from, to: state.doc.length })
+    wanted.push({ from: withNeighbourLines(state.doc, from, from).from, to: state.doc.length })
   }
   if (value.toc) {
     value.decorations.between(0, transaction.startState.doc.length, (from, to, decoration) => {
@@ -388,6 +389,35 @@ function rebuiltAround(value: Blocks, transaction: Transaction, chosen: boolean)
     chosen: chosenFor(state, chosen, all),
   }
 }
+function stillUnread(value: Blocks, { changes, state }: Transaction, chosen: boolean): Range<Decoration>[] {
+  const read = syntaxTree(state).length
+  const kept: Range<Decoration>[] = []
+  if (read >= state.doc.length) return kept
+  value.decorations.between(changes.invertedDesc.mapPos(read, -1), changes.length, (from, to, drawn) => {
+    const start = changes.mapPos(from, 1)
+    const span = { from: state.doc.lineAt(start).from, to: state.doc.lineAt(changes.mapPos(to, 1)).to }
+    if (span.from < Math.max(read, (kept.at(-1)?.to ?? -1) + 1)) return
+    if (chosen && overlaps(state, span.from, span.to) && !selectedOver(state, span)) return
+    const { widget, block } = drawn.spec as { widget?: WidgetType; block?: boolean }
+    if (!changes.touchesRange(from, to)) kept.push(drawn.range(start, changes.mapPos(to, 1)))
+    else if (widget instanceof TableWidget) {
+      const source = state.doc.sliceString(span.from, span.to)
+      if (!parseLedTable(source) || !source.split('\n').every((line) => line.includes('|'))) return
+      const table = new TableWidget(source, span.from, span.to, !state.readOnly)
+      kept.push(drawnAt(block ? 'lines' : 'box', table, start, span))
+    }
+  })
+  return kept
+}
+function withUnread(built: Blocks, kept: Range<Decoration>[]): Blocks {
+  if (!kept.length) return built
+  const spans = kept.map(({ from, to }) => ({ from, to }))
+  return {
+    ...built,
+    decorations: built.decorations.update({ filter: (from, to) => !touched(spans, from, to), add: kept, sort: true }),
+    spans: [...built.spans.filter(({ from, to }) => !touched(spans, from, to)), ...spans],
+  }
+}
 export const buildBlockDecorations = (state: EditorState): DecorationSet => buildBlocks(state).decorations
 const ANSWERED = new Set(['query', 'tasks'])
 function widgetFor(language: string, code: string, index: NoteIndex) {
@@ -429,21 +459,21 @@ export const blockDecorations = StateField.define<Blocks>({
     const outside = isExternal(transaction)
     const typed = transaction.docChanged && !outside && !transaction.annotation(tableWrite)
     const chosen = value.chosen || typed || moved
-    if (settingsChanged(transaction)) return buildBlocks(transaction.state, chosen)
-    if (transaction.effects.some((effect) => effect.is(openBlocksHere))) {
-      return buildBlocks(transaction.state, true)
-    }
+    const drawn = (reveals: boolean, near?: Blocks | null) =>
+      withUnread(near ?? buildBlocks(transaction.state, reveals), stillUnread(value, transaction, reveals))
+    if (settingsChanged(transaction)) return drawn(chosen)
+    if (transaction.effects.some((effect) => effect.is(openBlocksHere))) return drawn(true)
     if (outside && swappedIn(transaction)) return buildBlocks(transaction.state, false)
     const reparsed = syntaxTree(transaction.state) !== syntaxTree(transaction.startState)
     const held = transaction.state.field(dragging, false) === true
-    if (transaction.startState.field(dragging, false) === true && !held) return buildBlocks(transaction.state, chosen)
+    if (transaction.startState.field(dragging, false) === true && !held) return drawn(chosen)
     if (!transaction.docChanged && !transaction.selection && !reparsed) return value
     if (!transaction.docChanged && !reparsed) {
       if (held) return chosen === value.chosen ? value : { ...value, chosen }
       const ranges = [...transaction.startState.selection.ranges, ...transaction.state.selection.ranges]
       if (!crosses(value.spans, ranges)) return value
     }
-    return rebuiltAround(value, transaction, chosen) ?? buildBlocks(transaction.state, chosen)
+    return drawn(chosen, rebuiltAround(value, transaction, chosen))
   },
   provide: (field) => [
     EditorView.decorations.from(field, (value) => value.decorations),
