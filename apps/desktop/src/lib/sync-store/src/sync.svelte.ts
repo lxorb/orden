@@ -40,7 +40,14 @@ import {
   type Waiting,
 } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
-import { needPort, providePort, type SyncPairing, type SyncWorkspacePort, whenPortProvided } from '@orden/contracts'
+import {
+  needPort,
+  providePort,
+  type SyncPairing,
+  type SyncWorkspacePort,
+  unawaited,
+  whenPortProvided,
+} from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
 import { unixLines } from '../../documents/src/api'
 
@@ -616,11 +623,13 @@ class Sync {
           mirror.dropped = false
         },
       )
-      void import('../../sync-client/src/api')
-        .then((one) => one.papersCarrying())
-        .then(({ carryNow, mirroredPages }) =>
-          carryNow(() => mirroredPages(Object.values(this.mirrors), workspace().spaces, (id) => this.reads(id))),
-        )
+      unawaited(
+        import('../../sync-client/src/api')
+          .then((one) => one.papersCarrying())
+          .then(({ carryNow, mirroredPages }) =>
+            carryNow(() => mirroredPages(Object.values(this.mirrors), workspace().spaces, (id) => this.reads(id))),
+          ),
+      )
       if (shown) await workspace().loadTree()
       if (moved) await workspace().leaveTheWelcomeNote()
       this.seen = true

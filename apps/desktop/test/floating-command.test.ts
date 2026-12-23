@@ -42,6 +42,7 @@ const CAUGHT: [string, string, string][] = [
     `const { writeNoteOver } = await import('../src/lib/platform/src/api')\n  void writeNoteOver('a.md', '', 'none')`,
     'writeNoteOver',
   ],
+  ['an import at run time', `void import('svelte').then(() => undefined)`, `import('svelte')`],
   ['each of a list', `;[1].forEach(async () => {\n    await invoke('a')\n  })`, 'async () => {'],
   ['a list of them', `;[1].map(pick)`, '[1].map'],
   ['in a callback asked for its promise', `afterQuiet(() => void invoke('a'), 1)`, 'invoke'],

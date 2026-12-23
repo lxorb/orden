@@ -158,10 +158,7 @@ async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Pr
   }
   if (me && who) {
     const pairs = paired()
-    void import('../../protect/src/api').then(
-      (one) => one.pulled(me, who, pairs),
-      () => undefined,
-    )
+    await import('../../protect/src/api').then((one) => one.pulled(me, who, pairs)).catch(() => undefined)
   }
   if (who) await mendSharedCopies(token, who, pairing, mirrors).catch(() => undefined)
   if (owes !== null && (await orderSent(token, owes))) return

@@ -434,6 +434,20 @@ describe('a local session', () => {
     expect(redoing.unfill).toHaveBeenCalledExactlyOnceWith(thread, 'third')
     await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id, thread.id, thread.id]))
   })
+  test('that cannot be told of a Redo gets its turns back once', async () => {
+    const thread = aThread()
+    await message(thread, 'first', [])
+    await message(thread, 'second', [])
+    await review.rewind(thread, 'second', 'conversation', panelOf())
+    await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id]))
+    vi.spyOn(ai, 'provider').mockImplementation(() => {
+      throw new Error('no provider')
+    })
+    await review.putBack(thread, panelOf())
+    await review.putBack(thread, panelOf())
+    expect(review.canRedo(thread)).toBe(false)
+    expect(thread.turns).toHaveLength(4)
+  })
   test('is told of a switch to another branch', async () => {
     const thread = aThread()
     await message(thread, 'first', [])

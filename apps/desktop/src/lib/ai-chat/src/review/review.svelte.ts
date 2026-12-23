@@ -405,6 +405,7 @@ class Review {
         left.pop()
         this.redo = { ...redo, taken: [...left] }
       }
+      this.redo = null
       if (redo.turns) {
         thread.turns.push(...redo.turns)
         if (redo.compaction) thread.compaction = redo.compaction
@@ -413,7 +414,6 @@ class Review {
         panel.touched(thread)
         await rewound(thread)
       }
-      this.redo = null
       if (short) saidShort()
     } catch (error) {
       console.warn(`a Redo stopped: ${String(error)}`)

@@ -17,6 +17,7 @@ const world = vi.hoisted(() => ({
   restored: true,
   onDisk: [] as { id: string; name: string; root: string }[],
   reading: null as Promise<void> | null,
+  locks: () => Promise.resolve(),
 }))
 vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
@@ -70,7 +71,7 @@ vi.mock('../../seeded/src/api', () => ({
   forgetSeedSpace: () => undefined,
 }))
 vi.mock('./seed-space', () => ({ untouchedSeedSpace: () => Promise.resolve(null) }))
-vi.mock('../../protect/src/api', () => ({ pulled: () => Promise.resolve() }))
+vi.mock('../../protect/src/api', () => ({ pulled: () => world.locks() }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     get spaces() {
@@ -165,12 +166,27 @@ beforeEach(() => {
   world.restored = true
   world.onDisk = []
   world.reading = null
+  world.locks = () => Promise.resolve()
   account.guest = null
   account.user = null
   account.token = null
   account.spaces = []
   account.deletedSpaces = []
   account.lockedSpaces = []
+})
+test('the locks of the account are here before pairing is done, and pairing outlives their failure', async () => {
+  signedIn('b', ['Fresh'])
+  let land = (): void => undefined
+  world.locks = vi.fn(() => new Promise<void>((done) => (land = done)))
+  let done = false
+  const going = pairSpaces('token-b', pairing().pairing).then(() => (done = true))
+  await vi.waitFor(() => expect(world.locks).toHaveBeenCalledOnce())
+  await vi.dynamicImportSettled()
+  expect(done).toBe(false)
+  land()
+  await going
+  world.locks = () => Promise.reject(new Error('no answer'))
+  await pairSpaces('token-b', pairing().pairing)
 })
 describe('signing in on a device another account signed out of', () => {
   test('neither uploads nor pairs by name the spaces that account left here', async () => {
