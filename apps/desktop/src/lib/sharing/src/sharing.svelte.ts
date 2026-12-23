@@ -14,6 +14,7 @@ import {
   type SignIn,
   type SpaceRole,
   account,
+  turnedDown,
 } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { rooms } from '../../collab/src/api'
@@ -640,7 +641,7 @@ class SharedWithYou {
           this.pictures.set(key, URL.createObjectURL(new Blob([bytes], { type: typeOf(src) })))
           picturesMoved()
         })
-        .catch(() => undefined)
+        .catch((error: unknown) => turnedDown(error) || this.pictures.delete(key))
     }
     return null
   }

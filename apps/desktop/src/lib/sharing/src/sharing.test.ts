@@ -49,6 +49,7 @@ interface World {
   closed: string[]
   showing: string[]
   listing: RemoteSpace[] | null
+  offline?: boolean
 }
 const world = vi.hoisted((): World => ({
   mirrors: {},
@@ -136,6 +137,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       sharedFile: (_token: string, id: string, src: string, plain: boolean) => {
         world.asked.push(`${plain ? 'plain ' : ''}file ${src} from ${id}`)
         const held = world.files[`${id} ${src}`]
+        if (world.offline) return Promise.reject(new TypeError('offline'))
         return held === undefined
           ? Promise.reject(new original.ApiError(404, 'no such file'))
           : Promise.resolve(new TextEncoder().encode(held))
@@ -1617,3 +1619,15 @@ describe('a shared note with subnotes', () => {
     made.mockRestore()
   })
 })
+  test('a picture that could not be reached is asked for again when it is next drawn', async () => {
+    const made = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:late')
+    world.offline = true
+    expect(sharedWithYou.picture('s1', 'late.png')).toBeNull()
+    await settle()
+    world.offline = false
+    world.files = { 's1 late.png': 'png' }
+    expect(sharedWithYou.picture('s1', 'late.png')).toBeNull()
+    await settle()
+    expect(sharedWithYou.picture('s1', 'late.png')).toBe('blob:late')
+    made.mockRestore()
+  })
