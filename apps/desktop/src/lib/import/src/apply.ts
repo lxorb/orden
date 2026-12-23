@@ -56,7 +56,7 @@ export async function applyImport(plan: Files, target: ImportTarget, options: Wr
         const made =
           there ?? (file.kind === 'note' ? await writeNewNote(wanted, file.text) : await writeFresh(wanted, file.bytes))
         if (file.kind === 'note' && !there) wrote[made] = await sha256(file.text)
-        if (file.times) await stamped(made, file.times)
+        if (file.times && !there) await stamped(made, file.times)
         const path = file.kind === 'file' && file.pages ? ((await workspace.pageNoteForPdf(made)) ?? made) : made
         const one = { from, file, path, fresh: !there }
         landed.push(one)

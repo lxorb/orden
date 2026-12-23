@@ -793,8 +793,8 @@ describe('an import made again into the same folder', () => {
       planOf([
         note('Tasks.md', 'All'),
         note('Tasks/Trip.md', 'See [[Kit]].'),
-        note('Kit.md', 'Tent'),
-        file('photo.png'),
+        { ...note('Kit.md', 'Tent'), times: { modified: 1 } },
+        { ...file('photo.png'), times: { modified: 2 } },
       ]),
       { root: '/Space', folder: 'In' },
     )
@@ -803,11 +803,12 @@ describe('an import made again into the same folder', () => {
     said.delete('/Space/In/Kit.md')
     kept.delete('/Space/In/Kit.md')
     listed.set('/Space', ['In/Tasks.md', 'In/Tasks/Trip.md', 'In/Tasks/Mine.md'])
-    wrote.length = recorded.length = 0
+    wrote.length = recorded.length = timed.length = 0
     const second = await again()
     expect(pathsOf(second)).toEqual(pathsOf(first))
     expect(second.map((one) => one.fresh)).toEqual([false, false, true, false])
-    expect(wrote.map((one) => one.path)).toEqual(['/Space/In/Kit.md'])
+    expect(wrote.map((one) => one.path)).toEqual(['/Space/In/Kit.md', '/Space/In/Kit.md'])
+    expect(timed).toEqual([{ path: '/Space/In/Kit.md', modified: 1 }])
     expect(recorded).toMatchObject([{ paths: ['/Space/In/Kit.md'] }])
   })
   test('lands beside a note written in since, with every link to it, and leaves that note as it is', async () => {
