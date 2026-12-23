@@ -42,7 +42,7 @@ describe('databases, until they are turned on', () => {
     expect(palette()).toBe(false)
     expect(openBaseFile('/s/B.base')).toBeNull()
     expect(opened()).toEqual([])
-    expect(copiesToBase()).toBe(false)
+    expect(copiesToBase(null)).toBe(false)
     await createDatabase('/s', 'Board')
     expect(written).toEqual([])
   })
