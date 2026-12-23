@@ -91,13 +91,22 @@ export async function made(core: Core, space: SpaceState, what: Made): Promise<s
   const ready = await readied(core, space, what)
   return ready && makes(core, space, ready)
 }
-function worded(core: Core, space: SpaceState, entry: EntryRow, shape: Shape, text: string, digest: string): void {
+function worded(
+  core: Core,
+  space: SpaceState,
+  entry: EntryRow,
+  shape: Shape,
+  text: string,
+  digest: string,
+  words = text,
+): void {
   const doc = core.made(entry.id, shape, 1)
   if (text) doc.write((live) => turn(shape, live, '', text, MINE))
+  if (words !== text) doc.write((live) => turn(shape, live, text, words, MINE))
   doc.flush()
   wroteNow(core, space, entry, text, digest)
 }
-export function makes(core: Core, space: SpaceState, { what, kind, text, digest, bytes }: Ready): string {
+export function makes(core: Core, space: SpaceState, { what, kind, text, digest, bytes }: Ready, words = text): string {
   const parent = folderFor(core, space, folderOf(what.path))
   const name = nameOf(what.path)
   const id = what.id ?? freshId(core)
@@ -128,7 +137,7 @@ export function makes(core: Core, space: SpaceState, { what, kind, text, digest,
   if (op.t === 'create' && bytes?.written_hash) op.hash = bytes.written_hash
   queue(core, space, op)
   const shape = shapeOf(kind)
-  if (shape) worded(core, space, entry, shape, text, digest)
+  if (shape) worded(core, space, entry, shape, text, digest, words)
   return id
 }
 export function mergeableAfter(space: SpaceState, entry: EntryRow, text: string): void {

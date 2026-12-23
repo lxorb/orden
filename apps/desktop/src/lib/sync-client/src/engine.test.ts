@@ -2607,3 +2607,42 @@ describe('a note whose create waits to be sent while its file does not read as w
     expect((await here.account.view()).entries.map((one) => one.name)).toContain('Empty.md')
   })
 })
+describe('a note the account refuses as gone is made anew', () => {
+  test.each(['typed', 'saved'])('with the words %s while that is done (lxorb/orden-issues#2571)', async (how) => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const makes = async (name: string) => {
+      await here.disk.typed(`${ROOT}/${name}`, `${name} words\n`)
+      return (await here.engine.created(`${ROOT}/${name}`, false, `${name} words\n`)) ?? ''
+    }
+    const [first] = [await makes('Alpha.md'), await makes('Beta.md')]
+    const { account: asked } = here.engine.core.world
+    const ask = asked.ask.bind(asked)
+    let refused = false
+    asked.ask = async (route, body, space) => {
+      if (route !== 'ops' || refused) return await ask(route, body, space)
+      refused = true
+      const { ops } = body as { ops: { op: string }[] }
+      return { results: ops.map(({ op }) => ({ op, refused: 'gone' })), cursor: 2 }
+    }
+    const look = here.disk.look.bind(here.disk)
+    let typed = false
+    here.disk.look = async (path) => {
+      const seen = await look(path)
+      if (refused && !typed && path.endsWith('Beta.md')) {
+        typed = true
+        const doc = await here.engine.hold(first)
+        doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'TYPED '), HERE)
+        if (how === 'saved') await pageSaves(here, `${ROOT}/Alpha.md`, doc?.text() ?? '')
+        else await here.engine.flush()
+      }
+      return seen
+    }
+    for (let round = 0; round < 4; round += 1) await here.engine.pass(SPACE)
+    expect(typed).toBe(true)
+    const { entries, texts } = await account.view()
+    const said = Object.fromEntries(entries.map(({ id, name }) => [name, texts[id]]))
+    expect(said).toMatchObject({ 'Alpha.md': 'TYPED Alpha.md words\n', 'Beta.md': 'Beta.md words\n' })
+    expect(here.disk.files.get(`${ROOT}/Alpha.md`)).toBe('TYPED Alpha.md words\n')
+  })
+})
