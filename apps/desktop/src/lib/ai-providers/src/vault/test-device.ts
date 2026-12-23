@@ -178,7 +178,7 @@ export class Machine {
     else if (command === 'chatgpt_account') return at in this.tokens ? { email: this.tokens[at] } : null
     else if (command === 'ai_cli_status') {
       const email = this.homes[at]
-      return { program: 'claude', home: `homes/${at}`, code: 0, out: JSON.stringify({ loggedIn: !!email, email }) }
+      return { program: 'claude', code: 0, out: JSON.stringify({ loggedIn: !!email, email }) }
     } else throw new Error(`${command} is no word of the device`)
     return null
   }
@@ -350,10 +350,11 @@ export async function opened(machine: Machine) {
     reads: within((id: string) => keys.readSecret(id)),
     shown: () => ai.accounts,
     plan: within(async (id: string, kind: 'chatgpt' | 'claude-code') => {
-      const { state, account, home } = await plans.check({ id, kind })
-      return { state, account, home }
+      const { state, account } = await plans.check({ id, kind })
+      return { state, account, home: ai.logins[id] }
     }),
     standing: (id: string) => plans.of(id),
+    home: (id: string) => ai.logins[id],
     asks: within((id: string, kind: ProviderKind) => complete.signedIn({ id, kind, name: '', model: '' })),
     tokenOf: within((one: SignedIn) => complete.keyFor(one)),
     refused: (one: SignedIn) => chatgpt.planRefusal(one, 401, {}),

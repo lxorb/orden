@@ -219,7 +219,6 @@ fn caps_of(program: &Program, folder: &Path) -> args::Caps {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     program: String,
-    home: Option<String>,
     #[serde(flatten)]
     said: Said,
 }
@@ -235,21 +234,40 @@ pub async fn ai_cli_status(
         let Some(program) = tool.find() else {
             return Ok(None);
         };
-        let home = home::of(webview.app_handle(), tool, home.as_deref())?;
+        let home = home::named(webview.app_handle(), tool, home.as_deref())?;
         let folder = workroom(webview.app_handle())?;
-        let mut said =
-            run::run_to_end(command(&program, args::status(tool), &folder, home.as_ref()), TELLING)
-                .map_err(|error| error.to_string())?;
+        let mut said = standing(&program, tool, &folder, home.as_ref())?;
         if tool == Tool::Gemini && !said.ended.timed_out {
             said.out = gemini::standing(home.as_ref()).to_string();
         }
-        Ok(Some(Status {
-            program: program.exe.to_string_lossy().into_owned(),
-            home: home.map(|one| one.dir().to_string_lossy().into_owned()),
-            said,
-        }))
+        Ok(Some(Status { program: program.exe.to_string_lossy().into_owned(), said }))
     })
     .await
+}
+fn standing(
+    program: &Program,
+    tool: Tool,
+    folder: &Path,
+    home: Option<&Home>,
+) -> Result<Said, String> {
+    if let Some(home) = home {
+        if !home.ready()? {
+            return Ok(Said::signed_out());
+        }
+    }
+    run::run_to_end(command(program, args::status(tool), folder, home), TELLING)
+        .map_err(|error| error.to_string())
+}
+#[tauri::command(async)]
+pub fn ai_cli_home(
+    webview: Webview,
+    tool: Tool,
+    home: Option<String>,
+) -> Result<Option<PathBuf>, String> {
+    owner(&webview)?;
+    offered(tool)?;
+    let home = home::of(webview.app_handle(), tool, home.as_deref())?;
+    Ok(home.map(|one| one.dir().to_path_buf()))
 }
 pub fn keep_enrolled(app: &AppHandle) {
     enroll::keep_enrolled(app);
@@ -679,8 +697,14 @@ async fn ask_program(
             };
         }
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
-        let home = home::of(webview.app_handle(), tool, home.as_deref())?;
-        let folder = workroom(webview.app_handle())?;
+        let app = webview.app_handle();
+        let home = home::named(app, tool, home.as_deref())?;
+        if let Some(home) = &home {
+            if !home.ready()? {
+                return Ok(Value::Null);
+            }
+        }
+        let folder = workroom(app)?;
         match tool {
             Tool::ClaudeCode => {
                 let caps = caps_of(&program, &folder);
@@ -781,6 +805,10 @@ mod tests {
         needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let home = home::under(dir.path(), Tool::ClaudeCode, "claude-code-2").expect("a home");
+        let program = fake_program(dir.path(), Tool::ClaudeCode);
+        let before = standing(&program, Tool::ClaudeCode, dir.path(), Some(&home));
+        assert_eq!(before.expect("status").ended.code, Some(1));
+        assert!(!home.dir().exists(), "a look makes nothing");
         home.made().expect("made");
         let mut asked = fake(Tool::ClaudeCode, "answer", args::status(Tool::ClaudeCode));
         asked.env("ANTHROPIC_API_KEY", "from-the-shell");

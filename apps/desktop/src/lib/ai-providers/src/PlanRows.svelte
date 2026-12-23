@@ -39,8 +39,13 @@
     const plan = plans.of(provider.id)
     if (!plan.program) return
     const { signIn } = await import('./local/signin')
-    await signIn(kind, plan.program, plan.home)
-    plans.watch({ id: provider.id, kind })
+    const account = { id: provider.id, kind }
+    try {
+      await signIn(account, plan.program)
+      plans.watch(account)
+    } catch (error) {
+      trouble(message(error, 'Could not sign in.'))
+    }
   }
   async function continueWithChatgpt() {
     const mine = ++signIns

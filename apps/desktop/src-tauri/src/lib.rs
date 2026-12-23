@@ -182,6 +182,7 @@ macro_rules! desktop_commands {
             orden_ai::ai_agent::ai_agent_call,
             orden_ai::ai_agent::ai_agent_context,
             orden_ai::ai_cli::ai_cli_status,
+            orden_ai::ai_cli::ai_cli_home,
             orden_ai::ai_cli::ai_cli_forget,
             orden_ai::ai_cli::ai_cli_enroll_read,
             orden_ai::ai_cli::ai_cli_enroll_write,

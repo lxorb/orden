@@ -95,6 +95,6 @@ export async function sign(provider: Provider | null, out: boolean): Promise<voi
     return
   }
   const { signIn, signOut } = await (await import('../../../ai-providers/src/api')).localCli()
-  await (out ? signOut : signIn)(account.kind, plan.program, plan.home)
+  await (out ? signOut : signIn)(account, plan.program)
   plans.watch(account)
 }

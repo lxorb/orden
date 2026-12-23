@@ -447,7 +447,7 @@ describe('a sign-in to a plan', () => {
     machine.line = 'down'
     expect(await signedIn(pc, A)).toEqual(['chatgpt', 'claude-code-2'])
     await shows(pc, into(A))
-    const { home } = pc.standing('claude-code-2')
+    const home = pc.home('claude-code-2')
     await pc.person.signsOut()
     await behind.looks()
     expect(pc.shown()).toEqual([])
@@ -462,7 +462,7 @@ describe('a sign-in to a plan', () => {
     for (const window of [behind, pc]) {
       await window.looks()
       await shows(window, into(B))
-      expect(window.standing('claude-code-2').home).not.toBe(home)
+      expect(window.home('claude-code-2')).not.toBe(home)
     }
     machine.line = 'up'
     await pc.refresh()
@@ -474,7 +474,7 @@ describe('a sign-in to a plan', () => {
     for (const window of [behind, pc]) {
       await window.looks()
       await shows(window, into(A))
-      expect(window.standing('claude-code-2').home).toBe(home)
+      expect(window.home('claude-code-2')).toBe(home)
     }
     await pc.refresh()
     expect(first.held().seen).toEqual({ chatgpt: A, 'claude-code-2': A })

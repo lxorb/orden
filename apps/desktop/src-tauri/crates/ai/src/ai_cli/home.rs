@@ -52,6 +52,12 @@ impl Home {
         }
         command.env(self.variable(), &self.dir);
     }
+    pub fn ready(&self) -> Result<bool, String> {
+        if !self.dir.is_dir() {
+            return Ok(false);
+        }
+        self.made().map(|()| true)
+    }
     pub fn made(&self) -> Result<(), String> {
         orden_base::paths::made(&self.dir)?;
         if self.tool == Tool::Codex {
@@ -67,13 +73,15 @@ impl Home {
 pub fn under(root: &Path, tool: Tool, name: &str) -> Result<Home, String> {
     Ok(Home { tool, dir: orden_store::ai_accounts::home_dir(root, name)? })
 }
+pub fn named(app: &AppHandle, tool: Tool, name: Option<&str>) -> Result<Option<Home>, String> {
+    name.map(|name| under(&orden_store::ai_accounts::root(app)?, tool, name)).transpose()
+}
 pub fn of(app: &AppHandle, tool: Tool, name: Option<&str>) -> Result<Option<Home>, String> {
-    let Some(name) = name else {
-        return Ok(None);
-    };
-    let home = under(&orden_store::ai_accounts::root(app)?, tool, name)?;
-    home.made()?;
-    Ok(Some(home))
+    let home = named(app, tool, name)?;
+    if let Some(home) = &home {
+        home.made()?;
+    }
+    Ok(home)
 }
 pub fn removed(home: &Home) -> Result<(), String> {
     orden_base::paths::unless_missing(std::fs::remove_dir_all(&home.dir))

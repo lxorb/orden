@@ -10,7 +10,6 @@ const EVERY = 3000
 const FOR = 5 * 60_000
 interface Plan extends Standing {
   limit: Limit | null
-  home: string | null
 }
 export interface LocalAccount {
   id: string
@@ -22,7 +21,6 @@ const unasked = (): Plan => ({
   plan: null,
   account: null,
   limit: null,
-  home: null,
 })
 class Plans {
   private logins = $state.raw<Record<string, Plan>>({})
@@ -48,8 +46,7 @@ class Plans {
       return this.now(login, { state: 'in', account: isString(said.email) ? said.email : null })
     }
     const said = await invoke<unknown>('ai_cli_status', { tool: kind, home: name }).catch(() => null)
-    const home = (said as { home?: unknown } | null)?.home
-    return this.now(login, { ...standingOf(kind, saidIn(said)), home: isString(home) ? home : null })
+    return this.now(login, standingOf(kind, saidIn(said)))
   }
   watch(account: LocalAccount): void {
     if (this.watching.has(account.id)) return

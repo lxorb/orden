@@ -1,6 +1,8 @@
 import { portOf } from '@orden/contracts'
-import { platform } from '../../../platform/src/api'
+import { invoke, platform } from '../../../platform/src/api'
 import type { LocalKind } from '../providers'
+import { ai } from '../store.svelte'
+import { nameIn } from '../vault/shelf'
 
 const LOGIN: Record<LocalKind, string> = {
   'claude-code': 'auth login',
@@ -40,15 +42,20 @@ export function signingShell<T extends { id: string }>(
   const posix = (one: T) => SAYS_POSIX.test(one.id.split('/').pop() ?? '')
   return chosen && posix(chosen) ? chosen : (list.find(posix) ?? chosen)
 }
-export async function signIn(kind: LocalKind, program: string, home: string | null = null): Promise<boolean> {
-  return await typeInTerminal(kind, program, false, home)
+interface Signing {
+  id: string
+  kind: LocalKind
 }
-export async function signOut(kind: LocalKind, program: string, home: string | null = null): Promise<boolean> {
-  return await typeInTerminal(kind, program, true, home)
+export async function signIn(account: Signing, program: string): Promise<boolean> {
+  return await typeInTerminal(account, program, false)
 }
-async function typeInTerminal(kind: LocalKind, program: string, out: boolean, home: string | null): Promise<boolean> {
+export async function signOut(account: Signing, program: string): Promise<boolean> {
+  return await typeInTerminal(account, program, true)
+}
+async function typeInTerminal({ id, kind }: Signing, program: string, out: boolean): Promise<boolean> {
   const terminal = portOf('terminal.lines')
   if (!terminal.ok) return false
+  const home = await invoke<string | null>('ai_cli_home', { tool: kind, home: nameIn(await ai.login(id)) })
   const windows = platform() === 'windows'
   return await terminal.value.typeIn(`${loginLine(kind, program, windows, out, home)}\r`, (list, chosen) =>
     signingShell(list, chosen, windows),

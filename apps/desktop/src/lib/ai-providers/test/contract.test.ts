@@ -59,7 +59,7 @@ vi.mock('../../platform/src/tauri', async (original) => {
 describe('the module stands on its own', () => {
   test('signing in to a local program answers no while no module lends a terminal', async () => {
     const { signIn } = await localCli()
-    await expect(signIn('claude-code', '/usr/bin/claude')).resolves.toBe(false)
+    await expect(signIn({ id: 'claude-code', kind: 'claude-code' }, '/usr/bin/claude')).resolves.toBe(false)
   })
 })
 describe('what a mode allows', () => {

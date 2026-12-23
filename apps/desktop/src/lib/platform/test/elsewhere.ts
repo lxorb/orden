@@ -31,6 +31,7 @@ export const ELSEWHERE: readonly string[] = [
   'ai_cli_enroll_read',
   'ai_cli_enroll_write',
   'ai_cli_forget',
+  'ai_cli_home',
   'ai_cli_models',
   'ai_cli_open',
   'ai_cli_say',

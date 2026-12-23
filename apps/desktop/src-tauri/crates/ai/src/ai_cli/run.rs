@@ -182,6 +182,12 @@ pub struct Said {
     #[serde(flatten)]
     pub ended: Ended,
 }
+impl Said {
+    pub fn signed_out() -> Self {
+        let ended = Ended { code: Some(1), timed_out: false, stopped: false, err: String::new() };
+        Self { out: String::new(), ended }
+    }
+}
 pub fn run_to_end(command: Command, timeout: Duration) -> io::Result<Said> {
     let (sent, heard) = mpsc::channel();
     start(command, Vec::new(), timeout, move |one| {
