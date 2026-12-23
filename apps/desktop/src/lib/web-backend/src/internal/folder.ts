@@ -226,17 +226,11 @@ export class InternalFolder {
     void this.fresh().catch(() => undefined)
   }
   async fresh(): Promise<void> {
-<<<<<<< HEAD
     const { news } = this
     while (this.known < news && !this.changing) await this.load()
     if (this.changing) return
     const later = this.untold.findIndex((one) => one.at > this.known)
     this.tell(this.untold.splice(0, later < 0 ? Infinity : later).flatMap((one) => one.changes))
-=======
-    if (this.changing) return
-    if (this.reading.kind !== 'current') await this.load()
-    this.tell(this.untold.splice(0))
->>>>>>> 63442c4c1b (fix: a kept space looks at what it deletes and tells what it heard only outside a change under way (lxorb/orden-issues#2176))
   }
   heard(listener: (changes: InternalChange[]) => void): () => void {
     this.listeners.add(listener)
