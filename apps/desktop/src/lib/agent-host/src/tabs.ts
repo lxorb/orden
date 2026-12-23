@@ -289,14 +289,13 @@ export async function workspaceTabs(call: Call): Promise<AgentAnswer> {
   placeFor(call, null)
   await terminalsKnown()
   switch (op) {
-    case 'list':
-      if (maybe(call, 'kind') === 'online' || maybe(call, 'kind') === 'terminal') {
-        const kind = maybe(call, 'kind') ?? ''
-        const list = (await agentTabKindLoaded(kind)).list
-        if (!list) throw new Refused('unsupported_on_this_engine', `there are no ${kind} tabs here`)
-        return list(call.args, call.caller)
-      }
-      return tabsAnswer(call)
+    case 'list': {
+      const kind = maybe(call, 'kind')
+      if (kind !== 'online' && kind !== 'terminal') return tabsAnswer(call)
+      const list = (await agentTabKindLoaded(kind)).list
+      if (!list) throw new Refused('unsupported_on_this_engine', `there are no ${kind} tabs here`)
+      return list(call.args, call.caller)
+    }
     case 'open':
       return openSomething(call)
     case 'new':
