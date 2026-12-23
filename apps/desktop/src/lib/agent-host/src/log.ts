@@ -1,6 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
 import type { AgentAnswer } from '../../automation/src/api'
-import { notePath, invoke } from '../../platform/src/api'
+import { invoke, isRecord } from '../../platform/src/api'
 import {
   permitted,
   type Call,
@@ -9,6 +9,7 @@ import {
   need,
   Refused,
   judgedForWriting,
+  markdownNote,
   onDisk,
   placeOf,
   writableAt,
@@ -24,17 +25,10 @@ interface Line {
   status: string
   code?: unknown
 }
-function isLine(value: unknown): value is Line {
-  const line = value as Partial<Line> | null
-  return (
-    typeof line === 'object' &&
-    line !== null &&
-    typeof line.at === 'number' &&
-    typeof line.agent === 'string' &&
-    typeof line.verb === 'string' &&
-    typeof line.status === 'string'
-  )
-}
+const isLine = (line: unknown): line is Line =>
+  isRecord(line) &&
+  typeof line.at === 'number' &&
+  [line.agent, line.verb, line.status].every((one) => typeof one === 'string')
 const MOST_LINES = 500
 function aboutOf(line: Line): string {
   const said = (key: string) => {
@@ -63,9 +57,7 @@ export async function attachAgentLog(call: Call): Promise<AgentAnswer> {
     throw new Refused('bad_arguments', 'session is a day, like 2026-09-30')
   }
   const place = placeOf(call)
-  const named = judgedForWriting(need(call, 'note'))
-  const relative = notePath(named)
-  if (relative === null) throw new Refused('bad_arguments', `${named} is not a markdown note`)
+  const relative = markdownNote(judgedForWriting(need(call, 'note')))
   writableAt(place, onDisk(place, relative))
   const read: unknown[] = await invoke<unknown[]>('agents_log', { day }).catch(() => [])
   const lines = read.filter(isLine).filter((one) => one.agent === agent)

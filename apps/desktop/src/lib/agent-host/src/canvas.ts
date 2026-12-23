@@ -95,15 +95,14 @@ function isPages(target: Target): boolean {
 function nameOf(target: Target, call: Call): string {
   return target.relative || `tab ${maybe(call, 'tab') ?? ''}`
 }
+const sourceOf = ({ draft, place, relative }: Target) => (draft ? docSource(draft) : sharedSource(place, relative))
 const FIELDS_AT_ONCE = 20
 function paperPlace(target: Target, call: Call) {
   return { note: target.path, root: target.place.space.root, reach: agentReach(call) }
 }
 async function pageReads(target: Target, canvas: Canvas, numbers: string | null, call: Call) {
   const pages = pagesOf(canvas)
-  const asked = new Set(
-    numbers === null ? pagesAsked(`1-${FIELDS_AT_ONCE}`, pages.length) : pagesAsked(numbers, pages.length),
-  )
+  const asked = new Set(pagesAsked(numbers ?? `1-${FIELDS_AT_ONCE}`, pages.length))
   return readsOf(
     pages.filter((_, at) => asked.has(at + 1)),
     paperPlace(target, call),
@@ -122,7 +121,7 @@ export async function canvasShown(call: Call) {
     path: target.path,
     root: target.place.space.root,
     name: nameOf(target, call),
-    source: target.draft ? docSource(target.draft) : sharedSource(target.place, target.relative),
+    source: sourceOf(target),
   }
 }
 export async function readCanvas(call: Call): Promise<AgentAnswer> {
@@ -131,10 +130,7 @@ export async function readCanvas(call: Call): Promise<AgentAnswer> {
   const read = isPages(target)
     ? readablePages(canvas, await pageReads(target, canvas, maybe(call, 'pages'), call))
     : readable(canvas)
-  return done(
-    { path: target.relative, ...read },
-    target.draft ? docSource(target.draft) : sharedSource(target.place, target.relative),
-  )
+  return done({ path: target.relative, ...read }, sourceOf(target))
 }
 async function printedSizes(target: Target, canvas: Canvas, ops: unknown, call: Call): Promise<Map<string, number>> {
   const placing = Array.isArray(ops) && ops.some((op) => isRecord(op) && op.op === 'add_card' && op.page !== undefined)

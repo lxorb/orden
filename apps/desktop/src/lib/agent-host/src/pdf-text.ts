@@ -11,11 +11,10 @@ export function pagesAsked(said: string | null, count: number): number[] {
   const pages = new Set<number>()
   for (const part of parts) {
     const [from, to] = part.split('-').map((one) => Number(one.trim()))
-    if (from === undefined || !Number.isInteger(from)) {
+    const last = to ?? from
+    if (from === undefined || last === undefined || !Number.isInteger(from) || !Number.isInteger(last)) {
       throw new Refused('bad_arguments', 'pages is like 1-3,7')
     }
-    const last = to ?? from
-    if (!Number.isInteger(last)) throw new Refused('bad_arguments', 'pages is like 1-3,7')
     for (let page = Math.max(1, from); page <= Math.min(last, count); page++) pages.add(page)
   }
   return [...pages].sort((one, other) => one - other)

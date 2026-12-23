@@ -1,5 +1,5 @@
 import { threadSpaceOf } from '../../automation/src/api'
-import { insideSpace, relativeTo, spaceHolding } from '../../platform/src/api'
+import { insideSpace, notePath, relativeTo, spaceHolding } from '../../platform/src/api'
 import { canWriteAt, reachedAs, reachedByOthersIn } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -58,6 +58,11 @@ export function docSource(doc: { path: string | null; shared: string | null }): 
 }
 export function onDisk(place: Place, relative: string): string {
   return insideSpace(place.space.root, relative)
+}
+export function markdownNote(path: string): string {
+  const note = notePath(path)
+  if (note === null) throw new Refused('bad_arguments', `${path} is not a markdown note`)
+  return note
 }
 export function writableAt(place: Place, path: string): void {
   if (!canWriteAt(path)) {

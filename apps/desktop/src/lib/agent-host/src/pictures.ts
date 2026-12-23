@@ -3,7 +3,7 @@ import { shownPath } from '@orden/markdown/shown'
 import { shownHost } from '@orden/scan/web-address'
 import { BASE } from '../../accounts/src/api'
 import { signedBy } from '../../automation/src/api'
-import { decoded, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
+import { decoded, fromBase64, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
 import { askCrate, permitted, type Call, flag, maybe, needScope, Refused, type Place } from '../../agent-verbs/src/api'
 import { indexOf } from './links'
@@ -195,7 +195,7 @@ async function crateBytes(call: Call, from: { file: string } | { url: string }):
   }
   if (got.truncated === true) throw new Refused('bad_arguments', 'that picture is larger than 24 MB')
   const body = typeof got.body === 'string' ? got.body : ''
-  return got.base64 === true ? decoded(`data:application/octet-stream;base64,${body}`) : new TextEncoder().encode(body)
+  return got.base64 === true ? fromBase64(body) : new TextEncoder().encode(body)
 }
 async function clipboardPicture(): Promise<Uint8Array> {
   const items = await navigator.clipboard.read().catch(() => {
