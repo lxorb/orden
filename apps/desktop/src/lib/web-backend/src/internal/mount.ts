@@ -18,17 +18,8 @@ function desktopWorld(foldsCase: boolean): InternalWorld {
   if (typeof BroadcastChannel === 'function') {
     world.channel = (name, heard) => {
       const channel = new BroadcastChannel(name)
-      channel.onmessage = (event: MessageEvent<unknown>) => {
-        heard(event.data)
-      }
-      return {
-        post: (message) => {
-          channel.postMessage(message)
-        },
-        close: () => {
-          channel.close()
-        },
-      }
+      channel.onmessage = (event: MessageEvent<unknown>) => heard(event.data)
+      return { post: (message) => channel.postMessage(message), close: () => channel.close() }
     }
   }
   return world

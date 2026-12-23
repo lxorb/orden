@@ -220,12 +220,6 @@ function workspace(...roots: string[]) {
     },
     loadTree: () => Promise.resolve(),
     persist: () => undefined,
-    deleted: [] as string[],
-    deleteSpace(id: string) {
-      ws.deleted.push(id)
-      ws.spaces = ws.spaces.filter((one) => one.id !== id)
-      return Promise.resolve()
-    },
   }
   return { ws, said }
 }
@@ -440,32 +434,6 @@ describe('a note carried in from a folder', () => {
   })
 })
 describe('a space that is a folder', () => {
-  async function twinned(edit: (kept: string, twin: string) => Promise<unknown>) {
-    const { convertAll, retireTwins } = await import('./convert')
-    disk.dirs.add('/spaces/Notes')
-    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
-    const { ws } = workspace('/spaces/Notes')
-    await convertAll(ws)
-    disk.files.set('/spaces/.orden/Notes/.from', '/old/home/Notes')
-    ws.spaces.push({ id: 's1', name: 'Notes', root: '/spaces/Notes' })
-    await convertAll(ws)
-    const twin = ws.spaces.find((one) => one.id === 's1')?.root ?? ''
-    expect(twin).toBe('/spaces/.orden/Notes 2/Notes 2')
-    disk.files.set('/spaces/.orden/Notes/.from', '/spaces/Notes')
-    await edit('/spaces/.orden/Notes/Notes', twin)
-    await retireTwins(ws)
-    return ws
-  }
-  test('made twice, the first one changed since, only the copy that adds nothing goes to the trash', async () => {
-    const ws = await twinned((kept) => put(`${kept}/Plan.md`, 'ship it today'))
-    expect(ws.deleted).toEqual(['s1'])
-    expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/.orden/Notes/Notes'])
-  })
-  test('made twice, and the copy written in since, both stay', async () => {
-    const ws = await twinned((_, twin) => put(`${twin}/Later.md`, 'read the letter'))
-    expect(ws.deleted).toEqual([])
-    expect(ws.spaces).toHaveLength(2)
-  })
   test('stays a folder when it shows nothing any more at the second look, as a drive that went does', async () => {
     disk.dirs.add('/spaces/Notes')
     disk.files.set('/spaces/Notes/Plan.md', 'ship it')
@@ -629,131 +597,76 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
   })
 })
 describe('a space written out as Markdown and folders', () => {
-  test('is every file of it where it is, its inbox too, into a folder of its own', async () => {
+  const written = (folder: string) =>
+    Object.fromEntries(
+      [...disk.files]
+        .filter(([path]) => path.startsWith(`${folder}/`))
+        .map(([path, body]) => [
+          path.slice(folder.length + 1),
+          typeof body === 'string' ? body : String.fromCharCode(...body),
+        ]),
+    )
+  test('is every file of a kept one, its inbox too, in a folder of its own, under names a disk can hold', async () => {
     const { exportSpaceTo } = await import('./export')
     const made = await call<{ path: string }>('create_space', { name: 'Plans' })
-    await put(`${made.path}/Work/Plan.md`, 'ship it')
+    await put(`${made.path}/Q1: costs/What? Now.md`, 'ship it')
     await put(`${made.path}/.Inbox.md`, '- [ ] eggs')
+    await call('write_note', { path: `${made.path}/CON.md`, content: 'device', arrived: true })
     await call('write_bytes', { path: `${made.path}/cat.png`, base64: 'AQI=' })
     disk.dirs.add('/picked/Plans')
     expect(await exportSpaceTo(made.path, 'Plans', '/picked')).toBe('/picked/Plans 2')
-    expect(disk.files.get('/picked/Plans 2/Work/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
-    expect(disk.files.get('/picked/Plans 2/.Inbox.md')).toEqual(new TextEncoder().encode('- [ ] eggs'))
-    expect(disk.files.get('/picked/Plans 2/cat.png')).toEqual(new Uint8Array([1, 2]))
+    expect(written('/picked/Plans 2')).toEqual({
+      'Q1： costs/What？ Now.md': 'ship it',
+      '.Inbox.md': '- [ ] eggs',
+      'ＣON.md': 'device',
+      'cat.png': '\u0001\u0002',
+    })
   })
-  test('turns what a disk cannot hold into look-alikes, path part by path part', async () => {
+  test('has the icon and cover of a note as front matter, bytes that are not words as they are, and nothing it is told to leave out (#1210, lxorb/orden-issues#1033)', async () => {
     const { exportSpaceTo } = await import('./export')
-    const made = await call<{ path: string }>('create_space', { name: 'Odd' })
-    await put(`${made.path}/Q1: costs/What? Now.md`, 'ask')
-    await call('write_note', { path: `${made.path}/CON.md`, content: 'device', arrived: true })
-    await exportSpaceTo(made.path, 'Odd', '/picked')
-    expect(disk.files.get('/picked/Odd/Q1： costs/What？ Now.md')).toEqual(new TextEncoder().encode('ask'))
-    expect(disk.files.get('/picked/Odd/ＣON.md')).toEqual(new TextEncoder().encode('device'))
-  })
-})
-describe('a space written out leaves out what it is told to (lxorb/orden-issues#1033)', () => {
-  test('writes nothing of a file left out, and still the rest', async () => {
-    const { exportSpaceTo } = await import('./export')
-    disk.dirs.add('/spaces/Kept')
-    disk.dirs.add('/spaces/Kept/Diary')
-    disk.files.set('/spaces/Kept/Diary/Day.md', 'what I felt')
-    disk.files.set('/spaces/Kept/Plan.md', 'ship it')
-    disk.files.set('/spaces/Kept/.Inbox.md', '- [ ] eggs')
-    const asked: string[] = []
-    const left = (path: string) => {
-      asked.push(path)
-      return path.startsWith('Diary/')
-    }
-    await exportSpaceTo('/spaces/Kept', 'Kept', '/picked', () => null, left)
-    expect(asked).toContain('Diary/Day.md')
-    expect(disk.files.has('/picked/Kept/Diary/Day.md')).toBe(false)
-    expect(disk.files.get('/picked/Kept/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
-    expect(disk.files.get('/picked/Kept/.Inbox.md')).toEqual(new TextEncoder().encode('- [ ] eggs'))
-  })
-})
-describe("a space written out keeps each note's own metadata (#1210)", () => {
-  test("writes a note's icon and cover back as front matter, and leaves the rest as it is", async () => {
-    const { exportSpaceTo } = await import('./export')
-    disk.dirs.add('/spaces/Disk')
-    disk.dirs.add('/spaces/Disk/Work')
+    for (const dir of ['', '/Work', '/Diary']) disk.dirs.add(`/spaces/Disk${dir}`)
     disk.files.set('/spaces/Disk/Work/Plan.md', '# Plan\n')
     disk.files.set('/spaces/Disk/Bare.md', 'words\n')
-    disk.files.set('/spaces/Disk/cat.png', 'AQI=')
+    disk.files.set('/spaces/Disk/.Inbox.md', '- [ ] eggs')
+    disk.files.set('/spaces/Disk/Old.md', new Uint8Array([0x43, 0x61, 0x66, 0xe9]))
+    disk.files.set('/spaces/Disk/Diary/Day.md', 'what I felt')
     const meta: Record<string, Record<string, string>> = {
       'Work/Plan.md': { icon: 'rocket', 'icon-color': 'red', cover: 'cat.png' },
-      'cat.png': { icon: 'ignored' },
+      'Old.md': { icon: 'rocket' },
     }
-    await exportSpaceTo('/spaces/Disk', 'Disk', '/picked', (path) => meta[path] ?? null)
-    const read = (path: string) => new TextDecoder().decode(disk.files.get(path) as Uint8Array)
-    expect(read('/picked/Disk/Work/Plan.md')).toBe('---\nicon: rocket\nicon-color: red\ncover: cat.png\n---\n# Plan\n')
-    expect(read('/picked/Disk/Bare.md')).toBe('words\n')
+    await exportSpaceTo(
+      '/spaces/Disk',
+      'Disk',
+      '/picked',
+      (path) => meta[path] ?? null,
+      (path) => path.startsWith('Diary/'),
+    )
+    expect(written('/picked/Disk')).toEqual({
+      'Work/Plan.md': '---\nicon: rocket\nicon-color: red\ncover: cat.png\n---\n# Plan\n',
+      'Bare.md': 'words\n',
+      '.Inbox.md': '- [ ] eggs',
+      'Old.md': 'Caf\u00e9',
+    })
   })
-  test('and a note that is not UTF-8 goes out byte for byte', async () => {
-    const { exportSpaceTo } = await import('./export')
-    const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
-    disk.dirs.add('/spaces/Disk')
-    disk.files.set('/spaces/Disk/Old.md', latin)
-    await exportSpaceTo('/spaces/Disk', 'Disk', '/picked', () => ({ icon: 'rocket' }))
-    expect(disk.files.get('/picked/Disk/Old.md')).toEqual(latin)
-  })
-})
-describe("a space written out for an agent's command (#1078)", () => {
-  test('goes into the folder its path names, and the dialog is never shown', async () => {
-    const { exportSpace } = await import('./export')
-    disk.dirs.add('/spaces/Disk')
-    disk.files.set('/spaces/Disk/Plan.md', 'ship it')
-    const asked: boolean[] = []
-    const answer = (write: boolean) => {
-      asked.push(write)
-      return Promise.resolve('/agent')
-    }
-    const opened = dialogs.opened
-    expect(
-      await exportSpace(
-        '/spaces/Disk',
-        'Disk',
-        () => null,
-        () => false,
-        answer,
-      ),
-    ).toBe('/agent/Disk')
-    expect(asked).toEqual([true])
-    expect(dialogs.opened).toBe(opened)
-    expect(disk.files.get('/agent/Disk/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
-  })
-  test('writes nothing where the crate refused the path', async () => {
-    const { exportSpace } = await import('./export')
-    disk.dirs.add('/spaces/Disk')
-    disk.files.set('/spaces/Disk/Plan.md', 'ship it')
-    const files = disk.files.size
-    const opened = dialogs.opened
-    expect(
-      await exportSpace(
-        '/spaces/Disk',
-        'Disk',
-        () => null,
-        () => false,
-        () => Promise.resolve(null),
-      ),
-    ).toBeNull()
-    expect(disk.files.size).toBe(files)
-    expect(dialogs.opened).toBe(opened)
-  })
-  test('shows the reader the dialog when no agent answered it', async () => {
+  test.each([
+    ['the path an agent named, with no dialog', () => Promise.resolve('/agent'), '/agent/Disk', 0],
+    ['nowhere when the crate refused that path', () => Promise.resolve(null), null, 0],
+    ['where the reader says in the dialog when no agent answered', undefined, '/shown/Disk', 1],
+  ])('goes to %s (#1078)', async (_where, answer, into, shown) => {
     const { exportSpace } = await import('./export')
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Plan.md', 'ship it')
     const opened = dialogs.opened
-    expect(
-      await exportSpace(
-        '/spaces/Disk',
-        'Disk',
-        () => null,
-        () => false,
-        undefined,
-      ),
-    ).toBe('/shown/Disk')
-    expect(dialogs.opened).toBe(opened + 1)
+    const out = exportSpace(
+      '/spaces/Disk',
+      'Disk',
+      () => null,
+      () => false,
+      answer,
+    )
+    expect(await out).toBe(into)
+    expect(dialogs.opened - opened).toBe(shown)
+    expect(disk.files.size).toBe(into ? 2 : 1)
   })
 })
 describe('a kept space the launch has not mounted yet', () => {

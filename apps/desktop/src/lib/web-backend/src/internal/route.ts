@@ -1,5 +1,5 @@
 import type { Invoke } from '@orden/contracts'
-import { joinPath, mustRead, normalise } from '../../../platform/src/api'
+import { joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
 import type { Trashed } from '../web/store'
 import type { Piece } from './folder'
 import { type Mounted, mountOf, mounts as mounted, PATH_ARGS } from './roots'
@@ -26,15 +26,7 @@ interface Entry {
 function treeOut(mount: Mounted, entry: Entry, top: boolean): Entry {
   return {
     ...entry,
-    ...(top && normalise(entry.path) === mount.web
-      ? {
-          name:
-            mount.root
-              .replace(/[\\/]+$/, '')
-              .split(/[\\/]/)
-              .pop() ?? entry.name,
-        }
-      : {}),
+    ...(top && normalise(entry.path) === mount.web ? { name: nameOf(mount.root) } : {}),
     path: outOf(mount, entry.path),
     ...(entry.children ? { children: entry.children.map((one) => treeOut(mount, one, false)) } : {}),
   }
