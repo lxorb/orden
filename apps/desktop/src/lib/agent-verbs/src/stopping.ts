@@ -26,8 +26,9 @@ function heedStops(): Promise<unknown> {
         for (const one of running) if (stops(heard, one)) one.halting.abort()
       }),
     )
-    .catch(() => {
+    .catch((error: unknown) => {
       hearing = null
+      throw error
     })
   return hearing
 }

@@ -98,6 +98,13 @@ describe('a table of verbs', () => {
     expect(ran).toBe(0)
   })
 })
+describe('a call the reader can stop', () => {
+  test('does not begin while the stop cannot be heard', async () => {
+    const run = vi.fn(() => Promise.resolve(null))
+    await expect(untilStopped(call({}, agent([])), run)).rejects.toThrow('the agents are not running')
+    expect(run).not.toHaveBeenCalled()
+  })
+})
 describe('a chat ending its thread', () => {
   test('ends the calls of that thread, never those of another thread or of no thread', async () => {
     const hearers: ((heard: AgentHeard) => void)[] = []
