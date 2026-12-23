@@ -66,7 +66,7 @@
 {:else}
   <div class="options">
     {#each options as option (option.value)}
-      <div class="row" data-option={option.value}>
+      <div class="row orden-place" data-option={option.value}>
         <span
           class="grip"
           aria-hidden="true"
@@ -115,6 +115,7 @@
     gap: var(--space-2);
   }
   .options {
+    --place-gap: var(--space-2);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
