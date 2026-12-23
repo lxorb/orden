@@ -137,6 +137,7 @@ export {
   everyInFront,
   fetchInTime,
   inFront,
+  inTime,
   onceAFrame,
   oneAtATime,
   until,

@@ -56,6 +56,13 @@ function quiet(run: () => void, ms: Wait, atMost: (wait: number) => number, owed
   const one = later(ask, stop, () => timer !== undefined, run)
   return one
 }
+export function inTime(work: Promise<unknown>, ms: number): Promise<boolean> {
+  return new Promise((answer, fail) => {
+    const late = whenQuiet(() => answer(false), ms)
+    late()
+    work.then(() => answer(true), fail).finally(() => late.cancel())
+  })
+}
 const away = () => typeof document !== 'undefined' && document.visibilityState === 'hidden' && isMobile
 export function inFront(run: () => void, ms: number, owed = () => false): () => void {
   const back = () => {

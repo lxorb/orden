@@ -13,6 +13,8 @@ import {
   joinPath,
   keepVersion,
   afterQuiet,
+  inTime,
+  TURN_HUNG_AFTER,
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { owes, surfacesToWords, writeOwed } from '../../parting/src/api'
@@ -220,12 +222,9 @@ export class Saving {
     const hold: Hold = { over, asks: !stalled, done: new Promise((go) => (letGo = go)) }
     this.holds = [...this.holds, hold]
     try {
-      if (!stalled) await Promise.all(sent.map((one) => one.done))
-      else if (!(await this.landed(sent))) {
-        log('warn', `save: a write under ${over} has not answered, so what moves or deletes there does not wait for it`)
-        return await stalled()
-      }
-      return await run()
+      if (await this.landed(sent)) return await run()
+      log('warn', `save: a write under ${over} has not answered, so what moves or deletes there does not wait for it`)
+      return await (stalled ?? run)()
     } finally {
       this.holds = this.holds.filter((one) => one !== hold)
       letGo()
@@ -236,14 +235,9 @@ export class Saving {
   }
   private async landed(sent: readonly Write[]): Promise<boolean> {
     if (sent.some((one) => one.late)) return false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<boolean>((go) => {
-      timer = setTimeout(() => go(false), IN_THE_AIR_AT_MOST)
-    })
-    const inTime = await Promise.race([Promise.all(sent.map((one) => one.landed)).then(() => true), late])
-    clearTimeout(timer)
-    if (!inTime) for (const one of sent) one.late = true
-    return inTime
+    const landed = await inTime(Promise.all(sent.map((one) => one.landed)), IN_THE_AIR_AT_MOST)
+    if (!landed) for (const one of sent) one.late = true
+    return landed
   }
   write(note: NoteDoc): Promise<Saved> {
     return this.record(note, (write) => this.writeOne(write, false))
@@ -359,7 +353,7 @@ export class Saving {
         this.owed(note)
         return DEFERRED
       }
-      await hold.done
+      if (!(await inTime(hold.done, TURN_HUNG_AFTER))) throw new Error(`what moves ${hold.over} has not come back`)
     }
     const path = note.path
     if (path === null) return { kind: 'gone', why: 'its file went' }
@@ -398,7 +392,7 @@ export class Saving {
     }
     if (made) {
       await this.ws.loadTree()
-      await this.ws.fileCame(path, 'file', note.key)
+      if (note.path !== null) await this.ws.fileCame(note.path, 'file', note.key)
     } else {
       this.ws.touched(path)
     }

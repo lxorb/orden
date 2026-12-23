@@ -1,6 +1,6 @@
 import { BUSY, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { settle } from '../../../../test/effects/settle'
+import { elapse, settle } from '../../../../test/effects/settle'
 
 const sent: { command: string; path: string; content: string }[] = []
 let holding: Promise<void> | null = null
@@ -35,6 +35,7 @@ vi.mock('../../sync-store/src/api', () => ({
 }))
 const { IN_THE_AIR_AT_MOST, Saving } = await import('./saving.svelte')
 const { owes, settleUp } = await import('../../parting/src/api')
+const { TURN_HUNG_AFTER } = await import('../../platform/src/api')
 const { NoteDoc, Tab, UNTITLED, fetchAcross } = await import('../../documents/src/api')
 type Across = import('../../documents/src/api').Across
 const { writesAsTold } = await import('../../../../test/writes-as-told')
@@ -727,12 +728,26 @@ describe('what saving keeps of a note', () => {
     await Promise.all([asked, settling])
     expect(before).toEqual([1])
   })
-  test('A sync hold asked for by what follows a landed write does not wait for that write', async () => {
+  test('A move waits for the words to land, not for what follows, and one that never comes back leaves the words owed and told', async () => {
+    vi.useFakeTimers()
     const it = open(null, { text: '# a' })
-    const moved: string[] = []
-    it.ws.fileCame = (path) => it.saving.holding(path, async () => void moved.push(path), notStalled)
-    const path = await it.saving.place(it.note, SPACE, 'a.md')
-    expect(moved).toEqual([path])
+    stores.length = 0
+    it.ws.loadTree = () => new Promise(() => undefined)
+    void it.saving.place(it.note, SPACE, 'a.md')
+    await settle()
+    const [moved, move] = [[] as number[], gate()]
+    void it.saving.holding(`${SPACE}/a.md`, () => {
+      moved.push(written().length)
+      return move.shut
+    })
+    await settle()
+    expect(moved).toEqual([1])
+    it.type('# a typed')
+    await elapse(3 * TURN_HUNG_AFTER + 400 + 2000 + 4000)
+    expect([written().length, it.saving.unwritten.includes(it.note), light.status]).toEqual([1, true, 'error'])
+    move.go()
+    await elapse(TURN_HUNG_AFTER)
+    expect(written().at(-1)?.content).toBe('# a typed')
   })
   test('A sync hold waits for two writes of one note in the air', async () => {
     const it = open(A)

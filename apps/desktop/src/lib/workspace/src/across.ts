@@ -3,6 +3,7 @@ import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { bothRewrote, mergedOn } from '@orden/sync-core'
 import { ChangedSince, type Read, type Was, wasOf } from '@orden/contracts'
 import {
+  inTime,
   log,
   look,
   samePath,
@@ -10,6 +11,7 @@ import {
   waited,
   keepVersion,
   oneWriteAt,
+  TURN_HUNG_AFTER,
   type Turn,
   type Windows,
   windows as theWindows,
@@ -110,7 +112,7 @@ export class Across {
     const first = await this.turned(note, path, write)
     if (first !== GONE) return first
     await this.desk.pause()
-    await this.hearing
+    if (!(await inTime(this.hearing, TURN_HUNG_AFTER))) throw new Error(`where ${path} went is not known yet`)
     if (this.elsewhere(note, path)) return null
     const second = await this.turned(note, path, write)
     if (second !== GONE) return second
