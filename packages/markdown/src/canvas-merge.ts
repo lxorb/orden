@@ -40,6 +40,29 @@ export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
   else delete out.moved
   return out
 }
+const sameTimes = (one: Record<string, number> = {}, other: Record<string, number> = {}): boolean =>
+  [...Object.keys(one), ...Object.keys(other)].every((id) => timeIn(one, id) === timeIn(other, id))
+export function stampedArrival(was: Canvas, arrived: Canvas, now = Date.now()): Canvas {
+  const held = byId<Thing>([...was.nodes, ...was.edges, ...was.ink])
+  const same = <T extends Thing>(thing: T): T => {
+    const one = held.get(thing.id)
+    return one && JSON.stringify(one) === JSON.stringify(thing) ? (one as T) : thing
+  }
+  const { nodes, edges, ink } = arrived
+  const seen = stamped(was, { ...arrived, nodes: nodes.map(same), edges: edges.map(same), ink: ink.map(same) }, now)
+  const told = (id: string) =>
+    timeIn(arrived.at, id) !== timeIn(was.at, id) || timeIn(arrived.gone, id) !== timeIn(was.gone, id)
+  const times = (name: 'at' | 'gone') => {
+    const out = noTimes()
+    for (const id of new Set([...Object.keys(seen[name]), ...Object.keys(arrived[name])])) {
+      const when = timeIn((told(id) ? arrived : seen)[name], id)
+      if (when !== undefined) out[id] = when
+    }
+    return out
+  }
+  const moved = sameTimes(was.moved, arrived.moved) ? seen.moved : arrived.moved
+  return { ...arrived, at: times('at'), gone: times('gone'), ...(moved ? { moved } : {}) }
+}
 function movesAfter(
   was: Record<string, number> | undefined,
   shifted: readonly string[],
