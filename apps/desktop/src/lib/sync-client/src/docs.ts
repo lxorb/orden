@@ -1,11 +1,12 @@
+import { MINE } from '@orden/rooms'
 import { ancestorOf } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { fileOf, fileOfUpdates, type Shape, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
 import type { DocRow } from './store'
 
+export { MINE }
 export const HERE = 'here'
-export const MINE = 'mine'
 const ROOM = 'room'
 const PULLED = 'pulled'
 const LOADED = 'loaded'
@@ -79,15 +80,15 @@ export class Doc {
       client_id: this.client,
       confirmed: this.confirmed,
       confirmed_sv: Y.encodeStateVectorFromUpdateV2(this.confirmed),
-      pending: pendingBytes(this.pending),
-      pending_at: this.pending.length ? this.pendingAt : null,
+      pending: pendingBytes([...this.pending, ...this.unsaved]),
+      pending_at: this.hasPending ? this.pendingAt : null,
     }
   }
   numbers(): DocNumbers {
     return {
       seq: this.seq,
       pulled: this.pulled,
-      pending: this.pending.length > 0,
+      pending: this.hasPending,
       flight: this.flight,
       ...(this.behind ? { behind: true } : {}),
       ...(this.root === null ? {} : { root: this.root }),

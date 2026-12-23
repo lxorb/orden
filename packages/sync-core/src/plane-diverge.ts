@@ -1,7 +1,6 @@
 import { holdsExtras, mergedExtras } from '@orden/markdown/canvas-extras'
 import type { Canvas, Thing } from '@orden/markdown/canvas'
-import { diverge, REWRITTEN, type Times, type Verdict } from './diverge'
-import { edits } from './diff'
+import { diverge, type Times, type Verdict } from './diverge'
 import { mergedOn, type Whose } from './merge3'
 
 export interface PlaneOverlap {
@@ -27,9 +26,6 @@ function fieldsOf(thing: Thing | undefined): Fields {
 }
 function same(one: unknown, other: unknown): boolean {
   return one === other || JSON.stringify(one) === JSON.stringify(other)
-}
-function written(before: string, after: string): number {
-  return edits(before, after, 'semantic').reduce((sum, edit) => sum + edit.insert.length + (edit.to - edit.from), 0)
 }
 function withFields(thing: Thing, taken: Fields): Thing {
   const fields = Object.entries({ ...thing, ...taken }).filter(([, value]) => value !== undefined)
@@ -84,17 +80,11 @@ function mergedObject(
 }
 function deletedOnOneSide(id: string, base: Thing, kept: Thing, keptBy: Whose, newer: Whose): Outcome {
   if (same(fieldsOf(base), fieldsOf(kept))) return { thing: null, overlaps: [] }
-  const b = fieldsOf(base)
-  const k = fieldsOf(kept)
-  const rewritten = WORDS.reduce((sum, key) => {
-    const was = b[key]
-    const now = k[key]
-    return typeof was === 'string' && typeof now === 'string' ? sum + written(was, now) : sum
-  }, 0)
-  const asks = rewritten > REWRITTEN
+  const [was, now] = [fieldsOf(base), fieldsOf(kept)]
+  if (WORDS.some((key) => now[key] && now[key] !== was[key])) return { thing: kept, overlaps: [] }
   return {
     thing: newer === keptBy ? kept : null,
-    overlaps: [{ id, field: 'deleted', newer, asks }],
+    overlaps: [{ id, field: 'deleted', newer, asks: false }],
   }
 }
 export function mergedPlane(base: Canvas, local: Canvas, remote: Canvas): Canvas {

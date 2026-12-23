@@ -2,8 +2,9 @@ import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import type { Awareness } from 'y-protocols/awareness'
 import { applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
-import { readSyncMessage, writeSyncStep1, writeUpdate } from 'y-protocols/sync'
+import { writeSyncStep1, writeSyncStep2, writeUpdate } from 'y-protocols/sync'
 import type * as Y from 'yjs'
+import { take } from './take'
 
 export const TEXT = 'note'
 const SYNC = 0
@@ -89,11 +90,10 @@ function applied(
     applyAwarenessUpdate(awareness, mayAnnounce ? only(update, mayAnnounce) : update, origin)
     return null
   }
-  if (kind !== SYNC) return null
-  const encoder = encoding.createEncoder()
-  encoding.writeVarUint(encoder, SYNC)
-  readSyncMessage(decoder, encoder, doc, origin)
-  return encoding.length(encoder) > 1 ? encoding.toUint8Array(encoder) : null
+  const sync = readSync(message)
+  if (sync?.kind === 'step1') return framed(SYNC, (encoder) => writeSyncStep2(encoder, doc, sync.sv))
+  if (sync) take(doc, sync.update, origin)
+  return null
 }
 function only(update: Uint8Array, kept: (client: number) => boolean): Uint8Array {
   const decoder = decoding.createDecoder(update)

@@ -15,7 +15,7 @@ import {
 } from './merge3'
 
 export const CONTESTED = 80
-export const REWRITTEN = 16
+const REWRITTEN = 16
 export type Verdict = 'clean' | 'minor' | 'diverged'
 export type Broken = 'front-matter' | 'fence'
 export interface Times {

@@ -71,12 +71,21 @@ describe('divergePlane', () => {
     expect(result.resolution).toBeNull()
     expect(result.overlaps).toEqual([{ id: 'a', field: 'text', newer: 'local', asks: true }])
   })
-  test('a card deleted on one side and rewritten on the other asks', () => {
-    const base = plane(card('a', 'Buy milk'))
-    const result = divergePlane(base, plane(), plane(card('a', 'Buy milk and eggs and bread and cheese')), LOCAL_NEWER)
-    expect(result.verdict).toBe('diverged')
-    expect(result.overlaps).toEqual([{ id: 'a', field: 'deleted', newer: 'local', asks: true }])
-  })
+  test.each(['Buy milk!', 'Buy milk and eggs and bread and cheese'])(
+    'a card deleted on one side in which the other wrote stays, without a question: %s',
+    (text) => {
+      const [base, written] = [plane(card('a', 'Buy milk')), plane(card('a', text))]
+      for (const times of [LOCAL_NEWER, REMOTE_NEWER]) {
+        for (const result of [
+          divergePlane(base, plane(), written, times),
+          divergePlane(base, written, plane(), times),
+        ]) {
+          expect(result.verdict).toBe('clean')
+          expect(textOf(result.resolution, 'a')).toBe(text)
+        }
+      }
+    },
+  )
   test('a card deleted on one side and nudged on the other: the newer side decides', () => {
     const base = plane(card('a', 'Buy milk'))
     const nudged = plane(card('a', 'Buy milk', { x: 10 }))
