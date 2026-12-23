@@ -1,4 +1,5 @@
 import { mount } from 'svelte'
+import { latched } from '../../ui-kit/src/api'
 
 interface Anchor {
   left: number
@@ -13,7 +14,11 @@ class Card {
   }
 }
 export const card = new Card()
-let mounted = false
+const drawn = latched(
+  () => import('./ProfileCard.svelte').then((one) => ({ default: mount(one.default, { target: document.body }) })),
+  false,
+  false,
+)
 export function showProfile(id: string, from: Element, space: string | null = null): void {
   const box = from.getBoundingClientRect()
   card.shown = {
@@ -21,7 +26,5 @@ export function showProfile(id: string, from: Element, space: string | null = nu
     space,
     at: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
   }
-  if (mounted) return
-  mounted = true
-  void import('./ProfileCard.svelte').then((one) => mount(one.default, { target: document.body }))
+  void drawn.ask()
 }
