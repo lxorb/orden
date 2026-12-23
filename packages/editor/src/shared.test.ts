@@ -440,6 +440,21 @@ describe('words from the room while somebody composes (#544)', () => {
     expect(note.text.toString()).toBe(room.words)
     expect(pane.text).toBe(room.words)
   })
+  test('stand behind the word composed where they arrived, as they do behind the caret where nobody composes', () => {
+    for (const composing of [true, false]) {
+      const note = new SharedDoc('sand')
+      const pane = new Composing(note, 4)
+      const room = roomOf(note, 'sand')
+      pane.composing = composing
+      room.elsewhere(4, ' from afar')
+      for (const [at, letter] of ['p', 'i', 't'].entries()) pane.type(4 + at, letter)
+      pane.composing = false
+      note.settle()
+      expect(room.words).toBe('sandpit from afar')
+      expect(pane.text).toBe(room.words)
+      expect(pane.state.selection.main.head).toBe(7)
+    }
+  })
   test('arrive at once where nobody is composing', () => {
     const note = new SharedDoc('hello world')
     const pane = new Composing(note, 0)
