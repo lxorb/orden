@@ -111,7 +111,7 @@ class Review {
       const away = aside ? tracksAside(agent) : []
       for (const [path, track] of [...tracksOf(agent), ...away]) {
         const open = away.some(([, one]) => one === track) ? null : documentOf(path)
-        if (open) track.follow(open)
+        if (open) track.catchUp(open)
         for (const id of track.ids) {
           const thread = track.threadOf(id)
           edits.push({

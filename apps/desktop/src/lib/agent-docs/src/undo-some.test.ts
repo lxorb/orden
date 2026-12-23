@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { type Desk, located } from './desk'
-import { editNote, putBackAt, tracksMoved, tracksOf, undoAgent, undoSomeAt } from './edit'
+import { editNote, putBackAt, undoAgent, undoSomeAt } from './edit'
+import { tracksMoved, tracksOf } from './tracks'
 import { touchedBy } from './touched'
 import { deskOpen, deskWith } from './test-desk'
 
@@ -113,7 +114,7 @@ describe('a closed note opened and written in while its write is refused', () =>
       desk.replaceInNotes = replace
       pane = open('a.md')
       const note = desk.documentAt('/space/a.md')
-      if (note) tracksOf(agent.id).get('/space/a.md')?.follow(note)
+      if (note) tracksOf(agent.id).get('/space/a.md')?.catchUp(note)
       pane.type(0, 'zero ')
       return Promise.resolve(0)
     }

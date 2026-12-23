@@ -3,6 +3,7 @@ import { insideOnly, insideSpace, namesByShortName, nameOf, notePath } from '../
 import type { Change } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
+import { oneEnding } from './anchors'
 import { DocError } from './problem'
 
 export interface Space {
@@ -89,5 +90,5 @@ export function openNote(desk: Desk, note: Located): NoteDoc | null {
 export async function wordsOf(desk: Desk, note: Located): Promise<string> {
   const text = note.draft ? note.draft.latest : await desk.noteText(note.path)
   if (text === null) throw new DocError('no_such_note', note.relative, `there is no note at ${note.relative}`)
-  return text.replace(/\r\n?/g, '\n')
+  return oneEnding(text)
 }

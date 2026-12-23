@@ -32,7 +32,7 @@ vi.mock('../../../automation/src/api', async (importOriginal) => {
     if (fake.desk.disk.has(now)) throw new Error(`${to} is taken`)
     fake.desk.disk.delete(was)
     fake.desk.disk.set(now, words)
-    const { tracksMoved } = await import('../../../agent-docs/src/edit')
+    const { tracksMoved } = await import('../../../agent-docs/src/tracks')
     tracksMoved(was, now)
   }
   return {
@@ -70,7 +70,7 @@ vi.mock('../../../workspace/src/api', () => ({
       return fake.undone
     },
     fileCame: async (path: string, _kind: string, _key?: string, _back?: string, putBack?: boolean) => {
-      const { tracksCame } = await import('../../../agent-docs/src/edit')
+      const { tracksCame } = await import('../../../agent-docs/src/tracks')
       await tracksCame(path, (at) => Promise.resolve(fake.desk.disk.get(at) ?? null), putBack)
     },
     open: (path: string) => {
@@ -85,13 +85,14 @@ vi.mock('../../../workspace/src/api', () => ({
 }))
 vi.mock('../../../agent-docs/src/api', async (original) => {
   const edit = await import('../../../agent-docs/src/edit')
+  const tracks = await import('../../../agent-docs/src/tracks')
   const { located } = await import('../../../agent-docs/src/desk')
   const at = (path: string) => located(fake.desk.desk, { path: path.slice('/space/'.length), space: 's1' })
   const docs = {
-    onTracks: edit.onTracks,
-    trackedAgents: edit.trackedAgents,
-    tracksOf: edit.tracksOf,
-    tracksAside: edit.tracksAside,
+    onTracks: tracks.onTracks,
+    trackedAgents: tracks.trackedAgents,
+    tracksOf: tracks.tracksOf,
+    tracksAside: tracks.tracksAside,
     undoSomeIn: (agent: { id: string; name: string }, path: string, ids: ReadonlySet<string>, token?: string) =>
       edit.undoSomeAt(fake.desk.desk, agent, at(path), ids, token),
     putBackIn: (agent: { id: string; name: string }, path: string, token: string) =>
@@ -525,7 +526,7 @@ describe('a rewind over a thread that did things in any order', () => {
   const editedThenTrashed = async (removed = true, ...more: (() => Turn['parts'])[]) => {
     const thread = aThread()
     await running(thread, [() => acts.edit(thread, 'A.md', 'original', 'EDITED'), () => acts.trash('A.md'), ...more])
-    if (removed) (await import('../../../agent-docs/src/edit')).tracksRemoved('/space/A.md')
+    if (removed) (await import('../../../agent-docs/src/tracks')).tracksRemoved('/space/A.md')
     return thread
   }
   const files = () => Object.fromEntries([...fake.desk.disk].map(([path, words]) => [path.slice(7), words]))
@@ -580,7 +581,7 @@ describe('a rewind over a thread that did things in any order', () => {
   })
   test('edited and then deleted, Keep on the card: the edit stays kept once the note is back', async () => {
     const thread = await editedThenTrashed()
-    const { tracksCame } = await import('../../../agent-docs/src/edit')
+    const { tracksCame } = await import('../../../agent-docs/src/tracks')
     review.keepAll(thread, review.files(thread))
     fake.desk.disk.set('/space/A.md', 'EDITED')
     await tracksCame('/space/A.md', (at) => Promise.resolve(fake.desk.disk.get(at) ?? null))
@@ -607,14 +608,14 @@ describe('a rewind over a thread that did things in any order', () => {
   })
   test('a file beside the name that nobody put back is the reader’s, whatever it says', async () => {
     const thread = await editedThenTrashed()
-    const { tracksCame } = await import('../../../agent-docs/src/edit')
+    const { tracksCame } = await import('../../../agent-docs/src/tracks')
     fake.desk.disk.set('/space/A 2.md', 'EDITED')
     await tracksCame('/space/A 2.md', (at) => Promise.resolve(fake.desk.disk.get(at) ?? null))
     expect(review.notes(thread).map((one) => one.path)).toEqual([])
   })
   test('put back beside a file saying something else: that one has no track', async () => {
     const thread = await editedThenTrashed()
-    const { tracksCame } = await import('../../../agent-docs/src/edit')
+    const { tracksCame } = await import('../../../agent-docs/src/tracks')
     fake.desk.disk.set('/space/A 2.md', 'something else')
     const read = (at: string) => Promise.resolve(fake.desk.disk.get(at) ?? null)
     await tracksCame('/space/A 2.md', read, true)
