@@ -1,18 +1,9 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
+import { machine } from '../machine'
+import { memoryStorage } from '../disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../disk')
-disk.current = new Disk()
+vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../src/lib/workspace/src/api')
 test('a set out of sight stays when its space leaves the list', async () => {

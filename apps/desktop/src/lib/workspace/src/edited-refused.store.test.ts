@@ -1,27 +1,24 @@
+import { disk, machine } from '../../../../test/machine'
 import { withLook } from '../../../../test/look'
 import '../../sync-ports'
 import { expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 const refused = vi.hoisted(() => ({ times: 0, unsure: false }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook((command: string, args?: Record<string, unknown>) => {
-    if (command === 'write_note' && refused.times > 0) {
-      refused.times -= 1
-      return Promise.reject(new Error('no room'))
-    }
-    if (refused.unsure && ['file_there', 'file_stamp', 'path_exists'].includes(command)) {
-      return Promise.reject(new Error('the disk would not say'))
-    }
-    return disk.current!.invoke(command, args)
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: withLook((command: string, args?: Record<string, unknown>) => {
+      if (command === 'write_note' && refused.times > 0) {
+        refused.times -= 1
+        return Promise.reject(new Error('no room'))
+      }
+      if (refused.unsure && ['file_there', 'file_stamp', 'path_exists'].includes(command)) {
+        return Promise.reject(new Error('the disk would not say'))
+      }
+      return disk.invoke(command, args)
+    }),
   }),
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
+)
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
@@ -33,9 +30,9 @@ const PATH = `${ROOT}/a.md`
 const NOBODY = new Set<string>()
 async function opened(words: string) {
   await workspace.writesSettled()
-  d.reset()
-  d.folders.add(ROOT)
-  d.files.set(PATH, words)
+  disk.reset()
+  disk.folders.add(ROOT)
+  disk.files.set(PATH, words)
   workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   workspace.tabs = []
@@ -67,7 +64,7 @@ test('a refused note changed in place is offered again, with the words that went
   await pass()
   expect(offers).toEqual(['a [[old]]\n'])
   expect(told).toEqual(['a.md'])
-  d.files.set(PATH, 'a [[old]]\nfrom a git pull\n')
+  disk.files.set(PATH, 'a [[old]]\nfrom a git pull\n')
   const after = 'a [[new]]\n'
   change(note, after)
   const written = await workspace.saveNow(note, PATH)
@@ -87,13 +84,13 @@ test('a write that did not go down asks the account nothing new until it has', a
   await pass()
   expect(offers).toEqual(['a [[old]]\n'])
   await workspace.writesSettled()
-  await vi.waitFor(() => expect(d.files.get(PATH)).toBe(after), { timeout: 5000 })
+  await vi.waitFor(() => expect(disk.files.get(PATH)).toBe(after), { timeout: 5000 })
   await pass()
   expect(offers).toEqual(['a [[old]]\n', after])
 })
 test('a note asked for blank is not opened blank where the disk will not say whether one is there (lxorb/orden-issues#2240)', async () => {
   await opened('')
-  d.files.delete(PATH)
+  disk.files.delete(PATH)
   workspace.tabs = []
   refused.unsure = true
   await workspace.open(`${ROOT}/b.md`, { blank: true })

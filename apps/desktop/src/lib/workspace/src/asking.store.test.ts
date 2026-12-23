@@ -1,18 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const hard = new Disk()
-disk.current = hard
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const shared = vi.hoisted(() => ({ answer: null as boolean | null, asked: 0, readOnly: [] as string[] }))
 vi.mock('../../sharing/src/sharing.svelte', async (importOriginal) => {
@@ -44,13 +34,13 @@ function answers(answer: Answer) {
     return Promise.resolve(answer)
   })
 }
-const held = () => [...hard.files.keys()].sort()
+const held = () => [...disk.files.keys()].sort()
 const START = ['/space/Box/in.md', '/space/Full/one.md', '/space/Full/two.md', A, B]
 beforeEach(async () => {
-  hard.reset()
-  hard.folders.add(BOX)
-  hard.folders.add(`${ROOT}/Full`)
-  for (const path of START) hard.files.set(path, `the words of ${path}`)
+  disk.reset()
+  disk.folders.add(BOX)
+  disk.folders.add(`${ROOT}/Full`)
+  for (const path of START) disk.files.set(path, `the words of ${path}`)
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
@@ -92,8 +82,8 @@ describe('changing several files at once', () => {
     }
     const answered: Record<string, unknown> = {}
     for (const [name, refuse] of Object.entries({ ...refusals, 'it goes': () => undefined })) {
-      hard.folders.add('/away')
-      for (const path of elsewhere) hard.files.set(path, 'words')
+      disk.folders.add('/away')
+      for (const path of elsewhere) disk.files.set(path, 'words')
       workspace.changeSpaces(() => [
         { id: 's', name: 'Notes', root: ROOT },
         { id: 'away', name: 'Away', root: '/away' },

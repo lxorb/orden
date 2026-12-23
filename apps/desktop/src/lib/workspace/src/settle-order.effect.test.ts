@@ -1,18 +1,9 @@
 import { flushSync } from 'svelte'
 import { describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') return [{ name: 'Work', path: '/spaces/Work' }]
-    return held.disk?.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-held.disk = new Disk()
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { SORT_KEY } = await import('../../tree/src/api')
@@ -20,7 +11,6 @@ const ROOT = '/spaces/Work'
 const at = (name: string) => `${ROOT}/${name}`
 const shown = () => workspace.shownTree?.children.map((one) => one.name)
 async function opened(mode: string) {
-  const disk = held.disk!
   disk.reset()
   disk.folders.add(ROOT).add(at('Box'))
   for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) disk.files.set(at(`${name}.md`), `# ${name}\n`)

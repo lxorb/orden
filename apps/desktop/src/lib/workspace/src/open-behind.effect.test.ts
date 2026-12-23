@@ -1,18 +1,9 @@
 import { flushSync } from 'svelte'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') return [{ name: 'Work', path: '/spaces/Work' }]
-    return held.disk?.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-held.disk = new Disk()
+vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
@@ -28,7 +19,6 @@ const view = () => ({
   focus: document.activeElement,
 })
 beforeEach(async () => {
-  const disk = held.disk!
   disk.reset()
   disk.folders.add(ROOT)
   for (const name of ['Here.md', 'Away.md', 'Scratch.md']) disk.files.set(at(name), `# ${name}\n`)

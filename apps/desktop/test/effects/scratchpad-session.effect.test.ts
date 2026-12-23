@@ -1,19 +1,10 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
+import { disk, machine } from '../machine'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
-const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') return Promise.resolve([{ name: 'Work', path: '/spaces/Work' }])
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
+vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 const PLAN = '/spaces/Work/Plan.md'
 const PAD = '/app/Scratchpad.md'
 const draft = (path: string, doc: string, dirty: boolean) => ({
@@ -26,10 +17,8 @@ const draft = (path: string, doc: string, dirty: boolean) => ({
   scroll: 0,
 })
 test('a session’s scratchpad tab comes back, and is the scratchpad while it is open', async () => {
-  const { Disk } = await import('../disk')
-  disk.current = new Disk()
-  disk.current.files.set(PLAN, '# Plan\n')
-  disk.current.files.set(PAD, 'Old words\n')
+  disk.files.set(PLAN, '# Plan\n')
+  disk.files.set(PAD, 'Old words\n')
   localStorage.clear()
   localStorage.setItem(
     'orden:workspace',
@@ -74,6 +63,6 @@ test('a session’s scratchpad tab comes back, and is the scratchpad while it is
   expect(workspace.active?.path).toBe(PAD)
   await scratchpad.append('Added')
   expect(workspace.documentAt(PAD)?.text).toBe('Old words\nNot yet written\n\nAdded\n')
-  expect(disk.current.files.get(PAD)).toBe('Old words\nNot yet written\n\nAdded\n')
+  expect(disk.files.get(PAD)).toBe('Old words\nNot yet written\n\nAdded\n')
   expect(workspace.documentAt(PAD)?.dirty).toBe(false)
 })

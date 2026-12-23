@@ -1,25 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    if (command === 'list_spaces') {
-      return Promise.resolve(
-        [...disk.current.folders]
-          .filter((path) => /^\/spaces\/[^/]+$/.test(path))
-          .map((path) => ({ name: path.split('/').pop(), path })),
-      )
-    }
-    return disk.current.invoke(command, args)
-  },
-}))
+vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 const ending = vi.hoisted(() => ({ answer: true, asked: [] as string[][], left: [] as number[] }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-disk.current = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
 const WORK = { id: 'work', name: 'Work', root: '/spaces/Work' }
 const FOOD = { id: 'food', name: 'Food', root: '/spaces/Food' }
@@ -42,11 +26,10 @@ async function window(spaces: (typeof WORK)[], active: string | null, setsRead?:
 const fetched = async () => (await import('./sets.svelte')).sets
 const names = (tabs: readonly { kind: string; path: string | null }[]) => tabs.map((one) => one.path ?? one.kind).sort()
 beforeEach(() => {
-  const one = disk.current!
-  one.reset()
-  one.folders.add(WORK.root).add(FOOD.root)
-  one.files.set(`${WORK.root}/Plan.md`, '# Plan\n')
-  one.files.set(`${FOOD.root}/Food.md`, '# Food\n')
+  disk.reset()
+  disk.folders.add(WORK.root).add(FOOD.root)
+  disk.files.set(`${WORK.root}/Plan.md`, '# Plan\n')
+  disk.files.set(`${FOOD.root}/Food.md`, '# Food\n')
 })
 afterEach(() => vi.dynamicImportSettled())
 describe('the space on screen deleted', () => {
@@ -123,7 +106,7 @@ test('the last space deleted leaves its tabs the window’s, for the next space 
   expect(workspace.activeSpaceId).toBeNull()
   expect(workspace.tabs.every((tab) => workspace.panes.at(tab.paneId))).toBe(true)
   expect(names(workspace.tabs)).toEqual(['web'])
-  disk.current?.folders.add(FOOD.root)
+  disk.folders.add(FOOD.root)
   workspace.changeSpaces(() => [{ ...FOOD }])
   await workspace.selectSpace('food')
   expect(workspace.tabs.every((tab) => workspace.panes.at(tab.paneId))).toBe(true)
@@ -156,7 +139,7 @@ describe('a running shell in the space being deleted, which the sheet says nothi
     const { prompt } = await import('../../ui-kit/src/prompt.svelte')
     vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
     const { deleteSpace } = await import('../../spaces/src/api')
-    const refusing = refused && vi.spyOn(disk.current!, 'invoke').mockRejectedValue(new Error('in use'))
+    const refusing = refused && vi.spyOn(disk, 'invoke').mockRejectedValue(new Error('in use'))
     await deleteSpace(workspace.spaces[0] ?? WORK)
     if (refusing) refusing.mockRestore()
     return workspace
@@ -185,7 +168,7 @@ test('a space the disk would not delete is not ended on the account (lxorb/orden
   const { sync } = await import('../../sync-store/src/api')
   const forget = vi.spyOn(sync, 'forget').mockResolvedValue()
   const { deleteSpace } = await import('../../spaces/src/api')
-  const refusing = vi.spyOn(disk.current!, 'invoke').mockRejectedValue(new Error('in use'))
+  const refusing = vi.spyOn(disk, 'invoke').mockRejectedValue(new Error('in use'))
   await deleteSpace(WORK)
   refusing.mockRestore()
   expect(forget).not.toHaveBeenCalled()

@@ -1,23 +1,21 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../machine'
 
-const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'scratchpad_path') return Promise.resolve(PAD)
-    if (command === 'list_spaces') return Promise.resolve([])
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
+vi.mock('../../src/lib/platform/src/tauri', (original) =>
+  machine(original, {
+    isDesktop: false,
+    invoke: (command: string, args?: Record<string, unknown>) => {
+      if (command === 'scratchpad_path') return Promise.resolve(PAD)
+      if (command === 'list_spaces') return Promise.resolve([])
+      return disk.invoke(command, args)
+    },
+  }),
+)
 const PAD = '/app/Scratchpad.md'
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 Element.prototype.scrollIntoView = () => undefined
-const { Disk } = await import('../disk')
 const { Titlebar } = await import('../../src/lib/titlebar/src/api')
 const { default: Sidebar } = await import('../../src/lib/sidebar/src/Sidebar.svelte')
 await (await import('../sidebar-parts')).registerSidebarParts()
@@ -33,8 +31,7 @@ type MenuEntry = import('../../src/lib/ui-kit/src/menu-item').MenuEntry
 let target: HTMLElement
 let undo: (() => void)[] = []
 beforeEach(() => {
-  disk.current = new Disk()
-  disk.current.files.set(PAD, 'First thought\n')
+  disk.files.set(PAD, 'First thought\n')
   workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   workspace.activeSpaceId = 'work'
   shown.on = false
@@ -173,19 +170,17 @@ test('what is typed is written as the card goes, and an append lands in the card
   view?.dispatch({ changes: { from: view.state.doc.length, insert: 'Second' } })
   await scratchpad.append('From the quick question')
   expect(view?.state.doc.toString()).toBe('First thought\nSecond\n\nFrom the quick question\n')
-  expect(disk.current?.files.get(PAD)).toBe('First thought\nSecond\n\nFrom the quick question\n')
+  expect(disk.files.get(PAD)).toBe('First thought\nSecond\n\nFrom the quick question\n')
   view?.dispatch({ changes: { from: 0, insert: '# ' } })
   for (const one of undo) one()
   undo = []
-  await vi.waitFor(() =>
-    expect(disk.current?.files.get(PAD)).toBe('# First thought\nSecond\n\nFrom the quick question\n'),
-  )
+  await vi.waitFor(() => expect(disk.files.get(PAD)).toBe('# First thought\nSecond\n\nFrom the quick question\n'))
   expect(shown.view).toBe(null)
 })
 test('what another window wrote is in the card, in what this window sends and in what it writes', async () => {
   shown.show()
   await card()
-  disk.current?.files.set(PAD, 'First thought\nFrom the other window\n')
+  disk.files.set(PAD, 'First thought\nFrom the other window\n')
   expect(await scratchpad.onDisk()).toBe('First thought\nFrom the other window\n')
   shown.view?.dispatch({ changes: { from: 0, insert: '# ' } })
   expect(await scratchpad.onDisk()).toBe('# First thought\nFrom the other window\n')
@@ -199,13 +194,13 @@ test("an agent's edit lands in the card around the caret, and a stale one is ref
   expect(await scratchpad.replace('First thought\n', [{ from: 0, to: 0, insert: '> ' }])).toBe(true)
   expect(view?.state.doc.toString()).toBe('> First thought\n')
   expect(view?.state.selection.main.head).toBe(7)
-  expect(disk.current?.files.get(PAD)).toBe('> First thought\n')
+  expect(disk.files.get(PAD)).toBe('> First thought\n')
   expect(await scratchpad.replace('First thought\n', [{ from: 0, to: 5, insert: '' }])).toBe(false)
   expect(view?.state.doc.toString()).toBe('> First thought\n')
 })
 test("with the card away, an agent's edit is written to the file", async () => {
   expect(await scratchpad.replace('First thought\n', [{ from: 14, to: 14, insert: 'More\n' }])).toBe(true)
-  expect(disk.current?.files.get(PAD)).toBe('First thought\nMore\n')
+  expect(disk.files.get(PAD)).toBe('First thought\nMore\n')
 })
 const A_FILES_ROWS = ['Move to space', 'Rename', 'Show in the file list', 'Duplicate']
 const labels = (entries: readonly MenuEntry[]) => entries.flatMap((one) => (one ? [one.label] : []))
@@ -229,7 +224,7 @@ test('a right click on the scratchpad’s tab offers nothing, Move to space leas
 })
 test("a note in a space keeps the rows the scratchpad's switch leaves out", async () => {
   workspace.changeSpaces(() => TWO_SPACES)
-  disk.current?.files.set('/spaces/Work/Plan.md', '# Plan\n')
+  disk.files.set('/spaces/Work/Plan.md', '# Plan\n')
   await workspace.loadTree()
   await workspace.openEntry('/spaces/Work/Plan.md')
   const plan = workspace.tabs.find((one) => one.path === '/spaces/Work/Plan.md')
@@ -242,8 +237,8 @@ test("a note in a space keeps the rows the scratchpad's switch leaves out", asyn
   expect(rows).not.toContain('Move to space')
 })
 test('a scratchpad that will not read is never opened empty', async () => {
-  disk.current?.files.set(PAD, 'a year of notes\n')
-  disk.current?.unreadable.add(PAD)
+  disk.files.set(PAD, 'a year of notes\n')
+  disk.unreadable.add(PAD)
   const { unread } = await import('../../src/lib/workspace/src/notices.svelte')
   shown.show()
   const column = document.createElement('div')
@@ -256,6 +251,6 @@ test('a scratchpad that will not read is never opened empty', async () => {
   expect(shown.on).toBe(false)
   expect(shown.view).toBe(null)
   expect(column.querySelector('.cm-content')).toBe(null)
-  expect(disk.current?.files.get(PAD)).toBe('a year of notes\n')
+  expect(disk.files.get(PAD)).toBe('a year of notes\n')
   unread.dismiss()
 })

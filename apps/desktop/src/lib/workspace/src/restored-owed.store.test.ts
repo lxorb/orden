@@ -1,18 +1,9 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 import type { Session } from '../../session/src/api'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-disk.current = new Disk()
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 const { workspace } = await import('./workspace.svelte')
@@ -52,9 +43,8 @@ const single = (one: object) => ({
 })
 beforeEach(async () => {
   await workspace.writesSettled()
-  const one = disk.current!
-  one.reset()
-  one.folders.add(ROOT)
+  disk.reset()
+  disk.folders.add(ROOT)
   workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   workspace.tabs = []
@@ -68,7 +58,7 @@ test('one note in two panes whose file has gone comes back as one draft', async 
   expect(workspace.tabs[0]?.path).toBeNull()
 })
 test('a restored tab fetches across for its write, and takes in what the file said since', async () => {
-  disk.current?.files.set(PATH, 'base\n')
+  disk.files.set(PATH, 'base\n')
   const { startAcross } = await import('./across')
   const { fetchAcross } = await import('../../documents/src/api')
   let fetched = 0
@@ -77,45 +67,45 @@ test('a restored tab fetches across for its write, and takes in what the file sa
     return startAcross()
   })
   await workspace.applyLayout(single(tab({})) as never, false)
-  disk.current?.files.set(PATH, 'base\nnewer\n')
-  await vi.waitFor(() => expect(disk.current?.files.get(PATH)).toContain('typed'), {
+  disk.files.set(PATH, 'base\nnewer\n')
+  await vi.waitFor(() => expect(disk.files.get(PATH)).toContain('typed'), {
     timeout: 3_000,
   })
   expect(fetched).toBe(1)
-  expect(disk.current?.files.get(PATH)).toContain('newer')
+  expect(disk.files.get(PATH)).toContain('newer')
 })
 test('a key typed in a restored tab lands, with the words it came back with', async () => {
-  disk.current?.files.set(PATH, 'base\n')
+  disk.files.set(PATH, 'base\n')
   await workspace.applyLayout(single(tab({})) as never, false)
   const note = workspace.tabs[0]?.note
   if (!note) throw new Error('no note')
   const end = note.live.text.length
   note.live.edit([{ from: end, to: end, insert: 'key\n' }], { userEvent: 'input' })
   await workspace.writesSettled()
-  expect(disk.current?.files.get(PATH)).toBe('base\ntyped\nkey\n')
+  expect(disk.files.get(PATH)).toBe('base\ntyped\nkey\n')
 })
 test('closing it lets it go', async () => {
-  disk.current?.files.set(PATH, 'base\n')
+  disk.files.set(PATH, 'base\n')
   await workspace.loadTree()
   await workspace.applyLayout(single(tab({})) as never, false)
   const id = workspace.tabs[0]?.id
   if (!id) throw new Error('no tab')
   workspace.close(id)
   await workspace.writesSettled()
-  expect(disk.current?.files.get(PATH)).toBe('base\ntyped\n')
+  expect(disk.files.get(PATH)).toBe('base\ntyped\n')
 })
 test('words typed in a note this launch opened do not wait for anybody', async () => {
-  disk.current?.files.set(PATH, 'base\n')
+  disk.files.set(PATH, 'base\n')
   await workspace.loadTree()
   await workspace.open(PATH)
   const note = workspace.tabs[0]?.note
   if (!note) throw new Error('no note')
   note.replace('base\nnew\n')
   await workspace.writesSettled()
-  expect(disk.current?.files.get(PATH)).toBe('base\nnew\n')
+  expect(disk.files.get(PATH)).toBe('base\nnew\n')
 })
 test('a tab closed within the pause: once the write has landed the entry holds no words', async () => {
-  disk.current?.files.set(PATH, 'base\n')
+  disk.files.set(PATH, 'base\n')
   await workspace.loadTree()
   await workspace.open(PATH)
   const tab = workspace.tabs[0]!
@@ -123,7 +113,7 @@ test('a tab closed within the pause: once the write has landed the entry holds n
   const { id } = tab
   workspace.close(id)
   await workspace.writesSettled()
-  expect(disk.current?.files.get(PATH)).toBe('base\nCHANGED-MY-MIND\n')
+  expect(disk.files.get(PATH)).toBe('base\nCHANGED-MY-MIND\n')
   const session = JSON.parse((workspace.persist(), localStorage.getItem('orden:workspace')) ?? 'null') as {
     closed?: { draft: { dirty: boolean; doc: string } }[]
   } | null
@@ -137,7 +127,7 @@ test('words whose write waits for an answer are in the session once another note
   const { writesAsTold } = await import('../../../../test/writes-as-told')
   const [touch, was] = [vi.spyOn(viewport, 'touch', 'get').mockReturnValue(true), acrossNow()]
   await workspace.restore()
-  disk.current?.files.set(PATH, 'base\n').set(`${ROOT}/b.md`, 'other\n')
+  disk.files.set(PATH, 'base\n').set(`${ROOT}/b.md`, 'other\n')
   await workspace.loadTree()
   try {
     meetAcross({ ...writesAsTold, writing: () => Promise.resolve(null) })

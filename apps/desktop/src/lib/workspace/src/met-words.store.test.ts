@@ -1,22 +1,19 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 const versions = vi.hoisted(() => [] as string[])
 const slow = vi.hoisted(() => ({ hold: null as Promise<void> | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'snapshot_note') versions.push(String(args?.content))
-    if (command === 'read_note' && slow.hold) await slow.hold
-    return disk.current!.invoke(command, args)
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'snapshot_note') versions.push(String(args?.content))
+      if (command === 'read_note' && slow.hold) await slow.hold
+      return disk.invoke(command, args)
+    }),
   }),
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
+)
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
@@ -44,9 +41,9 @@ const layout = (...tabs: object[]) =>
 beforeEach(async () => {
   await workspace.writesSettled()
   slow.hold = null
-  d.reset()
-  d.folders.add(ROOT)
-  d.files.set(PATH, 'base\n')
+  disk.reset()
+  disk.folders.add(ROOT)
+  disk.files.set(PATH, 'base\n')
   versions.length = 0
   workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
@@ -59,7 +56,7 @@ describe('unwritten words meeting an open document', () => {
     await workspace.open(PATH)
     await workspace.applyLayout(layout(tab()), false)
     await workspace.writesSettled()
-    expect(d.files.get(PATH)).toBe('base\ntyped\n')
+    expect(disk.files.get(PATH)).toBe('base\ntyped\n')
     expect(workspace.tabs).toHaveLength(1)
     expect(workspace.tabs[0]?.note.latest).toBe('base\ntyped\n')
     expect(versions).toContain('base\n')
@@ -73,7 +70,7 @@ describe('unwritten words meeting an open document', () => {
     go()
     await Promise.all([opening, arriving])
     await workspace.writesSettled()
-    expect(d.files.get(PATH)).toBe('base\ntyped\n')
+    expect(disk.files.get(PATH)).toBe('base\ntyped\n')
   })
   test('a closed entry reopened over the same note opened again, and it is spent', async () => {
     await workspace.loadTree()
@@ -81,7 +78,7 @@ describe('unwritten words meeting an open document', () => {
     await workspace.open(PATH)
     await workspace.reopenClosed()
     await workspace.writesSettled()
-    expect(d.files.get(PATH)).toBe('base\ntyped\n')
+    expect(disk.files.get(PATH)).toBe('base\ntyped\n')
     expect(workspace.closed.stack).toHaveLength(0)
   })
   test('a closed tab reopened over the note open again in its strip leaves one tab of it', async () => {
@@ -93,13 +90,13 @@ describe('unwritten words meeting an open document', () => {
     await workspace.writesSettled()
     expect(workspace.tabs.filter((one) => one.path === PATH)).toEqual([open])
     expect(workspace.active).toBe(open)
-    expect(d.files.get(PATH)).toBe('base\ntyped\n')
+    expect(disk.files.get(PATH)).toBe('base\ntyped\n')
   })
   test('a closed entry of another space goes back there, and meets the note open in it', async () => {
     const OTHER = '/spaces/Two'
     const THERE = `${OTHER}/a.md`
-    d.folders.add(OTHER)
-    d.files.set(THERE, 'base\n')
+    disk.folders.add(OTHER)
+    disk.files.set(THERE, 'base\n')
     workspace.changeSpaces(() => [...workspace.spaces, { id: 'two', name: 'Two', root: OTHER }])
     await workspace.showSpace('two')
     await workspace.open(THERE)
@@ -111,7 +108,7 @@ describe('unwritten words meeting an open document', () => {
     expect(workspace.activeSpaceId).toBe('two')
     expect(workspace.active?.note).toBe(open)
     expect(open.latest).toBe('base\ntyped\n')
-    expect(d.files.get(THERE)).toBe('base\ntyped\n')
+    expect(disk.files.get(THERE)).toBe('base\ntyped\n')
     expect(workspace.closed.stack).toHaveLength(0)
     await workspace.showSpace('one')
   })
@@ -120,14 +117,14 @@ describe('unwritten words meeting an open document', () => {
     workspace.tabs[0]!.note.replace('intro\nbase\n')
     await workspace.applyLayout(layout(tab()), false)
     await workspace.writesSettled()
-    expect(d.files.get(PATH)).toBe('intro\nbase\ntyped\n')
+    expect(disk.files.get(PATH)).toBe('intro\nbase\ntyped\n')
   })
   test('words already in the open document are not written twice', async () => {
-    d.files.set(PATH, 'base\ntyped\nmore\n')
+    disk.files.set(PATH, 'base\ntyped\nmore\n')
     await workspace.open(PATH)
     await workspace.applyLayout(layout(tab()), false)
     await workspace.writesSettled()
-    expect(d.files.get(PATH)).toBe('base\ntyped\nmore\n')
+    expect(disk.files.get(PATH)).toBe('base\ntyped\nmore\n')
     expect(workspace.tabs).toHaveLength(1)
     expect(workspace.tabs[0]?.dirty).toBe(false)
   })
@@ -137,14 +134,14 @@ describe('unwritten words meeting an open document', () => {
     delete (bare as { base?: string }).base
     await workspace.applyLayout(layout(bare), false)
     await workspace.writesSettled()
-    expect(d.files.get(PATH)).toBe('base\n')
+    expect(disk.files.get(PATH)).toBe('base\n')
     const words = workspace.tabs.map((one) => [one.path, one.note.latest])
     expect(words).toContainEqual([PATH, 'base\n'])
     expect(words).toContainEqual([null, 'base\ntyped\n'])
   })
   test('a plane does not merge: its words stay as a draft beside the open one', async () => {
     const plane = `${ROOT}/p.canvas`
-    d.files.set(plane, '{"nodes":[],"edges":[]}')
+    disk.files.set(plane, '{"nodes":[],"edges":[]}')
     await workspace.loadTree()
     await workspace.open(plane)
     const words = '{"nodes":[{"id":"x"}],"edges":[]}'
@@ -153,22 +150,22 @@ describe('unwritten words meeting an open document', () => {
       false,
     )
     await workspace.writesSettled()
-    expect(d.files.get(plane)).toBe('{"nodes":[],"edges":[]}')
+    expect(disk.files.get(plane)).toBe('{"nodes":[],"edges":[]}')
     expect(workspace.tabs.map((one) => one.note.latest)).toContain(words)
   })
   test('two panes of one note that came back are one document, its words once', async () => {
-    d.files.set(PATH, 'base\nelsewhere\n')
+    disk.files.set(PATH, 'base\nelsewhere\n')
     await workspace.applyLayout(layout(tab(), tab()), false)
     await workspace.writesSettled()
     const notes = new Set(workspace.tabs.map((one) => one.note))
     expect(notes.size).toBe(1)
-    const file = d.files.get(PATH)!
+    const file = disk.files.get(PATH)!
     expect(file.match(/typed/g)).toHaveLength(1)
     expect(file).toContain('elsewhere')
   })
   test('a note clicked and typed in a launch, then a kill: two tabs of it fold into one', async () => {
     const other = `${ROOT}/z.md`
-    d.files.set(other, 'z\n')
+    disk.files.set(other, 'z\n')
     await workspace.loadTree()
     await workspace.applyLayout(
       layout(
@@ -180,7 +177,7 @@ describe('unwritten words meeting an open document', () => {
     )
     await workspace.writesSettled()
     expect(workspace.tabs.map((one) => one.path)).toEqual([other, PATH])
-    const file = d.files.get(PATH)!
+    const file = disk.files.get(PATH)!
     expect(file).toContain('typed')
     expect(file).toContain('more')
   })
@@ -226,13 +223,13 @@ describe('unwritten words meeting an open document', () => {
     workspace.closed.restore([{ paneId: workspace.panes.focusedId, at: 0, draft: tab({ share: note.key }) }])
     await workspace.reopenClosed()
     await workspace.writesSettled()
-    expect(d.files.get(PATH)).toBe('base\n')
+    expect(disk.files.get(PATH)).toBe('base\n')
   })
   test('a landed write of the same words spends an entry of the run before', async () => {
     workspace.closed.restore([{ paneId: workspace.panes.focusedId, at: 0, draft: tab() }])
     await workspace.applyLayout(layout(tab()), false)
     await workspace.writesSettled()
-    expect(d.files.get(PATH)).toBe('base\ntyped\n')
+    expect(disk.files.get(PATH)).toBe('base\ntyped\n')
     expect(workspace.closed.stack[0]?.draft.dirty).toBe(false)
   })
 })

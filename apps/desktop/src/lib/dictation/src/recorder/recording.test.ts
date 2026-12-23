@@ -1,37 +1,37 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../../test/machine'
+import { memoryStorage } from '../../../../../test/disk'
 import { fakeLocks } from '../../../../../test/fake-locks'
 import { serveSyncStore } from '../../../../../test/sync-store'
 import type { Piece } from './pieces'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../../test/disk').Disk | null, full: false }))
 const microphone = vi.hoisted(() => ({
   piece: null as ((blob: Blob, type: string) => void) | null,
   full: undefined as (() => void) | undefined,
   opens: Promise.resolve(),
 }))
+const room = { full: false }
 const said = vi.hoisted(() => [] as string[])
-vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
-    const at = disk.current
-    if (!at) throw new Error('no disk')
-    if (command !== 'save_asset') return at.invoke(command, args)
-    if (disk.full) return Promise.reject(new Error('no space left on device'))
-    const words = [...(args.bytes as Uint8Array)].join(' ')
-    const [stem, extension] = String(args.name).split('.')
-    const beside = String(args.notePath).replace(/[^/]*$/, String(args.folder))
-    for (let n = 1; ; n++) {
-      const name = `${n === 1 ? stem : `${stem} ${n}`}.${extension}`
-      const path = `${beside}/${name}`
-      if (at.files.has(path) && at.files.get(path) !== words) continue
-      at.files.set(path, words)
-      return Promise.resolve(`${String(args.folder)}/${name}`)
-    }
-  },
-}))
+vi.mock('../../../platform/src/tauri', (original) =>
+  machine(original, {
+    isDesktop: false,
+    invoke: (command: string, args: Record<string, unknown> = {}) => {
+      if (command !== 'save_asset') return disk.invoke(command, args)
+      if (room.full) return Promise.reject(new Error('no space left on device'))
+      const words = [...(args.bytes as Uint8Array)].join(' ')
+      const [stem, extension] = String(args.name).split('.')
+      const beside = String(args.notePath).replace(/[^/]*$/, String(args.folder))
+      for (let n = 1; ; n++) {
+        const name = `${n === 1 ? stem : `${stem} ${n}`}.${extension}`
+        const path = `${beside}/${name}`
+        if (disk.files.has(path) && disk.files.get(path) !== words) continue
+        disk.files.set(path, words)
+        return Promise.resolve(`${String(args.folder)}/${name}`)
+      }
+    },
+  }),
+)
 vi.mock('./microphone', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./microphone')>()),
   listen: async (piece: (blob: Blob, type: string) => void, full?: () => void) => {
@@ -45,9 +45,6 @@ vi.mock('@orden/contracts', async (importOriginal) => ({
   sayNotice: (words: string) => void said.push(words),
 }))
 vi.stubGlobal('navigator', { userAgent: '', locks: fakeLocks() })
-const { Disk, memoryStorage } = await import('../../../../../test/disk')
-const files = new Disk()
-disk.current = files
 vi.stubGlobal('localStorage', memoryStorage())
 const { acrossStarting, workspace } = await import('../../../workspace/src/api')
 await (await acrossStarting()).startAcross()
@@ -73,17 +70,17 @@ serveSyncStore({ remoteIdFor: (root) => store.ids[root] ?? null })
 const left = (whose: string | null = null) => pieces.recordings(whose)
 const kept = async (whose: string | null = null) => (await pieces.of((await left(whose))[0] ?? '')).length
 const sounds = (root = '/space') =>
-  [...files.files].filter(([path]) => path.startsWith(`${root}/assets/`)).map(([, words]) => words)
-const embeds = (path = NOTE) => files.files.get(path)?.match(/!\[\[recording-[^\]]+\.weba\]\]/g)?.length ?? 0
+  [...disk.files].filter(([path]) => path.startsWith(`${root}/assets/`)).map(([, words]) => words)
+const embeds = (path = NOTE) => disk.files.get(path)?.match(/!\[\[recording-[^\]]+\.weba\]\]/g)?.length ?? 0
 async function taking() {
   const note = workspace.active?.note
   if (!note) throw new Error('no note is open')
   return take(note, NOTE, () => undefined)
 }
 beforeEach(async () => {
-  files.reset()
-  files.files.set(NOTE, '# Lecture\n')
-  Object.assign(disk, { full: false })
+  disk.reset()
+  disk.files.set(NOTE, '# Lecture\n')
+  room.full = false
   microphone.opens = Promise.resolve()
   said.length = 0
   account.user = null
@@ -121,10 +118,10 @@ test('a recording whose note is gone is kept as a file where the note was', asyn
   await vi.waitFor(async () => expect(await kept()).toBe(2))
   died.letGo()
   workspace.tabs = []
-  files.files.delete(NOTE)
+  disk.files.delete(NOTE)
   await finishLeft()
   expect(sounds()).toEqual(['1'])
-  expect(files.files.has(NOTE)).toBe(false)
+  expect(disk.files.has(NOTE)).toBe(false)
   expect(said).toEqual([expect.stringMatching(/^Saved to recording-.*\.weba$/)])
   expect(await left()).toEqual([])
 })
@@ -134,7 +131,7 @@ test('a recording whose space is gone is kept as a file in the space that is ope
   await vi.waitFor(async () => expect(await kept()).toBe(2))
   died.letGo()
   workspace.tabs = []
-  files.files.delete(NOTE)
+  disk.files.delete(NOTE)
   workspace.changeSpaces(() => [{ id: 'o', name: 'Other', root: '/other' }])
   workspace.activeSpaceId = 'o'
   await finishLeft()
@@ -220,10 +217,10 @@ test('a recording made without an account is finished in its note after somebody
   account.user = ANNA
   store.ids = { '/space': 'r1' }
   listing(remote('r1', false))
-  files.files.delete(NOTE)
+  disk.files.delete(NOTE)
   await finishLeft()
   expect(sounds()).toEqual([])
-  files.files.set(NOTE, '# Lecture\n')
+  disk.files.set(NOTE, '# Lecture\n')
   await finishLeft()
   expect(sounds()).toEqual(['1'])
   expect(embeds()).toBe(1)
@@ -282,11 +279,11 @@ test('a second recording does not start while the first is being saved', async (
 test('a full disk at the stop loses nothing: the recording is finished at the next start', async () => {
   await recorder.start()
   hand(1)
-  disk.full = true
+  room.full = true
   await recorder.stop()
   expect(recorder.on).toBe(false)
   expect(said).toEqual(['That recording could not be saved.'])
-  disk.full = false
+  room.full = false
   await finishLeft()
   expect(sounds()).toEqual(['1'])
   expect(embeds()).toBe(1)

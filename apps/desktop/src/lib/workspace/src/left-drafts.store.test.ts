@@ -1,23 +1,9 @@
 import { expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') {
-      return [
-        { name: 'One', path: '/spaces/One' },
-        { name: 'Two', path: '/spaces/Two' },
-      ]
-    }
-    return held.disk?.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-held.disk = new Disk()
-held.disk.folders.add('/spaces/One').add('/spaces/Two')
+vi.mock('../../platform/src/tauri', (original) => machine(original))
+disk.folders.add('/spaces/One').add('/spaces/Two')
 vi.stubGlobal('localStorage', memoryStorage())
 function fakeLocks(): LockManager {
   return {

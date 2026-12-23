@@ -1,15 +1,8 @@
 import { describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => disk.current!.invoke(command, args),
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
@@ -17,9 +10,9 @@ const docs = await import('./index')
 const { forReader } = await import('../../platform/src/api')
 async function fresh(files: Record<string, string>) {
   await workspace.writesSettled()
-  d.reset()
-  d.folders.add('/s')
-  for (const [path, words] of Object.entries(files)) d.files.set(path, words)
+  disk.reset()
+  disk.folders.add('/s')
+  for (const [path, words] of Object.entries(files)) disk.files.set(path, words)
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
@@ -53,11 +46,11 @@ describe('a note deleted and another made at its name', () => {
     await docs.notes.editNote(agent, { path: 'n.md' }, [{ at: { quote: 'old' }, replace: 'OLD' }])
     const oldId = docs.tracksOf(agent.id).get('/s/n.md')?.ids[0]
     if (!oldId) throw new Error('no edit')
-    const before = d.files.get('/s/n.md')
+    const before = disk.files.get('/s/n.md')
     await workspace.remove('/s/n.md', false)
     expect(docs.tracksOf(agent.id).size).toBe(0)
     expect(docs.tracksAside(agent.id).map(([path]) => path)).toEqual(['/s/n.md'])
-    d.files.set('/s/n.md', '# new\n\nfresh words\n')
+    disk.files.set('/s/n.md', '# new\n\nfresh words\n')
     await workspace.fileCame('/s/n.md', 'file')
     await workspace.loadTree()
     expect(docs.tracksOf(agent.id).size).toBe(0)
@@ -67,12 +60,12 @@ describe('a note deleted and another made at its name', () => {
     if (!newId) throw new Error('no edit')
     expect(track.ids).toEqual([newId])
     await docs.undoSomeIn(agent, '/s/n.md', new Set([newId]))
-    expect(d.files.get('/s/n.md')).toBe('# new\n\nfresh words\n')
+    expect(disk.files.get('/s/n.md')).toBe('# new\n\nfresh words\n')
     await workspace.remove('/s/n.md', false)
-    d.files.set('/s/n.md', before ?? '')
+    disk.files.set('/s/n.md', before ?? '')
     await workspace.fileCame('/s/n.md', 'file')
     expect(docs.tracksOf(agent.id).get('/s/n.md')?.ids).toEqual([oldId])
     await docs.undoSomeIn(agent, '/s/n.md', new Set([oldId]))
-    expect(d.files.get('/s/n.md')).toBe('# n\n\nold words\n')
+    expect(disk.files.get('/s/n.md')).toBe('# n\n\nold words\n')
   })
 })

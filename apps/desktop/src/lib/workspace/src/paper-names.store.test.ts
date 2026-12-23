@@ -1,25 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-disk.current = new Disk(true)
+vi.mock('../../platform/src/tauri', (original) => machine(original))
+disk.folds = true
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 const ROOT = '/space'
 describe('a notebook’s name', () => {
   beforeEach(async () => {
-    const one = disk.current!
-    one.reset()
-    one.files.set(`${ROOT}/Report.pages.pdf`, '%PDF-1.7\n')
+    disk.reset()
+    disk.files.set(`${ROOT}/Report.pages.pdf`, '%PDF-1.7\n')
     workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
     workspace.activeSpaceId = 's'
     workspace.tabs = []

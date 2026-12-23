@@ -1,28 +1,17 @@
-import { scanNote } from '@orden/scan/note'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from './machine'
+import { memoryStorage } from './disk'
 
-const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk }))
 const assets: unknown[] = []
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
-    if (command === 'save_asset') {
-      assets.push(args.folder, args.bytes instanceof Uint8Array)
+vi.mock('../src/lib/platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: (command: string, args?: Record<string, unknown>) => {
+      if (command !== 'save_asset') return disk.invoke(command, args)
+      assets.push(args?.folder, args?.bytes instanceof Uint8Array)
       return Promise.resolve('../assets/clip.pdf')
-    }
-    if (command !== 'scan_links') return held.disk.invoke(command, args)
-    const root = `${String(args.root)}/`
-    const own = [...held.disk.files].flatMap(([path, words]) =>
-      path.startsWith(root) ? [[path.slice(root.length), words] as const] : [],
-    )
-    return Promise.resolve({
-      notes: own.filter(([path]) => path.endsWith('.md')).map(([path, words]) => scanNote(path, words)),
-      files: own.filter(([path]) => !path.endsWith('.md')).map(([path]) => path),
-    })
-  },
-}))
+    },
+  }),
+)
 const searched: string[] = []
 vi.mock('../src/lib/search/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/search/src/api')>()),
@@ -32,8 +21,7 @@ vi.mock('../src/lib/search/src/api', async (importOriginal) => ({
     return Promise.resolve({ ended: 'whole', hits: [hit] })
   },
 }))
-const { Disk, memoryStorage } = await import('./disk')
-const { files } = (held.disk = new Disk())
+const { files } = disk
 vi.stubGlobal('localStorage', memoryStorage())
 await import('../src/lib/chats-client/src/view/host-here')
 const { workspace, storeBeside } = await import('../src/lib/workspace/src/api')
@@ -53,7 +41,7 @@ const goTo = async (id: string, root: string) => {
   await workspace.loadTree()
 }
 beforeEach(async () => {
-  held.disk.reset()
+  disk.reset()
   files.set(NOTE, '# Note\n\n[[Plan]] and [[Only A]]\n')
   files.set(`${A}/Plan.md`, '# Plan of A\n\nthe plan here\n')
   files.set(`${A}/Only A.md`, '# Only A\n')

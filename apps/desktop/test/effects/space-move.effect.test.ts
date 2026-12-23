@@ -1,30 +1,27 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../machine'
 import { firstStart } from '../window-lives'
 
-const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
 const histories = vi.hoisted(() => [] as string[])
 const SPACES = [
   { name: 'Work', path: '/spaces/Work' },
   { name: 'Home', path: '/spaces/Home' },
   { name: 'Uni', path: '/spaces/Uni' },
 ]
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') return Promise.resolve(SPACES)
-    if (command.startsWith('terminal_history')) {
-      histories.push(`${command.slice('terminal_history_'.length)} ${String(args?.space)}`)
-      return Promise.resolve(null)
-    }
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk } = await import('../disk')
-disk.current = new Disk()
+vi.mock('../../src/lib/platform/src/tauri', (original) =>
+  machine(original, {
+    isDesktop: false,
+    invoke: (command: string, args?: Record<string, unknown>) => {
+      if (command === 'list_spaces') return Promise.resolve(SPACES)
+      if (command.startsWith('terminal_history')) {
+        histories.push(`${command.slice('terminal_history_'.length)} ${String(args?.space)}`)
+        return Promise.resolve(null)
+      }
+      return disk.invoke(command, args)
+    },
+  }),
+)
 const { workspace } = await import('../../src/lib/workspace/src/api')
 await (await (await import('../../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 await import('../../src/lib/workspace-ports')
@@ -51,17 +48,14 @@ const blank = (words: string) => {
   return draft
 }
 const files = () => {
-  if (!disk.current) throw new Error('no disk')
-  return disk.current.files
+  return disk.files
 }
 beforeEach(async () => {
-  const one = disk.current
-  if (!one) throw new Error('no disk')
-  one.reset()
-  one.files.set(PLAN, '# Plan\n')
-  one.files.set(IDEAS, '# Ideas\n')
-  one.files.set(FOOD, '# Food\n')
-  one.folders.add('/spaces/Home')
+  disk.reset()
+  disk.files.set(PLAN, '# Plan\n')
+  disk.files.set(IDEAS, '# Ideas\n')
+  disk.files.set(FOOD, '# Food\n')
+  disk.folders.add('/spaces/Home')
   histories.length = 0
   vi.spyOn(prompt, 'choose').mockResolvedValue('file')
   workspace.changeSpaces(() => [

@@ -1,23 +1,16 @@
 import { describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => disk.current!.invoke(command, args),
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { failed } = await import('./notices.svelte')
 async function fresh(files: Record<string, string>) {
   await workspace.writesSettled()
-  d.reset()
-  d.folders.add('/s')
-  for (const [path, words] of Object.entries(files)) d.files.set(path, words)
+  disk.reset()
+  disk.folders.add('/s')
+  for (const [path, words] of Object.entries(files)) disk.files.set(path, words)
   workspace.tabs = []
   workspace.undone.stack = []
   workspace.undone.ahead = []
@@ -29,7 +22,7 @@ async function fresh(files: Record<string, string>) {
 async function spaceRenamed(to: string) {
   const space = workspace.spaces[0]!
   const from = space.root
-  await d.invoke('rename_note', { from, to })
+  await disk.invoke('rename_note', { from, to })
   space.root = to
   await workspace.fileMoved(from, to, 'space')
   await workspace.loadTree()
@@ -40,8 +33,8 @@ describe('undo after the space was renamed', () => {
     await workspace.remove('/s/x.md', false)
     await spaceRenamed('/t')
     await workspace.undoFileAction()
-    expect(d.files.get('/t/x.md')).toBe('words\n')
-    expect([...d.files.keys()]).toEqual(['/t/x.md'])
+    expect(disk.files.get('/t/x.md')).toBe('words\n')
+    expect([...disk.files.keys()]).toEqual(['/t/x.md'])
   })
   test('renamed away and back, a delete comes back at its own name', async () => {
     await fresh({ '/s/x.md': 'words\n' })
@@ -49,21 +42,21 @@ describe('undo after the space was renamed', () => {
     await spaceRenamed('/t')
     await spaceRenamed('/s')
     await workspace.undoFileAction()
-    expect([...d.files.keys()]).toEqual(['/s/x.md'])
+    expect([...disk.files.keys()]).toEqual(['/s/x.md'])
   })
   test('a rename goes back, and nothing is left on top', async () => {
     await fresh({ '/s/x.md': 'words\n' })
     await workspace.rename('/s/x.md', 'y.md')
     await spaceRenamed('/t')
     await workspace.undoFileAction()
-    expect([...d.files.keys()]).toEqual(['/t/x.md'])
+    expect([...disk.files.keys()]).toEqual(['/t/x.md'])
     expect(workspace.undone.last).toBeUndefined()
     expect(failed.now).toBe(null)
   })
   test('a step of a file moved in another window follows it', async () => {
     await fresh({ '/s/x.md': 'words\n' })
     await workspace.rename('/s/x.md', 'y.md')
-    await d.invoke('rename_note', { from: '/s/y.md', to: '/s/z.md' })
+    await disk.invoke('rename_note', { from: '/s/y.md', to: '/s/z.md' })
     await workspace.fileOps.tell({
       op: 'moved',
       from: '/s/y.md',
@@ -73,7 +66,7 @@ describe('undo after the space was renamed', () => {
       heard: true,
     })
     await workspace.undoFileAction()
-    expect([...d.files.keys()]).toEqual(['/s/x.md'])
+    expect([...disk.files.keys()]).toEqual(['/s/x.md'])
   })
   test('a move of its own leaves the steps under it as they were', async () => {
     await fresh({ '/s/x.md': 'words\n' })
@@ -81,7 +74,7 @@ describe('undo after the space was renamed', () => {
     await workspace.rename('/s/y.md', 'z.md')
     await workspace.undoFileAction()
     await workspace.undoFileAction()
-    expect([...d.files.keys()]).toEqual(['/s/x.md'])
+    expect([...disk.files.keys()]).toEqual(['/s/x.md'])
   })
 })
 describe('an undo that will not go', () => {
@@ -89,7 +82,7 @@ describe('an undo that will not go', () => {
     await fresh({ '/s/x.md': 'words\n', '/s/older.md': 'older\n' })
     await workspace.rename('/s/older.md', 'old.md')
     await workspace.rename('/s/x.md', 'y.md')
-    d.files.delete('/s/y.md')
+    disk.files.delete('/s/y.md')
     await workspace.undoFileAction()
     expect(failed.now?.words).toBe('Not undone')
     expect(workspace.undone.stack.length).toBe(2)
@@ -97,13 +90,13 @@ describe('an undo that will not go', () => {
     expect(failed.now).toBe(null)
     expect(workspace.undone.stack.length).toBe(1)
     await workspace.undoFileAction()
-    expect(d.files.has('/s/older.md')).toBe(true)
+    expect(disk.files.has('/s/older.md')).toBe(true)
   })
   test('an empty note the account held comes back empty', async () => {
     await fresh({})
     workspace.undone.record({ kind: 'delete', path: '/s/e.md', content: '' })
     await workspace.undoFileAction()
-    expect(d.files.get('/s/e.md')).toBe('')
+    expect(disk.files.get('/s/e.md')).toBe('')
     expect(workspace.undone.last).toBeUndefined()
   })
 })
@@ -113,17 +106,17 @@ describe('a move onto a name taken', () => {
     const moved = await workspace.moveMany(['/s/a/x.md', '/s/a/y.md'], '/s/b', false, true)
     expect(moved).toBe(false)
     expect(failed.now).not.toBe(null)
-    expect(d.files.get('/s/b/x.md')).toBe('x from b')
-    expect(d.files.get('/s/a/x.md')).toBe('x from a')
-    expect(d.files.get('/s/b/y.md')).toBe('y')
+    expect(disk.files.get('/s/b/x.md')).toBe('x from b')
+    expect(disk.files.get('/s/a/x.md')).toBe('x from a')
+    expect(disk.files.get('/s/b/y.md')).toBe('y')
   })
 })
 describe('a delete that leaves a nested note alone in its folder', () => {
   test('with the name above taken it stays nested, and the delete says it was done', async () => {
     await fresh({ '/s/A.md': 'outer\n', '/s/A/A.md': 'inner\n', '/s/A/B.md': 'b\n' })
     await workspace.remove('/s/A/B.md', false)
-    expect(d.files.has('/s/A/B.md')).toBe(false)
-    expect(d.files.get('/s/A.md')).toBe('outer\n')
-    expect(d.files.get('/s/A/A.md')).toBe('inner\n')
+    expect(disk.files.has('/s/A/B.md')).toBe(false)
+    expect(disk.files.get('/s/A.md')).toBe('outer\n')
+    expect(disk.files.get('/s/A/A.md')).toBe('inner\n')
   })
 })

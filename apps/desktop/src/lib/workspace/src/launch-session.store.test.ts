@@ -1,9 +1,10 @@
 import { describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const held = vi.hoisted(() => ({
-  disk: null as import('../../../../test/disk').Disk | null,
   stopAt: -1,
   stopOn: null as string | null,
   stuck: null as string | null,
@@ -12,31 +13,21 @@ const held = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
   asked: [] as string[],
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    held.asked.push(command)
-    const stops = held.count++ === held.stopAt || held.stopOn === command
-    if (stops) {
-      held.stopOn = null
-      held.reached = true
-      await held.gate
-    }
-    if (held.stuck !== null && JSON.stringify(args ?? {}).includes(held.stuck)) await held.gate
-    if (command === 'list_spaces') {
-      return [
-        { name: 'One', path: '/spaces/One' },
-        { name: 'Two', path: '/spaces/Two' },
-      ]
-    }
-    return held.disk!.invoke(command, args)
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
+      held.asked.push(command)
+      const stops = held.count++ === held.stopAt || held.stopOn === command
+      if (stops) {
+        held.stopOn = null
+        held.reached = true
+        await held.gate
+      }
+      if (held.stuck !== null && JSON.stringify(args ?? {}).includes(held.stuck)) await held.gate
+      return disk.invoke(command, args)
+    }),
   }),
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-held.disk = d
+)
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
@@ -106,13 +97,13 @@ const SESSION = {
   },
 }
 function freshDisk() {
-  d.reset()
-  d.folders.add(ONE)
-  d.folders.add(TWO)
-  d.files.set(`${ONE}/slow.md`, 'slow\n')
-  d.files.set(`${ONE}/b.md`, 'base\n')
-  d.files.set(`${ONE}/closed.md`, 'base\n')
-  d.files.set(`${TWO}/c.md`, 'c\n')
+  disk.reset()
+  disk.folders.add(ONE)
+  disk.folders.add(TWO)
+  disk.files.set(`${ONE}/slow.md`, 'slow\n')
+  disk.files.set(`${ONE}/b.md`, 'base\n')
+  disk.files.set(`${ONE}/closed.md`, 'base\n')
+  disk.files.set(`${TWO}/c.md`, 'c\n')
 }
 function freshRound(session: object = SESSION) {
   freshDisk()
@@ -131,7 +122,7 @@ async function newWindow() {
 type Workspace = Awaited<ReturnType<typeof newWindow>>
 const session = () => localStorage.getItem('orden:workspace') ?? ''
 function kept(words: string, path?: string) {
-  return session().includes(words.trim()) || (path ? d.files.get(path)?.includes(words) : false)
+  return session().includes(words.trim()) || (path ? disk.files.get(path)?.includes(words) : false)
 }
 async function allIn(workspace: Workspace) {
   const { sets } = await import('./sets.svelte')
@@ -154,8 +145,8 @@ async function goodLaunch() {
   expect(words).toContain(DRAFT)
   expect(words).toContain(IN_A_SET)
   expect(words.some((one) => one.includes(TYPED))).toBe(true)
-  expect(d.files.get(`${ONE}/b.md`)).toContain(TYPED)
-  await vi.waitFor(() => expect(d.files.get(`${ONE}/closed.md`)).toContain(CLOSED), { timeout: 5000 })
+  expect(disk.files.get(`${ONE}/b.md`)).toContain(TYPED)
+  await vi.waitFor(() => expect(disk.files.get(`${ONE}/closed.md`)).toContain(CLOSED), { timeout: 5000 })
   return workspace
 }
 async function roundTrips() {
@@ -228,7 +219,7 @@ describe('a persist while the session is coming back', () => {
     await workspace.writesSettled()
     answer()
     await allIn(workspace)
-    expect([note.latest, d.files.get(`${ONE}/closed.md`)]).toEqual(['base\nBETTER\n', 'base\nBETTER\n'])
+    expect([note.latest, disk.files.get(`${ONE}/closed.md`)]).toEqual(['base\nBETTER\n', 'base\nBETTER\n'])
   })
   test('a launch that fails keeps what it read for the next', async () => {
     freshRound()
@@ -242,7 +233,7 @@ describe('a persist while the session is coming back', () => {
   })
   test('a tab opened meanwhile is written with what is coming, and lands once', async () => {
     freshRound()
-    d.files.set(`${ONE}/gap.md`, 'gap\n')
+    disk.files.set(`${ONE}/gap.md`, 'gap\n')
     let open: () => void = () => undefined
     held.gate = new Promise((go) => (open = go))
     held.reached = false

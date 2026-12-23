@@ -1,18 +1,8 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../machine'
 
-const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk } = await import('../disk')
-disk.current = new Disk()
+vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { pane } = await import('../../src/lib/panes/src/api')
 const Tree = (await import('../../src/lib/sidebar/src/Tree.svelte')).default
@@ -25,10 +15,9 @@ const rowOf = (path: string) => document.querySelector<HTMLElement>(`[data-path=
 const focused = () => (document.activeElement as HTMLElement | null)?.dataset.path ?? null
 beforeEach(async () => {
   HTMLElement.prototype.scrollIntoView = () => undefined
-  const one = disk.current!
-  one.reset()
-  for (const path of [ALPHA, BETA, GAMMA]) one.files.set(path, '# Note\n')
-  one.files.set(`${BOX}/Inside.md`, '# Inside\n')
+  disk.reset()
+  for (const path of [ALPHA, BETA, GAMMA]) disk.files.set(path, '# Note\n')
+  disk.files.set(`${BOX}/Inside.md`, '# Inside\n')
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')

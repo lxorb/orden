@@ -1,19 +1,17 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null, refuse: false }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') return [{ name: 'Work', path: '/spaces/Work' }]
-    if (command === 'rename_note' && held.refuse) throw new Error('the disk said no')
-    return held.disk?.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-held.disk = new Disk()
+const held = { refuse: false }
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'rename_note' && held.refuse) throw new Error('the disk said no')
+      return disk.invoke(command, args)
+    },
+  }),
+)
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { flatRows } = await import('../../tree/src/api')
@@ -36,7 +34,6 @@ async function watched(names: readonly string[], run: () => Promise<unknown>) {
 }
 const once = (spots: readonly string[]) => [...new Set(spots)]
 beforeEach(async () => {
-  const disk = held.disk!
   disk.reset()
   held.refuse = false
   disk.folders.add(ROOT).add(at('Box'))
@@ -66,7 +63,7 @@ describe('a renamed row', () => {
     flushSync()
     const start = rows().indexOf(at('Charlie.md'))
     const spots = await watched(['Charlie.md', 'Charlie2.md'], async () => {
-      await held.disk!.invoke('rename_note', { from: at('Charlie.md'), to: at('Charlie2.md') })
+      await disk.invoke('rename_note', { from: at('Charlie.md'), to: at('Charlie2.md') })
       await workspace.fileMoved(at('Charlie.md'), at('Charlie2.md'), 'file')
       workspace.heardMove(at('Charlie.md'), at('Charlie2.md'))
     })

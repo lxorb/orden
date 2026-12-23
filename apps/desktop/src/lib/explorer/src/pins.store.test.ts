@@ -1,41 +1,38 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
-    if (command === 'explorer_rename') {
-      const path = String(args.path)
-      return Promise.resolve(`${path.slice(0, path.lastIndexOf('/'))}/${String(args.name)}`)
-    }
-    if (command === 'explorer_put') {
-      const pairs = args.pairs as { from: string; to: string }[]
-      return Promise.resolve({
-        done: pairs,
-        replaced: [],
-        skipped: [],
-        failed: [],
-        cancelled: false,
-      })
-    }
-    if (command === 'explorer_transfer') {
-      const folder = String(args.folder)
-      const staying = args.staying as string[]
-      const done = (args.sources as string[]).map((from) => ({
-        from,
-        to: `${folder}/${from.slice(from.lastIndexOf('/') + 1)}`,
-        ...(staying.includes(from) ? { stayed: true } : {}),
-      }))
-      return Promise.resolve({ done, replaced: [], skipped: [], failed: [], cancelled: false })
-    }
-    return disk.current!.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: (command: string, args: Record<string, unknown> = {}) => {
+      if (command === 'explorer_rename') {
+        const path = String(args.path)
+        return Promise.resolve(`${path.slice(0, path.lastIndexOf('/'))}/${String(args.name)}`)
+      }
+      if (command === 'explorer_put') {
+        const pairs = args.pairs as { from: string; to: string }[]
+        return Promise.resolve({
+          done: pairs,
+          replaced: [],
+          skipped: [],
+          failed: [],
+          cancelled: false,
+        })
+      }
+      if (command === 'explorer_transfer') {
+        const folder = String(args.folder)
+        const staying = args.staying as string[]
+        const done = (args.sources as string[]).map((from) => ({
+          from,
+          to: `${folder}/${from.slice(from.lastIndexOf('/') + 1)}`,
+          ...(staying.includes(from) ? { stayed: true } : {}),
+        }))
+        return Promise.resolve({ done, replaced: [], skipped: [], failed: [], cancelled: false })
+      }
+      return disk.invoke(command, args)
+    },
+  }),
+)
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
@@ -52,11 +49,11 @@ const kept = (): unknown => JSON.parse(localStorage.getItem('orden:explorer-pinn
 describe('a pinned folder follows a rename or move made in Orden', () => {
   beforeEach(async () => {
     await workspace.writesSettled()
-    d.reset()
-    d.folders.add('/s')
-    d.folders.add('/s/Trips')
-    d.folders.add('/s/Trips/Rome')
-    d.files.set('/s/Trips/Rome/plan.md', 'go')
+    disk.reset()
+    disk.folders.add('/s')
+    disk.folders.add('/s/Trips')
+    disk.folders.add('/s/Trips/Rome')
+    disk.files.set('/s/Trips/Rome/plan.md', 'go')
     workspace.tabs = []
     workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
     workspace.activeSpaceId = 'S'

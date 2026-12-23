@@ -1,26 +1,23 @@
 import { describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 const refused = vi.hoisted(() => ({ times: 0 }))
 type Asked = (command: string, args: Record<string, unknown>) => Promise<unknown> | undefined
 const outside = vi.hoisted(() => ({ asked: null as Asked | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'write_note' && refused.times > 0) {
-      refused.times -= 1
-      return Promise.reject(new Error('no room'))
-    }
-    return outside.asked?.(command, args ?? {}) ?? disk.current!.invoke(command, args)
-  },
-}))
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: (command: string, args?: Record<string, unknown>) => {
+      if (command === 'write_note' && refused.times > 0) {
+        refused.times -= 1
+        return Promise.reject(new Error('no room'))
+      }
+      return outside.asked?.(command, args ?? {}) ?? disk.invoke(command, args)
+    },
+  }),
+)
 const { elapse } = await import('../../../../test/effects/settle')
 const { TURN_HUNG_AFTER, waited } = await import('../../platform/src/api')
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
@@ -31,9 +28,9 @@ const PATH = `${ROOT}/a.md`
 async function opened(words: string) {
   await workspace.writesSettled()
   outside.asked = null
-  d.reset()
-  d.folders.add(ROOT)
-  d.files.set(PATH, words)
+  disk.reset()
+  disk.folders.add(ROOT)
+  disk.files.set(PATH, words)
   workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   workspace.tabs = []
@@ -46,11 +43,11 @@ function change(note: Awaited<ReturnType<typeof opened>>, words: string) {
 }
 test('an outside edit it had not heard of is taken in, not replaced', async () => {
   const note = await opened('a [[old]]\n\nend\n')
-  d.files.set(PATH, 'a [[old]]\n\nend\nfrom a git pull\n')
+  disk.files.set(PATH, 'a [[old]]\n\nend\nfrom a git pull\n')
   const after = 'a [[new]]\n\nend\n'
   change(note, after)
   const written = await workspace.saveNow(note, PATH)
-  expect(d.files.get(PATH)).toBe('a [[new]]\n\nend\nfrom a git pull\n')
+  expect(disk.files.get(PATH)).toBe('a [[new]]\n\nend\nfrom a git pull\n')
   expect(written).toEqual({ kind: 'written', words: 'a [[new]]\n\nend\nfrom a git pull\n' })
   expect(note.latest).toBe('a [[new]]\n\nend\nfrom a git pull\n')
   expect(note.dirty).toBe(false)
@@ -63,12 +60,12 @@ test('a refused write stays owed and lands', async () => {
   const written = await workspace.saveNow(note, PATH)
   expect(written).toEqual({ kind: 'deferred' })
   expect(note.dirty).toBe(true)
-  expect(d.files.get(PATH)).toBe('a [[old]]\n')
+  expect(disk.files.get(PATH)).toBe('a [[old]]\n')
   await workspace.writesSettled()
-  await vi.waitFor(() => expect(d.files.get(PATH)).toBe('a [[new]]\n'), { timeout: 5000 })
+  await vi.waitFor(() => expect(disk.files.get(PATH)).toBe('a [[new]]\n'), { timeout: 5000 })
   expect(note.dirty).toBe(false)
 })
-const appended = () => void d.files.set(PATH, `${d.files.get(PATH) ?? ''}outside\n`)
+const appended = () => void disk.files.set(PATH, `${disk.files.get(PATH) ?? ''}outside\n`)
 test('a write that lands between the save’s read and its write is not written over: the save reads again, merges and lands', async () => {
   const note = await opened('a\nb\nc\n')
   note.replace('a\nB\nc\n')
@@ -76,12 +73,12 @@ test('a write that lands between the save’s read and its write is not written 
   outside.asked = (command) => {
     if (command === 'write_note' && once) {
       once = false
-      d.files.set(PATH, 'a\nb\nc\nd\n')
+      disk.files.set(PATH, 'a\nb\nc\nd\n')
     }
     return undefined
   }
   expect(await workspace.saveNow(note, PATH)).toEqual({ kind: 'written', words: 'a\nB\nc\nd\n' })
-  expect(d.files.get(PATH)).toBe('a\nB\nc\nd\n')
+  expect(disk.files.get(PATH)).toBe('a\nB\nc\nd\n')
   expect(note.latest).toBe('a\nB\nc\nd\n')
   expect(note.dirty).toBe(false)
 })
@@ -99,10 +96,10 @@ test('a file that changes before every write of a save is tried three times, the
   expect(await workspace.saveNow(note, PATH)).toEqual({ kind: 'deferred' })
   expect(tries).toBe(3)
   expect(note.dirty).toBe(true)
-  expect(d.files.get(PATH)).toBe('a\nb\noutside\noutside\noutside\n')
+  expect(disk.files.get(PATH)).toBe('a\nb\noutside\noutside\noutside\n')
   outside.asked = null
   await workspace.writesSettled()
-  expect(d.files.get(PATH)).toBe('A\nb\noutside\noutside\noutside\n')
+  expect(disk.files.get(PATH)).toBe('A\nb\noutside\noutside\noutside\n')
   expect(note.dirty).toBe(false)
 })
 test('a file that changes again between tries is merged from what the last try took in, so words taken back on it stay gone', async () => {
@@ -111,29 +108,29 @@ test('a file that changes again between tries is merged from what the last try t
   const before = ['a\nb\no1\n', 'a\nb\n']
   outside.asked = (command) => {
     const next = command === 'write_note' ? before.shift() : undefined
-    if (next !== undefined) d.files.set(PATH, next)
+    if (next !== undefined) disk.files.set(PATH, next)
     return undefined
   }
   expect(await workspace.saveNow(note, PATH)).toEqual({ kind: 'written', words: 'A\nb\n' })
-  expect(d.files.get(PATH)).toBe('A\nb\n')
+  expect(disk.files.get(PATH)).toBe('A\nb\n')
 })
 test('a new note whose folder went before its first write makes the folder again and lands', async () => {
   await opened('a\n')
   const SUB = `${ROOT}/Sub`
   const NEW = `${SUB}/New.md`
-  d.folders.add(SUB)
+  disk.folders.add(SUB)
   await workspace.loadTree()
   outside.asked = (command, args) => {
     if (command === 'look_note' && args.path === NEW) {
       outside.asked = null
-      d.folders.delete(SUB)
+      disk.folders.delete(SUB)
     }
     return undefined
   }
   const tab = workspace.openUnsaved('note', 'mine\n', 'New')
   expect(await workspace.save(tab, SUB, 'New.md')).toBe(NEW)
-  expect(d.folders.has(SUB)).toBe(true)
-  expect(d.files.get(NEW)).toBe('mine\n')
+  expect(disk.folders.has(SUB)).toBe(true)
+  expect(disk.files.get(NEW)).toBe('mine\n')
   expect(tab.note.dirty).toBe(false)
 })
 test('a new note’s first write says nothing was there, and where a file came meanwhile it is refused and that file kept as a version', async () => {
@@ -143,7 +140,7 @@ test('a new note’s first write says nothing was there, and where a file came m
   const kept: unknown[] = []
   outside.asked = (command, args) => {
     if (command === 'write_note' && args.path === NEW) {
-      if (said.length === 0) d.files.set(NEW, 'theirs\n')
+      if (said.length === 0) disk.files.set(NEW, 'theirs\n')
       said.push(args.was)
     }
     if (command === 'snapshot_note' && args.path === NEW) kept.push(args.content)
@@ -153,7 +150,7 @@ test('a new note’s first write says nothing was there, and where a file came m
   expect(await workspace.save(tab, ROOT, 'New.md')).toBe(NEW)
   expect(said).toEqual(['none', { token: expect.any(String) }])
   expect(kept).toEqual(['theirs\n'])
-  expect(d.files.get(NEW)).toBe('mine\n')
+  expect(disk.files.get(NEW)).toBe('mine\n')
 })
 test('another write at any step of a save is never lost', async () => {
   const steps: string[] = []
@@ -173,7 +170,7 @@ test('another write at any step of a save is never lost', async () => {
     note.replace('MINE\nb\n')
     await workspace.saveNow(note, PATH)
     await workspace.writesSettled()
-    expect([step, d.files.get(PATH)]).toEqual([step, 'MINE\nb\noutside\n'])
+    expect([step, disk.files.get(PATH)]).toEqual([step, 'MINE\nb\noutside\n'])
   }
 })
 test('a write held back until a later write landed is refused by what it read, and the file keeps the later words', async () => {
@@ -185,7 +182,7 @@ test('a write held back until a later write landed is refused by what it read, a
       if (command !== 'write_note') return undefined
       outside.asked = null
       release = () => {
-        const late = disk.current!.invoke(command, args)
+        const late = disk.invoke(command, args)
         answer(late)
         return late
       }
@@ -194,13 +191,15 @@ test('a write held back until a later write landed is refused by what it read, a
   })
   const saving = workspace.saveNow(note, PATH)
   await vi.waitFor(() => expect(outside.asked).toBeNull())
-  const read = (await d.invoke('look_note', { path: PATH })) as { token: string }
-  expect(await d.invoke('write_note', { path: PATH, content: 'a\nb\nlater\n', was: { token: read.token } })).toBeNull()
+  const read = (await disk.invoke('look_note', { path: PATH })) as { token: string }
+  expect(
+    await disk.invoke('write_note', { path: PATH, content: 'a\nb\nlater\n', was: { token: read.token } }),
+  ).toBeNull()
   expect(await release()).toBe('changed')
-  expect(d.files.get(PATH)).toBe('a\nb\nlater\n')
+  expect(disk.files.get(PATH)).toBe('a\nb\nlater\n')
   await saving
   await workspace.writesSettled()
-  expect(d.files.get(PATH)).toBe('A\nb\nlater\n')
+  expect(disk.files.get(PATH)).toBe('A\nb\nlater\n')
 })
 async function after(ms: number, run: () => Promise<unknown>): Promise<unknown> {
   vi.useFakeTimers()
@@ -223,7 +222,7 @@ describe('a write that never answers', () => {
     outside.asked = (command, args) => {
       if (command !== 'write_note') return undefined
       outside.asked = null
-      const landed = () => d.invoke(command, args)
+      const landed = () => disk.invoke(command, args)
       if (lands === 'at once') void landed()
       else land = landed
       return new Promise(() => undefined)
@@ -246,13 +245,13 @@ describe('a write that never answers', () => {
       vi.useRealTimers()
     }
     await workspace.writesSettled()
-    expect([d.files.get(PATH), note.latest, note.dirty]).toEqual([then, then, false])
+    expect([disk.files.get(PATH), note.latest, note.dirty]).toEqual([then, then, false])
     return land
   }
   test('leaves the note unsaved, the words typed after it land, and the late write is refused', async () => {
     const land = await givenUp('a b c\n', 'late', 'a b c d\n')
     expect(await land()).toBe('changed')
-    expect(d.files.get(PATH)).toBe('a b c d\n')
+    expect(disk.files.get(PATH)).toBe('a b c d\n')
   })
   test('but landed is known by the next read as the note’s own words, not as an edit to merge', async () => {
     await givenUp('a\n', 'at once', 'a b\n')
@@ -261,20 +260,20 @@ describe('a write that never answers', () => {
     const land = await givenUp('a\n', 'late', 'a b\n')
     const note = workspace.tabs[0]!.note
     await land()
-    expect(d.files.get(PATH)).toBe('a\n')
+    expect(disk.files.get(PATH)).toBe('a\n')
     const { wroteHere } = await import('../../documents/src/api')
     await wroteHere(PATH)
     await workspace.writesSettled()
-    expect([d.files.get(PATH), note.latest, note.dirty]).toEqual(['a b\n', 'a b\n', false])
+    expect([disk.files.get(PATH), note.latest, note.dirty]).toEqual(['a b\n', 'a b\n', false])
   })
   test('is forgotten once other words landed, so the same words from outside are an edit again', async () => {
     await givenUp('a\n', 'late', 'a b c\n')
     const note = workspace.tabs[0]!.note
-    d.files.set(PATH, 'a\n')
+    disk.files.set(PATH, 'a\n')
     const { wroteHere } = await import('../../documents/src/api')
     await wroteHere(PATH)
     await workspace.writesSettled()
-    expect([d.files.get(PATH), note.latest, note.dirty]).toEqual(['a\n', 'a\n', false])
+    expect([disk.files.get(PATH), note.latest, note.dirty]).toEqual(['a\n', 'a\n', false])
   })
   test('answers whoever writes a file no tab shows, and comes too late to touch the words written next', async () => {
     const { changeText } = await import('../../file-writes/src/api')
@@ -286,13 +285,13 @@ describe('a write that never answers', () => {
     expect(heard).toBeInstanceOf(Unanswered)
     await changeText(workspace, PATH, () => 'new\n')
     expect(await land()).toBe('changed')
-    expect(d.files.get(PATH)).toBe('new\n')
+    expect(disk.files.get(PATH)).toBe('new\n')
   })
   test('and lands after a canvas went back to what it read does not take the canvas along', async () => {
     const at = `${ROOT}/a.canvas`
     const [was, other] = ['{"nodes":[],"edges":[]}', '{"nodes":[],"edges":[],"x":1}']
     await opened('a\n')
-    d.files.set(at, was)
+    disk.files.set(at, was)
     await workspace.loadTree()
     await workspace.open(at)
     const note = workspace.documentAt(at)!
@@ -305,11 +304,11 @@ describe('a write that never answers', () => {
     await workspace.saveNow(note, at)
     expect(note.dirty).toBe(false)
     await land()
-    expect(d.files.get(at)).toBe(other)
+    expect(disk.files.get(at)).toBe(other)
     const { wroteHere } = await import('../../documents/src/api')
     await wroteHere(at)
     await workspace.writesSettled()
-    expect([d.files.get(at), note.latest, note.dirty]).toEqual([was, was, false])
+    expect([disk.files.get(at), note.latest, note.dirty]).toEqual([was, was, false])
   })
   test.each(['at once', 'late'] as const)(
     'by an undo of a replacement that landed %s is not taken for an edit of somebody else when undone again',
@@ -319,12 +318,12 @@ describe('a write that never answers', () => {
       workspace.tabs = []
       workspace.undone.stack = []
       await workspace.replaceInNotes([changeOf(PATH, 'one X two\n', [{ from: 4, to: 6, insert: '' }])])
-      expect(d.files.get(PATH)).toBe('one two\n')
+      expect(disk.files.get(PATH)).toBe('one two\n')
       hung(lands)
       await after(TURN_HUNG_AFTER, () => workspace.undoFileAction())
       expect(workspace.undone.stack).toHaveLength(1)
       await workspace.undoFileAction()
-      expect(d.files.get(PATH)).toBe('one X two\n')
+      expect(disk.files.get(PATH)).toBe('one X two\n')
       expect(workspace.undone.stack).toHaveLength(0)
     },
   )
@@ -337,38 +336,38 @@ describe('a write that never answers', () => {
     hung('at once')
     await after(TURN_HUNG_AFTER, replace)
     expect(await replace()).toBe(1)
-    expect(d.files.get(PATH)).toBe('ab\n')
+    expect(disk.files.get(PATH)).toBe('ab\n')
     await workspace.undoFileAction()
-    expect(d.files.get(PATH)).toBe('a\n')
+    expect(disk.files.get(PATH)).toBe('a\n')
     const from = `${ROOT}/b.md`
-    d.files.set(from, 'more\n')
+    disk.files.set(from, 'more\n')
     await workspace.loadTree()
     hung('at once')
     await after(TURN_HUNG_AFTER, () => workspace.mergeInto(from, PATH))
-    expect(d.files.get(from)).toBe('more\n')
+    expect(disk.files.get(from)).toBe('more\n')
     await workspace.mergeInto(from, PATH)
-    expect(d.files.get(PATH)?.split('more')).toHaveLength(2)
-    expect(d.files.has(from)).toBe(false)
+    expect(disk.files.get(PATH)?.split('more')).toHaveLength(2)
+    expect(disk.files.has(from)).toBe(false)
   })
   test('by an undo of a merge that landed after all is undone the rest of the way by the next undo', async () => {
     await opened('a\n')
     const from = `${ROOT}/b.md`
-    d.files.set(from, 'more\n')
+    disk.files.set(from, 'more\n')
     await workspace.loadTree()
     workspace.undone.stack = []
     await workspace.mergeInto(from, PATH)
     workspace.tabs = []
     hung('at once')
     await after(TURN_HUNG_AFTER, () => workspace.undoFileAction())
-    expect([d.files.get(PATH), d.files.has(from), workspace.undone.stack.length]).toEqual(['a\n', false, 1])
+    expect([disk.files.get(PATH), disk.files.has(from), workspace.undone.stack.length]).toEqual(['a\n', false, 1])
     await workspace.undoFileAction()
-    expect([d.files.get(PATH), d.files.get(from), workspace.undone.stack.length]).toEqual(['a\n', 'more\n', 0])
+    expect([disk.files.get(PATH), disk.files.get(from), workspace.undone.stack.length]).toEqual(['a\n', 'more\n', 0])
   })
 })
 describe('a disk that answers after 40 seconds', () => {
   function slow(...commands: string[]) {
     outside.asked = (command, args) =>
-      commands.includes(command) ? waited(40_000).then(() => d.invoke(command, args)) : undefined
+      commands.includes(command) ? waited(40_000).then(() => disk.invoke(command, args)) : undefined
   }
   test.each(['write_note', 'look_note'])(
     'to %s gets the words of an open note and is then left alone',
@@ -379,10 +378,10 @@ describe('a disk that answers after 40 seconds', () => {
         note.replace('a b\n')
         return workspace.saveNow(note, PATH)
       })
-      expect([d.files.get(PATH), note.dirty, workspace.saveTrouble]).toEqual(['a b\n', false, null])
-      const asked = d.sent.length
+      expect([disk.files.get(PATH), note.dirty, workspace.saveTrouble]).toEqual(['a b\n', false, null])
+      const asked = disk.sent.length
       await after(300_000, () => Promise.resolve())
-      expect(d.sent).toHaveLength(asked)
+      expect(disk.sent).toHaveLength(asked)
     },
   )
   test('to the delete of a note closes its tab and leaves the delete to undo', async () => {
@@ -390,7 +389,7 @@ describe('a disk that answers after 40 seconds', () => {
     workspace.undone.stack = []
     slow('trash_item', 'delete_note')
     await after(41_000, () => workspace.remove(PATH, false))
-    expect(d.files.has(PATH)).toBe(false)
+    expect(disk.files.has(PATH)).toBe(false)
     expect([workspace.tabs.length, workspace.undone.stack.map((one) => one.kind)]).toEqual([0, ['delete']])
   })
   test('to a version still gets the words sync brought', async () => {
@@ -401,12 +400,12 @@ describe('a disk that answers after 40 seconds', () => {
     const was = await look(PATH)
     slow('snapshot_note')
     await after(11_000, () => writeDown(PATH, 'b\n', was))
-    expect(d.files.get(PATH)).toBe('b\n')
+    expect(disk.files.get(PATH)).toBe('b\n')
   })
   test('to a move or a removal by sync is waited for, and the app hears of it', async () => {
     await opened('a\n')
-    d.files.set(`${ROOT}/Old/c.md`, 'c\n')
-    d.folders.add(`${ROOT}/Old`)
+    disk.files.set(`${ROOT}/Old/c.md`, 'c\n')
+    disk.folders.add(`${ROOT}/Old`)
     const { appWorld } = await import('../../sync-client/src/api')
     const { writingDown } = await import('../../sync-mirror/src/api')
     const told: string[] = []
@@ -423,7 +422,7 @@ describe('a disk that answers after 40 seconds', () => {
     expect(told).toEqual(['moved', 'gone'])
     const { renaming } = await writingDown()
     expect(await after(41_000, () => renaming(`${ROOT}/z.md`, PATH))).not.toBeInstanceOf(Error)
-    expect(d.files.has(PATH)).toBe(true)
+    expect(disk.files.has(PATH)).toBe(true)
   })
 })
 describe('a write of words sync brought, through the arrived lane (lxorb/orden-issues#2275 step 2)', () => {
@@ -434,14 +433,14 @@ describe('a write of words sync brought, through the arrived lane (lxorb/orden-i
     const { downFor } = await import('../../documents/src/api')
     const lane = providePort('writes.arrived', { now: writeArrivedOver })
     try {
-      const read = (await d.invoke('look_note', { path: PATH })) as { token: string }
+      const read = (await disk.invoke('look_note', { path: PATH })) as { token: string }
       let release: () => Promise<unknown> = () => Promise.resolve()
       const held = new Promise<unknown>((answer) => {
         outside.asked = (command, args) => {
           if (command !== 'write_note') return undefined
           outside.asked = null
           release = () => {
-            const late = disk.current!.invoke(command, args)
+            const late = disk.invoke(command, args)
             answer(late)
             return late
           }
@@ -452,11 +451,11 @@ describe('a write of words sync brought, through the arrived lane (lxorb/orden-i
       const writing = downFor(synced, PATH)('a\nb\nfrom sync\n', { kind: 'text', text: 'a\nb\n', token: read.token })
       await vi.waitFor(() => expect(outside.asked).toBeNull())
       expect(
-        await d.invoke('write_note', { path: PATH, content: 'a\nb\nlater\n', was: { token: read.token } }),
+        await disk.invoke('write_note', { path: PATH, content: 'a\nb\nlater\n', was: { token: read.token } }),
       ).toBeNull()
       expect(await release()).toBe('changed')
       await expect(writing).rejects.toBeInstanceOf(ChangedSince)
-      expect(d.files.get(PATH)).toBe('a\nb\nlater\n')
+      expect(disk.files.get(PATH)).toBe('a\nb\nlater\n')
     } finally {
       lane()
     }

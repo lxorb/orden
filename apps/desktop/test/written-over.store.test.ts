@@ -1,14 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from './machine'
+import { memoryStorage } from './disk'
 
-const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk }))
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => held.disk.invoke(command, args),
-}))
-const { Disk, memoryStorage } = await import('./disk')
-const { files, unreadable } = (held.disk = new Disk())
+vi.mock('../src/lib/platform/src/tauri', (original) => machine(original))
+const { files, unreadable } = disk
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
@@ -22,7 +17,7 @@ async function holding(there: Record<string, string>) {
   await workspace.loadTree()
 }
 beforeEach(() => {
-  held.disk.reset()
+  disk.reset()
   files.set('/away/Other.md', '')
   holdSpaces({ id: 'away', name: 'Away', root: '/away' }, { id: 'home', name: 'Home', root: '/home' })
   workspace.activeSpaceId = 'home'

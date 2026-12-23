@@ -1,15 +1,8 @@
 import { expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => disk.current!.invoke(command, args),
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 await import('../../workspace-ports')
@@ -18,16 +11,16 @@ await startAcross()
 const { heardChange } = await import('./outside.svelte')
 const { protection } = await import('../../protect/src/api')
 test('a locked note renamed outside Orden keeps its lock', async () => {
-  d.reset()
-  d.folders.add('/s')
-  d.files.set('/s/Secret.md', 'diary words\n')
+  disk.reset()
+  disk.folders.add('/s')
+  disk.files.set('/s/Secret.md', 'diary words\n')
   workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
   protection.set('/s', '/s/Secret.md', 'device')
   expect(protection.agentsMay('/s/Secret.md')).toBe(false)
-  d.files.delete('/s/Secret.md')
-  d.files.set('/s/Open.md', 'diary words\n')
+  disk.files.delete('/s/Secret.md')
+  disk.files.set('/s/Open.md', 'diary words\n')
   await heardChange({
     kind: 'renamed',
     from: '/s/Secret.md',

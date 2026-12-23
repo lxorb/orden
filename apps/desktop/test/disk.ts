@@ -1,4 +1,5 @@
 import { freePath } from '@orden/markdown/paths'
+import { scanNote } from '@orden/scan/note'
 import { tokenOf, withLook } from './look'
 export interface Entry {
   name: string
@@ -15,7 +16,8 @@ export class Disk {
   readonly unreadable = new Set<string>()
   readonly sent: string[] = []
   drive = 'disk'
-  private readonly trash = new Map<string, { path: string; text: string }>()
+  spaces: readonly string[] | null = null
+  private readonly trash = new Map<string, { path: string; files: [string, string][]; folders: string[] }>()
   constructor(public folds = false) {}
   spelled(path: string): string | null {
     if (this.files.has(path) || this.folders.has(path)) return path
@@ -142,8 +144,11 @@ export class Disk {
         if (args.was !== undefined && args.was !== null && this.overWas(path, args.was) === 'changed') return 'changed'
         const at = this.spelled(path) ?? path
         const id = `trash-${this.trash.size + 1}`
-        this.trash.set(id, { path: at, text: this.files.get(at) ?? '' })
-        this.files.delete(at)
+        const files = [...this.files].filter(([one]) => this.under(one, at))
+        const folders = [...this.folders].filter((one) => this.under(one, at))
+        this.trash.set(id, { path: at, files, folders })
+        for (const [one] of files) this.files.delete(one)
+        for (const one of folders) this.folders.delete(one)
         return { id }
       }
       case 'list_trash':
@@ -151,7 +156,8 @@ export class Disk {
       case 'restore_trash': {
         const kept = this.trash.get(text(args.id))
         if (!kept) throw new Error('not in the trash')
-        this.files.set(kept.path, kept.text)
+        for (const one of kept.folders) this.folders.add(one)
+        for (const [one, words] of kept.files) this.files.set(one, words)
         this.trash.delete(text(args.id))
         return kept.path
       }
@@ -164,8 +170,25 @@ export class Disk {
       }
       case 'file_stamp':
         return this.files.has(this.spelled(path) ?? '') ? { modified: 1, len: 1 } : null
+      case 'path_exists':
       case 'file_there':
         return this.spelled(path) !== null || this.holdsUnder(path)
+      case 'list_spaces': {
+        const inside = [...this.folders, ...this.files.keys()].flatMap((one) => /^\/spaces\/[^/]+/.exec(one)?.[0] ?? [])
+        return (this.spaces ?? [...new Set(inside)]).map((one) => ({
+          name: one.slice(one.lastIndexOf('/') + 1),
+          path: one,
+        }))
+      }
+      case 'scan_links': {
+        const root = `${text(args.root)}/`
+        const inside = [...this.files].filter(([one]) => one.startsWith(root))
+        const notes = inside.filter(([one]) => one.endsWith('.md'))
+        return {
+          notes: notes.map(([one, words]) => scanNote(one.slice(root.length), words)),
+          files: inside.filter(([one]) => !one.endsWith('.md')).map(([one]) => one.slice(root.length)),
+        }
+      }
       case 'root_there':
         return !this.files.has(this.spelled(path) ?? '') && this.holdsUnder(path)
       case 'root_identity':

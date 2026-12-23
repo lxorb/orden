@@ -1,26 +1,10 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../machine'
 import { firstStart } from '../window-lives'
 import { root, watch } from './runes.svelte'
 
-const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
-const SPACES = [
-  { name: 'Work', path: '/spaces/Work' },
-  { name: 'Home', path: '/spaces/Home' },
-  { name: 'Uni', path: '/spaces/Uni' },
-]
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') return Promise.resolve(SPACES)
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk } = await import('../disk')
-disk.current = new Disk()
+vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 await firstStart(workspace)
 await import('../../src/lib/workspace/src/sets.svelte')
@@ -38,13 +22,11 @@ const tabAt = (path: string) => {
   return found
 }
 beforeEach(async () => {
-  const one = disk.current
-  if (!one) throw new Error('no disk')
-  one.reset()
-  one.files.set(PLAN, '# Plan\n')
-  one.files.set(IDEAS, '# Ideas\n')
-  one.files.set(FOOD, '# Food\n')
-  one.files.set(NOTES, '# Notes\n')
+  disk.reset()
+  disk.files.set(PLAN, '# Plan\n')
+  disk.files.set(IDEAS, '# Ideas\n')
+  disk.files.set(FOOD, '# Food\n')
+  disk.files.set(NOTES, '# Notes\n')
   workspace.changeSpaces(() => [
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'home', name: 'Home', root: '/spaces/Home' },
