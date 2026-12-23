@@ -1,31 +1,35 @@
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { StateCommand } from '@codemirror/state'
+import { appliedEdits, oneEdit, type TextEdit } from '@orden/markdown/edits'
 import { closesFence, fenceMark } from '@orden/markdown/fences'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { NOT_PROSE } from './code'
 import { ordenMarkdownParser } from './markdown/extensions'
 import { parseTable, serializeTable } from './table/model'
 
-const VERBATIM = new Set([
-  'CodeBlock',
-  'FencedCode',
-  'InlineCode',
-  'BlockMath',
-  'InlineMath',
-  'HTMLBlock',
-  'CommentBlock',
-  'Comment',
-  'HTMLTag',
-  'HorizontalRule',
-  'HardBreak',
-  'Wikilink',
-  'URL',
-  'LinkTitle',
-  'LinkLabel',
-  'LinkReference',
-])
-export function reformat(source: string): string {
+const VERBATIM = new Set([...NOT_PROSE, 'HorizontalRule', 'HardBreak', 'Wikilink', 'LinkLabel', 'LinkReference'])
+export const reformat = (source: string): string => appliedEdits(source, tidying(source))
+function tidying(source: string): TextEdit[] {
   const lines = source.split('\n')
-  const out: string[] = []
+  const rows = tidyRows(source, lines)
+  const edits: TextEdit[] = []
+  const put = (at: number, was: string, now: string) => {
+    const edit = oneEdit(was, now)
+    if (edit) edits.push({ from: at + edit.from, to: at + edit.to, insert: edit.insert })
+  }
+  let start = 0
+  for (const [index, row] of rows.entries()) {
+    const line = lines[index] ?? ''
+    if (row === null) edits.push({ from: start, to: start + line.length + 1, insert: '' })
+    else put(start, line, row)
+    start += line.length + 1
+  }
+  const end = Math.max(0, start - 1)
+  put(end, source.slice(end), '\n')
+  return edits
+}
+function tidyRows(source: string, lines: string[]): (string | null)[] {
+  const out: (string | null)[] = []
   const tree = ordenMarkdownParser.parse(source)
   const kept = verbatim(tree, lines)
   const tables = tableStarts(tree, lines)
@@ -55,14 +59,14 @@ export function reformat(source: string): string {
     const tableEnd = tables.get(index)
     const table = tableEnd === undefined ? null : readTable(lines, index, tableEnd)
     if (table) {
-      for (const row of table.text.split('\n')) out.push(row)
-      index = table.next
+      for (const row of table) out.push(row)
+      index += table.length
       blanks = 0
       continue
     }
     if (!line.trim() && !stretches.length) {
       blanks += 1
-      if (blanks <= 1) out.push('')
+      out.push(blanks > 1 ? null : '')
       index += 1
       continue
     }
@@ -70,8 +74,8 @@ export function reformat(source: string): string {
     out.push(tidyAround(line, stretches))
     index += 1
   }
-  while (out.length && !(out.at(-1) ?? '').trim()) out.pop()
-  return `${out.join('\n')}\n`
+  while (out.length && !out.at(-1)?.trim()) out.pop()
+  return out
 }
 function readFrontMatter(source: string): number | null {
   const block = frontMatterBlock(source)
@@ -103,12 +107,11 @@ function tableStarts(tree: Tree, lines: readonly string[]): Map<number, number> 
   }
   return found
 }
-function readTable(lines: string[], start: number, end: number): { text: string; next: number } | null {
+function readTable(lines: string[], start: number, end: number): string[] | null {
   if (!lines[start]?.includes('|')) return null
-  const block = lines.slice(start, end).join('\n')
-  const model = parseTable(block)
-  if (!model) return null
-  return { text: serializeTable(model), next: end }
+  const model = parseTable(lines.slice(start, end).join('\n'))
+  const rows = model && serializeTable(model).split('\n')
+  return rows?.length === end - start ? rows : null
 }
 function verbatim(tree: Tree, lines: readonly string[]): [number, number][][] {
   const ranges: [number, number][] = []
@@ -150,15 +153,8 @@ const tidy = (line: string): string =>
     .replace(/^(#{1,6}\s+.*?)\s+#+\s*$/, '$1')
     .replace(/[ \t]+$/, '')
 export const reformatDocument: StateCommand = ({ state, dispatch }) => {
-  const source = state.doc.toString()
-  const tidied = reformat(source)
-  if (tidied === source) return false
-  const caret = Math.min(state.selection.main.head, tidied.length)
-  dispatch(
-    state.update({
-      changes: { from: 0, to: state.doc.length, insert: tidied },
-      selection: { anchor: caret },
-    }),
-  )
+  const changes = tidying(state.doc.toString())
+  if (!changes.length) return false
+  dispatch(state.update({ changes }))
   return true
 }

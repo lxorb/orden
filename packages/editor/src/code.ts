@@ -8,6 +8,19 @@ export const PARSE_BUDGET = 200
 export const treeTo = (state: EditorState, to: number): Tree =>
   ensureSyntaxTree(state, to, PARSE_BUDGET) ?? syntaxTree(state)
 const CODE = new Set(['InlineCode', 'CodeText', 'CodeMark', 'CodeInfo', 'FencedCode', 'CodeBlock'])
+export const NOT_PROSE: ReadonlySet<string> = new Set([
+  ...CODE,
+  'InlineMath',
+  'BlockMath',
+  'FrontMatter',
+  'HTMLTag',
+  'HTMLBlock',
+  'Comment',
+  'CommentBlock',
+  'URL',
+  'Autolink',
+  'LinkTitle',
+])
 export const inCode = (state: EditorState, pos: number, side: -1 | 1 = 1): boolean =>
   enclosingNamed(syntaxTree(state).resolveInner(pos, side), CODE) !== null
 export function insideCode(state: EditorState, pos: number, side: -1 | 1 = 1): boolean {

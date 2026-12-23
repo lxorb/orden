@@ -1,6 +1,15 @@
+import { EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import { ordenMarkdownParser } from './markdown/extensions'
-import { reformat } from './reformat'
+import { reformat, reformatDocument } from './reformat'
+
+test('the caret stays at its words', () => {
+  const doc = '* one\n\n\n\n|a|b|\n|-|-|\n\n_two_ three\n'
+  let state = EditorState.create({ doc, selection: { anchor: doc.indexOf('three') } })
+  reformatDocument({ state, dispatch: (transaction) => (state = transaction.state) })
+  expect(state.doc.toString()).toBe(reformat(doc))
+  expect(state.sliceDoc(state.selection.main.head)).toBe('three\n')
+})
 
 describe('tidying a document', () => {
   test.each([
