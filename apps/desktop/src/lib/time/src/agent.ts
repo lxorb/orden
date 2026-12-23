@@ -24,7 +24,7 @@ import { protection } from '../../protect/src/api'
 import { keyNamed, loadIcons, LUCIDE, readIcon, readTint, writtenIcon } from '../../ui-kit/src/api'
 import { placesOf } from './counted'
 import { endOf, piecesIn, type Range, startOf } from './days'
-import { type Activity, type Lane, LANES, type Per, type Span } from './records'
+import { type Activity, activityName, type Lane, LANES, type Per, type Span } from './records'
 import {
   mergeBlocks,
   moveBlock,
@@ -311,7 +311,9 @@ async function activities(call: Call): Promise<AgentAnswer> {
   const op = opOf(call, 'time_activities')
   if (op === 'list') return done(time.activities.map(activityShown))
   if (op === 'create') {
-    const name = need(call, 'name')
+    const name = activityName(need(call, 'name'))
+    const same = time.activities.find((one) => one.name.toLocaleLowerCase() === name.toLocaleLowerCase())
+    if (same) throw new Refused('exists', `there is an activity ${same.name} already: ${same.id}`)
     const icon = await iconOf(call)
     const question = await asked(call, null, `Make the activity ${name}`)
     if (question) return question
