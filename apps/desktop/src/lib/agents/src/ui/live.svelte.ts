@@ -9,7 +9,7 @@ import { Activity } from './activity.svelte'
 import { asking } from './asking.svelte'
 import { nextLapse, sameMarks, wornAt } from './marks'
 import PairingBubble from './PairingBubble.svelte'
-import { readEvent } from './read'
+import type { AgentEvent } from '../../../agent-protocol/src/api'
 import { crate, type Source } from './source'
 
 const PAST = 20
@@ -115,12 +115,9 @@ export function ended(): void {
   agentMarks.act = null
   agentMarks.hide = null
 }
-export function start(source: Source = crate): (event: unknown) => void {
+export function start(source: Source = crate): (event: AgentEvent) => void {
   const activity = started(source)
-  return (payload) => {
-    const event = readEvent(payload)
-    if (event) activity.hear(event)
-  }
+  return (event) => activity.hear(event)
 }
 export function stopAgents(): void {
   void running?.stop().catch(() => undefined)

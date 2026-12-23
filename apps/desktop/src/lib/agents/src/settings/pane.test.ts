@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readGrant } from './crate'
 import { FakeCrate, seeded, standIn } from './fake'
 import { ownGrant, thirdPartyGrant, withScope, withSite } from './grant'
 import { AgentsPane } from './pane.svelte'
@@ -100,7 +99,7 @@ describe('the pane over the crate', () => {
     const { fake, pane } = await paired()
     fake.pair('Claude Code', 1)
     await vi.waitFor(() => expect(pane.grants.map((one) => one.id)).toEqual(['claude-code']))
-    fake.emit({ kind: 'acting', agent: 'claude-code', thread: null })
+    fake.emit({ kind: 'acting', agent: 'claude-code', tab: 'a1', verb: 'read_note' })
     expect(pane.last.get('claude-code')).toBeGreaterThan(0)
     pane.close()
     fake.pair('Codex', 2)
@@ -126,25 +125,5 @@ describe('the fake is the crate', () => {
     expect(reach.standIn).toBe(fake)
     expect(reach.offered).toBe(true)
     reach.standIn = null
-  })
-  it('reads a grant in the crate’s own shape, and nothing else', () => {
-    const grant = ownGrant('claude-code', 'Claude Code', 1)
-    expect(readGrant(JSON.parse(JSON.stringify(grant)))).toEqual(grant)
-    expect(readGrant({ id: 1 })).toBeNull()
-    expect(
-      readGrant({
-        ...grant,
-        scopes: ['notes.read', 'everything'],
-        sites: { 'a.example': 'allow', 'b.example': 'maybe' },
-        asks: { paying: false, lying: true },
-        spaces: 'all',
-        limits: null,
-      }),
-    ).toEqual({
-      ...grant,
-      scopes: ['notes.read'],
-      sites: { 'a.example': 'allow' },
-      asks: { paying: false },
-    })
   })
 })

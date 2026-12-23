@@ -1,6 +1,6 @@
 import { isRecord } from '../../../platform/src/api'
-import type { Grant, Minted } from '../../../agent-protocol/src/api'
-import type { AgentsCrate, Heard } from './crate'
+import type { AgentEvent, Grant, Minted } from '../../../agent-protocol/src/api'
+import type { AgentsCrate } from './crate'
 import { ownGrant, thirdPartyGrant } from './grant'
 import { reach } from './reach.svelte'
 
@@ -21,7 +21,7 @@ export class FakeCrate implements AgentsCrate {
   path: string | null = 'C:\\Users\\you\\AppData\\Local\\Orden\\orden.exe'
   writes = 0
   failing: Error | null = null
-  private listeners = new Set<(event: Heard) => void>()
+  private listeners = new Set<(event: AgentEvent) => void>()
   private fail(): Promise<void> {
     const failing = this.failing
     this.failing = null
@@ -73,11 +73,11 @@ export class FakeCrate implements AgentsCrate {
   program(): Promise<string | null> {
     return Promise.resolve(this.path)
   }
-  hear(on: (event: Heard) => void): Promise<() => void> {
+  hear(on: (event: AgentEvent) => void): Promise<() => void> {
     this.listeners.add(on)
     return Promise.resolve(() => this.listeners.delete(on))
   }
-  emit(event: Heard) {
+  emit(event: AgentEvent) {
     for (const one of this.listeners) one(event)
   }
   pair(client: string, at = Date.now()): Grant {
@@ -90,7 +90,18 @@ export class FakeCrate implements AgentsCrate {
       at,
     )
     this.grants.push(grant)
-    this.emit({ kind: 'answered', agent: grant.id, thread: null })
+    this.emit({
+      kind: 'answered',
+      approval: {
+        id: grant.id,
+        agent: '',
+        name: client,
+        category: 'pairing',
+        summary: client,
+        asked: at,
+        answer: 'allowed',
+      },
+    })
     return grant
   }
   called(agent: string, verb: string, at: number, args: Record<string, unknown> = {}, status = 'ok', code?: string) {
