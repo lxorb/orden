@@ -136,12 +136,16 @@ export class Pointing {
       this.machine = { ...this.machine, caught: was.caught }
     }
   }
-  screenAt({ clientX, clientY }: Spot): Point {
+  #corner() {
     if (!this.#glass) {
       this.#glass = this.#on.host()?.getBoundingClientRect() ?? { left: 0, top: 0 }
-      queueMicrotask(() => (this.#glass = null))
+      requestAnimationFrame(() => (this.#glass = null))
     }
-    return { x: clientX - this.#glass.left, y: clientY - this.#glass.top }
+    return this.#glass
+  }
+  screenAt({ clientX, clientY }: Spot): Point {
+    const { left, top } = this.#corner()
+    return { x: clientX - left, y: clientY - top }
   }
   planeAt(spot: Spot): Point {
     const { width, height } = this.#on.size()
@@ -150,9 +154,9 @@ export class Pointing {
   }
   inWindow(point: Point): Point {
     const { width, height } = this.#on.size()
-    const rect = this.#on.host()?.getBoundingClientRect()
+    const { left, top } = this.#corner()
     const { x, y } = screenPoint(this.#on.store.camera, width, height, point)
-    return { x: (rect?.left ?? 0) + x, y: (rect?.top ?? 0) + y }
+    return { x: left + x, y: top + y }
   }
   send(input: Input, event?: PointerEvent): boolean {
     const on = this.#on

@@ -513,12 +513,12 @@
     const unpinch = heldGestures(
       element,
       (at, by) => {
-        const rect = element.getBoundingClientRect()
-        store.camera = zoomed(camera, width, height, at.clientX - rect.left, at.clientY - rect.top, by)
+        const { x, y } = pointing.screenAt(at)
+        store.camera = zoomed(camera, width, height, x, y, by)
       },
       (at, by) => {
-        const rect = element.getBoundingClientRect()
-        twist(at.clientX - rect.left, at.clientY - rect.top, by)
+        const { x, y } = pointing.screenAt(at)
+        twist(x, y, by)
       },
     )
     return () => {
@@ -595,11 +595,8 @@
     }
   }
   function onWheel(event: WheelEvent) {
-    const element = host
-    if (!element) return
     event.preventDefault()
     pointing.halt()
-    const rect = element.getBoundingClientRect()
     const held = event.ctrlKey || event.metaKey
     if (held && pinching()) return
     const notched = !held && freeScroll.notched(event)
@@ -610,8 +607,7 @@
     }
     if (!notched) wheelFrom = null
     if (held || notched) {
-      const at = { x: event.clientX - rect.left, y: event.clientY - rect.top, width, height }
-      store.zoomToward(at, ctrlWheelZoom(event), wheelEase(event))
+      store.zoomToward({ ...pointing.screenAt(event), width, height }, ctrlWheelZoom(event), wheelEase(event))
       return
     }
     const by = freeScroll.wheel(event)
