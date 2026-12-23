@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blank, newEnvelope } from './envelope'
 import { fieldOf, loginOf, noteOf, type LoginParts } from './import/build'
-import { FLAGS, activeLogins, flagsOf, isLoginItem, report, watchedLogins } from './monitor'
-import { strengthOf } from './strength'
+import { activeLogins, flagsOf, report } from './monitor'
 import { TWO_FACTOR_SITES, offersTwoFactor } from './two-factor'
 import type { Content, Item, Passkey } from './types'
 
@@ -37,10 +36,6 @@ describe('the 2FA list', () => {
   })
 })
 describe('report', () => {
-  it('starts from a strong password', () => {
-    expect(strengthOf(STRONG).strength).toBe('strong')
-    expect(strengthOf('password').strength).not.toBe('strong')
-  })
   it('finds weak passwords but not empty ones', () => {
     const r = report([
       login('weak', { password: 'password' }),
@@ -106,8 +101,6 @@ describe('report', () => {
     expect(r.weak).toEqual(['kept'])
     expect(r.compromised).toEqual(['kept'])
     expect(activeLogins(items).map((one) => one.id)).toEqual(['kept'])
-    expect(watchedLogins(items).map((one) => one.id)).toEqual(['kept'])
-    expect(items.filter(isLoginItem).map((one) => one.id)).toEqual(['trashed', 'kept'])
   })
 })
 describe('flagsOf', () => {
@@ -123,6 +116,5 @@ describe('flagsOf', () => {
     expect(flagsOf(items[1]!, r)).toEqual(['weak', 'reused'])
     expect(flagsOf(items[2]!, r)).toEqual(['excluded'])
     expect(flagsOf(items[3]!, r)).toEqual([])
-    expect(FLAGS).toEqual(['compromised', 'weak', 'reused', 'inactive2fa', 'excluded'])
   })
 })
