@@ -43,7 +43,6 @@ export const ELSEWHERE: readonly string[] = [
   'ai_thread_delete',
   'ai_thread_read',
   'ai_thread_write',
-  'ai_threads_forget',
   'ai_threads_list',
   'app_icon',
   'app_stuck',

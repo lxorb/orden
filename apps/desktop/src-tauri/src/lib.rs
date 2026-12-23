@@ -131,7 +131,6 @@ macro_rules! desktop_commands {
             orden_store::ai_threads::ai_thread_read,
             orden_store::ai_threads::ai_thread_write,
             orden_store::ai_threads::ai_thread_delete,
-            orden_store::ai_threads::ai_threads_forget,
             orden_agents::endpoint::automation_result,
             orden_agents::endpoint::automation_listening,
             orden_agents::endpoint::automation_claim,

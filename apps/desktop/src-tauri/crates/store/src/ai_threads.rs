@@ -93,12 +93,6 @@ pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
         Ok(())
     })
 }
-pub fn forget(root: &Path, space: &str) -> Result<(), String> {
-    let dir = space_dir(root, space)?;
-    let _held = LISTS.held();
-    unless_missing(fs::remove_dir_all(&dir))
-        .map_err(|error| format!("could not delete those threads: {error}"))
-}
 #[tauri::command(async)]
 pub fn ai_threads_list(
     webview: tauri::Webview,
@@ -138,15 +132,6 @@ pub fn ai_thread_delete(
 ) -> Result<(), String> {
     ours(&webview)?;
     delete(&root(&app)?, &space, &id)
-}
-#[tauri::command(async)]
-pub fn ai_threads_forget(
-    webview: tauri::Webview,
-    app: AppHandle,
-    space: String,
-) -> Result<(), String> {
-    ours(&webview)?;
-    forget(&root(&app)?, &space)
 }
 #[cfg(test)]
 mod tests {
@@ -232,16 +217,6 @@ mod tests {
         assert_eq!(read(&root, "s", "t").expect("read"), None);
         assert!(list(&root, "s").expect("listed").is_empty());
         delete(&root, "s", "t").expect("deleting nothing is fine");
-        let _ = fs::remove_dir_all(&root);
-    }
-    #[test]
-    fn a_space_forgotten_takes_every_thread_and_no_other_space() {
-        let root = folder("forget");
-        write(&root, "a", "t", "{}").expect("written");
-        write(&root, "b", "t", "{}").expect("written");
-        forget(&root, "a").expect("forgotten");
-        assert_eq!(read(&root, "a", "t").expect("read"), None);
-        assert_eq!(read(&root, "b", "t").expect("read").as_deref(), Some("{}"));
         let _ = fs::remove_dir_all(&root);
     }
     #[test]
