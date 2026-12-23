@@ -335,14 +335,14 @@ class Pages {
     else this.hide(tabId)
   }
   private async open(tabId: string, page: Page, pane: Rect, tried: string | null, forOwn: string | null) {
-    const kept = placeOf(page.path)
-    const here = kept?.url === page.url ? kept : null
-    const place = here ? { x: here.x, y: here.y } : null
-    const trail = here?.trail ?? []
     page.pane = pane
     try {
       const store = page.inPrivate ? null : await (await stores()).store(forOwn)
       const pass = (await import('../../gates/src/api')).passOn()
+      const ground = (await still()).groundNow()
+      const kept = placeOf(page.path)
+      const here = kept?.url === page.url ? kept : null
+      const trail = here?.trail ?? []
       clearTimeout(page.blanking)
       page.blank = true
       page.shown = false
@@ -352,8 +352,8 @@ class Pages {
         tab: tabId,
         url: page.url,
         pane: awayFrom(pane).pane,
-        ground: (await still()).groundNow(),
-        revived: { place, trail, at: kept?.at ?? Math.max(0, trail.length - 1) },
+        ground,
+        revived: { place: here && { x: here.x, y: here.y }, trail, at: here?.at ?? Math.max(0, trail.length - 1) },
         profile: { store, private: page.inPrivate, pass },
       })
       layered(said)
