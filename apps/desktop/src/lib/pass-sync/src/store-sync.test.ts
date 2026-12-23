@@ -8,10 +8,19 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import '../test/fake-device'
 import { deviceRows } from './device-rows'
-import { forgetLocal, inPassTurn, readItems, readKeyring, readMeta, readVaults, type Meta } from './local'
+import {
+  forgetLocal,
+  inPassTurn,
+  readFileParts,
+  readItems,
+  readKeyring,
+  readMeta,
+  readVaults,
+  type Meta,
+} from './local'
 import { appliedChanges } from './pull'
 import { configurePass, PassStore } from './store.svelte'
-import { accountKeyringMeta, accountKeyringOf, cursorMeta, cursorOf } from './synced'
+import { accountKeyringMeta, accountKeyringOf, cursorMeta, cursorOf, itemBaseMeta } from './synced'
 
 const FAST = { m: 64, t: 1, p: 1 }
 const NOTHING_NEW = { seq: 9, more: false, keyring: null, vaults: [], items: [], invites: [] }
@@ -151,6 +160,54 @@ describe('the store under sync', () => {
     full.mockRestore()
     expect(await store.adoptAccountPass(ACCOUNT)).toBe(true)
     expect(store.items.map((one) => one.content.title)).toEqual(['Mail'])
+  })
+  test('keeps an unsent item, or only its unsent file, in an own vault when a vault goes, and waits while locked', async () => {
+    const store = await opened()
+    store.fileSource = () => Promise.resolve(null)
+    const shared = await store.createVault({ name: 'Family' })
+    const note = await store.create(shared.id, { ...blank('note'), title: 'Deed' })
+    const scan = { name: 'scan.pdf', type: 'application/pdf', bytes: new Uint8Array([4, 2]) }
+    const { attachments } = await store.attach(note.id, scan)
+    const known = await store.create(shared.id, { ...blank('login'), title: 'Bank' })
+    await store.attach(known.id, { ...scan, bytes: new Uint8Array([7]) })
+    const sent = (await readItems()).filter((one) => one.id === known.id)
+    const bases = sent.map((one) => itemBaseMeta(one.vault, one.id, one))
+    const items = sent.map((one) => ({ ...one, pending: false }))
+    await inPassTurn(() => Promise.resolve({ change: { items, meta: bases } }))
+    const work = await store.createVault({ name: 'Work' })
+    const [row] = (await readVaults()).filter((one) => one.id === shared.id)
+    if (!row) throw new Error('nothing was kept')
+    const others = { owner: false, members: 1, handovers: [], proof: null, accepted: null }
+    const gone: VaultRow = { ...row, ...others, role: 'editor', deleted: true }
+    const files = () => Promise.resolve({ parts: readFileParts })
+    const world = { rows: deviceRows, account: 'ada', files, defaultVault: () => work.id }
+    const pulled = () =>
+      store.exclusive((held) =>
+        appliedChanges(
+          world as unknown as Parameters<typeof appliedChanges>[0],
+          held,
+          { ...NOTHING_NEW, vaults: [gone] },
+          [],
+        ),
+      )
+    store.lock()
+    expect(await pulled()).toBe('deferred')
+    expect(await store.unlock({ password: MINE })).toBe(true)
+    expect(await pulled()).toBe('pulled')
+    expect(store.vaults.map((one) => one.name).sort()).toEqual(['Personal', 'Work'])
+    const copy = store.items.find((one) => one.id !== note.id)
+    if (!copy) throw new Error('nothing was copied')
+    const [moved] = store.items.filter((one) => one.id === note.id)
+    expect(moved).toMatchObject({ vault: work.id, content: { title: 'Deed' } })
+    expect(copy).toMatchObject({ vault: work.id, content: { kind: 'note', title: 'Bank' } })
+    const file = attachments[0]?.id ?? ''
+    const copied = copy.attachments[0]?.id ?? ''
+    expect(await store.fileBytes(note.id, file)).toEqual(new Uint8Array([4, 2]))
+    expect(await store.fileBytes(copy.id, copied)).toEqual(new Uint8Array([7]))
+    expect(await readMeta('files-waiting')).toEqual([
+      { item: note.id, file, parts: 1, gone: null },
+      { item: copy.id, file: copied, parts: 1, gone: null },
+    ])
   })
   test('keeps what another window wrote last when it takes a renewed vault key', async () => {
     const ahead = await opened()

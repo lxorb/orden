@@ -54,6 +54,7 @@ export interface VersionRow {
   key: string
   body: string
   at: number
+  refused?: true
 }
 export interface ItemRef {
   vault: string

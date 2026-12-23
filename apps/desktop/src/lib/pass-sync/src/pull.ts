@@ -1,10 +1,11 @@
 import { openVault, sealedRevOf, sealItem, sealVault, unwrapVaultKey } from '@orden/pass/keys'
 import type { VaultMeta } from '@orden/pass/types'
 import type { Accepted, Changes, ItemRow as WireItem, VaultRow as WireVault } from '@orden/pass/wire'
-import { forgottenItemFiles } from './file-queue'
+import { forgottenItemFiles, type FileWaiting } from './file-queue'
 import type { Change, Done, ItemRow, Meta, VaultRow } from './local'
 import { KEPT_AFTER_DELETE, refOf } from './local'
 import { mergedFields } from './merge'
+import { keptUnsent, unsentAmong } from './own-vault'
 import { rekeyed } from './rekey'
 import type { Held, HeldVault } from './rows'
 import { heldWith, metaOf, openedRow, replacedVersion, tombstoneOf } from './rows'
@@ -29,7 +30,7 @@ export type Pulled = 'pulled' | 'conflict' | 'deferred'
 interface Applying {
   world: SyncWorld
   held: Held | null
-  change: Required<Pick<Change, 'vaults' | 'items' | 'versions' | 'dropVersions' | 'meta'>>
+  change: Required<Pick<Change, 'vaults' | 'items' | 'versions' | 'dropVersions' | 'files' | 'meta'>>
   pub: string
   was: Map<string, Uint8Array<ArrayBuffer>>
   replaced: ItemRow[]
@@ -38,7 +39,7 @@ function applying(world: SyncWorld, held: Held | null, pub: string): Applying {
   return {
     world,
     held,
-    change: { vaults: [], items: [], versions: [], dropVersions: [], meta: [] },
+    change: { vaults: [], items: [], versions: [], dropVersions: [], files: [], meta: [] },
     pub,
     was: new Map(),
     replaced: [],
@@ -87,16 +88,28 @@ export async function mergedMeta(
   const was = base ? await openedMeta(key, row.id, base.meta) : null
   return await sealVault(theirs.key, row.id, mergedFields(was, metaOf(vault), their))
 }
-async function goneVault({ world, change }: Applying, local: VaultRow): Promise<void> {
-  change.vaults.push({ ...local, pending: false, deleted: true })
+async function goneVaults(
+  { world, held, change }: Applying,
+  vaults: readonly VaultRow[],
+): Promise<FileWaiting[] | 'deferred'> {
+  const gone = new Set(vaults.map((one) => one.id))
+  const all = (await world.rows.items()).filter((one) => gone.has(one.vault))
+  const inside = all.filter((one) => !one.deleted)
+  const unsent = await unsentAmong(world, all)
+  if (!held && unsent.length) return 'deferred'
   const at = Date.now()
-  for (const one of await world.rows.items()) {
-    if (one.vault !== local.id || one.deleted) continue
-    change.items.push({ ...tombstoneOf(one, at), rev: one.rev, pending: false })
-    change.dropVersions.push(one)
-    change.meta.push(itemBaseMeta(one.vault, one.id, null))
-  }
-  change.meta.push(vaultBaseMeta(local.id, null))
+  change.vaults.push(...vaults.map((one) => ({ ...one, pending: false, deleted: true })))
+  change.items.push(...inside.map((one) => ({ ...tombstoneOf(one, at), rev: one.rev, pending: false })))
+  change.dropVersions.push(...all)
+  change.meta.push(...vaults.map((one) => vaultBaseMeta(one.id, null)))
+  change.meta.push(...inside.map((one) => itemBaseMeta(one.vault, one.id, null)))
+  if (!held) return []
+  const kept = await keptUnsent(world, held, gone, unsent)
+  change.vaults.push(...(kept.change.vaults ?? []))
+  change.items.push(...(kept.change.items ?? []))
+  change.versions.push(...(kept.change.versions ?? []))
+  change.files.push(...(kept.change.files ?? []))
+  return kept.waiting
 }
 async function rekeyedInside(
   { world: { rows }, change }: Applying,
@@ -123,11 +136,7 @@ async function rekeyedInside(
 }
 async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | undefined): Promise<boolean> {
   const { world, held, change } = doing
-  if (row.deleted) {
-    if (local && !(local.deleted && !local.pending)) await goneVault(doing, local)
-    return true
-  }
-  if (row.key === null) return true
+  if (row.deleted || row.key === null) return true
   if (local?.pending && (local.deleted || row.keyVersion <= local.keyVersion)) return true
   if (local && row.keyVersion < local.keyVersion) {
     distrusted(doing, row.id, null, 'older')
@@ -169,11 +178,11 @@ async function forgottenHistory({ world: { rows }, change }: Applying): Promise<
     if ((await rows.versions(one.vault, one.id)).length) change.dropVersions.push(one)
   }
 }
-async function forgottenFiles({ world: { rows }, change }: Applying): Promise<Change> {
+async function forgottenFiles({ world: { rows }, change }: Applying, copied: readonly FileWaiting[]): Promise<Change> {
   const all = new Map([...(await rows.items()), ...change.items].map((one) => [refOf(one), one]))
   const live = new Set([...all.values()].filter((one) => !one.deleted).map((one) => one.id))
   const gone = change.items.filter((one) => !live.has(one.id)).map((one) => one.id)
-  return await forgottenItemFiles(rows, gone)
+  return await forgottenItemFiles(rows, gone, copied)
 }
 async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
   const { world, held, change, was } = doing
@@ -219,10 +228,15 @@ export async function appliedChanges(
     if (!(await appliedVault(doing, row, vaults.get(row.id)))) return { change: keyring, answer: 'deferred' }
   }
   doing.held = held && (await heldWith(held, change))
+  const closed = new Set(changes.vaults.filter((one) => one.deleted).map((one) => one.id))
+  const gone = [...vaults.values()].filter((one) => closed.has(one.id) && (!one.deleted || one.pending))
+  const copied = await goneVaults(doing, gone)
+  if (copied === 'deferred') return { change: keyring, answer: 'deferred' }
+  doing.held = doing.held && (await heldWith(doing.held, change))
   const taken = new Set(change.vaults.map((one) => one.id))
   for (const row of [...changes.items, ...inside.filter((one) => taken.has(one.vault))]) await appliedItem(doing, row)
   await forgottenHistory(doing)
-  const { dropFiles = [], meta = [] } = await forgottenFiles(doing)
+  const { dropFiles = [], meta = [] } = await forgottenFiles(doing, copied)
   const cursor = cursorMeta({ account: world.account, seq: changes.seq })
   const kept = [...(await replacedLocked(doing)), invitesMeta(changes.invites), cursor]
   return {

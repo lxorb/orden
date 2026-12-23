@@ -1,15 +1,13 @@
 import { mergedKeyring } from '@orden/pass/keyring'
 import { sealedRevOf, sealItem } from '@orden/pass/keys'
-import type { Envelope } from '@orden/pass/types'
 import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
-import type { Change, ItemRow, KeyringRow, VaultRow } from './local'
+import type { ItemRow, KeyringRow, VaultRow } from './local'
 import { attachmentsUnder } from './item-keys'
 import { mergedEnvelope } from './merge'
+import { intoOwnVault } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
-import type { Held, HeldVault } from './rows'
-import { heldWith, historyUnder, keptUnder, openedRow, pendingRow } from './rows'
-import { sameContent, sealPuts, tombstoneOf, versionsOf } from './rows'
+import { historyUnder, holdsAll, keptUnder, openedRow, pendingRow, tombstoneOf, versionsOf } from './rows'
 import type { Answer, Landed } from './sync'
 import { currentItem, currentKeyring, currentVault } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, STALE } from './sync'
@@ -25,9 +23,7 @@ import {
   supersededMeta,
   vaultBaseMeta,
   vaultBaseOf,
-  type DeviceRows,
 } from './synced'
-import { newVaultRow } from './vault-made'
 
 export type Pushed = 'pushed' | 'again' | 'conflict' | 'stuck'
 const TRIES = 3
@@ -115,16 +111,6 @@ async function vaultGivenBack(world: SyncWorld, id: string): Promise<Sent> {
     return { change: { vaults: [vault], items, meta: [readAgain(world)] }, answer: 'again' }
   })
 }
-async function intoOwnVault(rows: DeviceRows, held: Held, now: ItemRow, envelope: Envelope): Promise<Change> {
-  const mine = ({ vault }: HeldVault) => vault.role === 'owner' && !vault.shared && vault.id !== now.vault
-  const own = [...held.vaults.values()].find(mine)?.row
-  const vault = own ?? (await newVaultRow(held.opened, { name: 'Personal', color: 'purple', icon: 'home' }))
-  const vaults = own ? [] : [vault]
-  const put = { vault: vault.id, id: now.id, envelope: { ...envelope, folder: null } }
-  const { change } = await sealPuts(rows, await heldWith(held, { vaults, items: [now] }), [put])
-  const items = change.items.map((one) => (one.deleted ? { ...one, pending: false } : one))
-  return { ...change, vaults, items }
-}
 async function itemGivenBack(world: SyncWorld, sent: ItemRow, moved?: ItemRow): Promise<Sent> {
   const { rows } = world
   return await world.exclusive(async (held) => {
@@ -138,14 +124,16 @@ async function itemGivenBack(world: SyncWorld, sent: ItemRow, moved?: ItemRow): 
     const mine = key && (await openedRow(key, last))
     if (!base?.body) {
       if (!mine) return { answer: 'stuck' }
-      const { meta = [], ...change } = await intoOwnVault(rows, held, now, mine.envelope)
-      return { change: { ...change, meta: [...meta, itemBaseMeta(sent.vault, sent.id, null)] }, answer: 'again' }
+      const unsent = [{ row: now, envelope: mine.envelope }]
+      const change = await intoOwnVault(world, held, new Set([sent.vault]), unsent)
+      return { change: { ...change, meta: [itemBaseMeta(sent.vault, sent.id, null)] }, answer: 'again' }
     }
     const theirs = { ...now, ...base, deleted: false, pending: false }
     const kept = await openedRow(box.key, theirs)
     const versions = to && key && kept ? await historyUnder(rows, key, to, kept.itemKey) : []
     if (mine && !(kept && holdsAll(kept.envelope, mine.envelope))) {
-      versions.push(await keptUnder(sent.id, { ...mine, at: last.at }, kept?.itemKey ?? mine.itemKey))
+      const own = { ...mine, at: last.at, refused: true as const }
+      versions.push(await keptUnder(sent.id, own, kept?.itemKey ?? mine.itemKey))
     }
     return {
       change: {
@@ -157,10 +145,6 @@ async function itemGivenBack(world: SyncWorld, sent: ItemRow, moved?: ItemRow): 
       answer: 'again',
     }
   })
-}
-function holdsAll(theirs: Envelope, mine: Envelope): boolean {
-  const there = new Set(theirs.attachments.map((one) => one.id))
-  return sameContent(mine.content, theirs.content) && mine.attachments.every((one) => there.has(one.id))
 }
 async function pushedVault(world: SyncWorld, first: VaultRow): Promise<Sent> {
   const { rows, api } = world

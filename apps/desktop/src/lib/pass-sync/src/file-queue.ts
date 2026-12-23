@@ -73,9 +73,13 @@ export async function forgottenAttachment(
 export async function forgottenItemFiles(
   rows: QueueRows,
   items: Iterable<string>,
+  copied: readonly FileWaiting[] = [],
 ): Promise<Required<Pick<Change, 'dropFiles' | 'meta'>>> {
   const gone = new Set(items)
-  if (!gone.size) return { dropFiles: [], meta: [] }
-  const waiting = await changed(rows, (all) => all.filter((one) => one.gone !== null || !gone.has(one.item)))
+  if (!gone.size && !copied.length) return { dropFiles: [], meta: [] }
+  const waiting = await changed(rows, (all) => [
+    ...all.filter((one) => one.gone !== null || !gone.has(one.item)),
+    ...copied,
+  ])
   return { dropFiles: [...gone].map((item) => ({ item })), meta: [waiting] }
 }

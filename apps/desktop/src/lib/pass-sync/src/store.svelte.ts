@@ -33,7 +33,7 @@ import type { Picked } from './attachments'
 import { copySecret } from './clipboard'
 import type { FileApi } from './file-api'
 import { deviceRows } from './device-rows'
-import { forgottenAttachment, forgottenUploads, refusedUploads, unsentFiles } from './file-queue'
+import { forgottenAttachment, forgottenUploads, queuedUpload, refusedUploads, unsentFiles } from './file-queue'
 import type { Change, DeviceRow, Done, KeyringRow, Meta, VaultRow } from './local'
 import {
   clearPinTries,
@@ -385,11 +385,12 @@ export class PassStore {
   attach(id: string, picked: Picked): Promise<Item> {
     return this.serial(async (held) => {
       const { key, item } = heldItem(held, id)
-      const { attachment, files: parts, waiting } = await (await files()).sealedAttachment(deviceRows, key, id, picked)
+      const { attachment, files: parts } = await (await files()).sealedAttachment({ id, itemKey: key }, picked)
       const attachments = [...item.attachments, attachment]
       const envelope = { ...envelopeOf(item), attachments, modified: Date.now() }
       const { change, answer } = await puttingOne(held, { vault: item.vault, id, envelope })
-      return { change: { ...change, files: parts, meta: [waiting] }, answer }
+      const meta = [await queuedUpload(deviceRows, id, attachment.id, parts.length)]
+      return { change: { ...change, files: parts, meta }, answer }
     })
   }
   detach(id: string, file: string): Promise<Item> {

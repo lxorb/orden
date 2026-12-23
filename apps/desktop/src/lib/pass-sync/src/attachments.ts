@@ -1,8 +1,7 @@
 import { openFile, partsOf, sealFile } from '@orden/pass/files'
 import type { Attachment, Item } from '@orden/pass/types'
 import { fileApi, type FileApi } from './file-api'
-import { queuedUpload, type QueueRows } from './file-queue'
-import { readFileParts, writeFileParts, type FilePartRow, type Meta } from './local'
+import { readFileParts, writeFileParts, type FilePartRow } from './local'
 import { newId } from './rows'
 
 export interface Picked {
@@ -20,12 +19,15 @@ export async function accountFiles(): Promise<FileApi | null> {
   const { account, BASE } = await import('../../accounts/src/api')
   return account.me && fileApi(BASE, account.me)
 }
-export async function sealedAttachment(
-  rows: QueueRows,
-  itemKey: Uint8Array<ArrayBuffer>,
-  item: string,
-  picked: Picked,
-): Promise<{ attachment: Attachment; files: FilePartRow[]; waiting: Meta }> {
+interface Owner {
+  id: string
+  itemKey: Uint8Array<ArrayBuffer>
+}
+interface SealedAttachment {
+  attachment: Attachment
+  files: FilePartRow[]
+}
+export async function sealedAttachment({ id: item, itemKey }: Owner, picked: Picked): Promise<SealedAttachment> {
   const id = newId()
   const sealed = await sealFile(itemKey, item, id, picked.bytes)
   const parts = sealed.parts.length
@@ -38,7 +40,21 @@ export async function sealedAttachment(
       key: sealed.key,
     },
     files: sealed.parts.map((bytes, part) => ({ item, file: id, part, parts, bytes })),
-    waiting: await queuedUpload(rows, item, id, parts),
+  }
+}
+const inOrder = (rows: FilePartRow[]) => rows.sort((a, b) => a.part - b.part).map((one) => one.bytes)
+export async function copiedAttachment(
+  one: Attachment,
+  parts: FilePartRow[],
+  from: Owner,
+  to: Owner,
+): Promise<SealedAttachment | null> {
+  if (parts.length !== partsOf(one.size)) return null
+  try {
+    const bytes = await openFile(from.itemKey, from.id, one.id, one.key, inOrder(parts), one.size)
+    return await sealedAttachment(to, { name: one.name, type: one.type, bytes })
+  } catch {
+    return null
   }
 }
 async function fetchedParts(remote: FileApi, item: Item, attachment: Attachment): Promise<FilePartRow[]> {
@@ -63,6 +79,5 @@ export async function openedAttachment(
     if (!api) throw new NotHere()
     rows = await fetchedParts(api, item, attachment)
   }
-  const sorted = [...rows].sort((a, b) => a.part - b.part).map((one) => one.bytes)
-  return await openFile(itemKey, item.id, attachment.id, attachment.key, sorted, attachment.size)
+  return await openFile(itemKey, item.id, attachment.id, attachment.key, inOrder(rows), attachment.size)
 }
