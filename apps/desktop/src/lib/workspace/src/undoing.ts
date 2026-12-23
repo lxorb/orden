@@ -419,7 +419,11 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
         await back?.()
         throw error
       })
-      if (action.rewrote) await ws.retarget(action.to, action.from, { moved: true }).catch(() => undefined)
+      if (action.rewrote) {
+        await ws.retarget(action.to, action.from, { moved: true }).catch((error: unknown) => {
+          log('warn', `undo: the links to ${action.from} are not turned back - ${String(error)}`)
+        })
+      }
       await ws.fileMoved(action.to, action.from, kind)
     }),
   )

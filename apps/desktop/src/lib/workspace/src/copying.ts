@@ -14,9 +14,9 @@ import {
   nameOf,
   invoke,
   joinPath,
+  log,
   look,
   parent,
-  quietly,
   samePath,
   SHARED_TO_READ,
 } from '../../platform/src/api'
@@ -126,7 +126,9 @@ async function notesCopied(ws: HoldsOpen, entry: Entry, path: string) {
     const kept = (numbered ? withoutIds(at, text) : null) ?? text
     const words = (await links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined)) ?? kept
     if (words === text || protection.locked(at)) continue
-    await changeText(ws, at, turned(text, words)).catch(quietly)
+    await changeText(ws, at, turned(text, words)).catch((error: unknown) => {
+      log('warn', `copy: the links in ${at} still say what ${note.path} says - ${String(error)}`)
+    })
   }
 }
 function partsOf(file: PickedFile): string[] {
