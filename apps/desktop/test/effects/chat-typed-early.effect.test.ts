@@ -71,6 +71,13 @@ test('words typed before the composer’s editor has loaded carry into it', asyn
   await vi.waitFor(() => expect(editorText()).toBe('Half a thought'))
   expect(target.querySelector('.composer .first')).toBeNull()
 })
+test('a chat open while its reader signs out and in again goes on showing what is said in it', async () => {
+  await vi.waitFor(() => expect(editorText()).toBe(''))
+  await chats.forget()
+  await chats.start('me')
+  await chats.post(chat, { body: 'Back again', account: 'me' })
+  await vi.waitFor(() => expect(target.querySelector('.message .body')?.textContent).toContain('Back again'))
+})
 async function rewriteScheduled() {
   const waiting = await vi.waitFor(() => {
     const found = target.querySelector<HTMLElement>('.composer .waiting')

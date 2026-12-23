@@ -77,14 +77,17 @@
     const at = path
     const lent = tab?.note.shared ? (chatOf(tab.note.text)?.chat ?? null) : chat
     if ((!at && !lent) || !store().ready) return
+    let over = false
     untrack(() => {
       void (at ? store().chatAt(at) : Promise.resolve(lent)).then((id) => {
+        if (over) return
         missing = !id
-        if (!id || page?.id === id) return
+        if (!id || (page?.id === id && !page.view.closed)) return
         page?.close()
         page = new ChatPage(id)
       })
     })
+    return () => (over = true)
   })
   function jumpWaiting() {
     if (!page?.ready) return

@@ -225,7 +225,7 @@ export class View extends Listing {
   private typedAt = 0
   private relists = 0
   private stopListening: (() => void) | null = null
-  private closed = false
+  closed = false
   constructor(chat: string, host: Host) {
     super(chat, host, undefined)
     this.lineAt = host.entry(chat)?.readSeq ?? 0
