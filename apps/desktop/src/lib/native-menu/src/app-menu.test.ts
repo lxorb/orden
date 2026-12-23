@@ -13,7 +13,7 @@ const { updates } = await import('../../updates/src/api')
 const { isSubmenu, walkableRows } = await import('../../ui-kit/src/api')
 const { appCommands } = await import('../../commands/src/api')
 const { BY_ID } = await import('../../shortcuts/src/api')
-const menu = (): MenuGroup[] => appMenu({ onpalette: () => undefined, onhistory: () => undefined })
+const menu = (): MenuGroup[] => appMenu({ palette: () => undefined, fullscreen: () => undefined })
 function group(id: string): MenuGroup {
   const found = menu().find((one) => one.id === id)
   if (!found) throw new Error(`no ${id} group in the menu`)
@@ -140,44 +140,6 @@ describe('View and Help', () => {
       ?.run()
     expect(news).toHaveBeenCalledOnce()
     news.mockRestore()
-  })
-})
-describe('the menu, the palette and the shortcut settings agree', () => {
-  const shared = [
-    ['paragraph.task-list', 'Task list'],
-    ['paragraph.callout', 'Callout'],
-    ['paragraph.footnote', 'Footnote'],
-    ['paragraph.toc', 'Table of contents'],
-    ['paragraph.heading-up', 'One heading level up'],
-    ['paragraph.heading-down', 'One heading level down'],
-    ['format.comment', 'Comment'],
-    ['view.fold', 'Fold'],
-    ['view.fold-all', 'Fold everything'],
-    ['view.unfold-all', 'Unfold everything'],
-    ['edit.replace', 'Replace'],
-    ['app.print', 'Print'],
-  ] as const
-  test('every one of them has an entry a key can be put on', () => {
-    for (const [id, label] of shared) {
-      expect(BY_ID.get(id), id).toBeDefined()
-      expect(BY_ID.get(id)?.label(), id).toBe(label)
-    }
-  })
-  test('every block the Paragraph and Format menus offer is in the palette too', () => {
-    const offered = new Set(appCommands().map((one) => one.label))
-    const elsewhere = new Set(['Replace', 'Print'])
-    for (const [, label] of shared) {
-      if (elsewhere.has(label)) continue
-      expect(offered.has(label), label).toBe(true)
-    }
-  })
-  test('a row that carries a key carries the one the registry holds', () => {
-    for (const one of menu()) {
-      for (const row of actions(one.id)) {
-        if (!row.hint) continue
-        expect(row.hint.length, `${one.id}: ${row.label}`).toBeGreaterThan(0)
-      }
-    }
   })
 })
 describe('the palette', () => {

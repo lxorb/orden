@@ -1,5 +1,4 @@
 import { webPages } from '@orden/contracts'
-import type { EditorView } from '@orden/editor'
 import type { CheckMenuItem, Menu, MenuItem as TauriMenuItem, PredefinedMenuItem, Submenu } from '@tauri-apps/api/menu'
 import { takeKeyboard, currentWindow, invoke, livingWindows, whenQuiet, idle, onceAFrame } from '../../platform/src/api'
 import { hiddenKinds } from '../../gates/src/api'
@@ -23,18 +22,12 @@ import {
   type StandInWay,
   standInWay,
 } from './native-menu'
-import { shortcuts } from '../../shortcuts/src/api'
-import { type AppContext, BY_ID, runEntry, SHORTCUTS } from '../../shortcuts/src/api'
+import { type AppContext, BY_ID, shortcuts, SHORTCUTS } from '../../shortcuts/src/api'
+import { rowOf } from '../../commands/src/api'
 import { appMenuRows } from './api'
 import { workspace } from '../../workspace/src/api'
 import { FULL_SCREEN_TURNED } from '../../windows/src/api'
 
-export interface MenuBarContext {
-  view?: EditorView | undefined
-  onpalette(): void
-  onhistory(): void
-  app: AppContext
-}
 const SETTLE = 60
 type Native = TauriMenuItem | CheckMenuItem | PredefinedMenuItem | Submenu
 interface Built {
@@ -50,46 +43,34 @@ async function othersOpen(): Promise<boolean> {
 async function close(objects: { close(): Promise<void> }[]): Promise<void> {
   await Promise.all(objects.map((one) => one.close().catch(() => undefined)))
 }
-function entryRow(id: string, context: MenuBarContext, row: Partial<MenuAction> = {}): MenuAction {
-  return {
-    label: BY_ID.get(id)?.label() ?? id,
-    command: id,
-    run: () => void runEntry(id, context.app),
-    ...row,
-  }
-}
-function fileRows(context: MenuBarContext): MenuBarSources['file'] {
-  const open = !!workspace.active
+function fileRows(context: AppContext): MenuBarSources['file'] {
   return {
     opening: [
-      ...(hiddenKinds.offers('note') ? [entryRow('app.new', context)] : []),
-      entryRow('app.new-kind', context, { label: 'New tab' }),
-      entryRow('app.new-window', context),
-      ...(hiddenKinds.offers('private') ? [entryRow('app.new-private', context)] : []),
+      ...(hiddenKinds.offers('note') ? [rowOf('app.new', context)] : []),
+      rowOf('app.new-kind', context),
+      rowOf('app.new-window', context),
+      ...(hiddenKinds.offers('private') ? [rowOf('app.new-private', context)] : []),
     ],
     closing: [
-      entryRow('app.close', context, { disabled: !open }),
-      entryRow('app.reopen', context, { disabled: !workspace.closed.any }),
-      entryRow('app.close-window', context),
+      rowOf('app.close', context, { disabled: !workspace.active }),
+      rowOf('app.reopen', context),
+      rowOf('app.close-window', context),
     ],
   }
 }
-function stepRow(id: string, web: boolean, run: () => void): MenuAction {
-  const label = BY_ID.get(id)?.label() ?? id
-  return web ? { label, command: id, run } : { label, disabled: true, run }
-}
 const RELOADING = new Set(['web.reload', 'web.fresh', 'web.back', 'web.forward'])
-function reloadRows(context: MenuBarContext): MenuAction[] {
+function reloadRows(context: AppContext): MenuAction[] {
   const web = workspace.active?.kind === 'web'
   const step = (how: 'reload' | 'fresh') => () => {
     const tab = workspace.active
     if (tab?.kind === 'web') void webPages().step(tab.id, how)
   }
+  const keyless = ({ command, ...row }: MenuAction): MenuAction => (web && command ? { ...row, command } : row)
   return [
-    entryRow('web.reload', context, { disabled: !web, run: step('reload') }),
-    entryRow('web.fresh', context, { disabled: !web, run: step('fresh') }),
-    stepRow('web.back', web, () => workspace.goBack()),
-    stepRow('web.forward', web, () => workspace.goForward()),
+    rowOf('web.reload', context, { disabled: !web, run: step('reload') }),
+    rowOf('web.fresh', context, { disabled: !web, run: step('fresh') }),
+    keyless(rowOf('web.back', context, { disabled: !web, run: () => workspace.goBack() })),
+    keyless(rowOf('web.forward', context, { disabled: !web, run: () => workspace.goForward() })),
   ]
 }
 export function menuKey(command: string, writing: boolean): string | null {
@@ -101,14 +82,14 @@ export function menuKey(command: string, writing: boolean): string | null {
   return others ? null : shortcuts.keyFor(id)
 }
 type AppMenu = Awaited<ReturnType<typeof appMenuRows>>
-function describeNow(appMenu: AppMenu, context: MenuBarContext): Described {
+function describeNow(appMenu: AppMenu, context: AppContext): Described {
   const writing = !!context.view && !context.view.state.readOnly
   return describeMenuBar({
     groups: appMenu(context),
     file: fileRows(context),
-    settings: entryRow('app.settings', context),
-    windowRows: [entryRow('app.next-note', context), entryRow('app.previous-note', context)],
-    helpRows: [entryRow('app.keys', context)],
+    settings: rowOf('app.settings', context),
+    windowRows: [rowOf('app.next-note', context), rowOf('app.previous-note', context)],
+    helpRows: [rowOf('app.keys', context)],
     viewRows: reloadRows(context),
     keyFor: (command) => menuKey(command, writing),
     isWindowCommand: (command) => BY_ID.get(command)?.scope === 'app' || RELOADING.has(command),
@@ -116,8 +97,8 @@ function describeNow(appMenu: AppMenu, context: MenuBarContext): Described {
 }
 export function followDescribed(
   appMenu: AppMenu,
-  context: () => MenuBarContext,
-  changed: (described: Described, now: MenuBarContext) => void,
+  context: () => AppContext,
+  changed: (described: Described, now: AppContext) => void,
 ): () => void {
   return $effect.root(() => {
     $effect(() => {
@@ -128,7 +109,7 @@ export function followDescribed(
 }
 class MenuBar {
   private described: Described | null = null
-  private context: MenuBarContext | null = null
+  private context: AppContext | null = null
   private label = ''
   private menu: Menu | null = null
   private windows: Submenu | null = null
@@ -144,7 +125,7 @@ class MenuBar {
   private seen: SeenKey | null = null
   private readonly painted = onceAFrame(() => void idle().then(() => this.pass()))
   private readonly soon = whenQuiet(() => this.painted(), SETTLE)
-  async follow(context: () => MenuBarContext): Promise<void> {
+  async follow(context: () => AppContext): Promise<void> {
     const frame = await currentWindow()
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     const own = getCurrentWindow()
@@ -320,6 +301,6 @@ class MenuBar {
     window.addEventListener(FULL_SCREEN_TURNED, read)
   }
 }
-export function followMenuBar(context: () => MenuBarContext): void {
+export function followMenuBar(context: () => AppContext): void {
   void new MenuBar().follow(context)
 }

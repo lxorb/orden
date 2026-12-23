@@ -609,14 +609,7 @@
       .turn('doors')
       .then(() => import('./lib/native-menu/src/api'))
       .then((one) => one.loadMenuBar())
-      .then(({ followMenuBar }) =>
-        followMenuBar(() => ({
-          view,
-          onpalette: showPalette,
-          onhistory: () => (settings.historyOpen = true),
-          app: appContext(),
-        })),
-      )
+      .then(({ followMenuBar }) => followMenuBar(() => ({ ...appContext(), view })))
   }
   $effect(() => said.say(workspace.saveTrouble ?? ''))
   $effect(() => {

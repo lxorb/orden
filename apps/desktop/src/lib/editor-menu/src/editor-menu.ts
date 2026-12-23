@@ -52,18 +52,11 @@ import type { IconNode } from 'lucide'
 import {
   type BlockKind,
   type BlockShape,
-  clearFormatting,
   type EditorState,
   type EditorView,
-  highlightSelection,
   linkNameAt,
   type NoteJump,
-  insertCodeFence,
-  insertHorizontalRule,
-  insertLink,
-  insertPageBreak,
   calloutSign,
-  insertTableToEdit,
   tableLinkAt,
   tableMenuAt,
   editableCellAt,
@@ -72,12 +65,8 @@ import {
   runHere,
   type StateCommand,
   type TableIcon,
-  toggleBulletList,
-  toggleOrderedList,
   setCalloutSign,
   toggleHighlight,
-  toggleQuote,
-  toggleWrap,
   type Transaction,
 } from '@orden/editor'
 import {
@@ -105,12 +94,11 @@ import { HIGHLIGHT_COLOURS } from '@orden/markdown/highlights'
 import { copyPicture, copySelection, copyText, cutSelection } from '../../ui-controls/src/api'
 import { countText } from '../../documents/src/api'
 import { linkTo } from '../../link-format/src/api'
-import { composerEntries } from '../../commands/src/api'
-import { DIVIDER, type MenuEntry, menu, viewport } from '../../ui-kit/src/api'
+import { composerEntries, inFront, rowOf, sourceRow } from '../../commands/src/api'
+import { DIVIDER, type MenuAction, type MenuEntry, menu, viewport } from '../../ui-kit/src/api'
 import { modes } from '../../modes/src/api'
 import { openOutside, webHref, workspace } from '../../workspace/src/api'
 import { isMarkdownPath, noteName, relativeTo } from '../../platform/src/api'
-import { shortcuts } from '../../shortcuts/src/api'
 import { unlocks } from '../../protect/src/api'
 import { croppable, cropPicture } from '../../picture-crop/src/api'
 
@@ -306,31 +294,14 @@ function editorMenu(
     ? picked || !(cell.ownerDocument.getSelection()?.isCollapsed ?? true)
     : !!view && !view.state.selection.main.empty
   const locked = !!view && view.state.readOnly
-  const run = (command: StateCommand) => () => view && runHere(view, command)
+  const row = (id: string, icon: IconNode, more: Partial<MenuAction> = {}) => ({
+    ...rowOf(id, inFront(view), more),
+    icon,
+  })
   const clipboard: MenuEntry[] = [
-    {
-      label: 'Cut',
-      icon: Scissors,
-      hint: shortcuts.hint('fixed.cut'),
-      disabled: !selected || locked,
-      run: cutSelection,
-    },
-    {
-      label: 'Copy',
-      icon: Copy,
-      hint: shortcuts.hint('fixed.copy'),
-      disabled: !selected,
-      run: copySelection,
-    },
-    {
-      label: 'Paste',
-      icon: ClipboardPaste,
-      hint: shortcuts.hint('fixed.paste'),
-      disabled: locked,
-      run: () => {
-        if (view) pasteInto(view, cell)
-      },
-    },
+    row('fixed.cut', Scissors, { disabled: !selected || locked, run: cutSelection }),
+    row('fixed.copy', Copy, { disabled: !selected, run: copySelection }),
+    row('fixed.paste', ClipboardPaste, { disabled: locked, run: () => view && pasteInto(view, cell) }),
   ]
   if (cell && block.length === 0) return clipboard
   if (viewport.touch) return [...clipboard, ...block]
@@ -340,19 +311,11 @@ function editorMenu(
     ...block,
     ...(selected ? [DIVIDER, ...rowsFor('rewrite', view, WandSparkles), ...rowsFor('send', view, Send)] : []),
     DIVIDER,
-    { label: 'Bold', icon: Bold, hint: shortcuts.hint('format.bold'), run: run(toggleWrap('**')) },
-    { label: 'Italic', icon: Italic, hint: shortcuts.hint('format.italic'), run: run(toggleWrap('*')) },
+    row('format.bold', Bold),
+    row('format.italic', Italic),
+    row('format.strikethrough', Strikethrough),
     {
-      label: 'Strikethrough',
-      icon: Strikethrough,
-      hint: shortcuts.hint('format.strikethrough'),
-      run: run(toggleWrap('~~')),
-    },
-    {
-      label: 'Highlight',
-      icon: Highlighter,
-      hint: shortcuts.hint('format.highlight'),
-      run: run(highlightSelection),
+      ...row('format.highlight', Highlighter),
       more: () =>
         Promise.resolve(
           HIGHLIGHT_COLOURS.map((colour) => ({
@@ -361,67 +324,25 @@ function editorMenu(
             checked: colour.tone === modes.highlightTone,
             run: () => {
               modes.set('highlightTone', colour.tone)
-              run(toggleHighlight(colour))()
+              if (view) runHere(view, toggleHighlight(colour))
             },
           })),
         ),
     },
-    { label: 'Code', icon: Code, hint: shortcuts.hint('format.code'), run: run(toggleWrap('`')) },
-    { label: 'Link', icon: Link, hint: shortcuts.hint('format.link'), run: run(insertLink) },
-    {
-      label: 'Clear formatting',
-      icon: RemoveFormatting,
-      hint: shortcuts.hint('format.clear'),
-      run: run(clearFormatting),
-    },
+    row('format.code', Code),
+    row('format.link', Link),
+    row('format.clear', RemoveFormatting),
     DIVIDER,
-    { label: 'Quote', icon: Quote, hint: shortcuts.hint('paragraph.quote'), run: run(toggleQuote) },
-    {
-      label: 'Bulleted list',
-      icon: List,
-      hint: shortcuts.hint('paragraph.bullet-list'),
-      run: run(toggleBulletList),
-    },
-    {
-      label: 'Numbered list',
-      icon: ListOrdered,
-      hint: shortcuts.hint('paragraph.ordered-list'),
-      run: run(toggleOrderedList),
-    },
-    {
-      label: 'Table',
-      icon: Table,
-      hint: shortcuts.hint('paragraph.table'),
-      run: () => {
-        if (view) insertTableToEdit(view)
-      },
-    },
-    {
-      label: 'Code block',
-      icon: SquareCode,
-      hint: shortcuts.hint('paragraph.code-block'),
-      run: run(insertCodeFence),
-    },
-    {
-      label: 'Horizontal rule',
-      icon: Minus,
-      hint: shortcuts.hint('paragraph.rule'),
-      run: run(insertHorizontalRule),
-    },
-    { label: 'Page break', icon: SeparatorHorizontal, run: run(insertPageBreak) },
+    row('paragraph.quote', Quote),
+    row('paragraph.bullet-list', List),
+    row('paragraph.ordered-list', ListOrdered),
+    row('paragraph.table', Table),
+    row('paragraph.code-block', SquareCode),
+    row('paragraph.rule', Minus),
+    row('page-break', SeparatorHorizontal),
     DIVIDER,
     ...composerEntries(view),
-    ...(modes.sourceable(view)
-      ? [
-          DIVIDER,
-          {
-            label: modes.sourceIn(view) ? 'Leave source mode' : 'Source mode',
-            icon: FileCode,
-            hint: shortcuts.hint('app.source'),
-            run: () => modes.toggleSource(view),
-          },
-        ]
-      : []),
+    ...(modes.sourceable(view) ? [DIVIDER, { ...sourceRow(view), icon: FileCode }] : []),
   ]
 }
 function recordingEntries(view: EditorView | undefined, at: number | null): MenuEntry[] {
