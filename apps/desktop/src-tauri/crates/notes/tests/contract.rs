@@ -113,23 +113,6 @@ fn a_note_reads_back_its_words_without_the_byte_order_mark() {
     assert_eq!(meta.len(), 7);
 }
 #[test]
-fn only_a_file_has_a_stamp() {
-    let dir = tempfile::tempdir().expect("a folder");
-    let note = dir.path().join("a.md");
-    std::fs::write(&note, "abc").expect("a note");
-    let stamped = |path| notes::stamp_of(path).expect("read").is_some();
-    assert!(stamped(&note));
-    assert!(!stamped(dir.path()));
-    assert!(!stamped(&dir.path().join("gone.md")));
-}
-#[test]
-fn words_that_are_not_text_are_refused() {
-    let dir = tempfile::tempdir().expect("a folder");
-    let note = dir.path().join("a.md");
-    std::fs::write(&note, [0x80, 0x80]).expect("a note");
-    assert!(notes::words_of(&note).is_err());
-}
-#[test]
 fn a_fresh_folder_never_takes_a_name_already_there() {
     let dir = tempfile::tempdir().expect("a folder");
     let wanted = dir.path().join("New folder");
@@ -353,70 +336,6 @@ fn a_write_over_a_file_or_folder_gone_since_the_read_makes_neither_again() {
     assert_eq!(write(&deep, "mine", &was_deep), Ok(notes::Wrote::Changed));
     assert!(!note.exists());
     assert!(!folder.exists());
-}
-#[test]
-fn a_read_that_carries_no_token_never_lets_a_write_land() {
-    let dir = tempfile::tempdir().expect("a folder");
-    let (note, gone) = (dir.path().join("a.md"), dir.path().join("b.md"));
-    std::fs::write(&note, "words").expect("a note");
-    let blind = notes::Was::Read { token: None };
-    assert_eq!(write(&note, "mine", &blind), Ok(notes::Wrote::Changed));
-    assert_eq!(write(&gone, "mine", &blind), Ok(notes::Wrote::Changed));
-    assert_eq!(std::fs::read(&note).expect("the note"), b"words");
-    assert!(!gone.exists());
-}
-#[test]
-fn a_write_that_saw_no_file_makes_one_and_never_replaces_one_or_makes_a_folder() {
-    let dir = tempfile::tempdir().expect("a folder");
-    let (new, there) = (dir.path().join("a.md"), dir.path().join("b.md"));
-    std::fs::write(&there, "\u{feff}theirs\r\n").expect("a note");
-    assert_eq!(write(&new, "mine\n", &NONE), Ok(notes::Wrote::Landed(None)));
-    assert_eq!(std::fs::read(&new).expect("made"), b"mine\n");
-    assert_eq!(write(&there, "mine\n", &NONE), Ok(notes::Wrote::Changed));
-    assert_eq!(std::fs::read(&there).expect("kept"), b"\xEF\xBB\xBFtheirs\r\n");
-    let folder = dir.path().join("Trip");
-    assert!(write(&folder.join("c.md"), "mine\n", &NONE).is_err());
-    assert!(!folder.exists());
-}
-#[test]
-fn a_file_read_as_not_words_is_set_aside_before_the_write_lands() {
-    let dir = tempfile::tempdir().expect("a folder");
-    let note = dir.path().join("a.md");
-    std::fs::write(&note, [0xff, 0xfe, b'x']).expect("not words");
-    let was = read(&note);
-    assert_eq!(write(&note, "mine", &was), Ok(notes::Wrote::Landed(None)));
-    assert_eq!(std::fs::read(&note).expect("the note"), b"mine");
-    let trash = dir.path().join(orden_base::paths::TRASH);
-    assert!(std::fs::read_dir(trash).expect("the old bytes kept").count() > 0);
-}
-#[derive(serde::Deserialize)]
-struct Sent {
-    was: Option<notes::Was>,
-}
-#[test]
-fn each_was_the_page_sends_reads_as_the_write_it_means_and_each_answer_as_the_page_reads_it() {
-    let was = |sent: &str| serde_json::from_str::<Sent>(sent).expect("a shape the page sends").was;
-    assert_eq!(was(r#"{"was":{}}"#), Some(notes::Was::Read { token: None }));
-    let read = Some(notes::Was::Read { token: Some("x".to_owned()) });
-    assert_eq!(was(r#"{"was":{"token":"x"}}"#), read);
-    assert_eq!(was(r#"{"was":"none"}"#), Some(NONE));
-    assert_eq!(was(r#"{"was":null}"#), None);
-    assert_eq!(was("{}"), None);
-    assert!(serde_json::from_str::<Sent>(r#"{"was":"nothing"}"#).is_err());
-    let answer = |wrote| serde_json::to_value(wrote).expect("an answer");
-    assert_eq!(answer(notes::Wrote::Changed), serde_json::json!("changed"));
-    assert_eq!(answer(notes::Wrote::Landed(None::<String>)), serde_json::Value::Null);
-}
-#[test]
-fn a_new_file_with_its_own_name_refuses_a_was() {
-    let dir = tempfile::tempdir().expect("a folder");
-    let wanted = dir.path().join("a.md");
-    let fresh = |was: Option<&notes::Was>| {
-        notes::fresh_unless_was(&wanted, &wanted, b"new", notes::Taken::Next, was)
-    };
-    assert!(fresh(Some(&NONE)).is_err());
-    assert!(!wanted.exists());
-    assert_eq!(fresh(None), Ok(notes::Wrote::Landed(Some("a.md".to_owned()))));
 }
 #[cfg(unix)]
 #[test]

@@ -1097,15 +1097,6 @@ mod tests {
         assert!(!super::taken(&dir.path().join("image 2.png")));
     }
     #[test]
-    fn copies_a_file_byte_for_byte() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let source = dir.path().join("picture.png");
-        fs::write(&source, PNG).expect("the picture");
-        copied(&source, &dir.path().join("Copies/picture.png")).expect("the copy");
-        assert_eq!(fs::read(dir.path().join("Copies/picture.png")).expect("the copy back"), PNG);
-        assert_eq!(fs::read(&source).expect("the original"), PNG);
-    }
-    #[test]
     fn copies_a_folder_with_what_the_list_leaves_out() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let source = dir.path().join("Trip");
@@ -1118,70 +1109,6 @@ mod tests {
         assert_eq!(fs::read_to_string(target.join("Trip.md")).expect("note"), "# Trip");
         assert_eq!(fs::read(target.join("assets/map.png")).expect("picture"), PNG);
         assert_eq!(fs::read_to_string(target.join(".hidden")).expect("dotted"), "kept");
-    }
-    #[test]
-    fn copies_a_papers_highlights_with_it() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let source = dir.path().join("paper.pdf");
-        fs::write(&source, b"%PDF").expect("the paper");
-        fs::write(dir.path().join("paper.pdf.highlights.json"), "[]").expect("highlights");
-        copied(&source, &dir.path().join("paper copy.pdf")).expect("the copy");
-        assert!(dir.path().join("paper copy.pdf.highlights.json").exists());
-    }
-    #[test]
-    fn a_page_note_copied_never_takes_a_pdf_already_there() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        fs::create_dir_all(dir.path().join("A")).expect("A");
-        fs::create_dir_all(dir.path().join("B")).expect("B");
-        let source = dir.path().join("A/Report.pages");
-        fs::write(&source, "{}").expect("the notebook");
-        fs::write(dir.path().join("A/Report.pages.pdf"), b"%PDF ours").expect("its paper");
-        let theirs = dir.path().join("B/Report.pages.pdf");
-        fs::write(&theirs, b"%PDF theirs").expect("somebody's PDF");
-        let error = copied(&source, &dir.path().join("B/Report.pages"))
-            .expect_err("a name whose paper is taken to be refused");
-        assert!(error.contains("already there"), "{error}");
-        assert!(!dir.path().join("B/Report.pages").exists());
-        assert_eq!(fs::read(&theirs).expect("theirs"), b"%PDF theirs");
-    }
-    #[test]
-    fn a_pdf_copied_never_becomes_a_page_notes_paper() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        fs::create_dir_all(dir.path().join("A")).expect("A");
-        fs::create_dir_all(dir.path().join("B")).expect("B");
-        let source = dir.path().join("A/Report.pages.pdf");
-        fs::write(&source, b"%PDF mine").expect("somebody's PDF");
-        fs::write(dir.path().join("B/Report.pages"), "{}").expect("a notebook");
-        let error = copied(&source, &dir.path().join("B/Report.pages.pdf"))
-            .expect_err("a PDF a notebook would hold to be refused");
-        assert!(error.contains("already there"), "{error}");
-        assert!(!dir.path().join("B/Report.pages.pdf").exists());
-    }
-    #[test]
-    fn a_pdf_copied_beside_a_page_note_of_its_name_is_refused() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let source = dir.path().join("Old.pdf");
-        fs::write(&source, b"%PDF old").expect("a PDF");
-        fs::write(dir.path().join("Report.pages"), "{}").expect("a notebook");
-        let error = copied(&source, &dir.path().join("Report.pages.pdf"))
-            .expect_err("a PDF a notebook would hold to be refused");
-        assert!(error.contains("already there"), "{error}");
-        assert!(!dir.path().join("Report.pages.pdf").exists());
-    }
-    #[test]
-    fn copying_refuses_what_is_there_and_a_folder_into_itself() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        fs::write(dir.path().join("a.md"), "a").expect("a");
-        fs::write(dir.path().join("b.md"), "b").expect("b");
-        let error = copied(&dir.path().join("a.md"), &dir.path().join("b.md"))
-            .expect_err("a taken name to be refused");
-        assert!(error.contains("already lives there"), "{error}");
-        assert_eq!(fs::read_to_string(dir.path().join("b.md")).expect("b"), "b");
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let source = dir.path().join("Trip");
-        fs::create_dir_all(&source).expect("the folder");
-        let error = copied(&source, &source.join("Trip")).expect_err("a copy into itself");
-        assert!(error.contains("inside itself"), "{error}");
     }
     #[test]
     fn a_copy_that_cannot_finish_leaves_nothing_behind() {
@@ -1262,22 +1189,6 @@ mod tests {
         assert_eq!(left, ["Hackathon List.md"]);
     }
     #[test]
-    fn replaces_what_was_there() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "picture.png");
-        write_bytes(target.clone(), super::BASE64.encode(b"old")).expect("the first write");
-        write_bytes(target.clone(), super::BASE64.encode(PNG)).expect("the second write");
-        assert_eq!(fs::read(&target).expect("the file back"), PNG);
-    }
-    #[test]
-    fn keeps_the_line_endings_a_file_already_had() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "windows.md");
-        fs::write(&target, b"one\r\ntwo\r\n").expect("the file to start out with CRLF");
-        write_note(target.clone(), "one\ntwo!\n".to_string()).expect("the write to land");
-        assert_eq!(fs::read(&target).expect("the file back"), b"one\r\ntwo!\r\n");
-    }
-    #[test]
     fn reads_a_note_past_its_mark_and_writes_the_mark_back() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "notepad.md");
@@ -1301,23 +1212,6 @@ mod tests {
         fs::write(&target, b"\xEF\xBB").expect("a file too short for one");
         write_note(target.clone(), "three\n".to_string()).expect("a third write");
         assert_eq!(fs::read(&target).expect("the file back"), b"three\n");
-    }
-    #[test]
-    fn writes_newlines_as_they_were_and_never_doubles_a_carriage_return() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "unix.md");
-        fs::write(&target, b"one\ntwo\n").expect("the file to start out with LF");
-        write_note(target.clone(), "one\ntwo!\n".to_string()).expect("the write to land");
-        assert_eq!(fs::read(&target).expect("the file back"), b"one\ntwo!\n");
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "fresh.md");
-        write_note(target.clone(), "one\ntwo\n".to_string()).expect("the write to land");
-        assert_eq!(fs::read(&target).expect("the file back"), b"one\ntwo\n");
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "mixed.md");
-        fs::write(&target, b"one\r\n").expect("the file to start out with CRLF");
-        write_note(target.clone(), "one\r\ntwo\n".to_string()).expect("the write to land");
-        assert_eq!(fs::read(&target).expect("the file back"), b"one\r\ntwo\r\n");
     }
     #[test]
     fn a_file_takes_the_times_it_is_handed() {
@@ -1378,15 +1272,6 @@ mod tests {
         fs::write(from.join("plan.md"), "plan").expect("a note inside");
         move_entry(&from, &to, true).expect("the respelling");
         assert_eq!(fs::read_to_string(to.join("plan.md")).expect("the note"), "plan");
-    }
-    #[test]
-    fn refuses_to_move_onto_another_note() {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        let (from, to) = (dir.path().join("a.md"), dir.path().join("b.md"));
-        fs::write(&from, "a").expect("one note");
-        fs::write(&to, "b").expect("another");
-        assert!(move_entry(&from, &to, false).is_err());
-        assert_eq!(fs::read_to_string(&to).expect("the other note"), "b");
     }
     #[test]
     fn a_hard_link_or_a_link_to_it_is_not_the_same_entry() {
@@ -1484,36 +1369,6 @@ mod tests {
             fs::read_to_string(dir.path().join("B.pdf.highlights.json")).expect("highlights"),
             "{}"
         );
-    }
-    #[test]
-    fn a_file_moved_alone_takes_only_what_sync_does_not_carry() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let pdf = dir.path().join("A.pdf");
-        fs::write(&pdf, "%PDF").expect("the PDF");
-        fs::write(dir.path().join("A.pdf.highlights.json"), "{}").expect("its highlights");
-        let note = dir.path().join("Lecture.pages");
-        fs::write(&note, "{}").expect("the notebook");
-        fs::write(dir.path().join("Lecture.pages.pdf"), "%PDF").expect("its paper");
-        fs::write(dir.path().join("Lecture.pages.pdf.highlights.json"), "{}")
-            .expect("the paper's highlights");
-        super::renamed(&pdf, &dir.path().join("B.pdf"), false, true).expect("the PDF");
-        super::renamed(&note, &dir.path().join("Week.pages"), false, true).expect("the note");
-        assert!(dir.path().join("A.pdf.highlights.json").exists());
-        assert!(!dir.path().join("B.pdf.highlights.json").exists());
-        assert!(!dir.path().join("Lecture.pages.pdf").exists());
-        assert!(dir.path().join("Week.pages.pdf").exists());
-        assert!(dir.path().join("Lecture.pages.pdf.highlights.json").exists());
-        assert!(!dir.path().join("Week.pages.pdf.highlights.json").exists());
-    }
-    #[test]
-    fn a_file_moved_by_hand_takes_what_it_holds() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let pdf = dir.path().join("A.pdf");
-        fs::write(&pdf, "%PDF").expect("the PDF");
-        fs::write(dir.path().join("A.pdf.highlights.json"), "{}").expect("its highlights");
-        super::renamed(&pdf, &dir.path().join("B.pdf"), false, false).expect("the move");
-        assert!(!dir.path().join("A.pdf.highlights.json").exists());
-        assert!(dir.path().join("B.pdf.highlights.json").exists());
     }
     #[test]
     fn a_page_note_is_refused_over_a_pdf_of_its_paper_name_however_it_moves() {

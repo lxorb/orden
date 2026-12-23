@@ -282,6 +282,20 @@
     }
   },
   {
+    "name": "a PDF takes its highlights along",
+    "given": { "a.pdf": "a", "a.pdf.highlights.json": "[1]" },
+    "steps": [
+      ["rename_note", { "from": "a.pdf", "to": "b.pdf" }],
+      ["copy_path", { "from": "b.pdf", "to": "c.pdf" }]
+    ],
+    "after": {
+      "b.pdf": "a",
+      "b.pdf.highlights.json": "[1]",
+      "c.pdf": "a",
+      "c.pdf.highlights.json": "[1]"
+    }
+  },
+  {
     "name": "a notebook takes its paper and the highlights on it along",
     "given": { "a.pages": "{}", "a.pages.pdf": "paper", "a.pages.pdf.highlights.json": "[1]" },
     "steps": [
