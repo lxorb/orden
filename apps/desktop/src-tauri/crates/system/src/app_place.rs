@@ -108,13 +108,9 @@ pub async fn move_to_applications(app: tauri::AppHandle) -> Result<(), String> {
     .await
 }
 #[cfg(not(target_os = "macos"))]
-#[tauri::command]
-pub async fn move_to_applications(app: tauri::AppHandle) -> Result<(), String> {
-    orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        let _ = app;
-        Err("only a Mac moves the app".into())
-    })
-    .await
+#[tauri::command(async)]
+pub fn move_to_applications() -> Result<(), String> {
+    Err("only a Mac moves the app".into())
 }
 #[cfg(test)]
 mod tests {
