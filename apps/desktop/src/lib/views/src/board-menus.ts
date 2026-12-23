@@ -20,7 +20,7 @@ import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { asOneUndo, deleteTask, duplicateTask, linkToTask, notePath, writeEach } from './act'
 import { toneColour } from './chips'
-import { grouped } from './column-menu'
+import { grouped, menuOf } from './column-menu'
 import { optionAt, optionsAt } from './columns'
 import { addOption, forgottenGroup, removeOption, renamedGroup, setHidden, setOption } from './edit'
 import type { Kit } from './kit'
@@ -79,42 +79,33 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
   const base = kit.live.base
   const options = base ? optionsAt(base, property) : []
   const at = names.indexOf(name)
-  return [
-    ...(option || unlisted ? [{ label: 'Rename', icon: Pencil, run: ask.rename }] : []),
-    ...(option
-      ? [
-          grouped(event, 'Colour', Palette, () => [
-            {
-              label: 'None',
-              icon: CircleOff,
-              checked: option.tone === undefined,
-              run: () => toneOption(kit, property, name, undefined),
-            },
-            ...TONES.map((one) => ({
-              label: one.label(),
-              dot: toneColour(one.tone) ?? 'currentColor',
-              checked: option.tone === one.tone,
-              run: () => toneOption(kit, property, name, one.tone),
-            })),
-          ]),
-        ]
-      : []),
-    ...(unlisted
-      ? [
-          { label: 'Add as option', icon: Plus, run: () => kit.changeBase(addOption, property, name) },
-          ...(options.length
-            ? [
-                grouped(event, 'Merge into', Merge, () =>
-                  options.map((one) => ({
-                    label: one.value,
-                    icon: Tag,
-                    run: () => mergeInto(kit, property, name, one.value),
-                  })),
-                ),
-              ]
-            : []),
-        ]
-      : []),
+  return menuOf(
+    (option !== undefined || unlisted) && { label: 'Rename', icon: Pencil, run: ask.rename },
+    option &&
+      grouped(event, 'Colour', Palette, () => [
+        {
+          label: 'None',
+          icon: CircleOff,
+          checked: option.tone === undefined,
+          run: () => toneOption(kit, property, name, undefined),
+        },
+        ...TONES.map((one) => ({
+          label: one.label(),
+          dot: toneColour(one.tone) ?? 'currentColor',
+          checked: option.tone === one.tone,
+          run: () => toneOption(kit, property, name, one.tone),
+        })),
+      ]),
+    unlisted && { label: 'Add as option', icon: Plus, run: () => kit.changeBase(addOption, property, name) },
+    unlisted &&
+      options.length > 0 &&
+      grouped(event, 'Merge into', Merge, () =>
+        options.map((one) => ({
+          label: one.value,
+          icon: Tag,
+          run: () => mergeInto(kit, property, name, one.value),
+        })),
+      ),
     {
       label: 'Hide',
       icon: EyeOff,
@@ -128,18 +119,14 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
       disabled: at === -1 || at >= names.length - 1,
       run: () => ask.move(1),
     },
-    ...(option
-      ? [
-          DIVIDER,
-          {
-            label: 'Delete option',
-            icon: Trash2,
-            danger: true,
-            run: () => deleteOption(kit, property, name),
-          },
-        ]
-      : []),
-  ]
+    DIVIDER,
+    option && {
+      label: 'Delete option',
+      icon: Trash2,
+      danger: true,
+      run: () => deleteOption(kit, property, name),
+    },
+  )
 }
 export interface CardAsk {
   kit: Kit
@@ -154,23 +141,20 @@ function noteLink(row: Row): string {
 export function cardEntries(ask: CardAsk): MenuEntry[] {
   const { kit, event, row, targets } = ask
   const path = notePath(row)
-  return [
+  return menuOf(
     { label: 'Open', icon: SquareArrowOutUpRight, run: () => kit.open(row) },
     { label: 'Open in new tab', icon: AppWindow, run: () => kit.open(row, true) },
     DIVIDER,
-    ...(targets.length
-      ? [
-          grouped(event, 'Move to', FolderInput, () =>
-            targets.map((one) => ({
-              label: one.name,
-              icon: Kanban,
-              checked: one.here,
-              disabled: one.here,
-              run: () => ask.move(one.key),
-            })),
-          ),
-        ]
-      : []),
+    targets.length > 0 &&
+      grouped(event, 'Move to', FolderInput, () =>
+        targets.map((one) => ({
+          label: one.name,
+          icon: Kanban,
+          checked: one.here,
+          disabled: one.here,
+          run: () => ask.move(one.key),
+        })),
+      ),
     {
       label: 'Duplicate',
       icon: CopyPlus,
@@ -197,5 +181,5 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
         else void workspace.remove(path, false)
       },
     },
-  ]
+  )
 }
