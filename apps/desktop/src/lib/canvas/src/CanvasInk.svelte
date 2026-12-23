@@ -8,7 +8,7 @@
   import { TileShelf } from './shelf'
   import { repaints } from '../../repaints/src/api'
   import { pixelRatio } from '../../ui-controls/src/api'
-  import { eachFrame } from './each-frame'
+  import { atRest, eachFrame } from './each-frame'
 
   const {
     ink,
@@ -99,14 +99,14 @@
     rasterise(level)
   }
   let still = true
-  let resting = 0
+  let resting = (): void => undefined
   function moved() {
     still = false
-    window.clearTimeout(resting)
-    resting = window.setTimeout(() => {
+    resting()
+    resting = atRest(STILL, () => {
       still = true
       rasterise(exact())
-    }, STILL)
+    })
   }
   const follows = (_value: unknown) => undefined
   let everDrawn = false
@@ -175,7 +175,7 @@
     wet.draw(one, guessed, palette)
   })
   $effect(() => () => {
-    window.clearTimeout(resting)
+    resting()
     cancelAnimationFrame(filling)
     edited.cancel()
     tiles.remove()

@@ -25,6 +25,7 @@
     clips,
     copyPicked,
     drawnWidth,
+    atRest,
     type Found,
     freeScroll,
     type Hit,
@@ -134,12 +135,9 @@
   const STILL = 250
   let still = $state(true)
   $effect(() => {
-    const at = camera
+    follows(camera)
     still = false
-    const timer = setTimeout(() => {
-      if (at === camera) still = true
-    }, STILL)
-    return () => clearTimeout(timer)
+    return atRest(STILL, () => (still = true))
   })
   const seen = $derived.by(() => {
     const turned = turnOf(camera) ? Math.hypot(width, height) : 0
@@ -681,21 +679,22 @@
     })
   })
   const SCROLL_STILL = 160
-  let wheeled = { x: 0, y: 0, timer: 0 }
+  const UNWHEELED = { x: 0, y: 0, stop: (): void => undefined }
+  let wheeled = UNWHEELED
   function stopSnapping() {
-    window.clearTimeout(wheeled.timer)
-    wheeled = { x: 0, y: 0, timer: 0 }
+    wheeled.stop()
+    wheeled = UNWHEELED
   }
   $effect(() => stopSnapping)
   function scrolledBy(by: { x: number; y: number }) {
-    window.clearTimeout(wheeled.timer)
+    wheeled.stop()
     const x = wheeled.x + Math.abs(by.x)
     const y = wheeled.y + Math.abs(by.y)
-    const timer = window.setTimeout(() => {
+    const stop = atRest(SCROLL_STILL, () => {
       stopSnapping()
       if (y > x && !gesture) store.snapToPage()
-    }, SCROLL_STILL)
-    wheeled = { x, y, timer }
+    })
+    wheeled = { x, y, stop }
   }
   function onwheel(event: WheelEvent) {
     event.preventDefault()
