@@ -817,17 +817,14 @@ fn titled(tail: &str) -> bool {
         return false;
     }
     let mut letters = title.chars();
-    let (Some(first), Some(last)) = (letters.next(), title.chars().last()) else {
-        return false;
-    };
-    let inner = &title[first.len_utf8()..title.len() - last.len_utf8()];
-    title.chars().count() >= 2
-        && match (first, last) {
-            ('"', '"') => !inner.contains('"'),
-            ('\'', '\'') => !inner.contains('\''),
-            ('(', ')') => !inner.contains(['(', ')']),
-            _ => false,
-        }
+    let (first, last) = (letters.next(), letters.next_back());
+    let inner = letters.as_str();
+    match (first, last) {
+        (Some('"'), Some('"')) => !inner.contains('"'),
+        (Some('\''), Some('\'')) => !inner.contains('\''),
+        (Some('('), Some(')')) => !inner.contains(['(', ')']),
+        _ => false,
+    }
 }
 fn blanked(letters: &mut [char], from: usize, to: usize) {
     for one in &mut letters[from..to] {
@@ -1603,6 +1600,12 @@ mod tests {
             "[InternetShortcut]\nURL=view-source:https://a.example/\n",
         );
         assert_eq!(source.address.as_deref(), Some("view-source:https://a.example/"));
+    }
+    #[test]
+    fn a_label_before_a_word_and_one_character_is_read_as_words() {
+        for line in ["[Todo]: Chapter 3", "[Todo]: Chapter \"", "[Todo]: Chapter é"] {
+            assert!(links_in(line).is_empty(), "{line}");
+        }
     }
     #[test]
     fn counts_definitions_pictures_in_a_label_and_labels_over_two_lines_but_not_html_or_maths() {
