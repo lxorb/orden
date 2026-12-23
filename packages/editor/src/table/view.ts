@@ -24,7 +24,7 @@ import { element } from '../element'
 import { imeTook } from '../ime'
 import { AROUND, attached, collapsedAt, gapRow, GUESSED_ROW, PASTE_TEXT, posOnRow, sameCell, WINDOWED } from './cells'
 import { type Axis, TableChrome } from './chrome'
-import { cellEntries, columnEntries, rowEntries, type TableActs, type TableEntry } from './menu'
+import { cellEntries, columnEntries, rowEntries, type TableAsk, type TableEntry } from './menu'
 import {
   type CellRange,
   clamped,
@@ -57,8 +57,6 @@ import {
   cellSpans,
   columnWidth,
   columnWidths,
-  duplicateColumn,
-  duplicateRow,
   afterRow,
   paddedWidth,
   led,
@@ -89,17 +87,7 @@ import {
   tableWrite,
   writingTable,
 } from './navigation'
-import {
-  alignedColumn,
-  type Edit,
-  type Focus,
-  insertedColumn,
-  insertedRow,
-  movedColumn,
-  movedRow,
-  removedColumn,
-  removedRow,
-} from './edits'
+import { cellsNow, type Edit, type Focus, insertedColumn, insertedRow, movedColumn, movedRow } from './edits'
 import { CellDrawing, controlAt, shownInSource, silence } from './draw'
 import { CellPictures } from './pictures'
 import { type Grid, mayHoldTable, spreadOver, tabbedGrid, typedRow, writtenGrid } from './spread'
@@ -133,6 +121,10 @@ export interface TableLink {
   parts: LinkParts | null
   run: (command: StateCommand) => void
 }
+interface Asked {
+  at: CellAddress | null
+  on: Focus
+}
 const CELLS = '[data-row][data-column]'
 export class TableView {
   readonly dom: HTMLElement
@@ -149,6 +141,7 @@ export class TableView {
   private expected: { source: string; model: TableModel; widths: number[] } | null = null
   private focusAfter: Focus | null = null
   private refocus: Focus | null = null
+  private asked: Asked | null = null
   private composing = false
   private sizing: { column: number; width: number } | null = null
   private dragging: (() => void) | null = null
@@ -269,57 +262,52 @@ export class TableView {
   sameTable(model: TableModel): boolean {
     return this.model.header.every((text, column) => model.header[column] === text)
   }
-  private placeOf(model: TableModel): CellAddress | null {
-    const { pending } = this
-    if (!pending) return null
-    const { row, column } = pending.at
-    const written = setCell(this.model, row, column, pending.value)
-    const mine = (row < 0 ? written.header : written.rows[row]) ?? []
-    const cell = mine[column]?.trim()
-    if (cell === undefined) return null
-    if (row < 0) return model.header[column] === cell ? pending.at : null
-    const whole = (cells: string[] | undefined) =>
-      cells?.length === mine.length && cells.every((text, at) => text === (at === column ? cell : mine[at]))
-    if (whole(model.rows[row])) return pending.at
-    const found = model.rows.flatMap((cells, at) => (whole(cells) ? [at] : []))
-    if (found.length === 1 && found[0] !== undefined) return { row: found[0], column }
-    if (found.length > 1) return null
-    return model.rows[row]?.[column] === cell ? pending.at : null
-  }
   adopt(text: TableSource, model: TableModel) {
     const before = this.model
-    const place = this.placeOf(model)
-    const kept = place !== null
-    if (place && this.pending && !sameCell(place, this.pending.at)) {
-      const focused = this.focusedCell()
-      if (focused && !this.focusAfter) this.focusAfter = { at: place, offset: focused.offset }
-      this.pending = { at: place, value: this.pending.value }
-    }
-    const pending = kept ? this.pending : null
-    const incoming = pending ? setCell(model, pending.at.row, pending.at.column, pending.value) : model
-    const shown = sameModel(incoming, this.current())
+    const was = this.current()
     const expected = this.expected?.source === text.source ? this.expected : null
+    const theirs = !expected && !this.focusAfter
+    const follow = theirs ? cellsNow(before, model) : (at: CellAddress) => at
+    const typed = this.pending && follow(this.pending.at)
+    if (this.pending && typed) this.pending = { at: typed, value: this.pending.value }
+    else this.clearPending()
     this.aligned = expected ? expected.widths : null
     this.source = text.source
     this.start = text.from
     this.model = model
-    if (!kept) this.clearPending()
-    if (shown && this.editable === !this.editor.state.readOnly) {
+    const steady = this.editable === !this.editor.state.readOnly
+    if (steady && sameModel(was, this.current())) {
       this.focusAfter = null
       return
     }
-    if (this.composing && !this.focusAfter && this.editable === !this.editor.state.readOnly) {
-      if (this.patch(before)) return
-    }
+    const focused = this.focusedCell() ?? this.refocus
+    const now = focused && follow(focused.at)
+    if (theirs) this.moved(follow)
+    if (steady && this.composing && !this.focusAfter && now && sameCell(now, focused.at) && this.patch(before)) return
     this.editable = !this.editor.state.readOnly
-    this.render()
+    this.render(now && { at: now, offset: focused.offset })
+  }
+  private moved(follow: (at: CellAddress) => CellAddress | null) {
+    const { range, asked, sizing } = this
+    const { carried } = this.chrome
+    const anchor = range && follow(range.anchor)
+    const head = range && follow(range.head)
+    this.range = anchor && head && { anchor, head }
+    if (asked) {
+      asked.at = asked.at && follow(asked.at)
+      asked.on = { ...asked.on, at: follow(asked.on.at) ?? asked.on.at }
+    }
+    const stays = (at: CellAddress) => sameCell(at, follow(at) ?? undefined)
+    if (carried && !stays(carried.at)) carried.letGo()
+    if (!sizing || stays({ row: -1, column: sizing.column })) return
+    this.sizing = null
+    this.dragging?.()
   }
   private patch(before: TableModel): boolean {
     const { model } = this
     if (before.rows.length !== model.rows.length || !same(before.align, model.align)) return false
     const focused = this.focusedCell()?.at
     if (focused && textAt(model, focused) !== textAt(before, focused)) return false
-    if (focused && movedAway(before, model, focused.row)) return false
     for (const cell of this.cells()) {
       const at = addressOf(cell)
       if (sameCell(at, focused)) continue
@@ -340,7 +328,7 @@ export class TableView {
     this.clearPending()
     this.sizing = null
     this.dragging?.()
-    this.chrome.destroy()
+    this.chrome.carried?.letGo()
     this.pictures.destroy()
     this.drawing.destroy()
     this.unpressed()
@@ -486,14 +474,11 @@ export class TableView {
     return pending ? setCell(model, pending.at.row, pending.at.column, pending.value) : model
   }
   private commit(next: TableModel, focus?: Focus) {
-    if (this.editor.state.readOnly) {
-      this.clearPending()
-      return
-    }
+    this.clearPending()
+    if (this.editor.state.readOnly) return
     this.focusAfter = focus ?? null
     const widths = columnWidths(next)
     this.write(serializeTable(next, widths), 'input', next, widths)
-    this.clearPending()
     this.focusAfter = null
   }
   private write(plain: string, userEvent: string, model: TableModel, widths: number[]): boolean {
@@ -565,10 +550,11 @@ export class TableView {
     const { pending } = this
     return pending && sameCell(at, pending.at) ? pending.value : text
   }
-  private render() {
+  private render(followed: Focus | null = null) {
     const { model } = this
     const held = this.focusedCell()
-    const focus = this.focusAfter ?? held
+    const asked = this.focusAfter
+    const focus = asked ?? followed ?? held
     this.focusAfter = null
     const windowed = this.windowed()
     const head = element('thead')
@@ -606,7 +592,7 @@ export class TableView {
     this.fitWidth()
     if (windowed) this.follow()
     else this.unfollow()
-    if (focus) this.giveFocus(focus, !held || !sameCell(held.at, focus.at), false)
+    if (focus) this.giveFocus(focus, asked !== null && !sameCell(asked.at, held?.at), false)
     this.range = this.range && clamped(model, this.range)
     this.paint()
     this.chrome.place()
@@ -1191,6 +1177,7 @@ export class TableView {
     this.refocus = focus
     queueMicrotask(() => {
       if (this.refocus !== focus) return
+      this.refocus = null
       if (!claims && document.activeElement === this.editor.contentDOM) return
       if (!attached(this.dom)) this.editor.focus()
       else if (this.range) this.pick(this.range)
@@ -1210,45 +1197,23 @@ export class TableView {
     const grip = this.chrome.indexOf(target)
     if (grip) {
       const { axis, index } = grip
-      const acts = this.acts(axis === 'row' ? { row: index, column: 0 } : { row: -1, column: index })
-      return {
-        entries: axis === 'row' ? rowEntries(acts, index) : columnEntries(acts, index),
-        cell: null,
-        picked: true,
-      }
+      const ask = this.ask(axis === 'row' ? { row: index, column: 0 } : { row: -1, column: index })
+      return { entries: axis === 'row' ? rowEntries(ask) : columnEntries(ask), cell: null, picked: true }
     }
     const cell = target instanceof Element ? target.closest<HTMLElement>(CELLS) : null
     if (!cell || !this.table.contains(cell)) return null
-    const at = addressOf(cell)
-    return { entries: cellEntries(this.acts(at), at), cell, picked: this.range !== null }
+    return { entries: cellEntries(this.ask(addressOf(cell))), cell, picked: this.range !== null }
   }
-  private acts(asked: CellAddress): TableActs {
-    const on = this.focusedCell() ?? { at: asked, offset: 0 }
-    const shaped = (edit: Edit) => {
-      this.range = null
-      this.act(edit, on)
-    }
-    const whole = (next: TableModel, at: CellAddress) => shaped({ next, focus: { at, offset: 0 } })
-    const emptied = (range: CellRange) =>
-      this.act({ next: filled(this.current(), rectOf(range), ''), focus: undefined }, on)
+  private ask(at: CellAddress): TableAsk {
+    const asked: Asked = { at, on: this.focusedCell() ?? { at, offset: 0 } }
+    this.asked = asked
     return {
-      model: () => this.current(),
-      insertRow: (at) => shaped(insertedRow(this.current(), at - 1)),
-      duplicateRow: (row) => whole(duplicateRow(this.current(), row), { row: row + 1, column: 0 }),
-      clearRow: (row) => emptied(rowRange(this.current(), row)),
-      deleteRow: (row) => shaped(removedRow(this.current(), row, on)),
-      insertColumn: (at) => shaped(insertedColumn(this.current(), at - 1)),
-      duplicateColumn: (column) => whole(duplicateColumn(this.current(), column), { row: -1, column: column + 1 }),
-      clearColumn: (column) => emptied(columnRange(this.current(), column)),
-      deleteColumn: (column) => shaped(removedColumn(this.current(), column, on)),
-      align: (column, side) => this.act(alignedColumn(this.current(), column, side, on), on),
-      sort: (column, order) => {
-        const drawn = this.model
-        void import('./sort').then(({ sortedColumn }) =>
-          shaped(
-            drawn === this.model ? sortedColumn(this.current(), column, order, on) : { next: this.model, focus: on },
-          ),
-        )
+      model: this.current(),
+      at,
+      act: (make, staysPicked = false) => {
+        if (!asked.at) return
+        if (!staysPicked) this.range = null
+        this.act(make(this.current(), asked.at, asked.on), asked.on)
       },
     }
   }
@@ -1423,12 +1388,6 @@ function headerOf(text: string): string {
   return cellsOf(first.trim().replace(/^\||\|$/g, ''))
     .map((cell) => cell.trim())
     .join('|')
-}
-function movedAway(before: TableModel, model: TableModel, row: number): boolean {
-  const was = before.rows[row]
-  const now = model.rows[row]
-  if (!was || !now || same(was, now)) return false
-  return model.rows.some((cells, at) => at !== row && same(cells, was))
 }
 const PARTS = [
   (text: string) => text.split(/(?<=\n)/),

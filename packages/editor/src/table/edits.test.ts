@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   alignedColumn,
+  cellsNow,
   type Focus,
   insertedColumn,
   insertedRow,
@@ -88,6 +89,51 @@ describe('the caret after something is added', () => {
     const edit = insertedRow(empty, -1, 1)
     expect(edit.next.rows).toEqual([['', '']])
     expect(edit.focus).toEqual(at(0, 1))
+  })
+})
+describe('the place of a cell after another person changed the table once', () => {
+  const pairs = ['', 'm'].flatMap((one) => ['', 'm'].map((other) => [one, other]))
+  const tables = [1, 2, 3].reduce<string[][][]>(
+    (all, length) => [
+      ...all,
+      ...all.filter((rows) => rows.length === length - 1).flatMap((rows) => pairs.map((pair) => [...rows, pair])),
+    ],
+    [[]],
+  )
+  const table = (rows: string[][]): TableModel => ({ header: ['a', 'b'], align: [null, null], rows })
+  const everyCell = (run: (rows: string[][], at: Focus['at']) => void) => {
+    for (const rows of tables) rows.forEach((_, row) => [0, 1].forEach((column) => run(rows, { row, column })))
+  }
+  test('is itself when another cell was written, however alike the rows are', () => {
+    everyCell((rows, mine) =>
+      rows.forEach((cells, row) =>
+        cells.forEach((_, column) => {
+          if (row === mine.row && column === mine.column) return
+          const written = rows.map((one, at) =>
+            at === row ? one.map((cell, to) => (to === column ? 'x' : cell)) : one,
+          )
+          expect(cellsNow(table(rows), table(written))(mine)).toEqual(mine)
+        }),
+      ),
+    )
+  })
+  test('is in a row of the same words when a row was added, removed or moved, or a column was added', () => {
+    everyCell((rows, mine) => {
+      const words = rows[mine.row]
+      const seen = (next: string[][]) => cellsNow(table(rows), table(next))(mine)
+      for (let row = 0; row <= rows.length; row++) {
+        const added = [...rows.slice(0, row), ['', 'm'], ...rows.slice(row)]
+        expect(added[seen(added)?.row ?? -1]).toEqual(words)
+        const others = rows.filter((_, at) => at !== row)
+        const removed = seen(others)
+        if (removed) expect(others[removed.row]).toEqual(words)
+        else expect(rows[row]).toEqual(words)
+        const moved = [...others.slice(0, 1), ...rows.slice(row, row + 1), ...others.slice(1)]
+        expect(moved[seen(moved)?.row ?? -1]).toEqual(words)
+      }
+      const wider = { header: ['', 'a', 'b'], align: [null, null, null], rows: rows.map((cells) => ['', ...cells]) }
+      expect(cellsNow(table(rows), wider)(mine)).toEqual({ row: mine.row, column: mine.column + 1 })
+    })
   })
 })
 describe('aligning a column', () => {
