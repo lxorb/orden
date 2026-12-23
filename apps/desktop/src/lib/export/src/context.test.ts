@@ -113,8 +113,8 @@ describe('an export that looks as the app does', () => {
   beforeEach(async () => {
     world.active = open('Notes/plan.md')
     themeFiles.clear()
-    theme.id = 'default'
-    theme.scheme = 'dark'
+    theme.select('default')
+    theme.setScheme('dark')
     await theme.reload()
   })
   test('carries the sheet of a built-in theme worn, Graphite or Contrast, in the scheme worn', async () => {

@@ -16,6 +16,7 @@ import {
   isString,
   keep,
   keepJson,
+  Kept,
   recordOf,
   heardElsewhere,
   stored,
@@ -143,12 +144,13 @@ export function appSettings(): ThemeSetting[] {
 function isValue(one: unknown): one is ThemeValue {
   return isString(one) || isNumber(one) || isBoolean(one)
 }
-function storedSettings(): ChosenSettings {
+function drawersOf(saved: unknown): ChosenSettings {
+  const own = appSettings().map((one) => one.id)
   return Object.fromEntries(
-    Object.entries(recordOf(stored(SETTINGS_KEY), isRecord)).map(([owner, values]) => [
-      owner,
-      recordOf(values, isValue),
-    ]),
+    Object.entries(recordOf(saved, isRecord)).map(([owner, values]) => {
+      const held = Object.entries(recordOf(values, isValue))
+      return [owner, Object.fromEntries(owner === SHARED ? held.filter(([id]) => own.includes(id)) : held)]
+    }),
   )
 }
 function earlySheet(): { id: string; css: string } | null {
@@ -175,16 +177,20 @@ function namedApart(themes: ThemeInfo[]): ThemeInfo[] {
     return named
   })
 }
+interface Tried {
+  id: string | null
+  scheme: SchemeChoice | null
+  values: Record<string, ThemeValue>
+}
 class Themes {
-  id = $state<string>(DEFAULT_ID)
-  scheme = $state<SchemeChoice>('system')
   private keptId = $state<string>(DEFAULT_ID)
   private keptScheme = $state<SchemeChoice>('system')
+  private readonly drawers = new Kept(SETTINGS_KEY, drawersOf)
+  private tried = $state.raw<Tried>({ id: null, scheme: null, values: {} })
+  readonly id = $derived(this.tried.id ?? this.keptId)
+  readonly scheme = $derived(this.tried.scheme ?? this.keptScheme)
   private readonly pickers = new Set<() => void>()
-  private readonly wearers = new Set<() => void>()
   private listed: Promise<void> = Promise.resolve()
-  private chosen = $state.raw<ChosenSettings>({})
-  private trying = $state<Record<string, ThemeValue>>({})
   private sheet = $state('')
   private declared = $state.raw<ThemeSetting[]>([])
   private owned = $state.raw<{ id: string; list: () => ThemeSetting[] } | null>(null)
@@ -219,12 +225,8 @@ class Themes {
     this.preferred = light.matches ? 'light' : 'dark'
     light.addEventListener('change', (event) => this.prefer(event.matches ? 'light' : 'dark'))
     this.hearWindow()
-    if (owns) {
-      const unwritten = storedText(STORAGE_KEY) === null
-      const first = this.restoreChoice()
-      this.offerTheContrastTheme()
-      this.restoreSettings(first, unwritten)
-    } else this.readChosen()
+    const first = this.readKept()
+    if (owns) this.settleChoice(first)
     this.early = earlySheet()
     if ('FontFace' in globalThis) wearGeist()
     this.apply()
@@ -256,42 +258,14 @@ class Themes {
   private hearOthers() {
     if (this.heardOn === window) return
     this.heardOn = window
-    heardElsewhere([STORAGE_KEY, SCHEME_KEY, SETTINGS_KEY, ACCENT_KEY], (key) => {
-      if (key === STORAGE_KEY || key === SCHEME_KEY) this.heardChoice()
-      else if (key === SETTINGS_KEY) {
-        const ended = this.id === this.keptId && this.trying.accent === this.kept.accent
-        if (ended) this.trying = without(this.trying, 'accent')
-        this.unkept = false
-        this.chosen = this.storedDrawers()
-        this.paintSettings()
-        this.apply()
-      } else this.chosenElsewhere()
+    heardElsewhere([STORAGE_KEY, SCHEME_KEY, SETTINGS_KEY], () => {
+      this.readKept()
+      this.apply()
+      if (!this.lists(this.keptId)) this.listed = this.reload().catch(() => undefined)
     })
   }
-  private chosenElsewhere() {
-    this.readChosen()
-    this.listed = this.reload().catch(() => undefined)
-  }
-  private heardChoice() {
-    const saved = storedText(STORAGE_KEY)
-    const scheme = storedText(SCHEME_KEY)
-    if (saved && saved !== 'null' && !isSchemeChoice(saved)) {
-      this.id = saved
-      this.keptId = saved
-      if (!this.all.some((one) => one.id === saved)) void this.reload().catch(() => undefined)
-    }
-    if (isSchemeChoice(scheme)) {
-      this.scheme = scheme
-      this.keptScheme = scheme
-    }
-    this.apply()
-  }
-  private storedDrawers(): ChosenSettings {
-    return this.withOldAccent(storedSettings())
-  }
-  private unkept = false
-  private get writtenDrawers(): ChosenSettings {
-    return stored(SETTINGS_KEY) === null || this.unkept ? this.chosen : this.storedDrawers()
+  private lists(id: string): boolean {
+    return this.all.some((one) => one.id === id)
   }
   private withLoaded(theme: ThemeInfo): ThemeInfo {
     const css = this.loaded[theme.id]
@@ -317,69 +291,40 @@ class Themes {
     this.loaded = { ...this.loaded, [theme.id]: css }
     return css
   }
-  private readChosen() {
-    this.readChoice()
-    this.chosen = this.withOldAccent(this.ownValues(storedSettings()))
-    this.trying = {}
-  }
-  private withOldAccent(drawers: ChosenSettings): ChosenSettings {
-    const accent = storedText(ACCENT_KEY)
-    if (accent === null || drawers[SHARED]?.accent !== undefined) return drawers
-    return { ...drawers, [SHARED]: { ...drawers[SHARED], accent } }
-  }
-  private restoreSettings(first: boolean, unwritten: boolean) {
-    const drawers = this.storedDrawers()
-    const app = drawers[SHARED]
-    if (app) {
-      const own = new Set(appSettings().map((one) => one.id))
-      const kept = Object.fromEntries(Object.entries(app).filter(([id]) => own.has(id)))
-      if (Object.keys(kept).length !== Object.keys(app).length) {
-        drawers[SHARED] = kept
-        keepJson(SETTINGS_KEY, drawers)
-      }
-    }
-    this.giveAccent(drawers, first, unwritten)
-    this.chosen = drawers
-    this.trying = {}
-  }
-  private giveAccent(drawers: ChosenSettings, first: boolean, unwritten: boolean) {
-    const held = drawers[SHARED]?.accent
-    const given = storedText(GIVEN_KEY) ?? (unwritten && storedText(ACCENT_KEY) === null ? GIVEN_BEFORE : '')
-    const stillGiven = held === undefined ? first : held === given
-    if (stillGiven && held !== FIRST_LOOK.accent) {
-      drawers[SHARED] = { ...drawers[SHARED], accent: FIRST_LOOK.accent }
-      keepJson(SETTINGS_KEY, drawers)
-    }
-    keep(GIVEN_KEY, stillGiven ? FIRST_LOOK.accent : '')
-  }
-  private chose(): boolean {
-    return storedText(STORAGE_KEY) !== null && this.id !== DEFAULT_ID
-  }
-  private readChoice(): boolean {
+  private readKept(): boolean {
     const saved = storedText(STORAGE_KEY)
     const chosen = storedText(SCHEME_KEY)
     const id = !saved || saved === 'null' || isSchemeChoice(saved) ? DEFAULT_ID : saved
     const first = id === DEFAULT_ID && !(saved && storedText(MOVED_KEY))
-    this.scheme = isSchemeChoice(chosen) ? chosen : isSchemeChoice(saved) ? saved : 'system'
-    this.keptScheme = this.scheme
-    this.id = first ? FIRST_LOOK.theme : id
-    this.keptId = this.id
+    this.keptScheme = isSchemeChoice(chosen) ? chosen : isSchemeChoice(saved) ? saved : 'system'
+    this.keptId = first ? FIRST_LOOK.theme : id
+    this.drawers.reread()
     return first
   }
-  private restoreChoice(): boolean {
-    const first = this.readChoice()
-    keep(SCHEME_KEY, this.scheme)
+  private settleChoice(first: boolean) {
+    const unwritten = storedText(STORAGE_KEY) === null
+    keep(SCHEME_KEY, this.keptScheme)
     keep(MOVED_KEY, 'yes')
     if (first) forget(STORAGE_KEY)
-    else keep(STORAGE_KEY, this.id)
-    return first
+    else keep(STORAGE_KEY, this.keptId)
+    this.offerTheContrastTheme()
+    this.settleAccent(first, unwritten)
+  }
+  private settleAccent(first: boolean, unwritten: boolean) {
+    const old = storedText(ACCENT_KEY)
+    const held = this.drawers.value[SHARED]?.accent ?? old ?? undefined
+    const given = storedText(GIVEN_KEY) ?? (unwritten && old === null ? GIVEN_BEFORE : '')
+    const stillGiven = held === undefined ? first : held === given
+    const accent = stillGiven ? FIRST_LOOK.accent : held
+    if (accent !== undefined && accent !== this.drawers.value[SHARED]?.accent) this.keepValue(SHARED, 'accent', accent)
+    keep(GIVEN_KEY, stillGiven ? FIRST_LOOK.accent : '')
   }
   private offerTheContrastTheme() {
     if (storedText(OFFERED_KEY) || !window.matchMedia(MORE).matches) return
     keep(OFFERED_KEY, 'yes')
-    if (this.chose()) return
+    if (storedText(STORAGE_KEY) !== null && this.keptId !== DEFAULT_ID) return
     this.offerContrast = true
-    this.wearId(CONTRAST_THEME)
+    this.keepId(CONTRAST_THEME)
   }
   async reload({ atLaunch = false } = {}) {
     let found: ThemeFile[]
@@ -405,13 +350,13 @@ class Themes {
         ...(whole ? { css } : {}),
       }
     })
-    const kept = this.wornAs(this.keptId)
-    if (kept !== this.keptId) this.keepId(kept)
-    const worn = this.wornAs(this.id)
-    if (worn !== this.id) this.wearId(worn)
-    else if (this.all.some((theme) => theme.id === this.id)) this.apply()
-    else if (atLaunch) this.wearId(DEFAULT_ID)
-    else this.select(DEFAULT_ID)
+    const worn = this.wornAs(this.keptId)
+    if (worn !== this.keptId) this.keepId(worn)
+    else if (this.lists(worn)) this.apply()
+    else {
+      this.keepId(DEFAULT_ID)
+      if (!atLaunch) this.tellPicked()
+    }
     await this.loadCustom()
   }
   private async loadCustom() {
@@ -419,30 +364,23 @@ class Themes {
     styleTag(CUSTOM_ID, css.trim() && everySurface(css))
   }
   select(id: string) {
-    this.wearId(id)
-    this.tellPicked()
-  }
-  private wearId(id: string) {
-    this.id = id
+    this.tried = { ...this.tried, id: null }
     this.keepId(id)
-    this.apply()
+    this.tellPicked()
   }
   private keepId(id: string) {
     this.keptId = id
     if (this.owns) keep(STORAGE_KEY, id)
+    this.apply()
   }
   readonly kept = $derived({
     id: this.keptId,
     scheme: this.keptScheme,
-    accent: String(valueOf(accentSetting(), this.chosen[SHARED]?.accent)),
+    accent: String(valueOf(accentSetting(), this.drawers.value[SHARED]?.accent)),
   })
   picked(run: () => void): () => void {
     this.pickers.add(run)
     return () => this.pickers.delete(run)
-  }
-  rewore(run: () => void): () => void {
-    this.wearers.add(run)
-    return () => this.wearers.delete(run)
   }
   private tellPicked() {
     for (const run of this.pickers) run()
@@ -450,23 +388,20 @@ class Themes {
   look(): Look {
     const file = this.files.find((one) => one.id === this.keptId)
     const css = file?.css === undefined ? '' : file.stamp ? stamped(file.stamp, file.css) : file.css
-    return { theme: this.keptId, scheme: this.keptScheme, values: this.chosen, css }
+    return { theme: this.keptId, scheme: this.keptScheme, values: this.drawers.value, css }
   }
   async wearLook(look: Look) {
     const id = await this.reachable(look)
-    const values = this.ownValues(look.values)
-    if (id === this.keptId && look.scheme === this.keptScheme && JSON.stringify(values) === JSON.stringify(this.chosen))
+    const values = drawersOf(look.values)
+    const held = this.look()
+    if (id === held.theme && look.scheme === held.scheme && JSON.stringify(values) === JSON.stringify(held.values))
       return
-    this.chosen = values
-    this.unkept = !keepJson(SETTINGS_KEY, values)
+    this.drawers.change(() => values)
     keep(GIVEN_KEY, '')
     this.keptScheme = look.scheme
     keep(SCHEME_KEY, look.scheme)
     keep(MOVED_KEY, 'yes')
-    this.scheme = look.scheme
-    this.trying = {}
-    this.wearId(id)
-    for (const run of this.wearers) run()
+    this.keepId(id)
   }
   given(): boolean {
     return (
@@ -486,7 +421,7 @@ class Themes {
   }
   private async reachable(look: Look): Promise<string> {
     const worn = () => this.wornAs(look.theme, look.css)
-    const here = () => this.all.some((one) => one.id === worn())
+    const here = () => this.lists(worn())
     if (!here()) await this.listed
     if (here()) return worn()
     const stem = look.theme.startsWith(FILE) ? look.theme.slice(FILE.length) : ''
@@ -499,22 +434,16 @@ class Themes {
     }
     return here() ? worn() : this.keptId
   }
-  private ownValues(values: ChosenSettings): ChosenSettings {
-    const own = new Set(appSettings().map((one) => one.id))
-    const app = values[SHARED]
-    if (!app) return values
-    return {
-      ...values,
-      [SHARED]: Object.fromEntries(Object.entries(app).filter(([id]) => own.has(id))),
-    }
-  }
   preview(id: string, scheme: SchemeChoice, accent: string) {
-    const tried = Object.keys(this.trying)
-    if (this.id === id && this.scheme === scheme && tried.length === 1 && this.trying.accent === accent) return
-    this.id = id
-    this.scheme = scheme
-    this.trying = { accent }
-    this.apply(false)
+    const { kept } = this
+    const tried: Tried = {
+      id: id === kept.id ? null : id,
+      scheme: scheme === kept.scheme ? null : scheme,
+      values: accent === kept.accent ? {} : { accent },
+    }
+    if (JSON.stringify(tried) === JSON.stringify(this.tried)) return
+    this.tried = tried
+    this.apply()
   }
   readonly switchable = $derived(this.active.variants.length > 1)
   offers(choice: SchemeChoice): boolean {
@@ -523,7 +452,7 @@ class Themes {
   readonly shown = $derived<SchemeChoice>(this.switchable ? this.scheme : this.current)
   setScheme(choice: SchemeChoice) {
     if (!this.offers(choice)) return
-    this.scheme = choice
+    this.tried = { ...this.tried, scheme: null }
     this.keptScheme = choice
     keep(SCHEME_KEY, choice)
     this.apply()
@@ -543,51 +472,40 @@ class Themes {
   }
   readonly values = $derived<Record<string, ThemeValue>>(
     Object.fromEntries(
-      this.settings.map((one) => [
-        one.id,
-        valueOf(one, this.trying[one.id] ?? this.chosen[this.drawerOf(one)]?.[one.id]),
-      ]),
+      this.settings.map((one) => [one.id, valueOf(one, this.tried.values[one.id] ?? this.keptOf(one))]),
     ),
   )
+  private keptOf(setting: ThemeSetting): ThemeValue | undefined {
+    return this.keptFor(this.drawerOf(setting), setting.id)
+  }
   keptFor(owner: string, id: string): ThemeValue | undefined {
-    return this.chosen[owner]?.[id]
+    return this.drawers.value[owner]?.[id]
   }
   setFor(drawer: string, id: string, value: ThemeValue) {
-    if (drawer === this.id || drawer === SHARED) {
-      const setting = this.settings.find((one) => one.id === id)
-      if (setting && this.drawerOf(setting) === drawer) {
-        this.set(id, value)
-        return
-      }
-    }
     this.keepValue(drawer, id, value)
+    if (drawer === SHARED && id === 'accent') keep(GIVEN_KEY, '')
+    const setting = this.settings.find((one) => one.id === id && this.drawerOf(one) === drawer)
+    if (setting) {
+      this.tried = { ...this.tried, values: without(this.tried.values, id) }
+      this.paintSettings()
+      if (setting.reapplies === true) this.apply()
+    }
     this.tellPicked()
   }
   private keepValue(drawer: string, id: string, value: ThemeValue) {
-    const held = this.writtenDrawers
-    this.chosen = { ...held, [drawer]: { ...held[drawer], [id]: value } }
-    this.unkept = !keepJson(SETTINGS_KEY, this.chosen)
+    this.drawers.change((held) => ({ ...held, [drawer]: { ...held[drawer], [id]: value } }))
   }
   set(id: string, value: ThemeValue) {
     const setting = this.settings.find((one) => one.id === id)
-    if (!setting) return
-    this.keepValue(this.drawerOf(setting), id, value)
-    this.trying = without(this.trying, id)
-    if (id === 'accent') keep(GIVEN_KEY, '')
-    this.paintSettings()
-    if (setting.reapplies === true) this.apply()
-    this.tellPicked()
+    if (setting) this.setFor(this.drawerOf(setting), id, value)
   }
   get previewing(): boolean {
-    return Object.entries(this.trying).some(([id, value]) => {
-      const setting = this.settings.find((one) => one.id === id)
-      if (!setting) return false
-      return valueOf(setting, value) !== valueOf(setting, this.chosen[this.drawerOf(setting)]?.[id])
-    })
+    if (this.id !== this.keptId || this.scheme !== this.keptScheme) return true
+    return this.settings.some((one) => this.values[one.id] !== valueOf(one, this.keptOf(one)))
   }
   try(id: string, value: ThemeValue) {
-    if (this.trying[id] === value) return
-    this.trying = { ...this.trying, [id]: value }
+    if (this.tried.values[id] === value) return
+    this.tried = { ...this.tried, values: { ...this.tried.values, [id]: value } }
     this.paintSettings()
   }
   readonly accent = $derived<string>(String(this.values.accent ?? DEFAULT_ACCENT))
@@ -610,8 +528,10 @@ class Themes {
     if (this.id === id) this.apply(kept)
   }
   private early: { id: string; css: string } | null = null
+  private keeps(asked: boolean): boolean {
+    return asked && this.owns && !this.previewing
+  }
   private apply(kept = true) {
-    kept &&= this.owns
     const theme = this.active
     const applying = ++this.applied
     document.documentElement.dataset.theme = this.current
@@ -622,16 +542,17 @@ class Themes {
     else {
       if (early !== undefined) this.wear(early, false)
       void sheet
-        .then((css) => this.wear(applying === this.applied ? css : null, kept))
-        .catch(() => this.wear(applying === this.applied ? '' : null, kept))
+        .catch(() => '')
+        .then((css) => {
+          if (applying === this.applied) this.wear(css, kept)
+        })
     }
-    if (this.owns) this.wearAround(theme, kept)
+    if (this.owns) {
+      if (theme.pictured === true) this.wakeWallpaper()
+      this.followWhatIsOpen(theme.id === GLASS_THEME, this.keeps(kept))
+    }
     this.paintSystemBars()
-    if (kept) rememberGround()
-  }
-  private wearAround(theme: ThemeInfo, kept: boolean) {
-    if (theme.pictured === true) this.wakeWallpaper()
-    this.followWhatIsOpen(theme.id === GLASS_THEME, kept)
+    if (this.keeps(kept)) rememberGround()
   }
   private woken = false
   private wakeWallpaper() {
@@ -654,8 +575,7 @@ class Themes {
       .then((port) => port.follow())
       .catch(() => undefined)
   }
-  private wear(css: string | null, kept: boolean) {
-    if (css === null) return
+  private wear(css: string, kept: boolean) {
     this.inject(css)
     if (isDesktop && this.owns) void invoke('wear_page_styles', { css }).catch(() => undefined)
     const sheet = css.replace(STAMP_LINE, '')
@@ -664,7 +584,7 @@ class Themes {
     this.sheet = sheet
     this.paintSettings()
     this.paintSystemBars()
-    if (kept) this.keepSheet(css)
+    if (this.keeps(kept)) this.keepSheet(css)
     if (declares(sheet)) void this.readDeclarations(sheet)
     if (this.active.own && this.owned?.id !== this.id) void this.readOwn(this.active)
   }

@@ -89,8 +89,8 @@ beforeEach(() => {
   stubs()
   folder.files.clear()
   theme.files = []
-  theme.id = 'default'
-  theme.scheme = 'system'
+  theme.select('default')
+  theme.setScheme('system')
   store.themes = []
   store.query = ''
   store.order = 'newest'
