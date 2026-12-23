@@ -36,11 +36,13 @@ import {
   errorText,
   modelTurn,
   openTurn,
+  type Pen,
+  penOf,
   stepsOf,
   type Step,
   youTurn,
 } from './transcript'
-import { added, estimate, noUsage, shouldCompact, spend } from './usage'
+import { added, estimate, shouldCompact, spend } from './usage'
 import type { Ask, ToolDef, Wire } from './wire'
 import { fitOutputs, limitOf, roomFor, tokensIn, windowOf } from './window'
 import { allows } from './reach'
@@ -134,17 +136,10 @@ export function createApiEngine(setup: Setup): Engine {
     }
     const switched = lastModel(thread)
     const context = allows(thread, 'get_context') ? await tools.context(provider, thread.id).catch(() => '') : ''
-    const begin = (made: Turn) => {
-      thread.turns.push(made)
-      on({ type: 'turn', turn: made })
-      return made
-    }
+    const pen = penOf(thread, on)
     openTurn(thread, message, on, context ? { context } : {})
-    let turn = begin(modelTurn(thread))
-    const say = (part: Part) => {
-      turn.parts.push(part)
-      on({ type: 'part', turn: turn.id, index: turn.parts.length - 1, part })
-    }
+    let turn = pen.begin(modelTurn(thread))
+    const say = (part: Part) => pen.say(turn, part)
     const moved = continuedWith({ ...thread, turns: thread.turns.slice(0, -2) }, provider.name)
     if (moved) say(moved)
     else if (switched && switched !== `${thread.provider}/${thread.model}`)
@@ -232,7 +227,7 @@ export function createApiEngine(setup: Setup): Engine {
       if (!compacted) return
       const { spent, ...made } = compacted
       thread.compaction = { ...made, upTo: upTo.id }
-      if (spent) spend(thread, { ...noUsage(null), input: spent.input, output: spent.output })
+      if (spent) spend(thread, spent)
       steps = [
         ...stepsOf({ turns: before, compaction: thread.compaction }, api, model.id, perMessage),
         { role: 'user', text: GO_ON, images: [] },
@@ -259,10 +254,7 @@ export function createApiEngine(setup: Setup): Engine {
             }
             for (const index of changed) {
               const part = parts[index]
-              if (!part) continue
-              const copy = { ...part }
-              turn.parts[start + index] = copy
-              on({ type: 'part', turn: turn.id, index: start + index, part: copy })
+              if (part) pen.put(turn, start + index, { ...part })
             }
           },
           adjusted,
@@ -282,7 +274,7 @@ export function createApiEngine(setup: Setup): Engine {
         }
         if (ending === 'pause') continue
         if (ending === 'tool') {
-          const ran = await runCalls(thread, provider, calls, turn, start, on, signal)
+          const ran = await runCalls(thread, provider, calls, turn, start, pen, signal)
           const now = tokensIn(wire.request(askNow()).body)
           const outputs = fitOutputs(ran, roomFor(window(), limitOf(window(), thread.autocompact), now))
           addedNow = [...addedNow, ...wire.results(outputs)]
@@ -298,12 +290,12 @@ export function createApiEngine(setup: Setup): Engine {
           close(true)
           steps = [...steps, { role: 'native', messages: addedNow }]
           for (const text of steered) {
-            const said = begin(youTurn(thread, { text, attachments: [] }, { steered: true }))
+            const said = pen.begin(youTurn(thread, { text, attachments: [] }, { steered: true }))
             steps = [...steps, ...stepsOf({ turns: [said] }, api, model.id)]
           }
           addedNow = []
           used = null
-          turn = begin(modelTurn(thread))
+          turn = pen.begin(modelTurn(thread))
           continue
         }
         if (ending === 'end') break
@@ -336,7 +328,7 @@ export function createApiEngine(setup: Setup): Engine {
     calls: readonly Call[],
     turn: Turn,
     from: number,
-    on: (event: EngineEvent) => void,
+    pen: Pen,
     signal: AbortSignal,
   ): Promise<{ call: Call; output: ToolOutput }[]> {
     const replaced = (call: Call, now: Pick<Extract<Part, { kind: 'tool' }>, 'state' | 'result' | 'at'>) => {
@@ -344,9 +336,7 @@ export function createApiEngine(setup: Setup): Engine {
       const part = turn.parts[index]
       if (part?.kind !== 'tool') return
       const { kind, id, verb } = part
-      const next: Part = { kind, id, verb, args: call.args, ...now }
-      turn.parts[index] = next
-      on({ type: 'part', turn: turn.id, index, part: next })
+      pen.put(turn, index, { kind, id, verb, args: call.args, ...now })
     }
     const written = (call: Call, output: ToolOutput) =>
       replaced(call, {

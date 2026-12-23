@@ -35,6 +35,7 @@ import {
   type Usage,
 } from '../../../ai-providers/src/api'
 import { isEffort } from './effort'
+import { textOf } from './transcript'
 import { noUsage } from './usage'
 import { webMeta } from '../../../web-backend/src/api'
 
@@ -83,10 +84,7 @@ export function newThread(
 }
 export function wordsOf(thread: Thread): string {
   return thread.turns
-    .flatMap((turn) => [
-      turn.draft?.text ?? '',
-      ...turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])),
-    ])
+    .flatMap((turn) => [turn.draft?.text ?? '', textOf(turn.parts, ' ')])
     .join(' ')
     .replace(/\s+/g, ' ')
     .slice(0, WORDS)

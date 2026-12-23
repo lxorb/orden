@@ -4,7 +4,7 @@ import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
 import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import type { Setup } from '../chat/engine'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { errorText, modelTurn, openTurn, userStep } from '../chat/transcript'
+import { errorText, modelTurn, openTurn, penOf, userStep } from '../chat/transcript'
 import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
 
@@ -165,18 +165,12 @@ export function createOpenCodeEngine(
     const marks = new Map<Turn, string[]>()
     const askedByOrden = new Map<string, Asked>()
     let last: Turn | null = null
+    const pen = penOf(thread, on)
     const begin = (id: string | null): Turn => {
-      const made = modelTurn(thread)
-      thread.turns.push(made)
-      if (id) mine.set(id, made)
-      marks.set(made, [])
-      last = made
-      on({ type: 'turn', turn: made })
-      return made
-    }
-    const push = (turn: Turn, part: Part) => {
-      turn.parts.push(part)
-      on({ type: 'part', turn: turn.id, index: turn.parts.length - 1, part })
+      last = modelTurn(thread)
+      if (id) mine.set(id, last)
+      marks.set(last, [])
+      return pen.begin(last)
     }
     const finish = (stop: Stop, error?: string): Stop => {
       const turn = last ?? begin(null)
@@ -185,12 +179,10 @@ export function createOpenCodeEngine(
           if (part.kind !== 'tool' || (part.state !== 'asking' && part.state !== 'running')) return
           const approval = part.result?.approval
           if (approval && askedByOrden.has(approval)) void answers.answer(approval, false)
-          const closed: Part = { kind: 'tool', id: part.id, verb: part.verb, args: part.args, state: 'error' }
-          one.parts[index] = closed
-          on({ type: 'part', turn: one.id, index, part: closed })
+          pen.put(one, index, { kind: 'tool', id: part.id, verb: part.verb, args: part.args, state: 'error' })
         })
-      if (stop === 'stopped') push(turn, { kind: 'notice', code: 'stopped', text: '' })
-      if (stop === 'error') push(turn, { kind: 'notice', code: 'error', text: error ?? '' })
+      if (stop === 'stopped') pen.say(turn, { kind: 'notice', code: 'stopped', text: '' })
+      if (stop === 'error') pen.say(turn, { kind: 'notice', code: 'error', text: error ?? '' })
       on(error === undefined ? { type: 'done', stop } : { type: 'done', stop, error })
       return stop
     }
@@ -221,8 +213,7 @@ export function createOpenCodeEngine(
           const mark = JSON.stringify(part)
           if (seen[index] === mark) return
           seen[index] = mark
-          turn.parts[index] = part
-          on({ type: 'part', turn: turn.id, index, part })
+          pen.put(turn, index, part)
         })
         if (said.provider && said.model) turn.model = `${said.provider}/${said.model}`
         if (said.usage) {

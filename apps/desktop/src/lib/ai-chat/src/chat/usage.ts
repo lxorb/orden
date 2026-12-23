@@ -70,7 +70,7 @@ export function added(before: Usage, after: Usage): Usage {
     ...(before.cost !== undefined || after.cost !== undefined ? { cost } : {}),
   }
 }
-export function spend(thread: Thread, usage: Usage): void {
+export function spend(thread: Thread, usage: Pick<Usage, 'input' | 'output' | 'cost'>): void {
   const before = thread.spent ?? { input: 0, output: 0 }
   const cost = (before.cost ?? 0) + (usage.cost ?? 0)
   thread.spent = {

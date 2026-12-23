@@ -1,4 +1,5 @@
 import { ai, complete, type Message, type NoticeCode, type Thread } from '../../../ai-providers/src/api'
+import { toldTurn } from '../chat/transcript'
 import type { Ended, Once, Panel, Way } from './types'
 
 export interface Host {
@@ -16,12 +17,7 @@ export function hostOf(panel: Panel): Host {
     adopt: (thread) => panel.adopt(thread),
     touched: (thread) => panel.touched(thread),
     line(thread, text, code = 'command', threads = []) {
-      thread.turns.push({
-        id: crypto.randomUUID(),
-        role: 'model',
-        at: Date.now(),
-        parts: [{ kind: 'notice', code, text, ...(threads.length ? { threads: [...threads] } : {}) }],
-      })
+      thread.turns.push(toldTurn({ kind: 'notice', code, text, ...(threads.length ? { threads: [...threads] } : {}) }))
       thread.updated = Date.now()
       panel.answered(thread)
       panel.touched(thread)

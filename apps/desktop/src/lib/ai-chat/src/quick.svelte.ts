@@ -5,6 +5,7 @@ import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { carried, type ContextKind, insertion } from './quick'
 import { type Part, type Thread, type Turn, ai } from '../../ai-providers/src/api'
+import { textOf } from './chat/transcript'
 import type { Ended } from './commands/types'
 import { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
 import type { Around } from './store/gather'
@@ -23,8 +24,7 @@ interface Said {
 }
 function saidOf(turn: Turn): Said {
   if (turn.role === 'you') return { role: 'you', text: turn.draft?.text ?? '' }
-  const text = turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('\n\n')
-  return { role: 'model', text }
+  return { role: 'model', text: textOf(turn.parts, '\n\n') }
 }
 const chatStore = door<Chat>(() => import('./store/chat.svelte').then((one) => one.chat))
 class Quick {

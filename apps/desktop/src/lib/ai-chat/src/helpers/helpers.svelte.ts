@@ -1,6 +1,6 @@
 import { invoke } from '../../../platform/src/api'
 import { keepThread, newThread } from '../chat/threads'
-import { untrusted } from '../chat/transcript'
+import { textOf, untrusted } from '../chat/transcript'
 import type { Effort, Mode, Thread } from '../../../ai-providers/src/api'
 import { keptUnder } from '../chat/reach'
 import { tasks } from '../commands/tasks.svelte'
@@ -41,14 +41,6 @@ interface Asked {
 interface Roads {
   offered(): Promise<Offered[]>
   run(thread: Thread, text: string, signal: AbortSignal): Promise<Ended>
-}
-function wordsOf(ended: Ended): string {
-  return (
-    ended.turn?.parts
-      .flatMap((part) => (part.kind === 'text' ? [part.text] : []))
-      .join('')
-      .trim() ?? ''
-  )
 }
 export function answerFor(helper: Pick<Helper, 'answer' | 'description' | 'outside'>): string {
   if (!helper.outside || !helper.answer) return helper.answer
@@ -140,7 +132,7 @@ class Helpers {
                   : 'done'
             this.set(helper.id, {
               state,
-              answer: wordsOf(ended),
+              answer: textOf(ended.turn?.parts).trim(),
               ...(ended.outside ? { outside: true } : {}),
               ...(ended.error ? { error: ended.error } : {}),
             })

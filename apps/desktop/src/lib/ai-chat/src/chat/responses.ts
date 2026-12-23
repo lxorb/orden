@@ -1,7 +1,7 @@
 import { conversationUrl, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
-import type { Call, Step } from './transcript'
+import { type Call, type Step, textOf } from './transcript'
 import { responsesUsage } from './usage'
 import {
   type Answer,
@@ -239,7 +239,7 @@ class ResponsesReader extends PartsReader implements Reader {
           ? 'refusal'
           : 'end'
     if (!items.some((one) => one.type === 'message')) {
-      const words = this.parts.flatMap((one) => (one.kind === 'text' ? [one.text] : [])).join('')
+      const words = textOf(this.parts)
       if (words) items.push({ role: 'assistant', content: [{ type: 'output_text', text: words }] })
     }
     return { messages: items, calls, ending }

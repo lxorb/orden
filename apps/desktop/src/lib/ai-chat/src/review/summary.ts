@@ -1,4 +1,5 @@
 import { complete, ai, type Message, type Thread, type Turn } from '../../../ai-providers/src/api'
+import { textOf } from '../chat/transcript'
 
 const KEEP =
   'Summarize this part of a conversation so it can be continued from the summary alone. Keep every note path, page address, decision, change made and still to make, and the reader’s requests, in their own words where they matter. Reply with the summary only.'
@@ -9,10 +10,10 @@ function transcriptOf(turns: readonly Turn[]): string {
       if (turn.draft?.text) lines.push(`Reader: ${turn.draft.text}`)
       continue
     }
-    const words = turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('')
+    const words = textOf(turn.parts).trim()
     const calls = turn.parts.flatMap((part) => (part.kind === 'tool' ? [part.verb] : []))
     if (calls.length) lines.push(`(used ${calls.join(', ')})`)
-    if (words.trim()) lines.push(`Assistant: ${words.trim()}`)
+    if (words) lines.push(`Assistant: ${words}`)
   }
   return lines.join('\n\n')
 }

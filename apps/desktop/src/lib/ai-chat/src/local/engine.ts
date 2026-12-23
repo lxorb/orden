@@ -3,9 +3,11 @@ import {
   errorText,
   modelTurn,
   openTurn,
+  penOf,
   readOutside,
   sinceCompaction,
   summaryOf,
+  textOf,
   userStep,
   youTurn,
 } from '../chat/transcript'
@@ -66,12 +68,6 @@ function levelOf(kind: LocalKind, effort: Effort): Level | null {
   if (kind === 'claude-code' && (effort === 'off' || effort === 'minimal')) return null
   return effort
 }
-function wordsOf(turn: Turn): string {
-  return turn.parts
-    .map((part) => (part.kind === 'text' ? part.text : ''))
-    .join('')
-    .trim()
-}
 const PER_MESSAGE = 8
 const sizeOf = (one: Message) => estimateText(one.content) + PER_MESSAGE
 function seeded(thread: Thread, instructions: string, message: string, window: number): { text: string; left: number } {
@@ -81,7 +77,7 @@ function seeded(thread: Thread, instructions: string, message: string, window: n
   for (const turn of turns) {
     if (turn.role === 'you' && turn.draft) said.push({ role: 'user', content: userStep(turn.draft).text })
     else if (turn.role === 'model') {
-      const words = wordsOf(turn)
+      const words = textOf(turn.parts).trim()
       if (words) said.push({ role: 'assistant', content: words })
     }
   }
@@ -202,21 +198,10 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     const switched = [...thread.turns].reverse().find((one) => one.role === 'model')?.model
     const before: Thread = { ...thread, turns: [...thread.turns] }
     openTurn(thread, message, on)
-    const begin = (made: Turn) => {
-      thread.turns.push(made)
-      on({ type: 'turn', turn: made })
-      return made
-    }
+    const { begin, put, ...pen } = penOf(thread, on)
     let turn = begin(modelTurn(thread))
     const first = thread.turns.length - 1
-    const say = (part: Part) => {
-      turn.parts.push(part)
-      on({ type: 'part', turn: turn.id, index: turn.parts.length - 1, part })
-    }
-    const put = (home: Turn, index: number, part: Part) => {
-      home.parts[index] = part
-      on({ type: 'part', turn: home.id, index, part })
-    }
+    const say = (part: Part) => pen.say(turn, part)
     const grow = (index: number, part: Part) => put(turn, index, part)
     const partOf = (is: (part: Extract<Part, { kind: 'tool' }>, home: Turn) => boolean): [Turn, number] => {
       for (const home of thread.turns.slice(first)) {
