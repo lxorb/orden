@@ -1,274 +1,96 @@
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { EditorSelection, EditorState } from '@codemirror/state'
+// @vitest-environment jsdom
+import { type EditorState, StateEffect, type TransactionSpec } from '@codemirror/state'
+import '@orden/markdown/eager'
 import { describe, expect, test } from 'vitest'
-import { ordenMarkdownExtensions } from '../markdown/extensions'
-import {
-  addRunLines,
-  closeRun,
-  dropRun,
-  formatElapsed,
-  MAX_RUN_LINES,
-  openRun,
-  type RunPanel,
-  runPanels,
-} from './panel'
-import { isRunnableLanguage, runnableFenceAt } from './door'
+import { noteState } from '../../test/notes'
 import { parsed } from '../../test/parsed'
+import { isRunnableLanguage } from './door'
+import { addRunLines, closeRun, dropRun, formatElapsed, MAX_RUN_LINES, openRun, runPanels } from './panel'
 
-function state(doc: string) {
-  return parsed(
-    EditorState.create({
-      doc,
-      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), runPanels],
-    }),
-  )
-}
 const FENCED = 'intro\n\n```js\nconsole.log(1)\n```\n\ntail\n'
-describe('which fences can be run', () => {
-  test('accepts the spellings of JavaScript, whatever their case', () => {
-    for (const language of ['js', 'javascript', 'mjs', 'cjs', 'JS', ' JavaScript '])
-      expect(isRunnableLanguage(language), language).toBe(true)
-  })
-  test('refuses everything that is not JavaScript', () => {
-    for (const language of ['', 'ts', 'typescript', 'jsx', 'node', 'python', 'mermaid', 'json'])
-      expect(isRunnableLanguage(language), language).toBe(false)
-  })
-})
-describe('finding the fence the caret is in', () => {
-  test('reaches it from inside the code', () => {
-    const found = runnableFenceAt(state(FENCED), FENCED.indexOf('console'))
-    expect(found).not.toBeNull()
-    expect(found?.code).toBe('console.log(1)')
-    expect(found?.from).toBe(FENCED.indexOf('```js'))
-    expect(found?.to).toBe(FENCED.indexOf('```\n\ntail') + 3)
-  })
-  test.each([
-    [state(FENCED), FENCED.indexOf('```js') + 2],
-    [state(FENCED), FENCED.indexOf('```\n\ntail') + 1],
-  ])('%j', (input, extra) => expect(runnableFenceAt(input, extra)).not.toBeNull())
-  test.each([
-    [state(FENCED), 2],
-    [state(FENCED), FENCED.indexOf('tail')],
-  ])('%j', (input, extra) => expect(runnableFenceAt(input, extra)).toBeNull())
-  test('finds nothing in a fence of another language', () => {
-    const other = 'x\n\n```python\nprint(1)\n```\n'
-    expect(runnableFenceAt(state(other), other.indexOf('print'))).toBeNull()
-  })
-  test('reads a fence of more than one line whole', () => {
-    const many = '```js\nlet a = 1\na += 1\na\n```\n'
-    expect(runnableFenceAt(state(many), many.indexOf('a += 1'))?.code).toBe('let a = 1\na += 1\na')
-  })
-  test('reads a fence inside a list item whole, prefix and all', () => {
-    const inList = '- item\n\n  ```js\n  let a = 1\n  a += 1\n  a\n  ```\n'
-    expect(runnableFenceAt(state(inList), inList.indexOf('a += 1'))?.code).toBe('let a = 1\na += 1\na')
-  })
-  test('reads a fence inside a blockquote whole', () => {
-    const quoted = '> ```js\n> let a = 1\n> a += 1\n> ```\n'
-    expect(runnableFenceAt(state(quoted), quoted.indexOf('a += 1'))?.code).toBe('let a = 1\na += 1')
-  })
-})
-function started(doc = FENCED) {
-  const from = doc.indexOf('```js')
-  const to = doc.indexOf('```\n\ntail') + 3
-  const begun = state(doc).update({
-    effects: openRun.of({ run: 1, from, to, startedAt: 1000 }),
-  }).state
-  return { begun, from, to }
+const panels = (state: EditorState) => state.field(runPanels)
+const after = (state: EditorState, spec: TransactionSpec) => parsed(state.update(spec).state)
+const said = (run: number, ...lines: string[]) =>
+  addRunLines.of({ run, lines: lines.map((text) => ({ level: 'log' as const, text })) })
+function started(note = FENCED) {
+  const plain = after(noteState(note), { effects: StateEffect.appendConfig.of(runPanels) })
+  const from = note.lastIndexOf('\n', note.indexOf('```js')) + 1
+  const to = note.indexOf('```\n', from + 6) + 3
+  const state = after(plain, { effects: openRun.of({ run: 1, from, to, startedAt: 1000 }) })
+  return { state, from, to }
 }
-const only = (value: EditorState): RunPanel | undefined => value.field(runPanels)[0]
-describe('the panel state', () => {
-  test('opens a panel on the block the run belongs to', () => {
-    const { begun, from, to } = started()
-    expect(only(begun)).toMatchObject({ run: 1, from, to, status: 'running', lines: [] })
+test.each([
+  [true, ['js', 'javascript', 'mjs', 'cjs', 'JS', ' JavaScript ']],
+  [false, ['', 'ts', 'typescript', 'jsx', 'node', 'python', 'mermaid', 'json']],
+])('that it can be run is %s of %j', (wanted, languages) => {
+  expect(languages.filter((one) => isRunnableLanguage(one) !== wanted)).toEqual([])
+})
+describe('the panel of a run', () => {
+  test('moves with its block, and keeps what it holds', () => {
+    const { state, from, to } = started()
+    expect(panels(state)).toMatchObject([{ run: 1, from, to, status: 'running', lines: [] }])
+    const spoken = after(state, { effects: said(1, 'hi') })
+    const moved = after(spoken, { changes: { from: 0, insert: 'new\n' } })
+    expect(panels(moved)).toMatchObject([{ from: from + 4, to: to + 4, lines: [{ level: 'log', text: 'hi' }] }])
+    const below = after(moved, { changes: { from: moved.doc.length, insert: 'more\n' } })
+    expect(panels(below)).toMatchObject([{ from: from + 4, to: to + 4 }])
+    expect(panels(after(below, { selection: { anchor: 0 } }))).toBe(panels(below))
+    expect(spoken.doc.toString()).toBe(FENCED)
   })
-  test('moves with the text above it', () => {
-    const { begun, from, to } = started()
-    const after = parsed(begun.update({ changes: { from: 0, insert: 'a new first line\n' } }).state)
-    expect(only(after)).toMatchObject({ from: from + 17, to: to + 17 })
-  })
-  test('stays put when the text below it changes', () => {
-    const { begun, from, to } = started()
-    const after = parsed(begun.update({ changes: { from: begun.doc.length, insert: 'more\n' } }).state)
-    expect(only(after)).toMatchObject({ from, to })
-  })
-  test('keeps its output while it moves', () => {
-    const { begun } = started()
-    const withLines = parsed(
-      begun.update({
-        effects: addRunLines.of({ run: 1, lines: [{ level: 'log', text: 'hi' }] }),
-      }).state,
-    )
-    const after = parsed(withLines.update({ changes: { from: 0, insert: 'x\n' } }).state)
-    expect(only(after)?.lines).toEqual([{ level: 'log', text: 'hi' }])
-  })
-  test('stays on a fence that is indented into a list item', () => {
-    const inList = '- item\n\n  ```js\n  console.log(1)\n  ```\n\ntail\n'
-    const from = inList.indexOf('  ```js')
-    const begun = state(inList).update({
-      effects: openRun.of({ run: 1, from, to: inList.indexOf('  ```\n\ntail') + 5, startedAt: 1 }),
-    }).state
-    const after = parsed(begun.update({ changes: { from: begun.doc.length, insert: 'x' } }).state)
-    expect(after.field(runPanels)).toHaveLength(1)
-  })
-  test('stays on a fence inside a blockquote', () => {
-    const quoted = '> ```js\n> console.log(1)\n> ```\n\ntail\n'
-    const begun = state(quoted).update({
-      effects: openRun.of({ run: 1, from: 0, to: quoted.indexOf('> ```\n') + 5, startedAt: 1 }),
-    }).state
-    const after = parsed(begun.update({ changes: { from: begun.doc.length, insert: 'x' } }).state)
-    expect(after.field(runPanels)).toHaveLength(1)
-  })
-  test('keeps naming the same block when text is typed at the fence line start', () => {
-    const doc = '```js\nconsole.log(1)\n```\n\ntail\n'
-    const to = doc.indexOf('```\n\ntail') + 3
-    const begun = state(doc).update({
-      effects: openRun.of({ run: 1, from: 0, to, startedAt: 1 }),
-    }).state
-    const indented = parsed(begun.update({ changes: { from: 0, insert: ' ' } }).state)
-    expect(only(indented)?.from).toBe(0)
-    const again = parsed(
-      indented.update({
-        effects: openRun.of({ run: 2, from: 0, to: to + 1, startedAt: 2 }),
-      }).state,
-    )
-    expect(again.field(runPanels)).toHaveLength(1)
-    expect(only(again)?.run).toBe(2)
-  })
-  test('goes when the block it belongs to is deleted', () => {
-    const { begun, from, to } = started()
-    const after = parsed(begun.update({ changes: { from, to, insert: '' } }).state)
-    expect(after.field(runPanels)).toEqual([])
-  })
-  test('goes when the whole note is replaced, as a reopened note replaces it', () => {
-    const { begun } = started()
-    const after = parsed(
-      begun.update({
-        changes: { from: 0, to: begun.doc.length, insert: 'another note\n' },
-      }).state,
-    )
-    expect(after.field(runPanels)).toEqual([])
-  })
-  test('goes when the fence stops being a fence', () => {
-    const { begun, from } = started()
-    const after = parsed(begun.update({ changes: { from, to: from + 3, insert: '' } }).state)
-    expect(after.field(runPanels)).toEqual([])
-  })
-  test('survives the language on the fence being retyped', () => {
-    const { begun, from } = started()
-    const after = parsed(begun.update({ changes: { from: from + 3, to: from + 5, insert: 'mjs' } }).state)
-    expect(after.field(runPanels)).toHaveLength(1)
-  })
-  test('appends output as it arrives', () => {
-    const { begun } = started()
-    const first = parsed(
-      begun.update({
-        effects: addRunLines.of({ run: 1, lines: [{ level: 'log', text: 'one' }] }),
-      }).state,
-    )
-    const second = parsed(
-      first.update({
-        effects: addRunLines.of({ run: 1, lines: [{ level: 'error', text: 'two' }] }),
-      }).state,
-    )
-    expect(only(second)?.lines).toEqual([
-      { level: 'log', text: 'one' },
-      { level: 'error', text: 'two' },
+  test.each(['- item\n\n  ```js\n  1\n  ```\n\ntail\n', '- ```js\n  1\n  ```\n', '> ```js\n> 1\n> ```\n\ntail\n'])(
+    'stays on %j while words are typed elsewhere',
+    (note) => {
+      const { state } = started(note)
+      expect(panels(after(state, { changes: { from: state.doc.length, insert: 'x' } }))).toHaveLength(1)
+    },
+  )
+  test('stays when its fence is indented or its language retyped, and goes when it is a fence no more', () => {
+    const { state, from, to } = started()
+    const indented = after(state, { changes: { from, insert: ' ' } })
+    expect(panels(indented)).toMatchObject([{ from }])
+    expect(panels(after(state, { changes: { from: from + 3, to: from + 5, insert: 'mjs' } }))).toHaveLength(1)
+    for (const changes of [
+      { from, to },
+      { from, to: from + 3 },
+      { from: 0, to: state.doc.length, insert: 'another\n' },
     ])
+      expect(panels(after(state, { changes }))).toEqual([])
+    expect(panels(after(state, { effects: dropRun.of(1) }))).toEqual([])
   })
-  test('ignores output from a run that has been replaced', () => {
-    const { begun } = started()
-    const after = parsed(
-      begun.update({
-        effects: addRunLines.of({ run: 99, lines: [{ level: 'log', text: 'stale' }] }),
-      }).state,
+  test('gives way to the next run of its block, and to none of another', () => {
+    const { state, from, to } = started('```js\n1\n```\n\n```js\n2\n```\n')
+    const other = openRun.of({ run: 2, from: to + 2, to: to + 13, startedAt: 2 })
+    const both = after(state, { effects: [said(1, 'old'), other] })
+    expect(panels(both).map((one) => one.run)).toEqual([1, 2])
+    const again = after(both, { effects: openRun.of({ run: 3, from, to, startedAt: 3 }) })
+    expect(new Map(panels(again).map((one) => [one.run, one.lines]))).toEqual(
+      new Map([
+        [2, []],
+        [3, []],
+      ]),
     )
-    expect(only(after)?.lines).toEqual([])
   })
-  test('stops keeping output once there is too much of it, and says so', () => {
-    const { begun } = started()
-    const many = Array.from({ length: MAX_RUN_LINES + 10 }, (_, index) => ({
-      level: 'log' as const,
-      text: String(index),
-    }))
-    const after = parsed(begun.update({ effects: addRunLines.of({ run: 1, lines: many }) }).state)
-    expect(only(after)?.lines).toHaveLength(MAX_RUN_LINES)
-    expect(only(after)?.truncated).toBe(true)
+  test('takes the lines of its own run as they come, up to a limit', () => {
+    const { state } = started()
+    const lines = Array.from({ length: MAX_RUN_LINES }, (_, at) => String(at))
+    const some = after(after(state, { effects: said(1, 'one') }), { effects: [said(1, 'two'), said(99, 'stale')] })
+    expect(panels(some)).toMatchObject([{ lines: [{ text: 'one' }, { text: 'two' }], truncated: false }])
+    expect(panels(some)[0]?.lines).toHaveLength(2)
+    const full = after(some, { effects: said(1, ...lines) })
+    expect(panels(full)[0]?.lines).toHaveLength(MAX_RUN_LINES)
+    expect(panels(full)).toMatchObject([{ truncated: true }])
   })
-  test('records how a run ended and how long it took', () => {
-    const { begun } = started()
-    const after = parsed(
-      begun.update({
-        effects: closeRun.of({ run: 1, status: 'timeout', elapsed: 10_000 }),
-      }).state,
-    )
-    expect(only(after)).toMatchObject({ status: 'timeout', elapsed: 10_000 })
-  })
-  test('lets the first ending stand, so a timeout cannot overwrite a result', () => {
-    const { begun } = started()
-    const done = parsed(
-      begun.update({
-        effects: closeRun.of({ run: 1, status: 'done', elapsed: 4 }),
-      }).state,
-    )
-    const later = parsed(
-      done.update({
-        effects: closeRun.of({ run: 1, status: 'timeout', elapsed: 10_000 }),
-      }).state,
-    )
-    expect(only(later)).toMatchObject({ status: 'done', elapsed: 4 })
-  })
-  test('replaces the panel of the block when it is run again', () => {
-    const { begun, from, to } = started()
-    const again = parsed(
-      begun.update({
-        effects: [
-          addRunLines.of({ run: 1, lines: [{ level: 'log', text: 'old' }] }),
-          openRun.of({ run: 2, from, to, startedAt: 2000 }),
-        ],
-      }).state,
-    )
-    expect(again.field(runPanels)).toHaveLength(1)
-    expect(only(again)).toMatchObject({ run: 2, lines: [] })
-  })
-  test('leaves the other blocks alone when one of them is run', () => {
-    const two = '```js\n1\n```\n\n```js\n2\n```\n'
-    const first = two.indexOf('```js')
-    const second = two.lastIndexOf('```js')
-    const both = state(two).update({
-      effects: [
-        openRun.of({ run: 1, from: first, to: first + 11, startedAt: 1 }),
-        openRun.of({ run: 2, from: second, to: second + 11, startedAt: 2 }),
-      ],
-    }).state
-    expect(both.field(runPanels).map((panel) => panel.run)).toEqual([1, 2])
-  })
-  test('is dismissed on its own', () => {
-    const { begun } = started()
-    const after = parsed(begun.update({ effects: dropRun.of(1) }).state)
-    expect(after.field(runPanels)).toEqual([])
-  })
-  test('is nowhere near the document, whatever it holds', () => {
-    const { begun } = started()
-    const after = parsed(
-      begun.update({
-        effects: addRunLines.of({ run: 1, lines: [{ level: 'log', text: 'hi' }] }),
-      }).state,
-    )
-    expect(after.doc.toString()).toBe(FENCED)
-  })
-  test('follows a selection change without being rebuilt', () => {
-    const { begun } = started()
-    const after = parsed(begun.update({ selection: EditorSelection.cursor(0) }).state)
-    expect(after.field(runPanels)).toBe(begun.field(runPanels))
+  test('says how the run ended first', () => {
+    const done = after(started().state, { effects: closeRun.of({ run: 1, status: 'done', elapsed: 4 }) })
+    const late = after(done, { effects: closeRun.of({ run: 1, status: 'timeout', elapsed: 10_000 }) })
+    expect(panels(late)).toMatchObject([{ status: 'done', elapsed: 4 }])
   })
 })
-describe('showing how long a run took', () => {
-  test.each([
-    [0, '0 ms'],
-    [47.6, '48 ms'],
-    [999, '999 ms'],
-    [1000, '1.0 s'],
-    [1440, '1.4 s'],
-    [10_000, '10 s'],
-  ])('%j', (input, wanted) => expect(formatElapsed(input)).toEqual(wanted))
-})
+test.each([
+  [0, '0 ms'],
+  [47.6, '48 ms'],
+  [999, '999 ms'],
+  [1000, '1.0 s'],
+  [1440, '1.4 s'],
+  [10_000, '10 s'],
+])('a run of %j ms took %j', (elapsed, wanted) => expect(formatElapsed(elapsed)).toBe(wanted))

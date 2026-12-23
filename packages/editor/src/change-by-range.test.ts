@@ -1,6 +1,7 @@
 import { type ChangeSet, type ChangeSpec, EditorSelection, EditorState, type SelectionRange } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import { growth, GROWS_AT_MOST } from '../../../scripts/growth'
+import { seeded } from '../test/random'
 
 interface Made {
   changes: ChangeSpec
@@ -21,13 +22,6 @@ function oneByOne(state: EditorState, edit: Edit) {
     changes = changes.compose(mapped)
   }
   return { changes, selection: EditorSelection.create(ranges, state.selection.mainIndex) }
-}
-function random(seed: number) {
-  let value = seed
-  return (below: number) => {
-    value = (value * 1103515245 + 12345) % 2147483648
-    return value % below
-  }
 }
 const EDITS: Record<string, Edit> = {
   typed: (_state, range) => ({
@@ -71,7 +65,7 @@ const EDITS: Record<string, Edit> = {
   }),
 }
 function stateWith(seed: number, count: number): EditorState {
-  const pick = random(seed)
+  const pick = seeded(seed)
   const doc = Array.from({ length: 40 + pick(80) }, () =>
     ' '.repeat(pick(4)).concat('abc def ghi'.slice(0, 1 + pick(11))),
   ).join('\n')

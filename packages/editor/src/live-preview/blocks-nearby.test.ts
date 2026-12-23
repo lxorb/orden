@@ -9,6 +9,7 @@ import { dragFreeze } from './dragging'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
 import { parsed } from '../../test/parsed'
 import { growth, GROWS_AT_MOST } from '../../../../scripts/growth'
+import { seeded } from '../../test/random'
 
 const looked = vi.hoisted(() => ({ paragraphs: 0 }))
 vi.mock('../wikilink/embed', async (original) => {
@@ -137,11 +138,7 @@ describe('the blocks drawn after an edit', () => {
     )
   })
   test('are what drawing the whole note again would draw, whatever the edit', () => {
-    let seed = 11
-    const random = (below: number) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648
-      return seed % below
-    }
+    const random = seeded(11)
     const pieces = [
       TABLE,
       '\n',

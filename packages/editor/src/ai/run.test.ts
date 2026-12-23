@@ -1,322 +1,207 @@
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { EditorState, StateEffect, type TransactionSpec } from '@codemirror/state'
-import { afterEach, describe, expect, test } from 'vitest'
-import { ordenMarkdownExtensions } from '../markdown/extensions'
-import { parsed } from '../../test/parsed'
-import { isExternal } from '../external'
+// @vitest-environment jsdom
+import { forceParsing } from '@codemirror/language'
+import type { EditorView } from '@codemirror/view'
+import '@orden/markdown/eager'
+import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { noteState } from '../../test/notes'
+import { keptViews } from '../../test/views'
+import { carryIntoEditors, createEditor, editorState } from '../editor'
 import { HeldState } from '../held'
-import { documentOf, SharedDoc } from '../shared'
+import { SharedDoc } from '../shared'
+import { todayHere } from '../task-days'
 import { ANSWER_CLOSE, ANSWER_OPEN } from './block'
 import { aiExtension, aiFenceAt, type AiAsk, askAiFence, askingAt, setAiRunner, stopAskAt } from './run'
 
-class Fake {
-  state: EditorState
-  constructor(doc: string) {
-    this.state = parsed(
-      EditorState.create({
-        doc,
-        extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), aiExtension],
-      }),
-    )
-  }
-  dispatch = (spec: TransactionSpec) => {
-    this.state = this.state.update(spec).state
-  }
-  get text(): string {
-    return this.state.doc.toString()
-  }
-  get asking(): boolean {
-    return askingAt(this.state, this.text.indexOf('```ai'))
-  }
+const open = keptViews()
+beforeAll(() => carryIntoEditors(aiExtension))
+afterEach(() => setAiRunner(null))
+const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
+function answer(words: string, lead = ''): string {
+  const lines = `${ANSWER_OPEN}\n*answered by m, ${todayHere()}*\n\n${words}\n${ANSWER_CLOSE}`.split('\n')
+  return lines.map((line) => (lead + line).trimEnd()).join('\n')
 }
-const SCROLLED = StateEffect.define()
-class Pane extends Fake {
-  readonly scrollDOM = { scrollTop: 0 }
-  override dispatch = (spec: TransactionSpec) => {
-    const made = this.state.update(spec)
-    this.state = made.state
-    if (made.changes.empty || isExternal(made)) return
-    documentOf(this)?.local(made.changes, made.state.selection, this)
-  }
-  setState(next: EditorState) {
-    this.state = next
-  }
-  scrollSnapshot() {
-    return SCROLLED.of(null)
-  }
-}
-const NOTE = 'A note about herons.\n\n```ai\nSummarise @note\n```\n\nAfter it.\n'
-const PLAIN = 'A note.\n\n```ai\nJust the question\n```\n'
-function held() {
-  let asked: AiAsk | null = null
-  let ended: (() => void) | null = null
+function asked(marked: string) {
+  let ask: AiAsk | null = null
+  let finish: () => void = () => undefined
   let aborted = false
-  setAiRunner((ask, signal) => {
-    asked = ask
-    signal.addEventListener('abort', () => {
-      aborted = true
-      ended?.()
-    })
-    return new Promise<void>((resolve) => {
-      ended = resolve
-    })
-  })
+  setAiRunner(
+    (given, signal) =>
+      new Promise((resolve) => {
+        ask = given
+        finish = resolve
+        signal.addEventListener('abort', () => {
+          aborted = true
+          resolve()
+        })
+      }),
+  )
+  const note = new SharedDoc(marked.replace('‸', ''))
+  const view = createEditor({ parent: document.body, shared: note, selection: { anchor: marked.indexOf('‸') } })
+  open.push(view)
+  forceParsing(view, view.state.doc.length, 10_000)
+  const fence = aiFenceAt(view.state, view.state.selection.main.head)
+  const taken = fence !== null && askAiFence(view, fence)
   return {
+    view,
+    note,
+    taken,
     get ask(): AiAsk {
-      if (!asked) throw new Error('nothing was asked')
-      return asked
+      if (!ask) throw new Error('nothing was asked')
+      return ask
+    },
+    get asking() {
+      const { doc } = view.state
+      return Array.from({ length: doc.lines }, (_, at) => doc.line(at + 1).from).some((at) => askingAt(view.state, at))
     },
     get aborted() {
       return aborted
     },
-    finish: () => ended?.(),
+    async done() {
+      finish()
+      await settled()
+    },
   }
 }
-afterEach(() => setAiRunner(null))
-async function settled(view: Fake): Promise<void> {
-  for (let turn = 0; turn < 200 && view.asking; turn++) await new Promise((resolve) => setTimeout(resolve, 5))
+type Asked = ReturnType<typeof asked>
+function elsewhere({ view, note }: Asked, text: string) {
+  const other = new SharedDoc(text)
+  const here = HeldState.shownIn(note, view)
+  const there = HeldState.waiting(other, editorState({ shared: other }))
+  return {
+    here,
+    other,
+    away: () => {
+      here.take(view)
+      there.give(view)
+    },
+    back: () => {
+      there.take(view)
+      here.give(view)
+    },
+  }
 }
-describe('finding the ai fence', () => {
-  test('reaches it from inside the question', () => {
-    const view = new Fake(NOTE)
-    const found = aiFenceAt(view.state, NOTE.indexOf('Summarise'))
-    expect(found?.prompt).toBe('Summarise @note')
-    expect(found?.from).toBe(NOTE.indexOf('```ai'))
-    expect(found?.to).toBe(NOTE.indexOf('```\n\nAfter') + 3)
+const text = (view: EditorView) => view.state.doc.toString()
+const FENCE = '```ai\nSummarise‸\n```'
+const NOTE = `A note about herons.\n\n${FENCE}\n\nAfter it.\n`
+const PLAIN = NOTE.replace('‸', '')
+const ANSWERED = PLAIN.replace('After', `${answer('Herons stand still.')}\n\nAfter`)
+
+describe('an answer', () => {
+  test.each([
+    [NOTE, ['Herons ', 'stand still.\n\n\n'], ANSWERED],
+    [NOTE, [], PLAIN.replace('After', `${answer('')}\n\nAfter`)],
+    [
+      `- ${FENCE.replaceAll('\n', '\n  ')}\n`,
+      ['one'],
+      `- ${FENCE.replaceAll('\n', '\n  ')}\n\n${answer('one', '  ')}\n`,
+    ],
+    [
+      '1. a\n\n   ```ai\n   Ask‸\n   ```\n2. b\n',
+      ['one\n\ntwo'],
+      `1. a\n\n   \`\`\`ai\n   Ask\n   \`\`\`\n\n${answer('one\n\ntwo', '   ')}\n2. b\n`,
+    ],
+    ['> ```ai\n> Ask‸\n> ```\n', ['one'], `> \`\`\`ai\n> Ask\n> \`\`\`\n>\n${answer('one', '> ')}\n`],
+    [`${FENCE}\n\n${answer('Old.')}\n\nAfter it.`, ['New.'], `${FENCE}\n\n${answer('New.')}\n\nAfter it.`],
+    [
+      `${FENCE}\n\n${ANSWER_OPEN}\n*said*\n\nno end\n\nMine.\n\n${PLAIN}\n${answer('Second.')}\n`,
+      ['New.'],
+      `${FENCE}\n\n${answer('New.')}\n\n${ANSWER_OPEN}\n*said*\n\nno end\n\nMine.\n\n${PLAIN}\n${answer('Second.')}\n`,
+    ],
+  ])('in %j of %j is written under its fence, in place of the one it wrote before', async (marked, words, wanted) => {
+    const run = asked(marked)
+    expect([text(run.view), run.asking]).toEqual([marked.replace('‸', ''), true])
+    run.ask.started('m')
+    for (const one of words) run.ask.wrote(one)
+    expect([run.asking, run.aborted]).toEqual([true, false])
+    await run.done()
+    expect([text(run.view), run.asking]).toEqual([wanted.replace('‸', ''), false])
   })
-  test('finds nothing in a fence of another language', () => {
-    const view = new Fake('```js\nconsole.log(1)\n```\n')
-    expect(aiFenceAt(view.state, 8)).toBeNull()
+  test('is asked with the note only when the question names it, and with the document it stands in', () => {
+    expect(asked(NOTE).ask).toMatchObject({ prompt: 'Summarise', note: null })
+    const run = asked(NOTE.replace('‸', ' @note‸'))
+    expect(run.ask).toMatchObject({ prompt: 'Summarise @note', note: text(run.view) })
+    expect(run.ask.shows).toBe(run.note)
   })
-})
-describe('asking', () => {
-  test('does nothing without a runner', () => {
-    const view = new Fake(NOTE)
-    const fence = aiFenceAt(view.state, NOTE.indexOf('Summarise'))
-    expect(askAiFence(view, fence!)).toBe(false)
+  test('is not asked for by an empty fence, one of another language, in a locked note or without a model', () => {
+    for (const marked of ['```ai\n‸\n```\n', '```js\nask‸()\n```\n']) expect(asked(marked).taken).toBe(false)
+    const locked = noteState(NOTE, { readOnly: true })
+    const refused = { state: locked, dispatch: () => expect.fail('wrote in a locked note') }
+    expect(askAiFence(refused, aiFenceAt(locked, locked.selection.main.head)!)).toBe(false)
+    const { view } = asked(NOTE)
+    setAiRunner(null)
+    expect(askAiFence(view, aiFenceAt(view.state, view.state.selection.main.head)!)).toBe(false)
   })
-  test('does nothing for a fence with no question in it', () => {
-    held()
-    const view = new Fake('```ai\n\n```\n')
-    const fence = aiFenceAt(view.state, 7)
-    expect(askAiFence(view, fence!)).toBe(false)
+  test('that is stopped keeps the words that came', async () => {
+    const run = asked(NOTE)
+    run.ask.started('m')
+    run.ask.wrote('Herons stand still.')
+    stopAskAt(run.view, PLAIN.indexOf('```ai'))
+    await settled()
+    expect([run.aborted, run.asking, text(run.view)]).toEqual([true, false, ANSWERED])
   })
-  test('hands over the note only when the question asked for it', () => {
-    const runner = held()
-    const view = new Fake(NOTE)
-    askAiFence(view, aiFenceAt(view.state, NOTE.indexOf('Summarise'))!)
-    expect(runner.ask.note).toBe(NOTE)
-    const plain = new Fake(PLAIN)
-    askAiFence(plain, aiFenceAt(plain.state, PLAIN.indexOf('Just'))!)
-    expect(runner.ask.note).toBeNull()
-  })
-  test('names the document the question was asked in', () => {
-    const runner = held()
-    const view = new Fake(PLAIN)
-    const live = new SharedDoc(PLAIN)
-    live.join(view)
-    askAiFence(view, aiFenceAt(view.state, PLAIN.indexOf('Just'))!)
-    expect(runner.ask.shows).toBe(live)
-  })
-  test('writes nothing until the model is known', () => {
-    held()
-    const view = new Fake(NOTE)
-    askAiFence(view, aiFenceAt(view.state, NOTE.indexOf('Summarise'))!)
-    expect(view.text).toBe(NOTE)
-    expect(askingAt(view.state, NOTE.indexOf('```ai'))).toBe(true)
-  })
-  test('streams the answer under the fence', async () => {
-    const runner = held()
-    const view = new Fake(NOTE)
-    askAiFence(view, aiFenceAt(view.state, NOTE.indexOf('Summarise'))!)
-    runner.ask.started('gpt-test')
-    runner.ask.wrote('Herons ')
-    runner.ask.wrote('stand still.')
-    runner.finish()
-    await settled(view)
-    expect(view.text).toBe(
-      'A note about herons.\n\n```ai\nSummarise @note\n```\n\n' +
-        `${ANSWER_OPEN}\n*answered by gpt-test, ${dated()}*\n\nHerons stand still.\n${ANSWER_CLOSE}` +
-        '\n\nAfter it.\n',
-    )
-  })
-  test('streams the answer inside the list item or quote the fence is in', async () => {
-    for (const [doc, lead] of [
-      ['1. a\n\n   ```ai\n   question here\n   ```\n2. b\n', '   '],
-      ['> ```ai\n> question here\n> ```\n', '> '],
-    ] as const) {
-      const runner = held()
-      const view = new Fake(doc)
-      const fence = aiFenceAt(view.state, doc.indexOf('```ai') - lead.length)
-      expect(fence?.prompt).toBe('question here')
-      askAiFence(view, fence!)
-      runner.ask.started('m')
-      runner.ask.wrote('line one\n\nline two')
-      runner.finish()
-      await settled(view)
-      expect(view.text).toContain(
-        `${lead}${ANSWER_OPEN}\n${lead}*answered by m, ${dated()}*\n${lead.trimEnd()}\n` +
-          `${lead}line one\n${lead.trimEnd()}\n${lead}line two\n${lead}${ANSWER_CLOSE}`,
-      )
-    }
-  })
-  test('takes the blank space off the end of what the model sent', async () => {
-    const runner = held()
-    const view = new Fake(PLAIN)
-    askAiFence(view, aiFenceAt(view.state, PLAIN.indexOf('Just'))!)
-    runner.ask.started('m')
-    runner.ask.wrote('One.\n\n\n')
-    runner.finish()
-    await settled(view)
-    expect(view.text).toContain(`One.\n${ANSWER_CLOSE}`)
-  })
-  test('replaces the answer it wrote last time rather than adding a second', async () => {
-    const first = held()
-    const view = new Fake(NOTE)
-    const at = NOTE.indexOf('Summarise')
-    askAiFence(view, aiFenceAt(view.state, at)!)
-    first.ask.started('m')
-    first.ask.wrote('The first answer.')
-    first.finish()
-    await settled(view)
-    const again = held()
-    askAiFence(view, aiFenceAt(view.state, at)!)
-    again.ask.started('m2')
-    again.ask.wrote('The second.')
-    again.finish()
-    await settled(view)
-    expect(view.text.match(new RegExp(ANSWER_OPEN, 'g'))).toHaveLength(1)
-    expect(view.text).toContain('The second.')
-    expect(view.text).not.toContain('The first answer.')
-    expect(view.text).toContain('After it.')
-  })
-  test('keeps what arrived when it is stopped', async () => {
-    const runner = held()
-    const view = new Fake(PLAIN)
-    askAiFence(view, aiFenceAt(view.state, PLAIN.indexOf('Just'))!)
-    runner.ask.started('m')
-    runner.ask.wrote('As far as')
-    stopAskAt(view, PLAIN.indexOf('```ai'))
-    await settled(view)
-    expect(runner.aborted).toBe(true)
-    expect(view.text).toContain(`As far as\n${ANSWER_CLOSE}`)
-    expect(askingAt(view.state, PLAIN.indexOf('```ai'))).toBe(false)
-  })
-  test('follows the fence when the note above it grows', async () => {
-    const runner = held()
-    const view = new Fake(PLAIN)
-    askAiFence(view, aiFenceAt(view.state, PLAIN.indexOf('Just'))!)
-    runner.ask.started('m')
-    view.dispatch({ changes: { from: 0, insert: 'A line typed above.\n' } })
-    runner.ask.wrote('Still lands right.')
-    runner.finish()
-    await settled(view)
-    expect(view.text).toContain(`\n\nStill lands right.\n${ANSWER_CLOSE}`)
-    expect(view.text.startsWith('A line typed above.\nA note.')).toBe(true)
-  })
-  test('stops itself when the fence stops being one', async () => {
-    const runner = held()
-    const view = new Fake(PLAIN)
+  test('is stopped when its fence is one no more', () => {
+    const run = asked(NOTE)
     const from = PLAIN.indexOf('```ai')
-    askAiFence(view, aiFenceAt(view.state, PLAIN.indexOf('Just'))!)
-    view.dispatch({ changes: { from, to: from + 3, insert: '' } })
-    await settled(view)
-    expect(runner.aborted).toBe(true)
-    expect(askingAt(view.state, from)).toBe(false)
+    run.view.dispatch({ changes: { from, to: from + 3 } })
+    expect([run.aborted, run.asking]).toEqual([true, false])
   })
-  test('refuses a note nobody may write in', () => {
-    held()
-    const readOnly = parsed(
-      EditorState.create({
-        doc: PLAIN,
-        extensions: [
-          markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
-          aiExtension,
-          EditorState.readOnly.of(true),
-        ],
-      }),
-    )
-    const fence = aiFenceAt(readOnly, PLAIN.indexOf('Just'))
-    expect(askAiFence({ state: readOnly, dispatch: () => undefined }, fence!)).toBe(false)
-  })
-  test('says who answered, and when', async () => {
-    const runner = held()
-    const view = new Fake(PLAIN)
-    askAiFence(view, aiFenceAt(view.state, PLAIN.indexOf('Just'))!)
-    runner.ask.started('m')
-    runner.finish()
-    await settled(view)
-    expect(view.text).toContain(`*answered by m, ${dated()}*`)
+  test('lands in its place when the note above it grows', async () => {
+    const run = asked(NOTE)
+    run.ask.started('m')
+    run.view.dispatch({ changes: { from: 0, insert: 'Above.\n' } })
+    run.ask.wrote('Herons stand still.')
+    await run.done()
+    expect(text(run.view)).toBe(`Above.\n${ANSWERED}`)
   })
 })
-describe('an answer while the pane turns to another note', () => {
-  function switched() {
-    const runner = held()
-    const first = new SharedDoc(NOTE)
-    const second = new SharedDoc(PLAIN)
-    const pane = new Pane(NOTE)
-    first.join(pane)
-    askAiFence(pane, aiFenceAt(pane.state, NOTE.indexOf('Summarise'))!)
-    runner.ask.started('gpt-test')
-    runner.ask.wrote('Herons ')
-    const away = HeldState.shownIn(first, pane)
-    away.take(pane)
-    HeldState.waiting(second, new Fake(PLAIN).state).give(pane)
-    return { runner, first, second, pane, away }
-  }
-  test('goes on into its own note, whole, and leaves the note shown alone', async () => {
-    const { runner, first, pane, away } = switched()
-    runner.ask.wrote('stand still.')
-    runner.finish()
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(first.text.toString()).toBe(
-      'A note about herons.\n\n```ai\nSummarise @note\n```\n\n' +
-        `${ANSWER_OPEN}\n*answered by gpt-test, ${dated()}*\n\nHerons stand still.\n${ANSWER_CLOSE}` +
-        '\n\nAfter it.\n',
-    )
-    expect(away.state.doc.toString()).toBe(first.text.toString())
-    expect(pane.text).toBe(PLAIN)
-    expect(askingAt(away.state, NOTE.indexOf('```ai'))).toBe(false)
-    expect(runner.aborted).toBe(false)
+describe('an answer to a note the pane has left', () => {
+  const OTHER = 'Another note.\n\n```ai\nSummarise\n```\n\nAfter it.\n'
+  type Step = (run: Asked, pane: ReturnType<typeof elsewhere>) => unknown
+  const started: Step = (run) => run.ask.started('m')
+  const wrote =
+    (words: string): Step =>
+    (run) =>
+      run.ask.wrote(words)
+  const away: Step = (_, pane) => pane.away()
+  const back: Step = (_, pane) => pane.back()
+  const finished: Step = (run) => run.done()
+  const typed: Step = ({ view }) => view.dispatch({ changes: { from: 0, insert: 'Above.\n' }, userEvent: 'input' })
+  const edited: Step = ({ note }) => note.edit([{ from: 0, to: 0, insert: 'Above.\n' }])
+  test.each<[string, Step[], string]>([
+    ['comes back to', [started, wrote('Herons '), away, wrote('stand '), wrote('still.'), back, finished], ANSWERED],
+    ['started after', [away, started, wrote('Herons stand still.'), finished, back], ANSWERED],
+    ['finished after', [started, wrote('Herons stand still.\n\n'), away, finished, back], ANSWERED],
+    [
+      'written into meanwhile',
+      [started, away, edited, wrote('Herons stand still.'), finished, back],
+      `Above.\n${ANSWERED}`,
+    ],
+    [
+      'typed in just before',
+      [started, wrote('Herons '), typed, away, wrote('stand still.'), finished, back],
+      `Above.\n${ANSWERED}`,
+    ],
+  ])('is written there: one it %s', async (_what, steps, wanted) => {
+    const run = asked(NOTE)
+    const pane = elsewhere(run, OTHER)
+    for (const step of steps) await step(run, pane)
+    await settled()
+    expect([text(run.view), run.note.text.toString()]).toEqual([wanted, wanted])
+    expect(pane.other.text.toString()).toBe(OTHER)
+    expect([run.asking, run.aborted]).toEqual([false, false])
   })
-  test('stops the model once its note is closed', () => {
-    const { runner, away } = switched()
-    away.release()
-    runner.ask.wrote('more')
-    expect(runner.aborted).toBe(true)
-  })
-})
-function dated(): string {
-  const now = new Date()
-  const two = (value: number) => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
-}
-describe('asking again over an answer whose closing mark was deleted', () => {
-  test('keeps the notes and the second question written below it', async () => {
-    const doc =
-      '```ai\nfirst question\n```\n\n' +
-      `${ANSWER_OPEN}\n*answered by m*\n\nold answer, its closing line deleted\n\n` +
-      'My own notes written later.\n\n' +
-      '```ai\nsecond question\n```\n\n' +
-      `${ANSWER_OPEN}\n*answered by m*\n\nsecond answer\n${ANSWER_CLOSE}\n`
-    let asked: AiAsk | null = null
-    let finish: () => void = () => undefined
-    setAiRunner((ask) => {
-      asked = ask
-      return new Promise<void>((resolve) => (finish = resolve))
-    })
-    const view = new Fake(doc)
-    expect(askAiFence(view, aiFenceAt(view.state, doc.indexOf('first'))!)).toBe(true)
-    const ask = asked as AiAsk | null
-    ask?.started('m2')
-    ask?.wrote('new answer')
-    finish()
-    for (let turn = 0; turn < 100 && askingAt(view.state, 0); turn++) {
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    expect(view.text).toContain('new answer')
-    expect(view.text).toContain('My own notes written later.')
-    expect(view.text).toContain('second question')
-    expect(view.text).toContain('second answer')
+  test('ends once that note is closed, and never goes into another note its tab shows', async () => {
+    const closed = asked(NOTE)
+    const pane = elsewhere(closed, OTHER)
+    pane.away()
+    pane.here.release()
+    closed.ask.wrote('more')
+    expect(closed.aborted).toBe(true)
+    const reused = asked(NOTE)
+    reused.note.takeOn(OTHER)
+    reused.ask.started('m')
+    reused.ask.wrote('Herons stand still.')
+    await reused.done()
+    expect([text(reused.view), reused.note.text.toString()]).toEqual([OTHER, OTHER])
   })
 })
