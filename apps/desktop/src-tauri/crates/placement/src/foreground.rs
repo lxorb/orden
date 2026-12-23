@@ -83,43 +83,8 @@ mod held {
             eprintln!(
                 "orden: the system refused the window-event hook ({}); a window another \
                  thread makes is not held off the screens",
-                in_context_refusal()
-                    .map_or_else(|| "this module".to_owned(), |code| code.to_string())
+                std::io::Error::last_os_error()
             );
-        }
-    }
-    #[allow(unsafe_code)]
-    pub fn in_context_refusal() -> Option<u32> {
-        use windows::core::w;
-        use windows::Win32::Foundation::GetLastError;
-        use windows::Win32::UI::Accessibility::UnhookWinEvent;
-
-        unsafe extern "system" fn nothing(
-            _hook: HWINEVENTHOOK,
-            _event: u32,
-            _window: HWND,
-            _object: i32,
-            _child: i32,
-            _thread: u32,
-            _time: u32,
-        ) {
-        }
-        unsafe {
-            let module = GetModuleHandleW(w!("user32.dll")).ok()?;
-            let hook = SetWinEventHook(
-                EVENT_OBJECT_CREATE,
-                EVENT_OBJECT_CREATE,
-                module,
-                Some(nothing),
-                GetCurrentProcessId(),
-                0,
-                WINEVENT_INCONTEXT,
-            );
-            if hook.is_invalid() {
-                return Some(GetLastError().0);
-            }
-            let _ = UnhookWinEvent(hook);
-            None
         }
     }
     #[allow(unsafe_code)]
@@ -141,12 +106,8 @@ mod held {
         }
         unsafe {
             let _ = SetWindowSubclass(window, Some(holding), SUBCLASS, 0);
-            let now = u32::from_ne_bytes(GetWindowLongW(window, GWL_EXSTYLE).to_ne_bytes());
-            let _ = SetWindowLongW(
-                window,
-                GWL_EXSTYLE,
-                i32::from_ne_bytes(super::kept_back(now).to_ne_bytes()),
-            );
+            let now = GetWindowLongW(window, GWL_EXSTYLE).cast_unsigned();
+            let _ = SetWindowLongW(window, GWL_EXSTYLE, super::kept_back(now).cast_signed());
         }
         let mut now = RECT::default();
         if unsafe { GetWindowRect(window, &raw mut now) }.is_err() {
@@ -252,12 +213,8 @@ mod held {
         let answer = unsafe { DefSubclassProc(window, message, wparam, lparam) };
         if message == WM_NCCREATE {
             unsafe {
-                let now = u32::from_ne_bytes(GetWindowLongW(window, GWL_EXSTYLE).to_ne_bytes());
-                let _ = SetWindowLongW(
-                    window,
-                    GWL_EXSTYLE,
-                    i32::from_ne_bytes(super::kept_back(now).to_ne_bytes()),
-                );
+                let now = GetWindowLongW(window, GWL_EXSTYLE).cast_unsigned();
+                let _ = SetWindowLongW(window, GWL_EXSTYLE, super::kept_back(now).cast_signed());
             }
         }
         answer
@@ -377,9 +334,47 @@ mod tests {
         }
     }
     #[cfg(windows)]
+    #[allow(unsafe_code)]
+    fn in_context_refusal() -> Option<u32> {
+        use windows::core::w;
+        use windows::Win32::Foundation::{GetLastError, HWND};
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::System::Threading::GetCurrentProcessId;
+        use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+        use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_CREATE, WINEVENT_INCONTEXT};
+
+        unsafe extern "system" fn nothing(
+            _hook: HWINEVENTHOOK,
+            _event: u32,
+            _window: HWND,
+            _object: i32,
+            _child: i32,
+            _thread: u32,
+            _time: u32,
+        ) {
+        }
+        unsafe {
+            let module = GetModuleHandleW(w!("user32.dll")).ok()?;
+            let hook = SetWinEventHook(
+                EVENT_OBJECT_CREATE,
+                EVENT_OBJECT_CREATE,
+                module,
+                Some(nothing),
+                GetCurrentProcessId(),
+                0,
+                WINEVENT_INCONTEXT,
+            );
+            if hook.is_invalid() {
+                return Some(GetLastError().0);
+            }
+            let _ = UnhookWinEvent(hook);
+            None
+        }
+    }
+    #[cfg(windows)]
     #[test]
     fn a_dialog_any_thread_raises_is_never_on_a_screen() {
-        if let Some(code) = super::held::in_context_refusal() {
+        if let Some(code) = in_context_refusal() {
             eprintln!(
                 "skipped: this system refuses every in-context event hook (error {code}), \
                  whatever the module; a Windows runner holds this test"
