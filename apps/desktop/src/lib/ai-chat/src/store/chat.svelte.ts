@@ -105,6 +105,7 @@ import {
   rememberOpen,
 } from './prefs'
 import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
+import { type Queued, queuedWords, Sends } from './sends.svelte'
 import { engineOf } from './setup'
 import { snapshot } from './snapshot'
 import { keepWaiting, takeWaiting, type Waiting } from './waiting'
@@ -117,25 +118,6 @@ const KEEP_QUIET = 1_000
 const KEEP_AT_MOST = 3_000
 const ANSWER_BEAT = 30_000
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
-export interface Queued {
-  id: string
-  text: string
-  chips: Mention[]
-  around: Around
-  once?: Way
-  signal?: AbortSignal
-  settle?: (ended: Ended) => void
-  at: 'next' | 'back' | 'leaving'
-}
-const queuedWords = (text: string): Queued => ({
-  id: crypto.randomUUID(),
-  text,
-  chips: [],
-  around: { front: null, selection: '' },
-  at: 'next',
-})
-const isLeaving = (one: Queued): boolean => one.at === 'leaving'
-const isQueued = (one: Queued): boolean => !isLeaving(one)
 export interface Head {
   id: string
   title: string
@@ -184,9 +166,6 @@ class Chat implements Panel {
   pending = $derived<Record<string, Draft>>(
     Object.fromEntries(this.going.flatMap(({ id, sent }) => (sent ? [[id, sent]] : []))),
   )
-  steering = $derived<Record<string, readonly string[]>>(
-    Object.fromEntries(this.going.map((one) => [one.id, one.steering])),
-  )
   resets = $derived<Record<string, { until: number; waiting: boolean }>>(
     Object.fromEntries(
       Object.entries(this.lives).flatMap(([id, one]) =>
@@ -194,12 +173,9 @@ class Chat implements Panel {
       ),
     ),
   )
-  private lines = $state.raw<Readonly<Record<string, readonly Queued[]>>>({})
-  queued = $derived<Record<string, readonly Queued[]>>(
-    Object.fromEntries(
-      Object.entries(this.lines).flatMap(([id, line]) => (line.some(isQueued) ? [[id, line.filter(isQueued)]] : [])),
-    ),
-  )
+  private readonly sends = new Sends()
+  queued = $derived(this.sends.queued)
+  steering = $derived(this.sends.steering)
   trouble = $state<string | null>(null)
   text = $state('')
   chips = $state.raw<Mention[]>([])
@@ -601,7 +577,7 @@ class Chat implements Panel {
       this.changed.add(event.turn.id)
       if (event.turn.role === 'you') {
         if (!answerIn(thread.own?.turns)) delete thread.own?.turns
-        if (event.turn.steered) this.tookSteered(thread, event.turn.draft?.text ?? '')
+        if (event.turn.steered) this.sends.took(thread.id, event.turn.draft?.text ?? '')
         else {
           this.step(thread.id, { type: 'asked' })
           if (thread === this.open) this.redraw()
@@ -634,11 +610,9 @@ class Chat implements Panel {
     this.beat ??= setInterval(() => this.answersAlive(), ANSWER_BEAT)
     this.unkept.delete(thread)
     const listed = this.every.some((one) => one.id === thread.id)
-    const sent = this.lines[thread.id]?.filter(isLeaving) ?? []
     const kept = keepThread(thread).catch(() => undefined)
-    onceKept(thread.id, (written) => {
-      if (written || !this.running.includes(thread.id)) this.over(thread, sent, written)
-    })
+    const over = this.sends.leaving(thread.id)
+    onceKept(thread.id, (written) => written && over(true))
     if (thread === this.open) rememberOpen(thread.id)
     if (!listed) void kept.then(() => this.refreshHeads())
   }
@@ -787,14 +761,14 @@ class Chat implements Panel {
   around: (() => Around) | null = null
   private say(thread: Thread, text: string, chips: Mention[], around: Around, once?: Way): void {
     this.choices++
-    this.hold(thread.id, false)
+    this.sends.hold(thread.id, false)
     this.enqueue(thread, { ...queuedWords(text), chips, around, ...(once ? { once } : {}) })
     writing(this.keepWaiting())
   }
   private enqueue(thread: Thread, send: Queued): void {
     this.live.set(thread.id, isHere(thread))
     if (this.running.includes(thread.id) || thread.elsewhere) {
-      this.line(thread.id, (was) => [...was, send])
+      this.sends.last(thread.id, send)
       if (thread.elsewhere) void this.readAgain(thread.id)
       return
     }
@@ -822,20 +796,16 @@ class Chat implements Panel {
       })
     })
   }
-  private async run(thread: Thread, given: Queued): Promise<void> {
-    const send: Queued = { ...given, at: 'leaving' }
+  private async run(thread: Thread, send: Queued): Promise<void> {
     const { text, chips, around, once, signal } = send
-    this.line(thread.id, (was) => {
-      const others = was.filter((one) => one.id !== send.id)
-      return [...others.filter(isLeaving), send, ...others.filter(isQueued)]
-    })
     if (!ai.provider(thread.provider)) {
       const ended = refused(new Error(NO_PROVIDER))
       this.unsent(thread, ended, send)
-      this.left(thread, send)
+      if (send.settle) this.sends.drop(thread.id, send.id)
       send.settle?.(ended)
       return
     }
+    this.sends.ahead(thread.id, { ...send, at: 'leaving' })
     if (thread === this.open) this.trouble = null
     const sent = { text, attachments: chips.flatMap(({ label, image }) => (image ? [{ label, image }] : [])) }
     const work = async (own: AbortSignal): Promise<Ended> => {
@@ -856,7 +826,6 @@ class Chat implements Panel {
       return ended
     }
     const ended = await this.answering(thread, sent, work, send)
-    if (!onceKept(thread.id, (written) => this.over(thread, [send], written))) this.left(thread, send)
     if (ended) send.settle?.(ended)
   }
   private async answering(
@@ -867,9 +836,10 @@ class Chat implements Panel {
   ): Promise<Ended | null> {
     const { signal } = this.begin(thread, sent)
     if (!(await this.claimed(thread))) {
-      const settle = signal.aborted ? send?.settle : undefined
-      this.yielded(thread, settle ? undefined : send)
-      settle?.({ stop: 'stopped', turn: null, usage: null })
+      const settled = signal.aborted && send?.settle ? send : null
+      if (settled) this.sends.drop(thread.id, settled.id)
+      this.yielded(thread, send)
+      settled?.settle?.({ stop: 'stopped', turn: null, usage: null })
       return null
     }
     let ended: Ended = { stop: 'end', turn: null, usage: null }
@@ -881,27 +851,17 @@ class Chat implements Panel {
     }
     return ended
   }
-  private left(thread: Thread, send: Queued): void {
-    this.over(thread, [send], true)
-  }
-  private over({ id }: Thread, sends: readonly Queued[], written: boolean): void {
-    this.line(id, (was) =>
-      was.flatMap((one) => {
-        if (!sends.includes(one)) return [one]
-        return written || one.settle ? [] : [{ ...one, at: 'back' }]
-      }),
-    )
-  }
   private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): void {
     if (stop === 'stopped' || turn || !error) return
     if (thread === this.open) this.trouble = error
-    if (send && !send.settle && this.giveBack(thread, send)) this.hold(thread.id)
+    if (send && !send.settle && this.giveBack(thread, send)) this.sends.hold(thread.id, true)
   }
   private giveBack(thread: Thread, send: Queued): boolean {
+    const { id } = thread
     const away = thread !== this.open || !!send.once
-    this.left(thread, send)
-    if (away) this.queueFirst(thread, [send], true)
-    else this.backInField(send)
+    if (away && !isDeleted(id)) this.sends.ahead(id, { ...send, at: 'back' })
+    else this.sends.drop(id, send.id)
+    if (!away) this.backInField(send)
     return away
   }
   backInField({ text, chips }: { text: string; chips: readonly Mention[] }): void {
@@ -911,9 +871,9 @@ class Chat implements Panel {
   }
   private readonly field = crypto.randomUUID()
   waiting(): Waiting[] {
-    const { lines, steering, queued, text, chips } = this
-    const sends = Object.keys({ ...lines, ...steering }).flatMap((chat) =>
-      [...(lines[chat] ?? []).filter(isLeaving), ...(steering[chat] ?? []).map(queuedWords), ...(queued[chat] ?? [])]
+    const { text, chips } = this
+    const sends = this.sends.every.flatMap(([chat, line]) =>
+      line
         .filter((one) => !one.settle)
         .map(({ id, text, chips, around, once }) => ({ id, chat, text, chips, around, ...(once ? { once } : {}) })),
     )
@@ -941,8 +901,7 @@ class Chat implements Panel {
         const said = head && (await threadCopy(head.space, chat).catch(() => null))
         if (said?.turns.some((turn) => turn.draft?.id === id)) continue
         if (around && head) {
-          const one: Queued = { id, text, chips, around, ...(once ? { once } : {}), at: 'back' }
-          this.line(chat, (was) => [one, ...was])
+          this.sends.ahead(chat, { id, text, chips, around, ...(once ? { once } : {}), at: 'back' })
         } else {
           this.backInField({ text, chips })
           from = chat
@@ -982,7 +941,7 @@ class Chat implements Panel {
   private abort(id: string, type: 'stop' | 'lost'): void {
     const life = this.step(id, { type })
     if (!isLive(life)) return
-    if (type === 'stop') this.hold(id)
+    if (type === 'stop') this.sends.hold(id, true)
     life.stopper.abort()
   }
   private step(id: string, event: AnswerEvent): Answer | undefined {
@@ -1020,15 +979,10 @@ class Chat implements Panel {
     const { id } = thread
     const was = this.step(id, { type: 'end', until: null })
     takeBack(thread)
-    this.unsaid(thread, was, send)
+    this.sends.unsaid(id, send?.id, isLive(was) && was.stopped)
     this.relist()
     if (thread === this.open) this.redraw()
     if (!thread.elsewhere) void this.readAgain(id)
-  }
-  private unsaid(thread: Thread, was: Answer | undefined, send?: Queued): void {
-    if (!isLive(was)) return
-    const unkept = this.lines[thread.id]?.filter((one) => one === send) ?? []
-    this.queueFirst(thread, [...unkept, ...was.steering.map(queuedWords)], was.stopped)
   }
   private begin(thread: Thread, sent: Draft | null): AbortController {
     const stopper = new AbortController()
@@ -1063,7 +1017,10 @@ class Chat implements Panel {
     this.relist()
     this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
     const life = isLive(was) ? was : null
-    this.unsaid(thread, was, life?.lost && !send?.settle ? send : undefined)
+    this.sends.unsaid(thread.id, life?.lost && !send?.settle ? send?.id : undefined, !!life?.stopped)
+    const over = this.sends.leaving(thread.id)
+    const kept = this.kept(thread)
+    if (!onceKept(thread.id, over)) over(!thread.elsewhere)
     this.everything = true
     if (thread === this.open) this.redraw()
     if (this.watching.has(thread)) this.drawWatched()
@@ -1074,7 +1031,7 @@ class Chat implements Panel {
       }
       return
     }
-    await this.kept(thread)
+    await kept
     unclaimAnswer(thread.id)
     if (life?.lost) this.awaitFreed(thread.id)
     if (thread === this.open) rememberOpen(thread.id)
@@ -1142,7 +1099,7 @@ class Chat implements Panel {
   }
   private next(thread: Thread): void {
     if (thread.elsewhere) return
-    const first = this.lines[thread.id]?.find((one) => one.at === 'next')
+    const first = this.queued[thread.id]?.find((one) => one.at === 'next')
     if (first && first.id !== this.holding) void this.run(thread, first)
   }
   steer(): void {
@@ -1155,34 +1112,15 @@ class Chat implements Panel {
   private steerWords(thread: Thread, text: string): void {
     const provider = ai.provider(thread.provider)
     if (!provider) return
-    this.step(thread.id, { type: 'steer', text })
+    const send: Queued = { ...queuedWords(text), at: 'steering' }
+    this.sends.ahead(thread.id, send)
     void engineOf(provider.kind)
       .then((engine) => engine.steer(thread, text))
       .catch(() => false)
       .then((took) => {
         const life = this.lives[thread.id]
-        if (!took && this.tookSteered(thread, text))
-          this.queueFirst(thread, [queuedWords(text)], isLive(life) && life.stopped)
+        if (!took) this.sends.refused(thread.id, send.id, isLive(life) && life.stopped)
       })
-  }
-  private tookSteered(thread: Thread, text: string): boolean {
-    const was = this.lives[thread.id]
-    this.step(thread.id, { type: 'steered', text })
-    return this.lives[thread.id] !== was
-  }
-  private queueFirst({ id }: Thread, sends: readonly Queued[], back: boolean): void {
-    if (!sends.length || isDeleted(id)) return
-    const first = sends.map((one): Queued => ({ ...one, at: back ? 'back' : 'next' }))
-    this.line(id, (was) => [...first, ...was.filter((one) => !sends.includes(one))])
-  }
-  private hold(id: string, back = true): void {
-    this.line(id, (was) => was.map((one) => (isLeaving(one) ? one : { ...one, at: back ? 'back' : 'next' })))
-  }
-  private line(id: string, change: (was: readonly Queued[]) => readonly Queued[]): void {
-    const was = this.lines[id] ?? []
-    const now = change(was)
-    if (now.length) this.lines = { ...this.lines, [id]: now }
-    else if (was.length) this.lines = without(this.lines, id)
   }
   stop(): void {
     const id = this.open?.id
@@ -1208,16 +1146,13 @@ class Chat implements Panel {
     const kind = this.provider?.kind
     return this.busy && !!kind && steers(kind)
   }
-  private setQueue(list: readonly Queued[]): void {
-    if (this.open) this.line(this.open.id, (was) => [...was.filter(isLeaving), ...list])
-  }
   get queue(): readonly Queued[] {
     return (this.head && this.queued[this.head.id]) ?? []
   }
   unqueue(id: string): void {
     const held = this.holding === id
     this.queue.find((one) => one.id === id)?.settle?.({ stop: 'stopped', turn: null, usage: null })
-    this.setQueue(this.queue.filter((one) => one.id !== id))
+    if (this.open) this.sends.drop(this.open.id, id)
     if (held) this.letQueuedGo()
   }
   private changing = $state<string | null>(null)
@@ -1231,7 +1166,7 @@ class Chat implements Panel {
       this.unqueue(id)
       return
     }
-    this.setQueue(this.queue.map((one) => (one.id === id ? { ...one, text: words } : one)))
+    if (this.open) this.sends.reword(this.open.id, id, words)
     this.letQueuedGo()
   }
   letQueuedGo(): void {
@@ -1251,11 +1186,7 @@ class Chat implements Panel {
     this.steerWords(thread, one.text)
   }
   moveQueued(from: number, to: number): void {
-    const list = this.queue.slice()
-    const [moved] = list.splice(from, 1)
-    if (!moved) return
-    list.splice(Math.max(0, Math.min(to, list.length)), 0, moved)
-    this.setQueue(list)
+    if (this.open) this.sends.reorder(this.open.id, from, to)
   }
   retry(model?: { provider: string; id: string }, thread = this.open): void {
     if (!thread || this.answers(thread)) return
@@ -1548,7 +1479,7 @@ class Chat implements Panel {
     this.step(id, { type: 'forget' })
     if (how === 'archive') return
     for (const one of this.queued[id] ?? []) one.settle?.({ stop: 'stopped', turn: null, usage: null })
-    this.line(id, () => [])
+    this.sends.clear(id)
   }
   private forgetThread(id: string): void {
     void import('../helpers/helpers.svelte').then(({ helpers }) => helpers.forget(id))
