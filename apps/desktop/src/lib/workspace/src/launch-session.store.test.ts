@@ -23,7 +23,10 @@ vi.mock('../../platform/src/tauri', (original) =>
         held.reached = true
         await held.gate
       }
-      if (held.stuck !== null && JSON.stringify(args ?? {}).includes(held.stuck)) await held.gate
+      if (held.stuck !== null && JSON.stringify(args ?? {}).includes(held.stuck)) {
+        held.reached = true
+        await held.gate
+      }
       return disk.invoke(command, args)
     }),
   }),
@@ -105,7 +108,9 @@ function freshDisk() {
   disk.files.set(`${ONE}/closed.md`, 'base\n')
   disk.files.set(`${TWO}/c.md`, 'c\n')
 }
+let lastWindow: { persist: () => void } | null = null
 function freshRound(session: object = SESSION) {
+  if (lastWindow) lastWindow.persist = () => undefined
   freshDisk()
   localStorage.clear()
   localStorage.setItem('orden:workspace', JSON.stringify(session))
@@ -117,6 +122,7 @@ async function newWindow() {
   startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
   const { workspace } = await import('./workspace.svelte')
   await (await (await import('./api')).acrossStarting()).startAcross()
+  lastWindow = workspace
   return workspace
 }
 type Workspace = Awaited<ReturnType<typeof newWindow>>
@@ -203,23 +209,28 @@ describe('a persist while the session is coming back', () => {
     await goodLaunch()
   })
   test('words deleted from a reopened note stay deleted when the disk answers late for its closed tab', async () => {
-    freshRound()
+    const own = `${ONE}/late.md`
+    const closed = SESSION.closed.map((shut) => ({ ...shut, draft: { ...shut.draft, path: own, name: 'late.md' } }))
+    freshRound({ ...SESSION, closed })
+    disk.files.set(own, 'base\n')
     held.stopAt = -1
-    held.stuck = 'closed.md'
+    held.stuck = 'late.md'
     let answer: () => void = () => undefined
     held.gate = new Promise((go) => (answer = go))
+    held.reached = false
     const workspace = await newWindow()
     await workspace.restore()
+    await vi.waitFor(() => expect(held.reached).toBe(true))
     held.stuck = null
     await workspace.reopenClosed()
     const note = workspace.active!.note
     expect(note.latest).toContain(CLOSED)
     await workspace.writesSettled()
-    note.replace('base\nBETTER\n', true)
+    note.replace('base\n', true)
     await workspace.writesSettled()
     answer()
     await allIn(workspace)
-    expect([note.latest, disk.files.get(`${ONE}/closed.md`)]).toEqual(['base\nBETTER\n', 'base\nBETTER\n'])
+    expect([note.latest, disk.files.get(own)]).toEqual(['base\n', 'base\n'])
   })
   test('a launch that fails keeps what it read for the next', async () => {
     freshRound()

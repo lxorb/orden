@@ -58,7 +58,7 @@ export class OpenDocuments {
     return [...this.glances].some((one) => one.note === note)
   }
   cameBack(share: string, note: NoteDoc) {
-    this.drafted.set(share, note)
+    if (this.arrangements) this.drafted.set(share, note)
   }
   cameBackAs(share: string): NoteDoc | null {
     return this.drafted.get(share) ?? null

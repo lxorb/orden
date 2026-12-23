@@ -921,16 +921,18 @@ class Workspace {
     markPainted('active tab painted')
   }
   private async closedWritten(owed: ClosedTab) {
-    const { draft } = owed
-    if (!draft.dirty || draft.path === null) return
+    const { path, dirty, kind } = owed.draft
+    if (!dirty || path === null || !holdsWords(kind)) return
     try {
-      await readText(draft.path)
-      if (!this.closed.stack.includes(owed)) return
-      const [tab] = await this.tabsAlong([draft], this.panes.focusedId, false)
-      if (!tab) return
-      const now = (one: ClosedTab) => (one === owed ? { ...one, draft: this.draftOf(tab) } : one)
-      this.closed.restore(this.closed.stack.map(now))
-      if (tab.path === null) this.leftBehind(tab.note)
+      if (!(await this.opens(path))) return
+      const draft = { ...owed.draft, path: this.spelled(path) }
+      const land = await this.wordsBack(draft, false)
+      const tab = this.closed.landed(owed, () => {
+        const back = this.viewOf(land(), this.panes.focusedId, draft)
+        if (back.dirty) this.saving.owed(back.note)
+        return { back, draft: this.draftOf(back) }
+      })
+      if (tab) this.leftBehind(tab.back.note)
     } catch (error) {
       log('warn', `session: words of a closed tab stay with it - ${String(error)}`)
     }
@@ -979,7 +981,7 @@ class Workspace {
     for (const tab of made) if (tab.paneId === paneId) tab.paneId = this.panes.focusedId
     return made
   }
-  private async tabsAlong(drafts: Draft[], paneId: string, shown = true): Promise<(Tab | null)[]> {
+  private async tabsAlong(drafts: Draft[], paneId: string): Promise<(Tab | null)[]> {
     return this.opened.arranging(async () => {
       const made: (Tab | null)[] = []
       const tabOf = async (written: Draft): Promise<Tab | null> => {
@@ -1016,14 +1018,16 @@ class Workspace {
         }
         const at = draft.path
         const already = at ? this.opened.at(at) : draft.lent && this.openAs(draft.lent.id)
-        if (already) return viewOnce(await this.wordsMeet(already, draft))
+        const meet = async (open: NoteDoc) => (draft.dirty ? this.wordsMeet(await loadUnwritten(), open, draft) : open)
+        if (already) return viewOnce(await meet(already))
         const open = { read: false }
+        const back = async (path: string) => (await this.wordsBack({ ...draft, path }))()
         const note =
           (holdsWords(draft.kind) || draft.kind === 'pdf') && at
             ? await this.opened.opening(at, async () => {
                 open.read = true
                 return draft.dirty
-                  ? this.unwrittenBack(draft, shown)
+                  ? back(at)
                   : this.fromFile(draft.kind, at, draft.name, draft.seenIn, await ahead.noteAhead(at))
               })
             : this.opened.make({
@@ -1036,11 +1040,9 @@ class Workspace {
                 lent: draft.lent,
                 unsent: draft.unsent,
               })
-        if (draft.dirty && draft.path && !open.read && holdsWords(draft.kind)) {
-          const back = note
-            ? await this.wordsMeet(note, draft)
-            : await this.opened.opening(draft.path, () => this.unwrittenBack(draft, shown))
-          return back ? viewOnce(back) : null
+        if (draft.dirty && at && !open.read && holdsWords(draft.kind)) {
+          const met = note ? await meet(note) : await this.opened.opening(at, () => back(at))
+          return met && viewOnce(met)
         }
         return note ? this.viewOf(note, paneId, draft) : null
       }
@@ -1056,12 +1058,11 @@ class Workspace {
       return made
     })
   }
-  private async wordsMeet(open: NoteDoc, draft: Draft): Promise<NoteDoc> {
+  private wordsMeet({ wordsOnto }: Awaited<ReturnType<typeof loadUnwritten>>, open: NoteDoc, draft: Draft): NoteDoc {
     const words = unixLines(draft.doc)
     const path = draft.path
-    if ((path === null && !draft.lent) || !draft.dirty || !holdsWords(open.wants)) return open
+    if ((path === null && !draft.lent) || !holdsWords(open.wants)) return open
     if (unixLines(open.latest) === words) return open
-    const { wordsOnto } = await loadUnwritten()
     const holds = unixLines(open.latest)
     const merged = wordsOnto(draft, open.kind, holds)
     let met = open
@@ -1084,34 +1085,31 @@ class Workspace {
   private spaceIdAt(path: string): string | null {
     return spaceHolding(this.spaces, path)?.id ?? null
   }
-  private async unwrittenBack(draft: Draft, shown: boolean): Promise<NoteDoc | null> {
-    const path = draft.path
-    if (path === null) return null
-    const { cameBack } = await loadUnwritten()
-    const back = await cameBack(
-      { ...draft, path },
-      {
-        shown,
-        read: (one) => readText(one),
-        keepVersion,
-        spaceOf: (one) => this.spaceIdAt(one),
-        gone: (one) => this.goneFrom(draft.seenIn, one),
-      },
-    )
-    const open = back.path === null ? null : this.opened.at(back.path)
-    if (open) return this.wordsMeet(open, draft)
-    const note = this.opened.make({
-      kind: draft.kind,
-      path: back.path,
-      name: draft.name,
-      text: back.text,
-      dirty: back.dirty,
-      home: back.home,
-      seenIn: draft.seenIn,
+  private async wordsBack(draft: Draft & { path: string }, shown = true): Promise<() => NoteDoc> {
+    const unwritten = await loadUnwritten()
+    const back = await unwritten.cameBack(draft, {
+      shown,
+      read: (one) => readText(one),
+      keepVersion,
+      spaceOf: (one) => this.spaceIdAt(one),
+      gone: (one) => this.goneFrom(draft.seenIn, one),
     })
-    note.onDisk = back.onDisk
-    if (draft.share !== undefined) this.opened.cameBack(draft.share, note)
-    return note
+    return () => {
+      const open = back.path === null ? null : this.opened.at(back.path)
+      if (open) return back.dirty ? this.wordsMeet(unwritten, open, draft) : open
+      const note = this.opened.make({
+        kind: draft.kind,
+        path: back.path,
+        name: draft.name,
+        text: back.text,
+        dirty: back.dirty,
+        home: back.home,
+        seenIn: draft.seenIn,
+      })
+      note.onDisk = back.onDisk
+      if (draft.share !== undefined) this.opened.cameBack(draft.share, note)
+      return note
+    }
   }
   private async fromFile(
     kind: TabKind,
