@@ -183,6 +183,8 @@
   function moreRows(event?: MouseEvent): MenuEntry[] {
     if (!base) return []
     if (!kit.writable) return csvRows()
+    const viewLocked = view?.orden.locked
+    const baseLocked = base.orden.locked
     return [
       {
         label: 'Colour',
@@ -228,17 +230,16 @@
       ...csvRows(),
       DIVIDER,
       {
-        label: view?.orden.locked ? 'Unlock view' : 'Lock view',
-        icon: view?.orden.locked ? LockOpen : Lock,
-        run: () =>
-          kit.change((b, at) => setViewOrden(b, at, 'locked', view?.orden.locked ? undefined : true), UNLOCKING),
+        label: viewLocked ? 'Unlock view' : 'Lock view',
+        icon: viewLocked ? LockOpen : Lock,
+        run: () => kit.change((b, at) => setViewOrden(b, at, 'locked', viewLocked ? undefined : true), UNLOCKING),
       },
       ...(kit.file !== null
         ? [
             {
-              label: base.orden.locked ? 'Unlock base' : 'Lock base',
-              icon: base.orden.locked ? LockOpen : Lock,
-              run: () => kit.change((b) => setBaseOrden(b, 'locked', base.orden.locked ? undefined : true), UNLOCKING),
+              label: baseLocked ? 'Unlock base' : 'Lock base',
+              icon: baseLocked ? LockOpen : Lock,
+              run: () => kit.change((b) => setBaseOrden(b, 'locked', baseLocked ? undefined : true), UNLOCKING),
             },
           ]
         : []),

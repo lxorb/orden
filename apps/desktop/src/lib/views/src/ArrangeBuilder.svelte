@@ -29,13 +29,13 @@
   }
 </script>
 
-{#snippet arrow(sort: Sort, flip: () => void)}
+{#snippet arrow(sort: Sort, turn: (next: Sort) => void)}
   <button
     type="button"
     class="orden-glyph"
     title={sort.direction === 'ASC' ? 'Ascending' : 'Descending'}
     aria-label={sort.direction === 'ASC' ? 'Ascending' : 'Descending'}
-    onclick={flip}
+    onclick={() => turn(direction(sort))}
   >
     <svg viewBox="0 0 13 13" class:down={sort.direction === 'DESC'}><path d="M6.5 10.5v-8M3.5 5.5l3-3 3 3" /></svg>
   </button>
@@ -50,7 +50,7 @@
         options={options(sort.property)}
         onchange={(property: string) => change(at, { ...sort, property })}
       />
-      {@render arrow(sort, () => change(at, direction(sort)))}
+      {@render arrow(sort, (next) => change(at, next))}
       <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => change(at, null)}
         ><Cross small /></button
       >
@@ -80,7 +80,7 @@
         )}
     />
     {#if group}
-      {@render arrow(group, () => kit.change((base, index) => setGroup(base, index, direction(group))))}
+      {@render arrow(group, (next) => kit.change((base, index) => setGroup(base, index, next)))}
     {/if}
   </div>
   {#if group}
@@ -100,7 +100,7 @@
           )}
       />
       {#if sub}
-        {@render arrow(sub, () => kit.change((base, index) => setViewOrden(base, index, 'subGroupBy', direction(sub))))}
+        {@render arrow(sub, (next) => kit.change((base, index) => setViewOrden(base, index, 'subGroupBy', next)))}
       {/if}
     </div>
   {/if}

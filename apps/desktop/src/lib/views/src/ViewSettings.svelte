@@ -64,8 +64,8 @@
   })
 </script>
 
-{#snippet setting(label: string, on: boolean, run: () => void)}
-  <div class="orden-setting pressable" role="switch" tabindex="0" {...toggle(on, run)}>
+{#snippet setting(label: string, on: boolean, turn: (on: boolean) => void)}
+  <div class="orden-setting pressable" role="switch" tabindex="0" {...toggle(on, () => turn(!on))}>
     <span class="name">{label}</span>
     <span class="orden-switch" class:on aria-hidden="true"></span>
   </div>
@@ -91,13 +91,11 @@
   {/if}
 
   {#if board}
-    {@render setting('Colour columns', view?.orden.colourColumns !== false, () =>
-      kit.change((one, at) =>
-        setViewOrden(one, at, 'colourColumns', view?.orden.colourColumns === false ? undefined : false),
-      ),
+    {@render setting('Colour columns', view?.orden.colourColumns !== false, (on) =>
+      kit.change((one, at) => setViewOrden(one, at, 'colourColumns', on ? undefined : false)),
     )}
-    {@render setting('Hide empty groups', view?.orden.hideEmpty === true, () =>
-      kit.change((one, at) => setViewOrden(one, at, 'hideEmpty', view?.orden.hideEmpty ? undefined : true)),
+    {@render setting('Hide empty groups', view?.orden.hideEmpty === true, (on) =>
+      kit.change((one, at) => setViewOrden(one, at, 'hideEmpty', on ? true : undefined)),
     )}
     <p class="orden-section">Card size</p>
     <div class="orden-segmented" role="radiogroup" aria-label="Card size" use:segmented>
