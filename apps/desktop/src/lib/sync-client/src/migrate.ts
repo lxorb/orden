@@ -159,17 +159,19 @@ async function attempt(
   const apart: { entry: EntryRow; path: string }[] = []
   for (const listed of mine) {
     const gone = listed.dir ? null : await deletedUnseen(listed.path)
+    const entry = listed.dir ? byPlace(listed.path, true) : (byTracked(listed.path) ?? byPlace(listed.path, false))
+    const beside = !gone && !listed.dir && entry !== null && (await another(entry, listed.path))
+    if (space.at(listed.path)) continue
     if (gone) {
       claimed.add(gone.id)
       space.put(gone, { local_path: listed.path })
       continue
     }
-    const entry = listed.dir ? byPlace(listed.path, true) : (byTracked(listed.path) ?? byPlace(listed.path, false))
     if (!entry) {
       strays.push(listed)
       continue
     }
-    if (!listed.dir && (await another(entry, listed.path))) {
+    if (beside) {
       apart.push({ entry, path: listed.path })
       continue
     }
