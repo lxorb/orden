@@ -1074,9 +1074,6 @@ exec node '{}' {name} \"$@\"
         }
         assert!(!line_has(init, "mcp__orden__edit_note"));
         assert!(first.iter().any(|one| line_has(one, "You asked: what is a heron")));
-        claude.say(&Say::Context).expect("said");
-        let context = until(&heard, TELLING, |one| reply_to(one, "context"));
-        assert_eq!(result_of(&context, "context")["maxTokens"], 200_000);
         claude.say(&Say::Model { model: "sonnet".into() }).expect("said");
         until(&heard, TELLING, |one| reply_to(one, "model"));
         claude.say(&Say::Effort { effort: Some(Effort::Max) }).expect("said");
@@ -1407,9 +1404,6 @@ exec node '{}' {name} \"$@\"
             assert!(said.iter().any(|one| line_has(one, "\"is_error\":false")), "{said:#?}");
             assert!(said.iter().any(|one| line_has(one, "\"tools\":[]")));
         }
-        claude.say(&Say::Context).expect("said");
-        let context = until(&heard, ASKING, |one| reply_to(one, "context"));
-        assert!(result_of(&context, "context")["maxTokens"].is_number());
         let models = claude.ask(serde_json::json!({ "subtype": "list_models" }), TELLING);
         assert!(models.is_ok_and(|models| models["models"].is_array()));
         let usage = claude.ask(serde_json::json!({ "subtype": "get_usage" }), TELLING);

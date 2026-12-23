@@ -225,16 +225,6 @@ function claudeSession() {
       case 'set_model':
         state.model = request.model
         return answer(id, undefined)
-      case 'get_context_usage':
-        return answer(id, {
-          categories: [
-            { name: 'System prompt', tokens: 17 },
-            { name: 'Messages', tokens: 505 },
-            { name: 'Free space', tokens: 199478 },
-          ],
-          totalTokens: 522,
-          maxTokens: 200000,
-        })
       case 'get_usage':
         return answer(id, {
           subscription_type: 'max',

@@ -36,7 +36,6 @@ pub enum Say {
         #[serde(default)]
         focus: String,
     },
-    Context,
 }
 impl Say {
     pub fn checked(self) -> Result<Self, String> {

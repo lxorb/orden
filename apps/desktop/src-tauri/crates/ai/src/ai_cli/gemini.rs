@@ -92,7 +92,6 @@ impl Gemini {
             Say::Steer { .. } => Err("Gemini CLI takes one message at a time".into()),
             Say::Fast { .. } => Err("Gemini CLI has no fast mode".into()),
             Say::Compact { .. } => Err("Gemini CLI compresses its history on its own".into()),
-            Say::Context => Err("Gemini CLI says how much it used after each turn".into()),
         }
     }
     fn turn(&self, text: &str) -> Result<(), String> {

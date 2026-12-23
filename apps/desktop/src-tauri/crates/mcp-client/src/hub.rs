@@ -377,9 +377,6 @@ impl Hub {
         }
         all
     }
-    pub fn find(&self, exposed: &str) -> Option<Offered> {
-        self.offered().into_iter().find(|one| one.exposed == exposed)
-    }
     pub fn call(&self, id: &str, tool: &str, args: Value) -> Result<Value, String> {
         let server = self.server(id)?;
         if !server.on {
