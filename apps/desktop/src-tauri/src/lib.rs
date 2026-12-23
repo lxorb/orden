@@ -29,7 +29,11 @@ mod window_drag;
 #[cfg(desktop)]
 use orden_base::one_app;
 use orden_base::paths::{self, Picked};
+#[cfg(desktop)]
+use orden_base::Held as _;
 use orden_base::{logs, trace, Engine};
+#[cfg(desktop)]
+use std::{collections::BTreeMap, sync::Mutex};
 use tauri::Manager;
 
 macro_rules! commands {
@@ -566,7 +570,7 @@ fn pages_that_end(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
         let Some(why) = why_ended(ended.reason) else { return };
         orden_crashes::crashes::page_ended(view.label(), why);
         if view.label() == view.window().label() {
-            if !reloaded_lately() {
+            if !reloaded_lately(view.label()) {
                 let _ = view.reload();
             }
         } else {
@@ -576,13 +580,12 @@ fn pages_that_end(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
     builder
 }
 #[cfg(desktop)]
-fn reloaded_lately() -> bool {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    const AGAIN_AFTER: u64 = 10_000;
-    static RELOADED: AtomicU64 = AtomicU64::new(0);
-    let now = orden_base::clock::now();
-    let last = RELOADED.swap(now, Ordering::Relaxed);
-    last != 0 && now.saturating_sub(last) < AGAIN_AFTER
+fn reloaded_lately(label: &str) -> bool {
+    use std::time::{Duration, Instant};
+    const AGAIN_AFTER: Duration = Duration::from_secs(10);
+    static RELOADED: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+    let last = RELOADED.held().insert(label.to_owned(), Instant::now());
+    last.is_some_and(|at| at.elapsed() < AGAIN_AFTER)
 }
 #[cfg(desktop)]
 fn why_ended(reason: tauri::webview::WebContentProcessTerminationReason) -> Option<&'static str> {
@@ -909,6 +912,11 @@ mod tests {
             }
         }
         hooks
+    }
+    #[test]
+    fn the_pages_of_two_windows_that_end_together_both_come_back_once() {
+        let lately = ["main", "orden-2", "main"].map(super::reloaded_lately);
+        assert_eq!(lately, [false, false, true]);
     }
     #[test]
     fn the_data_folder_is_claimed_and_carried_before_the_engine_reads_it() {
