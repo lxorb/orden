@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -34,6 +33,7 @@ enum Waiter {
 struct State {
     next: u64,
     ready: bool,
+    ended: bool,
     backlog: Vec<String>,
     waiting: HashMap<u64, Waiter>,
     routes: HashMap<String, Route>,
@@ -48,7 +48,6 @@ pub struct From<'a> {
 pub struct Host {
     running: Running,
     state: Arc<Mutex<State>>,
-    ended: Arc<AtomicBool>,
     orden: PathBuf,
     folder: PathBuf,
 }
@@ -63,10 +62,8 @@ impl Host {
         folder: PathBuf,
     ) -> io::Result<Self> {
         let state: Arc<Mutex<State>> = Arc::default();
-        let ended = Arc::new(AtomicBool::new(false));
         let writer: Arc<Mutex<Option<Running>>> = Arc::default();
         let heard_state = Arc::clone(&state);
-        let heard_ended = Arc::clone(&ended);
         let heard_writer = Arc::clone(&writer);
         let running = run::open(command, idle, move |heard| {
             let writer = heard_writer.held().clone();
@@ -76,14 +73,11 @@ impl Host {
                         heard_line(&heard_state, &writer, &line);
                     }
                 }
-                Heard::End(ended) => {
-                    heard_ended.store(true, Ordering::SeqCst);
-                    ending(&heard_state, &ended);
-                }
+                Heard::End(ended) => ending(&heard_state, &ended),
             }
         })?;
         *writer.held() = Some(running.clone());
-        let host = Self { running, state, ended, orden, folder };
+        let host = Self { running, state, orden, folder };
         let introduce = {
             let mut state = locked(&host.state);
             state.waiting.insert(0, Waiter::Init);
@@ -105,7 +99,7 @@ impl Host {
         Ok(host)
     }
     pub fn alive(&self) -> bool {
-        !self.ended.load(Ordering::SeqCst)
+        !locked(&self.state).ended
     }
     pub fn stop(&self) {
         self.running.stop();
@@ -139,6 +133,7 @@ impl Host {
         } else {
             "thread/start"
         };
+        send(&mut state, &self.running, method, &params, Waiter::Started(id.to_owned()))?;
         state.routes.insert(
             id.to_owned(),
             Route {
@@ -151,7 +146,7 @@ impl Host {
                 queued: Vec::new(),
             },
         );
-        send(&mut state, &self.running, method, &params, Waiter::Started(id.to_owned()))
+        Ok(())
     }
     pub fn say(&self, id: &str, say: Say) -> Result<(), String> {
         let mut state = locked(&self.state);
@@ -205,6 +200,9 @@ fn send(
     params: &Value,
     waiter: Waiter,
 ) -> Result<(), String> {
+    if state.ended {
+        return Err("Codex ended".to_owned());
+    }
     let id = state.next;
     state.next += 1;
     state.waiting.insert(id, waiter);
@@ -421,6 +419,7 @@ fn refusal(id: &Value, method: &str) -> String {
 }
 fn ending(state: &Mutex<State>, ended: &Ended) {
     let mut state = locked(state);
+    state.ended = true;
     for (_, waiter) in state.waiting.drain() {
         if let Waiter::Crate(sent) = waiter {
             let _ = sent.send(Err("Codex ended".to_owned()));
@@ -435,6 +434,22 @@ fn ending(state: &Mutex<State>, ended: &Ended) {
 mod tests {
     use super::*;
 
+    fn unready() -> Host {
+        let mut command = Command::new(std::env::current_exe().expect("this test"));
+        command.arg("--list");
+        let running = run::open(command, Duration::from_secs(30), |_| {}).expect("started");
+        Host { running, state: Arc::default(), orden: PathBuf::new(), folder: PathBuf::new() }
+    }
+    #[test]
+    fn a_host_that_ended_before_it_was_ready_takes_no_session_and_no_question() {
+        let host = unready();
+        ending(&host.state, &Ended::default());
+        assert!(!host.alive());
+        let opened = host.open("late", Arc::new(|_| {}), None, None, None, From::default());
+        assert_eq!(opened, Err("Codex ended".to_owned()));
+        assert!(host.say("late", Say::Interrupt).is_err());
+        assert_eq!(host.models(Duration::from_secs(30)), Err("Codex ended".to_owned()));
+    }
     #[test]
     fn every_request_of_the_server_s_is_answered_no() {
         let id = json!(7);
