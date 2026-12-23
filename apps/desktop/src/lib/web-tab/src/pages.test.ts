@@ -71,6 +71,7 @@ vi.mock('../../windows/src/api', async (importOriginal) => ({
 }))
 const { cardCorner, pages, readChosen, readOpening } = await import('./pages.svelte')
 const { ALL, NOTHING, OUT_OF_THE_WAY } = await import('./placing')
+const { webPages } = await import('@orden/contracts')
 await Promise.all([
   import('./web-data.svelte').then((one) => one.webData.merged()),
   import('./permissions.svelte'),
@@ -79,6 +80,7 @@ await Promise.all([
   import('./heard'),
 ])
 const SITE = 'https://example.com/'
+const UNTOUCHED = { url: SITE, x: 0, y: 0, trail: [SITE], at: 0, edited: false }
 const PANE = { x: 0, y: 0, width: 800, height: 600 }
 const MOVED = { x: 260, y: 40, width: 540, height: 600 }
 const FLOATS = { all: false, hollows: [{ x: 500, y: 520, width: 280, height: 60, radius: 8 }] }
@@ -707,6 +709,7 @@ describe('a page out of sight', () => {
   async function memorySaver(mode: 'off' | 'moderate' | 'balanced' | 'maximum'): Promise<void> {
     const { saver } = await import('./saver.svelte')
     saver.set(mode)
+    looked = UNTOUCHED
   }
   test('is never parked for the old cap or the old half hour, unless Memory saver says', async () => {
     for (const tab of TABS) {
@@ -935,13 +938,16 @@ describe('a page out of sight', () => {
       expect(pages.of('t0').sent?.away).toBe(true)
       expect(commands()).not.toContain('web_close')
     })
-    test('never one with something typed into it', async () => {
+    test.each([
+      ['with something typed into it', { ...UNTOUCHED, edited: true }],
+      ['that does not say whether something was', null],
+    ])('never one %s', async (_, said) => {
       await memorySaver('maximum')
-      looked = { url: SITE, x: 0, y: 0, trail: [SITE], at: 0, edited: true }
       await built('t0')
+      looked = said
       away('t0', 60)
-      await vi.waitFor(() => expect(pages.of('t0').edited).toBe(true))
-      looked = { url: SITE, x: 0, y: 0, trail: [SITE], at: 0, edited: false }
+      await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
+      looked = UNTOUCHED
       await built('t2')
       away('t2', 60)
       pages.retime()
@@ -1251,7 +1257,7 @@ describe('a page parked out of sight', () => {
     await settle()
     calls.length = 0
     holdingLooks = true
-    const parking = pages.park('chosen', true)
+    const parking = webPages().park('chosen', true)
     const answer = await looks()
     holdingLooks = false
     const shown = pages.show('chosen', SITE, PANE)
@@ -1266,7 +1272,7 @@ describe('a page parked out of sight', () => {
     pages.hide('left')
     await settle()
     calls.length = 0
-    await pages.park('left', true)
+    await webPages().park('left', true)
     expect(pages.of('left').live).toBe(false)
     expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'left', keep: true } })
     pages.forget('left')
@@ -1275,10 +1281,12 @@ describe('a page parked out of sight', () => {
     await built('typed')
     pages.hide('typed')
     await settle()
-    looked = { url: SITE, x: 0, y: 0, trail: [SITE], at: 0, edited: true }
+    looked = { ...UNTOUCHED, edited: true }
     expect(await pages.losing('typed')).toBe(true)
-    looked = { url: SITE, x: 0, y: 0, trail: [SITE], at: 0, edited: false }
+    looked = UNTOUCHED
     expect(await pages.losing('typed')).toBe(false)
+    looked = null
+    expect(await pages.losing('typed')).toBe(true)
     expect(await pages.losing('nobody')).toBe(false)
     pages.forget('typed')
   })

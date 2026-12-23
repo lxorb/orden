@@ -65,7 +65,7 @@ describe('with Memory saver on', () => {
     expect(rest(page('a', 29, { frozen: true }), 'maximum', NOW).act).toBeNull()
     expect(rest(page('a', after / MINUTES, { frozen: true }), 'maximum', NOW)).toEqual({
       act: 'park',
-      again: null,
+      again: FROZEN_AFTER,
     })
   })
   test('each strength waits as long as it says', () => {
@@ -92,6 +92,7 @@ describe('with Memory saver on', () => {
     ['waiting to notify', { notifying: true }],
     ['acted in by an agent', { acting: true }],
     ['typed into', { edited: true }],
+    ['that does not say whether it was typed into', { edited: null }],
     ['private', { inPrivate: true }],
   ])('never one %s, by its time or its count', (_, more) => {
     expect(rest(page('a', 10 * 60, { frozen: true, ...more }), 'maximum', NOW).act).toBeNull()

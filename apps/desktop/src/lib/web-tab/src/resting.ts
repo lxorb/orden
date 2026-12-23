@@ -21,14 +21,14 @@ export interface Resting {
   acting: boolean
   calling: boolean
   notifying: boolean
-  edited: boolean
+  edited: boolean | null
   inPrivate: boolean
 }
 function mayFreeze(page: Resting, now: number): boolean {
   return page.live && !page.onScreen && !page.frozen && running(page, now)
 }
-function mayPark(page: Resting, now: number): boolean {
-  return page.live && !page.onScreen && !page.edited && !page.inPrivate && running(page, now)
+export function mayPark(page: Resting, now: number): boolean {
+  return page.live && !page.onScreen && page.edited === false && !page.inPrivate && running(page, now)
 }
 function running(page: Resting, now: number): boolean {
   const quiet = !page.playing && now - page.heard >= FROZEN_AFTER
@@ -41,7 +41,7 @@ export function rest(
 ): { act: 'freeze' | 'park' | null; again: number | null } {
   const away = now - page.looked
   const saving = saver === 'off' ? null : SAVING[saver]
-  if (saving && away >= saving.after && mayPark(page, now)) return { act: 'park', again: null }
+  if (saving && away >= saving.after && mayPark(page, now)) return { act: 'park', again: FROZEN_AFTER }
   const freezing = away >= FROZEN_AFTER && mayFreeze(page, now)
   const waits = [page.frozen || freezing ? null : FROZEN_AFTER - away, saving ? saving.after - away : null].filter(
     (wait) => wait !== null,
