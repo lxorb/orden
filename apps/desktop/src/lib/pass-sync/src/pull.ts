@@ -94,7 +94,7 @@ async function goneVaults(
 ): Promise<FileWaiting[] | 'deferred'> {
   const gone = new Set(vaults.map((one) => one.id))
   const all = (await world.rows.items()).filter((one) => gone.has(one.vault))
-  const inside = all.filter((one) => !one.deleted)
+  const inside = all.filter((one) => !one.deleted || one.pending)
   const unsent = await unsentAmong(world, all)
   if (!held && unsent.length) return 'deferred'
   const at = Date.now()
