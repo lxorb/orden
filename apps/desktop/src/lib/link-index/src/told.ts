@@ -1,5 +1,5 @@
 import type { ScannedNote } from '@orden/scan/note'
-import { foldName, isCanvasTarget, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
+import { foldName, holderOf, isCanvasTarget, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
 import { nameOf, noteName, pathKeyAs } from '../../platform/src/api'
 
 interface FilesNamed {
@@ -97,48 +97,65 @@ export interface Found {
   gone?: readonly string[]
   away?: readonly string[]
 }
-const covers = (about: string, path: string): boolean => about === '' || carried(about, about)(path) !== null
+function above(path: string): string[] {
+  const out = [path, holderOf(path) ?? path, '']
+  for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) out.push(path.slice(0, at))
+  return out
+}
+const covers = (about: string, path: string): boolean => above(path).includes(about)
 export class Told {
   readonly notes: Shelf<ScannedNote>
   readonly files: Shelf<string>
-  private away: readonly string[] = []
+  private readonly away = new Set<string>()
   private now = 0
   moved = 0
   private readonly asked = new Map<number, string>()
-  private moves: { at: number; places: readonly string[] }[] = []
+  private readonly touched = new Map<string, number>()
+  private readonly shifted = new Map<string, number>()
   constructor(keyOf: (path: string) => string) {
     this.notes = new Shelf(keyOf, NOTES)
     this.files = new Shelf(keyOf, FILES)
   }
   leadsAway(path: string): boolean {
-    return this.away.some((one) => covers(one, path))
+    return above(path).some((one) => this.away.has(one))
   }
   knows(path: string): boolean {
     if ([...this.asked.values()].some((one) => covers(one, path) || covers(path, one))) return false
     return [...this.notes.list().map((note) => note.path), ...this.files.list()].some((one) => covers(path, one))
   }
+  private touch(places: Iterable<string>, at: number, among = this.touched): void {
+    if (this.asked.size) for (const one of places) among.set(one, Math.max(at, among.get(one) ?? 0))
+  }
+  private stands(path: string, at: number, among = this.touched): boolean {
+    return !above(path).some((one) => (among.get(one) ?? 0) > at)
+  }
+  private forgetAway(under: (path: string) => boolean): void {
+    for (const one of this.away) if (under(one)) this.away.delete(one)
+  }
   carry(was: string, now: string | null): void {
     if (now !== null) this.moved++
     const there = carried(was, now ?? was)
     const to = (path: string) => (there(path) === null ? path : now && there(path))
-    this.now++
-    if (this.asked.size) this.moves.push({ at: this.now, places: now === null ? [was] : [was, now] })
-    this.away = this.away.filter((path) => to(path) === path)
+    const places = now === null ? [was] : [was, now]
+    this.touch(places, ++this.now)
+    this.touch(places, this.now, this.shifted)
+    this.forgetAway((path) => to(path) !== path)
     this.notes.carry(to)
     this.files.carry(to)
   }
   say({ notes = [], files = [], gone = [], away = [] }: Found, at = ++this.now): void {
-    const places = this.moves.flatMap((one) => (one.at > at ? one.places : []))
-    const stands = (path: string) => !places.some((one) => covers(one, path))
-    const lost = new Set(gone.filter(stands))
+    const stands = (path: string) => this.stands(path, at)
+    const lost = new Set(gone.filter((path) => this.stands(path, at, this.shifted)))
+    const led = away.filter(stands)
+    this.touch([...lost, ...led], at)
+    for (const path of led) this.away.add(path)
     if (lost.size)
       for (const shelf of [this.notes, this.files]) shelf.carry((path) => (lost.has(path) ? null : path), at)
-    for (const path of away.filter(stands)) {
-      this.away = [...this.away, path]
-      for (const shelf of [this.notes, this.files]) shelf.carry((one) => (covers(path, one) ? null : one))
-    }
+    if (led.length)
+      for (const shelf of [this.notes, this.files]) shelf.carry((path) => (this.leadsAway(path) ? null : path))
     for (const note of notes) if (stands(note.path) && !this.leadsAway(note.path)) this.notes.put(note, at)
-    for (const path of files) if (path && !isChatTarget(path) && stands(path)) this.files.put(path, at)
+    for (const path of files)
+      if (path && !isChatTarget(path) && stands(path) && !this.leadsAway(path)) this.files.put(path, at)
   }
   ask(about: string): (found: Found | null) => void {
     const at = ++this.now
@@ -146,10 +163,15 @@ export class Told {
     return (found) => {
       this.asked.delete(at)
       if (found) {
-        this.away = this.away.filter((one) => one !== about)
+        this.forgetAway(
+          (path) => this.stands(path, at) && (path === about || (found.away !== undefined && covers(about, path))),
+        )
+        if (about) this.touch([about], at)
         this.say(found, at)
       }
-      if (!this.asked.size) this.moves = []
+      if (this.asked.size) return
+      this.touched.clear()
+      this.shifted.clear()
     }
   }
 }
