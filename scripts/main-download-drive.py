@@ -275,7 +275,7 @@ def moved_while_saving(app: App, downloads: pathlib.Path) -> list[str]:
     def moved(own: str | None) -> Any:
         app.eval(f"orden.workspace.tabs.find((one) => one.id === {tab}).apart = {json.dumps(own)}; await orden.pages.rehouse({tab}, {json.dumps(own)}); return true", 60)
         at = f"const at = (await orden.invoke('web_look', {{ tab: {tab} }})).url"
-        return app.until(f"const page = orden.pages.of({tab}); if (!page.live) return null; {at}; return at.startsWith({json.dumps(site)}) ? [page.store ?? null, at] : null", 60)
+        return app.until(f"const page = orden.pages.of({tab}); if (!page.live) return null; {at}; return at.startsWith({json.dumps(site)}) ? [page.livesIn, at] : null", 60)
     there = moved("d2448d2448d2448d")
     waited(lambda: len(Slow.homes) > 1 or None, 30)
     print(f"moved to its own web data while held.bin was {app.eval(f'return {state}')}: {there}, the cookies sent {Slow.homes}", flush=True)
