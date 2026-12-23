@@ -1,5 +1,5 @@
 import type { Found } from '@orden/scan/search/walk'
-import { type Answer, type Ask, isAnswer, type Warm } from './search-protocol'
+import type { Answer, Ask, Warm } from './search-protocol'
 import type { Warmth } from '@orden/scan/search/warmth'
 import { type Ended, endedAs, type Query } from '@orden/scan/search/query'
 
@@ -33,9 +33,7 @@ function open(): Worker | null {
   } catch {
     return null
   }
-  made.onmessage = (event: MessageEvent<unknown>) => {
-    if (isAnswer(event.data)) answer(event.data)
-  }
+  made.onmessage = (event: MessageEvent<Answer>) => answer(event.data)
   made.onerror = () => {
     for (const one of waiting.values()) one.done(endedAs(one.ended, 'unread'))
     waiting.clear()

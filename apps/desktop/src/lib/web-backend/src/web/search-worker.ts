@@ -1,5 +1,5 @@
 import { searchRows } from './search'
-import { type Answer, isAsk, isWarm } from './search-protocol'
+import type { Answer, Ask, Warm } from './search-protocol'
 import { space } from './space-cache'
 import { watchRows } from './store'
 
@@ -17,16 +17,15 @@ watchRows((change) => {
     warmth()
   })
 })
-self.onmessage = (event: MessageEvent<unknown>) => {
+self.onmessage = (event: MessageEvent<Ask | Warm>) => {
   const told = event.data
-  if (isWarm(told)) {
+  if (told.kind === 'warm') {
     void space
       .fill(told.root)
       .catch(() => undefined)
       .then(warmth)
     return
   }
-  if (!isAsk(told)) return
   searchRows(
     told.root,
     told.query,
