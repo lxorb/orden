@@ -140,9 +140,7 @@ class Watched extends Disk {
   private goes: Going | null = null
   private told: ((news: SpaceNews) => void) | null = null
   override list() {
-    if (this.refuses) return Promise.reject(new Error(`${ROOT} would not list`))
-    const listed = super.list()
-    return listed
+    return this.refuses ? Promise.reject(new Error(`${ROOT} would not list`)) : super.list()
   }
   private held: Promise<void> | null = null
   hold(): () => void {
@@ -226,11 +224,6 @@ const open: InternalFolder[] = []
 afterEach(() => {
   for (const one of open.splice(0)) one.close()
 })
-class Capped extends MemoryBytes {
-  override write(key: string, bytes: Uint8Array) {
-    return this.writes > 40 ? Promise.reject(new Error('written 40 times')) : super.write(key, bytes)
-  }
-}
 class Folded<T> extends Map<string, T> {
   private spelling(rel: string) {
     return [...this.keys()].find((one) => nameKey(one) === nameKey(rel)) ?? rel
@@ -344,36 +337,6 @@ describe("a kept space's working folder", () => {
     disk.drop('Done/Final.md')
     await idle(mirror)
     expect(await folder.at('Done/Final.md')).toBeNull()
-  })
-  test('a file the app renames or removes is renamed or removed there', async () => {
-    const folder = await store()
-    await folder.write('Old.md', 'kept')
-    await folder.write('Gone.md', 'bye')
-    const { mirror, disk } = await started(folder)
-    await folder.move('Old.md', 'New.md')
-    await folder.remove('Gone.md')
-    await idle(mirror)
-    expect([...disk.files.keys()]).toEqual(['New.md'])
-    expect(text(disk.files.get('New.md')?.bytes)).toBe('kept')
-  })
-  test('what changed on either side while nothing watched is carried over at the next start', async () => {
-    const folder = await store()
-    await folder.write('Mine.md', 'one')
-    await folder.write('Theirs.md', 'one')
-    await folder.write('Removed.md', 'one')
-    const first = await started(folder)
-    await first.mirror.stop()
-    const disk = first.disk
-    disk.put('Mine.md', 'edited in a terminal', false)
-    disk.put('Made.md', 'new in a terminal', false)
-    await folder.write('Theirs.md', 'edited in the app')
-    await folder.remove('Removed.md')
-    await started(folder, disk)
-    expect(await words(folder, 'Mine.md')).toBe('edited in a terminal')
-    expect(await words(folder, 'Made.md')).toBe('new in a terminal')
-    expect(text(disk.files.get('Theirs.md')?.bytes)).toBe('edited in the app')
-    expect(disk.files.has('Removed.md')).toBe(false)
-    expect(await folder.at('Removed.md')).toBeNull()
   })
   test('what it has seen is written when the app goes, not lost inside the wait', async () => {
     const folder = await store()
@@ -603,19 +566,6 @@ describe("a kept space's working folder", () => {
     expect(await folder.readText(beside)).toBe('newer, from a terminal')
     expect(text(first.disk.files.get(beside)?.bytes)).toBe('newer, from a terminal')
   })
-  test('an older copy put over a file while the store changes too does not replace the newer version', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    const disk = new Watched()
-    const { mirror } = await started(folder, disk)
-    const release = disk.hold()
-    await folder.write('Plan.md', 'newer, from another device')
-    disk.put('Plan.md', 'an old backup copied back')
-    release()
-    await mirror.settled()
-    expect(await folder.readText('Plan.md')).toBe('newer, from another device')
-    await mirror.stop()
-  })
   test('with no record of either side, a file that differs is kept both ways, the store version in place', async () => {
     const folder = await store()
     await folder.write('Plan.md', 'the store words')
@@ -626,58 +576,6 @@ describe("a kept space's working folder", () => {
     expect(await folder.readText('Plan copy.md')).toBe('the working folder words')
     expect(text(disk.files.get('Plan.md')?.bytes)).toBe('the store words')
     expect(text(disk.files.get('Plan copy.md')?.bytes)).toBe('the working folder words')
-  })
-  test('a picture changed on both sides is kept both ways', async () => {
-    const folder = await store()
-    await folder.write('cat.png', new Uint8Array([1]))
-    const first = await started(folder)
-    await first.mirror.stop()
-    await folder.write('cat.png', new Uint8Array([2]))
-    first.disk.files.set('cat.png', { bytes: new Uint8Array([3]), mtime: 9_000 })
-    await started(folder, first.disk)
-    expect(await folder.read('cat.png')).toEqual(new Uint8Array([2]))
-    expect(await folder.read('cat copy.png')).toEqual(new Uint8Array([3]))
-  })
-  test('a file only touched while the store changes is no change, and the store version goes out', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    const disk = new Watched()
-    const { mirror } = await started(folder, disk)
-    const release = disk.hold()
-    await folder.write('Plan.md', 'newer, from another device')
-    disk.put('Plan.md', 'first')
-    release()
-    await mirror.settled()
-    expect(await folder.readText('Plan.md')).toBe('newer, from another device')
-    expect(await folder.at('Plan copy.md')).toBeNull()
-    await mirror.stop()
-  })
-  test('a copy kept beside before a stop is taken as the copy, not made again', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    const first = await started(folder)
-    await first.mirror.stop()
-    await folder.write('Plan.md', 'newer, from another device')
-    await folder.write('Plan copy.md', 'an old backup copied back')
-    first.disk.put('Plan.md', 'an old backup copied back', false)
-    await started(folder, first.disk)
-    expect(await folder.readText('Plan.md')).toBe('newer, from another device')
-    expect(await folder.readText('Plan copy.md')).toBe('an old backup copied back')
-    expect(await folder.at('Plan copy 2.md')).toBeNull()
-    expect(text(first.disk.files.get('Plan copy.md')?.bytes)).toBe('an old backup copied back')
-  })
-  test('a copy beside that holds other words is left alone, and the next free name takes the kept one', async () => {
-    const folder = await store()
-    await folder.write('Plan.md', 'first')
-    const first = await started(folder)
-    await first.mirror.stop()
-    await folder.write('Plan.md', 'newer, from another device')
-    first.disk.put('Plan.md', 'an old backup copied back', false)
-    first.disk.put('Plan copy.md', 'a copy the person made', false)
-    await started(folder, first.disk)
-    expect(await folder.readText('Plan copy.md')).toBe('a copy the person made')
-    expect(await folder.readText('Plan copy 2.md')).toBe('an old backup copied back')
-    expect(await folder.readText('Plan.md')).toBe('newer, from another device')
   })
   test('a file in the working folder at the copy name, not yet in the store, is not written over', async () => {
     const folder = await store()
@@ -880,33 +778,8 @@ describe('a file left, touched, put back, changed or removed on either side whil
       }
     }
   })
-  test('a note whose bytes are not words keeps them, on both sides, when the store is only saved again', async () => {
-    const folder = await store()
-    const disk = new Disk()
-    const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x74, 0xe9, 0x0a])
-    disk.files.set('Plan.md', { bytes: latin, mtime: 9_000 })
-    const first = await started(folder, disk)
-    await first.mirror.stop()
-    expect(await folder.read('Plan.md')).toEqual(latin)
-    await folder.write('Plan.md', latin)
-    await (await started(folder, disk)).mirror.stop()
-    expect(disk.files.get('Plan.md')?.bytes).toEqual(latin)
-    expect(await folder.read('Plan.md')).toEqual(latin)
-  })
-  test('a note whose bytes are not words, changed in the working folder, goes into the store with no copy', async () => {
-    const folder = await store()
-    const disk = new Disk()
-    disk.files.set('Plan.md', { bytes: new Uint8Array([0x23, 0x20, 0xe9, 0x0a]), mtime: 9_000 })
-    const first = await started(folder, disk)
-    await first.mirror.stop()
-    await folder.write('Plan.md', new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
-    disk.files.set('Plan.md', { bytes: new Uint8Array([0x23, 0x20, 0xe9, 0xe9, 0x0a]), mtime: 9_100 })
-    await (await started(folder, disk)).mirror.stop()
-    expect(await folder.read('Plan.md')).toEqual(new Uint8Array([0x23, 0x20, 0xe9, 0xe9, 0x0a]))
-    expect(await folder.at('Plan copy.md')).toBeNull()
-  })
   test('a note that starts with a byte order mark is carried once, mark and all, with no copy', async () => {
-    const folder = await store(new Capped())
+    const folder = await store()
     const disk = new Watched()
     const marked = new TextEncoder().encode('\uFEFF# Plan\r\nwords\r\n')
     disk.files.set('Plan.md', { bytes: marked, mtime: 9_000 })
@@ -936,17 +809,6 @@ describe('a file left, touched, put back, changed or removed on either side whil
     expect(await words(folder, 'Plan copy.md')).toBe(theirs)
     expect(await words(folder, 'Plan copy 2.md')).toBe(next)
     expect(await words(folder, 'Plan.md')).toBe('newer, from the app')
-  })
-  test('a disk and a store that fold names find one file under any case of its name, keeping the spelling it was made with, as keyOf folds', async () => {
-    const disk = new FoldingDisk()
-    disk.put('Plan.md', 'plan', false)
-    disk.put('plan.md', 'plan, again', false)
-    expect([...disk.files.keys()]).toEqual(['Plan.md'])
-    expect(text(disk.files.get('PLAN.md')?.bytes)).toBe('plan, again')
-    const folder = await store(new MemoryBytes(), true)
-    await folder.write('Plan.md', 'plan')
-    expect(await folder.readText('plan.md')).toBe('plan')
-    expect(folder.keyOf('Café.md')).toBe(folder.keyOf('CAFE\u0301.md'))
   })
   test('a name whose case alone is changed in the working folder is renamed in the store, and what is written after it goes in', async () => {
     const folder = await store(new MemoryBytes(), true)

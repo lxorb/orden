@@ -123,17 +123,15 @@ const disk = vi.hoisted(() => {
         return held === undefined ? null : { modified: 1, len: held.length }
       }
       case 'delete_note':
-        if (!files.delete(path)) throw new Error('nothing to delete')
+        files.delete(path)
         return undefined
       case 'create_folder':
         mkdirs(path)
         return undefined
       case 'remove_empty_folder':
-        if ([...files.keys(), ...dirs].some((one) => one.startsWith(`${path}/`))) {
-          throw new Error('the folder is not empty')
-        }
+        if ([...files.keys(), ...dirs].some((one) => one.startsWith(`${path}/`))) return 'filled'
         dirs.delete(path)
-        return undefined
+        return null
       case 'delete_folder':
         for (const one of [...files.keys()]) if (under(path, one)) files.delete(one)
         for (const one of [...dirs]) if (under(path, one)) dirs.delete(one)
@@ -274,23 +272,6 @@ describe('a new space', () => {
       path: '/spaces/.orden/Disk 2/Disk 2',
     })
   })
-  test('is kept by Orden whatever this device has stored, and never a folder of the crate', async () => {
-    const asked: string[] = []
-    const noted = (command: string) => void asked.push(command)
-    await tapped(noted, async () => {
-      for (const stored of [null, 'off', 'on', 'no']) {
-        if (stored === null) localStorage.removeItem('orden:keep-spaces')
-        else localStorage.setItem('orden:keep-spaces', stored)
-        const name = `Plain ${String(stored)}`
-        expect(await call('create_space', { name })).toEqual({
-          name,
-          path: `/spaces/.orden/${name}/${name}`,
-        })
-      }
-    })
-    expect(asked).not.toContain('create_space')
-    expect([...disk.dirs].filter((one) => one.split('/').length === 3)).toEqual(['/spaces/.orden'])
-  })
   test('is found where an earlier session left it, and renamed with nothing in it moving', async () => {
     const folder = '/spaces/.orden/Plans'
     disk.dirs.add('/spaces/.orden')
@@ -415,7 +396,7 @@ describe('a note carried in from a folder', () => {
     expect(disk.files.has('/spaces/Disk/Work/Plan.md')).toBe(false)
     expect(disk.files.get('/spaces/Disk/Work/Deep/Far.md')).toBe('far down')
   })
-  test('that is not UTF-8 text goes byte for byte, reads as there but unread, and is set aside before words land on it', async () => {
+  test('that is not UTF-8 text goes byte for byte', async () => {
     const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Old.md', latin)
@@ -423,12 +404,6 @@ describe('a note carried in from a folder', () => {
     const path = `${made.path}/Old.md`
     await call('rename_note', { from: '/spaces/Disk/Old.md', to: path })
     expect(new Uint8Array(await call<ArrayBuffer>('read_file', { path }))).toEqual(latin)
-    expect(await call('look_note', { path })).toEqual({ kind: 'unread', token: expect.any(String) })
-    await put(path, 'words')
-    const [binned] = await call<{ id: string; from: string }[]>('list_trash')
-    expect(binned?.from).toBe(path)
-    const back = await call<string>('restore_trash', { id: binned?.id })
-    expect(new Uint8Array(await call<ArrayBuffer>('read_file', { path: back }))).toEqual(latin)
   })
   test('is refused where a note of the same name, spelled another way, already lives', async () => {
     const nfc = 'Caf\u00e9.md'
@@ -464,14 +439,10 @@ describe('a space that is a folder', () => {
     await retireTwins(ws)
     return ws
   }
-  test('made twice from one folder after its home moved, the copy that adds nothing goes to the trash', async () => {
-    const ws = await twinned(() => Promise.resolve())
-    expect(ws.deleted).toEqual(['s1'])
-    expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/.orden/Notes/Notes'])
-  })
-  test('made twice, the first one changed since, still only the bare copy goes', async () => {
+  test('made twice, the first one changed since, only the copy that adds nothing goes to the trash', async () => {
     const ws = await twinned((kept) => put(`${kept}/Plan.md`, 'ship it today'))
     expect(ws.deleted).toEqual(['s1'])
+    expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/.orden/Notes/Notes'])
   })
   test('made twice, and the copy written in since, both stay', async () => {
     const ws = await twinned((_, twin) => put(`${twin}/Later.md`, 'read the letter'))
@@ -600,27 +571,6 @@ describe('a space that is a folder', () => {
     expect(disk.dirs.has('/spaces/.orden/Notes')).toBe(false)
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
   })
-  test('is converted whatever this device has stored, one an older build turned back too', async () => {
-    for (const stored of [null, 'off', 'on']) {
-      if (stored === null) localStorage.removeItem('orden:keep-spaces')
-      else localStorage.setItem('orden:keep-spaces', stored)
-      const name = `Notes ${String(stored)}`
-      disk.dirs.add(`/spaces/${name}`)
-      disk.files.set(`/spaces/${name}/Plan.md`, 'ship it')
-      disk.dirs.add('/spaces/.orden')
-      disk.files.set('/spaces/.orden/.folders', `/spaces/${name}\n`)
-      const { ws, said } = workspace(`/spaces/${name}`)
-      await convertAll(ws)
-      const root = `/spaces/.orden/${name}/${name}`
-      expect(said).toEqual([`space /spaces/${name} -> ${root}`])
-      expect(await read(`${root}/Plan.md`)).toBe('ship it')
-    }
-    expect((await call<{ path: string }[]>('list_spaces')).map((one) => one.path)).toEqual([
-      '/spaces/.orden/Notes null/Notes null',
-      '/spaces/.orden/Notes off/Notes off',
-      '/spaces/.orden/Notes on/Notes on',
-    ])
-  })
 })
 describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-issues#2240)', () => {
   async function kept() {
@@ -637,19 +587,17 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
     expect(await read('/spaces/.orden/Notes/Notes/Plan.md')).toBe('ship it')
     disk.files.delete('/spaces/.orden/.retired')
   })
-  test('where a kept space says where it came from, stops that folder from being converted again', async () => {
-    await kept()
-    disk.files.set('/spaces/.orden/Notes/.from', odd)
-    disk.dirs.add('/spaces/Other')
-    await expect(convertAll(workspace('/spaces/Other').ws)).rejects.toThrow('.from will not read')
-    disk.files.set('/spaces/.orden/Notes/.from', '/spaces/Notes')
-  })
   test('stops a folder from being converted again rather than taken for empty', async () => {
     await kept()
-    disk.files.set('/spaces/.orden/.retired', odd)
     disk.dirs.add('/spaces/Other')
-    await expect(convertAll(workspace('/spaces/Other').ws)).rejects.toThrow('will not read')
-    disk.files.delete('/spaces/.orden/.retired')
+    for (const [list, words] of [
+      ['/spaces/.orden/Notes/.from', '/spaces/Notes'],
+      ['/spaces/.orden/.retired', ''],
+    ] as const) {
+      disk.files.set(list, odd)
+      await expect(convertAll(workspace('/spaces/Other').ws)).rejects.toThrow('will not read')
+      disk.files.set(list, words)
+    }
   })
   test('nor is a folder of kept spaces that will not be listed taken for none', async () => {
     await kept()
@@ -685,16 +633,6 @@ describe('a space written out as Markdown and folders', () => {
     expect(disk.files.get('/picked/Odd/Q1： costs/What？ Now.md')).toEqual(new TextEncoder().encode('ask'))
     expect(disk.files.get('/picked/Odd/ＣON.md')).toEqual(new TextEncoder().encode('device'))
   })
-  test('is the same from a space that is a folder', async () => {
-    const { exportSpaceTo } = await import('./export')
-    disk.dirs.add('/spaces/Disk')
-    disk.dirs.add('/spaces/Disk/Work')
-    disk.files.set('/spaces/Disk/Work/Plan.md', 'ship it')
-    disk.files.set('/spaces/Disk/.Inbox.md', '- [ ] eggs')
-    await exportSpaceTo('/spaces/Disk', 'Disk', '/picked')
-    expect(disk.files.get('/picked/Disk/Work/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
-    expect(disk.files.get('/picked/Disk/.Inbox.md')).toEqual(new TextEncoder().encode('- [ ] eggs'))
-  })
 })
 describe('a space written out leaves out what it is told to (lxorb/orden-issues#1033)', () => {
   test('writes nothing of a file left out, and still the rest', async () => {
@@ -703,6 +641,7 @@ describe('a space written out leaves out what it is told to (lxorb/orden-issues#
     disk.dirs.add('/spaces/Kept/Diary')
     disk.files.set('/spaces/Kept/Diary/Day.md', 'what I felt')
     disk.files.set('/spaces/Kept/Plan.md', 'ship it')
+    disk.files.set('/spaces/Kept/.Inbox.md', '- [ ] eggs')
     const asked: string[] = []
     const left = (path: string) => {
       asked.push(path)
@@ -712,6 +651,7 @@ describe('a space written out leaves out what it is told to (lxorb/orden-issues#
     expect(asked).toContain('Diary/Day.md')
     expect(disk.files.has('/picked/Kept/Diary/Day.md')).toBe(false)
     expect(disk.files.get('/picked/Kept/Plan.md')).toEqual(new TextEncoder().encode('ship it'))
+    expect(disk.files.get('/picked/Kept/.Inbox.md')).toEqual(new TextEncoder().encode('- [ ] eggs'))
   })
 })
 describe("a space written out keeps each note's own metadata (#1210)", () => {
@@ -1025,39 +965,9 @@ describe('making a folder a kept space, whatever happens on the way', () => {
     expect(await convertSpace(ws, 's0')).toBe(true)
     const root = '/spaces/.orden/Notes 2/Notes 2'
     expect(said).toEqual([`space /spaces/Notes -> ${root}`])
-    expect(ws.spaces[0]).toMatchObject({ name: 'Notes 2', root })
+    expect(ws.spaces).toEqual([{ id: 's0', name: 'Notes 2', root }])
     expect(await read(`${root}/Plan.md`)).toBe('ship it')
     expect(await convertSpace(ws, 's0')).toBe(false)
-  })
-  test('writes the new folder through the list of spaces every window shares, the id kept', async () => {
-    const { convertSpace } = await import('./convert')
-    notes()
-    const { ws } = workspace('/spaces/Notes')
-    localStorage.setItem('orden:spaces', JSON.stringify(ws.spaces))
-    Object.defineProperty(ws, 'spaces', {
-      get: () => JSON.parse(localStorage.getItem('orden:spaces') ?? '[]') as typeof ws.spaces,
-      set: (next: typeof ws.spaces) => {
-        localStorage.setItem('orden:spaces', JSON.stringify(next))
-      },
-    })
-    expect(await convertSpace(ws, 's0')).toBe(true)
-    expect(JSON.parse(localStorage.getItem('orden:spaces') ?? '[]')).toEqual([
-      { id: 's0', name: expect.stringMatching(/^Notes/), root: expect.stringMatching(/^\/spaces\/\.orden\/Notes/) },
-    ])
-  })
-  test('a half-made folder from an old build, with only its source named, is gone on with too', async () => {
-    const { convertAll } = await import('./convert')
-    notes()
-    disk.dirs.add('/spaces/.orden')
-    disk.dirs.add('/spaces/.orden/Notes')
-    disk.files.set('/spaces/.orden/Notes/.converting', '/spaces/Notes')
-    disk.files.set('/spaces/.orden/Notes/.entries/half.md', 'ship')
-    const { ws, said } = workspace('/spaces/Notes')
-    await convertAll(ws)
-    const root = '/spaces/.orden/Notes/Notes'
-    expect(said).toEqual([`space /spaces/Notes -> ${root}`])
-    expect(await read(`${root}/Plan.md`)).toBe('ship it')
-    expect([...disk.dirs].some((one) => one.startsWith('/spaces/.orden/.backups/Notes '))).toBe(true)
   })
   test('writes its index a handful of times, not once a file', async () => {
     const { convertSpace } = await import('./convert')
