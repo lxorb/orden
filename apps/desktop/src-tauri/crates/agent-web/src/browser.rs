@@ -45,6 +45,7 @@ pub fn answer(
     app: &AppHandle,
     caller: &Caller,
     verb: Verb,
+    tab: Option<&str>,
     since: orden_agents::stop::Since,
 ) -> Answer {
     if !caller.holds(Scope::Browser) && !caller.holds(Scope::BrowserReader) {
@@ -69,7 +70,7 @@ pub fn answer(
                 ),
             ),
         },
-        verb => on_a_tab(app, caller, verb, since),
+        verb => on_a_tab(app, caller, verb, tab, since),
     }
 }
 fn tabs_of(app: &AppHandle, caller: &Caller) -> Answer {
@@ -232,17 +233,18 @@ fn on_a_tab(
     app: &AppHandle,
     caller: &Caller,
     verb: Verb,
+    tab: Option<&str>,
     since: orden_agents::stop::Since,
 ) -> Answer {
     let name = verb.name();
-    let Some(tab) = tab_of(&verb) else {
+    let Some(tab) = tab else {
         return bad(format!("{name} needs a tab"));
     };
     let lets_through = matches!(
         verb,
         Verb::Dialog(_) | Verb::Console(_) | Verb::Network(_) | Verb::Takeover(_) | Verb::Show(_)
     );
-    on_tab(app, caller, &tab, name, since, lets_through, |place, page| {
+    on_tab(app, caller, tab, name, since, lets_through, |place, page| {
         act(Doing { app, caller, place, page }, verb)
     })
 }
@@ -287,36 +289,6 @@ fn seen(limits: Option<&(Grant, Store)>, held: Option<Dialog>) -> Option<Dialog>
         }
         one
     })
-}
-fn tab_of(verb: &Verb) -> Option<String> {
-    Some(
-        match verb {
-            Verb::Navigate(one) => &one.tab,
-            Verb::Wait(one) => &one.tab,
-            Verb::Snapshot(one) => &one.tab,
-            Verb::Find(one) => &one.tab,
-            Verb::Read(one) => &one.tab,
-            Verb::Click(one) => &one.tab,
-            Verb::Type(one) => &one.tab,
-            Verb::Press(one) => &one.tab,
-            Verb::Scroll(one) => &one.tab,
-            Verb::Select(one) => &one.tab,
-            Verb::FillForm(one) => &one.tab,
-            Verb::Hover(one) => &one.tab,
-            Verb::Drag(one) => &one.tab,
-            Verb::Upload(one) => &one.tab,
-            Verb::Screenshot(one) => &one.tab,
-            Verb::Console(one) => &one.tab,
-            Verb::Network(one) => &one.tab,
-            Verb::Evaluate(one) => &one.tab,
-            Verb::Dialog(one) => &one.tab,
-            Verb::Storage(one) => &one.tab,
-            Verb::Show(one) => &one.tab,
-            Verb::Takeover(one) => &one.tab,
-            _ => return None,
-        }
-        .clone(),
-    )
 }
 fn acted(page: &Page<'_>) -> Answer {
     Answer::ok(Acted { url: page.url(), opened: page.opened() })

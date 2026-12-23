@@ -191,10 +191,7 @@ impl Page<'_> {
     pub fn may_press(&self, key: &Key) -> Result<(), Answer> {
         if let Some(facts) = self.active_facts()? {
             if facts.picker() && key.opens_a_picker() {
-                return Err(Answer::error(
-                    Code::BadArguments,
-                    "that key would open a list of the engine's own: use browser_select or browser_fill_form",
-                ));
+                return Err(bad("that key would open a list of the engine's own: use browser_select or browser_fill_form"));
             }
             if facts.password() && key.changes_words() && !self.may_touch_credentials() {
                 return Err(Answer::error(
