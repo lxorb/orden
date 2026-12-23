@@ -7,6 +7,7 @@ vi.mock('../../platform/src/api', async (original) => ({
   deviceName: () => machine.name,
 }))
 const { viewport } = await import('../../ui-kit/src/api')
+const { gate } = await import('./gate.svelte')
 const { setup } = await import('./setup-state.svelte')
 const Setup = (await import('./Setup.svelte')).default
 let close: (() => void) | undefined
@@ -14,7 +15,7 @@ afterEach(() => {
   close?.()
   close = undefined
   document.body.innerHTML = ''
-  setup.showing = false
+  gate.showing = false
   viewport.device = 'desktop'
   localStorage.clear()
 })
@@ -55,7 +56,7 @@ describe('the setup on a mobile device', () => {
     const target = opened('phone', 'iPhone')
     button(target, 'Got it')?.click()
     flushSync()
-    expect(setup.showing).toBe(false)
+    expect(gate.showing).toBe(false)
     expect(localStorage.getItem('orden:setup')).toBe('"done"')
   })
   test('runs as before on a computer', () => {
@@ -81,7 +82,7 @@ describe('the first screen of a phone app (#2286)', () => {
     const target = opened('phone', 'Android phone', 'notes')
     button(target, 'Use without an account')?.click()
     flushSync()
-    expect(setup.showing).toBe(false)
+    expect(gate.showing).toBe(false)
     expect(localStorage.getItem('orden:setup')).toBe('"done"')
   })
   test('asks the apps that need the account for it, with no way round', () => {

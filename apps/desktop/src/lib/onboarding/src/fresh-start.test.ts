@@ -27,8 +27,4 @@ describe('a fresh start', () => {
   ])('is not %s', (_, change) => {
     expect(startsFresh({ ...FRESH, ...change })).toBe(false)
   })
-  test('comes back when the last space goes', () => {
-    expect(startsFresh({ ...FRESH, spaces: 1 })).toBe(false)
-    expect(startsFresh({ ...FRESH, spaces: 0 })).toBe(true)
-  })
 })

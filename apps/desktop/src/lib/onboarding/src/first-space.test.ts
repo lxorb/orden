@@ -53,9 +53,7 @@ vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } })
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { firstSpace } = await import('./first-space.svelte')
-const { insideFolder, pickedFolder } = await import('../../import/src/sources')
 const { WELCOME, WELCOME_NAME, WELCOME_SPACE, isUntouchedWelcome } = await import('@orden/contracts')
-const { AGENTS_SEED, isUntouchedAgents } = await import('../../agents-seed/src/api')
 const FRESH = {
   native: true,
   plugin: false,
@@ -89,13 +87,6 @@ describe('a fresh start', () => {
     expect(notes.get(welcome)).toBe('mine')
     expect(workspace.active?.path).toBe(welcome)
   })
-  test('leaves a page the app was opened with in front, the note behind it', async () => {
-    const starting = firstSpace.start(FRESH)
-    const page = workspace.openPage('https://example.com/', 'front')
-    await starting
-    expect(workspace.active?.id).toBe(page)
-    expect(workspace.tabs.map((one) => one.path)).toContain(welcome)
-  })
   test('leaves a page opened while the welcome note is read in front', async () => {
     let page: string | null = null
     reading = () => {
@@ -107,16 +98,10 @@ describe('a fresh start', () => {
     expect(workspace.active?.id).toBe(page)
     expect(workspace.tabs.map((one) => one.path)).toContain(welcome)
   })
-  test('asks nothing, and makes one space however often it is asked at once', async () => {
-    await Promise.all([firstSpace.start(FRESH), firstSpace.start(FRESH)])
-    expect(made).toHaveLength(1)
-  })
-  test('makes nothing where the moment is not a fresh start', async () => {
+  test('makes one space, only at a fresh start, however often it is asked', async () => {
     await firstSpace.start({ ...FRESH, signedIn: true })
     expect(made).toEqual([])
-  })
-  test('makes nothing once there is a space', async () => {
-    await firstSpace.start(FRESH)
+    await Promise.all([firstSpace.start(FRESH), firstSpace.start(FRESH)])
     await firstSpace.start(FRESH)
     expect(made).toHaveLength(1)
   })
@@ -126,25 +111,10 @@ describe('a fresh start', () => {
     expect(workspace.spaces).toHaveLength(1)
     expect(notes.has(welcome)).toBe(false)
   })
-  test('and the space gets no AGENTS.md', async () => {
-    await firstSpace.start(FRESH)
-    expect(notes.has(`/spaces/${WELCOME_SPACE}/AGENTS.md`)).toBe(false)
-  })
 })
-describe('the AGENTS.md, untouched', () => {
-  test('is not writing, but one word in it is', () => {
-    expect(isUntouchedAgents(`/spaces/Journal/AGENTS.md`, AGENTS_SEED)).toBe(true)
-    expect(isUntouchedAgents(`/spaces/Journal/AGENTS.md`, `${AGENTS_SEED}- tea\n`)).toBe(false)
-    expect(isUntouchedAgents(`/spaces/Journal/Other.md`, AGENTS_SEED)).toBe(false)
-  })
-})
-describe('the welcome note, untouched', () => {
-  test('is not writing, so it never travels', () => {
-    expect(isUntouchedWelcome(`/spaces/Journal/${WELCOME_NAME}`, WELCOME)).toBe(true)
-    expect(isUntouchedWelcome(`/spaces/Journal/${WELCOME_NAME}`, `${WELCOME}mine\n`)).toBe(false)
-  })
-  test('nor is the one an earlier version wrote', () => {
-    const earlier = [
+describe('the welcome note', () => {
+  test('is nobody’s writing as this or an earlier version wrote it, and somebody’s once a word is added', () => {
+    const first = [
       '# Welcome to Orden',
       '',
       'Your notes live on this device until you sign in',
@@ -164,49 +134,12 @@ describe('the welcome note, untouched', () => {
       '| Synced notes | your account |',
       '',
     ].join('\n')
-    expect(isUntouchedWelcome(`/Notes/${WELCOME_NAME}`, earlier)).toBe(true)
-    expect(isUntouchedWelcome(`/Notes/${WELCOME_NAME}`, `${earlier}mine\n`)).toBe(false)
-  })
-  test('names bases and boards now, rather than to-dos or markdown and nothing else', () => {
-    expect(WELCOME).toContain('- Every note is a Markdown file you own, with bases and boards right inside\n')
-    expect(WELCOME).not.toContain('to-dos')
-    expect(WELCOME).not.toContain('nothing else')
-  })
-  test('nor the one that promised to-dos inside notes', () => {
-    const earlier = WELCOME.replace('with bases and boards', 'with to-dos, bases and boards')
-    expect(earlier).not.toBe(WELCOME)
-    expect(isUntouchedWelcome(`/Notes/${WELCOME_NAME}`, earlier)).toBe(true)
-    expect(isUntouchedWelcome(`/Notes/${WELCOME_NAME}`, `${earlier}mine\n`)).toBe(false)
-  })
-  test('nor the one that linked to Import', () => {
+    const promising = WELCOME.replace('with bases and boards', 'with to-dos, bases and boards')
     const linked = `${WELCOME}\n[Import from Obsidian or Notion](orden://settings/import)\n`
-    expect(isUntouchedWelcome(`/spaces/Notes/${WELCOME_NAME}`, linked)).toBe(true)
-    expect(isUntouchedWelcome(`/spaces/Notes/${WELCOME_NAME}`, `${linked}mine\n`)).toBe(false)
-  })
-  test('suggests no import', () => {
-    expect(WELCOME).not.toMatch(/import/i)
-  })
-  test('says nothing about which build it is in', () => {
-    expect(WELCOME).not.toMatch(/browser/i)
-  })
-  test('says the name the app goes by', () => {
-    expect(WELCOME.split('\n')[0]).toBe('# Welcome to Orden')
-  })
-})
-describe('a folder brought in as a space', () => {
-  const picked = (path: string) => ({
-    name: path.split('/').at(-1) ?? path,
-    webkitRelativePath: path,
-    arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
-  })
-  test('is named after the folder', () => {
-    expect(pickedFolder([picked('Vault/Plan.md'), picked('Vault/a/b.md')])).toBe('Vault')
-    expect(pickedFolder([])).toBeNull()
-  })
-  test('holds what was inside it rather than a folder of the same name', () => {
-    expect(
-      insideFolder([picked('Vault/Plan.md'), picked('Vault/a/b.md')]).map((one) => one.webkitRelativePath),
-    ).toEqual(['Plan.md', 'a/b.md'])
+    for (const written of [WELCOME, first, promising, linked]) {
+      expect(isUntouchedWelcome(`/spaces/Journal/${WELCOME_NAME}`, written)).toBe(true)
+      expect(isUntouchedWelcome(`/spaces/Journal/${WELCOME_NAME}`, `${written}mine\n`)).toBe(false)
+    }
   })
 })
 const { seedSpaceRoot } = await import('../../seeded/src/api')

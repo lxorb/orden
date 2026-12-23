@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
 
 const { account } = await import('../../accounts/src/api')
+const { gate } = await import('./gate.svelte')
 const { setup } = await import('./setup-state.svelte')
 const AccountStep = (await import('./AccountStep.svelte')).default
 const AppearanceStep = (await import('./AppearanceStep.svelte')).default
@@ -11,7 +12,7 @@ afterEach(() => {
   close?.()
   document.body.innerHTML = ''
   account.step = 'email'
-  setup.showing = false
+  gate.showing = false
   localStorage.clear()
 })
 describe('the log in during setup', () => {
@@ -72,7 +73,7 @@ describe('a code taken in', () => {
     try {
       entering(() => Promise.resolve(true), { phone: true })
       await elapse(2000)
-      expect(setup.showing).toBe(false)
+      expect(gate.showing).toBe(false)
       expect(localStorage.getItem('orden:setup')).toBe('"done"')
     } finally {
       account.verify = code

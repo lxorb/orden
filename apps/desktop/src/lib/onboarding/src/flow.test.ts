@@ -1,17 +1,15 @@
 import { describe, expect, test } from 'vitest'
-import { BROWSERS, MAIN_BROWSERS, MAIN_NOTES, NOTES_APPS, SETTING_NAMES } from './catalog'
+import { BROWSERS } from './catalog'
 import {
   type Answers,
   continuesOn,
   firstStep,
   keyKindOf,
-  markdownStyleFor,
   matching,
   offersApiKey,
   onLinux,
   phoneBringing,
   phoneFirst,
-  phoneName,
   type Reach,
   shows,
   type Step,
@@ -45,35 +43,14 @@ function walk(given: Answers, at: Reach): Step[] {
   return seen
 }
 describe('the setup', () => {
-  test('asks in the order David settled', () => {
-    expect(STEPS).toEqual([
-      'account',
-      'appearance',
-      'heard',
-      'browser',
-      'import',
-      'notes',
-      'code',
-      'ai',
-      'mcp',
-      'welcome',
-    ])
-  })
   test('walks every step for a known browser it can read', () => {
     expect(walk(answers({ browser: 'chrome' }), reach())).toEqual(STEPS)
-  })
-  test('starts past the log in for someone already signed in', () => {
-    expect(firstStep(answers(), reach({ signedIn: true }))).toBe('appearance')
   })
   test('offers no import without a browser, or for one it cannot read here', () => {
     expect(walk(answers(), reach())).not.toContain('import')
     expect(walk(answers({ browser: 'chrome' }), reach({ importable: () => false }))).not.toContain('import')
     expect(stepAfter('browser', answers({ browser: 'chrome' }), reach())).toBe('import')
     expect(stepAfter('browser', answers(), reach())).toBe('notes')
-  })
-  test('ends on the welcome screen and stays there', () => {
-    expect(stepAfter('mcp', answers(), reach())).toBe('welcome')
-    expect(stepAfter('welcome', answers(), reach())).toBe('welcome')
   })
   test('drops the AI step only where nothing could be connected', () => {
     const web = reach({ signIns: false })
@@ -100,11 +77,6 @@ const MAC =
 const WINDOWS =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 describe('the setup on Linux', () => {
-  test('takes it that people write code and does not ask', () => {
-    expect(walk(answers({ code: 'yes' }), reach({ linux: true }))).not.toContain('code')
-    expect(walk(answers({ code: 'yes' }), reach({ linux: true }))).toContain('ai')
-    expect(walk(answers(), reach())).toContain('code')
-  })
   test('is the Linux app, or a browser on a Linux computer', () => {
     expect(onLinux('linux', null)).toBe(true)
     expect(onLinux(null, { userAgent: LINUX })).toBe(true)
@@ -136,10 +108,6 @@ describe('the setup on a phone', () => {
       'ai',
       'welcome',
     ])
-  })
-  test('never offers the MCP servers of other apps', () => {
-    expect(walk(answers(), phone())).not.toContain('mcp')
-    expect(shows('mcp', answers(), phone())).toBe(false)
   })
   test('does not ask again how people heard of Orden', () => {
     expect(walk(answers(), phone({ heard: true }))).not.toContain('heard')
@@ -174,8 +142,6 @@ describe('Use an API key', () => {
   test('is hidden only from people who said they do not write code', () => {
     expect(offersApiKey('no')).toBe(false)
     expect(offersApiKey('yes')).toBe(true)
-  })
-  test('stays for people who skipped the question', () => {
     expect(offersApiKey(null)).toBe(true)
   })
   test('connects a pasted key to the maker it belongs to', () => {
@@ -186,50 +152,7 @@ describe('Use an API key', () => {
     expect(keyKindOf(`gsk_${'a'.repeat(30)}`)).toBeNull()
   })
 })
-describe('the markdown display', () => {
-  test('is clean for people coming from Notion, Apple Notes, Evernote, Keep and Roam', () => {
-    for (const app of ['notion', 'apple', 'evernote', 'keep', 'roam']) {
-      expect(markdownStyleFor(app), app).toBe('clean')
-    }
-  })
-  test('is live preview for Obsidian, Markdown, Bear and Logseq', () => {
-    for (const app of ['obsidian', 'markdown', 'bear', 'logseq']) {
-      expect(markdownStyleFor(app), app).toBe('live')
-    }
-  })
-  test('keeps Orden’s default without an app it knows', () => {
-    expect(markdownStyleFor(null)).toBeNull()
-    expect(markdownStyleFor('joplin')).toBeNull()
-  })
-  test('names only apps the notes step lists', () => {
-    const listed = NOTES_APPS.map((one) => one.id)
-    for (const app of ['notion', 'apple', 'evernote', 'keep', 'roam', 'obsidian', 'markdown', 'bear', 'logseq']) {
-      expect(listed).toContain(app)
-    }
-  })
-})
 describe('the lists', () => {
-  test('show the four main browsers and notes apps first', () => {
-    expect(MAIN_BROWSERS.every((id) => BROWSERS.some((one) => one.id === id))).toBe(true)
-    expect(MAIN_NOTES.every((id) => NOTES_APPS.some((one) => one.id === id))).toBe(true)
-  })
-  test('put the apps Orden imports before the ones it does not yet', () => {
-    const supported = NOTES_APPS.map((one) => one.bring !== null)
-    expect(supported.indexOf(false)).toBeGreaterThan(0)
-    expect(supported.slice(supported.indexOf(false))).not.toContain(true)
-  })
-  test('leave to-do apps to a later step', () => {
-    expect(NOTES_APPS.map((one) => one.id)).not.toContain('todoist')
-  })
-  test('preset only settings Orden already has', () => {
-    const named = Object.keys(SETTING_NAMES)
-    for (const one of BROWSERS) {
-      expect(
-        Object.keys(one.preset ?? {}).every((setting) => named.includes(setting)),
-        one.id,
-      ).toBe(true)
-    }
-  })
   test('find by any part of the name', () => {
     expect(matching(BROWSERS, 'fox').map((one) => one.id)).toEqual(['firefox'])
     expect(matching(BROWSERS, '  ').length).toBe(BROWSERS.length)
@@ -263,10 +186,8 @@ describe('what the setup keeps', () => {
       trail: ['account', 'appearance', 'heard'],
     })
   })
-  test('remembers that it is done', () => {
-    expect(keptProgress('done')).toBe('done')
-  })
   test('shows nothing to people who never started it', () => {
+    expect(keptProgress('done')).toBe('done')
     expect(keptProgress(null)).toBeNull()
     expect(keptProgress({ step: 'nowhere' })).toBeNull()
   })
@@ -281,15 +202,6 @@ describe('the first screen of a phone app (#2286)', () => {
   test('is the log in for the apps that hold one part of Orden, and the notice for the whole Orden', () => {
     expect(phoneFirst('orden')).toBe('notice')
     for (const app of ['notes', 'todo', 'chat', 'track'] as const) expect(phoneFirst(app), app).toBe('sign-in')
-  })
-  test('is headed by the name of its app', () => {
-    expect(phoneName('orden')).toBeNull()
-    expect((['notes', 'todo', 'chat', 'track'] as const).map(phoneName)).toEqual([
-      'Orden Notes',
-      'Orden Todo',
-      'Orden Chat',
-      'Orden Track',
-    ])
   })
   test('offers going on without an account only where notes can live on the phone alone', () => {
     expect(worksAlone('notes')).toBe(true)

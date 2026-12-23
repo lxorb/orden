@@ -34,7 +34,7 @@ export function readProgress(): Kept {
 export function waitForAccount(): void {
   keepJson(PROGRESS_KEY, 'waiting')
 }
-export function keepProgress(progress: Progress | 'done'): void {
+export function keepProgress(progress: Progress): void {
   keepJson(PROGRESS_KEY, progress)
 }
 function requested(): string[] {

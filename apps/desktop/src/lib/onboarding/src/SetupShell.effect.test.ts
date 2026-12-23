@@ -9,7 +9,7 @@ afterEach(() => {
   close?.()
   close = undefined
   document.body.innerHTML = ''
-  setup.showing = false
+  gate.showing = false
   localStorage.clear()
 })
 function shown(component: Component): HTMLElement {

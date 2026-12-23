@@ -10,7 +10,7 @@ import { isMobile, isNative, platform } from '../../platform/src/api'
 import { visitorOf } from '../../showcase/src/api'
 import { stepped } from '../../usage/src/api'
 
-export interface Issue {
+interface Issue {
   id: number
   text: string
 }
@@ -28,12 +28,6 @@ class Setup {
   connected = $state(false)
   mcp = $state.raw<readonly unknown[]>([])
   mcpFound = $state(false)
-  get showing(): boolean {
-    return gate.showing
-  }
-  set showing(on: boolean) {
-    gate.showing = on
-  }
   private trail: Step[] = []
   private told = 0
   resume() {
@@ -68,7 +62,7 @@ class Setup {
     })
   }
   begin(signedIn: boolean) {
-    if (readProgress() === 'done' || this.showing) return
+    if (readProgress() === 'done' || gate.showing) return
     this.signedIn = signedIn
     this.answers = blank()
     this.assumeCoding()
@@ -82,7 +76,7 @@ class Setup {
   private open(step: Step, trail: Step[] = [step]) {
     this.step = step
     this.trail = trail
-    this.showing = true
+    gate.showing = true
     this.keep()
     stepped(`setup-${step}`)
   }
@@ -158,8 +152,7 @@ class Setup {
     if (text) this.issues = [...this.issues, { id: ++this.told, text }]
   }
   finish() {
-    this.showing = false
-    keepProgress('done')
+    gate.finish()
     stepped('setup-finished')
   }
   showAround() {
@@ -170,7 +163,7 @@ class Setup {
     stepped('setup-guide')
   }
   private keep() {
-    if (this.showing)
+    if (gate.showing)
       keepProgress({ step: this.step, answers: this.answers, trail: this.trail, signedIn: this.signedIn })
   }
 }

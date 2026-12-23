@@ -16,6 +16,7 @@ const mcpPort = () =>
     picker: () => import('../test/FakeMcpImport.svelte'),
   })
 let unprovide = mcpPort()
+const { gate } = await import('./gate.svelte')
 const { setup } = await import('./setup-state.svelte')
 const { stepAfter } = await import('./flow')
 const McpStep = (await import('./McpStep.svelte')).default
@@ -30,7 +31,7 @@ afterEach(() => {
   close?.()
   close = undefined
   document.body.innerHTML = ''
-  setup.showing = false
+  gate.showing = false
   setup.mcp = []
   setup.mcpFound = false
   localStorage.clear()
