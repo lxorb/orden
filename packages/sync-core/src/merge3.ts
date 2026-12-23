@@ -1,4 +1,4 @@
-import { edits, wordEdits } from './diff'
+import { edits, remembering, wordEdits } from './diff'
 
 export interface Span {
   from: number
@@ -301,23 +301,47 @@ function counted(text: string): Map<string, number> {
   for (const word of text.split(/\s+/)) if (word) counts.set(word, (counts.get(word) ?? 0) + 1)
   return counts
 }
-function wordsHeld(base: string, once: string, other: string): boolean {
-  const before = counted(base)
-  const there = counted(other)
-  return [...counted(once)].every(
-    ([word, count]) => count <= (before.get(word) ?? 0) || count <= (there.get(word) ?? 0),
-  )
-}
+const NEARBY = 2_000
+const MOST_READ = 1_000 * (2 * NEARBY) ** 2
 function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], other: string): Edit[] {
-  const whole = cost(edits(base, other, 'semantic'))
+  const changes = edits(base, other, 'semantic')
+  const named = (edit: Edit) => `${edit.from}:${edit.to}:${edit.insert}`
+  const said = new Set(others.map(named))
+  let left = MOST_READ
+  let first = 0
+  let words: { base: Map<string, number>; other: Map<string, number> } | null = null
   return side.filter((edit) => {
-    if (!besideACopy(base, edit) || others.some((one) => sameEdit(one, edit))) return true
-    const once = applied(base, [edit])
-    const rest = cost(edits(once, other, 'semantic'))
-    return rest + cost([edit]) !== whole || !wordsHeld(base, once, other)
+    if (!besideACopy(base, edit) || said.has(named(edit))) return true
+    while ((changes[first]?.to ?? Infinity) < edit.from - NEARBY) first++
+    let last = first
+    while ((changes[last]?.from ?? Infinity) <= edit.to + NEARBY) last++
+    const near = changes.slice(first, last)
+    const whole = cost(near)
+    if (whole < cost([edit])) return true
+    const from = Math.max(0, Math.min(edit.from - NEARBY, near[0]?.from ?? 0))
+    const passage = base.slice(from, Math.max(edit.to + NEARBY, near.at(-1)?.to ?? 0))
+    if (passage.length ** 2 > left) return true
+    left -= passage.length ** 2
+    const passageWith = (list: readonly Edit[]) =>
+      applied(
+        passage,
+        list.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
+      )
+    const once = passageWith([edit])
+    if (cost(edits(once, passageWith(near), 'semantic')) + cost([edit]) !== whole) return true
+    words ??= { base: counted(base), other: counted(other) }
+    const { base: inBase, other: inOther } = words
+    const before = counted(passage)
+    return [...counted(once)].some(([word, count]) => {
+      const more = count - (before.get(word) ?? 0)
+      return more > 0 && (inBase.get(word) ?? 0) + more > (inOther.get(word) ?? 0)
+    })
   })
 }
 export function analyse(base: string, local: string, remote: string): Analysis {
+  return remembering(() => analysed(base, local, remote))
+}
+function analysed(base: string, local: string, remote: string): Analysis {
   const roughMine = edits(base, local, 'semantic')
   const roughTheirs = edits(base, remote, 'semantic')
   const finerMine = apart(base, roughMine, roughTheirs)
@@ -395,7 +419,7 @@ function joined(base: string, runs: readonly Run[], sides: readonly (readonly Ed
   let last: Run | null = null
   for (const run of runs) {
     if (!run.text) continue
-    if (last && /\S$/.test(out) && /^\S/.test(run.text)) {
+    if (last && /\S/.test(last.text.slice(-1)) && /^\S/.test(run.text)) {
       const end = last.at + last.text.length - 1
       const places = sides.map((side) => [placeIn(side, last ?? run, end), placeIn(side, run, run.at)] as const)
       const found = (which: 0 | 1) => places.some((place) => place[which] !== null)
@@ -482,9 +506,10 @@ export function mergedOn(base: string, local: string, remote: string): string {
   const analysis = analyse(base, local, remote)
   const mine = [...analysis.alone.local, ...analysis.meetings.flatMap((one) => one.local)]
   const theirs = [...analysis.alone.remote, ...analysis.meetings.flatMap((one) => one.remote)]
+  const placed = new Map([...theirs].reverse().map((edit) => [`${edit.from}:${edit.to}`, edit]))
   const told = new Map<Edit, Edit | null>()
   for (const one of mine) {
-    const other = theirs.find((edit) => edit.from === one.from && edit.to === one.to)
+    const other = placed.get(`${one.from}:${one.to}`)
     if (!other) continue
     const [shorter, longer] = one.insert.length <= other.insert.length ? [one, other] : [other, one]
     if (heldIn(shorter.insert, longer.insert)) {

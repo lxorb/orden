@@ -3,11 +3,9 @@ import {
   DIFF_DELETE,
   DIFF_EQUAL,
   DIFF_INSERT,
-  diffCharsToLines,
   diffCleanupEfficiency,
   diffCleanupMerge,
   diffCleanupSemantic,
-  diffLinesToChars,
   diffMain,
   type Diff,
 } from 'diff-match-patch-es'
@@ -15,12 +13,16 @@ import type { Edit, Span } from './merge3'
 import { charAt, charBefore, isWordChar, tokens, wordEnd, wordStart } from './words'
 
 const MOST_DIFFED = 5_000
+const MOST_STEPS = 10_000_000
 const UNCLOCKED = { diffTimeout: 0 }
+interface Room {
+  characters: number
+}
 function leads(text: string, at: number): boolean {
   const code = text.charCodeAt(at)
   return code >= 0xd800 && code <= 0xdbff
 }
-function characters(old: string, now: string): Diff[] {
+function characters(old: string, now: string, room: Room): Diff[] {
   const middle = fold(old, now)
   if (!middle) return old ? [[DIFF_EQUAL, old]] : []
   const before = old.slice(middle.from, middle.to)
@@ -29,16 +31,111 @@ function characters(old: string, now: string): Diff[] {
   if (before.length > MOST_DIFFED || middle.insert.length > MOST_DIFFED) {
     if (before) out.push([DIFF_DELETE, before])
     if (middle.insert) out.push([DIFF_INSERT, middle.insert])
-  } else {
+  } else if (before.length * middle.insert.length <= room.characters) {
+    room.characters -= before.length * middle.insert.length
     out.push(...diffMain(before, middle.insert, UNCLOCKED, false))
+  } else {
+    out.push(...compared(before.match(/\s+|\S+/g) ?? [], middle.insert.match(/\s+|\S+/g) ?? []))
   }
   if (middle.to < old.length) out.push([DIFF_EQUAL, old.slice(middle.to)])
   return out
 }
-function tidied(old: string, now: string): Diff[] {
+type Pair = readonly [number, number]
+function middleOf(old: Int32Array, now: Int32Array): { split: Pair; met: boolean } {
+  const [n, m] = [old.length, now.length]
+  const most = Math.min(n + m, Math.ceil(MOST_STEPS / (n + m)))
+  const zero = most + 1
+  const [front, back] = [new Int32Array(2 * zero + 1).fill(-1), new Int32Array(2 * zero + 1).fill(-1)]
+  front[zero + 1] = back[zero + 1] = 0
+  let furthest: Pair = [0, 0]
+  for (let depth = 0; depth <= most; depth++) {
+    for (const mine of [front, back]) {
+      const theirs = mine === front ? back : front
+      for (let k = -depth; k <= depth; k += 2) {
+        const [down, right] = [mine[zero + k + 1] ?? -1, (mine[zero + k - 1] ?? -1) + 1]
+        let at = k === -depth || (k !== depth && right <= down) ? down : right
+        let other = at - k
+        while (
+          at < n &&
+          other < m &&
+          (mine === front ? old[at] === now[other] : old[n - 1 - at] === now[m - 1 - other])
+        ) {
+          at++
+          other++
+        }
+        mine[zero + k] = at
+        if (at > n || other > m) continue
+        if (at + (theirs[zero + n - m - k] ?? -1) >= n) {
+          return { split: mine === front ? [at, other] : [n - at, m - other], met: true }
+        }
+        if (mine === front && at + other > furthest[0] + furthest[1]) furthest = [at, other]
+      }
+    }
+  }
+  return { split: furthest, met: false }
+}
+function heldIn(list: Int32Array, others: Int32Array): number[] {
+  const there = new Set(others)
+  return [...list.keys()].filter((at) => there.has(list[at] ?? -1))
+}
+function matches(old: Int32Array, now: Int32Array, all: boolean): Pair[] {
+  const out: Pair[] = []
+  const boxes = [{ at: 0, to: old.length, other: 0, until: now.length }]
+  for (let box = boxes.pop(); box; box = boxes.pop()) {
+    let { at, to, other, until } = box
+    const [mine, theirs] = [old.subarray(at, to), now.subarray(other, until)]
+    if (!mine.length || !theirs.length) continue
+    while (at < to && other < until && old[at] === now[other]) out.push([at++, other++])
+    while (at < to && other < until && old[to - 1] === now[until - 1]) {
+      to--
+      until--
+    }
+    if (at > box.at || to < box.to) {
+      boxes.push({ at: to, to: box.to, other: until, until: box.until }, { at, to, other, until })
+      continue
+    }
+    const { split, met } = middleOf(mine, theirs)
+    if (met || !all) {
+      const [x, y] = [at + split[0], other + split[1]]
+      boxes.push({ at: x, to, other: y, until }, { at, to: x, other, until: y })
+      continue
+    }
+    const [here, there] = [heldIn(mine, theirs), heldIn(theirs, mine)]
+    const left = Int32Array.from(here, (place) => mine[place] ?? -1)
+    const right = Int32Array.from(there, (place) => theirs[place] ?? -1)
+    for (const [one, two] of matches(left, right, false)) out.push([at + (here[one] ?? 0), other + (there[two] ?? 0)])
+  }
+  return out
+}
+function compared(old: readonly string[], now: readonly string[]): Diff[] {
+  const codes = new Map<string, number>()
+  const coded = (piece: string) => {
+    const code = codes.get(piece) ?? codes.size
+    codes.set(piece, code)
+    return code
+  }
+  const pairs = matches(Int32Array.from(old, coded), Int32Array.from(now, coded), true)
+  const out: Diff[] = []
+  const add = (operation: Diff[0], pieces: readonly string[]) => {
+    const text = pieces.join('')
+    const last = out.at(-1)
+    if (last?.[0] === operation) last[1] += text
+    else if (text) out.push([operation, text])
+  }
+  let [at, other] = [0, 0]
+  for (const [nextAt, nextOther] of [...pairs, [old.length, now.length] as const]) {
+    if (nextAt > at) add(DIFF_DELETE, old.slice(at, nextAt))
+    if (nextOther > other) add(DIFF_INSERT, now.slice(other, nextOther))
+    add(DIFF_EQUAL, old.slice(nextAt, nextAt + 1))
+    at = nextAt + 1
+    other = nextOther + 1
+  }
+  return out
+}
+function tidied(old: string, now: string, room: Room): Diff[] {
   const middle = fold(old, now)
   if (!middle) return old ? [[DIFF_EQUAL, old]] : []
-  const inner = characters(old.slice(middle.from, middle.to), middle.insert)
+  const inner = characters(old.slice(middle.from, middle.to), middle.insert, room)
   diffCleanupMerge(inner)
   diffCleanupSemantic(inner)
   const out: Diff[] = []
@@ -72,18 +169,19 @@ const MOST_COMPARED = 4_000
 const MOST_LINE = 400
 const ONE_LINE = 0.8
 const MOST_PAIRED = 400
-function paired(gone: string, come: string): Diff[] {
+function paired(gone: string, come: string, room: Room): Diff[] {
   const before = linesOf(gone)
   const after = linesOf(come)
   const n = before.length
   const m = after.length
-  if (!n || !m || (n === 1 && m === 1) || n * m > MOST_PAIRED) return tidied(gone, come)
-  const plain = tidied(gone, come)
+  if (!n || !m || (n === 1 && m === 1) || n * m > MOST_PAIRED) return tidied(gone, come, room)
+  const plain = tidied(gone, come, room)
   if (plain.every(([operation, text]) => operation === DIFF_EQUAL || !text.trim())) return plain
   let budget = MOST_COMPARED
   const compare = (a: string, b: string): number | null => {
-    if (a.length + b.length > Math.min(budget, MOST_LINE)) return null
+    if (a.length + b.length > Math.min(budget, MOST_LINE) || a.length * b.length > room.characters) return null
     budget -= a.length + b.length
+    room.characters -= a.length * b.length
     return diffMain(a, b, UNCLOCKED, false).reduce(
       (sum, [operation, text]) => sum + (operation === DIFF_EQUAL ? text.length : 0),
       0,
@@ -110,7 +208,7 @@ function paired(gone: string, come: string): Diff[] {
   const out: Diff[] = []
   let gap = { gone: '', come: '' }
   const close = () => {
-    if (gap.gone && gap.come) out.push(...tidied(gap.gone, gap.come))
+    if (gap.gone && gap.come) out.push(...tidied(gap.gone, gap.come, room))
     else if (gap.gone) out.push([DIFF_DELETE, gap.gone])
     else if (gap.come) out.push([DIFF_INSERT, gap.come])
     gap = { gone: '', come: '' }
@@ -123,7 +221,7 @@ function paired(gone: string, come: string): Diff[] {
     const pair = i < n && j < m ? score(i, j) : 0
     if (pair && Math.abs(here - (pair + (best[i + 1]?.[j + 1] ?? 0))) < 1e-9) {
       close()
-      out.push(...tidied(before[i] ?? '', after[j] ?? ''))
+      out.push(...tidied(before[i] ?? '', after[j] ?? '', room))
       i++
       j++
     } else if (i < n && (j >= m || Math.abs(here - (best[i + 1]?.[j] ?? 0)) < 1e-9)) {
@@ -140,16 +238,14 @@ function paired(gone: string, come: string): Diff[] {
 function cost(diffs: readonly Diff[]): number {
   return diffs.reduce((sum, [operation, text]) => sum + (operation === DIFF_EQUAL ? 0 : text.length), 0)
 }
-function lines(old: string, now: string): Diff[] {
-  const { chars1, chars2, lineArray } = diffLinesToChars(old, now)
-  const coarse = diffMain(chars1, chars2, UNCLOCKED, false)
-  diffCharsToLines(coarse, lineArray)
+function lines(old: string, now: string, room: Room): Diff[] {
+  const coarse = compared(linesOf(old), linesOf(now))
   diffCleanupSemantic(coarse)
   const out: Diff[] = []
   let gone = ''
   let come = ''
   const flush = () => {
-    if (gone || come) out.push(...characters(gone, come))
+    if (gone || come) out.push(...characters(gone, come, room))
     gone = ''
     come = ''
   }
@@ -300,36 +396,34 @@ export function edits(old: string, now: string, tidy: Tidy): readonly Edit[] {
 function diffed(old: string, now: string, tidy: Tidy): Edit[] {
   const middle = fold(old, now)
   if (!middle) return []
+  const room = { characters: 4 * MOST_DIFFED ** 2 }
   if (tidy === 'semantic') {
-    const rough = worded(old, now, slid(old, whole(old, read(old, now, middle))))
+    const rough = worded(old, now, slid(old, whole(old, read(old, now, middle, room))))
     const from = middle.from === 0 ? 0 : old.lastIndexOf('\n', middle.from - 1) + 1
     const end = old.indexOf('\n', Math.max(from, middle.to - 1))
     const to = end === -1 ? old.length : end + 1
     const was = old.slice(from, to)
     const will = now.slice(from, now.length - old.length + to)
     const oneLine = (text: string) => text.length <= MOST_DIFFED && !text.slice(0, -1).includes('\n')
-    const diffs = oneLine(was) && oneLine(will) ? diffOf(spaced(was), spaced(will)) : null
-    if (!diffs) return rough
-    const byWord = editsOf(diffs, from)
+    if (!oneLine(was) || !oneLine(will)) return rough
+    const byWord = editsOf(compared(spaced(was), spaced(will)), from)
     return wordsIn(old, byWord) < wordsIn(old, rough) ? byWord : rough
   }
   const before = old.slice(middle.from, middle.to)
   if (!before || !middle.insert) return [middle]
   const long = before.length > MOST_DIFFED || middle.insert.length > MOST_DIFFED
-  const diffs = long ? lines(before, middle.insert) : characters(before, middle.insert)
+  const diffs = (long ? lines : characters)(before, middle.insert, room)
   diffCleanupMerge(diffs)
   diffCleanupEfficiency(diffs)
   return whole(old, editsOf(diffs, middle.from))
 }
-function read(old: string, now: string, middle: Edit): Edit[] {
+function read(old: string, now: string, middle: Edit, room: Room): Edit[] {
   const from = middle.from === 0 ? 0 : old.lastIndexOf('\n', middle.from - 1) + 1
   const ends = middle.to === 0 || middle.to === old.length || old.charAt(middle.to - 1) === '\n'
   const newline = ends ? -1 : old.indexOf('\n', middle.to)
   const to = ends ? middle.to : newline === -1 ? old.length : newline + 1
   const after = old.length - to
-  const { chars1, chars2, lineArray } = diffLinesToChars(old.slice(from, to), now.slice(from, now.length - after))
-  const coarse = diffMain(chars1, chars2, UNCLOCKED, false)
-  diffCharsToLines(coarse, lineArray)
+  const coarse = compared(linesOf(old.slice(from, to)), linesOf(now.slice(from, now.length - after)))
   let run = { gone: '', come: '', kept: '' }
   const runs = [run]
   for (const [operation, text] of coarse) {
@@ -347,7 +441,7 @@ function read(old: string, now: string, middle: Edit): Edit[] {
   const open = { gone: '', come: '' }
   const flush = () => {
     if (!open.gone && !open.come) return
-    diffs.push(...paired(open.gone, open.come))
+    diffs.push(...paired(open.gone, open.come, room))
     open.gone = ''
     open.come = ''
   }
@@ -371,27 +465,6 @@ function read(old: string, now: string, middle: Edit): Edit[] {
   flush()
   return editsOf(diffs, from)
 }
-function diffOf(old: readonly string[], now: readonly string[]): Diff[] | null {
-  const codes = new Map<string, string>()
-  const spelled = (list: readonly string[]) =>
-    list
-      .map((token) => {
-        let code = codes.get(token)
-        if (code === undefined) {
-          code = String.fromCharCode(codes.size + 1)
-          codes.set(token, code)
-        }
-        return code
-      })
-      .join('')
-  const oldCodes = spelled(old)
-  const nowCodes = spelled(now)
-  if (codes.size >= 0xd7ff) return null
-  const vocabulary = new Map([...codes].map(([token, code]) => [code, token]))
-  const spoken = (text: string) =>
-    Array.from({ length: text.length }, (_, at) => vocabulary.get(text.charAt(at)) ?? '').join('')
-  return diffMain(oldCodes, nowCodes, UNCLOCKED, false).map(([operation, text]) => [operation, spoken(text)])
-}
 function spaced(text: string): string[] {
   const out: string[] = []
   for (const token of tokens(text)) {
@@ -407,6 +480,5 @@ function wordsIn(old: string, list: readonly Edit[]): number {
   return list.reduce((sum, edit) => sum + count(old.slice(edit.from, edit.to)) + count(edit.insert), 0)
 }
 export function wordEdits(old: string, now: string): readonly Edit[] {
-  const diffs = diffOf(tokens(old), tokens(now))
-  return diffs ? editsOf(diffs, 0) : edits(old, now, 'semantic')
+  return editsOf(compared(tokens(old), tokens(now)), 0)
 }
