@@ -11,6 +11,7 @@ import { workspace } from '../../workspace/src/api'
 import { inTurn, type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
 import { SCRATCHPAD } from '../../scratchpad/src/api'
 import {
+  byPath,
   permitted,
   type Call,
   done,
@@ -86,10 +87,7 @@ function noteNamed(call: Call, writing: boolean): Named {
   if (maybe(call, 'tab') !== null) {
     const named = namedTab(call, ['note'], 'a note')
     namedOnce(call, named.relative)
-    if (named.relative !== null) {
-      const args = { ...call.args, tab: null, path: named.relative, space: named.place.space.id }
-      return noteNamed({ ...call, args }, writing)
-    }
+    if (named.relative !== null) return noteNamed(byPath(call, named.place, named.relative), writing)
     const home = homeOfTab(named.tab)
     if (home === null) throw new Refused('no_such_tab', `tab ${named.tab.id} holds a note outside every space`)
     const place = placeFor(call, home)
@@ -350,4 +348,3 @@ export async function made(place: Place, relative: string, sent: string, open: C
   sync.nudge()
   return { path: relative, created: true }
 }
-export { at } from './written'

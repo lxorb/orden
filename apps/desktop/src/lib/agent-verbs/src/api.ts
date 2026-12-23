@@ -36,6 +36,6 @@ export {
   writableAt,
 } from './spaces'
 export { readerPort, stopRefused, threadOf, untilStopped } from './stopping'
-export { namedTab, tabsOwnSpace, tabWithId } from './tab-target'
+export { byPath, namedTab, tabsOwnSpace, tabWithId } from './tab-target'
 export { gatedBy, type Verb, verbsOf } from './table'
 export { onViewSlip } from './view'

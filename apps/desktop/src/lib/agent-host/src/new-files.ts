@@ -3,7 +3,6 @@ import { isCanvasTarget, isPagesTarget, isWebTarget } from '@orden/markdown/link
 import type { AgentAnswer } from '../../automation/src/api'
 import { shownName, takenOnDisk, nameOf } from '../../platform/src/api'
 import { pairOf } from '@orden/markdown/pages'
-import { canWriteAt } from '../../sharing/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import { workspace } from '../../workspace/src/api'
 import { fileNamed } from '../../documents/src/api'
@@ -20,6 +19,7 @@ import {
   judgedForWriting,
   onDisk,
   type Place,
+  writableAt,
 } from '../../agent-verbs/src/api'
 
 const FILE_KINDS = ['note', 'canvas', 'pages', 'web'] as const
@@ -73,9 +73,7 @@ export async function createFile(
 ): Promise<AgentAnswer> {
   const relative = fileNamed(judgedForWriting(need(call, 'path')), kind)
   const path = onDisk(place, relative)
-  if (!canWriteAt(path)) {
-    throw new Refused('read_only', `${place.space.name} is shared with you to read`)
-  }
+  writableAt(place, path)
   await nothingAt(path, relative)
   const paper = pairOf(path)
   if (paper !== null && (await takenOnDisk(paper))) {

@@ -3,7 +3,8 @@ import type { AgentAnswer } from '../../automation/src/api'
 import { type Call, done, maybe, onDisk, agentReach, Refused, sharedSource } from '../../agent-verbs/src/api'
 import { toBase64 } from '../../platform/src/api'
 import { canvasShown, isPlaneCall } from './canvas'
-import { at, noteOf } from './notes'
+import { noteOf } from './notes'
+import { at } from './written'
 import { notes } from './docs'
 
 interface Area {

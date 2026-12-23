@@ -16,6 +16,7 @@ import {
 } from '../../pdf/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import {
+  byPath,
   permitted,
   type Call,
   done,
@@ -36,10 +37,7 @@ async function pdfOf(call: Call): Promise<{ place: Place; relative: string; path
   if (maybe(call, 'tab') !== null) {
     const { place, relative } = namedTab(call, ['pdf'], 'a PDF')
     if (relative === null) throw new Refused('by_hand', 'that PDF is outside every space')
-    return await pdfOf({
-      ...call,
-      args: { ...call.args, tab: null, path: relative, space: place.space.id },
-    })
+    return pdfOf(byPath(call, place, relative))
   }
   const place = placeOf(call)
   const relative = judged(need(call, 'path'))

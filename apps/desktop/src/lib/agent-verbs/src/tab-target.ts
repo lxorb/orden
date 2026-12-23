@@ -25,6 +25,10 @@ export function namedTab(call: Call, kinds: readonly TabKind[], what: string): N
   if (relative !== null && relative !== '') tabsOwnSpace(call, tab, place)
   return { tab, place, relative: relative === '' ? null : relative }
 }
+export const byPath = (call: Call, place: Place, path: string): Call => ({
+  ...call,
+  args: { ...call.args, tab: null, path, space: place.space.id },
+})
 export function tabsOwnSpace(call: Call, tab: Tab, place: Place): void {
   const said = maybe(call, 'space')
   if (said === null || placeFor(call, said).space.id === place.space.id) return
