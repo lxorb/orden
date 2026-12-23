@@ -1,7 +1,7 @@
 import { setPeers } from '@orden/editor'
+import { oneEdit } from '@orden/markdown/edits'
 import type { Tab } from '../../workspace/src/api'
 import { scheme } from './kit'
-import { replacement } from './motion'
 import { TEAM } from './scenes'
 
 export interface Written {
@@ -15,7 +15,7 @@ export function writer(tab: () => Tab | null): (written: Written) => void {
     const key = JSON.stringify([text, carets])
     if (!note || key === said) return
     said = key
-    const change = replacement(note.live.text.toString(), text)
+    const change = oneEdit(note.live.text.toString(), text)
     if (change) note.live.arrived([change])
     note.live.announce([
       setPeers.of(
