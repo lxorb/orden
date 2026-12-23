@@ -1,3 +1,4 @@
+import { portOf } from '@orden/contracts'
 import { localDate } from '../../platform/src/api'
 import { occurrenceOf, type Todo } from './todo'
 
@@ -6,6 +7,7 @@ export const REMINDERS_MOST = 64
 const LATE = 7 * 86_400_000
 export interface Reminder {
   id: string
+  key: string
   at: number
   title: string
   body: string
@@ -37,13 +39,37 @@ export function remindersOf(todos: readonly Todo[], now: number, before: number,
       if (!(at > now)) return []
       const when = time === null ? 'today' : `at ${localDate(moment, { hour: 'numeric', minute: '2-digit' })}`
       const body = `${due ? 'Due' : 'Starts'} ${when}`
-      return [{ id: idOf(one.id, at), at, title: one.title, body, space: '', path: one.id, hash: day, line: 0 }]
+      const key = `${one.id} ${day} ${time ?? ''}`
+      return [{ id: idOf(one.id, at), key, at, title: one.title, body, space: '', path: one.id, hash: day, line: 0 }]
     })
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))
     .slice(0, most)
 }
-export const cameDue = (todos: readonly Todo[], now: number, before: number): Reminder[] =>
-  remindersOf(todos, now - LATE, before, Infinity).filter((one) => one.at <= now)
+export type Moments = Readonly<Record<string, number>>
+export interface LaidOut {
+  coming: Reminder[]
+  due: Reminder[]
+  late: Reminder[]
+  set: Moments
+}
+export function laidOut(todos: readonly Todo[], now: number, before: number, set: Moments): LaidOut {
+  const ahead = Object.entries(set).filter(([, at]) => at > now)
+  const still = new Set(ahead.map(([key]) => key))
+  const coming = remindersOf(todos, now, before)
+  const due = remindersOf(todos, now - LATE, before, Infinity).filter((one) => one.at <= now)
+  const late = due.filter((one) => still.has(one.key))
+  const laid = [...late, ...coming].map((one) => [one.key, one.at] as const)
+  return { coming, due, late, set: Object.fromEntries([...ahead, ...laid]) }
+}
+const SET = 'orden:todo-reminders-set'
+export function setMoments(): Moments {
+  const storage = portOf('sync.storage')
+  return ((storage.ok ? storage.value.json(SET) : null) ?? {}) as Moments
+}
+export function keepMoments(set: Moments): void {
+  const storage = portOf('sync.storage')
+  if (storage.ok) storage.value.keepJson(SET, set)
+}
 export function samePlan(a: readonly Reminder[], b: readonly Reminder[]): boolean {
   return (
     a.length === b.length &&

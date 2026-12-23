@@ -3,7 +3,7 @@ import { untrack } from 'svelte'
 import { modes } from '../../modes/src/api'
 import { askToShow, notify } from '../../notify/src/api'
 import { heldForLife, invoke, isDesktop } from '../../platform/src/api'
-import { type Reminder, startTodos, tickTask, todos } from '../../tasks-model/src/api'
+import { keepMoments, type Reminder, setMoments, startTodos, tickTask, todos } from '../../tasks-model/src/api'
 import { eachMinute } from '../../ui-controls/src/api'
 import { hearHere } from '../../windows/src/api'
 import { type Host, Scheduler } from './scheduler'
@@ -23,6 +23,8 @@ const host: Host = {
   todos: () => (todos.openedFor === undefined ? null : todos.todos),
   before: () => modes.remindBefore,
   now: () => Date.now(),
+  set: setMoments,
+  keep: keepMoments,
   async hand(plan: readonly Reminder[]) {
     if (!isDesktop) {
       if (plan.some((one) => one.at > Date.now())) askToShow()

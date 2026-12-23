@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Reminder, Todo } from '../../tasks-model/src/api'
+import type { Moments, Reminder, Todo } from '../../tasks-model/src/api'
 import { type Host, QUIET, Scheduler } from './scheduler'
 
 const NINE = new Date(2026, 11, 4, 9, 0).getTime()
@@ -26,11 +26,14 @@ let before: number
 let system: boolean
 let handed: (readonly Reminder[])[]
 let shown: string[]
+let set: Moments
 function made(): Scheduler {
   const host: Host = {
     todos: () => held,
     before: () => before,
     now: () => Date.now(),
+    set: () => set,
+    keep: (moments) => (set = moments),
     hand: (plan) => {
       handed.push(plan)
       return Promise.resolve(system)
@@ -51,8 +54,16 @@ beforeEach(() => {
   system = false
   handed = []
   shown = []
+  set = {}
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+})
+async function looks(scheduler: Scheduler): Promise<void> {
+  scheduler.changed()
+  await vi.advanceTimersByTimeAsync(QUIET + 1)
+}
 describe('the scheduler of todo reminders', () => {
   test('rings a todo at its time where the system keeps no schedule, once', async () => {
     const scheduler = made()
@@ -113,6 +124,59 @@ describe('the scheduler of todo reminders', () => {
     await vi.advanceTimersByTimeAsync(QUIET)
     expect(handed).toEqual([])
     scheduler.stop()
+  })
+  test.each([
+    ['the system rings', true, false],
+    ['the app rings itself', false, false],
+    ['the system rings, with the app closed on the way', true, true],
+    ['the app rings itself, with the app closed on the way', false, true],
+  ])('rings once what a move east puts into the past before it rang, where %s', async (_, by, closed) => {
+    system = by
+    vi.stubEnv('TZ', 'Europe/Zurich')
+    vi.setSystemTime(Date.UTC(2026, 11, 4, 5))
+    let scheduler = made()
+    await looks(scheduler)
+    if (closed) scheduler.stop()
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    if (closed) scheduler = made()
+    await looks(scheduler)
+    expect(shown).toEqual(['Water the plants'])
+    await looks(scheduler)
+    scheduler.stop()
+    scheduler = made()
+    await looks(scheduler)
+    await vi.advanceTimersByTimeAsync(6 * 3_600_000)
+    expect(shown).toEqual(['Water the plants'])
+    scheduler.stop()
+  })
+  test.each([true, false])('rings once what a longer notice puts into the past, not what rang already', async (by) => {
+    system = by
+    held = [todo({ id: 'rang' }), todo({ title: 'Call the bank', deadlineTime: '09:45' })]
+    const scheduler = made()
+    await looks(scheduler)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    await looks(scheduler)
+    shown = []
+    before = 60
+    await looks(scheduler)
+    await looks(scheduler)
+    expect(shown).toEqual(['Call the bank'])
+    scheduler.stop()
+  })
+  test('rings nothing at once for a todo made or moved to a moment past, or after a week off', async () => {
+    held = [todo({ deadline: '2026-12-06' })]
+    const first = made()
+    await looks(first)
+    held = [todo({ deadline: '2026-12-03' }), todo({ id: 'new', deadline: '2026-12-03' })]
+    await looks(first)
+    held = [todo({ deadline: '2026-12-05' }), todo({ id: 'other', deadline: '2026-12-08' })]
+    await looks(first)
+    first.stop()
+    vi.setSystemTime(NINE + 7 * 86_400_000)
+    const later = made()
+    await looks(later)
+    expect(shown).toEqual([])
+    later.stop()
   })
   test('rings a reminder that came due while the machine slept, though the next look comes first', async () => {
     const scheduler = made()

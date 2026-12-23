@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto'
 import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { addTask, tickTask, todos } from '../../tasks-model/src/api'
-import { followHanded, planOf, pressesOf, widgetOf } from './api'
+import { addTask, laidOut, tickTask, todos } from '../../tasks-model/src/api'
+import { followHanded, planOf, pressesOf, watchPhone, widgetOf } from './api'
 
 providePort('sync.account', {
   token: null,
@@ -22,7 +22,9 @@ test('Done pressed twice on the reminder of a repeating todo ticks the date it r
   const made = await addTask('Pay rent', { typed: false })
   if (!made) throw new Error('no todo')
   await todos.update(made.id, { deadline: '2099-11-15', repeat: 'every month' })
-  const plan = JSON.parse(planOf(todos.todos, Date.parse(TODAY), 0)) as { reminders: { path: string; hash: string }[] }
+  const plan = JSON.parse(planOf(laidOut(todos.todos, Date.parse(TODAY), 0, {}))) as {
+    reminders: { path: string; hash: string }[]
+  }
   const reminder = plan.reminders.find((one) => one.path === made.id)
   expect(reminder?.hash).toBe('2099-11-15')
   const handedBack = JSON.stringify([{ act: 'done', path: made.id, hash: reminder?.hash }])
@@ -33,6 +35,39 @@ test('Done pressed twice on the reminder of a repeating todo ticks the date it r
     '2099-11-15',
   ])
   expect(todos.todo(made.id)?.deadline).toBe('2099-12-15')
+})
+test('a reminder a move east puts into the past is handed to the phone to ring at once, and only once', async () => {
+  const kept = new Map<string, unknown>()
+  const unprovide = providePort('sync.storage', {
+    text: () => null,
+    json: (key: string) => kept.get(key),
+    keepJson: (key: string, value: unknown) => Boolean(kept.set(key, value)),
+  } as never)
+  vi.stubEnv('TZ', 'Europe/Zurich')
+  vi.setSystemTime(new Date(`${TODAY}T05:00:00.000Z`))
+  const made = await addTask('Board the train', { typed: false })
+  if (!made) throw new Error('no todo')
+  await todos.update(made.id, { deadline: TODAY })
+  const plans: { reminders: { at: number }[]; late: { title: string }[] }[] = []
+  const page = window as unknown as Record<'__ordenFrame', (word: string) => void>
+  vi.stubGlobal('__ORDEN_SYSTEM__', {
+    askForTheFrame: () => page.__ordenFrame('word'),
+    reminders: (_word: string, json: string) => void plans.push(JSON.parse(json) as (typeof plans)[number]),
+    remindersTaken: () => '[]',
+  })
+  const mine = () => todos.todos.filter((one) => one.id === made.id)
+  const stop = watchPhone(mine, () => TODAY, { before: 0 } as Parameters<typeof watchPhone>[2])
+  await vi.waitFor(() => expect(plans.at(-1)?.reminders).toHaveLength(1), 3000)
+  vi.stubEnv('TZ', 'Asia/Tokyo')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await vi.waitFor(() => expect(plans).toHaveLength(2), 3000)
+  document.dispatchEvent(new Event('visibilitychange'))
+  await vi.waitFor(() => expect(plans).toHaveLength(3), 3000)
+  expect(plans.map((plan) => plan.late.map((one) => one.title))).toEqual([[], ['Board the train'], []])
+  stop()
+  unprovide()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 test('Done pressed twice on the widget row of a repeating todo ticks the date the row showed once', async () => {
   const made = await addTask('Water plants', { typed: false })

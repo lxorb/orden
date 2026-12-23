@@ -114,9 +114,10 @@ final class PlanTests: XCTestCase {
 
   func testThePlanThePageSendsIsRead() throws {
     let json = """
-      {"reminders":[{"id":"t1","at":1764748800000,"title":"Pay rent","body":"Due today","space":"","path":"t1","hash":"","line":0},{"id":"t2","at":5,"every":"week"}],"words":{"done":"Done","snooze":"Later","channel":"Reminders"}}
+      {"due":["t0"],"late":[{"id":"t0","key":"t0 2026-12-03 ","at":3,"title":"Call the bank"}],"reminders":[{"id":"t1","at":1764748800000,"title":"Pay rent","body":"Due today","space":"","path":"t1","hash":"","line":0},{"id":"t2","at":5,"every":"week"}],"words":{"done":"Done","snooze":"Later","channel":"Reminders"}}
       """
     let plan = try JSONDecoder().decode(Plan.self, from: Data(json.utf8))
+    XCTAssertEqual(plan.late.map(\.title), ["Call the bank"])
     XCTAssertEqual(plan.reminders.map(\.id), ["t1", "t2"])
     XCTAssertEqual(plan.reminders.first?.at, 1_764_748_800_000)
     XCTAssertEqual(plan.reminders.last?.every, .week)

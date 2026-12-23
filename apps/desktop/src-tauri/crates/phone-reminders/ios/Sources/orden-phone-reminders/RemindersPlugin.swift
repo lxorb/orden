@@ -87,6 +87,10 @@ class RemindersPlugin: Plugin, UNUserNotificationCenterDelegate {
     turn += 1
     let mine = turn
     keeping.unlock()
+    for alarm in plan.late {
+      center.add(
+        UNNotificationRequest(identifier: Times.planned + alarm.id, content: content(alarm), trigger: nil))
+    }
     guard !wanted.isEmpty else { return place(wanted, plan.due, mine, invoke) }
     let ask: UNAuthorizationOptions = probing ? [.alert, .sound, .provisional] : [.alert, .sound]
     center.requestAuthorization(options: ask) { _, _ in self.place(wanted, plan.due, mine, invoke) }

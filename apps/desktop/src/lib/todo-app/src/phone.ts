@@ -1,4 +1,4 @@
-import { cameDue, occurrenceField, REMIND_AT, remindersOf, sortedTodos, type Todo } from '../../tasks-model/src/api'
+import { type LaidOut, occurrenceField, REMIND_AT, sortedTodos, type Todo } from '../../tasks-model/src/api'
 import type { TodoScreen, TodoView } from './nav.svelte'
 import { inView } from './views'
 
@@ -62,10 +62,11 @@ export function remindWords(before: number): string {
   const at = new Date(2000, 0, 1, REMIND_AT, -before)
   return `At ${String(at.getHours())}:${String(at.getMinutes()).padStart(2, '0')}`
 }
-export function planOf(todos: readonly Todo[], now: number, before: number): string {
+export function planOf({ coming, due, late }: LaidOut): string {
   return JSON.stringify({
-    reminders: remindersOf(todos, now, before),
-    due: cameDue(todos, now, before).map((one) => one.id),
+    reminders: coming,
+    due: due.map((one) => one.id),
+    late,
     words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
   })
 }

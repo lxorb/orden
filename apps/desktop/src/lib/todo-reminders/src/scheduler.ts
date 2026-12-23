@@ -1,5 +1,5 @@
 import { oneAtATime } from '../../platform/src/api'
-import { cameDue, type Reminder, remindersOf, samePlan, type Todo } from '../../tasks-model/src/api'
+import { laidOut, type Moments, type Reminder, samePlan, type Todo } from '../../tasks-model/src/api'
 
 export const QUIET = 400
 const HORIZON = 21 * 86_400_000
@@ -7,6 +7,8 @@ export interface Host {
   todos(): readonly Todo[] | null
   before(): number
   now(): number
+  set(): Moments
+  keep(set: Moments): void
   hand(plan: readonly Reminder[]): Promise<boolean>
   show(one: Reminder): void
   later(run: () => void, ms: number): () => void
@@ -35,17 +37,18 @@ export class Scheduler {
     const held = this.host.todos()
     if (held === null) return
     const now = this.host.now()
-    const before = this.host.before()
-    const wanted = [...cameDue(held, now, before), ...remindersOf(held, now, before)]
+    const { coming, due, late, set } = laidOut(held, now, this.host.before(), this.host.set())
+    const wanted = [...due, ...coming]
     if (!this.handed || !samePlan(this.handed, wanted)) {
       this.handed = wanted
       this.system = await this.host.hand(wanted).catch(() => {
         this.handed = null
         return false
       })
+      this.host.keep(set)
     }
-    const due = (one: Reminder) => !this.rung.has(one.id) && (one.at > now || this.waiting.has(one.id))
-    this.ring(this.system ? [] : wanted.filter(due))
+    const owed = due.filter((one) => late.includes(one) || this.waiting.has(one.id))
+    this.ring([...owed, ...(this.system ? [] : coming)].filter((one) => !this.rung.has(one.id)))
   }
   private ring(plan: readonly Reminder[]): void {
     const now = this.host.now()

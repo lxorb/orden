@@ -64,16 +64,18 @@ public struct Plan: Decodable {
   public let reminders: [Alarm]
   public let words: Words
   public let due: [String]
+  public let late: [Alarm]
 
   public init(from decoder: Decoder) throws {
     let held = try decoder.container(keyedBy: CodingKeys.self)
     reminders = try held.decodeIfPresent([Alarm].self, forKey: .reminders) ?? []
     words = try held.decodeIfPresent(Words.self, forKey: .words) ?? Words()
     due = try held.decodeIfPresent([String].self, forKey: .due) ?? []
+    late = try held.decodeIfPresent([Alarm].self, forKey: .late) ?? []
   }
 
   enum CodingKeys: String, CodingKey {
-    case reminders, words, due
+    case reminders, words, due, late
   }
 }
 

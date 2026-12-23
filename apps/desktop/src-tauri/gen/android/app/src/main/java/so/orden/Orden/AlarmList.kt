@@ -28,9 +28,15 @@ object AlarmList {
 
   data class Turn(val set: List<Alarm>, val kept: List<Alarm>, val cancelled: List<String>)
 
-  fun turn(held: List<Alarm>, plan: List<Alarm>, due: Set<String>, now: Long): Turn {
+  fun turn(
+    held: List<Alarm>,
+    plan: List<Alarm>,
+    late: List<Alarm>,
+    due: Set<String>,
+    now: Long,
+  ): Turn {
     val set = wanted(plan, now)
-    val kept = held.filter { it.at <= now && it.id in due } + set
+    val kept = held.filter { it.at <= now && it.id in due } + late + set
     return Turn(set, kept, cancelled(held, kept))
   }
 

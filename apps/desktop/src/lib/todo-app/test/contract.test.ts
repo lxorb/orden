@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { laidOut } from '../../tasks-model/src/api'
 import {
   askedOf,
   backOf,
@@ -187,9 +188,9 @@ describe('what the phone hands the page', () => {
 })
 describe('reminders and the widget', () => {
   const now = new Date(2026, 10, 28, 12).getTime()
-  const reminders = (todos: Parameters<typeof planOf>[0], at: number, before: number) =>
+  const reminders = (todos: Parameters<typeof laidOut>[0], at: number, before: number) =>
     (
-      JSON.parse(planOf(todos, at, before)) as {
+      JSON.parse(planOf(laidOut(todos, at, before, {}))) as {
         reminders: { at: number; title: string; body: string; path: string }[]
       }
     ).reminders

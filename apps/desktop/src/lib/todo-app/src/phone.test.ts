@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { REMINDERS_MOST, remindersOf, type Todo } from '../../tasks-model/src/api'
+import { laidOut, REMINDERS_MOST, remindersOf, type Todo } from '../../tasks-model/src/api'
 import { planOf, REMIND_BEFORE } from './phone'
 
 const NOW = new Date(2026, 10, 28, 12).getTime()
@@ -21,7 +21,7 @@ const todo = (at: number): Todo => ({
   created: at,
 })
 const planned = (todos: readonly Todo[], before: number) =>
-  (JSON.parse(planOf(todos, NOW, before)) as { reminders: unknown[] }).reminders
+  (JSON.parse(planOf(laidOut(todos, NOW, before, {}))) as { reminders: unknown[] }).reminders
 describe('the reminders a phone hands its system', () => {
   test('are the very ones the desktop hands its own: the same ids, order and cap, and none when off', () => {
     const many = Array.from({ length: REMINDERS_MOST + 6 }, (_, at) => todo(at))
@@ -30,7 +30,8 @@ describe('the reminders a phone hands its system', () => {
     expect(planned(many, -1)).toEqual([])
   })
   test('go with the ids of those that came due in the last week, so one still to ring or snoozed is not withdrawn', () => {
-    const due = (one: Todo, before = 0) => (JSON.parse(planOf([one], NOW, before)) as { due: string[] }).due
+    const due = (one: Todo, before = 0) =>
+      (JSON.parse(planOf(laidOut([one], NOW, before, {}))) as { due: string[] }).due
     const late = { ...todo(1), deadline: '2026-11-27' }
     const set = remindersOf([late], new Date(2026, 10, 26).getTime(), 0)
     expect(due(late)).toEqual(set.map((one) => one.id))
