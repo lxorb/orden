@@ -3,7 +3,7 @@
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { displayName, knownProperties } from './columns'
-  import { setGroup, setSort, setSubGroup } from './edit'
+  import { edited, setGroup, setSort, setViewOrden } from './edit'
   import type { Kit } from './kit'
   import { propertyName } from './words'
 
@@ -22,6 +22,11 @@
     ...sort,
     direction: sort.direction === 'ASC' ? 'DESC' : 'ASC',
   })
+  const sorts = $derived(view?.sort ?? [])
+  function change(at: number, next: Sort | null) {
+    const shown = sorts
+    kit.change((base, index) => setSort(base, index, (now) => edited(now, shown, at, next)))
+  }
 </script>
 
 {#snippet arrow(sort: Sort, flip: () => void)}
@@ -37,43 +42,17 @@
 {/snippet}
 
 {#if part === 'sort'}
-  {#each view?.sort ?? [] as sort, at (at)}
+  {#each sorts as sort, at (at)}
     <div class="row">
       <Select
         label="Sort"
         value={sort.property}
         options={options(sort.property)}
-        onchange={(property: string) =>
-          kit.change((base, index) =>
-            setSort(
-              base,
-              index,
-              (view?.sort ?? []).map((one, place) => (place === at ? { ...one, property } : one)),
-            ),
-          )}
+        onchange={(property: string) => change(at, { ...sort, property })}
       />
-      {@render arrow(sort, () =>
-        kit.change((base, index) =>
-          setSort(
-            base,
-            index,
-            (view?.sort ?? []).map((one, place) => (place === at ? direction(one) : one)),
-          ),
-        ),
-      )}
-      <button
-        type="button"
-        class="orden-glyph"
-        title="Remove"
-        aria-label="Remove"
-        onclick={() =>
-          kit.change((base, index) =>
-            setSort(
-              base,
-              index,
-              (view?.sort ?? []).filter((_, place) => place !== at),
-            ),
-          )}><Cross small /></button
+      {@render arrow(sort, () => change(at, direction(sort)))}
+      <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => change(at, null)}
+        ><Cross small /></button
       >
     </div>
   {/each}
@@ -82,7 +61,7 @@
     class="orden-row is-short adder"
     onclick={() =>
       kit.change((base, index) =>
-        setSort(base, index, [...(view?.sort ?? []), { property: properties[0] ?? 'file.name', direction: 'ASC' }]),
+        setSort(base, index, (now) => [...now, { property: properties[0] ?? 'file.name', direction: 'ASC' }]),
       )}
   >
     <span class="orden-row-label">Add a sort</span>
@@ -112,11 +91,16 @@
         options={[{ value: NONE, label: 'None' }, ...options(sub?.property)]}
         onchange={(property: string) =>
           kit.change((base, index) =>
-            setSubGroup(base, index, property === NONE ? undefined : { property, direction: sub?.direction ?? 'ASC' }),
+            setViewOrden(
+              base,
+              index,
+              'subGroupBy',
+              property === NONE ? undefined : { property, direction: sub?.direction ?? 'ASC' },
+            ),
           )}
       />
       {#if sub}
-        {@render arrow(sub, () => kit.change((base, index) => setSubGroup(base, index, direction(sub))))}
+        {@render arrow(sub, () => kit.change((base, index) => setViewOrden(base, index, 'subGroupBy', direction(sub))))}
       {/if}
     </div>
   {/if}

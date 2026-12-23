@@ -36,7 +36,16 @@
   import { editorOf, displayName, keyWritten } from './columns'
   import { dragging, droppable, placeAmong, type Point } from './drag.svelte'
   import { dropInto, inOne } from './drop'
-  import { placeColumn, prunedOrder, setHidden, setManualOrder, setProperty, setSort, setSummary } from './edit'
+  import {
+    addOption,
+    clearSummaries,
+    placeColumn,
+    prunedOrder,
+    setHidden,
+    setManualOrder,
+    setSort,
+    setSummary,
+  } from './edit'
   import { claimsGesture, drawer, isFinger, notices, rightDrawer } from '../../workspace/src/api'
   import { laneKeys, withEveryDay, withinDays } from './list-items'
   import type { Kit } from './kit'
@@ -198,7 +207,10 @@
         label: `${label}: ${summaryName(summary)}`,
         icon: EDITOR_ICONS[kind],
         checked: summaries[one] === summary,
-        run: () => kit.change((next, at) => setSummary(next, at, one, summaries[one] === summary ? null : summary)),
+        run: () => {
+          const wanted = summaries[one] === summary ? null : summary
+          kit.change((next, at) => setSummary(next, at, one, wanted))
+        },
       }))
     })
     menu.show(
@@ -208,8 +220,7 @@
           label: 'Count',
           icon: Hash,
           checked: !Object.keys(summaries).length,
-          run: () =>
-            kit.change((next, at) => Object.keys(summaries).reduce((one, key) => setSummary(one, at, key, null), next)),
+          run: () => kit.change(clearSummaries),
         },
         ...offered,
       ],
@@ -317,7 +328,7 @@
   function writeOrder(name: string, order: string[], unsorted = false): Promise<boolean> {
     const alive = new Set(live.rows.flatMap((row) => [orderId(row), rowId(row)]))
     return kit.changed((one, view) =>
-      prunedOrder(setManualOrder(unsorted ? setSort(one, view, []) : one, view, name, order), view, name, (id) =>
+      prunedOrder(setManualOrder(unsorted ? setSort(one, view, () => []) : one, view, name, order), view, name, (id) =>
         alive.has(id),
       ),
     )
@@ -514,13 +525,8 @@
   function addGroup(words: string) {
     const value = words.trim()
     naming = false
-    if (!value || !property || !base) return
-    if (options.some((one) => one.value === value)) return
-    kit.change((one) =>
-      setProperty(one, property.replace(/^note\./, ''), {
-        options: [...options, { value, tone: String((options.length % 6) + 1) }],
-      }),
-    )
+    const by = property
+    if (value && by) kit.change((one) => addOption(one, by, value))
   }
   const groupable = $derived(!days && grows && property?.startsWith('note.') === true)
 </script>

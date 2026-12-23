@@ -3,6 +3,7 @@
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { bare, knownProperties } from './columns'
+  import { edited } from './edit'
   import type { Kit } from './kit'
 
   const { kit }: { kit: Kit } = $props()
@@ -16,14 +17,14 @@
       : [],
   )
   const ADDED = ''
-  function write(next: Automation[]) {
-    kit.change((base) => withAutomations(base, next))
-  }
-  function change(at: number, automation: Automation) {
-    write(automations.map((one, index) => (index === at ? automation : one)))
+  function change(at: number, next: Automation | null) {
+    const shown = automations
+    kit.change((base) => withAutomations(base, edited(readAutomations(base), shown, at, next)))
   }
   function add() {
-    write([...automations, { when: { added: true }, set: {}, kept: {} }])
+    kit.change((base) =>
+      withAutomations(base, [...readAutomations(base), { when: { added: true }, set: {}, kept: {} }]),
+    )
   }
   function said(automation: Automation, key: 'move' | 'notify', words: string): Automation {
     const next = { ...automation }
@@ -78,12 +79,8 @@
       {:else}
         <span></span>
       {/if}
-      <button
-        type="button"
-        class="orden-glyph"
-        title="Remove"
-        aria-label="Remove"
-        onclick={() => write(automations.filter((_, index) => index !== at))}><Cross small /></button
+      <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => change(at, null)}
+        ><Cross small /></button
       >
     </div>
 

@@ -1,4 +1,6 @@
-import { bare } from './columns'
+import { followed } from '../../ui-kit/src/api'
+import { bare, columnsOf } from './columns'
+import { optionsAt } from './options'
 import {
   type Base,
   type Filter,
@@ -6,55 +8,76 @@ import {
   type OrdenProperty,
   type OrdenView,
   renamedLiteral,
+  type Row,
+  type SelectOption,
   type Sort,
   type View,
 } from '@orden/bases'
 
-function withView(base: Base, at: number, change: (view: View) => View): Base {
-  const view = base.views[at]
-  if (!view) return base
-  const views = [...base.views]
-  views[at] = change(view)
-  return { ...base, views }
-}
-function withOrden(view: View, change: { [K in keyof OrdenView]?: OrdenView[K] | undefined }): View {
-  const orden: OrdenView = { ...view.orden }
-  for (const [key, value] of Object.entries(change) as [keyof OrdenView, unknown][]) {
-    if (value === undefined) Reflect.deleteProperty(orden, key)
-    else Reflect.set(orden, key, value)
+export type Changes<T> = { [K in keyof T]?: T[K] | undefined }
+function having<T extends object>(was: T, change: Changes<T>): T {
+  const next = { ...was }
+  for (const [key, value] of Object.entries(change)) {
+    if (value === undefined) Reflect.deleteProperty(next, key)
+    else Reflect.set(next, key, value)
   }
-  return { ...view, orden }
+  return next
 }
+const withView = (base: Base, at: number, change: (view: View) => View): Base => ({
+  ...base,
+  views: base.views.map((view, index) => (index === at ? change(view) : view)),
+})
+const withOrden = (view: View, change: Changes<OrdenView>): View => ({ ...view, orden: having(view.orden, change) })
 export const setLayout = (base: Base, at: number, type: string): Base =>
   withView(base, at, (view) => ({ ...view, type }))
-export const setSort = (base: Base, at: number, sort: Sort[]): Base => withView(base, at, (view) => ({ ...view, sort }))
-function lacking(view: View, key: 'groupBy' | 'filters'): View {
-  const out = { ...view }
-  Reflect.deleteProperty(out, key)
-  return out
-}
-export const setGroup = (base: Base, at: number, group: Sort | undefined): Base =>
-  withView(base, at, (view) => (group ? { ...view, groupBy: group } : lacking(view, 'groupBy')))
-export const setSubGroup = (base: Base, at: number, sub: Sort | undefined): Base =>
-  withView(base, at, (view) => withOrden(view, { subGroupBy: sub }))
+export const setSort = (base: Base, at: number, change: (sort: Sort[]) => Sort[]): Base =>
+  withView(base, at, (view) => ({ ...view, sort: change(view.sort) }))
+export const setGroup = (base: Base, at: number, groupBy: Sort | undefined): Base =>
+  withView(base, at, (view) => having(view, { groupBy }))
 export const setFilter = (base: Base, at: number, filters: Filter | undefined): Base =>
-  withView(base, at, (view) => {
-    const options = { ...view.options }
-    Reflect.deleteProperty(options, 'filters')
-    const next = { ...view, options }
-    return filters === undefined ? lacking(next, 'filters') : { ...next, filters }
-  })
-export const setShowCompleted = (base: Base, at: number, shown: boolean): Base =>
-  withView(base, at, (view) => withOrden(view, { showCompleted: shown ? true : undefined }))
-export const setColumns = (base: Base, at: number, order: string[]): Base =>
-  withView(base, at, (view) => ({ ...view, order }))
+  withView(base, at, (view) => having(view, { filters, options: having(view.options, { filters: undefined }) }))
+export function edited<T>(now: readonly T[], shown: readonly T[], at: number, next: T | null): T[] {
+  const said = (list: readonly T[]) => list.map((one) => JSON.stringify(one))
+  const place = followed(said(shown), at)(said(now))
+  return now.flatMap((one, index) => (index !== place ? [one] : next === null ? [] : [next]))
+}
+export function placed<T>(list: readonly T[], moving: T, target: T, after: boolean): T[] {
+  const rest = list.filter((one) => one !== moving)
+  const index = rest.indexOf(target)
+  if (index === -1 || rest.length === list.length) return [...list]
+  rest.splice(after ? index + 1 : index, 0, moving)
+  return rest
+}
+export const setColumns = (
+  base: Base,
+  at: number,
+  rows: readonly Row[],
+  change: (columns: string[]) => string[],
+): Base => withView(base, at, (view) => ({ ...view, order: change(columnsOf(base, at, rows)) }))
+export const showColumn = (base: Base, at: number, rows: readonly Row[], column: string): Base =>
+  setColumns(base, at, rows, (now) => [...new Set([...now, column])])
+export const hideColumn = (base: Base, at: number, rows: readonly Row[], column: string): Base =>
+  setColumns(base, at, rows, (now) => now.filter((one) => one !== column))
+export function renameColumn(base: Base, from: string, to: string): Base {
+  const said = (one: string) => (one === from ? to : one)
+  const sorted = (sort: Sort | undefined) => sort && { ...sort, property: said(sort.property) }
+  const views = base.views.map((view) =>
+    withOrden(
+      {
+        ...having(view, { groupBy: sorted(view.groupBy) }),
+        order: view.order.map(said),
+        sort: view.sort.map((sort) => ({ ...sort, property: said(sort.property) })),
+        summaries: Object.fromEntries(Object.entries(view.summaries).map(([key, name]) => [said(key), name])),
+      },
+      { subGroupBy: sorted(view.orden.subGroupBy) },
+    ),
+  )
+  return { ...base, views }
+}
 export const setSummary = (base: Base, at: number, property: string, name: string | null): Base =>
-  withView(base, at, (view) => {
-    const summaries = { ...view.summaries }
-    if (name === null) Reflect.deleteProperty(summaries, property)
-    else summaries[property] = name
-    return { ...view, summaries }
-  })
+  withView(base, at, (view) => ({ ...view, summaries: having(view.summaries, { [property]: name ?? undefined }) }))
+export const clearSummaries = (base: Base, at: number): Base =>
+  withView(base, at, (view) => ({ ...view, summaries: {} }))
 export const setHidden = (base: Base, at: number, group: string, hidden: boolean): Base =>
   withView(base, at, (view) => {
     const was = view.orden.hidden ?? []
@@ -92,15 +115,11 @@ function mergedOrder(stored: readonly string[], shown: readonly string[]): strin
   return stored.flatMap((id) => (shownSet.has(id) ? (runs[next++] ?? []) : [id]))
 }
 export const setOrdenOption = (base: Base, at: number, key: string, value: unknown): Base =>
-  withView(base, at, (view) => {
-    if (key === 'date' || key === 'end') {
-      return withOrden(view, { [key]: typeof value === 'string' ? value : undefined })
-    }
-    const kept = { ...view.orden.kept }
-    if (value === undefined) Reflect.deleteProperty(kept, key)
-    else kept[key] = value
-    return withOrden(view, { kept })
-  })
+  withView(base, at, (view) =>
+    key === 'date' || key === 'end'
+      ? withOrden(view, { [key]: typeof value === 'string' ? value : undefined })
+      : withOrden(view, { kept: having(view.orden.kept, { [key]: value }) }),
+  )
 export function freeViewName(base: Base, wanted: string): string {
   const taken = new Set(base.views.map((view) => view.name))
   if (!taken.has(wanted)) return wanted
@@ -123,9 +142,7 @@ export function addView(base: Base, at: number, type?: string): Base {
         orden: { kept: {} },
         options: {},
       }
-  const views = [...base.views]
-  views.splice(at + 1, 0, made)
-  return { ...base, views }
+  return { ...base, views: [...base.views.slice(0, at + 1), made, ...base.views.slice(at + 1)] }
 }
 export function renameView(base: Base, at: number, name: string): Base {
   const trimmed = name.trim()
@@ -136,12 +153,11 @@ export function removeView(base: Base, at: number): Base {
   if (base.views.length < 2 || !base.views[at]) return base
   return { ...base, views: base.views.filter((_, index) => index !== at) }
 }
-export const setViewOption = (base: Base, at: number, key: string, value: unknown): Base =>
+export const setColumnSize = (base: Base, at: number, column: string, width: number): Base =>
   withView(base, at, (view) => {
-    const options = { ...view.options }
-    if (value === undefined) Reflect.deleteProperty(options, key)
-    else options[key] = value
-    return { ...view, options }
+    const was = view.options.columnSize
+    const sizes = was && typeof was === 'object' && !Array.isArray(was) ? was : {}
+    return { ...view, options: { ...view.options, columnSize: { ...sizes, [column]: width } } }
   })
 export const setViewOrden = <K extends Exclude<keyof OrdenView, 'kept'>>(
   base: Base,
@@ -149,58 +165,54 @@ export const setViewOrden = <K extends Exclude<keyof OrdenView, 'kept'>>(
   key: K,
   value: OrdenView[K] | undefined,
 ): Base => withView(base, at, (view) => withOrden(view, { [key]: value }))
-export function setBaseOrden<K extends 'template' | 'id' | 'locked'>(
+export const setBaseOrden = <K extends 'template' | 'id' | 'locked'>(
   base: Base,
   key: K,
   value: OrdenBase[K] | undefined,
-): Base {
-  const orden: OrdenBase = { ...base.orden }
-  if (value === undefined) Reflect.deleteProperty(orden, key)
-  else Reflect.set(orden, key, value)
-  return { ...base, orden }
+): Base => ({ ...base, orden: having(base.orden, { [key]: value }) })
+export const setFormula = (base: Base, name: string, source: string | null): Base => ({
+  ...base,
+  formulas: having(base.formulas, { [name]: source ?? undefined }),
+})
+export function renameFormula(base: Base, from: string, to: string): Base {
+  const source = base.formulas[from]
+  if (source === undefined) return base
+  return renameColumn(setFormula(setFormula(base, from, null), to, source), `formula.${from}`, `formula.${to}`)
 }
-export function setFormula(base: Base, name: string, source: string | null): Base {
-  const formulas = { ...base.formulas }
-  if (source === null) Reflect.deleteProperty(formulas, name)
-  else formulas[name] = source
-  return { ...base, formulas }
-}
-export function setProperty(
-  base: Base,
-  key: string,
-  change: { [K in keyof OrdenProperty]?: OrdenProperty[K] | undefined },
-): Base {
-  const next: OrdenProperty = { ...(base.orden.properties[key] ?? { kept: {} }) }
-  for (const [name, value] of Object.entries(change)) {
-    if (value === undefined) Reflect.deleteProperty(next, name)
-    else Reflect.set(next, name, value)
-  }
-  const properties = { ...base.orden.properties }
+export function setProperty(base: Base, key: string, change: Changes<OrdenProperty>): Base {
+  const next = having(base.orden.properties[key] ?? { kept: {} }, change)
   const empty = Object.keys(next).length === 1 && !Object.keys(next.kept).length
-  if (empty) Reflect.deleteProperty(properties, key)
-  else properties[key] = next
+  const properties = having(base.orden.properties, { [key]: empty ? undefined : next })
   return { ...base, orden: { ...base.orden, properties } }
 }
+export function setOptions(base: Base, property: string, change: (options: SelectOption[]) => SelectOption[]): Base {
+  const options = change(optionsAt(base, property))
+  return setProperty(base, bare(property), { options: options.length ? options : undefined })
+}
+export const setOption = (base: Base, property: string, value: string, change: Changes<SelectOption>): Base =>
+  setOptions(base, property, (now) => now.map((one) => (one.value === value ? having(one, change) : one)))
+export const removeOption = (base: Base, property: string, value: string): Base =>
+  setOptions(base, property, (now) => now.filter((one) => one.value !== value))
+export const addOption = (base: Base, property: string, value: string): Base =>
+  setOptions(base, property, (now) =>
+    now.some((one) => one.value === value) ? now : [...now, { value, tone: String((now.length % 6) + 1) }],
+  )
 export function freeFormulaName(base: Base, wanted: string): string {
   const name = wanted.trim() || 'Formula'
   if (!(name in base.formulas)) return name
   for (let count = 2; ; count++) if (!(`${name} ${count}` in base.formulas)) return `${name} ${count}`
 }
 export function setDisplayName(base: Base, column: string, words: string): Base {
-  const key = column.startsWith('note.') ? column.slice(5) : column
+  const key = bare(column)
   const was = base.properties[key] ?? base.properties[column] ?? { kept: {} }
-  const next = { ...was }
-  if (words.trim()) next.displayName = words.trim()
-  else Reflect.deleteProperty(next, 'displayName')
-  const properties = { ...base.properties }
-  Reflect.deleteProperty(properties, column)
-  if (next.displayName === undefined && !Object.keys(next.kept).length) Reflect.deleteProperty(properties, key)
-  else properties[key] = next
+  const next = having(was, { displayName: words.trim() || undefined })
+  const empty = next.displayName === undefined && !Object.keys(next.kept).length
+  const properties = having(base.properties, { [column]: undefined, [key]: empty ? undefined : next })
   return { ...base, properties }
 }
 export function renamedGroup(base: Base, property: string, from: string, to: string, merge = false): Base {
   if (from === to) return base
-  const name = property.replace(/^note\./, '')
+  const name = bare(property)
   const swap = (list: readonly string[]) => [...new Set(list.map((one) => (one === from ? to : one)))]
   const literal = (filter: Filter): Filter => {
     if (typeof filter === 'string') return renamedLiteral(filter, name, from, to)
@@ -208,46 +220,35 @@ export function renamedGroup(base: Base, property: string, from: string, to: str
     if ('or' in filter) return { or: filter.or.map(literal) }
     return { not: filter.not.map(literal) }
   }
-  const same = (one: string | undefined) => one !== undefined && bare(one) === name
   const views = base.views.map((view): View => {
-    if (!same(view.groupBy?.property) && !same(view.orden.subGroupBy?.property))
-      return { ...view, ...(view.filters ? { filters: literal(view.filters) } : {}) }
-    const order = view.orden.order
+    const filtered = view.filters ? { ...view, filters: literal(view.filters) } : view
+    if (!groupsBy(view, name)) return filtered
+    const { order, hidden, groups } = view.orden
     let moved = order
     if (order && from in order) {
       const { [from]: carried = [], ...rest } = order
       moved = { ...rest, [to]: [...new Set([...(rest[to] ?? []), ...carried])] }
     }
-    const hidden = view.orden.hidden
-      ? merge
-        ? view.orden.hidden.filter((one) => one !== from)
-        : swap(view.orden.hidden)
-      : undefined
-    return {
-      ...view,
-      ...(view.filters ? { filters: literal(view.filters) } : {}),
-      orden: {
-        ...view.orden,
-        ...(moved ? { order: moved } : {}),
-        ...(hidden ? { hidden } : {}),
-        ...(view.orden.groups ? { groups: swap(view.orden.groups) } : {}),
-      },
-    }
+    return withOrden(filtered, {
+      order: moved,
+      hidden: merge ? hidden?.filter((one) => one !== from) : hidden && swap(hidden),
+      groups: groups && swap(groups),
+    })
   })
   return { ...base, views, ...(base.filters ? { filters: literal(base.filters) } : {}) }
 }
+const groupsBy = (view: View, name: string): boolean =>
+  [view.groupBy, view.orden.subGroupBy].some((one) => one !== undefined && bare(one.property) === name)
 export function forgottenGroup(base: Base, property: string, value: string): Base {
-  const name = bare(property)
-  const same = (one: string | undefined) => one !== undefined && bare(one) === name
+  const kept = (list: string[] | undefined) => list?.filter((one) => one !== value)
   const views = base.views.map((view): View => {
-    if (!same(view.groupBy?.property) && !same(view.orden.subGroupBy?.property)) return view
-    const orden = { ...view.orden }
-    if (orden.order && value in orden.order) {
-      orden.order = Object.fromEntries(Object.entries(orden.order).filter(([key]) => key !== value))
-    }
-    if (orden.hidden) orden.hidden = orden.hidden.filter((one) => one !== value)
-    if (orden.groups) orden.groups = orden.groups.filter((one) => one !== value)
-    return { ...view, orden }
+    if (!groupsBy(view, bare(property))) return view
+    const { order, hidden, groups } = view.orden
+    return withOrden(view, {
+      order: order && having(order, { [value]: undefined }),
+      hidden: kept(hidden),
+      groups: kept(groups),
+    })
   })
   return { ...base, views }
 }
@@ -259,21 +260,13 @@ export function placeColumn(
   target: string,
   after: boolean,
 ): Base {
-  if (moving === target) return base
-  const rest = names.filter((one) => one !== moving)
-  const index = rest.indexOf(target)
-  if (index === -1) return base
-  rest.splice(after ? index + 1 : index, 0, moving)
-  return setViewOrden(base, at, 'groups', rest)
+  return moving === target ? base : setViewOrden(base, at, 'groups', placed(names, moving, target, after))
 }
 export const prunedOrder = (base: Base, at: number, group: string, alive: (id: string) => boolean) =>
   withView(base, at, (view) => {
     const was = view.orden.order?.[group]
-    if (!was) return view
-    const kept = was.filter(alive)
-    if (kept.length === was.length) return view
-    const order = { ...view.orden.order }
-    if (kept.length) order[group] = kept
-    else Reflect.deleteProperty(order, group)
+    const kept = was?.filter(alive)
+    if (!was || !kept || kept.length === was.length) return view
+    const order = having(view.orden.order ?? {}, { [group]: kept.length ? kept : undefined })
     return withOrden(view, { order: Object.keys(order).length ? order : undefined })
   })

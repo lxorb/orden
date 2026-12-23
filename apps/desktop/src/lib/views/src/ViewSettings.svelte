@@ -4,7 +4,7 @@
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import { CARD_SIZES, sizeOf } from './board'
   import { displayName, knownProperties } from './columns'
-  import { setColumns, setViewOrden } from './edit'
+  import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
   import type { Kit } from './kit'
   import { switched } from './layout'
   import { type Layout, LAYOUTS, layoutName, layoutOf, propertyName } from './words'
@@ -50,8 +50,8 @@
     kit.change((one, at) => switched(one, at, next, live.rows))
   }
   function shows(property: string, on: boolean) {
-    const order = on ? [...live.columns, property] : live.columns.filter((one) => one !== property)
-    kit.change((one, at) => setColumns(one, at, order))
+    const rows = live.rows
+    kit.change((one, at) => (on ? showColumn : hideColumn)(one, at, rows, property))
   }
   function carry(event: PointerEvent, from: string) {
     event.preventDefault()
@@ -69,9 +69,9 @@
       })
       const target = rows[to]?.dataset.shown
       if (target === undefined || target === from) return
-      const order = live.columns.filter((name) => name !== from)
-      order.splice(order.indexOf(target) + (to > live.columns.indexOf(from) ? 1 : 0), 0, from)
-      kit.change((base, at) => setColumns(base, at, order))
+      const after = to > live.columns.indexOf(from)
+      const known = live.rows
+      kit.change((base, at) => setColumns(base, at, known, (now) => placed(now, from, target, after)))
     }
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', done)

@@ -3,8 +3,8 @@
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { displayName, holdsOf, knownProperties } from './columns'
-  import { setViewOrden } from './edit'
-  import { expressionOf, type Operator, OPERATORS, rowOf, takesValue, withProperty } from './filter-rows'
+  import { edited, setViewOrden } from './edit'
+  import { expressionOf, OPERATOR_CHOICES, OPERATORS, rowOf, takesValue, withProperty } from './filter-rows'
   import type { Kit } from './kit'
   import ToneDot from './ToneDot.svelte'
   import { propertyName } from './words'
@@ -18,36 +18,32 @@
   const shownRules = $derived((rules ?? []).map((rule) => ({ rule, shown: rowOf(rule.when, holds) })))
   const kinds = $derived(view?.orden.rows ?? 'notes')
   const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
-  const OPERATOR_NAMES: Record<Operator, string> = {
-    '==': '=',
-    '!=': '≠',
-    '<': '<',
-    '>': '>',
-    '<=': '≤',
-    '>=': '≥',
-    contains: 'contains',
-    empty: 'is empty',
-    filled: 'is not empty',
-    tag: '#',
+  function write(change: (now: ColourRule[]) => ColourRule[]) {
+    kit.change((base, at) => {
+      const now = colourRules(base.views[at]?.orden.colour)
+      return now === null ? base : setViewOrden(base, at, 'colour', colourExpression(change(now)))
+    })
   }
-  function write(next: ColourRule[]) {
-    kit.change((base, at) => setViewOrden(base, at, 'colour', colourExpression(next)))
-  }
-  function change(at: number, rule: ColourRule) {
-    write((rules ?? []).map((one, index) => (index === at ? rule : one)))
+  function change(at: number, rule: ColourRule | null) {
+    const shown = rules ?? []
+    write((now) => edited(now, shown, at, rule))
   }
   function add() {
     const property =
       kinds === 'notes' ? (properties.find((one) => one.startsWith('note.')) ?? 'file.name') : 'task.priority'
-    write([...(rules ?? []), { when: expressionOf({ property, op: '==', value: '' }), tone: '1' }])
+    write((now) => [...now, { when: expressionOf({ property, op: '==', value: '' }), tone: '1' }])
   }
 </script>
 
 {#if rules === null}
   <div class="row">
     <code class="kept">{written}</code>
-    <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => write([])}
-      ><Cross small /></button
+    <button
+      type="button"
+      class="orden-glyph"
+      title="Remove"
+      aria-label="Remove"
+      onclick={() => kit.change((base, at) => setViewOrden(base, at, 'colour', undefined))}><Cross small /></button
     >
   </div>
 {:else}
@@ -70,7 +66,7 @@
         <Select
           label="Compare"
           value={shown.op}
-          options={OPERATORS.map((one) => ({ value: one, label: OPERATOR_NAMES[one] }))}
+          options={OPERATOR_CHOICES}
           onchange={(op: string) => {
             const found = OPERATORS.find((one) => one === op)
             if (found) change(at, { ...rule, when: expressionOf({ ...shown, op: found }, holds) })
@@ -91,12 +87,8 @@
           <span></span>
         {/if}
       {/if}
-      <button
-        type="button"
-        class="orden-glyph"
-        title="Remove"
-        aria-label="Remove"
-        onclick={() => write(rules.filter((_, index) => index !== at))}><Cross small /></button
+      <button type="button" class="orden-glyph" title="Remove" aria-label="Remove" onclick={() => change(at, null)}
+        ><Cross small /></button
       >
     </div>
   {/each}

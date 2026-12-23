@@ -1,7 +1,20 @@
 import type { Filter } from '@orden/bases'
 
-export type Operator = '==' | '!=' | '<' | '>' | '<=' | '>=' | 'contains' | 'empty' | 'filled' | 'tag'
-export const OPERATORS: readonly Operator[] = ['==', '!=', '<', '>', '<=', '>=', 'contains', 'empty', 'filled', 'tag']
+const OPERATOR_NAMES = {
+  '==': '=',
+  '!=': '≠',
+  '<': '<',
+  '>': '>',
+  '<=': '≤',
+  '>=': '≥',
+  contains: 'contains',
+  empty: 'is empty',
+  filled: 'is not empty',
+  tag: '#',
+}
+export type Operator = keyof typeof OPERATOR_NAMES
+export const OPERATORS = Object.keys(OPERATOR_NAMES) as Operator[]
+export const OPERATOR_CHOICES = OPERATORS.map((value) => ({ value, label: OPERATOR_NAMES[value] }))
 export interface ValueRow {
   property: string
   op: Operator
