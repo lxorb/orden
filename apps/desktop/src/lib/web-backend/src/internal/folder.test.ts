@@ -125,7 +125,7 @@ describe('a folder Orden keeps', () => {
     await expect(folder.write('Plan.md', 'two')).rejects.toThrow('changes each time it is written')
     expect(bytes.blobs.size).toBe(1)
   })
-  test('files taken in are not said to be saved when the slot was not as it was read', async () => {
+  test('files taken in are not said to be saved when the list had to be read again before the save', async () => {
     const bytes = new MemoryBytes()
     const folder = await opened(bytes)
     await folder.adopt('Plan.md', new TextEncoder().encode('one'))
@@ -135,6 +135,12 @@ describe('a folder Orden keeps', () => {
       return Promise.resolve(false)
     }
     await expect(folder.save()).rejects.toThrow(ChangedSince)
+    const again = await opened(bytes)
+    await again.write('Gone.md', 'one')
+    bytes.blobs.clear()
+    await again.adopt('Plan.md', new TextEncoder().encode('one'))
+    await again.read('Gone.md').catch(() => null)
+    await expect(again.save()).rejects.toThrow(ChangedSince)
   })
   test('an index that landed though its write said it failed names a file that is there', async () => {
     const bytes = new MemoryBytes()

@@ -147,6 +147,7 @@ export class InternalFolder {
   private untold: InternalChange[] = []
   private reading: Reading = { kind: 'behind' }
   private news = 0
+  private unsaved = false
   private readonly readers = new Set<(now: Reading) => void>()
   private readonly channel: Channel | null
   private constructor(
@@ -185,6 +186,7 @@ export class InternalFolder {
     if (this.reading.kind === 'current') this.become({ kind: 'behind' })
   }
   private async load() {
+    if (this.unsaved) throw new ChangedSince(this.name)
     const { paths, news } = this
     const read = await Promise.all([this.bytes.slot(0), this.bytes.slot(1)]).then(
       (slots) => slots.map(readIndex),
@@ -224,10 +226,8 @@ export class InternalFolder {
     void this.fresh().catch(() => undefined)
   }
   async fresh(): Promise<void> {
-    while (!this.changing) {
-      if (this.reading.kind === 'current') return this.tell(this.untold.splice(0))
-      await this.load()
-    }
+    while (this.reading.kind !== 'current' && !this.changing) await this.load()
+    if (!this.changing) this.tell(this.untold.splice(0))
   }
   heard(listener: (changes: InternalChange[]) => void): () => void {
     this.listeners.add(listener)
@@ -485,6 +485,7 @@ export class InternalFolder {
   async adopt(path: string, what: Uint8Array | null): Promise<void> {
     return this.op(async () => {
       await this.fresh()
+      this.unsaved = true
       const there = this.atNow(path)
       const at = this.world.now()
       if (!what) {
@@ -503,15 +504,10 @@ export class InternalFolder {
     })
   }
   save(): Promise<void> {
-    const { gen } = this
-    let tried = false
-    return this.op(() =>
-      this.change(() => {
-        if (tried || this.gen !== gen) throw new ChangedSince(this.name)
-        tried = true
-        return []
-      }),
-    )
+    return this.op(async () => {
+      await this.change(() => [])
+      this.unsaved = false
+    })
   }
   private newKey(path: string): string {
     return `${this.world.key()}${endingOf(path)}`
