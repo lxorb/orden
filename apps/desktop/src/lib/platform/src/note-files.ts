@@ -45,13 +45,6 @@ export const keepVersion = (path: string, content: string): Promise<boolean> =>
     ),
     waited(VERSION_WAIT).then(() => false),
   ])
-let ear: ((path: string) => void) | null = null
-export function hearNoteWrites(one: (path: string) => void): () => void {
-  ear = one
-  return () => {
-    if (ear === one) ear = null
-  }
-}
 type Sent = Record<string, unknown>
 async function over<T>(send: Call, command: string, args: Sent & { path: string }, was?: Was): Promise<T> {
   const answer = await send<T | WroteOver>(command, was === undefined ? args : { ...args, was: sentWas(was) })
@@ -112,11 +105,6 @@ export async function removedOver(
 }
 export function saidElsewhere(path: string, text: string): void {
   if (!windows.alone) windows.say('words', { path, text })
-}
-export async function writeInTurn(path: string, content: string, was: Was): Promise<void> {
-  await writeNoteOver(path, content, was)
-  saidElsewhere(path, content)
-  ear?.(path)
 }
 export function answered<T>(paths: readonly string[], act: () => Promise<T>): Promise<T> {
   let acting: Promise<T> | undefined

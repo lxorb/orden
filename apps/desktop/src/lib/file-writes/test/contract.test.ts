@@ -5,13 +5,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const disk = vi.hoisted(() => new Map<string, string>())
 const told = vi.hoisted(() => [] as string[])
 const asked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
-const ears = vi.hoisted(() => new Set<(path: string) => void>())
 const answers = vi.hoisted(() => new Map<string, string>())
-vi.mock('../../platform/src/api', () => ({
-  hearNoteWrites: (ear: (path: string) => void) => {
-    ears.add(ear)
-    return () => ears.delete(ear)
-  },
+vi.mock('../../platform/src/api', async () => ({
+  folderOf: (path: string) => path.slice(0, path.lastIndexOf('/')),
+  foldedPath: (await import('node:path')).posix.normalize,
+  look: (path: string) => Promise.resolve({ kind: 'text', text: disk.get(path) }),
+  saidElsewhere: () => undefined,
+  writeNoteOver: (path: string, words: string) => Promise.resolve(void disk.set(path, words)),
+  joinPath: (folder: string, name: string) => `${folder}/${name}`,
   onDisk: (path: string) => Promise.resolve(disk.has(path)),
   invoke: (command: string, args: Record<string, unknown>) => {
     asked.push({ command, args })
@@ -36,10 +37,20 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 vi.mock('../../documents/src/api', () => ({
+  unixLines: (words: string) => words,
   wroteHere: (path: string) => told.push(`across ${path}`),
 }))
-const { hearWrites, saveAsset, writeBy, writeBytes, writeFresh, writeHighlights, writeIfAbsent, writeNewNote } =
-  await import('../src/api')
+const {
+  changeText,
+  hearWrites,
+  saveAsset,
+  writeBy,
+  writeBytes,
+  writeFresh,
+  writeHighlights,
+  writeIfAbsent,
+  writeNewNote,
+} = await import('../src/api')
 beforeEach(() => {
   answers.clear()
   disk.clear()
@@ -93,7 +104,7 @@ test('a free name is only a first try: no file both picks a name and writes plai
     'workspace/src/saving.svelte.ts': 'the save of a draft writes only where nothing is, and steps on when refused',
   }
   const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\b(conflictPath|keptBeside)\(/
-  const writes = /\bwrite(Bytes|InTurn|Down)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
+  const writes = /\bwrite(Bytes|NoteOver|Down)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
@@ -120,11 +131,14 @@ test('a note is read and written only through note-files.ts, which gives and tak
 })
 describe('a note written by the app in its turn', () => {
   test('is told to sync as changed while sync listens, and to nobody after', async () => {
+    disk.set('/s/Plan.md', 'one')
+    const change = (words: string) => changeText({ documentAt: () => null } as never, '/s/Plan.md', () => words)
     const stop = listening()
-    for (const ear of ears) ear('/s/Plan.md')
+    await change('two')
     stop()
-    expect(ears.size).toBe(0)
-    expect(told.splice(0)).toEqual(['changed /s/Plan.md'])
+    await change('three')
+    expect(disk.get('/s/Plan.md')).toBe('three')
+    expect(told.filter((one) => one.startsWith('changed'))).toEqual(['changed /s/Plan.md'])
   })
 })
 describe('writing a file', () => {
