@@ -91,6 +91,28 @@ describe('a chat’s window', () => {
     expect(view.messages).toHaveLength(4)
     expect(view.messages.at(-1)?.author).toBe('user:cleo')
   })
+  test('shows what comes and what is sent while older ones are read, and has no gap after them (lxorb/orden-issues#2580)', async () => {
+    const account = new Account()
+    said(account, 1200)
+    const cache = new SlowCache()
+    const { view, engine } = await opened(account, 0, cache)
+    for (let pages = 0; pages < 4; pages++) await view.older()
+    let open: () => void = () => undefined
+    cache.gate = new Promise((done) => (open = done))
+    const paging = view.older()
+    said(account, 100, 'user:cleo')
+    await engine.sync(CHAT)
+    expect(view.messages.at(-1)?.seq).toBe(1300)
+    await engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'mine', body: 'hello' })
+    expect(view.pending.map((one) => one.id)).toEqual(['mine'])
+    await engine.flush(CHAT)
+    await engine.sync(CHAT)
+    expect(view.messages.at(-1)?.id).toBe('mine')
+    open()
+    await paging
+    expect(view.messages.map((one) => one.seq)).toEqual(Array.from({ length: 1000 }, (_, at) => 101 + at))
+    expect(view.atEnd).toBe(false)
+  })
   test.each(['older', 'newer'] as const)('%s ones read before a jump to the end are left out', async (way) => {
     const account = new Account()
     said(account, 900)
