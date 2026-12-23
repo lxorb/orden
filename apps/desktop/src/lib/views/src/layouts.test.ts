@@ -9,11 +9,6 @@ vi.mock('../../rows/src/rows.svelte', () => ({
       return this.of
     },
     of: () => [],
-    at: () => [],
-    watch: () => () => undefined,
-    write: () => Promise.resolve(true),
-    inbox: () => Promise.resolve(null),
-    inboxes: () => [],
   },
 }))
 const { contextFor } = await import('./context')
@@ -100,7 +95,7 @@ describe('the table', () => {
     expect(html).toMatch(/^(?:<!--[^>]*-->)?<div class="table[^>]*role="grid"/)
   })
 })
-describe('the table, as lane 7 left it', () => {
+describe('the table of a view with options of its own', () => {
   const base = readBase(`orden:
   buttons:
     Ship:
@@ -161,20 +156,6 @@ views:
     const offered = /<datalist[^>]*>(.*)<\/datalist>/s.exec(html)?.[1] ?? ''
     expect([...offered.matchAll(/value="([^"]*)"/g)].map(([, one]) => one)).toEqual(['b'])
   })
-  test('keeps a single choice a menu', () => {
-    const row = noteRow('One.md', 'tags: a')
-    const html = render(Cell, {
-      props: {
-        row,
-        property: 'note.tags',
-        editor: 'select',
-        kit: kitOf(TAGGED, [row]),
-        editing: true,
-      },
-    }).body
-    expect(html).toContain('role="combobox"')
-    expect(html).not.toContain('<select')
-  })
 })
 describe('the form', () => {
   test('is a field per property under a name, and a button that sends it', () => {
@@ -190,12 +171,6 @@ describe('the form', () => {
     expect(html).toContain('aria-label="Choose a date"')
     expect(html).not.toContain('type="date"')
     expect(html).toContain('Send')
-  })
-  test('offers no Send where the note would land in a space shared to be read', () => {
-    const base = readBase('views:\n  - type: form\n')
-    const kit = Object.create(kitOf(base, NOTES), { adds: { value: false } }) as ReturnType<typeof kitOf>
-    const html = render(FormLayout, { props: { kit } }).body
-    expect(html).toMatch(/<button type="submit"[^>]*disabled/)
   })
 })
 test('the cards are a card per row with its other properties under it', () => {

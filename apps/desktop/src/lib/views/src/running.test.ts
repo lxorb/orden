@@ -179,11 +179,6 @@ describe("a base's automation that writes a note", () => {
   })
 })
 describe("a repeating template's note", () => {
-  test('is made in the folder the template names', async () => {
-    template.folder = 'Journal'
-    await repeatTemplates()
-    expect(written.has('/s/Shared/Journal/Daily 2026-10-24.md')).toBe(true)
-  })
   test('is not made where the list holds its name though the disk does not, as a note kept away does', async () => {
     template.folder = 'Journal'
     listed.add('/s/Shared/Journal/Daily 2026-10-24.md')
@@ -207,7 +202,7 @@ describe("a repeating template's note", () => {
     await repeatTemplates()
     expect([...written.keys()].filter((path) => !path.includes('/Templates/'))).toEqual([])
   })
-  test('is made once, while two windows make them at once or one still holds the old rows', async () => {
+  test('is made once in the folder the template names, while two windows make them at once or one still holds the old rows', async () => {
     template.folder = 'Journal'
     await Promise.all([repeatTemplates(), repeatTemplates()])
     await repeatTemplates()
@@ -223,20 +218,7 @@ describe('a note renamed or moved', () => {
   const settle = () => new Promise((done) => setTimeout(done, 150))
   const change = { root: '/s/Shared', path: 'Inbox/a.md' }
   const from = { root: '/s/Shared', path: 'Inbox/old.md', rows: [was] as never }
-  test('is looked at with the rows it had where it was, not as a note just made', async () => {
-    plan.folder = '../Private'
-    await readHeld('/s/Shared/Tasks.base')
-    heardChange({
-      root: '/s/Shared',
-      path: 'Inbox/a.md',
-      removed: [],
-      added: [now] as never,
-      from: { root: '/s/Shared', path: 'Inbox/old.md', rows: [was] as never },
-    })
-    await settle()
-    expect(before).toEqual([[was]])
-  })
-  test('written where it goes before the move is told, is still a move (B498)', async () => {
+  test('is looked at with the rows it had where it was, also when it is written there before the move is told (B498)', async () => {
     plan.folder = '../Private'
     await readHeld('/s/Shared/Tasks.base')
     heardChange({ ...change, removed: [], added: [now] as never })
