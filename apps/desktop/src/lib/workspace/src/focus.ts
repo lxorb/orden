@@ -55,7 +55,13 @@ function entryOf(name: Region, panel?: Panel): HTMLElement | null {
   if (box.tabIndex < 0 && !box.hasAttribute('tabindex')) box.tabIndex = -1
   return box
 }
+let going: { panel: Panel; frame: number } | null = null
+function stopGoing(): void {
+  if (going) cancelAnimationFrame(going.frame)
+  going = null
+}
 function focusRegion(name: Region, panel?: Panel): boolean {
+  stopGoing()
   const entry = entryOf(name, panel)
   if (!entry) return false
   entry.focus()
@@ -87,26 +93,27 @@ export function openAgentSession(agent: string): void {
   agentMarks.open = agent
   revealPanel('ask')
 }
-let settling = 0
 export function revealPanel(panel: Panel): void {
   if (!workspace.offers(panel)) return
-  cancelAnimationFrame(settling)
   const side = workspace.sideOf(panel)
   const region: Region = side === 'right' ? 'right' : 'list'
-  if (workspace.openOn(side) === panel && regionHere() === region) {
+  if (going?.panel === panel || (workspace.openOn(side) === panel && regionHere() === region)) {
     focusEditor()
     return
   }
   workspace.showPanel(panel)
   settle(region, panel)
 }
-function settle(name: Region, panel?: Panel, left = 8): void {
-  settling = requestAnimationFrame(() => {
+function settle(name: Region, panel: Panel, left = 8): void {
+  stopGoing()
+  const frame = requestAnimationFrame(() => {
+    going = null
     const at = document.activeElement
     if (at instanceof HTMLElement && at.isConnected && within(name, panel)?.contains(at)) return
     focusRegion(name, panel)
     if (left > 0) settle(name, panel, left - 1)
   })
+  going = { panel, frame }
 }
 function pressRegion(name: Region, what?: string): boolean {
   const found = what === undefined ? null : shownIn(boxOf(name), what)
@@ -116,6 +123,7 @@ function pressRegion(name: Region, what?: string): boolean {
   return true
 }
 function press(entry: HTMLElement): void {
+  stopGoing()
   entry.focus()
   const box = entry.getBoundingClientRect()
   entry.dispatchEvent(

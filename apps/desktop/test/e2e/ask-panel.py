@@ -11,11 +11,14 @@ FIELD = ".ask textarea"
 PANEL = "document.activeElement?.closest('[data-panel]')?.dataset.panel"
 REGION = "document.activeElement?.closest('[data-region]')?.dataset.region"
 RIGHT = "window.ordenApp.workspace.rightPanel"
-AT_ONCE = """() => addEventListener('focusin', ({ target }) => queueMicrotask(() => {
+TWICE = """(reached) => new Promise((done) => {
   const keys = { key: 'O', code: 'KeyO', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }
-  target.dispatchEvent(new KeyboardEvent('keydown', keys))
-  window.pressedAgain = true
-}), { once: true })"""
+  const press = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', keys))
+  const again = () => { press(); done() }
+  if (reached) addEventListener('focusin', () => queueMicrotask(again), { once: true })
+  press()
+  if (!reached) again()
+})"""
 
 
 def ready(page) -> None:
@@ -44,11 +47,10 @@ def keys(page) -> None:
     DRIVE.waited(page, f"{PANEL} === 'outline'", "Ctrl+Shift+O reaching the outline", 5)
     page.keyboard.press("Control+Shift+O")
     DRIVE.waited(page, f"{REGION} === 'editor'", "Ctrl+Shift+O going back to the note", 5)
-    page.evaluate(AT_ONCE)
-    page.keyboard.press("Control+Shift+O")
-    DRIVE.waited(page, "window.pressedAgain", "Ctrl+Shift+O reaching the outline once more", 5)
-    DRIVE.settled(page)
-    check(page.evaluate(REGION) == "editor", "Ctrl+Shift+O twice at once ends outside the note")
+    for reached in (False, True):
+        page.evaluate(TWICE, reached)
+        DRIVE.settled(page)
+        check(page.evaluate(REGION) == "editor", f"Ctrl+Shift+O twice at once ends outside the note, the outline reached between: {reached}")
     page.evaluate("() => { const { ai } = window.ordenApp; for (const one of [...ai.providers]) ai.remove(one.id) }")
     page.keyboard.press("Control+Shift+A")
     empty = page.locator(".ask .empty-text")
