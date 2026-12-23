@@ -104,10 +104,13 @@ function heldWhileOpen(close: () => unknown, put: (shut: () => void) => () => vo
   const inEffect = $effect.tracking()
   return heldWhileShown(() => {
     const one: Mounted = { heard: untrack(() => asked), off: null }
-    const again = () => untrack(() => (asked += 1))
+    const again = () => {
+      one.off = null
+      untrack(() => (asked += 1))
+    }
     const shut = () => {
       one.off?.()
-      one.off = null
+      one.off = () => undefined
       let going: unknown
       try {
         going = close()
