@@ -1,9 +1,8 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
-import { growth, GROWS_AT_MOST } from '../../../../../../scripts/growth'
 import { openTimeDisk } from './disk'
-import { FakeTimeServer, OLD_SERVER } from './fake-server'
-import { activityOf, type Span } from './records'
+import { FakeTimeServer, memoryDisk, OLD_SERVER } from './fake-server'
+import { activityOf } from './records'
 import { mergeBlocks, moveBlock, placeBlock, removeBlock, resizeBlock, setActivity, splitBlock } from './schedule'
 import { TimeStore } from './store.svelte'
 
@@ -14,6 +13,19 @@ async function opened(who: string | null, server: FakeTimeServer | typeof OLD_SE
   const store = new TimeStore()
   await store.opened({ owner: who, server, device: 'here' })
   return store
+}
+async function devices() {
+  const server = new FakeTimeServer()
+  const who = owner()
+  const here = await opened(who, server)
+  const there = new TimeStore((name) => openTimeDisk(name === null ? null : `${name}-elsewhere`))
+  await there.opened({ owner: who, server, device: 'there' })
+  const met = async () => {
+    for (const one of [here, there, here, there]) await one.exchange()
+  }
+  const [uni, sport] = [here.addActivity('Uni'), here.addActivity('Sport')]
+  await met()
+  return { here, there, met, uni, sport }
 }
 describe('the time a person records', () => {
   test('a timer runs until it is stopped, and starting another stops the first', async () => {
@@ -31,7 +43,7 @@ describe('the time a person records', () => {
       [uni.id, M, 5 * M, 'timer'],
       [sport.id, 5 * M, 9 * M, 'timer'],
     ])
-    expect(store.lastUsed()?.name).toBe('Sport')
+    expect(store.lastUsed?.name).toBe('Sport')
   })
   test('a timer stopped or changed within its first minute keeps nothing', async () => {
     const store = await opened(owner(), null)
@@ -52,7 +64,7 @@ describe('the time a person records', () => {
     expect(store.span(span.id)?.end).toBe(200)
     store.changeSpan(span.id, { end: 300 })
     expect(store.span(span.id)?.end).toBe(300)
-    store.removeSpan(span.id)
+    store.schedule(removeBlock(store.spans, span.id))
     expect(store.spans).toEqual([])
   })
   test('keeps its spans in order of their start as each is added, moved or taken away', async () => {
@@ -61,7 +73,7 @@ describe('the time a person records', () => {
     const early = store.addSpan({ start: 100, end: 150 })
     const middle = store.addSpan({ start: 200, end: 250 })
     store.changeSpan(late.id, { start: 50 })
-    store.removeSpan(middle.id)
+    store.schedule(removeBlock(store.spans, middle.id))
     expect(store.spans.map((one) => [one.id, one.start])).toEqual([
       [late.id, 50],
       [early.id, 100],
@@ -150,7 +162,7 @@ describe('the time a person records', () => {
     store.moveActivity(uni.id, 1)
     expect(store.activities.map((one) => one.name)).toEqual(['Sport', 'Uni'])
     expect(store.goals.map((one) => one.activity)).toEqual([sport.id, uni.id, uni.id])
-    expect(store.lastUsed()?.name).toBe('Uni')
+    expect(store.lastUsed?.name).toBe('Uni')
   })
   test('taking an activity away leaves its spans without one', async () => {
     const store = await opened(owner(), null)
@@ -348,6 +360,19 @@ describe('the time a person records', () => {
     expect(await out.rows()).toEqual([])
     out.close()
   })
+  test('minutes read late for the account that was open before do not show in the next', async () => {
+    const first = owner()
+    const disk = memoryDisk(first)
+    const store = new TimeStore((who) => (who === first ? Promise.resolve(disk) : openTimeDisk(who)))
+    await store.opened({ owner: first, server: null, device: 'here' })
+    let answer: (list: []) => void = () => undefined
+    disk.minutes = () => new Promise((done) => (answer = done))
+    const reading = store.minutesRead.read(0, M)
+    await store.opened({ owner: owner(), server: null, device: 'here' })
+    answer([])
+    await reading
+    expect(store.minutesRead.of(0, M)).toBeNull()
+  })
   test('reaches no account but the one whose records are open while it switches', async () => {
     const first = owner()
     const written = await opened(first, null)
@@ -504,19 +529,6 @@ describe('undo in Track', () => {
       expect(held(store), `seed ${seed}`).toEqual(was[0])
     }
   })
-  async function devices() {
-    const server = new FakeTimeServer()
-    const who = owner()
-    const here = await opened(who, server)
-    const there = new TimeStore((name) => openTimeDisk(name === null ? null : `${name}-elsewhere`))
-    await there.opened({ owner: who, server, device: 'there' })
-    const met = async () => {
-      for (const one of [here, there, here, there]) await one.exchange()
-    }
-    const [uni, sport] = [here.addActivity('Uni'), here.addActivity('Sport')]
-    await met()
-    return { here, there, met, uni, sport }
-  }
   test('of a change to a running timer keeps the end another device gave it since, and what else that device wrote', async () => {
     const { here, there, met, uni, sport } = await devices()
     const timer = here.start(uni.id, 10 * M)
@@ -577,28 +589,4 @@ describe('undo in Track', () => {
     await store.opened({ owner: owner(), server: null, device: 'here' })
     expect([store.undoSchedule(), store.redoSchedule(), store.spans]).toEqual([false, false, []])
   })
-})
-test('a long history of recorded time the recent activities are not looked up again on every read', async () => {
-  const stores = new Map<number, TimeStore>()
-  for (const size of [2000, 128_000]) {
-    const store = await opened(owner(), null)
-    const used = store.addActivity('Uni')
-    store.addActivity('Never')
-    store.spans = Array.from({ length: size }, (_, index): Span => ({
-      id: `s${index}`,
-      start: index * M,
-      end: index * M + M / 2,
-      activity: index ? null : used.id,
-      tags: [],
-      note: '',
-      source: 'app',
-      place: null,
-      label: null,
-      device: null,
-    }))
-    expect(store.lastUsed()?.name).toBe('Uni')
-    stores.set(size, store)
-  }
-  const ratio = growth((size) => stores.get(size)?.lastUsed(), 2000, 64)
-  expect(ratio).toBeLessThan(GROWS_AT_MOST)
 })

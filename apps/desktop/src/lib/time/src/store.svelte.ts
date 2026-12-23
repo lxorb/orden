@@ -27,7 +27,7 @@ import {
 } from './records'
 import { MINUTE } from './days'
 import { KEEP_MINUTES, type Minute } from './minutes'
-import { KeptMinutes } from './minutes-kept'
+import { MinutesRead } from './minutes-read'
 import type { SpanFields, Write } from './schedule'
 import type { TimeRecord } from './written'
 
@@ -47,6 +47,23 @@ export interface Opening {
   server: TimeServer | null
   device: string
 }
+interface Records {
+  readonly owner?: string | null
+  readonly disk: TimeDisk | 'awaited' | 'refused'
+  readonly ledger: Ledger
+  readonly channel: BroadcastChannel | null
+  readonly minutes: MinutesRead
+}
+const awaited = (): Records => ({
+  disk: 'awaited',
+  ledger: new Ledger(),
+  channel: null,
+  minutes: new MinutesRead(null),
+})
+function close({ disk, channel }: Records): void {
+  channel?.close()
+  if (typeof disk === 'object') disk.close()
+}
 const isKey = (value: unknown): value is Key => {
   if (typeof value !== 'object' || value === null) return false
   const { kind, id } = value as Record<string, unknown>
@@ -63,32 +80,24 @@ export class TimeStore {
   recording = $state(true)
   goals = $state.raw<Goal[]>([])
   reminding = $state(true)
-  ready = $state(false)
+  private records = $state.raw(awaited())
+  readonly ready = $derived(typeof this.records.disk === 'object')
+  readonly minutesRead = $derived(this.records.minutes)
   readonly running = $derived(this.spans.filter((span) => span.end === null))
   private undos = $state.raw<Step[]>([])
   private redos: Step[] = []
   private step: Change[] | null = null
-  private recent: {
-    activities: readonly Activity[]
-    spans: readonly Span[]
-    last: Activity | null
-  } | null = null
-  private ledger = new Ledger()
-  private disk: TimeDisk | 'awaited' | null = 'awaited'
+  readonly lastUsed = $derived(lastUsedOf(this.activities, this.spans))
   private keeping: Promise<unknown> = Promise.resolve()
   private refusals = 0
   private warned = false
   private server: TimeServer | null = null
   private owner: string | null | undefined = undefined
-  private openedFor: string | null | undefined = undefined
   private device = ''
   private opening: Promise<void> = Promise.resolve()
-  private channel: BroadcastChannel | null = null
   private readonly sendSoon = sentQuiet(() => void this.exchange(), SEND_AFTER)
   constructor(private readonly open: (owner: string | null) => Promise<TimeDisk> = openTimeDisk) {}
-  private readonly minutesRead = new KeptMinutes()
   opened(how: Opening): Promise<void> {
-    this.minutesRead.clear()
     this.server = how.server
     this.device = how.device
     this.owner = how.owner
@@ -96,53 +105,46 @@ export class TimeStore {
   }
   private settled(owner = this.owner): Promise<void> {
     this.opening = this.opening
-      .then(() => (owner === undefined || owner === this.openedFor ? undefined : this.switchTo(owner)))
+      .then(() => (owner === undefined || owner === this.records.owner ? undefined : this.switchTo(owner)))
       .catch((error: unknown) => {
         log('warn', `time records did not open: ${String(error)}`)
-        const early = this.early()
-        this.disk = null
+        const early = this.ledger.unanswered()
+        this.records = { ...this.records, disk: 'refused' }
         this.written(early)
       })
     return this.opening
   }
-  private onDisk(): TimeDisk | null {
-    return this.disk === 'awaited' ? null : this.disk
-  }
-  private early(): Row[] {
-    return this.disk === 'awaited' ? this.ledger.unanswered() : []
+  private get ledger(): Ledger {
+    return this.records.ledger
   }
   private async switchTo(owner: string | null): Promise<void> {
-    const open = this.onDisk()
-    if (open) {
-      open.close()
-      this.openedFor = undefined
-      this.ledger = new Ledger()
-      this.undos = this.redos = []
-      this.shown()
-    }
-    this.disk = 'awaited'
-    this.channel?.close()
-    this.channel = null
-    this.ready = false
+    if (this.records.disk !== 'awaited') this.use(awaited())
     const disk = await this.open(owner)
-    const ledger = new Ledger()
+    const records: Records = {
+      owner,
+      disk,
+      ledger: new Ledger(),
+      channel: typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(disk.name),
+      minutes: new MinutesRead(disk),
+    }
     try {
       if (owner !== null) await this.carry(disk)
-      await this.load(disk, ledger)
+      await this.load(records, disk)
     } catch (error) {
-      disk.close()
+      close(records)
       throw error
     }
-    const early = this.early()
-    this.disk = disk
-    this.openedFor = owner
-    this.ledger = ledger
+    const early = this.ledger.unanswered()
+    this.use(records)
+    this.oneRuns()
+    this.written(early.map((row) => records.ledger.write(row.kind, row.id, row.value, row.at)))
+    if (this.server) unawaited(this.exchange())
+  }
+  private use(records: Records): void {
+    close(this.records)
+    this.records = records
     this.undos = this.redos = []
     this.shown()
-    this.oneRuns()
-    this.ready = true
-    this.written(early.map((row) => ledger.write(row.kind, row.id, row.value, row.at)))
-    if (this.server) unawaited(this.exchange())
   }
   private async carry(disk: TimeDisk): Promise<void> {
     const local = await this.open(null)
@@ -177,25 +179,22 @@ export class TimeStore {
       .sort((one, other) => placeOf(one) - placeOf(other) || one.per.localeCompare(other.per))
     this.reminding = this.ledger.get('pref', REMINDERS)?.value?.on !== false
   }
-  private async load(disk: TimeDisk, ledger: Ledger): Promise<void> {
-    const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(disk.name)
-    this.channel = channel
+  private async load(records: Records, disk: TimeDisk): Promise<void> {
+    const { ledger, channel } = records
     const loaded = disk.rows().then((rows) => ledger.take(rows))
     let taking = loaded
     if (channel)
       channel.onmessage = (event: MessageEvent<unknown>) => {
         const keys = Array.isArray(event.data) ? event.data.filter(isKey) : []
         taking = taking
-          .then(async () => {
-            if (this.channel === channel) this.took(ledger, await disk.rows(keys))
-          })
+          .then(async () => this.took(records, await disk.rows(keys)))
           .catch((error: unknown) => log('warn', `time records of another window were not read: ${String(error)}`))
       }
     await loaded
   }
-  private took(ledger: Ledger, onDisk: readonly Row[]): void {
-    ledger.take(onDisk)
-    if (ledger === this.ledger) this.shownAfter(onDisk)
+  private took(records: Records, onDisk: readonly Row[]): void {
+    records.ledger.take(onDisk)
+    if (records === this.records) this.shownAfter(onDisk)
   }
   private shownAfter(rows: readonly Row[]): void {
     if (!rows.length) return
@@ -235,25 +234,27 @@ export class TimeStore {
     return kept
   }
   private async keep(rows: readonly Row[], unasked: boolean): Promise<boolean> {
-    const { channel, disk, ledger } = this
+    const { records } = this
+    const { disk, ledger } = records
     if (disk === 'awaited') return true
     try {
-      if (!disk) throw new Error('they are not open')
+      if (disk === 'refused') throw new Error('they are not open')
       ledger.take(await disk.put(rows))
       ledger.answered(rows)
     } catch (error) {
       ledger.answered(rows)
-      if (ledger === this.ledger) this.show(rows)
+      if (records === this.records) this.show(rows)
       this.refused(error, unasked)
       return false
     }
     if (!unasked) this.warned = false
-    this.tell(channel, rows)
+    this.tell(records, rows)
     if (this.server) this.sendSoon()
     return true
   }
-  private tell(channel: BroadcastChannel | null, rows: readonly Row[]): void {
-    if (rows.length && this.channel === channel) channel?.postMessage(rows.map(({ kind, id }): Key => ({ kind, id })))
+  private tell(records: Records, rows: readonly Row[]): void {
+    if (rows.length && this.records === records)
+      records.channel?.postMessage(rows.map(({ kind, id }): Key => ({ kind, id })))
   }
   private refused(error: unknown, unasked: boolean): void {
     log('warn', `time records were not kept: ${String(error)}`)
@@ -268,9 +269,9 @@ export class TimeStore {
     return this.refusals === before ? answer : null
   }
   private unless(kept: Promise<boolean>, back: () => void): void {
-    const { ledger } = this
+    const { records } = this
     void kept.then((ok) => {
-      if (!ok && ledger === this.ledger) back()
+      if (!ok && records === this.records) back()
     })
   }
   private write(kind: string, id: string, after: Row['value']): Row {
@@ -383,9 +384,6 @@ export class TimeStore {
   changeSpan(id: string, change: SpanFields): void {
     this.written(this.changed(id, change), true)
   }
-  removeSpan(id: string): void {
-    if (this.span(id)) this.written([this.write('span', id, null)])
-  }
   start(activity: string, at = Date.now()): Span | null {
     const found = this.activity(activity)
     if (!found) return null
@@ -445,22 +443,12 @@ export class TimeStore {
   }
   async minutes(from: number, to: number): Promise<Minute[]> {
     await this.opening
-    const found =
-      (await this.onDisk()
-        ?.minutes(from, to)
-        .catch(() => [])) ?? []
-    this.minutesRead.put(from, to, found)
-    return found
-  }
-  minutesKept(from: number, to: number): Minute[] | null {
-    return this.minutesRead.of(from, to)
+    return this.minutesRead.read(from, to)
   }
   keepMinutes(minutes: readonly Minute[], now = Date.now()): void {
-    if (!minutes.length) return
-    this.minutesRead.clear()
-    void this.onDisk()
-      ?.keepMinutes(minutes, now - KEEP_MINUTES)
-      .catch((error: unknown) => this.refused(error, true))
+    const { disk } = this.records
+    if (!minutes.length || typeof disk !== 'object') return
+    void disk.keepMinutes(minutes, now - KEEP_MINUTES).catch((error: unknown) => this.refused(error, true))
   }
   remind(on: boolean): void {
     this.written([this.write('pref', REMINDERS, { on })])
@@ -494,28 +482,20 @@ export class TimeStore {
     const rule: Rule = { id: was?.id ?? crypto.randomUUID(), activity, lane, place }
     this.written([this.write('rule', rule.id, ruleValue(rule))])
   }
-  lastUsed(): Activity | null {
-    const { activities, spans } = this
-    const known = this.recent
-    if (known?.activities === activities && known.spans === spans) return known.last
-    const last = lastUsedOf(activities, spans)
-    this.recent = { activities, spans, last }
-    return last
-  }
   readonly exchange = oneAtATime(() => this.exchanged())
   private async exchanged(): Promise<void> {
     await this.settled()
-    const { server, ledger, channel } = this
-    const disk = this.onDisk()
-    if (!server || !disk || this.openedFor !== this.owner) return
+    const { server, records } = this
+    const { disk, ledger } = records
+    if (!server || typeof disk !== 'object' || records.owner !== this.owner) return
     try {
       await exchange(
         disk,
         server,
         (most) => ledger.pending(most),
         (rows) => {
-          this.took(ledger, rows)
-          this.tell(channel, rows)
+          this.took(records, rows)
+          this.tell(records, rows)
         },
       )
     } catch (error) {

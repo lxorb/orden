@@ -1,31 +1,27 @@
 import { whileShown } from '../../platform/src/api'
 import type { Minute } from './minutes'
-import { besideOf } from './minutes-kept'
+import { besideOf, type MinutesRead } from './minutes-read'
 import { time } from './time.svelte'
 
 const AGAIN = 60_000
 export function watchedMinutes(range: () => readonly [number, number]): { list: Minute[] } {
-  let shown = $state.raw<{ from: number; to: number; list: Minute[] }>({ from: 0, to: 0, list: [] })
-  let asked = 0
+  let shown = $state.raw<{ of: MinutesRead; from: number; to: number; list: Minute[] } | null>(null)
   function load() {
+    const of = time.minutesRead
     const [from, to] = range()
-    const mine = ++asked
-    const known = time.minutesKept(from, to)
-    if (known) shown = { from, to, list: known }
-    void time.minutes(from, to).then((found) => {
-      if (mine === asked) shown = { from, to, list: found }
-      for (const [a, b] of besideOf(from, to)) if (!time.minutesKept(a, b)) void time.minutes(a, b)
+    void of.read(from, to).then((list) => {
+      const [first, last] = range()
+      if (first === from && last === to) shown = { of, from, to, list }
+      for (const [a, b] of besideOf(from, to)) if (!of.of(a, b)) void of.read(a, b)
     })
   }
-  $effect(() => {
-    range()
-    load()
-  })
+  $effect(load)
   whileShown(AGAIN, load)
   return {
     get list() {
+      const of = time.minutesRead
       const [from, to] = range()
-      return shown.from === from && shown.to === to ? shown.list : (time.minutesKept(from, to) ?? [])
+      return shown?.of === of && shown.from === from && shown.to === to ? shown.list : (of.of(from, to) ?? [])
     },
   }
 }
