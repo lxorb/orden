@@ -1,3 +1,4 @@
+import { untrack } from 'svelte'
 import { portOf } from '@orden/contracts'
 import { api, ApiError, BASE, fromServer, SignIn } from './client'
 import type { Presence } from './face'
@@ -435,6 +436,13 @@ class Holder {
   }
 }
 export const account = new Holder()
+export function whenSignedIn(run: () => void): void {
+  $effect.root(() => {
+    $effect(() => {
+      if (account.me) untrack(run)
+    })
+  })
+}
 fetchPicturesWith(
   async (hash) =>
     (await account.signIn?.ask(async (token) => {
