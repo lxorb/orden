@@ -10,7 +10,7 @@ function disk(start: Record<string, string>, refuse: boolean | 'after' = false) 
     root: '/s',
     exists: (path) => Promise.resolve(files.has(path)),
     read: (path) => Promise.resolve(files.get(path) ?? null),
-    write: (path, text) => Promise.resolve(!files.has(path) && !!files.set(path, text)),
+    make: (path, text) => Promise.resolve(!files.has(path) && !!files.set(path, text)),
     move: (from, to) => {
       if (refuse === true) return Promise.reject(new Error('held by another program'))
       moves.push(`${from} -> ${to}`)
@@ -73,6 +73,18 @@ describe('a PDF, as the notebook that holds it', () => {
     expect(await asPageNote('/s/Lecture.pages.pdf', how)).toBe('/s/Lecture.pages')
     expect(moves).toEqual([])
     expect(pages(files.get('/s/Lecture.pages'))[0]).toBe('Lecture.pages.pdf#1')
+  })
+  test.each([
+    ['/s/Lecture.pages.pdf', '/s/Lecture.pages'],
+    ['/s/Lecture.pdf', '/s/Lecture 2.pages'],
+  ])('leaves a note that sync brings while %s is being measured as it came', async (pdf, note) => {
+    const { files, how } = disk({ [pdf]: '%PDF' })
+    const sizes = (path: string) => {
+      files.set('/s/Lecture.pages', 'from sync')
+      return how.sizes(path)
+    }
+    expect(await asPageNote(pdf, { ...how, sizes })).toBe(note)
+    expect(files.get('/s/Lecture.pages')).toBe('from sync')
   })
   test('moves into the note an older build made beside it, and writes nothing in it', async () => {
     const { files, moves, how } = disk({ '/s/Lecture.pdf': '%PDF', '/s/Lecture.pages': BESIDE })

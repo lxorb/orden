@@ -9,7 +9,7 @@ export function turningIn(root: string | null, move: (from: string, to: string) 
     root,
     exists: onDisk,
     read: (path) => readText(path),
-    write: writeIfAbsent,
+    make: writeIfAbsent,
     move: async (from, to) => {
       await move(from, to)
       lentMoved(from, to)
