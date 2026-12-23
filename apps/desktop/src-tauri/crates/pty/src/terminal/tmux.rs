@@ -67,7 +67,6 @@ pub fn launch(name: &str, home: Option<PathBuf>) -> Result<Launch, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orden_base::Held as _;
 
     #[test]
     fn a_session_is_read_off_its_line() {
@@ -106,6 +105,7 @@ mod tests {
     fn a_tmux_session_of_this_machine_is_listed_and_adopted() {
         use super::super::hold;
         use super::super::session::{Fresh, Out, Place, Session};
+        use orden_base::Held as _;
 
         let tmux = orden_base::program::needed("tmux");
         let dir = tempfile::tempdir().unwrap();
