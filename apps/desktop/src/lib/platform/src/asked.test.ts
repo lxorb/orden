@@ -16,18 +16,12 @@ test('a write refused while the space’s role is not known tells the same as on
   expect(await asked(() => Promise.reject(new WriteRefused('/Theirs/a.md', 'unguarded')))).toBeNull()
   expect(said).toEqual([SHARED_TO_READ])
 })
-test('a write that does not name its place plainly is reported as a broken invariant and tells nothing', async () => {
-  await expect(asked(() => Promise.reject(new WriteRefused('/a/../b.md', 'unclear')))).rejects.toThrow(
-    'invariant broken',
-  )
-  brokeAsMeant('a write names its place plainly')
-  expect(said).toEqual([])
-})
 test('a write that goes through gives its answer and tells nothing', async () => {
   expect(await asked(() => Promise.resolve('/Mine/a.md'))).toBe('/Mine/a.md')
   expect(said).toEqual([])
 })
 test('any other failure stays the caller’s, untold here', async () => {
+  await expect(asked(() => Promise.reject(new WriteRefused('/a/../b.md', 'unclear')))).rejects.toThrow(WriteRefused)
   await expect(asked(() => Promise.reject(new Error('the disk is full')))).rejects.toThrow('the disk is full')
   expect(said).toEqual([])
 })

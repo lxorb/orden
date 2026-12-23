@@ -25,7 +25,7 @@ export { decoded, fileBytes, fromBase64, pageBytes, parseDataUri, sha256, toBase
 export { appleHandheld, deviceName, speechRecogniser } from './device'
 export { insideOnly, namesByShortName } from './inside'
 export { stands } from './invariant'
-export { asked, quietly, SHARED_TO_READ } from './asked'
+export { asked, quietly } from './asked'
 export {
   answerFor,
   freed,
@@ -41,7 +41,7 @@ export {
   Unanswered,
 } from './locks'
 export type { Turn } from './locks'
-export { collectErrors, log, recentLog, tokensOut } from './log'
+export { collectErrors, log, recentLog, SHARED_TO_READ, tokensOut } from './log'
 export { MIME_TYPES, mimeOfPath, UNKNOWN_TYPE } from './mime'
 export { calm, dur, fade, fly, LAYER, scale, slide, stillness } from './motion'
 export { extensionOf, faultSaid, nameFault, nameToCommit, nameToWrite } from './naming'

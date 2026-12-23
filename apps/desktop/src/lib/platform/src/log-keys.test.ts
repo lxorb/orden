@@ -1,4 +1,4 @@
-import { WriteRefused } from '@orden/contracts'
+import { providePort, WriteRefused } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 
 const sent = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
@@ -10,7 +10,7 @@ vi.mock('./tauri', () => ({
     return Promise.resolve()
   },
 }))
-const { collectErrors, log, recentLog } = await import('./log')
+const { collectErrors, log, recentLog, SHARED_TO_READ } = await import('./log')
 test('a key said in a log line never reaches the log file or the kept lines', () => {
   log('error', 'ai: 401 for key sk-proj-abcdefghijklmnop1234 with Bearer abcdef123456')
   const written = JSON.stringify(sent)
@@ -25,22 +25,22 @@ vi.stubGlobal('window', page)
 collectErrors()
 const rejected = (reason: unknown) => page.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }))
 
-test('a write refused because the space may only be read that nobody caught is a warning, never a crash report', () => {
-  sent.length = 0
-  rejected(new WriteRefused('/Theirs/a.md', 'read'))
-  expect(sent.map((one) => [one.command, one.args.level])).toEqual([['write_log', 'warn']])
-})
-
-test('a write refused for an unknown role or an unclear path that nobody caught is an error and a crash report', () => {
-  for (const why of ['unguarded', 'unclear'] as const) {
+test('a write the gate refused that nobody caught tells the person once, as a warning and never a crash report', () => {
+  for (const why of ['read', 'unguarded'] as const) {
+    const say = vi.fn()
+    const stop = providePort('shell.notice', { say })
     sent.length = 0
     rejected(new WriteRefused('/Theirs/a.md', why))
-    expect(sent.map((one) => one.command)).toEqual(['write_log', 'crash_report_js'])
+    stop()
+    expect(say.mock.calls).toEqual([[SHARED_TO_READ]])
+    expect(sent.map((one) => [one.command, one.args.level])).toEqual([['write_log', 'warn']])
   }
 })
 
-test('any other rejection nobody caught is still an error and a crash report', () => {
-  sent.length = 0
-  rejected(new Error('broken'))
-  expect(sent.map((one) => one.command)).toEqual(['write_log', 'crash_report_js'])
+test('any other rejection nobody caught is an error and a crash report', () => {
+  for (const reason of [new Error('broken'), new WriteRefused('/a/../b.md', 'unclear')]) {
+    sent.length = 0
+    rejected(reason)
+    expect(sent.map((one) => one.command)).toEqual(['write_log', 'crash_report_js'])
+  }
 })

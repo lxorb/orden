@@ -1,6 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { NoteJump } from '@orden/editor'
-import { COMMANDS } from '../../../../../../scripts/ratchets/unasked-writes'
 
 const held = vi.hoisted(() => {
   ;(globalThis as { window?: unknown }).window = {
@@ -35,6 +34,7 @@ held.disk = disk
 vi.stubGlobal('localStorage', memoryStorage())
 const { notices, SHARED_TO_READ, storeAttachment, workspace } = await import('./api')
 let why: 'read' | 'unguarded' = 'read'
+const { WRITES } = await import('../../platform/src/api')
 const { providePort } = await import('@orden/contracts')
 providePort('writes.gate', {
   refuses: (path) => (path === THEIRS || path.startsWith(`${THEIRS}/`) ? why : null),
@@ -133,7 +133,7 @@ test('a change the check before let through but the gate refuses is told once an
       await workspace.splitAtCaret(2)
     },
   }
-  const writing = new Set(COMMANDS)
+  const writing = new Set(Object.keys(WRITES))
   held.checked = false
   const told: Record<string, { writes: number; said: string[] }> = {}
   for (const [name, write] of Object.entries(gated)) {

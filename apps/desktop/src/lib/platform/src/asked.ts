@@ -1,18 +1,16 @@
-import { sayNotice, WriteRefused } from '@orden/contracts'
+import { WriteRefused } from '@orden/contracts'
 import { stands } from './invariant'
+import { toldRefused } from './log'
 
-export const SHARED_TO_READ = 'This folder is shared with you to read'
-const plain = (error: unknown) => !(error instanceof WriteRefused && error.why === 'unclear')
 export async function asked<T>(run: () => Promise<T>): Promise<T | null> {
   try {
     return await run()
   } catch (error: unknown) {
-    if (!(error instanceof WriteRefused)) throw error
-    if (stands(plain(error), 'a write names its place plainly')) sayNotice(SHARED_TO_READ)
-    return null
+    if (toldRefused(error)) return null
+    throw error
   }
 }
 export function quietly(error: unknown): undefined {
-  stands(plain(error), 'a write names its place plainly')
+  stands(!(error instanceof WriteRefused && error.why === 'unclear'), 'a write names its place plainly')
   return undefined
 }

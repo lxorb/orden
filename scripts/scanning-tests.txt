@@ -81,7 +81,6 @@ apps/desktop/test/effects/regions.effect.test.ts
 apps/desktop/test/effects/screens-back.effect.test.ts
 apps/desktop/test/effects/tab-overview-frames.effect.test.ts
 apps/desktop/test/effects/theme-picker.effect.test.ts
-apps/desktop/test/unasked-writes-ratchet.test.ts
 packages/chats/src/file-name.test.ts
 packages/editor/test/weight.test.ts
 services/machine/src/images.test.ts
