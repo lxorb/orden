@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { closeOnBack, toastDoor } from '../../ui-kit/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer, toastDoor } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import { account } from '../../accounts/src/api'
   import { joining } from '../../sharing/src/api'
@@ -46,8 +45,7 @@
     account.step = 'email'
     account.error = null
   }
-  $effect(() => (account.open ? overlays.show(() => (account.open = false)) : undefined))
-  $effect(() => closeOnBack(account.open, () => (account.open = false)))
+  $effect(() => layer(account.open, () => (account.open = false)))
   const Toast = $derived(toastDoor.one)
   $effect(() => {
     if (account.staying) void toastDoor.ask()
