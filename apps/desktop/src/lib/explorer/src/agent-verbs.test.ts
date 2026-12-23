@@ -193,6 +193,13 @@ describe("an agent's file explorer", () => {
       })
     }
   })
+  test('two at work in one tab each hear only what befell their own files', async () => {
+    const [stuck, fine] = await Promise.all(
+      ['in-use.zip', 'a.zip'].map((one) => call({ op: 'trash', tab: 'e1', paths: [one] }, 'autonomous')),
+    )
+    expect(stuck).toMatchObject({ code: 'failed', message: '/home/me/Downloads/in-use.zip is in use' })
+    expect(fine).toMatchObject({ status: 'ok' })
+  })
   test('makes a folder that one undo takes away again', async () => {
     await call({ op: 'mkdir', tab: 'e1', name: 'Scans' }, 'unsupervised')
     expect(recorded).toEqual([{ kind: 'outside', op: 'made', path: '/home/me/Downloads/Scans' }])
