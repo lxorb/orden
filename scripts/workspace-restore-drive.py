@@ -88,7 +88,7 @@ def started_again(process: subprocess.Popen[bytes], exe: pathlib.Path) -> None:
     while time.monotonic() < until:
         for line in subprocess.run(["ps", "-axww", "-o", "pid=,args="], capture_output=True, text=True, check=True).stdout.splitlines():
             pid, ran = line.strip().split(" ", 1)
-            if ran.strip() == str(exe):
+            if ran.strip().startswith(str(exe)) and "--type=" not in ran:
                 os.kill(int(pid), signal.SIGKILL)
                 return
         time.sleep(0.05)
