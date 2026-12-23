@@ -23,6 +23,9 @@ const PLOT = {
   w: WIDTH - PAD.left - PAD.right,
   h: HEIGHT - PAD.top - PAD.bottom,
 }
+const MIDDLE = { x: WIDTH / 2, y: (HEIGHT - PAD.bottom + PAD.top) / 2 }
+const RADIUS = Math.min(WIDTH, HEIGHT - PAD.bottom) / 2 - PAD.top
+const TOP = -Math.PI / 2
 const GRID = 4
 const round = (value: number): string => (Math.round(value * 100) / 100).toString()
 export interface ChartOptions {
@@ -33,6 +36,12 @@ function sayer(options?: ChartOptions): (value: number) => string {
   return (value) => format.format(Math.abs(value) > 1e15 ? value : Math.round(value * 100) / 100 + 0)
 }
 type Said = (value: number) => string
+const hint = (name: string, value: number, said: Said): string =>
+  `<title>${escape(`${name ? `${name}: ` : ''}${said(value)}`)}</title>`
+const dot = (point: string, which: number, title: string): string => {
+  const [x = '', y = ''] = point.split(',')
+  return `<circle class="chart-dot" cx="${x}" cy="${y}" r="3" fill="${colour(which)}">${title}</circle>`
+}
 const LARGEST = 1e280
 const SMALLEST = 1e-300
 const SHRUNK = 1e20
@@ -90,154 +99,114 @@ function bars(chart: Chart, low: number, high: number, said: Said): string {
       const x = PLOT.x + step * at + (step - room) / 2 + each * which
       const height = Math.max(1, bottom - top)
       out.push(
-        `<rect class="chart-bar" x="${round(x)}" y="${round(top)}" width="${round(Math.max(1, each - 2))}" height="${round(height)}" fill="${colour(which)}"><title>${escape(`${series.title ? `${series.title}: ` : ''}${said(value)}`)}</title></rect>`,
+        `<rect class="chart-bar" x="${round(x)}" y="${round(top)}" width="${round(Math.max(1, each - 2))}" height="${round(height)}" fill="${colour(which)}">${hint(series.title, value, said)}</rect>`,
       )
     }
   }
   out.push(`<line class="chart-axis" x1="${PLOT.x}" y1="${round(zero)}" x2="${PLOT.x + PLOT.w}" y2="${round(zero)}"/>`)
   return out.join('')
 }
-function lines(chart: Chart, low: number, high: number, said: Said, joined = true): string {
-  const points = longest(chart)
-  const step = PLOT.w / points
+function lines(chart: Chart, low: number, high: number, said: Said, joined: boolean): string {
+  const step = PLOT.w / longest(chart)
   const out: string[] = []
-  for (const [which, series] of chart.series.entries()) {
-    const drawn = series.data.map((value, at) => {
-      const x = PLOT.x + step * (at + 0.5)
+  for (const [which, { title, data }] of chart.series.entries()) {
+    const points = data.map((value, at) => {
       const y = PLOT.y + PLOT.h * ((high - value) / (high - low))
-      return `${round(x)},${round(y)}`
+      return `${round(PLOT.x + step * (at + 0.5))},${round(y)}`
     })
-    if (drawn.length === 0) continue
     if (joined) {
-      out.push(`<polyline class="chart-line" points="${drawn.join(' ')}" fill="none" stroke="${colour(which)}"/>`)
+      out.push(`<polyline class="chart-line" points="${points.join(' ')}" fill="none" stroke="${colour(which)}"/>`)
     }
-    for (const [at, value] of series.data.entries()) {
-      const x = PLOT.x + step * (at + 0.5)
-      const y = PLOT.y + PLOT.h * ((high - value) / (high - low))
-      out.push(
-        `<circle class="chart-dot" cx="${round(x)}" cy="${round(y)}" r="3" fill="${colour(which)}"><title>${escape(`${series.title ? `${series.title}: ` : ''}${said(value)}`)}</title></circle>`,
-      )
-    }
+    out.push(...points.map((point, at) => dot(point, which, hint(title, data[at] ?? 0, said))))
   }
   return out.join('')
 }
+const wedge = (chart: Chart, which: number, path: string, value: number, said: Said): string =>
+  `<path class="chart-slice" d="${path}" fill="${colour(which)}">${hint(chart.labels[which] ?? '', value, said)}</path>`
+const firstOf = (chart: Chart): number[] => (chart.series[0]?.data ?? []).map((one) => Math.max(0, one))
 function pie(chart: Chart, hole: number, said: Said): string {
-  const series = chart.series[0]
-  if (!series) return ''
-  const values = series.data.map((one) => Math.max(0, one))
+  const values = firstOf(chart)
   const total = values.reduce((sum, one) => sum + one, 0)
-  if (total <= 0) return ''
-  const middle = { x: WIDTH / 2, y: (HEIGHT - PAD.bottom + PAD.top) / 2 }
-  const radius = Math.min(WIDTH, HEIGHT - PAD.bottom) / 2 - PAD.top
-  const out: string[] = []
-  let turned = -Math.PI / 2
-  for (const [at, value] of values.entries()) {
-    const sweep = (value / total) * Math.PI * 2
-    if (sweep <= 0) continue
-    const name = chart.labels[at] ?? ''
-    const path =
-      sweep >= Math.PI * 2 - 1e-9 ? ring(middle, radius, hole) : slice(middle, radius, hole, turned, turned + sweep)
-    out.push(
-      `<path class="chart-slice" d="${path}" fill="${colour(at)}"><title>${escape(`${name ? `${name}: ` : ''}${said(value)}`)}</title></path>`,
-    )
-    turned += sweep
-  }
-  return out.join('')
-}
-function round_middle(): { middle: { x: number; y: number }; radius: number } {
-  return {
-    middle: { x: WIDTH / 2, y: (HEIGHT - PAD.bottom + PAD.top) / 2 },
-    radius: Math.min(WIDTH, HEIGHT - PAD.bottom) / 2 - PAD.top,
-  }
-}
-const spoke = (count: number, at: number): number => -Math.PI / 2 + (at / Math.max(1, count)) * Math.PI * 2
-function radar(chart: Chart, low: number, high: number, step: number, said: Said): string {
-  const { middle, radius } = round_middle()
-  const count = Math.max(3, longest(chart))
-  const reach = (value: number) => (radius * (value - low)) / (high - low || 1)
-  const out: string[] = []
-  for (const value of marks(low, high, step).slice(1)) {
-    const ring = Array.from({ length: count }, (_one, one) => at(middle, reach(value), spoke(count, one)))
-    out.push(`<polygon class="chart-grid" points="${ring.join(' ')}" fill="none"/>`)
-  }
-  for (let one = 0; one < count; one++) {
-    const angle = spoke(count, one)
-    const rim = at(middle, radius, angle).split(',')
-    out.push(
-      `<line class="chart-grid" x1="${round(middle.x)}" y1="${round(middle.y)}" x2="${rim[0] ?? 0}" y2="${rim[1] ?? 0}"/>`,
-    )
-    const label = chart.labels[one]
-    if (label === undefined) continue
-    const away = at(middle, radius + 14, angle).split(',')
-    const across = Math.cos(angle)
-    const anchor = Math.abs(across) < 0.2 ? 'middle' : across > 0 ? 'start' : 'end'
-    out.push(text(label, Number(away[0] ?? 0), Number(away[1] ?? 0) + 4, 'chart-label', anchor))
-  }
-  for (const [which, series] of chart.series.entries()) {
-    const corners = Array.from({ length: count }, (_one, one) =>
-      at(middle, reach(series.data[one] ?? low), spoke(count, one)),
-    )
-    out.push(
-      `<polygon class="chart-area" points="${corners.join(' ')}" fill="${colour(which)}" stroke="${colour(which)}"/>`,
-    )
-    for (const [one, value] of series.data.slice(0, count).entries()) {
-      const point = at(middle, reach(value), spoke(count, one)).split(',')
-      out.push(
-        `<circle class="chart-dot" cx="${point[0] ?? 0}" cy="${point[1] ?? 0}" r="3" fill="${colour(which)}"><title>${escape(`${series.title ? `${series.title}: ` : ''}${said(value)}`)}</title></circle>`,
-      )
-    }
-  }
-  return out.join('')
+  let turned = TOP
+  return values
+    .map((value, which) => {
+      const sweep = (value / total) * Math.PI * 2
+      if (!(sweep > 0)) return ''
+      const from = turned
+      turned += sweep
+      const path = sweep >= Math.PI * 2 - 1e-9 ? ring(hole) : slice(RADIUS, hole, from, turned)
+      return wedge(chart, which, path, value, said)
+    })
+    .join('')
 }
 function polar(chart: Chart, high: number, said: Said): string {
-  const series = chart.series[0]
-  if (!series) return ''
-  const { middle, radius } = round_middle()
-  const values = series.data.map((one) => Math.max(0, one))
-  const count = values.length
-  if (count === 0) return ''
-  const out: string[] = []
-  const sweep = (Math.PI * 2) / count
-  for (const [one, value] of values.entries()) {
-    const reach = high <= 0 ? 0 : (radius * value) / high
-    if (reach <= 0) continue
-    const from = -Math.PI / 2 + sweep * one
-    const name = chart.labels[one] ?? ''
+  const values = firstOf(chart)
+  const sweep = (Math.PI * 2) / values.length
+  return values
+    .map((value, which) => {
+      const from = TOP + sweep * which
+      return value > 0 ? wedge(chart, which, slice((RADIUS * value) / high, 0, from, from + sweep), value, said) : ''
+    })
+    .join('')
+}
+function radar(chart: Chart, low: number, high: number, step: number, said: Said): string {
+  const count = Math.max(3, longest(chart))
+  const spoke = (which: number) => TOP + (which / count) * Math.PI * 2
+  const reach = (value: number, which: number) => at((RADIUS * (value - low)) / (high - low), spoke(which))
+  const around = (value: (which: number) => number) =>
+    Array.from({ length: count }, (_, which) => reach(value(which), which)).join(' ')
+  const out = marks(low, high, step)
+    .slice(1)
+    .map((value) => `<polygon class="chart-grid" points="${around(() => value)}" fill="none"/>`)
+  for (let which = 0; which < count; which++) {
+    const [x, y] = at(RADIUS, spoke(which)).split(',')
+    out.push(`<line class="chart-grid" x1="${MIDDLE.x}" y1="${MIDDLE.y}" x2="${x ?? 0}" y2="${y ?? 0}"/>`)
+    const label = chart.labels[which]
+    if (label === undefined) continue
+    const [left = 0, top = 0] = at(RADIUS + 14, spoke(which))
+      .split(',')
+      .map(Number)
+    const across = Math.cos(spoke(which))
+    const anchor = Math.abs(across) < 0.2 ? 'middle' : across > 0 ? 'start' : 'end'
+    out.push(text(label, left, top + 4, 'chart-label', anchor))
+  }
+  for (const [which, { title, data }] of chart.series.entries()) {
+    const ink = colour(which)
     out.push(
-      `<path class="chart-slice" d="${slice(middle, reach, 0, from, from + sweep)}" fill="${colour(one)}"><title>${escape(`${name ? `${name}: ` : ''}${said(value)}`)}</title></path>`,
+      `<polygon class="chart-area" points="${around((one) => data[one] ?? low)}" fill="${ink}" stroke="${ink}"/>`,
     )
+    out.push(...data.map((value, one) => dot(reach(value, one), which, hint(title, value, said))))
   }
   return out.join('')
 }
-const at = (middle: { x: number; y: number }, radius: number, angle: number): string =>
-  `${round(middle.x + radius * Math.cos(angle))},${round(middle.y + radius * Math.sin(angle))}`
-function slice(middle: { x: number; y: number }, radius: number, hole: number, from: number, to: number): string {
+const at = (radius: number, angle: number): string =>
+  `${round(MIDDLE.x + radius * Math.cos(angle))},${round(MIDDLE.y + radius * Math.sin(angle))}`
+function slice(radius: number, hole: number, from: number, to: number): string {
   const big = to - from > Math.PI ? 1 : 0
   const inner = radius * hole
   if (hole === 0) {
-    return `M ${middle.x},${middle.y} L ${at(middle, radius, from)} A ${radius},${radius} 0 ${big} 1 ${at(middle, radius, to)} Z`
+    return `M ${MIDDLE.x},${MIDDLE.y} L ${at(radius, from)} A ${radius},${radius} 0 ${big} 1 ${at(radius, to)} Z`
   }
   return (
-    `M ${at(middle, radius, from)} A ${radius},${radius} 0 ${big} 1 ${at(middle, radius, to)}` +
-    ` L ${at(middle, inner, to)} A ${inner},${inner} 0 ${big} 0 ${at(middle, inner, from)} Z`
+    `M ${at(radius, from)} A ${radius},${radius} 0 ${big} 1 ${at(radius, to)}` +
+    ` L ${at(inner, to)} A ${inner},${inner} 0 ${big} 0 ${at(inner, from)} Z`
   )
 }
-function ring(middle: { x: number; y: number }, radius: number, hole: number): string {
+function ring(hole: number): string {
+  const { x, y } = MIDDLE
   const circle = (r: number, sweep: 0 | 1) =>
-    `M ${round(middle.x - r)},${round(middle.y)} A ${r},${r} 0 1 ${sweep} ${round(middle.x + r)},${round(middle.y)} A ${r},${r} 0 1 ${sweep} ${round(middle.x - r)},${round(middle.y)} Z`
-  return hole === 0 ? circle(radius, 1) : `${circle(radius, 1)} ${circle(radius * hole, 0)}`
+    `M ${round(x - r)},${y} A ${r},${r} 0 1 ${sweep} ${round(x + r)},${y} A ${r},${r} 0 1 ${sweep} ${round(x - r)},${y} Z`
+  return hole === 0 ? circle(RADIUS, 1) : `${circle(RADIUS, 1)} ${circle(RADIUS * hole, 0)}`
 }
 function legend(chart: Chart): string {
   const sliced = chart.kind === 'pie' || chart.kind === 'donut'
   const named = sliced ? chart.labels.slice(0, chart.series[0]?.data.length ?? 0) : chart.series.map((one) => one.title)
-  const shown = named.filter((one) => one !== '')
-  if (shown.length < 2) return ''
-  return `<div class="chart-keys">${shown
-    .map(
-      (name, at) =>
-        `<span class="chart-key"><span class="chart-swatch" style="background: ${colour(at)}"></span>${escape(name)}</span>`,
-    )
-    .join('')}</div>`
+  const keys = named.map((name, which) =>
+    name === ''
+      ? ''
+      : `<span class="chart-key"><span class="chart-swatch" style="background: ${colour(which)}"></span>${escape(name)}</span>`,
+  )
+  return keys.filter(Boolean).length < 2 ? '' : `<div class="chart-keys">${keys.join('')}</div>`
 }
 export function chartSvg(chart: Chart, options?: ChartOptions): string {
   const huge = chart.series.some((one) => one.data.some((value) => Math.abs(value) > LARGEST))
@@ -257,24 +226,27 @@ export function chartSvg(chart: Chart, options?: ChartOptions): string {
       }
     : chart
   const { low, high, step } = span(drawn)
-  const body = roundly(drawn, low, high, step, said) ?? squarely(drawn, low, high, step, said)
+  const body = drawing(drawn, low, high, step, said)
   return `<svg class="chart-svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" preserveAspectRatio="xMidYMid meet">${body}</svg>`
 }
-function roundly(chart: Chart, low: number, high: number, step: number, said: Said): string | null {
-  if (chart.kind === 'pie') return pie(chart, 0, said)
-  if (chart.kind === 'donut') return pie(chart, 0.58, said)
-  if (chart.kind === 'polar') return polar(chart, high, said)
-  if (chart.kind === 'radar') return radar(chart, low, high, step, said)
-  return null
-}
-function squarely(chart: Chart, low: number, high: number, step: number, said: Said): string {
-  const marks =
-    chart.kind === 'line'
-      ? lines(chart, low, high, said)
-      : chart.kind === 'scatter'
-        ? lines(chart, low, high, said, false)
-        : bars(chart, low, high, said)
-  return `${frame(chart, low, high, step, said)}${marks}`
+function drawing(chart: Chart, low: number, high: number, step: number, said: Said): string {
+  const framed = (marks: string) => `${frame(chart, low, high, step, said)}${marks}`
+  switch (chart.kind) {
+    case 'pie':
+      return pie(chart, 0, said)
+    case 'donut':
+      return pie(chart, 0.58, said)
+    case 'polar':
+      return polar(chart, high, said)
+    case 'radar':
+      return radar(chart, low, high, step, said)
+    case 'line':
+      return framed(lines(chart, low, high, said, true))
+    case 'scatter':
+      return framed(lines(chart, low, high, said, false))
+    case 'bar':
+      return framed(bars(chart, low, high, said))
+  }
 }
 export function chartFigure(source: string, options?: ChartOptions): string | null {
   const chart = readChart(source)

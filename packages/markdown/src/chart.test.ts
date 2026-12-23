@@ -152,6 +152,18 @@ describe('the block a fence becomes', () => {
     expect(figure).toContain('Bern')
     expect(figure).toContain('Zug')
   })
+  test('a key has the colour its series is drawn in, one without a name before it or not', () => {
+    const figure =
+      chartFigure('series:\n  - data: [1]\n  - title: B\n    data: [2]\n  - title: C\n    data: [3]\n') ?? ''
+    const inks = (pattern: RegExp) => [...figure.matchAll(pattern)].map((one) => one[1])
+    expect(inks(/background: ([^"]+)"/g)).toEqual(inks(/chart-bar"[^>]* fill="([^"]+)"/g).slice(1))
+  })
+  test('a series beyond the twelfth is left out, and changes none of the twelve', () => {
+    const rows = Array.from({ length: 14 }, (_, at) => `  - title: S${at}\n    data: [${at}]\n`)
+    const chart = readChart(`series:\n${rows.join('')}`)
+    expect(chart?.series.map((one) => one.title)).toEqual(Array.from({ length: 12 }, (_, at) => `S${at}`))
+    expect(chart?.series.at(-1)?.data).toEqual([11])
+  })
   test('nothing a note wrote can end an attribute or open a tag', () => {
     const hostile = 'title: "</svg><script>alert(1)</script>"\nseries:\n  - data: [1]\n'
     const figure = chartFigure(hostile) ?? ''

@@ -28,11 +28,13 @@ function numberOf(written: string): number | null {
 }
 function flowsJoined(lines: readonly string[]): string[] {
   const out: string[] = []
+  const last = lines.reduce((found, line, at) => (line.includes(']') ? at : found), -1)
   for (let at = 0; at < lines.length; at++) {
     const line = lines[at] ?? ''
-    const close = /^\s*(?:-\s+)?[^\s:#]+\s*:\s*\[[^\]]*$/u.test(line)
-      ? lines.findIndex((one, below) => below > at && one.includes(']'))
-      : -1
+    const close =
+      at < last && /^\s*(?:-\s+)?[^\s:#]+\s*:\s*\[[^\]]*$/u.test(line)
+        ? lines.findIndex((one, below) => below > at && one.includes(']'))
+        : -1
     out.push(close === -1 ? line : [line, ...lines.slice(at + 1, close + 1)].join(' '))
     if (close !== -1) at = close
   }
@@ -43,14 +45,16 @@ function valueOf(written: string): string {
   if (!value.startsWith('[')) return uncommented(written)
   let depth = 0
   let quote = ''
+  let before = ''
   for (let at = 0; at < value.length; at++) {
     const char = value.charAt(at)
     if (quote) {
       if (char === quote) quote = ''
-    } else if ((char === '"' || char === "'") && /[[,]\s*$/u.test(value.slice(0, at))) {
+    } else if ((char === '"' || char === "'") && (before === '[' || before === ',')) {
       quote = char
     } else if (char === '[') depth++
     else if (char === ']' && --depth === 0) return value.slice(0, at + 1)
+    if (char.trim()) before = char
   }
   return value
 }
@@ -108,7 +112,7 @@ export function readChart(source: string): Chart | null {
       continue
     }
     if (!inSeries) continue
-    if (listed && series.length < MOST_SERIES) series.push({ title: '', data: [] })
+    if (listed) series.push({ title: '', data: [] })
     const current = series.at(-1)
     if (!current) continue
     if (found.key === 'title' || found.key === 'label') current.title = unquoted(found.value)
