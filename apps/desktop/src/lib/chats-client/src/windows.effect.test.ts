@@ -26,11 +26,7 @@ describe('chat settings changed in another window', () => {
   })
   test('keep its priority lessons when this window turns priorities off', () => {
     const lesson = { title: 'Lunch', from: 'Lucile', words: 'fire!', level: 'urgent' }
-    anotherWindowWrote('orden:chat-priorities', {
-      on: true,
-      assigned: {},
-      lessons: [lesson],
-    })
+    anotherWindowWrote('orden:chat-priorities:by', { by: { '': { assigned: {}, lessons: [lesson] } } })
     priorities.setOn(false)
     expect([priorities.on, priorities.lessons]).toEqual([false, [lesson]])
   })
