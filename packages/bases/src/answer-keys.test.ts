@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { answer, cellValue } from './answer'
+import { answer, cellValue, groupName, placeOfKey } from './answer'
 import { readBase } from './base-file'
 import { contextAt, noteRow } from './fixtures/rows'
 
@@ -37,8 +37,17 @@ describe('a view that reads this', () => {
     expect(paths('status: closed')).toEqual(['b.md'])
   })
 })
+const byNote = readBase('views:\n  - type: table\n    name: T\n    groupBy:\n      property: file.path\n')
+test('two notes of one path in two spaces of one name are two groups, both under that name', () => {
+  const rows = ['/mine', '/theirs'].map((root) => ({ ...noteRow('Plan.md', '', {}, 'Home'), root }))
+  const keys = answer(byNote, 'T', rows, context).groups.map((one) => groupName(one.key))
+  expect(keys).toEqual(['Home////Plan.md', 'Home//Plan.md'])
+  expect(keys.map(placeOfKey)).toEqual([
+    { space: 'Home', path: 'Plan.md' },
+    { space: 'Home', path: 'Plan.md' },
+  ])
+})
 test('groups by file.path in the order of the names the app shows', () => {
-  const base = readBase('views:\n  - type: table\n    name: T\n    groupBy:\n      property: file.path\n')
   const rows = [noteRow('Plan 2.md', ''), noteRow('Plan.canvas', '')]
-  expect(answer(base, 'T', rows, context).groups.map((one) => one.key)).toEqual(['Plan.canvas', 'Plan 2.md'])
+  expect(answer(byNote, 'T', rows, context).groups.map((one) => one.key)).toEqual(['Plan.canvas', 'Plan 2.md'])
 })

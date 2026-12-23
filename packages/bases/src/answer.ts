@@ -82,12 +82,15 @@ export function viewOf(base: Base, view: string | number | undefined): View | un
   return base.views.find((one) => one.name === view) ?? base.views[0]
 }
 export const groupName = (key: Value): string => (key === null ? '' : text(key))
-function spacedPath(space: string, path: string): string {
-  return `${space}//${path}`
+function spaceKey(name: string, taken: readonly string[]): string {
+  const key = `${name}//`
+  return taken.includes(key) ? spaceKey(key, taken) : key
 }
 export function placeOfKey(key: string): { space: string | null; path: string } {
   const at = key.lastIndexOf('//')
-  return at === -1 ? { space: null, path: key } : { space: key.slice(0, at), path: key.slice(at + 2) }
+  return at === -1
+    ? { space: null, path: key }
+    : { space: key.slice(0, at).replace(/(?:\/\/)+$/, ''), path: key.slice(at + 2) }
 }
 function byNoteName(a: string, b: string): number {
   const name = (path: string) => shownName(path.slice(path.lastIndexOf('/') + 1))
@@ -180,11 +183,11 @@ export function compileView(base: Base, which?: string | number): CompiledView {
       return one.words
     }
     const kept: { row: Row; facts: RowFacts; at: number }[] = []
-    const spaces = new Set<string>()
+    const spaces = new Map<string, Row>()
     rows.forEach((row, at) => {
       if (kinds === 'notes' && row.kind !== 'note') return
       if (kinds === 'tasks' && row.kind !== 'task') return
-      spaces.add(row.root)
+      if (!spaces.has(row.root)) spaces.set(row.root, row)
       if (!showCompleted && row.task && (row.task.done || row.task.cancelled)) return
       const one = factsOf(row)
       if (!one.pass) return
@@ -201,8 +204,9 @@ export function compileView(base: Base, which?: string | number): CompiledView {
       }
       return a.at - b.at
     })
-    const manySpaces =
-      [view.groupBy, view.orden.subGroupBy].some((by) => by?.property === 'file.path') && spaces.size > 1
+    const spaceKeys = new Map<string, string>()
+    if (spaces.size > 1 && [view.groupBy, view.orden.subGroupBy].some((by) => by?.property === 'file.path'))
+      for (const [root, row] of spaces) spaceKeys.set(root, spaceKey(row.file.space, [...spaceKeys.values()]))
     const limit = view.limit && view.limit > 0 ? view.limit : null
     const cut = <T>(members: T[]): T[] => (limit === null ? members : members.slice(0, limit))
     const summaries = (members: readonly { row: Row; facts: RowFacts }[]) => {
@@ -264,7 +268,6 @@ export function compileView(base: Base, which?: string | number): CompiledView {
         return [{ key: null, rows: only.map((one) => one.row), summaries: summaries(only) }]
       }
       const options = optionOrder(base, by.property)
-      const spaced = by.property === 'file.path' && manySpaces
       const groups = new Map<string, { key: Value; members: { row: Row; facts: RowFacts }[] }>()
       for (const option of options) groups.set(option, { key: option, members: [] })
       const into = (key: Value, one: { row: Row; facts: RowFacts }) => {
@@ -276,7 +279,8 @@ export function compileView(base: Base, which?: string | number): CompiledView {
       }
       for (const one of members) {
         const said = settled(keyOf(one.facts))
-        const key = spaced && typeof said === 'string' ? spacedPath(one.row.file.space, said) : said
+        const key =
+          by.property === 'file.path' && typeof said === 'string' ? (spaceKeys.get(one.row.root) ?? '') + said : said
         if (fanOut && Array.isArray(key)) {
           const each = key.filter((member) => member !== null && groupName(member) !== '')
           if (!each.length) into(null, one)
