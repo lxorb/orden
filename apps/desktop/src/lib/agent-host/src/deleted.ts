@@ -51,19 +51,9 @@ async function listed(call: Call) {
   if (trash.error && !trash.items.length) throw new Refused('failed', trash.error)
   return trash.items.flatMap((item) => {
     const where = whereOf(call, item)
-    return where === null
-      ? []
-      : [
-          {
-            id: item.id,
-            kind: item.kind,
-            name: item.name,
-            from: where.from,
-            deleted: item.deletedAt,
-            item,
-            space: where.space,
-          },
-        ]
+    if (where === null) return []
+    const { id, kind, name, deletedAt: deleted } = item
+    return [{ item, space: where.space, row: { id, kind, name, from: where.from, deleted } }]
   })
 }
 export async function recentlyDeleted(call: Call): Promise<AgentAnswer> {
@@ -71,21 +61,20 @@ export async function recentlyDeleted(call: Call): Promise<AgentAnswer> {
   const rows = await listed(call)
   if (op === 'list') {
     return done(
-      rows.map(({ item: _item, space: _space, ...row }) => row),
+      rows.map(({ row }) => row),
       sourceOf(rows),
     )
   }
   if (op !== 'restore') throw new Refused('bad_arguments', 'op is list or restore')
   const id = need(call, 'id')
-  const found = rows.find((row) => row.id === id)
+  const found = rows.find(({ item }) => item.id === id)
   if (!found) throw new Refused('not_found', `nothing called ${id} is in Recently deleted`)
   const { trash } = await import('../../trash/src/api')
-  if (!trash.restorable(found.item)) {
-    throw new Refused('read_only', `${found.from} is shared with you to read`)
-  }
-  await nothingLockedWaits(found.item)
-  await permitted(call, null, `Put back ${shownPath(found.name)}`)
-  await trash.restore(found.item)
+  const { item, row } = found
+  if (!trash.restorable(item)) throw new Refused('read_only', `${row.from} is shared with you to read`)
+  await nothingLockedWaits(item)
+  await permitted(call, null, `Put back ${shownPath(row.name)}`)
+  await trash.restore(item)
   if (trash.error) throw new Refused('failed', trash.error)
-  return done({ id, name: found.name, from: found.from, restored: true })
+  return done({ id, name: row.name, from: row.from, restored: true })
 }

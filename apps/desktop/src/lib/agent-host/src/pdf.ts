@@ -50,6 +50,12 @@ async function opened(path: Reached) {
     throw new Refused('failed', 'that PDF could not be read')
   })
 }
+async function runsOn(doc: Awaited<ReturnType<typeof opened>>['doc'], number: number): Promise<Run[]> {
+  const page = await doc.getPage(number)
+  const runs = runsOf((await page.getTextContent()).items)
+  page.cleanup()
+  return runs
+}
 export async function readPdf(call: Call): Promise<AgentAnswer> {
   const { relative, path } = await pdfOf(call)
   const held = await opened(path)
@@ -60,14 +66,7 @@ export async function readPdf(call: Call): Promise<AgentAnswer> {
     let truncated = false
     const kept = new Map((await paperText(path, undefined, held.hash))?.pages ?? [])
     for (const page of pagesAsked(maybe(call, 'pages'), count)) {
-      let text = kept.get(page)
-      if (text === undefined) {
-        const read = await held.doc.getPage(page)
-        text = runsOf((await read.getTextContent()).items)
-          .map((run) => run.str)
-          .join('')
-        read.cleanup()
-      }
+      const text = kept.get(page) ?? (await runsOn(held.doc, page)).map((run) => run.str).join('')
       if (characters + text.length > MOST_CHARACTERS) {
         truncated = true
         break
@@ -134,9 +133,7 @@ async function markOf(call: Call, path: Reached): Promise<Highlight> {
     const found: { page: number; runs: Run[]; from: number; to: number }[] = []
     for (const page of pages) {
       if (page > held.doc.numPages) throw new Refused('not_found', `the PDF has ${held.doc.numPages} pages`)
-      const read = await held.doc.getPage(page)
-      const runs = runsOf((await read.getTextContent()).items)
-      read.cleanup()
+      const runs = await runsOn(held.doc, page)
       for (const place of quoteIn(runs, quote)) found.push({ page, runs, ...place })
     }
     const [only] = found

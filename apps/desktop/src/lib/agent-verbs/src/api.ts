@@ -22,6 +22,7 @@ export {
   frontInReach,
   homeOfTab,
   judgedForWriting,
+  markdownNote,
   onDisk,
   type Place,
   placeFor,

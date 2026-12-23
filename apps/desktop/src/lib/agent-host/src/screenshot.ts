@@ -7,11 +7,13 @@ import { noteOf } from './notes'
 import { at } from './written'
 import { notes } from './docs'
 
-interface Area {
-  x: number
-  y: number
+interface Size {
   width: number
   height: number
+}
+interface Area extends Size {
+  x: number
+  y: number
 }
 const LONGEST = 1600
 const NOTE_WIDTH = 800
@@ -25,7 +27,7 @@ function spanOf(from: number | null, length: number | null, whole: number): [num
   const low = Math.max(0, Math.min(whole, start))
   return [low, Math.max(low, Math.min(whole, end)) - low]
 }
-function areaAsked(call: Call, whole: Area, origin = { x: 0, y: 0 }): Area {
+function areaAsked(call: Call, whole: Size, origin: { x: number; y: number }): Area {
   const said = call.args.area
   if (said !== undefined && said !== null) {
     const fine = Array.isArray(said) && said.length === 4 && said.every((one) => Number.isFinite(one))
@@ -37,9 +39,12 @@ function areaAsked(call: Call, whole: Area, origin = { x: 0, y: 0 }): Area {
   if (width < 1 || height < 1) throw new Refused('bad_arguments', 'that area lies outside what there is to see')
   return { x, y, width, height }
 }
-async function cut(picture: Blob, whole: Area, area: Area) {
-  const image = await createImageBitmap(picture)
+const blobOf = (bytes: Uint8Array) => new Blob([bytes.slice()], { type: 'image/png' })
+async function cut(call: Call, blob: Blob, size?: Size, origin = { x: 0, y: 0 }) {
+  const image = await createImageBitmap(blob)
   try {
+    const whole = size ?? image
+    const area = areaAsked(call, whole, origin)
     const density = image.width / whole.width
     const by = Math.min(1, LONGEST / Math.max(area.width, area.height))
     const sheet = document.createElement('canvas')
@@ -60,12 +65,12 @@ async function cut(picture: Blob, whole: Area, area: Area) {
     )
     const png = await new Promise<Blob | null>((resolve) => sheet.toBlob(resolve, 'image/png'))
     if (!png) throw new Refused('failed', 'nothing could be drawn')
-    return { png: toBase64(new Uint8Array(await png.arrayBuffer())), width: sheet.width, height: sheet.height }
+    const picture = { png: toBase64(new Uint8Array(await png.arrayBuffer())), width: sheet.width, height: sheet.height }
+    return { picture, area }
   } finally {
     image.close()
   }
 }
-const blobOf = (bytes: Uint8Array) => new Blob([bytes.slice()], { type: 'image/png' })
 type Look = 'light' | 'dark' | 'app'
 function lookAsked(call: Call): Look {
   const said = maybe(call, 'theme')
@@ -90,18 +95,17 @@ async function planeShot(call: Call): Promise<AgentAnswer> {
     }
     const drawn = await out.pagePng(asked, number)
     if (!drawn) throw new Refused('not_found', `there is no page ${number} to see`)
-    const whole = { x: 0, y: 0, width: drawn.page.width, height: drawn.page.height }
-    return done({ ...(await cut(blobOf(drawn.bytes), whole, areaAsked(call, whole))), page: number }, shown.source)
+    const { picture } = await cut(call, blobOf(drawn.bytes), drawn.page)
+    return done({ ...picture, page: number }, shown.source)
   }
   const drawn = await canvasPng(
     { ...drawingOf({ ...open, text: '' }, agentReach(call)), canvas: shown.canvas },
     palette,
   )
   if (!drawn) throw new Refused('failed', 'that canvas could not be drawn')
-  const whole = { x: 0, y: 0, width: drawn.box.width, height: drawn.box.height }
-  const said = areaAsked(call, whole, drawn.box)
-  const picture = await cut(drawn.blob, whole, said)
-  return done({ ...picture, x: said.x + drawn.box.x, y: said.y + drawn.box.y }, shown.source)
+  const { box } = drawn
+  const { picture, area } = await cut(call, drawn.blob, box, box)
+  return done({ ...picture, x: area.x + box.x, y: area.y + box.y }, shown.source)
 }
 async function noteShot(call: Call): Promise<AgentAnswer> {
   const look = lookAsked(call)
@@ -112,10 +116,7 @@ async function noteShot(call: Call): Promise<AgentAnswer> {
   const note = { source: read.text ?? '', name: named.relative || 'Untitled.md', path }
   const bytes = pictures.ok ? await pictures.value.png(note, NOTE_WIDTH, look, agentReach(call)) : null
   if (!bytes) throw new Refused('failed', 'that note could not be drawn')
-  const image = await createImageBitmap(blobOf(bytes))
-  const whole = { x: 0, y: 0, width: image.width, height: image.height }
-  image.close()
-  const picture = await cut(blobOf(bytes), whole, areaAsked(call, whole))
+  const { picture } = await cut(call, blobOf(bytes))
   return done(picture, sharedSource(named.place, named.relative))
 }
 export async function noteScreenshot(call: Call): Promise<AgentAnswer> {

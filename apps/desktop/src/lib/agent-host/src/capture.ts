@@ -6,7 +6,7 @@ import { asWords } from '@orden/markdown/words'
 import { type AgentAnswer, signedBy } from '../../automation/src/api'
 import { choices } from '../../modes/src/api'
 import { paperInches } from '../../files-out/src/api'
-import { notePath, invoke, isPicturePath, decoded } from '../../platform/src/api'
+import { fromBase64, invoke, isPicturePath } from '../../platform/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
 import { CAPTURE_AS, type CaptureAs, type Overview } from '../../agent-protocol/src/api'
 import {
@@ -22,6 +22,7 @@ import {
   oneOf,
   Refused,
   judgedForWriting,
+  markdownNote,
   onDisk,
   type Place,
   placeFor,
@@ -144,9 +145,10 @@ export async function captureToNote(call: Call): Promise<AgentAnswer> {
   const page = await pageIn(call, need(call, 'tab'), shape)
   if (!page.url) throw new Refused('failed', 'that tab has no page to capture')
   const named = maybe(call, 'note')
-  const target = named === null ? null : judgedForWriting(named)
-  const relative = target === null ? await freshPath(place, within, stemOf(page.title || page.url)) : notePath(target)
-  if (relative === null) throw new Refused('bad_arguments', `${target} is not a markdown note`)
+  const relative =
+    named === null
+      ? await freshPath(place, within, stemOf(page.title || page.url))
+      : markdownNote(judgedForWriting(named))
   const path = onDisk(place, relative)
   writableAt(place, path)
   await permitted(call, null, `Capture ${page.url} into ${shownPath(relative)}`)
@@ -162,9 +164,8 @@ export async function captureToNote(call: Call): Promise<AgentAnswer> {
 }
 async function attachment(place: Place, notePath: string, file: Kept): Promise<string> {
   writableAt(place, notePath)
-  const bytes = await decoded(`data:application/octet-stream;base64,${file.base64}`)
   const name = `page-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${file.extension}`
-  const stored = await storeBeside(bytes.slice().buffer, notePath, name)
+  const stored = await storeBeside(fromBase64(file.base64).slice().buffer, notePath, name)
   if (stored === null) throw new Refused('failed', 'the page could not be saved')
   return isPicturePath(stored) ? pictureWritten(stored) : `![[${stored}]]`
 }
