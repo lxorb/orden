@@ -139,6 +139,7 @@ import {
   loadSessionsLeft,
   loadUnwritten,
   loadWritten,
+  wordless,
 } from '../../session/src/api'
 import {
   Bookmarks,
@@ -1322,10 +1323,12 @@ class Workspace {
     return stack.map((one) => (one.draft.share === note.key ? { ...one, draft } : one))
   }
   private closedNow(): ClosedTabs['stack'] {
+    const inTabs = new Set(this.tabs.map((tab) => tab.note.key))
+    const closed = this.closed.stack.map((one) => (inTabs.has(one.draft.share ?? '') ? wordless(one) : one))
     return this.documents
       .filter((note) => note.dirty && here(note) && (!isDraft(note) || hasWords(note)))
-      .filter((note) => !this.tabs.some((tab) => tab.note === note))
-      .reduce((stack, note) => this.closedWith(stack, note), this.closed.stack)
+      .filter((note) => !inTabs.has(note.key))
+      .reduce((stack, note) => this.closedWith(stack, note), closed)
   }
   persisted: Promise<boolean> = Promise.resolve(false)
   persist() {

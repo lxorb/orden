@@ -16,7 +16,7 @@ export {
   type Session,
   unlent,
 } from './session'
-export { ClosedTabs, type LeftTab, tabMoved } from './closed.svelte'
+export { ClosedTabs, type LeftTab, tabMoved, wordless } from './closed.svelte'
 export { Layouts } from './layouts.svelte'
 export { Positions } from './positions'
 export const loadSlots = () => import('./slot')
