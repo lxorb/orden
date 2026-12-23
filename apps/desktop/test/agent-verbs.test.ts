@@ -1247,7 +1247,7 @@ describe('what an agent draws or reads besides', () => {
       { ...row, id: 'w2', title: 'Bank', space: 'Home', on_screen: false },
     ])
     for (const id of ['w1', 't1', 'gone']) expect(await answerTheCrate('agent.lend', { tab: id })).toBeNull()
-    const as = { url: 'https://docs.example/', space: 'work', path: '/s/Work/Docs.url', own: null }
+    const as = { url: 'https://docs.example/', path: '/s/Work/Docs.url', own: null }
     expect(lend.mock.calls).toEqual([['w1', as]])
     const html = '<h2>Title</h2><p>A <b>bold</b> word.</p>'
     expect(await answerTheCrate('agent.markdown', { html, url: 'x' })).toBe('## Title\n\nA **bold** word.')
