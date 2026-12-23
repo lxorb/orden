@@ -1,6 +1,6 @@
 {
   "notes": {
-    "apkBytes": { "most": 19750000, "target": 31457280 },
+    "apkBytes": { "most": 19200000, "target": 31457280 },
     "coldStartOverShownP50": { "most": 4.7, "target": 4.7 },
     "coldStartOverShownP95": { "target": 5.3 },
     "coldStartP50": { "target": 1500 },
@@ -19,7 +19,7 @@
     "syncDiffering": { "most": 0, "target": 0 }
   },
   "chat": {
-    "apkBytes": { "most": 19750000, "target": 26214400 },
+    "apkBytes": { "most": 13400000, "target": 26214400 },
     "webBytes": { "most": 8807000, "target": 9000000 },
     "coldStartOverShownP50": { "most": 3.9, "target": 3.9 },
     "coldStartOverShownP95": { "target": 4.3 },
@@ -52,7 +52,7 @@
     "backgroundWakeLocks": { "most": 0, "target": 0 }
   },
   "todo": {
-    "apkBytes": { "most": 19750000, "target": 23068672 },
+    "apkBytes": { "most": 10700000, "target": 23068672 },
     "coldStartOverShownP50": { "most": 3.0, "target": 3.0 },
     "coldStartOverShownP95": { "target": 3.3 },
     "coldStartP50": { "target": 1500 },
