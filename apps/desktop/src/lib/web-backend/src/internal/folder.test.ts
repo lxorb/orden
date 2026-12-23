@@ -158,6 +158,16 @@ describe('a folder Orden keeps', () => {
     expect(await again.at('Old.md')).toMatchObject({ modified: 1_600_000_000_000, made: 1_500_000_000_000 })
     await expect(folder.stamp('Gone.md', 1)).rejects.toThrow('no file at Gone.md')
   })
+  test('a folder that is handed over ends the write under way and takes no change after it', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    const writing = folder.write('Plan.md', 'one')
+    await folder.retire()
+    expect(await (await opened(bytes)).readText('Plan.md')).toBe('one')
+    await writing
+    await expect(folder.write('Plan.md', 'two')).rejects.toThrow('has moved or gone')
+    expect(await (await opened(bytes)).readText('Plan.md')).toBe('one')
+  })
   test('a write that lands while its note is renamed goes into the renamed note and leaves no second name on it', async () => {
     let release = (): void => undefined
     const held = new Promise<void>((done) => (release = done))
