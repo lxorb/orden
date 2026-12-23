@@ -26,7 +26,8 @@ await import('../../src/lib/workspace-ports')
 const { sets } = await import('../../src/lib/workspace/src/sets.svelte')
 const { pane } = await import('../../src/lib/panes/src/api')
 const { settled } = await import('../../src/lib/overview/src/later')
-const { runTap } = await import('../../src/lib/shortcuts/src/api')
+const { hear, heard } = await import('../../src/lib/shortcuts/src/api')
+hear(() => ({ palette: () => undefined, fullscreen: () => undefined }))
 const { default: Overview } = await import('../../src/lib/overview/src/Overview.svelte')
 const { Titlebar } = await import('../../src/lib/titlebar/src/api')
 const { openEssential, keepAsTab } = await essentials()
@@ -78,7 +79,7 @@ function shown(scope: Scope) {
 }
 async function pressed(way: Way) {
   if (way === 'button') document.querySelector<HTMLButtonElement>('header .overview')?.click()
-  else runTap('Alt', { palette: () => undefined, fullscreen: () => undefined })
+  else heard('Alt')
   flushSync()
   await tick()
   await settled()

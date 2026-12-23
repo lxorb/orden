@@ -1,6 +1,6 @@
-import { DoubleTap, type Modifier, tapOf } from '../../double-tap/src/api'
+import { DoubleTap, type Modifier } from '../../double-tap/src/api'
 import { fromPage } from '../../ui-kit/src/api'
-import { type AppContext, offeredHere, ran, SHORTCUTS } from './registry'
+import { type AppContext, runEntry } from './registry'
 import { shortcuts } from './shortcuts.svelte'
 
 type Hearer = (key: Modifier) => void
@@ -15,49 +15,32 @@ export function hearTaps(hearer: Hearer): () => void {
 export function heard(key: Modifier): void {
   hearers.at(-1)?.(key)
 }
-export function listenForTaps(target: Window = window): () => void {
+function listenForTaps(target: Window): () => void {
   const taps = new DoubleTap()
-  const down = (event: KeyboardEvent) => {
-    if (!fromPage(event)) taps.pressed(event, event.timeStamp)
-  }
-  const up = (event: KeyboardEvent) => {
-    if (fromPage(event)) return
-    const key = taps.released(event, event.timeStamp)
-    if (key) heard(key)
-  }
-  const broken = () => taps.broken()
-  const left = (event: Event) => {
+  const end = new AbortController()
+  const on = (type: string, run: (event: Event) => void) =>
+    target.addEventListener(type, run, { capture: true, passive: true, signal: end.signal })
+  const key = (type: 'keydown' | 'keyup', run: (event: KeyboardEvent) => void) =>
+    on(type, (event) => {
+      if (!fromPage(event)) run(event as KeyboardEvent)
+    })
+  key('keydown', (event) => taps.pressed(event, event.timeStamp))
+  key('keyup', (event) => {
+    const tapped = taps.released(event, event.timeStamp)
+    if (tapped) heard(tapped)
+  })
+  on('pointerdown', () => taps.broken())
+  on('wheel', () => taps.broken())
+  on('blur', (event) => {
     if (event.target === target) taps.broken()
-  }
-  const options = { capture: true, passive: true }
-  target.addEventListener('keydown', down, options)
-  target.addEventListener('keyup', up, options)
-  target.addEventListener('pointerdown', broken, options)
-  target.addEventListener('wheel', broken, options)
-  target.addEventListener('blur', left, options)
-  return () => {
-    target.removeEventListener('keydown', down, options)
-    target.removeEventListener('keyup', up, options)
-    target.removeEventListener('pointerdown', broken, options)
-    target.removeEventListener('wheel', broken, options)
-    target.removeEventListener('blur', left, options)
-  }
-}
-export function runTap(key: Modifier, context: AppContext): boolean {
-  for (const entry of SHORTCUTS) {
-    const held = shortcuts.keyFor(entry.id)
-    if (entry.scope !== 'app' || !entry.run || !held || !offeredHere(entry)) continue
-    if (tapOf(held, shortcuts.platform) !== key) continue
-    ran(entry.id, 'shortcut')
-    entry.run(context)
-    return true
-  }
-  return false
+  })
+  return () => end.abort()
 }
 export function hear(context: () => AppContext, target: Window = window): () => void {
   const unlisten = listenForTaps(target)
   const unhear = hearTaps((key) => {
-    runTap(key, { ...context(), tapped: true })
+    const entry = shortcuts.commandOn(key)
+    if (entry) runEntry(entry.id, { ...context(), tapped: true }, 'shortcut')
   })
   return () => {
     unlisten()
