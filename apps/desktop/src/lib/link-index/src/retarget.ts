@@ -14,7 +14,6 @@ import { breathe, folderOf, insideSpace, keepVersion, log, nameOf, samePath } fr
 import { type Placed, retargetLinks } from './link-rewrite'
 import {
   BREATHE_EVERY,
-  carried,
   comparable,
   hearing,
   namesOf,
@@ -24,6 +23,7 @@ import {
   stillReaches,
 } from './links.svelte'
 import { services } from './services'
+import { carried } from './told'
 
 type Fragment = Pick<Wikilink, 'heading' | 'block'>
 const WHOLE: Fragment = { heading: null, block: null }
