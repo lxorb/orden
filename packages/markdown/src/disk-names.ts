@@ -14,6 +14,12 @@ export function diskName(name: string): string {
   const ended = swapped.replace(/\.$/, DOT)
   return isReserved(ended) ? widened(ended.charAt(0)) + ended.slice(1) : ended
 }
+const LONGEST_NAME = 255
+export function endedWith(name: string, ending: string): string {
+  const stem = Array.from(name)
+  while (stem.length && new TextEncoder().encode(diskName(stem.join('') + ending)).length > LONGEST_NAME) stem.pop()
+  return stem.join('') + ending
+}
 export function ordenName(name: string): string {
   const swapped = Array.from(name, (char) => {
     const at = WIDE.indexOf(char)

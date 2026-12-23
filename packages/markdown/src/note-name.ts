@@ -1,3 +1,4 @@
+import { endedWith } from './disk-names'
 import { BREAK, CodeBlocks } from './fences'
 import { frontMatterLines } from './front-matter-lines'
 
@@ -23,10 +24,10 @@ export function endingOf(name: string): string | null {
   const dot = name.lastIndexOf('.')
   return dot > 0 && /^[^\s.]+$/.test(name.slice(dot + 1)) ? name.slice(dot) : null
 }
-export function copyName(name: string): string {
-  const ending = endingOf(name) ?? ''
+export function copyName(name: string, isFolder = false): string {
+  const ending = (isFolder ? null : endingOf(name)) ?? ''
   const stem = name.slice(0, name.length - ending.length)
-  return stem ? `${stem} copy${ending}` : `copy${ending}`
+  return stem ? endedWith(stem, ` copy${ending}`) : `copy${ending}`
 }
 const MOST = 60
 const LINES = 40

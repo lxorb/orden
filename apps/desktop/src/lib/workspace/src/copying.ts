@@ -48,7 +48,7 @@ async function copyNameIn(
   folder: boolean,
 ): Promise<string> {
   if ((await ws.freeNameOnDisk(dir, name)) === name) return name
-  return ws.freeNameOnDisk(dir, folder ? `${name} copy` : copyName(name))
+  return ws.freeNameOnDisk(dir, copyName(name, folder))
 }
 function ownNoteRenamed(entry: Entry, to: string): { from: string; to: string } | null {
   const own = folderNote(entry)

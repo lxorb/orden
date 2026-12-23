@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { diskName } from './disk-names'
+import { copyName } from './note-name'
 import { conflictPath, freeName, freePath, keptBeside, numbered, unstacked, withoutForbidden } from './paths'
 
 describe('stepping a name that is taken', () => {
@@ -47,6 +48,13 @@ test('what a name may not hold: a separator becomes a space, so the name is stil
   expect(withoutForbidden('a/b\\c:d*e?f"g<h>i|j')).toBe('a b c:d*e?f"g<h>i|j')
   expect(withoutForbidden('one\ntwo\tthree ')).toBe('one two three ')
   expect(withoutForbidden("Plans & more (2026) - Emil's")).toBe("Plans & more (2026) - Emil's")
+})
+test('a copy of a file with the longest name still has a name a disk takes, and so has the next one', () => {
+  const longest = `${'ü'.repeat(126)}.md`
+  const taken = new Set([longest])
+  for (let copies = 0; copies < 12; copies += 1) taken.add(freePath(copyName(longest), (one) => taken.has(one)))
+  expect(taken.size).toBe(13)
+  for (const name of taken) expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(255)
 })
 describe('where the other copy goes', () => {
   test('is beside the note, saying where it came from and when; keeps the extension whatever it is', () => {
