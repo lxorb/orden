@@ -255,6 +255,28 @@ describe('blocking and reporting in chats', () => {
         ['post', who('reader')],
       ])
     })
+    test('a page is full of what the blocker may see, so an app of v0.23.4, which stops at an empty one, reads to the end (lxorb/orden-issues#2628)', async () => {
+      for (const [token, body] of [
+        ...Array.from({ length: 3 }, () => [owner, 'Theirs']),
+        [reader, 'One'],
+        ...Array.from({ length: 3 }, () => [owner, 'Theirs']),
+        [reader, 'Two'],
+        [reader, 'Three'],
+        [owner, 'Theirs'],
+      ] as [string, string][]) {
+        tick(2000)
+        await says(token, post(body))
+      }
+      const read: unknown[] = []
+      for (let seq = 0; ;) {
+        const asked = await call(env, `/v2/chats/${chat}/events?limit=2&after=${String(seq)}`, { token: writer })
+        const page = eventsPageOf(asked.json)
+        read.push(...(page?.events ?? []).map((one) => one.kind === 'post' && one.body))
+        seq = page?.events.at(-1)?.seq ?? seq
+        if (!page?.more || !page.events.length) break
+      }
+      expect(read).toEqual(['One', 'Two', 'Three'])
+    })
     test('the blocker’s copy of a chat has none of their messages, reactions or votes, and counts no reply of theirs', async () => {
       const mine = post('Thoughts?', { poll: { question: 'Go?', answers: ['Yes', 'No'], several: false } })
       await says(writer, mine)

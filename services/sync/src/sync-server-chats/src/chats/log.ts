@@ -510,32 +510,16 @@ export class ChatLog implements DurableObject {
   }
   private eventsPage(query: URLSearchParams, hides: ReadonlySet<Who>) {
     const limit = Math.max(1, Math.min(wholeIn(query.get('limit')) ?? 200, MOST_PAGE))
-    const before = wholeIn(query.get('before'))
-    const around = wholeIn(query.get('around'))
-    const older = (from: number, many: number) =>
-      this.sql
-        .exec<EventRow>('select * from events where seq < ? order by seq desc limit ?', from, many)
-        .toArray()
-        .reverse()
-    const newer = (from: number, many: number) =>
-      this.sql.exec<EventRow>('select * from events where seq > ? order by seq limit ?', from, many).toArray()
-    let rows: EventRow[]
-    let more: boolean
-    if (around !== null) {
-      const half = Math.floor(limit / 2)
-      rows = [...older(around, half), ...newer(around - 1, limit - half)]
-      more = rows.length >= limit
-    } else if (before !== null) {
-      rows = older(before, limit + 1)
-      more = rows.length > limit
-      if (more) rows = rows.slice(1)
-    } else {
-      rows = newer(wholeIn(query.get('after')) ?? 0, limit + 1)
-      more = rows.length > limit
-      if (more) rows = rows.slice(0, limit)
+    const after = wholeIn(query.get('after')) ?? 0
+    const events: Logged[] = []
+    let upto: number | undefined
+    for (const row of this.sql.exec<EventRow>('select * from events where seq > ? order by seq', after)) {
+      if (events.length === limit) return { events, more: true, upto }
+      const one = loggedOf(row)
+      if (!hiddenEvent(one, (who) => hides.has(who))) events.push(one)
+      upto = one.seq
     }
-    const events = rows.map(loggedOf).filter((one) => !hiddenEvent(one, (who) => hides.has(who)))
-    return { events, more, ...(rows.length ? { upto: rows[rows.length - 1]?.seq } : {}) }
+    return { events, more: false, upto }
   }
   private messageById(id: string | null): Message | null {
     if (!id) return null
