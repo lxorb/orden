@@ -7,7 +7,7 @@
   import { COPY, DONE, INSERT, SEND } from './paths'
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
-  import { closeOnBack, Cross, overlays, scrollbar } from '../../ui-kit/src/api'
+  import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
   import { Copied, longPaste, trap } from '../../ui-controls/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -26,8 +26,7 @@
   const turns = $derived(quick.turns)
   const last = $derived(turns.at(-1))
   const done = $derived(last?.role === 'model' && !quick.running ? last : null)
-  $effect(() => (quick.open && !docked ? overlays.show(() => quick.close()) : undefined))
-  $effect(() => closeOnBack(quick.open && !docked, () => quick.close()))
+  $effect(() => layer(quick.open && !docked, () => quick.close()))
   $effect(() => {
     if (docked && quick.open) requestAnimationFrame(() => field?.focus())
   })
