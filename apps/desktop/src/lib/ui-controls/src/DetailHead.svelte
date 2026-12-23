@@ -18,12 +18,12 @@
     gap: var(--space-3);
   }
   header > :global(.back) {
-    margin-inline-start: -6px;
+    margin-inline-start: calc(var(--space-3) / -2);
   }
   span {
     flex: 1;
     min-width: 0;
-    padding: 3px 0;
+    padding-block: calc(var(--space-3) / 4);
     color: var(--text-strong);
     font-family: var(--font-ui);
     font-size: var(--text-head);
