@@ -246,10 +246,10 @@ describe('an older delete restored after the note came back and was deleted agai
     await passes(there)
     network.on = true
     await passes(here)
-    expect(await here.disk.read(full(here, 'Plan.md'))).toContain('mk11z')
+    expect(await here.disk.read(full(here, note))).toContain('mk11z')
     network.on = false
-    await write(here, 'Plan.md', 'mk12z not sent')
-    await binned(here, 'Plan.md', 'newer')
+    await write(here, note, 'mk12z not sent')
+    await binned(here, note, 'newer')
     await older(folder ? 'Work 2' : 'Plan 2.md')
     network.on = true
     await passes(here, there)
