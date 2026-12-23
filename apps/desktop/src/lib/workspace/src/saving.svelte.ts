@@ -7,7 +7,6 @@ import {
   saveRetryDelay,
   log,
   onDisk,
-  movedTo,
   nameOf,
   samePath,
   within,
@@ -18,16 +17,22 @@ import {
 import { links } from '../../link-index/src/api'
 import { owes, surfacesToWords, writeOwed } from '../../parting/src/api'
 import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave, writer } from '../../documents/src/api'
-import type { FileOp } from '../../file-ops/src/api'
 import type { Status } from '../../sync-store/src/api'
 
 const REFUSALS_TOLD = 3
 const BUSY_TOLD = 5
 const DEFERRED: Saved = { kind: 'deferred' }
-interface Writing {
-  owed: boolean
-  tail: Promise<void> | null
-  air: { done: Promise<void>; late: boolean } | null
+interface Write {
+  readonly note: NoteDoc
+  to: string | null
+  late: boolean
+  landed: Promise<unknown>
+  done: Promise<unknown>
+}
+interface Hold {
+  readonly over: string
+  readonly asks: boolean
+  readonly done: Promise<void>
 }
 interface Failed {
   note: NoteDoc
@@ -60,11 +65,10 @@ export class Saving {
     () => saveRetryDelay(this.failures),
   )
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
-  private readonly notes = new Map<NoteDoc, Writing>()
-  private readonly deleted = new WeakSet<NoteDoc>()
-  private readonly syncMoving = new WeakMap<NoteDoc, Promise<void>>()
+  private readonly owing = new Set<NoteDoc>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
-  private readonly running = new Set<Promise<void>>()
+  private readonly writes = new Set<Write>()
+  private holds: readonly Hold[] = []
   private readonly making = new WeakSet<NoteDoc>()
   constructor(private readonly ws: Writes) {
     owes('last', () => this.ws.persist())
@@ -89,19 +93,11 @@ export class Saving {
   }
   private owe(note: NoteDoc): boolean {
     if (note.shared !== null || note.reads || !holdsWords(note.kind) || isDraft(note)) return false
-    this.keep(note, { owed: true })
+    this.owing.add(note)
     return true
   }
-  private keep(note: NoteDoc, change: Partial<Writing>) {
-    const writing: Writing = { owed: false, tail: null, air: null, ...this.notes.get(note), ...change }
-    if (writing.owed || writing.tail || writing.air) this.notes.set(note, writing)
-    else this.notes.delete(note)
-  }
-  private get owing(): NoteDoc[] {
-    return [...this.notes].flatMap(([note, writing]) => (writing.owed ? [note] : []))
-  }
   get unwritten(): NoteDoc[] {
-    return [...this.notes.keys()].filter((note) => !this.gone(note))
+    return [...this.owing, ...[...this.writes].map((one) => one.note)].filter((note) => note.path !== null)
   }
   flush() {
     for (const note of this.ws.documents) note.flush()
@@ -123,7 +119,7 @@ export class Saving {
     note.restoredAt = note.revision
   }
   hurry() {
-    if (!this.owing.length) return
+    if (!this.owing.size) return
     this.soon.cancel()
     void this.saveWaiting()
   }
@@ -143,29 +139,29 @@ export class Saving {
     }
   }
   get writing(): boolean {
-    return this.notes.size > 0 || this.running.size > 0
+    return this.owing.size + this.writes.size + this.holds.length > 0
   }
   async settled(): Promise<void> {
     for (let round = 0; round < 4; round++) {
-      if (this.owing.length) await this.saveWaiting()
-      const work = [...this.running, ...[...this.notes.values()].flatMap((one) => one.air?.done ?? [])]
+      if (this.owing.size) await this.saveWaiting()
+      const work = [...this.writes, ...this.holds].map((one) => one.done)
       if (!work.length) return
       await Promise.all(work)
     }
   }
   private async saveWaiting() {
-    if (!(await this.save(this.owing))) return
+    if (!(await this.save([...this.owing]))) return
     this.failures = 0
     if (this.said) await this.untell()
   }
   private async save(notes: readonly NoteDoc[]): Promise<boolean> {
-    for (const note of notes) this.keep(note, { owed: false })
+    for (const note of notes) this.owing.delete(note)
     const missed: Failed[] = []
     await Promise.all(
       notes.map((note) =>
         this.write(note).catch((error: unknown) => {
           if (!this.missed(note, error)) return
-          this.keep(note, { owed: true })
+          this.owing.add(note)
           missed.push({ note, error })
         }),
       ),
@@ -204,109 +200,79 @@ export class Saving {
     sync.status = said.was
     sync.lastError = null
   }
-  holding(notes: readonly NoteDoc[], run: () => Promise<void>): Promise<void> {
-    const before = notes.map((one) => this.notes.get(one))
-    const waits = before.flatMap((one) => [one?.tail ?? Promise.resolve(), one?.air?.done ?? Promise.resolve()])
-    const mine = Promise.all(waits).then(run)
-    const tail = mine.catch(() => undefined)
-    for (const one of notes) this.keep(one, { tail })
-    void tail.then(() => {
-      for (const one of notes) if (this.notes.get(one)?.tail === tail) this.keep(one, { tail: null })
-    })
-    this.track(mine)
-    return mine
+  private record<T>(note: NoteDoc, run: (write: Write) => Promise<T>): Promise<T> {
+    const write: Write = { note, to: null, late: false, landed: Promise.resolve(), done: Promise.resolve() }
+    this.writes.add(write)
+    const work = run(write).finally(() => this.writes.delete(write))
+    write.done = work.catch(() => undefined)
+    return work
   }
   async settledUnder(paths: readonly string[]): Promise<void> {
-    const notes = paths.flatMap((one) => this.under(one))
-    await this.save(notes.filter((one) => this.notes.get(one)?.owed))
-    await Promise.all(notes.map((one) => this.notes.get(one)?.tail ?? Promise.resolve()))
+    const under = ({ path }: NoteDoc) => path !== null && paths.some((one) => within(one, path) !== null)
+    await this.save([...this.owing].filter(under))
+    await Promise.all([...this.writes].filter((one) => under(one.note)).map((one) => one.done))
   }
-  holdingUnder(from: string, run: () => Promise<void>): Promise<void> {
-    return this.holding(this.under(from), run)
-  }
-  private under(from: string): NoteDoc[] {
-    return [...this.ws.documents, ...this.notes.keys()].filter(
-      (one, at, all) => all.indexOf(one) === at && one.path !== null && within(from, one.path) !== null,
-    )
-  }
-  follow(op: FileOp) {
-    if (op.op === 'removed') {
-      for (const note of [...this.notes.keys(), ...this.ws.documents]) {
-        if (note.path !== null && within(op.path, note.path) !== null) this.deleted.add(note)
-      }
-      return
-    }
-    if (op.op !== 'moved') return
-    for (const note of this.notes.keys()) {
-      if (note.path === null || this.ws.documents.includes(note)) continue
-      const to = movedTo(note.path, op.from, op.to)
-      if (to === null) continue
-      note.path = to
-      note.name = nameOf(to)
-    }
-  }
-  async holdingWrites<T>(from: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T> {
-    const notes = this.under(from)
+  async holding<T>(over: string, run: () => Promise<T>, stalled?: () => Promise<T>): Promise<T> {
+    const sent = [...this.writes].filter(({ to }) => to !== null && within(over, to) !== null)
     let letGo: () => void = () => undefined
-    const moving = new Promise<void>((go) => {
-      letGo = () => go()
-    })
-    for (const one of notes) this.syncMoving.set(one, moving)
+    const hold: Hold = { over, asks: !stalled, done: new Promise((go) => (letGo = go)) }
+    this.holds = [...this.holds, hold]
     try {
-      if (await this.landed(notes)) return await run()
-      log('warn', `save: a write under ${from} has not answered, so sync does not move it yet`)
-      return await stalled()
+      if (!stalled) await Promise.all(sent.map((one) => one.done))
+      else if (!(await this.landed(sent))) {
+        log('warn', `save: a write under ${over} has not answered, so what moves or deletes there does not wait for it`)
+        return await stalled()
+      }
+      return await run()
     } finally {
-      for (const one of notes) if (this.syncMoving.get(one) === moving) this.syncMoving.delete(one)
+      this.holds = this.holds.filter((one) => one !== hold)
       letGo()
     }
   }
-  private async landed(notes: readonly NoteDoc[]): Promise<boolean> {
-    const air = notes.flatMap((one) => this.notes.get(one)?.air ?? [])
-    if (!air.length) return true
-    if (air.some((one) => one.late)) return false
+  private holdOver({ path }: NoteDoc): Hold | undefined {
+    return path === null ? undefined : this.holds.find((one) => within(one.over, path) !== null)
+  }
+  private async landed(sent: readonly Write[]): Promise<boolean> {
+    if (sent.some((one) => one.late)) return false
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<boolean>((go) => {
       timer = setTimeout(() => go(false), IN_THE_AIR_AT_MOST)
     })
-    const inTime = await Promise.race([Promise.all(air.map((one) => one.done)).then(() => true), late])
+    const inTime = await Promise.race([Promise.all(sent.map((one) => one.landed)).then(() => true), late])
     clearTimeout(timer)
-    if (inTime) return true
-    for (const one of air) {
-      one.late = true
-      void one.done.then(() => (one.late = false))
-    }
-    return false
+    if (!inTime) for (const one of sent) one.late = true
+    return inTime
   }
-  write(note: NoteDoc): Promise<void> {
-    return this.holding([note], async () => {
-      await this.writeOne(note)
-    })
+  write(note: NoteDoc): Promise<Saved> {
+    return this.record(note, (write) => this.writeOne(write, false))
   }
-  async now(note: NoteDoc, path: string, first: () => Promise<unknown> = () => Promise.resolve()): Promise<Saved> {
-    try {
-      await first()
-      if (samePath(note.path, path)) return await this.writeOne(note)
-    } catch (error) {
-      if (!this.missed(note, error)) return { kind: 'refused', why: String(error) }
-      this.owe(note)
-      await this.failed({ note, error })
+  now(note: NoteDoc, path: string, first: () => Promise<unknown> = () => Promise.resolve()): Promise<Saved> {
+    return this.record(note, async (write) => {
+      try {
+        await first()
+        if (samePath(note.path, path)) return await this.writeOne(write, true)
+      } catch (error) {
+        if (!this.missed(note, error)) return { kind: 'refused', why: String(error) }
+        this.owe(note)
+        await this.failed({ note, error })
+        return DEFERRED
+      }
+      this.owed(note)
       return DEFERRED
-    }
-    this.owed(note)
-    return DEFERRED
-  }
-  private track(work: Promise<void>) {
-    const done = work.catch(() => undefined)
-    this.running.add(done)
-    void done.then(() => this.running.delete(done))
+    })
   }
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
   private readonly claims = new Map<string, () => void>()
   private isClaimed(path: string): boolean {
     return [...this.claims.keys()].some((one) => samePath(one, path))
   }
-  async place(note: NoteDoc, folder: string, file: string): Promise<string | null> {
+  place(note: NoteDoc, home: string | Promise<string | null>, file: string): Promise<string | null> {
+    return this.record(note, async () => {
+      const folder = await home
+      return folder === null ? null : this.placeIn(note, folder, file)
+    })
+  }
+  private async placeIn(note: NoteDoc, folder: string, file: string): Promise<string | null> {
     if (note.path !== null) return null
     const { canWriteAt } = await import('../../sharing/src/api')
     if (!canWriteAt(folder)) return null
@@ -322,7 +288,7 @@ export class Saving {
       note.name = nameOf(path)
       note.unlanded()
       this.making.add(note)
-      this.keep(note, { owed: true })
+      this.owing.add(note)
       this.ws.born(path)
       this.soon.cancel()
       await this.saveWaiting()
@@ -330,7 +296,7 @@ export class Saving {
       this.claims.get(path)?.()
       this.claims.delete(path)
     }
-    return this.notes.get(note)?.owed ? null : path
+    return this.owing.has(note) ? null : path
   }
   private async claim(note: NoteDoc, folder: string, file: string): Promise<string | null> {
     const { pairOf } = await import('@orden/markdown/pages')
@@ -364,9 +330,6 @@ export class Saving {
       release()
     }
   }
-  private gone(note: NoteDoc): boolean {
-    return this.deleted.has(note) && !this.ws.isShown(note)
-  }
   get worthKeeping(): { key: string; path: string; text: string; revision: number }[] {
     this.flush()
     const out: { key: string; path: string; text: string; revision: number }[] = []
@@ -377,46 +340,48 @@ export class Saving {
     }
     return out
   }
-  private async writeOne(note: NoteDoc): Promise<Saved> {
+  private async writeOne(write: Write, waited: boolean): Promise<Saved> {
+    const { note } = write
     note.flush()
-    let path = note.path
-    if (path === null || !holdsWords(note.kind)) return this.went(note, 'it has no file of words')
-    if (this.gone(note)) return this.went(note, 'its file went')
+    const asked = note.path
+    if (asked === null || !holdsWords(note.kind)) return { kind: 'gone', why: 'it has no file of words' }
     const holding = note.arrivals
-    const making = this.making.has(note)
     const content = note.text
     const before = note.firstVersion()
     if (before?.trim() && before !== content) {
-      await keepVersion(path, before)
+      await keepVersion(asked, before)
     }
     const across = await writer()
-    for (let move = this.syncMoving.get(note); move; move = this.syncMoving.get(note)) await move
+    for (let hold = this.holdOver(note); hold; hold = this.holdOver(note)) {
+      if (waited && hold.asks) {
+        this.owed(note)
+        return DEFERRED
+      }
+      await hold.done
+    }
+    const path = note.path
+    if (path === null) return { kind: 'gone', why: 'its file went' }
     if (note.arrivals !== holding) {
       console.warn(`orden: a write of ${path} was refused - those words are another note’s now`)
-      return this.went(note, 'those words are another note’s now')
+      return { kind: 'gone', why: 'those words are another note’s now' }
     }
-    if (note.path !== null) path = note.path
-    const landing = across.writing(note, path, downFor(note, path))
-    const air = this.notes.get(note)?.air ?? { done: Promise.resolve(), late: false }
-    const done = Promise.allSettled([air.done, landing]).then(() => undefined)
-    air.done = done
-    this.keep(note, { air })
-    void done.then(() => {
-      if (air.done === done) this.keep(note, { air: null })
+    const fresh = note.onDisk === null
+    write.to = path
+    const sent = across.writing(note, path, downFor(note, path)).then((one) => {
+      write.late = false
+      if (one) note.written(path, nameOf(path), one.revision)
+      return one
     })
-    const landed = await landing
-    if (landed === null) return note.path === null ? this.went(note, 'its file went') : DEFERRED
-    note.written(path, nameOf(path), landed.revision)
-    await this.wrote(note, path, landed.words, making).catch((error: unknown) => {
+    write.landed = sent.catch(() => undefined)
+    const landed = await sent
+    if (landed === null) return note.path === null ? { kind: 'gone', why: 'its file went' } : DEFERRED
+    const made = fresh && this.making.delete(note)
+    await this.wrote(note, path, landed.words, made).catch((error: unknown) => {
       log('error', `save: after ${path} was written - ${String(error)}`)
     })
     return { kind: 'written', words: landed.words }
   }
-  private went(note: NoteDoc, why: string): Saved {
-    this.making.delete(note)
-    return { kind: 'gone', why }
-  }
-  private async wrote(note: NoteDoc, path: string, content: string, making: boolean) {
+  private async wrote(note: NoteDoc, path: string, content: string, made: boolean) {
     if (!note.dirty) this.ws.wroteAll(path, note.key, content)
     if (!samePath(note.path, path)) this.owed(note)
     links.noteSaved(path, content)
@@ -424,8 +389,7 @@ export class Saving {
       const [{ choices }, { theme }] = await Promise.all([import('../../modes/src/api'), import('../../theme/src/api')])
       await Promise.all([choices.loadSnippets(), theme.reload()])
     }
-    if (making) {
-      this.making.delete(note)
+    if (made) {
       await this.ws.loadTree()
       await this.ws.fileCame(path, 'file', note.key)
     } else {

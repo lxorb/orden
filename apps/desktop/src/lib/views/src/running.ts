@@ -12,6 +12,7 @@ import {
   spaceHolding,
   invoke,
   joinPath,
+  log,
   nameOf,
   shownName,
   quietly,
@@ -262,7 +263,10 @@ async function makeRepeats(turn: Turn) {
       ) {
         await workspace.fileCame(at, 'file')
       }
-      await writeFile(path, withProperties(template, { made: due.day })).catch(quietly)
+      await writeFile(path, withProperties(template, { made: due.day }), 'there').catch((error: unknown) => {
+        quietly(error)
+        log('warn', `repeat: ${path} does not say ${due.day} was made, so it is asked again - ${String(error)}`)
+      })
     })
   }
   await workspace.loadTree()

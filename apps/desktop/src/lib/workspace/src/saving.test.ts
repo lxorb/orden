@@ -115,9 +115,9 @@ function open(path: string | null, { text = '# a', kind = 'note' }: Starting = {
   Object.defineProperty(ws, 'active', { get: () => tab })
   const deleted = () => {
     tree = listing([])
-    saving.follow({ op: 'removed', path: note.path ?? '', kind: 'file', root: SPACE })
     ws.tabs.length = 0
     ws.documents.length = 0
+    note.path = null
   }
   const closed = () => {
     ws.tabs.length = 0
@@ -386,7 +386,7 @@ describe('a write the disk refuses', () => {
       const writing = saving.write(note)
       await vi.waitFor(() => expect(coming.arrive).not.toBeNull())
       const inside: number[] = []
-      await saving.holdingWrites(
+      await saving.holding(
         A,
         async () => {
           coming.arrive?.()
@@ -484,29 +484,6 @@ describe('a write the disk refuses', () => {
   })
 })
 describe('a note renamed while its write was in the air', () => {
-  test('is renamed only once the write has landed', async () => {
-    const { saving, note } = open(`${SPACE}/a.md`)
-    const order: string[] = []
-    let letGo = () => {
-      // Replaced the moment the promise below hands over its resolver.
-    }
-    holding = new Promise<void>((go) => {
-      letGo = () => go()
-    })
-    note.replace('# a typed')
-    const writing = saving.write(note)
-    const renaming = saving.holding([note], async () => {
-      order.push(`rename after ${String(written().length)} write`)
-      note.path = `${SPACE}/b.md`
-    })
-    await Promise.resolve()
-    expect(order).toEqual([])
-    letGo()
-    await Promise.all([writing, renaming])
-    expect(order).toEqual(['rename after 1 write'])
-    expect(written().map((one) => one.path)).toEqual([`${SPACE}/a.md`])
-    expect(note.path).toBe(`${SPACE}/b.md`)
-  })
   test('by sync waits for the write in the air, and the next write follows it', async () => {
     const { saving, note } = open(`${SPACE}/a.md`)
     const order: string[] = []
@@ -527,7 +504,7 @@ describe('a note renamed while its write was in the air', () => {
     const renamed = new Promise<void>((go) => {
       moved = () => go()
     })
-    const moving = saving.holdingWrites(
+    const moving = saving.holding(
       `${SPACE}/a.md`,
       async () => {
         order.push(`rename after ${String(written().length)} write`)
@@ -546,84 +523,26 @@ describe('a note renamed while its write was in the air', () => {
     await Promise.all([moving, next])
     expect(written().map((one) => one.path)).toEqual([`${SPACE}/a.md`, `${SPACE}/b.md`])
   })
-  test('by sync does not wait for what is held waiting on the engine', async () => {
-    const { saving, note } = open(`${SPACE}/a.md`)
-    let passOver = () => {
-      // Replaced the moment the promise below hands over its resolver.
-    }
-    const pass = new Promise<void>((go) => {
-      passOver = () => go()
-    })
-    const renaming = saving.holding([note], () => pass)
-    let ran = false
-    await saving.holdingWrites(
-      `${SPACE}/a.md`,
+  test.each([
+    ['sync moves it', notStalled],
+    ['the app moves it', undefined],
+  ])('is not written while %s, though it was opened after the move began', async (_, stalled) => {
+    const { saving, beside } = open(null)
+    const at = (folder: string) => `${SPACE}/${folder}/late.md`
+    await saving.holding(
+      `${SPACE}/F`,
       async () => {
-        ran = true
+        const late = beside(at('F'))
+        late.replace('# late')
+        void saving.settled()
+        await settle()
+        expect(written()).toEqual([])
+        late.path = at('G')
       },
-      notStalled,
+      stalled,
     )
-    expect(ran).toBe(true)
-    passOver()
-    await renaming
-  })
-  test('by sync takes along a note whose tab closed on the way to its write', async () => {
-    const { saving, note, closed, deleted } = open(`${SPACE}/a.md`)
-    let letGo = () => {
-      // Replaced the moment the promise below hands over its resolver.
-    }
-    holdingVersion = new Promise<void>((go) => {
-      letGo = () => go()
-    })
-    note.replace('# a typed')
-    closed()
-    await vi.waitFor(() => expect(versions()).toHaveLength(1))
-    await saving.holdingWrites(
-      `${SPACE}/a.md`,
-      async () => {
-        saving.follow({
-          op: 'moved',
-          from: `${SPACE}/a.md`,
-          to: `${SPACE}/b.md`,
-          kind: 'file',
-          root: SPACE,
-        })
-      },
-      notStalled,
-    )
-    letGo()
-    holdingVersion = null
     await saving.settled()
-    expect(written().map((one) => one.path)).toEqual([`${SPACE}/b.md`])
-    note.replace('# a again')
-    await saving.write(note)
-    expect(written().map((one) => one.path)).toEqual([`${SPACE}/b.md`, `${SPACE}/b.md`])
-    deleted()
-    note.replace('# a once more')
-    await saving.write(note)
-    expect(written()).toHaveLength(2)
-  })
-  test('here waits for the write of a note whose tab has closed', async () => {
-    const { saving, note, closed } = open(`${SPACE}/a.md`)
-    const order: string[] = []
-    let letGo = () => {
-      // Replaced the moment the promise below hands over its resolver.
-    }
-    holding = new Promise<void>((go) => {
-      letGo = () => go()
-    })
-    note.replace('# a typed')
-    closed()
-    await vi.waitFor(() => expect(written()).toHaveLength(1))
-    const renaming = saving.holdingUnder(`${SPACE}/a.md`, async () => {
-      order.push('renamed')
-    })
-    await settle()
-    expect(order).toEqual([])
-    letGo()
-    holding = null
-    await renaming
-    expect(order).toEqual(['renamed'])
+    expect(written().map((one) => one.path)).toEqual([at('G')])
   })
   test('by sync waits for a write in the air only so long', async () => {
     vi.useFakeTimers()
@@ -634,7 +553,6 @@ describe('a note renamed while its write was in the air', () => {
     holding = new Promise<void>((go) => {
       letGo = () => go()
     })
-    note.replace('# a typed')
     const writing = saving.write(note)
     await vi.advanceTimersByTimeAsync(0)
     expect(written()).toHaveLength(1)
@@ -646,14 +564,14 @@ describe('a note renamed while its write was in the air', () => {
     const later = async () => {
       stalled += 1
     }
-    const moving = saving.holdingWrites(`${SPACE}/a.md`, run, later)
+    const moving = saving.holding(`${SPACE}/a.md`, run, later)
     await vi.advanceTimersByTimeAsync(IN_THE_AIR_AT_MOST - 1)
     expect(stalled).toBe(0)
     await vi.advanceTimersByTimeAsync(1)
     await moving
     expect(stalled).toBe(1)
     expect(ran).toBe(false)
-    await saving.holdingWrites(`${SPACE}/a.md`, run, later)
+    await saving.holding(`${SPACE}/a.md`, run, later)
     expect(stalled).toBe(2)
     let landSecond = () => {
       // Replaced the moment the promise below hands over its resolver.
@@ -667,7 +585,7 @@ describe('a note renamed while its write was in the air', () => {
     letGo()
     holding = null
     await writing
-    const moving2 = saving.holdingWrites(`${SPACE}/a.md`, run, later)
+    const moving2 = saving.holding(`${SPACE}/a.md`, run, later)
     await settle()
     expect(ran).toBe(false)
     landSecond()
@@ -748,7 +666,7 @@ describe('what saving keeps of a note', () => {
         await saving.settledUnder([A])
       },
     ],
-    [A, ({ note, saving }) => saving.holding([note], () => Promise.resolve())],
+    [A, ({ saving }) => saving.holding(A, () => Promise.resolve())],
     [null, placed],
     [
       null,
@@ -771,8 +689,8 @@ describe('what saving keeps of a note', () => {
       async (it) => {
         writer = refusedOnce()
         await placed(it)
+        it.type('# a more')
         it.deleted()
-        await it.saving.write(it.note)
       },
     ],
   ]
@@ -782,29 +700,8 @@ describe('what saving keeps of a note', () => {
       await work(it)
       await it.saving.settled()
       it.closed()
-      const was = it.note.path
-      it.saving.follow({ op: 'moved', from: SPACE, to: '/moved', kind: 'folder', root: SPACE })
-      expect(it.note.path).toBe(was)
-      expect(it.saving.writing).toBe(false)
+      expect([it.saving.unwritten, it.saving.writing]).toEqual([[], false])
     }
-  })
-  test('A closed note held twice is still waited for under its path until the second hold ends', async () => {
-    const it = open(A)
-    const order: string[] = []
-    const [one, two] = [gate(), gate()]
-    const first = it.saving.holding([it.note], () => one.shut)
-    const second = it.saving.holding([it.note], () => two.shut.then(() => void order.push('second')))
-    it.closed()
-    one.go()
-    await first
-    await settle()
-    const under = it.saving.settledUnder([A]).then(() => order.push('settled'))
-    await settle()
-    const beforeSecond = [...order]
-    two.go()
-    await Promise.all([second, under])
-    expect(beforeSecond).toEqual([])
-    expect(order).toEqual(['second', 'settled'])
   })
   test('A placed note whose first write is refused is told as new when a later write lands', async () => {
     const it = open(null, { text: '' })
@@ -816,34 +713,26 @@ describe('what saving keeps of a note', () => {
     expect(written(path)).toHaveLength(1)
     expect(it.came).toEqual([{ path, key: it.note.key }])
   })
-  test('A placed note whose file went is not told as new later', async () => {
-    const it = open(null, { text: '' })
-    writer = refusedOnce()
-    const path = await placed(it)
-    it.deleted()
-    await it.saving.write(it.note)
-    it.ws.tabs.push(it.tab)
-    it.ws.documents.push(it.note)
-    it.type('# a more')
-    await it.saving.settled()
-    expect(written(path)).toHaveLength(1)
-    expect(it.came).toEqual([])
-  })
-  test('settled() waits for a write asked by now()', async () => {
-    const it = open(A)
-    const air = gate()
-    holding = air.shut
-    const asked = it.saving.now(it.note, A)
-    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
-    holding = null
-    const order: string[] = []
-    const settling = it.saving.settled().then(() => order.push('settled'))
+  test.each<[string, string | null, (it: Opened, first: Promise<string>) => Promise<unknown>]>([
+    ['a write asked by now()', A, ({ note, saving }, first) => saving.now(note, A, () => first)],
+    ['a new draft', null, ({ note, saving }, home) => saving.place(note, home, 'a.md')],
+  ])('settled() waits for %s from the moment it is asked', async (_, path, ask) => {
+    const it = open(path)
+    let go: (home: string) => void = () => undefined
+    const asked = ask(it, new Promise((done) => (go = done)))
+    const before: number[] = []
+    const settling = it.saving.settled().then(() => before.push(written(A).length))
     await settle()
-    const before = [...order]
-    air.go()
+    go(SPACE)
     await Promise.all([asked, settling])
-    expect(before).toEqual([])
-    expect(order).toEqual(['settled'])
+    expect(before).toEqual([1])
+  })
+  test('A sync hold asked for by what follows a landed write does not wait for that write', async () => {
+    const it = open(null, { text: '# a' })
+    const moved: string[] = []
+    it.ws.fileCame = (path) => it.saving.holding(path, async () => void moved.push(path), notStalled)
+    const path = await it.saving.place(it.note, SPACE, 'a.md')
+    expect(moved).toEqual([path])
   })
   test('A sync hold waits for two writes of one note in the air', async () => {
     const it = open(A)
@@ -856,7 +745,7 @@ describe('what saving keeps of a note', () => {
     await vi.waitFor(() => expect(written(A)).toHaveLength(2))
     holding = null
     const order: string[] = []
-    const moving = it.saving.holdingWrites(A, async () => void order.push('moved'), notStalled)
+    const moving = it.saving.holding(A, async () => void order.push('moved'), notStalled)
     two.go()
     await second
     await settle()
@@ -896,28 +785,6 @@ describe('what saving keeps of a note', () => {
     await first
     expect(it.note.dirty).toBe(true)
   })
-  test('An asked write leaves no record behind', async () => {
-    const it = open(A)
-    it.closed()
-    expect(await it.saving.now(it.note, A)).toMatchObject({ kind: 'written' })
-    it.saving.follow({ op: 'moved', from: SPACE, to: '/moved', kind: 'folder', root: SPACE })
-    expect(it.note.path).toBe(A)
-  })
-  test('A placed note kept as a draft is not told as new when it lands on a file that was there', async () => {
-    const it = open(null, { text: '' })
-    writer = refusedOnce()
-    await placed(it)
-    it.type('# a more')
-    it.note.path = null
-    it.note.onDisk = null
-    await it.saving.settled()
-    const B = `${SPACE}/b.md`
-    it.note.adopt({ path: B, name: 'b.md', text: '# b' })
-    it.type('# b more')
-    await it.saving.settled()
-    expect(written(B)).toHaveLength(1)
-    expect(it.came).toEqual([])
-  })
   test('Saving is writing while a write asked by now() is in the air', async () => {
     const it = open(A)
     const air = gate()
@@ -936,7 +803,7 @@ describe('what saving keeps of a note', () => {
     writer = refusedOnce()
     const path = await placed(it)
     const B = `${SPACE}/b.md`
-    const hold = it.saving.holdingWrites(
+    const hold = it.saving.holding(
       path,
       async () => {
         await settle()
@@ -992,7 +859,7 @@ describe('what saving keeps of a note', () => {
     await vi.waitFor(() => expect(written(A)).toHaveLength(1))
     holding = null
     const order: string[] = []
-    const moving = it.saving.holdingUnder(A, async () => void order.push('moved'))
+    const moving = it.saving.holding(A, async () => void order.push('moved'))
     await settle()
     const before = [...order]
     air.go()
@@ -1000,12 +867,13 @@ describe('what saving keeps of a note', () => {
     expect(before).toEqual([])
     expect(order).toEqual(['moved'])
   })
-  test('A hold whose run asks for a write and waits for it does not stall', async () => {
+  test('A hold whose run asks for a write and waits for it does not stall: the write follows the hold', async () => {
     const it = open(A)
     it.type('# a typed')
     const saved: unknown[] = []
-    await it.saving.holdingUnder(A, async () => void saved.push(await it.saving.now(it.note, A)))
-    expect(saved).toMatchObject([{ kind: 'written' }])
+    await it.saving.holding(A, async () => void saved.push(await it.saving.now(it.note, A), written(A).length))
+    await it.saving.settled()
+    expect([...saved, written(A).length]).toEqual([{ kind: 'deferred' }, 0, 1])
   })
   test('A sync hold does not wait for the owed write it parks', async () => {
     const it = open(A)
@@ -1021,7 +889,7 @@ describe('what saving keeps of a note', () => {
       await settle()
       inside.push(written(A).length)
     }
-    await it.saving.holdingWrites(A, run, notStalled)
+    await it.saving.holding(A, run, notStalled)
     await saving
     expect(inside).toEqual([0])
     expect(written(A)).toHaveLength(1)

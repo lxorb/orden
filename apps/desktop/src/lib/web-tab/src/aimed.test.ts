@@ -2,11 +2,12 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const written: { path: string; content: string }[] = []
 const lockedPaths = new Set<string>()
+const GONE = '/Notes/Gone.url'
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../file-writes/src/api', () => ({
   writeFile: (path: string, content: string) => {
     written.push({ path, content })
-    return Promise.resolve()
+    return path === GONE ? Promise.reject(new Error('it is gone')) : Promise.resolve()
   },
 }))
 vi.mock('../../page-lock/src/api', () => ({
@@ -35,6 +36,13 @@ test('an address typed into an unlocked page is the page its file now names', as
   await aimed(ws, tab as never, 'https://svelte.dev/docs/kit')
   expect(written.map((one) => one.path)).toEqual([PATH])
   expect(tab.doc).toContain('URL=https://svelte.dev/docs/kit')
+})
+test('an address the file did not take is not said to be in it, so it is written the next time', async () => {
+  const tab = { ...tabOf(), path: GONE }
+  tab.note.replace = (next: string) => (tab.doc = next)
+  await aimed(ws, tab as never, 'https://svelte.dev/docs/kit')
+  expect(written).toHaveLength(1)
+  expect(tab.doc).toBe(FILE)
 })
 test('an address typed into a locked page is gone to, and the file keeps the page it was locked on (#1947)', async () => {
   lockedPaths.add(PATH)

@@ -118,9 +118,11 @@ export async function writeInTurn(path: string, content: string, read: Read): Pr
   saidElsewhere(path, content)
   ear?.(path)
 }
-export const writeTaking = (path: string, content: string): Promise<void> =>
+export type Onto = 'there' | 'any'
+export const writeTaking = (path: string, content: string, onto: Onto): Promise<void> =>
   oneWriteAt(path, async (turn) => {
     const read = await look(path)
+    if (read.kind === 'gone' && onto === 'there') throw new ChangedSince(path)
     await turn.write(() => writeInTurn(path, content, read))
   })
 export function answered<T>(paths: readonly string[], act: () => Promise<T>): Promise<T> {

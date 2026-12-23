@@ -48,13 +48,13 @@ afterEach(() => {
 })
 describe('a file written', () => {
   test('in its turn, and said within it', async () => {
-    await writeFile('/s/a.md', 'words')
+    await writeFile('/s/a.md', 'words', 'any')
     expect(order).toEqual(['turn /s/a.md', 'look_note', 'write_note', 'said', 'turn over /s/a.md', 'index /s/a.md'])
     expect(said).toEqual([{ kind: 'words', path: '/s/a.md', text: 'words' }])
   })
   test('says nothing to nobody', async () => {
     alone = true
-    await writeFile('/s/a.md', 'words')
+    await writeFile('/s/a.md', 'words', 'any')
     expect(said).toEqual([])
     expect(order).toContain('write_note')
   })

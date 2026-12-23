@@ -282,9 +282,9 @@ describe('a write that never answers', () => {
     await opened('a\n')
     workspace.tabs = []
     const land = hung('late')
-    const heard = await after(TURN_HUNG_AFTER, () => writeFile(PATH, 'old\n'))
+    const heard = await after(TURN_HUNG_AFTER, () => writeFile(PATH, 'old\n', 'there'))
     expect(heard).toBeInstanceOf(Unanswered)
-    await writeFile(PATH, 'new\n')
+    await writeFile(PATH, 'new\n', 'there')
     expect(await land()).toBe('changed')
     expect(d.files.get(PATH)).toBe('new\n')
   })

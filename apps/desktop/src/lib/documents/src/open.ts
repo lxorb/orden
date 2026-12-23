@@ -96,7 +96,10 @@ export class OpenDocuments {
       for (const tab of this.showing()) {
         if (tab.path !== null && within(op.path, tab.path) !== null) close(tab.id)
       }
-      this.unhold((note) => note.path !== null && within(op.path, note.path) !== null)
+      const gone = ({ path }: NoteDoc) => path !== null && within(op.path, path) !== null
+      this.unhold(gone)
+      const shown = this.shown
+      for (const note of this.unwritten()) if (gone(note) && !shown.includes(note)) note.path = null
       return
     }
     for (const note of this.all) {

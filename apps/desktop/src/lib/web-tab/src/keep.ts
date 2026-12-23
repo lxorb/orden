@@ -58,7 +58,10 @@ async function keptAgain(kept: Kept, home: string | null, icon: string | null): 
   if (protection.locked(kept.path)) return
   kept.wrote(content)
   links.noteSaved(kept.path, content)
-  await writeTaking(kept.path, content).catch(quietly)
+  await writeTaking(kept.path, content, 'there').catch((error: unknown) => {
+    quietly(error)
+    if (kept.text() === content) kept.wrote(text)
+  })
 }
 function shortcutFor(kept: Kept, text: string, home: string | null, icon: string | null): string {
   const said = readWebFile(kept.path, text)

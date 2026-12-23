@@ -215,7 +215,7 @@ export class ImportRun {
   }
   private async marked(sources: readonly Source[]) {
     const mark = await vaultMark(sources)
-    if (mark !== null) await writeFile(`${this.under}/${VAULT_MARK}`, mark).catch(quietly)
+    if (mark !== null) await writeFile(`${this.under}/${VAULT_MARK}`, mark, 'any').catch(quietly)
   }
   private async written(plan: ImportPlan, folder: string): Promise<[Planned, string][]> {
     const space = this.space

@@ -190,12 +190,3 @@ describe('every new note starts without its name written into the text', () => {
     expect(path && d.files.get(path)).toBe('# Groceries\n\nMilk\n')
   })
 })
-describe('writeNoteText', () => {
-  test('says whether the words were written', async () => {
-    await fresh({ '/s/Plan.md': 'Words\n' })
-    expect(await workspace.writeNoteText('/s/Plan.md', 'Words\n', 'More words\n')).toBe(true)
-    await settled()
-    expect(d.files.get('/s/Plan.md')).toBe('More words\n')
-    expect(await workspace.writeNoteText('/s/Gone.md', 'Words\n', 'More\n')).toBe(false)
-  })
-})

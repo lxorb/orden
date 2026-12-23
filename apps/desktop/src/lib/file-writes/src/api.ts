@@ -4,6 +4,7 @@ import {
   landedAt,
   invoke,
   oneWriteAt,
+  type Onto,
   writeBytesOver,
   writeNoteNew,
   writeTaking,
@@ -36,9 +37,9 @@ export async function writeBy(path: string, content: string | null, write: () =>
   else if (content === null) await ear.changed?.(path)
   else ear.wrote(path, content)
 }
-export async function writeFile(path: string, content: string): Promise<void> {
+export async function writeFile(path: string, content: string, onto: Onto): Promise<void> {
   await writeBy(path, content, async () => {
-    await writeTaking(path, content)
+    await writeTaking(path, content, onto)
     links.noteSaved(path, content)
   })
   void wroteHere(path)

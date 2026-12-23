@@ -48,18 +48,18 @@ describe('where no folder watcher hears what the app writes', () => {
     expect(wrote).toEqual([])
   })
   test('a file written new by any other part of the app says it was made', async () => {
-    await writeFile(`${ROOT}/Work/Split.md`, '# Split\n')
+    await writeFile(`${ROOT}/Work/Split.md`, '# Split\n', 'any')
     await writeBytes(`${ROOT}/Work/picture.png`, new Uint8Array([0, 0, 0]))
     expect(made).toEqual([`${ROOT}/Work/Split.md`, `${ROOT}/Work/picture.png`])
   })
   test('writing over a file that is there says what it holds now, and nothing was made', async () => {
-    await writeFile(`${ROOT}/Plan.md`, '# Plan\n\nmore\n')
+    await writeFile(`${ROOT}/Plan.md`, '# Plan\n\nmore\n', 'there')
     expect(made).toEqual([])
     expect(wrote).toEqual([`${ROOT}/Plan.md: # Plan\n\nmore\n`])
   })
   test('once the engine stops hearing, a write says nothing', async () => {
     stop()
-    await writeFile(`${ROOT}/Work/Later.md`, '# Later\n')
+    await writeFile(`${ROOT}/Work/Later.md`, '# Later\n', 'any')
     expect(made).toEqual([])
   })
 })

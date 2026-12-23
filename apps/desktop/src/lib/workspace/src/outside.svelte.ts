@@ -28,7 +28,7 @@ function dotted(path: string): boolean {
 }
 const listAgain = whenQuiet(() => void workspace.loadTree(), 100)
 async function lookAt(path: string): Promise<void> {
-  await workspace.holdingUnder(path, async () => {
+  const taken = async () => {
     const note = workspace.documentAt(path)
     if (!note) return
     const read = await readText(path)
@@ -42,7 +42,8 @@ async function lookAt(path: string): Promise<void> {
     note.readFromDisk(disk)
     links.noteSaved(path, disk)
     windows.say('words', { path, text: disk })
-  })
+  }
+  await workspace.holdingWrites(path, taken, taken)
 }
 async function told(seen: FileOp) {
   const op: FileOp = { ...seen, outside: true }

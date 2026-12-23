@@ -53,7 +53,7 @@ export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, f
     const fresh = writeShortcut(url, title, new Date(), undefined, page.kept ?? undefined, own)
     const text = over ? settleShortcuts(target, over.text, fresh, true) : fresh
     if (over) {
-      if ((await asked(() => writeFile(target, text))) === null) return null
+      if ((await asked(() => writeFile(target, text, 'there'))) === null) return null
     } else {
       const made = await asked(() => writeNewNote(target, text))
       if (made === null) return null

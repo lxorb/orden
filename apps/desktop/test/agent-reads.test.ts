@@ -82,12 +82,12 @@ const WRITTEN = [
   },
   {
     file: 'lib/terminal/src/online/source.ts',
-    line: '        await writeFile(path, text)',
+    line: "        await writeFile(path, text, 'there')",
     why: 'a terminal tab’s own session file is written to connect it, never for an agent',
   },
   {
     file: 'lib/terminal/src/online/source.ts',
-    line: '        write: (text) => writeFile(path, text),',
+    line: "        write: (text) => writeFile(path, text, 'there'),",
     why: 'a terminal tab’s own session file is written to connect it, never for an agent',
   },
 ]

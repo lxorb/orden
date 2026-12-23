@@ -120,7 +120,7 @@ test.each([
   expect(note.dirty).toBe(true)
   d.files.delete(PATH)
   await went()
-  expect(note.path).toBe(PATH)
+  expect(note.path).toBeNull()
   expect(workspace.tabs.some((tab) => tab.note === note)).toBe(false)
   expect(d.files.has(PATH)).toBe(false)
 })

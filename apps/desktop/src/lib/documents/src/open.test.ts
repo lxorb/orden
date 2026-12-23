@@ -123,6 +123,16 @@ describe('the document a file is open as', () => {
     owed.length = 0
     expect(documents.at('/s/a.md')).toBeNull()
   })
+  test('has no path left once its folder is removed while only a write of it is owed', () => {
+    const note = new NoteDoc(noteStart('/s/F/a.md'), () => undefined)
+    const documents = new OpenDocuments(
+      () => [],
+      () => note,
+      () => [note],
+    )
+    documents.follow({ op: 'removed', path: '/s/F', kind: 'folder', root: '/s' }, () => undefined)
+    expect(note.path).toBeNull()
+  })
 })
 describe('making a document', () => {
   test('hands back the one the file is already open as', async () => {

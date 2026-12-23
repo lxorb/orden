@@ -119,7 +119,7 @@ class Scratchpad {
           default:
             absurd(saved)
         }
-      } else await writeFile(path, words)
+      } else await writeFile(path, words, 'any')
       this.known = words
       this.onTheirWay.delete(words)
     } catch (error) {

@@ -13,7 +13,7 @@ export interface Turning {
   root: string | null
   exists(path: string): Promise<boolean>
   read(path: string): Promise<string | null>
-  write(path: string, text: string): Promise<void>
+  write(path: string, text: string, onto: 'any'): Promise<void>
   move(from: string, to: string): Promise<void>
   discard(path: string): Promise<void>
   sizes: Sizes
@@ -26,7 +26,7 @@ export async function asPageNote(pdf: string, how: Turning): Promise<string> {
   const sizes = await sized(pdf, how.sizes)
   const note = holder ?? (await freeNote(wanted, how))
   const paper = holder ? pdf : paperOf(note)
-  await how.write(note, writeCanvas(pagesFromPdf(nameOf(paper), sizes)))
+  await how.write(note, writeCanvas(pagesFromPdf(nameOf(paper), sizes)), 'any')
   if (holder) return note
   try {
     await how.move(pdf, paper)

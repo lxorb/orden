@@ -145,8 +145,8 @@ describe('a note written by the app in its turn', () => {
 describe('writing a file', () => {
   test('tells the index, the ear that listens and sync, a new file as made', async () => {
     const stop = listening()
-    await writeFile('/s/Plan.md', 'one')
-    await writeFile('/s/Plan.md', 'two')
+    await writeFile('/s/Plan.md', 'one', 'any')
+    await writeFile('/s/Plan.md', 'two', 'there')
     stop()
     expect(disk.get('/s/Plan.md')).toBe('two')
     expect(told.splice(0)).toEqual([

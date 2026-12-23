@@ -18,7 +18,7 @@ export async function adoptVault(root: string, remote: RemoteSpace): Promise<voi
   }
   if (!workspace.spaces.some((one) => samePath(one.root, root))) return
   if (theirs !== null && theirs !== mine) {
-    await writeFile(`${root}/${VAULT_MARK}`, JSON.stringify({ folder: theirs || undefined })).catch(quietly)
+    await writeFile(`${root}/${VAULT_MARK}`, JSON.stringify({ folder: theirs || undefined }), 'any').catch(quietly)
   }
   if (theirs !== null || mine !== null) await links.seeVault(root)
 }

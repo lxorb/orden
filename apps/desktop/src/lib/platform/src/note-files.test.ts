@@ -58,7 +58,7 @@ describe('a note the app writes', () => {
     const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
     await writeInTurn('/s/Plan.md', 'words', { kind: 'unread' })
     sent.look = { kind: 'text', text: '- [ ] done', token: 't1' }
-    await writeTaking('/s/Tasks.md', '- [x] done')
+    await writeTaking('/s/Tasks.md', '- [x] done', 'there')
     deaf()
     expect(order).toEqual([
       'write_note /s/Plan.md',
@@ -68,6 +68,11 @@ describe('a note the app writes', () => {
       'heard /s/Tasks.md',
     ])
     expect(sent.was).toEqual([{ token: 't1' }])
+  })
+  test('over a file that has to be there makes neither it nor its folder again once it is gone', async () => {
+    sent.look = { kind: 'gone' }
+    await expect(writeTaking('/s/F/a.url', 'words', 'there')).rejects.toBeInstanceOf(ChangedSince)
+    expect(order).toEqual(['look_note /s/F/a.url'])
   })
   test('is not waited for by a version that never answers', async () => {
     vi.useFakeTimers()

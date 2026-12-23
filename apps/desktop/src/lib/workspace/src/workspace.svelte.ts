@@ -579,7 +579,6 @@ class Workspace {
       if (op.op === 'moved' && op.kind !== 'space') this.heardMove(op.from, op.to, true)
     })
     this.fileOps.follow((op) => this.opened.follow(op, (id) => this.close(id)))
-    this.fileOps.follow((op) => this.saving.follow(op))
     this.fileOps.follow((op) => this.positions.follow(op))
     this.fileOps.follow((op) => this.unshown(op) && this.device.follow(op))
     this.fileOps.follow((op) => this.closed.follow(op))
@@ -1341,9 +1340,7 @@ class Workspace {
     if (doc) void this.placeAtHome(note)
   }
   private async placeAtHome(note: NoteDoc): Promise<void> {
-    const home = await this.draftHome(note.home).catch(() => null)
-    if (home === null) return
-    await this.saving.place(note, home, draftFile(note)).catch((error: unknown) => {
+    await this.saving.place(note, this.draftHome(note.home), draftFile(note)).catch((error: unknown) => {
       log('warn', `a new draft was not written where it goes: ${String(error)}`)
     })
   }
@@ -2245,7 +2242,7 @@ class Workspace {
     this.showMove(from, target, kind)
     {
       await inFlight(target, () =>
-        this.saving.holdingUnder(from, async () => {
+        this.saving.holding(from, async () => {
           try {
             await this.renameOnDisk(from, target, kind)
           } catch (error) {
@@ -2885,9 +2882,7 @@ class Workspace {
     for (const path of going) this.hideEntry(path)
     await this.savedUnder(going)
     const { each, tellLeft } = await import('./left')
-    const { left } = await each(going, async (path) =>
-      this.binned(path, (await kindOnDisk(path)) === 'folder', { settled: true }),
-    )
+    const { left } = await each(going, async (path) => this.binned(path, (await kindOnDisk(path)) === 'folder'))
     await this.loadTree()
     for (const folder of new Set(going.map(folderOf))) await this.unnest(folder)
     return [...refused, ...(await tellLeft(left, 'Not done', (again) => this.removeMany(again, true)))]
@@ -3182,11 +3177,11 @@ class Workspace {
       if (!clean || clean.includes('/') || clean.includes('\\')) return
       const target = joinPath(folderOf(path), clean)
       if (sameSpelling(target, path) || !(await this.takesWritesAt(path))) return
-      await this.saving.holdingUnder(path, () => this.renameFile(path, target, true))
+      await this.saving.holding(path, () => this.renameFile(path, target, true))
     })
   }
   holdingUnder(path: string, run: () => Promise<void>): Promise<void> {
-    return this.saving.holdingUnder(path, run)
+    return this.saving.holding(path, run)
   }
   saveNow(note: OpenNote, path: string, first?: () => Promise<unknown>): Promise<Saved> {
     const open = this.documents.find((one) => one === note)
@@ -3194,7 +3189,7 @@ class Workspace {
     return this.saving.now(open, path, first)
   }
   holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T> {
-    return this.saving.holdingWrites(path, run, stalled)
+    return this.saving.holding(path, run, stalled)
   }
   retitle(path: string, typed: string): Promise<string | null> {
     return import('./retitle').then((one) => one.retitle(this, path, typed))
@@ -3275,18 +3270,22 @@ class Workspace {
     if (this.keepsArchived(asked) || !(await this.takesWritesAt(asked))) return
     const [path = asked] = (await import('./binning')).widened(this, [asked])
     this.hideEntry(path)
-    await this.binned(path, folder || path !== asked, {})
+    await this.savedUnder([path])
+    await this.binned(path, folder || path !== asked)
     await this.loadTree()
     await this.unnest(folderOf(path))
   }
-  private async binned(path: string, isFolder: boolean, how: Binning) {
+  private async binned(path: string, isFolder: boolean) {
     const ended = await chatsEnding([path])
-    const kept = await this.bin(path, isFolder, how)
-    unawaited(ended())
-    const open = this.tabs.filter((tab) => tab.path !== null && within(path, tab.path) !== null)
-    const tabs = this.closeEach(open.map((tab) => tab.id))
-    if (kept) this.undone.record({ kind: 'delete', path, ...kept, ...(tabs.length ? { tabs } : {}) })
-    await this.fileGone(path, isFolder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
+    const gone = async () => {
+      const kept = await this.bin(path, isFolder, { settled: true })
+      unawaited(ended())
+      const open = this.tabs.filter((tab) => tab.path !== null && within(path, tab.path) !== null)
+      const tabs = this.closeEach(open.map((tab) => tab.id))
+      if (kept) this.undone.record({ kind: 'delete', path, ...kept, ...(tabs.length ? { tabs } : {}) })
+      await this.fileGone(path, isFolder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
+    }
+    await this.saving.holding(path, gone, gone)
   }
   async savingSettled() {
     this.saving.wordsNow()

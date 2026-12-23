@@ -34,7 +34,7 @@ async function sessionOf(id: string, path: string, until: number): Promise<strin
     try {
       const text = wordsFor(words, await termSession(id, namedSession(words)))
       if (text !== null) {
-        await writeFile(path, text)
+        await writeFile(path, text, 'there')
         void runner.wrote(path, text)
       }
       return null
@@ -59,7 +59,7 @@ async function socketName(path: string, until: number): Promise<{ name: string }
     try {
       const name = await ownSession({
         read: () => noteAt(path),
-        write: (text) => writeFile(path, text),
+        write: (text) => writeFile(path, text, 'there'),
         make: () => termSession(null),
       })
       return { name }

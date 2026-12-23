@@ -17,7 +17,11 @@ export async function aimed(ws: { keep(id: string): void; persist(): void }, tab
     : was
       ? rewriteShortcut(was, { url, title, when: new Date(), home: null, icon: null })
       : writeShortcut(url, title, new Date())
+  const before = tab.doc
   tab.note.replace(content, false)
-  await writeFile(tab.path, content).catch(quietly)
+  await writeFile(tab.path, content, 'there').catch((error: unknown) => {
+    quietly(error)
+    if (tab.doc === content) tab.note.replace(before, false)
+  })
   ws.persist()
 }

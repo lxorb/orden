@@ -53,7 +53,7 @@ export function download(name: string, payload: Payload) {
   void giveOut(name, blob)
 }
 export async function writeFile(path: string, body: string | Uint8Array): Promise<void> {
-  if (typeof body === 'string') return writeText(path, body)
+  if (typeof body === 'string') return writeText(path, body, 'any')
   return writeBytes(path, body)
 }
 export function insideFolder(path: string): boolean {
