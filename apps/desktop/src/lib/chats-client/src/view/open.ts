@@ -9,12 +9,6 @@ import { host } from './host'
 import { store } from './source.svelte'
 import { chatName } from '../pointers'
 
-const jumps = new Map<string, string>()
-export function takeJump(path: string): string | undefined {
-  const message = jumps.get(path)
-  jumps.delete(path)
-  return message
-}
 const OFF_HERE = 'Chats are off in this space. Its owner or an admin turns them on in Settings, Space.'
 export function chatsAreOn(): boolean {
   if (chatsOn()) return true
@@ -24,8 +18,8 @@ export function chatsAreOn(): boolean {
 export { chatName }
 export function openChat(path: string, how: OpenHow = {}, message?: string): void {
   if (!chatsAreOn()) return
-  if (message) jumps.set(path, message)
-  if (host().showChat(path, chatName(path), how) && message) for (const hear of hearers) hear(path)
+  if (message) chatsView.jump = { path, message }
+  host().showChat(path, chatName(path), how)
 }
 export async function openChatLink(href: string, how: OpenHow = {}): Promise<void> {
   const link = chatLinkOf(href)
@@ -35,11 +29,6 @@ export async function openChatLink(href: string, how: OpenHow = {}): Promise<voi
   const entry = chats.entry(link.chat)
   if (entry && host().opens(entry)) host().openEntry(entry, link.message, how)
   else busy.failed('that link could not be followed')
-}
-const hearers = new Set<(path: string) => void>()
-export function hearJumps(hear: (path: string) => void): () => void {
-  hearers.add(hear)
-  return () => hearers.delete(hear)
 }
 export async function nameChat(typed: string): Promise<void> {
   const dir = chatsView.naming

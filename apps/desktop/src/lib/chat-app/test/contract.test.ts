@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { ChatNav, hostFor, linkIn, openHanded, WIDE } from '../src/api'
+import { ChatNav, hostFor, linkIn, WIDE } from '../src/api'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -28,7 +28,6 @@ describe('the Orden Chat shell', () => {
       'hostFor',
       'linkIn',
       'loadChatApp',
-      'openHanded',
       'watchHanded',
       'watchPhone',
     ])
@@ -69,7 +68,10 @@ describe('the Orden Chat shell', () => {
     const host = hostFor(nav, () => CHATS)
     expect(host.here(CHATS).map((one) => one.id)).toEqual([A])
     host.openEntry({ id: A, space: 'home' }, 'm1')
-    expect([nav.chat, nav.message, host.isOpen({ id: A, space: 'home' })]).toEqual([A, 'm1', true])
+    const { message } = nav
+    expect([nav.chat, message, host.isOpen({ id: A, space: 'home' })]).toEqual([A, { id: 'm1' }, true])
+    host.openEntry({ id: A, space: 'home' }, 'm1')
+    expect(nav.message).not.toBe(message)
   })
   test('goes back from a chat to the list, then out of the app, and switching space closes the chat', () => {
     const nav = new ChatNav()
@@ -97,24 +99,26 @@ describe('the Orden Chat shell', () => {
     nav.show('home')
     const host = hostFor(nav, () => CHATS)
     host.followHref(`orden-chat://chat/${B}?message=m9`)
-    expect([nav.space, nav.chat, nav.message]).toEqual(['work', B, 'm9'])
+    expect([nav.space, nav.chat, nav.message]).toEqual(['work', B, { id: 'm9' }])
     host.followHref(`orden://chat/${A}/m2`)
-    expect([nav.space, nav.chat, nav.message]).toEqual(['home', A, 'm2'])
+    expect([nav.space, nav.chat, nav.message]).toEqual(['home', A, { id: 'm2' }])
     expect(nav.follow(`orden-chat://chat/c_${'c'.repeat(32)}`, CHATS)).toBe(false)
     expect(nav.chat).toBe(A)
   })
-  test('a pressed push opens its chat once the chats are there, and anything else opens nothing', async () => {
+  test('a pressed push opens its chat once that is listed, unless another was opened first', () => {
     const link = `orden-chat://chat/${B}?message=m9`
     expect(linkIn(JSON.stringify({ link, open: 'x' }))).toBe(link)
     for (const said of ['', 'null', '[]', '{"link":7}']) expect(linkIn(said)).toBe('')
     const nav = new ChatNav()
-    const store = { ready: false, list: CHATS }
-    const opening = openHanded(link, nav, store)
+    nav.ask(link, [])
+    nav.ask('', CHATS.slice(0, 1))
     expect(nav.chat).toBeNull()
-    store.ready = true
-    expect(await opening).toBe(true)
-    expect([nav.space, nav.chat, nav.message]).toEqual(['work', B, 'm9'])
-    expect(await openHanded('', nav, store)).toBe(false)
-    expect(await openHanded(`orden-chat://chat/c_${'c'.repeat(32)}`, nav, store)).toBe(false)
+    nav.ask('', CHATS)
+    expect([nav.space, nav.chat, nav.message]).toEqual(['work', B, { id: 'm9' }])
+    nav.back()
+    nav.ask(link, [])
+    nav.open(A, 'home')
+    nav.ask('', CHATS)
+    expect(nav.chat).toBe(A)
   })
 })

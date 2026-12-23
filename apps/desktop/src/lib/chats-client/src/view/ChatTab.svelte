@@ -17,7 +17,8 @@
   import { membersOpen } from './members-open.svelte'
   import { isPicture, isVideo } from './media'
   import { onScreen } from '../on-screen'
-  import { chatName, hearJumps, takeJump } from './open'
+  import { chatsView } from './chats-view.svelte'
+  import { chatName } from './open'
   import PollSheet from './PollSheet.svelte'
   import Replies from './Replies.svelte'
   import { store } from './source.svelte'
@@ -30,7 +31,7 @@
     chat = null,
     message = null,
     framed = false,
-  }: { tab?: Tab | null; chat?: string | null; message?: string | null; framed?: boolean } = $props()
+  }: { tab?: Tab | null; chat?: string | null; message?: { readonly id: string } | null; framed?: boolean } = $props()
   const path = $derived(tab?.path ?? null)
   const NARROWEST_BESIDE = 640
   let page = $state<ChatPage | null>(null)
@@ -87,22 +88,15 @@
     })
     return () => (over = true)
   })
-  function jumpWaiting() {
-    if (!page?.ready) return
-    const waiting = path ? takeJump(path) : null
-    if (waiting) void page.jump(waiting)
-  }
   $effect(() => {
-    if (page?.ready) untrack(jumpWaiting)
+    const { jump } = chatsView
+    if (!page?.ready || !jump || !path || !samePath(jump.path, path)) return
+    chatsView.jump = null
+    untrack(() => void page?.jump(jump.message))
   })
-  $effect(() =>
-    hearJumps((asked) => {
-      if (path && samePath(asked, path)) jumpWaiting()
-    }),
-  )
   $effect(() => {
     const to = message
-    if (page?.ready && to) untrack(() => void page?.jump(to))
+    if (page?.ready && to) untrack(() => void page?.jump(to.id))
   })
   $effect(() => {
     const id = page?.id

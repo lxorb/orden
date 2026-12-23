@@ -21,9 +21,10 @@ export function spaceGroups<One extends { shared: boolean }>(spaces: readonly On
 export class ChatNav {
   space = $state<string | null>(storedText(SPACE))
   chat = $state<string | null>(null)
-  message = $state<string | null>(null)
+  message = $state.raw<{ readonly id: string } | null>(null)
   place = $state<Place | null>(null)
   beside = $state(false)
+  private asked = ''
   get deep(): boolean {
     return this.chat !== null
   }
@@ -40,10 +41,11 @@ export class ChatNav {
     const first = spaces[0]
     if (first !== undefined) this.show(first)
   }
-  open(chat: string, space: string | null = null, message: string | null = null): void {
+  open(chat: string, space: string | null = null, message?: string): void {
     if (space !== null) this.show(space)
     this.chat = chat
-    this.message = message
+    this.message = message ? { id: message } : null
+    this.asked = ''
   }
   back(): boolean {
     if (this.chat === null) return false
@@ -59,8 +61,12 @@ export class ChatNav {
     const link = chatPushLinkOf(href) ?? chatLinkOf(href)
     if (!link) return false
     const held = chats.find((one) => one.id === link.chat)
-    if (held) this.open(held.id, held.space, link.message ?? null)
+    if (held) this.open(held.id, held.space, link.message)
     return held !== undefined
+  }
+  ask(href: string, chats: readonly Listed[]): void {
+    if (href) this.asked = href
+    this.follow(this.asked, chats)
   }
 }
 export function hostFor<Remote>(
@@ -77,7 +83,7 @@ export function hostFor<Remote>(
     here: <T extends Listed>(listed: readonly T[]): T[] => listed.filter((one) => one.space === nav.space),
     opens: () => true,
     isOpen: (entry: Listed) => entry.id === nav.chat,
-    openEntry: (entry: Listed, message?: string) => nav.open(entry.id, entry.space, message ?? null),
+    openEntry: (entry: Listed, message?: string) => nav.open(entry.id, entry.space, message),
     followHref: (href: string) => {
       if (nav.follow(href, chats())) return
       void openExternal(href).catch(() => undefined)

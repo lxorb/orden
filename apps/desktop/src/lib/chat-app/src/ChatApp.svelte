@@ -24,7 +24,7 @@
     parts: {
       Blocked: Component
       ChatsPanel: Component<{ phone?: { activity: () => void; saved: () => void } | null }>
-      ChatTab: Component<{ chat: string; message?: string | null; framed?: boolean }>
+      ChatTab: Component<{ chat: string; message?: ChatNav['message']; framed?: boolean }>
       Kept: Component<{ which: Place; roomy?: boolean }>
       SignIn: Component<{ name: string; alone: boolean; onsignedin: () => void }>
     }
