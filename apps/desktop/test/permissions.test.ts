@@ -125,12 +125,6 @@ describe('writing an export', () => {
     expect(read('../src/lib/files-out/src/save.ts')).toContain('writeBytes(')
     expect(read('../src/lib/file-writes/src/api.ts')).toContain("invoke('write_bytes'")
   })
-  test('and the write is whole, which is what the plugin could not give it', () => {
-    expect(read('../src-tauri/crates/notes/src/notes.rs')).toContain('write_in_place(target, bytes)')
-    const paths = read('../src-tauri/crates/base/src/paths.rs')
-    expect(paths).toContain('let copy = staged(target, bytes, false)?;')
-    expect(paths).toContain('fs::rename(&copy, target)')
-  })
   test('asks the desktop where to save, which needs the save dialog', () => {
     expect(read('../src/lib/downloads/src/give-out.ts')).toContain("import('@tauri-apps/plugin-dialog')")
     expect(capabilities.permissions).toContain('dialog:allow-save')

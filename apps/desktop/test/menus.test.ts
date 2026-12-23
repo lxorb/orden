@@ -31,7 +31,7 @@ function moduleBody(text: string, signature: string): string {
   return text.slice(from, to)
 }
 describe('what a space offers', () => {
-  const space = moduleBody(read('lib/spaces/src/api.ts'), 'export function spaceMenu(space: Space)')
+  const space = moduleBody(read('lib/spaces/src/api.ts'), 'export function spaceMenu(space: Space,')
   test('the space itself through its settings, where its name, its icon and its chats are changed', () => {
     expect(space).toContain("'Settings'")
     for (const entry of ["'Rename'", "'Choose an icon'", 'chatsRows']) {
@@ -60,7 +60,7 @@ describe('what a space offers', () => {
   test('through the one menu the switcher opens, however it is asked for', () => {
     const switcher = read('lib/spaces/src/SpaceMenu.svelte')
     const rows = read('lib/spaces/src/SpaceList.svelte')
-    expect(switcher).toContain('menu.show(event, spaceMenu(space)')
+    expect(switcher).toContain('menu.show(event, spaceMenu(space, close)')
     expect(switcher).toContain('<SpaceList {typing} {choose} {about} />')
     expect(rows).toContain('oncontextmenu={(event) => about?.(event, space)}')
     expect(rows).toContain('use:longPress={(event) => about?.(event, space)}')

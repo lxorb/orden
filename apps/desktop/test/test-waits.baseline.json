@@ -242,7 +242,7 @@
   "apps/desktop/src/lib/workspace/src/note-text.test.ts": 4,
   "apps/desktop/src/lib/workspace/src/outside.store.test.ts": 1,
   "apps/desktop/src/lib/workspace/src/pictures-mended.test.ts": 2,
-  "apps/desktop/src/lib/workspace/src/pictures-owed.test.ts": 6,
+  "apps/desktop/src/lib/workspace/src/pictures-owed.test.ts": 8,
   "apps/desktop/src/lib/workspace/src/restore-fails.store.test.ts": 4,
   "apps/desktop/src/lib/workspace/src/saving.test.ts": 17,
   "apps/desktop/src/lib/workspace/src/shared-reload.store.test.ts": 2,

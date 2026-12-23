@@ -19,6 +19,7 @@ vi.stubGlobal(
       lines.push(this)
     }
     postMessage = (message: Record<string, unknown>) => void this.said.push(message)
+    addEventListener = () => undefined
     close = () => undefined
   },
 )
