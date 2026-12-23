@@ -222,48 +222,13 @@ describe('chats', () => {
     vi.useRealTimers()
     env.close()
   })
-  async function during<T>(words: string, work: () => Promise<T>, meanwhile: () => Promise<void>): Promise<T> {
-    const db = env.DB
-    let there: () => void = () => undefined
-    let go: () => void = () => undefined
-    const reached = new Promise<void>((done) => (there = done))
-    const gate = new Promise<void>((done) => (go = done))
-    let held = false
-    const late = <S extends object>(statement: S): S =>
-      new Proxy(statement, {
-        get(target, key) {
-          const value: unknown = Reflect.get(target, key, target)
-          if (typeof value !== 'function') return value
-          if (key === 'bind') return (...given: unknown[]) => late(value.apply(target, given) as S)
-          if (key !== 'first' && key !== 'all' && key !== 'run') return value.bind(target) as unknown
-          return async (...given: unknown[]) => {
-            there()
-            await gate
-            return value.apply(target, given) as unknown
-          }
-        },
-      })
-    env.DB = new Proxy(db, {
-      get(target, key) {
-        const value: unknown = Reflect.get(target, key, target)
-        if (key !== 'prepare' || typeof value !== 'function') return value
-        return (query: string) => {
-          const statement = value.call(target, query) as D1PreparedStatement
-          if (held || !query.includes(words)) return statement
-          held = true
-          return late(statement)
-        }
-      },
+  async function overlapping<A, B>(first: () => Promise<A>, second: () => Promise<B>): Promise<[A, B | undefined]> {
+    let other: Promise<B> | undefined
+    env.justBefore(/from chat_blocks where blocked/, () => {
+      other = second()
     })
-    const working = work()
-    await reached
-    await meanwhile()
-    go()
-    return working
+    return [await first(), await other]
   }
-  const BLOCKS_READ = 'from chat_blocks where blocked'
-  const AUTHOR_READ = 'u.id = ?1'
-  const FILES_READ = 'from blobs where user_id'
   describe('made and listed', () => {
     test('a writer makes one and is answered with its pointer; a reader cannot', async () => {
       const made = await makeChat('owner')
@@ -495,41 +460,43 @@ describe('chats', () => {
         expect(await sent(who, chat, edit('msg-missing')), who).toMatchObject({ refused: 'gone' })
       }
     })
-    test('a delete that comes while its post waits on the account keeps the post off the log', async () => {
+    test('a delete that comes while its post is being placed takes the message back', async () => {
       const chat = await newChat()
       const post = postOf('racing')
-      const answer = await during(
-        BLOCKS_READ,
-        () => sent('writer', chat, post),
-        async () => expect(await sent('writer', chat, remove(post.message))).toMatchObject(settled),
-      )
-      expect(answer).toMatchObject(settled)
-      expect(await events(chat)).toEqual([])
+      const taken = remove(post.message)
+      expect(
+        await overlapping(
+          () => sent('writer', chat, post),
+          () => sent('writer', chat, taken),
+        ),
+      ).toMatchObject([{ seq: 1 }, { seq: 2 }])
+      expect((await messages(chat)).filter((one) => !one.deleted)).toEqual([])
     })
-    test('a scheduled post taken back before it arrived, or while its files are looked up, is not held', async () => {
+    test('a scheduled post taken back before it arrived, or while it is being held, is not held', async () => {
       const chat = await newChat()
       const early = postOf('tomorrow')
       await send('writer', chat, remove(early.message))
       expect(await sent('writer', chat, heldUntil(900_000, early))).toMatchObject(settled)
       const pictured = postOf('with a picture', { files: [figure(await upload('writer', 4, 3, 2, 1))] })
-      const answer = await during(
-        FILES_READ,
-        () => sent('writer', chat, heldUntil(900_000, pictured)),
-        async () => expect(await sent('writer', chat, remove(pictured.message))).toMatchObject(settled),
-      )
-      expect(answer).toMatchObject(settled)
+      expect(
+        await overlapping(
+          () => sent('writer', chat, heldUntil(900_000, pictured)),
+          () => sent('writer', chat, remove(pictured.message)),
+        ),
+      ).toMatchObject([settled, settled])
       expect(await scheduled(chat)).toEqual([])
     })
-    test('a scheduled post taken back while it is being sent is not placed', async () => {
+    test('a scheduled post taken back while it is being placed is taken back, and not held again', async () => {
       const chat = await newChat()
       const later = postOf('at nine')
       await send('writer', chat, heldUntil(260_000, later))
-      await during(
-        AUTHOR_READ,
+      const [, answer] = await overlapping(
         () => fireAt(260_000, chat),
-        async () => expect(await sent('writer', chat, remove(later.message))).toMatchObject(settled),
+        () => sent('writer', chat, remove(later.message)),
       )
-      expect(await events(chat)).toEqual([])
+      expect(answer).toMatchObject(placed)
+      expect((await messages(chat)).filter((one) => !one.deleted)).toEqual([])
+      expect(await scheduled(chat)).toEqual([])
     })
     test('what the author sent about a message they took back is settled, arrived or not; another member’s is gone', async () => {
       for (const arrived of [false, true]) {
@@ -553,12 +520,8 @@ describe('chats', () => {
     test('one post sent twice at once is placed once, and both sends hear its place', async () => {
       const chat = await newChat()
       const post = postOf('twice')
-      const answer = await during(
-        BLOCKS_READ,
-        () => sent('writer', chat, post),
-        async () => expect(await sent('writer', chat, post)).toMatchObject({ seq: 1 }),
-      )
-      expect(answer).toMatchObject({ seq: 1 })
+      const once = () => sent('writer', chat, post)
+      expect(await overlapping(once, once)).toMatchObject([{ seq: 1 }, { seq: 1 }])
       expect((await events(chat)).map((one) => one.id)).toEqual([post.id])
     })
     test('a second post of their own message is settled for the author, and refused for anyone else', async () => {
@@ -568,17 +531,15 @@ describe('chats', () => {
       ] as const) {
         const chat = await newChat()
         const first = postOf('now')
-        const second = { ...first, id: id() }
-        const answer = await during(
-          BLOCKS_READ,
-          () => sent(who, chat, first),
-          async () => expect(await sent('writer', chat, second), who).toMatchObject({ seq: 1 }),
+        const answers = await overlapping(
+          () => sent('writer', chat, first),
+          () => sent(who, chat, { ...first, id: id() }),
         )
-        expect(answer, who).toMatchObject(told)
+        expect(answers, who).toMatchObject([{ seq: 1 }, told])
         expect(
           (await events(chat)).map((one) => one.id),
           who,
-        ).toEqual([second.id])
+        ).toEqual([first.id])
       }
     })
     test('Send now of a scheduled post leaves one post and nothing held, whether it or the alarm comes first', async () => {
@@ -587,17 +548,10 @@ describe('chats', () => {
         const chat = await newChat()
         const later = postOf('at nine')
         await send('writer', chat, heldUntil(260_000, later))
-        const now = { ...later, id: id() }
-        if (first === 'alarm') {
-          await fireAt(260_000, chat)
-          expect(await sent('writer', chat, now), first).toMatchObject(settled)
-        } else {
-          await during(
-            AUTHOR_READ,
-            () => fireAt(260_000, chat),
-            async () => expect(await sent('writer', chat, now), first).toMatchObject({ seq: 1 }),
-          )
-        }
+        const now = () => sent('writer', chat, { ...later, id: id() })
+        const alarm = () => fireAt(260_000, chat)
+        if (first === 'alarm') expect((await overlapping(alarm, now))[1], first).toMatchObject(settled)
+        else expect((await overlapping(now, alarm))[0], first).toMatchObject({ seq: 1 })
         expect(
           (await events(chat)).map((one) => one.kind),
           first,
@@ -617,15 +571,15 @@ describe('chats', () => {
       expect((await messages(chat)).map((one) => one.body)).toEqual(['old words'])
       expect(await scheduled(chat)).toEqual([])
     })
-    test('a post held for later is not held once its author’s post of it came while its files were looked up', async () => {
+    test('a post held for later is not held once its author’s post of it came while it was being held', async () => {
       const chat = await newChat()
       const later = postOf('later', { files: [figure(await upload('writer', 7, 7, 7, 7))] })
-      const answer = await during(
-        FILES_READ,
-        () => sent('writer', chat, heldUntil(900_000, later)),
-        async () => expect(await sent('writer', chat, { ...later, id: id() })).toMatchObject({ seq: 1 }),
-      )
-      expect(answer).toMatchObject(settled)
+      expect(
+        await overlapping(
+          () => sent('writer', chat, heldUntil(900_000, later)),
+          () => sent('writer', chat, { ...later, id: id() }),
+        ),
+      ).toMatchObject([settled, { seq: 1 }])
       expect(await scheduled(chat)).toEqual([])
     })
   })
@@ -644,6 +598,21 @@ describe('chats', () => {
       expect(owner.takeOf('events')[0]?.events).toMatchObject([
         { kind: 'post', id: post.id, body: 'live', seq: 1, author: user('writer') },
       ])
+    })
+    test('an event counts by what its sender may do at that moment, and goes to who reads the chat at that moment', async () => {
+      const chat = await newChat()
+      const owner = await socketOf('owner', chat)
+      const writer = await socketOf('writer', chat)
+      const reader = await socketOf('reader', chat)
+      env.db.exec("update space_members set role = 'read' where email = 'writer@example.com'")
+      env.db.exec("delete from space_members where email = 'reader@example.com'")
+      for (const socket of [owner, writer, reader]) socket.take()
+      const post = postOf('to whom')
+      await tell(chat, writer, { t: 'send', event: post })
+      expect(writer.take()).toEqual([{ t: 'refused', id: post.id, error: 'role' }])
+      await tell(chat, owner, { t: 'send', event: post })
+      expect(writer.takeOf('events')).toHaveLength(1)
+      expect(reader.take()).toEqual([])
     })
     test('a device catches up from the seq it holds, or is told it is too far behind', async () => {
       const chat = await newChat()

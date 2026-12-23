@@ -76,9 +76,7 @@ async function messageIn(env: Env, chat: string, id: string): Promise<Message | 
   return messageOf((await answer.json<{ message?: unknown }>()).message)
 }
 async function reaches(env: Env, chat: string, who: Who): Promise<boolean> {
-  const id = who.slice(who.indexOf(':') + 1)
-  const guest = who.startsWith('guest:')
-  return (await reaching(env, chat)).some((one) => one.id === id && one.guest === guest)
+  return (await reaching(env, chat)).some((one) => one.who === who)
 }
 function reportMail(reports: readonly Report[]) {
   const lines = reports.flatMap((one) => [

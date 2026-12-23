@@ -110,13 +110,21 @@ people as (
 )`
 const PEOPLE = `${peopleIn('ch.id = ?1 and ch.ended_at is null and sp.deleted = 0 and sp.chats = 1')}
 select id, guest, max(rank) as rank from people group by id, guest`
+const RANKED: readonly Role[] = ['read', 'write', 'owner']
 export interface Reacher {
+  who: Who
   id: string
   guest: boolean
+  role: Role
 }
 export async function reaching(env: Env, chat: string): Promise<Reacher[]> {
-  const { results } = await env.DB.prepare(PEOPLE).bind(chat).all<{ id: string; guest: number }>()
-  return results.map((one) => ({ id: one.id, guest: one.guest === 1 }))
+  const { results } = await env.DB.prepare(PEOPLE).bind(chat).all<{ id: string; guest: number; rank: number }>()
+  return results.map(({ id, guest, rank }) => ({
+    who: guest === 1 ? `guest:${id}` : `user:${id}`,
+    id,
+    guest: guest === 1,
+    role: RANKED[rank - 1] ?? 'read',
+  }))
 }
 export async function blockersOf(env: Env, author: Who): Promise<Set<string>> {
   if (author.startsWith('program:')) return new Set()

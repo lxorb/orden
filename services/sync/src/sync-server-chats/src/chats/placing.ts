@@ -1,6 +1,6 @@
 import { apply, chatState, judged, samePost } from '@orden/chats'
 import type { Event, FileRef, Logged, Mention, Message, Meta, Post, Preview, Role, Who } from '@orden/chats'
-import { BURST_POSTS, BURST_SECONDS, EVENTS_A_MINUTE } from '@orden/chats/limits'
+import { BURST_POSTS, BURST_SECONDS } from '@orden/chats/limits'
 import { fileNameOf } from '@orden/chats/file-name'
 import type { Refusal } from '@orden/chats/wire'
 import { heldByOther } from './held'
@@ -72,7 +72,7 @@ export function setMeta(sql: SqlStorage, key: string, value: string | null): voi
     value,
   )
 }
-function paced(sql: SqlStorage, who: Who, kind: string, most: number, window: number, at: number): boolean {
+export function paced(sql: SqlStorage, who: Who, kind: string, most: number, window: number, at: number): boolean {
   const row = sql
     .exec<{ since: number; count: number }>('select since, count from paces where who = ? and kind = ?', who, kind)
     .toArray()[0]
@@ -115,7 +115,6 @@ export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): 
   const judgedAs = judged(asker, event, message, meta.posting, named !== null && takenBack(sql, named, asker.who))
   if (judgedAs === 'withdrawn') return 'settled'
   if (judgedAs === 'withdraw') {
-    if (!paced(sql, asker.who, 'events', EVENTS_A_MINUTE, 60_000, at)) return 'rate'
     if (target !== null) withdraw(sql, target, asker.who)
     return 'settled'
   }
@@ -138,12 +137,12 @@ export function admit(sql: SqlStorage, event: Event, asker: Asker, at: number): 
     }
     if (!paced(sql, asker.who, 'posts', BURST_POSTS, BURST_SECONDS * 1000, at)) return 'rate'
   }
-  return paced(sql, asker.who, 'events', EVENTS_A_MINUTE, 60_000, at) ? null : 'rate'
+  return null
 }
 export function withdraw(sql: SqlStorage, message: string, who: Who): void {
   sql.exec('insert or ignore into withdrawn (message, author) values (?, ?)', message, who)
 }
-export function blockedPost(sql: SqlStorage, post: Post, who: Who): 'settled' | 'invalid' | null {
+function blockedPost(sql: SqlStorage, post: Post, who: Who): 'settled' | 'invalid' | null {
   if (takenBack(sql, post.message, who)) return 'settled'
   const placed = sql
     .exec<{ author: string; body: string }>(
