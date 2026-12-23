@@ -17,18 +17,10 @@ function host(said = '') {
   const lines: { text: string; code?: string }[] = []
   const sent: { text: string; once: unknown }[] = []
   const fake = {
-    panel: { send: (text: string) => sent.push({ text, once: undefined }) },
+    panel: { send: (text: string, _thread: Thread, once: unknown) => sent.push({ text, once }) },
     line: (_thread: Thread, text: string, code?: string) => lines.push({ text, ...(code ? { code } : {}) }),
     ask,
-    turn: (_thread: Thread, text: string, once: unknown) => {
-      sent.push({ text, once })
-      return Promise.resolve({ stop: 'end', turn: null, usage: null })
-    },
   }
-  fake.panel = Object.assign(fake.panel, {
-    turn: fake.turn,
-    setMode: () => undefined,
-  })
   return { fake: fake as unknown as Host, lines, sent, ask }
 }
 const thread = { id: 't' } as Thread

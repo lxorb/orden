@@ -4,6 +4,7 @@ const started = vi.hoisted(() => [] as string[])
 const carried = vi.hoisted(() => [] as unknown[])
 const sent = vi.hoisted(() => [] as string[])
 const refusal = vi.hoisted(() => ({ now: {} }))
+const back = vi.hoisted(() => [] as unknown[])
 vi.mock('../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../panes/src/api')>()),
   views: { of: () => null },
@@ -28,6 +29,7 @@ vi.mock('./store/chat.svelte', () => ({
     watch: () => undefined,
     unwatch: () => undefined,
     saw: () => Promise.resolve(),
+    backInField: (words: unknown) => void back.push(words),
     sendIn: (_thread: unknown, question: string) => {
       sent.push(question)
       return Promise.resolve({ stop: 'end', turn: null, usage: null })
@@ -86,6 +88,18 @@ test('a question that could not be sent stands in the field again, and is asked 
   expect(started).toHaveLength(2)
   expect(carried[1]).toHaveLength(1)
   quick.close()
+})
+test('a question whose sheet is closed before it is refused goes to the panel’s field', async () => {
+  quick.show()
+  quick.question = 'Why do herons stand on one leg?'
+  quick.take('Birds', 'They rest.')
+  refusal.now = { stop: 'error', error: 'That key was refused.' }
+  const asking = quick.ask()
+  quick.close()
+  await asking
+  refusal.now = {}
+  expect(back).toMatchObject([{ text: 'Why do herons stand on one leg?', chips: [{ text: 'They rest.' }] }])
+  expect(quick.question).toBe('')
 })
 test('a side chat carries the chat it was opened from, hides without ending, and goes on where it was', async () => {
   const main = { id: 'm', title: 'Herons', space: 'work', turns: [{}] }

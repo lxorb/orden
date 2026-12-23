@@ -34,8 +34,7 @@ export function hostOf(panel: Panel): Host {
   }
 }
 export function sendHere({ panel }: Host, thread: Thread | null, text: string, once?: Once): void {
-  if (once) void panel.turn(thread ?? panel.ensure(), text, once)
-  else panel.send(text)
+  panel.send(text, thread ?? panel.ensure(), once)
 }
 export function waitFor(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {

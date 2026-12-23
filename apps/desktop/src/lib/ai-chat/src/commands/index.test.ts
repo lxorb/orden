@@ -195,7 +195,7 @@ describe('the menu', () => {
     expect(own[0]?.args).toBe('<who>')
     await run(rows, 'greet', 'Ada', panel)
     await run(rows, 'plain', '', panel)
-    expect(calls).toEqual(['turn(open,"Say hello to Ada.",{"effort":"low","mode":"full"})', 'send("Plain.")'])
+    expect(calls).toEqual(['send("Say hello to Ada.",open,{"effort":"low","mode":"full"})', 'send("Plain.",open)'])
   })
   test('chooses an agent profile and an output style for the thread', async () => {
     notes.push({
@@ -239,13 +239,13 @@ describe('the menu', () => {
     thread.mode = 'full'
     await run(rows, 'look', '', panel)
     expect(calls.filter((one) => /^(turn|setMode|send)\(/.test(one))).toEqual([
-      'turn(open,"Publish.",{"effort":"low"})',
-      'send("Look.")',
-      'turn(open,"Mine.",{"mode":"full"})',
-      'turn(open,"Look.",{"mode":"plan"})',
-      'turn(open,"Ask.",{"mode":"approve"})',
-      'send("Ask.")',
-      'turn(open,"Look.",{"mode":"plan"})',
+      'send("Publish.",open,{"effort":"low"})',
+      'send("Look.",open)',
+      'send("Mine.",open,{"mode":"full"})',
+      'send("Look.",open,{"mode":"plan"})',
+      'send("Ask.",open,{"mode":"approve"})',
+      'send("Ask.",open)',
+      'send("Look.",open,{"mode":"plan"})',
     ])
   })
   test("never lets a shared space's profile move the thread's mode", async () => {

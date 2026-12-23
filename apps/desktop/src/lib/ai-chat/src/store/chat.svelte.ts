@@ -768,15 +768,15 @@ class Chat implements Panel {
   }
   readonly switchBranch = (thread: Thread, turn: string, step: number): boolean =>
     !this.answers(thread) && switchBranch(thread, turn, step)
-  send(text: string, thread = this.ensure()): void {
-    this.say(thread, text, [], this.around?.() ?? { front: null, selection: '' })
+  send(text: string, thread = this.ensure(), once?: Once): void {
+    this.say(thread, text, [], this.around?.() ?? { front: null, selection: '' }, once)
   }
   around: (() => Around) | null = null
-  private say(thread: Thread, text: string, chips: Mention[], around: Around): void {
+  private say(thread: Thread, text: string, chips: Mention[], around: Around, once?: Once): void {
     this.choices++
     const back = this.queued[thread.id]
     if (back?.length) this.queued = { ...this.queued, [thread.id]: back.map((one) => ({ ...one, back: false })) }
-    this.enqueue(thread, { ...queuedWords(text), chips, around })
+    this.enqueue(thread, { ...queuedWords(text), chips, around, ...(once ? { once } : {}) })
     writing(this.keepWaiting())
   }
   private enqueue(thread: Thread, send: Queued): void {
@@ -857,13 +857,13 @@ class Chat implements Panel {
     return !!send && !send.settle && this.giveBack(thread, send)
   }
   private giveBack(thread: Thread, send: Queued): boolean {
-    const away = thread !== this.open
+    const away = thread !== this.open || !!send.once
     this.left(thread, send)
     if (away) this.queueFirst(thread, [{ ...send, back: true }])
     else this.backInField(send)
     return away
   }
-  private backInField({ text, chips }: { text: string; chips: readonly Mention[] }): void {
+  backInField({ text, chips }: { text: string; chips: readonly Mention[] }): void {
     const now = this.text.trim()
     if (text.trim() && now !== text.trim()) this.text = now ? `${text}\n\n${this.text}` : text
     this.chips = [...chips, ...this.chips.filter((one) => !chips.includes(one))]
@@ -875,7 +875,7 @@ class Chat implements Panel {
     const sends = Object.keys({ ...leaving, ...steering, ...queued }).flatMap((chat) =>
       [...(leaving[chat] ? [leaving[chat]] : []), ...(steering[chat] ?? []).map(queuedWords), ...(queued[chat] ?? [])]
         .filter((one) => !one.settle)
-        .map(({ id, text, chips, around }) => ({ id, chat, text, chips, around })),
+        .map(({ id, text, chips, around, once }) => ({ id, chat, text, chips, around, ...(once ? { once } : {}) })),
     )
     const field = { id: this.field, chat: this.head?.id ?? '', text, chips }
     return text.trim() || chips.length ? [...sends, field] : sends
@@ -892,10 +892,10 @@ class Chat implements Panel {
     let from: string | undefined
     try {
       await workspace.spacesKnown()
-      for (const { id, chat, text, chips: held, around } of (await takeWaiting(workspace.windowSlot)).reverse()) {
+      for (const { id, chat, text, chips: held, around, once } of (await takeWaiting(workspace.windowSlot)).reverse()) {
         const chips = held.filter((one) => one.kind !== 'tab')
         if (around && heads.some((one) => one.id === chat)) {
-          const one: Queued = { id, text, chips, around, back: true }
+          const one: Queued = { id, text, chips, around, ...(once ? { once } : {}), back: true }
           this.queued = { ...this.queued, [chat]: [one, ...(this.queued[chat] ?? [])] }
         } else {
           this.backInField({ text, chips })

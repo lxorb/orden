@@ -173,10 +173,9 @@ async function guarded(host: Host, context: CommandContext, run: Run | undefined
   }
 }
 function noteRow(note: NoteCommand, host: Host): PanelCommand {
-  const onceIn = async (thread: Thread | null) => {
-    const held = () => (thread ?? host.panel.ensure()).mode
+  const onceIn = async (thread: Thread) => {
     const theirs = note.mode ? await fromOthers(note.path) : false
-    const mode = note.mode && theirs ? noMoreThan(note.mode, held()) : note.mode
+    const mode = note.mode && theirs ? noMoreThan(note.mode, thread.mode) : note.mode
     return {
       ...(note.model ? { model: note.model } : {}),
       ...(note.effort ? { effort: note.effort } : {}),
@@ -190,7 +189,9 @@ function noteRow(note: NoteCommand, host: Host): PanelCommand {
     ...(note.description ? { description: note.description } : {}),
     source: note.path,
     available: () => true,
-    run: async ({ args, thread }) => {
+    run: async (context) => {
+      const { args } = context
+      const thread = threadOf(context)
       const once = await onceIn(thread)
       sendHere(host, thread, expand(note, args), Object.keys(once).length ? once : undefined)
     },
