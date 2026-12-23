@@ -522,7 +522,7 @@ function iconWritten(value: unknown): string | null {
 function writtenNode(node: CanvasNode): Record<string, unknown> {
   const { id, type, x, y, width, height, color, ...rest } = node
   const { text, file, subpath, url, label, background, backgroundStyle } = rest as Record<string, unknown>
-  const own = { text, file, subpath: subpath || undefined, url, label, background, backgroundStyle }
+  const own = { text, file, subpath: subpath === '' ? undefined : subpath, url, label, background, backgroundStyle }
   return { id, type, x, y, width, height, color, ...own }
 }
 const writtenShape = (node: ShapeNode): Record<string, unknown> => ({
@@ -648,7 +648,7 @@ function ownRuns(canvas: Canvas): string[][] {
   const moved = canvas.moved && Object.keys(canvas.moved).length ? timeLines(canvas.moved) : null
   const icon = canvas.icon ? field('icon', canvas.icon) : ''
   const tint = canvas.icon && canvas.iconColor ? field('iconColor', canvas.iconColor) : ''
-  const owned = !!(icon || about || pages.length || canvas.ink.length || at || gone || moved)
+  const owned = [icon, about, pages.length, canvas.ink.length, at, gone, moved].some(Boolean)
   const opens = (key: string, depth: number, count: number, always = false) =>
     count ? `,\n${TABS[depth]}"${key}": [\n${TABS[depth + 1]}` : always ? `,\n\t"${key}": []` : ''
   const closes = (depth: number, count: number) => (count ? `\n${TABS[depth]}]` : '')
