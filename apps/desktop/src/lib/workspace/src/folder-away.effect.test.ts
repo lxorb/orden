@@ -208,6 +208,21 @@ test('a waiting drawing renamed to a notebook still waits', async () => {
   expect(workspace.active).toMatchObject({ path: to, kind: 'pages' })
   expect(workspace.active?.note.text).toBe(FILES[PLAN])
 })
+test('a waiting tab whose file was renamed is not closed for want of the old name, and fills in under the new one', async () => {
+  await startAway(A)
+  putBack()
+  const to = `${ROOT}/renamed.md`
+  disk.files.set(to, FILES[A]!)
+  disk.files.delete(A)
+  held.meanwhile = () => {
+    workspace.opened.follow({ op: 'moved', from: A, to, kind: 'file', root: ROOT, into: ROOT }, () => undefined)
+    return Promise.resolve()
+  }
+  await workspace.arrived(A)
+  expect(waiting()).toBe(0)
+  expect(workspace.active).toMatchObject({ path: to, kind: 'note' })
+  expect(workspace.active?.note.latest).toBe(FILES[A])
+})
 test('a tab whose file went while its folder was away goes once the folder is back', async () => {
   await startAway(A, B)
   putBack()
