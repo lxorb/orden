@@ -1,10 +1,16 @@
 import { describe, expect, test } from 'vitest'
 import { FakeTimeServer, memoryDisk, OLD_SERVER } from './fake-server'
 import { exchange } from './exchange'
-import { type Key, Ledger, type Row } from './ledger'
+import { isWaiting, Ledger, type Row, SENT, UNSENT } from './ledger'
 import { activityOf, spanOf } from './records'
 
-const row = (id: string, note: string, dirty = 1): Row => ({ kind: 'span', id, value: { note }, dirty, at: 0 })
+const row = (id: string, note: string, dirty: Row['dirty'] = UNSENT): Row => ({
+  kind: 'span',
+  id,
+  value: { note },
+  dirty,
+  at: 0,
+})
 describe('the ledger of time records', () => {
   test('shows a change before the disk has it, and what the disk holds once it refused', () => {
     const ledger = new Ledger()
@@ -18,16 +24,32 @@ describe('the ledger of time records', () => {
   })
 })
 describe('trading time records with the account', () => {
-  test('in any order of what two windows of one disk and another device do, the disk ends with what the account has', async () => {
-    const KEYS: Key[] = [
-      { kind: 'span', id: 'a' },
-      { kind: 'span', id: 'b' },
-    ]
+  test('in any order of what the windows of one disk and another device do, and whatever message is lost, the disk ends with what the account has, and a change that arrived is not sent again over a newer one from elsewhere', async () => {
     for (let seed = 1; seed <= 3000; seed += 1) {
       let state = seed
       const any = (below: number) => (state = (state * 48_271) % 2_147_483_647) % below
+      const most = 1 + (seed % 2)
       const server = new FakeTimeServer()
       const disk = memoryDisk('one')
+      const noteOf = (value: Row['value'] | undefined) => String(value?.note)
+      const arrived: Record<string, true> = {}
+      const newest: Record<string, string> = {}
+      let pulled = 0
+      const pushed = async (changes: Parameters<FakeTimeServer['push']>[0]) => {
+        const lost = any(8)
+        if (lost === 0) throw new Error('the request was lost')
+        for (const { id, value } of changes) {
+          const now = server.entries.get(`span:${id}`)
+          const theirs = now && now.seq <= pulled && noteOf(now.value).startsWith('there')
+          const alone = most === 1 && onDisk.some((one) => one.id === id && one.dirty === SENT)
+          if (theirs && alone) expect(arrived, `seed ${seed}`).not.toHaveProperty(noteOf(value))
+          arrived[noteOf(value)] = true
+        }
+        const last = await server.push(changes)
+        if (lost === 1) throw new Error('the answer was lost')
+        return last
+      }
+      let onDisk: Row[] = []
       const waiting: (() => void)[] = []
       const turn = () => new Promise<void>((go) => waiting.push(go))
       const slowly =
@@ -39,47 +61,61 @@ describe('trading time records with the account', () => {
           return answer
         }
       const slowDisk = {
-        rows: slowly((only?: readonly Key[]) => disk.rows(only)),
         put: slowly((...given: Parameters<typeof disk.put>) => disk.put(...given)),
         cursor: slowly(() => disk.cursor()),
       }
       const slowServer = {
-        pull: slowly((since: number) => server.pull(since)),
-        push: slowly((changes: Parameters<FakeTimeServer['push']>[0]) => server.push(changes)),
+        pull: slowly(async (since: number) => {
+          const page = await server.pull(since)
+          pulled = page.cursor
+          return page
+        }),
+        push: slowly(pushed),
       }
       const trade = () =>
         exchange(
           slowDisk,
           slowServer,
-          () => KEYS,
+          () => onDisk.filter(isWaiting),
           () => undefined,
         )
+      let failed: unknown = null
       let windows = 0
       let written = 0
       for (let step = 0; step < 120; step += 1) {
         const doing = any(12)
         const id = any(2) ? 'a' : 'b'
-        if (doing === 0) await disk.put([row(id, `here ${(written += 1)}`)])
+        if (doing === 0) await disk.put([row(id, (newest[id] = `here ${(written += 1)}`))])
         else if (doing === 1) await server.push([{ kind: 'span', id, value: { note: `there ${(written += 1)}` } }])
-        else if (doing === 2 && windows < 2) {
+        else if (doing === 2 && windows < most) {
           windows += 1
-          void trade().finally(() => (windows -= 1))
+          void trade()
+            .catch((error: unknown) => {
+              if (!String(error).includes('was lost')) failed = error
+            })
+            .finally(() => (windows -= 1))
         } else waiting.splice(any(4) ? -1 : any(waiting.length || 1), 1)[0]?.()
-        for (let tick = 0; tick < 10; tick += 1) await Promise.resolve()
+        onDisk = await disk.rows()
       }
       while (windows) {
         waiting.shift()?.()
-        await Promise.resolve()
+        onDisk = await disk.rows()
       }
+      expect(failed).toBeNull()
+      const ledger = new Ledger()
+      ledger.take(await disk.rows())
       await exchange(
         disk,
         server,
-        () => KEYS,
-        () => undefined,
+        (most) => ledger.pending(most),
+        (rows) => ledger.take(rows),
       )
       const held = (await disk.rows()).map((one) => [one.id, one.value, one.dirty]).sort()
       const kept = [...server.entries.values()].map((one) => [one.id, one.value, 0]).sort()
       expect(held, `seed ${seed}`).toEqual(kept)
+      for (const { id, value } of await disk.rows()) {
+        if (most === 1 && noteOf(value).startsWith('here')) expect(noteOf(value), `seed ${seed}`).toBe(newest[id])
+      }
     }
   })
   test('keeps everything on the device when the account has no time records yet', async () => {
@@ -88,7 +124,7 @@ describe('trading time records with the account', () => {
     await exchange(
       disk,
       OLD_SERVER,
-      () => [{ kind: 'span', id: 'a' }],
+      () => [row('a', 'mine')],
       () => undefined,
     )
     expect(await disk.rows()).toEqual([row('a', 'mine')])

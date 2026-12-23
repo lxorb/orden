@@ -21,9 +21,9 @@ export function accountServer(token: SignIn): TimeServer {
           token,
           body: { changes },
         })
-        return isRecord(said) && typeof said.cursor === 'number'
+        return isRecord(said) && typeof said.cursor === 'number' ? said.cursor : null
       } catch (error) {
-        if (missing(error)) return false
+        if (missing(error)) return null
         throw error
       }
     },

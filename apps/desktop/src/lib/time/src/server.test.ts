@@ -11,13 +11,13 @@ describe('an account that keeps no time records yet', () => {
     answering(200, '<!doctype html><title>Orden</title>')
     const server = accountServer('token' as never)
     expect(await server.pull(0)).toBeNull()
-    expect(await server.push(CHANGE)).toBe(false)
+    expect(await server.push(CHANGE)).toBeNull()
   })
   test('is heard in a route that is not there', async () => {
     answering(404, 'Not found', 'text/plain')
     const server = accountServer('token' as never)
     expect(await server.pull(0)).toBeNull()
-    expect(await server.push(CHANGE)).toBe(false)
+    expect(await server.push(CHANGE)).toBeNull()
   })
   test('is not a server that failed, which is tried again later', async () => {
     answering(503, '{"error":"busy"}', 'application/json')
@@ -27,6 +27,6 @@ describe('an account that keeps no time records yet', () => {
   })
   test('is not one that keeps them', async () => {
     answering(200, '{"cursor":3}', 'application/json')
-    expect(await accountServer('token' as never).push(CHANGE)).toBe(true)
+    expect(await accountServer('token' as never).push(CHANGE)).toBe(3)
   })
 })

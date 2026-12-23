@@ -1,11 +1,11 @@
 import { heldDatabase, within } from '../../held-database/src/api'
-import { alike, furthest, joined, type Key, keyOf, type Reached, type Row } from './ledger'
+import { alike, dirtyOf, type Key, keyOf, type Next, type Reached, type Row, written } from './ledger'
 import { type Minute, minuteValue } from './minutes'
 
 export interface TimeDisk {
   name: string
   rows(only?: readonly Key[]): Promise<Row[]>
-  put(rows: readonly Row[], reached?: Reached): Promise<Row[]>
+  put(rows: readonly Row[], next?: Next, reached?: Reached): Promise<Row[]>
   cursor(): Promise<number>
   drop(rows: readonly Row[], minutesTo: number): Promise<void>
   minutes(from: number, to: number): Promise<Minute[]>
@@ -26,7 +26,7 @@ const rowOf = (value: unknown): Row | null => {
     kind,
     id,
     value: typeof held === 'object' && held !== null ? (held as Record<string, unknown>) : null,
-    dirty: typeof dirty === 'number' ? dirty : 0,
+    dirty: dirtyOf(dirty),
     at: typeof at === 'number' ? at : 0,
   }
 }
@@ -57,19 +57,27 @@ export async function openTimeDisk(owner: string | null): Promise<TimeDisk> {
       const all = await within(held, ROWS, 'readonly', (tx) => tx.objectStore(ROWS).getAll())
       return all.map(rowOf).filter((one): one is Row => one !== null)
     },
-    put: (rows, reached) =>
+    put: (rows, next = written, reached) =>
       within(held, [ROWS, META], 'readwrite', (tx) => {
         const store = tx.objectStore(ROWS)
         const result: Row[] = []
-        each(store, rows, (was, one) => {
-          const row = joined(was, one)
-          store.put({ ...row, key: keyOf(row) })
-          result.push(row)
-        })
-        if (reached) {
-          const meta = tx.objectStore(META)
-          const read = meta.get(CURSOR)
-          read.onsuccess = () => meta.put(furthest(cursorOf(read.result), reached), CURSOR)
+        const change = () =>
+          each(store, rows, (was, one) => {
+            const row = next(was, one)
+            if (!row) return
+            store.put({ ...row, key: keyOf(row) })
+            result.push(row)
+          })
+        if (!reached) {
+          change()
+          return { result }
+        }
+        const meta = tx.objectStore(META)
+        const read = meta.get(CURSOR)
+        read.onsuccess = () => {
+          if (cursorOf(read.result) !== reached.since) return
+          meta.put(reached.cursor, CURSOR)
+          change()
         }
         return { result }
       }),

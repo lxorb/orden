@@ -1,7 +1,7 @@
 import { TIME_PAGE, timeChangesOf, type TimeChange, type TimeEntry } from '@orden/sync-core'
 import type { TimeDisk } from './disk'
 import type { TimeServer } from './exchange'
-import { furthest, joined, keyOf, type Row } from './ledger'
+import { keyOf, type Row, written } from './ledger'
 
 export class FakeTimeServer implements TimeServer {
   readonly entries = new Map<string, TimeEntry>()
@@ -23,12 +23,12 @@ export class FakeTimeServer implements TimeServer {
       this.entries.set(`${change.kind}:${change.id}`, { ...change, seq: this.next, at: this.next })
       this.next += 1
     }
-    return Promise.resolve(true)
+    return Promise.resolve(this.next - 1)
   }
 }
 export const OLD_SERVER: TimeServer = {
   pull: () => Promise.resolve(null),
-  push: () => Promise.resolve(false),
+  push: () => Promise.resolve(null),
 }
 export function memoryDisk(name: string): TimeDisk {
   const held = new Map<string, Row>()
@@ -36,10 +36,11 @@ export function memoryDisk(name: string): TimeDisk {
   return {
     name,
     rows: (only) => Promise.resolve(only ? only.flatMap((one) => held.get(keyOf(one)) ?? []) : [...held.values()]),
-    put: (rows, reached) => {
-      const kept = rows.map((row) => joined(held.get(keyOf(row)) ?? null, row))
+    put: (rows, next = written, reached = { since: at, cursor: at }) => {
+      if (at !== reached.since) return Promise.resolve([])
+      at = reached.cursor
+      const kept = rows.flatMap((row) => next(held.get(keyOf(row)) ?? null, row) ?? [])
       for (const row of kept) held.set(keyOf(row), row)
-      if (reached) at = furthest(at, reached)
       return Promise.resolve(kept)
     },
     cursor: () => Promise.resolve(at),

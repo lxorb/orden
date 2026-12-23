@@ -4,7 +4,7 @@ import { log, oneAtATime, sentQuiet } from '../../platform/src/api'
 import { lastUsedOf } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
-import { type Key, keyOf, Ledger, type Row } from './ledger'
+import { carried, type Key, Ledger, type Row } from './ledger'
 import {
   type Activity,
   activityName,
@@ -135,9 +135,7 @@ export class TimeStore {
       const rows = await local.rows()
       const minutes = await local.minutes(0, Infinity)
       if (!rows.length && !minutes.length) return
-      const own = (await disk.rows(rows)).map(keyOf)
-      const carried = rows.filter((row) => row.value !== null && !own.includes(keyOf(row)))
-      await disk.put(carried.map((row) => ({ ...row, dirty: 1 })))
+      await disk.put(rows, carried)
       const first = minutes[0]?.at ?? 0
       const held: Record<number, true> = Object.fromEntries(
         (await disk.minutes(first, (minutes.at(-1)?.at ?? first) + 1)).map((one) => [one.at, true]),
@@ -492,7 +490,7 @@ export class TimeStore {
       await exchange(
         disk,
         server,
-        () => ledger.pending(),
+        (most) => ledger.pending(most),
         (rows) => {
           this.took(ledger, rows)
           this.tell(channel, rows)

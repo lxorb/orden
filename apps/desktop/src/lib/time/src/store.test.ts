@@ -279,6 +279,29 @@ describe('the time a person records', () => {
     const signedOut = await opened(null, null)
     expect(signedOut.activities).toEqual([])
   })
+  test('of what the account and the signed-out records both hold, the later change stays when they are joined', async () => {
+    const who = owner()
+    const signed = await opened(who, null)
+    const [uni, sport] = [signed.addActivity('Uni'), signed.addActivity('Sport')]
+    signed.setGoal(uni.id, 'day', 1 * M)
+    await signed.keeps(() => null)
+    const out = await openTimeDisk(null)
+    const now = Date.now()
+    const [mine] = signed.everything().filter((one) => one.kind === 'goal')
+    if (!mine) throw new Error('no goal')
+    const activity = (id: string, name: string, at: number) =>
+      ({ kind: 'activity', id, value: { name, order: 1 }, dirty: 1, at }) as const
+    await out.put([
+      { ...mine, value: null, dirty: 1, at: now + M },
+      activity(uni.id, 'Later', now + M),
+      activity(sport.id, 'Earlier', now - M),
+    ])
+    const again = await opened(null, null)
+    await again.opened({ owner: who, server: null, device: 'here' })
+    expect([again.activity(uni.id)?.name, again.activity(sport.id)?.name, again.goals]).toEqual(['Later', 'Sport', []])
+    expect(await out.rows()).toEqual([])
+    out.close()
+  })
   test('reaches no account but the one whose records are open while it switches', async () => {
     const first = owner()
     const written = await opened(first, null)
@@ -339,12 +362,14 @@ describe('the time a person records', () => {
       const span = store.addSpan({ start: M, end: 10 * M, note: 'before' })
       const sent = store.addSpan({ start: 20 * M, end: 30 * M, note: 'sent' })
       await store.keeps(() => null)
-      const pull = vi.spyOn(server, 'pull').mockImplementationOnce(async () => {
+      const nothing = { entries: [], cursor: 0, more: false }
+      const pull = vi.spyOn(server, 'pull').mockResolvedValueOnce(nothing)
+      pull.mockImplementationOnce(async (since) => {
         await store.keeps(() => store.changeSpan(span.id, { note: 'after' }))
         await server.push([{ kind: 'span', id: sent.id, value: { start: 20 * M, end: 30 * M, note: 'theirs' } }])
         if (then === 'the account was not reached again') throw new Error('offline')
         pull.mockRestore()
-        const page = await server.pull(0)
+        const page = await server.pull(since)
         if (then !== 'the disk refused the page') return page
         const refusing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => {
           refusing.mockRestore()
