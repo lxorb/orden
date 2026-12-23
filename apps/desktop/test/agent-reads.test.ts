@@ -148,9 +148,7 @@ test('every module whose agent verbs are registered is in that scan', () => {
     return registered(source).modules.filter((one) => !scanned.has(one))
   }
   expect(registered(source).modules).toContain(moduleOf(WRITE_GATE))
-  expect(registered(source).calls).toEqual([
-    "registerAgentVerbs(async () => (await import('./agent-verb-table')).everyAgentVerb())",
-  ])
+  expect(registered(source).calls).toEqual(['registerAgentVerbs(load)'])
   expect(missed(source)).toEqual([])
   const verbs = 'lib/time/src/agent.ts'
   const elsewhere = source(verbs).replace(/'(?:\.\.\/)+agent-verbs\/src\/api'/, "'./verbs-elsewhere'")

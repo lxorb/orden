@@ -17,6 +17,7 @@ import {
   whenPortProvided,
   OPENCODE_GROUPS,
 } from '@orden/contracts'
+import { agentVerbTables } from './agent-verb-table'
 import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
 import { askPart, loadRewriteSheet, rewritingStore } from './ai-chat/src/api'
 import { outlinePart } from './pages/src/api'
@@ -316,7 +317,7 @@ if (__ORDEN_APP__ === 'orden')
 registerHearing(async () => (await (await import('./pdf/src/api')).handed()).hearPdfs)
 if (__ORDEN_APP__ === 'orden') registerTabKind('chat', async () => (await import('./chats-client/src/api')).chatTabKind)
 if (__AI__) {
-  registerAgentVerbs(async () => (await import('./agent-verb-table')).everyAgentVerb())
+  for (const load of agentVerbTables) registerAgentVerbs(load)
   registerAgentTabKind(
     'terminal',
     async () => (await (await import('./terminal/src/api')).terminalAgent()).terminalTabs,

@@ -1,13 +1,13 @@
-import type { AgentVerb } from '@orden/contracts'
 import type { WindowVerb } from './agent-protocol/src/api'
 
-export async function everyAgentVerb() {
-  const [host, explorer, chats, terminal, time] = await Promise.all([
-    import('./agent-host/src/api').then((one) => one.hostVerbs),
-    import('./explorer/src/api').then((one) => one.explorerVerbs()),
-    import('./chats-client/src/api').then((one) => one.chatVerbs()),
-    import('./terminal/src/api').then((one) => one.terminalAgent()).then((one) => one.terminalVerbs),
-    import('./time/src/api').then((one) => one.timeAgentVerbs()),
-  ])
-  return { ...host, ...explorer, ...chats, ...terminal, ...time } satisfies Record<WindowVerb, AgentVerb>
-}
+const tables = [
+  async () => (await import('./agent-host/src/api')).hostVerbs,
+  async () => (await import('./explorer/src/api')).explorerVerbs(),
+  async () => (await import('./chats-client/src/api')).chatVerbs(),
+  async () => (await (await import('./terminal/src/api')).terminalAgent()).terminalVerbs,
+  async () => (await import('./time/src/api')).timeAgentVerbs(),
+]
+type Table = (typeof tables)[number]
+type Answered<T> = T extends () => Promise<infer Verbs> ? keyof Verbs : never
+type Unanswered = Exclude<WindowVerb, Answered<Table>>
+export const agentVerbTables: [Unanswered] extends [never] ? readonly Table[] : { unanswered: Unanswered } = tables
