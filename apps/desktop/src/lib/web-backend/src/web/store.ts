@@ -585,10 +585,14 @@ export const meta = {
   put: (key: string, value: string) => run<IDBValidKey>('meta', 'readwrite', (s) => s.put(value, key)),
   remove: (key: string) => run<undefined>('meta', 'readwrite', (s) => s.delete(key)),
   keys: () => run<IDBValidKey[]>('meta', 'readonly', (s) => s.getAllKeys()),
-  change: (key: string, change: (was: string | undefined) => string) =>
+  change: (key: string, change: (was: string | undefined) => string, along: Record<string, string | null> = {}) =>
     within(['meta'], 'readwrite', async (transaction) => {
       const store = transaction.objectStore('meta')
       store.put(change((await asked(store.get(key))) as string | undefined), key)
+      for (const [name, value] of Object.entries(along)) {
+        if (value === null) store.delete(name)
+        else store.put(value, name)
+      }
     }),
 }
 export const snapshots = {
