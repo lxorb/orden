@@ -70,7 +70,7 @@ test('a folder is watched only once its changes can be heard, and the column bes
 })
 test('a folder let go while its watch is still on the way is let go after it, never before', async () => {
   ears.calls.length = 0
-  let answer = () => undefined as void
+  let answer: () => void = () => undefined
   ears.watched = new Promise((done) => (answer = done))
   const stop = watchFolder('/slow', () => undefined)
   await vi.waitFor(() => expect(ears.calls).toEqual(['watch /slow']))

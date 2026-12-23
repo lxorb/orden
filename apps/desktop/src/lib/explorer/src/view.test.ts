@@ -45,7 +45,7 @@ vi.mock('./commands', () => ({
   },
   listPlaces: () => Promise.resolve([{ kind: 'home', path: '/home/me', name: null }]),
 }))
-let hear = () => undefined as void
+let hear: () => void = () => undefined
 const scheduleSession = vi.fn()
 const tabs: unknown[] = []
 vi.mock('../../workspace/src/api', () => ({ workspace: { scheduleSession, tabs } }))
