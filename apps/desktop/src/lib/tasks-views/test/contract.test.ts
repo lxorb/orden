@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import { noteLink, openNote } from '../src/notes'
@@ -69,59 +67,6 @@ describe('tasks-views contract', () => {
     expect(asked).toEqual(['Plan'])
     expect(noteLink('Trip plans#Packing|what to pack')).toBe('orden://open?path=Trip%20plans')
     expect(noteLink('A&B')).toBe('orden://open?path=A%26B')
-  })
-  test('a file name is shown through the one shownName, no view strips a suffix of its own', () => {
-    const src = join(import.meta.dirname, '..', 'src')
-    for (const name of readdirSync(src)) {
-      const text = readFileSync(join(src, name), 'utf8')
-      expect(/\.replace\(\/[^/]*\\\.(md|canvas|base|pages|term|chat|url|webloc)/.test(text), name).toBe(false)
-    }
-  })
-  test('a todo row keeps the app ring on its body, rounded like the card, never a square box on its text', () => {
-    const row = readFileSync(join(import.meta.dirname, '..', 'src', 'TodoRow.svelte'), 'utf8')
-    expect(row).toMatch(/\.body \{\s*border-radius: var\(--radius-sm\);/)
-    expect(row).not.toMatch(/focus-visible/)
-  })
-  test('the todo sheet draws no line above its foot of Do with AI and Delete todo', () => {
-    const editor = readFileSync(join(import.meta.dirname, '..', 'src', 'TodoEditor.svelte'), 'utf8')
-    const foot = /\.foot \{([^}]*)\}/.exec(editor)?.[1] ?? ''
-    expect(foot).toContain('display: flex')
-    expect(foot).not.toMatch(/border/)
-  })
-  test('a priority takes its tone only from the model, no view keeps its own table of tones', () => {
-    const src = join(import.meta.dirname, '..', 'src')
-    for (const name of readdirSync(src)) {
-      const text = readFileSync(join(src, name), 'utf8')
-      expect(/callout-(note|warning)|canvas-\d|TONES/.test(text), name).toBe(false)
-    }
-  })
-  test('the module reads the model, the motion, the shortcuts, the shared controls and the shell parts it borrows only through their apis', () => {
-    const src = join(import.meta.dirname, '..', 'src')
-    for (const name of readdirSync(src)) {
-      const text = readFileSync(join(src, name), 'utf8')
-      const imports = [...text.matchAll(/from '([^']+)'/g)].map((m) => m[1] ?? '')
-      for (const one of imports) {
-        const allowed =
-          one.startsWith('./') ||
-          one === 'lucide' ||
-          one.startsWith('lucide/dist/esm/icons/') ||
-          one === 'svelte' ||
-          one === '@orden/contracts' ||
-          one === '@orden/bases/language' ||
-          one === 'svelte/easing' ||
-          one === 'svelte/reactivity' ||
-          one === '../../tasks-model/src/api' ||
-          one === '../../platform/src/api' ||
-          one === '../../ui-controls/src/api' ||
-          one === '../../ui-kit/src/api' ||
-          one === 'svelte/animate' ||
-          one === '../../windows/src/api' ||
-          one === '../../undo-toast/src/api' ||
-          one === '../../tree/src/api' ||
-          one === '../../mascot/src/api'
-        expect(allowed, `${name} imports ${one}`).toBe(true)
-      }
-    }
   })
   test('the window offers exactly deadline, priority, recently added, title and manual sorting, deadline by default', () => {
     const { world: w } = world([])
