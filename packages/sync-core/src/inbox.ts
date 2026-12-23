@@ -1,6 +1,6 @@
-export const INBOX_ID = /^[A-Za-z0-9_-]{1,64}$/
-export const INBOX_FIELD = /^[a-z][A-Za-z0-9]{0,31}$/
-export const INBOX_STAMP = /^[0-9a-z]{9}-[0-9a-z]{4}-[A-Za-z0-9_-]{1,32}$/
+const INBOX_ID = /^[A-Za-z0-9_-]{1,64}$/
+const INBOX_FIELD = /^[a-z][A-Za-z0-9]{0,31}$/
+const INBOX_STAMP = /^[0-9a-z]{9}-[0-9a-z]{4}-[A-Za-z0-9_-]{1,32}$/
 export const MOST_INBOX_CHANGES = 200
 export const INBOX_PAGE = 1000
 export const MOST_INBOX_BYTES = 16_384

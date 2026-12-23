@@ -1,11 +1,10 @@
 import { describe, expect, test, vi } from 'vitest'
-import { hash32 } from '@orden/sync-core'
 import { Engine } from './engine'
 import { carriedIds, carriedKept, isLocal, localFirst, localSpaceId } from './local'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import type { World } from './world'
 import { noteOf } from '../test/note-of'
+import { listing, testWorld } from '../test/test-world'
 
 const ROOT = '/device/space'
 interface Here {
@@ -28,32 +27,15 @@ async function signedOut(
   }
   const store = new MemoryStore('here')
   const asked: string[] = []
-  const world: World = {
-    disk,
+  const world = testWorld(disk, {
     account: {
       ask: (route) => {
         asked.push(route)
         return Promise.resolve(null)
       },
     },
-    name: 'here',
-    now: () => 1000,
-    random: Math.random,
-    digest: (text) => Promise.resolve(`${String(hash32('a', text))}.${String(hash32('b', text))}`),
-    join: (root, path) => `${root}/${path}`,
-    foldsCase: true,
-    platform: 'other',
-    list: (at) => {
-      const listed: { path: string; dir: boolean }[] = []
-      for (const folder of disk.folders) {
-        if (folder.startsWith(`${at}/`)) listed.push({ path: folder.slice(at.length + 1), dir: true })
-      }
-      for (const file of [...disk.files.keys(), ...disk.bytes.keys()]) {
-        if (file.startsWith(`${at}/`)) listed.push({ path: file.slice(at.length + 1), dir: false })
-      }
-      return Promise.resolve(listed)
-    },
-  }
+    list: listing(disk),
+  })
   const here: Here = {
     disk,
     store,

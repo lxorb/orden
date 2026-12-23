@@ -1,12 +1,12 @@
 import '../../sync-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { hash32, frame, unframe } from '@orden/sync-core'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { memoryStorage } from '../../../../test/disk'
 import { owesWords } from '../test/owes'
+import { seededStore, spaceRows } from '../test/sim-device'
+import { testWorld, through } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
 import { Engine } from './engine'
-import { wantedRow } from './records'
 import type { World } from './api'
 
 vi.mock('../../platform/src/windows', async (original) => {
@@ -28,44 +28,27 @@ vi.mock('./index-store', async (original) => ({
 vi.stubGlobal('localStorage', memoryStorage())
 const channel = await import('../../platform/src/windows')
 const { other } = channel as unknown as { other: typeof channel.windows }
-const { MemoryDisk, MemoryStore, put, runner } = await import('./api')
+const { MemoryDisk, MemoryStore, runner } = await import('./api')
 const { keptAway } = await import('../../away/src/api')
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
 type Said = Parameters<Parameters<typeof other.hear>[1]>[0]
 const ROOT = '/browser/space'
 const SPACE = 'sim'
-async function seeded(id: string) {
-  const store = new MemoryStore(id)
-  const seeding = store.open()
-  await seeding.write([
-    put('spaces', { space_id: SPACE, root: ROOT, cursor: 0, role: 'owner', store: null }),
-    put('meta', wantedRow(SPACE, new Map())),
-    put('meta', { key: `first:${SPACE}`, value: 1 }),
-  ])
-  await seeding.cleanExit(true)
-  return store
-}
+const seeded = (id: string) => seededStore(id, spaceRows(SPACE, ROOT))
 function worldOf(account: ReferenceAccount, id: string, lazy: boolean, disk = new MemoryDisk()): World {
   let tick = 1000
-  return {
-    disk,
+  return testWorld(disk, {
     account: {
-      ask: async (route, body) => {
-        if (route === 'prepare') return null
-        const answer = unframe(await account.handle(id, route, frame(body))) as Record<string, unknown>
+      ask: async (route, body, space) => {
+        const answer = (await through(account, id).ask(route, body, space)) as Record<string, unknown> | null
         return route === 'feed' ? { ...answer, index: true } : answer
       },
     },
     name: id,
     now: () => (tick += 1),
-    random: Math.random,
-    digest: (text) => Promise.resolve(`${String(hash32('a', text))}.${String(hash32('b', text))}`),
-    join: (root, path) => `${root}/${path}`,
-    foldsCase: true,
-    platform: 'other',
     lazy,
-  }
+  })
 }
 async function device(account: ReferenceAccount, id: string, lazy: boolean) {
   const disk = new MemoryDisk()

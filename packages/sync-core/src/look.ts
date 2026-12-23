@@ -1,6 +1,6 @@
-export type LookScheme = 'dark' | 'light' | 'system'
-export type LookValue = string | number | boolean
-export type LookValues = Record<string, Record<string, LookValue>>
+type LookScheme = 'dark' | 'light' | 'system'
+type LookValue = string | number | boolean
+type LookValues = Record<string, Record<string, LookValue>>
 export interface Look {
   theme: string
   scheme: LookScheme

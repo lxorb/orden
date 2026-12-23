@@ -10,6 +10,7 @@ import { get, MemoryDisk, MemoryStore, runner } from '../src/api'
 import { memoryStorage } from '../../../../test/disk'
 import { noteOf } from './note-of'
 import { owesWords, settled } from './owes'
+import { testWorld } from './test-world'
 import { locksOf } from './window-pair'
 
 const { Across } = await acrossStarting()
@@ -97,9 +98,7 @@ export function pagesAndTheEngine({ others, follower, opening, worlds, joining }
     const [store, disk] = [new MemoryStore('device-a'), new MemoryDisk()]
     const open = vi.spyOn(workspace, 'openNotes', 'get').mockReturnValue([])
     opening.open = () => Promise.resolve(store.open())
-    const [ask, digest] = [() => Promise.resolve(null), (text: string) => Promise.resolve(text)]
-    const world = { name: 'here', now: () => 1000, random: Math.random, foldsCase: true, platform: 'other' }
-    worlds.made = () => ({ ...world, disk, account: { ask }, digest, join: (...at: string[]) => at.join('/') })
+    worlds.made = () => testWorld(disk)
     const synced = async () => {
       engine().core.addSpace('s1', '/s', 'owner')
       engine().core.firstDone('s1')

@@ -3,7 +3,7 @@ import type { Canvas, Thing } from '@orden/markdown/canvas'
 import { diverge, type Times, type Verdict } from './diverge'
 import { mergedOn, type Whose } from './merge3'
 
-export interface PlaneOverlap {
+interface PlaneOverlap {
   id: string
   field: string
   newer: Whose

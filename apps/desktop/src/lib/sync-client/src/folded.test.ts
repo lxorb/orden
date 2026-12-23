@@ -4,6 +4,7 @@ import { MemoryDisk } from './memory-disk'
 import { settleDisk } from './pass'
 import { SpaceState } from './places'
 import type { EntryRow } from './store'
+import { entryRow, spaceRow } from '../test/sim-device'
 
 const ROOT = '/r'
 function row(
@@ -14,8 +15,7 @@ function row(
   local: string,
   seq: number | null,
 ): EntryRow {
-  const at = { file_key: null, written_hash: null, mtime: null, size: null, deleted: false }
-  return { id, space_id: 's', kind, parent, name, local_path: local, seq, ...at }
+  return entryRow({ id, kind, parent, name, local_path: local, seq })
 }
 async function folded(extra: string[] = []) {
   const disk = new MemoryDisk()
@@ -29,7 +29,7 @@ async function folded(extra: string[] = []) {
   ])
 }
 async function settled(disk: MemoryDisk, rows: EntryRow[]) {
-  const space = new SpaceState({ space_id: 's', root: ROOT, cursor: 9, role: 'owner', store: null }, rows, [], 'd', {
+  const space = new SpaceState(spaceRow('s', ROOT, 9), rows, [], 'd', {
     platform: 'linux',
     foldsCase: false,
     disk,

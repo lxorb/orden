@@ -1,13 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import { TEXT } from '@orden/rooms'
-import { hash32, frame, unframe } from '@orden/sync-core'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { HERE } from './docs'
 import { Engine } from './engine'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import { put, scan } from './store'
-import { firstKey, wantedRow } from './records'
+import { scan } from './store'
 import { indexed } from '@orden/scan/indexed'
 import { Matcher } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
@@ -18,6 +16,8 @@ import type { Leaving } from './keeping'
 import type { Reading } from './transport'
 import type { World } from './world'
 import { pageSaves } from '../test/page-saves'
+import { seededStore, spaceRows } from '../test/sim-device'
+import { testWorld, through } from '../test/test-world'
 
 const ROOT = '/browser/space'
 const SPACE = 'sim'
@@ -48,20 +48,7 @@ async function fresh(
     few?: number
   } = {},
 ): Promise<Device> {
-  const store = new MemoryStore(id)
-  const seeding = store.open()
-  await seeding.write([
-    put('spaces', { space_id: SPACE, root: ROOT, cursor: 0, role: 'owner', store: null }),
-    put('meta', wantedRow(SPACE, new Map())),
-    put('meta', { key: firstKey(SPACE), value: 1 }),
-    ...(work
-      ? [
-          put('spaces', { space_id: WORK, root: WORK_ROOT, cursor: 0, role: 'owner', store: null }),
-          put('meta', wantedRow(WORK, new Map())),
-        ]
-      : []),
-  ])
-  await seeding.cleanExit(true)
+  const store = await seededStore(id, [...spaceRows(SPACE, ROOT), ...(work ? spaceRows(WORK, WORK_ROOT) : [])])
   const disk = new MemoryDisk()
   const saying = typeof index === 'boolean' ? { on: index } : index
   let tick = 1000
@@ -73,8 +60,7 @@ async function fresh(
     online: true,
     engine: null as unknown as Engine,
   }
-  const world: World = {
-    disk,
+  const world = testWorld(disk, {
     account: {
       ask: async (route, body, space) => {
         if (!made.online || route === 'prepare') return null
@@ -84,7 +70,7 @@ async function fresh(
           const asked = (body as { docs: { id: string }[] }).docs
           made.pulled.push(...asked.map((one) => one.id))
         }
-        const answer = unframe(await to.handle(id, route, frame(body))) as Record<string, unknown>
+        const answer = (await through(to, id).ask(route, body, space)) as Record<string, unknown>
         if (route === 'pull' && few !== undefined && Array.isArray(answer.docs)) {
           return { ...answer, docs: answer.docs.slice(0, few) }
         }
@@ -93,13 +79,8 @@ async function fresh(
     },
     name: id,
     now: () => (tick += 1),
-    random: Math.random,
-    digest: (text) => Promise.resolve(`${String(hash32('a', text))}.${String(hash32('b', text))}`),
-    join: (root, path) => `${root}/${path}`,
-    foldsCase: true,
-    platform: 'other',
     lazy,
-  }
+  })
   made.engine = await Engine.start(world, store.open())
   return made
 }

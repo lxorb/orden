@@ -55,38 +55,38 @@ export interface CreateOp extends OpBase {
   mergeable?: { text: string }
   pos?: string
 }
-export interface RenameOp extends OpBase {
+interface RenameOp extends OpBase {
   t: 'rename'
   id: string
   name: string
 }
-export interface MoveOp extends OpBase {
+interface MoveOp extends OpBase {
   t: 'move'
   id: string
   parent: string | null
   name?: string
   pos?: string
 }
-export interface PlaceOp extends OpBase {
+interface PlaceOp extends OpBase {
   t: 'place'
   id: string
   pos: string
 }
-export interface MetaOp extends OpBase {
+interface MetaOp extends OpBase {
   t: 'meta'
   id: string
   meta: MetaPatch
 }
-export interface DeleteOp extends OpBase {
+interface DeleteOp extends OpBase {
   t: 'delete'
   id: string
 }
-export interface RestoreOp extends OpBase {
+interface RestoreOp extends OpBase {
   t: 'restore'
   id: string
 }
 export type Op = MkdirOp | CreateOp | RenameOp | MoveOp | DeleteOp | RestoreOp | PlaceOp | MetaOp
-export type Refusal = 'cycle' | 'edited' | 'role' | 'gone'
+type Refusal = 'cycle' | 'edited' | 'role' | 'gone'
 export type OpResult =
   | { op: string; ok: true }
   | { op: string; ok: true; id: string; parent: string | null; name: string }
@@ -150,7 +150,7 @@ export const ROOM_V2 = 'orden.v2'
 export type RoomNews = { t: 'ack'; seq: number; sv: Uint8Array } | { t: 'epoch'; epoch: number; epochBase: string }
 export const NEW_EPOCH = 4001
 export const NOW_READS = 4002
-export const SHUT_OUT = 1008
+const SHUT_OUT = 1008
 export const ASKED_WRONG = 4400
 export const SIGNED_OUT = 4401
 export const NOT_YOURS = 4403

@@ -1,5 +1,5 @@
 import { ChangedSince } from '@orden/contracts'
-import { byPosition, nameKey, seedUpdate, textops, frame, unframe } from '@orden/sync-core'
+import { byPosition, hash32, nameKey, seedUpdate, textops, frame, unframe } from '@orden/sync-core'
 import {
   type Action,
   type Answer,
@@ -28,11 +28,62 @@ import { MemoryStore } from '../src/memory-store'
 import { Refused } from '../src/transport'
 import { folderOf, joined, nameOf, type SpaceState } from '../src/places'
 import { firstKey, numbersRow, wantedRow } from '../src/records'
-import { put, type Change } from '../src/store'
-import type { World } from '../src/api'
+import { type Change, put } from '../src/store'
+import type { EntryRow, SpaceRow, World } from '../src/api'
+import { type Answers, listing, testWorld, through } from './test-world'
 export { firstPass, mirrorsFrom, type V1Space } from '../src/migrate'
 
 const SPACE = 'sim'
+export const spaceRow = (space_id: string, root: string, cursor = 0, role = 'owner'): SpaceRow => ({
+  space_id,
+  root,
+  cursor,
+  role,
+  store: null,
+})
+export const entryRow = (one: Partial<EntryRow> & { id: string }): EntryRow => {
+  const { name = `${one.id}.md`, local_path = name } = one
+  const unsaid = { file_key: null, written_hash: null, mtime: null, size: null, deleted: false }
+  return { space_id: 's', kind: 'note', parent: null, seq: 1, ...unsaid, ...one, name, local_path }
+}
+export const spaceRows = (space: string, root: string, cursor = 0): Change[] => [
+  put('spaces', spaceRow(space, root, cursor)),
+  put('meta', wantedRow(space, new Map())),
+  put('meta', { key: firstKey(space), value: 1 }),
+]
+export const documentRows = (
+  entry: EntryRow,
+  confirmed: Uint8Array,
+  text: string,
+  client_id = hash32('device', entry.id),
+): Change[] => {
+  const { id, seq } = entry
+  const confirmed_sv = Y.encodeStateVectorFromUpdateV2(confirmed)
+  return [
+    put('entries', entry),
+    put('docs', { id, epoch: 1, client_id, confirmed, confirmed_sv, pending: null, pending_at: null }),
+    put('meta', numbersRow(id, { seq: 1, pulled: seq ?? 0, pending: false, flight: null })),
+    put('written', { id, text }),
+  ]
+}
+export const noteRows = (
+  space_id: string,
+  root: string,
+  notes: readonly Seeded[],
+  client: (id: string) => number,
+): Change[] => [
+  ...spaceRows(space_id, root, notes.length),
+  ...notes.flatMap(({ id, name, text }, at) =>
+    documentRows(entryRow({ id, space_id, name, seq: at + 1 }), seedUpdate(id, 1, text), text, client(id)),
+  ),
+]
+export async function seededStore(device: string, rows: Change[]): Promise<MemoryStore> {
+  const store = new MemoryStore(device)
+  const seeding = store.open()
+  await seeding.write(rows)
+  await seeding.cleanExit(true)
+  return store
+}
 function spot(text: string, fraction: number): number {
   let at = Math.max(0, Math.min(text.length, Math.floor(fraction * text.length)))
   while (at < text.length && !/\s/.test(text.charAt(at))) at++
@@ -89,54 +140,12 @@ export class EngineDevice implements DeviceAdapter {
   }
   private async seed(seeded: readonly Seeded[]) {
     const store = this.store.open()
-    const changes: Change[] = [
-      put('spaces', {
-        space_id: SPACE,
-        root: this.root,
-        cursor: seeded.length,
-        role: 'owner',
-        store: null,
-      }),
-      put('meta', wantedRow(SPACE, new Map())),
-      put('meta', { key: firstKey(SPACE), value: 1 }),
-    ]
-    seeded.forEach((note, index) => {
-      const confirmed = seedUpdate(note.id, 1, note.text)
-      changes.push(
-        put('entries', {
-          id: note.id,
-          space_id: SPACE,
-          kind: 'note',
-          parent: null,
-          name: note.name,
-          local_path: note.name,
-          file_key: null,
-          written_hash: null,
-          mtime: null,
-          size: null,
-          seq: index + 1,
-          deleted: false,
-        }),
-        put('docs', {
-          id: note.id,
-          epoch: 1,
-          client_id: 1 + this.random.int(2 ** 31),
-          confirmed,
-          confirmed_sv: Y.encodeStateVectorFromUpdateV2(confirmed),
-          pending: null,
-          pending_at: null,
-        }),
-        put('meta', numbersRow(note.id, { seq: 1, pulled: index + 1, pending: false, flight: null })),
-        put('written', { id: note.id, text: note.text }),
-      )
-      this.disk.files.set(`${this.root}/${note.name}`, note.text)
-    })
-    await store.write(changes)
+    for (const { name, text } of seeded) this.disk.files.set(`${this.root}/${name}`, text)
+    await store.write(noteRows(SPACE, this.root, seeded, () => 1 + this.random.int(2 ** 31)))
     await store.cleanExit(true)
   }
   protected world(): World {
-    return {
-      disk: this.disk,
+    return testWorld(this.disk, {
       account: {
         ask: async (route, body) => {
           const link = this.link
@@ -154,12 +163,10 @@ export class EngineDevice implements DeviceAdapter {
       name: this.id,
       now: () => this.clock.now + this.skew,
       random: () => this.random.next(),
-      digest: (text) => Promise.resolve(sha256(text)),
-      join: (root, path) => `${root}/${path}`,
       foldsCase: this.disk.platform !== 'other',
       platform: this.disk.platform,
       lazy: this.few,
-    }
+    })
   }
   private async launchNow() {
     this.engine = await Engine.start(this.world(), this.store.open())
@@ -599,27 +606,18 @@ export interface FreshDevice {
   routes: string[]
   space: () => SpaceState
 }
-export async function askedThrough(
-  account: { handle(device: string, route: string, body: Uint8Array): Promise<Uint8Array> },
-  device: string,
-  route: string,
-  body: unknown,
-): Promise<unknown> {
+export async function askedThrough(account: Answers, device: string, route: string, body: unknown): Promise<unknown> {
   return unframe(await account.handle(device, route, frame(body as Parameters<typeof frame>[0])))
 }
 export async function restarted(device: FreshDevice, engine: Engine): Promise<Engine> {
   await engine.core.store.close()
   return Engine.start(device.world, device.store.open())
 }
-export function feedThrough(
-  account: { handle(device: string, route: string, body: Uint8Array): Promise<Uint8Array> },
-  device: string,
-  body: unknown,
-): Promise<unknown> {
+export function feedThrough(account: Answers, device: string, body: unknown): Promise<unknown> {
   return askedThrough(account, device, 'feed', body)
 }
 export async function freshDevice(
-  account: { handle(device: string, route: string, body: Uint8Array): Promise<Uint8Array> },
+  account: Answers,
   id: string,
   files: Record<string, string> = {},
   answers: (route: string, body: unknown) => unknown = () => undefined,
@@ -632,37 +630,20 @@ export async function freshDevice(
   for (const [path, text] of Object.entries(files)) await disk.typed(`${root}/${path}`, text)
   const store = new MemoryStore(`fresh-${id}`)
   const routes: string[] = []
-  const world: World = {
-    disk,
+  const world = testWorld(disk, {
     account: {
-      ask: async (route, body) => {
+      ask: async (route, body, space) => {
         routes.push(route)
         if (route === 'prepare') return {}
         const answered = answers(route, body)
-        if (answered !== undefined) return answered
-        return unframe(await account.handle(id, route, frame(body)))
+        return answered === undefined ? through(account, id).ask(route, body, space) : answered
       },
     },
     name: id,
-    now: () => 1000,
-    random: Math.random,
-    digest: (text) => Promise.resolve(sha256(text)),
-    join: (base, path) => `${base}/${path}`,
-    foldsCase: true,
-    platform: 'other',
     ...(blobs ? { blobs: blobs(disk) } : {}),
     rootIdentity: () => Promise.resolve('disk'),
-    list: (at) => {
-      const listed: { path: string; dir: boolean }[] = []
-      for (const folder of disk.folders) {
-        if (folder.startsWith(`${at}/`)) listed.push({ path: folder.slice(at.length + 1), dir: true })
-      }
-      for (const file of [...disk.files.keys(), ...disk.bytes.keys()]) {
-        if (file.startsWith(`${at}/`)) listed.push({ path: file.slice(at.length + 1), dir: false })
-      }
-      return Promise.resolve(listed)
-    },
-  }
+    list: listing(disk),
+  })
   const engine = await Engine.start(world, store.open())
   engine.core.addSpace(spaceId, root, 'owner')
   await engine.core.commit()

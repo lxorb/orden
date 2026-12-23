@@ -17,7 +17,7 @@ import {
 export const CONTESTED = 80
 const REWRITTEN = 16
 export type Verdict = 'clean' | 'minor' | 'diverged'
-export type Broken = 'front-matter' | 'fence'
+type Broken = 'front-matter' | 'fence'
 export interface Times {
   local: number
   remote: number
