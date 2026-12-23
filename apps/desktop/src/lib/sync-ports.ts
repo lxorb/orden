@@ -1,6 +1,6 @@
 import './sync-base-ports'
 import { protection } from './protect/src/api'
-import { providePort } from '@orden/contracts'
+import { providePort, unawaited } from '@orden/contracts'
 import { folderOf, within } from './platform/src/api'
 import { workspace, howFor } from './workspace/src/api'
 import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
@@ -74,7 +74,7 @@ providePort('sync.workspace', {
   metaFromEngine: (root) => workspace.itemMeta.fromEngine(root),
   notesDescribed: async (root) => {
     const { moveOwnKeysSoon } = await import('./workspace/src/own-keys-moved')
-    void moveOwnKeysSoon(root, workspace, true)
+    unawaited(moveOwnKeysSoon(root, workspace, true))
     const { keepSetextMarked } = await import('./workspace/src/setext')
     keepSetextMarked(workspace, root)
     const { keepTitlesMarked } = await import('./workspace/src/titles-moved')
@@ -82,7 +82,7 @@ providePort('sync.workspace', {
   },
   spaceUnpaired: async (root) => {
     const { moveOwnKeysSoon } = await import('./workspace/src/own-keys-moved')
-    void moveOwnKeysSoon(root, workspace, false)
+    unawaited(moveOwnKeysSoon(root, workspace, false))
   },
   hearWrites: (hearing) => hearWrites(hearing),
   rootMoves: () => rootsMoved(),

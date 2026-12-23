@@ -1,4 +1,4 @@
-import { eachAlone, owes } from '../../parting/src/api'
+import { eachAlone, owes, writing } from '../../parting/src/api'
 import { SAVE_AT_MOST } from './backoff'
 import { isMobile } from './tauri'
 
@@ -30,8 +30,12 @@ function later(ask: (fire: () => void) => void, stop: () => void, waiting: () =>
 const putOff = new Set<Later>()
 owes('work', () => eachAlone([...putOff], (one) => one.flush()))
 type Wait = number | (() => number)
-export function afterQuiet(run: () => void, ms: Wait, atMost = SAVE_AT_MOST): Later {
-  return quiet(run, ms, atMost, true)
+export function afterQuiet(run: (() => void) | (() => Promise<unknown>), ms: Wait, atMost = SAVE_AT_MOST): Later {
+  const write = () => {
+    const work: unknown = run()
+    if (work instanceof Promise) writing(work)
+  }
+  return quiet(write, ms, atMost, true)
 }
 export const sentQuiet = (run: () => void, ms: Wait): Later => quiet(run, ms, SAVE_AT_MOST, false)
 export function whenQuiet(run: () => void, ms: Wait, atMost = Number.POSITIVE_INFINITY): Later {

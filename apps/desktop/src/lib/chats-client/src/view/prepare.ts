@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { stemOf } from '@orden/markdown/shown'
 import { withoutMetadata } from '../../../accounts/src/api'
 import { barsOf } from './media'
@@ -110,6 +111,6 @@ export async function sound(bytes: ArrayBuffer): Promise<Partial<Prepared>> {
     const decoded = await context.decodeAudioData(bytes.slice(0))
     return { seconds: decoded.duration, wave: barsOf(decoded.getChannelData(0)) }
   } finally {
-    void context.close()
+    unawaited(context.close())
   }
 }

@@ -31,7 +31,7 @@ import { convertAll, keepWorking } from './web-backend/src/api'
 import { settled, updates } from './updates/src/api'
 import { startRunner } from './views/src/api'
 import { acrossStarting, blankTabs, closing, featureGates, outsideHearing, workspace } from './workspace/src/api'
-import { providePort } from '@orden/contracts'
+import { providePort, unawaited } from '@orden/contracts'
 
 providePort('keys', {
   pressed: (id, event) => shortcuts.pressed(id, event),
@@ -90,11 +90,13 @@ export function start(): () => void {
     .restore()
     .then(async () => {
       mark('space restored')
-      void startup
-        .turn('right')
-        .then(() => import('./dictation/src/api'))
-        .then((one) => one.finishLeft())
-        .catch((error: unknown) => log('warn', `recordings left behind: ${String(error)}`))
+      unawaited(
+        startup
+          .turn('right')
+          .then(() => import('./dictation/src/api'))
+          .then((one) => one.finishLeft())
+          .catch((error: unknown) => log('warn', `recordings left behind: ${String(error)}`)),
+      )
       const { startAutomation } = await (await import('./automation/src/api')).automationStart()
       stops.keep(await startAutomation())
       stops.keep(await listenForAgents())

@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import {
   continuedWith,
   errorText,
@@ -414,7 +415,8 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       over.abort()
       unhear()
       for (const [id, asked] of open)
-        if (asked.questions || partOf((part) => part.result?.approval === id)[1] >= 0) void answers.answer(id, false)
+        if (asked.questions || partOf((part) => part.result?.approval === id)[1] >= 0)
+          unawaited(answers.answer(id, false))
       for (const home of thread.turns.slice(first))
         for (const part of home.parts) if (part.kind === 'tool' && part.state === 'asking') part.state = 'error'
       signal.removeEventListener('abort', stop)

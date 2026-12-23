@@ -27,7 +27,7 @@ export async function renameTerminal(tab: Tab, typed: string): Promise<void> {
   tab.name = called
   tab.note.replace(writeSpec({ ...spec, name }), false)
   workspace.scheduleSession()
-  if (spec.key) void invoke('pty_name', { key: spec.key, name: name ?? '' }).catch(() => undefined)
+  if (spec.key) await invoke('pty_name', { key: spec.key, name: name ?? '' }).catch(() => undefined)
 }
 async function shellCalled(id: string): Promise<string> {
   const host = hostIdOf(id)

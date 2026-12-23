@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import type { Importer } from '@orden/contracts'
 import { bringing, mcpImporting } from './bring'
 import { BROWSERS, type Preset, type PresetSetting } from './catalog'
@@ -82,7 +83,7 @@ class Setup {
     stepped(`setup-${this.step}`)
   }
   async look() {
-    void this.lookForMcp()
+    unawaited(this.lookForMcp())
     if (__AI__) {
       const { signInKind } = await import('./connect')
       this.signIns = (['claude', 'chatgpt', 'gemini'] as const).some((one) => signInKind(one))

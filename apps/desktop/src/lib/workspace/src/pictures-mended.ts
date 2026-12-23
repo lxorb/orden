@@ -65,7 +65,7 @@ export function mendWhenArrived(ws: HoldsNotes): void {
     const root = ws.activeSpace?.root
     const paths = [...waiting].filter((path) => root !== undefined && withinSpace(root, path) !== null)
     waiting.clear()
-    if (root !== undefined && paths.length) void mendPictures(ws, root, paths)
+    return root !== undefined && paths.length ? mendPictures(ws, root, paths) : undefined
   }, ARRIVALS_SETTLE)
   links.hearSaves((path, content, arrived) => {
     if (!arrived || !pictureLinks(content).some((link) => localPicture(link.target))) return

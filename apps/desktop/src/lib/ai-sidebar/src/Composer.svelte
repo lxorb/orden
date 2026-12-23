@@ -220,7 +220,7 @@
     const named = rowNamed(commands, typed.name)
     if (named?.row.available(chat.provider?.kind ?? 'compatible') !== true) return false
     chat.taken()
-    void named.row.run({
+    await named.row.run({
       args: typed.args,
       thread: chat.thread,
       panel: chat,

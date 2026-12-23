@@ -1,5 +1,5 @@
 import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
-import { err, failure, ok, type Result, turned, unlike } from '@orden/contracts'
+import { err, failure, ok, type Result, turned, unlike, unawaited } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
 import { oneAtATime } from '../../platform/src/api'
 import { TodoRecords, type TodoDisk, type TodoServer } from './records'
@@ -82,7 +82,7 @@ export class TodoStore {
     this.device = how.device
     this.owner = how.owner
     const opening = this.settled()
-    if (this.server) void this.exchange()
+    if (this.server) unawaited(this.exchange())
     return opening
   }
   private settled(owner = this.owner): Promise<void> {

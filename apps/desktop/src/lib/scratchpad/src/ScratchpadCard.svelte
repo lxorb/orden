@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { unawaited } from '@orden/contracts'
   import { createEditor, EditorView, flushTableEdits, letGo, setNoteIndex } from '@orden/editor'
   import { onMount } from 'svelte'
   import { followHref, followNoteFrom, notices, workspace } from '../../workspace/src/api'
@@ -35,7 +36,7 @@
       }
       if (!held) {
         shown.hide()
-        void notices().then((one) => one.unread.there(at))
+        unawaited(notices().then((one) => one.unread.there(at)))
         return
       }
       path = at

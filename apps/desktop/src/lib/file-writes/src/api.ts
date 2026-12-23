@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { links } from '../../link-index/src/api'
 import { hearNoteWrites, landedAt, invoke, oneWriteAt, writeBytesOver, writeNoteNew } from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
@@ -67,7 +68,7 @@ export async function writeNewNote(path: string, content: string): Promise<strin
 async function told(made: string, content: string) {
   links.noteSaved(made, content)
   await hearing?.made(made)
-  void wroteHere(made)
+  unawaited(wroteHere(made))
 }
 function besideNote(notePath: string, relative: string): string {
   const parts = notePath.split(/[/\\]/).slice(0, -1)

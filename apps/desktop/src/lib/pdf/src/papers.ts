@@ -3,7 +3,7 @@ import { holderOf, paperOf } from '@orden/markdown/pages'
 import type { Hit, Matcher } from '@orden/scan/search/match'
 import type { PapersHeld } from '@orden/scan/search/warmth'
 import { unawaited } from '@orden/contracts'
-import { folderOf, forReader, pathKey, pathKeys, afterQuiet } from '../../platform/src/api'
+import { folderOf, forReader, pathKey, pathKeys, afterQuiet, oneAtATime } from '../../platform/src/api'
 import { forgetPaperText, keepPaperText, paperFiles, paperText, paperTextOf } from './text-cache'
 
 interface Paper {
@@ -11,14 +11,14 @@ interface Paper {
   modified: number
   pages: Map<number, string>
   characters: number
-  unwritten: boolean
+  unwritten: number
 }
 const held = new Map<string, Paper>()
 const IN_MEMORY = 4_000_000
 const SETTLE = 1500
 const WINDOW = 180
 const BEFORE = 60
-const writing = afterQuiet(() => void writePapers(), SETTLE)
+const soon = afterQuiet(() => writePapers(), SETTLE)
 let hydrated: { root: string; at: number; done: Promise<void> } | null = null
 let listing: {
   root: string
@@ -67,7 +67,7 @@ export function paperOpened(path: string, hash: string, modified: number): void 
 function paperAt(path: string): Paper {
   const found = held.get(path)
   if (found) return found
-  const made: Paper = { hash: '', modified: 0, pages: new Map(), characters: 0, unwritten: false }
+  const made: Paper = { hash: '', modified: 0, pages: new Map(), characters: 0, unwritten: 0 }
   held.set(path, made)
   return made
 }
@@ -78,19 +78,20 @@ export function paperRead(path: string, page: number, runs: readonly string[]): 
   if (was === text) return
   paper.pages.set(page, text)
   paper.characters += text.length - (was?.length ?? 0)
-  paper.unwritten = true
+  paper.unwritten += 1
   hold()
   told()
-  writing()
+  soon()
 }
-export async function writePapers(): Promise<void> {
-  writing.cancel()
+export const writePapers = oneAtATime(async () => {
+  soon.cancel()
   for (const [path, paper] of held) {
     if (!paper.unwritten || !paper.hash || !paper.pages.size) continue
-    paper.unwritten = false
+    const changes = paper.unwritten
     await keepPaperText(paperTextOf(path, paper.hash, paper.modified, paper.pages))
+    paper.unwritten -= changes
   }
-}
+})
 export function papersListed(root: string, modified: Map<string, number>, walked?: Walked | null): void {
   listing = {
     root,
@@ -139,7 +140,7 @@ export async function papersFor(root: string): Promise<void> {
         paper.modified = record.modified
         for (const [page, text] of record.pages) paper.pages.set(page, text)
         paper.characters = record.characters
-        paper.unwritten = false
+        paper.unwritten = 0
       }
       told()
     } finally {
@@ -180,14 +181,15 @@ export function paperMoved(from: string, to: string): void {
     const paper = held.get(path)
     if (!paper) continue
     held.delete(path)
-    held.set(to + path.slice(from.length), { ...paper, unwritten: true })
+    held.set(to + path.slice(from.length), { ...paper, unwritten: paper.unwritten + 1 })
     if (!same) void forgetPaperText(path)
   }
   letGo(from)
   if (!same) void moveStored(from, to, new Set(moving))
   if (!moving.length) return
   told()
-  void writePapers()
+  soon()
+  soon.flush()
 }
 async function moveStored(from: string, to: string, moved: ReadonlySet<string>): Promise<void> {
   for (const file of await paperFiles()) {
@@ -281,5 +283,5 @@ export function forgetPapers(): void {
   listing = null
   letGone.clear()
   walking = 0
-  writing.cancel()
+  soon.cancel()
 }

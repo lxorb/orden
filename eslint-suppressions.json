@@ -8,15 +8,5 @@
     "orden/deep-lists": {
       "count": 1
     }
-  },
-  "apps/desktop/src/lib/terminal/src/rename.ts": {
-    "orden/floating-command": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/terminal/src/sessions.svelte.ts": {
-    "orden/floating-command": {
-      "count": 2
-    }
   }
 }

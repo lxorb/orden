@@ -1,4 +1,4 @@
-import { ChangedSince, type Saved, wasOf } from '@orden/contracts'
+import { ChangedSince, type Saved, unawaited, wasOf } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
 import { applied, appliedToFile, type Edit, reverse } from '@orden/scan/search/replace'
 import { inEditorCount, type NoteDoc, unixLines, wroteHere } from '../../documents/src/api'
@@ -57,7 +57,7 @@ export async function changeText(
         await writeInTurn(path, words, wasOf(read))
       })
       links.noteSaved(path, words)
-      void wroteHere(path)
+      unawaited(wroteHere(path))
       return made
     }).catch((error: unknown) => {
       if (error instanceof ChangedSince && tries < TRIES) return null

@@ -45,7 +45,7 @@ function onOff(args: string): boolean | undefined {
   const word = args.trim().toLowerCase()
   return word === 'on' ? true : word === 'off' ? false : undefined
 }
-type Run = (context: CommandContext, host: Host) => void | Promise<void>
+type Run = (context: CommandContext, host: Host) => unknown
 function inMode(mode: Mode): Run {
   return ({ args, panel }) => {
     panel.setMode(mode)
@@ -130,10 +130,10 @@ const RUNS: Record<string, Run> = {
   'add-space': ({ args }, host) => mention(host, args),
   skills: ({ args, thread }, host) => skills(host, thread, args),
   mcp: () => settingsWindow().show('agents'),
-  shorter: () => void rewrite('shorter'),
-  longer: () => void rewrite('longer'),
-  fix: () => void rewrite('grammar'),
-  translate: ({ args }) => void rewrite('translate', args),
+  shorter: () => rewrite('shorter'),
+  longer: () => rewrite('longer'),
+  fix: () => rewrite('grammar'),
+  translate: ({ args }) => rewrite('translate', args),
   explain: ({ thread }, host) => explain(host, thread),
   summarize: ({ args, thread }, host) => summarize(host, thread, args),
   review: ({ args, thread }, host) => review(host, thread, args),

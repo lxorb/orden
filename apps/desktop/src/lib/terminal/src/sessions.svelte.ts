@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import type { Usage } from '@orden/online/load'
 import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -659,7 +660,7 @@ class Session implements Fronted, Taker {
     if (instead && instead.id !== tried) {
       this.respec({ ...spec, shell: instead.id })
       if (!spec.name) this.tab.name = shellName(instead)
-      void this.start()
+      unawaited(this.start())
       return
     }
     this.shell = { is: 'exited', run: null, code: -1 }

@@ -1,4 +1,4 @@
-import { askSheet } from '@orden/contracts'
+import { askSheet, unawaited } from '@orden/contracts'
 
 class PdfAsk {
   open = $state(false)
@@ -6,7 +6,7 @@ class PdfAsk {
   ask(): Promise<boolean> {
     this.answered?.(false)
     this.open = true
-    void askSheet('export')
+    unawaited(askSheet('export'))
     return new Promise((resolve) => (this.answered = resolve))
   }
   answer(go: boolean) {

@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { type Event, type Kept, type Logged, type Message, metaWith, type Who } from '@orden/chats'
 import { MOST_BEHIND, MOST_PAGE } from '@orden/chats/limits'
 import {
@@ -111,7 +112,7 @@ export class ChatEngine {
     }
     await this.cache.write(changes)
     this.say({ t: 'list' })
-    void this.catchUpAll()
+    unawaited(this.catchUpAll())
     return true
   }
   async catchUpAll(): Promise<void> {
@@ -153,7 +154,7 @@ export class ChatEngine {
         await this.folded(chat, page.events, page.upto)
         if (!page.more || chat.seq === was) return
       }
-      void this.sync(id)
+      unawaited(this.sync(id))
     })
   }
   heard(id: string, events: readonly Logged[]): Promise<void> {
@@ -162,7 +163,7 @@ export class ChatEngine {
       const first = events[0]
       if (!first) return
       if (first.seq > chat.seq + 1 || (chat.seq === 0 && !chat.complete)) {
-        void this.sync(id)
+        unawaited(this.sync(id))
         return
       }
       await this.folded(chat, events)
@@ -307,7 +308,7 @@ export class ChatEngine {
       if (took && held?.row) held.row = { ...held.row, ...event.change }
       await this.drop([id])
       this.say({ t: 'list' })
-      void this.refresh().catch(() => false)
+      unawaited(this.refresh().catch(() => false))
     }
     return true
   }
@@ -330,7 +331,7 @@ export class ChatEngine {
     await this.cache.write([{ t: 'queue', row }, ...over])
     this.outbox = [...this.outbox.filter((one) => one.id !== row.id), row]
     this.say({ t: 'outbox', chat })
-    void this.flush(chat)
+    unawaited(this.flush(chat))
   }
   rowsAbout(chat: string, message: string): readonly OutboxRow[] {
     return this.pending(chat).filter(
@@ -382,7 +383,7 @@ export class ChatEngine {
     await this.cache.write(changes)
     for (const chat of chats) {
       this.say({ t: 'outbox', chat })
-      void this.flush(chat)
+      unawaited(this.flush(chat))
     }
   }
   async flushAll(): Promise<void> {

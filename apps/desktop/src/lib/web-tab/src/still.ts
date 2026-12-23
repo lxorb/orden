@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { invoke } from '../../platform/src/api'
 import { type Page, type pages as Pages, sceneOf } from './pages.svelte'
 import type { Rect } from './placing'
@@ -68,7 +69,7 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
   if (drawn && page.shot === picture && page.watched === 'sharp' && scene === sceneOf(page)) {
     page.under = { picture, scene }
   }
-  void pages.settle(tabId, page)
+  unawaited(pages.settle(tabId, page))
 }
 async function calm(): Promise<void> {
   if (typeof document === 'undefined' || typeof document.getAnimations !== 'function') return

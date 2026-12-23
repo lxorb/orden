@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { log, isNumber, isRecord, isString, invoke, isDesktop, isNative, waited } from '../../platform/src/api'
 import { GIVE_UP, settleUp, wordsKept, writeOwed, written } from '../../parting/src/api'
@@ -47,7 +48,7 @@ export async function stageUpdate(channel: Channel): Promise<string | null> {
     const { Update } = await import('@tauri-apps/plugin-updater')
     const update = new Update(one)
     if (await managedBy()) {
-      void update.close().catch(() => undefined)
+      unawaited(update.close().catch(() => undefined))
       if (update.version === announced) return null
       announced = update.version
       return update.version

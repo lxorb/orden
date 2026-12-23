@@ -56,9 +56,9 @@ interface Writes {
 }
 export const IN_THE_AIR_AT_MOST = 10_000
 export class Saving {
-  private readonly soon = afterQuiet(() => void this.saveWaiting(), SAVE_DELAY)
+  private readonly soon = afterQuiet(() => this.saveWaiting(), SAVE_DELAY)
   private readonly retry = afterQuiet(
-    () => void this.saveWaiting(),
+    () => this.saveWaiting(),
     () =>
       saveRetryDelay(
         [...this.steps.values()].reduce((least, { failed }) => Math.min(least, failed?.times ?? least), Infinity),

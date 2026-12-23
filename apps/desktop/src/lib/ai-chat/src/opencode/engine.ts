@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import type { Draft, Engine, EngineEvent, ModelInfo, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
@@ -276,7 +277,7 @@ export function createOpenCodeEngine(
       const how = { agent: agentOf(thread), system, ...modelOf(thread.model) }
       await Promise.race([wiring.prompt(session, userStep(message).text, how), ended])
       if (halting()) stop()
-      void look()
+      unawaited(look())
       const end = await ended
       sync()
       return finish(end.stop, end.error)

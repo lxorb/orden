@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { MOST_BODY } from '@orden/chats/limits'
 import { chatPushLinkOf } from '@orden/chats/push'
 import { untrack } from 'svelte'
@@ -24,7 +25,7 @@ function waits(error: unknown): false {
 async function eachReply(holds: Holds): Promise<void> {
   const [read, taken] = [method('replies'), method('replyTaken')]
   if (!read || !taken) return
-  void frameWord()
+  unawaited(frameWord())
   const said = await wordSaid()
   const replies = parsed(read(said))
   for (const one of Array.isArray(replies) ? replies : []) {

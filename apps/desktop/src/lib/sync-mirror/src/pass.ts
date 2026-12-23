@@ -51,7 +51,7 @@ import {
 import { isGone, letGoOf, present, Root } from './standing'
 import { type Folded, foldWebCopies } from './web-copies'
 import { NotWritten, removedAsRead, renaming } from './write-down'
-import { absurd, askSheet, ChangedSince, type Entry, isUntouchedWelcome, needPort } from '@orden/contracts'
+import { absurd, askSheet, ChangedSince, type Entry, isUntouchedWelcome, needPort, unawaited } from '@orden/contracts'
 
 function ordered<T extends { path: string }>(
   notes: readonly T[],
@@ -991,7 +991,7 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
   const all = look.seen.all.filter((one) => !underUnread(one.at, unread))
   const waits = unsettled.get(mirror) ?? new Set<string>()
   const everything = all.filter((one) => !inForeignCopy(one.at))
-  if (everything.length < all.length) void askSheet('sync-mark')
+  if (everything.length < all.length) unawaited(askSheet('sync-mark'))
   const folded = await foldWebCopies(everything)
   for (const one of folded) sending.folded?.(one)
   const listed = everything.filter((one) => !folded.some((fold) => fold.gone === one.path))

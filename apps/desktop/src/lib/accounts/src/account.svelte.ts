@@ -1,5 +1,5 @@
 import { untrack } from 'svelte'
-import { portOf } from '@orden/contracts'
+import { portOf, unawaited } from '@orden/contracts'
 import { api, ApiError, BASE, fromServer, SignIn } from './client'
 import type { Presence } from './face'
 import type { Account, Guest, RemoteSpace } from './routes'
@@ -238,7 +238,7 @@ class Holder {
       if (!this.user) this.heardNoAccount()
       else if (!this.settling && storedText(UNSETTLED) === this.user.id) {
         this.settling = true
-        void this.follow(token, this.user.id)
+        unawaited(this.follow(token, this.user.id))
       }
     } catch (error) {
       if (!rejected(error)) return false

@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { identifier, invoke, isDesktop } from '../../../platform/src/api'
 import { Channel } from '../../../crate/src/api'
 import type { Ask } from '../complete'
@@ -142,6 +143,6 @@ async function askInSession(kind: Exclude<LocalKind, 'claude-code'>, login: stri
     return listening.finish(await ended)
   } finally {
     ask.signal?.removeEventListener('abort', stop)
-    void session.close()
+    unawaited(session.close())
   }
 }
