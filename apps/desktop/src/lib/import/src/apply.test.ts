@@ -69,6 +69,13 @@ vi.mock('../../workspace/src/api', () => ({
     activeSpace: { root: '/Space' },
     files: [],
     undone: { record: (action: unknown) => void recorded.push(action) },
+    pageNoteForPdf: (path: string) => {
+      const note = path.replace(/\.pdf$/, '.pages')
+      kept.set(note, new TextEncoder().encode('{}'))
+      kept.set(`${note}.pdf`, kept.get(path) ?? new Uint8Array())
+      kept.delete(path)
+      return Promise.resolve(note)
+    },
     itemMeta: { set: (path: string, patch: unknown) => void described.push([path, patch]) },
     loadTree: () => Promise.resolve(),
     fileCame: (path: string) => {
@@ -855,6 +862,21 @@ describe('a notebook and its paper', () => {
     expect(pathsOf(landed)).toEqual(['/Other/Report.pages 2.pdf'])
   })
 })
+test('a paper brought in as a notebook is claimed as both its files, and one that already stood is left a paper', async () => {
+  const paper = (path: string): Planned => ({ kind: 'file', path, bytes: Uint8Array.from([1]), pages: true })
+  kept.set('/Space/Mine.pdf', Uint8Array.from([1]))
+  const landed = await applyImport(planOf([paper('Mine.pdf'), paper('New.pdf')]), { root: '/Space', folder: '' })
+  expect(pathsOf(landed)).toEqual(['/Space/Mine.pdf', '/Space/New.pages'])
+  expect(recorded).toMatchObject([
+    {
+      paths: ['/Space/New.pages'],
+      wrote: {
+        '/Space/New.pages': [await sha256('{}')],
+        '/Space/New.pages.pdf': [await sha256(Uint8Array.from([1]))],
+      },
+    },
+  ])
+})
 describe('a path no space would take', () => {
   const target = { root: '/Work', folder: '' }
   test('is refused before a single file is written, when it climbs out', async () => {
@@ -906,7 +928,7 @@ test('an import that fails partway is still one thing to undo for what it wrote'
     {
       kind: 'import',
       paths: ['/Space/A.md', '/Space/B.md'],
-      wrote: { '/Space/A.md': await sha256('a'), '/Space/B.md': await sha256('b') },
+      wrote: { '/Space/A.md': [await sha256('a')], '/Space/B.md': [await sha256('b')] },
     },
   ])
 })

@@ -89,7 +89,7 @@ vi.mock('../../workspace/src/api', () => {
   }
 })
 const { landZen } = await import('./zen-landing')
-const arriving = (): Arriving => ({ made: [], landed: [], failed: [], lost: [] })
+const arriving = (): Arriving => ({ made: [], mine: [], landed: [], failed: [], lost: [] })
 let told = arriving()
 const PROFILE = {
   name: 'Default (release)',

@@ -15,6 +15,7 @@
     "accounts",
     "handoff",
     "link-format",
+    "file-undo",
     "file-writes",
     "shortcuts",
     "workspace",

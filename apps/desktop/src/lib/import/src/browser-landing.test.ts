@@ -99,7 +99,7 @@ const ENGINES = {
   engines: [{ id: 'ddg', _name: 'DuckDuckGo', _isConfigEngine: true, _metaData: {} }],
   metaData: { appDefaultEngineId: 'google', defaultEngineId: 'ddg' },
 }
-const arriving = (): Arriving => ({ made: [], landed: [], failed: [], lost: [] })
+const arriving = (): Arriving => ({ made: [], mine: [], landed: [], failed: [], lost: [] })
 let told = arriving()
 const FIREFOX: BrowserProfile = {
   browser: 'firefox',

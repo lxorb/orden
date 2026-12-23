@@ -54,7 +54,7 @@ export type FileAction =
       kind: 'replace'
       notes: { path: string; content: string; after: string; edits: Edit[]; taken?: string; down?: boolean }[]
     }
-  | { kind: 'import'; paths: string[]; wrote: Record<string, string> }
+  | { kind: 'import'; paths: string[]; wrote: Record<string, string[]> }
   | { kind: 'copy'; made: Copied[] }
   | {
       kind: 'archive' | 'unarchive'

@@ -1,4 +1,5 @@
 import { oneEdit } from '@orden/markdown/edits'
+import { pairOf } from '@orden/markdown/pages'
 import { freePath } from '@orden/markdown/paths'
 import {
   movedTo,
@@ -10,7 +11,6 @@ import {
   within,
   invoke,
   log,
-  look,
   quietly,
   readText,
   removeTaking,
@@ -45,6 +45,7 @@ export interface PutsBack extends HoldsOpen {
   readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   bin(path: string, isFolder: boolean, how?: Binning): Promise<Kept | null>
   takesWritesAt(...paths: string[]): Promise<boolean>
+  savedUnder(paths: readonly string[]): Promise<void>
 }
 export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promise<void> {
   const action = ws.undone.last
@@ -180,20 +181,17 @@ function shownOf(action: FileAction): string {
   if (action.kind === 'move' || action.kind === 'rename') return `${action.from} -> ${action.to}`
   return ''
 }
-async function unimport(ws: PutsBack, action: Extract<FileAction, { kind: 'import' }>) {
-  for (const path of action.paths) {
-    const wrote = action.wrote[path]
-    if (wrote === undefined) {
-      const kept = await ws.bin(path, false, { madeHere: true }).catch(() => false as const)
-      if (kept !== false) await ws.fileGone(path, 'file', kept?.trashId ?? kept?.back)
-      continue
-    }
-    const now = await look(path)
-    if (now.kind !== 'text' || (await sha256(now.text)) !== wrote) continue
-    const gone = await removeTaking(path, now)
-      .then(() => true)
-      .catch(() => false)
-    if (gone) await ws.fileGone(path, 'file')
+export async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { kind: 'import' }>) {
+  await ws.savedUnder(paths)
+  const asLanded = async (path: string) => {
+    const read = await invoke<ArrayBuffer | number[]>('read_file', { path }).catch(() => null)
+    return read && (wrote[path] ?? []).includes(await sha256(new Uint8Array(read)))
+  }
+  for (const path of paths) {
+    const pair = pairOf(path)
+    if (!(await asLanded(path)) || (pair !== null && (await asLanded(pair)) === false)) continue
+    const kept = await ws.bin(path, false, { madeHere: true }).catch(() => false as const)
+    if (kept !== false) await ws.fileGone(path, 'file', kept?.trashId ?? kept?.back)
   }
 }
 async function uncopy(ws: PutsBack, action: Extract<FileAction, { kind: 'copy' }>) {

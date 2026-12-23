@@ -40,6 +40,10 @@ vi.mock('../../platform/src/tauri', () => ({
       disk.set(name, content)
       return Promise.resolve(name.slice(name.lastIndexOf('/') + 1))
     }
+    if (command === 'read_file') {
+      const held = disk.get(path)
+      return held === undefined ? Promise.reject(new Error('gone')) : Promise.resolve(new TextEncoder().encode(held))
+    }
     if (command === 'read_note') return Promise.resolve(disk.get(path) ?? '')
     if (command === 'file_stamp') return Promise.resolve(disk.has(path) ? { modified: 0 } : '')
     return Promise.resolve('')
@@ -78,7 +82,9 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
       const { invoke } = await import('../../platform/src/tauri')
       await invoke('rename_note', { from, to })
     },
+    savedUnder: () => Promise.resolve(),
     bin: (path: string, folder: boolean) => {
+      if (refused.has(`bin ${path}`)) return Promise.reject(new Error(`${path} will not budge`))
       told.push(folder ? `binned folder ${path}` : `binned ${path}`)
       trashed.set(`t-${path}`, path)
       return Promise.resolve({ content: '# new', trashId: `t-${path}` })
@@ -195,45 +201,32 @@ describe('a replacement put back', () => {
   })
 })
 describe('an import taken back', () => {
-  const hashOf = async (words: string) => (await import('../../platform/src/bytes')).sha256(words)
-  test('steps over the one file that will not go and removes the rest', async () => {
-    refused.add('delete_note /s/b.md')
-    for (const path of ['/s/a.md', '/s/b.md', '/s/c.md']) disk.set(path, '# imported')
-    const wrote = await hashOf('# imported')
-    const ws = store({
-      kind: 'import',
-      paths: ['/s/a.md', '/s/b.md', '/s/c.md'],
-      wrote: { '/s/a.md': wrote, '/s/b.md': wrote, '/s/c.md': wrote },
-    })
+  const landed = async (files: Record<string, string>) => {
+    const { sha256 } = await import('../../platform/src/bytes')
+    const wrote: Record<string, string[]> = {}
+    for (const [path, words] of Object.entries(files)) {
+      disk.set(path, words)
+      wrote[path] = [await sha256(words)]
+    }
+    return store({ kind: 'import', paths: Object.keys(files), wrote })
+  }
+  test('steps over the one file that will not go and sends the rest to the trash', async () => {
+    refused.add('bin /s/b.md')
+    const ws = await landed({ '/s/a.md': '# a', '/s/b.md': '# b', '/s/paper.pdf': '%PDF' })
     await undoLastFileAction(ws)
-    expect(sent.filter((one) => one.command === 'delete_note').map((one) => one.path)).toEqual([
-      '/s/a.md',
-      '/s/b.md',
-      '/s/c.md',
-    ])
-    expect(told).toEqual(['gone /s/a.md', 'gone /s/c.md'])
+    expect(told).toEqual(['binned /s/a.md', 'gone /s/a.md', 'binned /s/paper.pdf', 'gone /s/paper.pdf'])
+    expect(backs).toEqual(['t-/s/a.md', 't-/s/paper.pdf'])
     expect(ws.undone.stack).toEqual([])
   })
-  test('and keeps a note that has been written in since', async () => {
-    disk.set('/s/a.md', '# imported')
-    disk.set('/s/b.md', '# imported\n\na week of notes')
-    const wrote = await hashOf('# imported')
-    const ws = store({
-      kind: 'import',
-      paths: ['/s/a.md', '/s/b.md'],
-      wrote: { '/s/a.md': wrote, '/s/b.md': wrote },
-    })
+  test('and keeps what has been written in since: a note, a paper, and a notebook with the paper it is drawn on', async () => {
+    const paper = { '/s/Notes.pages': '{}', '/s/Notes.pages.pdf': '%PDF' }
+    const ws = await landed({ '/s/a.md': '# a', '/s/b.md': '# b', '/s/c.pdf': '%PDF', ...paper })
+    disk.set('/s/b.md', '# b\n\na week of notes')
+    disk.set('/s/c.pdf', '%PDF highlighted')
+    disk.set('/s/Notes.pages', '{"ink":[]}')
     await undoLastFileAction(ws)
-    expect(sent.filter((one) => one.command === 'delete_note').map((one) => one.path)).toEqual(['/s/a.md'])
-    expect(told).toEqual(['gone /s/a.md'])
+    expect(told).toEqual(['binned /s/a.md', 'gone /s/a.md'])
     expect(ws.undone.stack).toEqual([])
-  })
-  test('and sends what it cannot compare to the trash', async () => {
-    const ws = store({ kind: 'import', paths: ['/s/paper.pdf'], wrote: {} })
-    await undoLastFileAction(ws)
-    expect(sent.filter((one) => one.command === 'delete_note')).toEqual([])
-    expect(told).toEqual(['binned /s/paper.pdf', 'gone /s/paper.pdf'])
-    expect(backs).toEqual(['t-/s/paper.pdf'])
   })
 })
 describe('a copy taken back', () => {

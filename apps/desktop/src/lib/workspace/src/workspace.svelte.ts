@@ -3314,6 +3314,12 @@ class Workspace {
     if (this.undone.idle && (!only || only === last)) this.foresee(last)
     return this.undone.turn(async () => (await import('./undoing')).undoLastFileAction(this, only))
   }
+  takeBack(action: Extract<FileAction, { kind: 'import' }>): Promise<void> {
+    return this.undone.turn(async () => {
+      await (await import('./undoing')).unimport(this, action)
+      this.undone.giveUp(action)
+    })
+  }
   private foresee(action: FileAction | undefined) {
     const tree = this.diskTree
     if (!action || !tree) return

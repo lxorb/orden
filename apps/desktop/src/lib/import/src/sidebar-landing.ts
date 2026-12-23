@@ -3,7 +3,7 @@ import { readShortcut } from '@orden/scan/shortcut'
 import { type Space, workspace } from '../../workspace/src/api'
 import { applyImport, UNWRITABLE } from './apply'
 import { nameKey } from './names'
-import type { Planned, Trouble } from './plan'
+import type { Planned } from './plan'
 import type { Arriving } from './run.svelte'
 import type { SpacePlan } from './sidebar-plan'
 
@@ -36,9 +36,14 @@ async function landSpace(plan: SpacePlan, told: Arriving): Promise<Space | null>
   if (workspace.activeSpaceId !== space.id) await workspace.selectSpace(space.id)
   const root = space.root
   const files = held ? await unseen(root, plan.files) : plan.files
-  const onFailed = (trouble: Trouble) => void told.failed.push(trouble)
-  const landed = files.length ? await applyImport({ files }, { root, folder: '' }, { onFailed }) : []
-  told.landed.push(...landed)
+  const into = { root, folder: '' }
+  const landed = files.length
+    ? await applyImport({ files }, into, {
+        onStart: (mine) => void told.mine.push(mine),
+        onLanded: (one) => void told.landed.push(one),
+        onFailed: (trouble) => void told.failed.push(trouble),
+      })
+    : []
   const went = new Map(landed.map((one) => [one.from, relativeTo(root, one.path)]))
   const at = (folder: string) => (folder ? joinPath(root, folder) : root)
   if (!held) {

@@ -1,4 +1,4 @@
-import { invoke, readDisk } from '../../platform/src/api'
+import { invoke, readDisk, sha256 } from '../../platform/src/api'
 import type { Planned } from './plan'
 
 const encoder = new TextEncoder()
@@ -14,12 +14,16 @@ async function holds(path: string, wanted: Uint8Array): Promise<boolean> {
     if (piece.length < PIECE) return true
   }
 }
+async function formsOf(file: Planned): Promise<Uint8Array[]> {
+  if (file.kind === 'file') return [file.bytes]
+  const lifted = (await import('@orden/scan/own-keys')).ownKeysTaken(file.text)
+  return [file.text, ...(lifted ? [lifted.text] : [])].map((text) => encoder.encode(text))
+}
+export const hashesOf = async (file: Planned): Promise<string[]> => Promise.all((await formsOf(file)).map(sha256))
 export async function sameAs(file: Planned, path: string): Promise<boolean | null> {
   try {
-    if (file.kind === 'file') return await holds(path, file.bytes)
-    if (await holds(path, encoder.encode(file.text))) return true
-    const lifted = (await import('@orden/scan/own-keys')).ownKeysTaken(file.text)
-    return lifted !== null && (await holds(path, encoder.encode(lifted.text)))
+    for (const form of await formsOf(file)) if (await holds(path, form)) return true
+    return false
   } catch {
     return null
   }

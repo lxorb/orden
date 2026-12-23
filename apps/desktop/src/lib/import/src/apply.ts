@@ -14,11 +14,12 @@ import {
   shownName,
 } from '../../platform/src/api'
 import { holderOf, pairOf, paperOf } from '@orden/markdown/pages'
+import type { FileAction } from '../../file-undo/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeFresh, writeNewNote } from '../../file-writes/src/api'
 import { nameKey } from './names'
 import type { ImportPlan, Planned, Trouble } from './plan'
-import { sameAs } from './verify'
+import { hashesOf, sameAs } from './verify'
 import { troubleOf } from './trouble'
 import type { Times } from './sources'
 import { baseFollowed, basesFollowed, calledBy, canvasFollowed, isBase, isCanvas, linksFollowed } from './rewrite'
@@ -34,7 +35,9 @@ export interface Landed {
   path: string
   fresh: boolean
 }
+export type Imported = Extract<FileAction, { kind: 'import' }>
 export interface Writing {
+  onStart?: (mine: Imported) => void
   onLanded?: (one: Landed) => void
   onFailed?: (trouble: Trouble) => void
   stopped?: () => boolean
@@ -45,7 +48,8 @@ export async function applyImport(plan: Files, target: ImportTarget, options: Wr
   if (!canWriteAt(into)) throw new Error(UNWRITABLE)
   const { files, standing } = await placedOnDisk(plan, target)
   const landed: Landed[] = []
-  const wrote: Record<string, string> = {}
+  const mine: Imported = { kind: 'import', paths: [], wrote: {} }
+  options.onStart?.(mine)
   try {
     for (const [at, file] of files.entries()) {
       if (options.stopped?.()) break
@@ -55,9 +59,8 @@ export async function applyImport(plan: Files, target: ImportTarget, options: Wr
       try {
         const made =
           there ?? (file.kind === 'note' ? await writeNewNote(wanted, file.text) : await writeFresh(wanted, file.bytes))
-        if (file.kind === 'note' && !there) wrote[made] = await sha256(file.text)
         if (file.times && !there) await stamped(made, file.times)
-        const path = file.kind === 'file' && file.pages ? ((await workspace.pageNoteForPdf(made)) ?? made) : made
+        const path = there ?? (await claimed(mine, file, made))
         const one = { from, file, path, fresh: !there }
         landed.push(one)
         options.onLanded?.(one)
@@ -68,7 +71,7 @@ export async function applyImport(plan: Files, target: ImportTarget, options: Wr
     }
   } finally {
     const fresh = landed.filter((one) => one.fresh).map((one) => one.path)
-    if (fresh.length) await told(fresh, wrote)
+    if (mine.paths.length) await told(fresh, mine)
   }
   return landed
 }
@@ -80,8 +83,24 @@ const stamped = (path: string, { modified, created }: Times) =>
   invoke('set_file_times', { path, modified, created }).catch((error: unknown) => {
     log('warn', `import: ${path} keeps the time it was written, not its own: ${String(error)}`)
   })
-async function told(paths: string[], wrote: Record<string, string>) {
-  workspace.undone.record({ kind: 'import', paths, wrote })
+async function claimed(mine: Imported, file: Planned, made: string): Promise<string> {
+  const hashes = await hashesOf(file)
+  mine.wrote[made] = hashes
+  mine.paths.push(made)
+  if (file.kind === 'note' || !file.pages) return made
+  const beside = holderOf(made) ?? made.replace(/\.pdf$/i, '.pages')
+  const stood = await onDisk(beside)
+  const note = await workspace.pageNoteForPdf(made)
+  if (!note) return made
+  const paper = paperOf(note)
+  const own = stood && note === beside ? paper : note
+  mine.wrote[note] = own === note ? [await sha256(new Uint8Array(await invoke('read_file', { path: note })))] : []
+  mine.wrote[paper] = hashes
+  mine.paths = [...mine.paths.filter((path) => path !== made), own]
+  return note
+}
+async function told(paths: string[], mine: Imported) {
+  workspace.undone.record(mine)
   for (const path of paths) await workspace.fileCame(path, 'file')
   await workspace.loadTree()
   const { sync } = await import('../../sync-store/src/api')
@@ -99,6 +118,7 @@ function judged(files: readonly Planned[]): Planned[] {
 }
 export const UNWRITABLE = 'That import could not be written.'
 const ESCAPING = 'That import would have landed outside the space, so nothing was written.'
+const AT_ONCE = 32
 interface Placed {
   files: Planned[]
   standing: ReadonlyMap<Planned, string>
@@ -118,17 +138,18 @@ async function placedOnDisk(plan: Files, target: ImportTarget): Promise<Placed> 
     const coming = new Set(files.map((file) => nameKey(file.path)))
     const standing = new Map<Planned, string>()
     const strangers: string[] = []
-    await Promise.all(
-      files.map(async (file) => {
-        const pair = pairOf(file.path)
-        const held = await there(file.path)
-        if (mine === null || mine.has(nameKey(file.path))) {
-          const same = await standsAt(file, at(file.path), held)
-          if (same) return void standing.set(file, same)
-        }
-        if (held || (pair !== null && !coming.has(nameKey(pair)) && (await there(pair)))) strangers.push(file.path)
-      }),
-    )
+    const looked = async (file: Planned) => {
+      const pair = pairOf(file.path)
+      const held = await there(file.path)
+      if (mine === null || mine.has(nameKey(file.path))) {
+        const same = await standsAt(file, at(file.path), held)
+        if (same) return void standing.set(file, same)
+      }
+      if (held || (pair !== null && !coming.has(nameKey(pair)) && (await there(pair)))) strangers.push(file.path)
+    }
+    for (let from = 0; from < files.length; from += AT_ONCE) {
+      await Promise.all(files.slice(from, from + AT_ONCE).map(looked))
+    }
     const settled = !taken.size || standing.size === mine?.size
     if (!strangers.length && settled) return { files, standing }
     for (const path of strangers) taken.add(path)

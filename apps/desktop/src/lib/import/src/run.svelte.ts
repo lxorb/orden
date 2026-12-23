@@ -15,7 +15,7 @@ import { writeFile } from '../../file-writes/src/api'
 import type { Tab } from '../../documents/src/api'
 import { busy, message } from '../../ui-kit/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
-import { applyImport, type Landed, UNWRITABLE } from './apply'
+import { applyImport, type Imported, type Landed, UNWRITABLE } from './apply'
 import { arrive } from './arrive'
 import { type Kept, keptText } from './kept'
 import { isHidden } from './names'
@@ -37,7 +37,7 @@ import {
 import { detect, readAs } from './read'
 import type { Source } from './sources'
 import { spelledAs } from './spelled'
-import { takenBack } from './taken-back'
+import { handedOn, takenBack } from './taken-back'
 import { verified } from './verify'
 
 interface Told {
@@ -59,6 +59,7 @@ export interface Bring extends Told {
 }
 export interface Arriving {
   made: Space[]
+  mine: Imported[]
   landed: Landed[]
   failed: Trouble[]
   lost: string[]
@@ -86,6 +87,7 @@ export class ImportRun {
   private halted = () => this.stopped
   private tab: Tab | null = null
   private readonly made: Space[] = []
+  private readonly mine: Imported[] = []
   private readonly landed: Landed[] = []
   private under = ''
   private readonly from = workspace.activeSpaceId
@@ -136,6 +138,7 @@ export class ImportRun {
     } finally {
       clearInterval(ticking)
       this.now = Date.now()
+      if (this.halted()) await this.undone()
     }
   }
   private async run(bring: Bring) {
@@ -162,7 +165,7 @@ export class ImportRun {
     this.enter('review')
   }
   private async landing(bring: Landing) {
-    const arriving: Arriving = { made: this.made, landed: this.landed, failed: [], lost: [] }
+    const arriving: Arriving = { made: this.made, mine: this.mine, landed: this.landed, failed: [], lost: [] }
     const first = await busy.run('Importing', () => bring.land(arriving))
     if (workspace.activeSpaceId !== first.id) await workspace.showSpace(first.id)
     this.space = first
@@ -227,6 +230,7 @@ export class ImportRun {
       { root: space.root, folder },
       {
         stopped: this.halted,
+        onStart: (mine) => void this.mine.push(mine),
         onLanded: (one) => {
           this.landed.push(one)
           this.rows = [...this.rows, { kind: one.file.kind === 'note' ? 'notes' : 'files', path: one.file.path }]
@@ -242,10 +246,10 @@ export class ImportRun {
   }
   private async checked() {
     this.enter('checking', this.landed.length)
-    for (const { file, path } of this.landed) {
+    for (const { file, path, fresh } of this.landed) {
       if (this.halted()) return
       this.current = file.path
-      const why = await verified(file, path)
+      const why = fresh ? await verified(file, path) : null
       if (why) this.rows = failing(this.rows, file.path, why)
       this.done += 1
     }
@@ -284,16 +288,24 @@ export class ImportRun {
   async cancel() {
     this.stopped = true
     await this.settled
-    await this.undone()
+    if (runs.has(this.id)) await inTurn(() => this.undone())
   }
   private async undone() {
-    runs.delete(this.id)
-    const made = this.made
-    const elsewhere = this.landed.filter((one) => one.fresh && !spaceHolding(made, one.path)).map((one) => one.path)
-    if (elsewhere.length) await takenBack(elsewhere, this.under)
+    if (!runs.delete(this.id)) return
+    const others = [...runs.values()]
+    const made = this.made.filter((space) => !others.some((run) => run.space?.id === space.id))
+    for (const mine of this.mine) {
+      mine.paths = mine.paths.filter((path) => !spaceHolding(made, path))
+      for (const run of others) run.inherit(mine)
+      await takenBack(mine, this.under)
+    }
     if (this.tab && !made.some((space) => space.id === this.space?.id)) workspace.close(this.tab.id, false)
     for (const space of made) await workspace.deleteSpace(space.id)
     await back(this.from, made)
+  }
+  private inherit(mine: Imported) {
+    const paths = handedOn(mine, this.landed)
+    if (paths.length) this.mine.push({ ...mine, paths })
   }
   async again() {
     await this.cancel()
@@ -318,14 +330,17 @@ export async function kept(tab: Tab) {
 }
 export const runs = new SvelteMap<string, ImportRun>()
 let turn: Promise<void> = Promise.resolve()
-export function startImport(bring: Brought): Promise<void> {
-  turn = turn.then(() => {
+function inTurn(work: () => Promise<void>): Promise<void> {
+  const going = turn.then(work)
+  turn = going.catch(quietly)
+  return going
+}
+export const startImport = (bring: Brought): Promise<void> =>
+  inTurn(() => {
     const run = new ImportRun(bring)
     runs.set(run.id, run)
     return run.start()
   })
-  return turn
-}
 export async function openAccess() {
   await invoke('open_full_disk_access').catch(() => undefined)
 }

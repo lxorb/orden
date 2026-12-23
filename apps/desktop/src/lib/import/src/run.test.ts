@@ -101,9 +101,13 @@ const ws = {
   bin: async (path: string) => {
     ws.binned.push(path)
     wrote.delete(path)
+    bytes.delete(path)
     return { content: '', trashId: `t-${path}` }
   },
   fileGone: async () => undefined,
+  takeBack: async (mine: { paths: string[] }) => {
+    for (const path of mine.paths) await ws.bin(path)
+  },
 }
 let unreadable = ''
 let garbled = ''
@@ -161,6 +165,7 @@ async function brought(sources: Source[], name = 'Brain') {
 }
 const VAULT = [file('.obsidian/app.json', '{}')]
 beforeEach(() => {
+  runs.clear()
   wrote.clear()
   said.clear()
   bytes.clear()
@@ -388,12 +393,57 @@ describe('an import into a space that is already there', () => {
   })
 })
 test('an import started while another runs waits for it, and both land', async () => {
-  runs.clear()
   const one = startImport({ name: 'One', label: 'one', read: async () => ({ sources: [file('One.md', 'one')] }) })
   const two = startImport({ name: 'Two', label: 'two', read: async () => ({ sources: [file('Two.md', 'two')] }) })
   await Promise.all([one, two])
   expect([...wrote].sort()).toEqual([`${ROOT}/One.md`, `${ROOT}/Two.md`])
   expect([...runs.values()].map((run) => run.phase)).toEqual(['review', 'review'])
+})
+describe('the same export brought into one folder twice', () => {
+  const ROOM = '/spaces/Mine'
+  const bring = () => ({
+    name: 'Notion',
+    label: 'my Notion export',
+    into: { root: ROOM, folder: 'In' },
+    read: async () => ({
+      plan: {
+        format: 'markdown' as const,
+        files: Array.from({ length: 40 }, (_, at) => ({
+          kind: 'note' as const,
+          path: `N${at}.md`,
+          text: 'words\n',
+          times: { modified: 1_000_000 },
+        })),
+        lost: [],
+      },
+    }),
+  })
+  const there = () => [...wrote].filter((one) => one.startsWith(ROOM)).length
+  beforeEach(() => {
+    ws.spaces.push({ id: 'mine', name: 'Mine', root: ROOM })
+  })
+  test('what the second found standing is its own once the first is cancelled, whatever its time', async () => {
+    await startImport(bring())
+    times.set(`${ROOM}/In/N0.md`, 9_000_000)
+    await startImport(bring())
+    const [one, two] = [...runs.values()]
+    expect(two?.tally).toEqual({ notes: 40, files: 0, skipped: 0, failed: 0 })
+    await one?.cancel()
+    expect(there()).toBe(40)
+    await two?.cancel()
+    expect(there()).toBe(0)
+  })
+  test('the first cancelled while it writes is all taken back before the second looks', async () => {
+    const first = startImport(bring())
+    const second = startImport(bring())
+    await vi.waitUntil(() => ([...runs.values()][0]?.done ?? 0) > 0 && there() > 5, { interval: 0 })
+    const [one] = [...runs.values()]
+    await Promise.all([one?.cancel(), first, second])
+    const [two] = [...runs.values()]
+    expect(two?.phase).toBe('review')
+    expect(two?.tally).toEqual({ notes: 40, files: 0, skipped: 0, failed: 0 })
+    expect(there()).toBe(40)
+  })
 })
 test('a file beside an export that its format does not read is listed as skipped', async () => {
   const run = await brought([file('Costs.csv', 'What,Euro\nTent,90'), file('Map.png', 'png')])
@@ -407,10 +457,11 @@ describe('a browser brought in', () => {
       label: 'Safari',
       land: async (told) => {
         told.made.push((await ws.addSpace('Safari')) as never)
-        told.landed.push(page('/spaces/Old/Later/Home.url'))
+        told.mine.push({ kind: 'import', paths: ['/spaces/Old/Later/Home.url'], wrote: {} })
         throw new Error('the disk is full')
       },
     })
+    runs.set(run.id, run)
     await run.start()
     expect(busy.trouble).toBe('the disk is full')
     expect(ws.deleted).toEqual(['new'])
@@ -427,7 +478,9 @@ describe('a browser brought in', () => {
       land: async (told) => {
         const space = await ws.addSpace('Safari')
         told.made.push(space as never)
-        told.landed.push(page(`${ROOT}/Favourites/Home.url`), page(`${HELD.root}/Read later.url`))
+        const landed = [page(`${ROOT}/Favourites/Home.url`), page(`${HELD.root}/Read later.url`)]
+        told.landed.push(...landed)
+        told.mine.push({ kind: 'import', paths: landed.map((one) => one.path), wrote: {} })
         told.lost.push('Saved tab groups stay in Safari')
         return space as never
       },
