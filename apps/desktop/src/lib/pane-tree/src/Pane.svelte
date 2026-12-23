@@ -24,23 +24,12 @@
     dropOver,
     isTreeDrag,
     whileHere,
-    message,
-    busy,
     viewport,
     paneCorners,
     reloading,
     Unloaded,
   } from '../../ui-kit/src/api'
-  import {
-    alone,
-    followHref,
-    followNote,
-    tabOverview,
-    workspace,
-    pull,
-    storeAttachment,
-    storeImage,
-  } from '../../workspace/src/api'
+  import { alone, followHref, followNote, tabOverview, workspace, pull, fileInto } from '../../workspace/src/api'
   import type { Tab } from '../../documents/src/api'
   import {
     type Pane,
@@ -68,7 +57,7 @@
   import { links, notePicture } from '../../link-index/src/api'
   import { placement } from './placement.svelte'
   import { rooms, working } from '../../collab/src/api'
-  import { commandRowsLoaded, type OpenHow, sayNotice, unawaited } from '@orden/contracts'
+  import { commandRowsLoaded, type OpenHow } from '@orden/contracts'
   import {
     drawnAs,
     emptySurface,
@@ -82,7 +71,6 @@
   import { pageLock } from '../../page-lock/src/api'
   import { noteBehind, protection } from '../../protect/src/api'
   import { flushFirst, Tabs } from '../../tab-strip/src/api'
-  import { usage } from '../../accounts/src/api'
 
   const { pane }: { pane: Pane } = $props()
   const here = whileHere()
@@ -259,26 +247,6 @@
     return () => {
       gone = true
       release?.()
-    }
-  }
-  async function saveImage(file: File, into: Tab): Promise<string | null> {
-    if (!file.type.startsWith('image/')) return saveAttachment(file, into)
-    try {
-      const src = await busy.run('Storing the image', async () => storeImage(file, await workspace.savedFirst(into)))
-      unawaited(usage.refresh())
-      return src
-    } catch (error) {
-      unawaited(usage.refresh())
-      sayNotice(message(error, 'That image does not fit in your storage.'))
-      return null
-    }
-  }
-  async function saveAttachment(file: File, into: Tab): Promise<string | null> {
-    try {
-      return await busy.run('Storing the file', async () => storeAttachment(file, await workspace.savedFirst(into)))
-    } catch (error) {
-      sayNotice(message(error, 'That file could not be kept.'))
-      return null
     }
   }
   function resolveImage(src: string, from: Tab, wikilink = false): string {
@@ -545,7 +513,7 @@
     {kept}
     {parked}
     {handoff}
-    onimage={saveImage}
+    onimage={fileInto}
     resolveimage={resolveImage}
     openlink={followHref}
     notes={(which: Tab) => links.index(which.path, sharedFromVault(which.note) ? 'vault' : which.note.shared !== null)}

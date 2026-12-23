@@ -14,6 +14,7 @@ export {
   sharedOf,
   undoEdit,
 } from './shared'
+export { focusHere, inCell, type Landing, later, runHere, takesHere, typedOver, type WritingCommand } from './writing'
 export { type AiAsk, type AiRunner, setAiRunner } from './ai/run'
 export {
   calloutSign,
@@ -168,5 +169,5 @@ export {
 } from './shortcuts'
 export { caretLine, placeAt, showLine, type Spot, spotOf, TOP, topLine, toSpot } from './scroll'
 export { EditorView } from '@codemirror/view'
-export { ChangeSet, EditorState, StateEffect, Text } from '@codemirror/state'
+export { ChangeSet, EditorSelection, EditorState, StateEffect, Text } from '@codemirror/state'
 export type { StateCommand, Transaction, TransactionSpec } from '@codemirror/state'

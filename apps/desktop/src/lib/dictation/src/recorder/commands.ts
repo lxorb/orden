@@ -51,9 +51,10 @@ function recordingAt(view: EditorView, at: number): string | null {
 }
 async function transcribeEmbed(view: EditorView, at: number) {
   const target = recordingAt(view, at)
-  if (!target) return
+  const note = workspace.active?.note
+  if (!target || !note) return
   const { transcribeInto } = await import('./transcribing')
-  await transcribeInto(view, at, target)
+  await workspace.whileHeld(note, () => transcribeInto(view, at, target))
 }
 export function transcribeRows(spot?: object): CommandExtension[] {
   const { view, at } = (spot ?? {}) as { view?: EditorView; at?: number }

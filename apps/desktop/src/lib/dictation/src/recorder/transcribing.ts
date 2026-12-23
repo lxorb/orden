@@ -1,4 +1,4 @@
-import type { EditorView } from '@orden/editor'
+import { EditorSelection, type EditorView, later } from '@orden/editor'
 import { busy, message } from '../../../ui-kit/src/api'
 import { region, fileBytes, joinPath } from '../../../platform/src/api'
 import { links } from '../../../link-index/src/api'
@@ -16,7 +16,7 @@ async function bytesOf(target: string, notePath: string | null): Promise<ArrayBu
 }
 export async function transcribeInto(view: EditorView, at: number, target: string) {
   const note = workspace.active
-  const line = view.state.doc.lineAt(at)
+  const land = later(view, EditorSelection.cursor(at))
   try {
     const words = await busy.run('Turning the recording into words', async () => {
       const bytes = await bytesOf(target, note?.path ?? null)
@@ -32,10 +32,10 @@ export async function transcribeInto(view: EditorView, at: number, target: strin
       words.language ? languageName(words.language, region()) : '',
       transcribedBy(),
     )
-    view.dispatch({
-      changes: { from: line.to, to: line.to, insert: `\n\n${said}` },
+    land((state) => ({
+      changes: { from: state.doc.lineAt(state.selection.main.head).to, insert: `\n\n${said}` },
       userEvent: 'input.complete',
-    })
+    }))
   } catch (error) {
     sayNotice(message(error, 'That recording could not be turned into words.'))
   }

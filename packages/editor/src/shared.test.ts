@@ -10,18 +10,8 @@ import {
 } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import type { EditorView } from '@codemirror/view'
-import {
-  type DocView,
-  documentOf,
-  later,
-  fromInput,
-  letGo,
-  redoEdit,
-  SharedDoc,
-  sharedOf,
-  sharing,
-  undoEdit,
-} from './shared'
+import { type DocView, documentOf, fromInput, letGo, redoEdit, SharedDoc, sharedOf, sharing, undoEdit } from './shared'
+import { later } from './writing'
 
 class Pane implements DocView {
   private held: EditorState
@@ -670,7 +660,7 @@ describe('a write asked for before the note in the tab was replaced', () => {
     const pane = new Pane(note)
     const land = later(pane)
     note.takeOn('![A cat](cat.png) in another note')
-    land(() => ({ changes: { from: 2, to: 7, insert: 'A dog' } }))
+    expect(() => land(() => ({ changes: { from: 2, to: 7, insert: 'A dog' } }))).toThrow()
     expect(note.text.toString()).toBe('![A cat](cat.png) in another note')
     expect(pane.text).toBe('![A cat](cat.png) in another note')
   })

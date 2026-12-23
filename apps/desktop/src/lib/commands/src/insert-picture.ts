@@ -1,11 +1,9 @@
-import type { EditorView } from '@orden/editor'
+import { type EditorView, later, typedOver } from '@orden/editor'
 import { encodeTarget } from '@orden/markdown/links'
 import { stemOf } from '@orden/markdown/shown'
-import { storeImage, workspace } from '../../workspace/src/api'
-import { busy, message, viewport } from '../../ui-kit/src/api'
+import { imageInto, storing, workspace } from '../../workspace/src/api'
+import { viewport } from '../../ui-kit/src/api'
 import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
-import { sayNotice, unawaited } from '@orden/contracts'
-import { usage } from '../../accounts/src/api'
 
 export function canInsertPicture(view?: EditorView): boolean {
   return !!view && !view.state.readOnly && !!workspace.active
@@ -13,36 +11,18 @@ export function canInsertPicture(view?: EditorView): boolean {
 export function canTakePhoto(view?: EditorView): boolean {
   return viewport.touch && canInsertPicture(view)
 }
-export async function insertPicture(view: EditorView): Promise<void> {
-  const [file] = await chooseFiles({ accept: PICTURES })
-  if (file) await putPicture(view, file)
-}
-export async function takePhoto(view: EditorView): Promise<void> {
-  const [file] = await chooseFiles({ accept: 'image/*', camera: true })
-  if (file) await putPicture(view, file)
-}
-export async function putPicture(view: EditorView, file: File): Promise<void> {
-  const note = workspace.active
-  if (!note) return
-  try {
-    const src = await busy.run('Storing the image', async () => storeImage(file, await workspace.savedFirst(note)))
-    unawaited(usage.refresh())
-    if (src) writeAtCaret(view, `![${alt(file.name)}](${encodeTarget(src)})`)
-  } catch (error) {
-    unawaited(usage.refresh())
-    sayNotice(message(error, 'That image does not fit in your storage.'))
-  }
+export const insertPicture = (view: EditorView): Promise<void> => putChosen(view, { accept: PICTURES })
+export const takePhoto = (view: EditorView): Promise<void> => putChosen(view, { accept: 'image/*', camera: true })
+async function putChosen(view: EditorView, asked: Parameters<typeof chooseFiles>[0]): Promise<void> {
+  const tab = workspace.active
+  if (!tab) return
+  await storing(tab.note, async () => {
+    const land = later(view, undefined, true)
+    const [file] = await chooseFiles(asked)
+    const src = file && (await imageInto(file, tab))
+    if (src) land((state) => typedOver(state, `![${alt(file.name)}](${encodeTarget(src)})`))
+  })
 }
 function alt(name: string): string {
   return stemOf(name).replace(/[[\]]/g, '')
-}
-export function writeAtCaret(view: EditorView, text: string): void {
-  const range = view.state.selection.main
-  view.dispatch({
-    changes: { from: range.from, to: range.to, insert: text },
-    selection: { anchor: range.from + text.length },
-    scrollIntoView: true,
-    userEvent: 'input',
-  })
-  view.focus()
 }

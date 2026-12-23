@@ -32,7 +32,7 @@ const { Disk, memoryStorage } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
 vi.stubGlobal('localStorage', memoryStorage())
-const { notices, SHARED_TO_READ, storeAttachment, workspace } = await import('./api')
+const { notices, SHARED_TO_READ, storeImage, workspace } = await import('./api')
 let why: 'read' | 'unguarded' = 'read'
 const { WRITES } = await import('../../platform/src/api')
 const { providePort } = await import('@orden/contracts')
@@ -127,7 +127,7 @@ test('a change the check before let through but the gate refuses is told once an
       kept(workspace.openUnsaved('terminal', '{"v":1,"machine":"m1","session":"s1"}', 'Shell').id),
     'words changed in a note not open': () => workspace.writeNoteText(NOTE, 'Words', 'Other words'),
     'a duplicate': () => workspace.duplicateMany([NOTE]),
-    'a file kept beside a note': () => storeAttachment(new File(['x'], 'a.txt', { type: 'text/plain' }), NOTE),
+    'a file kept beside a note': () => storeImage(new File(['x'], 'a.txt', { type: 'text/plain' }), NOTE),
     'a split': async () => {
       await workspace.open(NOTE)
       await workspace.splitAtCaret(2)

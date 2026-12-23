@@ -3,8 +3,10 @@ import { asked, holdPicture, isPicturePath, sha256, spaceRelative } from '../../
 import { editedInPlace, saveAsset } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
 import { ASSETS } from '../../tree/src/api'
+import { busy, message } from '../../ui-kit/src/api'
+import type { NoteDoc, Tab } from '../../documents/src/api'
 import { workspace } from './workspace.svelte'
-import { syncStore, unawaited } from '@orden/contracts'
+import { sayNotice, syncStore, unawaited } from '@orden/contracts'
 
 function extensionFor(type: string, name: string): string {
   const fromName = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
@@ -54,6 +56,38 @@ export function accountAddress(stored: string): string | null {
   if (!stored.startsWith(`${BASE}/i/`)) return null
   return /^https?:\/\//i.test(stored) ? stored : new URL(stored, location.href).href
 }
+export async function storing(note: NoteDoc, store: () => Promise<void>): Promise<void> {
+  try {
+    await workspace.whileHeld(note, store)
+  } catch (error) {
+    sayNotice(message(error, 'That file could not be kept.'))
+  }
+}
+async function storedFor(
+  tab: Tab,
+  label: string,
+  refused: string,
+  store: (notePath: string | null) => Promise<string | null>,
+): Promise<string | null> {
+  try {
+    return await busy.run(label, async () => {
+      const src = await store(await workspace.savedFirst(tab))
+      if (!workspace.documents.includes(tab.note)) throw new Error('That file could not be kept.')
+      return src
+    })
+  } catch (error) {
+    sayNotice(message(error, refused))
+    return null
+  } finally {
+    unawaited(usage.refresh())
+  }
+}
+export const imageInto = (file: File, tab: Tab): Promise<string | null> =>
+  storedFor(tab, 'Storing the image', 'That image does not fit in your storage.', (path) => storeImage(file, path))
+export const fileInto = (file: File, tab: Tab): Promise<string | null> =>
+  file.type.startsWith('image/')
+    ? imageInto(file, tab)
+    : storedFor(tab, 'Storing the file', 'That file could not be kept.', (path) => storeAttachment(file, path))
 const MOST_BYTES = 24 * 1024 * 1024
 export async function storeAttachment(file: File, notePath: string | null): Promise<string | null> {
   if (!notePath) throw new Error(UNSAVED)

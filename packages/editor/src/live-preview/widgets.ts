@@ -1,6 +1,7 @@
 import { calloutIconParts } from '@orden/markdown/callouts'
 import { COPY_CODE } from '@orden/markdown/code'
 import { OrdenWidget, type Place } from './widget'
+import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { iconElement } from '../icon'
 import { fenceCodeAt } from '../fence'
@@ -8,7 +9,7 @@ import { pressedByKey } from '../press'
 import { isRunnableLanguage, runFence, runnableFenceAt } from '../run/door'
 import { isAiLanguage } from '../ai/block'
 import { aiFenceAt, aiRuns, askAiFence, stopAskAt } from '../ai/run'
-import { later } from '../shared'
+import { later } from '../writing'
 
 export class BulletWidget extends OrdenWidget {
   constructor(private readonly depth: number) {
@@ -268,7 +269,7 @@ export class FenceHeaderWidget extends OrdenWidget {
     const written = view.state.sliceDoc(infoFrom, infoTo)
     const opening = view.state.doc.lineAt(infoFrom)
     const ticked = view.state.sliceDoc(opening.from, infoFrom).trimEnd().endsWith('`')
-    const land = later(view)
+    const land = later(view, EditorSelection.range(infoFrom, infoTo))
     let done = false
     const commit = () => {
       if (done) return
@@ -277,9 +278,8 @@ export class FenceHeaderWidget extends OrdenWidget {
       field.replaceWith(label)
       if (next === this.language) return
       queueMicrotask(() => {
-        land((state, placed) => {
-          const from = placed(infoFrom)
-          const to = placed(infoTo)
+        land((state) => {
+          const { from, to } = state.selection.main
           return state.sliceDoc(from, to) === written ? { changes: { from, to, insert: next } } : null
         })
       })

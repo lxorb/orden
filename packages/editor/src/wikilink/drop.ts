@@ -1,6 +1,6 @@
-import { EditorSelection, type Extension, Facet } from '@codemirror/state'
+import { type Extension, Facet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { later } from '../shared'
+import { aimAt, later, typedOver } from '../writing'
 import { linkWriter, noteIndex } from './notes'
 
 export const noteCarrier = Facet.define<
@@ -21,20 +21,12 @@ export const noteDrops: Extension = EditorView.domEventHandlers({
     const paths = carried(event, view)
     if (view.state.readOnly || !paths.length) return false
     event.preventDefault()
-    const at = view.posAtCoords({ x: event.clientX, y: event.clientY }, false)
+    aimAt(view, event)
     const land = later(view)
-    view.focus()
     void noteLinksCode().then(({ noteLinks }) =>
-      land((state, placed) => {
-        if (state.readOnly) return null
-        const text = noteLinks(state.facet(noteIndex), paths, state.facet(linkWriter))
-        const from = placed(at)
-        return {
-          changes: { from, insert: text },
-          selection: EditorSelection.cursor(from + text.length),
-          userEvent: 'input.drop',
-        }
-      }),
+      land((state) =>
+        typedOver(state, noteLinks(state.facet(noteIndex), paths, state.facet(linkWriter)), 'input.drop'),
+      ),
     )
     return true
   },

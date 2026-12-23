@@ -5,7 +5,8 @@ import { askSheet, sayNotice, unawaited } from '@orden/contracts'
 import { nameOf, spaceRelative } from '../../../platform/src/api'
 import { canRecordHere, recordingName } from './container'
 import { MOST_BYTES, record, type Recording } from './microphone'
-import { appendTo, mayRecordInto, noteToRecordInto, viewFor, writeAtCaret } from './note'
+import { later } from '@orden/editor'
+import { appendTo, mayRecordInto, noteToRecordInto, onOwnLine, viewFor } from './note'
 import { embedFor } from './transcript'
 
 const TICK = 500
@@ -73,12 +74,21 @@ class Recorder {
     this.saving = true
     this.held = null
     clearInterval(this.ticking)
+    const view = path === null ? null : viewFor(path)
+    const land = view && later(view, undefined, true)
+    const note = path === null ? null : workspace.documentAt(path)
     try {
       await busy.run('Saving the recording', async () => {
         const file = await held.stop()
         this.elapsed = file.seconds
         if (!path) throw new Error('Open a space to record into.')
-        await this.keep(path, file.bytes, held.extension)
+        const store = async () => {
+          const embed = await this.keep(path, file.bytes, held.extension)
+          if (land && note && workspace.documents.includes(note)) land((state) => onOwnLine(state, embed))
+          else if (!(await appendTo(path, `\n${embed}\n`))) throw new Error('That recording could not be saved.')
+          unawaited(workspace.loadTree())
+        }
+        await (note ? workspace.whileHeld(note, store) : store())
       })
     } catch (error) {
       sayNotice(message(error, 'That recording could not be saved.'))
@@ -87,7 +97,7 @@ class Recorder {
       unawaited(workspace.writesSettled())
     }
   }
-  private async keep(path: string, bytes: ArrayBuffer, extension: string) {
+  private async keep(path: string, bytes: ArrayBuffer, extension: string): Promise<string> {
     if (bytes.byteLength > MOST_BYTES) {
       throw new Error('That is as much as one recording may hold.')
     }
@@ -97,11 +107,7 @@ class Recorder {
     const root = workspace.rootHolding(path)
     const relative = root ? spaceRelative(root, path, written) : null
     if (root && relative) links.fileWritten(root, relative)
-    const embed = embedFor(nameOf(written))
-    const view = viewFor(path)
-    if (view) writeAtCaret(view, embed)
-    else appendTo(path, `\n${embed}\n`)
-    unawaited(workspace.loadTree())
+    return embedFor(nameOf(written))
   }
 }
 export const recorder = new Recorder()

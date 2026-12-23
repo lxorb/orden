@@ -1,8 +1,8 @@
 import type { EditorState } from '@codemirror/state'
 import { loadFor } from '@orden/markdown/engines'
 import { mapSources } from '@orden/markdown/sources'
-import { attributeValue } from '../attributes'
 import { imageResolver } from '../images'
+import { attributeValue } from '../live-preview/image/markup'
 import { noteIndex } from './notes'
 
 const REMOTE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i

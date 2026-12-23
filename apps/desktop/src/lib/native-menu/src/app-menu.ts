@@ -5,6 +5,7 @@ import {
   foldLess,
   findNext,
   findPrevious,
+  focusHere,
   foldMore,
   highlightSelection,
   insertComment,
@@ -14,7 +15,9 @@ import {
   pasteHere,
   pastePlain,
   redoEdit,
+  runHere,
   type StateCommand,
+  takesHere,
   toggleFold,
   toggleHighlight,
   toggleWrap,
@@ -67,11 +70,6 @@ function shut(): boolean {
 function keyed(id: string): Pick<MenuAction, 'hint' | 'command'> {
   return { hint: shortcuts.hint(id), command: id }
 }
-function run(view: EditorView | undefined, command: StateCommand) {
-  if (!view) return
-  command(view)
-  view.focus()
-}
 export function appMenu(context: Context): MenuGroup[] {
   const { view } = context
   const app: AppContext = context.app ?? {
@@ -86,8 +84,8 @@ export function appMenu(context: Context): MenuGroup[] {
   const edit = (id: string | null, label: string, command: StateCommand): MenuAction => ({
     label,
     ...(id ? keyed(id) : {}),
-    disabled: !writable,
-    run: () => run(view, command),
+    disabled: !view || !takesHere(view, command),
+    run: () => view && runHere(view, command),
   })
   const go = (id: string, label: string, more: Partial<MenuAction> = {}): MenuAction => ({
     label,
@@ -98,7 +96,11 @@ export function appMenu(context: Context): MenuGroup[] {
   const fold = (id: string, label: string, command: StateCommand): MenuAction => ({
     label,
     ...keyed(id),
-    run: () => run(view, command),
+    run: () => {
+      if (!view) return
+      command(view)
+      focusHere(view)
+    },
   })
   const unlessTouch = (rows: MenuRow[]) => (viewport.touch ? [] : rows)
   const onView = (command: (one: EditorView) => boolean) => () => {
@@ -252,7 +254,7 @@ export function appMenu(context: Context): MenuGroup[] {
             checked: colour.tone === modes.highlightTone,
             run: () => {
               modes.set('highlightTone', colour.tone)
-              run(view, toggleHighlight(colour))
+              if (view) runHere(view, toggleHighlight(colour))
             },
           })),
         },

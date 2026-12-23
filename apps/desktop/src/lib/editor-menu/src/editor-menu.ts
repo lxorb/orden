@@ -69,6 +69,7 @@ import {
   editableCellAt,
   pasteHere,
   pasteIntoCell,
+  runHere,
   type StateCommand,
   type TableIcon,
   toggleBulletList,
@@ -305,7 +306,7 @@ function editorMenu(
     ? picked || !(cell.ownerDocument.getSelection()?.isCollapsed ?? true)
     : !!view && !view.state.selection.main.empty
   const locked = !!view && view.state.readOnly
-  const run = (command: StateCommand) => () => runCommand(view, command)
+  const run = (command: StateCommand) => () => view && runHere(view, command)
   const clipboard: MenuEntry[] = [
     {
       label: 'Cut',
@@ -360,7 +361,7 @@ function editorMenu(
             checked: colour.tone === modes.highlightTone,
             run: () => {
               modes.set('highlightTone', colour.tone)
-              runCommand(view, toggleHighlight(colour))
+              run(toggleHighlight(colour))()
             },
           })),
         ),

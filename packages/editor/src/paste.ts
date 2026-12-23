@@ -14,7 +14,7 @@ import { fenceLead, fenceNear } from './fence'
 import { wordsBesidePicture } from './images'
 import { loadLineCommands } from './line-door'
 import { enclosingNamed } from './nodes'
-import { later } from './shared'
+import { later } from './writing'
 
 const converter = (): Promise<(html: string) => string> =>
   import('@orden/markdown/from-html').then((one) => one.htmlToMarkdown)
@@ -197,17 +197,16 @@ export const pasteHere: Command = (view) => {
   void readClipboard()
     .then(async (clipboard) => {
       if (!clipboard) return
+      const { html, text } = clipboard
       const { linkedPaste, placed, plainly } = await loadLineCommands()
-      if (land((state) => linkedPaste(state, clipboard.text))) return
-      const inCodeNow = land((state) =>
-        state.selection.ranges.some((range) => rangeWrittenAsIs(state, range))
-          ? (heldInCode(state, clipboard.text) ?? inserted(state, clipboard.text))
-          : null,
-      )
-      if (inCodeNow) return
-      const markdown = await pastedMarkdown(clipboard.html, clipboard.text)
-      if (markdown) land((state) => placed(state, markdown))
-      else if (clipboard.text) land((state) => plainly(state, clipboard.text))
+      const markdown = await pastedMarkdown(html, text)
+      land((state) => {
+        const linked = linkedPaste(state, text)
+        if (linked) return linked
+        if (state.selection.ranges.some((range) => rangeWrittenAsIs(state, range)))
+          return heldInCode(state, text) ?? inserted(state, text)
+        return markdown ? placed(state, markdown) : text ? plainly(state, text) : null
+      })
     })
     .catch(() => undefined)
   return true

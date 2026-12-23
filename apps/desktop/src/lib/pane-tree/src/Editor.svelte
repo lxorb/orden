@@ -34,7 +34,7 @@
   import { pastesMarkup, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import type { Tab } from '../../documents/src/api'
-  import { keptCoverOf, setCoverPosition, workspace } from '../../workspace/src/api'
+  import { keptCoverOf, setCoverPosition, storing, workspace } from '../../workspace/src/api'
 
   /* eslint-disable prefer-const -- `view` is bindable, and a $props() pattern cannot be split */
   let {
@@ -92,6 +92,7 @@
       readOnly: !pageLock.editable(one.note),
       selection: { anchor: one.cursor ?? 0 },
       ...(onimage ? { onImage: (file: File) => onimage(file, one) } : {}),
+      whileStoring: (store) => storing(one.note, store),
       ...(resolveimage ? { resolveImage: (src: string, wikilink?: boolean) => resolveimage(src, one, wikilink) } : {}),
       ...(openlink ? { openLink: openlink } : {}),
       ...(onselection ? { onSelection: onselection } : {}),

@@ -2,7 +2,7 @@ import FileOutput from 'lucide/dist/esm/icons/file-output.mjs'
 import FileText from 'lucide/dist/esm/icons/file-text.mjs'
 import Merge from 'lucide/dist/esm/icons/merge.mjs'
 import Split from 'lucide/dist/esm/icons/split.mjs'
-import type { EditorView } from '@orden/editor'
+import { type EditorView, inCell } from '@orden/editor'
 import type { Command } from './commands'
 import { type MenuEntry } from '../../ui-kit/src/api'
 import { shownName, isMarkdownPath } from '../../platform/src/api'
@@ -23,10 +23,10 @@ async function askForNote(exclude: string): Promise<string | null> {
   return prompt.find({ title: 'Merge into', options, placeholder: 'Note' })
 }
 function hasSelection(view?: EditorView): boolean {
-  return !!view && !view.state.selection.main.empty && !view.state.readOnly
+  return !!view && !view.state.selection.main.empty && !view.state.readOnly && !inCell(view)
 }
 function hasRest(view?: EditorView): boolean {
-  if (!view || view.state.readOnly) return false
+  if (!view || view.state.readOnly || inCell(view)) return false
   const at = view.state.selection.main.head
   return view.state.doc.sliceString(at).trim().length > 0
 }

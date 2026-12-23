@@ -1,5 +1,5 @@
 import { keptWidths, WIDTHS_NOTE } from '@orden/markdown/comments'
-import { barsEscaped, cellsOf } from '@orden/markdown/table-row'
+import { barsEscaped, cellBars, cellsOf } from '@orden/markdown/table-row'
 
 export type Align = 'left' | 'center' | 'right' | null
 export interface TableModel {
@@ -86,6 +86,30 @@ export function parseTable(source: string): TableModel | null {
     ...(names.some(Boolean) ? { names } : {}),
     ...(pixels ? { pixels } : {}),
   }
+}
+interface CellSpan {
+  from: number
+  to: number
+}
+const BEFORE_CELLS = /^(?:[ \t]*>)*[ \t]*\|?/
+export function cellBounds(line: string): CellSpan[] {
+  const lead = BEFORE_CELLS.exec(line)?.[0].length ?? 0
+  const bars = cellBars(line, lead)
+  const cells = [...bars, line.length].map((to, at) => ({ from: at ? (bars[at - 1] ?? 0) + 1 : lead, to }))
+  return bars.length && !line.slice((bars.at(-1) ?? 0) + 1).trim() ? cells.slice(0, -1) : cells
+}
+export function cellSpans(source: string): (CellSpan & { row: number; column: number; words: number })[] {
+  let start = 0
+  return source.split('\n').flatMap((line, at) => {
+    const base = start
+    start += line.length + 1
+    if (at === 1) return []
+    return cellBounds(line).map(({ from, to }, column) => {
+      const lead = line.slice(from, to).search(/\S/)
+      const words = from + (lead < 0 ? Math.min(1, to - from) : lead)
+      return { row: at ? at - 2 : -1, column, from: base + from, to: base + to, words: base + words }
+    })
+  })
 }
 export function afterRow(model: TableModel, row: number): string {
   const name = model.names?.[row]

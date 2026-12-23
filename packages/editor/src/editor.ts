@@ -27,6 +27,7 @@ import {
   imageResolver,
   type ImageResolver,
   type ImageSink,
+  type Storing,
 } from './images'
 import { linkClicks, type LinkPress, linkOpener } from './links'
 import { tagClicks, tagOpener, type TagOpener } from './tag-press'
@@ -70,6 +71,7 @@ export interface StateOptions {
   shared?: SharedDoc
   onChange?: (doc: Text) => void
   onImage?: ImageSink
+  whileStoring?: Storing
   carriedFiles?: CarriedFiles
   resolveImage?: ImageResolver
   imageNotes?: ImageNotes
@@ -150,7 +152,7 @@ export function editorState(options: StateOptions): EditorState {
       measuring,
       parseAhead,
       completionExtensions(),
-      ...(onImage ? [imageHandling(onImage, options.carriedFiles)] : []),
+      ...(onImage ? [imageHandling(onImage, options.carriedFiles, options.whileStoring)] : []),
       richPaste(),
       richCopy(),
       openTail(),

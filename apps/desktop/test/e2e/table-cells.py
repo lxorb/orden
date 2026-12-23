@@ -4,6 +4,7 @@ import wave
 import zipfile
 from pathlib import Path
 from playwright.sync_api import Browser, Locator, Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from harness import complete_import, Drive
 
 DRIVE = Drive(__file__)
@@ -27,6 +28,12 @@ FORMS = [
 LINKS, AUDIO, TAG, NOTE, HANDLER = 1, 4, 5, 6, 12
 CELLS = "Top\n\n| Drawn | Words |\n| --- | --- |\n" + "".join(f"| {one} | row {at} |\n" for at, one in enumerate(FORMS))
 CELLS += "\n[^1]: Said below.\n\n[ref]: https://ref.example\n\n*[HTML]: Markup\n\n[[Plan]]\n"
+WRITE = "Top\n\n| Name | Note |\n| --- | --- |\n| a | bold |\n\nEnd words\n"
+PASTE = """() => {
+  const carried = new DataTransfer()
+  carried.items.add(new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' }))
+  document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carried, bubbles: true, cancelable: true }))
+}"""
 MANY = 600
 BIG = "Top\n\n| Link | Tag | More |\n| --- | --- | --- |\n" + "".join(
     f"| [[Plan]] {at} | #tag{at} **b** | [w](https://example.com/{at}) `c` |\n" for at in range(MANY)
@@ -45,6 +52,7 @@ def vault(into: Path) -> Path:
         zip_file.writestr(".obsidian/app.json", "{}")
         zip_file.writestr("Trip/Cells.md", CELLS)
         zip_file.writestr("Trip/Big.md", BIG)
+        zip_file.writestr("Trip/Write.md", WRITE)
         zip_file.writestr("Trip/Plan.md", "# Plan\n\nPlan words.\n")
         zip_file.writestr("Trip/tone.wav", tone())
     return path
@@ -218,6 +226,54 @@ def big(page: Page) -> None:
     say(f"scrolling was off by at most {worst:.1f} px")
     if worst > 4:
         wrong(f"scrolling jumped by {worst:.0f} px")
+def told(page: Page, command: str, in_note: bool = False) -> None:
+    places = [page.locator(".cm-line", has_text="End words"), page.locator(".cm-content td").nth(1)]
+    for place in reversed(places) if in_note else places:
+        place.click()
+    if not in_note:
+        page.keyboard.press("Control+a")
+    page.keyboard.press("Control+Shift+P")
+    page.wait_for_selector(".palette input")
+    page.keyboard.type(command)
+    row = page.locator(".palette [role=option]", has_text=command).first
+    row.wait_for()
+    if row.get_attribute("aria-disabled") == "true":
+        page.keyboard.press("Enter")
+        page.keyboard.press("Escape")
+    else:
+        row.click()
+    page.wait_for_selector(".palette input", state="detached")
+def reaches(page: Page, wanted: str) -> bool:
+    try:
+        page.wait_for_function("(wanted) => new RegExp(wanted).test(window.ordenApp.workspace.active.doc)", arg=wanted, timeout=8000)
+    except PlaywrightTimeout:
+        return False
+    return True
+def written(page: Page) -> None:
+    open_note(page, "Write")
+    for command in ("Heading 1", "Quote", "Bulleted list"):
+        told(page, command)
+    told(page, "Link")
+    if not reaches(page, r"^Top\n\n\| Name \| Note \|\n\| --- \| --- \|\n\| a \| \[bold\]\(\) \|\n\nEnd words\n$"):
+        wrong(f"Link from a cell, after commands that have no place there, wrote {page.evaluate(DOC)!r}")
+    page.keyboard.type("Plan.md")
+    if not reaches(page, r"\[bold\]\(Plan\.md\) +\|"):
+        wrong(f"the caret did not go on in the cell: {page.evaluate(DOC)!r}")
+    page.evaluate(PASTE)
+    if not reaches(page, r"\| a +\| \[bold\]\(Plan\.md!\[\]\([^)]+\)\) +\|\n\nEnd words\n$"):
+        wrong(f"a picture pasted in a cell wrote {page.evaluate(DOC)!r}")
+    told(page, "Heading 1", in_note=True)
+    if not reaches(page, r"\) +\|\n\n# End words\n$"):
+        wrong(f"a heading asked for in the note, after a cell, wrote {page.evaluate(DOC)!r}")
+    page.locator(".cm-content td").nth(0).click()
+    page.keyboard.press("End")
+    keys = page.context.new_cdp_session(page)
+    keys.send("Input.imeSetComposition", {"text": "zhong", "selectionStart": 5, "selectionEnd": 5})
+    page.evaluate(PASTE)
+    page.wait_for_function("() => window.ordenApp.workspace.active.note.live.waiting.length === 1")
+    keys.send("Input.insertText", {"text": "中文"})
+    if not reaches(page, r"\n\| a(中文)?!\[\]\([^)]+\)(中文)? +\|") or "中文" not in page.evaluate(DOC):
+        wrong(f"a picture stored while a word was composed in a cell wrote {page.evaluate(DOC)!r}")
 def drive(browser: Browser, path: Path) -> None:
     page = DRIVE.page(browser, viewport={"width": 1180, "height": 1300})
     DRIVE.choosers(page)
@@ -237,6 +293,7 @@ def drive(browser: Browser, path: Path) -> None:
     looks_as_read(page)
     presses(page)
     reshaped(page)
+    written(page)
     big(page)
     page.context.close()
 def main() -> int:

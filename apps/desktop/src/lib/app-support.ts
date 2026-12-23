@@ -125,7 +125,7 @@ export function caretInto(
       touch: viewport.touch,
     })
   const intoNote = () => {
-    if (current && note() && !keyboardStays() && !current.hasFocus) current.focus()
+    if (current && note() && !keyboardStays() && !current.contentDOM.contains(document.activeElement)) current.focus()
   }
   return caretAfterPaint(intoNote, () => {
     if (note()) intoNote()

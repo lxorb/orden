@@ -3,13 +3,15 @@ import {
   type ChangeSpec,
   EditorSelection,
   MapMode,
+  type SelectionRange,
   type Text,
   type StateCommand,
   type StateEffect,
   Transaction,
 } from '@codemirror/state'
 import { closeHoverTooltips, type Command, type EditorView, hasHoverTooltips } from '@codemirror/view'
-import { cellsOf } from '@orden/markdown/table-row'
+import { barsEscaped, cellBars, cellsOf } from '@orden/markdown/table-row'
+import { fold } from '@orden/rooms/fold'
 import { type LinkParts, linkPartsAt } from '../link-edit'
 import { linkOpener, MAC, modifier } from '../links'
 import { followFootnote, footnoteRef } from '../live-preview/footnotes'
@@ -17,7 +19,7 @@ import { tagOpener } from '../tag-press'
 import { embedClicks } from '../web-frame'
 import { jumpFor, noteIndex, type NoteJump, noteOpener } from '../wikilink/notes'
 import { pointAt } from '../wikilink/pointed'
-import { redoEdit, undoEdit } from '../shared'
+import { composedBy, documentOf, redoEdit, undoEdit } from '../shared'
 import { AROUND, attached, collapsedAt, element, GUESSED_ROW, PASTE_TEXT, posOnRow, sameCell, WINDOWED } from './cells'
 import { type Axis, TableChrome } from './chrome'
 import { cellEntries, columnEntries, rowEntries, type TableActs, type TableEntry } from './menu'
@@ -50,6 +52,7 @@ import {
 } from './caret'
 import {
   type Align,
+  cellSpans,
   columnWidth,
   columnWidths,
   duplicateColumn,
@@ -96,7 +99,9 @@ import {
 } from './edits'
 import { CellDrawing, controlAt, shownInSource, silence } from './draw'
 import { CellPictures } from './pictures'
-import { edited } from './widget'
+import { type CellPlace, edited, leftCell } from './widget'
+import { filesOver, takeFiles } from '../images'
+import { runHere } from '../writing'
 import { cellState, inlineShortcut, runInCell } from './shortcuts'
 
 export interface TableSource {
@@ -138,6 +143,7 @@ export class TableView {
   private aligned: number[] | null = null
   private expected: { source: string; model: TableModel; widths: number[] } | null = null
   private focusAfter: Focus | null = null
+  private refocus: Focus | null = null
   private composing = false
   private sizing: { column: number; width: number } | null = null
   private dragging: (() => void) | null = null
@@ -505,7 +511,7 @@ export class TableView {
     this.expected = { source: text, model, widths }
     try {
       editor.dispatch({
-        changes: lineChanges(from, this.source, text),
+        changes: tableChanges(from, this.source, text),
         userEvent,
         annotations: tableWrite.of(true),
       })
@@ -605,7 +611,9 @@ export class TableView {
     if (focus) {
       const claims = this.claims
       const moved = !held || !sameCell(held.at, focus.at)
+      this.refocus = focus
       queueMicrotask(() => {
+        if (this.refocus !== focus) return
         if (!claims && document.activeElement === this.editor.contentDOM) return
         if (this.range) this.pick(this.range)
         else this.focusCell(focus.at, focus.offset, moved)
@@ -867,8 +875,10 @@ export class TableView {
     })
     cell.addEventListener('blur', () => {
       this.composing = false
+      if (attached(cell)) leftCell(this.editor, this.placeIn(cell))
       queueMicrotask(() => {
         this.left(cell, at)
+        documentOf(this.editor)?.settle()
         const now = document.activeElement
         if (this.range && now && !this.dom.contains(now) && this.editor.dom.contains(now)) this.pick(null)
       })
@@ -894,13 +904,17 @@ export class TableView {
     )
     cell.addEventListener(
       'compositionstart',
-      own(() => (this.composing = true)),
+      own(() => {
+        this.composing = true
+        composedBy(this.editor, () => this.composing && attached(cell))
+      }),
     )
     cell.addEventListener(
       'compositionend',
       own(() => {
         this.composing = false
         this.edited(cell, at)
+        documentOf(this.editor)?.settle()
       }),
     )
     cell.addEventListener(
@@ -915,6 +929,15 @@ export class TableView {
       'paste',
       own((event) => this.pasteInCell(event, cell, at)),
     )
+    for (const type of ['dragenter', 'dragover'] as const)
+      cell.addEventListener(type, (event) => filesOver(event, this.editor))
+    cell.addEventListener('drop', (event) => {
+      const aim = () => {
+        if (!this.focusCell(at, 'end')) return
+        selectAtPoint(cell, event.clientX, event.clientY)
+      }
+      if (takeFiles(this.editor, event.dataTransfer, aim)) event.preventDefault()
+    })
     cell.addEventListener(PASTE_TEXT, (event) => {
       if (event instanceof CustomEvent && typeof event.detail === 'string') this.pasted('', event.detail, cell, at)
     })
@@ -1018,7 +1041,7 @@ export class TableView {
     const inline = inlineShortcut(event, !!chosen && chosen.from !== chosen.to)
     if (inline) {
       event.preventDefault()
-      this.runInline(inline, cell, at)
+      runHere(this.editor, inline)
       return
     }
     if (mod || event.altKey || event.shiftKey) return
@@ -1070,14 +1093,44 @@ export class TableView {
     if (kept) this.editor.dispatch({ effects: kept, annotations: tableWrite.of(true) })
     this.focusAfter = null
   }
-  private runInline(command: StateCommand, cell: HTMLElement, at: CellAddress) {
-    const selection = selectionIn(cell)
-    if (!selection) return
-    const result = runInCell(command, cell.textContent, selection.from, selection.to)
-    if (!result) return
-    cell.textContent = result.text
-    selectIn(cell, result.from, result.to)
-    this.edited(cell, at)
+  private placed(at: CellAddress, text: string, chosen: { from: number; to: number } | null): SelectionRange | null {
+    const { source, start } = this
+    const cell = cellSpans(source).find((one) => sameCell(one, at))
+    if (!cell || start === null) return null
+    const lead = text.trim() ? text.search(/\S/) : 0
+    const last = cell.to - (cell.to > cell.words && source.charAt(cell.to - 1) === ' ' ? 1 : 0)
+    const place = (offset: number) => {
+      const pos = cell.words + barsEscaped(text.slice(0, offset)).length - lead
+      return start + Math.max(cell.from, Math.min(last, pos))
+    }
+    return EditorSelection.range(place(chosen?.from ?? text.length), place(chosen?.to ?? text.length))
+  }
+  private placeIn(cell: HTMLElement): CellPlace {
+    const at = addressOf(cell)
+    const text = cell.textContent
+    const chosen = selectionIn(cell)
+    const whole = () => {
+      this.commit(this.current())
+      return this.placed(at, text, chosen)
+    }
+    return { range: this.placed(at, text, chosen), whole }
+  }
+  writing(): CellPlace | null {
+    const cell = document.activeElement
+    if (this.editor.state.readOnly || !(cell instanceof HTMLElement) || !this.table.contains(cell)) return null
+    return this.placeIn(cell)
+  }
+  select(range: SelectionRange): boolean {
+    const { source, start } = this
+    if (start === null) return false
+    const cell = cellSpans(source).find((one) => range.from >= start + one.from && range.to <= start + one.to)
+    if (!cell) return false
+    const offset = (pos: number) => Math.max(0, pos - start - cell.words)
+    this.refocus = null
+    if (!this.focusCell(cell, offset(range.from))) return false
+    const shown = this.cellAt(cell)
+    if (shown) selectIn(shown, offset(range.from), offset(range.to))
+    return true
   }
   private inputInCell(event: InputEvent, cell: HTMLElement, at: CellAddress) {
     const type = event.inputType
@@ -1092,6 +1145,7 @@ export class TableView {
   private pasteInCell(event: ClipboardEvent, cell: HTMLElement, at: CellAddress) {
     event.preventDefault()
     const held = event.clipboardData
+    if (takeFiles(this.editor, held, null)) return
     this.pasted(held?.getData('text/html') ?? '', held?.getData('text/plain') ?? '', cell, at)
   }
   private pasted(html: string, text: string, cell: HTMLElement, at: CellAddress) {
@@ -1391,33 +1445,30 @@ function sameCells(one: readonly string[], other: readonly string[]): boolean {
 function textIn(model: TableModel, at: CellAddress): string {
   return (at.row < 0 ? model.header[at.column] : model.rows[at.row]?.[at.column]) ?? ''
 }
-function lineChanges(from: number, before: string, after: string): ChangeSpec[] {
-  const old = before.split('\n')
-  const next = after.split('\n')
-  if (old.length !== next.length) return [{ from, to: from + before.length, insert: after }]
-  const changes: ChangeSpec[] = []
+const PARTS = [
+  (text: string) => text.split(/(?<=\n)/),
+  (line: string) => {
+    const cuts = [0, ...cellBars(line).map((bar) => bar + 1), line.length]
+    return cuts.slice(1).map((to, at) => line.slice(cuts[at], to))
+  },
+]
+const unpadded = (text = '') => text.replace(/\s+/g, ' ').replace(/-+/g, '-').trim()
+function tableChanges(from: number, before: string, after: string, [split, ...finer] = PARTS): ChangeSpec[] {
+  const edit = fold(before, after)
+  if (!edit) return []
+  if (!split) return [{ from: from + edit.from, to: from + edit.to, insert: edit.insert }]
+  const old = split(before)
+  const next = split(after)
+  const differs = old.findIndex((part, at) => unpadded(part) !== unpadded(next[at]))
+  const cut = differs < 0 ? old.length : differs
+  while (old.length < next.length) old.splice(cut, 0, '')
+  while (next.length < old.length) next.splice(cut, 0, '')
   let at = from
-  old.forEach((line, index) => {
-    const made = next[index] ?? ''
-    if (line !== made) {
-      let head = 0
-      while (head < line.length && head < made.length && line[head] === made[head]) head++
-      let tail = 0
-      while (
-        tail < line.length - head &&
-        tail < made.length - head &&
-        line[line.length - 1 - tail] === made[made.length - 1 - tail]
-      )
-        tail++
-      changes.push({
-        from: at + head,
-        to: at + line.length - tail,
-        insert: made.slice(head, made.length - tail),
-      })
-    }
-    at += line.length + 1
+  return old.flatMap((part, index) => {
+    const changes = tableChanges(at, part, next[index] ?? '', finer)
+    at += part.length
+    return changes
   })
-  return changes
 }
 function showSource(cell: HTMLElement) {
   if (cell.querySelector('.orden-cell-picture, .embed-web, .embed-media')) {

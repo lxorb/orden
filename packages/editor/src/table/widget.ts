@@ -1,13 +1,13 @@
 import { syntaxTree } from '@codemirror/language'
-import type { Extension } from '@codemirror/state'
-import { type EditorView, ViewPlugin } from '@codemirror/view'
+import type { Extension, SelectionRange } from '@codemirror/state'
+import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { door } from '@orden/markdown/door'
 import { OrdenWidget } from '../live-preview/widget'
 import { trustChanged } from '../markup'
 import { noteIndex } from '../wikilink/notes'
 import { drawStill, element, PASTE_TEXT } from './cells'
 import { parseLedTable } from './model'
-import { noteChanges, tablesKeptApart } from './navigation'
+import { noteChanges, tablesKeptApart, tableWrite } from './navigation'
 import type { TableLink, TableMenu, TableView } from './view'
 
 export const edited: { table: { flush(): void } | null } = { table: null }
@@ -51,6 +51,45 @@ const views = new WeakMap<HTMLElement, TableView>()
 const live = new Set<TableView>()
 const showing = new WeakMap<EditorView, object>()
 const drawnIn = new WeakMap<TableView, object | undefined>()
+export interface CellPlace {
+  range: SelectionRange | null
+  whole: () => SelectionRange | null
+}
+const leaving = ViewPlugin.define(
+  () => ({
+    place: null as CellPlace | null,
+    update({ changes, transactions }: ViewUpdate) {
+      if (transactions.some((made) => made.selection && !made.annotation(tableWrite))) this.place = null
+      else if (this.place?.range) this.place = { ...this.place, range: this.place.range.map(changes) }
+    },
+  }),
+  {
+    eventHandlers: {
+      focus() {
+        this.place = null
+      },
+    },
+  },
+)
+export function leftCell(editor: EditorView, place: CellPlace) {
+  const left = editor.plugin(leaving)
+  if (left) left.place = place
+}
+export function cellPlace(view: object, whole = true): SelectionRange | null {
+  let place = view instanceof EditorView ? view.plugin(leaving)?.place : null
+  for (const table of live) if (table.editor === view) place = table.writing() ?? place
+  return place ? (place.range ?? (whole ? place.whole() : null)) : null
+}
+export function caretInCell(editor: EditorView, range: SelectionRange, focuses: boolean) {
+  const active = document.activeElement
+  if (!focuses && active && active !== document.body && !editor.dom.contains(active)) {
+    leftCell(editor, { range, whole: () => null })
+    return
+  }
+  for (const table of live) if (table.editor === editor && table.select(range)) return
+  editor.dispatch({ selection: range, scrollIntoView: true })
+  editor.focus()
+}
 const tracking = ViewPlugin.define((view) => {
   showing.set(view, {})
   return {
@@ -80,7 +119,7 @@ const tracking = ViewPlugin.define((view) => {
     },
   }
 })
-export const tableTracking: Extension = [tracking, tablesKeptApart]
+export const tableTracking: Extension = [leaving, tracking, tablesKeptApart]
 export function tableMenuAt(target: EventTarget | null): TableMenu | null {
   const wrap = target instanceof Element ? target.closest<HTMLElement>('.orden-table-wrap') : null
   return (wrap && views.get(wrap)?.menuAt(target)) ?? null

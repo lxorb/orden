@@ -1,10 +1,12 @@
-import { EditorSelection, type Extension, Facet, StateEffect, StateField } from '@codemirror/state'
+import { type Extension, Facet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { embedKind, encodeTarget, formatWikilink } from '@orden/markdown/links'
-import { later } from './shared'
+import type { DocView } from './shared'
 import { fileLinkName, type NoteIndex, noteIndex, spacePathOf } from './wikilink/notes'
+import { aimAt, later, typedOver } from './writing'
 
 export type ImageSink = (file: File) => Promise<string | null>
+export type Storing = (store: () => Promise<void>) => Promise<void>
 export interface CarriedFiles {
   carries: (transfer: DataTransfer | null) => boolean
   read: (transfer: DataTransfer | null) => Promise<File[]> | null
@@ -37,110 +39,50 @@ export function wordsBesidePicture(html: string, text: string): boolean {
     .replace(/&nbsp;|&#160;/giu, ' ')
   return words.trim() !== ''
 }
-interface Drop {
-  key: number
-  at: number
-}
-const dropAt = StateEffect.define<Drop>()
-const dropDone = StateEffect.define<number>()
-const dropPoints = StateField.define<ReadonlyMap<number, number>>({
-  create: () => new Map(),
-  update(value, transaction) {
-    let next = value
-    if (transaction.docChanged && value.size) {
-      next = new Map([...value].map(([key, at]) => [key, transaction.changes.mapPos(at, 1)] as const))
-    }
-    for (const effect of transaction.effects) {
-      if (effect.is(dropAt)) next = new Map(next).set(effect.value.key, effect.value.at)
-      else if (effect.is(dropDone) && next.has(effect.value)) {
-        const left = new Map(next)
-        left.delete(effect.value)
-        next = left
-      }
-    }
-    return next
-  },
-})
-let drops = 0
-export async function receiveImages(
-  view: EditorView,
-  files: readonly File[] | Promise<readonly File[]>,
-  sink: ImageSink,
-  at: number | null,
-) {
-  if (!(files instanceof Promise) && !files.some(isKept)) return
+export async function receiveImages(view: DocView, files: readonly File[] | Promise<readonly File[]>, sink: ImageSink) {
   const land = later(view)
-  const key = ++drops
-  if (at !== null) view.dispatch({ effects: dropAt.of({ key, at }) })
-  const kept = (files instanceof Promise ? await files : files).filter(isKept)
-  const written: string[] = []
-  for (const file of kept) {
+  const kept: { file: File; path: string }[] = []
+  for (const file of (files instanceof Promise ? await files : files).filter(isKept)) {
     const path = await sink(file)
-    if (path) written.push(markdownFor(file, path, view.state.facet(noteIndex)))
+    if (path) kept.push({ file, path })
   }
-  if (!written.length) {
-    if (at !== null) view.dispatch({ effects: dropDone.of(key) })
-    return
-  }
-  const markdown = written.join('\n')
+  if (!kept.length) return
   land((state) => {
-    if (state.readOnly) return null
-    const range = state.selection.main
-    const point = at === null ? undefined : state.field(dropPoints, false)?.get(key)
-    const mapped = state === view.state ? (point ?? null) : at
-    const from = mapped ?? range.from
-    const to = mapped ?? range.to
-    return {
-      changes: { from, to, insert: markdown },
-      selection: EditorSelection.cursor(from + markdown.length),
-      scrollIntoView: true,
-      userEvent: 'input.paste',
-      effects: dropDone.of(key),
-    }
+    const index = state.facet(noteIndex)
+    return typedOver(state, kept.map(({ file, path }) => markdownFor(file, path, index)).join('\n'), 'input.paste')
   })
 }
-export function imageHandling(sink: ImageSink, carried?: CarriedFiles): Extension {
-  const over = (event: DragEvent, view: EditorView): boolean => {
-    if (view.state.readOnly) return false
-    if (
-      carried?.carries(event.dataTransfer) ||
-      [...(event.dataTransfer?.items ?? [])].some((item) => item.kind === 'file' && item.type !== 'application/pdf')
-    ) {
-      event.preventDefault()
-    }
-    return false
-  }
-  return [
-    dropPoints,
-    EditorView.domEventHandlers({
-      paste(event, view) {
-        if (view.state.readOnly) return false
-        const data = event.clipboardData
-        const files = [...(data?.files ?? [])]
-        if (!files.some(isKept)) return false
-        if (wordsBesidePicture(data?.getData('text/html') ?? '', data?.getData('text/plain') ?? '')) {
-          return false
-        }
-        event.preventDefault()
-        void receiveImages(view, files, sink, null)
-        return true
-      },
-      drop(event, view) {
-        if (view.state.readOnly) return false
-        const files = [...(event.dataTransfer?.files ?? [])]
-        const reading = files.length ? null : (carried?.read(event.dataTransfer) ?? null)
-        if (!reading && !files.some(isKept)) return false
-        event.preventDefault()
-        const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
-        if (!reading) {
-          void receiveImages(view, files, sink, at)
-          return true
-        }
-        void receiveImages(view, reading, sink, at)
-        return true
-      },
-      dragenter: over,
-      dragover: over,
-    }),
-  ]
+const filesTaken = Facet.define<{ sink: ImageSink; carried: CarriedFiles | undefined; storing: Storing }>()
+export function filesOver(event: DragEvent, view: EditorView): boolean {
+  const [taken] = view.state.facet(filesTaken)
+  const files = [...(event.dataTransfer?.items ?? [])]
+  const takes =
+    taken?.carried?.carries(event.dataTransfer) === true ||
+    files.some((item) => item.kind === 'file' && item.type !== 'application/pdf')
+  if (taken && takes && !view.state.readOnly) event.preventDefault()
+  return false
 }
+export function takeFiles(view: EditorView, transfer: DataTransfer | null, aim: (() => void) | null): boolean {
+  const [taken] = view.state.facet(filesTaken)
+  if (!taken || !transfer || view.state.readOnly) return false
+  const files = [...transfer.files]
+  const reading = aim && !files.length ? (taken.carried?.read(transfer) ?? null) : null
+  if (!reading && !files.some(isKept)) return false
+  if (!aim && wordsBesidePicture(transfer.getData('text/html'), transfer.getData('text/plain'))) return false
+  aim?.()
+  void taken.storing(() => receiveImages(view, reading ?? files, taken.sink))
+  return true
+}
+export const imageHandling = (
+  sink: ImageSink,
+  carried?: CarriedFiles,
+  storing: Storing = (store) => store(),
+): Extension => [
+  filesTaken.of({ sink, carried, storing }),
+  EditorView.domEventHandlers({
+    paste: (event, view) => takeFiles(view, event.clipboardData, null),
+    drop: (event, view) => takeFiles(view, event.dataTransfer, () => aimAt(view, event)),
+    dragenter: filesOver,
+    dragover: filesOver,
+  }),
+]

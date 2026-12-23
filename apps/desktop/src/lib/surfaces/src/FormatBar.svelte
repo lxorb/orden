@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { selectedImage, toggleHighlight, type EditorView, type StateCommand, type Transaction } from '@orden/editor'
+  import { type EditorView, runHere, selectedImage, toggleHighlight } from '@orden/editor'
   import { HIGHLIGHT_COLOURS, type HighlightColour } from '@orden/markdown/highlights'
   import type { IconNode } from 'lucide'
   import { fades, keepFocus, roving, viewport } from '../../ui-kit/src/api'
@@ -77,11 +77,6 @@
     over = current
     at = { x, y: Math.min(start.top, end.top) }
   }
-  function run(command: StateCommand) {
-    if (!view) return
-    command({ state: view.state, dispatch: (t: Transaction) => view.dispatch(t) })
-    view.focus()
-  }
   function act(id: string) {
     runEntry(id, context?.() ?? { view, palette: () => undefined, fullscreen: () => undefined }, 'button')
   }
@@ -98,7 +93,7 @@
   function pick(colour: HighlightColour) {
     modes.set('highlightTone', colour.tone)
     colouring = false
-    run(toggleHighlight(colour))
+    if (view) runHere(view, toggleHighlight(colour))
   }
 </script>
 

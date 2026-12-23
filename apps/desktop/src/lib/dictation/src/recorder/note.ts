@@ -1,4 +1,4 @@
-import type { EditorView } from '@orden/editor'
+import { type EditorState, type EditorView, typedOver } from '@orden/editor'
 import { canWriteAt } from '../../../sharing/src/api'
 import { isMarkdownPath } from '../../../platform/src/api'
 import { views } from '../../../panes/src/api'
@@ -7,32 +7,25 @@ import { recordingNoteName } from './transcript'
 
 export function viewFor(path: string): EditorView | null {
   for (const tab of workspace.tabs) {
-    if (tab.note.path !== path) continue
+    if (tab.note.path !== path || workspace.showing(tab.paneId) !== tab) continue
     const view = views.of(tab.paneId)
     if (view) return view
   }
   return null
 }
-export function writeAtCaret(view: EditorView, text: string) {
-  const range = view.state.selection.main
-  const line = view.state.doc.lineAt(range.from)
+export function onOwnLine(state: EditorState, text: string) {
+  const range = state.selection.main
+  const line = state.doc.lineAt(range.from)
   const before = range.from === line.from ? '' : '\n'
   const after = range.to === line.to ? '' : '\n'
-  const insert = `${before}${text}${after}`
-  view.dispatch({
-    changes: { from: range.from, to: range.to, insert },
+  return {
+    ...typedOver(state, `${before}${text}${after}`),
     selection: { anchor: range.from + before.length + text.length },
-    scrollIntoView: true,
-    userEvent: 'input',
-  })
-  view.focus()
+  }
 }
-export function appendTo(path: string, text: string): boolean {
-  const view = viewFor(path)
-  if (!view || view.state.readOnly) return false
-  const end = view.state.doc.length
-  view.dispatch({ changes: { from: end, to: end, insert: text }, userEvent: 'input.complete' })
-  return true
+export async function appendTo(path: string, text: string): Promise<boolean> {
+  const before = mayRecordInto(path) ? await workspace.noteText(path) : null
+  return before !== null && workspace.writeNoteText(path, before, before + text)
 }
 export function mayRecordInto(path: string): boolean {
   return canWriteAt(path) && viewFor(path)?.state.readOnly !== true

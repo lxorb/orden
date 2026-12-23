@@ -5,7 +5,7 @@
   import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
   import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import type { EditorView } from '@orden/editor'
+  import { type EditorView, later, typedOver } from '@orden/editor'
   import { dollarMaths } from '@orden/markdown/streamed'
   import { shownPath } from '@orden/markdown/shown'
   import { cubicOut } from 'svelte/easing'
@@ -116,17 +116,8 @@
     return here ? asNote : linkedAnswer(spelled, sources, (one) => one.name)
   }
   function insert() {
-    const editor = view
-    if (!editor || editor.state.readOnly) return
-    const text = inserted()
-    const { from, to } = editor.state.selection.main
-    editor.dispatch({
-      changes: { from, to, insert: text },
-      selection: { anchor: from + text.length },
-      scrollIntoView: true,
-      userEvent: 'input.paste',
-    })
-    editor.focus()
+    if (!view || view.state.readOnly) return
+    later(view, undefined, true)((state) => typedOver(state, inserted(), 'input.paste'))
   }
   const saveAsNote = () => chat.noteFrom(asNote)
   const copied = new Copied()

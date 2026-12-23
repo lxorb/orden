@@ -44,6 +44,7 @@ function inFront(root: string, note: string | null) {
     (note ? { kind: 'note', path: note } : null) as typeof workspace.active,
   )
   workspace.tabs = note ? ([{ note: { path: note }, paneId: 'p' }] as unknown as typeof workspace.tabs) : []
+  vi.spyOn(workspace, 'showing').mockImplementation(() => workspace.tabs[0] ?? null)
 }
 beforeEach(() => {
   readOnly.clear()

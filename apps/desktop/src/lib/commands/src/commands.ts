@@ -7,9 +7,11 @@ import {
   expandSelection,
   findNext,
   findPrevious,
+  focusHere,
   foldHeadings,
   foldLess,
   foldMore,
+  inCell,
   insertCallout,
   insertAiBlock,
   insertChart,
@@ -30,13 +32,14 @@ import {
   pastePlain,
   redoEdit,
   reverseLines,
+  runHere,
   selectWord,
   setHeading,
   shiftHeading,
   shrinkSelection,
   type SlashBlock,
   sortLines,
-  type StateCommand,
+  takesHere,
   titleCase,
   toggleBulletList,
   toggleFold,
@@ -44,10 +47,10 @@ import {
   toggleQuote,
   toggleTaskList,
   toggleWrap,
-  type Transaction,
   undoEdit,
   unfoldEverything,
   upperCase,
+  type WritingCommand,
 } from '@orden/editor'
 import { reformatDocument } from '@orden/editor/reformat'
 import { account } from '../../accounts/src/api'
@@ -275,63 +278,70 @@ async function askWhichLayoutToDelete() {
   if (chosen) workspace.layouts.remove(chosen)
 }
 function lineCommands(view?: EditorView): Command[] {
-  const row = (id: string, label: string, command: (view: EditorView) => boolean, writes = true): Command => ({
+  const row = (id: string, label: string, disabled: boolean, run: (view: EditorView) => void): Command => ({
     id,
     label,
     hint: shortcuts.hint(id),
-    disabled: !view || (writes && view.state.readOnly),
-    run: () => {
-      if (!view) return
-      command(view)
-      view.focus()
-    },
+    disabled,
+    run: () => view && run(view),
   })
+  const over = (id: string, label: string, command: (view: EditorView) => boolean, writes = true): Command =>
+    row(id, label, !view || (writes && view.state.readOnly), (one) => {
+      command(one)
+      focusHere(one)
+    })
+  const onBlock = (id: string, label: string, command: (view: EditorView) => boolean): Command => ({
+    ...over(id, label, command),
+    disabled: !view || view.state.readOnly || inCell(view),
+  })
+  const pick = (id: string, label: string, command: WritingCommand): Command =>
+    row(id, label, !view, (one) => runHere(one, command))
+  const write = (id: string, label: string, command: WritingCommand): Command =>
+    row(id, label, !view || !takesHere(view, command), (one) => runHere(one, command))
   return [
-    row('view.fold', 'Fold', toggleFold, false),
-    row('view.fold-all', 'Fold everything', foldHeadings, false),
-    row('view.fold-more', 'Fold more', foldMore, false),
-    row('view.fold-less', 'Fold less', foldLess, false),
-    row('view.unfold-all', 'Unfold everything', unfoldEverything, false),
-    row('edit.expand-selection', 'Expand the selection', expandSelection, false),
-    row('edit.shrink-selection', 'Shrink the selection', shrinkSelection, false),
-    row('edit.select-word', 'Select the word, then the next', selectWord, false),
-    row('edit.insert-line-above', 'Insert a line above', insertLineAbove),
-    row('edit.delete-line', 'Delete the line', deleteLine),
-    row('edit.join-lines', 'Join the lines', joinLines),
-    row('edit.sort-lines', 'Sort the lines', sortLines),
-    row('edit.reverse-lines', 'Reverse the lines', reverseLines),
-    row('edit.upper-case', 'Upper case', upperCase),
-    row('edit.lower-case', 'Lower case', lowerCase),
-    row('edit.title-case', 'Title case', titleCase),
-    row('edit.duplicate-block', 'Duplicate the block', duplicateBlock),
-    row('edit.move-block-up', 'Move the block up', moveBlockUp),
-    row('edit.move-block-down', 'Move the block down', moveBlockDown),
-    row('edit.undo', 'Undo', undoEdit),
-    row('edit.redo', 'Redo', redoEdit),
-    row('format.inline-math', 'Inline math', toggleWrap('$')),
-    row('format.superscript', 'Superscript', toggleWrap('^')),
-    row('format.subscript', 'Subscript', toggleWrap('~')),
-    row('edit.paste-plain', 'Paste as plain text', pastePlain),
-    row('edit.find-next', 'Find next', findNext, false),
-    row('edit.find-previous', 'Find previous', findPrevious, false),
+    over('view.fold', 'Fold', toggleFold, false),
+    over('view.fold-all', 'Fold everything', foldHeadings, false),
+    over('view.fold-more', 'Fold more', foldMore, false),
+    over('view.fold-less', 'Fold less', foldLess, false),
+    over('view.unfold-all', 'Unfold everything', unfoldEverything, false),
+    pick('edit.expand-selection', 'Expand the selection', expandSelection),
+    pick('edit.shrink-selection', 'Shrink the selection', shrinkSelection),
+    pick('edit.select-word', 'Select the word, then the next', selectWord),
+    write('edit.insert-line-above', 'Insert a line above', insertLineAbove),
+    write('edit.delete-line', 'Delete the line', deleteLine),
+    write('edit.join-lines', 'Join the lines', joinLines),
+    write('edit.sort-lines', 'Sort the lines', sortLines),
+    write('edit.reverse-lines', 'Reverse the lines', reverseLines),
+    write('edit.upper-case', 'Upper case', upperCase),
+    write('edit.lower-case', 'Lower case', lowerCase),
+    write('edit.title-case', 'Title case', titleCase),
+    onBlock('edit.duplicate-block', 'Duplicate the block', duplicateBlock),
+    onBlock('edit.move-block-up', 'Move the block up', moveBlockUp),
+    onBlock('edit.move-block-down', 'Move the block down', moveBlockDown),
+    over('edit.undo', 'Undo', undoEdit),
+    over('edit.redo', 'Redo', redoEdit),
+    write('format.inline-math', 'Inline math', toggleWrap('$')),
+    write('format.superscript', 'Superscript', toggleWrap('^')),
+    write('format.subscript', 'Subscript', toggleWrap('~')),
+    over('edit.paste-plain', 'Paste as plain text', pastePlain),
+    over('edit.find-next', 'Find next', findNext, false),
+    over('edit.find-previous', 'Find previous', findPrevious, false),
   ]
 }
 interface Block {
   id: string
   label: () => string
   apply: (view?: EditorView) => void
-  ready?: (view: EditorView | undefined) => boolean
+  ready: (view: EditorView | undefined) => boolean
   byHand?: boolean
 }
-function on(command: StateCommand) {
-  return (view?: EditorView) => {
-    if (!view) return
-    command({ state: view.state, dispatch: (one: Transaction) => view.dispatch(one) })
-    view.focus()
+function block(id: string, label: () => string, command: WritingCommand): Block {
+  return {
+    id,
+    label,
+    apply: (view) => view && runHere(view, command),
+    ready: (view) => !!view && takesHere(view, command),
   }
-}
-function block(id: string, label: () => string, command: StateCommand): Block {
-  return { id, label, apply: on(command) }
 }
 const WRITTEN: Block[] = [
   ...[1, 2, 3, 4, 5, 6].map((level) =>
@@ -346,6 +356,7 @@ const WRITTEN: Block[] = [
     apply: (view) => {
       if (view) insertTableToEdit(view)
     },
+    ready: (view) => !!view && !view.state.readOnly && !inCell(view),
   },
   block('paragraph.code-block', () => 'Code block', insertCodeFence),
   block('paragraph.quote', () => 'Quote', toggleQuote),
@@ -401,13 +412,12 @@ function blocks(view?: EditorView): Block[] {
 export function blockCommands(view?: EditorView): Command[] {
   return blocks(view).map((one) => {
     const hint = shortcuts.hint(one.id)
-    const ready = one.ready ? one.ready(view) : !!view && !view.state.readOnly
     return {
       id: one.id,
       label: one.label(),
       ...(hint === undefined ? {} : { hint }),
       ...(one.byHand === true ? { byHand: true } : {}),
-      disabled: !ready,
+      disabled: !one.ready(view),
       run: () => one.apply(view),
     }
   })
@@ -417,7 +427,6 @@ export function blockRows(): SlashBlock[] {
     .sort((one, other) => SLASH_ORDER.indexOf(one.id) - SLASH_ORDER.indexOf(other.id))
     .flatMap((one) => {
       const look = SLASH_LOOKS.get(one.id)
-      const ready = one.ready
       if (!look) return []
       return [
         {
@@ -426,7 +435,7 @@ export function blockRows(): SlashBlock[] {
           group: look.group,
           icon: look.icon,
           ...(look.markdown ? { markdown: look.markdown } : {}),
-          ...(ready ? { ready: (view: EditorView) => ready(view) } : {}),
+          ready: one.ready,
         },
       ]
     })
@@ -675,12 +684,7 @@ export function appCommands(view?: EditorView): Command[] {
       id: 'reformat',
       label: 'Tidy up this note',
       disabled: !view || view.state.readOnly || !tidies(workspace.active?.path ?? null),
-      run: () =>
-        view &&
-        reformatDocument({
-          state: view.state,
-          dispatch: (transaction: Transaction) => view.dispatch(transaction),
-        }),
+      run: () => view && reformatDocument(view),
     },
     ...blockCommands(view),
     ...lineCommands(view),

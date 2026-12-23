@@ -2,7 +2,6 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { embedKind, embedWords, linkTarget, sizedAlt } from '@orden/markdown/links'
-import { attributeValue } from '../../attributes'
 import { enclosing, linkAddress } from '../../nodes'
 import { wikilinkOfNode } from '../../wikilink/at'
 
@@ -21,6 +20,7 @@ export interface ImageSpan extends ImageSpec {
   tag?: { from: number; to: number }
 }
 const IMAGE_NODES = new Set(['Image', 'Wikilink', 'HTMLTag', 'HTMLBlock'])
+export const attributeValue = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 const unescapeAttr = (value: string): string =>
   value
     .replace(/&quot;/g, '"')

@@ -44,8 +44,8 @@ describe('the frame a tab switch draws', () => {
     expect(SUPPORT).toMatch(/moves\?\.keyboardInto\(pane\)/)
     expect(APP).not.toMatch(/if \(!current \|\| !reasons\.length\) return/)
   })
-  test('leaves the caret where it is when the editor has it already', () => {
-    expect(SUPPORT).toMatch(/!current\.hasFocus\) current\.focus\(\)/)
+  test('leaves the caret where it is when the editor or a cell in it has it already', () => {
+    expect(SUPPORT).toMatch(/!current\.contentDOM\.contains\(document\.activeElement\)\)\s+current\.focus\(\)/)
   })
   test.each(SHEETS)(
     '%s asks no :has() of the whole app, which would have every switch restyle it from the top',

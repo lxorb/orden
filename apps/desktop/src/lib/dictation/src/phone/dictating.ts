@@ -1,6 +1,5 @@
-import type { EditorView } from '@orden/editor'
+import { type EditorView, later, typedOver } from '@orden/editor'
 import { busy } from '../../../ui-kit/src/api'
-import { writeAtCaret } from '../../../commands/src/api'
 import { log, systemLocale, answer, frameWord, isRecord, method } from '../../../platform/src/api'
 import { views } from '../../../panes/src/api'
 import { workspace } from '../../../workspace/src/api'
@@ -116,11 +115,14 @@ function said(json: string, view: EditorView): void {
 function put(view: EditorView, words: string): void {
   const one = views.of(workspace.panes.focusedId) ?? view
   if (one.state.readOnly) return
-  writeAtCaret(one, spaced(before(one), words.trim()))
-}
-function before(view: EditorView): string {
-  const at = view.state.selection.main.from
-  return at > 0 ? view.state.doc.sliceString(at - 1, at) : ''
+  later(
+    one,
+    undefined,
+    true,
+  )((state) => {
+    const { from } = state.selection.main
+    return typedOver(state, spaced(state.sliceDoc(Math.max(0, from - 1), from), words.trim()))
+  })
 }
 function hold(): void {
   busy.start(

@@ -17,7 +17,6 @@ vi.mock('../../../ui-kit/src/api', async (original) => ({
     },
   },
 }))
-vi.mock('../../../commands/src/api', () => ({ writeAtCaret: () => undefined }))
 vi.mock('../../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../panes/src/api')>()),
   views: { of: () => null },

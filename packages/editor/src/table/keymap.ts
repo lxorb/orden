@@ -7,7 +7,7 @@ import { stillOn } from '../shared'
 import { parseTable, serializeTable } from './model'
 import { lineBeside, renderedTables, type Side, tableAt, tableCrossed, tableWrite } from './navigation'
 import type { Landing } from './view'
-import { tableViewAt, withTableView } from './widget'
+import { cellPlace, tableViewAt, withTableView } from './widget'
 
 function walkInto(
   side: Side,
@@ -67,6 +67,7 @@ function editAt(view: EditorView, made: Transaction, from: number, row: number) 
 }
 const newTable = insertTable(2, 3, false)
 export const insertTableToEdit: Command = (view) =>
+  !cellPlace(view) &&
   newTable({ state: view.state, dispatch: (made) => editAt(view, made, made.newSelection.main.head, -1) })
 const A_ROW = /^\s*\|.*[^\s|].*\|\s*$/
 const beginTable: Command = (view) => {

@@ -1,7 +1,8 @@
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { imageResolver } from '../../images'
-import { type DocView, later } from '../../shared'
+import type { DocView } from '../../shared'
+import { later } from '../../writing'
 import { imageAt } from './markup'
 import { repointed } from './widget'
 
@@ -33,12 +34,16 @@ export const drawnPicture = (target: EventTarget | null): HTMLImageElement | nul
     ? (target.closest('.orden-image-frame')?.querySelector<HTMLImageElement>('img.orden-image') ?? null)
     : null
 export function pictureReplacer(view: DocView, picture: Picture): (src: string) => boolean {
-  const land = later(view)
-  return (src) =>
-    land((state, placed) => {
-      const image = imageAt(state, placed(picture.from))
-      return state.readOnly || image?.src !== picture.src ? null : repointed(state, image, src)
+  const land = later(view, EditorSelection.cursor(picture.from))
+  return (src) => {
+    let replaced = false
+    land((state) => {
+      const image = imageAt(state, state.selection.main.from)
+      replaced = !state.readOnly && image?.src === picture.src
+      return replaced && image ? repointed(state, image, src) : null
     })
+    return replaced
+  }
 }
 export const deletePicture =
   (picture: Picture): StateCommand =>

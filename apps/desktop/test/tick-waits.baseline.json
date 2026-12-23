@@ -6,7 +6,6 @@
   "apps/desktop/src/lib/web-backend/src/web/space-cache.test.ts": 1,
   "apps/desktop/test/effects/tab-overview-frames.effect.test.ts": 2,
   "packages/contracts/test/contract.test.ts": 1,
-  "packages/editor/src/images.test.ts": 1,
   "packages/editor/src/live-preview/fields.test.ts": 1,
   "packages/editor/src/live-preview/widgets-kept.test.ts": 1,
   "packages/editor/src/table/remote.test.ts": 1,

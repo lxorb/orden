@@ -1,8 +1,9 @@
 import { history, invertedEffects, isolateHistory, redo, undo } from '@codemirror/commands'
 import {
+  type ChangeDesc,
   ChangeSet,
   type ChangeSpec,
-  type EditorSelection,
+  EditorSelection,
   EditorState,
   type Extension,
   type StateCommand,
@@ -29,29 +30,17 @@ export interface Caret {
 }
 const onDocument = new WeakMap<DocView, SharedDoc>()
 export const documentOf = (view: DocView): SharedDoc | null => onDocument.get(view) ?? null
-export function later(
-  view: DocView,
-): (write: (state: EditorState, placed: (at: number) => number) => TransactionSpec | null) => boolean {
-  const asked = view.state
-  const note = documentOf(view)
-  const turn = note?.turn
-  return (write) => {
-    if (note && note.turn !== turn) return true
-    if (documentOf(view) === note) {
-      const { state } = view
-      const since = state.doc === asked.doc ? null : (note?.since(asked.doc.toString()) ?? null)
-      const spec = write(state, (at) => Math.min(since ? since.mapPos(at) : at, state.doc.length))
-      if (spec) view.dispatch(spec)
-      return spec !== null
-    }
-    if (!note?.text.eq(asked.doc)) return true
-    const spec = write(asked, (at) => at)
-    if (!spec) return false
-    const made = asked.update(spec)
-    note.local(made.changes, made.newSelection, view, made.annotation(Transaction.userEvent), asked.selection)
-    note.moved({ head: made.newSelection.main.head, focused: false, typed: true })
-    return true
-  }
+export interface HeldPlace {
+  at: EditorSelection | null
+}
+function carriedPast(selection: EditorSelection, changes: ChangeDesc, side: number): EditorSelection {
+  const ranges = selection.ranges.map((range) => {
+    const moved = range.map(changes, side)
+    return changes.touchesRange(range.from + 1, range.to - 1)
+      ? EditorSelection.cursor(side < 0 ? moved.from : moved.to)
+      : moved
+  })
+  return EditorSelection.create(ranges, selection.mainIndex)
 }
 export function stillOn(view: object): () => boolean {
   const note = onDocument.get(view as DocView)
@@ -60,6 +49,8 @@ export function stillOn(view: object): () => boolean {
 export function letGo(view: DocView) {
   onDocument.get(view)?.leave(view)
 }
+const cellComposes = new WeakMap<DocView, () => boolean>()
+export const composedBy = (view: DocView, composes: () => boolean) => void cellComposes.set(view, composes)
 const setShared = StateEffect.define<SharedDoc | null>()
 const sharedField = StateField.define<SharedDoc | null>({
   create: () => null,
@@ -171,6 +162,25 @@ export class SharedDoc {
   private taken = 0
   private recent: { before: Text; changes: ChangeSet; by: Made; at: number }[] = []
   private held: ChangeSet | null = null
+  private readonly places = new Set<HeldPlace>()
+  private landing: HeldPlace | null = null
+  private waiting: (() => void)[] = []
+  hold(selection: EditorSelection): HeldPlace {
+    const place = { at: selection }
+    this.places.add(place)
+    return place
+  }
+  land(place: HeldPlace, write: () => void) {
+    this.waiting.push(() => {
+      this.landing = place
+      try {
+        write()
+      } finally {
+        this.places.delete(place)
+      }
+    })
+    this.settle()
+  }
   get holdingBack(): boolean {
     return this.held !== null
   }
@@ -195,6 +205,8 @@ export class SharedDoc {
     this.state = documentState(text)
     this.held = null
     this.recent = []
+    for (const place of this.places) place.at = null
+    this.places.clear()
     this.onChange?.(this.state.doc)
   }
   get text(): Text {
@@ -255,7 +267,13 @@ export class SharedDoc {
     const head = Math.min(view.state.selection.main.head, this.state.doc.length)
     this.moved({ head, focused: false, typed: false })
   }
-  local(changes: ChangeSet, selection: EditorSelection, from: DocView, userEvent?: string, before?: EditorSelection) {
+  local(
+    changes: ChangeSet,
+    selection: EditorSelection,
+    from: DocView | null,
+    userEvent?: string,
+    before?: EditorSelection,
+  ) {
     if (before && !before.eq(this.state.selection)) this.selected(before)
     const made = this.state.update({
       changes,
@@ -412,6 +430,12 @@ export class SharedDoc {
     for (const listener of [...this.carets]) listener(caret)
   }
   private took(made: Transaction, by: Made) {
+    let side = -1
+    for (const place of this.places) {
+      place.at = place.at && carriedPast(place.at, made.changes, side)
+      if (place === this.landing) side = 1
+    }
+    this.landing = null
     this.recent.push({ before: made.startState.doc, changes: made.changes, by, at: Date.now() })
     if (this.recent.length > REMEMBERED * 2) this.recent = this.recent.slice(-REMEMBERED)
     if (!this.listeners.size) return
@@ -432,14 +456,15 @@ export class SharedDoc {
     this.onChange?.(this.state.doc)
   }
   private composing(): boolean {
-    for (const view of this.views) if (view.composing) return true
+    for (const view of this.views) if (view.composing || cellComposes.get(view)?.()) return true
     return false
   }
   settle() {
-    if (!this.held || this.composing()) return
-    const held = this.held
+    if (this.composing()) return
+    const { held } = this
     this.held = null
-    if (!held.empty) this.arrived(held)
+    if (held && !held.empty) this.arrived(held)
+    for (const write of this.waiting.splice(0)) write()
   }
   private carry(changes: ChangeSet, from: DocView | null, landing?: Landing) {
     for (const view of this.views) {

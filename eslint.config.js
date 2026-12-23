@@ -553,6 +553,30 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/desktop/src/**/*.{ts,svelte}'],
+    ignores: [
+      '**/*.test.ts',
+      'apps/desktop/src/App.svelte',
+      'apps/desktop/src/lib/ai-chat/src/{quick,rewriting}.svelte.ts',
+      'apps/desktop/src/lib/chats-client/src/view/Composer.svelte',
+      'apps/desktop/src/lib/demo/src/talk.ts',
+      'apps/desktop/src/lib/first-screen/src/first-screen.svelte.ts',
+      'apps/desktop/src/lib/scratchpad/src/pad.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          "ObjectExpression > Property[key.name='changes']",
+          "CallExpression[callee.property.name='replaceSelection']",
+        ].map((what) => ({
+          selector: `CallExpression[callee.property.name='dispatch'] > ${what}`,
+          message: 'Write in a note through later() or runHere() of @orden/editor: they know where the person is.',
+        })),
+      ],
+    },
+  },
+  {
     files: ['services/sync/src/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {
