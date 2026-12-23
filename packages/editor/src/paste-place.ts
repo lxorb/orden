@@ -109,7 +109,8 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
     const outer = kind ? spaced(kind.outer) : lead
     const base = kind ? siblingIndent(rest, kind.marks, outer.length) : null
     const led = (one: string) => (base !== null && one.startsWith(base) ? outer + one.slice(base.length) : lead + one)
-    return [head, ...rest.map((one) => (one ? led(one) : lead.trimEnd()))].join('\n')
+    const beforeWords = (at: number) => at === rest.length - 1 && after.trim() !== '' && !ahead && !opens
+    return [head, ...rest.map((one, at) => (one ? led(one) : beforeWords(at) ? lead : lead.trimEnd()))].join('\n')
   }
   const last = text.slice(text.lastIndexOf('\n') + 1)
   const opens = !inFront && opensBlock(first)
