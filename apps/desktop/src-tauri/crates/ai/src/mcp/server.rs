@@ -86,8 +86,8 @@ impl Session {
     }
     fn start(&self, id: Value, method: String, params: Value) {
         let key = id.to_string();
-        if let Err(refused) = self.calls.begin(&key) {
-            self.out.send(&rpc::failure(&id, refused.code(), refused.message()));
+        if let Err((code, why)) = self.calls.begin(&key) {
+            self.out.send(&rpc::failure(&id, code, why));
             return;
         }
         let Some(me) = self.me.upgrade() else {
@@ -175,51 +175,31 @@ impl Session {
         rpc::answer(id, results::rendered(name, &args, &outcome))
     }
 }
-#[derive(Debug, PartialEq)]
-enum Refused {
-    Busy,
-    Twice,
-}
-impl Refused {
-    fn code(&self) -> i64 {
-        match self {
-            Refused::Busy => rpc::BUSY,
-            Refused::Twice => rpc::NOT_A_REQUEST,
-        }
-    }
-    fn message(&self) -> &'static str {
-        match self {
-            Refused::Busy => {
-                "Orden is answering as many calls as it takes at once; ask again when one is done"
-            }
-            Refused::Twice => "a call with this id is still being answered",
-        }
-    }
-}
+type Refused = (i64, &'static str);
+const BUSY: Refused =
+    (rpc::BUSY, "Orden is answering as many calls as it takes at once; ask again when one is done");
+const TWICE: Refused = (rpc::NOT_A_REQUEST, "a call with this id is still being answered");
 #[derive(Default)]
 struct Calls(Mutex<HashMap<String, bool>>);
 impl Calls {
-    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<String, bool>> {
-        self.0.held()
-    }
     fn begin(&self, id: &str) -> Result<(), Refused> {
-        let mut working = self.held();
+        let mut working = self.0.held();
         if working.contains_key(id) {
-            return Err(Refused::Twice);
+            return Err(TWICE);
         }
         if working.len() >= MOST_AT_ONCE {
-            return Err(Refused::Busy);
+            return Err(BUSY);
         }
         working.insert(id.to_owned(), false);
         Ok(())
     }
     fn cancel(&self, id: &str) {
-        if let Some(cancelled) = self.held().get_mut(id) {
+        if let Some(cancelled) = self.0.held().get_mut(id) {
             *cancelled = true;
         }
     }
     fn end(&self, id: &str) -> bool {
-        self.held().remove(id) == Some(false)
+        self.0.held().remove(id) == Some(false)
     }
 }
 fn kept_out() -> &'static BTreeSet<String> {
@@ -262,7 +242,7 @@ mod tests {
         assert!(VERSIONS.contains(&"2025-06-18"));
         let calls = Calls::default();
         assert_eq!(calls.begin("1"), Ok(()));
-        assert_eq!(calls.begin("1"), Err(Refused::Twice));
+        assert_eq!(calls.begin("1"), Err(TWICE));
         assert!(calls.end("1"));
         assert_eq!(calls.begin("1"), Ok(()));
     }
@@ -310,7 +290,7 @@ mod tests {
         for one in 0..MOST_AT_ONCE {
             assert_eq!(calls.begin(&one.to_string()), Ok(()));
         }
-        assert_eq!(calls.begin("late"), Err(Refused::Busy));
+        assert_eq!(calls.begin("late"), Err(BUSY));
         assert!(calls.end("0"));
         assert_eq!(calls.begin("late"), Ok(()));
     }
@@ -322,7 +302,7 @@ mod tests {
         assert!(!calls.end("1"));
         calls.cancel("1");
         calls.cancel("never asked");
-        assert!(calls.held().is_empty());
+        assert!(calls.0.held().is_empty());
         assert_eq!(calls.begin("1"), Ok(()));
         assert!(calls.end("1"));
     }
