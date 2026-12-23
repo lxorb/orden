@@ -1,4 +1,5 @@
 import { type Component, mount, unmount } from 'svelte'
+import { whenQuiet } from '../../platform/src/api'
 import SharedToast from './SharedToast.svelte'
 import ShareSheet from './ShareSheet.svelte'
 
@@ -19,13 +20,16 @@ export interface Asking<Answer extends object> {
 }
 export function askOver<Answer extends object>(show: (asking: Asking<Answer>) => () => void): Promise<Answer | null> {
   return new Promise((settle) => {
-    const close = show({
-      Sheet: ShareSheet,
-      onanswer: (answer) => {
-        settle(answer)
-        setTimeout(close, GONE)
-      },
-    })
+    const close = whenQuiet(
+      show({
+        Sheet: ShareSheet,
+        onanswer: (answer) => {
+          settle(answer)
+          close()
+        },
+      }),
+      GONE,
+    )
   })
 }
 let gone: (() => void) | null = null

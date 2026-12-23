@@ -162,7 +162,9 @@ describe('the phone apps CI builds and drives (#2286)', () => {
         (found) => found[1] ?? '',
       )
       const marking = scripts.filter((script) =>
-        readFileSync(join(ROOT, 'apps', 'desktop', script), 'utf8').includes("markPainted('shell painted')"),
+        /markPainted\('shell painted'\)|await startPhoneApp\(/.test(
+          readFileSync(join(ROOT, 'apps', 'desktop', script), 'utf8'),
+        ),
       )
       expect(marking, one.app).toHaveLength(1)
     }

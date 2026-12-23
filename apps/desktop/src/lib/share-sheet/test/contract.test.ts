@@ -21,6 +21,6 @@ describe('the share sheet', () => {
         (found) => found[1],
       ),
     )
-    expect([...new Set(reached)].sort()).toEqual(['platform', 'ui-controls', 'ui-kit'])
+    expect([...new Set(reached)].sort()).toEqual(['phone-kit', 'platform', 'ui-controls', 'ui-kit'])
   })
 })

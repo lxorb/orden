@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { account } from '../../accounts/src/api'
+  import { whenQuiet } from '../../platform/src/api'
   import { PhoneFrame } from '../../phone-kit/src/api'
   import { loadSignIn } from '../../sign-in/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
@@ -15,16 +16,16 @@
     sheets,
     ...rest
   }: { name: string; children: Snippet; sheets?: Snippet } & HTMLAttributes<HTMLDivElement> = $props()
-  const GREETED = 2500
   const signed = $derived(signedIn())
   let asking = $state(!signedIn())
+  const greeted = whenQuiet(() => (asking = false), 2500)
   $effect(() => {
     if (!signed) asking = true
   })
   $effect(() => {
     if (!signed || !asking) return
-    const timer = setTimeout(() => (asking = false), GREETED)
-    return () => clearTimeout(timer)
+    greeted()
+    return () => greeted.cancel()
   })
   $effect(() => {
     if (signed && account.settling) account.settled()

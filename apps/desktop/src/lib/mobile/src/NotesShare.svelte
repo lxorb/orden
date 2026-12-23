@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Entry, Shared } from '@orden/contracts'
   import { FileMark, fileMark, SpaceMark } from '../../marks/src/api'
-  import { invoke, rowName } from '../../platform/src/api'
+  import { invoke, rowName, samePath } from '../../platform/src/api'
   import { type Asking, isNote, type SharePlace, type ShareSpace } from '../../share-sheet/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { folderNote, withoutPictureFolders } from '../../tree/src/api'
@@ -49,7 +49,7 @@
     const tree = space === null ? undefined : trees[space]
     return root === undefined ? [] : [{ id: root, label: TOP }, ...(tree ? foldersOf(tree) : [])]
   }
-  const spaceAt = (place: SharePlace) => (place.mark ? undefined : spaces.find((one) => one.root === place.id))
+  const spaceAt = (place: SharePlace) => (place.mark ? undefined : spaces.find((one) => samePath(one.root, place.id)))
   const whereOf = (place: SharePlace) => spaceAt(place)?.name ?? place.label
   function marked(one: SharePlace): string | null {
     if (!one.mark) return null

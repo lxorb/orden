@@ -85,7 +85,8 @@ describe('the bridge the page talks over', () => {
   const methods = found(activity, /@JavascriptInterface\s+fun\s+(\w+)/g)
   const HARMLESS = ['insets', 'askForTheFrame', 'bars', 'dictates', 'exactAlarms', 'askExactAlarms', 'drawn']
   test('is the same list on both sides', () => {
-    const typed = found(read(SOURCE, 'lib/platform/src/mobile-bridge.ts'), /^ {2}(\w+)\(/gm)
+    const [bridge = ''] = read(SOURCE, 'lib/platform/src/mobile-bridge.ts').split('export function')
+    const typed = found(bridge, /^ {2}(\w+)\(/gm)
     expect(methods.length).toBeGreaterThan(5)
     expect(methods.sort()).toEqual(typed.sort())
   })

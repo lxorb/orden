@@ -28,7 +28,6 @@ vi.mock('../../platform/src/api', async (original) => ({
 }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: (path: string) => path.startsWith('/mine') }))
 vi.mock('../../panes/src/api', () => ({ views: { of: () => null } }))
-vi.mock('./widgets.svelte', () => ({ watchWidgets: () => () => undefined }))
 vi.mock('@orden/contracts', async (original) => ({
   ...(await original<typeof import('@orden/contracts')>()),
   commandRowsLoaded: () => Promise.resolve(),
@@ -37,15 +36,19 @@ vi.mock('../../commands/src/api', () => ({
   appCommands: () => ['new', 'signout'].map((id) => ({ id, run: () => void world.ran.push(id) })),
 }))
 vi.mock('./NotesShare.svelte', () => ({ default: null }))
-vi.mock('../../share-sheet/src/shown', () => ({
-  askOver: (show: (asking: object) => unknown) => show({}),
-  showOver: async (_component: unknown, { land }: { land: (chosen: object) => Promise<string | null> }) => {
-    world.asked++
-    if (!world.loads) throw new Error('the share did not load')
-    const { chosen } = world
-    return chosen && { path: await land(chosen), where: chosen.where }
-  },
-  sayShared: (words: string) => void world.said.push(words),
+vi.mock('../../share-sheet/src/api', async (original) => ({
+  ...(await original<typeof import('../../share-sheet/src/api')>()),
+  shareShown: () =>
+    Promise.resolve({
+      askOver: (show: (asking: object) => unknown) => show({}),
+      showOver: async (_component: unknown, { land }: { land: (chosen: object) => Promise<string | null> }) => {
+        world.asked++
+        if (!world.loads) throw new Error('the share did not load')
+        const { chosen } = world
+        return chosen && { path: await land(chosen), where: chosen.where }
+      },
+      sayShared: (words: string) => void world.said.push(words),
+    }),
 }))
 vi.mock('../../tasks-model/src/api', async (original) => ({
   ...(await original<typeof import('../../tasks-model/src/api')>()),

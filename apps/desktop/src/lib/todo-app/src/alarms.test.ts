@@ -7,7 +7,8 @@ interface Held {
   answer: (command: string) => Promise<unknown>
 }
 const held: Held = vi.hoisted(() => ({ os: 'ios', system: {}, calls: [], answer: () => Promise.resolve(null) }))
-vi.mock('../../platform/src/api', () => ({
+vi.mock('../../platform/src/api', async (original) => ({
+  ...(await original<typeof import('../../platform/src/api')>()),
   platform: () => held.os,
   method: (name: string) => held.system[name],
   invoke: (command: string, args?: unknown) => {
