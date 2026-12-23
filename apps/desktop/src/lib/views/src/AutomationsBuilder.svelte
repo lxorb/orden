@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Automation, type Base, readAutomations, withAutomations } from '@orden/bases'
+  import { type Automation, type Base, held, readAutomations, withAutomations } from '@orden/bases'
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { noteKeys } from './columns'
@@ -11,6 +11,7 @@
   const automations = $derived(live.base ? readAutomations(live.base) : [])
   const keys = $derived(noteKeys(live.base, live.rows))
   const ADDED = ''
+  const free = ({ set }: Automation) => keys.filter((one) => held(set, one) === undefined)
   const replaced = (base: Base, shown: readonly Automation[], at: number, next: Automation | null) =>
     withAutomations(base, edited(readAutomations(base), shown, at, next))
   const change = (at: number, next: Automation | null) => kit.changeBase(replaced, automations, at, next)
@@ -80,10 +81,7 @@
         <Select
           label="Property"
           value={key}
-          options={(keys.includes(key) ? keys : [key, ...keys]).map((one) => ({
-            value: one,
-            label: one,
-          }))}
+          options={[...new Set([...free(automation), key])].map((one) => ({ value: one, label: one }))}
           onchange={(next: string) =>
             change(at, {
               ...automation,
@@ -119,8 +117,8 @@
         type="button"
         class="orden-row is-short adder"
         onclick={() => {
-          const key = keys.find((one) => !(one in automation.set)) ?? 'status'
-          change(at, { ...automation, set: { ...automation.set, [key]: '' } })
+          const key = free(automation)[0] ?? 'status'
+          change(at, { ...automation, set: { ...automation.set, [key]: held(automation.set, key) ?? '' } })
         }}
       >
         <span class="orden-row-label">Add</span>
