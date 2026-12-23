@@ -1,4 +1,4 @@
-import { type Who } from '@orden/chats'
+import type { Message, Who } from '@orden/chats'
 import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
 import type { ChatEntry, ChatMember, ChatView, MessageList, Presence, RepliesView, Shown } from './shapes'
 import { type ChatCache, isMain, type OutboxRow } from './cache'
@@ -11,6 +11,7 @@ import { ChatSocket } from './socket'
 const OPENING = 100
 const PAGE = 200
 const MOST_HELD = 1000
+const typistOf = (who: Who, parent: string | undefined) => `${who}\u0000${parent ?? ''}`
 export interface Host {
   engine: ChatEngine
   cache: ChatCache
@@ -231,6 +232,7 @@ export class View extends Listing implements ChatView {
     this.lineAt = host.entry(chat)?.readSeq ?? 0
     this.stopListening = host.engine.listen((change) => {
       if ('chat' in change && change.chat !== this.chat) return
+      if (change.t === 'messages') this.wrote(change.arrived)
       this.heard(change)
       for (const one of this.replying) one.heard(change)
     })
@@ -353,12 +355,16 @@ export class View extends Listing implements ChatView {
   }
   private typing(who: Who, parent: string | undefined): void {
     if (who === this.host.me()) return
-    this.typists.set(`${who}\u0000${parent ?? ''}`, {
+    this.typists.set(typistOf(who, parent), {
       who,
       ...(parent ? { parent } : {}),
       until: Date.now() + TYPING_SHOWN,
     })
     this.drawPresence()
+  }
+  private wrote(messages: readonly Message[]): void {
+    const done = messages.filter((one) => this.typists.delete(typistOf(one.author, one.parent)))
+    if (done.length) this.drawPresence()
   }
   private drawPresence(): void {
     const now = Date.now()
