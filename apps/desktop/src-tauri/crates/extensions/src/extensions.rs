@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use base64::prelude::{Engine as _, BASE64_STANDARD};
 use orden_web::engine::{Missed, PagesHeld, WebData};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter as _, Manager as _};
@@ -113,8 +114,6 @@ pub fn shown(kept: Kept, folder: &Path) -> Shown {
 }
 const LARGEST: u64 = 512 * 1024;
 fn picture(folder: &Path, path: &str) -> Option<String> {
-    use base64::Engine as _;
-
     let kind = match path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -124,14 +123,9 @@ fn picture(folder: &Path, path: &str) -> Option<String> {
         "ico" => "image/x-icon",
         _ => return None,
     };
-    let file = folder.join(path);
-    if !std::fs::metadata(&file).is_ok_and(|one| one.is_file() && one.len() <= LARGEST) {
-        return None;
-    }
-    let bytes = std::fs::read(&file).ok()?;
-    u64::try_from(bytes.len()).is_ok_and(|size| size <= LARGEST).then(|| {
-        format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
-    })
+    let file = Some(folder.join(path)).filter(|file| file.is_file())?;
+    let bytes = orden_base::paths::at_most(&file, LARGEST).ok()??;
+    Some(format!("data:{kind};base64,{}", BASE64_STANDARD.encode(bytes)))
 }
 fn wanted(root: &Path) -> Result<Vec<chromium::Wanted>, String> {
     let wanted = |one: Kept| {
@@ -277,9 +271,6 @@ pub async fn extensions_install(
     if store == Store::Firefox {
         return from_amo(app, &id, anyway == Some(true)).await;
     }
-    from_store(app, store, id).await
-}
-async fn from_store(app: AppHandle, store: Store, id: String) -> Result<Done, String> {
     let bytes = fetch::crx(store, &id).await?;
     unpacked(app, store, id, bytes).await.map(|one| Done::Installed(Box::new(one)))
 }
