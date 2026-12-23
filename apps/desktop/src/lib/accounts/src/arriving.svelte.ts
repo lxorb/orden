@@ -21,7 +21,7 @@ class Arriving {
     this.stuck = false
     this.showing = true
     this.onTheWay.clear()
-    this.wait()
+    this.stalling()
   }
   listing(paths: readonly string[]) {
     for (const path of paths) this.onTheWay.add(path)
@@ -34,34 +34,24 @@ class Arriving {
   expect(notes: number) {
     if (!this.showing) return
     this.total = notes
-    if (notes === 0) this.finish()
+    if (notes === 0) this.settled()
   }
   arrived() {
     if (!this.showing) return
     this.done += 1
     this.stuck = false
-    this.wait()
+    this.stalling()
   }
   settled() {
-    if (!this.showing) return
-    this.finish()
-  }
-  giveUp() {
-    this.finish()
-  }
-  reset() {
-    this.finish()
-    this.done = 0
-    this.total = null
-    this.onTheWay.clear()
-  }
-  private finish() {
     this.showing = false
     this.stuck = false
     this.stalling.cancel()
   }
-  private wait() {
-    this.stalling()
+  reset() {
+    this.settled()
+    this.done = 0
+    this.total = null
+    this.onTheWay.clear()
   }
 }
 export const arriving = new Arriving()
