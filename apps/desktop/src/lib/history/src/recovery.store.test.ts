@@ -17,12 +17,13 @@ function memoryStorage(): Storage {
 vi.stubGlobal('localStorage', memoryStorage())
 const sent = vi.hoisted(() => ({
   calls: [] as { command: string; args: Record<string, unknown> }[],
+  full: false,
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     sent.calls.push({ command, args })
-    return Promise.resolve(0)
+    return sent.full ? Promise.reject(new Error('the disk is full')) : Promise.resolve(0)
   },
   isDesktop: true,
   isNative: true,
@@ -100,6 +101,17 @@ describe('the versions kept while a note is being written in', () => {
     sent.calls = []
     vi.advanceTimersByTime(DEFAULT_MINUTES * MINUTE)
     expect(commands()).toEqual([])
+    stop()
+  })
+  test('keeps a version it could not keep at the next round, though nothing was typed since', async () => {
+    open.notes = [{ key: 'a', path: '/notes/a.md', text: 'one', revision: 1 }]
+    const stop = recovery.start()
+    sent.calls = []
+    sent.full = true
+    await vi.advanceTimersByTimeAsync(DEFAULT_MINUTES * MINUTE)
+    sent.full = false
+    await vi.advanceTimersByTimeAsync(2 * DEFAULT_MINUTES * MINUTE)
+    expect(commands()).toEqual(['snapshot_note', 'snapshot_note'])
     stop()
   })
   test('and one with nothing in it', () => {

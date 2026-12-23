@@ -1,6 +1,6 @@
 import { account, AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinutes } from '../../snapshots/src/api'
-import { heardElsewhere, isRecord, keepJson, stored, invoke } from '../../platform/src/api'
+import { heardElsewhere, invoke, isRecord, keepJson, keepVersion, stored } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
 export const STORAGE_KEY = 'orden:recovery'
@@ -74,17 +74,14 @@ class Recovery {
       void this.sweep()
     }
   }
-  async keep(path: string, content: string) {
-    if (!content.trim()) return
-    await invoke('snapshot_note', { path, content }).catch(() => undefined)
+  async keep(path: string, content: string): Promise<boolean> {
+    return !content.trim() || (await keepVersion(path, content))
   }
   private async snapshot() {
     const now: Record<string, number> = {}
-    for (const note of workspace.worthKeeping) {
-      const last = this.taken[note.key]
-      now[note.key] = note.revision
-      if (!note.revision || last === note.revision) continue
-      await this.keep(note.path, note.text)
+    for (const { key, path, text, revision } of workspace.worthKeeping) {
+      const kept = !revision || this.taken[key] === revision || (await this.keep(path, text))
+      if (kept) now[key] = revision
     }
     this.taken = now
   }

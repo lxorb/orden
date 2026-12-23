@@ -123,7 +123,7 @@
     const tab = shown?.of
     const text = shown?.text
     if (!text || !tab?.path || !pageLock.editable(tab.note)) return
-    await recovery.keep(tab.path, tab.note.text)
+    await recovery.keep(tab.path, tab.note.latest)
     await workspace.restoreVersion(text, tab)
     open = false
   }
