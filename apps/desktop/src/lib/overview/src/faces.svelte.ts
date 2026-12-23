@@ -3,7 +3,7 @@ import { webPages } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
-import { evicted, type Face, forgetFaces, LARGEST, readFaces, sizeOf, upgradeFaces, writeFace } from './faces'
+import { evicted, type Face, forgetFaces, LARGEST, readFaces, upgradeFaces, writeFace } from './faces'
 import { shownBox, snapshotOf } from './mirror'
 import { upgradeWindows } from './places.svelte'
 import { lastingKeys } from './tab-keys'
@@ -44,24 +44,23 @@ class Faces {
   private byId = $state.raw<Record<string, Face>>({})
   private written = new Map<string, string>()
   private reading: Promise<void> | null = null
+  private restored: ReadonlyMap<string, string> | null = null
   of(id: string): Face | null {
     return this.byId[id] ?? null
   }
   read(): Promise<void> {
     this.reading ??= readFaces().then((kept) => {
-      const names = lastingKeys(workspace.tabs)
-      const idOf = new Map([...names].map(([id, name]) => [name, id]))
+      const idOf = new Map([...(this.restored ?? lastingKeys(workspace.tabs))].map(([id, name]) => [name, id]))
       const going = new Set([...evicted(kept), ...kept.filter(([, face]) => broken(face)).map(([name]) => name)])
       const next = { ...this.byId }
       for (const [name, face] of kept) {
         const id = idOf.get(name)
-        if (id && !going.has(name) && !next[id]) {
-          next[id] = face
-          this.written.set(id, name)
-        }
+        if (!id || going.has(name) || next[id]) continue
+        next[id] = face
+        this.written.set(id, name)
       }
       this.byId = next
-      void forgetFaces([...going])
+      this.write([...going, ...idOf.keys()])
     })
     return this.reading
   }
@@ -96,25 +95,26 @@ class Faces {
   }
   private keep(tab: Tab, face: Face) {
     this.byId = { ...this.byId, [tab.id]: face }
-    const names = lastingKeys(workspace.tabs)
-    const name = names.get(tab.id)
-    if (!name || sizeOf(face) <= 0) return
-    void writeFace(name, face)
-    const before = this.written.get(tab.id)
-    this.written.set(tab.id, name)
-    if (before && before !== name && ![...names.values()].includes(before)) {
-      void forgetFaces([before])
-    }
+    this.write([], tab.id)
   }
-  closed(names: ReadonlyMap<string, string>, open: readonly Tab[]) {
-    const now = lastingKeys(open)
-    const still = new Set(now.values())
-    const gone = [...names, ...this.written].filter(([id]) => !now.has(id))
-    if (!gone.length) return
-    const leaving = new Set(gone.map(([id]) => id))
-    this.byId = Object.fromEntries(Object.entries(this.byId).filter(([id]) => !leaving.has(id)))
-    for (const id of leaving) this.written.delete(id)
-    void forgetFaces([...new Set(gone.map(([, name]) => name))].filter((name) => !still.has(name)))
+  private write(going: readonly string[] = [], drawn?: string) {
+    const names = lastingKeys(workspace.tabs)
+    const held = Object.entries(this.byId).filter(([id]) => names.has(id))
+    if (held.length < Object.keys(this.byId).length) this.byId = Object.fromEntries(held)
+    const before = this.written
+    this.written = new Map()
+    for (const [id, face] of held) {
+      const name = names.get(id) ?? ''
+      this.written.set(id, name)
+      if (id === drawn || before.get(id) !== name) void writeFace(name, face)
+    }
+    const still = new Set(this.written.values())
+    void forgetFaces([...going, ...before.values()].filter((name) => !still.has(name)))
+  }
+  opened(open: readonly Tab[]) {
+    this.restored ??= lastingKeys(open)
+    if ([...this.restored.keys()].some((id) => !open.some((tab) => tab.id === id))) void this.read()
+    this.write()
   }
 }
 export const faces = new Faces()
@@ -161,13 +161,8 @@ $effect.root(() => {
     const tabs = open.filter((tab) => !inFront(tab, fronts) && warmable(tab))
     untrack(() => warmSoon(tabs, open))
   })
-  let names = new Map<string, string>()
   $effect(() => {
     const open = [...workspace.tabs]
-    if (!workspace.restored) return
-    untrack(() => {
-      faces.closed(names, open)
-      names = lastingKeys(open)
-    })
+    if (workspace.restored) untrack(() => faces.opened(open))
   })
 })

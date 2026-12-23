@@ -84,3 +84,15 @@ test('a tab written under a new name lets go of the picture under the old', () =
   expect(store.written.map(([key]) => key)).toEqual(['web:~First page', 'web:~Second page'])
   expect(store.gone).toEqual(['web:~First page'])
 })
+test('of two tabs of one name, the picture left when the first is closed is the second’s', () => {
+  const [first, second] = [web(false), web(false)]
+  pages.of(first.id).shot = 'data:image/png;base64,ONE'
+  pages.of(second.id).shot = 'data:image/png;base64,TWO'
+  flushSync()
+  const [name, beside] = store.written.map(([key]) => key)
+  store.gone.length = 0
+  workspace.close(first.id)
+  flushSync()
+  expect(store.written.at(-1)).toMatchObject([name, { shot: 'data:image/png;base64,TWO' }])
+  expect(store.gone).toEqual([beside])
+})
