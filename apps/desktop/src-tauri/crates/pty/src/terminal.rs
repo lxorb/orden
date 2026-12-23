@@ -138,10 +138,10 @@ fn usable(id: &str) -> Result<(), String> {
     is_id(id, 80).then_some(()).ok_or_else(|| "not a terminal name".to_owned())
 }
 #[tauri::command]
-pub async fn terminal_shells(webview: Webview) -> Result<Vec<shells::Offered>, String> {
-    orden_base::lane::off_the_runtime(move || -> Result<Vec<shells::Offered>, String> {
+pub async fn terminal_shells(webview: Webview) -> Result<&'static [shells::Shell], String> {
+    orden_base::lane::off_the_runtime(move || -> Result<&'static [shells::Shell], String> {
         owner(&webview)?;
-        Ok(shells::detected().iter().map(shells::Shell::offered).collect())
+        Ok(shells::detected())
     })
     .await
 }
@@ -190,7 +190,7 @@ pub async fn pty_spawn(
                 label,
             }),
         })?;
-        let pid = session.pid();
+        let pid = session.shell();
         let fresh = session.fresh();
         let session = Arc::new(session);
         if !kept_alone(&terminals, &id, owner, stamp, &session, remote, kept.unwrap_or(true)) {
