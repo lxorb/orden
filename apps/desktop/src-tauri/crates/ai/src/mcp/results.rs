@@ -1,4 +1,5 @@
-use serde_json::{json, Map, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 use super::marks::{marked, one_line};
 use super::shared;
@@ -7,33 +8,36 @@ use orden_agents::verbs::Dialog;
 pub const META: &str = "so.orden.Orden/answer";
 const CHATS: [&str; 6] =
     ["list_chats", "read_chat", "search_chats", "draft_message", "post_message", "react"];
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status")]
 pub enum Outcome {
-    Done { result: Value, untrusted: Option<String>, dialog: Option<Dialog> },
-    Asked { approval: String, summary: String },
-    Failed { code: String, message: String, dialog: Option<Dialog> },
+    #[serde(rename = "ok")]
+    Done {
+        #[serde(default)]
+        result: Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        untrusted: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        dialog: Option<Dialog>,
+    },
+    #[serde(rename = "needs_approval")]
+    Asked {
+        approval: String,
+        #[serde(default)]
+        summary: String,
+    },
+    #[serde(rename = "error")]
+    Failed {
+        code: String,
+        #[serde(default)]
+        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        dialog: Option<Dialog>,
+    },
 }
 impl Outcome {
     pub fn read(said: &Value) -> Option<Self> {
-        let words = |key: &str| said.get(key).and_then(Value::as_str).map(str::to_owned);
-        let dialog = || said.get("dialog").and_then(|one| serde_json::from_value(one.clone()).ok());
-        match said.get("status")?.as_str()? {
-            "ok" => Some(Outcome::Done {
-                result: said.get("result").cloned().unwrap_or(Value::Null),
-                untrusted: words("untrusted"),
-                dialog: dialog(),
-            }),
-            "needs_approval" => Some(Outcome::Asked {
-                approval: words("approval")?,
-                summary: words("summary").unwrap_or_default(),
-            }),
-            "error" => Some(Outcome::Failed {
-                code: words("code").unwrap_or_else(|| "failed".to_owned()),
-                message: words("message").unwrap_or_default(),
-                dialog: dialog(),
-            }),
-            _ => None,
-        }
+        Outcome::deserialize(said).ok().filter(|_| said.is_object())
     }
     pub fn from_endpoint(status: u16, body: &Value) -> Self {
         if status == 200 {
@@ -71,37 +75,11 @@ impl Outcome {
         }
     }
     fn for_programs(&self) -> Value {
-        let mut said = Map::new();
-        match self {
-            Outcome::Done { result, untrusted, dialog } => {
-                let mut result = result.clone();
-                if let Some(fields) = result.as_object_mut() {
-                    fields.remove("png");
-                }
-                said.insert("status".into(), "ok".into());
-                said.insert("result".into(), result);
-                if let Some(source) = untrusted {
-                    said.insert("untrusted".into(), source.clone().into());
-                }
-                if let Some(dialog) = dialog {
-                    said.insert("dialog".into(), json!(dialog));
-                }
-            }
-            Outcome::Asked { approval, summary } => {
-                said.insert("status".into(), "needs_approval".into());
-                said.insert("approval".into(), approval.clone().into());
-                said.insert("summary".into(), summary.clone().into());
-            }
-            Outcome::Failed { code, message, dialog } => {
-                said.insert("status".into(), "error".into());
-                said.insert("code".into(), code.clone().into());
-                said.insert("message".into(), message.clone().into());
-                if let Some(dialog) = dialog {
-                    said.insert("dialog".into(), json!(dialog));
-                }
-            }
+        let mut said = json!(self);
+        if let Some(result) = said.get_mut("result").and_then(Value::as_object_mut) {
+            result.remove("png");
         }
-        Value::Object(said)
+        said
     }
 }
 fn refusal(body: &Value) -> String {
@@ -498,6 +476,7 @@ hi
             Outcome::from_endpoint(200, &json!({ "ok": true, "value": ["Work"] })),
             Outcome::Done { result: json!(["Work"]), untrusted: None, dialog: None }
         );
+        assert_eq!(Outcome::read(&json!(["ok", "Work", null, null])), None);
         let marked = json!({ "ok": true, "value": { "status": "ok", "result": "x", "untrusted": "shared space Team" } });
         assert!(matches!(
             Outcome::from_endpoint(200, &marked),
