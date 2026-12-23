@@ -4,12 +4,13 @@ import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isTagName } from '@orden/markdown/tags'
 import { taskAt } from '@orden/markdown/tasks'
 import { lineStarts } from '@orden/scan/search/lines'
-import { asked, isMarkdownPath, readText, withinSpace } from '../../platform/src/api'
+import { asked, isMarkdownPath, look, readText, withinSpace } from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import { changeText, type HoldsOpen, type Make, unwritten } from '../../file-writes/src/api'
 import type { Space } from './workspace.svelte'
 import type { NoteDoc } from '../../documents/src/api'
 import type { FileAction, FileActions } from '../../file-undo/src/api'
+import { links } from '../../link-index/src/api'
 
 export interface HoldsNotes extends HoldsOpen {
   readonly activeSpace: Space | null
@@ -28,12 +29,10 @@ export function carvable(path: string, writable: (path: string) => boolean): boo
 export async function retagNotes(ws: HoldsNotes, from: string, to: string | null): Promise<number> {
   if (to !== null && !isTagName(to)) return 0
   const { tagChanges } = await import('./tag-edits')
-  const changes = await tagChanges(
-    ws.notes.map((one) => one.path),
-    from,
-    to,
-    (path) => noteText(ws, path),
-  )
+  const wears = await links.wearing(from)
+  const paths = ws.notes.map((one) => one.path).filter((path) => wears(path) || ws.documentAt(path))
+  const words = async (path: string) => (await noteText(ws, path)) ?? ((await look(path)).kind === 'gone' ? '' : null)
+  const changes = await tagChanges(paths, from, to, words)
   return replaceInNotes(ws, changes)
 }
 export async function noteText(ws: HoldsNotes, path: string): Promise<string | null> {

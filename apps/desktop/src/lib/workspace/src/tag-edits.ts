@@ -35,7 +35,7 @@ export async function tagChanges(
   const out: Change[] = []
   for (const path of paths) {
     const before = await textOf(path)
-    if (before === null) continue
+    if (before === null) throw new Error()
     const change = tagChange(path, before, from, to)
     if (change) out.push(change)
   }
