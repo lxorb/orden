@@ -25,9 +25,8 @@ export async function rejoin(
   if (now.local !== asked.local || now.base !== asked.base) {
     judged = judge(now.shape, now.base, now.local, now.remote, now.times, now.merged)
   }
-  const { shape, base, local, remote } = now
-  const held = judged.resolution === null
-  if (shape !== 'link') core.classified.push({ ...now, id: doc.id, held })
+  const { shape, base, local, remote, times } = now
+  core.met(shape, { id: doc.id, base, local, remote, times }, judged)
   if (judged.resolution === null) {
     core.hold(doc, { t: 'moved', update, seq, at }, by)
     return 'held'

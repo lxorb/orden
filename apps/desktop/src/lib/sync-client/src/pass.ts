@@ -632,16 +632,7 @@ async function mergeDays(core: Core, space: SpaceState) {
     } else {
       const times = { local: ours.pendingAt, remote: theirs.pendingAt }
       const judged = judge(theirs.shape, base, words, remote, times)
-      const held = judged.resolution === null
-      core.classified.push({
-        id: into,
-        base,
-        local: words,
-        remote,
-        times,
-        held,
-        ...(judged.merged === undefined ? {} : { merged: judged.merged }),
-      })
+      core.met(theirs.shape, { id: into, base, local: words, remote, times }, judged)
       if (judged.resolution === null) {
         const conflict = { t: 'merge', base, local: words, from: mine } as const
         core.hold(theirs, conflict, core.by.get(into) ?? null)
@@ -827,15 +818,7 @@ async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
   }
   const times = { local: doc.pendingAt, remote: core.world.now() }
   const judged = judge(doc.shape, base, local, remote, times)
-  core.classified.push({
-    id: doc.id,
-    base,
-    local,
-    remote,
-    times,
-    held: judged.resolution === null,
-    ...(judged.merged === undefined ? {} : { merged: judged.merged }),
-  })
+  core.met(doc.shape, { id: doc.id, base, local, remote, times }, judged)
   if (judged.resolution === null) {
     core.hold(doc, { t: 'file', base, local }, core.by.get(doc.id) ?? null)
     return
