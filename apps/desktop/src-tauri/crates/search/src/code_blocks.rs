@@ -1,4 +1,6 @@
+use crate::{written, Written};
 use std::borrow::Cow;
+use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodeLine {
@@ -11,13 +13,13 @@ enum Container {
     Quote,
     Item(usize),
 }
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Default, PartialEq, Eq)]
 enum Leaf {
     #[default]
     Nothing,
     Paragraph,
     Indented,
-    Fence(u8, usize),
+    Fence(String),
 }
 #[derive(Default)]
 pub struct CodeBlocks {
@@ -48,7 +50,7 @@ impl CodeBlocks {
                     }
                 }
                 Container::Item(width) => {
-                    if line[at..].trim().is_empty() {
+                    if line.get(at..).is_none_or(|rest| rest.trim().is_empty()) {
                         at = line.len();
                     } else if indent >= width {
                         at += width;
@@ -59,7 +61,7 @@ impl CodeBlocks {
             }
             matched += 1;
         }
-        let rest = &line[at..];
+        let rest = line.get(at..).unwrap_or_default();
         if matched < self.containers.len() {
             if self.leaf == Leaf::Paragraph && !rest.trim().is_empty() && !opens_block(rest) {
                 return CodeLine::Words;
@@ -67,10 +69,13 @@ impl CodeBlocks {
             self.containers.truncate(matched);
             self.leaf = Leaf::Nothing;
         }
-        if let Leaf::Fence(mark, length) = self.leaf {
-            if closes_fence(rest, mark, length) {
+        if let Leaf::Fence(marks) = &self.leaf {
+            static CLOSES: Written = Written::new(|| {
+                written(r"^ {0,3}(`{3,}|~{3,})[ \t]*(?:[ \t]\^([A-Za-z0-9-]+)[ \t]*)?$")
+            });
+            if let Some(found) = CLOSES.captures(rest).filter(|one| one[1].starts_with(marks)) {
                 self.leaf = Leaf::Nothing;
-                self.named = fence_name(rest, mark).map(str::to_string);
+                self.named = found.get(2).map(|one| one.as_str().to_string());
             }
             return CodeLine::Code;
         }
@@ -89,7 +94,7 @@ impl CodeBlocks {
             if indent > 3 {
                 break;
             }
-            let text = &rest[indent..];
+            let text = rest.trim_start_matches(' ');
             if let Some(inside) = text.strip_prefix('>') {
                 self.containers.push(Container::Quote);
                 self.leaf = Leaf::Nothing;
@@ -117,8 +122,8 @@ impl CodeBlocks {
             self.leaf = Leaf::Indented;
             return CodeLine::Code;
         }
-        if let Some((mark, length)) = fence_mark(rest) {
-            self.leaf = Leaf::Fence(mark, length);
+        if let Some(marks) = fence(rest) {
+            self.leaf = Leaf::Fence(marks.to_string());
             return CodeLine::Opens;
         }
         self.leaf =
@@ -131,9 +136,9 @@ fn opens_block(rest: &str) -> bool {
     if indent > 3 {
         return false;
     }
-    let text = &rest[indent..];
+    let text = rest.trim_start_matches(' ');
     text.starts_with('>')
-        || fence_mark(rest).is_some()
+        || fence(rest).is_some()
         || heading(rest)
         || thematic_break(rest)
         || marker(text, false).is_some()
@@ -147,7 +152,7 @@ fn marker(text: &str, interrupting: bool) -> Option<usize> {
         if !(1..=9).contains(&digits) || !matches!(bytes.get(digits), Some(b'.' | b')')) {
             return None;
         }
-        (digits + 1, Some(&text[..digits]))
+        (digits + 1, text.get(..digits))
     };
     let spaces = spaces_at(text, mark);
     let words = bytes.get(mark + spaces).is_some();
@@ -159,62 +164,34 @@ fn marker(text: &str, interrupting: bool) -> Option<usize> {
     }
     Some(if !words || spaces > 4 { mark + 1 } else { mark + spaces })
 }
-fn fence_mark(line: &str) -> Option<(u8, usize)> {
-    let indent = spaces_at(line, 0);
-    if indent > 3 {
-        return None;
-    }
-    let rest = &line.as_bytes()[indent..];
-    let mark = *rest.first()?;
-    if mark != b'`' && mark != b'~' {
-        return None;
-    }
-    let length = rest.iter().take_while(|&&one| one == mark).count();
-    if length < 3 || (mark == b'`' && rest[length..].contains(&b'`')) {
-        return None;
-    }
-    Some((mark, length))
+fn fence(line: &str) -> Option<&str> {
+    static OPENS: Written = Written::new(|| written(r"^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$"));
+    Some(OPENS.captures(line)?.iter().flatten().nth(1)?.as_str())
 }
-fn closes_fence(line: &str, mark: u8, length: usize) -> bool {
-    let Some((found, run)) = fence_mark(line) else {
-        return false;
-    };
-    let after = &line[spaces_at(line, 0) + run..];
-    found == mark
-        && run >= length
-        && (after.trim_start_matches([' ', '\t']).is_empty() || fence_name(line, mark).is_some())
+pub(crate) fn thematic_break(line: &str) -> bool {
+    static BREAK: Written =
+        Written::new(|| written(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$"));
+    BREAK.is_match(line)
 }
-fn fence_name(line: &str, mark: u8) -> Option<&str> {
-    let run = line[spaces_at(line, 0)..].bytes().take_while(|&one| one == mark).count();
-    let after = &line[spaces_at(line, 0) + run..];
-    let spaced = after.trim_start_matches([' ', '\t']);
-    if spaced.len() == after.len() {
-        return None;
+pub(crate) fn heading(line: &str) -> bool {
+    static HEADING: Written = Written::new(|| written(r"^ {0,3}#{1,6}(?:[ \t]|$)"));
+    HEADING.is_match(line)
+}
+pub(crate) fn code_spans(text: &str) -> Vec<Range<usize>> {
+    static OPENS: Written = Written::new(|| written(r"(?s)\\.|`+"));
+    static TICKS: Written = Written::new(|| written("`+"));
+    let mut spans = Vec::new();
+    let mut at = 0;
+    while let Some(open) = OPENS.find_at(text, at) {
+        at = open.end();
+        let rest = text.get(at..).unwrap_or_default();
+        let close = TICKS.find_iter(rest).find(|run| run.as_str() == open.as_str());
+        if let Some(close) = close {
+            at += close.end();
+            spans.push(open.start()..at);
+        }
     }
-    let name = spaced.strip_prefix('^')?.trim_end_matches([' ', '\t']);
-    (!name.is_empty() && name.bytes().all(|one| one.is_ascii_alphanumeric() || one == b'-'))
-        .then_some(name)
-}
-fn thematic_break(line: &str) -> bool {
-    let indent = spaces_at(line, 0);
-    if indent > 3 {
-        return false;
-    }
-    let rest = &line.as_bytes()[indent..];
-    let Some(&mark) = rest.first() else {
-        return false;
-    };
-    matches!(mark, b'-' | b'*' | b'_')
-        && rest.iter().all(|&one| one == mark || one == b' ' || one == b'\t')
-        && rest.iter().fold(0, |marks, &one| marks + usize::from(one == mark)) >= 3
-}
-fn heading(line: &str) -> bool {
-    let indent = spaces_at(line, 0);
-    let rest = &line.as_bytes()[indent..];
-    let hashes = rest.iter().take_while(|&&one| one == b'#').count();
-    indent <= 3
-        && (1..=6).contains(&hashes)
-        && rest.get(hashes).is_none_or(|&one| one == b' ' || one == b'\t')
+    spans
 }
 fn spaces_at(line: &str, at: usize) -> usize {
     line.as_bytes().get(at..).map_or(0, |rest| rest.iter().take_while(|&&one| one == b' ').count())

@@ -6,7 +6,6 @@ pub mod invariant;
 pub mod kept;
 pub mod labels;
 pub mod lane;
-#[cfg(desktop)]
 pub mod letters;
 #[cfg(target_os = "linux")]
 pub mod linux;

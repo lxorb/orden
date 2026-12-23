@@ -1,13 +1,14 @@
+use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
 use std::fs::Metadata;
+use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
-use crate::code_blocks::{CodeBlocks, CodeLine};
-use crate::front_matter;
+use crate::code_blocks::{code_spans, thematic_break, CodeBlocks, CodeLine};
 use crate::tags::tags_in;
 use crate::tasks::task_at;
+use crate::{front_matter, written, Written};
 use orden_base::paths::{
     is_canvas, is_markdown, is_pages, is_shortcut, relative_to, walked_in_spaces, HIGHLIGHTS,
 };
@@ -43,20 +44,8 @@ struct Open {
     told: bool,
 }
 fn is_list_item(line: &str) -> bool {
-    let rest = line.trim_start_matches([' ', '\t']);
-    let after = if let Some(after) = rest.strip_prefix(['-', '*', '+']) {
-        after
-    } else {
-        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-        if digits == 0 || digits > 9 {
-            return false;
-        }
-        match rest[digits..].strip_prefix(['.', ')']) {
-            Some(after) => after,
-            None => return false,
-        }
-    };
-    after.is_empty() || after.starts_with([' ', '\t'])
+    static ITEM: Written = Written::new(|| written(r"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)"));
+    ITEM.is_match(line)
 }
 fn under(open: &mut Vec<Open>, tasks: &mut [Task], line: &str, task: Option<usize>, is_task: bool) {
     let words = line.trim();
@@ -72,15 +61,14 @@ fn under(open: &mut Vec<Open>, tasks: &mut [Task], line: &str, task: Option<usiz
         if let Some(owner) = owner {
             if let Some(at) = owner.task {
                 owner.told = true;
-                if !is_task {
-                    tasks[at].comments += 1;
+                if let Some(held) = tasks.get_mut(at).filter(|_| !is_task) {
+                    held.comments += 1;
                 }
             }
         }
         open.push(Open { indent, task, told: false });
     } else if let Some(Open { task: Some(at), told: false, .. }) = owner {
-        let held = &mut tasks[*at];
-        if held.description.is_none() {
+        if let Some(held) = tasks.get_mut(*at).filter(|one| one.description.is_none()) {
             held.description = Some(clipped(words, LONGEST_DESCRIPTION).to_string());
         }
     }
@@ -93,7 +81,7 @@ pub struct Stamp {
     #[serde(skip_serializing_if = "Option::is_none")]
     mark: Option<String>,
 }
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Link {
     kind: &'static str,
     target: String,
@@ -104,7 +92,7 @@ pub struct Link {
     line: usize,
     text: String,
 }
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Note {
     path: String,
     name: String,
@@ -176,11 +164,12 @@ fn links_in_folder(dir: &Path) -> Result<SpaceLinks, String> {
     })
 }
 fn note_at(relative: String, body: &str) -> Note {
-    let file = relative.rsplit('/').next().unwrap_or(&relative);
+    let file = file_name(&relative);
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
     let name = stem.to_string();
     let block = front_matter::block(body);
-    let words_from = block.as_ref().map_or(0, |one| body[..one.end].matches('\n').count() + 1);
+    let front = block.as_ref().and_then(|one| body.get(..one.end));
+    let words_from = front.map_or(0, |front| front.matches('\n').count() + 1);
     let read = prose(body, words_from);
     let said = |key: &str| block.as_ref().and_then(|one| front_matter::value(body, one, key));
     let under = block.as_ref().map_or(body, |one| body.get(one.end..).unwrap_or(""));
@@ -198,8 +187,6 @@ fn note_at(relative: String, body: &str) -> Note {
             .as_ref()
             .map_or_else(Vec::new, |one| front_matter::list(body, one, "aliases")),
         url: said("url"),
-        favicon: None,
-        address: None,
         cover: said("cover"),
         bare,
         bases: body.lines().any(opens_base),
@@ -209,7 +196,7 @@ fn note_at(relative: String, body: &str) -> Note {
             Some(lines.strip_suffix('\r').unwrap_or(lines).to_string())
         }),
         tasks: read.tasks,
-        stamp: None,
+        ..Note::default()
     }
 }
 #[derive(Default, Deserialize)]
@@ -242,10 +229,8 @@ fn card_link(card: &serde_json::Value) -> Option<Link> {
             .filter(|_| !subpath.starts_with("#^"))
             .map(str::to_string),
         block: subpath.strip_prefix("#^").map(str::to_string),
-        alias: None,
-        embed: false,
-        line: 0,
         text: file.to_string(),
+        ..Link::default()
     })
 }
 fn said(value: Option<String>) -> Option<String> {
@@ -254,51 +239,28 @@ fn said(value: Option<String>) -> Option<String> {
 fn canvas_note(relative: String, body: &str) -> Note {
     let read: CanvasFile = serde_json::from_str(body).unwrap_or_default();
     let own = read.orden.unwrap_or_default();
-    let name = relative.rsplit('/').next().unwrap_or(&relative).to_string();
-    let links: Vec<Link> = read.nodes.iter().filter_map(card_link).collect();
     Note {
-        name,
+        name: file_name(&relative).to_string(),
         path: relative,
-        headings: Vec::new(),
-        blocks: Vec::new(),
-        links,
-        tags: Vec::new(),
+        links: read.nodes.iter().filter_map(card_link).collect(),
         icon: said(own.icon),
         icon_color: said(own.icon_color),
-        aliases: Vec::new(),
-        url: None,
-        favicon: None,
-        address: None,
-        cover: None,
-        bare: false,
-        bases: false,
-        front: None,
-        tasks: Vec::new(),
-        stamp: None,
+        ..Note::default()
     }
 }
 fn shortcut_note(relative: String, content: &str) -> Note {
-    let name = relative.rsplit('/').next().unwrap_or(&relative).to_string();
     Note {
-        name,
+        name: file_name(&relative).to_string(),
         path: relative,
-        headings: Vec::new(),
-        blocks: Vec::new(),
-        links: Vec::new(),
-        tags: Vec::new(),
         icon: key_of(content, "orden-chosen-icon"),
         icon_color: key_of(content, "orden-chosen-color"),
-        aliases: Vec::new(),
-        url: None,
         favicon: favicon_of(content),
         address: address_of(content),
-        cover: None,
-        bare: false,
-        bases: false,
-        front: None,
-        tasks: Vec::new(),
-        stamp: None,
+        ..Note::default()
     }
+}
+fn file_name(relative: &str) -> &str {
+    relative.rsplit('/').next().unwrap_or(relative)
 }
 fn favicon_of(content: &str) -> Option<String> {
     key_of(content, "orden-icon")
@@ -329,16 +291,15 @@ fn shortcut_url(content: &str) -> Option<String> {
 }
 fn is_web_address(url: &str) -> bool {
     let inner = url
-        .get(..12)
-        .filter(|one| one.eq_ignore_ascii_case("view-source:"))
-        .map_or(url, |_| &url[12..]);
+        .split_at_checked(12)
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("view-source:"))
+        .map_or(url, |(_, inner)| inner);
     let lower = inner.to_ascii_lowercase();
     let Some(rest) = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://"))
     else {
         return false;
     };
-    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = &rest[..host_end];
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
     let host = authority.rsplit('@').next().unwrap_or(authority);
     let host = host.split(':').next().unwrap_or(host).trim_end_matches('.');
     !host.is_empty() && !orden_web_engine::app_host(host)
@@ -422,54 +383,48 @@ fn prose(body: &str, words_from: usize) -> Prose {
             blocks.push(id.to_string());
             return;
         }
-        let heading = if index >= words_from { paragraph.heading(index, line) } else { None };
-        if let Some((level, text)) = heading {
-            if index >= words_from {
-                while section.last().is_some_and(|(above, _)| *above >= level) {
-                    section.pop();
-                }
-                section.push((level, text.clone()));
-                open.clear();
-                headings.push(text);
+        if index < words_from {
+            let read = without_code(&front_matter::read_in_quotes(line));
+            let letters: Vec<char> = read.chars().collect();
+            for (_, link) in links_in_letters(&letters, MOST_LINKS - links.len()) {
+                links.push(Link { line: index, text: context_of(line), ..link });
             }
-        } else if index >= words_from {
-            let item = task_at(line);
-            let mut task = None;
-            if let Some(found) = &item {
-                if tasks.len() < MOST_TASKS {
-                    task = Some(tasks.len());
-                    tasks.push(Task {
-                        line: index,
-                        indent: found.indent,
-                        mark: found.mark,
-                        text: clipped(&line[found.marker..], LONGEST_TASK).to_string(),
-                        section: section.iter().map(|(_, text)| text.clone()).collect(),
-                        description: None,
-                        comments: 0,
-                    });
-                }
-            }
-            under(&mut open, &mut tasks, line, task, item.is_some());
-        }
-        if let Some(id) = block_id_of(line).filter(|_| index >= words_from) {
-            blocks.push(id);
-        }
-        if index >= words_from || !line.as_bytes().contains(&b'[') || links.len() >= MOST_LINKS {
             return;
         }
-        let read = front_matter::read_in_quotes(line);
-        let context: String = line.trim().chars().take(LINE).collect();
-        for (_, mut link) in links_on(&without_code(&read), MOST_LINKS - links.len()) {
-            link.line = index;
-            link.text.clone_from(&context);
-            links.push(link);
+        if let Some((level, text)) = paragraph.heading(index, line) {
+            while section.last().is_some_and(|(above, _)| *above >= level) {
+                section.pop();
+            }
+            section.push((level, text.clone()));
+            open.clear();
+            headings.push(text);
+        } else {
+            let item = task_at(line);
+            let task = item.as_ref().filter(|_| tasks.len() < MOST_TASKS).map(|found| {
+                let words = line.get(found.marker..).unwrap_or_default();
+                tasks.push(Task {
+                    line: index,
+                    indent: found.indent,
+                    mark: found.mark,
+                    text: clipped(words, LONGEST_TASK).to_string(),
+                    section: section.iter().map(|(_, text)| text.clone()).collect(),
+                    description: None,
+                    comments: 0,
+                });
+                tasks.len() - 1
+            });
+            under(&mut open, &mut tasks, line, task, item.is_some());
         }
+        blocks.extend(block_id_of(line));
     });
     links_in(&group, &mut links);
     Prose { headings, blocks, links, tasks }
 }
+fn context_of(line: &str) -> String {
+    clipped(line.trim(), LINE).to_string()
+}
 fn clipped(text: &str, most: usize) -> &str {
-    text.char_indices().nth(most).map_or(text, |(at, _)| &text[..at])
+    text.char_indices().nth(most).and_then(|(at, _)| text.get(..at)).unwrap_or(text)
 }
 fn stamp_of(meta: &Metadata) -> Stamp {
     let millis = |time: std::io::Result<SystemTime>| {
@@ -505,19 +460,10 @@ fn says_nothing(body: &str, name: &str) -> bool {
     heading_of(first).is_some_and(|(_, words)| !name.is_empty() && loose(&words) == name)
 }
 fn heading_of(line: &str) -> Option<(usize, String)> {
-    let trimmed = line.trim_start();
-    if line.len() - trimmed.len() > 3 {
-        return None;
-    }
-    let hashes = trimmed.chars().take_while(|one| *one == '#').count();
-    if hashes == 0 || hashes > 6 {
-        return None;
-    }
-    let rest = &trimmed[hashes..];
-    if !rest.starts_with(' ') && !rest.starts_with('\t') {
-        return None;
-    }
-    Some((hashes, without_closing_hashes(rest).trim().to_string()))
+    static HEADING: Written = Written::new(|| written(r"^ {0,3}(#{1,6})([ \t].*)$"));
+    static CLOSING: Written = Written::new(|| written(r"[ \t]#+[ \t]*$"));
+    let found = HEADING.captures(line)?;
+    Some((found[1].len(), CLOSING.replace(&found[2], "").trim().to_string()))
 }
 #[derive(Default)]
 struct Paragraph {
@@ -555,153 +501,51 @@ impl Paragraph {
     }
 }
 fn opens_base(line: &str) -> bool {
-    let rest = line.trim_start_matches([' ', '\t', '>']);
-    let Some(mark) = rest.chars().next().filter(|one| matches!(one, '`' | '~')) else {
-        return false;
-    };
-    let after = rest.trim_start_matches(mark);
-    if rest.len() - after.len() < 3 {
-        return false;
-    }
-    after
-        .trim_start_matches([' ', '\t'])
-        .strip_prefix("base")
-        .is_some_and(|tail| tail.is_empty() || tail.starts_with(char::is_whitespace))
+    static BASE: Written = Written::new(|| written(r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)"));
+    BASE.is_match(line)
 }
 fn underline_level(line: &str) -> Option<usize> {
-    let trimmed = line.trim_start_matches(' ');
-    if line.len() - trimmed.len() > 3 {
-        return None;
-    }
-    let run = trimmed.trim_end_matches([' ', '\t']);
-    let mark = run.chars().next()?;
-    if !matches!(mark, '=' | '-') || !run.chars().all(|one| one == mark) {
-        return None;
-    }
-    Some(if mark == '=' { 1 } else { 2 })
+    static UNDERLINE: Written = Written::new(|| written(r"^ {0,3}(?:(=+)|-+)[ \t]*$"));
+    UNDERLINE.captures(line).map(|found| if found.get(1).is_some() { 1 } else { 2 })
 }
 fn not_prose(line: &str) -> bool {
-    if line.starts_with("    ") || line.starts_with('\t') {
-        return true;
-    }
-    let rest = line.trim_start_matches([' ', '\t']);
-    rest.starts_with(['>', '|']) || is_list_item(line) || is_break(line)
-}
-fn is_break(line: &str) -> bool {
-    let trimmed = line.trim_start_matches(' ');
-    if line.len() - trimmed.len() > 3 {
-        return false;
-    }
-    let marks: Vec<char> = trimmed.chars().filter(|one| !matches!(one, ' ' | '\t')).collect();
-    marks.len() >= 3
-        && matches!(marks[0], '-' | '*' | '_')
-        && marks.iter().all(|one| *one == marks[0])
-}
-fn without_closing_hashes(rest: &str) -> &str {
-    let text = rest.trim_end_matches([' ', '\t']);
-    let run = text.trim_end_matches('#');
-    if run.len() < text.len() && run.ends_with([' ', '\t']) {
-        run
-    } else {
-        text
-    }
+    static OTHER: Written = Written::new(|| written(r"^(?:    |\t|[ \t]*[>|])"));
+    OTHER.is_match(line) || is_list_item(line) || thematic_break(line.trim_start())
 }
 fn block_id_of(line: &str) -> Option<String> {
-    let trimmed = line.trim_end_matches([' ', '\t']);
-    let caret = trimmed.rfind('^')?;
-    let opens = caret == 0
-        || trimmed[..caret].chars().next_back().is_some_and(|one| one == ' ' || one == '\t');
-    if !opens {
-        return None;
-    }
-    let id = &trimmed[caret + 1..];
-    if id.is_empty() || !id.chars().all(|one| one.is_ascii_alphanumeric() || one == '-') {
-        return None;
-    }
-    Some(id.to_string())
+    static ID: Written = Written::new(|| written(r"(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$"));
+    Some(ID.captures(line)?[1].to_string())
 }
-fn without_code(line: &str) -> Cow<'_, str> {
-    if !line.contains('`') {
-        return Cow::Borrowed(line);
-    }
-    let letters: Vec<char> = line.chars().collect();
-    let mut out = String::with_capacity(line.len());
+fn without_code(text: &str) -> String {
+    let part = |span: Range<usize>| text.get(span).unwrap_or_default();
+    let mut out = String::with_capacity(text.len());
     let mut at = 0;
-    let mut plain_from = 0;
-    while at < letters.len() {
-        if letters[at] != '`' {
-            out.push(letters[at]);
-            at += 1;
-            continue;
-        }
-        let slashes = letters[plain_from..at].iter().rev().take_while(|one| **one == '\\').count();
-        if slashes % 2 == 1 {
-            out.push('`');
-            at += 1;
-            continue;
-        }
-        let mut open_end = at;
-        while open_end < letters.len() && letters[open_end] == '`' {
-            open_end += 1;
-        }
-        let marks = open_end - at;
-        let mut close = None;
-        let mut scan = open_end;
-        while scan < letters.len() {
-            if letters[scan] == '`' {
-                let mut run = scan;
-                while run < letters.len() && letters[run] == '`' {
-                    run += 1;
-                }
-                if run - scan == marks {
-                    close = Some(scan);
-                    break;
-                }
-                scan = run;
-                continue;
-            }
-            scan += 1;
-        }
-        match close {
-            None => {
-                for one in &letters[at..open_end] {
-                    out.push(*one);
-                }
-                at = open_end;
-            }
-            Some(end) => {
-                for _ in at..end + marks {
-                    out.push(' ');
-                }
-                at = end + marks;
-                plain_from = at;
-            }
-        }
+    for span in code_spans(text) {
+        out.push_str(part(at..span.start));
+        at = span.end;
+        out.extend(part(span).chars().map(|_| ' '));
     }
-    Cow::Owned(out)
-}
-fn links_on(line: &str, most: usize) -> Vec<(usize, Link)> {
-    links_in_letters(&line.chars().collect::<Vec<char>>(), most)
+    out + part(at..text.len())
 }
 fn links_in_letters(letters: &[char], most: usize) -> Vec<(usize, Link)> {
     let ends = label_ends(letters);
     let mut found = Vec::new();
     let mut after: Option<(usize, usize)> = None;
     let mut at = 0;
-    while at < letters.len() && found.len() < most {
+    while let Some(&letter) = letters.get(at).filter(|_| found.len() < most) {
         if let Some((_, end)) = after.filter(|(label, _)| at > *label) {
             after = None;
             at = at.max(end);
             continue;
         }
-        if letters[at] != '[' || (at > 0 && letters[at - 1] == '\\') {
+        if letter != '[' || before(letters, at) == Some('\\') {
             at += 1;
             continue;
         }
         let embed = is_image_open(letters, at);
         if letters.get(at + 1) == Some(&'[') {
             if let Some(end) = closing_brackets(letters, at + 2) {
-                let inner: String = letters[at + 2..end].iter().collect();
+                let inner = text_of(letters, at + 2..end);
                 if let Some(link) = wikilink(&inner, embed) {
                     found.push((at - usize::from(embed), link));
                 }
@@ -721,8 +565,14 @@ fn links_in_letters(letters: &[char], most: usize) -> Vec<(usize, Link)> {
     }
     found
 }
+fn before(letters: &[char], at: usize) -> Option<char> {
+    letters.get(at.checked_sub(1)?).copied()
+}
+fn text_of(letters: &[char], span: Range<usize>) -> String {
+    letters.get(span).unwrap_or_default().iter().collect()
+}
 fn is_image_open(letters: &[char], at: usize) -> bool {
-    at > 0 && letters[at - 1] == '!' && (at < 2 || letters[at - 2] != '\\')
+    before(letters, at) == Some('!') && before(letters, at - 1) != Some('\\')
 }
 fn links_in(group: &[(usize, &str)], links: &mut Vec<Link>) {
     let Some(&(first, _)) = group.first() else {
@@ -743,8 +593,7 @@ fn links_in(group: &[(usize, &str)], links: &mut Vec<Link>) {
     let mut found: Vec<(usize, usize, Link)> = Vec::new();
     for (row, start) in starts.iter().enumerate() {
         let end = starts.get(row + 1).map_or(letters.len(), |next| next - 1);
-        let line: String = letters[*start..end.max(*start)].iter().collect();
-        if let Some((open, link)) = definition(&line) {
+        if let Some((open, link)) = definition(&text_of(&letters, *start..end)) {
             found.push((start + open, row, link));
         }
     }
@@ -755,97 +604,28 @@ fn links_in(group: &[(usize, &str)], links: &mut Vec<Link>) {
     found.sort_by_key(|(start, _, _)| *start);
     for (_, row, mut link) in found.into_iter().take(MOST_LINKS - links.len()) {
         link.line = first + row;
-        link.text = group
-            .get(row)
-            .map(|(_, line)| line.trim().chars().take(LINE).collect())
-            .unwrap_or_default();
+        link.text = group.get(row).map(|(_, line)| context_of(line)).unwrap_or_default();
         links.push(link);
     }
 }
 fn definition(line: &str) -> Option<(usize, Link)> {
-    let rest = line.trim_start_matches(' ');
-    let open = line.len() - rest.len();
-    if open > 3 || !rest.starts_with('[') || rest.starts_with("[^") {
-        return None;
-    }
-    let letters: Vec<char> = rest.chars().collect();
-    let mut at = 1;
-    while at < letters.len() && letters[at] != ']' {
-        match letters[at] {
-            '[' => return None,
-            '\\' => at += 2,
-            _ => at += 1,
-        }
-    }
-    if at <= 1 || at >= letters.len() || letters.get(at + 1) != Some(&':') {
-        return None;
-    }
-    let label: String = letters[1..at].iter().collect();
-    let mut scan = at + 2;
-    while matches!(letters.get(scan), Some(' ' | '\t')) {
-        scan += 1;
-    }
-    let (written, end) = if letters.get(scan) == Some(&'<') {
-        let close = letters[scan + 1..]
-            .iter()
-            .position(|one| matches!(one, '<' | '>'))
-            .map(|one| scan + 1 + one)
-            .filter(|close| letters[*close] == '>')?;
-        (letters[scan + 1..close].iter().collect::<String>(), close + 1)
-    } else {
-        let end = letters[scan..]
-            .iter()
-            .position(|one| one.is_whitespace())
-            .map_or(letters.len(), |one| scan + one);
-        if end == scan {
-            return None;
-        }
-        (letters[scan..end].iter().collect::<String>(), end)
-    };
-    let tail: String = letters[end..].iter().collect();
-    if !titled(tail.trim_end_matches([' ', '\t'])) {
-        return None;
-    }
-    note_link(&label, &written, false).map(|link| (open, link))
-}
-fn titled(tail: &str) -> bool {
-    if tail.is_empty() {
-        return true;
-    }
-    let title = tail.trim_start_matches([' ', '\t']);
-    if title.len() == tail.len() {
-        return false;
-    }
-    let mut letters = title.chars();
-    let (first, last) = (letters.next(), letters.next_back());
-    let inner = letters.as_str();
-    match (first, last) {
-        (Some('"'), Some('"')) => !inner.contains('"'),
-        (Some('\''), Some('\'')) => !inner.contains('\''),
-        (Some('('), Some(')')) => !inner.contains(['(', ')']),
-        _ => false,
-    }
-}
-fn blanked(letters: &mut [char], from: usize, to: usize) {
-    for one in &mut letters[from..to] {
-        if *one != '\n' {
-            *one = ' ';
-        }
-    }
+    static DEFINITION: Written = Written::new(|| {
+        written(concat!(
+            r"^( {0,3})\[((?:[^\[\]\\^]|\\.)(?:[^\[\]\\]|\\.)*)\]:[ \t]*",
+            r"(?:<([^<>]*)>|([^<\s]\S*))",
+            r#"(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$"#,
+        ))
+    });
+    let found = DEFINITION.captures(line)?;
+    let target = found.get(3).or(found.get(4))?;
+    Some((found[1].len(), note_link(&found[2], target.as_str(), false)?))
 }
 fn without_comments(text: &str) -> String {
-    let mut out = text.to_string();
-    let mut from = 0;
-    while let Some(open) = out[from..].find("<!--").map(|one| from + one) {
-        let Some(close) = out[open + 4..].find("-->").map(|one| open + 4 + one + 3) else {
-            break;
-        };
-        let blank: String =
-            out[open..close].chars().map(|one| if one == '\n' { '\n' } else { ' ' }).collect();
-        out.replace_range(open..close, &blank);
-        from = open + blank.len();
-    }
-    out
+    static COMMENT: Written = Written::new(|| written("(?s)<!--.*?-->"));
+    let blank = |found: &regex::Captures| -> String {
+        found[0].chars().map(|one| if one == '\n' { one } else { ' ' }).collect()
+    };
+    COMMENT.replace_all(text, blank).into_owned()
 }
 fn without_maths(text: &str) -> String {
     if !text.contains('$') {
@@ -853,59 +633,47 @@ fn without_maths(text: &str) -> String {
     }
     let mut letters: Vec<char> = text.chars().collect();
     let mut at = 0;
-    while at < letters.len() {
-        if letters[at] != '$' {
-            at += 1;
-            continue;
+    while let Some(&letter) = letters.get(at) {
+        let end = if letter == '$' { maths_end(&letters, at) } else { None };
+        let next = end.unwrap_or(at + 1);
+        if end.is_some() {
+            let maths = letters.get_mut(at..next).unwrap_or_default();
+            maths.iter_mut().filter(|one| **one != '\n').for_each(|one| *one = ' ');
         }
-        match maths_end(&letters, at) {
-            Some(end) => {
-                blanked(&mut letters, at, end);
-                at = end;
-            }
-            None => at += 1,
-        }
+        at = next;
     }
     letters.into_iter().collect()
 }
 fn maths_end(letters: &[char], at: usize) -> Option<usize> {
-    let slashes = letters[..at].iter().rev().take_while(|one| **one == '\\').count();
+    let slashes = letters.get(..at)?.iter().rev().take_while(|one| **one == '\\').count();
     if slashes % 2 == 1 {
         return None;
     }
+    let next_dollar = |from: usize| {
+        let mut one = from;
+        while let Some(&letter) = letters.get(one) {
+            match letter {
+                '$' => return Some(one),
+                '\\' => one += 2,
+                _ => one += 1,
+            }
+        }
+        None
+    };
     if letters.get(at + 1) == Some(&'$') {
-        let mut one = at + 2;
-        while one < letters.len() {
-            if letters[one] == '\\' {
-                one += 2;
-                continue;
-            }
-            if letters[one] == '$' && letters.get(one + 1) == Some(&'$') {
-                return Some(one + 2);
-            }
-            one += 1;
+        let mut one = next_dollar(at + 2)?;
+        while letters.get(one + 1) != Some(&'$') {
+            one = next_dollar(one + 1)?;
         }
+        return Some(one + 2);
+    }
+    if before(letters, at) == Some('$') || letters.get(at + 1)?.is_whitespace() {
         return None;
     }
-    if (at > 0 && letters[at - 1] == '$')
-        || letters.get(at + 1).is_none_or(|next| next.is_whitespace() || *next == '$')
-    {
-        return None;
-    }
-    let mut one = at + 1;
-    while one < letters.len() {
-        if letters[one] == '\\' {
-            one += 2;
-            continue;
-        }
-        if letters[one] == '$' {
-            let fits = !letters[one - 1].is_whitespace()
-                && !letters.get(one + 1).is_some_and(char::is_ascii_digit);
-            return fits.then_some(one + 1);
-        }
-        one += 1;
-    }
-    None
+    let close = next_dollar(at + 1)?;
+    let fits = !before(letters, close)?.is_whitespace()
+        && !letters.get(close + 1).is_some_and(char::is_ascii_digit);
+    fits.then_some(close + 1)
 }
 fn held_lines(body: &str, words_from: usize) -> std::collections::HashSet<usize> {
     let mut rows: Vec<(usize, &str)> = Vec::new();
@@ -917,74 +685,45 @@ fn held_lines(body: &str, words_from: usize) -> std::collections::HashSet<usize>
     let mut held = std::collections::HashSet::new();
     let mut missing: Vec<String> = Vec::new();
     let mut at = 0;
-    while at < rows.len() {
-        let Some((key, rest)) = opener(rows[at].1) else {
+    while let Some((_, line)) = rows.get(at) {
+        let Some((key, rest)) = opener(line) else {
             at += 1;
             continue;
         };
-        if missing.contains(&key) || (key != "$$" && closes(&key, &rest)) {
+        if missing.contains(&key) || (key != "$$" && closes(&key, rest)) {
             at += 1;
             continue;
         }
-        let Some(last) = (at + 1..rows.len()).find(|one| closes(&key, rows[*one].1)) else {
+        let between = rows.iter().skip(at + 1).position(|(_, line)| closes(&key, line));
+        let Some(between) = between else {
             missing.push(key);
             at += 1;
             continue;
         };
-        for (index, _) in &rows[at..=last] {
-            held.insert(*index);
-        }
-        at = last + 1;
+        held.extend(rows.iter().skip(at).take(between + 2).map(|(index, _)| *index));
+        at += between + 2;
     }
     held
 }
-fn opener(line: &str) -> Option<(String, String)> {
-    let rest = line.trim_start();
-    if rest.trim_end() == "$$" {
-        return Some(("$$".to_string(), String::new()));
-    }
-    if let Some(after) = rest.strip_prefix("<!--") {
-        return Some(("<!--".to_string(), after.to_string()));
-    }
-    let lower = rest.to_ascii_lowercase();
-    ["pre", "script", "style", "textarea"].into_iter().find_map(|tag| {
-        let after = lower.strip_prefix('<')?.strip_prefix(tag)?;
-        let bounded = after.chars().next().is_none_or(|one| !(one.is_alphanumeric() || one == '_'));
-        bounded.then(|| (tag.to_string(), rest[1 + tag.len()..].to_string()))
-    })
+fn opener(line: &str) -> Option<(String, &str)> {
+    static OPENER: Written = Written::new(|| {
+        written(r"^\s*(?:(\$\$)\s*$|(<!--)|<((?i-u:pre|script|style|textarea))\b)")
+    });
+    let key = OPENER.captures(line)?.iter().flatten().nth(1)?;
+    Some((key.as_str().to_ascii_lowercase(), line.get(key.end()..)?))
 }
 fn closes(key: &str, line: &str) -> bool {
+    static MATHS: Written = Written::new(|| written(r"^\s*\$\$\s*(?:\^[\w-]+\s*)?$"));
     match key {
-        "$$" => {
-            let rest = line.trim();
-            rest.strip_prefix("$$").is_some_and(|tail| {
-                let tail = tail.trim();
-                tail.is_empty()
-                    || tail.strip_prefix('^').is_some_and(|id| {
-                        !id.is_empty()
-                            && id
-                                .chars()
-                                .all(|one| one.is_alphanumeric() || one == '_' || one == '-')
-                    })
-            })
-        }
+        "$$" => MATHS.is_match(line),
         "<!--" => line.contains("-->"),
         tag => line.to_ascii_lowercase().contains(&format!("</{tag}>")),
     }
 }
 fn closing_brackets(letters: &[char], from: usize) -> Option<usize> {
-    let mut at = from;
-    while at < letters.len() {
-        match letters[at] {
-            '[' => return None,
-            ']' => {
-                let closed = letters.get(at + 1) == Some(&']');
-                return if closed && at > from { Some(at) } else { None };
-            }
-            _ => at += 1,
-        }
-    }
-    None
+    let inner = letters.get(from..)?.iter().position(|one| matches!(one, '[' | ']'))?;
+    let end = from + inner;
+    (inner > 0 && letters.get(end..)?.starts_with(&[']', ']'])).then_some(end)
 }
 const DEEPEST_PARENS: usize = 32;
 fn is_blank(one: char) -> bool {
@@ -994,12 +733,12 @@ fn label_ends(letters: &[char]) -> Vec<Option<usize>> {
     let mut ends = vec![None; letters.len()];
     let mut open: Vec<usize> = Vec::new();
     let mut at = 0;
-    while at < letters.len() {
-        match letters[at] {
+    while let Some(&letter) = letters.get(at) {
+        match letter {
             '\\' => at += 1,
             '[' => {
                 let doubles = letters.get(at + 1) == Some(&'[');
-                if doubles || (at > 0 && letters[at - 1] == '[') {
+                if doubles || before(letters, at) == Some('[') {
                     open.clear();
                 }
                 if !doubles {
@@ -1008,7 +747,9 @@ fn label_ends(letters: &[char]) -> Vec<Option<usize>> {
             }
             ']' => {
                 if let Some(from) = open.pop() {
-                    ends[from] = Some(at);
+                    if let Some(end) = ends.get_mut(from) {
+                        *end = Some(at);
+                    }
                     if letters.get(at + 1) == Some(&'(') && !is_image_open(letters, from) {
                         open.clear();
                     }
@@ -1020,11 +761,11 @@ fn label_ends(letters: &[char]) -> Vec<Option<usize>> {
     }
     ends
 }
-fn bare_target_end(letters: &[char], from: usize, stop: usize) -> Option<usize> {
+fn bare_target_end(letters: &[char], from: usize) -> Option<usize> {
     let mut depth = 0;
     let mut at = from;
-    while at < stop {
-        match letters[at] {
+    while let Some(&letter) = letters.get(at) {
+        match letter {
             one if is_blank(one) => break,
             '\\' => {
                 at += 2;
@@ -1046,59 +787,44 @@ fn bare_target_end(letters: &[char], from: usize, stop: usize) -> Option<usize> 
         }
         at += 1;
     }
-    (at < stop && depth == 0).then_some(at)
+    (at < letters.len() && depth == 0).then_some(at)
 }
 fn markdown_link(
     letters: &[char],
     at: usize,
     ends: &[Option<usize>],
 ) -> Option<(usize, usize, String, String)> {
-    let stop = letters.len().min(at + LONGEST_LINK);
-    let skip_blanks = |from: usize| {
-        let mut scan = from;
-        while scan < stop && is_blank(letters[scan]) {
-            scan += 1;
-        }
-        scan
-    };
-    let close = ends[at].filter(|close| *close < stop)?;
+    let letters = letters.get(..letters.len().min(at + LONGEST_LINK))?;
+    let past_blanks =
+        |from: usize| from + letters.iter().skip(from).take_while(|one| is_blank(**one)).count();
+    let close = (*ends.get(at)?)?;
     if letters.get(close + 1) != Some(&'(') {
         return None;
     }
-    let from = skip_blanks(close + 2);
-    let (written, mut scan) = if letters.get(from) == Some(&'<') {
-        let opened = from + 1;
-        let mut end = opened;
-        while end < stop && letters[end] != '>' && letters[end] != '<' {
-            end += 1;
-        }
-        if end >= stop || letters[end] != '>' {
+    let from = past_blanks(close + 2);
+    let (written, end) = if letters.get(from) == Some(&'<') {
+        let inner = letters.get(from + 1..)?.iter().position(|one| matches!(one, '<' | '>'))?;
+        let end = from + 1 + inner;
+        if letters.get(end) != Some(&'>') {
             return None;
         }
-        (&letters[opened..end], end + 1)
+        (from + 1..end, end + 1)
     } else {
-        let end = bare_target_end(letters, from, stop)?;
+        let end = bare_target_end(letters, from)?;
         if end == from {
             return None;
         }
-        (&letters[from..end], end)
+        (from..end, end)
     };
-    scan = skip_blanks(scan);
-    if let Some(quote) = letters.get(scan).copied().filter(|one| matches!(one, '"' | '\'')) {
-        scan += 1;
-        while scan < stop && letters[scan] != quote {
-            scan += 1;
-        }
-        if scan >= stop {
-            return None;
-        }
-        scan = skip_blanks(scan + 1);
+    let mut scan = past_blanks(end);
+    if let Some(quote) = letters.get(scan).filter(|one| matches!(one, '"' | '\'')) {
+        let title = letters.get(scan + 1..)?.iter().position(|one| one == quote)?;
+        scan = past_blanks(scan + title + 2);
     }
-    if scan >= stop || letters[scan] != ')' {
+    if letters.get(scan) != Some(&')') {
         return None;
     }
-    let label: String = letters[at + 1..close].iter().collect();
-    Some((scan + 1, close, label, written.iter().collect()))
+    Some((scan + 1, close, text_of(letters, at + 1..close), text_of(letters, written)))
 }
 fn split_target(named: &str) -> (String, Option<String>, Option<String>) {
     let (target, fragment) = match named.split_once('#') {
@@ -1133,8 +859,7 @@ fn wikilink(inner: &str, embed: bool) -> Option<Link> {
         block,
         alias: alias.map(str::to_string),
         embed,
-        line: 0,
-        text: String::new(),
+        ..Link::default()
     })
 }
 fn note_link(label: &str, written: &str, embed: bool) -> Option<Link> {
@@ -1142,8 +867,8 @@ fn note_link(label: &str, written: &str, embed: bool) -> Option<Link> {
         return None;
     }
     let (target, fragment) = written.split_once('#').unwrap_or((written, ""));
-    let (target, fragment) = (decode(target), decode_fragment(fragment));
-    let (heading, block) = anchors(&fragment);
+    let target = decode(target);
+    let (heading, block) = anchors(&percent_decode_str(fragment).decode_utf8_lossy());
     if target.is_empty() && heading.is_none() && block.is_none() {
         return None;
     }
@@ -1154,69 +879,31 @@ fn note_link(label: &str, written: &str, embed: bool) -> Option<Link> {
         block,
         alias: Some(label.to_string()),
         embed,
-        line: 0,
-        text: String::new(),
+        ..Link::default()
     })
 }
 fn is_note_target(target: &str) -> bool {
     if target.starts_with("//") {
         return false;
     }
-    let Some(colon) = target.find(':') else {
+    let Some((scheme, _)) = target.split_once(':') else {
         return true;
     };
-    let scheme = &target[..colon];
     !scheme.starts_with(|one: char| one.is_ascii_alphabetic())
         || !scheme.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '+' | '.' | '-'))
 }
 fn decode(target: &str) -> String {
-    let bytes = target.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    static ESCAPED: Written = Written::new(|| written(r"\\[[:punct:]]"));
+    let part = |span: Range<usize>| percent_decode_str(target.get(span).unwrap_or_default());
+    let mut out: Vec<u8> = Vec::with_capacity(target.len());
     let mut at = 0;
-    while at < bytes.len() {
-        if let Some(byte) = escape_at(bytes, at) {
-            out.push(byte);
-            at += 3;
-            continue;
-        }
-        if bytes[at] == b'\\' && bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation) {
-            at += 1;
-        }
-        out.push(bytes[at]);
-        at += 1;
+    for found in ESCAPED.find_iter(target) {
+        out.extend(part(at..found.start()));
+        out.extend(found.as_str().bytes().skip(1));
+        at = found.end();
     }
+    out.extend(part(at..target.len()));
     String::from_utf8(out).unwrap_or_else(|_| target.to_string())
-}
-fn decode_fragment(fragment: &str) -> String {
-    let bytes = fragment.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        if let Some(byte) = escape_at(bytes, at) {
-            out.push(byte);
-            at += 3;
-        } else {
-            out.push(bytes[at]);
-            at += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-fn escape_at(bytes: &[u8], at: usize) -> Option<u8> {
-    if bytes.get(at) != Some(&b'%') {
-        return None;
-    }
-    let high = hex(*bytes.get(at.checked_add(1)?)?)?;
-    let low = hex(*bytes.get(at.checked_add(2)?)?)?;
-    Some((high << 4) | low)
-}
-fn hex(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
 }
 #[cfg(test)]
 mod tests {
@@ -1225,12 +912,54 @@ mod tests {
         shortcut_note, stamp_of, without_code, words_stamped, Link, LONGEST_DESCRIPTION,
         LONGEST_TASK,
     };
+    use crate::front_matter::{self, Block};
+    use crate::fuzzy::Fuzzy;
+    use crate::matcher::{self, Matcher};
+    use serde_json::json;
 
     fn links_in(body: &str) -> Vec<Link> {
         prose(body, 0).links
     }
     fn headings_in(body: &str) -> Vec<String> {
         prose(body, 0).headings
+    }
+    const PIECES: &str = concat!(
+        "\n;\n; ; ;  ;\t;\r\n;\\;#;# ;- ;- [ ] ;> ;1. ;---\n;```\n;~~~;`;$;$$;[;];(;);[x]: ;^id",
+        ";|;<;-->;<!--;:;a: ;tags: ;\";';%;%c3;#t;[[a]];![a](b.md);a;é;\u{1f600};\u{3000}",
+    );
+    #[test]
+    fn no_text_ends_a_reader() {
+        let pieces: Vec<&str> = PIECES.split(';').collect();
+        let mut dice = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut roll = |most: usize| {
+            dice ^= dice << 13;
+            dice ^= dice >> 7;
+            dice ^= dice << 17;
+            usize::try_from(dice >> 11).expect("64 bits") % most
+        };
+        let scopes = ["line", "block", "section", "task"].map(|unit| {
+            let asked = json!({ "kind": "scope", "unit": unit, "of": { "kind": "all", "of": [] } });
+            Matcher::new(serde_json::from_value(asked).expect("a query"))
+        });
+        let fuzzy = Fuzzy::new(&["tgas".to_string()]);
+        for turn in 0..2_000 {
+            let mut some =
+                || (0..=roll(16)).map(|_| pieces[roll(pieces.len())]).collect::<String>();
+            let front = if turn % 2 == 0 { None } else { Some(format!("---\n{}\n---\n", some())) };
+            let body = front.unwrap_or_default() + &some();
+            note_at("a.md".into(), &body);
+            shortcut_note("a.url".into(), &body);
+            let whole = Block { from: 0, close: body.len(), end: body.len() };
+            for key in ["a", "tags"] {
+                front_matter::list(&body, &whole, key);
+                front_matter::value(&body, &whole, key);
+            }
+            let note = matcher::Note::new("a.md", "a.md", "a", &body);
+            for scope in &scopes {
+                let _ = scope.hits(&note, 50);
+            }
+            let _ = fuzzy.best(&note);
+        }
     }
     #[test]
     fn reads_a_note_into_what_the_index_holds() {
@@ -1461,7 +1190,6 @@ mod tests {
     fn blanking_code_keeps_the_line_the_same_length() {
         let line = "a `b c` d";
         assert_eq!(without_code(line).chars().count(), line.chars().count());
-        assert!(matches!(without_code("see [[Note]] now"), std::borrow::Cow::Borrowed(_)));
     }
     #[test]
     fn an_internal_markdown_link_counts_and_a_web_one_does_not() {
@@ -1822,26 +1550,6 @@ mod tests {
         let code =
             note_at("Code.md".to_string(), "- [ ] a\n  ```\n  not words\n  ```\n  words\r\n");
         assert_eq!(code.tasks[0].description.as_deref(), Some("words"));
-    }
-    #[test]
-    #[ignore = "a measurement, run by hand"]
-    fn what_the_rows_add_to_a_scan() {
-        let notes: Vec<String> = (0..5000)
-            .map(|at| {
-                format!(
-                    "---\nstatus: open\n---\n# Note {at}\nSome words with a [[link]] in them.\n## Errands\n- [ ] Call {at} [time:: 16:00] #admin ⏫ 📅 2026-10-06\n  - [x] Find the card ✅ 2026-10-01\nAnd a closing paragraph of prose that runs on for a while.\n"
-                )
-            })
-            .collect();
-        let time = |words_from: usize| {
-            let started = std::time::Instant::now();
-            let found: usize = notes.iter().map(|body| prose(body, words_from).tasks.len()).sum();
-            (started.elapsed(), found)
-        };
-        let (without, none) = time(usize::MAX);
-        let (with, tasks) = time(0);
-        assert_eq!((none, tasks), (0, 10_000));
-        println!("prose over 5,000 notes: {without:?} without tasks, {with:?} with 10,000");
     }
     #[test]
     fn a_stamp_says_the_size_and_the_times() {

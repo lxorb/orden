@@ -39,7 +39,7 @@ export interface Hit {
 const LINE = 200
 const shownLine = (raw: string): string => Array.from(raw.trim()).slice(0, LINE).join('')
 export const shownWhole = (text: string): boolean => Array.from(text).length < LINE
-const HEADING = /^ {0,3}#{1,6}(\s|$)/
+const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/
 export interface Work {
   notes: number
   regions: number

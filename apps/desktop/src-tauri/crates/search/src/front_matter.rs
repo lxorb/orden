@@ -1,19 +1,23 @@
+use crate::{written, Written};
 use std::borrow::Cow;
 
+const BLANKS: [char; 2] = [' ', '\t'];
+const OPENS: [char; 4] = ['"', '\'', '[', '{'];
 pub struct Block {
     pub from: usize,
     pub close: usize,
     pub end: usize,
 }
 pub fn block(body: &str) -> Option<Block> {
-    let first = body.find('\n')?;
-    let opening = body[..first].strip_prefix('\u{feff}').unwrap_or(&body[..first]);
+    let (first, _) = body.split_once('\n')?;
+    let opening = first.strip_prefix('\u{feff}').unwrap_or(first);
     if !is_fence(opening.strip_suffix('\r').unwrap_or(opening)) {
         return None;
     }
-    let close = closing_fence(body, first + 1)?;
-    let end = body[close..].find('\n').map_or(body.len(), |one| close + one);
-    Some(Block { from: first + 1, close, end })
+    let from = first.len() + 1;
+    let close = closing_fence(body, from)?;
+    let end = body.get(close..)?.find('\n').map_or(body.len(), |one| close + one);
+    Some(Block { from, close, end })
 }
 fn is_fence(line: &str) -> bool {
     line.strip_prefix("---").is_some_and(|rest| rest.bytes().all(is_blank))
@@ -27,40 +31,14 @@ const SENTENCE_KEY_WORDS: usize = 3;
 const SENTENCE_VALUE_WORDS: usize = 3;
 const MOST_KEY_LENGTH: usize = 1024;
 fn not_the_first_key(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let Some(&first) = bytes.first() else {
-        return false;
-    };
-    let next = bytes.get(1).copied();
-    if (first == b'-' || first == b'+') && next.is_some_and(is_blank) {
-        return true;
-    }
-    if first == b'<'
-        && next.is_some_and(|one| one.is_ascii_alphabetic() || matches!(one, b'/' | b'!' | b'?'))
-    {
-        return true;
-    }
-    let digits = bytes.iter().take_while(|one| one.is_ascii_digit()).count();
-    digits > 0
-        && matches!(bytes.get(digits), Some(b'.' | b')'))
-        && bytes.get(digits + 1).copied().is_some_and(is_blank)
+    static OTHER: Written =
+        Written::new(|| written(r"^(?:[-+][ \t]|<[A-Za-z/!?]|[0-9]+[.)][ \t])"));
+    OTHER.is_match(text)
 }
 fn is_tight_key(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let Some(&first) = bytes.first() else {
-        return false;
-    };
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    let word = bytes
-        .iter()
-        .take_while(|&&one| one.is_ascii_alphanumeric() || matches!(one, b'_' | b'.' | b'$' | b'-'))
-        .count();
-    if bytes.get(word) != Some(&b':') || text[word + 1..].starts_with("//") {
-        return false;
-    }
-    text[word + 1..].chars().next().is_some_and(|one| !one.is_whitespace() && one != ':')
+    static TIGHT: Written =
+        Written::new(|| written(r"^[A-Za-z_][A-Za-z0-9_.$-]*:(?:[^\s:/]|/(?:[^/]|$))"));
+    TIGHT.is_match(text)
 }
 fn is_key_line(text: &str) -> bool {
     let Some(past) = past_key(text.as_bytes(), 0) else {
@@ -72,7 +50,10 @@ fn is_key_line(text: &str) -> bool {
     if text.starts_with('"') || text.starts_with('\'') {
         return true;
     }
-    let key = text[..past - 1].trim_end();
+    let Some((key, value)) = text.split_at_checked(past) else {
+        return false;
+    };
+    let key = key.strip_suffix(':').unwrap_or(key).trim_end();
     if key.contains("://") || key.chars().count() > MOST_KEY_CHARACTERS {
         return false;
     }
@@ -80,18 +61,20 @@ fn is_key_line(text: &str) -> bool {
     if words > MOST_KEY_WORDS {
         return false;
     }
-    let value = text[past..].trim();
+    let value = value.trim();
     !(words >= SENTENCE_KEY_WORDS
         && value.split_whitespace().count() >= SENTENCE_VALUE_WORDS
         && value.ends_with(['.', '!', '?', '…']))
 }
 fn past_quote(line: &[u8], at: usize) -> Option<usize> {
-    let quote = line[at];
-    let mut over = at + 1;
-    while over < line.len() {
-        if quote == b'"' && line[over] == b'\\' {
+    quote_end(line, at + 1, *line.get(at)?)
+}
+fn quote_end(line: &[u8], from: usize, quote: u8) -> Option<usize> {
+    let mut over = from;
+    while let Some(&one) = line.get(over) {
+        if quote == b'"' && one == b'\\' {
             over += 1;
-        } else if line[over] == quote {
+        } else if one == quote {
             if quote == b'\'' && line.get(over + 1) == Some(&b'\'') {
                 over += 1;
             } else {
@@ -137,97 +120,75 @@ struct Open {
 fn stays_open(line: &[u8], open: &mut Open) -> bool {
     let mut starts = true;
     let mut at = 0;
-    while at < line.len() {
-        let one = line[at];
+    let after_blank = |at: usize| {
+        at.checked_sub(1).and_then(|before| line.get(before)).is_none_or(|&one| is_blank(one))
+    };
+    loop {
         if open.quote != 0 {
-            if open.quote == b'"' && one == b'\\' {
-                at += 1;
-            } else if one == open.quote {
-                if open.quote == b'\'' && line.get(at + 1) == Some(&b'\'') {
-                    at += 1;
-                } else {
-                    open.quote = 0;
-                    if open.depth == 0 {
-                        return false;
-                    }
-                    starts = false;
-                }
-            }
-        } else if one == b'#' && (at == 0 || is_blank(line[at - 1])) {
-            return true;
-        } else if (one == b'"' || one == b'\'') && starts {
-            open.quote = one;
-        } else if one == b'[' || one == b'{' {
-            open.depth += 1;
-            starts = true;
-        } else if one == b']' || one == b'}' {
-            open.depth -= 1;
-            if open.depth <= 0 {
+            let Some(past) = quote_end(line, at, open.quote) else {
+                return true;
+            };
+            open.quote = 0;
+            if open.depth == 0 {
                 return false;
             }
+            at = past;
             starts = false;
-        } else if one == b',' || one == b':' {
-            starts = true;
-        } else if !is_blank(one) {
-            starts = false;
+        }
+        let Some(&one) = line.get(at) else {
+            return true;
+        };
+        match one {
+            b'#' if after_blank(at) => return true,
+            b'"' | b'\'' if starts => open.quote = one,
+            b'[' | b'{' => {
+                open.depth += 1;
+                starts = true;
+            }
+            b']' | b'}' => {
+                open.depth -= 1;
+                if open.depth <= 0 {
+                    return false;
+                }
+                starts = false;
+            }
+            b',' | b':' => starts = true,
+            _ if is_blank(one) => {}
+            _ => starts = false,
         }
         at += 1;
     }
-    true
 }
 pub fn value_closes_at(body: &str, from: usize, limit: usize) -> Option<usize> {
-    let bytes = body.as_bytes();
-    let line_end = |at: usize| {
-        bytes[at..limit].iter().position(|&one| one == b'\n').map_or(limit, |one| at + one)
-    };
-    let without_return =
-        |line: &'_ [u8]| -> usize { line.len() - usize::from(line.last() == Some(&b'\r')) };
-    let mut stop = line_end(from);
-    let first = &bytes[from..stop];
-    let blanks = first.iter().take_while(|&&one| is_blank(one)).count();
-    let said = without_properties(&first[blanks..]);
-    let said = &said[..without_return(said)];
-    if !matches!(said.first(), Some(b'"' | b'\'' | b'[' | b'{')) {
-        return None;
-    }
     let mut open = Open::default();
-    if !stays_open(said, &mut open) {
-        return None;
-    }
-    while stop + 1 < limit {
-        let at = stop + 1;
-        stop = line_end(at);
-        let line = &bytes[at..stop];
-        if !stays_open(&line[..without_return(line)], &mut open) {
-            return Some(stop);
+    let mut stop = from;
+    for whole in body.get(from..limit)?.split_inclusive('\n') {
+        let line = whole.strip_suffix('\n').unwrap_or(whole);
+        let mut said = line.strip_suffix('\r').unwrap_or(line);
+        if stop == from {
+            said = without_properties(said.trim_start_matches(BLANKS));
+            if !said.starts_with(OPENS) {
+                return None;
+            }
         }
+        if !stays_open(said.as_bytes(), &mut open) {
+            return (stop > from).then_some(stop + line.len());
+        }
+        stop += whole.len();
     }
     None
 }
-fn is_block_scalar(said: &[u8]) -> bool {
-    if !matches!(said.first(), Some(b'|' | b'>')) {
-        return false;
-    }
-    let after = said[1..]
-        .iter()
-        .take_while(|&&one| one == b'+' || one == b'-' || one.is_ascii_digit())
-        .count();
-    let rest = &said[1 + after..];
-    let text = rest.iter().position(|&one| !is_blank(one));
-    text.is_none_or(|at| rest[at] == b'#')
+fn is_block_scalar(said: &str) -> bool {
+    static SCALAR: Written = Written::new(|| written(r"^[|>][-+0-9]*[ \t]*(?:#|$)"));
+    SCALAR.is_match(said)
 }
-fn without_properties(said: &[u8]) -> &[u8] {
-    let mut rest = said;
-    while matches!(rest.first(), Some(b'&' | b'!')) {
-        let word = rest.iter().position(|&one| is_blank(one)).unwrap_or(rest.len());
-        rest = &rest[word..];
-        let blanks = rest.iter().take_while(|&&one| is_blank(one)).count();
-        rest = &rest[blanks..];
-    }
-    rest
+fn without_properties(said: &str) -> &str {
+    static PROPERTIES: Written = Written::new(|| written(r"^(?:[&!][^ \t]*[ \t]*)+"));
+    PROPERTIES.find(said).and_then(|one| said.get(one.end()..)).unwrap_or(said)
 }
 #[allow(clippy::too_many_lines)]
 fn closing_fence(body: &str, from: usize) -> Option<usize> {
+    static DASHES: Written = Written::new(|| written(r"^[ \t]*(?:(-)(?:[ \t]+|$))*"));
     let mut base: Option<usize> = None;
     let mut comment = false;
     let mut list = false;
@@ -238,10 +199,9 @@ fn closing_fence(body: &str, from: usize) -> Option<usize> {
     let mut opens = true;
     let mut reread = 0;
     let mut at = from;
-    while at <= body.len() {
-        let end = body[at..].find('\n').map(|one| at + one);
-        let stop = end.unwrap_or(body.len());
-        let text = &body[at..stop];
+    while let Some(ahead) = body.get(at..) {
+        let text = ahead.split_once('\n').map_or(ahead, |(line, _)| line);
+        let next = at + text.len() + 1;
         let text = text.strip_suffix('\r').unwrap_or(text);
         let line = text.as_bytes();
         if is_fence(text) {
@@ -258,19 +218,19 @@ fn closing_fence(body: &str, from: usize) -> Option<usize> {
                 open = None;
             }
         } else {
-            let indent = line.iter().take_while(|&&one| is_blank(one)).count();
-            if indent == line.len() {
+            let rest = text.trim_start_matches(BLANKS);
+            let indent = text.len() - rest.len();
+            if rest.is_empty() {
                 gap = true;
             } else if scalar.is_none_or(|past| indent <= past) {
                 scalar = None;
-                if line[indent] == b'#' {
+                if rest.starts_with('#') {
                     comment = true;
                 } else if whole {
                     return None;
                 } else {
                     let first = base.is_none();
                     if first {
-                        let rest = &text[indent..];
                         let complex =
                             rest == "?" || rest.starts_with("? ") || rest.starts_with("?\t");
                         if !is_key_line(rest) && !complex && !rest.starts_with('{') {
@@ -279,46 +239,33 @@ fn closing_fence(body: &str, from: usize) -> Option<usize> {
                         base = Some(indent);
                     }
                     let mapping = base.unwrap_or(indent);
-                    let mut col = indent;
-                    let mut dash = None;
-                    while line.get(col) == Some(&b'-')
-                        && line.get(col + 1).is_none_or(|&next| is_blank(next))
-                    {
-                        dash = Some(col);
-                        col += 1;
-                        while line.get(col).copied().is_some_and(is_blank) {
-                            col += 1;
-                        }
-                    }
+                    let dashes = DASHES.captures(text)?;
+                    let (col, dash) = (dashes[0].len(), dashes.get(1).map(|one| one.start()));
                     let own = indent == mapping;
                     let complex = matches!(line.get(col), Some(b'?' | b':'))
                         && line.get(col + 1).is_none_or(|&next| is_blank(next));
                     let past = if complex { Some(col + 1) } else { past_key(line, col) };
-                    let keyed = past.is_some() || is_tight_key(&text[col..]);
+                    let keyed = past.is_some() || text.get(col..).is_some_and(is_tight_key);
                     let continues = indent > mapping || (dash.is_some() && list);
                     if gap && !keyed && !continues {
                         return None;
                     }
                     gap = false;
-                    let mut value = past.unwrap_or(col);
-                    while line.get(value).copied().is_some_and(is_blank) {
-                        value += 1;
-                    }
-                    let said = without_properties(line.get(value..).unwrap_or_default());
-                    let start = said.first().copied().unwrap_or(0);
-                    let empty = said.is_empty() || start == b'#';
+                    let said = text.get(past.unwrap_or(col)..).unwrap_or_default();
+                    let said = without_properties(said.trim_start_matches(BLANKS));
+                    let empty = said.is_empty() || said.starts_with('#');
                     if own && dash.is_none() {
                         list = empty;
                     }
-                    whole = first && start == b'{' && past.is_none();
+                    whole = first && said.starts_with('{') && past.is_none();
                     let as_value = past.is_some() || dash.is_some() || indent > mapping || whole;
                     if is_block_scalar(said) {
                         scalar = Some(if past.is_some() { col } else { dash.unwrap_or(indent) });
-                    } else if opens && as_value && matches!(start, b'"' | b'\'' | b'[' | b'{') {
+                    } else if opens && as_value && said.starts_with(OPENS) {
                         let mut opening = Open::default();
-                        if stays_open(said, &mut opening) {
+                        if stays_open(said.as_bytes(), &mut opening) {
                             open = Some(opening);
-                            reread = stop + 1;
+                            reread = next;
                         }
                     } else if !empty {
                         scalar = if past.is_some() {
@@ -330,7 +277,7 @@ fn closing_fence(body: &str, from: usize) -> Option<usize> {
                 }
             }
         }
-        at = end? + 1;
+        at = next;
     }
     None
 }
@@ -352,8 +299,8 @@ pub fn list(body: &str, block: &Block, key: &str) -> Vec<String> {
     let from = line.as_ptr() as usize - body.as_ptr() as usize;
     let past = said.as_ptr() as usize - line.as_ptr() as usize;
     if let Some(close) = value_closes_at(body, from + past, block.close) {
-        let joined: Vec<&str> =
-            body[from + past..close].lines().map(|one| uncommented(one.trim())).collect();
+        let whole = body.get(from + past..close).unwrap_or_default();
+        let joined: Vec<&str> = whole.lines().map(|one| uncommented(one.trim())).collect();
         return flow_items(&joined.join(" "));
     }
     if uncommented(said).is_empty() {
@@ -382,67 +329,39 @@ fn key_line(body: &str, block: &Block, key: &str) -> Option<usize> {
 }
 pub fn key_of(line: &str) -> Option<(String, &str)> {
     let (name, rest) = match line.chars().next()? {
-        quote @ ('"' | '\'') => {
-            let close = closing_quote(line, quote)?;
-            (unquoted(&line[..=close]).unwrap_or_default(), &line[close + 1..])
+        '"' | '\'' => {
+            let (quoted, rest) = line.split_at_checked(past_quote(line.as_bytes(), 0)?)?;
+            (unquoted(quoted).unwrap_or_default(), rest)
         }
         first if first.is_whitespace() || first == '#' || first == '-' => return None,
         _ => {
-            let colon =
-                line.char_indices().find(|&(at, one)| one == ':' && said_after(&line[at + 1..]))?.0;
-            return Some((
-                line[..colon].trim_end_matches([' ', '\t']).to_string(),
-                line[colon + 1..].trim(),
-            ));
+            let (name, said) = line
+                .match_indices(':')
+                .filter_map(|(at, _)| Some((line.get(..at)?, line.get(at + 1..)?)))
+                .find(|(_, said)| said_after(said))?;
+            return Some((name.trim_end_matches(BLANKS).to_string(), said.trim()));
         }
     };
-    let rest = rest.trim_start_matches([' ', '\t']);
-    let said = rest.strip_prefix(':')?;
+    let said = rest.trim_start_matches(BLANKS).strip_prefix(':')?;
     said_after(said).then(|| (name, said.trim()))
 }
 fn said_after(rest: &str) -> bool {
     rest.chars().next().is_none_or(char::is_whitespace)
 }
-fn closing_quote(line: &str, quote: char) -> Option<usize> {
-    let bytes = line.as_bytes();
-    let mark = quote as u8;
-    let mut at = 1;
-    while at < bytes.len() {
-        let byte = bytes[at];
-        if mark == b'"' && byte == b'\\' {
-            at += 2;
+fn uncommented(value: &str) -> &str {
+    let mut past = 0;
+    for (at, one) in value.match_indices(['"', '\'', '#']) {
+        let before = value.get(..at).unwrap_or_default();
+        if at < past {
             continue;
         }
-        if byte == mark {
-            if mark == b'\'' && bytes.get(at + 1) == Some(&b'\'') {
-                at += 2;
-                continue;
+        if one != "#" {
+            if opens_quote(before) {
+                past = past_quote(value.as_bytes(), at).unwrap_or(value.len());
             }
-            return Some(at);
+        } else if before.bytes().next_back().is_none_or(|one| one.is_ascii_whitespace()) {
+            return before.trim_end();
         }
-        at += 1;
-    }
-    None
-}
-fn uncommented(value: &str) -> &str {
-    let bytes = value.as_bytes();
-    let mut quote: Option<u8> = None;
-    let mut at = 0;
-    while at < bytes.len() {
-        let byte = bytes[at];
-        match quote {
-            Some(b'"') if byte == b'\\' => at += 1,
-            Some(b'\'') if byte == b'\'' && bytes.get(at + 1) == Some(&b'\'') => at += 1,
-            Some(open) if byte == open => quote = None,
-            None if byte == b'#' && (at == 0 || bytes[at - 1].is_ascii_whitespace()) => {
-                return value[..at].trim_end();
-            }
-            None if matches!(byte, b'"' | b'\'') && opens_quote(&value[..at]) => {
-                quote = Some(byte);
-            }
-            Some(_) | None => {}
-        }
-        at += 1;
     }
     value
 }
@@ -458,55 +377,35 @@ fn opens_scalar(before: &str) -> bool {
     let lead = trimmed.trim_start();
     lead.is_empty() || (lead == "-" && trimmed.len() < before.len())
 }
-pub fn read_in_quotes(line: &str) -> Cow<'_, str> {
-    if !line.contains(['\'', '"']) {
-        return Cow::Borrowed(line);
-    }
+pub fn read_in_quotes(line: &str) -> String {
+    static ESCAPED: Written = Written::new(|| written(r#"\\(["\\/])"#));
+    let part = |from: usize, to: usize| line.get(from..to).unwrap_or_default();
     let mut text = String::with_capacity(line.len());
-    let mut quote: Option<char> = None;
-    let mut open = 0;
-    let mut held = String::new();
-    let mut before: Option<char> = None;
-    let mut letters = line.char_indices().peekable();
-    while let Some((at, one)) = letters.next() {
-        let next = letters.peek().map(|&(_, letter)| letter);
-        match (quote, one, next) {
-            (None, '#', _) if before.is_none_or(char::is_whitespace) => {
-                text.push_str(&line[at..]);
-                return Cow::Owned(text);
-            }
-            (None, _, _) => {
-                text.push(one);
-                if matches!(one, '\'' | '"') && opens_scalar(&line[..at]) {
-                    quote = Some(one);
-                    open = at;
-                    held.clear();
-                }
-            }
-            (Some('"'), '\\', Some(escaped)) => {
-                letters.next();
-                if !matches!(escaped, '"' | '\\' | '/') {
-                    held.push(one);
-                }
-                held.push(escaped);
-            }
-            (Some('\''), '\'', Some('\'')) => {
-                letters.next();
-                held.push('\'');
-            }
-            (Some(mark), _, _) if one == mark => {
-                text.push_str(&held);
-                text.push(one);
-                quote = None;
-            }
-            (Some(_), _, _) => held.push(one),
+    let mut done = 0;
+    for (at, one) in line.match_indices(['"', '\'', '#']) {
+        let before = part(0, at);
+        if at < done {
+            continue;
         }
-        before = Some(one);
+        if one == "#" {
+            if before.chars().next_back().is_none_or(char::is_whitespace) {
+                break;
+            }
+        } else if opens_scalar(before) {
+            let Some(close) = past_quote(line.as_bytes(), at) else {
+                break;
+            };
+            let inside = part(at + 1, close - 1);
+            let inside = if one == "'" {
+                Cow::Owned(inside.replace("''", "'"))
+            } else {
+                ESCAPED.replace_all(inside, "$1")
+            };
+            text.extend([part(done, at + 1), &inside, one]);
+            done = close;
+        }
     }
-    if quote.is_some() {
-        text.push_str(&line[open + 1..]);
-    }
-    Cow::Owned(text)
+    text + part(done, line.len())
 }
 fn flow_items(value: &str) -> Vec<String> {
     let value = uncommented(value);
@@ -516,30 +415,23 @@ fn flow_items(value: &str) -> Vec<String> {
     unquoted(value).into_iter().collect()
 }
 fn members(inside: &str) -> Vec<&str> {
-    let bytes = inside.as_bytes();
+    let part = |from: usize, to: usize| inside.get(from..to).unwrap_or_default();
     let mut out = Vec::new();
-    let mut start = 0;
-    let mut quote: Option<u8> = None;
-    let mut at = 0;
-    while at < bytes.len() {
-        let byte = bytes[at];
-        match quote {
-            Some(b'"') if byte == b'\\' => at += 1,
-            Some(b'\'') if byte == b'\'' && bytes.get(at + 1) == Some(&b'\'') => at += 1,
-            Some(open) if byte == open => quote = None,
-            None if byte == b',' => {
-                out.push(&inside[start..at]);
-                start = at + 1;
-            }
-            None if matches!(byte, b'"' | b'\'') && inside[start..at].trim().is_empty() => {
-                quote = Some(byte);
-            }
-            Some(_) | None => {}
+    let (mut start, mut done) = (0, 0);
+    for (at, one) in inside.match_indices(['"', '\'', ',']) {
+        if at < done {
+            continue;
         }
-        at += 1;
+        if one == "," {
+            out.push(part(start, at));
+            start = at + 1;
+        } else if part(start, at).trim().is_empty() {
+            done = past_quote(inside.as_bytes(), at).unwrap_or(inside.len());
+        }
     }
-    if out.is_empty() || !inside[start..].trim().is_empty() {
-        out.push(&inside[start..]);
+    let last = part(start, inside.len());
+    if out.is_empty() || !last.trim().is_empty() {
+        out.push(last);
     }
     out
 }
@@ -571,11 +463,7 @@ fn unquoted(value: &str) -> Option<String> {
     } else {
         value.to_string()
     };
-    if bare.is_empty() {
-        None
-    } else {
-        Some(bare)
-    }
+    (!bare.is_empty()).then_some(bare)
 }
 fn within(value: &str, quote: char) -> Option<&str> {
     value.strip_prefix(quote).and_then(|one| one.strip_suffix(quote))
@@ -614,8 +502,8 @@ mod tests {
     fn the_block_is_the_lines_between_two_fences() {
         let note = "---\nicon: rocket\n---\n\n# Plan\n";
         let found = block(note).expect("a block");
-        assert_eq!(&note[found.from..found.close], "icon: rocket\n");
-        assert_eq!(&note[found.end..], "\n\n# Plan\n");
+        assert_eq!(note.get(found.from..found.close), Some("icon: rocket\n"));
+        assert_eq!(note.get(found.end..), Some("\n\n# Plan\n"));
         let found = block("---\n---\n").expect("a block");
         assert_eq!(found.from, found.close);
         assert_eq!(found.end, 7);
@@ -638,8 +526,8 @@ mod tests {
     fn a_byte_order_mark_in_front_of_the_fence() {
         let note = "\u{feff}---\naliases: [Proj]\nicon: star\n---\nbody\n";
         let found = block(note).expect("a block");
-        assert_eq!(&note[found.from..found.close], "aliases: [Proj]\nicon: star\n");
-        assert_eq!(&note[found.end..], "\nbody\n");
+        assert_eq!(note.get(found.from..found.close), Some("aliases: [Proj]\nicon: star\n"));
+        assert_eq!(note.get(found.end..), Some("\nbody\n"));
         assert_eq!(icon(note).as_deref(), Some("star"));
         assert_eq!(aliases(note), vec!["Proj"]);
     }

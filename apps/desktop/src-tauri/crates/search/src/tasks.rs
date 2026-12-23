@@ -1,66 +1,25 @@
+use crate::{written, Written};
+
 pub struct TaskItem {
     pub done: bool,
     pub mark: char,
     pub indent: usize,
     pub marker: usize,
 }
-const DIGITS: usize = 9;
+static TASK: Written =
+    Written::new(|| written(r"^([ \t]*)(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\[([^\]])\](?:[ \t]+|$)"));
 #[must_use]
 pub fn task_at(line: &str) -> Option<TaskItem> {
-    let bytes = line.as_bytes();
-    let mut at = 0;
-    while matches!(bytes.get(at), Some(b' ' | b'\t')) {
-        at += 1;
-    }
-    let indent = at;
-    match bytes.get(at)? {
-        b'-' | b'*' | b'+' => at += 1,
-        b'0'..=b'9' => {
-            let from = at;
-            while matches!(bytes.get(at), Some(b'0'..=b'9')) && at - from < DIGITS {
-                at += 1;
-            }
-            if !matches!(bytes.get(at), Some(b'.' | b')')) {
-                return None;
-            }
-            at += 1;
-        }
-        _ => return None,
-    }
-    let gap = at;
-    while matches!(bytes.get(at), Some(b' ' | b'\t')) {
-        at += 1;
-    }
-    if at == gap {
-        return None;
-    }
-    if bytes.get(at) != Some(&b'[') {
-        return None;
-    }
-    let mark = line.get(at + 1..)?.chars().next()?;
-    if mark == ']' {
-        return None;
-    }
-    let close = at + 1 + mark.len_utf8();
-    if bytes.get(close) != Some(&b']') {
-        return None;
-    }
-    let mut end = close + 1;
-    let after = end;
-    while matches!(bytes.get(end), Some(b' ' | b'\t')) {
-        end += 1;
-    }
-    if end == after && bytes.get(end).is_some() {
-        return None;
-    }
-    Some(TaskItem { done: mark != ' ', mark, indent, marker: end })
+    let found = TASK.captures(line)?;
+    let mark = found[2].chars().next()?;
+    Some(TaskItem { done: mark != ' ', mark, indent: found[1].len(), marker: found[0].len() })
 }
 #[cfg(test)]
 mod tests {
     use super::task_at;
 
     fn words(line: &str) -> Option<&str> {
-        task_at(line).map(|task| &line[task.marker..])
+        task_at(line).and_then(|task| line.get(task.marker..))
     }
     #[test]
     fn a_task_is_a_marker_a_box_and_what_comes_after_it() {

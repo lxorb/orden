@@ -17,6 +17,9 @@ tauri.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 icu_properties = "2"
+percent-encoding.workspace = true
+regex = "1"
+regex-syntax = "0.8"
 
 [dev-dependencies]
 orden-base = { path = "../base", features = ["testing"] }

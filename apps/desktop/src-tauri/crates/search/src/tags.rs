@@ -1,5 +1,5 @@
-use crate::code_blocks::{CodeBlocks, CodeLine};
-use crate::front_matter;
+use crate::code_blocks::{code_spans, heading, CodeBlocks, CodeLine};
+use crate::{front_matter, written, Written};
 use icu_properties::props::{ExtendedPictographic, GeneralCategory, GeneralCategoryGroup};
 use icu_properties::{CodePointMapData, CodePointSetData};
 
@@ -17,12 +17,12 @@ fn read_front(body: &str, front: usize, close: usize, found: &mut Vec<String>) {
     }
     let mut at = body.find('\n').map_or(front, |one| one + 1);
     while at < front {
-        let end = body[at..].find('\n').map_or(front, |one| at + one).min(front);
-        let line = &body[at..end];
+        let line = line_at(body, at, front);
+        let end = at + line.len();
         if let Some(rest) = key_value(line) {
-            let value = at + line.len() - rest.len();
+            let value = end - rest.len();
             if let Some(closes) = front_matter::value_closes_at(body, value, close) {
-                for one in body[value..closes].lines() {
+                for one in body.get(value..closes).unwrap_or_default().lines() {
                     read_values(without_comment(one), found);
                 }
                 at = closes + 1;
@@ -38,27 +38,26 @@ fn read_front(body: &str, front: usize, close: usize, found: &mut Vec<String>) {
         at = end + 1;
     }
 }
+fn line_at(body: &str, at: usize, stop: usize) -> &str {
+    body.get(at..stop).and_then(|rest| rest.split('\n').next()).unwrap_or_default()
+}
 fn without_comment(line: &str) -> &str {
-    let opens = line
-        .match_indices("# ")
-        .map(|(at, _)| at)
-        .find(|&at| line[..at].chars().next_back().is_none_or(char::is_whitespace));
-    opens.map_or(line, |at| &line[..at])
+    line.match_indices("# ")
+        .filter_map(|(at, _)| line.get(..at))
+        .find(|before| before.chars().next_back().is_none_or(char::is_whitespace))
+        .unwrap_or(line)
 }
 fn key_value(line: &str) -> Option<&str> {
-    let lowered = line.to_ascii_lowercase();
-    for key in ["tags:", "tag:"] {
-        if lowered.starts_with(key) {
-            return Some(&line[key.len()..]);
-        }
-    }
-    None
+    ["tags:", "tag:"].into_iter().find_map(|key| {
+        let (name, said) = line.split_at_checked(key.len())?;
+        name.eq_ignore_ascii_case(key).then_some(said)
+    })
 }
 fn read_items(body: &str, from: usize, front: usize, found: &mut Vec<String>) -> usize {
     let mut at = from;
     while at < front {
-        let end = body[at..].find('\n').map_or(front, |one| at + one).min(front);
-        let line = &body[at..end];
+        let line = line_at(body, at, front);
+        let end = at + line.len();
         if line.trim().is_empty() || line.trim_start().starts_with('#') {
             if end >= front {
                 return front;
@@ -103,61 +102,63 @@ fn name_char(one: char) -> bool {
     name_start(one) || "-_/".contains(one)
 }
 fn read_inline(body: &str, front: usize, found: &mut Vec<String>) {
-    for block in blocks(&body[front..]) {
+    for block in blocks(body.get(front..).unwrap_or_default()) {
         if !block.contains('#') {
             continue;
         }
         let code = code_spans(block);
-        let mut at = 0;
-        while let Some(hash) = block[at..].find('#') {
-            let start = at + hash;
-            let before = &block[..start];
-            let opens =
-                opens_tag(before) && !code.iter().any(|&(from, to)| (from..to).contains(&start));
-            let rest = &block[start + 1..];
+        let mut past = 0;
+        for (start, _) in block.match_indices('#') {
+            if start < past {
+                continue;
+            }
+            let (before, rest) = block.split_at_checked(start).unwrap_or_default();
+            let opens = opens_tag(before) && !code.iter().any(|span| span.contains(&start));
+            let rest = rest.strip_prefix('#').unwrap_or_default();
             let name = closed_by(
-                rest.find(|one: char| !name_char(one)).map_or(rest, |end| &rest[..end]),
+                rest.split(|one: char| !name_char(one)).next().unwrap_or_default(),
                 before.len() - before.trim_end_matches('_').len(),
             );
             if opens && named(name) {
-                found.push(block[start..start + 1 + name.len()].to_string());
+                found.push(format!("#{name}"));
             }
-            at = start + 1 + name.len();
+            past = start + 1 + name.len();
         }
     }
 }
 const MARKS: &[char] = &['*', '_', '~', '='];
 fn opens_tag(before: &str) -> bool {
-    let bare = before.trim_end_matches(MARKS);
-    let Some(one) = bare.chars().next_back() else {
+    let mut ahead = before.trim_end_matches(MARKS).chars();
+    let Some(one) = ahead.next_back() else {
         return true;
     };
-    let ahead = &bare[..bare.len() - one.len_utf8()];
+    let ahead = ahead.as_str();
     match one {
         '(' => !ahead.ends_with(']'),
         '|' => {
-            let line = ahead.rfind('\n').map_or(ahead, |at| &ahead[at + 1..]);
-            line.trim_start().is_empty() || line.trim_start().starts_with('|')
+            let line = ahead.rsplit('\n').next().unwrap_or_default().trim_start();
+            line.is_empty() || line.starts_with('|')
         }
         _ => one.is_whitespace(),
     }
 }
 fn closed_by(name: &str, underscores: usize) -> &str {
-    if underscores == 0 || name.len() < underscores {
-        return name;
-    }
-    let at = name.len() - underscores;
-    if !name.as_bytes()[at..].iter().all(|&one| one == b'_') {
-        return name;
-    }
-    let cut = &name[..at];
-    if named(cut) {
-        cut
-    } else {
-        ""
+    let ends = name.len().checked_sub(underscores).and_then(|at| name.split_at_checked(at));
+    match ends {
+        Some((cut, marks)) if !marks.is_empty() && marks.bytes().all(|one| one == b'_') => {
+            if named(cut) {
+                cut
+            } else {
+                ""
+            }
+        }
+        _ => name,
     }
 }
 fn blocks(words: &str) -> Vec<&str> {
+    let part = |from: usize, to: usize| {
+        words.get(from..to).unwrap_or_default().trim_end_matches(['\n', '\r'])
+    };
     let mut out = Vec::new();
     let mut code = CodeBlocks::default();
     let mut start: Option<usize> = None;
@@ -168,84 +169,27 @@ fn blocks(words: &str) -> Vec<&str> {
         let blank = line.trim_start().is_empty();
         if !words_line || blank || opens_block(line) {
             if let Some(from) = start.take() {
-                out.push(words[from..at].trim_end_matches(['\n', '\r']));
+                out.push(part(from, at));
             }
         }
         if words_line && !blank {
             let from = *start.get_or_insert(at);
             if heading(line) {
-                out.push(&words[from..at + line.len()]);
+                out.push(part(from, at + line.len()));
                 start = None;
             }
         }
         at += whole.len();
     }
     if let Some(from) = start {
-        out.push(words[from..].trim_end_matches(['\n', '\r']));
+        out.push(part(from, words.len()));
     }
     out
 }
 fn opens_block(line: &str) -> bool {
-    let rest = line.trim_start_matches(' ');
-    if line.len() - rest.len() > 3 {
-        return false;
-    }
-    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-    let marker = if rest.starts_with(['-', '*', '+']) {
-        Some(&rest[1..])
-    } else if (1..=9).contains(&digits) && rest[digits..].starts_with(['.', ')']) {
-        Some(&rest[digits + 1..])
-    } else {
-        None
-    };
-    marker.is_some_and(ends_marker) || rest.starts_with('>') || heading(line)
-}
-fn heading(line: &str) -> bool {
-    let rest = line.trim_start_matches(' ');
-    let hashes = rest.bytes().take_while(|&one| one == b'#').count();
-    line.len() - rest.len() <= 3 && (1..=6).contains(&hashes) && ends_marker(&rest[hashes..])
-}
-fn ends_marker(after: &str) -> bool {
-    after.is_empty() || after.starts_with([' ', '\t'])
-}
-fn code_spans(line: &str) -> Vec<(usize, usize)> {
-    let bytes = line.as_bytes();
-    let mut spans = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        match bytes[at] {
-            b'\\' if bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation) => at += 2,
-            b'`' => {
-                let run = backticks_at(bytes, at);
-                if let Some(close) = closing_run(bytes, at + run, run) {
-                    spans.push((at, close + run));
-                    at = close + run;
-                } else {
-                    at += run;
-                }
-            }
-            _ => at += 1,
-        }
-    }
-    spans
-}
-fn backticks_at(bytes: &[u8], at: usize) -> usize {
-    bytes[at..].iter().take_while(|&&one| one == b'`').count()
-}
-fn closing_run(bytes: &[u8], from: usize, length: usize) -> Option<usize> {
-    let mut at = from;
-    while at < bytes.len() {
-        if bytes[at] == b'`' {
-            let run = backticks_at(bytes, at);
-            if run == length {
-                return Some(at);
-            }
-            at += run;
-        } else {
-            at += 1;
-        }
-    }
-    None
+    static OPENS: Written =
+        Written::new(|| written(r"^ {0,3}(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$))"));
+    OPENS.is_match(line) || heading(line)
 }
 #[cfg(test)]
 mod tests {

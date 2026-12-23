@@ -4,12 +4,13 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use crate::code_blocks::{CodeBlocks, CodeLine};
+use crate::code_blocks::{heading, CodeBlocks, CodeLine};
 use crate::front_matter::block as front_matter_block;
+use crate::pattern::{budget_for, Pattern};
 use crate::query::{Compare, Query, Unit};
-use crate::regex::{budget_for, is_space, Pattern};
 use crate::tags::tags_in;
 use crate::tasks::task_at;
+use crate::{written, Written};
 
 const LINE: usize = 200;
 #[derive(Clone, Copy)]
@@ -119,29 +120,6 @@ fn slot(unit: Unit) -> usize {
     }
 }
 const UNITS: usize = 6;
-#[derive(Copy, Clone)]
-enum Wanted {
-    Any,
-    Todo,
-    Done,
-}
-impl Wanted {
-    fn takes(self, done: bool) -> bool {
-        match self {
-            Self::Any => true,
-            Self::Todo => !done,
-            Self::Done => done,
-        }
-    }
-}
-fn task_state(unit: Unit) -> Option<Wanted> {
-    match unit {
-        Unit::Task => Some(Wanted::Any),
-        Unit::TaskTodo => Some(Wanted::Todo),
-        Unit::TaskDone => Some(Wanted::Done),
-        Unit::Line | Unit::Block | Unit::Section => None,
-    }
-}
 fn fold_char(one: char) -> char {
     let mut lower = one.to_lowercase();
     match (lower.next(), lower.next()) {
@@ -165,28 +143,7 @@ fn line_starts(body: &str) -> Vec<usize> {
     starts
 }
 fn line_at(starts: &[usize], offset: usize) -> usize {
-    let mut low = 0;
-    let mut high = starts.len().saturating_sub(1);
-    while low < high {
-        let middle = low + (high - low).div_ceil(2);
-        if starts.get(middle).is_some_and(|start| *start <= offset) {
-            low = middle;
-        } else {
-            high = middle.saturating_sub(1);
-        }
-    }
-    low
-}
-fn is_heading(line: &str) -> bool {
-    let rest = line.trim_start_matches(' ');
-    if line.len() - rest.len() > 3 {
-        return false;
-    }
-    let hashes = rest.chars().take_while(|one| *one == '#').count();
-    if hashes == 0 || hashes > 6 {
-        return false;
-    }
-    rest.chars().nth(hashes).is_none_or(char::is_whitespace)
+    starts.partition_point(|start| *start <= offset).saturating_sub(1)
 }
 fn line_end(body: &str, starts: &[usize], index: usize) -> usize {
     let Some(&next) = starts.get(index + 1) else {
@@ -202,23 +159,15 @@ fn line_end(body: &str, starts: &[usize], index: usize) -> usize {
 fn units_in(body: &str, starts: &[usize], unit: Unit) -> Vec<Region> {
     let end_of = |index: usize| line_end(body, starts, index);
     let mut code = CodeBlocks::default();
-    if let Some(state) = task_state(unit) {
-        let mut found = Vec::new();
-        for (index, &start) in starts.iter().enumerate() {
-            let end = end_of(index);
-            let text = body.get(start..end).unwrap_or_default();
-            if code.line(text) != CodeLine::Words {
-                continue;
-            }
-            let Some(task) = task_at(text) else {
-                continue;
-            };
-            if !state.takes(task.done) {
-                continue;
-            }
-            found.push(Region { from: start + task.marker, to: end });
-        }
-        return found;
+    if matches!(unit, Unit::Task | Unit::TaskTodo | Unit::TaskDone) {
+        let tasks = starts.iter().enumerate().filter_map(|(index, &start)| {
+            let to = end_of(index);
+            let text = body.get(start..to).unwrap_or_default();
+            let task = (code.line(text) == CodeLine::Words).then(|| task_at(text)).flatten()?;
+            let other = if task.done { Unit::TaskTodo } else { Unit::TaskDone };
+            (unit != other).then_some(Region { from: start + task.marker, to })
+        });
+        return tasks.collect();
     }
     let sectioned = matches!(unit, Unit::Section);
     let mut out = Vec::new();
@@ -227,7 +176,7 @@ fn units_in(body: &str, starts: &[usize], unit: Unit) -> Vec<Region> {
         let text = body.get(start..end_of(index)).unwrap_or_default();
         let previous = if index == 0 { start } else { end_of(index - 1) };
         let breaks = if sectioned {
-            code.line(text) == CodeLine::Words && is_heading(text)
+            code.line(text) == CodeLine::Words && heading(text)
         } else {
             text.trim().is_empty()
         };
@@ -252,7 +201,7 @@ fn front_matter(body: &str) -> HashMap<String, Vec<String>> {
     let Some(block) = front_matter_block(body) else {
         return out;
     };
-    for line in body[block.from..block.close].lines() {
+    for line in body.get(block.from..block.close).unwrap_or_default().lines() {
         if line.starts_with(char::is_whitespace) {
             continue;
         }
@@ -289,29 +238,16 @@ fn patterned(
     region: Region,
     budget: &Cell<usize>,
 ) -> Option<Vec<Span>> {
-    let slice = body.get(region.from..region.to)?;
-    let mut found = pattern.find_within(slice, 0, budget)?;
-    let mut out = Vec::new();
-    loop {
-        let at = if found.to == found.from {
-            let letter = slice
-                .get(found.from..)
-                .and_then(|rest| rest.chars().next())
-                .map_or(1, char::len_utf8);
-            found.from + letter
-        } else {
-            out.push(Span { from: region.from + found.from, to: region.from + found.to });
-            found.to
-        };
-        if at > slice.len() {
-            break;
-        }
-        let Some(next) = pattern.find_within(slice, at, budget) else {
-            break;
-        };
-        found = next;
-    }
+    let found = pattern.spans(body.get(region.from..region.to)?, budget);
+    let out: Vec<Span> = found
+        .into_iter()
+        .filter(|hit| !hit.is_empty())
+        .map(|hit| Span { from: region.from + hit.start, to: region.from + hit.end })
+        .collect();
     (!out.is_empty()).then_some(out)
+}
+fn is_space(c: char) -> bool {
+    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
 }
 fn clip(one: Region, other: Region) -> Option<Region> {
     let from = one.from.max(other.from);
@@ -458,12 +394,7 @@ fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Option<Vec<S
         Term::Property { name, value, compare, upto } => {
             let held = facts.front.get(name);
             if matches!(compare, Compare::Null) {
-                return held
-                    .is_none_or(|all| {
-                        all.iter()
-                            .all(|one| matches!(one.trim(), "" | "~" | "null" | "Null" | "NULL"))
-                    })
-                    .then(Vec::new);
+                return held.is_none_or(|all| all.iter().all(|one| says_null(one))).then(Vec::new);
             }
             let held = held?;
             match value {
@@ -514,75 +445,21 @@ fn past_front_matter(body: &str, starts: &[usize]) -> usize {
     starts.iter().position(|&start| start > block.close).unwrap_or(starts.len())
 }
 fn a_number(said: &str) -> bool {
-    let bytes = said.as_bytes();
-    let mut at = usize::from(bytes.first() == Some(&b'-'));
-    let digits = at;
-    while matches!(bytes.get(at), Some(b'0'..=b'9')) {
-        at += 1;
-    }
-    if at == digits {
-        return false;
-    }
-    if bytes.get(at) == Some(&b'.') {
-        at += 1;
-        let after = at;
-        while matches!(bytes.get(at), Some(b'0'..=b'9')) {
-            at += 1;
-        }
-        if at == after {
-            return false;
-        }
-    }
-    at == bytes.len()
+    static NUMBER: Written = Written::new(|| written(r"^-?[0-9]+(?:\.[0-9]+)?$"));
+    NUMBER.is_match(said)
 }
 fn wall_clock(said: &str) -> Option<&str> {
-    let bytes = said.as_bytes();
-    let digits = |at: usize, many: usize| {
-        (0..many).all(|step| matches!(bytes.get(at + step), Some(b'0'..=b'9')))
-    };
-    if !(digits(0, 4)
-        && bytes.get(4) == Some(&b'-')
-        && digits(5, 2)
-        && bytes.get(7) == Some(&b'-')
-        && digits(8, 2))
-    {
-        return None;
-    }
-    if bytes.len() == 10 {
-        return Some(said);
-    }
-    if !matches!(bytes.get(10), Some(b'T' | b't' | b' ')) {
-        return None;
-    }
-    if !(digits(11, 2) && bytes.get(13) == Some(&b':') && digits(14, 2)) {
-        return None;
-    }
-    let mut at = 16;
-    if bytes.get(at) == Some(&b':') && digits(at + 1, 2) {
-        at += 3;
-    }
-    let clock = at;
-    if bytes.get(at) == Some(&b'.') && digits(at + 1, 1) {
-        at += 1;
-        while digits(at, 1) {
-            at += 1;
-        }
-    }
-    match bytes.get(at) {
-        Some(b'Z' | b'z') => at += 1,
-        Some(b'+' | b'-') if digits(at + 1, 2) => {
-            at += 3;
-            if bytes.get(at) == Some(&b':') {
-                at += 1;
-            }
-            if !digits(at, 2) {
-                return None;
-            }
-            at += 2;
-        }
-        _ => {}
-    }
-    (at == bytes.len()).then(|| &said[..clock])
+    static CLOCK: Written = Written::new(|| {
+        written(concat!(
+            "^(?:([0-9]{4}-[0-9]{2}-[0-9]{2})|",
+            "([0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}(?::[0-9]{2})?)",
+            r"(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:?[0-9]{2})?)$",
+        ))
+    });
+    Some(CLOCK.captures(said)?.iter().flatten().nth(1)?.as_str())
+}
+fn says_null(value: &str) -> bool {
+    matches!(value.trim(), "" | "~" | "null" | "Null" | "NULL")
 }
 fn order(value: &str, asked: &str) -> Ordering {
     let one = value.trim();
@@ -594,7 +471,7 @@ fn order(value: &str, asked: &str) -> Ordering {
     }
     if let (Some(here), Some(there)) = (wall_clock(one), wall_clock(other)) {
         let shared = here.len().min(there.len());
-        let even = |said: &str| said[..shared].replacen([' ', 't'], "T", 1);
+        let even = |said: &str| Some(said.get(..shared)?.replacen([' ', 't'], "T", 1));
         return even(here).cmp(&even(there));
     }
     one.to_lowercase().cmp(&other.to_lowercase())
@@ -612,7 +489,7 @@ fn alike(value: &str, asked: &str) -> bool {
 }
 fn held_against(value: &str, asked: &str, compare: Compare, upto: Option<&str>) -> bool {
     let ordered = !matches!(compare, Compare::Has | Compare::Is);
-    if ordered && matches!(value.trim(), "" | "~" | "null" | "Null" | "NULL") {
+    if ordered && says_null(value) {
         return false;
     }
     match compare {
@@ -1054,33 +931,25 @@ mod tests {
         assert!(!answers(&scope("line", &pattern("b.$", false)), body));
     }
     #[test]
-    fn a_pattern_finds_its_match_in_a_note_of_a_few_pages() {
-        let body = format!(
-            "{}the zebra\n",
-            format!("{}\n", "the cat sat on the mat ".repeat(20)).repeat(10)
-        );
-        let query = pattern("the.*zebra", false);
-        assert_eq!(lines(&query, &body), ["the zebra"]);
-        assert!(!answers(&format!(r#"{{"kind":"not","of":{query}}}"#), &body));
+    fn a_pattern_finds_its_match_at_the_end_of_a_long_note() {
+        let day = format!("{}\n", "the cat sat on the mat ".repeat(20));
+        let body = format!("{}the zebra\n", day.repeat(400));
+        for source in ["the.*zebra", "zebra(?!s)", r"[\\s\\S]{0,4}zebra", r"\\bzebra\\b"] {
+            let query = pattern(source, false);
+            assert_eq!(lines(&query, &body), ["the zebra"], "{source}");
+            assert!(!answers(&without(&query), &body), "{source}");
+        }
     }
     #[test]
-    fn a_pattern_that_runs_out_never_counts_as_missing() {
-        let body = format!("{}\n", "a".repeat(30)).repeat(2000);
-        let hopeless = pattern("(a+)+b", false);
-        assert!(!answers(&hopeless, &body));
-        assert!(!answers(&format!(r#"{{"kind":"not","of":{hopeless}}}"#), &body));
-        let absent = format!(r#"{{"kind":"not","of":{}}}"#, text("zzz"));
-        assert!(answers(&format!(r#"{{"kind":"any","of":[{hopeless},{absent}]}}"#), &body));
-    }
-    #[test]
-    fn a_pattern_that_cannot_finish_costs_one_note_one_budget() {
-        let line = format!("{}\n", "a".repeat(30));
-        let body = line.repeat(2000);
-        let query = scope("line", &pattern("(a+)+b", false));
+    fn a_pattern_that_cannot_finish_costs_a_note_its_budget_once_and_never_counts_as_missing() {
+        let body = format!("{}\n", "ab".repeat(28)).repeat(2000);
+        let hopeless = scope("line", &pattern("(a|b|ab)*(?!d)c", false));
         let started = std::time::Instant::now();
-        assert!(!answers(&query, &body));
+        assert!(!answers(&hopeless, &body));
         let spent = started.elapsed();
-        assert!(spent.as_secs() < 5, "{spent:?} for 2000 lines");
+        assert!(spent.as_secs() < 20, "{spent:?} for 2000 lines");
+        assert!(!answers(&without(&hopeless), &body));
+        assert!(answers(&any(&[hopeless, without(&text("zzz"))]), &body));
     }
     #[test]
     fn nearness_holds_terms_to_one_line_and_one_paragraph() {

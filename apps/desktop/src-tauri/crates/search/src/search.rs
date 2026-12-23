@@ -242,17 +242,8 @@ fn left_out(relative: &str, excluded: &HashSet<&str>) -> bool {
     if excluded.contains(relative) {
         return true;
     }
-    let mut at = relative.len();
-    while let Some(cut) = relative.get(..at).and_then(|part| part.rfind('/')) {
-        if cut == 0 {
-            break;
-        }
-        if excluded.contains(&relative[..cut]) {
-            return true;
-        }
-        at = cut;
-    }
-    false
+    let above = std::iter::successors(Some(relative), |one| Some(one.rsplit_once('/')?.0));
+    above.skip(1).take_while(|one| !one.is_empty()).any(|one| excluded.contains(one))
 }
 fn notes_in(dir: &Path) -> Vec<PathBuf> {
     let mut notes: Vec<PathBuf> = space_files(dir)

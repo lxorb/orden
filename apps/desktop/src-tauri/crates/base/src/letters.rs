@@ -100,6 +100,12 @@ pub fn is_blank(one: char) -> bool {
         | '\u{FFA0}'
     )
 }
+pub fn within(text: &str, bytes: usize) -> &str {
+    (0..=bytes.min(text.len())).rev().find_map(|end| text.get(..end)).unwrap_or_default()
+}
+pub fn shortened(text: &str, letters: usize) -> Option<&str> {
+    text.char_indices().nth(letters).and_then(|(end, _)| text.get(..end))
+}
 pub fn plain_name(said: &str) -> String {
     said.chars()
         .filter(|one| !is_format(*one))
