@@ -21,7 +21,7 @@ import {
   type TodoServer,
   TodoStore,
 } from '../src/api'
-import { TodoRecords } from '../src/records'
+import { joined, type Kept, TodoRecords } from '../src/records'
 
 class HeldDisk extends MemoryTodoDisk {
   holding = false
@@ -1007,6 +1007,21 @@ describe('tasks-model contract', () => {
       ])
     }
   })
+})
+test('two copies of a todo join to the same one whichever comes first, and a field the account has is never sent again', () => {
+  const copies: Kept[] = [
+    { id: 'a', fields: {}, stamps: {}, dirty: [] },
+    ...['1', '2'].flatMap((at) =>
+      [[], ['title']].map((dirty): Kept => ({ id: 'a', fields: { title: at }, stamps: { title: at }, dirty })),
+    ),
+  ]
+  for (const one of copies) {
+    expect(joined(one, one)).toEqual(one)
+    for (const two of copies) {
+      expect(joined(one, two)).toEqual(joined(two, one))
+      for (const three of copies) expect(joined(joined(one, two), three)).toEqual(joined(one, joined(two, three)))
+    }
+  }
 })
 test('a priority said in a quick add: the first is the highest and none is plain', () => {
   expect(([1, 2, 3, undefined] as const).map((one) => priorityOf(one))).toEqual([3, 2, 1, 0])

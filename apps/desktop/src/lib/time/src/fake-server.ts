@@ -1,5 +1,7 @@
 import { TIME_PAGE, timeChangesOf, type TimeChange, type TimeEntry } from '@orden/sync-core'
+import type { TimeDisk } from './disk'
 import type { TimeServer } from './exchange'
+import { furthest, joined, keyOf, type Row } from './ledger'
 
 export class FakeTimeServer implements TimeServer {
   readonly entries = new Map<string, TimeEntry>()
@@ -27,4 +29,23 @@ export class FakeTimeServer implements TimeServer {
 export const OLD_SERVER: TimeServer = {
   pull: () => Promise.resolve(null),
   push: () => Promise.resolve(false),
+}
+export function memoryDisk(name: string): TimeDisk {
+  const held = new Map<string, Row>()
+  let at = 0
+  return {
+    name,
+    rows: (only) => Promise.resolve(only ? only.flatMap((one) => held.get(keyOf(one)) ?? []) : [...held.values()]),
+    put: (rows, reached) => {
+      const kept = rows.map((row) => joined(held.get(keyOf(row)) ?? null, row))
+      for (const row of kept) held.set(keyOf(row), row)
+      if (reached) at = furthest(at, reached)
+      return Promise.resolve(kept)
+    },
+    cursor: () => Promise.resolve(at),
+    drop: () => Promise.resolve(),
+    minutes: () => Promise.resolve([]),
+    keepMinutes: () => Promise.resolve(),
+    close: () => undefined,
+  }
 }

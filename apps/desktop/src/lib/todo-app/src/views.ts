@@ -7,11 +7,10 @@ export interface DayGroup {
   readonly late: boolean
   readonly todos: readonly Todo[]
 }
-export const dayFor = (todo: Todo): string | null => occurrenceOf(todo)
 const isLate = (todo: Todo, now: string): boolean => !todo.done && isOverdue(todo, now)
 export function inView(todo: Todo, view: TodoView, today: string): boolean {
   if (view === 'all') return true
-  const day = dayFor(todo)
+  const day = occurrenceOf(todo)
   if (day === null) return false
   return view === 'today' ? day <= today : day > today
 }
@@ -27,8 +26,8 @@ export function groupsOf(todos: readonly Todo[], view: TodoView, now: string): D
       { key: 'today', day: today, late: false, todos: due },
     ].filter((one) => one.todos.length)
   }
-  const days = [...new Set(held.map((one) => dayFor(one) ?? ''))].sort()
-  return days.map((day) => ({ key: day, day, late: false, todos: held.filter((one) => dayFor(one) === day) }))
+  const days = [...new Set(held.map((one) => occurrenceOf(one) ?? ''))].sort()
+  return days.map((day) => ({ key: day, day, late: false, todos: held.filter((one) => occurrenceOf(one) === day) }))
 }
 export function countsOf(todos: readonly Todo[], today: string): Record<TodoView, number> {
   const open = todos.filter((one) => !one.done)

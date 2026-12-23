@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { memoryDisk } from './fake-disk'
-import { FakeTimeServer, OLD_SERVER } from './fake-server'
+import { FakeTimeServer, memoryDisk, OLD_SERVER } from './fake-server'
 import { exchange } from './exchange'
 import { type Key, Ledger, type Row } from './ledger'
 import { activityOf, spanOf } from './records'
@@ -53,7 +52,7 @@ describe('trading time records with the account', () => {
         )
       let windows = 0
       let written = 0
-      for (let step = 0; step < 60; step += 1) {
+      for (let step = 0; step < 120; step += 1) {
         const doing = any(12)
         const id = any(2) ? 'a' : 'b'
         if (doing === 0) await disk.put([row(id, `here ${(written += 1)}`)])
@@ -62,11 +61,11 @@ describe('trading time records with the account', () => {
           windows += 1
           void trade().finally(() => (windows -= 1))
         } else waiting.splice(any(waiting.length || 1), 1)[0]?.()
-        await new Promise((go) => setImmediate(go))
+        await Promise.resolve()
       }
       while (windows) {
         waiting.shift()?.()
-        await new Promise((go) => setImmediate(go))
+        await Promise.resolve()
       }
       await exchange(
         disk,

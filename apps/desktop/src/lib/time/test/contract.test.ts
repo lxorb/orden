@@ -16,7 +16,7 @@ import {
   type Write,
 } from '../src/api'
 import type { TimeDisk } from '../src/disk'
-import { memoryDisk as memory } from '../src/fake-disk'
+import { memoryDisk as memory } from '../src/fake-server'
 import { TimeStore } from '../src/store.svelte'
 
 const M = 60_000

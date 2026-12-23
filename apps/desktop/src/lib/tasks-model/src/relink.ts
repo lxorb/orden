@@ -12,7 +12,7 @@ function movedTarget(target: string, from: string, to: string, folder: boolean):
   if (plain === was) return bare(to) + ext
   return plain.startsWith(`${was}/`) ? bare(to) + bare(target).slice(was.length) + ext : null
 }
-export function relinked(text: string, from: string, to: string, folder = false): string {
+function relinked(text: string, from: string, to: string, folder = false): string {
   let out = text
   for (const link of findLinks(text).reverse()) {
     if (link.kind !== 'wikilink') continue
