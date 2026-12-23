@@ -1,7 +1,9 @@
 import { keep, storedText, invoke, isNative } from '../../platform/src/api'
 
 const EVENT = 'orden://ai-accounts'
-export const COPY = 'orden:ai-accounts'
+export const COPY = 'orden:ai-shelf'
+const earlier = storedText('orden:ai-accounts')
+if (earlier !== null && storedText(COPY) === null) keep(COPY, earlier)
 export interface Kept {
   text: string | null
   stamp: string
