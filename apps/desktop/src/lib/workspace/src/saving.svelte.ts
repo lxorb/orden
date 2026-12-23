@@ -173,10 +173,6 @@ export class Saving {
     return this.failed(missed[0])
   }
   private missed(note: NoteDoc, error: unknown): boolean {
-    if (note.dirty && !note.stranded) {
-      note.unlanded()
-      this.ws.persist()
-    }
     if (refusedSave(note.path, error)) return false
     log('error', `save: ${note.path ?? 'a draft'} - ${String(error)}`)
     return true

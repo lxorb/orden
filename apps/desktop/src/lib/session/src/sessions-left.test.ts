@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { asDrafts, takeSessionsLeft } from './sessions-left'
 import type { Draft } from './session'
@@ -7,8 +7,10 @@ import { LEAVING_GRACE } from './slot'
 function stored(entries: Record<string, string>): Storage {
   const storage = memoryStorage()
   for (const [key, value] of Object.entries(entries)) storage.setItem(key, value)
+  vi.stubGlobal('localStorage', storage)
   return storage
 }
+afterEach(() => vi.unstubAllGlobals())
 const locks = {
   request: (_name: string, _options: unknown, run: (lock: unknown) => unknown) => Promise.resolve(run({})),
 } as unknown as LockManager
@@ -40,7 +42,6 @@ async function leave(key: string, value: string, mine: number, reloads = 1) {
         calls.push(drafts)
         return Promise.resolve()
       },
-      storage,
       locks,
     )
   }
@@ -71,7 +72,7 @@ describe('what a window that went left', () => {
   test('stays where it is if it could not be taken', async () => {
     const storage = stored({ 'orden:workspace:2': session([unsaved]) })
     const take = vi.fn(() => Promise.reject(new Error('no')))
-    await takeSessionsLeft(0, take, storage, locks).catch(() => undefined)
+    await takeSessionsLeft(0, take, locks).catch(() => undefined)
     expect(storage.getItem('orden:workspace:2')).toContain(draftWords)
   })
   test('a session left this moment may be a reload coming back: it is left for its grace', async () => {
@@ -81,10 +82,10 @@ describe('what a window that went left', () => {
       'orden:window-left:1': String(now - 100),
     })
     const take = vi.fn(() => Promise.resolve())
-    expect(await takeSessionsLeft(0, take, storage, locks, now)).toBe(true)
+    expect(await takeSessionsLeft(0, take, locks, now)).toBe(true)
     expect(take).not.toHaveBeenCalled()
     expect(storage.getItem('orden:workspace:1')).not.toBeNull()
-    expect(await takeSessionsLeft(0, take, storage, locks, now + LEAVING_GRACE)).toBe(false)
+    expect(await takeSessionsLeft(0, take, locks, now + LEAVING_GRACE)).toBe(false)
     expect(take).toHaveBeenCalledTimes(1)
     expect(storage.getItem('orden:workspace:1')).toBeNull()
   })

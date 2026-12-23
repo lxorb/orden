@@ -43,6 +43,20 @@ describe('the stack of closed tabs', () => {
     expect(stack.stack[0]?.draft.name).toBe('5.md')
     expect(stack.take()[0]?.draft.name).toBe(`${MOST_CLOSED + 4}.md`)
   })
+  test('and never one whose words are in no file yet, however many closed after it', () => {
+    const typed = { doc: 'typed', dirty: true }
+    const owed = { ...closed('owed.md'), draft: { ...draft('owed.md'), ...typed } }
+    const blank = { ...closed('draft'), draft: { ...draft('draft'), path: null, doc: 'typed' } }
+    const stack = new ClosedTabs()
+    const trashed = { ...blank, trashed: 't1' }
+    const shared = { ...blank, draft: { ...blank.draft, shared: 'theirs' } }
+    for (const one of [owed, blank, trashed, shared]) stack.record(one)
+    for (let index = 0; index < MOST_CLOSED + 5; index++) stack.record(closed(`${index}.md`))
+    expect(stack.stack.slice(0, 3).map((one) => one.draft.name)).toEqual(['owed.md', 'draft', '5.md'])
+    stack.wroteAll('/Notes/owed.md', 'k', 'typed')
+    stack.record(closed('last.md'))
+    expect(stack.stack.slice(0, 2).map((one) => one.draft.name)).toEqual(['draft', '6.md'])
+  })
   test('keeps all a session held, for its oldest may be words no file has', () => {
     const stack = new ClosedTabs()
     stack.restore(Array.from({ length: MOST_CLOSED + 3 }, (_unused, index) => closed(`${index}.md`)))

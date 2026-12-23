@@ -1,14 +1,10 @@
 import { unixLines } from '../../documents/src/api'
-import { type Draft, readClosed, readDraft } from './session'
-import { ifFree, locksHere, locksWork, log, isNumber, isRecord } from '../../platform/src/api'
-import { leftLately, slotLock, slotOf } from './slot'
-import { TAB_KINDS } from '../../tab-kinds/src/api'
+import { type Draft, readClosed, readDraft, unwritten, wordsOnly } from './session'
+import { forget, ifFree, keepJson, locksHere, locksWork, log, isNumber, isRecord } from '../../platform/src/api'
+import { leftLately, MOST_SLOTS, sessionKeys, slotLock, slotOf } from './slot'
+import { keptSession } from './written'
 import { mergedOver } from './unwritten'
 
-function wordsOnly(one: Draft): boolean {
-  if (!TAB_KINDS[one.kind].words) return false
-  return one.dirty || (one.path === null && one.doc.trim() !== '')
-}
 function parted(value: unknown, found: Draft[]): unknown {
   if (Array.isArray(value)) return value.map((one) => parted(one, found))
   if (!isRecord(value)) return value
@@ -51,43 +47,36 @@ function strip(pane: Record<string, unknown>, tabs: unknown[], found: Draft[]) {
 function stack(closed: unknown[], found: Draft[]): unknown[] {
   return closed.filter((one) => {
     const entry = readClosed(one)
-    if (!entry || entry.trashed !== undefined || !wordsOnly(entry.draft)) return true
+    if (!entry || !unwritten(entry)) return true
     found.push(entry.draft)
     return false
   })
 }
-function others(storage: Storage, mine: number): { key: string; slot: number }[] {
-  const out: { key: string; slot: number }[] = []
-  for (let at = 0; at < storage.length; at += 1) {
-    const key = storage.key(at)
-    const slot = key === null ? null : slotOf(key)
-    if (key !== null && slot !== null && slot !== mine) out.push({ key, slot })
-  }
-  return out
-}
 export async function takeSessionsLeft(
   mine: number,
   take: (drafts: Draft[]) => Promise<void>,
-  storage: Storage = localStorage,
   locks = locksHere(),
   now = Date.now(),
 ): Promise<boolean> {
-  if (!locks || !(await locksWork(locks))) return false
+  const telling = (await locksWork(locks)) ? locks : undefined
   let waiting = false
-  for (const { key, slot } of others(storage, mine)) {
-    if (leftLately(slot, storage, now)) {
+  for (const key of sessionKeys()) {
+    const slot = slotOf(key)
+    if (slot === null || slot === mine || (!telling && slot < MOST_SLOTS)) continue
+    if (leftLately(slot, localStorage, now)) {
       waiting = true
       continue
     }
     let working: Promise<void> = Promise.resolve()
     const work = async () => {
       const drafts: Draft[] = []
-      const rest = parted(parsed(storage.getItem(key)), drafts)
+      const rest = parted(await keptSession(key), drafts)
       if (drafts.length) await take(drafts)
-      if (slot !== 0) storage.removeItem(key)
-      else if (drafts.length) storage.setItem(key, JSON.stringify(rest))
+      if (slot !== 0) forget(key)
+      else if (drafts.length && isRecord(rest)) keepJson(key, rest)
     }
-    await ifFree(locks, slotLock(slot), () => (working = work()))
+    if (telling) await ifFree(telling, slotLock(slot), () => (working = work()))
+    else working = work()
     await working.catch((error: unknown) => {
       log('warn', `session: ${key} stays - ${String(error)}`)
     })
@@ -131,11 +120,4 @@ function saidThere(draft: Draft, read: string | null): boolean {
   if (disk === words) return true
   if (draft.base === undefined || draft.kind !== 'note') return false
   return mergedOver(unixLines(draft.base), words, disk) === disk
-}
-function parsed(text: string | null): unknown {
-  try {
-    return text === null ? null : JSON.parse(text)
-  } catch {
-    return null
-  }
 }

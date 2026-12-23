@@ -3,7 +3,7 @@ import { readSession, type Session } from './session'
 
 export const FIRST_SESSION = 'orden:workspace'
 const REMEMBERED = 'orden:window-slot'
-const MOST_SLOTS = 64
+export const MOST_SLOTS = 64
 const RELOAD_AT_MOST = 1_500
 export const slotLock = (slot: number) => `orden:window:${slot}`
 export const sessionOf = (slot: number) => (slot === 0 ? FIRST_SESSION : `${FIRST_SESSION}:${slot}`)
@@ -11,6 +11,15 @@ export function slotOf(key: string): number | null {
   if (key === FIRST_SESSION) return 0
   const held = key.startsWith(`${FIRST_SESSION}:`) ? Number(key.slice(FIRST_SESSION.length + 1)) : 0
   return held > 0 && Number.isInteger(held) ? held : null
+}
+export function sessionKeys(): string[] {
+  try {
+    return Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at) ?? '').filter(
+      (key) => slotOf(key) !== null,
+    )
+  } catch {
+    return []
+  }
 }
 function remembered(): number | null {
   try {
@@ -85,17 +94,7 @@ export function freshWindow(first: unknown): Session | null {
     ...(known ? { known } : {}),
   }
 }
-export function othersInStorage(slot: number): boolean {
-  try {
-    for (let at = 0; at < localStorage.length; at += 1) {
-      const held = slotOf(localStorage.key(at) ?? '')
-      if (held !== null && held !== slot) return true
-    }
-  } catch {
-    // No storage to look in, and so nothing left in it.
-  }
-  return false
-}
+export const othersInStorage = (slot: number): boolean => sessionKeys().some((key) => slotOf(key) !== slot)
 export async function takeSlot(locks: LockManager | undefined = locksHere()): Promise<number> {
   if (!(await locksWork(locks)) || !locks) return 0
   const again = remembered()

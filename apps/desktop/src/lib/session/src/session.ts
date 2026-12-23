@@ -7,7 +7,6 @@ import {
   isNumber,
   isRecord,
   isString,
-  keepJson,
   type RootId,
   stringList,
 } from '../../platform/src/api'
@@ -16,10 +15,8 @@ import type { WorkspaceSpace } from '@orden/contracts'
 import { isRetiredTab, type TabKind } from '../../documents/src/api'
 import { type Along, type Frame, pane } from '../../panes/src/api'
 import { type Panel, PANELS } from './panels'
-import { builtinName, isTabKind, readViewSpec } from '../../tab-kinds/src/api'
+import { builtinName, isTabKind, readViewSpec, TAB_KINDS } from '../../tab-kinds/src/api'
 
-const VERSION = 2
-export const WORDS_KEPT = 1_000_000
 export interface Draft {
   kind: TabKind
   path: string | null
@@ -216,6 +213,9 @@ function readPositions(value: unknown): Record<string, Position> {
     }),
   )
 }
+export const wordsOnly = ({ kind, path, doc, dirty }: Draft): boolean =>
+  TAB_KINDS[kind].words && (dirty || (path === null && doc.trim() !== ''))
+export const unwritten = ({ draft, trashed }: ClosedTab): boolean => trashed === undefined && wordsOnly(draft)
 export function readClosed(value: unknown): ClosedTab | null {
   if (!isRecord(value)) return null
   const draft = readDraft(value.draft)
@@ -346,23 +346,3 @@ const eachTab = (layout: Layout, change: (draft: Draft) => Draft): Layout => ({
 const unbased = ({ base: _base, ...draft }: Draft): Draft => draft
 export const withoutText = (layout: Layout): Layout =>
   eachTab(layout, (draft) => (draft.path && draft.doc ? { ...unbased(draft), doc: '', dirty: false } : draft))
-const withoutBases = (layout: Layout): Layout | null =>
-  panesOf(layout.frame).some((pane) => pane.tabs.some((tab) => tab.base !== undefined))
-    ? eachTab(layout, unbased)
-    : null
-export function writeSession(key: string, state: Session): boolean {
-  if (put(key, state) || put(key, state, withoutLong)) return true
-  const shorter: Session = { ...state, closed: [] }
-  if (put(key, shorter, withoutLong)) return true
-  const unmerged = state.layout ? withoutBases(state.layout) : null
-  if (unmerged && put(key, { ...shorter, layout: unmerged }, withoutLong)) return true
-  const lean = state.layout ? withoutText(state.layout) : undefined
-  return put(key, { ...shorter, ...(lean ? { layout: lean } : {}) }, withoutLong)
-}
-const withoutLong = (_key: string, value: unknown): unknown =>
-  isRecord(value) && isString(value.path) && isString(value.doc) && value.doc.length > WORDS_KEPT
-    ? { ...value, base: undefined, doc: '', dirty: false }
-    : value
-function put(key: string, state: Session, change?: (key: string, value: unknown) => unknown): boolean {
-  return keepJson(key, { version: VERSION, ...state }, change)
-}

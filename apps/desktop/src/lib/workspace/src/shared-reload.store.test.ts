@@ -41,7 +41,8 @@ test('a shared note opened from its link again and again, with reloads between, 
     workspace.openShared(ITEM, '# Plan\n')
     const open = workspace.tabs.find((one) => one.note.shared === ITEM.id)
     open?.note.live.replace(`# Plan\n\nwritten in round ${String(round)}\n`)
-    expect(workspace.persist()).toBe(true)
+    workspace.persist()
+    expect(await workspace.persisted).toBe(true)
   }
   expect(workspace.tabs.filter((one) => one.note.shared === ITEM.id || one.name === ITEM.name)).toHaveLength(1)
   expect(workspace.active?.note.shared).toBe(ITEM.id)

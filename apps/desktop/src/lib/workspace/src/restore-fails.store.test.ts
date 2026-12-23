@@ -26,12 +26,13 @@ const SESSION = {
   tabs: [{ kind: 'note', path: '/spaces/One/a.md', name: 'a.md', doc: '', dirty: false }],
   active: 0,
 }
+const opened = async () => (await import('./workspace.svelte')).workspace
 async function launch(session: object | null, failing: 'loadSpaces' | 'loadTree') {
   vi.resetModules()
   localStorage.clear()
   if (session) localStorage.setItem('orden:workspace', JSON.stringify(session))
   const { startup } = await import('../../launch/src/api')
-  const { workspace } = await import('./workspace.svelte')
+  const workspace = await opened()
   vi.spyOn(workspace, failing).mockRejectedValue(new Error('the disk went'))
   await expect(workspace.restore()).rejects.toThrow('the disk went')
   let doors = false
@@ -48,4 +49,18 @@ describe('a launch whose restore throws before the first paint', () => {
   ] as const)('where %s fails with %s still lets every later stage take its turn', (failing, _, session) =>
     launch(session, failing),
   )
+})
+test('a launch without the part that keeps unwritten words shows its tabs, and leaves the session as it was', async () => {
+  vi.resetModules()
+  const kept = JSON.stringify(SESSION)
+  localStorage.setItem('orden:workspace', kept)
+  vi.doMock('../../session/src/api', async (original) => ({
+    ...(await original<typeof import('../../session/src/api')>()),
+    loadWritten: () => Promise.reject(new Error('not there')),
+  }))
+  const workspace = await opened()
+  await workspace.restore()
+  expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/spaces/One/a.md'])
+  workspace.persist()
+  expect(localStorage.getItem('orden:workspace')).toBe(kept)
 })

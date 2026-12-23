@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { pane } from '../../panes/src/api'
 import { holdsRetiredTab } from '../../documents/src/api'
 import {
@@ -13,9 +13,7 @@ import {
   readLayout,
   readPosition,
   readSession,
-  type Session,
   withoutText,
-  writeSession,
 } from './session'
 
 const spaceless = { spaces: [], activeSpace: null }
@@ -313,80 +311,6 @@ describe('an arrangement kept under a name', () => {
       frame: split([onePane([draft('/Notes/a.md', '', 'd1')]), onePane([draft('/Notes/a.md', '', 'd1')], 'p2')]),
     })
     expect(shared.map((one) => one.tabs[0]?.share)).toEqual(['d1', 'd1'])
-  })
-})
-describe('writing the session down', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-  const session = (): Session => ({
-    ...spaceless,
-    panel: null,
-    closed: [{ draft: draft('/Notes/gone.md', '# closed'), paneId: 'p1', at: 0 }],
-    layout: {
-      ...both,
-      frame: onePane([draft('/Notes/a.md', '# on disk too'), draft(null, '# nowhere else')]),
-    },
-  })
-  function tightStorage(refuses: (value: string) => boolean): () => Session {
-    const written: string[] = []
-    vi.stubGlobal('localStorage', {
-      setItem: (_key: string, value: string) => {
-        if (refuses(value)) throw new DOMException('full', 'QuotaExceededError')
-        written.push(value)
-      },
-    })
-    return () => JSON.parse(written.at(-1) ?? '{}') as Session
-  }
-  const tabsOf = (saved: Session) => (saved.layout ? panesOf(saved.layout.frame)[0]?.tabs : [])
-  test('gives up what was closed before what is open when storage is full', () => {
-    const saved = tightStorage((value) => value.includes('# closed'))
-    expect(writeSession('orden:workspace', session())).toBe(true)
-    expect(saved().closed).toEqual([])
-    expect(tabsOf(saved())?.[0]).toMatchObject({ path: '/Notes/a.md', doc: '# on disk too' })
-  })
-  test('gives up the copies of notes that live somewhere else next', () => {
-    const saved = tightStorage((value) => value.includes('# on disk too'))
-    expect(writeSession('orden:workspace', session())).toBe(true)
-    expect(tabsOf(saved())).toMatchObject([
-      { path: '/Notes/a.md', doc: '', dirty: false },
-      { path: null, doc: '# nowhere else', dirty: true },
-    ])
-  })
-  test('brings the closed tabs back through a restart, saying which shape it wrote', () => {
-    const saved = tightStorage(() => false)
-    writeSession('orden:workspace', session())
-    expect(saved()).toMatchObject({ version: 2 })
-    expect(readSession(saved())?.closed).toMatchObject([
-      { paneId: 'p1', at: 0, draft: { path: '/Notes/gone.md', doc: '# closed' } },
-    ])
-  })
-  test('says so when there is nothing left to give up', () => {
-    tightStorage(() => true)
-    expect(writeSession('orden:workspace', session())).toBe(false)
-  })
-  test('gives up a very long text before the words of any other tab, open, closed or of another space', () => {
-    const saved = tightStorage((value) => value.length > 1_000_000)
-    const long = (path: string) => draft(path, 'x'.repeat(1_000_001))
-    const aside = { layout: { ...both, frame: onePane([long('/s/c.md'), draft('/s/d.md', '# aside')]) } }
-    const full = {
-      ...session(),
-      layout: { ...both, frame: onePane([long('/s/b.md'), draft('/Notes/a.md', '# on disk too')]) },
-      sets: { on: 'one', aside: { two: aside } },
-    }
-    expect(writeSession('k', full)).toBe(true)
-    expect(tabsOf(saved())).toMatchObject([
-      { path: '/s/b.md', doc: '', dirty: false },
-      { path: '/Notes/a.md', doc: '# on disk too' },
-    ])
-    expect(saved().closed).toMatchObject([{ draft: { doc: '# closed' } }])
-    expect(JSON.stringify(saved().sets)).toContain('# aside')
-  })
-  test('gives up what the words were typed on before the words', () => {
-    const saved = tightStorage((value) => value.includes('THE VERSION'))
-    const typed = { ...draft('/s/a.md', 'UNWRITTEN'), base: 'THE VERSION' }
-    expect(writeSession('k', { ...session(), layout: { ...both, frame: onePane([typed]) } })).toBe(true)
-    expect(JSON.stringify(saved())).toContain('UNWRITTEN')
   })
 })
 describe('a pane that stacks its notes', () => {

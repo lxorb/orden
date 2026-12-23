@@ -1,5 +1,5 @@
 {
   "name": "held-database",
   "layer": "foundation",
-  "dependsOn": []
+  "dependsOn": ["platform"]
 }

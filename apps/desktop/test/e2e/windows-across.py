@@ -105,11 +105,11 @@ def no_room(browser: Browser) -> None:
     DRIVE.ready(c)
     wait_for(c, f"()=>{WS}.tabs.some(t=>t.note.latest.includes('WITH NO ROOM'))", "the words here", patience=30)
     c.wait_for_timeout(500)
-    kept = c.evaluate(
-        "()=>Object.keys(localStorage).filter(k=>(localStorage.getItem(k)||'').includes('WITH NO ROOM'))"
-    )
-    if not kept:
-        wrong("storage full, and the only entry holding the words let them go")
+    c.close(run_before_unload=True)
+    d = ctx.new_page()
+    d.goto(DRIVE.origin)
+    DRIVE.ready(d)
+    wait_for(d, f"()=>{WS}.tabs.some(t=>t.note.latest.includes('WITH NO ROOM'))", "and after it, with room again", patience=30)
     ctx.close()
 def stale(browser: Browser, gone: bool) -> None:
     ctx = DRIVE.context(browser, viewport={"width": 1200, "height": 800})
@@ -130,8 +130,8 @@ def stale(browser: Browser, gone: bool) -> None:
         "()=>JSON.parse(localStorage.getItem('orden:workspace')).layout.frame.pane.tabs"
         ".find(t=>t.name.startsWith('Both'))"
     )
-    if not held.get("dirty") or held.get("base") != "base line\n":
-        wrong(f"the session does not say what the words were typed on: {held!r}")
+    if not held.get("dirty") or ("doc" in held and held.get("base") != "base line\n"):
+        wrong(f"the session neither names the words typed nor says what they were typed on: {held!r}")
     a.close(run_before_unload=False)
     b.wait_for_timeout(1500)
     if gone:
@@ -224,7 +224,7 @@ def busy_launch(browser: Browser) -> None:
     )
     b.goto(a.url)
     DRIVE.ready(b)
-    keys = [p.evaluate(f"()=>{WS}.sessionKey") for p in (a, b)]
+    keys = [p.evaluate(f"()=>{WS}.windowSlot") for p in (a, b)]
     if keys[0] == keys[1]:
         wrong(f"two windows on one session: {keys!r}")
     ctx.close()

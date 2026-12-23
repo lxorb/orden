@@ -13,8 +13,6 @@ export {
   readLayout,
   readSession,
   type Session,
-  WORDS_KEPT,
-  writeSession,
 } from './session'
 export { ClosedTabs } from './closed.svelte'
 export { Layouts } from './layouts.svelte'
@@ -22,3 +20,4 @@ export { Positions } from './positions'
 export const loadSlots = () => import('./slot')
 export const loadSessionsLeft = () => import('./sessions-left')
 export const loadUnwritten = () => import('./unwritten')
+export const loadWritten = () => import('./written')

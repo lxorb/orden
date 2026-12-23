@@ -90,7 +90,7 @@ import { carriedRows, busy, message, readTint, viewport } from '../../ui-kit/src
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import type { Change } from '@orden/scan/search/replace'
-import { GIVE_UP } from '../../parting/src/api'
+import { GIVE_UP, writing } from '../../parting/src/api'
 import {
   holdsRetiredTab,
   type DocumentStart,
@@ -120,8 +120,6 @@ import {
   panesOf,
   readSession,
   type Session,
-  WORDS_KEPT,
-  writeSession,
   ClosedTabs,
   Layouts,
   Positions,
@@ -132,6 +130,7 @@ import {
   loadSlots,
   loadSessionsLeft,
   loadUnwritten,
+  loadWritten,
 } from '../../session/src/api'
 import {
   Bookmarks,
@@ -820,11 +819,12 @@ class Workspace {
         log('warn', `first visit: nothing seeded - ${String(error)}`)
       }
     }
-    const slots = await loadSlots().catch(() => null)
+    const [slots, written] = await Promise.all([loadSlots().catch(() => null), loadWritten().catch(() => null)])
     const slot = (await slots?.takeSlot().catch(() => 0)) ?? 0
-    this.sessionKey = slots?.sessionOf(slot) ?? STORAGE_KEY
+    const key = slots?.sessionOf(slot) ?? STORAGE_KEY
+    const kept = written ? await written.ownSession(key) : stored(key)
+    this.keepSession = written && ((session) => written.writeSession(key, session))
     this.slot = slot
-    const kept = stored(this.sessionKey)
     const read = readSession(kept) ?? (slot === 0 || !slots ? null : slots.freshWindow(stored(STORAGE_KEY)))
     const shared = this.sharedSpaces.value
     const state = read && shared.length ? sameIds(read, shared, read.spaces) : read
@@ -891,7 +891,7 @@ class Workspace {
   get windowSlot(): number {
     return this.slot
   }
-  private sessionKey: string | null = null
+  private keepSession: ((session: Session) => Promise<boolean>) | null = null
   private arriving: Layout | null = null
   private async takeWhatWasLeft(slot: number) {
     try {
@@ -911,7 +911,8 @@ class Workspace {
         const taken = firstOnes(tabs, ones).filter((tab) => tab !== null)
         this.tabs = [...this.tabs, ...taken]
         await (await sets()).fileAway(taken)
-        if (!this.persist()) throw new Error('no room to write them down')
+        this.persist()
+        if (!(await this.persisted)) throw new Error('no room to write them down')
       })
       if (waiting) setTimeout(() => void this.takeWhatWasLeft(slot), LEAVING_GRACE)
     } catch (error) {
@@ -1229,16 +1230,15 @@ class Workspace {
     }
   }
   private draftOf(tab: Tab): Draft {
-    const copied = tab.path === null || (tab.dirty && (tab.note.stranded || tab.doc.length <= WORDS_KEPT))
     const twin = this.tuckedBy[tab.id]
     return {
       ...(twin ? { twin: this.draftOf(twin) } : {}),
       kind: tab.note.wants,
       path: tab.path,
       name: tab.name,
-      doc: copied ? tab.doc : '',
-      dirty: copied && tab.dirty,
-      ...(copied && tab.dirty && tab.path !== null && tab.note.onDisk !== null ? { base: tab.note.onDisk } : {}),
+      doc: tab.path === null || tab.dirty ? tab.doc : '',
+      dirty: tab.dirty,
+      ...(tab.dirty && tab.path !== null && tab.note.onDisk !== null ? { base: tab.note.onDisk } : {}),
       cursor: tab.cursor ?? 0,
       scroll: tab.scroll ?? 0,
       anchor: tab.anchor,
@@ -1271,9 +1271,10 @@ class Workspace {
       .filter((note) => !this.tabs.some((tab) => tab.note === note))
       .reduce((stack, note) => this.closedWith(stack, note), this.closed.stack)
   }
-  persist(): boolean {
+  persisted: Promise<boolean> = Promise.resolve(false)
+  persist() {
     this.session.cancel()
-    if (this.sessionKey === null) return false
+    if (this.keepSession === null) return
     const state: Session = {
       spaces: this.spaces,
       activeSpace: this.activeSpaceId,
@@ -1287,8 +1288,9 @@ class Workspace {
       closed: this.closedNow(),
       sets: this.setsWritten(),
     }
-    const written = writeSession(this.sessionKey, state)
-    if (this.slot !== 0 || this.arriving) return written
+    this.persisted = this.keepSession(state)
+    writing(this.persisted)
+    if (this.slot !== 0 || this.arriving) return
     const reads = this.tabs.filter((tab) => tab.path && !tab.dirty && holdsWords(tab.kind))
     const front = this.active
     ahead.plan({
@@ -1299,7 +1301,6 @@ class Workspace {
         .filter((path) => path !== null),
       web: this.panes.all.some((pane) => this.showing(pane.id)?.kind === 'web'),
     })
-    return written
   }
   setsRead: unknown
   setsWritten = (): unknown => this.setsRead

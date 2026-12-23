@@ -25,7 +25,7 @@ WATCH = """
     if (armed === 'persist') {
       ws.persist();
       const session = localStorage.getItem('orden:workspace') ?? '';
-      if (!session.includes('ONLY-IN-THE-SESSION') || !session.includes('WORDS-IN-A-SET-OUT-OF-SIGHT')) {
+      if ((session.match(/"path":null,"name":"[^"]*",("doc":"[^"]+",)?"dirty":true/g) ?? []).length !== 2) {
         sessionStorage.setItem('launch-lost', '1');
       }
       if (ws.restored && ws.setsWritten() !== ws.setsRead && ws.tabs.length > 2) clearInterval(every);

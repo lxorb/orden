@@ -105,9 +105,6 @@ export class NoteDoc {
   unlanded() {
     this.landed = null
   }
-  get stranded(): boolean {
-    return this.landed === null
-  }
   letGo() {
     this.landedAt(this.revision)
   }

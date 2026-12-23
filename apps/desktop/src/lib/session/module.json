@@ -7,6 +7,7 @@
     "documents",
     "editor",
     "file-ops",
+    "held-database",
     "markdown",
     "panes",
     "platform",

@@ -1,13 +1,16 @@
+import { IDBFactory } from 'fake-indexeddb'
+import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { Disk, memoryStorage } from '../../../../test/disk'
 import { fakeLocks } from '../../../../test/fake-locks'
-import { endLife, firstStart } from '../../../../test/window-lives'
+import { endLife, firstStart, onlyNames } from '../../../../test/window-lives'
 
 const disk = new Disk()
 const held = {
   silent: null as string | null,
   meanwhile: null as (() => Promise<unknown>) | null,
   asking: null as Promise<unknown> | null,
+  writing: null as Promise<unknown> | null,
 }
 async function invoke(command: string, args?: Record<string, unknown>) {
   const at = Object.values(args ?? {}).filter((one) => typeof one === 'string')
@@ -22,6 +25,7 @@ async function invoke(command: string, args?: Record<string, unknown>) {
     return read
   }
   if (command === 'root_identity') await held.asking
+  if (command === 'write_note') await held.writing
   if (command === 'root_identity' && args?.path === '/spaces/Two') return 'two'
   if (command === 'list_spaces')
     return ['One', 'Two'].map((name) => ({ name, path: `/spaces/${name}` })).filter((one) => disk.folders.has(one.path))
@@ -31,7 +35,7 @@ Object.assign(window, {
   __TAURI_INTERNALS__: { invoke, transformCallback: () => 0 },
   __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'android' },
 })
-vi.stubGlobal('localStorage', memoryStorage())
+vi.stubGlobal('localStorage', memoryStorage(undefined, 5_000_000))
 vi.stubGlobal('BroadcastChannel', undefined)
 const { UNTOLD_ROOT } = await import('../../platform/src/api')
 let { acrossStarting, outsideHearing, workspace } = await import('./api')
@@ -50,6 +54,7 @@ const FILES: Record<string, string> = {
 }
 function putBack() {
   held.silent = null
+  held.writing = null
   disk.drive = 'disk'
   disk.folders.add(ROOT)
   for (const [path, words] of Object.entries(FILES)) disk.files.set(path, words)
@@ -86,6 +91,7 @@ async function startAgain(meanwhile: () => unknown = () => undefined) {
 beforeEach(async () => {
   await endLife(workspace)
   localStorage.clear()
+  vi.stubGlobal('indexedDB', new IDBFactory())
   disk.reset()
   putBack()
   disk.folders.add(TWO)
@@ -402,14 +408,14 @@ const NOT_TOLD = {
   'an empty folder is in place of the space': () => anotherFolder(),
   'the folder cannot be told from another': (path: string) => disk.files.delete(path),
 }
-test.each(Object.entries(NOT_TOLD).flatMap(([what, goes]) => [A, PLAN].map((path) => [what, path, goes] as const)))(
+test.each(Object.entries(NOT_TOLD).map(([what, goes], at) => [what, [A, PLAN][at]!, goes] as const))(
   'a text of any length typed while %s outlasts starts (%s)',
   async (what, path, goes) => {
     if (what === 'the folder cannot be told from another') disk.drive = ''
     await workspace.openEntry(path)
     await seen(path)
     goes(path)
-    const long = `{"nodes":[{"id":"a","type":"text","text":"${'x'.repeat(1_000_000)}"}],"edges":[]}`
+    const long = `{"nodes":[{"id":"a","type":"text","text":"${'x'.repeat(5_000_000)}"}],"edges":[]}`
     workspace.active!.note.replace(long)
     await workspace.writesSettled()
     for (let starts = 0; starts < 2; starts += 1) {
@@ -419,6 +425,30 @@ test.each(Object.entries(NOT_TOLD).flatMap(([what, goes]) => [A, PLAN].map((path
     }
   },
 )
+test('a very long text whose write never answers outlasts a start, and so does its tab once closed', async () => {
+  await workspace.openEntry(A)
+  await seen(A)
+  let answer: () => void = () => undefined
+  held.writing = new Promise<void>((go) => (answer = go))
+  const long = `# a\n${'x'.repeat(5_000_000)}\n`
+  workspace.active!.note.replace(long)
+  const again = async () => {
+    workspace.persist()
+    vi.spyOn(workspace, 'persist').mockReturnValue(undefined)
+    await workspace.persisted
+    await onlyNames()
+    await start()
+    await workspace.restore()
+  }
+  await again()
+  expect(workspace.active!.note.latest === long).toBe(true)
+  workspace.close(workspace.active!.id)
+  await again()
+  expect(workspace.tabs).toEqual([])
+  await workspace.reopenClosed()
+  expect(workspace.active!.note.latest === long).toBe(true)
+  answer()
+})
 test('a note moved or saved into another space is known by the folder it is in now', async () => {
   await workspace.open(A)
   await workspace.open(B)

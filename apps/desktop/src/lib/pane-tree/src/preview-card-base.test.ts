@@ -47,7 +47,7 @@ const { acrossStarting, workspace } = await import('../../workspace/src/api')
 const across = await (await acrossStarting()).startAcross()
 await firstStart(workspace)
 const { sync } = await import('../../sync-store/src/api')
-const { readSession } = await import('../../session/src/api')
+const { loadWritten, readSession } = await import('../../session/src/api')
 const { mountPreview } = await import('./preview-card')
 const ROOT = '/spaces/One'
 const OTHER = '/spaces/Two'
@@ -93,8 +93,8 @@ async function card({ from = `${ROOT}/a.md`, readOnly = false } = {}) {
     view.dispatch({ changes: { from: at, insert }, userEvent: 'input.type' })
   return { release, view, type }
 }
-const closedInSession = () =>
-  (readSession(JSON.parse(store.get('orden:workspace') ?? 'null'))?.closed ?? []).map(({ draft }) => [
+const closedInSession = async () =>
+  (readSession(await (await loadWritten()).keptSession('orden:workspace'))?.closed ?? []).map(({ draft }) => [
     draft.path,
     draft.doc,
     draft.dirty,
@@ -116,7 +116,7 @@ describe('the card over a link', () => {
     workspace.persist()
     expect(writes()).toEqual([])
     expect(workspace.documentAt(LINKED)).toBeNull()
-    expect(closedInSession()).toEqual([])
+    expect(await closedInSession()).toEqual([])
   })
   test.each([
     ['in a space shared to be read', true, false],
@@ -175,12 +175,12 @@ describe('words typed in the card', () => {
     held.refuse = 1000
     type('only here')
     workspace.persist()
-    expect(closedInSession()).toEqual([[LINKED, '# b\nonly here', true]])
+    expect(await closedInSession()).toEqual([[LINKED, '# b\nonly here', true]])
     held.refuse = 0
     await workspace.writesSettled()
     release()
     workspace.persist()
-    expect(closedInSession()).toEqual([])
+    expect(await closedInSession()).toEqual([])
   })
   test('are in the session as they are now, also those typed after a tab of the note closed', async () => {
     await workspace.open(LINKED)
@@ -190,7 +190,7 @@ describe('words typed in the card', () => {
     workspace.close(workspace.active!.id)
     type('after')
     workspace.persist()
-    expect(closedInSession()).toEqual([[LINKED, '# b\nbefore after', true]])
+    expect(await closedInSession()).toEqual([[LINKED, '# b\nbefore after', true]])
   })
   test('are written once when the card closes during a slow write', async () => {
     let land: () => void = () => undefined
@@ -246,7 +246,7 @@ describe('words typed in the card', () => {
     await vi.waitFor(() => expect(held.trash).toBe(false))
     await workspace.writesSettled()
     expect(trashed).toEqual([])
-    expect(closedInSession()).toEqual([[null, '# b\nonly here', true]])
+    expect(await closedInSession()).toEqual([[null, '# b\nonly here', true]])
     await workspace.reopenClosed()
     expect(workspace.active?.note.latest).toBe('# b\nonly here')
   })

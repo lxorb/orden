@@ -1,7 +1,19 @@
+import { whenQuiet } from '../../platform/src/api'
+
 interface HeldDatabase {
-  transaction(stores: string | readonly string[], mode?: IDBTransactionMode): Promise<IDBTransaction>
+  transaction(
+    stores: string | readonly string[],
+    mode?: IDBTransactionMode,
+    options?: IDBTransactionOptions,
+  ): Promise<IDBTransaction>
+  landed<Result>(
+    store: string,
+    mode: IDBTransactionMode,
+    work: (store: IDBObjectStore) => Promise<Result>,
+  ): Promise<Result>
   close(): void
 }
+const ANSWERS_WITHIN = 5_000
 type Upgrade = (request: IDBOpenDBRequest, oldVersion: number) => void
 export function heldDatabase(name: string, version: number, upgrade: Upgrade): HeldDatabase {
   let open: Promise<IDBDatabase> | null = null
@@ -22,26 +34,51 @@ export function heldDatabase(name: string, version: number, upgrade: Upgrade): H
         db.onclose = () => lost(opening)
         resolve(db)
       }
-      request.onerror = () => {
-        lost(opening)
-        reject(request.error ?? new Error(`${name} did not open`))
-      }
+      request.onerror = () => reject(request.error ?? new Error(`${name} did not open`))
     })
     open = opening
+    opening.catch(() => lost(opening))
     return opening
   }
-  return {
-    async transaction(stores, mode = 'readonly') {
+  const held: HeldDatabase = {
+    async transaction(stores, mode = 'readonly', options = {}) {
       const names = typeof stores === 'string' ? stores : [...stores]
       const opening = database()
       const db = await opening
       try {
-        return db.transaction(names, mode)
+        return db.transaction(names, mode, options)
       } catch (error) {
         if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') throw error
         lost(opening)
-        return (await database()).transaction(names, mode)
+        return (await database()).transaction(names, mode, options)
       }
+    },
+    landed(store, mode, work) {
+      return new Promise((resolve, reject) => {
+        let late = false
+        const patience = whenQuiet(() => {
+          late = true
+          held.close()
+          reject(new Error(`${name} did not answer`))
+        }, ANSWERS_WITHIN)
+        patience()
+        const run = async () => {
+          const transaction = await held.transaction(store, mode, { durability: 'strict' })
+          if (late) {
+            transaction.abort()
+            return
+          }
+          const done = new Promise<void>((landed, failed) => {
+            transaction.oncomplete = () => landed()
+            transaction.onabort = () => failed(transaction.error ?? new Error(`${name} gave up`))
+          })
+          const [result] = await Promise.all([work(transaction.objectStore(store)), done])
+          resolve(result)
+        }
+        run()
+          .catch(reject)
+          .finally(() => patience.cancel())
+      })
     },
     close() {
       const was = open
@@ -49,4 +86,5 @@ export function heldDatabase(name: string, version: number, upgrade: Upgrade): H
       void was?.then((db) => db.close()).catch(() => undefined)
     },
   }
+  return held
 }

@@ -1,9 +1,9 @@
 import { log } from './log'
 
-export function parsed(text: string | null): unknown {
+export function parsed(text: string | null, change?: (key: string, value: unknown) => unknown): unknown {
   if (text === null) return null
   try {
-    return JSON.parse(text) as unknown
+    return JSON.parse(text, change) as unknown
   } catch {
     return null
   }
@@ -25,8 +25,12 @@ export function keep(key: string, value: string, quiet = false): boolean {
     return false
   }
 }
-export const keepJson = (key: string, value: unknown, change?: (key: string, value: unknown) => unknown): boolean =>
-  keep(key, JSON.stringify(value, change))
+export const keepJson = (
+  key: string,
+  value: unknown,
+  change?: (key: string, value: unknown) => unknown,
+  quiet = false,
+): boolean => keep(key, JSON.stringify(value, change), quiet)
 let told = false
 function lost() {
   if (told) return
