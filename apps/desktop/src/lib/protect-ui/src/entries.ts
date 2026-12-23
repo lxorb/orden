@@ -1,6 +1,6 @@
 import Bot from 'lucide/dist/esm/icons/bot.mjs'
 import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
-import { workspaceView } from '@orden/contracts'
+import { workspaceView, pressLoaded } from '@orden/contracts'
 import { LOCK_MARK, type MenuItem } from '../../ui-kit/src/api'
 import { relativeTo, samePath, spaceHolding, within } from '../../platform/src/api'
 import { unlocks, protection } from '../../protect/src/api'
@@ -50,7 +50,7 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
         id: 'unprotect',
         label: 'Remove protection',
         icon: LockOpen,
-        run: () => void unlocking().then((one) => one.unprotect(root, path)),
+        run: () => void pressLoaded(unlocking).then((one) => one.unprotect(root, path)),
       },
     ]
   }
@@ -60,7 +60,7 @@ export function protectEntries(path: string | null | undefined): ProtectRow[] {
       id: 'protect',
       label: 'Protect',
       icon: LOCK_MARK,
-      run: () => void unlocking().then((one) => one.protect(root, path)),
+      run: () => void pressLoaded(unlocking).then((one) => one.protect(root, path)),
     },
   ]
 }

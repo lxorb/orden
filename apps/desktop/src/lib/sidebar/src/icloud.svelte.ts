@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { SvelteSet } from 'svelte/reactivity'
 import { isDesktop } from '../../platform/src/api'
@@ -21,7 +22,7 @@ class ICloud {
       return
     }
     this.coming.delete(one.path)
-    void import('../../workspace/src/api').then(({ workspace }) => workspace.loadTree())
+    void untilLoaded(() => import('../../workspace/src/api')).then(({ workspace }) => workspace.loadTree())
   }
 }
 export const icloud = new ICloud()

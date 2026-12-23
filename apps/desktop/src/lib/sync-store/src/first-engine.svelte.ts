@@ -33,7 +33,7 @@ import {
   type Waiting,
 } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
-import { needPort, type SyncPairing, type SyncWorkspacePort, unawaited } from '@orden/contracts'
+import { needPort, type SyncPairing, type SyncWorkspacePort, unawaited, untilLoaded } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
 import { unixLines } from '../../documents/src/api'
 import type { Status } from './status'
@@ -388,7 +388,9 @@ class FirstEngine {
   private notWritten(path: string) {
     if (this.toldUnwritten.has(path)) return
     this.toldUnwritten.add(path)
-    void import('../../sync-client/src/api').then(({ unsynced }) => unsynced.show(path.split(/[\\/]/).pop() ?? path))
+    void untilLoaded(() => import('../../sync-client/src/api')).then(({ unsynced }) =>
+      unsynced.show(path.split(/[\\/]/).pop() ?? path),
+    )
   }
   async run(): Promise<boolean> {
     if (this.running) this.owed = true
@@ -436,7 +438,7 @@ class FirstEngine {
         },
       )
       unawaited(
-        import('../../sync-client/src/api').then(({ carryNow, mirroredPages }) =>
+        untilLoaded(() => import('../../sync-client/src/api')).then(({ carryNow, mirroredPages }) =>
           carryNow(() => mirroredPages(Object.values(this.mirrors), workspace().spaces, (id) => this.reads(id))),
         ),
       )

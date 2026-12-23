@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { settingsWindow } from '@orden/contracts'
+  import { settingsWindow, untilLoaded } from '@orden/contracts'
   import { fade, fly, LAYER, scale } from '../../../platform/src/api'
   import {
     ACCENTS,
@@ -23,7 +23,7 @@
   const SIDES: Scheme[] = ['light', 'dark']
   const LOOK = '.orden-look'
   let tokens = $state<string | null>(null)
-  void import('@orden/themes/tokens.css?raw').then(
+  void untilLoaded(() => import('@orden/themes/tokens.css?raw')).then(
     (one) => (tokens = `${LOOK} { --wallpaper-picture: initial; }\n${tokensOn(LOOK, one.default)}`),
   )
   const custom = $derived(picking.open ? (document.getElementById('orden-custom-css')?.textContent ?? '') : '')

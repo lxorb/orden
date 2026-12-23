@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { given } from '../given'
@@ -21,7 +22,7 @@ export const noteDrops: Extension = EditorView.domEventHandlers({
     event.preventDefault()
     aimAt(view, event)
     const land = later(view)
-    void noteLinksCode().then(({ noteLinks }) =>
+    void pressLoaded(noteLinksCode).then(({ noteLinks }) =>
       land((state) =>
         typedOver(state, noteLinks(state.facet(noteIndex), paths, state.facet(linkWriter)), 'input.drop'),
       ),

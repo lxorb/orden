@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { longPress } from '../../ui-kit/src/api'
 import { choicesOf, type Field, put, type Value, wordOf } from './fields'
 
@@ -39,7 +40,7 @@ export function resettable(one: () => Default | null) {
       if (!found) return
       event.preventDefault()
       event.stopPropagation()
-      void import('./reset-menu').then((menu) => menu.showReset(event, found))
+      void pressLoaded(() => import('./reset-menu')).then((menu) => menu.showReset(event, found))
     }
     node.addEventListener('contextmenu', show)
     const held = longPress(node, show)

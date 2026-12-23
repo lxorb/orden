@@ -437,15 +437,15 @@ describe('what the module carries', () => {
     const takers = files(app).filter((path) => /home\.css['"]/.test(readFileSync(path, 'utf8')))
     expect(takers.map((path) => path.slice(app.length))).toEqual(['home.ts'])
   })
-  test('the api reaches the page code only through a lazy door', () => {
+  test('the page code is brought by the home page entry alone', () => {
     const api = readFileSync(new URL('api.ts', SOURCE), 'utf8')
-    expect(api).not.toMatch(/from '\.\/home-page'/)
-    expect(api).toContain("import('./home-page')")
+    expect(api).not.toMatch(/['"]\.\/home-page['"]/)
   })
   test('the home page entry brings the page styles and its font itself', () => {
     const entry = readFileSync(new URL('../../../home.ts', SOURCE), 'utf8')
     expect(entry).toContain("import './lib/showcase/src/home.css'")
     expect(entry).toContain("import '@fontsource-variable/geist'")
+    expect(entry).toContain("import { showHome } from './lib/showcase/src/home-page'")
   })
 })
 describe('the download short links on orden.so', () => {

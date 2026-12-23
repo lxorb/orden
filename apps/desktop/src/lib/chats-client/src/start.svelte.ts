@@ -1,4 +1,4 @@
-import { registerSidebarPart } from '@orden/contracts'
+import { registerSidebarPart, untilLoaded } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { hub } from '../../hub/src/api'
@@ -31,4 +31,4 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', reached)
   window.addEventListener('focus', () => void again())
 }
-if (!isMobile && __ORDEN_APP__ === 'orden') void import('./notices')
+if (!isMobile && __ORDEN_APP__ === 'orden') void untilLoaded(() => import('./notices'))

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { commandRowsLoaded } from '@orden/contracts'
+  import { commandRowsLoaded, pressLoaded } from '@orden/contracts'
   import { onDestroy } from 'svelte'
   import {
     createEditor,
@@ -169,8 +169,8 @@
     const menu = (event: MouseEvent) => {
       event.preventDefault()
       event.stopPropagation()
-      void Promise.all([import('../../editor-menu/src/api'), commandRowsLoaded()]).then(([{ showEditorMenu }]) =>
-        showEditorMenu(event, view, canvasPath),
+      void pressLoaded(() => Promise.all([import('../../editor-menu/src/api'), commandRowsLoaded()])).then(
+        ([{ showEditorMenu }]) => showEditorMenu(event, view, canvasPath),
       )
     }
     const focused = () => views.hold(view)

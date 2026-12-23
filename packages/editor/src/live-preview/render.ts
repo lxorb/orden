@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { MOST_EMS } from '@orden/markdown/engines'
 import { RENDERED_LANGUAGES } from '../fence-kinds'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
@@ -131,7 +132,7 @@ export class ChartWidget extends OrdenWidget {
     const host = element('div', 'orden-chart')
     if (charts) host.innerHTML = charts.chartFigure(this.code) ?? ''
     else
-      void import('@orden/markdown/chart').then((one) => {
+      void untilLoaded(() => import('@orden/markdown/chart')).then((one) => {
         charts = one
         host.innerHTML = one.chartFigure(this.code) ?? ''
       })

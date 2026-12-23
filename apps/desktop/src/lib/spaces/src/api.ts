@@ -8,7 +8,15 @@ import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import UserPen from 'lucide/dist/esm/icons/user-pen.mjs'
 import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt, retried } from '../../ui-kit/src/api'
 import { canTrustAgain, isShared, roleAsked, roleOf, trustAgain } from '../../sharing/src/api'
-import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow, unawaited } from '@orden/contracts'
+import {
+  hearSidebarParts,
+  registerSettingsPart,
+  type SettingPlace,
+  settingsWindow,
+  unawaited,
+  untilLoaded,
+  pressLoaded,
+} from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
 import { samePath } from '../../platform/src/api'
@@ -89,8 +97,8 @@ export function spaceMenu(space: Space, leave: () => void): MenuEntry[] {
   const row = (offered: boolean, label: string, icon: typeof Archive, run: () => void): MenuEntry[] =>
     offered ? [{ label, icon, run }] : []
   const away = workspace.shownSpaces.length > 1 && !workspace.archivedSpaces.has(space.root)
-  const archive = after(() => spaceArchiving().then((one) => one.archiveSpace(space)))
-  const nickname = after(() => import('../../accounts-ui/src/api').then((one) => one.nameHere(space)))
+  const archive = after(() => pressLoaded(spaceArchiving).then((one) => one.archiveSpace(space)))
+  const nickname = after(() => pressLoaded(() => import('../../accounts-ui/src/api')).then((one) => one.nameHere(space)))
   const settings = after(() => settingsWindow().show('space', space.root))
   const trust = after(() => trustAgain(space))
   return trim([
@@ -141,12 +149,12 @@ export const loadSharedSection = /* @__PURE__ */ retried(() => import('./SharedS
 export { treeView } from './tree-view.svelte'
 export const loadSpacePicker = () => import('./SpacePicker.svelte')
 export function toggleSpacePicker(): void {
-  void import('./space-picker.svelte').then(({ spacePicker }) => spacePicker.toggle())
+  void pressLoaded(() => import('./space-picker.svelte')).then(({ spacePicker }) => spacePicker.toggle())
 }
 const heard = createSubscriber((update) => hearSidebarParts(update))
 let chats: typeof import('./space-chats.svelte') | undefined
 const kept = createSubscriber((update) => {
-  void import('./space-chats.svelte').then((one) => {
+  void untilLoaded(() => import('./space-chats.svelte')).then((one) => {
     chats = one
     update()
   })

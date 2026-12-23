@@ -41,6 +41,7 @@
     settingsPartsIn,
     type TerminalKeyRow,
     type TerminalKeys,
+    untilLoaded,
   } from '@orden/contracts'
   import { Icon } from '../../glyphs/src/api'
   import { Addresses, Leaving, NameRow, Security } from '../../accounts-ui/src/api'
@@ -212,7 +213,7 @@
   const shown = (key: string | null) => (key ? showCombination(key, shortcuts.platform) : null)
   const here = whileHere()
   let presets = $state.raw<Preset[]>([])
-  void here(shortcutPresets()).then((one) => (presets = one.PRESETS))
+  void here(untilLoaded(shortcutPresets)).then((one) => (presets = one.PRESETS))
   let terminalKeys = $state.raw<TerminalKeys | null>(null)
   const keysPort = portOf('terminal.keys')
   if (keysPort.ok) void here(keysPort.value.keys()).then((one) => (terminalKeys = one))

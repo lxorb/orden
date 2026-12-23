@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { TabKindParts } from '@orden/contracts'
 
 export const loadViewTab = () => import('./ViewTab.svelte')
@@ -13,7 +14,7 @@ export const pickTemplate: typeof import('./templates').pickTemplate = () =>
 export const viewCommands = {
   'views.new-database': () => void createDatabase(),
   'views.pick-template': () => void pickTemplate(),
-  'views.todos': () => void todosEntry().then(({ showTodos }) => showTodos()),
+  'views.todos': () => void pressLoaded(todosEntry).then(({ showTodos }) => showTodos()),
 }
 export const orderMoved: typeof import('./order-paths').orderMoved = (...args) =>
   import('./order-paths').then((one) => one.orderMoved(...args))

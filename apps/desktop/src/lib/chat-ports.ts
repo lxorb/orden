@@ -1,4 +1,4 @@
-import { providePort } from '@orden/contracts'
+import { providePort, untilLoaded, pressLoaded } from '@orden/contracts'
 import { registerSetupParts } from './onboarding/src/api'
 import { isDesktop } from './platform/src/api'
 
@@ -40,9 +40,7 @@ const agentsApi = () => import('./agents/src/api')
 if (__AI__)
   providePort('agents.writes', {
     wrote: (agent, tabs) => {
-      void agentsApi()
-        .then((one) => one.agentsUi())
-        .then((ui) => ui.wrote(agent, tabs))
+      void untilLoaded(() => agentsApi().then((one) => one.agentsUi())).then((ui) => ui.wrote(agent, tabs))
     },
   })
 if (__AI__)
@@ -51,7 +49,7 @@ if (__AI__)
     waiting: (agent, thread) =>
       agentsApi().then(({ asking }) => asking.of(agent).filter((one) => one.thread === thread).length),
     ask: (question) => agentsApi().then(({ asking }) => asking.ask({ ...question, choices: [...question.choices] }).id),
-    answer: (id, answer) => void agentsApi().then(({ asking }) => asking.answer(id, answer)),
+    answer: (id, answer) => void pressLoaded(agentsApi).then(({ asking }) => asking.answer(id, answer)),
     heard: (id, patience, signal) => agentsApi().then(({ asking }) => asking.heard(id, patience, signal)),
     asked: (on) => agentsApi().then(({ asking }) => asking.onAsked(on)),
     gone: (id, signal) => agentsApi().then(({ asking }) => asking.gone(id, signal)),
@@ -59,7 +57,7 @@ if (__AI__)
 if (__AI__)
   providePort('agents.marks', {
     keepMarksOf: (agents) => {
-      void import('./agent-host/src/api').then(({ keepMarksOf }) => keepMarksOf(agents))
+      void untilLoaded(() => import('./agent-host/src/api')).then(({ keepMarksOf }) => keepMarksOf(agents))
     },
   })
 if (__AI__)

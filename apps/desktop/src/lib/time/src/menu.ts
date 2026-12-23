@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import Bell from 'lucide/dist/esm/icons/bell.mjs'
 import CircleDot from 'lucide/dist/esm/icons/circle-dot.mjs'
 import Download from 'lucide/dist/esm/icons/download.mjs'
@@ -28,13 +29,13 @@ export function trackingMenu(): MenuEntry[] {
       run: () => time.remind(!time.reminding),
     },
     DIVIDER,
-    { label: 'Export as CSV', icon: Download, run: () => void keeping().then((one) => one.exportCsv()) },
-    { label: 'Export as JSON', icon: Download, run: () => void keeping().then((one) => one.exportJson()) },
+    { label: 'Export as CSV', icon: Download, run: () => void pressLoaded(keeping).then((one) => one.exportCsv()) },
+    { label: 'Export as JSON', icon: Download, run: () => void pressLoaded(keeping).then((one) => one.exportJson()) },
     {
       label: 'Import',
       icon: Upload,
       run: () =>
-        void keeping()
+        void pressLoaded(keeping)
           .then((one) => one.importJson())
           .then((said) => said && sayNotice(said)),
     },

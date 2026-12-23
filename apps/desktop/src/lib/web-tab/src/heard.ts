@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { hearHere } from '../../windows/src/api'
 import { isRecord } from '../../platform/src/api'
 import { mute } from './mute'
@@ -98,7 +99,7 @@ export function heard(
       return
     case 'step': {
       const { tab, step } = said
-      void import('./zoom').then(({ zoomStep }) => zoomStep(tab, page, step))
+      void pressLoaded(() => import('./zoom')).then(({ zoomStep }) => zoomStep(tab, page, step))
       return
     }
     case 'crashed':

@@ -297,6 +297,95 @@ describe('an error thrown inside the first step after a piece arrived', () => {
     expect(serve).not.toHaveBeenCalled()
   })
 })
+describe('work behind a piece that did not arrive', () => {
+  async function offline(answer = () => Promise.resolve(new Response(page(RUNNING)))) {
+    serve.mockImplementation(answer)
+    const { reloading } = await watching()
+    const { pressLoaded, untilLoaded } = await import('@orden/contracts')
+    const did: string[] = []
+    const lost = () => {
+      const load = vi.fn((): Promise<string> => {
+        const error = new TypeError('Failed to fetch dynamically imported module: /assets/trash-9f.js')
+        preloadError(error)
+        return Promise.reject(error)
+      })
+      return { load, arrives: () => load.mockResolvedValue('in') }
+    }
+    const works = (name: string) => () => void did.push(name)
+    return { reloading, pressLoaded, untilLoaded, did, lost, works }
+  }
+  test('is done once when the network is back', async () => {
+    const { untilLoaded, did, lost, works } = await offline()
+    const { load, arrives } = lost()
+    void untilLoaded(load).then(works('swept'))
+    await after(HANDS_OFF)
+    expect([load.mock.calls.length, did]).toEqual([2, []])
+    arrives()
+    events.dispatchEvent(new Event('online'))
+    events.dispatchEvent(new Event('online'))
+    await after(HANDS_OFF)
+    expect([load.mock.calls.length, did]).toEqual([3, ['swept']])
+  })
+  test.each([
+    ['the site answers with the same build', undefined],
+    ['the site is out of reach', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('is done by itself when no event says the network is back and %s', async (_, answer) => {
+    const { reloading, untilLoaded, did, lost, works } = await offline(answer)
+    const { load, arrives } = lost()
+    void untilLoaded(load).then(works('swept'))
+    await after(HANDS_OFF)
+    arrives()
+    await after(HANDS_OFF * 30)
+    expect([did, reloading.shown]).toEqual([['swept'], false])
+  })
+  test('is the last thing pressed when Retry is pressed', async () => {
+    const { reloading, pressLoaded, did, lost, works } = await offline()
+    const { load, arrives } = lost()
+    for (const name of ['first', 'second']) void pressLoaded(load).then(works(name))
+    await after(HANDS_OFF)
+    expect(reloading.shown).toBe(true)
+    arrives()
+    reloading.again()
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([['second'], false])
+  })
+  test('is not asked about any more once the person pressed again and it worked', async () => {
+    const { reloading, pressLoaded, did, lost, works } = await offline()
+    const { load, arrives } = lost()
+    void pressLoaded(load).then(works('first'))
+    await after(HANDS_OFF)
+    arrives()
+    void pressLoaded(load).then(works('second'))
+    await after(HANDS_OFF)
+    reloading.again()
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([['second'], false])
+  })
+  test('stays asked about when an older press is done meanwhile', async () => {
+    const { reloading, pressLoaded, did, lost, works } = await offline()
+    const [older, newer] = [lost(), lost()]
+    void pressLoaded(older.load).then(works('older'))
+    await after(HANDS_OFF)
+    let come: (part: string) => void = () => undefined
+    older.load.mockReturnValue(new Promise((resolve) => (come = resolve)))
+    reloading.again()
+    void pressLoaded(newer.load).then(works('newer'))
+    await after(HANDS_OFF)
+    come('in')
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([['older'], true])
+    newer.arrives()
+    reloading.again()
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([['older', 'newer'], false])
+  })
+  test('fails at once and once when the piece is there and the work itself fails', async () => {
+    const { untilLoaded } = await offline()
+    const load = vi.fn(() => Promise.reject(new Error('no such note')))
+    await expect(untilLoaded(load)).rejects.toThrow('no such note')
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+})
 describe('a piece that did not arrive, as each engine says it', () => {
   test.each([
     ['Chromium', new TypeError('Failed to fetch dynamically imported module: /assets/Palette-9f.js')],

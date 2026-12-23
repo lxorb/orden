@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import {
   isBoolean,
   isNumber,
@@ -66,7 +67,7 @@ export class DeviceView {
     this.kept.recent.change((recent) =>
       [path, ...recent.filter((entry) => !samePath(entry, path))].slice(0, RECENT_LIMIT),
     )
-    void import('../../matching/src/api').then((one) => one.frecency.use(`note:${path}`))
+    void untilLoaded(() => import('../../matching/src/api')).then((one) => one.frecency.use(`note:${path}`))
   }
   unremember(path: string) {
     this.kept.recent.change((recent) => recent.filter((entry) => !samePath(entry, path)))

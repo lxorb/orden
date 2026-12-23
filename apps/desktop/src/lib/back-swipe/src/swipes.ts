@@ -1,7 +1,7 @@
 import { mount, unmount } from 'svelte'
 import { overlays, penDown, viewport } from '../../ui-kit/src/api'
 import { dur, isDesktop, isMobile } from '../../platform/src/api'
-import { webPages } from '@orden/contracts'
+import { webPages, untilLoaded } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { boxOfPane, paneAround } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -362,7 +362,7 @@ export function listen(): () => void {
     window.addEventListener('touchcancel', released, early)
   }
   if (isDesktop) {
-    void import('../../windows/src/api').then(async ({ hearHere }) => {
+    void untilLoaded(() => import('../../windows/src/api')).then(async ({ hearHere }) => {
       const off = await hearHere('orden://web-swipe', (event) => {
         const said = readSaid(event.payload)
         if (said) pageSaid(said)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   agentRefusal,
   agentTabKindLoaded,
@@ -29,6 +29,7 @@ import {
   sidebarPart,
   needPort,
   portOf,
+  pressLoaded,
   portProvided,
   providePort,
   chatsEnding,
@@ -46,6 +47,7 @@ import {
   tabKindParts,
   turned,
   unlike,
+  untilLoaded,
   whenLoaded,
   whenPortProvided,
   WriteRefused,
@@ -365,56 +367,22 @@ describe('registry', () => {
   })
 })
 describe('loads', () => {
-  function gate<T>() {
-    let open: (value: T) => void = () => undefined
-    let shut: (error: unknown) => void = () => undefined
-    const loading = new Promise<T>((resolve, reject) => {
-      open = resolve
-      shut = reject
+  it('hand what loaded to its use, unless called off before', async () => {
+    const seen: string[] = []
+    const use = (one: string) => void seen.push(one)
+    whenLoaded(() => Promise.resolve('late'), use)()
+    whenLoaded(() => Promise.resolve('in'), use)
+    await vi.waitFor(() => expect(seen).toEqual(['in']))
+  })
+  it('go through the door of the shell, which knows whether a person asked', async () => {
+    const asked: boolean[] = []
+    const stop = providePort('shell.part', (load, pressed) => {
+      asked.push(pressed)
+      return load()
     })
-    return { loading, open, shut }
-  }
-  it('hand what loaded to its use', async () => {
-    const seen: string[] = []
-    const { loading, open } = gate<string>()
-    whenLoaded(
-      () => loading,
-      (one) => seen.push(one),
-    )
-    open('in')
-    await loading
-    expect(seen).toEqual(['in'])
-  })
-  it('use nothing once called off before they are in', async () => {
-    const seen: string[] = []
-    const { loading, open } = gate<string>()
-    const off = whenLoaded(
-      () => loading,
-      (one) => seen.push(one),
-    )
-    off()
-    open('late')
-    await loading
-    expect(seen).toEqual([])
-  })
-  it('tell a failed load to whoever still wants it', async () => {
-    const missed: unknown[] = []
-    const wanted = gate<string>()
-    const unwanted = gate<string>()
-    whenLoaded(
-      () => wanted.loading,
-      () => undefined,
-      (error) => missed.push(error),
-    )
-    whenLoaded(
-      () => unwanted.loading,
-      () => undefined,
-      (error) => missed.push(error),
-    )()
-    wanted.shut(new Error('gone'))
-    unwanted.shut(new Error('unwanted'))
-    for (let turn = 0; turn < 5; turn++) await Promise.resolve()
-    expect(missed.map((one) => (one as Error).message)).toEqual(['gone'])
+    expect([await untilLoaded(() => Promise.resolve(1)), await pressLoaded(() => Promise.resolve(2))]).toEqual([1, 2])
+    expect(asked).toEqual([false, true])
+    stop()
   })
   it('runs a registered command once it loads, and answers false for one nobody registered or whose load fails', async () => {
     const ran: string[] = []

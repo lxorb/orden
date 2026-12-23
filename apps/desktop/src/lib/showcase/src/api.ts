@@ -22,5 +22,4 @@ export {
   visitorOf,
 } from './links'
 export { poolOf } from './pool'
-export const homePage = () => import('./home-page')
 export { previewAnswer, siteAnswer, siteFiles } from './site'

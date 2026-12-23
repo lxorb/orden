@@ -1,5 +1,5 @@
 import { untrack } from 'svelte'
-import { webPages } from '@orden/contracts'
+import { webPages, untilLoaded } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
@@ -37,7 +37,7 @@ function warmSoon(tabs: readonly Tab[], open: readonly Tab[]) {
 }
 function altUp(event: KeyboardEvent) {
   if (event.key !== 'Alt' || overviewOpen()) return
-  void import('./warm').then((one) => one.screensWarmed(workspace.tabs))
+  void untilLoaded(() => import('./warm')).then((one) => one.screensWarmed(workspace.tabs))
 }
 class Faces {
   private byId = $state.raw<Record<string, Face>>({})

@@ -98,7 +98,7 @@ export {
   workspaceNotes,
   workspaceView,
 } from './ports'
-export { whenLoaded } from './loading'
+export { pressLoaded, untilLoaded, whenLoaded } from './loading'
 export {
   type FindBarProps,
   OUTSIDE_FOLDER,

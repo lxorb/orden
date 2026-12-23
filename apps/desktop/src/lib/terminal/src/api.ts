@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import './leaving.svelte'
 import './shell-parts'
 import { notify } from '../../notify/src/api'
@@ -67,7 +68,7 @@ async function machineTo(on: boolean) {
 }
 export const terminalCommands = {
   'terminal.new': () => void openTerminal(),
-  'terminal.turn': () => void import('./turn').then((one) => one.turnActive()),
+  'terminal.turn': () => void pressLoaded(() => import('./turn')).then((one) => one.turnActive()),
   'terminal.remote': () => void pickHost(),
   'terminal.online': () => void openOnline(),
   'terminal.machine-start': () => void machineTo(true),

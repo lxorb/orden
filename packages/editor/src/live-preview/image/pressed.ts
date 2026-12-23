@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { imageResolver } from '../../images'
@@ -27,7 +28,9 @@ export function pressedPicture(view: EditorView, target: EventTarget | null): Pi
 export const pictureUrl = (state: EditorState, picture: Picture): string =>
   state.facet(imageResolver)(picture.src, picture.wikilink)
 export function showPicture(view: EditorView, picture: Picture) {
-  void import('./lightbox').then((one) => one.openLightbox(pictureUrl(view.state, picture), picture.alt, view))
+  void pressLoaded(() => import('./lightbox')).then((one) =>
+    one.openLightbox(pictureUrl(view.state, picture), picture.alt, view),
+  )
 }
 export const drawnPicture = (target: EventTarget | null): HTMLImageElement | null =>
   target instanceof Element

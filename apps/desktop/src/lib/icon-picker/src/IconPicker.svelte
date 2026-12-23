@@ -34,7 +34,7 @@
     siteMasks,
   } from '../../icons/src/api'
   import { fade, LAYER, scale } from '../../platform/src/api'
-  import { sayNotice } from '@orden/contracts'
+  import { sayNotice, untilLoaded } from '@orden/contracts'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
 
@@ -166,7 +166,7 @@
     })
     if (!missing.length) return
     untrack(() => (masks = { ...masks, ...Object.fromEntries(missing.map((site) => [site, null])) }))
-    void siteMasks().then(async ({ keptSiteMask }) => {
+    void untilLoaded(siteMasks).then(async ({ keptSiteMask }) => {
       for (const site of missing) {
         const made = await keptSiteMask(site)
         masks = { ...masks, [site]: made }

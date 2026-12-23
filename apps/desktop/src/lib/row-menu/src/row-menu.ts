@@ -8,7 +8,7 @@ import GitCompare from 'lucide/dist/esm/icons/git-compare.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
 import Wallpaper from 'lucide/dist/esm/icons/wallpaper.mjs'
-import { type Entry, portOf } from '@orden/contracts'
+import { type Entry, portOf, pressLoaded } from '@orden/contracts'
 import { foreignCopy } from '@orden/sync-core'
 import { isChatTarget } from '@orden/markdown/links'
 import { moveTargets, type MoveTarget, movesInto, folderNote, nestedIn, entryAt } from '../../tree/src/api'
@@ -79,7 +79,10 @@ function wallpaperEntry(entry: Entry): MenuEntry[] {
     {
       label: 'Use as wallpaper',
       icon: Wallpaper,
-      run: () => void import('../../theme-looks/src/api').then(({ wallpaper }) => wallpaper.takeFrom(entry.path)),
+      run: () =>
+        void pressLoaded(() => import('../../theme-looks/src/api')).then(({ wallpaper }) =>
+          wallpaper.takeFrom(entry.path),
+        ),
     },
   ]
 }

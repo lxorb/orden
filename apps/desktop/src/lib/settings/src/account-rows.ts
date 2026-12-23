@@ -8,7 +8,7 @@ import Palette from 'lucide/dist/esm/icons/palette.mjs'
 import Scale from 'lucide/dist/esm/icons/scale.mjs'
 import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import Shield from 'lucide/dist/esm/icons/shield.mjs'
-import { settingsWindow } from '@orden/contracts'
+import { settingsWindow, pressLoaded } from '@orden/contracts'
 import { account, AVAILABILITY_LOOKS, availabilityOf } from '../../accounts/src/api'
 import { availabilityParts } from '../../status-choice/src/api'
 import { openExternal } from '../../platform/src/api'
@@ -38,7 +38,10 @@ function availabilityRow(at: MouseEvent): MenuEntry[] {
     {
       ...AVAILABILITY_LOOKS[now],
       more: () => availabilityParts().then((parts) => parts.availabilityRows()),
-      run: () => void availabilityParts().then((parts) => menu.show(at, parts.availabilityRows(), { title: 'Status' })),
+      run: () =>
+        void pressLoaded(availabilityParts).then((parts) =>
+          menu.show(at, parts.availabilityRows(), { title: 'Status' }),
+        ),
     },
     DIVIDER,
   ]
@@ -59,7 +62,7 @@ export function accountRows(at: MouseEvent, more: MenuEntry[]): MenuEntry[] {
           {
             label: 'Themes',
             icon: Palette,
-            run: () => void import('../../theme-looks/src/api').then((one) => one.pickTheme(at)),
+            run: () => void pressLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme(at)),
           },
         ]),
     ...more,

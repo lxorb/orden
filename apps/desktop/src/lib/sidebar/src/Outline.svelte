@@ -8,6 +8,7 @@
     menu,
     type MenuEntry,
     type OutlineDrag,
+    prompt,
     Twist,
     viewport,
   } from '../../ui-kit/src/api'
@@ -83,7 +84,6 @@
     )
     if (!options.length) return []
     const move = async () => {
-      const { prompt } = await import('../../ui-kit/src/api')
       const to = await prompt.find({ title: 'Move after', options, placeholder: 'Heading' })
       if (to !== null) onmovesection?.(followed(was, at), followed(was, Number(to)))
     }

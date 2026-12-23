@@ -1,4 +1,4 @@
-import { unawaited } from '@orden/contracts'
+import { unawaited, untilLoaded } from '@orden/contracts'
 import { takesHanded } from './handed'
 import { asRecord, isString, parsed } from './stored'
 import { isMobile, isNative } from './tauri'
@@ -48,7 +48,8 @@ export const onTheActivity = (): boolean => !!method('insets')
 export const handsOut = (): boolean => isMobile || !!method('handOut')
 export const printsOut = (): boolean => !!method('printOut')
 export function handOutDownloads(): void {
-  if (typeof window !== 'undefined' && handsOut()) void import('./hand-out').then((one) => one.catchDownloads())
+  if (typeof window !== 'undefined' && handsOut())
+    void untilLoaded(() => import('./hand-out')).then((one) => one.catchDownloads())
 }
 let known = ''
 let asking: Promise<string> | null = null
@@ -142,7 +143,7 @@ export function heardLinks(take: (link: string) => void): () => void {
   const waiting = () => {
     if (!gone) void next()
   }
-  void import('@tauri-apps/api/window')
+  void untilLoaded(() => import('@tauri-apps/api/window'))
     .then(({ getCurrentWindow }) => getCurrentWindow().listen('orden://open-url', waiting))
     .then(
       (unlisten) => {

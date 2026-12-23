@@ -18,6 +18,7 @@ import {
   type OpenNote,
   type Saved,
   unawaited,
+  untilLoaded,
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
@@ -594,7 +595,7 @@ class Workspace {
   readonly bookmarks = new Bookmarks(
     () => this.activeSpace?.root ?? null,
     () => {
-      if (this.tabs.some((one) => one.essential !== null)) void essentials().then((one) => one.kept())
+      if (this.tabs.some((one) => one.essential !== null)) void untilLoaded(essentials).then((one) => one.kept())
     },
   )
   readonly folderIcons = new FolderIcons(() => this.activeSpace?.root ?? null)
@@ -716,7 +717,7 @@ class Workspace {
     const tab = this.tabById(id) ?? null
     if (id !== null && !tab) return
     if (tab && !this.panes.at(tab.paneId)) {
-      void sets().then((one) => one.reveal(tab.id))
+      void untilLoaded(sets).then((one) => one.reveal(tab.id))
       return
     }
     if (tab) this.showNote()
@@ -2798,7 +2799,9 @@ class Workspace {
     if (!space) return
     const colour = name === null ? null : readTint(tint)
     this.device.setIcon(space.root, name, colour)
-    void import('../../sync-store/src/api').then(({ sync }) => sync.pushIcon(space.root, name, colour))
+    void untilLoaded(() => import('../../sync-store/src/api')).then(({ sync }) =>
+      sync.pushIcon(space.root, name, colour),
+    )
   }
   get selection(): string[] {
     return this.picked.paths

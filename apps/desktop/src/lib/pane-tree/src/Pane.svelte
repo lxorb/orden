@@ -54,7 +54,7 @@
   import { without } from '../../graph/src/api'
   import { links } from '../../link-index/src/api'
   import { rooms, working } from '../../collab/src/api'
-  import { commandRowsLoaded, type OpenHow } from '@orden/contracts'
+  import { commandRowsLoaded, type OpenHow, untilLoaded, pressLoaded } from '@orden/contracts'
   import {
     drawnAs,
     emptySurface,
@@ -199,10 +199,8 @@
   function showMenu(event: MouseEvent, on: EditorView | undefined, path: string | null) {
     event.preventDefault()
     event.stopPropagation()
-    void here(import('../../editor-menu/src/api')).then(async ({ showEditorMenu }) => {
-      await commandRowsLoaded()
-      showEditorMenu(event, on, path)
-    })
+    const parts = () => Promise.all([import('../../editor-menu/src/api'), commandRowsLoaded()])
+    void here(pressLoaded(parts)).then(([{ showEditorMenu }]) => showEditorMenu(event, on, path))
   }
   function landingOf(event: DragEvent & { currentTarget: HTMLElement }) {
     if (!isTreeDrag(event.dataTransfer)) return null

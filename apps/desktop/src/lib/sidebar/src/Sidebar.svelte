@@ -40,7 +40,7 @@
   import { on } from 'svelte/events'
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { searching, sidebarPart } from '@orden/contracts'
+  import { searching, sidebarPart, pressLoaded } from '@orden/contracts'
   import { arriving } from '../../accounts/src/api'
   import { chatsShownIn, chatsUnreadIn, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
@@ -294,8 +294,8 @@
   function showTabMenu(event: MouseEvent, id: Shown, label: string) {
     if (id === 'scratchpad') return
     event.preventDefault()
-    const making = id === 'tree' ? rowMenus().then((one) => one.newFileRows()) : sidebarPart(id)?.menu?.()
-    void Promise.all([import('./panel-menu'), making]).then(([{ panelMenu }, rows = []]) =>
+    const making = () => (id === 'tree' ? rowMenus().then((one) => one.newFileRows()) : sidebarPart(id)?.menu?.())
+    void pressLoaded(() => Promise.all([import('./panel-menu'), making()])).then(([{ panelMenu }, rows = []]) =>
       menu.show(event, panelMenu(id, side, [...rows]), { title: label }),
     )
   }
@@ -303,7 +303,7 @@
     event.preventDefault()
     event.stopPropagation()
     const name = workspace.activeSpace?.name
-    void rowMenus().then(({ newFileRows }) => menu.show(event, newFileRows(), name ? { title: name } : {}))
+    void pressLoaded(rowMenus).then(({ newFileRows }) => menu.show(event, newFileRows(), name ? { title: name } : {}))
   }
   const folds = $derived(
     showing === 'outline' && !outlined?.covers?.() && workspace.panelFilling?.markdown && outlineCode

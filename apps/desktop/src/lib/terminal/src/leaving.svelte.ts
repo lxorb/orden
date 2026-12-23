@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { untrack } from 'svelte'
 import type { Tab } from '../../documents/src/api'
 import { isOnlineTab } from '../../online-terms/src/api'
@@ -29,7 +30,7 @@ export function left(tab: Tab, may: Allowed | null): void {
   const spec = readSpec(tab.doc)
   if (!spec?.key || named(spec.key)) return
   shelveHistory(placeOf(tab))
-  if (may) void import('./ending').then((one) => one.endLeft(spec, may))
+  if (may) void untilLoaded(() => import('./ending')).then((one) => one.endLeft(spec, may))
 }
 $effect.root(() => {
   $effect(() => {

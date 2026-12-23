@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { copyWords } from '../../clipboard'
@@ -161,7 +162,8 @@ export class ImageWidget extends OrdenWidget {
       if (this.inToolbar(event) || frame.classList.contains('is-broken')) return
       event.preventDefault()
       const current = imageOfFrame(view, frame)
-      if (current) void import('./lightbox').then((one) => one.openLightbox(image.src, current.alt, view))
+      if (current)
+        void pressLoaded(() => import('./lightbox')).then((one) => one.openLightbox(image.src, current.alt, view))
     })
     this.sync(frame, this.spec)
     this.mark(box)
@@ -227,7 +229,7 @@ export class ImageWidget extends OrdenWidget {
     button('orden-image-open', 'Open image', glyph(ICONS.open), (image) => {
       const picture = partsOf(frame)?.image
       if (picture && !frame.classList.contains('is-broken'))
-        void import('./lightbox').then((one) => one.openLightbox(picture.src, image.alt, view))
+        void pressLoaded(() => import('./lightbox')).then((one) => one.openLightbox(picture.src, image.alt, view))
     })
     const copy = button('orden-image-copy', 'Copy link', glyph(ICONS.link), (image) => {
       void copyWords(image.src, (copied) => {

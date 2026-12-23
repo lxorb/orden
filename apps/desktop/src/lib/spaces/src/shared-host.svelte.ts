@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
 import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import type { Entry } from '@orden/contracts'
@@ -75,7 +76,7 @@ export class SharedHost implements TreeHost {
       items.push({ label: 'Open', icon: SquareArrowOutUpRight, run: () => void this.openRow(entry.path) })
     }
     if (item && entry.path === entries?.shared && sharedWithYou.mayMake(item)) {
-      items.push({ label: 'New note', icon: FilePlus, run: () => void sharedWithYou.makeNote(item) })
+      items.push({ label: 'New note', icon: FilePlus, run: () => void pressLoaded(() => sharedWithYou.makeNote(item)) })
     }
     if (items.length) menu.show(event, items, { title })
   }

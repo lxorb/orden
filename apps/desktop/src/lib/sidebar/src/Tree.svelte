@@ -1,6 +1,6 @@
 <script lang="ts">
   import { protection } from '../../protect/src/api'
-  import { unawaited, webPages, type Entry, type OpenHow } from '@orden/contracts'
+  import { pressLoaded, unawaited, untilLoaded, webPages, type Entry, type OpenHow } from '@orden/contracts'
   import {
     keyElsewhere,
     staysOn,
@@ -250,7 +250,7 @@
     if (!going.length || !going.every((path) => canWriteAt(path))) return
     keyedOn = true
     const kept = going.filter((path) => workspace.keepsArchived(path))
-    const one = await rowMenus()
+    const one = await pressLoaded(rowMenus)
     unawaited(one.removeAsking(going))
     if (kept.length) unawaited(one.refuseDeleting(kept))
   }
@@ -303,7 +303,7 @@
     carry(event.dataTransfer, paths)
     load = { path, paths }
     void liftCode()
-    void spaceDropping().then((drop) => drop.followTreeDrag(paths))
+    void untilLoaded(spaceDropping).then((drop) => drop.followTreeDrag(paths))
     webPages().carryIn(paths)
   }
   function endDrag() {

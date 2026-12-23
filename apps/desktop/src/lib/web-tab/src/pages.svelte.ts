@@ -1,4 +1,4 @@
-import { providePort, unawaited } from '@orden/contracts'
+import { providePort, unawaited, untilLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
@@ -44,7 +44,7 @@ function pagePermissions(): Promise<typeof import('./permissions.svelte')> {
   return import('./permissions.svelte')
 }
 function leftPrivate(privateLeft: boolean): void {
-  if (!privateLeft) void pagePermissions().then(({ grants }) => grants.leftPrivate())
+  if (!privateLeft) void untilLoaded(pagePermissions).then(({ grants }) => grants.leftPrivate())
 }
 function still(): Promise<typeof import('./still')> {
   return import('./still')
@@ -347,7 +347,7 @@ class Pages {
     this.closing.set(tab, going)
     await going
     if (this.closing.get(tab) === going) this.closing.delete(tab)
-    unawaited(dropped().then((one) => one.sweep()))
+    unawaited(untilLoaded(dropped).then((one) => one.sweep()))
   }
   private async open(tabId: string, page: Page, pane: Rect) {
     page.pane = pane
@@ -494,7 +494,7 @@ class Pages {
     const page = this.held.get(tabId)
     if (!isDesktop || !page?.live || page.frozen || page.onScreen || page.lent) return
     page.become({ to: 'frozen', on: true })
-    void sleeping().then((one) => one.lull(this, tabId, page, true))
+    void untilLoaded(sleeping).then((one) => (page.frozen ? one.lull(this, tabId, page, true) : undefined))
   }
   async thaw(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
@@ -698,9 +698,9 @@ class Pages {
     const page = this.held.get(tabId)
     if (!page) return
     clearTimeout(page.resting)
-    void history().then((visited) => visited.left(tabId))
+    void untilLoaded(history).then((visited) => visited.left(tabId))
     this.asked.delete(tabId)
-    if (page.inPrivate) void import('./sites').then(({ forgetAside }) => forgetAside(tabId))
+    if (page.inPrivate) void untilLoaded(() => import('./sites')).then(({ forgetAside }) => forgetAside(tabId))
     if (!isDesktop || !page.live) this.drop(tabId)
     else void this.look(tabId).then(() => this.drop(tabId))
   }
@@ -737,7 +737,7 @@ class Pages {
     if (!isDesktop || typeof window === 'undefined') return
     const [windows, stills, asks, pointed, keys, loads, news] = await listeners()
     this.listening ??= (async () => {
-      unawaited(dropped().then((one) => one.sweep()))
+      unawaited(untilLoaded(dropped).then((one) => one.sweep()))
       const { hearHere: listen } = windows
       await listen('orden://web-open', (event) => {
         const said = readOpening(event.payload)
@@ -792,16 +792,16 @@ class Pages {
         page.marked(said.icon)
         const at = page.at ?? page.url
         if (said.icon && !page.inPrivate) {
-          void import('./favicons').then((one) => one.saw(at, said.icon))
+          void untilLoaded(() => import('./favicons')).then((one) => one.saw(at, said.icon))
           const title = page.title
-          void import('../../icons/src/api')
-            .then((one) => one.siteIconSet())
-            .then((one) => one.siteIcons.saw(at, title, said.icon))
+          void untilLoaded(() => import('../../icons/src/api').then((one) => one.siteIconSet())).then((one) =>
+            one.siteIcons.saw(at, title, said.icon),
+          )
         }
         const path = page.path
         if (said.icon && path) {
-          void Promise.all([import('./favicons'), import('../../marks/src/api')]).then(([one, files]) =>
-            one.saw(files.addressOf(path), said.icon),
+          void untilLoaded(() => Promise.all([import('./favicons'), import('../../marks/src/api')])).then(
+            ([one, files]) => one.saw(files.addressOf(path), said.icon),
           )
         }
       })
@@ -855,7 +855,7 @@ class Pages {
 }
 export const pages = new Pages()
 function carried(step: (carry: typeof import('./carry-in')) => void): void {
-  if (isDesktop) void import('./carry-in').then(step)
+  if (isDesktop) void untilLoaded(() => import('./carry-in')).then(step)
 }
 providePort('web.pages', {
   of: (tab) => pages.of(tab),
@@ -943,7 +943,7 @@ class Favicons {
       if (!held || !picture) continue
       if (Date.now() - held[1] > 86_400_000) {
         this.fresh.set(key, [held[0], Date.now()])
-        void import('./favicons').then((one) => one.later())
+        void untilLoaded(() => import('./favicons')).then((one) => one.later())
       }
       return picture
     }

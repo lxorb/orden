@@ -1,3 +1,5 @@
+import { portOf } from './ports'
+
 export function lateParts<Key, Part extends object>() {
   const loads = new Map<Key, () => Promise<Part>>()
   const loaded = new Map<Key, Part>()
@@ -26,19 +28,20 @@ export function lateParts<Key, Part extends object>() {
     },
   }
 }
-export function whenLoaded<T>(
-  load: () => Promise<T>,
-  use: (loaded: T) => void,
-  missed?: (error: unknown) => void,
-): () => void {
+export interface PartPorts {
+  'shell.part': <T>(load: () => Promise<T>, asked: boolean) => Promise<T>
+}
+function part<T>(load: () => Promise<T>, asked: boolean): Promise<T> {
+  const fetching = portOf('shell.part')
+  return fetching.ok ? fetching.value(load, asked) : load()
+}
+export const untilLoaded = <T>(load: () => Promise<T>): Promise<T> => part(load, false)
+export const pressLoaded = <T>(load: () => Promise<T>): Promise<T> => part(load, true)
+export function whenLoaded<T>(load: () => Promise<T>, use: (loaded: T) => void): () => void {
   let wanted = true
-  const used = load().then((loaded) => {
+  void untilLoaded(load).then((loaded) => {
     if (wanted) use(loaded)
   })
-  if (missed)
-    void used.catch((error: unknown) => {
-      if (wanted) missed(error)
-    })
   return () => {
     wanted = false
   }
