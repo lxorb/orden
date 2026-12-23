@@ -1,14 +1,6 @@
 import { newKey } from '@orden/pass/crypto'
-import {
-  openItem,
-  openVault,
-  openVersion,
-  sealItem,
-  sealVault,
-  sealVersion,
-  unwrapVaultKey,
-  wrapVaultKey,
-} from '@orden/pass/keys'
+import { openVault, sealItem, sealVault, unwrapVaultKey, wrapVaultKey } from '@orden/pass/keys'
+import { recordIn } from '@orden/pass/shape'
 import type { Signer } from '@orden/pass/sign'
 import {
   acceptedOf,
@@ -24,13 +16,13 @@ import type { Role, VaultMeta } from '@orden/pass/types'
 import type { Invite, Member, MemberState, VaultRow as WireVault } from '@orden/pass/wire'
 import { vaultRowIn } from '@orden/pass/wire'
 import { attachmentsUnder } from './item-keys'
-import type { ItemRow, VaultRow, VersionRow } from './local'
+import type { ItemRef, ItemRow, VaultRow, VersionRow } from './local'
 import type { Person, PersonKey } from './people'
 import { isConfirmed, PersonChanged, personOf, seenPerson } from './people'
-import { heldVault, type Held, type HeldVault } from './rows'
+import { heldVault, openedRow, versionsUnder, type Held, type HeldVault } from './rows'
 import { refusalOf, type Resealed, type Rotation, type ShareApi } from './share-api'
 import { STALE } from './sync'
-import { keepItemBase, keepVaultBase, vaultBaseOf, type DeviceRows } from './synced'
+import { keepItemBase, keepVaultBase, vaultBaseOf, type DeviceRows, type ItemBase } from './synced'
 import { ownersOf } from './vault-trust'
 
 export interface Sharing {
@@ -38,7 +30,6 @@ export interface Sharing {
   held: Held
   rows: DeviceRows
   email: string
-  versions(vault: string, id: string): Promise<VersionRow[]>
 }
 export type InvitedRole = Exclude<Role, 'owner'>
 interface KeyAt {
@@ -46,14 +37,6 @@ interface KeyAt {
   rev: number
   keyVersion: number
   meta: string
-}
-interface SealedRow {
-  vault: string
-  id: string
-  rev: number
-  key: string
-  body: string
-  keyVersion: number
 }
 interface Renewed {
   itemKey: Uint8Array<ArrayBuffer>
@@ -163,25 +146,23 @@ export async function roleGiven(sharing: Sharing, vault: string, email: string, 
   const to = emailOf(email)
   const signer = signerOf(sharing.held)
   const owners = await ownersHeld(sharing, vault)
-  let vouch: string | null = null
-  if (role === 'manager' && owners.includes(signer.pub)) {
-    const member = (await sharing.api.members(vault)).find((one) => one.email === to)
-    const key = member ? keyOf(member) : null
-    if (key?.signPub) {
-      if ((await seenPerson(sharing.rows, to, key)) === 'changed') throw new PersonChanged(to)
-      vouch = await vouchFor(signer, vault, key.signPub)
-    }
-  }
-  await sharing.api.setRole(vault, to, role, vouch)
+  const vouching = role === 'manager' && owners.includes(signer.pub)
+  const signPub = vouching ? await signPubOf(sharing, vault, to) : null
+  await sharing.api.setRole(vault, to, role, signPub && (await vouchFor(signer, vault, signPub)))
+}
+async function signPubOf(sharing: Sharing, vault: string, email: string): Promise<string | null> {
+  const member = (await sharing.api.members(vault)).find((one) => one.email === email)
+  const key = member ? keyOf(member) : null
+  if (!key?.signPub) return null
+  if ((await seenPerson(sharing.rows, email, key)) === 'changed') throw new PersonChanged(email)
+  return key.signPub
 }
 export async function handedOn(sharing: Sharing, vault: string, email: string): Promise<void> {
   const to = emailOf(email)
   const signer = signerOf(sharing.held)
-  const member = (await sharing.api.members(vault)).find((one) => one.email === to)
-  const key = member ? keyOf(member) : null
-  if (!key?.signPub) throw new Error('They need to open Pass once more before they can own it.')
-  if ((await seenPerson(sharing.rows, to, key)) === 'changed') throw new PersonChanged(to)
-  const handover = await handoverTo(signer, vault, key.signPub)
+  const signPub = await signPubOf(sharing, vault, to)
+  if (!signPub) throw new Error('They need to open Pass once more before they can own it.')
+  const handover = await handoverTo(signer, vault, signPub)
   await sharing.api.setOwner(vault, to, handover.sig)
 }
 export async function acceptedInvite(sharing: Sharing, invite: Invite): Promise<void> {
@@ -199,10 +180,6 @@ export async function acceptedInvite(sharing: Sharing, invite: Invite): Promise<
     throw new NotTrusted('This invitation is not signed by the vault’s owner. Pass left it out.')
   }
   await sharing.api.accept(invite.vault, await acceptedOf(signer, invite.vault, owner))
-}
-function currentOf(body: unknown): WireVault | null {
-  if (typeof body !== 'object' || body === null) return null
-  return vaultRowIn((body as { current?: unknown }).current)
 }
 async function startOf(sharing: Sharing, vault: string): Promise<KeyAt> {
   const box = heldVault(sharing.held, vault)
@@ -254,19 +231,15 @@ async function wrappedToEveryone(
   return keys
 }
 async function renewedItem(
-  row: SealedRow,
+  row: ItemBase & ItemRef,
   from: readonly Uint8Array<ArrayBuffer>[],
   to: Uint8Array<ArrayBuffer>,
   keyVersion: number,
   itemKey: Uint8Array<ArrayBuffer>,
-): Promise<{ key: string; body: string; itemKey: Uint8Array<ArrayBuffer> }> {
+): Promise<{ key: string; body: string }> {
   for (const key of from) {
-    let opened: Awaited<ReturnType<typeof openItem>>
-    try {
-      opened = await openItem(key, row.vault, row.id, row.key, row.body, row.keyVersion)
-    } catch {
-      continue
-    }
+    const opened = await openedRow(key, row)
+    if (!opened) continue
     const envelope = await attachmentsUnder(opened.envelope, row.id, [opened.itemKey], itemKey)
     const at = { keyVersion, rev: opened.rev ?? row.rev }
     return await sealItem(to, row.vault, row.id, envelope, at, itemKey)
@@ -307,30 +280,6 @@ async function rotationOf(
     },
     renewed,
   }
-}
-async function versionsRenewed(
-  sharing: Sharing,
-  one: ItemRow,
-  from: readonly Uint8Array<ArrayBuffer>[],
-  to: Uint8Array<ArrayBuffer>,
-  itemKey: Uint8Array<ArrayBuffer>,
-): Promise<VersionRow[]> {
-  const kept: VersionRow[] = []
-  const { vault, id } = one
-  for (const version of await sharing.versions(vault, id)) {
-    for (const key of from) {
-      try {
-        const was = await openVersion(key, vault, id, version.rev, version.key, version.body)
-        const envelope = await attachmentsUnder(was.envelope, id, [was.itemKey], itemKey)
-        const sealed = await sealVersion(to, vault, id, version.rev, envelope, itemKey)
-        kept.push({ ...version, ...sealed })
-        break
-      } catch {
-        continue
-      }
-    }
-  }
-  return kept
 }
 async function itemRenewedLocally(
   sharing: Sharing,
@@ -374,7 +323,8 @@ async function rekeyedLocally(sharing: Sharing, vault: string, was: KeyAt, now: 
     if (!made) continue
     items.push(made.row)
     keys.set(one.id, made.itemKey)
-    versions.push(...(await versionsRenewed(sharing, one, from, now.key, made.itemKey)))
+    const old = await rows.versions(vault, one.id)
+    versions.push(...(await versionsUnder(old, from, now.key, vault, made.itemKey)))
   }
   await rows.write({ vaults: [row], items, versions, dropVersions: inside })
   await keepVaultBase(rows, vault, { rev: now.rev, meta: now.meta })
@@ -407,7 +357,7 @@ async function rotatedVault(sharing: Sharing, vault: string, gone: string | null
       const said = refusalOf(error)
       if (said?.error === NOT_EVERYONE) continue
       if (said?.error !== STALE) throw error
-      const current = currentOf(said.body)
+      const current = vaultRowIn(recordIn(said.body)?.current)
       if (current === null) throw error
       from = await startFrom(sharing, current)
     }

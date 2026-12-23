@@ -70,7 +70,6 @@ export interface Sharing {
   held: Held
   rows: unknown
   email: string
-  versions(vault: string, id: string): Promise<VersionRow[]>
 }
 export interface Kit {
   TestDevice: new (kdf: typeof FAST) => Device
@@ -182,14 +181,7 @@ export class Flow {
   }
   sharing(device: Device, who: Person): Sharing {
     if (!device.held) throw new Error('locked')
-    return {
-      api: this.apiOf(who),
-      held: device.held,
-      rows: device.rows,
-      email: who.email,
-      versions: (vault, id) =>
-        Promise.resolve(device.rows.versionRows.filter((one) => one.vault === vault && one.id === id).reverse()),
-    }
+    return { api: this.apiOf(who), held: device.held, rows: device.rows, email: who.email }
   }
   async deviceOf(who: Person): Promise<Device> {
     const device = new this.k.TestDevice(FAST)

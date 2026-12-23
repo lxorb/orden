@@ -1,13 +1,13 @@
-import { openItem, openVault, sealedRevOf, sealItem, sealVersion, unwrapVaultKey } from '@orden/pass/keys'
+import { openVault, sealedRevOf, sealItem, unwrapVaultKey } from '@orden/pass/keys'
 import type { Accepted, Changes, ItemRow as WireItem, VaultRow as WireVault } from '@orden/pass/wire'
 import type { Change, ItemRow, VaultRow, VersionRow } from './local'
 import { KEPT_AFTER_DELETE } from './local'
 import { rekeyed } from './rekey'
-import { itemOf, vaultOf, type Held, type HeldVault } from './rows'
+import { type Held, type HeldVault, itemOf, openedRow, sameContent, tombstoneOf, vaultOf, versionOf } from './rows'
 import { nothingShown, isShown, type Shown } from './shown'
 import type { SyncWorld } from './sync-world'
 import type { DeviceRows } from './synced'
-import { keepAccountKeyring, keepInvites, keepItemBase, keepKeyringBase, keepVaultBase } from './synced'
+import { baseOf, keepAccountKeyring, keepInvites, keepItemBase, keepKeyringBase, keepVaultBase } from './synced'
 import type { TrustReason } from './trust-problem'
 import { keptPin, vaultDistrust } from './vault-trust'
 
@@ -30,9 +30,6 @@ function isReplayed(local: string, incoming: string): boolean {
   if (kept === null) return false
   const sent = sealedRevOf(incoming)
   return sent === null || sent < kept
-}
-function sameContent(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
 }
 function deviceVaultOf(row: WireVault, key: string, pub: string, accepted: Accepted | null): VaultRow {
   return {
@@ -57,7 +54,7 @@ async function goneVault(doing: Applying, local: VaultRow): Promise<void> {
   const inside = (await rows.items()).filter((one) => one.vault === local.id && !one.deleted)
   const at = Date.now()
   for (const one of inside) {
-    doing.change.items.push({ ...one, key: '', body: '', at, pending: false, deleted: true })
+    doing.change.items.push({ ...tombstoneOf(one, at), rev: one.rev, pending: false })
     doing.change.dropVersions.push(one)
     await keepItemBase(rows, one.vault, one.id, null)
   }
@@ -82,17 +79,14 @@ async function resealed(
   )
   const made: ItemRow[] = []
   for (const one of waiting) {
-    try {
-      const opened = await openItem(from, vault, one.id, one.key, one.body, one.keyVersion)
-      const { envelope, itemKey } = opened
-      const at = { keyVersion: to.row.keyVersion, rev: opened.rev ?? one.rev }
-      const sealed = await sealItem(to.key, vault, one.id, envelope, at, itemKey)
-      const row = { ...one, key: sealed.key, body: sealed.body, keyVersion: to.row.keyVersion }
-      held.items.set(one.id, { key: itemKey, row })
-      made.push(row)
-    } catch {
-      continue
-    }
+    const opened = await openedRow(from, one)
+    if (!opened) continue
+    const { envelope, itemKey } = opened
+    const at = { keyVersion: to.row.keyVersion, rev: opened.rev ?? one.rev }
+    const { key, body } = await sealItem(to.key, vault, one.id, envelope, at, itemKey)
+    const row = { ...one, key, body, keyVersion: to.row.keyVersion }
+    held.items.set(one.id, { key: itemKey, row })
+    made.push(row)
   }
   return made
 }
@@ -173,28 +167,15 @@ async function versionOfOld(doing: Applying, held: Held, local: ItemRow, row: Wi
   const keys = old ? [box.key, old] : [box.key]
   const key = await rekeyed(keys, box.key, local.vault, local.id, local.key)
   if (key === null) return []
-  try {
-    const was = await openItem(box.key, local.vault, local.id, key, local.body, local.keyVersion)
-    const now = await openItem(box.key, row.vault, row.id, row.key, row.body, row.keyVersion)
-    if (sameContent(was.envelope.content, now.envelope.content)) return []
-    const { vault, id, rev, at } = local
-    const sealed = await sealVersion(box.key, vault, id, rev, was.envelope, was.itemKey)
-    return [{ vault, id, rev, at, ...sealed }]
-  } catch {
-    return []
-  }
+  const was = await openedRow(box.key, { ...local, key })
+  const now = await openedRow(box.key, row)
+  if (!was || !now || sameContent(was.envelope.content, now.envelope.content)) return []
+  return [await versionOf(box.key, local, local.rev, was)]
 }
 async function lastVersionOf(held: Held | null, local: ItemRow): Promise<VersionRow[]> {
   const box = held?.vaults.get(local.vault)
-  if (!box || local.body === '') return []
-  try {
-    const { vault, id, rev, at } = local
-    const was = await openItem(box.key, vault, id, local.key, local.body, local.keyVersion)
-    const sealed = await sealVersion(box.key, vault, id, rev, was.envelope, was.itemKey)
-    return [{ vault, id, rev, at, ...sealed }]
-  } catch {
-    return []
-  }
+  const was = box ? await openedRow(box.key, local) : null
+  return box && was ? [await versionOf(box.key, local, local.rev, was)] : []
 }
 async function forgottenHistory(doing: Applying): Promise<void> {
   const { rows } = doing.world
@@ -216,15 +197,7 @@ async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
   if (row.deleted) {
     if (!local || local.deleted) return
     doing.change.versions.push(...(await lastVersionOf(held, local)))
-    doing.change.items.push({
-      ...local,
-      rev: row.rev,
-      key: '',
-      body: '',
-      at: Date.now(),
-      pending: false,
-      deleted: true,
-    })
+    doing.change.items.push({ ...tombstoneOf(local, Date.now()), rev: row.rev, pending: false })
     await keepItemBase(rows, row.vault, row.id, null)
     if (held?.items.get(row.id)?.row.vault === row.vault) held.items.delete(row.id)
     doing.shown.goneItems.push({ vault: row.vault, id: row.id })
@@ -233,21 +206,12 @@ async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
   const next: ItemRow = { ...row, pending: false }
   if (local && held) doing.change.versions.push(...(await versionOfOld(doing, held, local, row)))
   doing.change.items.push(next)
-  await keepItemBase(rows, row.vault, row.id, {
-    rev: row.rev,
-    key: row.key,
-    body: row.body,
-    keyVersion: row.keyVersion,
-  })
+  await keepItemBase(rows, row.vault, row.id, baseOf(row))
   const box = held?.vaults.get(row.vault)
-  if (!held || !box) return
-  try {
-    const opened = await openItem(box.key, row.vault, row.id, row.key, row.body, row.keyVersion)
-    held.items.set(row.id, { key: opened.itemKey, row: next })
-    doing.shown.items.push(itemOf(next, opened.envelope))
-  } catch {
-    return
-  }
+  const opened = box ? await openedRow(box.key, row) : null
+  if (!held || !opened) return
+  held.items.set(row.id, { key: opened.itemKey, row: next })
+  doing.shown.items.push(itemOf(next, opened.envelope))
 }
 async function appliedKeyring(doing: Applying, changes: Changes): Promise<Pulled> {
   const { world } = doing

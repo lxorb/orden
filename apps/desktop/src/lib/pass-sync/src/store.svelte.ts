@@ -43,7 +43,6 @@ import {
   readKeyring,
   readMeta,
   readVaults,
-  readVersions,
   spendPinTry,
   write,
   writeDevice,
@@ -68,9 +67,7 @@ import {
   withMade,
   without,
 } from './rows'
-import type { LockWay, PassSettings } from './settings'
-import { keepSettings, readSettings, SETTINGS_KEY } from './settings'
-import type { InvitedRole, Sharing } from './share'
+import { keepSettings, readSettings, SETTINGS_KEY, type LockWay, type PassSettings } from './settings'
 import { codeOf, confirmedPerson, type Person } from './people'
 import {
   acceptedInvite,
@@ -79,10 +76,12 @@ import {
   handedOn,
   invitedMeta,
   invitedState,
+  type InvitedRole,
   memberPerson,
   personFor,
   removedMember,
   roleGiven,
+  type Sharing,
   trustBackfilled,
 } from './share'
 import type { Signed } from './share-call'
@@ -230,7 +229,7 @@ export class PassStore {
       const found = await this.openedBy(keyring, way)
       if (!found) return false
       const opened = await this.keptKeyring(keyring, found, way.password)
-      const all = await openAll(opened)
+      const all = await openAll(deviceRows, opened)
       if (session.aborted) return false
       this.hold(all.held, all.vaults, all.items)
       this.mustChangePassword = way.recovery !== undefined
@@ -462,8 +461,7 @@ export class PassStore {
     await this.changeAll([id], (envelope) => ({ ...envelope, used: at }))
   }
   async history(id: string): Promise<Item[]> {
-    const item = this.item(id)
-    return await openVersions(this.heldVault(item.vault), item.vault, id)
+    return await openVersions(deviceRows, this.heldVault(this.item(id).vault), id)
   }
   async restoreVersion(id: string, rev: number): Promise<Item> {
     const version = (await this.history(id)).find((one) => one.rev === rev)
@@ -583,13 +581,11 @@ export class PassStore {
   async deletedElsewhere(): Promise<Item[]> {
     const held = this.held()
     const after = Date.now() - KEPT_AFTER_DELETE
-    const gone = (await readItems()).filter(
-      (row) => row.deleted && !row.pending && row.at >= after && held.vaults.has(row.vault),
-    )
     const found: Item[] = []
-    for (const row of gone) {
+    for (const row of await readItems()) {
       const box = held.vaults.get(row.vault)
-      const [last] = box ? await openVersions(box, row.vault, row.id) : []
+      if (!box || !row.deleted || row.pending || row.at < after) continue
+      const [last] = await openVersions(deviceRows, box, row.id)
       if (last) found.push(last)
     }
     return found
@@ -643,7 +639,7 @@ export class PassStore {
       await this.forgetDevice()
       this.keyring = row
       this.conflict = false
-      const all = await openAll(opened)
+      const all = await openAll(deviceRows, opened)
       if (!session.aborted) this.hold(all.held, all.vaults, all.items)
       return true
     })
@@ -662,7 +658,7 @@ export class PassStore {
     const keyring = this.keyring?.keyring
     const opened = keyring ? await this.openedByPassword(keyring, password) : null
     if (!opened) return null
-    const all = await openAll(opened)
+    const all = await openAll(deviceRows, opened)
     return { opened, vaults: all.vaults, items: all.items }
   }
   private async movedSealed(from: Opened, to: Opened): Promise<void> {
@@ -680,7 +676,7 @@ export class PassStore {
   private async sharing(): Promise<Sharing> {
     const held = this.held()
     const { api, email } = await signed()
-    return { api, held, rows: deviceRows, email: emailOf(email), versions: readVersions }
+    return { api, held, rows: deviceRows, email: emailOf(email) }
   }
   private async keptKeyring(keyring: Keyring, found: Opened, password: string | undefined): Promise<Opened> {
     const signing = await withSigner(keyring, found)
@@ -880,7 +876,7 @@ export class PassStore {
   private async put(puts: readonly Put[]): Promise<Item[]> {
     if (!puts.length) return []
     const held = this.held()
-    const sealed = await sealPuts(held, puts, this.items)
+    const sealed = await sealPuts(deviceRows, held, puts, this.items)
     this.stillHeld(held)
     await write(sealed.change)
     for (const one of sealed.held) held.items.set(one.row.id, one)

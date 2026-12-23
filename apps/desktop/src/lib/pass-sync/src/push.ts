@@ -1,17 +1,17 @@
-import { openItem, openVault, sealedRevOf, sealItem, sealVault, sealVersion } from '@orden/pass/keys'
-import type { Envelope, VaultMeta } from '@orden/pass/types'
+import { openVault, sealedRevOf, sealItem, sealVault } from '@orden/pass/keys'
+import type { VaultMeta } from '@orden/pass/types'
 import type { ItemRow as WireItem } from '@orden/pass/wire'
 import type { ItemRow, KeyringRow, VaultRow, VersionRow } from './local'
 import { attachmentsUnder } from './item-keys'
 import { mergedEnvelope, mergedFields } from './merge'
 import { appliedItems } from './pull'
-import { itemOf, vaultOf, type HeldVault } from './rows'
+import { itemOf, openedRow, pendingRow, vaultOf, versionOf, type HeldVault } from './rows'
 import { nothingShown } from './shown'
 import type { Answer, Landed } from './sync'
 import { currentItem, currentKeyring, currentVault, NO_SUCH_ITEM, ROTATED, STALE } from './sync'
 import type { SyncWorld } from './sync-world'
-import type { ItemBase } from './synced'
 import {
+  baseOf,
   itemBaseOf,
   keepAccountKeyring,
   keepItemBase,
@@ -24,12 +24,6 @@ import {
 export type Pushed = 'pushed' | 'again' | 'conflict' | 'stuck'
 const TRIES = 3
 type Sent = 'sent' | 'again' | 'stuck'
-function key(vault: string, id: string): string {
-  return `${vault}\n${id}`
-}
-function baseOf(row: WireItem | ItemRow): ItemBase {
-  return { rev: row.rev, key: row.key, body: row.body, keyVersion: row.keyVersion }
-}
 async function pushedKeyring(world: SyncWorld): Promise<Pushed> {
   const { rows, api } = world
   let row = await rows.keyring()
@@ -197,26 +191,6 @@ async function settledTombstone(world: SyncWorld, sent: ItemRow, rev: number | n
   })
   return 'sent'
 }
-async function opened(
-  box: HeldVault,
-  row: { vault: string; id: string; key: string; body: string; keyVersion: number },
-): Promise<{ envelope: Envelope; itemKey: Uint8Array<ArrayBuffer> } | null> {
-  if (row.body === '') return null
-  try {
-    return await openItem(box.key, row.vault, row.id, row.key, row.body, row.keyVersion)
-  } catch {
-    return null
-  }
-}
-async function versionOf(
-  box: HeldVault,
-  row: WireItem | ItemRow,
-  rev: number,
-  was: { envelope: Envelope; itemKey: Uint8Array<ArrayBuffer> },
-): Promise<VersionRow> {
-  const sealed = await sealVersion(box.key, row.vault, row.id, rev, was.envelope, was.itemKey)
-  return { vault: row.vault, id: row.id, rev, at: row.at, ...sealed }
-}
 function nextRevOf(rev: number, ...bodies: string[]): number {
   return bodies.map((one) => (sealedRevOf(one) ?? 0) + 1).reduce((high, one) => Math.max(high, one), rev)
 }
@@ -230,31 +204,20 @@ async function mergedItem(world: SyncWorld, sent: ItemRow, current: WireItem): P
       await keepItemBase(rows, sent.vault, sent.id, { ...baseOf(current), key: '', body: '' })
       return { ...now, rev: current.rev + 1 }
     }
-    const mine = await opened(box, now)
-    const theirs = await opened(box, current)
+    const mine = await openedRow(box.key, now)
+    const theirs = await openedRow(box.key, current)
     if (!mine || !theirs) return null
     const base = await itemBaseOf(rows, sent.vault, sent.id)
-    const was = base ? await opened(box, { ...sent, ...base }) : null
+    const was = base ? await openedRow(box.key, { ...sent, ...base }) : null
     const merged = mergedEnvelope(was?.envelope ?? null, mine.envelope, theirs.envelope)
     const envelope = await attachmentsUnder(merged.envelope, sent.id, [mine.itemKey], theirs.itemKey)
     const rev = current.rev + 1
     const at = { keyVersion: box.row.keyVersion, rev: nextRevOf(rev, now.body, current.body) }
     const sealed = await sealItem(box.key, sent.vault, sent.id, envelope, at, theirs.itemKey)
-    const row: ItemRow = {
-      ...now,
-      rev,
-      key: sealed.key,
-      body: sealed.body,
-      keyVersion: box.row.keyVersion,
-      pending: true,
-      deleted: false,
-    }
-    const versions =
-      merged.lost === 'mine'
-        ? [await versionOf(box, now, current.rev, mine)]
-        : merged.lost === 'theirs'
-          ? [await versionOf(box, current, current.rev, theirs)]
-          : []
+    const row = pendingRow(sent, { rev, keyVersion: box.row.keyVersion, at: now.at }, sealed)
+    const versions: VersionRow[] = []
+    if (merged.lost === 'mine') versions.push(await versionOf(box.key, now, current.rev, mine))
+    if (merged.lost === 'theirs') versions.push(await versionOf(box.key, current, current.rev, theirs))
     await rows.write({ items: [row], versions })
     await keepItemBase(rows, sent.vault, sent.id, baseOf(current))
     held.items.set(row.id, { key: theirs.itemKey, row })
@@ -265,8 +228,8 @@ async function mergedItem(world: SyncWorld, sent: ItemRow, current: WireItem): P
 async function trashedOf(world: SyncWorld, row: ItemRow): Promise<boolean | undefined> {
   return await world.exclusive(async (held) => {
     const box = held?.vaults.get(row.vault)
-    const open = box ? await opened(box, row) : null
-    return open ? open.envelope.trashed !== null : undefined
+    const opened = box ? await openedRow(box.key, row) : null
+    return opened ? opened.envelope.trashed !== null : undefined
   })
 }
 async function pushedItem(world: SyncWorld, first: ItemRow): Promise<Sent> {
@@ -346,15 +309,14 @@ async function pushedItems(world: SyncWorld, gone: ReadonlySet<string>): Promise
     if (!row.deleted) continue
     const to = live.get(row.id)
     if (to && to.vault !== row.vault && !(await itemBaseOf(world.rows, to.vault, to.id))) {
-      moved.add(key(to.vault, to.id))
+      moved.add(row.id)
       all = worst(all, await pushedMove(world, row, to))
       continue
     }
     all = worst(all, await pushedTombstone(world, row))
   }
   for (const row of live.values()) {
-    if (moved.has(key(row.vault, row.id))) continue
-    all = worst(all, await pushedItem(world, row))
+    if (!moved.has(row.id)) all = worst(all, await pushedItem(world, row))
   }
   return all
 }

@@ -1,20 +1,21 @@
 import { newKey } from '@orden/pass/crypto'
 import { newEnvelope } from '@orden/pass/envelope'
 import type { KdfParams } from '@orden/pass/kdf'
-import {
-  newKeyring,
-  openItem,
-  openVault,
-  openWithPassword,
-  sealedRevOf,
-  sealItem,
-  sealVersion,
-  unwrapVaultKey,
-  withSigner,
-} from '@orden/pass/keys'
+import { newKeyring, openWithPassword, withSigner } from '@orden/pass/keys'
 import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
-import type { Change, ItemRow, KeyringRow, VaultRow, VersionRow } from './local'
-import { emptyHeld, envelopeOf, itemOf, newId, tombstoneOf, vaultOf, type Held } from './rows'
+import { refOf, type Change, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
+import {
+  emptyHeld,
+  envelopeOf,
+  type Held,
+  newId,
+  openAll,
+  type Put,
+  sealPuts,
+  tombstoneOf,
+  vaultOf,
+  withMade,
+} from './rows'
 import { shownAfter, type Shown } from './shown'
 import type { PassApi } from './sync'
 import type { SyncWorld } from './sync-world'
@@ -22,7 +23,6 @@ import type { DeviceRows } from './synced'
 import type { TrustProblem } from './trust-problem'
 import { madeVaultRow } from './vault-made'
 
-const at = (vault: string, id: string) => `${vault}\n${id}`
 class MemoryRows implements DeviceRows {
   keyringRow: KeyringRow | null = null
   readonly vaultRows = new Map<string, VaultRow>()
@@ -43,7 +43,7 @@ class MemoryRows implements DeviceRows {
     return Promise.resolve([...this.itemRows.values()].map((one) => ({ ...one })))
   }
   item(vault: string, id: string): Promise<ItemRow | null> {
-    const row = this.itemRows.get(at(vault, id))
+    const row = this.itemRows.get(refOf({ vault, id }))
     return Promise.resolve(row ? { ...row } : null)
   }
   versions(vault: string, id: string): Promise<VersionRow[]> {
@@ -56,7 +56,7 @@ class MemoryRows implements DeviceRows {
   }
   write(change: Change): Promise<void> {
     for (const row of change.vaults ?? []) this.vaultRows.set(row.id, { ...row })
-    for (const row of change.items ?? []) this.itemRows.set(at(row.vault, row.id), { ...row })
+    for (const row of change.items ?? []) this.itemRows.set(refOf(row), { ...row })
     for (const ref of change.dropVersions ?? []) {
       for (let index = this.versionRows.length - 1; index >= 0; index--) {
         const one = this.versionRows[index]
@@ -151,26 +151,7 @@ export class TestDevice {
         const was = this.rows.keyringRow
         await this.rows.writeKeyring({ keyring: signing.keyring, rev: was.rev, pending: true })
       }
-      const opened = signing.opened
-      const held = emptyHeld(opened)
-      const vaults: Vault[] = []
-      const items: Item[] = []
-      for (const row of this.rows.vaultRows.values()) {
-        if (row.deleted) continue
-        const key = await unwrapVaultKey(row.key, opened.pair, row.id)
-        held.vaults.set(row.id, { key, row })
-        vaults.push(vaultOf(row, await openVault(key, row.id, row.meta)))
-      }
-      for (const row of this.rows.itemRows.values()) {
-        const box = held.vaults.get(row.vault)
-        if (row.deleted || !box) continue
-        const was = await openItem(box.key, row.vault, row.id, row.key, row.body, row.keyVersion)
-        held.items.set(row.id, { key: was.itemKey, row })
-        items.push(itemOf(row, was.envelope))
-      }
-      this.held = held
-      this.vaults = vaults
-      this.items = items
+      Object.assign(this, await openAll(this.rows, signing.opened))
       return true
     } catch {
       return false
@@ -183,12 +164,12 @@ export class TestDevice {
   }
   async create(vault: string, content: Content): Promise<string> {
     const id = newId()
-    await this.put(vault, id, newEnvelope(content, Date.now()), null)
+    await this.put({ vault, id, envelope: newEnvelope(content, Date.now()), fresh: true })
     return id
   }
   async change(id: string, next: (envelope: Envelope) => Envelope): Promise<void> {
     const item = this.item(id)
-    await this.put(item.vault, id, next(envelopeOf(item)), item)
+    await this.put({ vault: item.vault, id, envelope: next(envelopeOf(item)) })
   }
   async remove(id: string): Promise<void> {
     const held = this.mustHold()
@@ -199,9 +180,7 @@ export class TestDevice {
     this.items = this.items.filter((item) => item.id !== id)
   }
   async move(id: string, vault: string): Promise<void> {
-    const item = this.item(id)
-    await this.remove(id)
-    await this.put(vault, id, envelopeOf(item), null)
+    await this.put({ vault, id, envelope: envelopeOf(this.item(id)) })
   }
   item(id: string): Item {
     const item = this.items.find((one) => one.id === id)
@@ -220,34 +199,11 @@ export class TestDevice {
     if (!this.held) throw new Error('locked')
     return this.held
   }
-  private async put(vault: string, id: string, envelope: Envelope, was: Item | null) {
+  private async put(put: Put): Promise<void> {
     const held = this.mustHold()
-    const box = held.vaults.get(vault)
-    if (!box) throw new Error('no such vault')
-    const before = held.items.get(id)
-    const rev = (before?.row.rev ?? 0) + 1
-    const last = sealedRevOf(before?.row.body ?? '') ?? 0
-    const at = { keyVersion: box.row.keyVersion, rev: Math.max(rev, last + 1) }
-    const sealed = await sealItem(box.key, vault, id, envelope, at, before?.key)
-    const row: ItemRow = {
-      vault,
-      id,
-      rev,
-      key: sealed.key,
-      body: sealed.body,
-      keyVersion: box.row.keyVersion,
-      at: Date.now(),
-      pending: true,
-      deleted: false,
-    }
-    const versions: VersionRow[] = []
-    if (was && before) {
-      const kept = await sealVersion(box.key, vault, id, before.row.rev, envelopeOf(was), before.key)
-      versions.push({ vault, id, rev: before.row.rev, at: before.row.at, ...kept })
-    }
-    await this.rows.write({ items: [row], versions })
-    held.items.set(id, { key: sealed.itemKey, row })
-    const item = itemOf(row, envelope)
-    this.items = [...this.items.filter((one) => one.id !== id), item]
+    const sealed = await sealPuts(this.rows, held, [put], this.items)
+    await this.rows.write(sealed.change)
+    for (const one of sealed.held) held.items.set(one.row.id, one)
+    this.items = withMade(this.items, sealed.made)
   }
 }
