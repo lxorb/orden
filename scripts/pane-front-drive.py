@@ -1,48 +1,12 @@
-"""Does the pane show the tab in front, on the screen? Windows and Linux.
-
-#2416. One pane holds two notes, a terminal that keeps printing and renaming itself, and two
-web tabs. The terminal paints its rows magenta and each page is one flat colour, so one pixel
-in the middle of the pane says which of them the screen shows; a note is none of those colours.
-
-Tabs are switched many times in a seeded order: told through the app, pressed on the tab strip
-after resting on the tab for a while or with the pointer slipping during the press, by
-Ctrl+Tab, and through the overview, opened by two taps of Alt and left by a window, by Escape
-or by two more taps, with a press on a tab right behind it. After each switch the drive waits for three things to agree with the tab the
-workspace says is in front: the tab the strip marks, the surfaces the pane has not hidden, and
-the colour on the screen. It fails when they do not agree within the time a switch may take,
-and says what the pane held.
-
-The drive types into the terminal only once its shell sits at its prompt, since a shell that is
-still starting may drop what was typed, and fails when the terminal does not paint. It ends every
-shell the app holds before it starts and before it leaves, as a held shell outlives the app.
-
-A press that leaves another tab in front, with the strip, the pane and the screen all on that
-tab, fails too (#2535), with the tabs the workspace had in front right after the press.
-
-    python scripts/pane-front-drive.py --exe <probe orden> --identifier <probe id> [--switches N] [--seed N]
-"""
 from __future__ import annotations
 import argparse
-import ctypes
-import http.server
 import importlib
 import json
-import os
-import pathlib
 import random
-import secrets
-import shutil
-import subprocess
-import sys
-import tempfile
-import threading
 import time
 from typing import Any, Callable
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import INNER, SHELL_ROWS, App, at_prompt, config_of, endpoint, forward, shells_ended  # noqa: E402
-import tab_press  # noqa: E402
+from native_app import SHELL_ROWS, App, Driven, Hand, at_prompt, box, run, shells_ended, to_screen
+import tab_press
 
 switch = importlib.import_module("web-switch-drive")
 PAGES = ("red", "green")
@@ -114,54 +78,19 @@ def named(pixel: tuple[int, int, int]) -> str:
     if all(abs(one - other) <= 40 for one, other in zip(pixel, TERMINAL)):
         return "terminal"
     return switch.named(pixel)
-class Pointer:
-    def __init__(self) -> None:
-        if sys.platform == "win32":
-            self.user32 = ctypes.WinDLL("user32", use_last_error=True)
-            self.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-            self.user32.mouse_event.argtypes = [ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_long, ctypes.c_size_t]
-            return
-        self.x11 = ctypes.CDLL("libX11.so.6")
-        self.test = ctypes.CDLL("libXtst.so.6")
-        self.x11.XOpenDisplay.restype = ctypes.c_void_p
-        self.x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
-        self.x11.XFlush.argtypes = [ctypes.c_void_p]
-        self.x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
-        self.x11.XKeysymToKeycode.restype = ctypes.c_ubyte
-        self.test.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
-        self.test.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
-        self.test.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
-        self.shown = self.x11.XOpenDisplay(os.environ.get("DISPLAY", ":0").encode())
-    def move(self, x: int, y: int) -> None:
-        if sys.platform == "win32":
-            self.user32.SetCursorPos(x, y)
-            return
-        self.test.XTestFakeMotionEvent(self.shown, -1, x, y, 0)
-        self.x11.XFlush(self.shown)
-    def button(self, down: bool) -> None:
-        if sys.platform == "win32":
-            self.user32.mouse_event(0x0002 if down else 0x0004, 0, 0, 0, 0)
-            return
-        self.test.XTestFakeButtonEvent(self.shown, 1, 1 if down else 0, 0)
-        self.x11.XFlush(self.shown)
+class Pointer(Hand):
     def keys(self, strokes: list[tuple[str, bool]], gap: float = 0.02) -> None:
         for name, down in strokes:
-            if sys.platform == "win32":
-                code = {"control": 0x11, "tab": 0x09, "alt": 0x12, "escape": 0x1B}[name]
-                self.user32.keybd_event(code, self.user32.MapVirtualKeyW(code, 0), 0 if down else 2, 0)
-            else:
-                sym = {"control": 0xFFE3, "tab": 0xFF09, "alt": 0xFFE9, "escape": 0xFF1B}[name]
-                self.test.XTestFakeKeyEvent(self.shown, self.x11.XKeysymToKeycode(self.shown, sym), 1 if down else 0, 0)
-                self.x11.XFlush(self.shown)
+            self.key(name, down)
             time.sleep(gap)
     def next_tab(self) -> None:
-        self.keys([("control", True), ("tab", True), ("tab", False), ("control", False)])
+        self.keys([("Control_L", True), ("Tab", True), ("Tab", False), ("Control_L", False)])
     def alt_alt(self) -> None:
-        self.keys([("alt", True), ("alt", False)], 0.03)
+        self.keys([("Alt_L", True), ("Alt_L", False)], 0.03)
         time.sleep(0.04)
-        self.keys([("alt", True), ("alt", False)], 0.03)
+        self.keys([("Alt_L", True), ("Alt_L", False)], 0.03)
     def escape(self) -> None:
-        self.keys([("escape", True), ("escape", False)])
+        self.keys([("Escape", True), ("Escape", False)])
 class Drive:
     def __init__(self, app: App, pid: int, tabs: dict[str, str], luck: random.Random) -> None:
         self.app, self.pid, self.tabs, self.luck = app, pid, tabs, luck
@@ -170,17 +99,17 @@ class Drive:
         self.wrong: list[str] = []
         self.unpressed: list[str] = []
         self.trail: list[str | None] = []
-        self.inner: dict[str, Any] = {}
+        self.on: Callable[[float, float], tuple[float, float]] = lambda x, y: (x, y)
         self.middle = (0, 0)
         self.away = (0, 0)
     def on_screen(self, x: float, y: float) -> tuple[int, int]:
-        return round(self.inner["x"] + x * self.inner["ratio"]), round(self.inner["y"] + y * self.inner["ratio"])
+        there = self.on(x, y)
+        return round(there[0]), round(there[1])
     def placed(self) -> None:
-        inner = self.app.eval(INNER)
         middle = self.app.eval(MIDDLE)
-        if not isinstance(inner, dict) or not isinstance(middle, dict):
-            raise SystemExit(f"the pane has no place on the screen: {inner} {middle}")
-        self.inner = inner
+        if not isinstance(middle, dict):
+            raise SystemExit(f"the pane has no place on the screen: {middle}")
+        self.on = to_screen(self.app)
         self.middle = self.on_screen(middle["x"], middle["y"])
         self.away = self.on_screen(middle["x"] * 1.2, middle["y"] * 1.3)
     def kind(self, name: str) -> str:
@@ -212,12 +141,12 @@ class Drive:
         self.pointer.move(x, y)
         if how == "rested":
             time.sleep(self.luck.choice([0.3, 0.7, 1.1]))
-        self.pointer.button(True)
+        self.pointer.press(True)
         time.sleep(0.02)
         if how == "slipped":
             self.pointer.move(x + self.luck.choice([2, 5, 8]), y + self.luck.choice([0, 1, 3]))
             time.sleep(0.03)
-        self.pointer.button(False)
+        self.pointer.press(False)
         time.sleep(0.02)
         self.pointer.move(*self.away)
         self.trail = []
@@ -243,9 +172,9 @@ class Drive:
             x, y = self.on_screen(one["x"], one["y"])
             self.pointer.move(x, y)
             time.sleep(0.05)
-            self.pointer.button(True)
+            self.pointer.press(True)
             time.sleep(0.03)
-            self.pointer.button(False)
+            self.pointer.press(False)
         elif way == "escape":
             self.pointer.escape()
         else:
@@ -316,18 +245,18 @@ class Drive:
         )
         return False
 def opened(app: App, url: str) -> dict[str, str]:
-    app.eval(
+    left = app.eval(
         "for (const one of document.querySelectorAll('button')) if (one.textContent.trim() === 'Keep running') one.click();"
-        " for (const tab of [...orden.workspace.tabs]) orden.workspace.close(tab.id, false); return true"
+        " const ids = orden.workspace.tabs.map((tab) => tab.id); for (const id of ids) orden.workspace.close(id, false); return ids"
     )
-    time.sleep(1)
+    if app.until(f"return !orden.workspace.tabs.some((tab) => {json.dumps(left)}.includes(tab.id)) || null", 20) is not True:
+        raise SystemExit(f"the tabs left by an earlier drive did not close: {left}")
     tabs: dict[str, str] = {}
     for name in ("note one", "note two"):
         tab = app.eval(f"orden.workspace.openBlank({json.dumps(name)}, {json.dumps('# ' + name + chr(10) + chr(10) + 'Words of ' + name + '.' + chr(10))}); return orden.workspace.activeTabId")
         if not isinstance(tab, str):
             raise SystemExit(f"{name} was not opened: {tab}")
         tabs[name] = tab
-        time.sleep(0.5)
     left = shells_ended(app.eval)
     if left:
         raise SystemExit(f"the shells {left} left by an earlier drive did not end")
@@ -355,103 +284,68 @@ def opened(app: App, url: str) -> dict[str, str]:
         if not isinstance(tab, str):
             raise SystemExit(f"the {name} tab was not opened: {tab}")
         tabs[name] = tab
-        live = app.until(f"orden.pages.of({json.dumps(tab)}).live && orden.pages.of({json.dumps(tab)}).shown ? true : null", 30)
-        if live is not True:
-            raise SystemExit(f"the {name} page never came up")
-        time.sleep(1.5)
+        box(app, tab)
     return tabs
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
+def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--switches", type=int, default=120)
     parser.add_argument("--seed", type=int, default=2416)
     parser.add_argument("--stop-at", type=int, default=3, help="how many wrong switches end the drive")
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    if sys.platform == "darwin":
-        print("this drive reads the screen on Windows and Linux only", flush=True)
-        return 0
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), switch.Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-pane-front-spaces-"))
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
-    wrong: list[str] = []
-    app: App | None = None
-    try:
-        app = endpoint(config, process.pid, secret, 8)
-        if app.until("orden.workspace && orden.workspace.activeSpace ? true : null", 90) is not True:
-            raise SystemExit("the app never answered")
-        time.sleep(2)
-        tabs = opened(app, url)
-        forward(app, process.pid)
-        time.sleep(1)
-        luck = random.Random(args.seed)
-        drive = Drive(app, process.pid, tabs, luck)
-        drive.placed()
-        names = list(tabs)
-        for name in names:
-            drive.told(name)
-            if not drive.settled(name, "told first", 0):
-                raise SystemExit(
-                    f"the drive cannot tell the tabs apart: {drive.wrong[-1]};"
-                    f" the middle of the pane reads {drive.column()} from top to bottom and the terminal holds {json.dumps(app.eval(HELD))}"
-                )
-        print(f"tabs {tabs}; the middle of the pane is at {drive.middle}", flush=True)
-        front = names[-1]
-        for step in range(1, args.switches + 1):
-            how = luck.choice(["told", "pressed", "pressed", "rested", "slipped", "keyed", "overview", "overview"])
-            to = luck.choice([one for one in names if one != front])
-            if step % 20 == 0:
-                forward(app, process.pid)
-            if how == "told":
-                went = drive.told(to)
-            elif how == "keyed":
-                went = drive.keyed()
-            elif how == "overview":
-                how, went = drive.overview()
-            else:
-                went = drive.pressed(to, how)
-            if went is None:
-                print(f"switch {step}: {how} to {to} found nothing to act on, so it is told", flush=True)
-                went = drive.told(to)
-            before = len(drive.wrong) + len(drive.unpressed)
-            if drive.settled(went, how, step):
-                front = went
-            else:
-                front = drive.front() or went
-                for one in (drive.wrong + drive.unpressed)[before:]:
-                    print(f"::error::{one}", flush=True)
-                if len(drive.wrong) + len(drive.unpressed) >= args.stop_at:
-                    break
-            time.sleep(luck.choice([0.0, 0.05, 0.2, 0.5]))
-            if step % 20 == 0:
-                bad = len(drive.wrong) + len(drive.unpressed)
-                print(f"switch {step}: {how} to {went}, fine so far" if not bad else f"switch {step}: {bad} wrong", flush=True)
-        wrong = drive.wrong
-        wrong.extend(f"{one} (#2535: a press on a tab wins over a page's keyboard)" for one in drive.unpressed)
-        said = app.eval("return (await orden.invoke('read_log')).split('\\n').filter((one) => / error /i.test(one) && !one.includes('ResizeObserver loop')).slice(-30)", 20)
-        if isinstance(said, list) and said:
-            print(f"the app's log: {json.dumps(said)[:6000]}", flush=True)
-        left = shells_ended(app.eval)
-        if left:
-            wrong.append(f"the shells {left} did not end, so they would run on beside the drives after this one")
-    finally:
-        if app is not None and process.poll() is None:
-            shells_ended(app.eval, 5)
-        ended(process)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    if not wrong:
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    site = app.site(switch.page)
+    app.start()
+    tabs = opened(app, site.url)
+    app.front()
+    luck = random.Random(args.seed)
+    drive = Drive(app, app.pid, tabs, luck)
+    drive.placed()
+    names = list(tabs)
+    for name in names:
+        drive.told(name)
+        if not drive.settled(name, "told first", 0):
+            raise SystemExit(
+                f"the drive cannot tell the tabs apart: {drive.wrong[-1]};"
+                f" the middle of the pane reads {drive.column()} from top to bottom and the terminal holds {json.dumps(app.eval(HELD))}"
+            )
+    print(f"tabs {tabs}; the middle of the pane is at {drive.middle}", flush=True)
+    front = names[-1]
+    for step in range(1, args.switches + 1):
+        how = luck.choice(["told", "pressed", "pressed", "rested", "slipped", "keyed", "overview", "overview"])
+        to = luck.choice([one for one in names if one != front])
+        if step % 20 == 0:
+            app.front()
+        if how == "told":
+            went = drive.told(to)
+        elif how == "keyed":
+            went = drive.keyed()
+        elif how == "overview":
+            how, went = drive.overview()
+        else:
+            went = drive.pressed(to, how)
+        if went is None:
+            print(f"switch {step}: {how} to {to} found nothing to act on, so it is told", flush=True)
+            went = drive.told(to)
+        before = len(drive.wrong) + len(drive.unpressed)
+        if drive.settled(went, how, step):
+            front = went
+        else:
+            front = drive.front() or went
+            for one in (drive.wrong + drive.unpressed)[before:]:
+                print(f"::error::{one}", flush=True)
+            if len(drive.wrong) + len(drive.unpressed) >= args.stop_at:
+                break
+        time.sleep(luck.choice([0.0, 0.05, 0.2, 0.5]))
+        if step % 20 == 0:
+            bad = len(drive.wrong) + len(drive.unpressed)
+            print(f"switch {step}: {how} to {went}, fine so far" if not bad else f"switch {step}: {bad} wrong", flush=True)
+    app.wrong.extend(drive.wrong)
+    app.wrong.extend(f"{one} (#2535: a press on a tab wins over a page's keyboard)" for one in drive.unpressed)
+    said = app.eval("return (await orden.invoke('read_log')).split('\\n').filter((one) => / error /i.test(one) && !one.includes('ResizeObserver loop')).slice(-30)", 20)
+    if isinstance(said, list) and said:
+        print(f"the app's log: {json.dumps(said)[:6000]}", flush=True)
+    left = shells_ended(app.eval)
+    if left:
+        app.wrong.append(f"the shells {left} did not end, so they would run on beside the drives after this one")
+    if not app.wrong:
         print(f"the pane showed the tab in front after each of {args.switches} switches", flush=True)
-    return 1 if wrong else 0
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, asked)

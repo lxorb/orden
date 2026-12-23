@@ -1,20 +1,14 @@
 from __future__ import annotations
-import argparse
 import contextlib
 import json
-import os
 import pathlib
 import queue
-import secrets
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
-from typing import Any, Callable
-from native_app import App, config_of, endpoint
-from fresh_app import ended, fresh
+from typing import Any
+from native_app import Driven, run, to_screen, waited
 
 WIDTH, HEIGHT = 1100, 720
 SETTLE = 25.0
@@ -39,40 +33,22 @@ def a_pdf(words: str) -> bytes:
         out += b"%010d 00000 n \n" % start
     out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
     return bytes(out)
-def waited(check: Callable[[], bool], seconds: float = SETTLE) -> bool:
-    until = time.monotonic() + seconds
-    while time.monotonic() < until:
-        if check():
-            return True
-        time.sleep(0.5)
-    return False
 class Windows:
     jobs: queue.Queue[Any] | None = None
     def __init__(self, pid: int) -> None:
         import ctypes
         from ctypes import wintypes
-        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
         from probe_app import main_window
         self.ctypes, self.wintypes = ctypes, wintypes
         self.user32 = ctypes.WinDLL("user32", use_last_error=True)
         self.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-        self.hwnd = 0
-        until = time.monotonic() + 60
-        while not self.hwnd and time.monotonic() < until:
-            self.hwnd = main_window(pid)
-            time.sleep(0.25)
+        self.hwnd = waited(lambda: main_window(pid) or None, 60)
         if not self.hwnd:
             raise SystemExit("the app showed no window")
         self.user32.ShowWindow(self.hwnd, 9)
         wide = self.user32.GetSystemMetrics(0)
         high = self.user32.GetSystemMetrics(1)
         self.user32.SetWindowPos(self.hwnd, None, 0, 0, min(WIDTH, wide - 160), min(HEIGHT, high - 80), 0x0004)
-    def origin(self, app: App) -> tuple[float, float, float]:
-        ctypes, wintypes = self.ctypes, self.wintypes
-        at = wintypes.POINT(0, 0)
-        self.user32.ClientToScreen(self.hwnd, ctypes.byref(at))
-        scale = float(app.eval("devicePixelRatio") or 1)
-        return at.x, at.y, scale
     def away(self) -> tuple[int, int]:
         width = self.user32.GetSystemMetrics(0)
         height = self.user32.GetSystemMetrics(1)
@@ -128,11 +104,11 @@ class Windows:
         over = threading.Event()
         class Source(COMObject):
             _com_interfaces_ = [IDropSource]
-            def QueryContinueDrag(self, this: Any, escape: int, keys: int) -> int:  # noqa: N802 - the interface's name
+            def QueryContinueDrag(self, this: Any, escape: int, keys: int) -> int:
                 if escape:
                     return 0x00040101
                 return 0x00040100 if let_go.is_set() else 0
-            def GiveFeedback(self, this: Any, effect: int) -> int:  # noqa: N802 - the interface's name
+            def GiveFeedback(self, this: Any, effect: int) -> int:
                 return 0x00040102
         item = ctypes.POINTER(IShellItem)()
         shell32.SHCreateItemFromParsingName(
@@ -210,11 +186,7 @@ class X11:
                 "TARGETS", "_NET_WM_PID", "ORDEN_TIME",
             ]
         }
-        self.top = None
-        until = time.monotonic() + 60
-        while self.top is None and time.monotonic() < until:
-            self.top = self.owned()
-            time.sleep(0.5)
+        self.top = waited(self.owned, 60)
         if self.top is None:
             raise SystemExit("the app showed no X window")
     def owned(self) -> Any:
@@ -223,36 +195,9 @@ class X11:
             if said and said.value and int(said.value[0]) == self.pid and one.get_attributes().map_state == self.X.IsViewable:
                 return one
         return None
-    def page(self) -> Any:
-        best, area = self.top, 0
-        stack = [self.top]
-        while stack:
-            one = stack.pop()
-            try:
-                kids = one.query_tree().children
-            except Exception:
-                continue
-            for kid in kids:
-                try:
-                    shape = kid.get_geometry()
-                    if kid.get_attributes().map_state != self.X.IsViewable:
-                        continue
-                except Exception:
-                    continue
-                if shape.width * shape.height > area:
-                    best, area = kid, shape.width * shape.height
-                stack.append(kid)
-        return best
-    def origin(self, app: App) -> tuple[float, float, float]:
-        page = self.page()
-        at = self.root.translate_coords(page, 0, 0)
-        scale = float(app.eval("devicePixelRatio") or 1)
-        return at.x, at.y, scale
-    def corner(self) -> tuple[int, int]:
+    def away(self) -> tuple[int, int]:
         shape = self.root.get_geometry()
         return shape.width - 20, shape.height - 20
-    def away(self) -> tuple[int, int]:
-        return self.corner()
     def target_at(self, x: int, y: int) -> Any:
         aware = self.atoms["XdndAware"]
         for one in reversed(self.root.query_tree().children):
@@ -397,17 +342,6 @@ app.run()
         from AppKit import NSScreen
         self.Quartz = Quartz
         self.screen = NSScreen.mainScreen().frame()
-        self.helper: subprocess.Popen[str] | None = None
-    def origin(self, app: App) -> tuple[float, float, float]:
-        inner = app.eval(
-            "const i = window.__TAURI_INTERNALS__;"
-            "const at = await i.invoke('plugin:window|inner_position', { label: 'main' });"
-            "const scale = await i.invoke('plugin:window|scale_factor', { label: 'main' });"
-            "return { x: at.x / scale, y: at.y / scale }"
-        )
-        if not isinstance(inner, dict) or "x" not in inner:
-            raise SystemExit(f"where the window is was not said: {inner}")
-        return inner["x"], inner["y"], 1.0
     def away(self) -> tuple[int, int]:
         return int(self.screen.size.width) - 60, int(self.screen.size.height) // 2
     def post(self, kind: int, at: tuple[float, float]) -> None:
@@ -478,96 +412,68 @@ BOX = (
     "return box.width > 4 && box.height > 4 ? {{ x: box.x + box.width * {along}, y: box.y + box.height / 2,"
     " under: document.elementFromPoint(box.x + box.width * {along}, box.y + box.height / 2)?.className?.toString().slice(0, 80) }} : null"
 )
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-outside-spaces-"))
-    outside = pathlib.Path(tempfile.mkdtemp(prefix="orden-outside-files-"))
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
-    wrong: list[str] = []
-    try:
-        app = endpoint(config, process.pid, secret)
-        if not waited(lambda: app.eval("!!orden.workspace") is True, 90):
-            raise SystemExit("the workspace never came up")
-        made = app.eval(
-            "if (!orden.workspace.spaces.length) await orden.workspace.addSpace('Dropped');"
-            "return orden.workspace.activeSpace ? orden.workspace.activeSpace.root : null",
-            60,
+def walk(app: Driven, _: object) -> None:
+    outside = app.folder("outside-files")
+    app.start()
+    print(f"space at {app.space('Dropped')}", flush=True)
+    app.eval("orden.workspace.openBlank('Here', '# Here\\n\\nSome words.'); return true")
+    screen = screen_of(app.pid)
+    if not waited(lambda: app.eval(NOTE_IN_FRONT) is True, 30):
+        app.wrong.append(f"the note never came to the front: {app.eval(NOTE_IN_FRONT)}")
+    print(f"tabs: {app.eval('return orden.workspace.tabs.map((one) => one.kind)')}", flush=True)
+    app.eval(WATCH)
+    def pdfs_in_space() -> list[str]:
+        said = app.eval(LISTED_PDFS)
+        return sorted(said) if isinstance(said, list) else [f"the space's list could not be read: {said}"]
+    def pages_tabs() -> int:
+        said = app.eval("return orden.workspace.tabs.filter((one) => one.kind === 'pages').length")
+        return said if isinstance(said, int) else -1
+    def dropped(name: str, selector: str, along: float = 0.5) -> tuple[str, str]:
+        path = outside / f"{name}.pdf"
+        path.write_bytes(a_pdf(f"Dropped on the {name}"))
+        boxes: list[Any] = [None]
+        def still() -> Any:
+            boxes.append(app.eval(BOX.format(selector=json.dumps(selector), along=along)))
+            return boxes[-1] if boxes[-1] == boxes[-2] else None
+        box = waited(still, 10)
+        if not isinstance(box, dict):
+            return "", f"{name}: there is no {selector} to drop on: {box}"
+        there = to_screen(app)(box["x"], box["y"])
+        end = (round(there[0]), round(there[1]))
+        app.eval("window.__outside = []; return true")
+        how = screen.drop(path, screen.away(), end)
+        seen = app.eval("return window.__outside")
+        print(f"{name}: at {end} over {box.get('under')!r}: {how}; the page saw {seen}", flush=True)
+        return path.name, ""
+    before = pages_tabs()
+    name, why = dropped("note", "[data-pane] .cm-content")
+    if why:
+        app.wrong.append(why)
+    elif not waited(lambda: pages_tabs() > before, SETTLE):
+        app.wrong.append(f"a PDF dropped on a note opened no notebook ({pages_tabs()} page tabs, {before} before)")
+    elif pdfs_in_space():
+        app.wrong.append(f"a PDF dropped on a note was put in the space: {pdfs_in_space()}")
+    else:
+        print("note: the PDF opened as a notebook and the space is untouched", flush=True)
+    before = pages_tabs()
+    name, why = dropped("strip", ".tabs", 0.92)
+    if why:
+        print(f"::notice::{why}", flush=True)
+    elif not waited(lambda: pages_tabs() > before, SETTLE):
+        app.wrong.append(f"a PDF dropped on the tab strip opened no notebook ({pages_tabs()} page tabs, {before} before)")
+    else:
+        print("strip: the PDF opened as a notebook", flush=True)
+    name, why = dropped("list", "[data-space-rest]")
+    if why:
+        app.wrong.append(why)
+    elif not waited(lambda: any(one.startswith(name.removesuffix(".pdf")) for one in pdfs_in_space()), SETTLE):
+        listed = app.eval(
+            "const tree = orden.workspace.tree;"
+            "return { root: orden.workspace.activeSpace?.root ?? null, tree: tree?.path ?? null,"
+            " names: (tree?.children ?? []).map((one) => one.name) }"
         )
-        if not isinstance(made, str):
-            raise SystemExit(f"no space: {made}")
-        root = pathlib.Path(made)
-        print(f"space at {root}", flush=True)
-        app.eval("orden.workspace.openBlank('Here', '# Here\\n\\nSome words.'); return true")
-        screen = screen_of(process.pid)
-        time.sleep(3)
-        if not waited(lambda: app.eval(NOTE_IN_FRONT) is True, 30):
-            wrong.append(f"the note never came to the front: {app.eval(NOTE_IN_FRONT)}")
-        print(f"tabs: {app.eval('return orden.workspace.tabs.map((one) => one.kind)')}", flush=True)
-        app.eval(WATCH)
-        def pdfs_in_space() -> list[str]:
-            said = app.eval(LISTED_PDFS)
-            return sorted(said) if isinstance(said, list) else [f"the space's list could not be read: {said}"]
-        def pages_tabs() -> int:
-            said = app.eval("return orden.workspace.tabs.filter((one) => one.kind === 'pages').length")
-            return said if isinstance(said, int) else -1
-        def dropped(name: str, selector: str, along: float = 0.5) -> tuple[str, str]:
-            path = outside / f"{name}.pdf"
-            path.write_bytes(a_pdf(f"Dropped on the {name}"))
-            box = app.eval(BOX.format(selector=json.dumps(selector), along=along))
-            if not isinstance(box, dict):
-                return "", f"{name}: there is no {selector} to drop on: {box}"
-            left, top, scale = screen.origin(app)
-            end = (round(left + box["x"] * scale), round(top + box["y"] * scale))
-            app.eval("window.__outside = []; return true")
-            how = screen.drop(path, screen.away(), end)
-            seen = app.eval("return window.__outside")
-            print(f"{name}: at {end} over {box.get('under')!r}: {how}; the page saw {seen}", flush=True)
-            return path.name, ""
-        before = pages_tabs()
-        name, why = dropped("note", "[data-pane] .cm-content")
-        if why:
-            wrong.append(why)
-        elif not waited(lambda: pages_tabs() > before):
-            wrong.append(f"a PDF dropped on a note opened no notebook ({pages_tabs()} page tabs, {before} before)")
-        elif pdfs_in_space():
-            wrong.append(f"a PDF dropped on a note was put in the space: {pdfs_in_space()}")
-        else:
-            print("note: the PDF opened as a notebook and the space is untouched", flush=True)
-        before = pages_tabs()
-        name, why = dropped("strip", ".tabs", 0.92)
-        if why:
-            print(f"::notice::{why}", flush=True)
-        elif not waited(lambda: pages_tabs() > before):
-            wrong.append(f"a PDF dropped on the tab strip opened no notebook ({pages_tabs()} page tabs, {before} before)")
-        else:
-            print("strip: the PDF opened as a notebook", flush=True)
-        name, why = dropped("list", "[data-space-rest]")
-        if why:
-            wrong.append(why)
-        elif not waited(lambda: any(one.startswith(name.removesuffix(".pdf")) for one in pdfs_in_space())):
-            listed = app.eval(
-                "const tree = orden.workspace.tree;"
-                "return { root: orden.workspace.activeSpace?.root ?? null, tree: tree?.path ?? null,"
-                " names: (tree?.children ?? []).map((one) => one.name) }"
-            )
-            wrong.append(f"a PDF dropped on the file list did not land in the space: {pdfs_in_space()}; the list: {listed}")
-        else:
-            print(f"list: the PDF landed in the space: {pdfs_in_space()}", flush=True)
-    finally:
-        ended(process)
-        shutil.rmtree(spaces, ignore_errors=True)
-        shutil.rmtree(outside, ignore_errors=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+        app.wrong.append(f"a PDF dropped on the file list did not land in the space: {pdfs_in_space()}; the list: {listed}")
+    else:
+        print(f"list: the PDF landed in the space: {pdfs_in_space()}", flush=True)
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk)

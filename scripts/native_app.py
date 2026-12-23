@@ -7,6 +7,7 @@ import os
 import pathlib
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import IO, Any
 from fresh_app import ended, fresh, places
 import crash_told
 
@@ -417,21 +418,26 @@ BOX = (
     " return one?.shown && one.sent?.visible && !one.sent.away && one.sent.pane.x + one.sent.pane.width <= innerWidth + 1 ? one.sent.pane : null"
 )
 Point = tuple[float, float]
-Answer = Callable[[http.server.BaseHTTPRequestHandler], tuple[int, dict[str, str], bytes]]
+Answer = Callable[[http.server.BaseHTTPRequestHandler], tuple[int, dict[str, str], bytes | Iterator[bytes]]]
+def free_port() -> int:
+    with socket.socket() as one:
+        one.bind(("127.0.0.1", 0))
+        return int(one.getsockname()[1])
 class Site:
-    def __init__(self, page: bytes | Answer) -> None:
-        self.said: list[Any] = []
-        said = self.said
+    def __init__(self, page: bytes | Answer, said: list[Any] | None = None) -> None:
+        self.said = said = [] if said is None else said
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_: Any) -> None:
                 pass
             def do_GET(self) -> None:
                 status, headers, body = (200, {}, page) if isinstance(page, bytes) else page(self)
                 self.send_response(status)
-                for name, value in {"content-type": "text/html; charset=utf-8", "content-length": str(len(body)), **headers}.items():
+                for name, value in {"content-type": "text/html; charset=utf-8", **({"content-length": str(len(body))} if isinstance(body, bytes) else {}), **headers}.items():
                     self.send_header(name, value)
                 self.end_headers()
-                self.wfile.write(body)
+                for part in [body] if isinstance(body, bytes) else body:
+                    self.wfile.write(part)
+                    self.wfile.flush()
             def do_POST(self) -> None:
                 said.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
                 self.send_response(204)
@@ -439,36 +445,85 @@ class Site:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+    def heard(self, kind: str, since: int = 0, seconds: float = 5) -> bool:
+        return bool(waited(lambda: any(one["kind"] == kind for one in self.said[since:]), seconds, 0.05))
 class Driven(App):
-    def __init__(self, exe: pathlib.Path, identifier: str) -> None:
-        if "probe" not in identifier:
+    def __init__(self, exe: pathlib.Path, identifier: str, real: bool = False) -> None:
+        real = real and os.environ.get("GITHUB_ACTIONS") == "true"
+        if "probe" not in identifier and not real:
             raise SystemExit(f"{identifier} is not a probe identifier")
         super().__init__(0, secrets.token_hex(32), config=config_of(identifier))
-        fresh(config_of(identifier))
-        self.exe, self.wrong = exe, list[str]()
+        fresh(config_of(identifier), real=real)
+        self.exe, self.cwd, self.wrong = exe, exe.parent, list[str]()
+        self.under: list[str] = []
+        self.output: IO[bytes] | None = None
         self.ends: list[Callable[[], object]] = []
         self.env = {**os.environ, "ORDEN_SPACES_DIR": str(self.folder("spaces"))}
     def folder(self, name: str) -> pathlib.Path:
         made = pathlib.Path(tempfile.mkdtemp(prefix=f"orden-{name}-"))
         self.ends.append(lambda: shutil.rmtree(made, ignore_errors=True))
         return made
-    def site(self, page: bytes | Answer) -> Site:
-        made = Site(page)
+    def site(self, page: bytes | Answer, said: list[Any] | None = None) -> Site:
+        made = Site(page, said)
         self.ends.append(made.server.shutdown)
         return made
-    def start(self, *args: str) -> None:
+    def arm(self) -> None:
         assert self.config is not None
         (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": self.secret, "eval": True}), encoding="utf-8")
-        process = subprocess.Popen([str(self.exe), *args], env=self.env, cwd=str(self.exe.parent))
+    def spawn(self, *args: str) -> subprocess.Popen[bytes]:
+        process = subprocess.Popen([*self.under, str(self.exe), *args], env=self.env, cwd=str(self.cwd), stdout=self.output, stderr=self.output, start_new_session=sys.platform != "win32")
         self.ends.append(lambda: ended(process))
-        self.process = process
-        up = endpoint(self.config, process.pid, self.secret, self.patience)
+        return process
+    def reach(self, pid: int) -> None:
+        assert self.config is not None
+        up = endpoint(self.config, pid, self.secret, self.patience)
         self.port, self.pid = up.port, up.pid
+    def after(self, pid: int) -> int | None:
+        assert self.config is not None
+        try:
+            up = int(json.loads((self.config / "automation.json").read_text(encoding="utf-8")).get("pid") or 0)
+        except (OSError, ValueError):
+            return None
+        return up if up not in (0, pid) else None
+    def start(self, *args: str) -> None:
+        self.arm()
+        self.process = self.spawn(*args)
+        self.reach(self.process.pid)
         self.front()
+        self.launched()
+        mine = self.process
+        self.ends.append(lambda: shells_ended(self.eval, 5) if mine.poll() is None else None)
+    def space(self, name: str) -> str:
+        self.eval(f"if (!orden.workspace.spaces.length) await orden.workspace.addSpace({json.dumps(name)}); return true", 60)
+        root = self.until("const ws = orden.workspace, root = ws.activeSpace?.root; return root && ws.tree && ws.tree.path === root ? root : null", 60)
+        if not isinstance(root, str):
+            raise SystemExit(f"the app showed no space: {root}")
+        return root
+    def log(self) -> tuple[pathlib.Path, int]:
+        folder = self.eval("return await window.__TAURI_INTERNALS__.invoke('log_dir')", 20)
+        if not isinstance(folder, str):
+            raise SystemExit(f"the app named no log: {folder}")
+        return pathlib.Path(folder), pathlib.Path(folder).stat().st_size if pathlib.Path(folder).is_file() else 0
+    def spells(self, asked: list[str]) -> None:
+        if (said := self.eval(f"await window.__TAURI_INTERNALS__.invoke('spell_languages', {{ languages: {json.dumps(asked)} }}); return true", 30)) is not True:
+            raise SystemExit(f"the engine was not asked for other dictionaries: {said}")
+    def dictionaries(self) -> list[Any]:
+        assert self.config is not None
+        found = []
+        for path in sorted(self.config.rglob("Preferences")):
+            try:
+                found.append(json.loads(path.read_text(encoding="utf-8")).get("spellcheck", {}).get("dictionaries"))
+            except (OSError, ValueError):
+                continue
+        return found
+    def launched(self) -> None:
         if self.until(LAUNCHED, 90) is not True:
             raise SystemExit("the app never finished its launch")
+    def reload(self) -> None:
+        self.eval("window.__leaving = true; requestAnimationFrame(() => location.reload()); return true", 5)
+        self.launched()
     def front(self) -> None:
-        forward(self, self.process.pid)
+        forward(self, self.pid)
     def opened(self, url: str) -> str:
         tab = self.eval(f"orden.workspace.openPage({json.dumps(url)}); return orden.workspace.activeTabId")
         if not isinstance(tab, str):
@@ -488,6 +543,7 @@ def to_screen(app: App) -> Callable[[float, float], Point]:
     return lambda x, y: (inner["x"] + x * inner["ratio"], inner["y"] + y * inner["ratio"])
 def middle(box: dict[str, float]) -> Point:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+WINDOWS_KEYS = {"Control_L": 0x11, "Tab": 0x09, "Alt_L": 0x12, "Escape": 0x1B}
 class Hand:
     def __init__(self) -> None:
         if sys.platform == "win32":
@@ -556,7 +612,7 @@ class Hand:
             self.x.XFlush(self.d)
     def key(self, letter: str, down: bool, held: int = 0) -> None:
         if sys.platform == "win32":
-            vk = ord(letter.upper())
+            vk = WINDOWS_KEYS.get(letter) or ord(letter.upper())
             self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=0 if down else 0x2, time=0, extra=0)
         elif sys.platform == "darwin":
             code = "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
@@ -584,20 +640,23 @@ class Hand:
     def glide(self, start: Point, end: Point, steps: int = 12) -> None:
         for one in paced(steps + 1):
             self.move(start[0] + (end[0] - start[0]) * one / steps, start[1] + (end[1] - start[1]) * one / steps)
-def run(walk: Callable[[Driven, argparse.Namespace], object], more: Callable[[argparse.ArgumentParser], object] = lambda _: None) -> None:
+def run(walk: Callable[[Driven, argparse.Namespace], object], more: Callable[[argparse.ArgumentParser], object] = lambda _: None, real: Callable[[argparse.Namespace], bool] = lambda _: False) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
     parser.add_argument("--identifier", required=True)
     more(parser)
     args = parser.parse_args()
-    app = Driven(args.exe, args.identifier)
+    app = Driven(args.exe, args.identifier, real(args))
     try:
         walk(app, args)
     except SystemExit as why:
         app.wrong.append(str(why))
     finally:
         for end in reversed(app.ends):
-            end()
+            try:
+                end()
+            except Exception as why:
+                app.wrong.append(f"the drive did not end cleanly: {type(why).__name__}: {why}")
         for one in app.wrong:
             print(f"::error::{one}", flush=True)
     print("wrong" if app.wrong else "nothing was wrong", flush=True)

@@ -96,6 +96,12 @@ class Session:
             if "method" in said:
                 self.events.append(said)
         return {"error": "no answer"}
+    def ended(self, method: str, event: str, seconds: float = 10) -> None:
+        self._last += 1
+        self._socket.send(json.dumps({"id": self._last, "method": method, "params": {}}))
+        self._socket.sock.settimeout(seconds)
+        while json.loads(self._socket.receive()).get("method") != event:
+            pass
     def listen(self, seconds: float) -> None:
         until = time.monotonic() + seconds
         while time.monotonic() < until:
@@ -121,6 +127,18 @@ class Session:
         return made.get("executionContextId")
     def close(self) -> None:
         self._socket.close()
+WINDOW = ("http://tauri.localhost/", "tauri://localhost/")
+def crash(debug: int, *addresses: str) -> None:
+    for target in targets(debug):
+        if target.get("type") == "page" and (target.get("url") or "").startswith(addresses):
+            tools = Session(target)
+            try:
+                tools.call("Inspector.enable")
+                tools.ended("Page.crash", "Inspector.targetCrashed")
+            finally:
+                tools.close()
+            return
+    raise SystemExit(f"no page at {addresses} among {[one.get('url') for one in targets(debug)]}")
 def thrown(events: list[dict]) -> list[str]:
     out: list[str] = []
     for one in events:

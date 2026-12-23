@@ -1,42 +1,15 @@
-"""Does every terminal Orden opens show its shell? Linux, macOS and Windows.
-
-#2129. Each round:
-
-1. a terminal opened right after a reload sits at its prompt;
-2. a shell started at the size of its tab for a page that never read a word of it, as when the page
-   reloads while the shell starts, sits at its prompt once a terminal takes it up;
-3. terminals opened one right after another each sit at their prompt.
-
-Then, in the first shell, a command counts on in a terminal while Orden is quit as a person quits it,
-and again while Orden and every process under it are ended by force (lxorb/orden-issues#2326):
-
-4. the count goes on while Orden is closed, and Orden opened again shows it going on in the same shell.
-
-    python scripts/terminal-start-drive.py --exe <probe orden> --identifier <probe id> --out <folder> [--rounds N] [--shell powershell|cmd|zsh|<path>|every]
-
---shell every drives each shell the app offers, but terminal multiplexers such as tmux.
-
-With --setup, on Windows, --exe is the installed program and only the counting is driven: the count goes
-on in the same shell while that setup updates the app it runs from, and an uninstall ends the shell and
-takes away the programs that held it (lxorb/orden-issues#2152).
-"""
 from __future__ import annotations
 import argparse
 import json
 import os
 import pathlib
-import secrets
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Callable
 from typing import Any
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh, places  # noqa: E402
-from native_app import SHELL_ROWS, App, at_prompt, config_of, endpoint, quit_as_a_person, shells_ended, waited  # noqa: E402
+from fresh_app import ended, places
+from native_app import SHELL_ROWS, App, Driven, at_prompt, quit_as_a_person, run, shells_ended, waited
 
 WINDOWS = sys.platform == "win32"
 SHELLS = {"posix": os.environ.get("SHELL") or "/bin/bash", "powershell": "powershell", "cmd": "cmd"}
@@ -55,12 +28,6 @@ def check(ok: bool, words: str) -> bool:
     if not ok:
         failures.append(words)
     return ok
-def reloaded(app: App) -> None:
-    app.eval("setTimeout(() => location.reload(), 50); return true")
-    time.sleep(1.5)
-    if not app.until("return !!orden.workspace?.activeSpace || null", 60):
-        raise SystemExit("the app never came back after a reload")
-    time.sleep(1)
 def opened(app: App, shell: str, folder: pathlib.Path, key: str) -> str:
     said = app.eval(
         "const ws = orden.workspace;"
@@ -89,8 +56,8 @@ def closed(app: App) -> None:
     app.eval("const ws = orden.workspace; for (const tab of ws.tabs.filter((one) => one.kind === 'terminal')) ws.close(tab.id, false); return true")
     left = shells_ended(app.eval)
     check(not left, f"the round's shells end ({left})")
-def after_reload(app: App, shell: str, folder: pathlib.Path, lap: int) -> None:
-    reloaded(app)
+def after_reload(app: Driven, shell: str, folder: pathlib.Path, lap: int) -> None:
+    app.reload()
     tab = opened(app, shell, folder, f"start-reload-{lap}")
     check(prompted(app, tab) is not None, f"{lap}.1 {shell}: a terminal opened right after a reload sits at its prompt ({rows(app)})")
 def listed(app: App, key: str) -> dict[str, Any]:
@@ -147,36 +114,34 @@ def over_a_while(counted: Callable[[], int]) -> tuple[int, int]:
     at = counted()
     time.sleep(3)
     return at, counted()
-def updated(setup: pathlib.Path, process: subprocess.Popen[bytes]) -> None:
+def updated(app: Driven, setup: pathlib.Path) -> None:
     update = subprocess.Popen([str(setup), "/P", "/UPDATE"])
-    ended(process)
+    ended(app.process)
     code = update.wait(240)
     check(code == 0, f"4. update: the setup finishes with 0 ({code})")
-def uninstalled(exe: pathlib.Path, holders: pathlib.Path, counted: Callable[[], int], process: subprocess.Popen[bytes]) -> None:
+def uninstalled(app: Driven, holders: pathlib.Path, counted: Callable[[], int]) -> None:
     there = [one.name for one in holders.glob("*.exe")]
     check(len(there) == 1, f"5. one program holds the terminals ({there})")
-    ended(process)
-    subprocess.run([str(exe.parent / "uninstall.exe"), "/S"], check=True)
-    check(bool(waited(lambda: not exe.exists() and not holders.exists(), 120)), "5. uninstalled, the app and the programs that held its terminals are gone")
+    ended(app.process)
+    subprocess.run([str(app.exe.parent / "uninstall.exe"), "/S"], check=True)
+    check(bool(waited(lambda: not app.exe.exists() and not holders.exists(), 120)), "5. uninstalled, the app and the programs that held its terminals are gone")
     at, later = over_a_while(counted)
     check(later == at, f"5. uninstalled, no shell runs on ({at}, then {later})")
-def kept(launch: Callable[[], App], running: list[subprocess.Popen[bytes]], shell: str, folder: pathlib.Path, how: str, setup: pathlib.Path | None = None) -> None:
-    app = launch()
-    key = f"kept-{how}"
-    counted = counting(app, shell, folder, how)
+def kept(app: Driven, shell: str, folder: pathlib.Path, how: str, setup: pathlib.Path | None = None) -> None:
+    app.start()
+    key, counted = f"kept-{how}", counting(app, shell, folder, how)
     before = listed(app, key)["shell"]
     app.eval("await orden.workspace.writesSettled?.(); return true")
     time.sleep(1)
-    process = running.pop()
     if setup is not None:
-        updated(setup, process)
+        updated(app, setup)
     if how == "quit":
-        why = quit_as_a_person(process)
+        why = quit_as_a_person(app.process)
         check(why is None, f"4. {how}: the app ends ({why})")
-    ended(process)
+    ended(app.process)
     at, later = over_a_while(counted)
     check(later > at, f"4. {how}: the count goes on while the app is closed ({at}, then {later})")
-    app = launch()
+    app.start()
     again = app.until(
         "const ws = orden.workspace; const tab = ws.tabs.find((one) => one.kind === 'terminal' && JSON.parse(one.doc || '{}').key === "
         + json.dumps(key)
@@ -189,7 +154,7 @@ def kept(launch: Callable[[], App], running: list[subprocess.Popen[bytes]], shel
     after = listed(app, key)["shell"]
     check(before == after, f"4. {how}: it is the same shell ({before}, then {after})")
     closed(app)
-    ended(running.pop(), gentle=True)
+    ended(app.process, gentle=True)
 def program(shell: str) -> str:
     name = pathlib.PureWindowsPath(shell).name if WINDOWS else pathlib.PurePosixPath(shell).name
     return name.lower().removesuffix(".exe")
@@ -209,71 +174,33 @@ def chosen(app: App, asked: str) -> list[str]:
     if not named:
         raise SystemExit(f"the app offers no shell {asked}")
     return named[:1]
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
+def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--shell", default="powershell" if WINDOWS else "posix")
     parser.add_argument("--setup", type=pathlib.Path)
-    args = parser.parse_args()
-    real = args.setup is not None and os.environ.get("GITHUB_ACTIONS") == "true"
-    if "probe" not in args.identifier and not real:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
-    config = config_of(args.identifier)
-    fresh(config, real=real)
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-start-spaces-"))
-    folder = pathlib.Path(tempfile.mkdtemp(prefix="orden-start-"))
-    log = open(args.out / "app.log", "wb")
-    running: list[subprocess.Popen[bytes]] = []
-    app: App | None = None
-    def launch() -> App:
-        nonlocal app
-        secret = secrets.token_hex(32)
-        (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-        process = subprocess.Popen(
-            [str(args.exe)],
-            env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)},
-            cwd=str(args.exe.parent),
-            stdout=log,
-            stderr=subprocess.STDOUT,
-        )
-        running.append(process)
-        app = endpoint(config, process.pid, secret, 30)
-        if not app.until("return !!orden.workspace?.activeSpace", 90):
-            raise SystemExit("the app never opened a space")
-        return app
-    try:
-        app = launch()
-        left = shells_ended(app.eval)
-        if left:
-            raise SystemExit(f"the shells {left} left by an earlier drive did not end")
-        shells = chosen(app, args.shell)
-        for one, shell in enumerate(shells if args.setup is None else []):
-            print(f"\n{shell}", flush=True)
-            for lap in range(one * args.rounds + 1, (one + 1) * args.rounds + 1):
-                after_reload(app, shell, folder, lap)
-                unread(app, shell, folder, lap)
-                at_once(app, shell, folder, lap)
-                closed(app)
-        ended(running.pop(), gentle=True)
-        for how in ("quit", "forced") if args.setup is None else ("update",):
-            kept(launch, running, shells[0], folder, how, args.setup)
-        if args.setup is not None:
-            counted = counting(launch(), shells[0], folder, "uninstall")
-            uninstalled(args.exe, places(args.identifier)["local data"] / "holder", counted, running.pop())
-    finally:
-        for process in running:
-            if app is not None and process.poll() is None:
-                shells_ended(app.eval, 5)
-            ended(process, gentle=True)
-        log.close()
-        shutil.rmtree(folder, ignore_errors=True)
-        shutil.rmtree(spaces, ignore_errors=True)
-    (args.out / "results.json").write_text(json.dumps({"failures": failures}, indent=2), encoding="utf-8")
-    print(f"\n{'FAILED ' + str(len(failures)) if failures else 'every terminal showed its shell'}", flush=True)
-    return 1 if failures else 0
+    folder = app.folder("start")
+    app.output = open(args.out / "app.log", "wb")
+    app.start()
+    if left := shells_ended(app.eval):
+        raise SystemExit(f"the shells {left} left by an earlier drive did not end")
+    shells = chosen(app, args.shell)
+    for one, shell in enumerate(shells if args.setup is None else []):
+        print(f"\n{shell}", flush=True)
+        for lap in range(one * args.rounds + 1, (one + 1) * args.rounds + 1):
+            after_reload(app, shell, folder, lap)
+            unread(app, shell, folder, lap)
+            at_once(app, shell, folder, lap)
+            closed(app)
+    ended(app.process, gentle=True)
+    for how in ("quit", "forced") if args.setup is None else ("update",):
+        kept(app, shells[0], folder, how, args.setup)
+    if args.setup is not None:
+        app.start()
+        uninstalled(app, places(args.identifier)["local data"] / "holder", counting(app, shells[0], folder, "uninstall"))
+    app.wrong += failures
+    print(f"\n{f'FAILED {len(failures)}' if failures else 'every terminal showed its shell'}", flush=True)
 if __name__ == "__main__":
-    sys.exit(main())
+    run(walk, asked, lambda args: args.setup is not None)

@@ -32,8 +32,7 @@ function answers(name: string, seen = new Set<string>()): boolean {
 }
 describe('a drive CI runs on a fresh profile', () => {
   test('is found', () => {
-    expect(launchers).toContain('outside-drop-drive.py')
-    expect(launchers).toContain('web-tab-drive.py')
+    expect(launchers).toContain('native_app.py')
   })
   test('answers the first-start crash-report question as soon as the app answers', () => {
     expect(launchers.filter((name) => !answers(name))).toEqual([])
