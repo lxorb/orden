@@ -3,6 +3,7 @@ import CircleDot from 'lucide/dist/esm/icons/circle-dot.mjs'
 import Download from 'lucide/dist/esm/icons/download.mjs'
 import Shapes from 'lucide/dist/esm/icons/shapes.mjs'
 import Upload from 'lucide/dist/esm/icons/upload.mjs'
+import { sayNotice } from '@orden/contracts'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { time } from './time.svelte'
 
@@ -29,6 +30,13 @@ export function trackingMenu(): MenuEntry[] {
     DIVIDER,
     { label: 'Export as CSV', icon: Download, run: () => void keeping().then((one) => one.exportCsv()) },
     { label: 'Export as JSON', icon: Download, run: () => void keeping().then((one) => one.exportJson()) },
-    { label: 'Import', icon: Upload, run: () => void keeping().then((one) => one.importJson()) },
+    {
+      label: 'Import',
+      icon: Upload,
+      run: () =>
+        void keeping()
+          .then((one) => one.importJson())
+          .then((said) => said && sayNotice(said)),
+    },
   ]
 }
