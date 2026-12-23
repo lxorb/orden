@@ -1,6 +1,6 @@
 import { type Base, held, nextId, noteValues, rowsInBase, type Value } from '@orden/bases'
 import { noteName, plainValue, rowPlace, withProperties } from '@orden/bases/agent'
-import { asked, joinPath, insideOnly, folderOf, insideSpace } from '../../platform/src/api'
+import { asked, joinPath, insideOnly, folderOf, insideSpace, until } from '../../platform/src/api'
 import { contextFor } from './context'
 import { nowHere, todayHere } from './days'
 import { homeOf, templatePath, templateWords } from './templates'
@@ -14,9 +14,9 @@ export interface NewNote {
   template?: string | null
   open?: boolean
 }
-function idFor(base: Base, space: { root: string }): Record<string, string> {
+async function idFor(base: Base, space: { root: string }): Promise<Record<string, string>> {
   const id = base.orden.id
-  if (!id) return {}
+  if (!id || !(await until(() => rows.ready))) return {}
   const mine = rows.of(space.root)
   const context = contextFor({ rows: mine, today: todayHere(), now: nowHere() })
   const own = rowsInBase(base, mine, context)
@@ -74,10 +74,10 @@ export async function addNote(base: Base, at: number, file: string | null, made:
   const title = noteName(made.title ?? 'Untitled')
   const name = await workspace.freeNameOnDisk(dir, `${title}.md`)
   const link = made.template === undefined ? place.template : made.template
-  const words = link ? await templateWords(templatePath(link, space), name.replace(/\.md$/i, '')) : ''
+  const words = link ? await templateWords(await templatePath(link, space), name.replace(/\.md$/i, '')) : ''
   if (words === null) return null
   const props = withTemplate(words, joinedProperties(place.properties, askedProperties(made.properties)))
-  Object.assign(props, idFor(base, space))
+  Object.assign(props, await idFor(base, space))
   const path = await asked(() => writeNewNote(joinPath(dir, name), withProperties(words, props)))
   if (path === null) return null
   await workspace.loadTree()

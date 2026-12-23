@@ -11,6 +11,7 @@ import {
   insideSpace,
   relativeTo,
   spaceHolding,
+  until,
   samePath,
   shownName,
   within,
@@ -26,9 +27,10 @@ export const templatesFolder = async (root: string): Promise<string> => (await v
 type Home = { root: string } | null
 export const homeOf = (file: string | null): Home =>
   (file === null ? null : spaceHolding(workspace.spaces, file)) ?? workspace.activeSpace
-function notesIn(root: string): { path: string; relative: string; name: string }[] {
+async function notesIn(root: string): Promise<{ path: string; relative: string; name: string }[]> {
   if (samePath(root, workspace.activeSpace?.root))
     return workspace.notes.map(({ path, name }) => ({ path, relative: relativeTo(root, path), name }))
+  await until(() => rows.ready)
   return rows
     .of(root)
     .filter((row) => row.kind === 'note')
@@ -38,14 +40,14 @@ const unended = (name: string): string => name.replace(/\.md$/i, '')
 export async function templates(home: Home = workspace.activeSpace) {
   if (!home) return []
   const folder = joinPath(home.root, await templatesFolder(home.root))
-  return notesIn(home.root)
+  return (await notesIn(home.root))
     .filter(
       (one) => /\.md$/i.test(one.name) && within(folder, one.path, home.root) !== null && !protection.locked(one.path),
     )
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((one) => ({ ...one, link: `[[${unended(one.relative)}]]` }))
 }
-export function templatePath(link: string, home: Home): string | null {
+export async function templatePath(link: string, home: Home): Promise<string | null> {
   const wanted = unended(
     link
       .replace(/^\[\[|\]\]$/g, '')
@@ -53,7 +55,7 @@ export function templatePath(link: string, home: Home): string | null {
       ?.trim() ?? '',
   ).toLowerCase()
   if (!home || !wanted) return null
-  const notes = notesIn(home.root)
+  const notes = await notesIn(home.root)
   const called = (part: 'relative' | 'name') => notes.find((one) => unended(one[part]).toLowerCase() === wanted)
   return (called('relative') ?? called('name'))?.path ?? null
 }
