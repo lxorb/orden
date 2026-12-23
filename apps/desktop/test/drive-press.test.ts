@@ -19,7 +19,7 @@ const second = go('left:300px')
 const SVG = '<svg width="120" height="40"><rect width="120" height="40"/></svg>'
 const scroller = (smooth: string) =>
   `<div style="position:absolute;left:0;top:0;width:200px;height:100px;overflow:auto${smooth}"><div style="height:2000px;position:relative">${go('top:1500px')}</div></div>`
-const CASES: [string, string][] = [
+const CASES: [string, string, string?][] = [
   ['covered', go() + veil('width:300px;height:300px')],
   ['left third covered', go() + veil('width:40px;height:300px')],
   ['an svg at its middle', go('', SVG)],
@@ -36,15 +36,16 @@ const CASES: [string, string][] = [
   ['scrolled out of a smooth box', scroller(';scroll-behavior:smooth')],
   ['nothing', go().replace('"go"', '"stay"')],
   ['drawn late', go('display:none')],
+  ['the only one with the words, disabled', go() + go('left:300px', 'Stop', 'disabled'), 'Stop'],
 ]
 const PAGE = `<!doctype html><style>body{margin:0} button,.veil{position:absolute} button{width:120px;height:40px}</style><body><pre id="out"></pre><script>
-const run = (press) => Object.fromEntries(CASES.map(([name, html]) => {
+const run = (press) => Object.fromEntries(CASES.map(([name, html, words = '']) => {
   const box = document.createElement('div')
   box.innerHTML = html
   document.body.appendChild(box)
   let clicks = 0
   for (const one of box.querySelectorAll('button')) one.addEventListener('click', () => clicks++)
-  const said = [press('button.go')]
+  const said = [press('button.go', words)]
   if (name === 'drawn late') {
     box.querySelector('.go').style.display = ''
     said.push(press('button.go'))
@@ -103,6 +104,7 @@ test('the press, run in Chrome, presses the first one a person could press and s
     'scrolled out of its box': 'true clicks=1',
     'scrolled out of a smooth box': 'true clicks=1',
     nothing: '"nothing on the screen is it" clicks=0',
+    'the only one with the words, disabled': cannot('it is disabled'),
     'drawn late': '"the first of the 1 it names cannot be pressed: it is not drawn" then true clicks=1',
   })
   expect([said.unhit?.covered, said.undisabled?.disabled]).toEqual(['true clicks=1', 'true clicks=0'])
@@ -120,7 +122,7 @@ class App(native_app.App):
         super().__init__(0, "")
         self.drawn, self.done, self.pressed = drawn, done, 0
     def eval(self, code, seconds=None):
-        given = self.drawn if code.startswith("return ((what)") else self.done
+        given = self.drawn if code.startswith("return ((what, words)") else self.done
         said = given.pop(0) if len(given) > 1 else given[0]
         self.pressed += said is True and given is self.drawn
         return said

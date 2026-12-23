@@ -117,12 +117,8 @@ def pressed(app: App, command: str) -> bool:
     time.sleep(2)
     return bool(said.get("ok"))
 def rows(app: App) -> Any:
-    pressed(app, "settings")
-    app.eval(
-        "(() => { const row = [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Appearance');"
-        " if (!row) return false; row.click(); return true })()"
-    )
-    time.sleep(1.5)
+    app.eval("orden.settings.show('appearance'); return true")
+    app.until("!!document.querySelector('.orden-setting')", 10)
     found = app.eval(ROWS)
     app.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true")
     time.sleep(0.5)

@@ -195,22 +195,11 @@ def buttons(where):
     }
     print(f"buttons ({where}): median {found[f'buttons-{where}']['median_high_by_px']} px high, {len(measured)} buttons")
 def settings_open():
-    if run("!!document.querySelector('.orden-field.search input')"):
+    shown = "!!document.querySelector('.orden-field.search input')"
+    if run(shown):
         return True
     tell(f"chord ctrl {COMMA}")
-    for _ in range(12):
-        time.sleep(0.25)
-        if run("!!document.querySelector('.orden-field.search input')"):
-            return True
-    run(
-        "(() => { const b = [...document.querySelectorAll('button[title], [role=button][title]')]"
-        ".find((one) => one.title.startsWith('Settings')); if (b) b.click(); return !!b })()"
-    )
-    for _ in range(12):
-        time.sleep(0.25)
-        if run("!!document.querySelector('.orden-field.search input')"):
-            return True
-    return False
+    return linux_app.APP.until(shown, 6) is True
 SEARCH_SETUP = """
 const input = document.querySelector('.orden-field.search input')
 input.focus()

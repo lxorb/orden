@@ -224,16 +224,7 @@ class Drive:
         print(f"latency {label}: median {middle if middle is None else round(middle, 1)} ms over {len(took)} of 12 moves; {[round(one) for one in took]}", flush=True)
     def all(self) -> None:
         for scheme in ("light", "dark"):
-            said = clicked(self.run, scheme)
-            for _again in range(2):
-                if said in ("switched", "kept"):
-                    break
-                time.sleep(1)
-                said = clicked(self.run, scheme)
-            print(f"{scheme}: {said}", flush=True)
-            if said not in ("switched", "kept") and self.run("document.documentElement.dataset.theme") != scheme:
-                self.wrong.append(f"{scheme}: the theme could not be chosen ({said})")
-                continue
+            clicked(self.app, scheme)
             for kind in KINDS:
                 forward(self.app, self.pid)
                 time.sleep(0.5)

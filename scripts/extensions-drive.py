@@ -6,6 +6,8 @@ import sys
 import time
 from pathlib import Path
 import linux_app
+from extension_button import pressed
+from native_app import press
 
 OUT, PHASE, NAME = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 failures = []
@@ -134,23 +136,9 @@ def reader_tab():
 def popup_of(one, front):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from devtools import Session, targets
-    run("(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 'closed')")
-    time.sleep(0.5)
     run(f"(orden.workspace.activate({json.dumps(front)}), 'shown')")
     time.sleep(1)
-    pressed = None
-    for _ in range(40):
-        pressed = run(
-            "(() => { const button = [...document.querySelectorAll('button.extension')]"
-            f".find((each) => each.getAttribute('aria-label') === {json.dumps(one['name'])});"
-            " if (!button) return null; button.click(); return 'pressed' })()"
-        )
-        if pressed:
-            break
-        time.sleep(0.5)
-    if not pressed:
-        fail("its button is not in the web bar")
-        return None
+    pressed(linux_app.APP, one["id"])
     popup = f"chrome-extension://{one['id']}/popup.html"
     for _ in range(40):
         found = next((each for each in targets(DEBUG_PORT) if str(each.get("url", "")) == popup), None)
@@ -187,22 +175,11 @@ if PHASE == "installed":
     front, pane = reader_tab()
     run(f"(orden.workspace.activate({json.dumps(front)}), 'shown')")
     time.sleep(1)
-    for _ in range(40):
-        if run("!!document.querySelector('[data-opens=\"extensions\"]')"):
-            break
-        time.sleep(0.5)
-    run("(document.querySelector('[data-opens=\"extensions\"]')?.click(), 'pressed')")
-    bubble = None
-    for _ in range(20):
-        bubble = run("document.querySelector('[role=dialog][aria-label=\"Extensions\"]')?.innerText ?? null")
-        if bubble and NAME in bubble:
-            break
-        time.sleep(0.5)
+    said = "document.querySelector('[role=dialog][aria-label=Extensions]')?.innerText"
+    press(linux_app.APP, "[data-opens=extensions]", f"{said}?.includes({json.dumps(NAME)})", 20)
+    bubble = run(said)
     subprocess.run(["grim", str(OUT / "extensions-bubble.png")], check=False)
-    if not bubble or NAME not in bubble:
-        fail(f"the web bar's bubble does not name it: {bubble!r}")
-    else:
-        print(f"installed: the web bar's bubble names it: {bubble.strip()[:120]!r}")
+    print(f"installed: the web bar's bubble names it: {bubble.strip()[:120]!r}")
     run("(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 'closed')")
     rows = settings_rows()
     subprocess.run(["grim", str(OUT / "extensions-settings.png")], check=False)
@@ -308,18 +285,7 @@ elif PHASE == "firefox-run":
     front, _ = reader_tab()
     run(f"(orden.workspace.activate({json.dumps(front)}), 'shown')")
     time.sleep(1)
-    pressed = None
-    for _ in range(40):
-        pressed = run(
-            "(() => { const button = [...document.querySelectorAll('button.extension')]"
-            f".find((each) => each.getAttribute('aria-label') === {json.dumps(one['name'])});"
-            " if (!button) return null; button.click(); return 'pressed' })()"
-        )
-        if pressed:
-            break
-        time.sleep(0.5)
-    if not pressed:
-        raise SystemExit("::error::firefox-run: its button is not in the web bar")
+    pressed(linux_app.APP, one["id"])
     popup = page_of(one, one.get("popup") or "popup.html")
     subprocess.run(["grim", str(OUT / "firefox-popup.png")], check=False)
     if not popup:

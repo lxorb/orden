@@ -146,10 +146,6 @@ class Run:
             print(f"{self.name}: the app started itself again as {again}", flush=True)
             pid = again
         assert self.app is not None
-        self.app.eval(
-            "for (const one of document.querySelectorAll('button'))"
-            " if (one.textContent.trim() === 'Keep running') one.click(); return true"
-        )
         return self.app
     def started_again(self, pid: int) -> int | None:
         found = subprocess.run(

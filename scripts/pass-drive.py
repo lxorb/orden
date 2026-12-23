@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 from devtools import Session, targets
 import linux_app
+from native_app import press
 
 OUT = Path(sys.argv[1])
 DEBUG = int(os.environ["ORDEN_CEF_DEBUG_PORT"])
@@ -143,14 +144,6 @@ const labelled = (text) => {
   const label = [...document.querySelectorAll('label')].find((one) => one.textContent.trim() === text)
   return label ? document.getElementById(label.htmlFor) : null
 }
-const pressed = (text, within = document) => {
-  const one = [...within.querySelectorAll('button')].find(
-    (button) => button.textContent.trim() === text && !button.disabled && button.getClientRects().length,
-  )
-  if (!one) return false
-  one.click()
-  return true
-}
 """
 def app(code, timeout=15):
     return run(f"(() => {{ {HELP} return ({code}) }})()", timeout)
@@ -215,32 +208,20 @@ def joined(port, email, password):
     says = bubble_says()
     if "Save login?" not in says or email not in says:
         fail(f"the save bubble says {says!r}")
-    app("pressed('Save', document.querySelector('[data-pass-fill]'))")
-    if until(lambda: shown_bubble() is None, 10) is not None and shown_bubble() is not None:
-        fail("the save bubble stayed after Save")
+    press(linux_app.APP, "[data-pass-fill] button", "!document.querySelector('[data-pass-fill]')", words="Save")
     return True
 def pass_turned_on():
+    switch = "[role=switch][aria-label='Password manager']"
+    asked = "[role=dialog].sheet .row button.orden-button:not(.is-quiet)"
+    on = f"document.querySelector(\"{switch}\")?.getAttribute('aria-checked') === 'true'"
     run("(orden.settings.show('experimental'), 'shown')")
-    for label in ("Password manager",):
-        switch = f"document.querySelector('[role=switch][aria-label=\"{label}\"]')"
-        if not until(lambda: app(f"!!{switch}?.getClientRects().length"), 20):
-            fail(f"Settings shows no {label} switch")
-            shot("no-switch")
-            return False
-        if app(f"{switch}.getAttribute('aria-checked')") != "true":
-            app(f"({switch}.click(), true)")
-            time.sleep(0.5)
-            app(
-                "([...document.querySelectorAll('[role=dialog].sheet .row button.orden-button:not(.is-quiet)')]"
-                ".find((one) => one.textContent.trim() === 'Turn on')?.click(), true)"
-            )
-        if not until(lambda: app(f"{switch}?.getAttribute('aria-checked') === 'true'"), 10):
-            fail(f"the {label} switch did not turn on")
-            shot("switch-off")
-            return False
+    if not until(lambda: app(on), 1):
+        press(linux_app.APP, switch, f"{on} || !!document.querySelector('{asked}')", 20)
+        if not app(on):
+            press(linux_app.APP, asked, on, words="Turn on")
     run("(orden.settings.open = false, 'shut')")
-    time.sleep(0.5)
-    return True
+def saying(words):
+    return f"[...document.querySelectorAll('button')].some((one) => one.textContent.trim() === {json.dumps(words)} && one.getClientRects().length)"
 def pass_set_up():
     view = {
         "scope": {"kind": "all"},
@@ -262,17 +243,9 @@ def pass_set_up():
   return true
 }})()"""
     )
-    time.sleep(0.3)
-    app("pressed('Continue')")
-    if not until(lambda: app("pressed('I saved it')"), 60):
-        fail("setting Pass up showed no recovery key")
-        shot("no-recovery")
-        return False
-    if not until(lambda: app("pressed('New login')"), 20):
-        fail("the empty Pass shows no New login")
-        shot("no-new-login")
-        return False
-    time.sleep(0.5)
+    press(linux_app.APP, "button", saying("I saved it"), 60, "Continue")
+    press(linux_app.APP, "button", saying("New login"), 20, "I saved it")
+    press(linux_app.APP, "button", "!!document.querySelector('form.edit')", 20, "New login")
     made = app(
         f"""(() => {{
   const fields = {{
@@ -286,14 +259,15 @@ def pass_set_up():
     if (!field) return 'no field ' + label
     typed(field, text)
   }}
-  return pressed('Add website') ? 'ok' : 'no Add website'
+  return 'ok'
 }})()"""
     )
     if made != "ok":
         fail(f"the new login could not be filled in: {made!r}")
         shot("no-fields")
         return False
-    time.sleep(0.3)
+    sites = "document.querySelectorAll('input[aria-label=Website]').length"
+    press(linux_app.APP, "button", f"{sites} > {app(sites)}", words="Add website")
     app(
         f"""(() => {{
   const sites = document.querySelectorAll('input[aria-label="Website"]')
@@ -301,76 +275,22 @@ def pass_set_up():
   return true
 }})()"""
     )
-    time.sleep(0.3)
-    if not app("pressed('Create')"):
-        fail("the new login has no Create to press")
-        shot("no-create")
-        return False
-    if not until(lambda: app("!document.querySelector('form.edit')"), 15):
-        fail("the new login was not made")
-        shot("not-made")
-        for said in thrown_pressing("Create"):
-            print(f"pass: thrown while Create was pressed: {said}", flush=True)
-        return False
+    press(linux_app.APP, "button", "!document.querySelector('form.edit')", 15, "Create")
     note("Pass set up, one login made in the Pass tab")
     settings = {**view, "page": "settings"}
     run(
         "(() => { const ws = orden.workspace; for (const one of ws.tabs.filter((tab) => tab.kind === 'pass')) ws.close(one.id);"
         f" ws.openUnsaved('pass', {json.dumps(json.dumps(settings))}, 'Pass'); return 'opened' }})()"
     )
-    switch = """[...document.querySelectorAll('button[role=switch]')].find(
-      (one) => one.textContent.trim() === 'Sign in automatically' && one.getClientRects().length)"""
-    if not until(lambda: app(f"!!({switch})"), 20):
-        fail("Pass's settings show no Sign in automatically")
-        shot("no-auto-login-switch")
-        return False
-    app(f"(({switch}).getAttribute('aria-checked') === 'true' || ({switch}).click(), true)")
-    if not until(lambda: app(f"({switch}).getAttribute('aria-checked') === 'true'"), 10):
-        fail("Sign in automatically did not turn on")
-        return False
+    label = "Sign in automatically"
+    row = f"[...document.querySelectorAll('button[role=switch]')].find((one) => one.textContent.trim() === '{label}' && one.getClientRects().length)"
+    on = f"{row}?.getAttribute('aria-checked') === 'true'"
+    if not until(lambda: app(f"!!({row})"), 20):
+        raise SystemExit(f"Pass's settings show no {label}")
+    if not app(on):
+        press(linux_app.APP, "button[role=switch]", on, words=label)
     note("Sign in automatically turned on in Pass's settings")
     return True
-def app_target():
-    for one in targets(DEBUG):
-        url = one.get("url", "")
-        if one.get("type") == "page" and ("tauri" in url.split("/")[0] or "tauri.localhost" in url):
-            return one
-    return None
-def thrown_pressing(text):
-    target = app_target()
-    if not target:
-        return ["no target for the app's own page"]
-    session = Session(target)
-    said = []
-    try:
-        session.call("Debugger.enable")
-        session.call("Debugger.setPauseOnExceptions", {"state": "all"})
-        session.call(
-            "Runtime.evaluate",
-            {
-                "expression": f"setTimeout(() => [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === {json.dumps(text)})?.click(), 50), true"
-            },
-        )
-        end = time.monotonic() + 8
-        while time.monotonic() < end and len(said) < 12:
-            session.listen(0.5)
-            pending = session.events[:]
-            session.events.clear()
-            for event in pending:
-                if event.get("method") != "Debugger.paused":
-                    continue
-                params = event.get("params", {})
-                frames = [
-                    f"{one.get('functionName') or '?'}@{one.get('url', '').rsplit('/', 1)[-1]}:{one.get('location', {}).get('lineNumber')}"
-                    for one in params.get("callFrames", [])[:4]
-                ]
-                said.append(f"{params.get('data', {}).get('description', '')[:300]} at {frames}")
-                session.call("Debugger.resume")
-        session.call("Debugger.setPauseOnExceptions", {"state": "none"})
-        session.call("Debugger.disable")
-    finally:
-        session.close()
-    return said
 def nothing_in_page_world(port):
     said = in_page(
         port, "JSON.stringify([typeof window.ordenPass, typeof window.__ordenPass, typeof window.ipc])"
@@ -410,13 +330,15 @@ def field_values(port, path):
         path,
     )
 def chosen(port, email, password):
-    chose = app(
-        "(() => { const one = [...document.querySelectorAll('[data-pass-choice]')].find((button) => "
-        f"button.innerText.includes({json.dumps(email)})); if (!one) return false; one.click(); return true }})()"
+    choice = app(
+        "[...document.querySelectorAll('[data-pass-choice]')].find((button) => "
+        f"button.innerText.includes({json.dumps(email)}))?.dataset.passChoice ?? null"
     )
-    if not chose:
+    if not choice:
         fail(f"{email}'s login could not be chosen; the bubble says {bubble_says()!r}")
         return False
+    one = f"[data-pass-choice='{choice}']"
+    press(linux_app.APP, one, f"!document.querySelector({json.dumps(one)})")
     wanted = json.dumps([email, password], separators=(",", ":"))
     filled = until(lambda: field_values(port, "/login") == wanted, 10)
     if not filled:
@@ -486,10 +408,14 @@ for port in PORTS.values():
 if not until(lambda: run("1 + 1") == 2, 60, 0.5):
     raise SystemExit("::error::pass: the app never answered")
 time.sleep(2)
-if pass_turned_on() and pass_set_up():
-    marked_fill()
-    three_pages()
-    wrong_password()
+try:
+    pass_turned_on()
+    if pass_set_up():
+        marked_fill()
+        three_pages()
+        wrong_password()
+except SystemExit as why:
+    fail(why)
 shot("end")
 (OUT / "pass-posts.json").write_text(json.dumps(posts, indent=1))
 sys.exit(1 if failures else 0)

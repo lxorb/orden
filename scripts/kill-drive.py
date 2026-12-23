@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 from drive_scheme import clicked, other
-from linux_app import run
+from linux_app import APP, run
 
 OUT, PHASE = Path(sys.argv[1]), sys.argv[2]
 WORDS = "Words written just before the kill"
@@ -32,10 +32,8 @@ if PHASE == "write":
             break
         time.sleep(0.5)
     was = scheme()
-    said = clicked(run, other(was))
-    now = scheme()
-    if now == was or now not in ("light", "dark"):
-        raise SystemExit(f"::error::write: the scheme did not switch ({was} -> {now}): {said}")
+    now = other(was)
+    clicked(APP, now)
     run("(orden.workspace.openBlank(), 'opened')")
     typed = None
     for _ in range(20):

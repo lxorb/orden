@@ -18,7 +18,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import config_of, endpoint, forward  # noqa: E402
+from native_app import LAUNCHED, config_of, endpoint, forward  # noqa: E402
 
 pk = importlib.import_module("parity-keys-drive")
 PLATFORM, MAC = pk.PLATFORM, pk.MAC
@@ -214,9 +214,8 @@ def main() -> int:
     rows: list[dict[str, Any]] = []
     try:
         app = endpoint(config, process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
+        if app.until(LAUNCHED, 90) is not True:
+            raise SystemExit("the app never finished its launch")
         if PLATFORM == "windows":
             from ctypes import wintypes
             from probe_app import main_window
@@ -228,8 +227,6 @@ def main() -> int:
             user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(1280, desk.right - desk.left), min(800, desk.bottom - desk.top), 0x0004)
             user32.PostMessageW(hwnd, 0x50, 0, ctypes.c_void_p(hkl))
         forward(app, process.pid)
-        time.sleep(22)
-        app.eval("document.querySelector('.orden-screen.sheet[role=\"dialog\"] button[data-lands]')?.click(); return true")
         drive = pk.Drive(app, process.pid, url, args.out)
         drive.build()
         forward(app, process.pid)

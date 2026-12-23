@@ -4,9 +4,9 @@ import socket
 import ssl
 import subprocess
 import sys
-import time
 from pathlib import Path
-from linux_app import run
+from linux_app import APP, run
+from native_app import press
 
 OUT, HOST = Path(sys.argv[1]), sys.argv[2]
 failures = []
@@ -20,30 +20,10 @@ def served():
             peer = tls.getpeercert()
     name = lambda part: dict(pair for one in peer[part] for pair in one)  # noqa: E731
     return name("subject").get("commonName", ""), name("issuer").get("commonName", "")
-for _ in range(60):
-    if run("[...document.querySelectorAll('input')].some((one) => one.value.startsWith('https://'))"):
-        break
-    time.sleep(0.5)
-time.sleep(3)
-opened = run("(() => { const mark = document.querySelector('[data-opens=\"site\"]'); if (!mark) return false; mark.click(); return true })()")
-if not opened:
-    fail("there is no site mark to open the popover from")
-time.sleep(1)
-said = run("document.querySelector('.site.orden-bubble')?.innerText ?? ''") or ""
-if "Connection is secure" not in said:
-    fail(f"the popover does not say the connection is secure: {said!r}")
-pressed = run("(() => { const one = document.querySelector('.site.orden-bubble button.how'); if (!one) return false; one.click(); return true })()")
-if not pressed:
-    fail("the line saying the connection is secure cannot be pressed")
-chain = []
-for _ in range(20):
-    chain = run("[...document.querySelectorAll('.site.orden-bubble .chain button')].map((one) => [one.dataset.role, one.querySelector('.name')?.innerText ?? ''])") or []
-    if chain:
-        break
-    time.sleep(0.5)
-if not chain:
-    fail("pressing the line shows no chain of certificates")
-time.sleep(1)
+press(APP, "[data-opens=site]", "document.querySelector('.site.orden-bubble')?.innerText.includes('Connection is secure')", 30)
+CHAIN = "[...document.querySelectorAll('.site.orden-bubble .chain button')].map((one) => [one.dataset.role, one.querySelector('.name')?.innerText ?? ''])"
+press(APP, ".site.orden-bubble button.how", f"{CHAIN}.length > 0")
+chain = run(CHAIN)
 subprocess.run(["grim", str(OUT / "certificate.png")], check=False)
 print("the popover's chain:")
 for role, name in chain:

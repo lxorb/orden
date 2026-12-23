@@ -15,6 +15,7 @@ import time
 import traceback
 from typing import Any
 from devtools import Session, targets
+from extension_button import pressed
 from fresh_app import ended, fresh
 from native_app import App, config_of, endpoint, forward
 
@@ -200,14 +201,9 @@ class Drive:
         print(f"tab {tab} has separate web data: {self.waited(moved, 60, 'the tab never moved to separate web data')}", flush=True)
     def popup(self, tab: str, ext: str) -> Session:
         self.shown(tab)
-        self.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
         old = frozenset(str(one.get("id")) for one in self.every())
-        self.waited(
-            f"(() => {{ const button = [...document.querySelectorAll('button[data-extension=\"{ext}\"]')].find((one) => one.offsetParent);"
-            " if (!button) return null; button.click(); return 'pressed' })()",
-            30,
-            f"{ext} has no button in this tab's web bar",
-        )
+        assert self.app is not None
+        pressed(self.app, ext)
         return Session(self.target(f"chrome-extension://{ext}/", old=old))
     def told(self, page: Session) -> dict[str, Any]:
         until = time.monotonic() + 20

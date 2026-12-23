@@ -10,15 +10,19 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 from typing import Any
 from fresh_app import ended, fresh
-from native_app import config_of, endpoint
+from native_app import config_of, endpoint, press
 
 SPACE = "Protect probe"
 NOTE = "Diary.md"
 PASSWORD = "tulip ladder"
 WORDS = "the secret words"
+MORE = "[data-note-head] button[aria-label=More]"
+ROW = "[role=menuitem]"
+SCREEN = ".orden-screen button"
+TYPED = "!!document.querySelector('.orden-screen input[type=password]')"
+SUBMIT = ".locked button[type=submit]"
 PAGE = b"<!doctype html><title>a page</title><p>a page beside the note"
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_: Any) -> None:
@@ -33,7 +37,7 @@ FIND = """
 (async () => {
   const ws = orden.workspace
   const space = ws.spaces.find((one) => one.name === %(space)s)
-  if (!space) return null
+  if (!space || !(await orden.working(space.root))) return null
   if (ws.activeSpace?.root !== space.root) await ws.showSpace(space.id)
   await ws.loadTree()
   const note = ws.notes.find((one) => one.name === %(note)s)
@@ -63,22 +67,6 @@ DEVICE = """
   return { can, said, seconds: (Date.now() - began) / 1000 }
 })()
 """
-MENU = """
-(() => {
-  const more = document.querySelector('[data-note-head] button[aria-label="More"]')
-  if (!more) return false
-  if (more.getAttribute('aria-expanded') !== 'true') more.click()
-  return true
-})()
-"""
-PRESS = """
-(() => {
-  const found = [...document.querySelectorAll(%(where)s)].find((one) => one.textContent.trim() === %(label)s)
-  if (!found) return false
-  found.click()
-  return true
-})()
-"""
 TYPE = """
 (() => {
   const fields = [...document.querySelectorAll(%(where)s)]
@@ -87,14 +75,6 @@ TYPE = """
     field.value = %(words)s
     field.dispatchEvent(new Event('input', { bubbles: true }))
   }
-  return true
-})()
-"""
-SUBMIT = """
-(() => {
-  const button = document.querySelector('.locked button[type=submit]')
-  if (!button || button.disabled) return false
-  button.click()
   return true
 })()
 """
@@ -141,11 +121,6 @@ def main() -> int:
     try:
         app = endpoint(config, process.pid, secret, 60)
         app.until("!!orden.workspace", 90)
-        time.sleep(3)
-        app.eval(
-            "for (const one of document.querySelectorAll('button'))"
-            " if (one.textContent.trim() === 'Keep running') one.click(); return true"
-        )
         where = step(FIND % {"space": json.dumps(SPACE), "note": json.dumps(NOTE)}, "the note", 60)
         app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
         step(
@@ -161,43 +136,43 @@ def main() -> int:
             wrong.append(f"Windows Hello was asked and never answered: {device}")
         elif said.startswith("refused:") and not said.startswith("refused: Windows Hello"):
             wrong.append(f"Windows Hello was never asked, the call was refused: {device}")
-        step(MENU, "the note's menu")
-        step(PRESS % {"where": json.dumps("[role=menuitem]"), "label": json.dumps("Protect")}, "Protect")
-        time.sleep(1)
-        if app.eval(PRESS % {"where": json.dumps(".orden-screen button"), "label": json.dumps("Password")}):
+        press(app, MORE, f"!!document.querySelector('{ROW}')", 30)
+        press(app, ROW, f"!!document.querySelector('{SCREEN}')", 30, "Protect")
+        if app.until(TYPED, 2) is not True:
+            press(app, SCREEN, TYPED, words="Password")
             print("chose the password over the device", flush=True)
         step(
             TYPE % {"where": json.dumps(".orden-screen input[type=password]"), "count": 2, "words": json.dumps(PASSWORD)},
             "the new password typed",
         )
-        step(PRESS % {"where": json.dumps(".orden-screen button[type=submit]"), "label": json.dumps("Protect")}, "the password's Protect")
-        step(
+        press(
+            app,
+            ".orden-screen button[type=submit]",
             f"orden.workspace.protection.own({json.dumps(where['root'])}, {json.dumps(where['path'])})?.way === 'password'",
-            "the note protected with the password",
             60,
+            "Protect",
         )
         step(
             f"!!document.querySelector(`.row[data-path=\"${{CSS.escape({json.dumps(where['path'])})}}\"] [aria-label=\"Protected\"]`)",
             "the row's lock mark",
         )
-        step(MENU, "the note's menu again")
-        step(PRESS % {"where": json.dumps("[role=menuitem]"), "label": json.dumps("Lock with password")}, "Lock with password")
-        step("!!document.querySelector('.locked input[type=password]')", "the lock screen")
+        press(app, MORE, f"!!document.querySelector('{ROW}')")
+        press(app, ROW, "!!document.querySelector('.locked input[type=password]')", 30, "Lock with password")
         if WORDS in str(app.eval("document.querySelector('.pane')?.innerText ?? ''")):
             wrong.append("the lock screen shows the note's words")
         step(TYPE % {"where": json.dumps(".locked input[type=password]"), "count": 1, "words": json.dumps("wrong")}, "a wrong password typed")
-        step(SUBMIT, "the wrong password sent")
-        step("!!document.querySelector('.locked [role=alert]')", "the wrong password said", 60)
+        press(app, SUBMIT, "!!document.querySelector('.locked [role=alert]')", 60)
         step(TYPE % {"where": json.dumps(".locked input[type=password]"), "count": 1, "words": json.dumps(PASSWORD)}, "the password typed")
-        step(SUBMIT, "the password sent")
-        step("!document.querySelector('.locked') && !!document.querySelector('.cm-content')", "the note open again", 60)
+        press(app, SUBMIT, "!document.querySelector('.locked') && !!document.querySelector('.cm-content')", 60)
         trouble = app.eval(TROUBLE)
         if trouble:
             wrong.append(f"something was said to have failed: {trouble}")
         seen = app.eval("window.__seen")
         if seen:
             wrong.append(f"errors on the page: {seen}")
-    except RuntimeError:
+    except (RuntimeError, SystemExit) as why:
+        if isinstance(why, SystemExit):
+            wrong.append(str(why))
         print(f"the trouble line: {app.eval(TROUBLE)}", flush=True)
         print(f"errors on the page: {app.eval('window.__seen')}", flush=True)
     finally:
