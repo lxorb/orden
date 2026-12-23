@@ -1,5 +1,8 @@
-import { insideItsSpace, relativeTo, isRecord, isString, SharedBySpace, withOrWithout } from '../../platform/src/api'
+import { turned } from '@orden/contracts'
+import { insideItsSpace, relativeTo, isRecord, isString, withOrWithout } from '../../platform/src/api'
 import { carriedKeys, keysOutside, moving, rekeyed } from '../../file-ops/src/api'
+import type { Calls, Said } from './pushing'
+import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:folder-icons'
 export const MOST_FOLDER_ICONS = 400
@@ -32,9 +35,9 @@ export class FolderIcons extends SharedBySpace<Looks> {
       (one) => ({ icons: folderIconMap(one.icons), colors: folderIconMap(one.colors, LONGEST_TINT) }),
       { icons: {}, colors: {} },
       {
-        fold: (theirs, mine) => ({
-          icons: { ...theirs.icons, ...mine.icons },
-          colors: { ...theirs.colors, ...mine.colors },
+        fold: (theirs, mine, _, base) => ({
+          icons: folderIconMap(turned(mine.icons, base?.icons ?? {}, theirs.icons)),
+          colors: folderIconMap(turned(mine.colors, base?.colors ?? {}, theirs.colors), LONGEST_TINT),
         }),
         same: (one, other) => same(one.icons, other.icons) && same(one.colors, other.colors),
       },
@@ -99,18 +102,13 @@ export class FolderIcons extends SharedBySpace<Looks> {
     }))
   }
   adopt(root: string, theirs: unknown, theirTints: unknown, accountId: string, readOnly = false) {
-    const looks: Partial<Looks> = { icons: folderIconMap(theirs) }
-    if (theirTints !== undefined) looks.colors = folderIconMap(theirTints, LONGEST_TINT)
-    if (this.meets(root, looks, accountId, readOnly)) void this.offer(root)
+    void this.meets(root, { icons: theirs, tints: theirTints }, accountId, readOnly)
   }
-  protected async push(root: string) {
-    const { keepsAll, push } = await import('./pushing')
-    const { icons, colors } = this.held(root)
-    await push(
-      root,
-      (api, token, spaceId) => api.saveFolderIcons(token, spaceId, icons, colors),
-      () => this.landed(root, { icons, colors }),
-      (answer) => keepsAll(answer.icons, icons) && keepsAll(answer.tints, colors),
-    )
+  protected heard(_root: string, { icons, tints }: Said): Partial<Looks> {
+    const looks = { icons: folderIconMap(icons) }
+    return tints === undefined ? looks : { ...looks, colors: folderIconMap(tints, LONGEST_TINT) }
+  }
+  protected send(calls: Calls, token: string, spaceId: string, { icons, colors }: Looks, was: Said) {
+    return calls.saveFolderIcons(token, spaceId, icons, colors, was)
   }
 }

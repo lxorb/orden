@@ -163,7 +163,6 @@
   "apps/desktop/src/lib/time/test/contract.test.ts": 1,
   "apps/desktop/src/lib/todo-reminders/src/scheduler.test.ts": 20,
   "apps/desktop/src/lib/todo-reminders/src/start.effect.test.ts": 1,
-  "apps/desktop/src/lib/tree/src/sort-sent.test.ts": 1,
   "apps/desktop/src/lib/tree/test/contract.test.ts": 2,
   "apps/desktop/src/lib/ui-controls/src/choose-files.effect.test.ts": 1,
   "apps/desktop/src/lib/ui-controls/src/spent-click.test.ts": 1,

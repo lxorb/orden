@@ -1,5 +1,4 @@
 import type { Entry, ItemMeta, MetaPatch } from './item'
-import type { Bookmark } from './bookmark'
 import type { SpaceRole } from './user'
 
 interface SyncRemoteSpace {
@@ -163,8 +162,6 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   hearWrites(hearing: SyncWriteHearing): () => void
   rootMoves(): readonly SyncRootMove[]
   forgetRootMoves(): void
-  bookmarksOf(root: string): Bookmark[]
-  bookmarksSaid(root: string, landed: boolean, list: readonly Bookmark[]): void
   archivedIn(root: string, path: string): boolean
   shownText(path: string): string | null
   wroteHere(path: string): Promise<unknown>
@@ -177,7 +174,6 @@ export interface SyncStorePort {
   nudge(): void
   remoteIdFor(root: string): string | null
   roleKept(root: string): string | null
-  pushBookmarks(root: string): Promise<void>
   pathOf(id: string): string | null
   idOf(path: string): string | null
   moved(from: string, to: string): unknown

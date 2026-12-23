@@ -362,7 +362,7 @@ const HOLDS_READ = 16_000_000
 const CLUTTER = /^(~\$.*|thumbs\.db|desktop\.ini|Icon\r)$/i
 const HELD = 4_000_000
 async function unarchive(ws: PutsBack, action: Extract<FileAction, { kind: 'archive' | 'unarchive' }>) {
-  await ws.archive.change(action.root, action.restored, action.archived)
+  ws.archive.change(action.root, action.restored, action.archived)
   await ws.tabsBack(action.closed)
 }
 export async function putWordsBack(ws: HoldsOpen, action: Extract<FileAction, { kind: 'replace' }>) {

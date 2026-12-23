@@ -1,25 +1,21 @@
 import { syncStore } from '@orden/contracts'
-import { account, api } from '../../accounts/src/api'
+import { account, api, fromServer } from '../../accounts/src/api'
+import { isRecord, without } from '../../platform/src/api'
 
-type Save<T> = (calls: typeof api, token: string, spaceId: string) => Promise<T>
-export async function push<T>(
-  root: string,
-  save: Save<T>,
-  heard: () => void = () => undefined,
-  kept: (answer: T) => boolean = () => true,
-): Promise<void> {
+export type Said = Readonly<Record<string, unknown>>
+export type Calls = typeof api
+export function reached(root: string, readers: boolean) {
   const token = account.token
   const spaceId = syncStore()?.remoteIdFor(root) ?? null
   const role = spaceId ? account.spaces.find((one) => one.id === spaceId)?.role : undefined
-  if (!token || !spaceId || role === 'read') return
-  const landed = await save(api, token, spaceId)
-    .then(kept)
-    .catch(() => false)
-  if (!landed) return
-  heard()
-  await account.loadSpaces().catch(() => undefined)
+  return !token || !spaceId || (role === 'read' && !readers) ? null : { calls: api, token, spaceId }
 }
-export const keepsAll = (
-  answer: Readonly<Record<string, unknown>> | undefined,
-  sent: Readonly<Record<string, unknown>>,
-): boolean => Object.entries(sent).every(([key, one]) => answer?.[key] === one)
+export const answered = (asked: Promise<Said>): Promise<{ said: Said; landed: boolean } | null> =>
+  asked.then(
+    (said) => ({ said, landed: true }),
+    (error: unknown) =>
+      fromServer(error) && error.status === 409 && isRecord(error.body)
+        ? { said: without(error.body, 'error'), landed: false }
+        : null,
+  )
+export const refreshed = () => account.loadSpaces().catch(() => undefined)

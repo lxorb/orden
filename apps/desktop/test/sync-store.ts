@@ -7,7 +7,6 @@ export const QUIET: SyncStorePort = {
   nudge: () => undefined,
   remoteIdFor: () => null,
   roleKept: () => null,
-  pushBookmarks: () => Promise.resolve(),
   pathOf: () => null,
   idOf: () => null,
   moved: () => undefined,

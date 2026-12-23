@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { Archive, archiveMap, MOST_ARCHIVED } from './archive.svelte'
-import { merged, REMEMBERED, trimmed } from './archive-map'
+import { Archive, archiveMap, merged, MOST_ARCHIVED, REMEMBERED, trimmed } from './archive.svelte'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 const at = (relative: string) => `${ROOT}/${relative}`
 let archive: Archive
-async function changeAt(put: string[], back: string[], now: number) {
+function changeAt(put: string[], back: string[], now: number) {
   vi.setSystemTime(now)
-  await archive.change(ROOT, put, back)
+  archive.change(ROOT, put, back)
 }
 beforeEach(() => {
   vi.useFakeTimers()
@@ -23,29 +22,29 @@ afterEach(() => {
 })
 describe('putting a row away', () => {
   test('keeps it as the space speaks of it, with the moment it went', async () => {
-    await changeAt(['Plan.md'], [], 1000)
+    changeAt(['Plan.md'], [], 1000)
     expect(archive.of(ROOT)).toEqual({ 'Plan.md': 1000 })
     expect([...archive.keysOf(ROOT)]).toEqual(['Plan.md'])
   })
   test('is asked by either spelling of the path', async () => {
-    await changeAt(['Plan.md'], [], 1000)
+    changeAt(['Plan.md'], [], 1000)
     expect(archive.has(at('Plan.md'))).toBe(true)
     expect(archive.has('Plan.md')).toBe(true)
     expect(archive.has(at('Other.md'))).toBe(false)
   })
   test('and a folder hides everything under it, but not a neighbour sharing its name', async () => {
-    await changeAt(['Old'], [], 1000)
+    changeAt(['Old'], [], 1000)
     expect(archive.has(at('Old/2019/Taxes.md'))).toBe(true)
     expect(archive.coverIn(ROOT, at('Old/2019/Taxes.md'))).toBe('Old')
     expect(archive.has(at('Older.md'))).toBe(false)
   })
   test('is written down, and read back by a store made later', async () => {
-    await changeAt(['Plan.md'], [], 1000)
+    changeAt(['Plan.md'], [], 1000)
     expect(localStorage.getItem('orden:archived')).toContain('Plan.md')
     expect(new Archive(() => ROOT).has(at('Plan.md'))).toBe(true)
   })
   test('knows whether a folder holds something archived, which is what deleting asks', async () => {
-    await changeAt(['Work/Old/Plan.md'], [], 1000)
+    changeAt(['Work/Old/Plan.md'], [], 1000)
     expect(archive.holdsIn(ROOT, at('Work'))).toBe(true)
     expect(archive.holdsIn(ROOT, at('Work/Old/Plan.md'))).toBe(true)
     expect(archive.holdsIn(ROOT, at('Work/New'))).toBe(false)
@@ -53,75 +52,72 @@ describe('putting a row away', () => {
 })
 describe('taking it back', () => {
   test('keeps the restore, later than the archive, so another machine hears it', async () => {
-    await changeAt(['Plan.md'], [], 1000)
-    await changeAt([], ['Plan.md'], 2000)
+    changeAt(['Plan.md'], [], 1000)
+    changeAt([], ['Plan.md'], 2000)
     expect(archive.has(at('Plan.md'))).toBe(false)
     expect(archive.of(ROOT)).toEqual({ 'Plan.md': -2000 })
     expect(archive.any).toBe(false)
   })
   test('always lands later than what it changes, whatever this clock says', async () => {
-    await changeAt(['Plan.md'], [], 5000)
-    await changeAt([], ['Plan.md'], 1000)
+    changeAt(['Plan.md'], [], 5000)
+    changeAt([], ['Plan.md'], 1000)
     expect(archive.of(ROOT)['Plan.md']).toBe(-5001)
   })
   test('of something that was never archived changes nothing', async () => {
-    await changeAt([], ['Plan.md'], 1000)
+    changeAt([], ['Plan.md'], 1000)
     expect(archive.of(ROOT)).toEqual({})
   })
 })
 describe('a row that moves', () => {
   test('carries the archive to its new path, and takes it back at the old one', async () => {
-    await changeAt(['Old'], [], 1000)
+    changeAt(['Old'], [], 1000)
     vi.setSystemTime(3000)
     archive.moved(at('Old'), at('Older'))
-    await vi.dynamicImportSettled()
     expect(archive.has(at('Older/Plan.md'))).toBe(true)
     expect(archive.has(at('Old/Plan.md'))).toBe(false)
     expect(archive.of(ROOT)).toEqual({ Older: 3000, Old: -3000 })
   })
   test('and everything archived inside a folder that moves goes with it', async () => {
-    await changeAt(['Work/Old/Plan.md'], [], 1000)
+    changeAt(['Work/Old/Plan.md'], [], 1000)
     archive.moved(at('Work'), at('Jobs'))
-    await vi.dynamicImportSettled()
     expect(archive.has(at('Jobs/Old/Plan.md'))).toBe(true)
   })
   test("into another space, the archive goes into that space's map", async () => {
     const HOME = '/home'
-    await changeAt(['Projects/Old.md', 'Plan.md'], [], 1000)
+    changeAt(['Projects/Old.md', 'Plan.md'], [], 1000)
     vi.setSystemTime(3000)
     archive.moved(at('Projects'), `${HOME}/Projects`, ROOT, HOME)
     archive.moved(at('Plan.md'), `${HOME}/Ideas/Plan.md`, ROOT, HOME)
-    await vi.dynamicImportSettled()
     expect(archive.holdsIn(ROOT, at('Projects/Old.md'))).toBe(false)
     expect(archive.holdsIn(ROOT, at('Plan.md'))).toBe(false)
     expect(archive.of(HOME)).toEqual({ 'Projects/Old.md': 3000, 'Ideas/Plan.md': 3000 })
     expect(archive.of(ROOT)).toEqual({ 'Projects/Old.md': -3000, 'Plan.md': -3000 })
   })
   test('a space renamed takes its archive along', async () => {
-    await changeAt(['Plan.md'], [], 1000)
+    changeAt(['Plan.md'], [], 1000)
     archive.spaceMoved(ROOT, '/renamed')
     expect(archive.of('/renamed')).toEqual({ 'Plan.md': 1000 })
     expect(archive.of(ROOT)).toEqual({})
   })
   test('and a space that has gone is forgotten', async () => {
-    await changeAt(['Plan.md'], [], 1000)
+    changeAt(['Plan.md'], [], 1000)
     archive.forget(ROOT)
     expect(archive.of(ROOT)).toEqual({})
   })
 })
 describe('the account', () => {
   test('meets this machine entry by entry, so both sides keep what they did', async () => {
-    await changeAt(['Mine.md'], [], 1000)
+    changeAt(['Mine.md'], [], 1000)
     await archive.adopt(ROOT, { 'Theirs.md': 2000 }, 'account')
     expect(archive.of(ROOT)).toEqual({ 'Mine.md': 1000, 'Theirs.md': 2000 })
   })
   test('and a restore made later on another machine wins over this archive', async () => {
-    await changeAt(['Plan.md'], [], 1000)
+    changeAt(['Plan.md'], [], 1000)
     await archive.adopt(ROOT, { 'Plan.md': -2000 }, 'account')
     expect(archive.has(at('Plan.md'))).toBe(false)
   })
   test('but not one made earlier', async () => {
-    await changeAt(['Plan.md'], [], 3000)
+    changeAt(['Plan.md'], [], 3000)
     await archive.adopt(ROOT, { 'Plan.md': -2000 }, 'account')
     expect(archive.has(at('Plan.md'))).toBe(true)
   })

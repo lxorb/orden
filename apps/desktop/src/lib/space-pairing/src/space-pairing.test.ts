@@ -49,7 +49,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         world.ended.push(`leave ${id}`)
         return Promise.resolve({ ok: true })
       },
-      saveBookmarks: () => Promise.resolve(),
       reorderSpaces: (_token: string, order: string[]) => {
         if (!world.online) return Promise.reject(new TypeError('Failed to fetch'))
         if (world.expired) return Promise.reject(new ApiError(401, 'sign in again'))
@@ -118,7 +117,7 @@ vi.mock('../../workspace/src/api', () => ({
       world.icons.push(root)
       return null
     },
-    bookmarks: { adopt: () => null, said: () => undefined },
+    bookmarks: { adopt: () => Promise.resolve() },
     applySpaceOrder: (roots: string[]) => {
       world.order = roots
     },

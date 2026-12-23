@@ -87,8 +87,6 @@ providePort('sync.workspace', {
   hearWrites: (hearing) => hearWrites(hearing),
   rootMoves: () => rootsMoved(),
   forgetRootMoves: () => forgetRootsMoved(),
-  bookmarksOf: (root) => workspace.bookmarks.of(root),
-  bookmarksSaid: (root, landed, list) => workspace.bookmarks.said(root, landed, list),
   archivedIn: (root, path) => workspace.archive.holdsIn(root, path),
   shownText: (path) => {
     const note = workspace.openNotes.find((one) => one.path === path)?.note
