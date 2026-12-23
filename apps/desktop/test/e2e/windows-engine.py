@@ -21,7 +21,6 @@ def one_engine_for_all(browser: Browser) -> None:
     worker = Worker(DRIVE)
     worker.start()
     token = worker.account(EMAIL)
-    worker.sql(f"update users set sync_version = 2 where email = '{EMAIL}'")
     space = worker.request("/v1/spaces", token=token, body={"name": SPACE})["space"]["id"]
     note = worker.request(f"/v1/spaces/{space}/notes", token=token, body={"path": "both.md", "content": "# Both\n\nbase line\n"})["note"]["id"]
     a = worker.page(browser, token, **DESK)

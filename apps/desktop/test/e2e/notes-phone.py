@@ -344,10 +344,8 @@ def sync_is_exact(worker: harness.Worker) -> None:
     edits, gap = Edits(server), phone_kit.Gap(phone_kit.PORT)
     try:
         adb("reverse", f"tcp:{phone_kit.PORT}", f"tcp:{gap.port}")
-        worker.sql(f"update users set sync_version = 2 where email = '{EMAIL}'")
         PHONE.again()
         shows(EXACT)
-        PHONE.page.wait_for("window.ordenApp.sync.version === 2", "the phone to sync as version 2")
         root = PHONE.page.evaluate(f"{WS}.activeSpace.root")
         away = 0
         while len(edits.done) < EDITS:

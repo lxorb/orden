@@ -85,7 +85,7 @@ def account(context: Any) -> None:
     now = int(time.time() * 1000)
     user = {
         "id": "stand-in", "email": "someone.with.a.longer.address@example.com", "name": "Someone", "bio": None,
-        "status": None, "accent": None, "avatar": None, "hidden": False, "syncVersion": 1,
+        "status": None, "accent": None, "avatar": None, "hidden": False, "syncVersion": 2,
     }
     here = {"id": "a", "name": "Chrome on Windows", "createdAt": now, "lastUsedAt": now, "current": True}
     answers: dict[str, Any] = {

@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import time
-import uuid
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -52,17 +50,7 @@ class Online(harness.Worker):
         return answer
 
     def people(self, *names: str) -> list[str]:
-        now, rows, tokens = int(time.time() * 1000), ["update sync_rollout set value = 'new' where key = 'mode';"], []
-        for name in names:
-            user, token = str(uuid.uuid4()), uuid.uuid4().hex + uuid.uuid4().hex
-            rows.append(
-                "insert into users (id, email, name, created_at, sync_version)"
-                f" values ('{user}', '{name.lower()}@example.com', '{name}', {now}, 2);"
-            )
-            rows.append(harness.session_row(hashlib.sha256(token.encode()).hexdigest(), user, now))
-            tokens.append(token)
-        self.sql(" ".join(rows))
-        return tokens
+        return [self.account(f"{name.lower()}@example.com", name) for name in names]
 
     def space(self, token: str, name: str, notes: Mapping[str, str]) -> tuple[str, dict[str, str]]:
         space = self.request("/v1/spaces", token, {"name": name})["space"]["id"]

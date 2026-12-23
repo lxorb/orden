@@ -1052,6 +1052,7 @@ class Worker:
         done = self.wrangler("d1", "migrations", "apply", "nib", "--local", "--persist-to", str(self.state))
         if done.returncode != 0:
             raise SystemExit(f"the migrations failed:\n{done.stdout}\n{done.stderr}")
+        self.sql("update sync_rollout set value = 'new' where key = 'mode';")
     def start(self, upstream: str | None = None, assets: Path | None = None) -> None:
         self.prepare()
         say(f"starting the Worker on {self.origin}" + (f" as {upstream}" if upstream else ""))
@@ -1157,12 +1158,13 @@ class Worker:
     def chats_on(self, token: str, space: str) -> None:
         self.request(f"/v2/chats/spaces/{space}", token, {"on": True}, method="PUT")
     def account(self, email: str, name: str = "") -> str:
-        user = str(uuid.uuid4())
-        self.sql(
-            "insert into users (id, email, name, created_at)"
-            f" values ('{user}', '{email}', nullif('{name}', ''), {int(time.time() * 1000)});"
-        )
-        return self.session(user)
+        already = len(self.written())
+        self.request("/v1/auth/code", body={"email": email})
+        code = self.waits_for_mail(email, r"(\d{6}) is your Orden code", "the sign-in code", already).group(1)
+        token = str(self.request("/v1/auth/verify", body={"email": email, "code": code})["token"])
+        if name:
+            self.request("/v1/me", token, {"name": name}, method="PATCH")
+        return token
     def session(self, user: str) -> str:
         token = uuid.uuid4().hex + uuid.uuid4().hex
         self.sql(session_row(hashlib.sha256(token.encode()).hexdigest(), user, int(time.time() * 1000)))

@@ -212,7 +212,6 @@ def sorted_away(browser: Any) -> None:
     DRIVE.check(not lucile.locator(ENTRY, has_text="Doomed").count(), "the deleted chat came back after a reload")
 @DRIVE.part(bare=True)
 def linked(browser: Any) -> None:
-    TEAM.worker.sql("update users set sync_version = 2;")
     TEAM.note("Before.md", "# Before\n")
     TEAM.says("Emil", TEAM.chat("Links"), "[[After]] and [[Before]]")
     lucile = desk(browser, "Lucile", "Links")

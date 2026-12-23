@@ -24,10 +24,8 @@ SHEETS = """(() => {
   const sheets = [...document.querySelectorAll('.pages .sheet')].filter((one) => one.getClientRects().length)
   return sheets.length > 0 && sheets.every((one) => one.querySelector('canvas.there')) && sheets.length
 })()"""
-def account(who: str, version: int) -> tuple[str, str]:
-    email = f"{who}-{version}@example.com"
-    token = WORKER.account(email)
-    WORKER.sql(f"update users set sync_version = {version} where email = '{email}'")
+def account(who: str) -> tuple[str, str]:
+    token = WORKER.account(f"{who}@example.com")
     return token, WORKER.request("/v1/spaces", token, {"name": SPACE})["space"]["id"]
 def link(token: str, space: str, note: str) -> str:
     WORKER.request(f"/v1/spaces/{space}/share/link?item={note}", token, {"role": "write", "mode": "open"}, "PUT")
@@ -46,8 +44,9 @@ def joined(browser, address: str, kind: str, token: str = "", **options):
 def everywhere(devices: dict, count: int, what: str) -> None:
     for name, page in devices.items():
         DRIVE.waited(page, f"(JSON.parse({DOC} || '{{}}').orden?.ink ?? []).length === {count}", f"[{name}] {what}", CROSSING)
-def drawn_together(browser, version: int) -> None:
-    token, space = account("drawing", version)
+@DRIVE.part(bare=True)
+def drawn_together(browser) -> None:
+    token, space = account("drawing")
     note = WORKER.request(f"/v1/spaces/{space}/notes", token, {"path": "Board.canvas", "content": BLANK})["note"]["id"]
     desk = WORKER.page(browser, token, **kit.DESK)
     opened(desk, "Board.canvas", "canvas")
@@ -67,7 +66,7 @@ def drawn_together(browser, version: int) -> None:
         ck.nib(desk, "mouseMoved", (start[0] + step * 10, start[1]), 1)
     guest.locator("svg.hands path").first.wait_for()
     guest.locator("svg.hands text").first.wait_for()
-    DRIVE.shot(guest, f"hand-{version}")
+    DRIVE.shot(guest, "hand")
     ck.nib(desk, "mouseReleased", (start[0] + 290, start[1]), 1)
     everywhere(devices, 1, "the line drawn on the desk")
     ways = {desk: ck.middle(desk, -150, 0), guest: ck.middle(guest, -150, 60)}
@@ -95,28 +94,21 @@ def drawn_together(browser, version: int) -> None:
     DRIVE.check(not own.evaluate("() => window.ordenApp.workspace.active.note.shared"), "the owner's own link opened somebody else's canvas")
     everywhere({"own link": own}, 4, "every line")
 @DRIVE.part(bare=True)
-def first_sync(browser) -> None:
-    drawn_together(browser, 1)
-@DRIVE.part(bare=True)
-def second_sync(browser) -> None:
-    drawn_together(browser, 2)
-@DRIVE.part(bare=True)
 def paper_travels(browser) -> None:
-    for version in (1, 2):
-        token, space = account("paper", version)
-        desk = WORKER.page(browser, token, **kit.DESK)
-        there = f"async () => {{ await ({OPENED})(''); const at = window.ordenApp.workspace.activeSpace; return at?.name === '{SPACE}' && at.root }}"
-        root = DRIVE.wait_for(desk, there, "the space", CROSSING)
-        kit.put(desk, f"{root}/Lecture.pdf", kit.pdf([["First page"], ["Second page"]]), "application/pdf")
-        opened(desk, "Lecture.pdf", "pages")
-        DRIVE.wait_for(desk, f"{SHEETS} === 2", f"[v{version}] both pages where they were opened")
-        path = desk.evaluate("() => window.ordenApp.workspace.active.path")
-        note = DRIVE.wait_for(desk, f"window.ordenApp.sync.tracked({json.dumps(path)})?.id", "the notebook on the account", CROSSING)
-        second = WORKER.page(browser, token, **kit.DESK)
-        opened(second, "Lecture.pages", "pages")
-        guest = joined(browser, link(token, space, note), "pages", **kit.DESK)
-        for name, page in (("second device", second), ("guest", guest)):
-            DRIVE.waited(page, f"{SHEETS} === 2", f"[v{version}] the paper drawn on the {name}", CROSSING)
+    token, space = account("paper")
+    desk = WORKER.page(browser, token, **kit.DESK)
+    there = f"async () => {{ await ({OPENED})(''); const at = window.ordenApp.workspace.activeSpace; return at?.name === '{SPACE}' && at.root }}"
+    root = DRIVE.wait_for(desk, there, "the space", CROSSING)
+    kit.put(desk, f"{root}/Lecture.pdf", kit.pdf([["First page"], ["Second page"]]), "application/pdf")
+    opened(desk, "Lecture.pdf", "pages")
+    DRIVE.wait_for(desk, f"{SHEETS} === 2", "both pages where they were opened")
+    path = desk.evaluate("() => window.ordenApp.workspace.active.path")
+    note = DRIVE.wait_for(desk, f"window.ordenApp.sync.tracked({json.dumps(path)})?.id", "the notebook on the account", CROSSING)
+    second = WORKER.page(browser, token, **kit.DESK)
+    opened(second, "Lecture.pages", "pages")
+    guest = joined(browser, link(token, space, note), "pages", **kit.DESK)
+    for name, page in (("second device", second), ("guest", guest)):
+        DRIVE.waited(page, f"{SHEETS} === 2", f"the paper drawn on the {name}", CROSSING)
 raise SystemExit(DRIVE.play(
     "a canvas drawn on by everyone it is shared with loses nothing, and a notebook's paper goes along",
     WORKER.start,

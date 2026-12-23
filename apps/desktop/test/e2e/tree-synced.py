@@ -34,7 +34,6 @@ ARRIVE = """async (token) => {
 Held = dict[str, dict[str, str]]
 def account(who: str, spaces: Held) -> str:
     token = WORKER.account(f"{who}@example.com")
-    WORKER.sql(f"update users set sync_version = 2 where email = '{who}@example.com'")
     for name, notes in spaces.items():
         space = WORKER.request("/v1/spaces", token, {"name": name})["space"]["id"]
         for path, content in notes.items():

@@ -38,7 +38,6 @@ def started() -> None:
 def person(name: str) -> tuple[str, str]:
     email = f"{name}@example.com"
     token = WORKER.account(email)
-    WORKER.sql(f"update users set sync_version = 2 where email = '{email}'")
     return token, WORKER.query(f"select id from users where email = '{email}'")[0]["id"]
 
 

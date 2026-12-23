@@ -404,7 +404,6 @@ def main() -> int:
         proxy = Proxy(args.port, worker.port)
         DRIVE.later(proxy.close)
         token = worker.account(EMAIL)
-        worker.sql(f"update users set sync_version = 2 where email = '{EMAIL}'")
         space = worker.request("/v1/spaces", token=token, body={"name": SPACE})["space"]
         for name in ("Seed.md", "Second.md", "Third.md"):
             worker.request(f"/v1/spaces/{space['id']}/notes", token=token, body={"path": name, "content": f"# {name}\n\nthe seed\n"})
