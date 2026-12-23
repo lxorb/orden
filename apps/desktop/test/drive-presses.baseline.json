@@ -26,7 +26,6 @@
   "scripts/overview-drive.py": 15,
   "scripts/overview-perf-drive.py": 4,
   "scripts/page-drive.py": 13,
-  "scripts/page-end-drive.py": 3,
   "scripts/pages-steady-drive.py": 4,
   "scripts/pages-words-drive.py": 4,
   "scripts/pane-front-drive.py": 1,
