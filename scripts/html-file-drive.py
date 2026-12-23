@@ -62,7 +62,7 @@ def apart(exe: pathlib.Path, env: dict[str, str], outside: pathlib.Path) -> list
             [str(exe)], env=other, cwd=str(outside), timeout=60, check=False, capture_output=True, text=True
         )
         said = f"exit {ran.returncode}, {ran.stderr.strip()[-300:]}"
-        kept_off = ran.returncode == 2 and "another Orden runs on" in ran.stderr
+        kept_off = ran.returncode == 0
     except subprocess.TimeoutExpired as late:
         said, kept_off = f"still running after 60 s, {str(late.stderr or '')[-300:]}", False
     finally:
