@@ -13,7 +13,7 @@
 
 <div class="now" class:running={running !== null} data-time-now>
   <div class="what">
-    <ActivityButton value={running?.activity ?? null} placeholder="Start" onpick={picked} {onmanage} strong />
+    <ActivityButton value={running?.activity ?? null} placeholder="Start" onpick={picked} {onmanage} />
     <span class="since">{running ? `Since ${clock(running.start)}` : 'Not tracking'}</span>
   </div>
   {#if running}

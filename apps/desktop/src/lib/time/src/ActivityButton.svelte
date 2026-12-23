@@ -8,13 +8,11 @@
     placeholder,
     onpick,
     onmanage,
-    strong = false,
   }: {
     value: string | null
     placeholder: string
     onpick: (activity: string) => void
-    onmanage?: (() => void) | undefined
-    strong?: boolean
+    onmanage: () => void
   } = $props()
   let open = $state(false)
   let button = $state<HTMLElement | null>(null)
@@ -23,7 +21,6 @@
 <button
   type="button"
   class="choose"
-  class:strong
   class:start={value === null}
   aria-haspopup="listbox"
   aria-expanded={open}
@@ -31,10 +28,8 @@
   bind:this={button}
   onclick={() => (open = !open)}
 >
-  {#if value !== null}<ActivityMark activity={value} size={strong ? 18 : 14} />{/if}
-  <span class="name" class:none={value === null} dir="auto"
-    >{value === null ? placeholder : nameOf(value, placeholder)}</span
-  >
+  {#if value !== null}<ActivityMark activity={value} size={18} />{/if}
+  <span class="name" class:none={value === null} dir="auto">{nameOf(value, placeholder)}</span>
   <svg class="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" /></svg>
 </button>
 {#if open && button}
@@ -55,7 +50,7 @@
     background: var(--surface);
     color: var(--text-strong);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
+    font-size: var(--text-base, 1rem);
     font-weight: var(--weight-strong);
     cursor: default;
     transition: border-color var(--dur-fast) var(--ease-out);
@@ -75,9 +70,6 @@
   }
   .start .chevron {
     stroke: currentColor;
-  }
-  .strong {
-    font-size: var(--text-base, 1rem);
   }
   .name {
     min-width: 0;

@@ -14,65 +14,43 @@ export function tabKindOf(key: string): TabKind | null {
   return found ?? null
 }
 
-const APPS: Readonly<Record<string, string>> = {
-  orden: 'orden',
-  firefox: 'firefox',
-  'firefox developer edition': 'firefoxbrowser',
-  chrome: 'googlechrome',
-  'google chrome': 'googlechrome',
-  chromium: 'googlechrome',
-  code: 'visualstudiocode',
-  'visual studio code': 'visualstudiocode',
-  slack: 'slack',
-  spotify: 'spotify',
-  discord: 'discord',
-  zed: 'zedindustries',
-  obsidian: 'obsidian',
-  notion: 'notion',
-  figma: 'figma',
-  telegram: 'telegram',
-  'telegram desktop': 'telegram',
-  whatsapp: 'whatsapp',
-  signal: 'signal',
-  thunderbird: 'thunderbird',
-  steam: 'steam',
-  teams: 'microsoftteams',
-  'microsoft teams': 'microsoftteams',
-  brave: 'brave',
-  'brave browser': 'brave',
-  safari: 'safari',
-  edge: 'microsoftedge',
-  msedge: 'microsoftedge',
-  'microsoft edge': 'microsoftedge',
-  vlc: 'vlcmediaplayer',
-  gimp: 'gimp',
-  blender: 'blender',
-  zoom: 'zoom',
+const APPS: Readonly<Record<string, readonly [title: string, ...called: string[]]>> = {
+  orden: ['Orden', 'orden'],
+  firefox: ['Firefox', 'firefox'],
+  firefoxbrowser: ['Firefox', 'firefox developer edition'],
+  googlechrome: ['Google Chrome', 'chrome', 'google chrome', 'chromium'],
+  visualstudiocode: ['Visual Studio Code', 'code', 'visual studio code'],
+  slack: ['Slack', 'slack'],
+  spotify: ['Spotify', 'spotify'],
+  discord: ['Discord', 'discord'],
+  zedindustries: ['Zed', 'zed'],
+  obsidian: ['Obsidian', 'obsidian'],
+  notion: ['Notion', 'notion'],
+  figma: ['Figma', 'figma'],
+  telegram: ['Telegram', 'telegram', 'telegram desktop'],
+  whatsapp: ['WhatsApp', 'whatsapp'],
+  signal: ['Signal', 'signal'],
+  thunderbird: ['Thunderbird', 'thunderbird'],
+  steam: ['Steam', 'steam'],
+  microsoftteams: ['Microsoft Teams', 'teams', 'microsoft teams'],
+  brave: ['Brave', 'brave', 'brave browser'],
+  safari: ['Safari', 'safari'],
+  microsoftedge: ['Microsoft Edge', 'edge', 'msedge', 'microsoft edge'],
+  vlcmediaplayer: ['VLC', 'vlc'],
+  gimp: ['GIMP', 'gimp'],
+  blender: ['Blender', 'blender'],
+  zoom: ['Zoom', 'zoom'],
 }
-const TITLES: Readonly<Record<string, string>> = {
-  orden: 'Orden',
-  firefox: 'Firefox',
-  firefoxbrowser: 'Firefox',
-  googlechrome: 'Google Chrome',
-  visualstudiocode: 'Visual Studio Code',
-  zedindustries: 'Zed',
-  microsoftteams: 'Microsoft Teams',
-  microsoftedge: 'Microsoft Edge',
-  vlcmediaplayer: 'VLC',
-  gimp: 'GIMP',
-  whatsapp: 'WhatsApp',
-}
-export function appName(key: string, label: string): string {
-  const slug = APPS[key.trim().toLowerCase()] ?? APPS[label.trim().toLowerCase()]
-  if (slug) return TITLES[slug] ?? slug.charAt(0).toUpperCase() + slug.slice(1)
-  return label.charAt(0).toLocaleUpperCase() + label.slice(1)
-}
+const SLUGS = new Map(Object.entries(APPS).flatMap(([slug, [, ...called]]) => called.map((name) => [name, slug])))
+const slugOf = (name: string): string | undefined => SLUGS.get(name.trim().toLowerCase())
+export const appName = (key: string, label: string): string =>
+  APPS[slugOf(key) ?? slugOf(label) ?? '']?.[0] ?? label.charAt(0).toLocaleUpperCase() + label.slice(1)
 export function siteIcon(host: string): string | null {
   const slug = siteBrand(`https://${host}`)
   return slug ? brandIcon(slug) : null
 }
 export function appIcon(key: string): string | null {
-  const slug = APPS[key.trim().toLowerCase()]
+  const slug = slugOf(key)
   return slug ? brandIcon(slug) : null
 }
 export function lightness(pixels: ArrayLike<number>): number | null {
