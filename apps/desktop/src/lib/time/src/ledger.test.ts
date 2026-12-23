@@ -38,7 +38,11 @@ describe('trading time records with the account', () => {
           await turn()
           return answer
         }
-      const slowDisk = { rows: slowly(disk.rows), put: slowly(disk.put), cursor: slowly(disk.cursor) }
+      const slowDisk = {
+        rows: slowly((only?: readonly Key[]) => disk.rows(only)),
+        put: slowly((...given: Parameters<typeof disk.put>) => disk.put(...given)),
+        cursor: slowly(() => disk.cursor()),
+      }
       const slowServer = {
         pull: slowly((since: number) => server.pull(since)),
         push: slowly((changes: Parameters<FakeTimeServer['push']>[0]) => server.push(changes)),

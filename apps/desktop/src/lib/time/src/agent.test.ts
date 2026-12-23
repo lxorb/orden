@@ -5,7 +5,8 @@ import type { TimeStore } from './store.svelte'
 const disk = new Map<string, Uint8Array>()
 const written = new Map<string, string>()
 const linked = new Set<string>()
-let answer: unknown = { status: 'ok' }
+const agreed = (): unknown => ({ status: 'ok' })
+let answer = agreed
 vi.mock('./start.svelte', () => ({}))
 vi.mock('../../gates/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../gates/src/api')>()),
@@ -17,7 +18,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     const bytes = disk.get(path)
     return bytes ? Promise.resolve(bytes) : Promise.reject(new Error('gone'))
   },
-  invoke: () => Promise.resolve(typeof answer === 'function' ? answer() : answer),
+  invoke: () => Promise.resolve(answer()),
   reachedAt: (_reach: unknown, path: string) => Promise.resolve(linked.has(path) ? null : path),
 }))
 vi.mock('../../file-writes/src/api', () => ({
@@ -67,7 +68,7 @@ vi.useFakeTimers({ now: DAY + 2 * 24 * H, toFake: ['Date'] })
 const slips: string[] = []
 onViewSlip((verb) => slips.push(verb))
 beforeEach(() => {
-  answer = { status: 'ok' }
+  answer = agreed
 })
 describe('every user action in the time tracker has an agent verb', () => {
   type NotTheReaders = 'ready' | 'opened' | 'keeps' | 'isLast' | 'keepMinutes' | 'minutesKept' | 'exchange'
@@ -356,7 +357,7 @@ describe('an agent at the time tracker', () => {
   })
   test('in confirm mode a delete asks first, and nothing goes until it is answered', async () => {
     await made('Reading')
-    answer = { status: 'needs_approval', approval: 'a1', summary: 'Delete the activity Reading' }
+    answer = () => ({ status: 'needs_approval', approval: 'a1', summary: 'Delete the activity Reading' })
     expect(await run('time_activities', { op: 'delete', activity: 'Reading' }, CONFIRMING)).toMatchObject({
       status: 'needs_approval',
     })

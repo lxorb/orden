@@ -14,7 +14,7 @@
   import ActivityLayer from './ActivityLayer.svelte'
   import BlockEditor from './BlockEditor.svelte'
   import Chip from './Chip.svelte'
-  import { daysAfter, MINUTE, ticking } from './days'
+  import { atClock, daysAfter, MINUTE, ticking } from './days'
   import { edited } from './edit'
   import { lander } from './landing'
   import { clock, length } from './look'
@@ -140,9 +140,7 @@
     const last = [...rows].reverse().find((one) => one.kind === 'block')
     const today = day === midnightOf(now)
     const end =
-      today && !last
-        ? round(now)
-        : Math.min(round((last?.to ?? new Date(day).setHours(9)) + 30 * MINUTE), daysAfter(day, 1))
+      today && !last ? round(now) : Math.min(round((last?.to ?? atClock(day, 9)) + 30 * MINUTE), daysAfter(day, 1))
     fill(anchor, last?.to ?? end - 30 * MINUTE, end)
   }
   function split(id: string) {

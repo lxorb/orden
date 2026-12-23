@@ -134,6 +134,7 @@ export function ticking(ms: number): string {
   const rest = String(seconds % 60).padStart(2, '0')
   return `${lasting(seconds * 1000)}:${rest}`
 }
+export const atClock = (day: number, hours: number, minutes = 0): number => new Date(day).setHours(hours, minutes)
 const START_BACK = 6 * HOUR
 const OVERNIGHT = 16 * HOUR
 export function edgeAt(edge: 'start' | 'end', clock: string, start: number, end: number): number | null {
@@ -146,7 +147,7 @@ export function edgeAt(edge: 'start' | 'end', clock: string, start: number, end:
       ? [Math.min(today, start - START_BACK), end - 1]
       : [start + 1, Math.max(daysAfter(today, 1), start + OVERNIGHT)]
   const [nearest] = [-1, 0, 1]
-    .map((days) => new Date(daysAfter(today, days)).setHours(Number(found[1]), Number(found[2])))
+    .map((days) => atClock(daysAfter(today, days), Number(found[1]), Number(found[2])))
     .filter((at) => at >= least && at <= most)
     .sort((one, other) => Math.abs(one - was) - Math.abs(other - was))
   return nearest ?? null
