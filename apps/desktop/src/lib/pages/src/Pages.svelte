@@ -18,6 +18,7 @@
     DIVIDER,
     menu,
     type MenuEntry,
+    withoutPalms,
   } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
@@ -101,7 +102,6 @@
     strokesInLasso,
     Stylus,
     tidied,
-    withoutPalms,
     withStroke,
     withText,
   } from '../../plane/src/api'
@@ -497,12 +497,14 @@
     return withoutPalms({
       host,
       paper,
-      view: () => ({ camera, picked: store.picked, sprung }),
-      back: (to) => {
-        store.camera = to.camera
-        store.picked = to.picked
-        store.keepPicked()
-        sprung = to.sprung
+      hold: () => {
+        const was = { camera, picked: store.picked, sprung }
+        return () => {
+          store.camera = was.camera
+          store.picked = was.picked
+          store.keepPicked()
+          sprung = was.sprung
+        }
       },
       drop: () => {
         if (chosenIn(host)) getSelection()?.removeAllRanges()
