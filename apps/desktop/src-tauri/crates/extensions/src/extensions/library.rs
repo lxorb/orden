@@ -151,11 +151,15 @@ fn unpack_with<R>(
         let _ = fs::remove_dir_all(&making);
     })?;
     let target = home.join(&version);
-    if manifest::runs(&target).is_ok() {
-        let _ = fs::remove_dir_all(&making);
-    } else {
-        let _ = fs::remove_dir_all(&target);
+    let old = making.with_extension("old");
+    if manifest::runs(&target).is_err() {
+        if target.exists() {
+            rename_new(&target, &old).map_err(|error| error.to_string())?;
+        }
         rename_new(&making, &target).map_err(|error| error.to_string())?;
+    }
+    for left in [making, old] {
+        let _ = fs::remove_dir_all(left);
     }
     Ok((version, finished))
 }
