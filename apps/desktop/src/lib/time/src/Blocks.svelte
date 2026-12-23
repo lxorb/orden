@@ -6,8 +6,7 @@
   import Split from 'lucide/dist/esm/icons/split.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { untrack } from 'svelte'
-  import { dayOf, instantAt, midnightOf } from '../../platform/src/api'
-  import { localDate } from '../../platform/src/api'
+  import { dayOf, instantAt, localDate, midnightOf } from '../../platform/src/api'
   import { BackLayer, DIVIDER, longPress, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { BottomSheet, tick } from '../../ui-controls/src/api'
   import ActivityFind from './ActivityFind.svelte'
@@ -15,7 +14,7 @@
   import BlockEditor from './BlockEditor.svelte'
   import Chip from './Chip.svelte'
   import { daysAfter, MINUTE, ticking } from './days'
-  import { edited } from './edit'
+  import { type BlockAct, edited } from './edit'
   import { lander } from './landing'
   import { clock, length } from './look'
   import type { Minute } from './minutes'
@@ -80,11 +79,21 @@
     const live = order
     if (picking.paths.some((id) => !live.includes(id))) picking.keepOnly((id) => live.includes(id))
   })
-  function neighbours(id: string): { before: string | null; after: string | null } {
+  function actsOf(id: string): BlockAct[] {
     const at = blocks.findIndex((one) => one.id === id)
-    const here = blocks[at]
-    const same = (one: (typeof blocks)[number] | undefined) => (one && one.day === here?.day ? one.id : null)
-    return { before: same(blocks[at - 1]), after: same(blocks[at + 1]) }
+    const joined = [
+      { label: 'Merge with previous', icon: ArrowUpToLine, other: blocks[at - 1] },
+      { label: 'Merge with next', icon: ArrowDownToLine, other: blocks[at + 1] },
+    ].flatMap(({ label, icon, other }) =>
+      other && other.day === blocks[at]?.day
+        ? [{ label, icon, run: () => edited(mergeBlocks(time.spans, id, other.id, now), 'moved') }]
+        : [],
+    )
+    return [
+      { label: 'Split', icon: Split, run: () => split(id) },
+      ...joined,
+      { label: 'Delete', icon: Trash2, danger: true, run: () => remove([id]) },
+    ]
   }
   $effect(() => {
     if (selecting && !picking.paths.length) selecting = false
@@ -158,10 +167,6 @@
     const run = at.map((index) => blocks[index])
     return run.every((one) => one?.day === run[0]?.day) ? run.map((one) => one?.id ?? '') : null
   }
-  function merge(id: string, other: string | null) {
-    if (other === null) return
-    edited(mergeBlocks(time.spans, id, other, now), 'moved')
-  }
   function mergeAll(ids: readonly string[]) {
     const run = adjacent(ids)
     const first = run?.[0]
@@ -198,15 +203,10 @@
       )
       return
     }
-    const { before, after } = neighbours(id)
     const anchor = list?.querySelector(`[data-time-block="${CSS.escape(id)}"] [data-time-chip]`) ?? null
     const items: MenuEntry[] = [
       { label: 'Change activity', icon: Replace, run: () => changeOf(id, anchor) },
-      { label: 'Split', icon: Split, run: () => split(id) },
-      ...(before ? [{ label: 'Merge with previous', icon: ArrowUpToLine, run: () => merge(id, before) }] : []),
-      ...(after ? [{ label: 'Merge with next', icon: ArrowDownToLine, run: () => merge(id, after) }] : []),
-      DIVIDER,
-      { label: 'Delete', icon: Trash2, danger: true, run: () => remove([id]) },
+      ...actsOf(id).flatMap((act) => (act.danger ? [DIVIDER, act] : [act])),
     ]
     menu.show(event, items, { title: 'Block' })
   }
@@ -291,17 +291,7 @@
               </div>
             </div>
             {#if only === id && open && !phone}
-              {@const near = neighbours(id)}
-              <BlockEditor
-                span={row.span}
-                {now}
-                hasBefore={near.before !== null}
-                hasAfter={near.after !== null}
-                onsplit={() => split(id)}
-                onmerge={(which: 'before' | 'after') => merge(id, which === 'before' ? near.before : near.after)}
-                ondelete={() => remove([id])}
-                onclose={() => (open = false)}
-              />
+              <BlockEditor span={row.span} {now} acts={actsOf(id)} onclose={() => (open = false)} />
             {/if}
           {:else if row.kind === 'unset'}
             <div class="line">
@@ -355,18 +345,12 @@
 </div>
 {#if phone}
   {@const chosen = only !== null && open ? (blocks.find((one) => one.id === only) ?? null) : null}
-  {@const near = chosen ? neighbours(chosen.id) : null}
   <BottomSheet open={chosen !== null} label="Block" onclose={() => (open = false)} lands>
-    {#if chosen && near}
+    {#if chosen}
       <BlockEditor
         span={chosen.row.span}
         {now}
-        bare
-        hasBefore={near.before !== null}
-        hasAfter={near.after !== null}
-        onsplit={() => split(chosen.id)}
-        onmerge={(which: 'before' | 'after') => merge(chosen.id, which === 'before' ? near.before : near.after)}
-        ondelete={() => remove([chosen.id])}
+        acts={actsOf(chosen.id)}
         onclose={() => (open = false)}
         onactivity={(event: MouseEvent) => changeOf(chosen.id, event.currentTarget)}
       />

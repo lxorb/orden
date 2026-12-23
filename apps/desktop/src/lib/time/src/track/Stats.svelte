@@ -66,14 +66,14 @@
 </script>
 
 <div class="orden-segmented ranges" role="radiogroup" aria-label="Range" use:segmented>
-  {#each RANGES as one (one.id)}
+  {#each RANGES as { value, label } (value)}
     <button
       type="button"
       role="radio"
-      class:on={range.kind === one.id}
-      aria-checked={range.kind === one.id}
-      data-track-range={one.id}
-      onclick={() => onrange(rangeOf(one.id, range, today))}>{one.label}</button
+      class:on={range.kind === value}
+      aria-checked={range.kind === value}
+      data-track-range={value}
+      onclick={() => onrange(rangeOf(value, range, today))}>{label}</button
     >
   {/each}
 </div>

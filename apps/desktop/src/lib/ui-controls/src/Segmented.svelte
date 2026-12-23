@@ -9,10 +9,10 @@
     onpick,
   }: {
     label: string
-    options: { label: string; value: Value; disabled?: boolean; title?: string }[]
+    options: readonly { label: string; value: Value; disabled?: boolean; title?: string }[]
     value: Value
     named?: boolean
-    onpick: (value: Value) => void
+    onpick: (value: Value, from: HTMLElement) => void
   } = $props()
 </script>
 
@@ -25,7 +25,7 @@
       aria-checked={value === one.value}
       disabled={one.disabled}
       title={one.title}
-      onclick={() => onpick(one.value)}
+      onclick={(event) => onpick(one.value, event.currentTarget)}
     >
       {one.label}
     </button>

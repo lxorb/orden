@@ -5,6 +5,11 @@
   import type { Minute } from './minutes'
 
   const { from, to, minutes }: { from: number; to: number; minutes: readonly Minute[] } = $props()
+  const LINES = [
+    ['battery', 'Battery'],
+    ['cpu', 'CPU'],
+    ['memory', 'Memory'],
+  ] as const
   let width = $state(0)
   const whole = $derived(to - from)
   const size = $derived(Math.max(MINUTE, Math.round(whole / Math.max(60, Math.floor(width / 4)) / MINUTE) * MINUTE))
@@ -13,23 +18,22 @@
   const at = (moment: number) => `${((moment - from) / whole) * 100}%`
   const wide = (ms: number) => `${(ms / whole) * 100}%`
   const x = (moment: number) => (((moment - from) / whole) * 1000).toFixed(1)
-  function line(read: (one: (typeof slots)[number]) => number | null): string {
+  function line(key: (typeof LINES)[number][0]): { path: string; last: number | null } {
     const parts: string[] = []
     let open = false
+    let last: number | null = null
     for (const one of slots) {
-      const value = read(one)
+      const value = one[key]
       if (value === null) {
         open = false
         continue
       }
       parts.push(`${open ? 'L' : 'M'}${x(one.from + size / 2)},${(30 - value * 28).toFixed(1)}`)
       open = true
+      last = value
     }
-    return parts.join(' ')
+    return { path: parts.join(' '), last }
   }
-  const battery = $derived(line((one) => one.battery))
-  const cpu = $derived(line((one) => one.cpu))
-  const memory = $derived(line((one) => one.memory))
   const runs = (test: (one: (typeof slots)[number]) => boolean) => {
     const out: { from: number; to: number }[] = []
     for (const one of slots) {
@@ -44,17 +48,6 @@
   const screenOff = $derived(runs((one) => one.screenOff))
   const offline = $derived(runs((one) => one.offline))
   const percent = (value: number | null) => (value === null ? 'no reading' : `${Math.round(value * 100)}%`)
-  const LINES = [
-    ['battery', 'Battery'],
-    ['cpu', 'CPU'],
-    ['memory', 'Memory'],
-  ] as const
-  const paths = $derived({ battery, cpu, memory })
-  const lasts = $derived({
-    battery: slots.filter((one) => one.battery !== null).at(-1)?.battery ?? null,
-    cpu: slots.filter((one) => one.cpu !== null).at(-1)?.cpu ?? null,
-    memory: slots.filter((one) => one.memory !== null).at(-1)?.memory ?? null,
-  })
 </script>
 
 <div class="device" dir="ltr" data-time-device>
@@ -64,14 +57,15 @@
   </div>
   <div class="track" bind:clientWidth={width}>
     {#each LINES as [key, label] (key)}
-      <div class="lane" data-device={key} title="{label}, last {percent(lasts[key])}">
+      {@const { path, last } = line(key)}
+      <div class="lane" data-device={key} title="{label}, last {percent(last)}">
         {#if key === 'battery'}
           {#each charging as run (run.from)}
             <span class="charging" style:left={at(run.from)} style:width={wide(run.to - run.from)}></span>
           {/each}
         {/if}
         <svg viewBox="0 0 1000 32" preserveAspectRatio="none" aria-hidden="true">
-          <path class={key} d={paths[key]} />
+          <path class={key} d={path} />
         </svg>
       </div>
     {/each}

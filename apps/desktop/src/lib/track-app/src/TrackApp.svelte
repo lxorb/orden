@@ -3,7 +3,7 @@
   import { providePort } from '@orden/contracts'
   import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { BACK_MARK, NEXT_MARK, PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
-  import { dayOf, instantAt, localDate } from '../../platform/src/api'
+  import { dayOf } from '../../platform/src/api'
   import { BackLayer, pulls, Unloaded } from '../../ui-kit/src/api'
   import { followLinks } from './links'
   import { type Drill, type Screen, type Span, TrackNav, type TrackParts, WIDE } from './nav.svelte'
@@ -25,13 +25,7 @@
   const now = $derived(ticker.now)
   const today = $derived(dayOf(now))
   const left = $derived<Screen>(beside && nav.screen === 'day' ? 'now' : nav.screen)
-  const dated = $derived(
-    nav.day === today
-      ? 'Today'
-      : nav.day === addDays(today, -1)
-        ? 'Yesterday'
-        : localDate(instantAt(nav.day), { weekday: 'short', day: 'numeric', month: 'short' }),
-  )
+  const dated = $derived(screens.titleOf({ kind: 'day', at: nav.day }, today))
   $effect(() => providePort('time.open', { show: (spec) => nav.open(screens.readSpec(spec)) }))
   const tabs = $derived(beside ? SCREENS.filter((one) => one.id !== 'day') : SCREENS)
   $effect(() => (signed ? screens.watchTrack() : undefined))

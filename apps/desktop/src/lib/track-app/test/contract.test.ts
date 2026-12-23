@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { dayOf } from '../../platform/src/api'
 import { screenOf, TrackNav, WIDE } from '../src/api'
 
 const DAY = new Date(2026, 10, 19).getTime()
+const TODAY = new TrackNav().day
 describe('the Orden Track shell', () => {
   test('is doors and its own navigation, so loading the api draws nothing', async () => {
     expect(Object.keys(await import('../src/api')).sort()).toEqual(['TrackNav', 'WIDE', 'loadTrackApp', 'screenOf'])
@@ -29,14 +29,14 @@ describe('the Orden Track shell', () => {
   })
   test.each([
     [{ range: 'day', from: null, to: null, day: '2026-11-19' }, 'day', '2026-11-19', { kind: 'day', at: null }],
-    [{ range: 'day', from: null, to: null, day: null }, 'day', dayOf(), { kind: 'day', at: null }],
-    [{ range: 'custom', from: null, to: null, day: null }, 'day', dayOf(), { kind: 'day', at: null }],
-    [{ range: 'week', from: null, to: null, day: null }, 'stats', dayOf(), { kind: 'week', at: null }],
-    [{ range: 'year', from: null, to: null, day: '2026-11-19' }, 'stats', dayOf(), { kind: 'year', at: '2026-11-19' }],
+    [{ range: 'day', from: null, to: null, day: null }, 'day', TODAY, { kind: 'day', at: null }],
+    [{ range: 'custom', from: null, to: null, day: null }, 'day', TODAY, { kind: 'day', at: null }],
+    [{ range: 'week', from: null, to: null, day: null }, 'stats', TODAY, { kind: 'week', at: null }],
+    [{ range: 'year', from: null, to: null, day: '2026-11-19' }, 'stats', TODAY, { kind: 'year', at: '2026-11-19' }],
     [
       { range: 'custom', from: '2026-11-19', to: '2026-11-21', day: null },
       'stats',
-      dayOf(),
+      TODAY,
       { kind: 'custom', from: '2026-11-19', to: '2026-11-21' },
     ],
   ] as const)('opens %j on %s', (spec, screen, day, range) => {

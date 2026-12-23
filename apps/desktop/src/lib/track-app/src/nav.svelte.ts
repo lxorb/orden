@@ -46,6 +46,7 @@ export interface TrackParts {
   readonly reminders: { readonly on: boolean; set(on: boolean): void }
   ticking(): { readonly now: number }
   readSpec(text: string): TimeSpecSeen
+  titleOf(range: TimeRange, today: string): string
   undone(redo: boolean): boolean
   refreshed(): Promise<void>
   watchTrack(): () => void
