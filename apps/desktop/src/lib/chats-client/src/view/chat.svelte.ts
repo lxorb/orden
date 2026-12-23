@@ -128,8 +128,12 @@ export class ChatPage {
     const aside = more.parent ? null : this.aside
     const quote = aside ? { quote: aside.message.id } : {}
     const draft: Draft = { ...more, body, account: this.account, ...quote }
-    await this.send(draft).catch(unlessOtherAccount)
-    if (this.aside === aside) this.aside = null
+    const sent = this.send(draft)
+    if (aside) this.aside = null
+    await sent.catch((error: unknown) => {
+      this.aside ??= aside
+      unlessOtherAccount(error)
+    })
   }
   async schedule(text: string, sendAt: number, more: Pick<Draft, 'files' | 'from'> = {}): Promise<void> {
     const body = trimmed(text)

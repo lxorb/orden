@@ -248,6 +248,8 @@ describe('words and the draft they were written in change places in one write (l
     await expect(post('Dear all', { from: CHAT })).rejects.toThrow('disk full')
     await expect(chats.edit(CHAT, 'm1', 'Rewritten', 'kim')).rejects.toThrow('disk full')
     expect([chats.drafts.of(CHAT), chats.drafts.of(edited)]).toEqual(['Dear all', 'Rewritten'])
+    world.full = false
+    await chats.drafts.save()
     expect(onDisk()).toEqual([[], { [CHAT]: 'Dear all', [edited]: 'Rewritten' }])
   })
   test('so words the store refused once are written before leaving, with nothing typed since', async () => {
