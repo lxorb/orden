@@ -4,6 +4,7 @@ import { backtracksWildly } from '@orden/markdown/pattern-cost'
 import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim'
 import { tickTaskAtCaret } from './commands'
 import { cycleAllFolds, foldAtCaret, foldHeadings, toggleFold, unfoldAtCaret, unfoldEverything } from './fold'
+import { noKeyboardHelp } from './keyboard-help'
 import { redoEdit, undoEdit } from './shared'
 import { modeOf, vimCommands, vimReport } from './vim'
 
@@ -152,5 +153,6 @@ export const modalEditing: Extension = Prec.high([
   normalKeys,
   modeReporter,
   vimTheme,
+  noKeyboardHelp,
   EditorView.editorAttributes.of({ class: 'orden-vim' }),
 ])
