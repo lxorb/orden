@@ -1,4 +1,4 @@
-import { oneEdit, type TextEdit } from './edits'
+import { endingOf, oneEdit, type TextEdit } from './edits'
 import { frontMatterLines, isKeyLine, valueClosesAt } from './front-matter-lines'
 import { flowItem, flowItems, listItem, scalar, uncommented, unquoted, writtenListItem } from './yaml'
 
@@ -148,7 +148,7 @@ export function frontMatterEdit(
   key: string,
   value: string | null,
 ): { from: number; to: number; insert: string } | null {
-  const nl = source.includes('\r\n') ? '\r\n' : '\n'
+  const nl = endingOf(source)
   const block = frontMatterBlock(source)
   if (!block) {
     if (value === null) return null

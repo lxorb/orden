@@ -216,6 +216,7 @@ describe('naming a block', () => {
   ])('of %j at line %i', (source, line, wanted, holds) => {
     expect(namedBlock(source, line, () => 'n')).toEqual({ id: 'n', source: wanted })
     expect(namedBlock(windows(source), line, () => 'n')?.source).toBe(windows(wanted))
+    expect(namedBlock(windows(`x\n\n${source.trimEnd()}`), line + 2, () => 'n')?.source).not.toMatch(/(?<!\r)\n/)
     if (holds === undefined) expect(block(wanted)).not.toBeNull()
     else expect(block(wanted)).toBe(holds)
   })

@@ -3,6 +3,7 @@ export interface TextEdit {
   to: number
   insert: string
 }
+export const endingOf = (text: string): '\r\n' | '\n' => (text.includes('\r\n') ? '\r\n' : '\n')
 function leadsPair(text: string, at: number): boolean {
   const code = text.charCodeAt(at)
   return code >= 0xd800 && code <= 0xdbff

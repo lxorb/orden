@@ -1,4 +1,4 @@
-import { oneEdit, type TextEdit } from './edits'
+import { endingOf, oneEdit, type TextEdit } from './edits'
 import { frontMatterEdit } from './front-matter'
 import { type Property, type PropertyKind, keyCalled, readProperties } from './properties'
 import { flowItem, scalar } from './yaml'
@@ -35,8 +35,7 @@ const BLOCK_ONLY = /(?:^|\s)#|^-(?:\s|$)|^[?:](?:\s|$)|:(?:\s|$)|^[|>]/
 export function listLines(key: string, items: readonly ListItem[], source = ''): string {
   const block = items.some((one) => one !== null && typeof one === 'object' && one.block)
   if (!block) return `${key}: ${writtenList(items)}`
-  const ending = source.includes('\r\n') ? '\r\n' : '\n'
-  return [`${key}:`, ...items.map((one) => `  - ${writtenItem(one)}`)].join(ending)
+  return [`${key}:`, ...items.map((one) => `  - ${writtenItem(one)}`)].join(endingOf(source))
 }
 function written(value: string, kind: PropertyKind): string {
   if (kind === 'checkbox') return value.toLowerCase() === 'true' ? 'true' : 'false'

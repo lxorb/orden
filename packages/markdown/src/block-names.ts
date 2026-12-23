@@ -1,3 +1,4 @@
+import { endingOf } from './edits'
 import { offsetAt } from './lead'
 import {
   blockIdOf,
@@ -55,61 +56,51 @@ export function namedBlock(source: string, line: number, id: () => string): { id
   const { held: blocks, listWidth } = layoutOf(rows)
   const plain = !row.code && !blocks.has(line)
   if (plain && isHeading(row.text)) return null
-  if (plain && listed(row)) return namedItem(rows, source, line, id)
   const item = itemLines(rows, line)
-  if (item && item.first !== line) return namedItem(rows, source, item.first, id)
+  if (item && ((plain && listed(row)) || item.first !== line)) {
+    const words = rows.slice(item.first, itemWordsEnd(rows, item) + 1)
+    const had = words.map((one) => blockIdOf(one.text)).find((one) => one !== null)
+    return had ? { id: had, source } : tagged(source, words.at(-1) ?? row, id())
+  }
   const from = blocks.get(line)?.first ?? quoteAround(rows, line)?.first ?? line
   const end = endOf(rows, from)
   if (openFenceIn(rows, from, end)) return null
-  const lines = source.split('\n')
-  const last = lines[end] ?? ''
-  const ending = last.endsWith('\r') ? '\r' : ''
+  const last = rows[end] ?? row
   const under = rows.slice(end + 1).find((one) => one.text.trim())
   const had =
     (under && !under.code && ownLine(under.text) ? blockIdOf(under.text) : null) ??
-    (rows[end]?.code ? (rows[end].fenceName ?? null) : blockIdOf(last))
+    (last.code ? last.fenceName : blockIdOf(last.text))
   if (had) return { id: had, source }
   const name = id()
-  if (nameStandsApart(rows.slice(from, end + 1))) {
-    const below = rows[end + 1]
-    const first = rows[from]?.text ?? ''
-    const indent = first.slice(0, offsetAt(first, listWidth[from] ?? 0))
-    const joins = (below?.text.trim() ?? '') === '' || (indent !== '' && listed(below))
-    lines.splice(end + 1, 0, ending, `${indent}^${name}${ending}`, ...(joins ? [] : [ending]))
-  } else {
-    lines[end] = `${last.trimEnd()} ^${name}${ending}`
-  }
-  return { id: name, source: lines.join('\n') }
+  if (!nameStandsApart(rows.slice(from, end + 1))) return tagged(source, last, name)
+  const below = rows[end + 1]
+  const first = rows[from]?.text ?? ''
+  const indent = first.slice(0, offsetAt(first, listWidth[from] ?? 0))
+  const joins = (below?.text.trim() ?? '') === '' || (indent !== '' && listed(below))
+  const ending = endingOf(source)
+  const at = textEnd(last)
+  const insert = `${ending}${ending}${indent}^${name}${joins ? '' : ending}`
+  return { id: name, source: source.slice(0, at) + insert + source.slice(at) }
 }
-function namedItem(
-  rows: readonly Row[],
-  source: string,
-  line: number,
-  id: () => string,
-): { id: string; source: string } {
-  const lines = source.split('\n')
-  const item = itemLines(rows, line)
-  const blocks = layoutOf(rows).held
-  let end = line
-  while (
-    item &&
-    end < item.last &&
-    !listed(rows[end + 1]) &&
-    !rows[end + 1]?.code &&
-    !blocks.has(end + 1) &&
-    !isHeading((rows[end + 1]?.text ?? '').trim()) &&
-    rows[end + 1]?.text.trim() &&
-    !/^\s*[|>]/u.test(rows[end + 1]?.text ?? '') &&
-    !RULE.test((rows[end + 1]?.text ?? '').trim())
-  ) {
-    end++
+const textEnd = (row: Row): number => row.from + row.text.length - (row.text.endsWith('\r') ? 1 : 0)
+function tagged(source: string, row: Row, name: string): { id: string; source: string } {
+  const words = row.from + row.text.trimEnd().length
+  return { id: name, source: `${source.slice(0, words)} ^${name}${source.slice(textEnd(row))}` }
+}
+function itemWordsEnd(rows: readonly Row[], item: { first: number; last: number }): number {
+  const { held } = layoutOf(rows)
+  const goesOn = (row: Row): boolean => {
+    const words = row.text.trim()
+    return (
+      !!words &&
+      !listed(row) &&
+      !row.code &&
+      !held.has(row.line) &&
+      !isHeading(words) &&
+      !/^[|>]/u.test(words) &&
+      !RULE.test(words)
+    )
   }
-  for (let at = line; at <= end; at++) {
-    const had = blockIdOf(lines[at] ?? '')
-    if (had) return { id: had, source }
-  }
-  const name = id()
-  const last = lines[end] ?? ''
-  lines[end] = `${last.trimEnd()} ^${name}${last.endsWith('\r') ? '\r' : ''}`
-  return { id: name, source: lines.join('\n') }
+  const stop = rows.slice(item.first + 1, item.last + 1).find((row) => !goesOn(row))
+  return stop ? stop.line - 1 : item.last
 }
