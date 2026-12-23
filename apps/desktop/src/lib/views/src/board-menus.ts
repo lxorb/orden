@@ -18,12 +18,12 @@ import { type Base, type Group, groupName, type Row, type SelectOption, type Val
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
-import { asOneUndo, deleteTask, duplicateTask, linkToTask, writeEach } from './act'
+import { asOneUndo, deleteTask, duplicateTask, linkToTask, notePath, writeEach } from './act'
 import { toneColour } from './chips'
 import { grouped } from './column-menu'
 import { bare } from './columns'
 import { forgottenGroup, renamedGroup, setHidden, setProperty } from './edit'
-import { notePath, type Kit } from './kit'
+import type { Kit } from './kit'
 import { clearedInBase, optionsAt, renamedInBase } from './options'
 
 const TONES: readonly { tone: string; label: () => string }[] = [

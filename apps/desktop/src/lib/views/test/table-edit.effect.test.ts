@@ -15,6 +15,11 @@ vi.mock('../../sharing/src/api', async (original) => ({
   ...(await original<typeof import('../../sharing/src/api')>()),
   canWriteAt: () => writable,
 }))
+const write = vi.hoisted(() => vi.fn<typeof import('../src/act').writeRow>())
+vi.mock('../src/act', async (original) => ({
+  ...(await original<typeof import('../src/act')>()),
+  writeRow: write,
+}))
 const FILE = '/space/All.base'
 const NOTES = 'views:\n  - type: table\n    order: [file.name, note.price]\n    sort:\n      - property: note.price\n'
 const TASKS = 'views:\n  - type: table\n    order: [task.text]\n    orden:\n      rows: tasks\n'
@@ -23,7 +28,6 @@ let held: readonly Row[] = []
 let hear: (() => void)[] = []
 let saved: Parameters<typeof links.hearSaves>[0][] = []
 let made: ReturnType<typeof mount> | null = null
-const write = vi.spyOn(rows, 'write')
 beforeEach(() => {
   workspace.changeSpaces(() => [{ id: 'space', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 'space'

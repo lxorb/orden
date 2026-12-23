@@ -20,23 +20,15 @@ vi.mock('../../workspace/src/api', () => ({
       return Promise.resolve()
     },
   },
-  noteText: (_: unknown, path: string) => Promise.resolve(notes.get(path) ?? null),
-  replaceInNotes: (
-    _: unknown,
-    changes: readonly {
-      path: string
-      before: string
-      edits: { from: number; to: number; insert: string }[]
-    }[],
-  ) => {
-    for (const change of changes) {
-      let text = change.before
-      for (const edit of [...change.edits].sort((a, b) => b.from - a.from)) {
-        text = text.slice(0, edit.from) + edit.insert + text.slice(edit.to)
-      }
-      notes.set(change.path, text)
+  replaceInNotes: (_: unknown, changes: readonly { path: string; make: (now: string) => string | null }[]) => {
+    let wrote = 0
+    for (const { path, make } of changes) {
+      const next = make(notes.get(path) ?? '')
+      if (next === null) continue
+      notes.set(path, next)
+      wrote++
     }
-    return Promise.resolve(true)
+    return Promise.resolve(wrote)
   },
 }))
 vi.mock('../../ui-controls/src/api', async (actual) => ({
@@ -103,9 +95,18 @@ describe('the menu of a task card', () => {
     expect(notes.get(PATH)).toContain(`- [ ] buy milk ^${id}\n`)
   })
   test('Duplicate leaves out the task id, so the copy is not a second task of that id', async () => {
-    const note = '- [ ] ship 🆔 abc123 📅 2026-11-20\r\n'
+    const note = '- [ ] ship 🆔 abc123 📅 2026-11-20\n'
     notes.set(PATH, note)
     await pick('Duplicate', taskRow(note, 'ship'))
-    expect(notes.get(PATH)).toBe(`${note}- [ ] ship 📅 2026-11-20\r\n`)
+    expect(notes.get(PATH)).toBe(`${note}- [ ] ship 📅 2026-11-20\n`)
+  })
+  test('a task is taken out of the note as it is now, or not at all when it is gone from it', async () => {
+    const row = taskRow(NOTE, 'buy milk')
+    notes.set(PATH, `New words.\n\n${NOTE}`)
+    await pick('Delete', row)
+    expect(notes.get(PATH)).toBe(`New words.\n\n${NOTE.replace('- [ ] buy milk\n', '')}`)
+    const without = notes.get(PATH)
+    await pick('Delete', row)
+    expect(notes.get(PATH)).toBe(without)
   })
 })

@@ -2,26 +2,15 @@
   import { type Row, type Value, cellValue, onClock, rewritten } from '@orden/bases'
   import { tick, untrack } from 'svelte'
   import type { Property } from '@orden/markdown/properties'
-  import type { ListItem } from '@orden/markdown/property-edits'
+  import { typedItem } from '@orden/markdown/property-edits'
   import PropertyValue from './PropertyValue.svelte'
   import { TimeField } from '../../ui-controls/src/api'
   import { valueText, toneColour } from './chips'
-  import {
-    bare,
-    changeOf,
-    type Editor,
-    formatOf,
-    holdsLists,
-    isNoteProperty,
-    optionsOf,
-    optionWritten,
-    toneOf,
-  } from './columns'
+  import { bare, changeOf, type Editor, formatOf, holdsLists, optionsOf, optionWritten, toneOf } from './columns'
   import { formatted } from './format'
   import { openOutside } from '../../workspace/src/api'
   import { layerHolds } from '../../ui-kit/src/api'
   import type { Kit } from './kit'
-  import type { ListChange } from '../../rows/src/api'
   import { isDateValue, isDurationValue } from './values'
   import { writeDuration } from '@orden/markdown/task-line'
 
@@ -48,11 +37,11 @@
   })
   const shown = $derived(valueText(value, kit.live.today))
   const styled = $derived(kit.live.base ? formatted(value, formatOf(kit.live.base, property)) : null)
+  const members = $derived(Array.isArray(value) ? value : value === null || value === '' ? [] : [value])
   const chips = $derived.by(() => {
     const base = kit.live.base
     if (editor !== 'select' || !base) return null
-    const values = Array.isArray(value) ? value : value === null ? [] : [value]
-    return values.map((one) => {
+    return members.map((one) => {
       const words = valueText(one, kit.live.today)
       return { words, colour: toneColour(toneOf(base, property, words)) }
     })
@@ -67,7 +56,7 @@
   )
   const here = $derived(isDateValue(value) ? onClock(value) : null)
   const asProperty = $derived.by((): Property => {
-    const items = Array.isArray(value) ? value.map((one) => valueText(one, kit.live.today)) : []
+    const items = members.map((one) => valueText(one, kit.live.today))
     const kind = listed
       ? 'list'
       : editor === 'number'
@@ -99,7 +88,10 @@
     }
   })
   const choices = $derived(kit.live.base ? optionsOf(kit.live.base, property) : [])
-  const shownMember = (item: ListItem): Value => (item !== null && typeof item === 'object' ? item.asWritten : item)
+  function added(said: string): Value {
+    const item = typedItem(said)
+    return item !== null && typeof item === 'object' ? item.asWritten : item
+  }
   function fromWords(words: string | null): Value | null {
     if (words === null || words === '') return null
     if (editor === 'number') return Number.isFinite(Number(words)) ? Number(words) : words
@@ -159,10 +151,8 @@
         choices={choices.length ? choices : null}
         autofocus
         onwrite={(words: string | null) => write(fromWords(words))}
-        onitems={(items: ListItem[]) => write(items.map(shownMember))}
-        onchip={isNoteProperty(property)
-          ? (chip: ListChange) => kit.write(row, { list: { [bare(property)]: chip } })
-          : undefined}
+        onadd={(said: string) => write([...members, added(said)])}
+        onremove={(at: number) => write(members.filter((_, index) => index !== at))}
       />
     {/if}
   </span>

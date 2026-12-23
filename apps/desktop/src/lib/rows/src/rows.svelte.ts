@@ -3,10 +3,9 @@ import type { Row } from '@orden/bases'
 import { untrack } from 'svelte'
 import { links } from '../../link-index/src/api'
 import type { SpaceLinks } from '@orden/scan/note'
-import { insideSpace, invoke, isVault, breathe, readDisk, readText } from '../../platform/src/api'
+import { invoke, isVault, breathe, readDisk, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type RowsListener, RowsStore } from './store'
-import { type RowChange, writeRow } from './write'
 
 const store = new RowsStore({
   scan: (root) => invoke<SpaceLinks>('scan_links', { root }).catch(() => null),
@@ -45,10 +44,5 @@ export const rows = {
   settled: (listener: () => void): (() => void) => store.settled(listener),
   get ready(): boolean {
     return store.ready
-  },
-  async write(row: Row, change: RowChange): Promise<boolean> {
-    const root = store.rootOf(row)
-    if (root === null) return false
-    return writeRow(workspace, insideSpace(root, row.path), row, change)
   },
 }

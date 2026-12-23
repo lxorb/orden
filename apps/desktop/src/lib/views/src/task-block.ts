@@ -25,10 +25,8 @@ function blockAt(lines: readonly string[], index: number): [number, number] {
   return [index, end]
 }
 function copiedLine(line: string): string {
-  const unblocked = line.replace(/[ \t]\^[\w-]+[ \t]*(\r?)$/, '$1')
-  const end = unblocked.endsWith('\r') ? '\r' : ''
-  const text = end ? unblocked.slice(0, -1) : unblocked
-  return readTask(text)?.id === undefined ? unblocked : `${changedTask(text, { id: null })}${end}`
+  const unblocked = line.replace(/[ \t]\^[\w-]+[ \t]*$/, '')
+  return readTask(unblocked)?.id === undefined ? unblocked : changedTask(unblocked, { id: null })
 }
 export function withoutTask(text: string, anchor: Anchor): string | null {
   const index = lineAt(text, anchor)

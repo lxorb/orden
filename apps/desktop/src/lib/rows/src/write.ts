@@ -11,43 +11,26 @@ import {
   tick,
   todayOf,
 } from '@orden/bases'
-import { appliedEdits, oneEdit, type TextEdit } from '@orden/markdown/edits'
+import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { type Property, keyCalled, readProperties } from '@orden/markdown/properties'
-import { type ListItem, listItems, listLines, withItem, writeList, writeProperty } from '@orden/markdown/property-edits'
+import { type ListItem, listItems, listLines, writeList, writeProperty } from '@orden/markdown/property-edits'
 import { writeTask } from '@orden/markdown/task-edits'
 import { readTask } from '@orden/markdown/task-line'
-import { changeOf } from '@orden/scan/search/replace'
-import { type HoldsNotes, noteText, replaceInNotes } from '../../workspace/src/api'
 
 export interface RowChange {
   note?: Record<string, Value | null>
   task?: TaskChange
-  list?: Record<string, ListChange>
-}
-export type ListChange = { add: string } | { remove: number }
-export async function writeRow(ws: HoldsNotes, path: string, row: Row, change: RowChange): Promise<boolean> {
-  const before = await noteText(ws, path)
-  if (before === null) return false
-  const after = changed(before, row, change)
-  if (after === null) return false
-  const edit = oneEdit(before, after)
-  if (!edit) return false
-  return (await replaceInNotes(ws, [changeOf(path, before, [edit])])) > 0
 }
 export function changed(text: string, row: Row, change: RowChange): string | null {
   let after = text
   for (const [key, value] of Object.entries(change.note ?? {})) {
-    const edit = propertyEdit(after, key, value)
+    const was = row.note[key]
+    const edit =
+      Array.isArray(value) || (value === null && Array.isArray(was))
+        ? listEdit(after, key, was, value)
+        : propertyEdit(after, key, value)
     if (edit === undefined) return null
     if (edit) after = appliedEdits(after, [edit])
-  }
-  for (const [key, edit] of Object.entries(change.list ?? {})) {
-    const list = asList(after, key)
-    if (!list) return null
-    const items = listChanged(list.property, edit)
-    if (!items) continue
-    const written = list.write(items)
-    if (written) after = appliedEdits(after, [written])
   }
   if (change.task && Object.keys(change.task).length) {
     if (!row.anchor) return null
@@ -55,6 +38,7 @@ export function changed(text: string, row: Row, change: RowChange): string | nul
     if (at === null) return null
     const { done, ...rest } = change.task
     const line = after.slice(at.from, at.to)
+    if (rest.tags) rest.tags = carried(readTask(line)?.tags ?? [], row.task?.tags ?? [], rest.tags)
     const edits = writeTask(line, rest).map((edit) => ({
       from: edit.from + at.from,
       to: edit.to + at.from,
@@ -115,44 +99,46 @@ function asList(
     ...(found.quoted ? { quotedItems: [true] } : {}),
   })
 }
-function listChanged(property: Property, edit: ListChange): ListItem[] | null {
-  if ('add' in edit) return withItem(property, edit.add)
-  if (edit.remove < 0 || edit.remove >= property.items.length) return null
-  return listItems(property).filter((_, at) => at !== edit.remove)
+const membersOf = (value: Value | undefined): readonly Value[] =>
+  Array.isArray(value) ? value : value === undefined || value === null || value === '' ? [] : [value]
+function carried<T extends Value>(now: readonly T[], was: readonly T[], next: readonly T[]): T[] {
+  const said = (list: readonly T[]) => new Set(list.map((one) => JSON.stringify(one)))
+  if (JSON.stringify(now) === JSON.stringify(was)) return [...next]
+  const [here, read, wanted] = [said(now), said(was), said(next)]
+  return [
+    ...now.filter((one) => wanted.has(JSON.stringify(one)) || !read.has(JSON.stringify(one))),
+    ...next.filter((one) => !here.has(JSON.stringify(one)) && !read.has(JSON.stringify(one))),
+  ]
+}
+function listEdit(
+  text: string,
+  key: string,
+  was: Value | undefined,
+  next: readonly Value[] | null,
+): TextEdit | null | undefined {
+  const list = asList(text, key)
+  if (!list) return next === null ? writeProperty(text, key, null) : undefined
+  const now = membersOf(noteValues(text)[list.property.key])
+  const items = listItems(list.property)
+  const left = items.length === now.length ? now.map((one, at) => ({ said: JSON.stringify(one), item: items[at] })) : []
+  const after = carried(now, membersOf(was), next ?? [])
+  if (next === null && !after.length) return writeProperty(text, key, null)
+  return list.write(
+    after.map((one) => {
+      const at = left.findIndex(({ said }) => said === JSON.stringify(one))
+      const kept = at === -1 ? undefined : left.splice(at, 1)[0]?.item
+      if (kept !== undefined) return kept
+      return one === null || typeof one === 'number' || typeof one === 'boolean' ? one : (written(one) ?? '')
+    }),
+  )
 }
 function propertyEdit(text: string, key: string, value: Value): TextEdit | null | undefined {
   if (value === null) return writeProperty(text, key, null)
-  if (Array.isArray(value)) {
-    const kept = keptMembers(text, key)
-    return writeList(
-      text,
-      key,
-      value.map(
-        (one) =>
-          kept(one) ??
-          (one === null || typeof one === 'number' || typeof one === 'boolean' ? one : (written(one) ?? '')),
-      ),
-    )
-  }
   if (typeof value === 'boolean') return writeProperty(text, key, String(value), 'checkbox')
   if (typeof value === 'number') return writeProperty(text, key, String(value), 'number')
   const said = written(value)
   if (said === null) return undefined
   return writeProperty(text, key, said, hasKind(value, 'date') ? 'date' : 'text')
-}
-function keptMembers(text: string, key: string): (value: Value) => ListItem | null {
-  const list = asList(text, key)?.property
-  const values = list ? noteValues(text)[list.key] : undefined
-  if (!list || !Array.isArray(values) || values.length !== list.items.length) return () => null
-  const members = listItems(list)
-  const left = values.map((one, at) => ({ said: JSON.stringify(one), member: members[at] }))
-  return (value) => {
-    const said = JSON.stringify(value)
-    const at = left.findIndex((one) => one.said === said)
-    if (at === -1) return null
-    const [found] = left.splice(at, 1)
-    return found?.member ?? null
-  }
 }
 function hasKind<K extends 'date' | 'duration' | 'link'>(
   value: Value,

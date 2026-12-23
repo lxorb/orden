@@ -1,6 +1,6 @@
 import { type Base, pressed, readButtons, type Row } from '@orden/bases'
 import { openOutside } from '../../workspace/src/api'
-import { pressRow } from './act'
+import { writeRow } from './act'
 import { nowHere } from './days'
 
 export async function pressButton(base: Base, name: string, row: Row): Promise<void> {
@@ -12,7 +12,7 @@ export async function pressButton(base: Base, name: string, row: Row): Promise<v
     today: now.slice(0, 10),
     time: now.slice(11, 16),
   })
-  await pressRow(row, { note: press.set })
+  await writeRow(row, { note: press.set })
   if (press.command !== undefined) {
     const { runCommand } = await (await import('../../automation/src/api')).automationActs()
     try {

@@ -211,26 +211,22 @@ function minutesOf(value: Value): number | undefined {
   if (isDurationValue(value)) return Math.round(value.ms / 60_000)
   return typeof value === 'string' ? (readDuration(value) ?? undefined) : undefined
 }
-function statusChange(task: TaskFields, status: string): TaskChange | null {
+export function statusChange(task: TaskFields, status: string): TaskChange | null {
   if (status === task.status) return null
   if (status.toLowerCase() === 'x') return task.done ? null : { done: true }
   if (status === ' ' && task.done) return { done: false }
   if (status === '-') return { cancelled: true, completed: null }
   return { status, completed: null, cancelledOn: null }
 }
+export function dateField(task: TaskRow, field: string): 'due' | 'scheduled' | 'start' | 'deadline' {
+  if (field === 'start' || field === 'date') return startField(task, task.dueReads)
+  if (field === 'deadline') return deadlineField(task, task.dueReads)
+  return field === 'scheduled' ? 'scheduled' : 'due'
+}
 function dayChange(task: TaskRow, field: string, value: Value | null): TaskChange | null {
   const day = value === null ? null : dayIn(value)
   if (value !== null && day === null) return null
-  const reads = task.dueReads
-  const written =
-    field === 'start'
-      ? startField(task, reads)
-      : field === 'deadline'
-        ? deadlineField(task, reads)
-        : field === 'scheduled'
-          ? 'scheduled'
-          : 'due'
-  return { [written]: day }
+  return { [dateField(task, field)]: day }
 }
 function taskChange(task: TaskRow, field: string, value: Value | null): TaskChange | null {
   switch (field) {
