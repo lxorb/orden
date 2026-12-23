@@ -76,7 +76,7 @@ export function reorderDrag(node: HTMLElement, start: Carry) {
   }
   const down = (event: PointerEvent) => {
     if (!carry.id || event.button !== 0 || (event.pointerType === 'touch' && !carry.touch)) return
-    if (event.target instanceof Element && event.target.closest('input, .twist')) return
+    if (event.target instanceof Element && event.target.closest('input, [data-resizes]')) return
     from = { x: event.clientX, y: event.clientY }
     window.addEventListener('pointermove', move, { passive: false })
     window.addEventListener('pointerup', up)

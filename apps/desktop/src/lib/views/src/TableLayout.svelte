@@ -12,6 +12,7 @@
   import { plain } from './inline'
   import type { Kit } from './kit'
   import { distinctKeys, placeOf } from './list-items'
+  import { reorderDrag } from './reorder-drag'
   import { groupLabel, noteNames, propertyName, summaryName } from './words'
   import { keepFocus } from './keep-focus'
 
@@ -148,38 +149,8 @@
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
   }
-  function reorder(event: PointerEvent, column: string) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('.grip')) return
-    const startX = event.clientX
-    let moved = false
-    const heads = [
-      ...((event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('.head') ?? []),
-    ]
-    const move = (one: PointerEvent) => {
-      if (Math.abs(one.clientX - startX) > 6) moved = true
-    }
-    const up = (one: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      if (!moved || one.type === 'pointercancel') return
-      const target = heads.findIndex((head) => {
-        const box = head.getBoundingClientRect()
-        return one.clientX >= box.left && one.clientX < box.right
-      })
-      const beside = columns[target]
-      if (beside === undefined || beside === column) return
-      const after = target > columns.indexOf(column)
-      const rows = live.rows
-      kit.change(setColumns, rows, (now) => placed(now, column, beside, after))
-      window.addEventListener('click', (click) => click.stopPropagation(), {
-        capture: true,
-        once: true,
-      })
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+  function placeBeside(moving: string, target: string, after: boolean) {
+    kit.change(setColumns, live.rows, (now) => placed(now, moving, target, after))
   }
   function keydown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
     if (editing || keyElsewhere(event, event.currentTarget)) return
@@ -232,14 +203,15 @@
     {#each columns as column, place (column)}
       {@const sort = view?.sort.find((one) => one.property === column)}
       <div
-        class="head"
+        class="head orden-place is-across"
+        data-head={column}
         class:stuck={place < frozen}
         class:edge={place === frozen - 1}
         style:inset-inline-start={place < frozen ? `${stuck[place]}px` : undefined}
         role="columnheader"
         tabindex="-1"
         aria-sort={sort ? (sort.direction === 'ASC' ? 'ascending' : 'descending') : 'none'}
-        onpointerdown={(event) => reorder(event, column)}
+        use:reorderDrag={{ id: column, among: 'head', across: true, place: placeBeside }}
         oncontextmenu={(event) => headMenu(event, column)}
       >
         <button type="button" class="name" disabled={!kit.writable} onclick={() => sortBy(column)}>
@@ -247,7 +219,7 @@
           {#if sort}<span class="arrow" aria-hidden="true">{sort.direction === 'ASC' ? '↑' : '↓'}</span>{/if}
         </button>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <span class="grip" onpointerdown={(event) => resize(event, column)}></span>
+        <span class="grip" data-resizes onpointerdown={(event) => resize(event, column)}></span>
       </div>
     {/each}
   </div>
@@ -336,6 +308,7 @@
     grid-template-columns: var(--columns);
   }
   .heads {
+    --place-gap: 0px;
     position: sticky;
     top: 0;
     z-index: var(--z-raised);
