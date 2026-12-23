@@ -5,12 +5,15 @@ interface Session {
 interface Client {
   session: { get(of: { path: { id: string } }): Promise<{ data?: Session }> }
 }
-export const Orden = ({ client }: { client: Client }) => {
+export const Orden = ({ client }: { client: Client }, { server }: { server: unknown }) => {
   const chatOf = async (id: string): Promise<string | undefined> => {
     const { data } = await client.session.get({ path: { id } })
     return data?.metadata?.orden ?? (data?.parentID ? chatOf(data.parentID) : undefined)
   }
   return {
+    config: (config: { mcp?: Record<string, unknown> }) => {
+      if (server) config.mcp = { ...config.mcp, orden: server }
+    },
     'tool.execute.before': async (
       { tool, sessionID }: { tool: string; sessionID: string },
       { args }: { args: { orden_chat?: string | undefined } },

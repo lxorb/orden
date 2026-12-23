@@ -10,7 +10,7 @@ test('a call of Orden carries the chat of its session, a helper’s too, and nev
   const session = {
     get: ({ path }: { path: { id: string } }) => Promise.resolve({ data: SESSIONS[path.id as 'chat'] }),
   }
-  const before = Orden({ client: { session } })['tool.execute.before']
+  const before = Orden({ client: { session } }, { server: null })['tool.execute.before']
   const called = async (tool: string, sessionID: string) => {
     const args = { text: 'Milk', orden_chat: 'thread-2' }
     await before({ tool, sessionID }, { args })
