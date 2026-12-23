@@ -1129,10 +1129,15 @@ describe('a page whose process died', () => {
     page({ payload: { tab, said: 'crashed' } })
     await settle()
   }
-  test('goes, keeps its trail, and is not built again on its own', async () => {
+  test('goes with what it asked, keeps its trail, and is not built again on its own', async () => {
+    const { asked } = await import('./asked.svelte')
     await built('crashing')
+    const asks = await hearing('orden://web-dialog')
+    asks({ payload: { tab: 'crashing', id: 3, kind: 'confirm', message: 'Sure?' } })
+    expect(asked.dialogOf('crashing')).not.toBeNull()
     calls.length = 0
     await crash('crashing')
+    expect(asked.dialogOf('crashing')).toBeNull()
     const page = pages.of('crashing')
     expect(page.crashed).toBe(true)
     expect(page.live).toBe(false)
