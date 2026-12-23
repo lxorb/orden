@@ -1,24 +1,25 @@
 use orden_base::Held as _;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 
 use crate::ai_accounts::ours;
-use orden_base::kept::Kept;
-use orden_base::paths::{made, unless_missing, write_privately};
+use orden_base::mark::mark_of;
+use orden_base::paths::{cannot, made, unless_missing, write_privately};
 use orden_base::words::is_id;
 
 const MOST_BYTES: usize = 64 * 1024 * 1024;
 const MOST_WORDS: usize = 2_000;
 static LISTS: Mutex<()> = Mutex::new(());
-static LIST: Kept<BTreeMap<String, Value>> = Kept::new("index.json", |_, dir| heads_in(dir));
-fn head_of(body: &[u8]) -> Option<Value> {
-    let mut thread: Value = serde_json::from_slice(body).ok()?;
-    let head = thread.as_object_mut()?;
+type Fields = Map<String, Value>;
+fn fields_in(text: &[u8]) -> Option<Fields> {
+    serde_json::from_slice(text).ok()
+}
+fn head_of(body: &[u8], mark: Option<String>) -> Option<Value> {
+    let mut head = fields_in(body)?;
     head.remove("compaction");
     let turns = head.remove("turns").unwrap_or_default();
     let said = turns.as_array().into_iter().flatten().flat_map(|turn| {
@@ -30,14 +31,16 @@ fn head_of(body: &[u8]) -> Option<Value> {
         said.filter_map(Value::as_str).flat_map(str::split_whitespace).take(MOST_WORDS).collect();
     let words: String = words.join(" ").chars().take(MOST_WORDS).collect();
     head.insert("words".into(), words.into());
-    Some(thread)
+    head.insert("mark".into(), mark.into());
+    Some(head.into())
 }
-fn heads_in(dir: &Path) -> BTreeMap<String, Value> {
-    let head = |path: PathBuf| {
-        let id = thread_named(path.file_name()?.to_str()?.strip_suffix(".json")?).ok()?;
-        Some((id.to_owned(), head_of(&fs::read(&path).ok()?)?))
-    };
-    fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|one| head(one.path())).collect()
+fn head_at(path: &Path, read: &Fields) -> Option<(String, Value)> {
+    let id = thread_named(path.file_name()?.to_str()?.strip_suffix(".json")?).ok()?;
+    let mark = mark_of(&fs::metadata(path).ok()?);
+    let known =
+        read.get(id).filter(|head| mark.is_some() && head["mark"].as_str() == mark.as_deref());
+    let head = known.cloned().or_else(|| head_of(&fs::read(path).ok()?, mark))?;
+    Some((id.to_owned(), head))
 }
 fn named(id: &str) -> Result<&str, String> {
     is_id(id, 64).then_some(id).ok_or_else(|| format!("{id} is not an id"))
@@ -54,7 +57,22 @@ fn space_dir(root: &Path, space: &str) -> Result<PathBuf, String> {
 }
 pub fn list(root: &Path, space: &str) -> Result<Vec<Value>, String> {
     let dir = space_dir(root, space)?;
-    Ok(LIST.read(&dir)?.into_values().collect())
+    let _held = LISTS.held();
+    let files = match fs::read_dir(&dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>) {
+        Ok(files) => files,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(cannot("read", &dir, &error)),
+    };
+    let index = dir.join("index.json");
+    let read = fs::read(&index).ok().and_then(|text| fields_in(&text)).unwrap_or_default();
+    let heads: Fields = files.iter().filter_map(|file| head_at(&file.path(), &read)).collect();
+    if heads != read {
+        if let Err(error) = write_privately(&index, json!(heads).to_string().as_bytes()) {
+            orden_base::logs::note("warn", &error);
+            let _ = fs::remove_file(&index);
+        }
+    }
+    Ok(heads.into_values().collect())
 }
 pub fn read(root: &Path, space: &str, id: &str) -> Result<Option<String>, String> {
     let path = space_dir(root, space)?.join(format!("{}.json", thread_named(id)?));
@@ -70,28 +88,17 @@ pub fn write(root: &Path, space: &str, id: &str, body: &str) -> Result<(), Strin
     }
     let dir = space_dir(root, space)?;
     let file = format!("{}.json", thread_named(id)?);
-    let head = head_of(body.as_bytes()).ok_or("that is not a thread")?;
+    fields_in(body.as_bytes()).ok_or("that is not a thread")?;
     made(&dir)?;
-    let _held = LISTS.held();
-    write_privately(&dir.join(file), body.as_bytes())?;
-    LIST.update(&dir, |list| {
-        list.insert(id.to_owned(), head);
-        Ok(())
-    })
+    write_privately(&dir.join(file), body.as_bytes())
 }
 pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
     let dir = space_dir(root, space)?;
     let path = dir.join(format!("{}.json", thread_named(id)?));
-    let _held = LISTS.held();
     unless_missing(fs::remove_file(&path))
         .map_err(|error| format!("could not delete that thread: {error}"))?;
-    if !LIST.read(&dir)?.contains_key(id) {
-        return Ok(());
-    }
-    LIST.update(&dir, |list| {
-        list.remove(id);
-        Ok(())
-    })
+    let _ = list(root, space);
+    Ok(())
 }
 #[tauri::command(async)]
 pub fn ai_threads_list(
@@ -171,8 +178,8 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
     #[test]
-    fn a_damaged_list_is_kept_aside_and_made_again_from_the_threads() {
-        let root = folder("damaged");
+    fn every_thread_in_the_folder_is_listed_whatever_the_kept_list_says() {
+        let root = folder("listed");
         for id in ["t-1", "t-2", "t-3"] {
             let turns = json!([
                 {"draft": {"text": "What is in\nBirds.md?"}, "parts": []},
@@ -182,17 +189,33 @@ mod tests {
             write(&root, "s", id, &body.to_string()).expect("written");
         }
         let heads = list(&root, "s").expect("listed");
-        let words = "What is in Birds.md? Herons.";
-        assert_eq!(heads[0], json!({"id": "t-1", "title": "Birds", "words": words}));
+        let ids: Vec<&Value> = heads.iter().map(|head| &head["id"]).collect();
+        assert_eq!(ids, ["t-1", "t-2", "t-3"]);
+        assert_eq!(heads[0]["title"], "Birds");
+        assert_eq!(heads[0]["words"], "What is in Birds.md? Herons.");
+        assert!(heads[0].get("turns").is_none() && heads[0].get("compaction").is_none());
         let path = root.join("s").join("index.json");
-        orden_base::paths::put(&path, r#"{"t-1": {"id""#).expect("cut short");
-        assert_eq!(list(&root, "s").expect("made again"), heads);
-        let copy = root.join("s").join("index.unread.json");
-        assert_eq!(fs::read_to_string(copy).expect("the copy"), r#"{"t-1": {"id""#);
-        orden_base::paths::put(&path, "[]").expect("another form");
-        write(&root, "s", "t-1", "{}").expect_err("refused");
-        assert!(list(&root, "s").is_err());
-        assert_eq!(fs::read_to_string(&path).expect("left"), "[]");
+        let short =
+            r#"{"t-1": {"id": "t-1", "title": "Old"}, "gone": {"id": "gone", "title": "Gone"}}"#;
+        for damaged in [short, r#"{"t-1": {"id""#, "[]", "{}", r#"{"t-2": 1}"#] {
+            orden_base::paths::put(&path, damaged).expect("damaged");
+            assert_eq!(list(&root, "s").expect("listed"), heads, "{damaged}");
+        }
+        fs::remove_file(&path).expect("no list");
+        assert_eq!(list(&root, "s").expect("listed"), heads);
+        let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_thread_is_read_again_only_once_its_file_changed() {
+        let root = folder("read-again");
+        write(&root, "s", "t", r#"{"title":"one"}"#).expect("written");
+        assert_eq!(list(&root, "s").expect("listed")[0]["title"], "one");
+        let path = root.join("s").join("index.json");
+        let index = fs::read_to_string(&path).expect("the list");
+        orden_base::paths::put(&path, index.replace("one", "two")).expect("another line");
+        assert_eq!(list(&root, "s").expect("listed")[0]["title"], "two");
+        orden_base::paths::put(root.join("s").join("t.json"), r#"{"title":"three"}"#).expect("put");
+        assert_eq!(list(&root, "s").expect("listed")[0]["title"], "three");
         let _ = fs::remove_dir_all(&root);
     }
     #[test]
@@ -212,9 +235,12 @@ mod tests {
     #[test]
     fn a_thread_deleted_is_gone_from_the_folder_and_the_list() {
         let root = folder("delete");
-        write(&root, "s", "t", "{}").expect("written");
+        write(&root, "s", "t", r#"{"title":"Herons"}"#).expect("written");
+        assert_eq!(list(&root, "s").expect("listed").len(), 1);
         delete(&root, "s", "t").expect("deleted");
         assert_eq!(read(&root, "s", "t").expect("read"), None);
+        let index = fs::read_to_string(root.join("s").join("index.json")).expect("the list");
+        assert!(!index.contains("Herons"));
         assert!(list(&root, "s").expect("listed").is_empty());
         delete(&root, "s", "t").expect("deleting nothing is fine");
         let _ = fs::remove_dir_all(&root);
