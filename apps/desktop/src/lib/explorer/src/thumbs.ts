@@ -1,9 +1,9 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { type Peek, peekAt } from './commands'
-import { pictureBlob } from './preview'
+import { Few } from './few'
+import { mediaBlob } from './preview'
 
 export const THUMB_MOST = 8 * 1024 * 1024
-const AT_ONCE = 4
 const SIDE = 224
 const KEPT = 400
 const WHOLE_MOST = 256 * 1024
@@ -15,24 +15,18 @@ export interface Wanted {
 type Read = (path: string, most: number) => Promise<Peek>
 type Shrink = (name: string, read: Peek) => Promise<string | null>
 async function shrunk(name: string, read: Peek): Promise<string | null> {
-  const blob = pictureBlob(name, read)
+  const blob = mediaBlob(name, read)
   if (!blob) return null
-  const whole = () => (blob.size <= WHOLE_MOST ? URL.createObjectURL(blob) : null)
-  if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') {
-    return whole()
-  }
   try {
     const picture = await createImageBitmap(blob)
     const by = Math.min(1, SIDE / Math.max(picture.width, picture.height, 1))
-    const canvas = new OffscreenCanvas(
-      Math.max(1, Math.round(picture.width * by)),
-      Math.max(1, Math.round(picture.height * by)),
-    )
+    const side = (long: number) => Math.max(1, Math.round(long * by))
+    const canvas = new OffscreenCanvas(side(picture.width), side(picture.height))
     canvas.getContext('2d')?.drawImage(picture, 0, 0, canvas.width, canvas.height)
     picture.close()
     return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 }))
   } catch {
-    return whole()
+    return blob.size <= WHOLE_MOST ? URL.createObjectURL(blob) : null
   }
 }
 export class Thumbs {
@@ -40,13 +34,24 @@ export class Thumbs {
   #folder: string | null = null
   #asked = new Map<string, string>()
   #wanted = new Set<string>()
-  #waiting: Wanted[] = []
-  #running = 0
-  readonly #read: Read
-  readonly #shrink: Shrink
+  readonly #few: Few<Wanted>
   constructor(read: Read = peekAt, shrink: Shrink = shrunk) {
-    this.#read = read
-    this.#shrink = shrink
+    this.#few = new Few(async ({ path, name, stamp = '' }) => {
+      const folder = this.#folder
+      const still = () => folder === this.#folder && this.#asked.get(path) === stamp
+      if (!still()) return
+      const url = await read(path, THUMB_MOST)
+        .then((found) => shrink(name, found))
+        .catch(() => null)
+      if (!url) return
+      if (!still()) {
+        URL.revokeObjectURL(url)
+        return
+      }
+      this.#drop(path)
+      this.shown.set(path, url)
+      this.#trim()
+    })
   }
   want(folder: string | null, wanted: Wanted[]): void {
     if (folder !== this.#folder) {
@@ -54,7 +59,7 @@ export class Thumbs {
       this.#folder = folder
     }
     this.#wanted = new Set(wanted.map((one) => one.path))
-    this.#waiting = this.#waiting.filter((one) => {
+    this.#few.waiting = this.#few.waiting.filter((one) => {
       const kept = this.#wanted.has(one.path)
       if (!kept) this.#asked.delete(one.path)
       return kept
@@ -63,51 +68,26 @@ export class Thumbs {
       const stamp = one.stamp ?? ''
       if (this.#asked.get(one.path) === stamp) continue
       this.#asked.set(one.path, stamp)
-      this.#waiting.push(one)
+      this.#few.waiting.push(one)
     }
-    this.#next()
+    this.#few.next()
   }
   clear(): void {
-    for (const url of this.shown.values()) URL.revokeObjectURL(url)
-    this.shown.clear()
+    for (const path of [...this.shown.keys()]) this.#drop(path)
     this.#asked.clear()
-    this.#waiting = []
+    this.#few.waiting = []
     this.#folder = null
   }
-  #next(): void {
-    while (this.#running < AT_ONCE) {
-      const one = this.#waiting.shift()
-      if (!one) return
-      const stamp = one.stamp ?? ''
-      if (this.#asked.get(one.path) !== stamp) continue
-      this.#running++
-      const folder = this.#folder
-      void this.#read(one.path, THUMB_MOST)
-        .then((read) => this.#shrink(one.name, read))
-        .catch(() => null)
-        .then((url) => {
-          if (!url) return
-          if (folder !== this.#folder || this.#asked.get(one.path) !== stamp) {
-            URL.revokeObjectURL(url)
-            return
-          }
-          const before = this.shown.get(one.path)
-          this.shown.set(one.path, url)
-          if (before) URL.revokeObjectURL(before)
-          this.#trim()
-        })
-        .finally(() => {
-          this.#running--
-          this.#next()
-        })
-    }
+  #drop(path: string): void {
+    const url = this.shown.get(path)
+    if (url) URL.revokeObjectURL(url)
+    this.shown.delete(path)
   }
   #trim(): void {
-    for (const [path, url] of this.shown) {
+    for (const path of [...this.shown.keys()]) {
       if (this.shown.size <= KEPT) return
       if (this.#wanted.has(path)) continue
-      URL.revokeObjectURL(url)
-      this.shown.delete(path)
+      this.#drop(path)
       this.#asked.delete(path)
     }
   }
