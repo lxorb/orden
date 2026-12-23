@@ -1023,6 +1023,19 @@ describe('a push the account refuses', () => {
     expect(pushes()).toBe(1)
     expect(one.engine.waiting(SPACE)).toBe(false)
   })
+  test('lowered to reading with an edit, words another program saves as it goes to Recently deleted stay in the file', async () => {
+    const { one } = await refusing('role')
+    const file = `${ROOT}/Plan.md`
+    const remove = one.disk.remove.bind(one.disk)
+    one.disk.remove = async (path, was) => {
+      one.disk.remove = remove
+      await one.disk.typed(path, 'Saved elsewhere.\n')
+      await remove(path, was)
+    }
+    await one.engine.pass(SPACE)
+    expect(one.disk.trashed).toEqual([])
+    expect(one.disk.files.get(file)).toContain('Saved elsewhere.')
+  })
   test('lowered to reading with an edit, a file that does not read as words goes to Recently deleted as it is, and the edit is kept as a version', async () => {
     const { one } = await refusing('role')
     const file = `${ROOT}/Plan.md`

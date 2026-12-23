@@ -1,7 +1,7 @@
 import { shownPath } from '@orden/markdown/shown'
 import { RootLeft, rowName, shownName } from '../../platform/src/api'
 import type { Core } from './core'
-import { ChangedSince, UNREAD } from './world'
+import { ChangedSince } from './world'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
 import type { SpaceState } from './places'
@@ -116,12 +116,15 @@ export async function setAside(
   try {
     const seen = await disk.look(full)
     const was = seen.kind === 'text' ? seen.text : null
+    let mine = seen
     if (seen.kind === 'unread') await disk.keep(full, text)
     else if (was === null || unixLines(was) !== unixLines(text)) {
       if (was?.trim()) await disk.keep(full, was)
       await disk.write(full, text, seen)
+      mine = await disk.look(full)
+      if (mine.kind !== 'text' || unixLines(mine.text) !== unixLines(text)) throw new ChangedSince(full)
     }
-    await disk.remove(full, UNREAD)
+    await disk.remove(full, { ...mine, kind: 'unread' })
     await disk.write(full, theirs, { kind: 'gone' })
     readOnlyMoved(core, path)
   } catch {
