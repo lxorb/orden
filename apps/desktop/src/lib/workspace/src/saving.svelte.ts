@@ -6,6 +6,7 @@ import {
   SAVE_DELAY,
   log,
   takenOnDisk,
+  holdIfFree,
   nameOf,
   samePath,
   within,
@@ -257,7 +258,6 @@ export class Saving {
     return { kind: 'placed', at: path }
   }
   private async claim(note: NoteDoc, folder: string, file: string): Promise<string | null> {
-    const { holdIfFree } = await import('../../platform/src/api')
     const found: string[] = []
     for (;;) {
       const listed = this.ws.nameTaken(folder)
