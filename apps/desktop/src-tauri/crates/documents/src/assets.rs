@@ -72,7 +72,8 @@ pub fn read_asset(app: AppHandle, path: String) -> Result<String, String> {
     let Some(bytes) = at_most(&target, LIMIT)? else {
         return Err(format!("{path} is larger than {LIMIT_MB} MB"));
     };
-    Ok(format!("data:{};base64,{}", mime_of(&target), encode(&bytes)))
+    let kind = orden_base::shown::media_kind(&target).unwrap_or("application/octet-stream");
+    Ok(format!("data:{kind};base64,{}", encode(&bytes)))
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -162,38 +163,12 @@ pub(crate) fn safe_name(name: &str) -> Option<String> {
     }
     Some(if is_reserved(&safe) { format!("_{safe}") } else { safe })
 }
-fn mime_of(path: &Path) -> &'static str {
-    match path.extension().and_then(OsStr::to_str).unwrap_or_default().to_ascii_lowercase().as_str()
-    {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "bmp" => "image/bmp",
-        "svg" => "image/svg+xml",
-        "mp3" => "audio/mpeg",
-        "m4a" | "aac" => "audio/mp4",
-        "wav" => "audio/wav",
-        "flac" => "audio/flac",
-        "ogg" | "oga" | "opus" => "audio/ogg",
-        "weba" => "audio/webm",
-        "mp4" | "m4v" => "video/mp4",
-        "webm" => "video/webm",
-        "mov" => "video/quicktime",
-        "mkv" => "video/x-matroska",
-        "avi" => "video/x-msvideo",
-        "ogv" => "video/ogg",
-        "pdf" => "application/pdf",
-        _ => "application/octet-stream",
-    }
-}
 fn encode(bytes: &[u8]) -> String {
     BASE64.encode(bytes)
 }
 #[cfg(test)]
 mod tests {
-    use super::{asset_dir, encode, mime_of, safe_name, stored, trimmed, MAX_NAME};
+    use super::{asset_dir, encode, safe_name, stored, trimmed, MAX_NAME};
     use std::path::{Path, PathBuf};
 
     fn path(parts: &[&str]) -> PathBuf {
@@ -339,22 +314,6 @@ mod tests {
         assert_eq!(encode(b"foobar"), "Zm9vYmFy");
         assert_eq!(encode(&[0x00, 0xff, 0x80]), "AP+A");
         assert_eq!(encode(&[0xfb, 0xff]), "+/8=");
-    }
-    #[test]
-    fn names_the_type_from_the_extension() {
-        assert_eq!(mime_of(Path::new("a/b.PNG")), "image/png");
-        assert_eq!(mime_of(Path::new("a/b.jpeg")), "image/jpeg");
-        assert_eq!(mime_of(Path::new("a/b.svg")), "image/svg+xml");
-        assert_eq!(mime_of(Path::new("a/b.xyz")), "application/octet-stream");
-        assert_eq!(mime_of(Path::new("a/clip.MP3")), "audio/mpeg");
-        assert_eq!(mime_of(Path::new("a/talk.m4a")), "audio/mp4");
-        assert_eq!(mime_of(Path::new("a/demo.mp4")), "video/mp4");
-        assert_eq!(mime_of(Path::new("a/demo.mov")), "video/quicktime");
-        assert_eq!(mime_of(Path::new("a/x.ogg")), "audio/ogg");
-        assert_eq!(mime_of(Path::new("a/x.ogv")), "video/ogg");
-        assert_eq!(mime_of(Path::new("a/x.webm")), "video/webm");
-        assert_eq!(mime_of(Path::new("a/x.weba")), "audio/webm");
-        assert_eq!(mime_of(Path::new("noextension")), "application/octet-stream");
     }
     #[test]
     fn a_picture_name_is_kept_plain_and_never_names_a_folder() {

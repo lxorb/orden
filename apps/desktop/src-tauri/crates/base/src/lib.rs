@@ -20,6 +20,7 @@ pub mod printed;
 pub mod program;
 pub mod real;
 pub mod sent;
+pub mod shown;
 #[cfg(desktop)]
 pub mod stat;
 pub mod trace;

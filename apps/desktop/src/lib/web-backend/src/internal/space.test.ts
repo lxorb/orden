@@ -174,6 +174,22 @@ describe('a space Orden keeps, through the file commands', () => {
     expect(await keyAt(folder, 'Done/cat.png')).toBe(cat)
     expect(await folder.at('Work')).toBeNull()
   })
+  test('a file renamed to another kind has its bytes under that ending, and is the same file to sync', async () => {
+    const { bytes, folder } = await mounted()
+    await webInvoke('write_bytes', { path: `${WEB}/photo.png`, base64: 'aGk=' })
+    const was = await keyAt(folder, 'photo.png')
+    const told: unknown[] = []
+    folder.heard((changes) => told.push(...changes))
+    await webInvoke('rename_note', { from: `${WEB}/photo.png`, to: `${WEB}/Plan.md` })
+    await webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'words' })
+    expect([...bytes.blobs.keys()]).toEqual([expect.stringMatching(/\.md$/)])
+    await webInvoke('rename_note', { from: `${WEB}/Plan.md`, to: `${WEB}/Plan` })
+    await webInvoke('rename_note', { from: `${WEB}/Plan`, to: `${WEB}/cat.png` })
+    expect([...bytes.blobs.keys()]).toEqual([expect.stringMatching(/\.png$/)])
+    expect(await folder.readText('cat.png')).toBe('words')
+    expect(told).toHaveLength(4)
+    for (const one of told) expect(one).toMatchObject({ id: was })
+  })
   test('a PDF takes its highlights along, and a notebook its paper', async () => {
     const { folder } = await mounted()
     await webInvoke('write_bytes', { path: `${WEB}/Paper.pdf`, base64: 'AQI=' })

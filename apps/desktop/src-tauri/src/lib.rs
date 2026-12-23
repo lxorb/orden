@@ -647,6 +647,7 @@ fn why_ended(reason: tauri::webview::WebContentProcessTerminationReason) -> Opti
     })
 }
 fn links_out_and_in(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
+    let builder = orden_base::shown::served(builder);
     #[cfg(desktop)]
     let builder = builder.on_page_load(|webview, payload| {
         if payload.event() == tauri::webview::PageLoadEvent::Started {
