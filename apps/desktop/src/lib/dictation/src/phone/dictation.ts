@@ -2,7 +2,6 @@ import type { EditorView } from '@orden/editor'
 import { workspace } from '../../../workspace/src/api'
 import { method, speechRecogniser } from '../../../platform/src/api'
 
-export { speechRecogniser }
 export function canDictate(view?: EditorView): boolean {
   if (!view || view.state.readOnly || !workspace.active) return false
   return !!method('dictates')?.() || !!speechRecogniser()

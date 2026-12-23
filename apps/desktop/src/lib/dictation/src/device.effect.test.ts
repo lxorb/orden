@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { DeviceSession } from './device'
+import { listenOnDevice } from './device'
 
 interface Fake {
   continuous: boolean
@@ -26,11 +26,8 @@ const hooks = () => ({
   ended: () => ended++,
   trouble: (said: string) => trouble.push(said),
 })
-async function opened() {
-  const one = new DeviceSession(field, hooks())
-  await one.open()
-  return one
-}
+let open: Awaited<ReturnType<typeof listenOnDevice>> | undefined
+const opened = async () => (open = await listenOnDevice(field, hooks()))
 function result(...parts: [string, boolean][]) {
   return { results: parts.map(([transcript, isFinal]) => ({ isFinal, 0: { transcript } })) }
 }
@@ -72,6 +69,7 @@ beforeEach(() => {
   Object.assign(globalThis, { webkitSpeechRecognition: Recognition })
 })
 afterEach(() => {
+  open?.cancel()
   box.remove()
   delete (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
   delete (globalThis as { __ORDEN_SYSTEM__?: unknown }).__ORDEN_SYSTEM__
@@ -99,11 +97,21 @@ describe('the web’s recogniser', () => {
   })
   test('is started again when it ends itself, keeping what it heard', async () => {
     await opened()
-    made[0]!.onresult?.(result(['Erster Satz.', true]))
+    made[0]!.onresult?.(result(['Erster Satz.', true], [' Und', false]))
     made[0]!.onend?.()
     expect(made[0]!.started).toBe(2)
-    made[0]!.onresult?.(result(['Zweiter Satz.', true]))
-    expect(field.value).toBe('Erster Satz. Zweiter Satz.')
+    made[0]!.onresult?.(result(['zweiter Satz.', true]))
+    expect(field.value).toBe('Erster Satz. Und zweiter Satz.')
+  })
+  test('ends with its words kept when another field starts to listen', async () => {
+    await opened()
+    made[0]!.onresult?.(result(['Fast fertig', false]))
+    const other = document.createElement('textarea')
+    box.append(other)
+    open = await listenOnDevice(other, hooks())
+    expect(ended).toBe(1)
+    expect(made[0]!.onresult).toBeNull()
+    expect(field.value).toBe('Fast fertig')
   })
   test('finishes with its last words, as plain text', async () => {
     const one = await opened()
@@ -167,6 +175,8 @@ describe('Android’s recogniser', () => {
   })
   test('keeps what it heard when the phone stops listening by itself', async () => {
     await opened()
+    said({ state: 'off' })
+    expect(ended).toBe(0)
     said({ state: 'listening', partial: 'Hallo' })
     said({ state: 'off' })
     expect(field.value).toBe('Hallo')

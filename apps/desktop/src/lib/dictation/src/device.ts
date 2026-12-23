@@ -4,24 +4,31 @@ import {
   isRecord,
   method,
   nearestLanguage,
+  parsed,
   speechRecogniser,
   systemLocale,
 } from '../../platform/src/api'
 import type { Hooks, Listening } from './listening'
 import { type Field, Spot } from './spot'
 
+export interface Hearer {
+  heard: (words: string, sure: boolean) => void
+  level: (level: number) => void
+  ended: (trouble?: string) => void
+}
+export interface Recogniser {
+  finish: () => Promise<void>
+  stop: () => void
+}
 interface Result {
   isFinal: boolean
   0?: { transcript: string }
 }
-interface Heard {
-  results: ArrayLike<Result | undefined>
-}
-interface Recogniser {
+interface WebRecogniser {
   continuous: boolean
   interimResults: boolean
   lang: string
-  onresult: ((event: Heard) => void) | null
+  onresult: ((event: { results: ArrayLike<Result | undefined> }) => void) | null
   onerror: ((event: { error?: string }) => void) | null
   onend: (() => void) | null
   onspeechstart: (() => void) | null
@@ -30,142 +37,136 @@ interface Recogniser {
   stop(): void
   abort(): void
 }
+const REFUSED = 'That microphone could not be opened.'
 const LAST_WORDS = 1_500
 const MOST_RESTARTS = 3
-export async function listenOnDevice(field: Field, hooks: Hooks): Promise<Listening> {
-  const session = new DeviceSession(field, hooks)
-  await session.open()
-  return { finish: () => session.finish(), cancel: () => session.cancel() }
-}
-export class DeviceSession {
-  private readonly spot: Spot
-  private sure: string[] = []
-  private live = ''
-  private over = false
-  private web: Recogniser | null = null
-  private webDone: string[] = []
-  private webNow = ''
-  private restarts = 0
-  private lastWords: (() => void) | null = null
-  constructor(
-    field: Field,
-    private readonly hooks: Hooks,
-  ) {
-    this.spot = new Spot(field, () => this.brokenOff())
+let takeOver: (() => void) | null = null
+export async function recognise(to: Hearer): Promise<Recogniser> {
+  takeOver?.()
+  let source: Recogniser | null = null
+  let over = false
+  let live = ''
+  const stop = () => {
+    if (over) return
+    over = true
+    source?.stop()
+    if (takeOver === end) takeOver = null
   }
-  async open(): Promise<void> {
-    try {
-      if (method('listen')) await this.openPhone()
-      else this.openWeb()
-    } catch (error) {
-      this.spot.release()
-      throw error
-    }
+  const settle = () => {
+    if (live) to.heard(live, true)
+    live = ''
   }
-  private async openPhone(): Promise<void> {
+  const end = (trouble?: string) => {
+    if (over) return
+    settle()
+    stop()
+    to.ended(trouble)
+  }
+  takeOver = end
+  const hearer: Hearer = {
+    heard: (words, sure) => {
+      if (over) return
+      live = sure ? '' : words
+      to.heard(words, sure)
+    },
+    level: (level) => {
+      if (!over) to.level(level)
+    },
+    ended: end,
+  }
+  const isOver = () => over
+  try {
     const listen = method('listen')
-    if (!listen) return
-    answer('__ordenHeard', (json: string) => this.phoneSaid(json))
-    const word = await frameWord()
-    if (!word) throw new Error('That microphone could not be opened.')
-    listen(word, true)
+    const word = listen ? await frameWord() : ''
+    if (listen && !word) throw new Error(REFUSED)
+    if (!isOver()) source = listen ? onPhone(listen, word, hearer) : onWeb(hearer)
+  } catch (error) {
+    stop()
+    throw error
   }
-  private phoneSaid(json: string): void {
-    if (this.over) return
-    let held: unknown
-    try {
-      held = JSON.parse(json)
-    } catch {
+  return {
+    finish: async () => {
+      if (over) return
+      await source?.finish()
+      if (isOver()) return
+      settle()
+      stop()
+    },
+    stop,
+  }
+}
+type Listens = (word: string, on: boolean) => boolean
+function onPhone(listen: Listens, word: string, to: Hearer): Recogniser {
+  let began = false
+  answer('__ordenHeard', (json: string) => {
+    const said = parsed(json)
+    if (!isRecord(said)) return
+    began ||= said.state === 'listening'
+    if (typeof said.level === 'number') to.level(Math.min(1, Math.max(0, (said.level + 2) / 12)))
+    if (typeof said.partial === 'string') to.heard(` ${said.partial.trim()}`, false)
+    if (typeof said.text === 'string' && said.text.trim()) to.heard(` ${said.text.trim()}`, true)
+    if (said.state === 'refused') to.ended(REFUSED)
+    if (said.state === 'off' && began) to.ended()
+  })
+  listen(word, true)
+  return {
+    finish: () => Promise.resolve(),
+    stop: () => {
+      answer('__ordenHeard', undefined)
+      listen(word, false)
+    },
+  }
+}
+function onWeb(to: Hearer): Recogniser {
+  const makes = speechRecogniser() as (new () => WebRecogniser) | undefined
+  if (!makes) throw new Error(REFUSED)
+  const one = new makes()
+  let sure = 0
+  let unsure = ''
+  let restarts = 0
+  let lastWords: (() => void) | null = null
+  one.continuous = true
+  one.interimResults = true
+  one.lang = nearestLanguage(systemLocale())
+  one.onresult = (event) => {
+    restarts = 0
+    const all = Array.from(event.results, (result, at) => {
+      const words = result?.[0]?.transcript ?? ''
+      return { sure: result?.isFinal === true, words: at ? words : ` ${words.trimStart()}` }
+    })
+    for (; all[sure]?.sure; sure++) to.heard(all[sure]?.words ?? '', true)
+    unsure = all.slice(sure).reduce((words, result) => words + result.words, '')
+    if (unsure) to.heard(unsure, false)
+  }
+  one.onspeechstart = () => to.level(0.6)
+  one.onspeechend = () => to.level(0)
+  one.onerror = (event) => {
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') to.ended(REFUSED)
+  }
+  one.onend = () => {
+    if (lastWords) {
+      lastWords()
       return
     }
-    if (!isRecord(held)) return
-    if (typeof held.level === 'number') {
-      this.hooks.level(Math.min(1, Math.max(0, (held.level + 2) / 12)))
+    sure = 0
+    if (unsure) to.heard(unsure, true)
+    unsure = ''
+    if (++restarts > MOST_RESTARTS) {
+      to.ended()
+      return
     }
-    if (typeof held.partial === 'string') this.heard(held.partial, false)
-    if (typeof held.text === 'string' && held.text.trim()) this.heard(held.text, true)
-    if (held.state === 'refused') {
-      this.hooks.trouble('That microphone could not be opened.')
-      this.brokenOff()
-    } else if (held.state === 'off') {
-      this.endedItself()
+    try {
+      one.start()
+    } catch {
+      to.ended()
     }
   }
-  private openWeb(): void {
-    const makes = speechRecogniser() as (new () => Recogniser) | undefined
-    if (!makes) throw new Error('That microphone could not be opened.')
-    const one = new makes()
-    one.continuous = true
-    one.interimResults = true
-    one.lang = nearestLanguage(systemLocale())
-    one.onresult = (event) => {
-      this.restarts = 0
-      let sure = ''
-      let live = ''
-      for (const result of Array.from(event.results)) {
-        const words = result?.[0]?.transcript ?? ''
-        if (result?.isFinal) sure += words
-        else live += words
-      }
-      this.webHeard(sure, live)
-    }
-    one.onspeechstart = () => this.hooks.level(0.6)
-    one.onspeechend = () => this.hooks.level(0)
-    one.onerror = (event) => {
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        this.hooks.trouble('That microphone could not be opened.')
-        this.brokenOff()
-      }
-    }
-    one.onend = () => {
-      if (this.lastWords) {
-        this.lastWords()
-        return
-      }
-      if (this.over) return
-      this.webDone.push(...this.webSure())
-      if (++this.restarts > MOST_RESTARTS) {
-        this.endedItself()
-        return
-      }
-      try {
-        one.start()
-      } catch {
-        this.endedItself()
-      }
-    }
-    one.start()
-    this.web = one
-  }
-  private webSure(): string[] {
-    const was = this.webNow.trim()
-    this.webNow = ''
-    return was ? [was] : []
-  }
-  private webHeard(sure: string, live: string): void {
-    this.webNow = sure
-    this.sure = [...this.webDone, ...(sure.trim() ? [sure.trim()] : [])]
-    this.live = live.trim()
-    this.show()
-  }
-  private heard(words: string, sure: boolean): void {
-    if (sure) this.sure.push(words.trim())
-    this.live = sure ? '' : words.trim()
-    this.show()
-  }
-  private said(): string {
-    return [...this.sure, this.live].filter(Boolean).join(' ')
-  }
-  private show(): void {
-    if (!this.over) this.spot.show(this.said(), !!this.live)
-  }
-  async finish(): Promise<void> {
-    if (this.over) return
-    const one = this.web
-    if (one) {
-      await new Promise<void>((done) => {
+  one.start()
+  return {
+    finish: () =>
+      new Promise<void>((done) => {
         const timer = setTimeout(done, LAST_WORDS)
-        this.lastWords = () => {
+        lastWords = () => {
           clearTimeout(timer)
           done()
         }
@@ -174,39 +175,8 @@ export class DeviceSession {
         } catch {
           done()
         }
-      })
-    }
-    this.keep()
-  }
-  private endedItself(): void {
-    if (this.over) return
-    this.keep()
-    this.hooks.ended()
-  }
-  private keep(): void {
-    if (this.over) return
-    this.over = true
-    this.stop()
-    this.spot.show(this.said(), false)
-    this.spot.release()
-  }
-  cancel(): void {
-    if (this.over) return
-    this.over = true
-    this.stop()
-    this.spot.restore()
-    this.spot.release()
-  }
-  private stop(): void {
-    this.hooks.level(0)
-    const listen = method('listen')
-    if (listen) {
-      answer('__ordenHeard', undefined)
-      void frameWord().then((word) => listen(word, false))
-    }
-    if (this.web) {
-      const one = this.web
-      this.web = null
+      }),
+    stop: () => {
       one.onresult = null
       one.onend = null
       one.onerror = null
@@ -215,13 +185,47 @@ export class DeviceSession {
       } catch {
         // Already stopped, which is where this wanted it.
       }
-    }
+    },
   }
-  private brokenOff(): void {
-    if (this.over) return
-    this.over = true
-    this.stop()
-    this.spot.release()
-    this.hooks.ended()
+}
+export async function listenOnDevice(field: Field, hooks: Hooks): Promise<Listening> {
+  let sure = ''
+  let live = ''
+  let recogniser: Recogniser | null = null
+  const spot = new Spot(field, () => {
+    recogniser?.stop()
+    done()
+    hooks.ended()
+  })
+  const done = () => {
+    hooks.level(0)
+    spot.release()
+  }
+  try {
+    recogniser = await recognise({
+      heard: (words, isSure) => {
+        if (isSure) sure += words
+        live = isSure ? '' : words
+        spot.show(sure + live, !!live.trim())
+      },
+      level: hooks.level,
+      ended: (trouble) => {
+        done()
+        if (trouble) hooks.trouble(trouble)
+        hooks.ended()
+      },
+    })
+  } catch (error) {
+    spot.release()
+    throw error
+  }
+  const { finish, stop } = recogniser
+  return {
+    finish: () => finish().finally(done),
+    cancel: () => {
+      stop()
+      spot.restore()
+      done()
+    },
   }
 }
