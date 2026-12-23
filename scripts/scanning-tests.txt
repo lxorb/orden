@@ -53,7 +53,6 @@ apps/desktop/src/lib/theme-looks/src/wallpaper/floors.test.ts
 apps/desktop/src/lib/ui-controls/src/Hint.test.ts
 apps/desktop/src/lib/ui-controls/src/Outward.test.ts
 apps/desktop/src/lib/ui-controls/src/choose-files.test.ts
-apps/desktop/src/lib/ui-kit/src/backstack.test.ts
 apps/desktop/src/lib/ui-kit/src/edge-peek.test.ts
 apps/desktop/src/lib/ui-kit/src/fullscreen.test.ts
 apps/desktop/src/lib/ui-kit/src/list-keys.test.ts
