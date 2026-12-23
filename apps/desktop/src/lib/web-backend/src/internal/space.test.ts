@@ -146,14 +146,18 @@ describe('a root this browser or Orden keeps', () => {
     expect(await (await open(bytes)).identity()).toBe(known)
     expect(await (await open(new MemoryBytes())).identity()).not.toBe(known)
   })
-  test('in the browser store is the same one until that store is a new one', async () => {
-    const ask = () => webInvoke<string | null>('root_identity', { path: '/Notes' })
+  test('in the browser store is the same one until that store is a new one, and none where no space is (lxorb/orden-issues#2552)', async () => {
+    const { path } = await webInvoke<{ path: string }>('create_space', { name: 'Told' })
+    const ask = () => webInvoke<string | null>('root_identity', { path })
+    expect(await webInvoke('root_identity', { path: '/Nowhere' })).toBeNull()
     const [known, too] = await Promise.all([ask(), ask()])
     expect(known).toBeTypeOf('string')
     expect(too).toBe(known)
     expect(await ask()).toBe(known)
     await meta.remove('identity')
     expect(await ask()).not.toBe(known)
+    await webInvoke('rename_space', { from: path, name: 'Moved' })
+    expect(await ask()).toBeNull()
   })
 })
 describe('a space Orden keeps, through the file commands', () => {
