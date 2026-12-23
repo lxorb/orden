@@ -102,7 +102,7 @@ export class ChatPage {
   toEnd(): Promise<void> {
     this.place = 'end'
     this.lit = null
-    return this.view.atEnd ? Promise.resolve() : this.view.latest()
+    return this.view.atEnd && !this.view.loading ? Promise.resolve() : this.view.latest()
   }
   seen(seq: number): void {
     const entry = this.entry

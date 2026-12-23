@@ -15,12 +15,14 @@ test('sending puts the reader at the end, with the newest messages, wherever the
   const { page, mine } = await conversation()
   page.place = { key: mine.id, offset: 0 }
   page.repliesAtEnd = false
-  page.view.messages = []
-  page.view.atEnd = false
+  const latest = vi.spyOn(page.view, 'latest')
+  vi.spyOn(page.view, 'atEnd', 'get').mockReturnValueOnce(false)
   await page.post('a reply', { parent: mine.id })
   expect([page.place, page.repliesAtEnd]).toEqual([{ key: mine.id, offset: 0 }, true])
+  expect(latest).not.toHaveBeenCalled()
   await page.post('at the end')
   expect(page.place).toBe('end')
+  expect(latest).toHaveBeenCalledOnce()
   await vi.waitFor(() => expect(page.messages.at(-1)?.body).toBe('at the end'))
   expect(page.after).toBe(false)
   page.close()

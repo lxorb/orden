@@ -6,10 +6,10 @@ import type { Change, ChatEngine } from './engine'
 import { type Filter, overlay } from './overlay'
 import type { Seen } from '@orden/chats/hidden'
 import type { Heard, Live } from './socket'
+import { firstOf, lastOf, MOST_HELD, newestOf, oldestOf, type Span, taken, type Wrote } from './span'
 
 const OPENING = 100
 const PAGE = 200
-const MOST_HELD = 1000
 const typistOf = (who: Who, parent: string | undefined) => `${who}\u0000${parent ?? ''}`
 export interface Host {
   engine: ChatEngine
@@ -25,14 +25,9 @@ export interface Host {
 class Listing {
   messages = $state.raw<Shown[]>([])
   pending = $state.raw<Shown[]>([])
-  atStart = $state(false)
-  atEnd = $state(true)
-  loading = $state(false)
-  protected window: Kept[] = []
+  protected span = $state.raw<Span>({ rows: [], atStart: false, atEnd: false })
+  private page = $state.raw<{ readonly since: Wrote[] } | null>(null)
   private readonly listeners = new Set<() => void>()
-  private loads = 0
-  private reads = 0
-  private held: Change[] = []
   constructor(
     readonly chat: string,
     protected readonly host: Host,
@@ -44,101 +39,66 @@ class Listing {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
-  heard(change: Change): void {
-    if (this.loads > 0) this.held.push(change)
-    else this.take(change)
+  get atStart(): boolean {
+    return this.span.atStart
   }
-  private take(change: Change): void {
-    if (change.t === 'outbox') {
-      this.draw()
-      return
-    }
+  get atEnd(): boolean {
+    return this.span.atEnd
+  }
+  get loading(): boolean {
+    return this.page !== null
+  }
+  heard(change: Change): void {
+    if (change.t === 'outbox') this.draw()
     if (change.t !== 'messages') return
-    let moved = false
-    const byId = new Map(this.window.map((one, at) => [one.message.id, at]))
-    const next = [...this.window]
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- likewise
-    const gone = new Set(change.gone)
-    for (const one of change.kept) {
-      const at = byId.get(one.message.id)
-      if (!this.filter(one.message)) {
-        if (at !== undefined) gone.add(one.message.id)
-        continue
-      }
-      if (at !== undefined) {
-        next[at] = one
-        moved = true
-        continue
-      }
-      const first = next[0]?.message.seq ?? Infinity
-      const last = next.at(-1)?.message.seq ?? -Infinity
-      const seq = one.message.seq
-      if ((seq > first && seq < last) || (this.atEnd && seq > last) || next.length === 0) {
-        next.push(one)
-        moved = true
-      }
-    }
-    if (gone.size) moved = true
-    if (!moved) return
-    this.window = next.filter((one) => !gone.has(one.message.id)).sort((a, b) => a.message.seq - b.message.seq)
-    this.keepNewest()
+    this.page?.since.push(change)
+    this.put(taken(this.span, change, this.filter))
+  }
+  private put(span: Span): void {
+    if (span === this.span) return
+    this.span = this.page ? span : newestOf(span)
     this.draw()
   }
-  private keepNewest(): void {
-    if (this.window.length <= MOST_HELD) return
-    this.window = this.window.slice(-MOST_HELD)
-    this.atStart = false
-  }
   async older(): Promise<void> {
-    if (this.atStart || this.loading) return
-    const first = this.window[0]?.message.seq
-    if (first === undefined) return
-    await this.loadingWith(async () => {
-      const rows = await this.filled({ before: first, limit: PAGE }, (some) => some.length >= PAGE)
-      return () => {
-        this.atStart = rows.length < PAGE && this.complete()
-        this.window = [...rows, ...this.window]
-        if (this.window.length > MOST_HELD) {
-          this.window = this.window.slice(0, MOST_HELD)
-          this.atEnd = false
-        }
-      }
+    const first = firstOf(this.span)
+    if (this.atStart || this.loading || first === undefined) return
+    await this.paged(async () => {
+      const longer = await this.before(first, PAGE)
+      return (span) => oldestOf(longer(span))
     })
+  }
+  private async before(seq: number, limit: number): Promise<(span: Span) => Span> {
+    const rows = await this.filled({ before: seq, limit }, (some) => some.length >= limit)
+    const atStart = rows.length < limit && this.complete()
+    return (span) => {
+      const older = rows.filter((one) => one.message.seq < (firstOf(span) ?? Infinity))
+      return { rows: [...older, ...span.rows], atStart, atEnd: span.atEnd }
+    }
   }
   async newer(): Promise<void> {
     if (this.atEnd || this.loading) return
-    const last = this.window.at(-1)?.message.seq ?? 0
-    await this.loadingWith(async () => {
-      const rows = await this.rows({ after: last, limit: PAGE })
-      return () => {
-        this.atEnd = rows.length < PAGE
-        this.window = [...this.window, ...rows]
-        this.keepNewest()
-      }
+    await this.paged(async () => {
+      const rows = await this.rows({ after: lastOf(this.span) ?? 0, limit: PAGE })
+      return (span) => ({ ...span, rows: [...span.rows, ...rows], atEnd: rows.length < PAGE })
     })
   }
-  async latest(limit = OPENING): Promise<void> {
-    await this.loadingWith(async () => {
-      const rows = await this.filled({ limit }, (some) => some.length >= limit)
-      return () => {
-        this.window = rows
-        this.atEnd = true
-        this.atStart = rows.length < limit && this.complete()
-      }
+  async latest(limit = OPENING, least = 1): Promise<void> {
+    const placed = await this.paged(async () => {
+      const rows = await this.filled({ limit }, (some) => some.length >= least)
+      return () => ({ rows, atStart: rows.length < limit && this.complete(), atEnd: true })
     })
+    const first = firstOf(this.span) ?? Number.MAX_SAFE_INTEGER
+    const room = limit - this.span.rows.length
+    if (placed && room > 0 && !this.atStart) await this.paged(() => this.before(first, room))
   }
   protected async around(seq: number): Promise<void> {
-    await this.loadingWith(async () => {
+    await this.paged(async () => {
       const half = OPENING / 2
       const older = (some: readonly Kept[]) => some.filter((one) => one.message.seq < seq).length
       const rows = await this.filled({ around: seq, limit: OPENING }, (some) => older(some) >= half)
-      return () => {
-        this.window = rows
-        const before = older(rows)
-        const after = rows.length - before
-        this.atStart = before < half && this.complete()
-        this.atEnd = after < OPENING - half
-      }
+      const before = older(rows)
+      const atStart = before < half && this.complete()
+      return () => ({ rows, atStart, atEnd: rows.length - before < OPENING - half })
     })
   }
   private complete(): boolean {
@@ -159,24 +119,21 @@ class Listing {
       ...where,
     })
   }
-  private async loadingWith(read: () => Promise<() => void>): Promise<void> {
-    const turn = ++this.reads
-    this.loads += 1
-    this.loading = true
-    try {
-      const place = await read()
-      if (turn === this.reads) place()
-    } finally {
-      if (--this.loads === 0) {
-        this.loading = false
-        for (const change of this.held.splice(0)) this.take(change)
-      }
-      this.draw()
-    }
+  private async paged(asked: () => Promise<(span: Span) => Span>): Promise<boolean> {
+    const page = { since: [] as Wrote[] }
+    this.page = page
+    const placed = await asked().catch((error: unknown) => {
+      if (this.page === page) this.page = null
+      throw error
+    })
+    if (this.page !== page) return false
+    this.page = null
+    this.put(page.since.reduce((span, change) => taken(span, change, this.filter), placed(this.span)))
+    return true
   }
   protected draw(): void {
     const outbox = this.host.engine.pending(this.chat)
-    const { messages, pending } = overlay(this.window, outbox, this.host.me(), this.filter, this.host.seen)
+    const { messages, pending } = overlay(this.span.rows, outbox, this.host.me(), this.filter, this.host.seen)
     this.messages = messages
     this.pending = pending
     for (const listener of this.listeners) listener()
@@ -193,8 +150,7 @@ class Replies extends Listing {
     super(chat, host, parentId)
   }
   async open(): Promise<void> {
-    await this.latest(MOST_HELD)
-    await this.drawParent()
+    await Promise.all([this.latest(MOST_HELD, 0), this.drawParent()])
   }
   override heard(change: Change): void {
     super.heard(change)
@@ -262,7 +218,7 @@ export class View extends Listing {
       this.relist()
     }, 0)
     await this.host.engine.sync(this.chat)
-    if (this.window.length === 0) await this.latest()
+    if (!this.span.rows.length) await this.latest()
   }
   relist(): void {
     const asked = ++this.relists
