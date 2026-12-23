@@ -1,3 +1,5 @@
+import { without, withOrWithout } from '../../../platform/src/api'
+
 export type Colour = '1' | '2' | '3' | '4' | '5' | '6'
 export const COLOURS: readonly Colour[] = ['1', '2', '3', '4', '5', '6']
 export interface ConfigHost {
@@ -77,15 +79,12 @@ export function hostsOf(config: readonly ConfigHost[], kept: Kept): Host[] {
   ]
   const place = new Map(kept.order.map((id, at) => [id, at]))
   const rank = (host: Host) => place.get(host.id) ?? Number.MAX_SAFE_INTEGER
-  return all
-    .map((host, at) => ({ host, at }))
-    .sort((a, b) => rank(a.host) - rank(b.host) || a.at - b.at)
-    .map(({ host }) => host)
+  return all.sort((a, b) => rank(a) - rank(b))
 }
+const groupsIn = (hosts: readonly Host[]) => hosts.flatMap((host) => (host.group ? [host.group] : []))
 export function groupsOf(hosts: readonly Host[], kept: Kept): string[] {
-  const out = [...kept.groups]
-  for (const host of hosts) if (host.group && !out.includes(host.group)) out.push(host.group)
-  return out.filter((group) => hosts.some((host) => host.group === group))
+  const used = new Set(groupsIn(hosts))
+  return [...new Set([...kept.groups, ...used])].filter((group) => used.has(group))
 }
 export const RECENT = 5
 export interface Placed {
@@ -201,11 +200,7 @@ export function withAbout(kept: Kept, id: string, change: Change<About>): Kept {
   const about = Object.fromEntries(
     Object.entries(merged).filter(([, value]) => value !== undefined && value !== false),
   ) as About
-  const rest = Object.fromEntries(Object.entries(kept.about).filter(([one]) => one !== id))
-  return {
-    ...kept,
-    about: Object.keys(about).length ? { ...rest, [id]: about } : rest,
-  }
+  return { ...kept, about: withOrWithout(kept.about, id, Object.keys(about).length ? about : null) }
 }
 export function withOwn(kept: Kept, id: string, change: Change<Omit<Own, 'id'>>): Kept {
   return {
@@ -225,25 +220,17 @@ export function withOwn(kept: Kept, id: string, change: Change<Omit<Own, 'id'>>)
   }
 }
 export function withoutOwn(kept: Kept, id: string): Kept {
-  const about = Object.fromEntries(Object.entries(kept.about).filter(([one]) => one !== id))
   return {
     ...kept,
     own: kept.own.filter((one) => one.id !== id),
-    about,
+    about: without(kept.about, id),
     order: kept.order.filter((one) => one !== id),
   }
 }
 export function moved(kept: Kept, hosts: readonly Host[], id: string, to: number): Kept {
-  const ids = hosts.map((host) => host.id)
-  const from = ids.indexOf(id)
-  if (from === -1) return kept
-  ids.splice(from, 1)
-  ids.splice(to, 0, id)
-  const byId = new Map(hosts.map((host) => [host.id, host]))
-  const groups: string[] = []
-  for (const id of ids) {
-    const group = byId.get(id)?.group
-    if (group && !groups.includes(group)) groups.push(group)
-  }
-  return { ...kept, order: ids, groups }
+  const host = hosts.find((one) => one.id === id)
+  if (!host) return kept
+  const all = hosts.filter((one) => one !== host)
+  all.splice(to, 0, host)
+  return { ...kept, order: all.map((one) => one.id), groups: [...new Set(groupsIn(all))] }
 }

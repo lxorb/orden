@@ -43,7 +43,7 @@
   {#key host?.id}
     <div class="page" in:arrive>
       {#if host}
-        <HostDetail {host} onback={() => (chosen = null)} />
+        <HostDetail {host} onback={() => (chosen = null)} onconfig={() => void openConfig()} />
       {:else}
         <SessionsCard />
         {#if remote.hosts.length}<h3>Hosts</h3>{/if}

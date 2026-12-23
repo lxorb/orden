@@ -27,7 +27,7 @@ import { endLeft, held, holds } from './ending'
 import { Finding } from './finding.svelte'
 import { Foreground, type Fronted } from './foreground'
 import { Handing, type Taker } from './handing'
-import { type History, historyOf, moveLegacy, type Place, restoredAbove, restoredLine } from './history'
+import { dim, type History, historyOf, moveLegacy, type Place, restoredAbove, restoredLine } from './history'
 import { placeOf, shellTabs } from './leaving.svelte'
 import { linkPresses } from './link-press'
 import { AddressLinks } from './links'
@@ -258,27 +258,21 @@ class Session implements Fronted, Taker {
   }
   named(spec = this.spec(), shell = this.tab.name) {
     const { title, program } = this.fore.front
+    const host = hostIdOf(spec.shell)
     if (this.online) {
       const file = termName(shell)
-      const made = isMadeName(file)
-      this.running(
-        made ? terminalName({ given: null, title, program, shell: file, folder: null }) : file,
-        program,
-        null,
-        null,
-      )
-      return
-    }
-    const host = hostIdOf(spec.shell)
-    if (host !== null) {
+      this.running(isMadeName(file) ? terminalName({ title, program, shell: file, folder: null }) : file, program)
+    } else if (host !== null) {
       const about = remote.byId(host)
       this.running(spec.name ? null : (about?.name ?? shell), null, host, about?.colour ?? null)
-      return
-    }
-    const name = spec.name ? null : terminalName({ given: null, title, program, shell, folder: spec.folder })
-    this.running(name, program, null, null)
+    } else this.running(spec.name ? null : terminalName({ title, program, shell, folder: spec.folder }), program)
   }
-  private running(name: string | null, program: string | null, host: string | null, colour: string | null) {
+  private running(
+    name: string | null,
+    program: string | null,
+    host: string | null = null,
+    colour: string | null = null,
+  ) {
     const now = this.tab.running
     const same = now?.name === name && now.program === program && now.host === host && now.colour === colour
     if (!same) this.tab.running = { name, program, host, colour }
@@ -481,11 +475,8 @@ class Session implements Fronted, Taker {
   agentTyped(data: string): string | null {
     const blocked = this.agentBlocked()
     if (blocked !== null) return blocked.why
-    if (this.online) {
-      this.resumable = null
-      this.echo?.typed(data)
-      this.typing.push(data)
-    } else this.typed(data, false)
+    this.resumable = null
+    this.typed(data, false)
     return null
   }
   startAgain(): void {
@@ -816,7 +807,7 @@ class Session implements Fronted, Taker {
     if (this.offline && this.pty === null && this.drawn) void this.start()
   }
   private say(words: string) {
-    this.term.write(`\r\n\x1b[2m${words}\x1b[22m\r\n`)
+    this.term.write(`\r\n${dim(words)}`)
   }
   private typed(data: string, binary: boolean) {
     if (this.record.retold && data.startsWith('\x1b')) return

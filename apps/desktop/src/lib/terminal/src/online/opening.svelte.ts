@@ -30,10 +30,14 @@ export class Pace {
   }
 }
 const WATCHED_FOR = 15 * 60_000
+interface Watched {
+  stop: () => void
+  landed: string | null
+}
 export class Opener {
   private readonly pace = new Pace()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping; nothing renders from it
-  private readonly watched = new Map<string, { stop: () => void; landed: string | null }>()
+  private readonly watched = new Map<string, Watched>()
   constructor(
     private readonly terminal: () => string,
     private readonly build: Build,
@@ -51,33 +55,24 @@ export class Opener {
     }
   }
   private watch(id: string, url: string): void {
-    let sent = false
+    const over = whenQuiet(() => this.forget(id), WATCHED_FOR)
+    const one: Watched = { stop: () => over.cancel(), landed: null }
+    this.watched.set(id, one)
     const stop = $effect.root(() => {
       $effect(() => {
         const at = webPages().of(id).url
         const open = workspace.tabs.some((tab) => tab.id === id)
         untrack(() => {
-          if (!open) {
-            this.forget(id)
-            return
-          }
-          if (sent || at === null || !isCallbackOf(url, at)) return
-          sent = true
-          const one = this.watched.get(id)
-          if (one) one.landed = at
-          this.callback(at)
+          if (!open) this.forget(id)
+          else if (one.landed === null && at !== null && isCallbackOf(url, at)) this.callback((one.landed = at))
         })
       })
     })
-    const over = whenQuiet(() => this.forget(id), WATCHED_FOR)
+    one.stop = () => {
+      over.cancel()
+      stop()
+    }
     over()
-    this.watched.set(id, {
-      stop: () => {
-        over.cancel()
-        stop()
-      },
-      landed: null,
-    })
   }
   private forget(id: string): void {
     this.watched.get(id)?.stop()

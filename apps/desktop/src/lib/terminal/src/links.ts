@@ -14,43 +14,32 @@ export interface Found {
   start: Cell
   end: Cell
 }
+interface Unit extends Cell {
+  wide: boolean
+  typed: boolean
+}
 interface Row {
   text: string
-  at: Cell[]
-  wide: boolean[]
-  typed: boolean[]
+  units: Unit[]
 }
 function rowOf(buffer: IBuffer, y: number, cols: number, cell: IBufferCell): Row | null {
   const line = buffer.getLine(y)
   if (!line) return null
   let text = ''
-  const at: Cell[] = []
-  const wide: boolean[] = []
-  const typed: boolean[] = []
+  const units: Unit[] = []
   for (let x = 0; x < Math.min(cols, line.length); x++) {
     line.getCell(x, cell)
     const width = cell.getWidth()
     if (width === 0) continue
-    const written = cell.getChars()
-    for (const unit of (written || ' ').split('')) {
-      at.push({ x, y })
-      wide.push(width > 1)
-      typed.push(written !== '')
-      text += unit
-    }
+    const typed = cell.getChars() !== ''
+    const chars = cell.getChars() || ' '
+    units.push(...Array<Unit>(chars.length).fill({ x, y, wide: width > 1, typed }))
+    text += chars
   }
-  return { text, at, wide, typed }
-}
-function trimmed(row: Row): Row {
-  return cut(row, 0, row.text.replace(/ +$/, '').length)
+  return { text, units }
 }
 function cut(row: Row, from: number, to = row.text.length): Row {
-  return {
-    text: row.text.slice(from, to),
-    at: row.at.slice(from, to),
-    wide: row.wide.slice(from, to),
-    typed: row.typed.slice(from, to),
-  }
+  return { text: row.text.slice(from, to), units: row.units.slice(from, to) }
 }
 const LEFT = /^[ \u2500-\u257f]*/
 const RIGHT = /[ \u2500-\u257f]*$/
@@ -66,7 +55,7 @@ function framed(row: Row): Framed {
   const right = left === row.text.length ? 0 : (RIGHT.exec(row.text)?.[0].length ?? 0)
   const content = row.text.slice(left, row.text.length - right)
   const border = row.text.slice(0, left).trimStart()
-  return { left, right, start: row.at[left]?.x ?? -1, border, content }
+  return { left, right, start: row.units[left]?.x ?? -1, border, content }
 }
 function fills(row: Row, frame: Framed): boolean {
   const edge = row.text.slice(row.text.length - frame.right)
@@ -77,7 +66,7 @@ function fills(row: Row, frame: Framed): boolean {
 const PROMPT_SIGN = /[$#%]$/
 function prompted(row: Row, frame: Framed): boolean {
   const after = frame.left + frame.content.length
-  return PROMPT_SIGN.test(frame.content) && row.text[after] === ' ' && row.typed[after] === true
+  return PROMPT_SIGN.test(frame.content) && row.text[after] === ' ' && row.units[after]?.typed === true
 }
 function looksContinued(before: Row, next: Row, column: number | null): boolean {
   const above = framed(before)
@@ -99,19 +88,12 @@ function inAddress(text: string, end = text.length): boolean {
   return text.slice(runStart(text, end), end).includes('://')
 }
 function addressColumn(line: Row, end = line.text.length): number | null {
-  return line.at[runStart(line.text, end)]?.x ?? null
+  return line.units[runStart(line.text, end)]?.x ?? null
 }
-function shorten(row: Row, end: number) {
-  row.text = row.text.slice(0, end)
-  row.at.length = end
-  row.wide.length = end
-  row.typed.length = end
-}
-function append(row: Row, more: Row) {
-  row.text += more.text
-  row.at.push(...more.at)
-  row.wide.push(...more.wide)
-  row.typed.push(...more.typed)
+function carryOn(line: Row, end: number, more: Row) {
+  line.text = line.text.slice(0, end) + more.text
+  line.units.length = end
+  line.units.push(...more.units)
 }
 function lineAround(buffer: IBuffer, cols: number, y: number) {
   const cell = buffer.getNullCell()
@@ -147,12 +129,11 @@ function lineAround(buffer: IBuffer, cols: number, y: number) {
       broken = false
       continue
     }
-    shorten(line, end)
-    append(line, hard ? cut(below, framed(below).left) : below)
+    carryOn(line, end, hard ? cut(below, framed(below).left) : below)
     last = below
     broken ||= hard
   }
-  return { ...trimmed(line), broken }
+  return { ...cut(line, 0, line.text.replace(/ +$/, '').length), broken }
 }
 export function linksOn(buffer: IBuffer, cols: number, y: number): Found[] {
   const line = lineAround(buffer, cols, y)
@@ -161,13 +142,11 @@ export function linksOn(buffer: IBuffer, cols: number, y: number): Found[] {
   for (const match of line.text.matchAll(URL)) {
     const text = match[0]
     if (!isAddress(text)) continue
-    const from = match.index
-    const to = from + text.length - 1
-    const start = line.at[from]
-    const last = line.at[to]
+    const start = line.units[match.index]
+    const last = line.units[match.index + text.length - 1]
     if (!start || !last) continue
-    const end = { x: last.x + (line.wide[to] ? 1 : 0), y: last.y }
-    if (start.y <= y && end.y >= y) found.push({ text, start, end })
+    const end = { x: last.x + (last.wide ? 1 : 0), y: last.y }
+    if (start.y <= y && end.y >= y) found.push({ text, start: { x: start.x, y: start.y }, end })
   }
   return found
 }
@@ -184,9 +163,9 @@ export function unbroken(buffer: IBuffer, cols: number, start: Cell, end: Cell):
   const line = lineAround(buffer, cols, start.y)
   if (!line?.broken) return null
   const before = (a: Cell, b: Cell) => a.y < b.y || (a.y === b.y && a.x < b.x)
-  const lastRow = line.at.at(-1)?.y ?? -1
+  const lastRow = line.units.at(-1)?.y ?? -1
   if (end.y > lastRow + 1 || (end.y === lastRow + 1 && end.x > 0)) return null
-  const chosen = line.at.map((cell, i) => (!before(cell, start) && before(cell, end) ? line.text[i] : '')).join('')
+  const chosen = line.units.map((cell, i) => (!before(cell, start) && before(cell, end) ? line.text[i] : '')).join('')
   const text = chosen.trim()
   if (!text || /\s/.test(text)) return null
   for (const match of line.text.matchAll(URL)) {

@@ -1,4 +1,4 @@
-import { isRecord, isString, invoke, isDesktop } from '../../../platform/src/api'
+import { asRecord, isRecord, isString, invoke, isDesktop } from '../../../platform/src/api'
 import {
   type ConfigHost,
   type Destination,
@@ -12,7 +12,7 @@ import {
 } from './hosts'
 
 function readAnswer(value: unknown): { config: ConfigHost[]; kept: Kept; file: string | null } {
-  const answer = isRecord(value) ? value : {}
+  const answer = asRecord(value)
   const listed: unknown[] = Array.isArray(answer.config) ? answer.config : []
   const config = listed.flatMap((one) =>
     isRecord(one) && isString(one.id)
@@ -22,12 +22,11 @@ function readAnswer(value: unknown): { config: ConfigHost[]; kept: Kept; file: s
   return {
     config,
     kept: readKept(answer.kept),
-    file: typeof answer.file === 'string' ? answer.file : null,
+    file: isString(answer.file) ? answer.file : null,
   }
 }
 function readKept(value: unknown): Kept {
-  if (!isRecord(value)) return NOTHING_KEPT
-  const kept = value as Partial<Kept>
+  const kept: Partial<Kept> = asRecord(value)
   return {
     own: Array.isArray(kept.own) ? kept.own : [],
     about: isRecord(kept.about) ? kept.about : {},
@@ -103,10 +102,10 @@ class Remote {
       }
     }
   }
-  async make(wanted: Destination, name?: string): Promise<Host | undefined> {
+  async make(wanted: Destination): Promise<Host | undefined> {
     const own: Own = {
       id: ownId(),
-      name: name?.trim() ? name.trim() : said(wanted),
+      name: said(wanted),
       hostname: wanted.hostname,
       ...(wanted.user ? { user: wanted.user } : {}),
       ...(wanted.port !== null ? { port: wanted.port } : {}),

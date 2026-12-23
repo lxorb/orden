@@ -1,24 +1,25 @@
 import { unawaited } from '@orden/contracts'
 import { type MachineState, near } from '@orden/online'
+import { InOrder } from '../../../platform/src/api'
 import { type Online, online, refusedOf, type Refused, startStop } from './calls'
 
 class OnlineMachine {
   known = $state.raw<Online | null>(null)
   refused = $state<Refused | null>(null)
   busy = $state(false)
-  private asked = 0
+  private readonly order = new InOrder()
   get near(): boolean {
     return this.known !== null && near(this.known.used, this.known.limit)
   }
   async refresh(): Promise<void> {
-    const turn = ++this.asked
+    const newest = this.order.ask()
     try {
       const known = await online()
-      if (turn !== this.asked) return
+      if (!newest()) return
       this.known = known
       this.refused = null
     } catch (error) {
-      if (turn === this.asked) this.refused = refusedOf(error)
+      if (newest()) this.refused = refusedOf(error)
     }
   }
   heard(state: MachineState) {

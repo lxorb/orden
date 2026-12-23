@@ -3,7 +3,7 @@ import { spaceMoving, spaceSets, workspace } from '../../../workspace/src/api'
 import type { Tab } from '../../../documents/src/api'
 import type { Allowed } from '../running'
 import { endKept } from '../source'
-import { hostIdOf, readSpec, writeSpec } from '../spec'
+import { filled, hostIdOf, readSpec, writeSpec } from '../spec'
 
 export interface HeldRow {
   key: string
@@ -25,18 +25,17 @@ interface TmuxRow {
   folder: string | null
 }
 const IDLE_FOR = 7 * 24 * 60 * 60 * 1000
-const text = (value: unknown): string | null => (isString(value) && value ? value : null)
 function heldOf(value: unknown): HeldRow | null {
   if (!isRecord(value) || !isString(value.key) || !isRecord(value.label)) return null
-  const shell = text(value.label.shell)
+  const shell = filled(value.label.shell)
   if (shell === null) return null
   return {
     key: value.key,
     shell,
-    name: text(value.label.name),
-    folder: text(value.label.folder),
+    name: filled(value.label.name),
+    folder: filled(value.label.folder),
     host: hostIdOf(shell),
-    program: text(value.program),
+    program: filled(value.program),
     last: isNumber(value.last) ? value.last : 0,
     open: value.open === true,
     watched: isNumber(value.clients) && value.clients > (value.open === true ? 1 : 0),
@@ -49,8 +48,8 @@ function tmuxOf(value: unknown): TmuxRow | null {
     name: value.name,
     attached: value.attached === true,
     last: isNumber(value.last) ? value.last : 0,
-    program: text(value.program),
-    folder: text(value.folder),
+    program: filled(value.program),
+    folder: filled(value.folder),
   }
 }
 function listOf<T>(value: unknown, of: (one: unknown) => T | null): T[] {

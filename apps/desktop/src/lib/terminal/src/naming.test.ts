@@ -3,16 +3,12 @@ import { folderName, Front, programMark, programTitle, shellMark, terminalMark, 
 
 describe('a terminal is called', () => {
   const parts = {
-    given: null,
     title: null,
     program: null,
     shell: 'PowerShell',
     folder: 'C:\\Users\\me\\quaestur',
   }
-  test('what the reader named it, over everything', () => {
-    expect(terminalName({ ...parts, given: 'server', title: 'Fix login', program: 'node' })).toBe('server')
-  })
-  test('else the title its program set', () => {
+  test('the title its program set', () => {
     expect(terminalName({ ...parts, title: 'Fix login', program: 'claude' })).toBe('Fix login')
   })
   test('else the program in front, and the folder', () => {

@@ -1,15 +1,8 @@
 import type { Platform } from '../../ui-kit/src/api'
-import { bothOf, keysOf, NEITHER, type Own, ownOf, typedByAltGr, wayOf } from './both'
+import { bothOf, type Keystroke, keysOf, NEITHER, type Own, ownOf, typedByAltGr, wayOf } from './both'
 import type { Way } from './shells.svelte'
 
 export type Route = 'shell' | 'app' | 'ask' | Own | 'find' | 'zoom-in' | 'zoom-out' | 'zoom-reset'
-export interface Keystroke {
-  key: string
-  ctrlKey: boolean
-  metaKey: boolean
-  altKey: boolean
-  shiftKey: boolean
-}
 const ZOOM: Readonly<Record<string, Route>> = {
   'app.zoom-in': 'zoom-in',
   'app.zoom-out': 'zoom-out',
