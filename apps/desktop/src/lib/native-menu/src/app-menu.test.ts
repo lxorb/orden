@@ -13,6 +13,7 @@ const { updates } = await import('../../updates/src/api')
 const { isSubmenu, walkableRows } = await import('../../ui-kit/src/api')
 const { appCommands } = await import('../../commands/src/api')
 const { BY_ID } = await import('../../shortcuts/src/api')
+const { workspace } = await import('../../workspace/src/api')
 const menu = (): MenuGroup[] => appMenu({ palette: () => undefined, fullscreen: () => undefined })
 function group(id: string): MenuGroup {
   const found = menu().find((one) => one.id === id)
@@ -53,6 +54,15 @@ describe('File', () => {
     const read = group('file').rows.map((row) => (row === null ? '---' : row.label))
     const printing = typeof window !== 'undefined' && typeof window.print === 'function'
     expect(read).toEqual(['Export', ...(printing ? ['Print'] : []), '---', 'Version history'])
+  })
+  test('greys out what the palette greys out: the history of a note without a file, and folding without a note', () => {
+    workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
+    workspace.activeSpaceId = 's'
+    workspace.openBlank('A note', '# A\n')
+    const shut = (all: MenuAction[]) => all.filter((one) => one.disabled).map((one) => one.label)
+    for (const rows of [[...actions('file'), ...actions('view')], appCommands()])
+      expect(shut(rows)).toEqual(expect.arrayContaining(['Version history', 'Fold', 'Unfold everything']))
+    workspace.tabs = []
   })
   test('and every row it gave up is still in the palette and on its key', () => {
     const offered = new Set(appCommands().map((one) => one.id))
