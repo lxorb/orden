@@ -807,6 +807,25 @@ describe('an import made again into the same folder', () => {
       ]),
       { root: '/Space', folder: 'In' },
     )
+  test('reads what already stands one file after another, so a vault of any size can come twice', async () => {
+    let open = 0
+    let most = 0
+    const film = (at: number): Planned => ({
+      ...file(`Film ${at}.mp4`),
+      kind: 'file',
+      bytes: async () => {
+        most = Math.max(most, (open += 1))
+        await new Promise((go) => setTimeout(go))
+        open -= 1
+        return Uint8Array.from([1])
+      },
+    })
+    const vault = planOf(Array.from({ length: 40 }, (_, at) => film(at)))
+    await applyImport(vault, { root: '/Space', folder: 'In' })
+    const second = await applyImport(vault, { root: '/Space', folder: 'In' })
+    expect(second.filter((one) => one.fresh)).toEqual([])
+    expect(most).toBe(1)
+  })
   test('finds what already landed, writes only what is missing, and claims nothing it did not write', async () => {
     const first = await again()
     said.delete('/Space/In/Kit.md')
