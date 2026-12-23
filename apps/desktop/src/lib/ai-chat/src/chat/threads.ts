@@ -9,6 +9,7 @@ import {
   locksWork,
   isNative,
   invoke,
+  parsed,
   stands,
   stillHeld,
   waited,
@@ -430,14 +431,12 @@ async function stillAnswering(thread: Thread): Promise<boolean> {
   answerLost(claim)
   return false
 }
-async function answersHeld(): Promise<ReadonlySet<string | undefined> | null> {
+type Answering = 'there' | 'nowhere' | 'unknown'
+async function whoAnswers(): Promise<(id: string) => Answering> {
   const locks = locksHere()
-  return locks ? await inTime(async () => new Set((await locks.query()).held?.map((one) => one.name)), null) : null
-}
-async function answeredThere(id: string): Promise<boolean> {
-  if (claims.has(id)) return false
-  const held = await answersHeld()
-  return held ? held.has(answerKey(id)) : await saidAnswering(id)
+  const asked = locks && (await locksWork(locks)) ? inTime(() => locks.query(), null) : null
+  const held = (await asked)?.held?.map((one) => one.name)
+  return (id) => (claims.has(id) ? 'nowhere' : !held ? 'unknown' : held.includes(answerKey(id)) ? 'there' : 'nowhere')
 }
 export const answerFreed = (id: string): Promise<void> => freed(answerKey(id))
 export function unclaimAnswer(id: string): void {
@@ -490,12 +489,11 @@ function changedHere(thread: Thread): Fields {
     ...gone.map((name) => [name, null] as const),
   ])
 }
-export function threadIn(value: unknown, gone = false): Thread | null {
+export function threadIn(value: unknown, elsewhere = false): Thread | null {
   if (!isRecord(value)) return null
   const { id, space, title, provider, model, effort, mode } = value
   if (!isString(id) || !isString(space) || !isString(provider) || !isString(model)) return null
   const turns = Array.isArray(value.turns) ? value.turns.map(turnIn).filter((one): one is Turn => one !== null) : []
-  const elsewhere = !gone && isString(value.answering) && answeredLately(value)
   if (isString(value.answering) && !elsewhere) cutOff(turns, value.answering)
   const compaction =
     isRecord(value.compaction) && isString(value.compaction.upTo)
@@ -534,9 +532,10 @@ export function threadIn(value: unknown, gone = false): Thread | null {
     ...(elsewhere ? { elsewhere } : {}),
   }
 }
-function headIn(value: unknown, held: ReadonlySet<string | undefined> | null = null): ThreadHead | null {
+function headIn(value: unknown, answering: (id: string) => Answering): ThreadHead | null {
   if (!isRecord(value) || !isString(value.id)) return null
-  const elsewhere = answeredLately(value) && !claims.has(value.id) && (held?.has(answerKey(value.id)) ?? true)
+  const at = isNumber(value.answeringAt) ? answering(value.id) : 'nowhere'
+  const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
   const updated = isNumber(value.updated) ? value.updated : 0
   return {
     id: value.id,
@@ -558,24 +557,24 @@ async function web(space: string) {
     heads: async (): Promise<unknown[]> => headsIn(await meta.get(list)),
     read: (id: string) => meta.get(threadKey(id)),
     put: (id: string, body: string | null, head: readonly unknown[]) =>
-      meta.change(list, (raw) => JSON.stringify([...headsIn(raw).filter((one) => headIn(one)?.id !== id), ...head]), {
-        [threadKey(id)]: body,
-      }),
+      meta.change(
+        list,
+        (raw) => JSON.stringify([...headsIn(raw).filter((one) => !isRecord(one) || one.id !== id), ...head]),
+        {
+          [threadKey(id)]: body,
+        },
+      ),
   }
 }
 function headsIn(raw: string | undefined): unknown[] {
-  try {
-    const read: unknown = raw ? JSON.parse(raw) : []
-    return Array.isArray(read) ? (read as unknown[]) : []
-  } catch {
-    return []
-  }
+  const read = parsed(raw ?? null)
+  return Array.isArray(read) ? (read as unknown[]) : []
 }
 export async function listThreads(space: string): Promise<ThreadHead[]> {
   const read = isNative ? await invoke<unknown>('ai_threads_list', { space }) : await (await web(space)).heads()
   const lines: unknown[] = Array.isArray(read) ? read : []
-  const held = lines.some((one) => isRecord(one) && answeredLately(one)) ? await answersHeld() : null
-  const heads = lines.map((one) => headIn(one, held)).filter((one) => one !== null)
+  const answering = await whoAnswers()
+  const heads = lines.map((one) => headIn(one, answering)).filter((one) => one !== null)
   return heads.sort((a, b) => b.updated - a.updated)
 }
 export type Listed = ThreadHead & { space: string }
@@ -646,17 +645,20 @@ export async function threadText(space: string, id: string): Promise<string | nu
   return (await (await web(space)).read(id)) ?? null
 }
 async function fileOf(space: string, id: string): Promise<{ thread: Thread; value: unknown; text: string } | null> {
-  const text = await threadText(space, id)
-  if (!text) return null
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return null
+  let over: string | null = null
+  for (;;) {
+    const text = await threadText(space, id)
+    const value = parsed(text)
+    if (!text || !isRecord(value)) return null
+    const marked = isString(value.answering) && text !== over
+    const at = marked ? (await whoAnswers())(id) : 'nowhere'
+    const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value) && (await saidAnswering(id)))
+    if (!marked || elsewhere) {
+      const thread = threadIn(value, elsewhere)
+      return thread && { thread, value, text }
+    }
+    over = text
   }
-  let thread = threadIn(value)
-  if (thread?.elsewhere && !(await answeredThere(id))) thread = threadIn(value, true)
-  return thread && { thread, value, text }
 }
 export async function threadCopy(space: string, id: string): Promise<Thread | null> {
   const here = owedThread(id)
