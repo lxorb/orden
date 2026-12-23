@@ -1324,6 +1324,23 @@ describe('a delete put back (#1068)', () => {
     expect(here.disk.files.has(`${ROOT}/Work/Plan.md`)).toBe(false)
     expect(here.disk.files.get(`${ROOT}/Work/Later.md`)).toBe('not heard of yet')
   })
+  test('of a note whose own file another program took away meanwhile leaves the copy where it lies', async () => {
+    const here = await device()
+    const there = await device(here.account, 'd1')
+    const words = here.disk.files.get(`${ROOT}/Plan.md`) ?? ''
+    await here.disk.remove(`${ROOT}/Plan.md`)
+    await here.engine.removed(`${ROOT}/Plan.md`, 'trash-1')
+    await here.engine.pass(SPACE)
+    await there.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Moved.md`)
+    await there.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/Moved.md`)
+    await there.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    expect(here.disk.files.has(`${ROOT}/Moved.md`)).toBe(true)
+    await here.disk.remove(`${ROOT}/Moved.md`)
+    await here.disk.typed(`${ROOT}/Plan.md`, words)
+    expect(await here.engine.restored(`${ROOT}/Plan.md`, 'trash-1')).toBe(true)
+    expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(words)
+  })
   test('is a file made where nothing was deleted by that word', async () => {
     const here = await device()
     await here.disk.typed(`${ROOT}/Other.md`, 'words')

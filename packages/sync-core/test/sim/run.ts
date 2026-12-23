@@ -458,9 +458,9 @@ class Run {
     return false
   }
   async run(): Promise<Report> {
-    const script = this.options.script
-    if (script) for (const step of script) await this.step(step)
-    else for (let at = 0; at < (this.options.steps ?? 60); at++) await this.step(this.drawn())
+    const { script, steps = script ? 0 : 60 } = this.options
+    for (const step of script ?? []) await this.step(step)
+    for (let at = 0; at < steps; at++) await this.step(this.drawn())
     const failures: string[] = []
     if (!(await this.quiet())) failures.push('never went quiet')
     const account = await this.account.view()

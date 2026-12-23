@@ -198,6 +198,13 @@ describe('the tree walked at random, the engine as every device', () => {
   const treeWalk = (seed: number) => ({ seed, devices: 4, steps: 60, mix: 'tree' }) as const
   test(`${String(SEEDS)} seeds converge with nothing duplicated, lost or cycled`, async () => {
     expect(await failedSeeds(1, SEEDS, (seed) => skewed(treeWalk(seed)))).toEqual([])
+    const script = [
+      ...[act(0, { t: 'mkdir', folder: null, name: 'Work' }), pass(0), settle, pass(1), settle],
+      act(0, { t: 'create', folder: 0, name: 'Notes.md', words: 'mk7001z' }),
+      ...[act(0, { t: 'delete', target: 0 }), pass(0), settle],
+      ...[act(1, { t: 'rename', target: 0, name: 'Old' }), pass(1), settle, pass(0), settle],
+    ]
+    expect(await failedSeeds(1, SEEDS, (seed) => skewed({ ...treeWalk(seed), script }))).toEqual([])
   }, 600_000)
   test('a note moved and deleted on one device is deleted on the one that was away', async () => {
     const NOTE = 0.4
