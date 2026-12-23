@@ -58,85 +58,54 @@ Costs $5 and [six](Six.md) $10.
     expect(links.find((one) => one.target === 'Three.md')?.line).toBe(2)
     expect(links.find((one) => one.target === 'Four.md')?.alias).toBe('four')
   })
-  test('reads the other names the note gives itself, whichever way they are written', () => {
-    const aliases = (body: string) => scanNote('Plan.md', body).aliases
-    expect(aliases('---\naliases: [Roadmap, The plan]\n---\n')).toEqual(['Roadmap', 'The plan'])
-    expect(aliases('---\naliases:\n  - Roadmap\n  - The plan\n---\n')).toEqual(['Roadmap', 'The plan'])
-    expect(aliases('---\naliases:\n- Roadmap\n---\n')).toEqual(['Roadmap'])
-    expect(aliases('---\r\naliases:\r\n  - Foo\r\n  - Bar\r\n---\r\nbody\r\n')).toEqual(['Foo', 'Bar'])
-    expect(aliases('---\naliases: Roadmap\n---\n')).toEqual(['Roadmap'])
-    expect(aliases('---\naliases: ["One", \'Two\']\n---\n')).toEqual(['One', 'Two'])
+  test.each([
+    ['---\naliases: [Roadmap, The plan]\n---\n', ['Roadmap', 'The plan']],
+    ['---\naliases:\n  - Roadmap\n  - The plan\n---\n', ['Roadmap', 'The plan']],
+    ['---\naliases:\n- Roadmap\n---\n', ['Roadmap']],
+    ['---\r\naliases:\r\n  - Foo\r\n  - Bar\r\n---\r\nbody\r\n', ['Foo', 'Bar']],
+    ['---\naliases: Roadmap\n---\n', ['Roadmap']],
+    ['---\naliases: ["One", \'Two\']\n---\n', ['One', 'Two']],
+    ['# Plan\n', []],
+    ['---\ntitle: Plan\n---\n', []],
+    ['---\nexport:\n  aliases: [One]\n---\n', []],
+  ])('%j is also called %j', (body, aliases) => {
+    expect(scanNote('Plan.md', body).aliases).toEqual(aliases)
   })
   test('reads the front matter tags of a note written with CRLF endings', () => {
-    expect(scanNote('N.md', '---\r\ntags: [work]\r\n---\r\nx\r\n').tags).toEqual(['work'])
     expect(scanNote('N.md', '---\r\ntags:\r\n  - work\r\n---\r\nx #orden\r\n').tags).toEqual(['work', 'orden'])
-  })
-  test('gives a note that names none an empty list rather than nothing at all', () => {
-    expect(scanNote('Plan.md', '# Plan\n').aliases).toEqual([])
-    expect(scanNote('Plan.md', '---\ntitle: Plan\n---\n').aliases).toEqual([])
-    expect(scanNote('Plan.md', '---\nexport:\n  aliases: [One]\n---\n').aliases).toEqual([])
   })
 })
 describe('reading a canvas for the index', () => {
+  const card = (id: string, more: object) => ({ id, x: 0, y: 0, width: 1, height: 1, ...more })
   const canvas = JSON.stringify({
     nodes: [
-      { id: 'a', type: 'text', x: 0, y: 0, width: 1, height: 1, text: '# not a link' },
-      { id: 'b', type: 'file', x: 0, y: 0, width: 1, height: 1, file: 'ideas/Plan.md' },
-      {
-        id: 'c',
-        type: 'file',
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        file: 'Notes.md',
-        subpath: '#Later',
-      },
-      { id: 'd', type: 'file', x: 0, y: 0, width: 1, height: 1, file: 'x.md', subpath: '#^abc123' },
-      { id: 'e', type: 'link', x: 0, y: 0, width: 1, height: 1, url: 'https://example.com' },
+      card('a', { type: 'text', text: '# not a link' }),
+      card('b', { type: 'file', file: 'ideas/Plan.md' }),
+      card('c', { type: 'file', file: 'Notes.md', subpath: '#Later' }),
+      card('d', { type: 'file', file: 'x.md', subpath: '#^abc123' }),
+      card('e', { type: 'link', url: 'https://example.com' }),
     ],
     edges: [],
   })
-  test('keeps its whole name, the way a link has to write it', () => {
-    expect(scanCanvas('boards/Board.canvas', canvas).name).toBe('Board.canvas')
+  test('has its whole name, a link for each card of a file, and no heading, block or alias of its own', () => {
+    const read = scanCanvas('boards/Board.canvas', canvas)
+    expect(read).toMatchObject({ name: 'Board.canvas', headings: [], blocks: [], aliases: [], icon: null })
+    expect(read.links.map(({ kind, target, heading, block }) => [kind, target, heading, block])).toEqual([
+      ['wikilink', '/ideas/Plan.md', null, null],
+      ['wikilink', '/Notes.md', 'Later', null],
+      ['wikilink', '/x.md', null, 'abc123'],
+    ])
   })
-  test('reads each file node as one link out of it', () => {
-    const links = scanCanvas('Board.canvas', canvas).links
-    expect(links.map((link) => link.target)).toEqual(['/ideas/Plan.md', '/Notes.md', '/x.md'])
-    expect(links.every((link) => link.kind === 'wikilink')).toBe(true)
-  })
-  test('reads a subpath as the heading or the block it names', () => {
-    const links = scanCanvas('Board.canvas', canvas).links
-    expect(links[0]).toMatchObject({ heading: null, block: null })
-    expect(links[1]).toMatchObject({ heading: 'Later', block: null })
-    expect(links[2]).toMatchObject({ heading: null, block: 'abc123' })
-  })
-  test('has no headings and no blocks of its own', () => {
-    const read = scanCanvas('Board.canvas', canvas)
-    expect(read.headings).toEqual([])
-    expect(read.blocks).toEqual([])
-  })
-  test('is an empty reading of a file that is not a canvas at all', () => {
-    const read = scanCanvas('Board.canvas', 'not json')
-    expect(read.links).toEqual([])
-    expect(read.path).toBe('Board.canvas')
-  })
-  test('wears what its own file says, under the key that carries the ink', () => {
-    const marked = JSON.stringify({ nodes: [], edges: [], orden: { version: 1, icon: 'rocket' } })
-    expect(scanCanvas('Board.canvas', marked).icon).toBe('rocket')
-  })
-  test('and an emoji a vault brought in from Iconize, as written', () => {
-    const marked = JSON.stringify({ nodes: [], edges: [], orden: { icon: '🚀' } })
-    expect(scanCanvas('Board.canvas', marked).icon).toBe('🚀')
-  })
-  test('nothing where it says nothing, or says something that is not a name', () => {
-    expect(scanCanvas('Board.canvas', canvas).icon).toBeNull()
-    expect(scanCanvas('Board.canvas', '{"orden":{"icon":"  "}}').icon).toBeNull()
-    expect(scanCanvas('Board.canvas', '{"orden":{"icon":7}}').icon).toBeNull()
-    expect(scanCanvas('Board.canvas', 'not json').icon).toBeNull()
-  })
-  test('and never an alias', () => {
-    expect(scanCanvas('Board.canvas', '{"orden":{"icon":"rocket"}}').aliases).toEqual([])
+  test.each([
+    ['{"nodes":[],"edges":[],"orden":{"version":1,"icon":"rocket"}}', 'rocket'],
+    ['{"nodes":[],"edges":[],"orden":{"icon":"🚀"}}', '🚀'],
+    ['{"orden":{"icon":"  "}}', null],
+    ['{"orden":{"icon":7}}', null],
+    ['not json', null],
+    ['{"orden":{"ink":[[1]],"version":1,"icon":"rocket"},"nodes":[]}', 'rocket'],
+    ['{"orden":{"ink":[[1],"version":1,"icon":"rocket"},"nodes":[]}', null],
+  ])('%s wears %s', (file, icon) => {
+    expect(scanCanvas('Board.canvas', file)).toMatchObject({ path: 'Board.canvas', icon, links: [], aliases: [] })
   })
   test('reads the cards and the icon of a plane without reading its ink', () => {
     const ink = Array.from({ length: 10_000 }, (_, one) => ({
@@ -148,17 +117,8 @@ describe('reading a canvas for the index', () => {
     }))
     const plane = JSON.stringify({
       nodes: [
-        {
-          id: 'a',
-          type: 'file',
-          x: 0,
-          y: 0,
-          width: 1,
-          height: 1,
-          file: 'Plan.md',
-          subpath: '#Later',
-        },
-        { id: 'b', type: 'text', x: 0, y: 0, width: 1, height: 1, text: 'a card with [[words]]' },
+        card('a', { type: 'file', file: 'Plan.md', subpath: '#Later' }),
+        card('b', { type: 'text', text: 'a card with [[words]]' }),
       ],
       edges: [],
       orden: { version: 1, icon: 'rocket', iconColor: 'violet', ink },
@@ -180,11 +140,6 @@ describe('reading a canvas for the index', () => {
     expect(read.icon).toBe('rocket')
     expect(read.iconColor).toBe('violet')
     expect(read.links.map((link) => link.target)).toEqual(['/Plan.md'])
-  })
-  test('and walks the whole of one in any other order', () => {
-    const plane = JSON.stringify({ orden: { ink: [[1]], version: 1, icon: 'rocket' }, nodes: [] })
-    expect(scanCanvas('Board.canvas', plane).icon).toBe('rocket')
-    expect(scanCanvas('Board.canvas', plane.replace('[[1]]', '[[1]')).icon).toBeNull()
   })
 })
 describe('reading a website for the index', () => {

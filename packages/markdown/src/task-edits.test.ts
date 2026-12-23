@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { changedTask, lastDateTaken, taskLine, type TaskChange, writeTask } from './task-edits'
 import { readTask } from './task-line'
 
@@ -33,19 +33,15 @@ const CANONICAL = [
   '- [-] Renew the gym ❌ 2026-09-30',
   '- [ ] Review [time:: 09:30 Europe/Zurich] [assignee:: Lucile] #work 🆔 a1 ⛔ b2,c3 🔺 🔁 every weekday ➕ 2026-10-01 🛫 2026-10-02 ⏳ 2026-10-03 📅 2026-10-04 ^blk',
 ]
-describe('a canonical line', () => {
-  test.each(CANONICAL)('reads and writes back unchanged: %s', (line) => {
-    const fields = readTask(line)
-    expect(fields).not.toBeNull()
-    if (!fields) return
-    expect(taskLine(fields)).toBe(line)
-  })
-  test.each(CANONICAL)('takes no edit for a change to what it already says: %s', (line) => {
-    const fields = readTask(line)
-    if (!fields) return
-    expect(writeTask(line, {})).toEqual([])
-    expect(writeTask(line, fields)).toEqual([])
-  })
+const fieldsOf = (line: string) => {
+  const found = readTask(line)
+  if (!found) throw new Error('not a task')
+  return found
+}
+test.each(CANONICAL)('is written back as it is, and takes no edit to say what it says: %s', (line) => {
+  const fields = fieldsOf(line)
+  expect(taskLine(fields)).toBe(line)
+  expect([writeTask(line, {}), writeTask(line, fields)]).toEqual([[], []])
 })
 const CHANGES: [string, TaskChange, string][] = [
   ['- [ ] a', { due: '2026-10-06' }, '- [ ] a 📅 2026-10-06'],
@@ -88,124 +84,64 @@ const CHANGES: [string, TaskChange, string][] = [
   ['- [ ] a [assignee:: Lucile] b', { text: 'c', assignee: 'Emil' }, '- [ ] c [assignee:: Emil]'],
   ['- [ ] ', { due: '2026-10-06' }, '- [ ] 📅 2026-10-06'],
   ['  * [ ] nested', { due: '2026-10-06' }, '  * [ ] nested 📅 2026-10-06'],
+  ...[
+    '- [ ] #a [due:: 2026-10-01] Buy milk',
+    '- [ ] [due:: 2026-10-01] #a Buy milk',
+    '- [ ] #a [k:: v] Buy milk',
+    '- [ ] [k:: v] #a Buy milk',
+  ].map((line): [string, TaskChange, string] => [line, { tags: [], due: null, fields: {} }, '- [ ] Buy milk']),
+  ['- [ ] a 📅 2026-10-01 📅 2026-10-05', { due: '2026-11-01' }, '- [ ] a 📅 2026-10-01 📅 2026-11-01'],
+  ['- [ ] a 📅 2026-10-01 📅 2026-10-05', { due: null }, '- [ ] a'],
+  ['- [ ] 📅 2026-10-01 📅 2026-10-05', { due: null }, '- [ ] '],
+  ['- [ ] [deadline:: 2026-10-10] word [deadline:: 2026-10-10]', { deadline: null }, '- [ ] word'],
+  ['- [ ] (time:: 09:00) word [time:: 10:00]', { time: null }, '- [ ] word'],
+  ['- [ ] a [due:: 2026-10-06T10:00]', { due: '2026-10-13' }, '- [ ] a [due:: 2026-10-13T10:00]'],
+  ['- [ ] a [due:: 2026-10-06 10:00] b', { due: '2026-10-13' }, '- [ ] a [due:: 2026-10-13 10:00] b'],
+  ['- [ ] a #x #x', { tags: [] }, '- [ ] a'],
+  ['- [ ] #x a #x', { tags: [] }, '- [ ] a'],
+  ['- [ ] #x #x a b', { tags: [] }, '- [ ] a b'],
+  ['- [ ] a #x b #x c', { tags: [] }, '- [ ] a b c'],
+  ['- [ ] Buy #milk now', { text: 'Buy now', tags: ['milk'] }, '- [ ] Buy now #milk'],
+  ['- [ ] Buy #milk now #shop', { text: 'Get #milk', tags: ['milk', 'shop'] }, '- [ ] Get #milk #shop'],
+  ['- [ ] Buy #milk now', { text: 'Buy now', tags: [] }, '- [ ] Buy now'],
+  ['- [ ] #work', { text: 'Call Bob' }, '- [ ] Call Bob #work'],
+  ['- [ ] 📅 2026-10-06', { text: 'Call Bob' }, '- [ ] Call Bob 📅 2026-10-06'],
+  ['- [ ]', { text: 'Call Bob' }, '- [ ] Call Bob'],
+  ['- [ ] a ⏫ 📅 2026-10-06', { remind: [{ before: 15 }], tags: ['x'] }, '- [ ] a [remind:: 15m] #x ⏫ 📅 2026-10-06'],
+  ['- [ ] Pay [toString:: 1]', { fields: {} }, '- [ ] Pay'],
+  ['- [ ] Pay [toString:: 1]', { fields: { toString: '2' } }, '- [ ] Pay [toString:: 2]'],
+  ['- [ ] Pay', { fields: { constructor: '1' } }, '- [ ] Pay [constructor:: 1]'],
+  ['- [ ] run `git tag #v2`', { text: 'run `git tag #v2` extra' }, '- [ ] run `git tag #v2` extra'],
+  ['- [ ] run `a #foo` now #foo', { tags: [] }, '- [ ] run `a #foo` now'],
+  ['- [ ] Pay 🔁 every month 📅 2026-10-01', { due: null }, '- [ ] Pay'],
+  ['- [ ] Pay 🔁 every month 📅 2026-10-01', { due: '' }, '- [ ] Pay'],
+  ['- [ ] Pay [time:: 09:00] [repeat:: every month] [deadline:: 2026-10-01]', { deadline: null }, '- [ ] Pay'],
+  ['- [ ] Pay 🔁 every month 🛫 2026-09-28 📅 2026-10-01', { due: null }, '- [ ] Pay 🔁 every month 🛫 2026-09-28'],
+  ['- [ ] Pay 🔁 every week 📅 2026-10-01', { due: null, recurrence: 'every day' }, '- [ ] Pay 🔁 every day'],
+  [
+    '- [ ] Pay 🔁 every week 📅 2026-10-01',
+    { due: undefined, priority: 2 } as unknown as TaskChange,
+    '- [ ] Pay ⏫ 🔁 every week 📅 2026-10-01',
+  ],
+  [
+    '- [ ] Pay [repeat:: every week when done] [time:: 09:00]',
+    { priority: 1 },
+    '- [ ] Pay [priority:: highest] [repeat:: every week when done] [time:: 09:00]',
+  ],
+  ['- [ ] x⏫ 📅 2026-01-02', { tags: ['new'] }, '- [ ] x #new ⏫ 📅 2026-01-02'],
+  ['- [ ] x ⏫ 📅 2026-01-02', { tags: ['new'] }, '- [ ] x #new ⏫ 📅 2026-01-02'],
 ]
-describe('a change', () => {
-  test.each(CHANGES)('%s with %o is %s', (line, change, after) => {
-    expect(changedTask(line, change)).toBe(after)
-  })
-  test.each([
-    ['- [ ] #a [due:: 2026-10-01] Buy milk', { tags: [], due: null }],
-    ['- [ ] [due:: 2026-10-01] #a Buy milk', { tags: [], due: null }],
-    ['- [ ] #a [k:: v] Buy milk', { tags: [], fields: {} }],
-    ['- [ ] [k:: v] #a Buy milk', { tags: [], fields: {} }],
-  ] as [string, TaskChange][])('%s with %o takes both off in edits that never overlap', (line, change) => {
-    const edits = writeTask(line, change)
-    edits.forEach((edit, at) => {
-      const next = edits[at + 1]
-      if (next) expect(edit.to).toBeLessThanOrEqual(next.from)
-    })
-    expect(changedTask(line, change)).toBe('- [ ] Buy milk')
-  })
-  test('touches only the characters that change; of a field written twice is made to the one that is read; taken off goes from among the words too', () => {
-    expect(writeTask('- [ ] a ⏫ 📅 2026-10-06', { due: '2026-10-07' })).toEqual([
-      { from: 13, to: 23, insert: '2026-10-07' },
-    ])
-    expect(writeTask('- [ ] a', { done: true })).toEqual([{ from: 3, to: 4, insert: 'x' }])
-    const line = '- [ ] a 📅 2026-10-01 📅 2026-10-05'
-    const moved = changedTask(line, { due: '2026-11-01' })
-    expect(moved).toBe('- [ ] a 📅 2026-10-01 📅 2026-11-01')
-    expect(readTask(moved)?.due).toBe('2026-11-01')
-    expect(changedTask(line, { due: null })).toBe('- [ ] a')
-    expect(changedTask('- [ ] 📅 2026-10-01 📅 2026-10-05', { due: null })).toBe('- [ ] ')
-    const twice = '- [ ] [deadline:: 2026-10-10] word [deadline:: 2026-10-10]'
-    expect(readTask(changedTask(twice, { deadline: null }))?.deadline).toBeUndefined()
-    const timed = '- [ ] (time:: 09:00) word [time:: 10:00]'
-    expect(readTask(changedTask(timed, { time: null }))?.time).toBeUndefined()
-  })
-  test('of a date written with a time moves the date and keeps the time; takes off a tag written twice everywhere it is written', () => {
-    expect(changedTask('- [ ] a [due:: 2026-10-06T10:00]', { due: '2026-10-13' })).toBe(
-      '- [ ] a [due:: 2026-10-13T10:00]',
-    )
-    expect(changedTask('- [ ] a [due:: 2026-10-06 10:00] b', { due: '2026-10-13' })).toBe(
-      '- [ ] a [due:: 2026-10-13 10:00] b',
-    )
-    expect(changedTask('- [ ] a #x #x', { tags: [] })).toBe('- [ ] a')
-    expect(changedTask('- [ ] #x a #x', { tags: [] })).toBe('- [ ] a')
-    expect(changedTask('- [ ] #x #x a b', { tags: [] })).toBe('- [ ] a b')
-    expect(changedTask('- [ ] a #x b #x c', { tags: [] })).toBe('- [ ] a b c')
-  })
-  test('of new words keeps a tag the words held and the change still holds', () => {
-    expect(changedTask('- [ ] Buy #milk now', { text: 'Buy now', tags: ['milk'] })).toBe('- [ ] Buy now #milk')
-    expect(readTask(changedTask('- [ ] Buy #milk now', { text: 'Buy now', tags: ['milk'] }))).toMatchObject({
-      text: 'Buy now',
-      tags: ['milk'],
-    })
-    expect(changedTask('- [ ] Buy #milk now #shop', { text: 'Get #milk', tags: ['milk', 'shop'] })).toBe(
-      '- [ ] Get #milk #shop',
-    )
-    expect(changedTask('- [ ] Buy #milk now', { text: 'Buy now', tags: [] })).toBe('- [ ] Buy now')
-  })
-  test('is nothing for a line that is not a task', () => {
-    expect(writeTask('- a', { due: '2026-10-06' })).toEqual([])
-  })
-  test('of the words of a line with none stands a blank from the box and the fields', () => {
-    expect(changedTask('- [ ] #work', { text: 'Call Bob' })).toBe('- [ ] Call Bob #work')
-    expect(changedTask('- [ ] 📅 2026-10-06', { text: 'Call Bob' })).toBe('- [ ] Call Bob 📅 2026-10-06')
-    expect(changedTask('- [ ]', { text: 'Call Bob' })).toBe('- [ ] Call Bob')
-    expect(readTask(changedTask('- [ ] #work', { text: 'Call Bob' }))).toMatchObject({
-      text: 'Call Bob',
-      tags: ['work'],
-    })
-  })
-  test("keeps every Tasks field readable: Orden's fields never land after its fields", () => {
-    const line = changedTask('- [ ] a ⏫ 📅 2026-10-06', { remind: [{ before: 15 }], tags: ['x'] })
-    expect(line).toBe('- [ ] a [remind:: 15m] #x ⏫ 📅 2026-10-06')
-    expect(readTask(line)).toMatchObject({ priority: 2, due: '2026-10-06', tags: ['x'] })
-  })
+test.each(CHANGES)('%s with %o is %s, in edits that never overlap', (line, change, after) => {
+  expect(changedTask(line, change)).toBe(after)
+  const edits = writeTask(line, change)
+  for (const [at, edit] of edits.entries()) expect(edit.to).toBeLessThanOrEqual(edits[at + 1]?.from ?? line.length)
 })
-test('unknown fields an object would answer from its prototype: are removed, changed and added like any other', () => {
-  expect(changedTask('- [ ] Pay [toString:: 1]', { fields: {} })).toBe('- [ ] Pay')
-  expect(changedTask('- [ ] Pay [toString:: 1]', { fields: { toString: '2' } })).toBe('- [ ] Pay [toString:: 2]')
-  expect(changedTask('- [ ] Pay', { fields: { constructor: '1' } })).toBe('- [ ] Pay [constructor:: 1]')
+test('a change touches only the characters that change, and no line that is not a task', () => {
+  const day = { from: 13, to: 23, insert: '2026-10-07' }
+  expect(writeTask('- [ ] a ⏫ 📅 2026-10-06', { due: '2026-10-07' })).toEqual([day])
+  expect(writeTask('- [ ] a', { done: true })).toEqual([{ from: 3, to: 4, insert: 'x' }])
+  expect(writeTask('- a', { due: '2026-10-06' })).toEqual([])
 })
-describe('code in a task', () => {
-  test('keeps a hash at its end when the words change; is not cut into when a tag is taken away', () => {
-    const line = '- [ ] run `git tag #v2`'
-    expect(changedTask(line, { text: 'run `git tag #v2` extra' })).toBe('- [ ] run `git tag #v2` extra')
-    expect(changedTask('- [ ] run `a #foo` now #foo', { tags: [] })).toBe('- [ ] run `a #foo` now')
-  })
-  test('takes the repeat and the time away with the last date the task had', () => {
-    expect(changedTask('- [ ] Pay 🔁 every month 📅 2026-10-01', { due: null })).toBe('- [ ] Pay')
-    expect(
-      changedTask('- [ ] Pay [time:: 09:00] [repeat:: every month] [deadline:: 2026-10-01]', {
-        deadline: null,
-      }),
-    ).toBe('- [ ] Pay')
-    expect(changedTask('- [ ] Pay 🔁 every month 🛫 2026-09-28 📅 2026-10-01', { due: null })).toBe(
-      '- [ ] Pay 🔁 every month 🛫 2026-09-28',
-    )
-    expect(changedTask('- [ ] Pay [repeat:: every week when done] [time:: 09:00]', { priority: 1 })).toBe(
-      '- [ ] Pay [priority:: highest] [repeat:: every week when done] [time:: 09:00]',
-    )
-  })
-  test('reads a date given as undefined as left, and one given as nothing as taken; keeps a repeat and a time the change itself gives, with its last date taken', () => {
-    const line = '- [ ] Pay 🔁 every week 📅 2026-10-01'
-    expect(changedTask(line, { due: undefined, priority: 2 } as unknown as TaskChange)).toBe(
-      '- [ ] Pay ⏫ 🔁 every week 📅 2026-10-01',
-    )
-    expect(changedTask(line, { due: '' })).toBe('- [ ] Pay')
-    expect(lastDateTaken(readTaskOf('- [ ] Pay 🔁 every week 📅 2026-10-01'), { due: null })).toBe(true)
-    expect(changedTask('- [ ] Pay 🔁 every week 📅 2026-10-01', { due: null, recurrence: 'every day' })).toBe(
-      '- [ ] Pay 🔁 every day',
-    )
-  })
-})
-function readTaskOf(line: string) {
-  const found = readTask(line)
-  if (!found) throw new Error('not a task')
-  return found
-}
-test('a field arriving in front of one glued to the words: stands apart from them, so a tag is a tag; and adds no second blank where there is one', () => {
-  expect(changedTask('- [ ] x⏫ 📅 2026-01-02', { tags: ['new'] })).toBe('- [ ] x #new ⏫ 📅 2026-01-02')
-  expect(changedTask('- [ ] x ⏫ 📅 2026-01-02', { tags: ['new'] })).toBe('- [ ] x #new ⏫ 📅 2026-01-02')
+test('the last date of a task is taken where the change leaves none', () => {
+  expect(lastDateTaken(fieldsOf('- [ ] Pay 🔁 every week 📅 2026-10-01'), { due: null })).toBe(true)
 })

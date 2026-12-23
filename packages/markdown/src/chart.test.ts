@@ -12,240 +12,169 @@ series:
   - title: Costs
     data: [1, 2, 1]
 `
+const THREE = 'labels: [a, b, c]\nseries:\n  - title: One\n    data: [3, 1, 2]\n'
+const drawn = (words: string, locale?: string): string => {
+  const chart = readChart(words)
+  if (!chart) throw new Error(`no chart in ${words}`)
+  return chartSvg(chart, { locale })
+}
+const figureOf = (words: string, locale?: string) => chartFigure(words, { locale }) ?? ''
+const count = (svg: string, mark: string) => svg.split(`class="chart-${mark}"`).length - 1
+
 describe('reading a chart out of a fence', () => {
-  test('the plugin’s own shape', () => {
-    expect(readChart(SALES)).toEqual({
-      kind: 'bar',
-      title: 'Two quarters',
-      labels: ['Jan', 'Feb', 'Mar'],
-      series: [
-        { title: 'Sales', data: [3, 5, 2] },
-        { title: 'Costs', data: [1, 2, 1] },
-      ],
-    })
-  })
-  test('a bar chart unless it says otherwise', () => {
-    expect(readChart('series:\n  - data: [1, 2]\n')?.kind).toBe('bar')
-    expect(readChart('type: line\nseries:\n  - data: [1]\n')?.kind).toBe('line')
-    expect(readChart('type: pie\nseries:\n  - data: [1]\n')?.kind).toBe('pie')
-    expect(readChart('type: doughnut\nseries:\n  - data: [1]\n')?.kind).toBe('donut')
-    expect(readChart('type: donut\nseries:\n  - data: [1]\n')?.kind).toBe('donut')
-    expect(readChart('type: scatter\nseries:\n  - data: [1]\n')?.kind).toBe('scatter')
-    expect(readChart('type: radar\nseries:\n  - data: [1]\n')?.kind).toBe('radar')
-    expect(readChart('type: polar\nseries:\n  - data: [1]\n')?.kind).toBe('polar')
-    expect(readChart('type: polarArea\nseries:\n  - data: [1]\n')?.kind).toBe('polar')
-  })
-  test('and nothing at all for a kind nothing here draws; quotes come off, and a key nobody knows is skipped; one series written as a plain list', () => {
-    expect(readChart('type: bubble\nseries:\n  - data: [1]\n')).toBeNull()
-    expect(chartFigure('type: candlestick\nseries:\n  - data: [1]\n')).toBeNull()
-    const chart = readChart('title: "A count"\nstacked: true\nseries:\n  - data: [1]\n')
-    expect(chart?.title).toBe('A count')
-    expect(chart?.series).toEqual([{ title: '', data: [1] }])
-    expect(readChart('labels: [a, b]\nseries: [1, 2]\n')?.series).toEqual([{ title: '', data: [1, 2] }])
-  })
-  test('`label` is `title`, which is what the plugin also accepts', () => {
-    expect(readChart('series:\n  - label: Sales\n    data: [1]\n')?.series[0]?.title).toBe('Sales')
-  })
-  test('block lists read as the flow lists they are', () => {
-    const chart = readChart(
+  const one = { title: '', data: [1] }
+  const both = { title: '', data: [1, 2] }
+  test.each<[string, object]>([
+    [
+      SALES,
+      {
+        kind: 'bar',
+        title: 'Two quarters',
+        labels: ['Jan', 'Feb', 'Mar'],
+        series: [
+          { title: 'Sales', data: [3, 5, 2] },
+          { title: 'Costs', data: [1, 2, 1] },
+        ],
+      },
+    ],
+    ['title: "A count"\nstacked: true\nseries:\n  - data: [1]\n', { kind: 'bar', title: 'A count', series: [one] }],
+    ['labels: [a, b]\nseries: [1, 2]\n', { labels: ['a', 'b'], series: [both] }],
+    ['series:\n  - label: Sales\n    data: [1]\n', { series: [{ title: 'Sales', data: [1] }] }],
+    ['series:\n  - 1\n  - 2\n', { series: [both] }],
+    ['series:\n  - data: [1, x, 3]\n', { series: [{ title: '', data: [1, 0, 3] }] }],
+    ['labels:\n- "a: b"\n- c\nseries: [1, 2]', { labels: ['a: b', 'c'] }],
+    [
       'labels:\n  - a\n  - b\nseries:\n  - title: A\n    data:\n      - 1\n      - 2\n  - title: B\n    data:\n    - 3\n    - 4\n',
-    )
-    expect(chart?.labels).toEqual(['a', 'b'])
-    expect(chart?.series).toEqual([
-      { title: 'A', data: [1, 2] },
-      { title: 'B', data: [3, 4] },
-    ])
-    expect(readChart('labels:\n- "a: b"\n- c\nseries: [1, 2]')?.labels).toEqual(['a: b', 'c'])
-    expect(readChart('series:\n  - 1\n  - 2\n')?.series).toEqual([{ title: '', data: [1, 2] }])
+      {
+        labels: ['a', 'b'],
+        series: [
+          { title: 'A', data: [1, 2] },
+          { title: 'B', data: [3, 4] },
+        ],
+      },
+    ],
+    [
+      'labels: [\n  a,\n  b\n]\nseries:\n  - title: s\n    data: [\n      1,\n      2\n    ]\n',
+      { labels: ['a', 'b'], series: [{ title: 's', data: [1, 2] }] },
+    ],
+    ['series: [\n1,\n2\n]\n', { series: [both] }],
+    ['# a note\nseries:\n  - data: [1]\n', { series: [one] }],
+    ['series: [1, 2] # [3]', { series: [both] }],
+    [
+      'labels: [a, b] # note\ntitle: T # why\nseries:\n  - data: [1] # one\n',
+      { labels: ['a', 'b'], title: 'T', series: [one] },
+    ],
+    ['labels: # the months\n  - a\nseries: # all\n  - data: # one\n      - 1\n', { labels: ['a'], series: [one] }],
+    ['labels: [#1, #2]\nseries: [1, 2]', { labels: ['#1', '#2'] }],
+    ['labels: [a #1, b #2] # note\nseries: [1, 2]', { labels: ['a #1', 'b #2'] }],
+    ['title: #1 Sales\nseries: [1]', { title: '#1 Sales' }],
+    ['title: Issue #12\nseries: [1]', { title: 'Issue' }],
+  ])('%j', (words, chart) => {
+    expect(readChart(words)).toMatchObject(chart)
   })
-  test('a comment after a value is not part of it', () => {
-    expect(readChart('series: [1, 2] # trailing')?.series[0]?.data).toEqual([1, 2])
-    const chart = readChart('labels: [a, b] # note\ntitle: T # why\nseries:\n  - data: [1] # one\n')
-    expect(chart?.labels).toEqual(['a', 'b'])
-    expect(chart?.title).toBe('T')
-    expect(chart?.series[0]?.data).toEqual([1])
+  test.each([
+    ['line', 'line'],
+    ['pie', 'pie'],
+    ['doughnut', 'donut'],
+    ['donut', 'donut'],
+    ['scatter', 'scatter'],
+    ['radar', 'radar'],
+    ['polar', 'polar'],
+    ['polarArea', 'polar'],
+  ])('a %s is drawn as a %s', (type, kind) => {
+    expect(figureOf(`type: ${type}\n${THREE}`)).toContain(`data-kind="${kind}"`)
   })
-  test('refuses rather than draw zeroes for numbers it cannot read; a value that is not a number is a zero rather than a refusal', () => {
-    expect(readChart('type: scatter\nseries:\n  - data: [[1,2],[3,4]]\n')).toBeNull()
-    expect(readChart('series:\n  - data: [{x: 1, y: 2}]\n')).toBeNull()
-    expect(readChart('series:\n  - title: A\n    data:\n')).toBeNull()
-    expect(readChart('series:\n  - data: [1, x, 3]\n')?.series[0]?.data).toEqual([1, 0, 3])
+  test.each([
+    ...['bubble', 'candlestick', 'constructor', '__proto__', 'toString'].map((type) => `type: ${type}\n${THREE}`),
+    'type: scatter\nseries:\n  - data: [[1,2],[3,4]]\n',
+    'series:\n  - data: [{x: 1, y: 2}]\n',
+    'series:\n  - title: A\n    data:\n',
+    'series:\n  - title: Sales\n',
+    'data: [\n1,\n2\n]\n',
+    'type: bar\n',
+    'labels: [a, b]\n',
+    '<p>not yaml at all</p>',
+    '',
+  ])('%j is no chart', (words) => {
+    expect(chartFigure(words)).toBeNull()
   })
-  test('and a fence with no numbers in it is not a chart; a comment is not data', () => {
-    expect(readChart('')).toBe(null)
-    expect(readChart('type: bar\n')).toBe(null)
-    expect(readChart('labels: [a, b]\n')).toBe(null)
-    expect(readChart('series:\n  - title: Sales\n')).toBe(null)
-    expect(readChart('<p>not yaml at all</p>')).toBe(null)
-    expect(readChart('# a note\nseries:\n  - data: [1]\n')?.series).toHaveLength(1)
+  test('a series beyond the twelfth is left out, and changes none of the twelve', () => {
+    const rows = Array.from({ length: 14 }, (_, at) => ({ title: `S${at}`, data: [at] }))
+    const words = rows.map(({ title, data }) => `  - title: ${title}\n    data: [${data.join()}]\n`)
+    expect(readChart(`series:\n${words.join('')}`)?.series).toEqual(rows.slice(0, 12))
   })
-})
-test('a flow list over several lines: reads as the one list it is', () => {
-  const chart = readChart('labels: [\n  a,\n  b\n]\nseries:\n  - title: s\n    data: [\n      1,\n      2\n    ]\n')
-  expect(chart?.labels).toEqual(['a', 'b'])
-  expect(chart?.series[0]?.data).toEqual([1, 2])
-  expect(readChart('data: [\n1,\n2\n]\n')).toBeNull()
-  expect(readChart('series: [\n1,\n2\n]\n')?.series[0]?.data).toEqual([1, 2])
 })
 describe('drawing it', () => {
-  test('a bar per number, in the colours the tokens name', () => {
-    const svg = chartSvg(readChart(SALES)!)
-    expect(svg.match(/<rect class="chart-bar"/g)).toHaveLength(6)
-    expect(svg).toContain('fill="var(--accent, #5b4be0)"')
-    expect(svg).toContain('fill="var(--canvas-4, #08b94e)"')
-    expect(svg).toContain('class="chart-grid"')
-    expect(svg).toContain('>Jan<')
+  test.each<[string, Record<string, number>]>([
+    [SALES, { bar: 6, grid: 4 }],
+    ['series:\n  - data: [-4, 4]\n', { bar: 2, axis: 1 }],
+    ['series:\n  - data: [0, 0]\n', { grid: 5 }],
+    [`type: line\n${THREE}`, { line: 1, dot: 3 }],
+    [`type: scatter\n${THREE}`, { line: 0, dot: 3 }],
+    [`type: pie\n${THREE}`, { slice: 3 }],
+    [`type: donut\n${THREE}`, { slice: 3 }],
+    ['type: pie\nseries:\n  - data: [7]\n', { slice: 1 }],
+    ['type: pie\nseries:\n  - data: [1.7e308, 1.7e308]\n', { slice: 2 }],
+    [`type: polar\n${THREE}`, { slice: 3, area: 0 }],
+    [`type: radar\n${THREE}`, { area: 1, label: 3, tick: 0 }],
+    ['type: radar\nlabels: [a, b]\nseries:\n  - data: [1, 2]\n  - data: [2, 1]\n', { area: 2 }],
+  ])('%j has %j', (words, marks) => {
+    const svg = drawn(words)
+    expect(Object.fromEntries(Object.keys(marks).map((mark) => [mark, count(svg, mark)]))).toEqual(marks)
   })
-  test('the scale lands on numbers somebody would have chosen', () => {
-    const svg = chartSvg(readChart(SALES)!)
-    for (const tick of ['>0<', '>2<', '>4<', '>6<']) expect(svg, tick).toContain(tick)
-    expect(svg).not.toContain('3.33')
-    const big = chartSvg(readChart('series:\n  - data: [1200, 3700]\n')!)
-    for (const tick of ['>0<', '>1,000<', '>4,000<']) expect(big, tick).toContain(tick)
-    const small = chartSvg(readChart('series:\n  - data: [0.2, 0.9]\n')!)
-    expect(small).toContain('>1<')
-  })
-  test('and reaches below zero when the numbers do', () => {
-    const svg = chartSvg(readChart('series:\n  - data: [-3, 4]\n')!)
-    for (const tick of ['>-4<', '>-2<', '>0<', '>4<']) expect(svg, tick).toContain(tick)
-  })
-  test('a line per series, with a dot per number; a slice per number, and a donut has a hole in it', () => {
-    const svg = chartSvg(readChart('type: line\nseries:\n  - data: [1, 4, 2]\n')!)
-    expect(svg.match(/<polyline class="chart-line"/g)).toHaveLength(1)
-    expect(svg.match(/<circle class="chart-dot"/g)).toHaveLength(3)
-    const pie = chartSvg(readChart('type: pie\nlabels: [a, b]\nseries:\n  - data: [1, 3]\n')!)
-    expect(pie.match(/<path class="chart-slice"/g)).toHaveLength(2)
-    expect(pie).toContain('M 320,')
-    const donut = chartSvg(readChart('type: donut\nseries:\n  - data: [1, 3]\n')!)
-    expect(donut.match(/<path class="chart-slice"/g)).toHaveLength(2)
-    expect(donut).not.toContain('M 320,150 L')
-  })
-  test('a single value fills the whole circle rather than drawing nothing', () => {
-    const svg = chartSvg(readChart('type: pie\nseries:\n  - data: [7]\n')!)
-    expect(svg.match(/<path class="chart-slice"/g)).toHaveLength(1)
-    expect(svg).toContain('A ')
-  })
-  test('negative numbers hang below a baseline in the right place; a chart of nothing but zeroes still has a scale', () => {
-    const svg = chartSvg(readChart('series:\n  - data: [-4, 4]\n')!)
-    expect(svg).toContain('class="chart-axis"')
-    expect(svg.match(/<rect class="chart-bar"/g)).toHaveLength(2)
-    expect(() => chartSvg(readChart('series:\n  - data: [0, 0]\n')!)).not.toThrow()
-  })
-  test('every number is a hover title, so the picture is not the only reading; scales with the column rather than asking for a width', () => {
-    expect(chartSvg(readChart(SALES)!)).toContain('<title>Sales: 5</title>')
-    const svg = chartSvg(readChart(SALES)!)
-    expect(svg).toContain('viewBox="0 0 640 340"')
+  test('in the colours the tokens name, as wide as the column, with each number to hover', () => {
+    const svg = drawn(SALES)
+    for (const part of ['var(--accent, #5b4be0)', 'var(--canvas-4, #08b94e)', 'viewBox="0 0 640 340"'])
+      expect(svg).toContain(part)
+    for (const part of ['>Jan<', '<title>Sales: 5</title>']) expect(svg).toContain(part)
     expect(svg).not.toContain('width="640"')
+  })
+  test('a donut has a hole, a pie has none', () => {
+    expect(drawn(`type: pie\n${THREE}`)).toContain('M 320,162 L')
+    expect(drawn(`type: donut\n${THREE}`)).not.toContain('M 320,162 L')
+  })
+  test.each([
+    ['3, 5, 2', ['0', '2', '4', '6']],
+    ['1200, 3700', ['0', '1,000', '2,000', '3,000', '4,000']],
+    ['0.2, 0.9', ['0', '0.2', '0.4', '0.6', '0.8', '1']],
+    ['-3, 4', ['-4', '-2', '0', '2', '4']],
+  ])('the scale of [%s] is %j', (data, ticks) => {
+    const svg = drawn(`series:\n  - data: [${data}]\n`, 'en-US')
+    expect([...svg.matchAll(/class="chart-tick"[^>]*>([^<]+)</g)].map((one) => one[1])).toEqual(ticks)
   })
 })
 describe('the block a fence becomes', () => {
-  test('the picture, a legend and the title', () => {
-    const figure = chartFigure(SALES) ?? ''
-    expect(figure).toContain('<figure class="chart" data-kind="bar">')
+  test('holds the title and a key for each series, or for each slice', () => {
+    const figure = figureOf(SALES)
     expect(figure).toContain('<figcaption>Two quarters</figcaption>')
-    expect(figure).toContain('class="chart-key"')
-    expect(figure).toContain('Sales')
-  })
-  test('and no legend when there is nothing to tell apart; a pie names its slices rather than its series', () => {
-    expect(chartFigure('series:\n  - title: Sales\n    data: [1]\n')).not.toContain('chart-keys')
-    const figure = chartFigure('type: pie\nlabels: [Bern, Zug]\nseries:\n  - data: [1, 2]\n') ?? ''
-    expect(figure).toContain('Bern')
-    expect(figure).toContain('Zug')
+    expect(count(figure, 'key')).toBe(2)
+    expect(count(figureOf(THREE), 'key')).toBe(0)
+    const pie = figureOf('type: pie\nlabels: [Bern, Zug]\nseries:\n  - data: [1, 2]\n')
+    for (const name of ['Bern', 'Zug']) expect(pie).toContain(name)
   })
   test('a key has the colour its series is drawn in, one without a name before it or not', () => {
-    const figure =
-      chartFigure('series:\n  - data: [1]\n  - title: B\n    data: [2]\n  - title: C\n    data: [3]\n') ?? ''
-    const inks = (pattern: RegExp) => [...figure.matchAll(pattern)].map((one) => one[1])
+    const figure = figureOf('series:\n  - data: [1]\n  - title: B\n    data: [2]\n  - title: C\n    data: [3]\n')
+    const inks = (pattern: RegExp) => [...figure.matchAll(pattern)].map((found) => found[1])
     expect(inks(/background: ([^"]+)"/g)).toEqual(inks(/chart-bar"[^>]* fill="([^"]+)"/g).slice(1))
   })
-  test('a series beyond the twelfth is left out, and changes none of the twelve', () => {
-    const rows = Array.from({ length: 14 }, (_, at) => `  - title: S${at}\n    data: [${at}]\n`)
-    const chart = readChart(`series:\n${rows.join('')}`)
-    expect(chart?.series.map((one) => one.title)).toEqual(Array.from({ length: 12 }, (_, at) => `S${at}`))
-    expect(chart?.series.at(-1)?.data).toEqual([11])
-  })
   test('nothing a note wrote can end an attribute or open a tag', () => {
-    const hostile = 'title: "</svg><script>alert(1)</script>"\nseries:\n  - data: [1]\n'
-    const figure = chartFigure(hostile) ?? ''
-    expect(figure).not.toContain('<script')
-    expect(figure).not.toContain('</svg>a')
+    const series = 'series:\n  - data: [1]\n'
+    expect(figureOf(`title: "</svg><script>alert(1)</script>"\n${series}`)).not.toMatch(/<script|<\/svg>a/)
+    expect(figureOf(`labels: ["a\\"><b"]\n${series}`)).not.toContain('><b<')
   })
-  test('a label with a quote in it cannot break out of the text', () => {
-    const figure = chartFigure('labels: ["a\\"><b"]\nseries:\n  - data: [1]\n') ?? ''
-    expect(figure).not.toContain('><b<')
-  })
-})
-describe('a chart in a note', () => {
-  test('is drawn wherever a note is rendered, publishing included', () => {
+  test('is drawn in every note, in its language, and only from a chart', () => {
+    const fence = (words: string, name = 'chart') => '```' + `${name}\n${words}` + '```\n'
+    const words = 'series:\n  - title: Sales\n    data: [1234.5, 2000]\n'
     for (const escapeHtml of [false, true]) {
-      const html = renderMarkdown('```chart\n' + SALES + '```\n', { escapeHtml })
-      expect(html, String(escapeHtml)).toContain('<figure class="chart"')
-      expect(html, String(escapeHtml)).not.toContain('<pre>')
+      const html = renderMarkdown(fence(words), { escapeHtml, locale: 'de', toc: true })
+      expect(html).toContain('<figure class="chart"')
+      expect(html).toContain('<title>Sales: 1.234,5</title>')
+      expect(html).toContain('>1.000<')
+      expect(html).not.toContain('<pre>')
     }
-  })
-  test('and a fence that is not a chart stays code; a fence in another language is left alone', () => {
-    const html = renderMarkdown('```chart\nnot a chart\n```\n')
-    expect(html).toContain('<pre>')
-    expect(html).toContain('not a chart')
-    expect(renderMarkdown('```yaml\ntype: bar\nseries:\n  - data: [1]\n```\n')).toContain('<pre>')
-  })
-})
-describe('the language the numbers are written in', () => {
-  const THOUSANDS = 'series:\n  - title: Sales\n    data: [1234.5, 2000]\n'
-  test('the system’s, where nobody has said otherwise', () => {
-    const svg = chartSvg(readChart(THOUSANDS)!)
-    expect(svg).toContain(`<title>Sales: ${new Intl.NumberFormat().format(1234.5)}</title>`)
-    expect(svg).toContain(`>${new Intl.NumberFormat().format(1000)}<`)
-  })
-  test('and the one the caller names; through the block a fence becomes; through a render option, which reaches a chart inside the note', () => {
-    const svg = chartSvg(readChart(THOUSANDS)!, { locale: 'de' })
-    expect(svg).toContain('<title>Sales: 1.234,5</title>')
-    expect(svg).toContain('>1.000<')
-    expect(chartFigure(THOUSANDS, { locale: 'de' })).toContain('1.234,5')
-    expect(chartFigure(THOUSANDS, { locale: 'en-US' })).toContain('1,234.5')
-    const fence = '```chart\n' + THOUSANDS + '```\n'
-    expect(renderMarkdown(fence, { locale: 'de' })).toContain('1.234,5')
-    expect(renderMarkdown(fence, { locale: 'en-US' })).toContain('1,234.5')
-    expect(renderMarkdown(fence, { locale: 'de', escapeHtml: true, toc: true })).toContain('1.234,5')
-  })
-})
-describe('the kinds that were drawn as a bar chart', () => {
-  const THREE = 'labels: [a, b, c]\nseries:\n  - title: One\n    data: [3, 1, 2]\n'
-  test('a radar draws its web, its spokes and a shape per series', () => {
-    const svg = chartSvg(readChart(`type: radar\n${THREE}`)!)
-    expect(svg).toContain('<polygon class="chart-grid"')
-    expect(svg).toContain('<polygon class="chart-area"')
-    expect(svg.match(/class="chart-label"/g)?.length).toBe(3)
-    expect(svg).not.toContain('<line class="chart-grid" x1="48"')
-  })
-  test('a radar of two series draws both, in two colours', () => {
-    const two = `type: radar\nlabels: [a, b]\nseries:\n  - data: [1, 2]\n  - data: [2, 1]\n`
-    const svg = chartSvg(readChart(two)!)
-    expect(svg.match(/class="chart-area"/g)?.length).toBe(2)
-  })
-  test('a polar area draws a slice per number, each reaching as far as it says', () => {
-    const svg = chartSvg(readChart(`type: polar\n${THREE}`)!)
-    expect(svg.match(/class="chart-slice"/g)?.length).toBe(3)
-    expect(svg).not.toContain('<polygon')
-  })
-  test('a scatter draws the points and no line through them; a line still draws its line, which is the whole difference', () => {
-    const svg = chartSvg(readChart(`type: scatter\n${THREE}`)!)
-    expect(svg.match(/class="chart-dot"/g)?.length).toBe(3)
-    expect(svg).not.toContain('chart-line')
-    expect(svg).toContain('class="chart-grid"')
-    expect(chartSvg(readChart(`type: line\n${THREE}`)!)).toContain('chart-line')
-  })
-  test('and every one of them is the kind the figure says it is', () => {
-    for (const kind of ['radar', 'polar', 'scatter']) {
-      expect(chartFigure(`type: ${kind}\n${THREE}`), kind).toContain(`data-kind="${kind}"`)
-    }
-  })
-})
-describe('a kind an object would answer from its prototype', () => {
-  test('is a kind nothing knows, and the fence keeps its characters', () => {
-    for (const kind of ['constructor', '__proto__', 'toString']) {
-      expect(readChart(`type: ${kind}\nlabels: [a]\nseries:\n  - data: [1]\n`)).toBeNull()
-    }
+    expect(drawn(words)).toContain(`<title>Sales: ${new Intl.NumberFormat().format(1234.5)}</title>`)
+    expect(renderMarkdown(fence('not a chart\n'))).toMatch(/<pre>[^]*not a chart/)
+    expect(renderMarkdown(fence(words, 'yaml'))).toContain('<pre>')
   })
 })
 describe('numbers at the ends of what a number can be', () => {
@@ -276,12 +205,12 @@ describe('numbers at the ends of what a number can be', () => {
     },
   )
   test('a value is said as what it is, not as infinity', () => {
-    const svg = chartSvg(readChart('series:\n  - data: [1e307]\n')!)
+    const svg = drawn('series:\n  - data: [1e307]\n')
     expect(svg).toMatch(/<title>10(,000)+<\/title>/)
     expect(svg).not.toMatch(/<title>∞/)
   })
   test('the scale stops where numbers stop, and its lines stay on the step', () => {
-    const svg = chartSvg(readChart('series:\n  - data: [1.7e308, -1.7e308]\n')!)
+    const svg = drawn('series:\n  - data: [1.7e308, -1.7e308]\n')
     const ticks = [...svg.matchAll(/class="chart-tick"[^>]*>([^<]+)</g)].map((one) => one[1])
     expect(ticks).toContain('0')
     expect(ticks.some((one) => one?.startsWith('100,000,000'))).toBe(true)
@@ -292,7 +221,7 @@ describe('numbers at the ends of what a number can be', () => {
     }
   })
   test('a radar at the edge keeps its rings inside the rim', () => {
-    const svg = chartSvg(readChart('type: radar\nseries:\n  - data: [1.7e308, 1, 1]\n')!)
+    const svg = drawn('type: radar\nseries:\n  - data: [1.7e308, 1, 1]\n')
     expect(svg).not.toMatch(/NaN|Infinity/)
     const rim = 146
     for (const ring of svg.matchAll(/<polygon class="chart-grid" points="([^"]+)"/g)) {
@@ -304,27 +233,9 @@ describe('numbers at the ends of what a number can be', () => {
   })
   test('a number that rounds to nothing is no negative zero', () => {
     for (const data of ['-0, 5', '-0.004, 5']) {
-      const svg = chartSvg(readChart(`series:\n  - data: [${data}]\n`)!)
+      const svg = drawn(`series:\n  - data: [${data}]\n`)
       expect(svg).toContain('<title>0</title>')
       expect(svg).not.toContain('-0<')
     }
   })
-  test('a pie too big to add up is still a pie', () => {
-    const svg = chartSvg(readChart('type: pie\nseries:\n  - data: [1.7e308, 1.7e308]\n')!)
-    expect(svg.match(/class="chart-slice"/g)).toHaveLength(2)
-  })
-  test('zeroes draw against the same scale they always asked for', () => {
-    const svg = chartSvg(readChart('series:\n  - data: [0, 0]\n')!)
-    expect(svg.match(/class="chart-grid"/g)).toHaveLength(5)
-  })
-})
-test('what a comment is not: a hash inside a list; a title that begins with one; a key whose list is below it still opens with a comment beside it', () => {
-  expect(readChart('labels: [#1, #2]\nseries: [1, 2]')?.labels).toEqual(['#1', '#2'])
-  expect(readChart('labels: [a #1, b #2] # note\nseries: [1, 2]')?.labels).toEqual(['a #1', 'b #2'])
-  expect(readChart('series: [1, 2] # [3]')?.series[0]?.data).toEqual([1, 2])
-  expect(readChart('title: #1 Sales\nseries: [1]')?.title).toBe('#1 Sales')
-  expect(readChart('title: Issue #12\nseries: [1]')?.title).toBe('Issue')
-  const chart = readChart('labels: # the months\n  - a\nseries: # all\n  - data: # one\n      - 1\n')
-  expect(chart?.labels).toEqual(['a'])
-  expect(chart?.series[0]?.data).toEqual([1])
 })

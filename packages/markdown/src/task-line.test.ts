@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../scripts/growth'
 import { readDuration, readRemind, readTask, readTime, taskWords, type TaskFields } from './task-line'
 
-const PLUGIN_LINES: [string, Partial<TaskFields>][] = [
+const LINES: [string, { [Key in keyof TaskFields]?: TaskFields[Key] | undefined }][] = [
   ['- [ ] #task Has a created date ➕ 2023-04-13', { created: '2023-04-13', text: '#task Has a created date' }],
   ['- [ ] #task Has a scheduled date ⏳ 2023-04-14', { scheduled: '2023-04-14' }],
   ['- [ ] #task Has a start date 🛫 2023-04-15', { start: '2023-04-15' }],
@@ -53,108 +53,70 @@ const PLUGIN_LINES: [string, Partial<TaskFields>][] = [
       due: '2021-10-30',
     },
   ],
+  [
+    '- [ ] Call [time:: 16:00] [remind:: 15m] #admin ⏫ 📅 2026-10-06',
+    { text: 'Call', time: '16:00', remind: [{ before: 15 }], tags: ['admin'], priority: 2, due: '2026-10-06' },
+  ],
+  [
+    '- [x] a 🔁 every 3 days when done 📅 2026-10-01 ✅ 2026-10-01',
+    { done: true, recurrence: 'every 3 days when done', completed: '2026-10-01' },
+  ],
+  [
+    '- [/] a [duration:: 2h] [deadline:: 2026-10-20] ⏳ 2026-10-08',
+    { status: '/', done: false, duration: 120, deadline: '2026-10-20', scheduled: '2026-10-08' },
+  ],
+  ['- [-] a ❌ 2026-09-30', { cancelled: true, done: false }],
+  ['- [>] forwarded', { status: '>', done: false, cancelled: false }],
+  ['- [ ] a 📅 2026-10-06 ⏫ 🛫 2026-10-01', { due: '2026-10-06', priority: 2, start: '2026-10-01', text: 'a' }],
+  ['- [ ] a 📆 2026-10-06', { due: '2026-10-06' }],
+  ['- [ ] a 🗓 2026-10-06', { due: '2026-10-06' }],
+  ['- [ ] a ⌛ 2026-10-06', { scheduled: '2026-10-06' }],
+  ['- [ ] a ⏫\ufe0f', { priority: 2 }],
+  ['- [ ] a 📅\ufe0f 2026-10-06', { due: '2026-10-06' }],
+  ['- [ ] pay 📅 2026-10-06 the rent', { due: undefined, text: 'pay 📅 2026-10-06 the rent' }],
+  ['- [ ] a 📅 2026-02-30', { due: undefined }],
+  [
+    '- [ ] #work call #mum about #home/garden 📅 2026-10-06 #later',
+    { tags: ['work', 'mum', 'home/garden', 'later'], text: '#work call #mum about' },
+  ],
+  ['- [ ] a 📅 2026-10-06 ^abc-1', { block: 'abc-1', due: '2026-10-06' }],
+  [
+    '- [ ] Review [assignee:: Lucile] the PR [effort:: big] (due:: 2026-10-06)',
+    { text: 'Review the PR', assignee: 'Lucile', due: '2026-10-06', fields: { effort: 'big' } },
+  ],
+  [
+    '- [ ] call mom [remind:: 15m] tomorrow [time:: 10:00] 🛫 2026-10-06',
+    { text: 'call mom tomorrow', remind: [{ before: 15 }], fields: {} },
+  ],
+  ['- [ ] a [priority:: high] b', { priority: 2, fields: {} }],
+  ['- [ ] a [dependsOn:: x1, y2] b', { dependsOn: ['x1', 'y2'], fields: {} }],
+  ['- [ ] x ⛔ a , b,c  ', { dependsOn: ['a', 'b', 'c'] }],
+  [`- [ ] x ⛔ a${' , a'.repeat(40)} !`, { dependsOn: [] }],
+  ['- [ ] a [remind:: 1h] b [remind:: 15m]', { remind: [{ before: 15 }], fields: { remind: '1h' } }],
+  ['- [ ] a [due:: someday]', { due: undefined, fields: { due: 'someday' } }],
+  ['- [ ] a [time:: 16:00 Europe/Zurich]', { time: '16:00', zone: 'Europe/Zurich' }],
+  ['- [ ] a [priority:: constructor]', { priority: 4, fields: { priority: 'constructor' } }],
+  ['- [ ] a [constructor:: 1] [toString:: 3]', { fields: { constructor: '1', toString: '3' } }],
+  [`- [ ] x [a::${' '.repeat(10_000)}y  ]`, { fields: { a: 'y' } }],
+  ['- [ ] x [a:: [b] (c:: d [e:: f]', { fields: { a: '[b', e: 'f' } }],
+  ['- [ ] a \\[due:: 2026-01-01\\]', { due: undefined, fields: {}, text: 'a \\[due:: 2026-01-01\\]' }],
+  ['- [ ] buy (before work [due:: 2026-05-06])', { due: '2026-05-06' }],
+  ['- [ ] buy [before (due:: 2026-05-06)]', { due: '2026-05-06' }],
+  ['- [ ] buy (due:: 2026-05-06)', { due: '2026-05-06' }],
+  ['- [ ] buy [due:: 2026-05-06]', { due: '2026-05-06' }],
+  ['- [ ] `[due:: 2026-01-01]` x', { due: undefined, fields: {}, text: '`[due:: 2026-01-01]` x' }],
+  ['- [ ] run `git tag #v2`', { tags: [], text: 'run `git tag #v2`' }],
+  ['- [ ] run `a #foo` now', { tags: [] }],
+  ['- [ ] `#a` #b `#c` #d', { tags: ['b', 'd'] }],
 ]
-describe('a task line read the way the Tasks plugin reads it', () => {
-  test.each(PLUGIN_LINES)('%s', (line, expected) => {
-    expect(readTask(line)).toMatchObject(expected)
-  })
-  test('is null for a line that is not a task', () => {
-    expect(readTask('- buy milk')).toBeNull()
-    expect(readTask('a [x] in a sentence')).toBeNull()
-  })
-  test("takes Orden's fields before the tags and the emoji", () => {
-    const task = readTask('- [ ] Call the bank about the card [time:: 16:00] [remind:: 15m] #admin ⏫ 📅 2026-10-06')
-    expect(task).toMatchObject({
-      text: 'Call the bank about the card',
-      time: '16:00',
-      remind: [{ before: 15 }],
-      tags: ['admin'],
-      priority: 2,
-      due: '2026-10-06',
-    })
-  })
-  test('reads every example line of the design', () => {
-    expect(readTask('- [x] Water the plants 🔁 every 3 days when done 📅 2026-10-01 ✅ 2026-10-01')).toMatchObject({
-      done: true,
-      recurrence: 'every 3 days when done',
-      completed: '2026-10-01',
-    })
-    expect(readTask('- [/] Draft the talk [duration:: 2h] [deadline:: 2026-10-20] ⏳ 2026-10-08')).toMatchObject({
-      status: '/',
-      done: false,
-      duration: 120,
-      deadline: '2026-10-20',
-      scheduled: '2026-10-08',
-    })
-    expect(readTask('- [-] Renew the gym ❌ 2026-09-30')).toMatchObject({
-      cancelled: true,
-      done: false,
-    })
-  })
-  test('reads fields in any order, as the plugin does; reads the alternative emoji and the variation selector; stops at the first thing that is not a field', () => {
-    expect(readTask('- [ ] a 📅 2026-10-06 ⏫ 🛫 2026-10-01')).toMatchObject({
-      due: '2026-10-06',
-      priority: 2,
-      start: '2026-10-01',
-      text: 'a',
-    })
-    expect(readTask('- [ ] a 📆 2026-10-06')?.due).toBe('2026-10-06')
-    expect(readTask('- [ ] a 🗓 2026-10-06')?.due).toBe('2026-10-06')
-    expect(readTask('- [ ] a ⌛ 2026-10-06')?.scheduled).toBe('2026-10-06')
-    expect(readTask('- [ ] a ⏫️')?.priority).toBe(2)
-    expect(readTask('- [ ] a 📅️ 2026-10-06')?.due).toBe('2026-10-06')
-    const task = readTask('- [ ] pay 📅 2026-10-06 the rent')
-    expect(task?.due).toBeUndefined()
-    expect(task?.text).toBe('pay 📅 2026-10-06 the rent')
-  })
-  test('keeps tags among the words and after them; reads a block id at the very end', () => {
-    const task = readTask('- [ ] #work call #mum about #home/garden 📅 2026-10-06 #later')
-    expect(task?.tags).toEqual(['work', 'mum', 'home/garden', 'later'])
-    expect(task?.text).toBe('#work call #mum about')
-    expect(readTask('- [ ] a 📅 2026-10-06 ^abc-1')).toMatchObject({
-      block: 'abc-1',
-      due: '2026-10-06',
-    })
-  })
-  test('reads bracket fields wherever they stand, and keeps the ones Orden has no name for', () => {
-    const task = readTask('- [ ] Review [assignee:: Lucile] the PR [effort:: big] (due:: 2026-10-06)')
-    expect(task).toMatchObject({
-      text: 'Review the PR',
-      assignee: 'Lucile',
-      due: '2026-10-06',
-      fields: { effort: 'big' },
-    })
-  })
-  test('reads a reminder, a priority and dependencies among the words like a date', () => {
-    const task = readTask('- [ ] call mom [remind:: 15m] tomorrow [time:: 10:00] 🛫 2026-10-06')
-    expect(task).toMatchObject({ text: 'call mom tomorrow', remind: [{ before: 15 }], fields: {} })
-    expect(readTask('- [ ] a [priority:: high] b')).toMatchObject({ priority: 2, fields: {} })
-    expect(readTask('- [ ] a [dependsOn:: x1, y2] b')).toMatchObject({
-      dependsOn: ['x1', 'y2'],
-      fields: {},
-    })
-    expect(readTask('- [ ] a [remind:: 1h] b [remind:: 15m]')).toMatchObject({
-      remind: [{ before: 15 }],
-      fields: { remind: '1h' },
-    })
-  })
-  test('keeps a value a field cannot hold as an unknown field; refuses dates that do not exist; reads a time with its zone', () => {
-    const task = readTask('- [ ] a [due:: someday]')
-    expect(task?.due).toBeUndefined()
-    expect(task?.fields).toEqual({ due: 'someday' })
-    expect(readTask('- [ ] a 📅 2026-02-30')?.due).toBeUndefined()
-    expect(readTask('- [ ] a [time:: 16:00 Europe/Zurich]')).toMatchObject({
-      time: '16:00',
-      zone: 'Europe/Zurich',
-    })
-  })
-  test('reads boxes Orden does not name as open, with their mark', () => {
-    expect(readTask('- [>] forwarded')).toMatchObject({
-      status: '>',
-      done: false,
-      cancelled: false,
-    })
-  })
+test.each(LINES)('%s', (line, expected) => {
+  const task = readTask(line)
+  if (!task) throw new Error('no task')
+  expect(Object.fromEntries(Object.keys(expected).map((key) => [key, task[key as keyof TaskFields]]))).toEqual(expected)
+})
+test('a line that is no task, and a field called __proto__', () => {
+  expect([readTask('- buy milk'), readTask('a [x] in a sentence')]).toEqual([null, null])
+  expect(Object.entries(readTask('- [ ] a [__proto__:: 2]')?.fields ?? {})).toEqual([['__proto__', '2']])
 })
 describe("the values of Orden's fields", () => {
   test.each([
@@ -189,25 +151,9 @@ describe("the values of Orden's fields", () => {
     expect(readRemind('whenever')).toBeNull()
   })
 })
-describe('words an object would answer from its prototype', () => {
-  test('are unknown fields, kept as written', () => {
-    const task = readTask('- [ ] Pay [constructor:: 1] [__proto__:: 2] [toString:: 3]')
-    expect(Object.entries(task?.fields ?? {}).sort()).toEqual([
-      ['__proto__', '2'],
-      ['constructor', '1'],
-      ['toString', '3'],
-    ])
-  })
-  test('are not a priority', () => {
-    const task = readTask('- [ ] Pay [priority:: constructor]')
-    expect(task?.priority).toBe(4)
-    expect(task?.fields).toEqual({ priority: 'constructor' })
-  })
-})
 describe('a line built to make the reader backtrack', () => {
   const quick = (line: (size: number) => string, size: number) => linearly((one) => readTask(line(one)), size)
-  test('is read in linear time, a dependency list that ends badly among them', () => {
-    expect(readTask(`- [ ] x ⛔ a${' , a'.repeat(40)} !`)?.dependsOn).toEqual([])
+  test('is read in linear time', () => {
     quick((n) => `- [ ] x ⛔ a${' '.repeat(n)} !`, 100_000)
     quick((n) => `- [ ] x 🔁${' '.repeat(n)}#`, 100_000)
     quick((n) => `- [ ] x [a::${' '.repeat(n)}x`, 100_000)
@@ -215,53 +161,17 @@ describe('a line built to make the reader backtrack', () => {
     quick((n) => `- [ ] x ${'(a:: '.repeat(n)}`, 20_000)
     quick((n) => `- [ ] x ${'[a:: '.repeat(n)}] (b:: c)`, 20_000)
   }, 60_000)
-  test('reads the same fields as before', () => {
-    expect(readTask('- [ ] x ⛔ a , b,c  ')?.dependsOn).toEqual(['a', 'b', 'c'])
-    expect(readTask(`- [ ] x [a::${' '.repeat(10_000)}y  ]`)?.fields).toEqual({ a: 'y' })
-    expect(readTask('- [ ] x [a:: [b] (c:: d [e:: f]')?.fields).toEqual({ a: '[b', e: 'f' })
-  })
 })
-describe('words written as a task that no field is read from', () => {
-  test('read back as the words', () => {
-    const said = 'Plan #tips [due:: 2026-11-01] (priority:: high) 📅 2026-11-01 ⏫ 🔁 every month'
-    const task = readTask(`- [ ] ${taskWords(said)}`)
-    expect(task?.tags).toEqual([])
-    expect(task?.due).toBeUndefined()
-    expect(task?.recurrence).toBeUndefined()
-    expect(task?.fields).toEqual({})
-    expect(task?.text.replace(/\u2060/g, '').replace(/\\(.)/g, '$1')).toBe(said)
-  })
+test('words written as a task read back as the words, with no field and no tag', () => {
+  const said = 'Plan #tips [due:: 2026-11-01] (priority:: high) 📅 2026-11-01 ⏫ 🔁 every month'
+  const task = readTask(`- [ ] ${taskWords(said)}`)
+  expect([task?.tags, task?.due, task?.recurrence, task?.fields]).toEqual([[], undefined, undefined, {}])
+  expect(task?.text.replace(/\u2060/g, '').replace(/\\(.)/g, '$1')).toBe(said)
 })
-test('an escaped bracket in a task: opens no field; while one that is not escaped still does', () => {
-  const task = readTask('- [ ] a \\[due:: 2026-01-01\\]')
-  expect(task?.due).toBeUndefined()
-  expect(task?.fields).toEqual({})
-  expect(task?.text).toBe('a \\[due:: 2026-01-01\\]')
-  expect(readTask('- [ ] a [due:: 2026-01-01]')?.due).toBe('2026-01-01')
-})
-describe('code in a task', () => {
-  test('is left as it is by taskWords; holds no field', () => {
-    expect(taskWords('use `std::move` on `x #b` now')).toBe('use `std::move` on `x #b` now')
-    const task = readTask('- [ ] `[due:: 2026-01-01]` x')
-    expect(task?.due).toBeUndefined()
-    expect(task?.fields).toEqual({})
-    expect(task?.text).toBe('`[due:: 2026-01-01]` x')
-  })
-  test('holds no tag at the end of the line; holds no tag among the words; while the words around it are still escaped', () => {
-    const task = readTask('- [ ] run `git tag #v2`')
-    expect(task?.tags).toEqual([])
-    expect(task?.text).toBe('run `git tag #v2`')
-    expect(readTask('- [ ] run `a #foo` now')?.tags).toEqual([])
-    expect(readTask('- [ ] `#a` #b `#c` #d')?.tags).toEqual(['b', 'd'])
-    expect(taskWords('`a` #b [due:: 2026-01-01]')).toBe('`a` \\#b [due:\\: 2026-01-01]')
-  })
-})
-test('an address with two colons in it is left as it is by taskWords', () => {
-  expect(taskWords('see https://example.com/a::b')).toBe('see https://example.com/a::b')
-})
-test('a parenthesis in the words before a field: does not take the field into a key of its own; and a field of either kind still reads', () => {
-  expect(readTask('- [ ] buy (before work [due:: 2026-05-06])')?.due).toBe('2026-05-06')
-  expect(readTask('- [ ] buy [before (due:: 2026-05-06)]')?.due).toBe('2026-05-06')
-  expect(readTask('- [ ] buy (due:: 2026-05-06)')?.due).toBe('2026-05-06')
-  expect(readTask('- [ ] buy [due:: 2026-05-06]')?.due).toBe('2026-05-06')
+test.each([
+  ['use `std::move` on `x #b` now', 'use `std::move` on `x #b` now'],
+  ['`a` #b [due:: 2026-01-01]', '`a` \\#b [due:\\: 2026-01-01]'],
+  ['see https://example.com/a::b', 'see https://example.com/a::b'],
+])('%s as a task is %s', (said, written) => {
+  expect(taskWords(said)).toBe(written)
 })
