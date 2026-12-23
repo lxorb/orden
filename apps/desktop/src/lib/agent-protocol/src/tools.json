@@ -1182,7 +1182,7 @@
   },
   {
     "name": "read_setting",
-    "description": "One of Orden's settings, by the settings file's key (appearance.accent, editor.textSize), with its choices; a pane's name (appearance, editor, general) lists its settings. Also theme, language and a space's web data.",
+    "description": "One of Orden's settings, by the settings file's key (appearance.accent, editor.textSize), with its choices; a pane's name (appearance, editor, general) lists its settings. Also theme, scheme, accent, spellcheck, line_numbers, close_brackets, vim, width and line_height.",
     "inputSchema": {
       "type": "object",
       "properties": { "key": { "type": "string" } },
