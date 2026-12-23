@@ -361,8 +361,8 @@ export class SharedDoc {
     this.moved({ head: done.state.selection.main.head, focused: asked.hasFocus ?? false, typed: true })
     return true
   }
-  carried(edits: readonly Replacement[], before: string, guess = false): Replacement[] | null {
-    const since = this.since(before) ?? (guess ? this.across(before) : null)
+  carried(edits: readonly Replacement[], before: string): Replacement[] | null {
+    const since = this.since(before)
     if (!since) return null
     if (since.empty) return edits.map((edit) => ({ ...edit }))
     const out: Replacement[] = []
@@ -383,10 +383,6 @@ export class SharedDoc {
       if (holds(step.before, before)) return carried
     }
     return null
-  }
-  private across(before: string): ChangeSet {
-    const span = fold(before, this.state.doc.toString())
-    return ChangeSet.of(span ? [span] : [], before.length)
   }
   touchedWithin(ms: number, now = Date.now()): { from: number; to: number }[] {
     const touched: { from: number; to: number }[] = []

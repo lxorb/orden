@@ -331,12 +331,9 @@ describe('edits carried onto the words as they are now', () => {
     note.edit(edits)
     expect(note.text.toString()).toBe('aXYb')
   })
-  test('are refused for words the document never held, unless it may guess', () => {
+  test('are refused for words the document never held', () => {
     const note = new SharedDoc('the plan for monday!')
     expect(note.carried([{ from: 0, to: 3, insert: 'a' }], 'the plan for monday')).toBeNull()
-    expect(note.carried([{ from: 0, to: 3, insert: 'a' }], 'the plan for monday', true)).toEqual([
-      { from: 0, to: 3, insert: 'a' },
-    ])
   })
   test('and forgotten when the document takes another note on', () => {
     const note = new SharedDoc('first note')
