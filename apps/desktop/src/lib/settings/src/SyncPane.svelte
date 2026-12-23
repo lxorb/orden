@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { localNumber, log, dur, fade } from '../../platform/src/api'
+  import { localNumber, dur, fade } from '../../platform/src/api'
   import { when } from '../../ui-controls/src/api'
   import { type Answer, type Clash, record } from '../../sync-mirror/src/api'
   import { sync } from '../../sync-store/src/api'
@@ -7,25 +7,24 @@
   import { asking } from '../../sync-client/src/api'
   import { shownName } from '@orden/markdown/note-name'
   import { shownPath } from '@orden/markdown/shown'
+  import { settings } from './window.svelte'
 
   const copies = $derived(syncedCopies(asking.engine))
   let removing = $state(false)
   let copiesGone = $state(false)
   async function removeCopies() {
     removing = true
-    try {
+    await settings.tried(async () => {
       await copies.remove()
       copiesGone = true
-    } catch (error) {
-      log('warn', `sync: conflict copies stayed on the account - ${String(error)}`)
-    } finally {
-      removing = false
-    }
+    })
+    removing = false
   }
-  async function settle(clash: Clash, answer: Answer) {
-    await record.settle(clash, answer)
-    sync.nudge()
-  }
+  const settle = (clash: Clash, answer: Answer) =>
+    settings.tried(async () => {
+      await record.settle(clash, answer)
+      sync.nudge()
+    })
   function shortPath(path: string): string {
     return shownPath(path.split(/[\\/]/).slice(-2).join('/'))
   }
