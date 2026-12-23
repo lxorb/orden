@@ -312,7 +312,7 @@ fn handed(app: &AppHandle, data: &WebData, page: &Page, folder: &Path) -> Result
             let bare = aside.join(&version);
             let done =
                 super::manifest::bare(folder, &bare, &version).and_then(|()| loaded(page, &bare));
-            let _ = std::fs::remove_dir_all(aside);
+            let _ = orden_base::carry::delete(aside);
             done?;
         }
     }

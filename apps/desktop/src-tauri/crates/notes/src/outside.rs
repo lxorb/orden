@@ -167,7 +167,7 @@ fn carried_into(from: &Path, into: &Path, kept: bool) -> Result<PathBuf, String>
     }
     copy_whole(from, &to)?;
     if let Err(error) = copied_alike(from, &to) {
-        let _ = fs::remove_dir_all(&to);
+        let _ = orden_base::carry::delete(&to);
         return Err(error);
     }
     if kept && to.file_name() != from.file_name() {

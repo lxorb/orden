@@ -475,7 +475,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[-1])), Server).serve_
         running.stop();
         std::thread::sleep(Duration::from_millis(500));
         assert!(http::get(port, "/global/health", None).is_err());
-        let _ = std::fs::remove_dir_all(dirs.own_config());
+        let _ = orden_base::carry::delete(dirs.own_config());
     }
     fn walk_names(dir: &std::path::Path) -> Vec<String> {
         std::fs::read_dir(dir)

@@ -820,7 +820,7 @@ mod tests {
         let (_watch, heard) = waited(&root);
         let mut first = Vec::new();
         heard_until(&heard, &mut first, |all| all.iter().any(scan));
-        fs::remove_dir_all(&root).expect("removed");
+        orden_base::carry::delete(&root).expect("removed");
         fs::create_dir(&root).expect("and made again");
         heard_back_then_new(&heard, &root);
         let new = dir.path().join("New");

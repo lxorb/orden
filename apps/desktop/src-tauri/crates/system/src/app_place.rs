@@ -82,7 +82,7 @@ pub async fn move_to_applications(app: tauri::AppHandle) -> Result<(), String> {
                 .status()
                 .map_err(|error| error.to_string())?;
             if !copied.success() {
-                let _ = std::fs::remove_dir_all(&to);
+                let _ = orden_base::carry::delete(&to);
                 return Err(format!("could not copy the app to {}", to.display()));
             }
             let _ = orden_base::outside::command("/usr/bin/xattr")

@@ -332,7 +332,7 @@ fn a_write_over_a_file_or_folder_gone_since_the_read_makes_neither_again() {
     orden_base::paths::put(&deep, "words").expect("a note in the folder");
     let (was, was_deep) = (read(&note), read(&deep));
     std::fs::remove_file(&note).expect("the note deleted");
-    std::fs::remove_dir_all(&folder).expect("the folder deleted");
+    orden_base::carry::delete(&folder).expect("the folder deleted");
     assert_eq!(write(&note, "mine", &was), Ok(notes::Wrote::Changed));
     assert_eq!(write(&deep, "mine", &was_deep), Ok(notes::Wrote::Changed));
     assert!(!note.exists());

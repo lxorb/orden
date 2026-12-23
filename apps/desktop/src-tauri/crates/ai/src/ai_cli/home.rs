@@ -84,7 +84,7 @@ pub fn of(app: &AppHandle, tool: Tool, name: Option<&str>) -> Result<Option<Home
     Ok(home)
 }
 pub fn removed(home: &Home) -> Result<(), String> {
-    orden_base::paths::unless_missing(std::fs::remove_dir_all(&home.dir))
+    orden_base::paths::unless_missing(orden_base::carry::delete(&home.dir))
         .map_err(|error| format!("could not remove that sign-in: {error}"))
 }
 #[cfg(test)]
@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn a_home_is_the_folder_of_the_name_it_is_given_and_goes_alone() {
         let dir = std::env::temp_dir().join(format!("orden-ai-homes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
         let home = under(&dir, Tool::ClaudeCode, "1f0c").expect("a home");
         assert_eq!(home.dir(), dir.join("homes").join("1f0c"));
         assert_eq!(home.variable(), "CLAUDE_CONFIG_DIR");
@@ -108,7 +108,7 @@ mod tests {
         assert!(!codex.dir().exists());
         assert!(home.dir().is_dir());
         assert!(under(&dir, Tool::Codex, "../accounts").is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = orden_base::carry::delete(&dir);
     }
     #[test]
     fn a_codex_home_keeps_its_login_out_of_a_macs_keychain() {

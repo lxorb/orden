@@ -418,6 +418,17 @@ fn relinked(source: &Path, target: &Path, points: io::Result<PathBuf>) -> Result
     };
     linked.map_err(|error| cannot("copy", source, &error))
 }
+#[expect(clippy::disallowed_methods, reason = "what is deleted here has left its place already")]
+pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
+    let path = path.as_ref();
+    if !fs::symlink_metadata(path)?.is_dir() {
+        return taken_away(path);
+    }
+    let aside = temp_beside(path).map_err(io::Error::other)?.with_extension(GONE);
+    rename_new(path, &aside)?;
+    fs::remove_dir_all(&aside).inspect_err(|_| drop(rename_new(&aside, path)))
+}
+#[expect(clippy::disallowed_methods, reason = "what is deleted here has left its place already")]
 fn taken_away(path: &Path) -> io::Result<()> {
     let kind = fs::symlink_metadata(path)?;
     if kind.is_dir() {
@@ -474,8 +485,8 @@ impl Drop for Unreadable {
 #[cfg(test)]
 mod tests {
     use super::{
-        copy_kept, copy_kept_by, copy_whole, every, into_itself, move_whole, named, plainly,
-        rename_new, renamed_into_claim, renamed_unless_taken, synced, unreadable,
+        copy_kept, copy_kept_by, copy_whole, delete, every, into_itself, move_whole, named,
+        plainly, rename_new, renamed_into_claim, renamed_unless_taken, synced, unreadable,
     };
     use crate::paths::link_to;
     use std::fs;
@@ -719,6 +730,22 @@ mod tests {
         } else {
             assert!(!target.exists());
         }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_deleted_keeps_all_that_is_in_it() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().expect("a folder");
+        trip(dir.path());
+        let may = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode));
+        may(0o500).expect("nothing in it may go");
+        let refused = delete(dir.path().join("Trip"));
+        may(0o700).expect("all may go again");
+        assert!(refused.is_err());
+        whole_trip(&dir.path().join("Trip"));
+        delete(dir.path().join("Trip")).expect("deleted");
+        assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 0);
     }
     #[test]
     fn a_folder_never_goes_inside_itself() {

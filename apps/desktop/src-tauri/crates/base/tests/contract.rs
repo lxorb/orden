@@ -527,7 +527,7 @@ fn a_start_that_cannot_be_handed_over_or_held_says_why() {
     };
     let data = dir.path().join("so.orden.Orden");
     let holder = ours(starting(Some(&data)).take());
-    std::fs::remove_dir_all(data.join("starts")).expect("the folder gone");
+    orden_base::carry::delete(data.join("starts")).expect("the folder gone");
     orden_base::paths::put(data.join("starts"), "").expect("a file in its place");
     assert!(matches!(starting(Some(&data)).take(), Some(one_app::Come::Untold(_))));
     drop(holder);

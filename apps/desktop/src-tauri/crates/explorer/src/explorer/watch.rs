@@ -331,7 +331,7 @@ mod tests {
                 let _ = told.lock().expect("held").send(folders);
             })
             .expect("watched");
-        std::fs::remove_dir_all(&gone).expect("removed");
+        orden_base::carry::delete(&gone).expect("removed");
         assert!(watching.add("main", base.join("never"), |_| {}).is_err());
         assert_eq!(counted(&base.join("never")), None);
         watching.remove("main", &gone);

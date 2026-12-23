@@ -116,7 +116,7 @@ pub fn terminal_history_forget(
     let root = root(&webview)?;
     let gone = match key {
         Some(key) => fs::remove_file(file(&root, space.as_deref(), &key)?),
-        None => fs::remove_dir_all(&root),
+        None => orden_base::carry::delete(&root),
     };
     unless_missing(gone).map_err(|error| error.to_string())
 }

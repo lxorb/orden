@@ -229,7 +229,7 @@ pub async fn dictation_local_remove(app: AppHandle) -> Result<(), String> {
         }
         *lock(&app.state::<Arc<Loaded>>()) = None;
         let root = folder(&app)?;
-        orden_base::paths::unless_missing(fs::remove_dir_all(&root))
+        orden_base::paths::unless_missing(orden_base::carry::delete(&root))
             .map_err(|error| error.to_string())
     })
     .await

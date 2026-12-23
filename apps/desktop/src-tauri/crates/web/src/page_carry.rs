@@ -27,7 +27,7 @@ fn root(app: &AppHandle) -> Result<PathBuf, String> {
 }
 pub fn forget_carried(app: &AppHandle) {
     if let Ok(root) = root(app) {
-        let _ = std::fs::remove_dir_all(root);
+        let _ = orden_base::carry::delete(root);
     }
 }
 fn is_address(said: &str) -> bool {
@@ -38,7 +38,7 @@ fn is_note(path: &Path) -> bool {
 }
 fn prune(root: &Path, now: SystemTime) {
     for folder in orden_base::cache::outdated(root, now) {
-        let _ = std::fs::remove_dir_all(folder.path());
+        let _ = orden_base::carry::delete(folder.path());
     }
 }
 fn made_in(
@@ -83,7 +83,7 @@ fn made_in(
 }
 fn drop_untaken(carried: Option<Carried>) {
     if let Some(Carried { folder: Some(folder), taken: false, .. }) = carried {
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = orden_base::carry::delete(folder);
     }
 }
 #[tauri::command]
@@ -208,7 +208,7 @@ mod tests {
 
     fn carry_room(name: &str) -> std::path::PathBuf {
         let at = std::env::temp_dir().join(format!("orden-carry-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
+        let _ = orden_base::carry::delete(&at);
         std::fs::create_dir_all(&at).expect("a folder");
         at
     }

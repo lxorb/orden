@@ -215,7 +215,7 @@ mod tests {
     fn a_kept_picture_lies_in_its_folder_and_old_ones_go() {
         let folder =
             std::env::temp_dir().join(format!("orden-terminal-pictures-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = orden_base::carry::delete(&folder);
         let path = kept(&folder, "orden-0011223344556677.png", &[1, 2, 3]).expect("kept");
         assert_eq!(path, folder.join("orden-0011223344556677.png"));
         assert_eq!(std::fs::read(&path).expect("read"), vec![1, 2, 3]);
@@ -224,7 +224,7 @@ mod tests {
         forget_old(&folder, SystemTime::now() + KEPT + Duration::from_secs(60));
         assert!(!path.exists());
         assert!(folder.join("mine.png").exists());
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = orden_base::carry::delete(&folder);
     }
     #[test]
     fn the_options_go_before_the_hosts_own_arguments() {

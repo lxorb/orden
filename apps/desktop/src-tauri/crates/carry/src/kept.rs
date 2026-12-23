@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn what_was_written_and_taken_away_is_read_back() {
         let folder = std::env::temp_dir().join(format!("orden-kept-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = orden_base::carry::delete(&folder);
         for (key, said) in [
             ("orden:font", Said::Value("Inter".into())),
             ("orden:draft", Said::Value("words".into())),
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(kept.values.get("orden:font").map(String::as_str), Some("Lato"));
         assert_eq!(kept.values.get("orden:draft").map(String::as_str), Some("words"));
         assert_eq!(kept.gone, vec!["orden:old".to_string()]);
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = orden_base::carry::delete(&folder);
     }
     #[test]
     fn the_script_puts_back_and_follows() {
