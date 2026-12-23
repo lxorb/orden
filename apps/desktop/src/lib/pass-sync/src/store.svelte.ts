@@ -61,6 +61,7 @@ import {
   nothingHeld,
   openedAll,
   openVersions,
+  replacedKept,
   rowsOn,
   sealPuts,
   tombstoneOf,
@@ -758,8 +759,9 @@ export class PassStore {
   ): Promise<T> {
     const next = this.queue.then(async () => {
       const session = this.opened
-      const { held, opens, byRecovery, change, answer } = await inPassTurn(async () => {
+      const { held, opens, byRecovery, change, answer } = await inPassTurn(async (keep) => {
         const now = await this.caughtUp(whole)
+        if (now) await keep(await replacedKept(deviceRows, now))
         return { held: now, ...(await run(now)) }
       })
       const from = opens ?? held

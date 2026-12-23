@@ -32,6 +32,7 @@ export interface Cursor {
 const CURSOR = 'sync'
 const KEYRING = 'base:keyring'
 const ACCOUNT_KEYRING = 'account-keyring'
+const REPLACED = 'replaced'
 const INVITES = 'invites'
 const itemKey = (vault: string, id: string) => `base:item:${vault}:${id}`
 const vaultKey = (id: string) => `base:vault:${id}`
@@ -72,6 +73,12 @@ export async function accountKeyringOf(rows: DeviceRows): Promise<AccountKeyring
 }
 export function accountKeyringMeta(row: AccountKeyring | null): Meta {
   return [ACCOUNT_KEYRING, row]
+}
+export async function replacedOf(rows: DeviceRows): Promise<ItemRow[]> {
+  return ((await rows.read(REPLACED)) ?? []) as ItemRow[]
+}
+export function replacedMeta(replaced: readonly ItemRow[]): Meta {
+  return [REPLACED, replaced.length ? replaced : null]
 }
 export async function invitesOf(rows: DeviceRows): Promise<Invite[]> {
   const raw = await rows.read(INVITES)

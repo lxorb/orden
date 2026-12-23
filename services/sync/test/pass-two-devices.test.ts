@@ -232,6 +232,35 @@ describe('Pass on two devices of one account', () => {
     expect(content(b, id).password).toBe('three')
     expect(b.rows.versionRows.map((one) => one.id)).toEqual([id])
   })
+  test('sends what an open window does to items a locked window took the changes of', async () => {
+    const { a, b: open, id: back } = await twoDevices()
+    const saying = (password: string) => (one: Envelope) => ({
+      ...one,
+      content: { ...one.content, password } as Login,
+      modified: Date.now(),
+    })
+    const work = await a.makeVault('Work')
+    const personal = a.vaultNamed('Personal').id
+    const gone = await a.create(personal, login('Gone', { password: 'one' }))
+    const moved = await a.create(personal, login('Moved', { password: 'one' }))
+    expect(await synced(a)).toBe('synced')
+    expect(await synced(open)).toBe('synced')
+    for (const id of [back, gone, moved]) await a.change(id, saying('two'))
+    expect(await synced(a)).toBe('synced')
+    expect(await synced(Object.assign(new k.TestDevice(FAST), { rows: open.rows }))).toBe('synced')
+    await open.change(back, saying('one'))
+    await open.remove(gone)
+    await open.move(moved, work)
+    expect(await synced(open)).toBe('synced')
+    expect(await synced(a)).toBe('synced')
+    for (const device of [a, open]) {
+      expect(device.items.map((one) => one.id).sort()).toEqual([back, moved].sort())
+      expect(content(device, back).password).toBe('one')
+      expect(device.item(moved).vault).toBe(work)
+    }
+    const kept = open.rows.versionRows.filter((one) => one.id === back)
+    expect(kept.map((one) => one.rev).sort()).toEqual([1, 2])
+  })
   test('sends and takes nothing from an account without Pass, and loses nothing', async () => {
     const a = new k.TestDevice(FAST)
     const personal = await a.setup(PASSWORD)

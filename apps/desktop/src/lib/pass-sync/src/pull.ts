@@ -2,7 +2,7 @@ import { openVault, sealedRevOf, sealItem, sealVault, unwrapVaultKey } from '@or
 import type { VaultMeta } from '@orden/pass/types'
 import type { Accepted, Changes, ItemRow as WireItem, VaultRow as WireVault } from '@orden/pass/wire'
 import { forgottenItemFiles } from './file-queue'
-import type { Change, Done, VaultRow } from './local'
+import type { Change, Done, ItemRow, Meta, VaultRow } from './local'
 import { KEPT_AFTER_DELETE, refOf } from './local'
 import { mergedFields } from './merge'
 import { rekeyed } from './rekey'
@@ -18,6 +18,8 @@ import {
   itemBaseMeta,
   itemBaseOf,
   keyringBaseMeta,
+  replacedMeta,
+  replacedOf,
   vaultBaseMeta,
   vaultBaseOf,
 } from './synced'
@@ -31,6 +33,7 @@ interface Applying {
   change: Required<Pick<Change, 'vaults' | 'items' | 'versions' | 'dropVersions' | 'meta'>>
   pub: string
   was: Map<string, Uint8Array<ArrayBuffer>>
+  replaced: ItemRow[]
 }
 function applying(world: SyncWorld, held: Held | null, pub: string): Applying {
   return {
@@ -39,6 +42,7 @@ function applying(world: SyncWorld, held: Held | null, pub: string): Applying {
     change: { vaults: [], items: [], versions: [], dropVersions: [], meta: [] },
     pub,
     was: new Map(),
+    replaced: [],
   }
 }
 function distrusted(doing: Applying, vault: string, item: string | null, reason: TrustReason) {
@@ -186,7 +190,13 @@ async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
   const gone = known && row.deleted ? { ...tombstoneOf(known, Date.now()), rev: row.rev } : null
   change.items.push({ ...(gone ?? row), pending: false })
   if (known && box) change.versions.push(...(await replacedVersion(world.rows, box, known, row, was.get(row.vault))))
-  if (box || !known) change.meta.push(itemBaseMeta(row.vault, row.id, gone ? null : baseOf(row)))
+  else if (known) doing.replaced.push(known)
+  change.meta.push(itemBaseMeta(row.vault, row.id, gone ? null : baseOf(row)))
+}
+async function replacedLocked({ world, replaced }: Applying): Promise<Meta[]> {
+  if (!replaced.length) return []
+  const oldestLast = [...(await replacedOf(world.rows)), ...replaced].reverse()
+  return [replacedMeta([...new Map(oldestLast.map((one) => [refOf(one), one])).values()])]
 }
 export async function appliedChanges(
   world: SyncWorld,
@@ -219,7 +229,8 @@ export async function appliedChanges(
   for (const row of [...changes.items, ...inside.filter((one) => taken.has(one.vault))]) await appliedItem(doing, row)
   await forgottenHistory(doing)
   const { dropFiles = [], meta = [] } = await forgottenFiles(doing)
-  const kept = [invitesMeta(changes.invites), cursorMeta({ account: world.account, seq: changes.seq })]
+  const cursor = cursorMeta({ account: world.account, seq: changes.seq })
+  const kept = [...(await replacedLocked(doing)), invitesMeta(changes.invites), cursor]
   return {
     change: { ...change, ...keyring, dropFiles, meta: [...(keyring.meta ?? []), ...change.meta, ...meta, ...kept] },
     answer: 'pulled',

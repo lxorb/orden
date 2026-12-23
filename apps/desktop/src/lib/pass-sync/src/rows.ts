@@ -6,9 +6,9 @@ import { openItem, openVault, openVersion, sealedRevOf, sealItem, sealVersion, u
 import type { Content, Envelope, Folder, Item, Vault, VaultMeta } from '@orden/pass/types'
 import { log } from '../../platform/src/api'
 import { attachmentsUnder } from './item-keys'
-import type { Change, ItemRef, ItemRow, Meta, VaultRow, VersionRow } from './local'
+import type { Change, ItemRef, ItemRow, VaultRow, VersionRow } from './local'
 import { mayEdit } from './share-rules'
-import { baseOf, itemBaseMeta, itemBaseOf, type DeviceRows, type ItemBase } from './synced'
+import { replacedMeta, replacedOf, type DeviceRows, type ItemBase } from './synced'
 
 export interface HeldVault {
   key: Uint8Array<ArrayBuffer>
@@ -132,6 +132,18 @@ export async function replacedVersion(
   if (!old || (next && sameContent(old.envelope.content, next.envelope.content))) return []
   return await versionsOf(rows, key, was, [{ ...old, at: was.at }])
 }
+export async function replacedKept(rows: DeviceRows, held: Held): Promise<Change> {
+  const versions: VersionRow[] = []
+  const unopened: ItemRow[] = []
+  const replaced = await replacedOf(rows)
+  for (const was of replaced) {
+    const box = held.vaults.get(was.vault)
+    const now = await rows.item(was.vault, was.id)
+    if (now && box) versions.push(...(await replacedVersion(rows, box, was, now)))
+    else if (now) unopened.push(was)
+  }
+  return { versions, meta: unopened.length < replaced.length ? [replacedMeta(unopened)] : [] }
+}
 export function importedPuts(vault: string, folders: Folder[], imported: ImportedVault, now: number): Put[] {
   return imported.items.map((one) => {
     const created = one.created ?? now
@@ -216,16 +228,7 @@ export async function openedAll(rows: DeviceRows, opened: Opened): Promise<Held>
 }
 export async function unlockedAll(rows: DeviceRows, opened: Opened): Promise<{ opens: Held; change: Change }> {
   const opens = await openedAll(rows, opened)
-  const versions: VersionRow[] = []
-  const meta: Meta[] = []
-  for (const row of await rows.items()) {
-    const box = opens.vaults.get(row.vault)
-    const seen = box && !row.pending ? await itemBaseOf(rows, row.vault, row.id) : null
-    if (!box || !seen || seen.body === row.body) continue
-    versions.push(...(await replacedVersion(rows, box, { ...row, ...seen }, row)))
-    meta.push(itemBaseMeta(row.vault, row.id, row.deleted ? null : baseOf(row)))
-  }
-  return { opens, change: { versions, meta } }
+  return { opens, change: await replacedKept(rows, opens) }
 }
 async function openedVersions(
   rows: DeviceRows,

@@ -5,6 +5,7 @@ import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
 import { refOf, type Change, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
 import type { Held, Put } from './rows'
 import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstoneOf, unlockedAll } from './rows'
+import { replacedKept, rowsOn } from './rows'
 import type { PassApi } from './sync'
 import type { SyncWorld } from './sync-world'
 import type { DeviceRows } from './synced'
@@ -89,6 +90,7 @@ export class TestDevice {
       email,
       exclusive: (run) => {
         const next = this.queue.then(async () => {
+          await this.caughtUp()
           const { change = {}, answer } = await run(this.held)
           await this.write(change)
           return answer
@@ -136,14 +138,17 @@ export class TestDevice {
     return id
   }
   async change(id: string, next: (envelope: Envelope) => Envelope): Promise<void> {
+    await this.caughtUp()
     const item = this.item(id)
     await this.put({ vault: item.vault, id, envelope: next(envelopeOf(item)) })
   }
   async remove(id: string): Promise<void> {
+    await this.caughtUp()
     const { row } = heldItem(this.mustHold(), id)
     await this.write({ items: [tombstoneOf(row, Date.now())], dropVersions: [row] })
   }
   async move(id: string, vault: string): Promise<void> {
+    await this.caughtUp()
     await this.put({ vault, id, envelope: envelopeOf(this.item(id)) })
   }
   item(id: string): Item {
@@ -156,6 +161,11 @@ export class TestDevice {
   }
   pending(): ItemRow[] {
     return [...this.rows.itemRows.values()].filter((one) => one.pending)
+  }
+  private async caughtUp(): Promise<void> {
+    if (!this.held) return
+    this.held = await heldWith(this.held, await rowsOn(this.rows))
+    this.rows.write(await replacedKept(this.rows, this.held))
   }
   private mustHold(): Held {
     if (!this.held) throw new Error('locked')
