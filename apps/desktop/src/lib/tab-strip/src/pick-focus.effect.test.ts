@@ -38,3 +38,33 @@ test('the keyboard still reaches a tab', () => {
   pick?.focus()
   expect(document.activeElement).toBe(pick)
 })
+test('a tab closed while it is dragged ends the drag, and nothing stays marked as its landing', async () => {
+  const [first = '', second = ''] = strip()
+  const space = document.createElement('div')
+  space.dataset.spaceDrop = 'other'
+  host?.append(space)
+  workspace.changeSpaces((all) => [...all, { id: 'other', name: 'Other', root: '/other' }])
+  document.elementFromPoint = () => space
+  document.elementsFromPoint = () => [space]
+  const point = (type: string, on: EventTarget | null, clientX: number, clientY: number) =>
+    on?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY }))
+  point('pointerdown', pickOf(first), 10, 10)
+  await vi.waitFor(() => {
+    point('pointermove', pickOf(first), 40, 400)
+    flushSync()
+    expect(workspace.panes.dragging).toEqual({ tabId: first })
+  })
+  expect(space.classList.contains('is-drop')).toBe(true)
+  workspace.close(first)
+  flushSync()
+  expect(workspace.panes.dragging).toBe(null)
+  expect(space.classList.contains('is-drop')).toBe(false)
+  point('pointerdown', pickOf(second), 10, 10)
+  point('pointermove', pickOf(second), 40, 400)
+  flushSync()
+  expect(workspace.panes.dragging).toEqual({ tabId: second })
+  if (shown) await unmount(shown)
+  shown = undefined
+  expect(workspace.panes.dragging).toBe(null)
+  expect(space.classList.contains('is-drop')).toBe(false)
+})
