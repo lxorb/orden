@@ -5,7 +5,7 @@ import type { SyntaxNode } from '@lezer/common'
 import { door } from '@orden/markdown/door'
 import { escapeAll } from '@orden/markdown/html'
 import { coveredLines } from './live-preview/item-start'
-import { enclosingNamed } from './nodes'
+import { enclosingNamed, nodesAt } from './nodes'
 
 const OURS = 'data-orden="markdown"'
 export const MOST_DRAWN = 256 * 1024
@@ -13,7 +13,6 @@ let render: ((source: string) => string) | null = null
 const fetchRenderer = door(async () => {
   render = (await import('@orden/markdown')).renderMarkdown
 })
-export const readyToCopy = (): Promise<void> => fetchRenderer()
 function selected(state: EditorState): string {
   const { from, to } = state.selection.main
   return from === to ? state.doc.toString() : state.doc.sliceString(from, to)
@@ -53,16 +52,15 @@ function marksOf(node: SyntaxNode): SyntaxNode[] {
   return marks
 }
 function closedRuns(state: EditorState, from: number, to: number): string {
-  const tree = syntaxTree(state)
   let before = ''
   let after = ''
-  for (let node: SyntaxNode | null = tree.resolveInner(from, 1); node; node = node.parent) {
+  for (const node of nodesAt(state, from, 1)) {
     if (!RUNS.has(node.name) || node.from >= from || node.to > to) continue
     const [opener, next] = marksOf(node)
     if (opener && opener.to <= from && (!next || next.from >= from))
       before = state.doc.sliceString(node.from, opener.to) + before
   }
-  for (let node: SyntaxNode | null = tree.resolveInner(to, -1); node; node = node.parent) {
+  for (const node of nodesAt(state, to, -1)) {
     if (!RUNS.has(node.name) || node.to <= to || node.from < from) continue
     const closer = marksOf(node).find((mark) => mark.from >= to)
     if (closer) after += state.doc.sliceString(closer.from, node.to)

@@ -1,4 +1,5 @@
 import type { SyntaxNode } from '@lezer/common'
+import { depthIn } from '../nodes'
 
 export interface Maths {
   tex: string
@@ -16,7 +17,5 @@ export function mathsOf(read: (from: number, to: number) => string, node: Syntax
   const block = node.name === 'BlockMath'
   const written = read(open?.to ?? node.from, close?.from ?? node.to)
   if (!block) return { tex: written, display: open !== undefined && open.to - open.from === 2 }
-  let depth = 0
-  for (let up = node.parent; up; up = up.parent) if (up.name === 'Blockquote') depth++
-  return { tex: written.replace(leadOf(depth), '\n').trim(), display: true }
+  return { tex: written.replace(leadOf(depthIn('Blockquote', node)), '\n').trim(), display: true }
 }

@@ -19,7 +19,7 @@ export type FoldLines = readonly [head: number, last: number]
 const COULD_FOLD = /^(?:[ \t]*(?:#{1,6}[ \t]|>|[-*+][ \t]|\d+[.)][ \t]|```|~~~)|(?: {2}|\t)[ \t]*\S)/
 const HEADING = /^[ \t]*#{1,6}[ \t]/
 const foldAtLine = (state: EditorState, line: Line): FoldRange | null => foldable(state, line.from, line.to) ?? null
-export const foldOpenedBy = (state: EditorState, line: Line): FoldRange | null =>
+const foldOpenedBy = (state: EditorState, line: Line): FoldRange | null =>
   COULD_FOLD.test(line.text) ? foldAtLine(state, line) : null
 function foldedAtLine(state: EditorState, line: Line): FoldRange | null {
   let found: FoldRange | null = null

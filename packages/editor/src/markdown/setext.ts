@@ -37,8 +37,3 @@ export function setextEdits(text: string): SetextEdit[] {
   })
   return edits
 }
-export function withoutSetext(text: string): string {
-  let out = text
-  for (const edit of setextEdits(text).reverse()) out = out.slice(0, edit.from) + edit.insert + out.slice(edit.to)
-  return out
-}

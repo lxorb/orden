@@ -86,7 +86,7 @@ const atCaret =
 export const duplicateBlock = atCaret(duplicateBlocks)
 export const moveBlockUp = atCaret((view, pos) => moveBlocks(view, pos, -1))
 export const moveBlockDown = atCaret((view, pos) => moveBlocks(view, pos, 1))
-export function blockTarget(view: EditorView, pos: number): string | null {
+function blockTarget(view: EditorView, pos: number): string | null {
   const span = blockAt(view.state, pos)
   if (!span) return null
   const doc = view.state.doc

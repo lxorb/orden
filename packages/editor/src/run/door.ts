@@ -1,8 +1,7 @@
-import { Compartment, type EditorState, type Extension } from '@codemirror/state'
+import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { door } from '@orden/markdown/door'
 import { fenceCode, fenceLanguage, fenceNear } from '../fence'
-import { openViews } from '../open-views'
+import { lazyPart } from '../lazy-part'
 
 const RUNNABLE = new Set(['js', 'javascript', 'mjs', 'cjs'])
 export const isRunnableLanguage = (language: string): boolean => RUNNABLE.has(language.trim().toLowerCase())
@@ -20,26 +19,14 @@ export function runnableFenceAt(state: EditorState, pos: number): RunnableFence 
     code: fenceCode(state, node),
   }
 }
-type Runner = typeof import('./run')
-const runs = new Compartment()
-let loaded: Runner | null = null
-const loadRunner = door(() =>
-  import('./run').then((module) => {
-    loaded = module
-    const effects = runs.reconfigure(module.runExtension)
-    for (const view of openViews()) view.dispatch({ effects })
-    return module
-  }),
+const runner = lazyPart(
+  () => import('./run'),
+  (module) => module.runExtension,
 )
-export const runExtension = (): Extension => runs.of(loaded ? loaded.runExtension : [])
-export function runFence(view: EditorView, fence: RunnableFence): boolean {
-  if (runs.get(view.state) === undefined) return false
-  if (loaded) return loaded.runFence(view, fence)
-  void loadRunner().then((module) => module.runFence(view, fence))
-  return true
-}
+export const runExtension = () => runner.extension()
+export const runFence = (view: EditorView, fence: RunnableFence): boolean =>
+  runner.isIn(view.state) && runner.command((module) => (on: EditorView) => module.runFence(on, fence))(view)
 export function runFenceAtCursor(view: EditorView): boolean {
   const fence = runnableFenceAt(view.state, view.state.selection.main.head)
-  if (!fence) return false
-  return runFence(view, fence)
+  return fence !== null && runFence(view, fence)
 }

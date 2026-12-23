@@ -12,32 +12,21 @@ import { leadOf } from '@orden/markdown/lead'
 import { isWritten } from './block/span'
 import { placeOf, verbatimBlockAt } from './code'
 import { type Lines, linesOf } from './commands'
-import { frontMatterSpan } from './live-preview/front-matter'
+import { enclosingNamed } from './nodes'
 
-function firstOfBody(state: EditorState, number: number): number {
-  const front = frontMatterSpan(state)
-  const below = front ? state.doc.lineAt(front.after).number : 1
-  return number >= below ? below : 1
-}
 const blank = (line: Line) => line.text.trim() === ''
 interface Run extends Lines {
   items?: readonly Lines[]
 }
-const LISTS = new Set(['BulletList', 'OrderedList'])
 function listAround(state: EditorState, line: Line): Run | null {
   const doc = state.doc
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(line.to, -1); node; node = node.parent) {
-    const list = node.parent
-    if (node.name !== 'ListItem' || !list || !LISTS.has(list.name)) continue
-    const items = list.getChildren('ListItem').map((item) => ({
-      first: doc.lineAt(item.from).number,
-      last: doc.lineAt(item.to).number,
-    }))
-    const first = items[0]?.first ?? line.number
-    const last = items.at(-1)?.last ?? line.number
-    return { first, last, items }
-  }
-  return null
+  const list = enclosingNamed(syntaxTree(state).resolveInner(line.to, -1), 'ListItem')?.parent
+  if (!list) return null
+  const items = list.getChildren('ListItem').map((item) => ({
+    first: doc.lineAt(item.from).number,
+    last: doc.lineAt(item.to).number,
+  }))
+  return { first: items[0]?.first ?? line.number, last: items.at(-1)?.last ?? line.number, items }
 }
 export function rowsOf(state: EditorState, block: SyntaxNode): Lines | null {
   const lineOf = (pos: number) => state.doc.lineAt(pos).number
@@ -102,7 +91,7 @@ function runAround(state: EditorState, number: number): Run {
   if (list) return list
   if (!verbatim && HEADING_LINE.test(line.text)) return { first: number, last: number }
   const { first: top, last: bottom } = verbatim ?? {
-    first: firstOfBody(state, number),
+    first: 1,
     last: doc.lines,
   }
   const joins = (other: Line) =>

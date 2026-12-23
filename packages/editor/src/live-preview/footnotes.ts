@@ -11,6 +11,7 @@ import {
 } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { followAnchors } from '../links'
+import { nodesAt } from '../nodes'
 import { noteIndex } from '../wikilink/notes'
 import { pointedAt, shownBeside } from '../wikilink/pointed'
 import { overlaps } from './reveal'
@@ -39,7 +40,7 @@ function partOf(state: EditorState, node: SyntaxNode): FootnotePart | null {
   }
 }
 export function footnoteAt(state: EditorState, pos: number, side: -1 | 0 | 1 = 0): FootnotePart | null {
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, side); node; node = node.parent) {
+  for (const node of nodesAt(state, pos, side)) {
     const part = partOf(state, node)
     if (part) return part
   }

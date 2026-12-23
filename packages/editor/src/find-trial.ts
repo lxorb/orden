@@ -1,7 +1,7 @@
 import { backtracksWildly } from '@orden/markdown/pattern-cost'
 
 export const TRIAL_MS = 300
-export function scanPattern(source: string, flags: string, text: string, lines: boolean): number {
+function scanPattern(source: string, flags: string, text: string, lines: boolean): number {
   const pattern = new RegExp(source, flags)
   const parts = lines ? text.split('\n') : [text]
   let found = 0
@@ -83,7 +83,4 @@ export function trialCost(source: string, flags: string, text: string, lines: bo
   const turn = queue.then(() => once(source, flags, text, lines))
   queue = turn.catch(() => undefined)
   return turn
-}
-export async function quickEnough(source: string, flags: string, text: string, lines: boolean): Promise<boolean> {
-  return (await trialCost(source, flags, text, lines)) !== null
 }

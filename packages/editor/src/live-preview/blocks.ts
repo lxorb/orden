@@ -16,6 +16,7 @@ import { Decoration, type DecorationSet, EditorView, type WidgetType } from '@co
 import { isExternal } from '../external'
 import { fenceCode, fenceLanguage } from '../fence'
 import { mathsOf } from '../markdown/maths'
+import { LISTS } from '../nodes'
 import { readChart } from '@orden/markdown/chart-read'
 import { htmlBlockCard } from '@orden/markdown/html-block'
 import { iframeCard } from '@orden/markdown/web-embed'
@@ -68,6 +69,18 @@ export function equationsOf(state: EditorState): Equations {
   const equations = { numbers, labels }
   counted.set(state.doc, { tree, equations })
   return equations
+}
+function holdsEquations(tree: Tree, from: number, to: number): boolean {
+  let found = false
+  tree.iterate({
+    from,
+    to,
+    enter: (node) => {
+      found ||= node.name === 'BlockMath'
+      return !found && node.type.is('Block')
+    },
+  })
+  return found
 }
 interface Span {
   from: number
@@ -230,7 +243,6 @@ function buildBlocks(state: EditorState, reveals = true): Blocks {
     chosen: chosenFor(state, reveals, out.spans),
   }
 }
-const LISTS = new Set(['BulletList', 'OrderedList'])
 function runIn(parent: SyntaxNode, from: number, to: number): Span {
   const first = parent.childAfter(from - 1)
   const last = parent.childBefore(to + 1)
@@ -323,7 +335,6 @@ function fewer(wanted: Span[]): Span[] {
 }
 function rebuiltAround(value: Blocks, transaction: Transaction, chosen: boolean): Blocks | null {
   const state = transaction.state
-  if (state.facet(numberEquations)) return null
   const oldTree = syntaxTree(transaction.startState)
   const newTree = syntaxTree(state)
   const changes = transaction.changes
@@ -352,8 +363,16 @@ function rebuiltAround(value: Blocks, transaction: Transaction, chosen: boolean)
   const first = regions[0]
   const last = regions[regions.length - 1]
   if (!first || !last) return { ...value, spans, chosen }
+  if (oldTree !== newTree && state.facet(numberEquations)) {
+    const back = changes.invertedDesc
+    const renumbered = regions.some(
+      ({ from, to }) =>
+        holdsEquations(newTree, from, to) || holdsEquations(oldTree, back.mapPos(from, -1), back.mapPos(to, 1)),
+    )
+    if (renumbered) return null
+  }
   const out: Scanned = { ranges: [], spans: [], toc: value.toc }
-  for (const region of regions) scan(state, chosen, region, UNNUMBERED, out)
+  for (const region of regions) scan(state, chosen, region, equationsOf(state), out)
   const kept = spans.filter((span) => !touched(regions, span.from, span.to))
   const all = [...kept, ...out.spans].sort((one, other) => one.from - other.from)
   return {
@@ -379,65 +398,6 @@ function widgetFor(language: string, code: string, index: NoteIndex) {
 }
 const crosses = (spans: readonly Span[], ranges: readonly SelectionRange[]) =>
   spans.some((span) => ranges.some((range) => range.from <= span.to && range.to >= span.from))
-const PROSE = /^[\p{L}\p{N} ,;'"?]*$/u
-const PUNCTUATION = /^[\p{L}\p{N}\p{P}\p{S} ]*$/u
-const BLOCK_MARKS = /[`~|$[\]<>]/
-function insideALine(doc: Text, at: number): boolean {
-  const line = doc.lineAt(at)
-  return /\p{L}/u.test(line.text.slice(0, at - line.from))
-}
-function mayMakeATable(doc: Text, at: number): boolean {
-  const line = doc.lineAt(at)
-  const next = line.number < doc.lines ? doc.line(line.number + 1).text : ''
-  return line.text.includes('|') || next.includes('|')
-}
-function mayMakeAnHtmlBlock(doc: Text, at: number): boolean {
-  return doc.lineAt(at).text.includes('<')
-}
-function mayMoveMaths(doc: Text, at: number): boolean {
-  return doc.lineAt(at).text.includes('$$')
-}
-const LINE_BLOCK = /^[\s>]*(?:!\[\[|\[toc\])/i
-function byALineBlock(doc: Text, at: number): boolean {
-  const line = doc.lineAt(at)
-  const first = Math.max(1, line.number - 1)
-  const last = Math.min(doc.lines, line.number + 1)
-  for (let number = first; number <= last; number++) {
-    if (LINE_BLOCK.test(doc.line(number).text)) return true
-  }
-  return false
-}
-function onlyProse(transaction: Transaction, value: Blocks): boolean {
-  if (value.toc) return false
-  const before = transaction.startState
-  const after = transaction.state.doc
-  const changes = transaction.changes
-  let ordinary = true
-  changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
-    if (!ordinary) return
-    const from = before.doc.lineAt(fromA).from - 1
-    const to = before.doc.lineAt(Math.min(toA, before.doc.length)).to + 1
-    if (value.spans.some((span) => from <= span.to && to >= span.from)) {
-      ordinary = false
-      return
-    }
-    const removed = before.doc.sliceString(fromA, toA)
-    const added = inserted.toString()
-    const written = removed + added
-    if (PROSE.test(added) && (removed === '' || PROSE.test(removed))) {
-      ordinary = removed === '' || insideALine(after, fromB)
-    } else {
-      ordinary = PUNCTUATION.test(written) && !BLOCK_MARKS.test(written) && insideALine(after, fromB)
-    }
-    ordinary =
-      ordinary &&
-      !mayMakeATable(after, fromB) &&
-      !mayMakeAnHtmlBlock(after, fromB) &&
-      !mayMoveMaths(after, fromB) &&
-      !byALineBlock(after, fromB)
-  })
-  return ordinary
-}
 const mapSpans = (spans: readonly Span[], changes: ChangeDesc): Span[] =>
   spans.map((span) => ({
     from: changes.mapPos(span.from, 1),
@@ -480,26 +440,10 @@ export const blockDecorations = StateField.define<Blocks>({
     const held = transaction.state.field(dragging, false) === true
     if (transaction.startState.field(dragging, false) === true && !held) return buildBlocks(transaction.state, chosen)
     if (!transaction.docChanged && !transaction.selection && !reparsed) return value
-    if (held && !transaction.docChanged && !reparsed) return chosen === value.chosen ? value : { ...value, chosen }
-    const was = transaction.startState.selection.ranges
-    const now = transaction.state.selection.ranges
     if (!transaction.docChanged && !reparsed) {
-      if (!crosses(value.spans, was) && !crosses(value.spans, now)) return value
-      return rebuiltAround(value, transaction, chosen) ?? buildBlocks(transaction.state, chosen)
-    }
-    const parsedOn =
-      syntaxTree(transaction.state).length - syntaxTree(transaction.startState).length ===
-      transaction.state.doc.length - transaction.startState.doc.length
-    if (transaction.docChanged && parsedOn && !crosses(value.spans, was) && onlyProse(transaction, value)) {
-      const spans = mapSpans(value.spans, transaction.changes)
-      if (!crosses(spans, now)) {
-        return {
-          decorations: value.decorations.map(transaction.changes),
-          spans,
-          toc: false,
-          chosen,
-        }
-      }
+      if (held) return chosen === value.chosen ? value : { ...value, chosen }
+      const ranges = [...transaction.startState.selection.ranges, ...transaction.state.selection.ranges]
+      if (!crosses(value.spans, ranges)) return value
     }
     return rebuiltAround(value, transaction, chosen) ?? buildBlocks(transaction.state, chosen)
   },

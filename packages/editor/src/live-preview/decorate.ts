@@ -21,7 +21,7 @@ import { emojiFor } from '../emoji'
 import { HEADING_LEVEL, headingNumbersOf, numberHeadings } from '../headings'
 import { fenceCaption, fenceCode, fenceLanguage } from '../fence'
 import { bareHref, bareTarget, hrefOf, linkDestination, linkTitle } from '../links'
-import { enclosingNamed, linkAddress, linkBrackets } from '../nodes'
+import { depthIn, enclosingNamed, linkAddress, linkBrackets } from '../nodes'
 import { tagTitle } from '../tag-press'
 import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
 import { readChart } from '@orden/markdown/chart-read'
@@ -453,7 +453,7 @@ class Decorator {
       this.marks.push(Decoration.mark({ class: 'orden-ordered-mark' }).range(node.from, node.to))
       return
     }
-    this.inlineWidget(node, new BulletWidget(this.depth(node)), false)
+    this.inlineWidget(node, new BulletWidget(depthIn('BulletList', node) - 1), false)
   }
   private taskMarker(node: SyntaxNode) {
     const checked = /x/i.test(this.state.doc.sliceString(node.from, node.to))
@@ -572,11 +572,6 @@ class Decorator {
     while (end < line.to && doc.sliceString(end, end + 1) === ' ') end++
     return end
   }
-  private depth(node: SyntaxNode): number {
-    let depth = 0
-    for (let parent = node.parent; parent; parent = parent.parent) if (parent.name === 'BulletList') depth++
-    return Math.max(depth - 1, 0)
-  }
   private addLineClass(pos: number, className: string) {
     const classes = this.lineClasses.get(pos) ?? new Set<string>()
     classes.add(className)
@@ -621,7 +616,6 @@ const fetchChips = door(async () => {
   chips = await import('./task-chips')
   for (const landed of [...chipsLanded]) landed()
 })
-export const loadTaskChips: () => Promise<void> = fetchChips
 const FIELD = /[📅📆🗓⏳⌛🛫➕✅❌🔺⏫🔼🔽⏬🔁🏁🆔⛔]|::/u
 function chipsFor(line: string): typeof chips {
   if (!FIELD.test(line)) return null

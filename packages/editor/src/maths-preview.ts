@@ -7,6 +7,7 @@ import { drawMaths } from './live-preview/render'
 import { noReveal } from './live-preview/reveal'
 import { ordenMarkdownParser } from './markdown/extensions'
 import { mathsOf } from './markdown/maths'
+import { enclosingNamed } from './nodes'
 
 export interface MathsSpan {
   from: number
@@ -14,11 +15,9 @@ export interface MathsSpan {
   tex: string
   block: boolean
 }
+const MATHS = new Set(['InlineMath', 'BlockMath'])
 function mathsNode(tree: Tree, pos: number): SyntaxNode | null {
-  for (const side of [-1, 1] as const)
-    for (let node: SyntaxNode | null = tree.resolveInner(pos, side); node; node = node.parent)
-      if (node.name === 'InlineMath' || node.name === 'BlockMath') return node
-  return null
+  return enclosingNamed(tree.resolveInner(pos, -1), MATHS) ?? enclosingNamed(tree.resolveInner(pos, 1), MATHS)
 }
 function spanOf(read: (from: number, to: number) => string, node: SyntaxNode | null): MathsSpan | null {
   if (!node) return null

@@ -1,7 +1,7 @@
-export { carryIntoEditors, createEditor, type EditorOptions, editorState, type StateOptions } from './editor'
+export { carryIntoEditors, createEditor, editorState, type StateOptions } from './editor'
 export { HeldState, type StateView } from './held'
 export { parsedOnScreen } from './parse-ahead'
-export { agentsOf, type Peer, peersOf, remoteCarets, setAgents, setPeers } from './carets'
+export { agentsOf, type Peer, remoteCarets, setAgents, setPeers } from './carets'
 export {
   type Caret,
   type DocView,
@@ -28,7 +28,6 @@ export {
   insertHorizontalRule,
   insertMathBlock,
   insertPageBreak,
-  insertTable,
   insertToc,
   setCalloutSign,
   setHeading,
@@ -36,7 +35,6 @@ export {
   toggleBulletList,
   toggleOrderedList,
   toggleQuote,
-  toggleTask,
   toggleTaskList,
   toggleWrap,
 } from './commands'
@@ -89,25 +87,13 @@ export {
 } from './line-door'
 export { pasteHere, pastePlain } from './paste'
 export { editableCellAt, pasteIntoCell } from './table/widget'
-export { CODE_PALETTE, type CodePalette } from './code-theme'
-export { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from './fence-kinds'
-export type { BlockKind, BlockSpan } from './block/span'
+export { CODE_PALETTE } from './code-theme'
+export type { BlockKind } from './block/span'
 export type { BlockShape } from './block/shape'
 export { landed, landOnLine } from './landing'
-export { fenceLanguages } from './languages'
-export { ordenHighlightStyle, ordenEditorTheme } from './theme'
-export { livePreview } from './live-preview'
 export { selectedImage } from './live-preview/image'
-export {
-  type CarriedFiles,
-  type ImageNotes,
-  imageResolver,
-  type ImageResolver,
-  type ImageSink,
-  wordsBesidePicture,
-} from './images'
-export { hrefOf, type LinkPress, linkOpener, modifier as linkModifier } from './links'
-export { type TagOpener } from './tag-press'
+export { type CarriedFiles, wordsBesidePicture } from './images'
+export { type LinkPress, modifier as linkModifier } from './links'
 export {
   type FileDrawing,
   linkNameAt,
@@ -127,8 +113,8 @@ export {
 } from './wikilink/notes'
 export { trustedMarkupEffect } from './markup'
 export { keptCoverEffect } from './live-preview/kept-cover'
-export { focusTitle, intoText, type TitleMount } from './note-title'
-export { type PreviewMount, type PreviewNote } from './wikilink/hover'
+export { intoText } from './note-title'
+export { type PreviewNote } from './wikilink/hover'
 export { renderNote } from './wikilink/preview'
 export { setBlocks, setListScrollbar, type SlashBlock } from './slash'
 export { embedClicks, htmlFrameDocument, loadEmbed } from './web-frame'
@@ -140,7 +126,6 @@ export {
   setHeadingNumbers,
   modeEffects,
   type ModeSettings,
-  parsedFully,
   tooLongToParse,
   setLineHeight,
   setQuietMarks,
@@ -152,13 +137,13 @@ export {
   setSourceMode,
   setSpellcheck,
 } from './modes'
-export { onVimMode, setVim, setVimCommands, type VimCommands, type VimMode } from './vim'
+export { onVimMode, setVim, setVimCommands, type VimMode } from './vim'
 export { flushTableEdits, tableLinkAt, tableMenuAt } from './table/widget'
-export type { TableEntry, TableIcon } from './table/menu'
+export type { TableIcon } from './table/menu'
 export { insertTableToEdit, tableBindings } from './table/keymap'
 export { imageBindings } from './live-preview/image'
 export { itemStartBindings } from './live-preview/item-start'
-export { ordenBindings, ordenKeymap, selectWord, standardBindings, unclaimedKeymap } from './keymap'
+export { ordenBindings, selectWord, standardBindings } from './keymap'
 export {
   type BindingSpec,
   bindings,
