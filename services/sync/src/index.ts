@@ -40,6 +40,7 @@ import {
 import {
   people,
   ownProfile,
+  profileTold,
   presentOwnProfile,
   fillFronts,
   sweepLeftovers,
@@ -239,6 +240,7 @@ app.patch('/v1/me', async (context) => {
   await context.env.DB.prepare('update users set name = ? where id = ?')
     .bind(name || null, who.user.id)
     .run()
+  await profileTold(context.env, who.user)
   return context.json({ user: presentUser({ ...who.user, name: name || null }) })
 })
 app.get('/v1/usage', async (context) => {

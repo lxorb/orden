@@ -80,8 +80,12 @@ class Holder {
   token = $state<string | null>(null)
   private holder = $state.raw<Account | null>(null)
   private held = $state.raw<Held | null>(null)
+  private wishes = $state.raw<readonly Partial<Account>[]>([])
+  private readonly shown = $derived(
+    this.wishes.reduce<Account | null>((user, wish) => user && { ...user, ...wish }, this.holder),
+  )
   get user(): Account | null {
-    return this.holder
+    return this.shown
   }
   set user(next: Account | null) {
     this.holder = next
@@ -106,7 +110,7 @@ class Holder {
     return !this.sessionLookedFor || !this.ownerNow(owner).startsWith(GUEST)
   }
   private hold() {
-    const { token, user } = this
+    const { token, holder: user } = this
     const who = user?.id ?? (this.guest && guestId(this.guest))
     const known = user && { id: user.id, email: user.email, name: user.name }
     this.held = token && who ? { token, who, known } : null
@@ -265,12 +269,15 @@ class Holder {
     this.askLater(saved)
   }
   private async asked(token: string): Promise<boolean> {
+    const newest = this.reading()
     try {
       const who = await api.me(token)
       if (this.token !== token) return true
-      this.signedInAs(token, who)
-      if (!this.user) this.heardNoAccount()
-      else if (!this.settling && storedText(UNSETTLED) === this.user.id) {
+      if (newest()) {
+        this.signedInAs(token, who)
+        if (!this.user) this.heardNoAccount()
+      }
+      if (this.user && !this.settling && storedText(UNSETTLED) === this.user.id) {
         this.settling = true
         unawaited(this.follow(token, this.user.id))
       }
@@ -294,8 +301,15 @@ class Holder {
     return true
   }
   async reread(): Promise<void> {
+    const newest = this.reading()
     const who = this.me && (await api.me(this.me).catch(() => null))
-    if (who?.user) this.user = who.user
+    if (who?.user && newest()) this.user = who.user
+  }
+  private readonly answers = new InOrder()
+  private lastChange: Promise<unknown> = Promise.resolve()
+  private reading(): () => boolean {
+    const newest = this.answers.ask()
+    return () => !this.wishes.length && newest()
   }
   async requestCode() {
     const address = this.email.trim()
@@ -424,11 +438,27 @@ class Holder {
     const leaving = portOf('account.signingOut')
     await (leaving.ok ? leaving.value.signOut() : this.signOut('asked'))
   }
+  async change(work: () => Promise<Partial<Account>>, wish: Partial<Account> = {}) {
+    this.wishes = [...this.wishes, wish]
+    const changed = this.lastChange.then(work)
+    this.lastChange = changed.catch(() => undefined)
+    try {
+      const facts = await changed
+      if (this.holder) this.user = { ...this.holder, ...facts }
+    } finally {
+      this.wishes = this.wishes.filter((one) => one !== wish)
+      this.answers.past()
+      unawaited(this.me ? this.reread() : this.recheck())
+    }
+  }
   async rename(name: string) {
-    if (!this.signIn) return
-    const who = await api.rename(this.signIn, name)
-    if (who.user) this.user = this.user?.id === who.user.id ? { ...this.user, ...who.user } : who.user
-    if (who.guest) this.guest = who.guest
+    const { signIn } = this
+    if (!signIn) return
+    await this.change(async () => {
+      const who = await api.rename(signIn, name)
+      if (who.guest) this.guest = who.guest
+      return who.user ?? {}
+    })
   }
   async loadSpaces() {
     const signIn = this.signIn
@@ -479,6 +509,8 @@ class Holder {
     this.stopResendTimer()
     this.token = null
     this.user = null
+    this.wishes = []
+    this.lastChange = Promise.resolve()
     this.guest = null
     this.settling = false
     this.staying = false

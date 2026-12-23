@@ -281,6 +281,8 @@ describe('the routes', () => {
     expect(told).toEqual(['me'])
     await call(env, `/v2/spaces/${space}/nick`, { method: 'PUT', token: member, body: { nick: 'Lu' } })
     expect(told).toEqual(['me', 'me'])
+    await call(env, '/v1/me', { method: 'PATCH', token: member, body: { name: 'Lucy' } })
+    expect(told).toEqual(['me', 'me', 'me'])
     expect(await mine()).toMatchObject({ availability: 'away' })
     expect(await shown()).toMatchObject({ presence: 'away', status: null })
     await write(member, { availability: 'dnd' })

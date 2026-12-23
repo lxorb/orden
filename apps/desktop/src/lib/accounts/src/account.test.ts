@@ -10,7 +10,10 @@ type Said = [number, unknown] | typeof OFFLINE
 const server = {
   asked: [] as string[],
   body: null as unknown,
-  me: (): Said => [200, US],
+  me: (): Said | Promise<Said> => [200, US],
+  rename: (): Said | Promise<Said> => [200, US],
+  profile: (): Said | Promise<Said> => [200, { profile: {} }],
+  people: (): Said | Promise<Said> => [200, { people: [] }],
   code: (): Said => [200, { resendIn: 30 }],
   verify: (): Said => [200, { token: 'session', ...US }],
   spaces: (): Said | Promise<Said> => [200, { spaces: [], deleted: [] }],
@@ -24,7 +27,9 @@ vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
   server.asked.push(pathname)
   if (typeof init.body === 'string') server.body = JSON.parse(init.body)
   const answers: Record<string, () => Said | Promise<Said>> = {
-    '/v1/me': server.me,
+    '/v1/me': init.method === 'PATCH' ? server.rename : server.me,
+    '/v2/me/profile': server.profile,
+    '/v2/people': server.people,
     '/v1/auth/code': server.code,
     '/v1/auth/verify': server.verify,
     '/v1/spaces': server.spaces,
@@ -147,9 +152,76 @@ test('a new name keeps the picture and the rest of the profile', async () => {
   await account.verify('123456')
   const face = { s: 'a'.repeat(64), l: 'b'.repeat(64) }
   account.user = { ...US.user, avatar: face, bio: 'Writes things' }
-  server.me = () => [200, { user: { ...US.user, name: 'Ada' } }]
+  server.me = () => OFFLINE
+  server.rename = () => [200, { user: { ...US.user, name: 'Ada' } }]
   await account.rename('Ada')
   expect(account.user).toMatchObject({ name: 'Ada', avatar: face, bio: 'Writes things' })
+})
+test('what was asked before a change was done never puts back what it changed', async () => {
+  await account.verify('123456')
+  const answers: ((said: Said) => void)[] = []
+  const held = () => new Promise<Said>((done) => answers.push(done))
+  const asked = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count))
+  const called = (name: string): Said => [200, { user: { ...US.user, name } }]
+  Object.assign(server, { me: held, rename: held })
+  const before = account.reread()
+  await asked(1)
+  const renaming = account.rename('Ada')
+  await asked(2)
+  const during = account.reread()
+  await asked(3)
+  answers[2]?.(called('Old'))
+  await during
+  answers[1]?.(called('Ada'))
+  await renaming
+  answers[0]?.(called('Old'))
+  await before
+  expect(account.user?.name).toBe('Ada')
+  await asked(4)
+  answers[3]?.(called('Ada L.'))
+  await vi.waitFor(() => expect(account.user?.name).toBe('Ada L.'))
+})
+test('a wished availability shows at once, goes when it failed, and is never laid over the next account', async () => {
+  await account.verify('123456')
+  account.user = { ...US.user, availability: 'online' }
+  const answers: ((said: Said) => void)[] = []
+  const asked = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count))
+  server.me = () => OFFLINE
+  server.profile = () => new Promise<Said>((done) => answers.push(done))
+  const { chooseAvailability } = await import('./mine')
+  const choose = (one: 'away' | 'dnd') => chooseAvailability(one).catch(() => undefined)
+  const choices = [choose('away'), choose('dnd')]
+  expect(account.user.availability).toBe('dnd')
+  await asked(1)
+  answers[0]?.(OFFLINE)
+  await choices[0]
+  expect(account.user.availability).toBe('dnd')
+  await asked(2)
+  answers[1]?.(OFFLINE)
+  await choices[1]
+  expect(account.user.availability).toBe('online')
+  void choose('away')
+  await account.signOut()
+  server.verify = () => [200, { token: 'other', ...OTHER }]
+  await account.verify('123456')
+  expect(account.user.id).toBe('u2')
+  expect(account.user.availability).toBeUndefined()
+})
+test('an answer about a person never puts an older one back', async () => {
+  await account.verify('123456')
+  const answers: ((said: Said) => void)[] = []
+  server.people = () => new Promise<Said>((done) => answers.push(done))
+  const called = (name: string): Said => [200, { people: [{ id: 'u2', name }] }]
+  const { people } = await import('./people.svelte')
+  people.of('u2')
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  people.refresh('u2')
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  answers[1]?.(called('New'))
+  await vi.waitFor(() => expect(people.of('u2')?.name).toBe('New'))
+  answers[0]?.(called('Old'))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(people.of('u2')?.name).toBe('New')
 })
 test('an answer about the spaces never puts an older one back', async () => {
   await account.verify('123456')
