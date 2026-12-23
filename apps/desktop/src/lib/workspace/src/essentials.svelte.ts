@@ -208,14 +208,14 @@ async function showEssential(path: string) {
   const ws = workspace
   const held = essentialTab(ws.tabs, path, (paneId) => ws.panes.at(paneId) !== null)
   if (held) {
-    ws.front(held.id)
+    ws.activate(held.id)
     return
   }
   const open = ws.opened.at(path)
   const web = open?.kind === 'web' ? ws.tabHere((one) => one.note === open) : null
   if (web) {
     web.essential = path
-    ws.front(web.id)
+    ws.activate(web.id)
     return
   }
   if (open) {
@@ -239,7 +239,7 @@ export async function keepAsTab(path: string): Promise<string | null> {
     return ws.activeTabId
   }
   held.essential = null
-  ws.front(held.id)
+  ws.activate(held.id)
   return held.id
 }
 export async function openInStrip(path: string, how: OpenHow) {
