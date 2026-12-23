@@ -1,3 +1,4 @@
+import { createSubscriber } from 'svelte/reactivity'
 import type { Event, Message, Meta, Notify, Post, Who } from '@orden/chats'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
@@ -68,6 +69,11 @@ class Store {
   private readonly listeners = new Set<() => void>()
   private readonly arrivals = new Set<(chat: string, messages: readonly Message[]) => void>()
   private readonly namings = new Set<() => void>()
+  private readonly sends = new Set<() => void>()
+  private readonly heardSends = createSubscriber((hear) => {
+    this.sends.add(hear)
+    return () => this.sends.delete(hear)
+  })
   constructor(private readonly on: Grounds) {
     this.files = new ChatFiles(on.server, () => on.me())
   }
@@ -138,7 +144,10 @@ class Store {
     unawaited(this.loadBlocks())
     engine.listen((change) => {
       if (this.here !== here) return
-      if (change.t === 'outbox') heldFiles.stand(engine.rows, change.went)
+      if (change.t === 'outbox') {
+        heldFiles.stand(engine.rows, change.went)
+        for (const hear of this.sends) hear()
+      }
       if (change.t === 'messages') {
         counts.again(change.chat)
         const arrived = change.arrived.filter((one) => !this.hidden.has(one.author))
@@ -428,6 +437,7 @@ class Store {
     return last.body
   }
   owes(message: string): boolean {
+    this.heardSends()
     return this.here?.engine.owes(message) ?? true
   }
   async retry(chat: string, message: string): Promise<void> {

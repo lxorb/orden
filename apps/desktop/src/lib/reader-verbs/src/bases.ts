@@ -2,7 +2,7 @@ import type { Base, Context } from '@orden/bases'
 import { clockOf, queryBase as queried, readBase } from '@orden/bases/agent'
 import { linkContext } from '@orden/bases/links'
 import { said, type Said } from '../../automation/src/api'
-import { insideSpace, until } from '../../platform/src/api'
+import { insideSpace } from '../../platform/src/api'
 import { reachedByOthersIn } from '../../sharing/src/api'
 import { noteWords, seen } from './guarded'
 import { need } from './need'
@@ -11,7 +11,7 @@ import { Refused } from './refused'
 
 export async function rowsStore() {
   const { rows } = await import('../../rows/src/api')
-  await until(() => rows.ready)
+  await rows.readSoon()
   return rows
 }
 export async function contextOf(): Promise<Context> {

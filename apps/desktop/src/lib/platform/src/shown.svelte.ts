@@ -1,4 +1,5 @@
 import { getContext, setContext, untrack } from 'svelte'
+import { inTime } from './timing'
 
 export const SHOWN = Symbol('tab shown')
 export function giveTabShown(shown: () => boolean): void {
@@ -25,4 +26,17 @@ export function whileShown(every: number | (() => number), run: () => void): voi
     untrack(run)
     return () => clearInterval(timer)
   })
+}
+const LONGEST = 2 ** 31 - 1
+export async function until(ready: () => boolean, most = 8000): Promise<boolean> {
+  if (ready()) return true
+  let stop = (): void => undefined
+  const came = new Promise<void>((go) => {
+    stop = $effect.root(() => {
+      $effect(() => {
+        if (ready()) go()
+      })
+    })
+  })
+  return await inTime(came, Math.min(most, LONGEST)).finally(() => stop())
 }

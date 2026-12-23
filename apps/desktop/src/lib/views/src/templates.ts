@@ -12,7 +12,6 @@ import {
   nameOf,
   relativeTo,
   spaceHolding,
-  until,
   samePath,
   shownName,
   within,
@@ -31,7 +30,7 @@ export const homeOf = (file: string | null): Home =>
 async function notesIn(root: string): Promise<{ path: string; relative: string; name: string }[]> {
   if (samePath(root, workspace.activeSpace?.root))
     return workspace.notes.map(({ path, name }) => ({ path, relative: relativeTo(root, path), name }))
-  await until(() => rows.ready)
+  await rows.readSoon()
   return rows
     .of(root)
     .filter((row) => row.kind === 'note')
