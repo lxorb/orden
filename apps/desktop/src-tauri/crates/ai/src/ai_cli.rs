@@ -766,14 +766,6 @@ mod tests {
         assert!(asks.gone("orden-1", now));
         assert!(asks.gone("orden-2", asks.load_of("orden-2")));
     }
-    macro_rules! needs_node {
-        () => {
-            if Command::new("node").arg("--version").output().is_err() {
-                eprintln!("no node here; skipped");
-                return;
-            }
-        };
-    }
     fn fake(tool: Tool, mode: &str, args: &[impl AsRef<std::ffi::OsStr>]) -> Command {
         let mut command = Command::new("node");
         command
@@ -801,7 +793,6 @@ mod tests {
     }
     #[test]
     fn a_second_account_signs_in_and_out_in_a_home_of_its_own() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let home = home::under(dir.path(), Tool::ClaudeCode, "claude-code-2").expect("a home");
         let program = fake_program(dir.path(), Tool::ClaudeCode);
@@ -854,7 +845,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn orden_connects_itself_to_an_agent_once_and_lets_go_only_of_its_own() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let home = dir.path().join("home");
         for one in [".claude", ".codex"] {
@@ -908,7 +898,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn claude_code_answers_line_by_line_with_the_question_on_stdin() {
-        needs_node!();
         let args = args::ask(None, &full_caps()).expect("args");
         let (lines, ended) = heard_all(
             fake(Tool::ClaudeCode, "answer", &args),
@@ -923,7 +912,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_question_without_the_policy_flags_is_refused_by_the_stand_in() {
-        needs_node!();
         let (_, ended) = heard_all(fake(Tool::ClaudeCode, "answer", &["-p"]), "hi", TELLING);
         assert_eq!(ended.code, Some(2));
         assert!(ended.err.contains("asked with tools"));
@@ -954,7 +942,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_stop_ends_the_program_and_everything_it_started() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let pids = dir.path().join("pids");
         let args = args::ask(None, &args::Caps::default()).expect("args");
@@ -982,7 +969,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_run_past_its_time_is_ended_with_its_family() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let pids = dir.path().join("pids");
         let args = args::ask(None, &args::Caps::default()).expect("args");
@@ -997,7 +983,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn the_status_question_is_answered_whole() {
-        needs_node!();
         let claude =
             run_to_end(fake(Tool::ClaudeCode, "answer", args::status(Tool::ClaudeCode)), TELLING)
                 .expect("status");
@@ -1064,7 +1049,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_claude_code_session_answers_turn_after_turn_and_is_told_what_to_use() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let shape = Shape {
             mode: Some(Mode::Plan),
@@ -1106,7 +1090,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_session_stopped_mid_turn_is_interrupted_and_keeps_its_words() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let (claude, heard) = claude_session("slow", Shape::default(), dir.path());
         claude.say(&turn("a long answer please")).expect("said");
@@ -1120,7 +1103,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_session_nobody_talks_to_is_ended_with_its_family() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let pids = dir.path().join("pids");
         let config = dir.path().join("orden-mcp.json");
@@ -1157,7 +1139,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn codex_threads_share_the_app_server_and_stream_their_turns() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let host = codex_host("answer", dir.path());
         let (one, first) = route();
@@ -1204,7 +1185,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn codex_is_steered_and_stopped_mid_turn() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let host = codex_host("slow", dir.path());
         let (output, heard) = route();
@@ -1220,7 +1200,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn codex_s_requests_for_approval_are_declined() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let host = codex_host("approval", dir.path());
         let (output, heard) = route();
@@ -1233,7 +1212,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_thread_with_tools_and_no_token_of_its_own_is_refused_by_the_stand_in() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let host = codex_host("answer", dir.path());
         let (output, heard) = route();
@@ -1279,7 +1257,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_closed_session_s_token_is_refused_and_a_new_mode_or_space_gets_its_own() {
-        needs_node!();
         let lending = Lending::new();
         let (closing, _) = lending.open("s-close", in_thread("close-a"), 0);
         let (other, _) = lending.open("s-other", in_thread("close-b"), 0);
@@ -1296,7 +1273,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_chat_s_token_is_refused_once_its_session_ends_of_itself() {
-        needs_node!();
         let lending = Lending::new();
         let (ending, _) = lending.open("s-end", in_thread("end-a"), 0);
         let (other, _) = lending.open("s-other", in_thread("end-b"), 0);
@@ -1309,7 +1285,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_chat_s_token_is_refused_once_its_page_is_gone() {
-        needs_node!();
         let lending = Lending::new();
         let (leaving, _) = lending.open("s-leave", in_thread("gone-a"), 0);
         lending.asks.page_started("elsewhere");
@@ -1321,7 +1296,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_home_that_is_forgotten_ends_its_own_sessions_alone() {
-        needs_node!();
         let lending = Lending::new();
         let (forgotten, _) = lending.open("s-forgotten", in_thread("home-a"), 0);
         let (other, _) = lending.open("s-other", in_thread("home-b"), 0);
@@ -1360,7 +1334,6 @@ exec node '{}' {name} \"$@\"
     #[cfg(windows)]
     #[test]
     fn every_argument_survives_an_npm_shim() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let shim = |name: &str, tool: &str| {
             let shim = dir.path().join(name);
@@ -1471,7 +1444,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_gemini_session_resumes_its_session_turn_by_turn_and_lends_orden() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let (gemini, heard) = gemini_session("answer", dir.path(), Some(Mode::Full));
         gemini.say(turn("what is a heron")).expect("said");
@@ -1514,7 +1486,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn a_gemini_turn_that_dies_unanswered_ends_the_session_with_its_words() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let (gemini, heard) = gemini_session("crash", dir.path(), None);
         gemini.say(turn("hello")).expect("said");
@@ -1530,7 +1501,6 @@ exec node '{}' {name} \"$@\"
     }
     #[test]
     fn an_interrupted_gemini_turn_ends_stopped() {
-        needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
         let pids = dir.path().join("pids");
         let (output, heard) = route();

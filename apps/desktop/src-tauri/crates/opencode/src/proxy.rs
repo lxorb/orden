@@ -314,19 +314,8 @@ mod tests {
     fn the_real_server_answers_through_the_proxy_and_its_events_never_carry_the_password() {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{mpsc, Arc};
-        let Some(binary) = std::env::var_os("ORDEN_OPENCODE_BIN") else {
-            return;
-        };
-        let dir = tempfile::tempdir().expect("a folder");
-        let dirs = crate::env::Dirs { root: dir.path().join("opencode") };
-        let launch = crate::env::Launch {
-            binary: binary.into(),
-            dirs: dirs.clone(),
-            config: serde_json::json!({ "enabled_providers": [] }),
-            auth: None,
-            orden: None,
-            wrapper: crate::drive::wrapper(),
-        };
+        let (_alone, _dir, launch) = crate::drive::bare();
+        let dirs = launch.dirs.clone();
         let running = host::Running::start(launch).expect("ready");
         let line = running.line.clone();
         let stop = Arc::new(AtomicBool::new(false));

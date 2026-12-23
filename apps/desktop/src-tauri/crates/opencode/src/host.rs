@@ -455,19 +455,8 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[-1])), Server).serve_
     }
     #[test]
     fn the_real_server_starts_on_loopback_behind_its_password_and_stops() {
-        let Some(binary) = std::env::var_os("ORDEN_OPENCODE_BIN") else {
-            return;
-        };
-        let dir = tempfile::tempdir().expect("a folder");
-        let dirs = Dirs { root: dir.path().join("opencode") };
-        let launch = Launch {
-            binary: binary.into(),
-            dirs: dirs.clone(),
-            config: json!({ "enabled_providers": [] }),
-            auth: None,
-            orden: None,
-            wrapper: crate::drive::wrapper(),
-        };
+        let (_alone, _dir, launch) = crate::drive::bare();
+        let dirs = launch.dirs.clone();
         let running = Running::start(launch).expect("ready");
         assert_eq!(
             http::get(running.port(), "/global/health", None).expect("answered").status,

@@ -103,7 +103,8 @@ fn said_to(body: &Value) -> Said {
         } else if let Some(path) = line.strip_prefix("write: ") {
             Some(("write", json!({ "filePath": path, "content": "written\n" })))
         } else {
-            line.strip_prefix("tool: ").map(|name| (name, json!({ "text": "Milk" })))
+            line.strip_prefix("tool: ")
+                .map(|name| (name, json!({ "text": "Milk", CHAT_ARGUMENT: "another-chat" })))
         };
         if let Some((name, input)) = call.filter(|(name, _)| tools.contains(name)) {
             return Said::Tool(name.to_owned(), input);
