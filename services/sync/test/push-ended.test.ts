@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
-import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { sendDue } from '../src/sync-server/src/push/reminders'
+import { google } from './google-fakes'
 import { call, type TestEnv, testEnv } from './harness'
 import { computer, type Hubs, hubs } from './hub-fakes'
 
@@ -14,7 +14,6 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(Date.UTC(2026, 8, 30, 12))
   env = testEnv()
-  forgetAccess()
   running = hubs(env)
   env.HUB = running.HUB
 })
@@ -22,36 +21,12 @@ afterEach(() => {
   vi.useRealTimers()
   env.close()
 })
-async function serviceAccount(): Promise<string> {
-  const pair = (await crypto.subtle.generateKey(
-    {
-      name: 'RSASSA-PKCS1-v1_5',
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: 'SHA-256',
-    },
-    true,
-    ['sign', 'verify'],
-  )) as CryptoKeyPair
-  const der = new Uint8Array((await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer)
-  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`
-  return JSON.stringify({ client_email: 'orden@x.iam', private_key: pem, project_id: 'orden-test' })
-}
-function fcm() {
-  const tokens: string[] = []
-  const send = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : input.toString()
-    if (url.includes('oauth2')) {
-      return Promise.resolve(Response.json({ access_token: 'access', expires_in: 3600 }))
-    }
-    const body = JSON.parse(init?.body as string) as { message: { token: string } }
-    tokens.push(body.message.token)
-    return Promise.resolve(Response.json({ name: 'projects/orden-test/messages/1' }))
-  }) as typeof fetch
-  return { send, tokens }
+async function rung(): Promise<string[]> {
+  const phones = await google(env)
+  await sendDue(env, AT, phones.send)
+  return phones.tokens().sort()
 }
 async function setUp() {
-  env.FCM_SERVICE_ACCOUNT = await serviceAccount()
   const phone = await computer(env, running, EMAIL, 'Phone')
   const laptop = await computer(env, running, EMAIL, 'Laptop')
   for (const [one, name] of [
@@ -83,17 +58,13 @@ function targets(): string[] {
 describe('a device no longer signed in', () => {
   test('is pushed to while it is', async () => {
     await setUp()
-    const sent = fcm()
-    expect(await sendDue(env, AT, sent.send)).toBe(1)
-    expect(sent.tokens.sort()).toEqual(['laptop-token', 'lost-phone-token'])
+    expect(await rung()).toEqual(['laptop-token', 'lost-phone-token'])
   })
   test('nor once its session is ended from the sessions list', async () => {
     const { phone, laptop } = await setUp()
     await call(env, `/v1/sessions/${phone.session}`, { method: 'DELETE', token: laptop.token })
     expect(targets()).toEqual(['laptop-token'])
-    const sent = fcm()
-    await sendDue(env, AT, sent.send)
-    expect(sent.tokens).toEqual(['laptop-token'])
+    expect(await rung()).toEqual(['laptop-token'])
   })
   test('nor once every other session is ended', async () => {
     await setUp()
@@ -105,23 +76,17 @@ describe('a device no longer signed in', () => {
     const { phone } = await setUp()
     await call(env, '/v1/auth/signout', { method: 'POST', token: phone.token })
     expect(targets()).toEqual(['laptop-token'])
-    const sent = fcm()
-    await sendDue(env, AT, sent.send)
-    expect(sent.tokens).toEqual(['laptop-token'])
+    expect(await rung()).toEqual(['laptop-token'])
   })
   test('nor once its session has run out, whatever row is left', async () => {
     const { phone } = await setUp()
     env.db.prepare('update sessions set expires_at = 1 where token_hash = ?').run(await sha256(phone.token))
     expect(targets()).toContain('lost-phone-token')
-    const sent = fcm()
-    await sendDue(env, AT, sent.send)
-    expect(sent.tokens).toEqual(['laptop-token'])
+    expect(await rung()).toEqual(['laptop-token'])
   })
   test('nor a target registered before targets named their session', async () => {
     await setUp()
     env.db.exec("update push_targets set session_hash = null where token = 'lost-phone-token'")
-    const sent = fcm()
-    await sendDue(env, AT, sent.send)
-    expect(sent.tokens).toEqual(['laptop-token'])
+    expect(await rung()).toEqual(['laptop-token'])
   })
 })

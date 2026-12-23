@@ -1,27 +1,13 @@
 import { chatPushOf } from '@orden/chats/push'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { KEPT_AFTER, MOST_REMINDERS, sendChatReminders } from '../src/sync-server-chats/src/chats/reminders'
-import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { chatLogs } from './chat-fakes'
+import { google, type Pushed } from './google-fakes'
 import { call, chatsOn, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 30, 12)
 const MINUTE = 60_000
-async function serviceAccount(): Promise<string> {
-  const pair = (await crypto.subtle.generateKey(
-    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
-    true,
-    ['sign', 'verify'],
-  )) as CryptoKeyPair
-  const der = new Uint8Array((await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer)
-  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`
-  return JSON.stringify({ client_email: 'orden@x.iam', private_key: pem, project_id: 'orden-test' })
-}
-interface Pushed {
-  token: string
-  data: Record<string, string>
-}
 interface Listed {
   id: string
   chat: string
@@ -58,19 +44,12 @@ describe('a chat reminder', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(T0)
     env = testEnv()
-    forgetAccess()
     const logs = chatLogs(env)
     env.CHATS = logs.CHATS
     env.HUB = hubs(env).HUB
-    env.FCM_SERVICE_ACCOUNT = await serviceAccount()
-    pushed = []
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : input.toString()
-      if (url.includes('oauth2')) return Promise.resolve(Response.json({ access_token: 'access', expires_in: 3600 }))
-      const body = JSON.parse(init?.body as string) as { message: Pushed }
-      pushed.push({ token: body.message.token, data: body.message.data })
-      return Promise.resolve(Response.json({ name: 'projects/orden-test/messages/1' }))
-    })
+    const phones = await google(env)
+    pushed = phones.pushed
+    vi.stubGlobal('fetch', phones.send)
     owner = await signIn(env, 'owner@example.com')
     ownerId = (await call(env, '/v1/me', { token: owner })).json.user.id
     space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Thesis' } })).json.space.id

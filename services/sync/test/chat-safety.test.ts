@@ -3,9 +3,9 @@ import { chatListOf, eventsPageOf, statePageOf } from '@orden/chats/wire'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { MOST_BLOCKED, mailReports, sweepReports } from '../src/sync-server-chats/src/chats/safety'
 import { eraseAccount } from '../src/sync-server-engine/src/erase'
-import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import { reachAs } from '../src/sync-server-chats/src/chats/reach'
 import { type ChatSocket, chatLogs, fire, open } from './chat-fakes'
+import { google } from './google-fakes'
 import { call, chatsOn, mail, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { hubs } from './hub-fakes'
 
@@ -19,26 +19,11 @@ const post = (body: string, extra: Record<string, unknown> = {}) => ({
   body,
   ...extra,
 })
-async function serviceAccount(): Promise<string> {
-  const pair = (await crypto.subtle.generateKey(
-    {
-      name: 'RSASSA-PKCS1-v1_5',
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: 'SHA-256',
-    },
-    true,
-    ['sign', 'verify'],
-  )) as CryptoKeyPair
-  const der = new Uint8Array((await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer)
-  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`
-  return JSON.stringify({ client_email: 'orden@x.iam', private_key: pem, project_id: 'orden-test' })
-}
 describe('blocking and reporting in chats', () => {
   let env: TestEnv
   let logs: ReturnType<typeof chatLogs>
   let running: ReturnType<typeof hubs>
-  let pushed: string[]
+  let phones: Awaited<ReturnType<typeof google>>
   let owner: string
   let writer: string
   let reader: string
@@ -96,19 +81,12 @@ describe('blocking and reporting in chats', () => {
     clock = T0
     tick(0)
     env = testEnv()
-    forgetAccess()
     logs = chatLogs(env)
     env.CHATS = logs.CHATS
     running = hubs(env)
     env.HUB = running.HUB
-    env.FCM_SERVICE_ACCOUNT = await serviceAccount()
-    pushed = []
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : input.toString()
-      if (url.includes('oauth2')) return Promise.resolve(Response.json({ access_token: 'access', expires_in: 3600 }))
-      pushed.push((JSON.parse(init?.body as string) as { message: { token: string } }).message.token)
-      return Promise.resolve(Response.json({ name: 'projects/orden-test/messages/1' }))
-    })
+    phones = await google(env)
+    vi.stubGlobal('fetch', phones.send)
     owner = await signIn(env, 'owner@example.com')
     space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Thesis' } })).json.space.id
     await chatsOn(env, owner, space)
@@ -176,7 +154,7 @@ describe('blocking and reporting in chats', () => {
     })
     test('a mention is not pushed, not counted and not poked as one, while everybody else still gets theirs', async () => {
       await says(owner, post('Both of you', { mentions: [who('writer'), who('reader')] }))
-      expect(pushed).toEqual(['reader-chat'])
+      expect(phones.tokens()).toEqual(['reader-chat'])
       expect(pokedOf('writer')).toEqual([])
       expect(pokedOf('reader')).toEqual(['yes'])
       expect((await listedFor(writer))?.mentions).toBe(0)
@@ -184,18 +162,18 @@ describe('blocking and reporting in chats', () => {
     })
     test('a mention of everyone leaves the blocker out too', async () => {
       await says(owner, post('All hands', { mentions: ['everyone'] }))
-      expect(pushed).toEqual(['reader-chat'])
+      expect(phones.tokens()).toEqual(['reader-chat'])
       expect((await listedFor(writer))?.mentions).toBe(0)
     })
     test('a reply to the blocker’s message is not pushed and not counted', async () => {
       const first = post('Draft is up')
       await says(writer, first)
-      pushed.length = 0
+      phones.pushed.length = 0
       await says(owner, post('Reading it', { parent: first.message }))
-      expect(pushed).toEqual([])
+      expect(phones.tokens()).toEqual([])
       expect((await listedFor(writer))?.mentions).toBe(0)
       await says(reader, post('Me too', { parent: first.message }))
-      expect(pushed).toEqual(['writer-chat'])
+      expect(phones.tokens()).toEqual(['writer-chat'])
       expect((await listedFor(writer))?.mentions).toBe(1)
     })
     test('a message that names nobody pokes the others and not the blocker', async () => {
@@ -205,15 +183,15 @@ describe('blocking and reporting in chats', () => {
     })
     test('the other way round nothing changes: the blocked person still hears the blocker', async () => {
       await says(writer, post('Owner?', { mentions: [who('owner')] }))
-      expect(pushed).toEqual(['owner-chat'])
+      expect(phones.tokens()).toEqual(['owner-chat'])
       expect((await listedFor(owner))?.mentions).toBe(1)
     })
     test('once the block is taken off, the next mention arrives again at once', async () => {
       await says(owner, post('Warm', { mentions: [who('writer')] }))
-      pushed.length = 0
+      phones.pushed.length = 0
       await unblock(writer, who('owner'))
       await says(owner, post('Wren?', { mentions: [who('writer')] }))
-      expect(pushed).toEqual(['writer-chat'])
+      expect(phones.tokens()).toEqual(['writer-chat'])
       expect((await listedFor(writer))?.mentions).toBe(1)
     })
     test('a block takes hold at once, in a chat that has just been busy', async () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { MOST_TRIES, sendDue, TRY_AGAIN_AFTER } from '../src/sync-server/src/push/reminders'
 import { forgetAccess } from '../src/sync-server/src/push/fcm'
+import { serviceAccount } from './google-fakes'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
@@ -68,21 +69,6 @@ describe('targets', () => {
   })
 })
 describe('sending', () => {
-  async function serviceAccount() {
-    const pair = (await crypto.subtle.generateKey(
-      {
-        name: 'RSASSA-PKCS1-v1_5',
-        modulusLength: 2048,
-        publicExponent: new Uint8Array([1, 0, 1]),
-        hash: 'SHA-256',
-      },
-      true,
-      ['sign', 'verify'],
-    )) as CryptoKeyPair
-    const der = new Uint8Array((await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer)
-    const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`
-    return JSON.stringify({ client_email: 'orden@x.iam', private_key: pem, project_id: 'orden-test' })
-  }
   test('a due reminder goes to a phone once, as data the app decides on', async () => {
     env.FCM_SERVICE_ACCOUNT = await serviceAccount()
     await register({ kind: 'fcm', token: 'phone-token', zone: ZONE })
