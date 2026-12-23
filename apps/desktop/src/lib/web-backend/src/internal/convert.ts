@@ -87,37 +87,43 @@ export function convertSpace(ws: HoldsSpaces, id: string, told: Told = quiet): P
   turn = mine.catch(() => undefined)
   return mine
 }
-async function begun(space: Space, ws: HoldsSpaces): Promise<string> {
+interface Half {
+  folder: string
+  backup: string
+  why: string
+}
+const noted = (from: string, { folder, backup, why }: Half) =>
+  crate('write_note', { path: joinPath(folder, CONVERTING), content: `${from}\n${backup}\n${why}\n` })
+async function begun(space: Space, ws: HoldsSpaces): Promise<Half> {
   const home = joinPath(await crate<string>('spaces_root'), KEPT_HOME)
   const taken = ws.spaces.filter((one) => one !== space).map((one) => one.name)
-  let [folder, backup]: (string | undefined)[] = []
   for (const { name, path, children } of await keptFolders()) {
     const marker = joinPath(path, CONVERTING)
     const said = await lookThrough(crate, marker)
     if (said.kind === 'unread') throw notRead([marker])
-    const [from, kept] = said.kind === 'text' ? said.text.split('\n') : []
-    if (from === space.root) [folder, backup] = [path, kept]
-    else if (!from || ws.spaces.some((one) => samePath(one.root, from)) || children?.some((one) => one.name === name))
+    const [from, backup = '', why = ''] = said.kind === 'text' ? said.text.split('\n') : []
+    if (from && backup && samePath(from, space.root)) return { folder: path, backup, why }
+    if (!from || ws.spaces.some((one) => samePath(one.root, from)) || children?.some((one) => one.name === name))
       taken.push(name)
     else await crate('delete_folder', { path })
   }
-  if (!folder || !backup) {
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', ' ')
-    backup = await freeIn(joinPath(home, '.backups'), `${space.name} ${stamp}`)
-    while (!folder || (await crate<boolean>('path_taken', { path: folder }))) {
-      const free = freeName(space.name, taken)
-      taken.push(free)
-      folder = joinPath(home, free)
-    }
-    await crate('write_note', { path: joinPath(folder, CONVERTING), content: `${space.root}\n${backup}\n` })
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', ' ')
+  const backup = await freeIn(joinPath(home, '.backups'), `${space.name} ${stamp}`)
+  for (;;) {
+    const free = freeName(space.name, taken)
+    taken.push(free)
+    const half = { folder: joinPath(home, free), backup, why: '' }
+    if (await crate<boolean>('path_taken', { path: half.folder })) continue
+    await noted(space.root, half)
+    return half
   }
-  if (!(await crate<boolean>('path_taken', { path: backup }))) {
-    const part = `${backup}.part`
-    await crate('delete_folder', { path: part })
-    await crate('copy_path', { from: space.root, to: part })
-    await crate('rename_note', { from: part, to: backup })
-  }
-  return folder
+}
+async function backedUp(from: string, backup: string): Promise<void> {
+  if (await crate<boolean>('path_taken', { path: backup })) return
+  const part = `${backup}.part`
+  await crate('delete_folder', { path: part })
+  await crate('copy_path', { from, to: part })
+  await crate('rename_note', { from: part, to: backup })
 }
 async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<boolean> {
   const space = ws.spaces.find((one) => one.id === id)
@@ -125,12 +131,17 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
   const from = space.root
   if ((await keptFrom()).includes(from)) return false
   let into: InternalFolder | null = null
+  let half: Half | null = null
   try {
-    if (whole(await contents(from, VAULT)).every((one) => one.dir)) {
+    const seen = contents(from, VAULT).then(whole)
+    if ((await seen.catch(() => null))?.every((one) => one.dir)) {
       log('warn', `${space.name} stays a folder: it shows no file, as a drive that is not connected does`)
       return false
     }
-    const folder = await begun(space, ws)
+    half = await begun(space, ws)
+    await seen
+    await backedUp(from, half.backup)
+    const { folder } = half
     const name = nameOf(folder)
     const bytes = folderBytes(folder)
     const world = { now: () => Date.now(), key: () => crypto.randomUUID(), foldsCase: foldsCase() }
@@ -149,6 +160,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     await ws.holdingUnder(from, async () => {
       await carry(from, filling, quiet, before)
       filling.close()
+      half = null
       const root = await mountKept(folder, name, from)
       ws.changeSpaces((all) => all.map((one) => (one.id === space.id ? { ...one, name, root } : one)))
       await ws.fileMoved(from, root, 'space')
@@ -161,7 +173,12 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     return true
   } catch (error) {
     log('error', `${space.name} stays a folder: ${String(error)}`)
-    told.failed(String(error))
+    const why = String(error)
+      .replace(/\s+/g, ' ')
+      .replace(/(\.entries[\\/])\S+/g, '$1')
+    if (half?.why === why) return false
+    if (half) await noted(from, { ...half, why }).catch(() => undefined)
+    told.failed(why)
     return false
   } finally {
     into?.close()
