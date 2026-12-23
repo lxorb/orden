@@ -206,7 +206,6 @@ const go = (machine: Machine, gesture: Gesture | null, ...effects: Effect[]): St
 const between = (one: Point, other: Point): number => Math.hypot(one.x - other.x, one.y - other.y)
 const middle = (one: Point, other: Point): Point => ({ x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 })
 const angleOf = (one: Point, other: Point): number => Math.atan2(other.y - one.y, other.x - one.x)
-const pulledTo = (from: Point, to: Point, scale = 1): Point => (between(from, to) * scale > SLOP ? to : from)
 const ring = (from: Point, to: Point): Point[] => [from, { x: to.x, y: from.y }, to, { x: from.x, y: to.y }]
 export function tapped(points: readonly Point[], scale: number): boolean {
   const [first] = points
@@ -446,15 +445,16 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
   if (one?.kind === 'pinch') return onPinch(machine, one, input)
   if (!one || driver?.id !== input.id) return stay(machine)
   const { at, screen } = input
+  const slop = driver.kind === 'mouse' ? SLOP : A_TWITCH
   switch (one.kind) {
     case 'pan': {
-      const pressed = one.pressed && between(one.pressed, screen) <= SLOP ? one.pressed : null
+      const pressed = one.pressed && between(one.pressed, screen) <= slop ? one.pressed : null
       const by = { dx: screen.x - driver.screen.x, dy: screen.y - driver.screen.y }
       return go(machine, { ...one, pressed }, { do: 'pan', ...by })
     }
     case 'drag':
     case 'resize': {
-      const to = between(one.screen, screen) > SLOP ? at : one.from
+      const to = between(one.screen, screen) > slop ? at : one.from
       return go(machine, { ...one, dx: to.x - one.from.x, dy: to.y - one.from.y })
     }
     case 'band': {
@@ -476,14 +476,14 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
     case 'lasso':
       return go(machine, { ...one, points: one.box ? ring(one.from, at) : [...one.points, at] })
     case 'armed':
-      if (between(screen, one.screen) <= SLOP) return stay(machine)
+      if (between(screen, one.screen) <= slop) return stay(machine)
       return go(
         machine,
         { kind: 'lasso', from: one.at, points: [one.at, at], box: false, cards: true },
         { do: 'unmenu' },
       )
     case 'ink':
-      return go(machine, { ...one, to: pulledTo(one.from, at, context.scale) })
+      return go(machine, { ...one, to: between(one.from, at) * context.scale > slop ? at : one.from })
   }
 }
 function onPinch(machine: Machine, one: Of<'pinch'>, input: Move): Step {

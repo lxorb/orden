@@ -230,6 +230,17 @@ describe('what a gesture writes', () => {
   })
 })
 
+test.each([
+  ['mouse', 3, 4],
+  ['pen', 6, 7],
+  ['touch', 6, 7],
+] as const)('a tap of a %s may wobble by %i px, and %i are a move', (pointer, still, far) => {
+  const where = context({ picked: ['a'] })
+  for (const hit of [{ node: 'a' }, { ink: 'inside' }] as const) {
+    const after = (by: number) => play([down({ pointer, ...on(hit) }), move(at(by)), up(at(by))], where).verbs
+    expect([after(still).includes('write'), after(far).includes('write')]).toEqual([false, true])
+  }
+})
 describe('a pan', () => {
   test.each([
     ['Space', down(on({ node: 'a' })), 'select', spaced],
