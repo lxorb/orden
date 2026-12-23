@@ -112,7 +112,7 @@
 
 {#snippet itemColumn()}
   {#if ui.editing}
-    {#key ui.editing.id ?? 'new'}
+    {#key ui.editing}
       <ItemEdit {ui} />
     {/key}
   {:else if item && (page === 'items' || flagged)}

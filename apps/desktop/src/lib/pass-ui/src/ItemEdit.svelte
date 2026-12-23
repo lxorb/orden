@@ -3,7 +3,7 @@
   import type { Alias, Card, Content, Custom, FieldKind, Identity, Login, SshKey, Wifi } from '@orden/pass/types'
   import { normalizeUrl } from '@orden/pass/urls'
   import { untrack } from 'svelte'
-  import { Cross, message } from '../../ui-kit/src/api'
+  import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import {
     type AliasAsk,
@@ -22,6 +22,7 @@
   import AliasEdit from './AliasEdit.svelte'
   import AttachmentsEdit from './AttachmentsEdit.svelte'
   import CardEdit from './CardEdit.svelte'
+  import { Doing } from './doing.svelte'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
   import FieldsEdit from './FieldsEdit.svelte'
@@ -30,38 +31,19 @@
   import OtherEdit from './OtherEdit.svelte'
 
   const { ui }: { ui: PassUi } = $props()
-  let source: Editing | null = null
-  let id = $state<string | null>(null)
-  let draft = $state<Content>(blank('note'))
-  let vault = $state('')
-  let folder = $state<string | null>(null)
-  let placed: Pick<Editing, 'vault' | 'folder'> = { vault: '', folder: null }
-  let written: Content = blank('note')
-  let baseline = $state('')
-  let saving = $state(false)
-  let error = $state<string | null>(null)
+  const source: Editing = untrack(() => ui.editing) ?? { id: null, content: blank('note'), vault: '', folder: null }
+  let id = $state(source.id)
+  let draft = $state($state.snapshot(source.content))
+  let vault = $state(source.vault)
+  let folder = $state(source.folder)
+  let placed: Pick<Editing, 'vault' | 'folder'> = source
+  let written = source.content
   let adding = $state.raw<Picked[]>([])
   let removing = $state.raw<string[]>([])
   let aliasAsk = $state.raw<AliasAsk | null>(null)
+  const doing = new Doing()
   const keyOf = () => JSON.stringify([draft, vault, folder, adding.map((one) => one.name), removing])
-  $effect.pre(() => {
-    const now = ui.editing
-    if (!now || now === source) return
-    source = now
-    untrack(() => {
-      id = now.id
-      written = $state.snapshot(now.content)
-      draft = structuredClone(written)
-      vault = now.vault
-      folder = now.folder
-      placed = now
-      adding = []
-      removing = []
-      aliasAsk = null
-      baseline = keyOf()
-      error = null
-    })
-  })
+  const baseline = untrack(keyOf)
   const changed = $derived(keyOf() !== baseline)
   $effect(() => {
     ui.dirty = changed
@@ -76,9 +58,9 @@
   ])
   const isNew = $derived(id === null)
   const kept = $derived(pass.items.find((one) => one.id === id)?.attachments ?? [])
-  const canSave = $derived(draft.title.trim() !== '' && vault !== '' && !saving)
+  const canSave = $derived(draft.title.trim() !== '' && vault !== '' && !doing.busy)
   function touched() {
-    error = null
+    doing.wrong = ''
   }
   function cleaned(content: Content): Content {
     const title = content.title.trim()
@@ -88,40 +70,31 @@
       .filter((one) => one.url !== '')
     return { ...content, title, websites }
   }
-  async function save() {
-    if (!ui.editing || !canSave) return
-    saving = true
-    error = null
-    try {
-      const content = cleaned($state.snapshot(draft))
-      const place = { vault, folder }
-      if (id === null) placed = place
-      let item =
-        id !== null
-          ? await pass.update(id, (now) => mergedFields(written, content, now))
-          : content.kind === 'alias' && aliasAsk
-            ? await createdAlias(aliasAsk, vault, content, folder)
-            : await pass.create(vault, content, folder)
-      id = item.id
-      written = content
-      if (placed.vault !== place.vault || placed.folder !== place.folder) {
-        await pass.move([id], place.vault, place.folder)
-        placed = place
-      }
-      for (const file of removing) {
-        item = await pass.detach(id, file)
-        removing = removing.filter((one) => one !== file)
-      }
-      for (const file of adding) {
-        item = await pass.attach(id, file)
-        adding = adding.filter((one) => one !== file)
-      }
-      ui.edited(item)
-    } catch (failure) {
-      error = message(failure, 'The item could not be saved.')
-    } finally {
-      saving = false
+  async function saved() {
+    const content = cleaned($state.snapshot(draft))
+    const place = { vault, folder }
+    if (id === null) placed = place
+    let item =
+      id !== null
+        ? await pass.update(id, (now) => mergedFields(written, content, now))
+        : content.kind === 'alias' && aliasAsk
+          ? await createdAlias(aliasAsk, vault, content, folder)
+          : await pass.create(vault, content, folder)
+    id = item.id
+    written = content
+    if (placed.vault !== place.vault || placed.folder !== place.folder) {
+      await pass.move([id], place.vault, place.folder)
+      placed = place
     }
+    for (const file of removing) {
+      item = await pass.detach(id, file)
+      removing = removing.filter((one) => one !== file)
+    }
+    for (const file of adding) {
+      item = await pass.attach(id, file)
+      adding = adding.filter((one) => one !== file)
+    }
+    if (ui.editing === source) ui.edited(item)
   }
   function cancel() {
     void ui.leave().then((left) => {
@@ -141,7 +114,7 @@
   class="edit"
   onsubmit={(event) => {
     event.preventDefault()
-    void save()
+    if (canSave) void doing.run(saved, 'The item could not be saved.')
   }}
   {onkeydown}
 >
@@ -171,13 +144,13 @@
         />
       </div>
     {/if}
-    <button type="submit" class="orden-button save" disabled={!canSave} aria-busy={saving}>
+    <button type="submit" class="orden-button save" disabled={!canSave} aria-busy={doing.busy}>
       {isNew ? 'Create' : 'Save'}
     </button>
   </div>
 
   <div class="body" data-scrolls>
-    {#if error}<p class="pass-wrong" role="alert">{error}</p>{/if}
+    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
 
     <EditCard>
       <EditField label="Title" bind:value={draft.title} big placeholder="Untitled" oninput={touched} />

@@ -52,6 +52,20 @@ describe('editing an item', () => {
     expect(changed?.content.title).toBe('Mail at work')
     expect(changed?.rev).toBeGreaterThan(made.rev)
   })
+  test('an item saved late leaves the new one begun after it alone', async () => {
+    const ui = new PassUi(null)
+    await ui.newItem(blank('login'))
+    shownWith(ui)
+    typed(target.querySelector('input.is-big'), 'First')
+    target.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+    ui.dirty = false
+    await ui.newItem(blank('note'))
+    const second = ui.editing
+    await vi.waitFor(() => expect(pass.items.some((one) => one.content.title === 'First')).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(second).not.toBeNull()
+    expect(ui.editing).toBe(second)
+  })
   test('leaves an item where it was moved to meanwhile, and what else was changed in it', async () => {
     const made = await pass.create(pass.vaults[0]?.id ?? '', { ...blank('login'), title: 'Lease', password: 'old' })
     const ui = new PassUi(null)
