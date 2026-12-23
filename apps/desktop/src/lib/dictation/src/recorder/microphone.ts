@@ -27,10 +27,19 @@ export interface Microphone {
   readonly type: string
   stop(): Promise<void>
 }
-export async function listen(piece: (blob: Blob, type: string) => void, full?: () => void): Promise<Microphone> {
+type Hand = (blob: Blob, type: string) => void
+export async function listen(piece: Hand, full?: () => void): Promise<Microphone> {
   const type = bestContainer()
   if (type === null) throw new Error('this build cannot record')
   const stream = await openMicrophone()
+  try {
+    return listening(stream, type, piece, full)
+  } catch (error) {
+    closeMicrophone(stream)
+    throw error
+  }
+}
+function listening(stream: MediaStream, type: string, piece: Hand, full?: () => void): Microphone {
   const recorder = new MediaRecorder(stream, type ? { mimeType: type } : {})
   const typeNow = () => recorder.mimeType || type || 'audio/webm'
   let held = 0
@@ -51,12 +60,15 @@ export async function listen(piece: (blob: Blob, type: string) => void, full?: (
       return typeNow()
     },
     stop: async () => {
-      if (recorder.state !== 'inactive')
-        await new Promise<void>((done) => {
-          recorder.onstop = () => done()
-          recorder.stop()
-        })
-      closeMicrophone(stream)
+      try {
+        if (recorder.state !== 'inactive')
+          await new Promise<void>((done) => {
+            recorder.onstop = () => done()
+            recorder.stop()
+          })
+      } finally {
+        closeMicrophone(stream)
+      }
     },
   }
 }

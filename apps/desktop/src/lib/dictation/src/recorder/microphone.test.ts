@@ -57,6 +57,15 @@ describe('a recording that grows past what one may hold', () => {
     expect(tracks.stopped).toBe(1)
   })
 })
+test('a microphone whose recorder does not start is closed again', async () => {
+  stubbed()
+  const start = vi.spyOn(FakeRecorder.prototype, 'start').mockImplementation(() => {
+    throw new Error('not supported')
+  })
+  await expect(listen(() => undefined)).rejects.toThrow('not supported')
+  start.mockRestore()
+  expect(tracks.stopped).toBe(1)
+})
 test('a microphone that opens after the wait for it was given up is closed again', async () => {
   vi.useFakeTimers()
   stubbed()

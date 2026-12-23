@@ -1,40 +1,66 @@
 import { sayNotice, unawaited } from '@orden/contracts'
-import { holdIfFree, locksWork, log, nameOf, readText } from '../../../platform/src/api'
+import { account } from '../../../accounts/src/api'
+import { joinPath, log, nameOf, readText, spaceHolding } from '../../../platform/src/api'
+import { canWriteAt } from '../../../sharing/src/api'
 import { replaceInNotes, storeBeside, workspace } from '../../../workspace/src/api'
 import { extensionOf, recordingName } from './container'
 import { mayRecordInto } from './note'
-import { type Piece, pieces } from './pieces'
-import { turnOf, UNSAVED } from './take'
+import { type Piece, pieces, whoRecords } from './pieces'
+import { own, UNSAVED } from './take'
 import { embedFor } from './transcript'
 
 export async function finish(id: string, place?: (embed: string) => void): Promise<void> {
   const held = await pieces.of(id)
   const last = held.at(-1)
   const bytes = await new Blob(held.map((one) => one.bytes)).arrayBuffer()
-  if (!last || !bytes.byteLength || (await kept(last, bytes, place))) await pieces.drop(id)
+  if (last && bytes.byteLength) await keep(last, bytes, place)
+  await pieces.drop(id)
 }
-async function kept({ into, started, type }: Piece, bytes: ArrayBuffer, place?: (embed: string) => void) {
-  const file = await storeBeside(bytes, into, recordingName(new Date(started), extensionOf(type)))
+async function keep({ into, started, type }: Piece, bytes: ArrayBuffer, place?: (embed: string) => void) {
+  const name = recordingName(new Date(started), extensionOf(type))
+  const there = (await workspace.noteText(into)) !== null
+  const stays = canWriteAt(into) && (there || !!spaceHolding(workspace.spaces, into))
+  const open = workspace.activeSpace
+  if (!stays && (!open || !canWriteAt(open.root))) throw new Error(UNSAVED)
+  const file = await storeBeside(bytes, stays || !open ? into : joinPath(open.root, name), name)
   if (!file) throw new Error(UNSAVED)
   unawaited(workspace.loadTree())
-  if (!mayRecordInto(into) || (await workspace.noteText(into)) === null) {
+  if (!there || !mayRecordInto(into)) {
     sayNotice(`Saved to ${nameOf(file)}`)
-    return true
+    return
   }
   const embed = embedFor(nameOf(file))
-  place?.(embed)
+  try {
+    place?.(embed)
+  } catch (error) {
+    log('warn', `a recording goes to the end of its note: ${String(error)}`)
+  }
   const make = (now: string) => (now.includes(embed) ? now : `${now}\n${embed}\n`)
   const how = { anyFile: true, throughLocks: true, undoable: !place }
-  if (!(await replaceInNotes(workspace, [{ path: into, make }], how))) throw new Error(UNSAVED)
-  return (await readText(into))?.includes(embed) === true
+  const written = await replaceInNotes(workspace, [{ path: into, make }], how)
+  if (!written || !(await readText(into))?.includes(embed)) throw new Error(UNSAVED)
 }
 export async function finishLeft(): Promise<void> {
-  if (!(await locksWork())) return
-  for (const id of await pieces.recordings()) {
-    const letGo = await holdIfFree(turnOf(id))
-    if (!letGo) continue
+  await account.looked
+  const who = whoRecords()
+  if (who === undefined) return
+  for (const id of await pieces.recordings(who)) {
+    if (whoRecords() !== who) return
+    const owner = await own(id)
+    if (owner === 'taken') continue
+    if (owner.by === 'page') log('info', 'without locks this page finishes what was left')
     await finish(id)
       .catch((error: unknown) => log('warn', `a recording left behind waits: ${String(error)}`))
-      .finally(letGo)
+      .finally(owner.letGo)
   }
 }
+export async function dropOf(user: string): Promise<void> {
+  try {
+    for (const id of await pieces.recordings(user)) await pieces.drop(id)
+  } catch (error) {
+    log('warn', `a deleted account's recordings were not dropped: ${String(error)}`)
+  }
+}
+account.forgetWithSession((_kept, accountGone, user) => {
+  if (accountGone && user) unawaited(dropOf(user))
+})
