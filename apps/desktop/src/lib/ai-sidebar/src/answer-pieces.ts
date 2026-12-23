@@ -1,26 +1,14 @@
 const AT_ONCE = 40_000
 const PIECE = 6_000
 const AT_A_STEP = 2
-type Later = (run: () => void) => () => void
-const soon: Later = (run) => {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const frame = requestAnimationFrame(() => (timer = setTimeout(run, 0)))
-  return () => {
-    cancelAnimationFrame(frame)
-    clearTimeout(timer)
-  }
-}
 interface Drawing {
   node: HTMLElement
   pieces: Node[][]
   next: number
   box?: Element | null
 }
-interface Turn {
-  drawings: Set<Drawing>
-  stop: (() => void) | null
-}
-const turns = new Map<Later, Turn>()
+const drawings = new Set<Drawing>()
+let going = false
 function scrollerOf(node: Element): Element | null {
   for (let at = node.parentElement; at; at = at.parentElement) {
     if (/(auto|scroll)/.test(getComputedStyle(at).overflowY)) return at
@@ -71,22 +59,23 @@ function step(drawings: readonly Drawing[]): void {
     box.scrollTop += grew
   }
 }
-function schedule(later: Later): void {
-  const turn = turns.get(later)
-  if (!turn || turn.stop) return
-  turn.stop = later(() => {
-    turn.stop = null
-    const now = [...turn.drawings].slice(0, AT_A_STEP)
-    step(now)
-    for (const one of now) {
-      turn.drawings.delete(one)
-      if (one.next < one.pieces.length) turn.drawings.add(one)
-    }
-    if (turn.drawings.size) schedule(later)
-    else turns.delete(later)
-  })
+function goOn(): void {
+  if (going || !drawings.size) return
+  going = true
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      going = false
+      const now = [...drawings].slice(0, AT_A_STEP)
+      step(now)
+      for (const one of now) {
+        drawings.delete(one)
+        if (one.next < one.pieces.length) drawings.add(one)
+      }
+      goOn()
+    }),
+  )
 }
-export function drawInPieces(node: HTMLElement, html: string, later: Later = soon): () => void {
+export function drawInPieces(node: HTMLElement, html: string): () => void {
   if (html.length <= AT_ONCE) {
     node.innerHTML = html
     return () => undefined
@@ -97,15 +86,7 @@ export function drawInPieces(node: HTMLElement, html: string, later: Later = soo
   node.replaceChildren(...(pieces[0] ?? []))
   if (pieces.length < 2) return () => undefined
   const drawing: Drawing = { node, pieces, next: 1 }
-  const turn = turns.get(later) ?? { drawings: new Set<Drawing>(), stop: null }
-  turns.set(later, turn)
-  turn.drawings.add(drawing)
-  schedule(later)
-  return () => {
-    turn.drawings.delete(drawing)
-    if (turn.drawings.size || !turn.stop) return
-    turn.stop()
-    turn.stop = null
-    turns.delete(later)
-  }
+  drawings.add(drawing)
+  goOn()
+  return () => void drawings.delete(drawing)
 }

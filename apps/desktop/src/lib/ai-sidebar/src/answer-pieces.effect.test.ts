@@ -1,22 +1,16 @@
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { drawInPieces } from './answer-pieces'
 
-function steps() {
-  const waiting: (() => void)[] = []
-  return {
-    later: (run: () => void) => {
-      waiting.push(run)
-      return () => void waiting.splice(waiting.indexOf(run), 1)
-    },
-    run: () => {
-      let ran = 0
-      while (waiting.length) {
-        waiting.shift()?.()
-        ran++
-      }
-      return ran
-    },
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
+function run() {
+  let ran = 0
+  while (vi.getTimerCount()) {
+    vi.runOnlyPendingTimers()
+    vi.runOnlyPendingTimers()
+    ran++
   }
+  return ran
 }
 const long = Array.from(
   { length: 400 },
@@ -25,8 +19,7 @@ const long = Array.from(
 test('a long answer shows its end first, then the rest above it, piece by piece, as it was', () => {
   expect(long.length).toBeGreaterThan(50_000)
   const node = document.createElement('div')
-  const { later, run } = steps()
-  drawInPieces(node, long, later)
+  drawInPieces(node, long)
   expect(node.textContent).toContain('Part 399')
   expect(node.textContent).not.toContain('Part 0 ')
   expect(node.textContent.length).toBeLessThan(12_000)
@@ -35,11 +28,12 @@ test('a long answer shows its end first, then the rest above it, piece by piece,
 })
 test('a long answer let go, or drawn again, draws no more of the old one', () => {
   const node = document.createElement('div')
-  const { later, run } = steps()
-  const stop = drawInPieces(node, long, later)
+  const stop = drawInPieces(node, long)
+  const shown = node.innerHTML
   stop()
-  expect(run()).toBe(0)
-  drawInPieces(node, '<p>Egrets.</p>', later)
+  run()
+  expect(node.innerHTML).toBe(shown)
+  drawInPieces(node, '<p>Egrets.</p>')
   expect(node.innerHTML).toBe('<p>Egrets.</p>')
 })
 test('long answers drawn at once above the screen keep the reader where they were, and measure their list once a step', () => {
@@ -69,12 +63,10 @@ test('long answers drawn at once above the screen keep the reader where they wer
     node.getBoundingClientRect = () => ({ top: seen, height: 0 }) as DOMRect
   }
   box.getBoundingClientRect = () => ({ top: 0 }) as DOMRect
-  const alone = steps()
-  drawInPieces(document.createElement('div'), long, alone.later)
-  const stepsOfOne = alone.run()
-  const { later, run } = steps()
-  drawInPieces(first, long, later)
-  drawInPieces(second, long, later)
+  drawInPieces(document.createElement('div'), long)
+  const stepsOfOne = run()
+  drawInPieces(first, long)
+  drawInPieces(second, long)
   const ran = run()
   expect(ran).toBe(stepsOfOne)
   expect(reads).toBe(2 * ran)
@@ -83,7 +75,7 @@ test('long answers drawn at once above the screen keep the reader where they wer
   expect(height - top).toBe(600)
   seen = 100
   top = 0
-  drawInPieces(first, long, later)
+  drawInPieces(first, long)
   run()
   expect(top).toBe(0)
   box.remove()

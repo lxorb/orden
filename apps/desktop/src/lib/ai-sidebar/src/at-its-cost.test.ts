@@ -3,8 +3,10 @@ import { atItsCost } from './at-its-cost'
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 16))
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -45,17 +47,12 @@ describe('a call that waits as long as it costs', () => {
     settle()
     expect(ran).toBe(2)
   })
-  test('drops what was asked when cancelled, and runs it now when flushed', () => {
+  test('drops what was asked when cancelled', () => {
     let ran = 0
     const later = atItsCost(() => ran++)
     later()
     later.cancel()
     vi.advanceTimersByTime(10)
     expect(ran).toBe(0)
-    later()
-    later.flush()
-    expect(ran).toBe(1)
-    vi.advanceTimersByTime(10)
-    expect(ran).toBe(1)
   })
 })

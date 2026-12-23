@@ -88,22 +88,20 @@ export function slides(node: HTMLElement, said: Slides) {
     finger = null
     if (sliding) settle()
   }
-  node.addEventListener('wheel', onWheel, { passive: false })
-  node.addEventListener('pointerdown', onDown)
-  node.addEventListener('pointermove', onMove)
-  node.addEventListener('pointerup', onUp)
-  node.addEventListener('pointercancel', onUp)
+  const heard = new AbortController()
+  const { signal } = heard
+  node.addEventListener('wheel', onWheel, { passive: false, signal })
+  node.addEventListener('pointerdown', onDown, { signal })
+  node.addEventListener('pointermove', onMove, { signal })
+  node.addEventListener('pointerup', onUp, { signal })
+  node.addEventListener('pointercancel', onUp, { signal })
   return {
     update(next: Slides) {
       ways = next
     },
     destroy() {
       clearTimeout(timer)
-      node.removeEventListener('wheel', onWheel)
-      node.removeEventListener('pointerdown', onDown)
-      node.removeEventListener('pointermove', onMove)
-      node.removeEventListener('pointerup', onUp)
-      node.removeEventListener('pointercancel', onUp)
+      heard.abort()
     },
   }
 }
