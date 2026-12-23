@@ -52,6 +52,20 @@ describe('editing an item', () => {
     expect(changed?.content.title).toBe('Mail at work')
     expect(changed?.rev).toBeGreaterThan(made.rev)
   })
+  test('leaves an item where it was moved to meanwhile', async () => {
+    const made = await pass.create(pass.vaults[0]?.id ?? '', { ...blank('note'), title: 'Lease' })
+    const ui = new PassUi(null)
+    await ui.edit(made.id)
+    shownWith(ui)
+    typed(target.querySelector('input.is-big'), 'Lease 2027')
+    const work = await pass.createVault({ name: 'Work' })
+    await pass.move([made.id], work.id)
+    await saved(ui)
+    expect(pass.items.find((one) => one.id === made.id)).toMatchObject({
+      vault: work.id,
+      content: { title: 'Lease 2027' },
+    })
+  })
   test('says a 2FA secret it cannot read', async () => {
     const ui = new PassUi(null)
     await ui.newItem(blank('login'))
