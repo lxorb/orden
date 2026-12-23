@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dropOver, Facts, prompt, arrive, viewport } from '../../../ui-kit/src/api'
+  import { Facts, prompt, arrive, Reorder } from '../../../ui-kit/src/api'
   import { invoke } from '../../../platform/src/api'
   import HostDetail from './HostDetail.svelte'
   import HostMark from './HostMark.svelte'
@@ -30,26 +30,12 @@
     if (made) chosen = made.id
   }
   const move = (id: string, to: number) => void remote.keep((kept, hosts) => moved(kept, hosts, id, to))
+  const reorder = new Reorder(move)
   async function openConfig() {
     problem = ''
     await invoke('remote_config_open').catch((error: unknown) => {
       problem = String(error)
     })
-  }
-  let dragging = $state<string | null>(null)
-  let dropAt = $state<number | null>(null)
-  const below = $derived(dropAt !== null && remote.hosts.findIndex((one) => one.id === dragging) < dropAt)
-  function over(event: DragEvent, at: number) {
-    if (dragging === null || dragging === remote.hosts[at]?.id) return
-    event.preventDefault()
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    dropAt = at
-  }
-  function dropped(event: DragEvent, at: number) {
-    event.preventDefault()
-    if (dragging !== null) move(dragging, at)
-    dragging = null
-    dropAt = null
   }
 </script>
 
@@ -61,28 +47,10 @@
       {:else}
         <SessionsCard />
         {#if remote.hosts.length}<h3>Hosts</h3>{/if}
-        <div class="card">
+        <div class="card" use:reorder.list>
           {#each remote.hosts as one, at (one.id)}
             {@const about = [one.detail, one.group].filter(Boolean)}
-            <div
-              class="orden-setting row"
-              class:landing={dropAt === at}
-              class:below
-              role="group"
-              aria-label={one.name}
-              draggable={!viewport.touch}
-              ondragstart={(event) => {
-                event.dataTransfer?.setData('text/plain', one.id)
-                dragging = one.id
-              }}
-              use:dropOver={(event) => over(event, at)}
-              ondragleave={() => (dropAt = null)}
-              ondragend={() => {
-                dragging = null
-                dropAt = null
-              }}
-              ondrop={(event) => dropped(event, at)}
-            >
+            <div class="orden-setting" role="group" aria-label={one.name} use:reorder.row={one.id}>
               <button class="open" onclick={() => (chosen = one.id)}>
                 <HostMark colour={one.colour} />
                 <span class="name">
@@ -110,7 +78,7 @@
               </button>
             </div>
           {/each}
-          <button class="orden-setting row add" onclick={() => void add()}>
+          <button class="orden-setting add" onclick={() => void add()}>
             <span class="orden-setting-mark plus" aria-hidden="true"
               ><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg></span
             >
@@ -148,6 +116,9 @@
     font-size: var(--text-xs);
     color: var(--muted);
   }
+  .remote :global([data-reorder]) {
+    --drop-edge: 0px;
+  }
   .open {
     flex: 1;
     min-width: 0;
@@ -176,11 +147,5 @@
     stroke-width: 1.6;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  .row.landing {
-    box-shadow: inset 0 2px 0 var(--accent);
-  }
-  .row.landing.below {
-    box-shadow: inset 0 -2px 0 var(--accent);
   }
 </style>

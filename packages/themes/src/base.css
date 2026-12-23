@@ -591,6 +591,7 @@ select option {
   min-height: var(--row-height-sm);
 }
 [data-reorder] {
+  --drop-edge: -1px;
   position: relative;
 }
 [data-reorder][data-carried] {
@@ -611,10 +612,10 @@ select option {
   pointer-events: none;
 }
 [data-reorder][data-drop='before']::after {
-  top: -1px;
+  top: var(--drop-edge);
 }
 [data-reorder][data-drop='after']::after {
-  bottom: -1px;
+  bottom: var(--drop-edge);
 }
 .orden-row.is-tall {
   min-height: var(--row-height-lg);
