@@ -135,6 +135,22 @@ def notes_sync_both_ways() -> None:
         page.wait_for(f"{held} === {json.dumps(has)}", f"{name} on the bar", 15)
         check(page.evaluate("!!document.activeElement?.closest('.cm-content')"), f"{name} on the bar took the focus from the note")
     check(until(120, lambda: "plover" in server_notes()["Heron.md"], 3), "the word typed on the phone never reached the server")
+def a_suggested_note_is_linked() -> None:
+    heron()
+    page = PHONE.page
+    if keys_come(5) is None:
+        across, down = phone_kit.screen()
+        page.touch(across // 3, down * 3 // 4, "the long note")
+        if keys_come(15) is None:
+            raise SystemExit("the keyboard never came up over the long note")
+    adb("shell", "input", "text", "%s[[Alph")
+    row = ".cm-tooltip-autocomplete li"
+    page.shows(row, "a note to link")
+    PHONE.shot("link")
+    low, bar = page.evaluate("['.cm-tooltip-autocomplete', '.orden-bar.docked'].map((one) => document.querySelector(one).getBoundingClientRect()).map(({ top, bottom }, at) => at ? top : bottom)")
+    check(low <= bar + 1, f"the notes to link end at {low}, the bar starts at {bar}")
+    page.press(row)
+    page.wait_for(f"{WS}.active?.doc?.includes('[[Alpha]]')", "the link written", 15)
 def a_table_holds_still_under_the_finger() -> None:
     shows(SPACE)
     page = PHONE.page
@@ -423,6 +439,7 @@ def steps(worker: harness.Worker) -> None:
     for step in (
         fields_stand_above_the_keyboard,
         notes_sync_both_ways,
+        a_suggested_note_is_linked,
         a_table_holds_still_under_the_finger,
         a_share_becomes_a_note,
         back_closes_one_layer_at_a_time,
