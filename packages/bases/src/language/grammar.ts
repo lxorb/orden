@@ -1,4 +1,5 @@
-export type Unit = 'minute' | 'hour' | 'day' | 'week' | 'month' | 'year'
+import type { Rule } from '../recurrence'
+
 export interface Grammar {
   lang: string
   today: readonly string[]
@@ -17,7 +18,7 @@ export interface Grammar {
   endOfMonth: readonly (readonly string[])[]
   weekend: readonly (readonly string[])[]
   within: ReadonlySet<string>
-  units: Readonly<Record<string, Unit>>
+  units: Readonly<Record<string, Rule['unit']>>
   numbers: Readonly<Record<string, number>>
   dayWords: ReadonlySet<string>
   deadlineWords: ReadonlySet<string>
@@ -25,7 +26,6 @@ export interface Grammar {
   meridiem: Readonly<Record<string, 'am' | 'pm'>>
   oclock: ReadonlySet<string>
   times: Readonly<Record<string, string>>
-  dayTimes: readonly { words: readonly string[]; day: 'today' | 'tomorrow'; time: string }[]
   partsOfDay: Readonly<Record<string, string>>
   every: ReadonlySet<string>
   everyDone: ReadonlySet<string>
@@ -37,8 +37,6 @@ export interface Grammar {
   until: ReadonlySet<string>
   workdays: ReadonlySet<string>
   weekends: ReadonlySet<string>
-  lasting: ReadonlySet<string>
-  bareDuration: boolean
   ordinal: RegExp
   ordinals: Readonly<Record<string, number>>
   articles: ReadonlySet<string>

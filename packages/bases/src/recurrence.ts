@@ -1,4 +1,16 @@
-import { addDays, civil, dayNumber, daysInMonth, fromDayNumber, isoOf, monthName, weekday, weekdayName } from './dates'
+import {
+  addDays,
+  civil,
+  dayNumber,
+  daysInMonth,
+  fromDayNumber,
+  isoOf,
+  monthName,
+  ordinal as suffixed,
+  weekday,
+  weekdayName,
+} from './dates'
+import { DAYS_EN, MONTHS_EN } from './day-names'
 
 export interface Rule {
   every: number
@@ -10,32 +22,6 @@ export interface Rule {
   until?: string
   count?: number
 }
-const DAY_NAMES: Record<string, number> = {
-  sunday: 0,
-  sun: 0,
-  monday: 1,
-  mon: 1,
-  tuesday: 2,
-  tue: 2,
-  tues: 2,
-  wednesday: 3,
-  wed: 3,
-  thursday: 4,
-  thu: 4,
-  thur: 4,
-  thurs: 4,
-  friday: 5,
-  fri: 5,
-  saturday: 6,
-  sat: 6,
-}
-const MONTH_NAMES: Record<string, number> = {}
-for (let month = 1; month <= 12; month++) {
-  const name = monthName(month).toLowerCase()
-  MONTH_NAMES[name] = month
-  MONTH_NAMES[name.slice(0, 3)] = month
-}
-MONTH_NAMES.sept = 9
 const WORDS: Record<string, number> = {
   one: 1,
   two: 2,
@@ -49,6 +35,8 @@ const WORDS: Record<string, number> = {
   ten: 10,
   other: 2,
 }
+const dayOf = (word: string): number | undefined => DAYS_EN[word]
+const monthOf = (word: string): number | undefined => MONTHS_EN[word]
 function ordinal(word: string): number | null {
   const found = /^(\d+)(?:st|nd|rd|th)?$/.exec(word)
   if (found) return Number(found[1])
@@ -60,9 +48,9 @@ function yearlyDate(words: readonly string[]): { month: number; day: number } | 
   const read = (month: number | undefined, day: number | null) =>
     month !== undefined && day !== null && day >= 1 && day <= daysInMonth(2024, month) ? { month, day } : null
   if (words.length === 2) {
-    return read(MONTH_NAMES[one], ordinal(two)) ?? read(MONTH_NAMES[two], ordinal(one))
+    return read(monthOf(one), ordinal(two)) ?? read(monthOf(two), ordinal(one))
   }
-  if (words.length === 3 && two === 'of') return read(MONTH_NAMES[three], ordinal(one))
+  if (words.length === 3 && two === 'of') return read(monthOf(three), ordinal(one))
   return null
 }
 function readUntil(words: string): string | null {
@@ -73,7 +61,7 @@ function readUntil(words: string): string | null {
   let month: number | null = null
   let day: number | null = null
   for (const part of parts) {
-    const asMonth = MONTH_NAMES[part]
+    const asMonth = monthOf(part)
     if (asMonth !== undefined) month = asMonth
     else if (/^\d{4}$/.test(part)) year = Number(part)
     else if (ordinal(part) !== null) day = ordinal(part)
@@ -149,10 +137,10 @@ export function parseRule(written: string): Rule | null {
       break
     default: {
       at--
-      if (DAY_NAMES[peek()] !== undefined) {
+      if (dayOf(peek()) !== undefined) {
         rule.unit = 'week'
         rule.weekdays = readWeekdays()
-      } else if (MONTH_NAMES[peek()] !== undefined) {
+      } else if (monthOf(peek()) !== undefined) {
         rule.unit = 'year'
         rule.months = readMonths()
       } else {
@@ -163,7 +151,7 @@ export function parseRule(written: string): Rule | null {
   function readWeekdays(): { day: number; nth?: number }[] {
     const out: { day: number; nth?: number }[] = []
     while (at < words.length) {
-      const day = DAY_NAMES[peek().replace(/s$/, '')] ?? DAY_NAMES[peek()]
+      const day = dayOf(peek().replace(/s$/, '')) ?? dayOf(peek())
       if (day === undefined) break
       out.push({ day })
       at++
@@ -173,13 +161,13 @@ export function parseRule(written: string): Rule | null {
   }
   function readMonths(): number[] {
     const out: number[] = []
-    while (MONTH_NAMES[peek()] !== undefined) {
-      out.push(MONTH_NAMES[take()] ?? 1)
+    while (monthOf(peek()) !== undefined) {
+      out.push(monthOf(take()) ?? 1)
       if (peek() === ',' || peek() === 'and') at++
     }
     return out
   }
-  if (rule.unit === 'year' && peek() === 'in' && MONTH_NAMES[words[at + 1] ?? ''] !== undefined) {
+  if (rule.unit === 'year' && peek() === 'in' && monthOf(words[at + 1] ?? '') !== undefined) {
     at++
     rule.months = readMonths()
   }
@@ -188,13 +176,13 @@ export function parseRule(written: string): Rule | null {
     if (peek() === 'the') {
       at++
       if (!readOnThe()) return null
-    } else if (DAY_NAMES[peek()] !== undefined) {
+    } else if (dayOf(peek()) !== undefined) {
       rule.weekdays = readWeekdays()
-    } else if (ordinal(peek()) !== null && MONTH_NAMES[words[at + 1] ?? ''] !== undefined) {
+    } else if (ordinal(peek()) !== null && monthOf(words[at + 1] ?? '') !== undefined) {
       rule.monthDays = [ordinal(take()) ?? 1]
-      rule.months = [MONTH_NAMES[take()] ?? 1]
-    } else if (MONTH_NAMES[peek()] !== undefined && ordinal(words[at + 1] ?? '') !== null) {
-      rule.months = [MONTH_NAMES[take()] ?? 1]
+      rule.months = [monthOf(take()) ?? 1]
+    } else if (monthOf(peek()) !== undefined && ordinal(words[at + 1] ?? '') !== null) {
+      rule.months = [monthOf(take()) ?? 1]
       rule.monthDays = [ordinal(take()) ?? 1]
     } else {
       return null
@@ -210,7 +198,7 @@ export function parseRule(written: string): Rule | null {
         nth = -(nth ?? 1)
       }
       if (nth === null) return false
-      const day = DAY_NAMES[peek()]
+      const day = dayOf(peek())
       if (day !== undefined) {
         at++
         rule.weekdays.push({ day, nth })
@@ -234,10 +222,7 @@ export const fewerTimes = (written: string, count: number): string =>
   written.replace(/ for \d+ times?(?= when done$|$)/i, ` for ${timesText(count)}`)
 function nthText(nth: number): string {
   if (nth === -1) return 'last'
-  if (nth < 0) return `${nthText(-nth)} last`
-  const tens = nth % 100
-  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][nth % 10] ?? 'th')
-  return `${nth}${suffix}`
+  return nth < 0 ? `${suffixed(-nth)} last` : suffixed(nth)
 }
 const sameDays = (a: readonly { day: number; nth?: number }[], days: readonly number[]) =>
   a.length === days.length && a.every((one) => one.nth === undefined && days.includes(one.day))

@@ -1,4 +1,4 @@
-import { daysInMonth } from '../dates'
+import { daysInMonth, ordinal } from '../dates'
 import { type Rule, parseRule } from '../recurrence'
 import type { Grammar } from './grammar'
 import { askedTime, type Clock, dayAt, timeInPart } from './when'
@@ -14,8 +14,6 @@ const MOST_WORDS = 9
 const ORDINAL_EN = /^(\d{1,2})(?:st|nd|rd|th)$/
 const DAY_EN = /^(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(day)?s?$/
 const UNIT_EN = /^(day|week|month|year)$/
-const figures = (count: number): string =>
-  `${count}${count % 10 === 1 && count !== 11 ? 'st' : count % 10 === 2 && count !== 12 ? 'nd' : count % 10 === 3 && count !== 13 ? 'rd' : 'th'}`
 function pluginWords(words: readonly string[]): string {
   const [every = '', second = '', third = ''] = words
   const rest = words.slice(2).join(' ')
@@ -49,7 +47,7 @@ function englishRule(words: readonly Word[], at: number, g: Grammar): Repeat | n
     if (said[0] === 'each') said[0] = 'every'
     if (g.other.has(said[1] ?? '')) said[1] = 'other'
     const nth = g.ordinals[said[1] ?? '']
-    if (nth !== undefined) said[1] = figures(nth)
+    if (nth !== undefined) said[1] = ordinal(nth)
     const rule = parseRule(pluginWords(said))
     if (rule) return { end: at + count, rule }
   }
@@ -97,7 +95,7 @@ function germanRule(words: readonly Word[], at: number, g: Grammar): Repeat | nu
   } else if (g.other.has(word())) {
     rule.every = 2
     index++
-  } else if ((counted ?? nth) !== undefined && unitNext && unitNext !== 'minute' && unitNext !== 'hour') {
+  } else if ((counted ?? nth) !== undefined && unitNext) {
     rule.every = counted ?? nth ?? 1
     index++
   }
@@ -136,7 +134,7 @@ function germanRule(words: readonly Word[], at: number, g: Grammar): Repeat | nu
     rule.unit = 'week'
     rule.weekdays = [6, 0].map((day) => ({ day }))
     index++
-  } else if (unit && unit !== 'minute' && unit !== 'hour') {
+  } else if (unit) {
     rule.unit = unit
     index++
   } else {
@@ -171,13 +169,13 @@ export function repeatAt(words: readonly Word[], at: number, g: Grammar, clock: 
     const isStart = g.starting.has(key)
     if (!isStart && !g.until.has(key)) return null
     const day = dayAt(words, from + 1, g, clock, true)
-    return day?.day ? { isStart, day: day.day, end: day.end } : null
+    return day && { isStart, ...day }
   }
   for (let turn = 0; turn < 2; turn++) {
     let bound = boundAt(end)
     if (!bound && time === undefined) {
       const said = askedTime(words, end, g)
-      bound = said?.time ? boundAt(said.end) : null
+      bound = said && boundAt(said.end)
       if (bound) time = said?.time
     }
     if (!bound) break
