@@ -1,4 +1,4 @@
-import { edits, remembering, wordEdits } from './diff'
+import { edits, remembering, wordEdits, wordsKept } from './diff'
 
 export interface Span {
   from: number
@@ -340,9 +340,38 @@ function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], ot
 export function analyse(base: string, local: string, remote: string): Analysis {
   return remembering(() => analysed(base, local, remote))
 }
+function keptIn(base: string, side: readonly Edit[]): Uint8Array {
+  const out = new Uint8Array(base.length).fill(1)
+  for (const { from, to, insert } of side) {
+    out.fill(0, from, to)
+    for (const { at, length } of wordsKept(base.slice(from, to), insert)) out.fill(1, from + at, from + at + length)
+  }
+  return out
+}
+function splitAt(base: string, edit: Edit, kept: Uint8Array): Edit[] {
+  const out: Edit[] = []
+  let { from } = edit
+  let said = 0
+  const upTo = (to: number, until: number) => {
+    const insert = edit.insert.slice(said, until)
+    if (insert !== base.slice(from, to)) out.push({ from, to, insert })
+  }
+  for (const { at, other, length } of wordsKept(base.slice(edit.from, edit.to), edit.insert)) {
+    if (!kept[edit.from + at]) continue
+    upTo(edit.from + at, other)
+    from = edit.from + at + length
+    said = other + length
+  }
+  upTo(edit.to, edit.insert.length)
+  return out
+}
 function analysed(base: string, local: string, remote: string): Analysis {
-  const roughMine = edits(base, local, 'semantic')
-  const roughTheirs = edits(base, remote, 'semantic')
+  const wholeMine = edits(base, local, 'semantic')
+  const wholeTheirs = edits(base, remote, 'semantic')
+  const keptByThem = keptIn(base, wholeTheirs)
+  const kept = keptIn(base, wholeMine).map((one, at) => one & (keptByThem[at] ?? 0))
+  const roughMine = wholeMine.flatMap((edit) => splitAt(base, edit, kept))
+  const roughTheirs = wholeTheirs.flatMap((edit) => splitAt(base, edit, kept))
   const finerMine = apart(base, roughMine, roughTheirs)
   const theirs = heldBy(base, apart(base, roughTheirs, roughMine), finerMine, local)
   const mine = heldBy(base, finerMine, theirs, applied(base, theirs))
