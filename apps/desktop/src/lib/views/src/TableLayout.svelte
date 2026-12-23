@@ -7,7 +7,7 @@
   import { valueText } from './chips'
   import { columnMenu } from './column-menu'
   import { editorOf, typedIn } from './columns'
-  import { draggable } from './drag.svelte'
+  import { draggable, pull } from './drag.svelte'
   import { placed, setColumns, setColumnSize, setSort } from './edit'
   import { plain } from './inline'
   import type { Kit } from './kit'
@@ -131,23 +131,18 @@
     const was = widthOf(column)
     const cell = (event.currentTarget as HTMLElement).parentElement
     const drawn = cell?.style.width ?? ''
-    const move = (one: PointerEvent) => {
-      if (cell) cell.style.width = `${Math.max(60, was + one.clientX - start)}px`
-    }
-    const up = (one: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      if (one.type === 'pointercancel') {
-        if (cell) cell.style.width = drawn
-        return
-      }
-      const width = Math.max(60, Math.round(was + one.clientX - start))
-      if (width !== was) kit.change(setColumnSize, column, width)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+    const widthAt = (to: number) => Math.max(60, Math.round(was + to - start))
+    pull(event, {
+      slop: 0,
+      move({ clientX }) {
+        if (cell) cell.style.width = `${widthAt(clientX)}px`
+      },
+      end(up) {
+        const width = up ? widthAt(up.clientX) : was
+        if (width !== was) kit.change(setColumnSize, column, width)
+        else if (cell) cell.style.width = drawn
+      },
+    })
   }
   function placeBeside(moving: string, target: string, after: boolean) {
     kit.change(setColumns, live.rows, (now) => placed(now, moving, target, after))

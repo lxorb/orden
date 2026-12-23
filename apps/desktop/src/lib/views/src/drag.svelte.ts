@@ -14,8 +14,8 @@ export const takenBy = (property: string | undefined, from: Taken | undefined): 
   from?.property === property ? (from ?? null) : null
 type Take = (row: Row, at: Point, place: HTMLElement, from: Taken | undefined) => void
 const SLOP = 4
-export const HOLD = 350
-export const THUMB_SLOP = SLOP * 2
+const HOLD = 350
+const THUMB_SLOP = SLOP * 2
 function keepThumb(event: TouchEvent) {
   if (isThumbCarrying() && event.cancelable) event.preventDefault()
 }
@@ -33,6 +33,78 @@ export function holdsThumb(node: HTMLElement) {
       if (left === 0) list.removeEventListener('touchmove', keepThumb)
     },
   }
+}
+type PullState = 'pressed' | 'lifted' | 'moved'
+export function pull(
+  down: PointerEvent,
+  {
+    slop = SLOP,
+    hold = false,
+    lift,
+    move,
+    end,
+  }: {
+    slop?: number
+    hold?: boolean
+    lift?: () => void
+    move: (event: PointerEvent) => void
+    end: (event: PointerEvent | null, was: PullState) => void
+  },
+) {
+  const thumb = hold && down.pointerType === 'touch'
+  let state: PullState = 'pressed'
+  const listening = new AbortController()
+  const { signal } = listening
+  const rise = () => {
+    state = 'lifted'
+    if (thumb) carryThumb(true)
+    lift?.()
+  }
+  const held = thumb ? setTimeout(rise, HOLD) : undefined
+  const finish = (event: PointerEvent | null) => {
+    if (signal.aborted) return
+    listening.abort()
+    clearTimeout(held)
+    if (state !== 'pressed') {
+      if (thumb) carryThumb(false)
+      window.addEventListener('click', swallow, { capture: true, once: true })
+      setTimeout(() => window.removeEventListener('click', swallow, true), 0)
+    }
+    end(event, state)
+  }
+  const own = (heard: (event: PointerEvent) => void) => (event: PointerEvent) => {
+    if (event.pointerId === down.pointerId) heard(event)
+  }
+  const moved = own((event) => {
+    const far = Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY)
+    if (state === 'pressed') {
+      if (thumb && far > THUMB_SLOP) finish(null)
+      if (thumb || far < slop) return
+      rise()
+    }
+    event.preventDefault()
+    if (!thumb || far > THUMB_SLOP) state = 'moved'
+    move(event)
+  })
+  const escaped = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    event.stopPropagation()
+    finish(null)
+  }
+  window.addEventListener('pointermove', moved, { passive: false, signal })
+  window.addEventListener('pointerup', own(finish), { signal })
+  window.addEventListener(
+    'pointercancel',
+    own(() => finish(null)),
+    { signal },
+  )
+  window.addEventListener('keydown', escaped, { capture: true, signal })
+  return { state: () => state, cancel: () => finish(null) }
+}
+function swallow(event: MouseEvent) {
+  event.preventDefault()
+  event.stopPropagation()
 }
 class Dragging {
   row = $state.raw<Row | null>(null)
@@ -105,35 +177,16 @@ export interface Carry {
 }
 export function draggable(node: HTMLElement, start: Carry) {
   let carry = start
-  let from: Point | null = null
-  let held: ReturnType<typeof setTimeout> | undefined
-  let lifted = false
+  let pulling: ReturnType<typeof pull> | null = null
   let frame = 0
-  let went = false
   const thumb = holdsThumb(node)
-  let thumbed = false
-  const lift = () => {
-    lifted = true
-    dragging.row = carry.row
-    dragging.label = carry.label
-    node.classList.add('is-carried')
+  const aim = (at: Point) => {
+    dragging.x = at.x
+    dragging.y = at.y
   }
   const move = (event: PointerEvent) => {
     const at = { x: event.clientX, y: event.clientY }
-    if (!lifted) {
-      if (!from) return
-      const far = Math.hypot(at.x - from.x, at.y - from.y)
-      if (event.pointerType === 'touch') {
-        if (far > THUMB_SLOP) cancel()
-        return
-      }
-      if (far < SLOP) return
-      lift()
-    }
-    event.preventDefault()
-    if (!from || !thumbed || Math.hypot(at.x - from.x, at.y - from.y) > THUMB_SLOP) went = true
-    dragging.x = at.x
-    dragging.y = at.y
+    aim(at)
     const target = targetAt(at)
     if (target !== dragging.over) {
       dragging.over?.classList.remove('is-taking')
@@ -143,62 +196,38 @@ export function draggable(node: HTMLElement, start: Carry) {
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => nudge(at))
   }
-  const finish = (event: PointerEvent | null) => {
-    clearTimeout(held)
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
-    window.removeEventListener('pointercancel', cancel)
-    window.removeEventListener('keydown', key, true)
-    cancelAnimationFrame(frame)
-    const was = lifted
-    const target = dragging.over
-    const row = dragging.row
-    lifted = false
-    went = false
-    if (thumbed) carryThumb(false)
-    thumbed = false
-    from = null
-    node.classList.remove('is-carried')
-    target?.classList.remove('is-taking')
-    dragging.row = null
-    dragging.over = null
-    if (!was) return
-    window.addEventListener('click', swallow, { capture: true, once: true })
-    setTimeout(() => window.removeEventListener('click', swallow, true), 0)
-    if (event && target && row) takers.get(target)?.(row, { x: event.clientX, y: event.clientY }, target, carry.from)
-  }
-  const up = (event: PointerEvent) => finish(event)
-  const cancel = () => finish(null)
-  const key = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return
-    event.preventDefault()
-    event.stopPropagation()
-    cancel()
-  }
   const down = (event: PointerEvent) => {
     if (carry.disabled || event.button !== 0) return
     if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-    from = { x: event.clientX, y: event.clientY }
-    dragging.x = from.x
-    dragging.y = from.y
-    window.addEventListener('pointermove', move, { passive: false })
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', cancel)
-    window.addEventListener('keydown', key, true)
-    if (event.pointerType === 'touch') {
-      held = setTimeout(() => {
-        carryThumb(true)
-        thumbed = true
-        lift()
-      }, HOLD)
-    }
+    pulling?.cancel()
+    pulling = pull(event, {
+      hold: true,
+      move,
+      lift() {
+        aim({ x: event.clientX, y: event.clientY })
+        dragging.row = carry.row
+        dragging.label = carry.label
+        node.classList.add('is-carried')
+      },
+      end(up, was) {
+        pulling = null
+        cancelAnimationFrame(frame)
+        if (was === 'pressed') return
+        const { over, row } = dragging
+        node.classList.remove('is-carried')
+        over?.classList.remove('is-taking')
+        dragging.row = null
+        dragging.over = null
+        if (up && was === 'moved' && over && row)
+          takers.get(over)?.(row, { x: up.clientX, y: up.clientY }, over, carry.from)
+      },
+    })
   }
   const menu = (event: Event) => {
-    if (!lifted) return
-    if (went) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-    } else cancel()
+    if (pulling?.state() === 'lifted') pulling.cancel()
+    if (pulling?.state() !== 'moved') return
+    event.preventDefault()
+    event.stopImmediatePropagation()
   }
   node.addEventListener('pointerdown', down)
   node.addEventListener('contextmenu', menu, true)
@@ -210,13 +239,9 @@ export function draggable(node: HTMLElement, start: Carry) {
       thumb.destroy()
       node.removeEventListener('pointerdown', down)
       node.removeEventListener('contextmenu', menu, true)
-      if (from) cancel()
+      pulling?.cancel()
     },
   }
-}
-function swallow(event: MouseEvent) {
-  event.preventDefault()
-  event.stopPropagation()
 }
 export function placeAmong(items: readonly Element[], at: Point, across = false): number {
   for (let index = 0; index < items.length; index++) {
