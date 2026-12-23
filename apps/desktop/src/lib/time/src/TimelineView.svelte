@@ -2,7 +2,7 @@
   import { held, Unloaded } from '../../ui-kit/src/api'
   import DayLanes from './DayLanes.svelte'
   import { sensesDevice } from './machine'
-  import { spanAt } from './days'
+  import { piecesIn, spanAt } from './days'
   import { hoursShown } from './lanes'
   import { time } from './time.svelte'
   import { watchedMinutes } from './watched.svelte'
@@ -12,9 +12,7 @@
   const minutes = watchedMinutes(() => [day, next])
   const shown = $derived(
     hoursShown(day, next, [
-      ...time.spans
-        .filter((one) => one.start < next && (one.end ?? now) > day)
-        .flatMap((one) => [one.start, one.end ?? now]),
+      ...piecesIn(time.spans, day, next, now).flatMap((one) => [one.from, one.to]),
       ...minutes.list.map((one) => one.at),
       ...(now >= day && now < next ? [now] : []),
     ]),
