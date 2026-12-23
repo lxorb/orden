@@ -2,6 +2,8 @@ use orden_base::words::hex;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
+use super::fetch;
+
 const API: &str = "https://addons.mozilla.org/api/v5/addons/addon";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listing {
@@ -48,31 +50,22 @@ pub fn listing_of(said: &Value) -> Result<Listing, String> {
     })
 }
 pub async fn listing(slug: &str) -> Result<Listing, String> {
-    let response =
-        super::fetch::client()?.get(address(slug)).send().await.map_err(super::fetch::offline)?;
+    let response = fetch::asked(&address(slug)).await?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err("addons.mozilla.org has no add-on by that name".into());
     }
-    let text = response
-        .error_for_status()
-        .map_err(super::fetch::offline)?
-        .text()
-        .await
-        .map_err(super::fetch::offline)?;
-    let said: Value = serde_json::from_str(&text)
+    let said: Value = serde_json::from_str(&fetch::text(response).await?)
         .map_err(|_| "addons.mozilla.org's answer cannot be read".to_string())?;
     listing_of(&said)
 }
 pub async fn file(listing: &Listing) -> Result<Vec<u8>, String> {
-    let bytes = super::fetch::download(&listing.url).await?;
+    let bytes = fetch::file(&listing.url).await?;
     checked(&bytes, listing)?;
     Ok(bytes)
 }
 pub fn checked(bytes: &[u8], listing: &Listing) -> Result<(), String> {
-    if listing.size != 0 && bytes.len() as u64 != listing.size {
-        return Err("that add-on's file is not the one addons.mozilla.org lists".into());
-    }
-    if hex(&Sha256::digest(bytes)) != listing.hash {
+    let sized = listing.size == 0 || bytes.len() as u64 == listing.size;
+    if !sized || hex(&Sha256::digest(bytes)) != listing.hash {
         return Err("that add-on's file is not the one addons.mozilla.org lists".into());
     }
     let signed = |name: &str| {
