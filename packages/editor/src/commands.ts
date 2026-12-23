@@ -17,6 +17,7 @@ import {
 import { type Callout, calloutOf } from '@orden/markdown/callouts'
 import { blockIdOf } from '@orden/markdown/links'
 import { calloutEnd, columnOf, holdersEnd, type Lead, leadOf, offsetAt, quoteEnd, quoteOf } from '@orden/markdown/lead'
+import { fenceMark } from '@orden/markdown/fences'
 import { taskAt } from '@orden/markdown/tasks'
 import { isWritten, writtenLine } from './block/span'
 import {
@@ -36,6 +37,7 @@ import {
   wholeBlocks,
 } from './code'
 import { isExternal } from './external'
+import { fenceCode, fenceLead, opensFence } from './fence'
 import { marksAcross } from './line-door'
 import { headingLevel } from './headings'
 import { enclosing, enclosingNamed, linkAddress } from './nodes'
@@ -596,15 +598,6 @@ export const insertCodeFence = insertBlock(() => ({ text: '```\n\n```', caret: 3
     return { text: `${fence}\n${selected}\n${fence}`, caret: fence.length }
   },
 })
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
-function fenceOf(text: string): { mark: string; info: string } | null {
-  const match = FENCE.exec(text)
-  const mark = match?.[1]
-  const info = match?.[2]
-  if (mark === undefined || info === undefined) return null
-  if (mark.startsWith('`') && info.includes('`')) return null
-  return { mark, info: info.trim() }
-}
 const EMPTY_QUOTE = /^ {0,3}((?:> ?)+)$/
 const VERBATIM = new Set(['HTMLBlock', 'CommentBlock', 'BlockMath'])
 function notQuoted(state: EditorState, line: Line): boolean {
@@ -633,61 +626,42 @@ export const leaveQuote: StateCommand = ({ state, dispatch }) => {
   )
   return true
 }
-function heldIn(prefix: string): string {
-  const { indent, marker } = leadOf(prefix)
-  return prefix.slice(0, indent) + ' '.repeat(marker.length) + prefix.slice(indent + marker.length)
-}
-function fenceLine(text: string): { pad: string; rest: string } {
-  const { quote, marker, item } = leadOf(text)
-  const at = marker ? item : quote
-  const rest = text.slice(at)
-  return { pad: heldIn(text.slice(0, at)) + (/^ {0,3}/.exec(rest)?.[0] ?? ''), rest }
-}
-const NOT_PROSE = new Set(['CodeBlock', 'HTMLBlock', 'CommentBlock', 'Comment', 'BlockMath', 'FrontMatter'])
-function opensUnclosedFence(state: EditorState, line: Line): boolean {
-  const tree = ensureSyntaxTree(state, state.doc.length, 50)
+const HOLDS_NO_FENCE = new Set(['CodeBlock', 'HTMLBlock', 'CommentBlock', 'Comment', 'BlockMath', 'FrontMatter'])
+const takesALaterOpener = (state: EditorState, code: SyntaxNode, mark: string): boolean =>
+  fenceCode(state, code)
+    .split('\n')
+    .some((text) => {
+      const rest = text.slice(holdersEnd(text)).trimEnd()
+      const later = fenceMark(rest)
+      return !!later?.startsWith(mark) && later !== rest
+    })
+function needsCloser(state: EditorState, line: Line, mark: string): boolean {
+  const { doc } = state
+  const tree = ensureSyntaxTree(state, doc.length, 50)
   if (!tree) return false
-  const here = tree.resolveInner(line.to, -1)
-  const code = enclosingNamed(here, 'FencedCode')
-  if (!code) return enclosingNamed(here, NOT_PROSE) === null
-  if (state.doc.lineAt(code.from).number !== line.number) return false
-  if (code.getChildren('CodeMark').length < 2) return true
-  return (
-    takesALaterOpener(state, line, state.doc.lineAt(code.to).number) ||
-    leavesALaterFenceOpen(state, tree, state.doc.lineAt(code.to).number)
-  )
-}
-function leavesALaterFenceOpen(state: EditorState, tree: Tree, closer: number): boolean {
-  for (let number = closer + 1; number <= state.doc.lines; number++) {
-    const line = state.doc.line(number)
-    if (!fenceOf(fenceLine(line.text).rest.trimStart())) continue
-    const code = enclosingNamed(tree.resolveInner(line.to, -1), 'FencedCode')
-    if (!code || code.getChildren('CodeMark').length < 2) return true
-    number = state.doc.lineAt(code.to).number
-  }
-  return false
-}
-function takesALaterOpener(state: EditorState, line: Line, closer: number): boolean {
-  const own = fenceOf(fenceLine(line.text).rest)
-  if (!own) return false
-  for (let number = line.number + 1; number < closer; number++) {
-    const later = fenceOf(fenceLine(state.doc.line(number).text).rest.trimStart())
-    if (later?.info && later.mark.startsWith(own.mark)) return true
+  const codeAt = (at: Line) => enclosingNamed(tree.resolveInner(at.to, -1), 'FencedCode')
+  const own = codeAt(line)
+  if (!own) return !enclosingNamed(tree.resolveInner(line.to, -1), HOLDS_NO_FENCE)
+  if (own.from < line.from) return false
+  if (takesALaterOpener(state, own, mark)) return true
+  for (let number = doc.lineAt(own.to).number + 1; number <= doc.lines; number++) {
+    const later = doc.line(number)
+    if (!opensFence(later.text)) continue
+    const code = codeAt(later)
+    if (!code) return true
+    number = doc.lineAt(code.to).number
   }
   return false
 }
 export const closeFence: StateCommand = ({ state, dispatch }) => {
   const range = state.selection.main
-  if (!range.empty) return false
   const line = state.doc.lineAt(range.head)
-  if (range.head !== line.to) return false
-  const { pad, rest } = fenceLine(line.text)
-  const fence = fenceOf(rest)
-  if (!fence) return false
-  if (!opensUnclosedFence(state, line)) return false
+  const mark = fenceMark(line.text.slice(holdersEnd(line.text)))
+  if (!range.empty || range.head !== line.to || !mark || !needsCloser(state, line, mark)) return false
+  const pad = placeOf(state, line).under
   dispatch(
     state.update({
-      changes: { from: line.to, insert: `\n${pad}\n${pad}${fence.mark}` },
+      changes: { from: line.to, insert: `\n${pad}\n${pad}${mark}` },
       selection: { anchor: line.to + 1 + pad.length },
       scrollIntoView: true,
       userEvent: 'input',
@@ -704,14 +678,10 @@ export const continueInCode: StateCommand = ({ state, dispatch }) => {
   if (!state.selection.ranges.every((range) => heldCode(state, range.head))) return false
   const update = state.changeByRange((range) => {
     const code = heldCode(state, range.head)
-    const opener = state.doc.lineAt(code?.from ?? range.head)
-    const line = state.doc.lineAt(range.head)
-    const own = fenceLine(line.text)
-    const first = line.number === opener.number
-    const held = heldIn(opener.text.slice(0, (code?.from ?? opener.from) - opener.from))
-    const pad = first || line.text.trim() === '' ? held : own.pad
-    const indent = first ? '' : (/^[ \t]*/.exec(line.text.slice(own.pad.length))?.[0] ?? '')
-    const insert = `\n${pad}${indent}`
+    const { text } = state.doc.lineAt(range.head)
+    const lead = code ? fenceLead(state, code) : ''
+    const own = text.trim() && text.startsWith(lead) ? /^[ \t]*/.exec(text.slice(lead.length)) : null
+    const insert = `\n${lead}${own?.[0] ?? ''}`
     return {
       changes: { from: range.from, to: range.to, insert },
       range: EditorSelection.cursor(range.from + insert.length),

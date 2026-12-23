@@ -2,7 +2,9 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { captionIn, languageIn } from '@orden/markdown/code'
-import { holdersEnd, leadOf } from '@orden/markdown/lead'
+import { fenceMark } from '@orden/markdown/fences'
+import { holdersEnd } from '@orden/markdown/lead'
+import { placeOf } from './code'
 import { enclosingNamed } from './nodes'
 
 function fenceInfo(state: EditorState, node: SyntaxNode): string {
@@ -16,7 +18,7 @@ export const fenceCode = (state: EditorState, node: SyntaxNode): string =>
     .getChildren('CodeText')
     .map((piece) => state.doc.sliceString(piece.from, piece.to))
     .join('')
-export const opensFence = (text: string): boolean => /^(?:`{3,}|~{3,})/.test(text.slice(holdersEnd(text)))
+export const opensFence = (text: string): boolean => fenceMark(text.slice(holdersEnd(text))) !== null
 export function fenceNear(state: EditorState, pos: number): SyntaxNode | null {
   const tree = syntaxTree(state)
   const line = state.doc.lineAt(pos)
@@ -31,10 +33,8 @@ export function fenceNear(state: EditorState, pos: number): SyntaxNode | null {
   }
   return null
 }
-export function fenceLead(state: EditorState, node: SyntaxNode): string {
-  const close = state.doc.lineAt(Math.min(node.to, state.doc.length))
-  return close.text.slice(0, leadOf(close.text).indent)
-}
+export const fenceLead = (state: EditorState, node: SyntaxNode): string =>
+  placeOf(state, state.doc.lineAt(node.from)).under
 export function fenceCodeAt(state: EditorState, pos: number): string {
   const node = fenceNear(state, pos)
   return node ? fenceCode(state, node) : ''

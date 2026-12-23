@@ -5,7 +5,7 @@ import { noteView, press, shown, typed } from '../test/notes'
 import { parsed } from '../test/parsed'
 import { foldAtCaret } from './fold'
 import { loadLineCommands } from './line-door'
-import { setQuietMarks } from './modes'
+import { setModes } from './modes'
 
 beforeAll(loadLineCommands)
 function played(marked: string, script: string, folded = false): string {
@@ -63,6 +63,10 @@ describe('Enter in code', () => {
     ['- step\n  ```bash‸\nmore', '- step\n  ```bash\n  ‸\n  ```\nmore'],
     ['- ```js‸', '- ```js\n  ‸\n  ```'],
     ['> ```js‸', '> ```js\n> ‸\n> ```'],
+    ['- - ```js‸', '- - ```js\n    ‸\n    ```'],
+    ['- - ```\n    x‸\n    ```', '- - ```\n    x\n    ‸\n    ```'],
+    ['- a\n  ```yaml\n  - x‸\n  ```', '- a\n  ```yaml\n  - x\n  ‸\n  ```'],
+    ['> ```\n> > x‸\n> ```', '> ```\n> > x\n> ‸\n> ```'],
     ['```‸\ncode\n```', '```\n‸\ncode\n```'],
     ['```\ncode\n```‸', '```\ncode\n```\n‸'],
     ['- a\n  - ```js\n    code\n    ```\n\n```\nx\n```‸', '- a\n  - ```js\n    code\n    ```\n\n```\nx\n```\n‸'],
@@ -108,7 +112,7 @@ describe('Enter at the end of a folded line goes after what is hidden', () => {
 })
 test('Enter at the start of a heading whose marks are out of sight pushes the whole heading down', () => {
   const view = noteView('Intro\n\n## Res‸ults\n\nText')
-  setQuietMarks(view, true)
+  setModes(view, { quietMarks: true })
   press(view, 'Home')
   expect(shown(view.state)).toBe('Intro\n\n## ‸Results\n\nText')
   press(view, 'Enter')
