@@ -1,7 +1,7 @@
 <script lang="ts">
   import { chatOf, type Message } from '@orden/chats'
   import { onDestroy, untrack } from 'svelte'
-  import { carriesFiles, dropOver, filesCarried, isTreeDrag, viewport } from '../../../ui-kit/src/api'
+  import { carriesFiles, dropOver, filesCarried, held, isTreeDrag, Unloaded, viewport } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
   import { PushStack } from '../../../phone-kit/src/api'
   import { samePath } from '../../../platform/src/api'
@@ -49,6 +49,7 @@
     insert: (words: string) => void
   }>()
   let dropping = $state(false)
+  const scheduleSheet = held(() => import('./ScheduleSheet.svelte'))
   const space = $derived(page?.entry?.space ?? null)
   const lentName = $derived(tab?.note.shared ? chatName(tab.note.name) : null)
   const phone = $derived(viewport.device === 'phone')
@@ -209,10 +210,10 @@
         {space}
         onreply={(message: Message) => open.reply(message.id)}
         onquote={(message: Message) => {
-          open.aside = { kind: 'quote', message }
+          open.doing = { t: 'quote', message }
           composer?.focus()
         }}
-        onedit={(message: Message) => (open.editing = { id: message.id, replies: false })}
+        onedit={(message: Message) => (open.doing = { t: 'edit', id: message.id, replies: false })}
         onpicker={(message: Message, from: HTMLElement) => pickFor(open, from, (emoji) => open.react(message, emoji))}
         onfiles={(message: Message, index: number) => openFiles(open, message, index)}
         oncompose={() => composer?.focus()}
@@ -294,6 +295,20 @@
   {/if}
   {#if open.polling}
     <PollSheet page={open} />
+  {/if}
+  {#if open.timing}
+    {#await scheduleSheet() then ScheduleSheet}
+      <ScheduleSheet
+        at={open.timing.at}
+        onpick={(at: number) => {
+          open.timing?.pick(at)
+          open.timing = null
+        }}
+        onclose={() => (open.timing = null)}
+      />
+    {:catch}
+      <Unloaded />
+    {/await}
   {/if}
 {/each}
 

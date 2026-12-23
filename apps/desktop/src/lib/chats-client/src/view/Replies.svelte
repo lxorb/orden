@@ -77,7 +77,7 @@
       {
         reply: () => composer?.focus(),
         quote: () => composer?.focus(),
-        edit: () => (page.editing = { id: message.id, replies: true }),
+        edit: () => (page.doing = { t: 'edit', id: message.id, replies: true }),
         forward: () => void forward(page, message),
       },
       viewport.touch,

@@ -42,6 +42,7 @@ async function begun() {
     }).then(([one]) => one?.ref)
   return { chats, photo, held: (draft: string) => new Attachments('ana', () => draft) }
 }
+const pageOf = async (chat: string) => new (await import('./view/chat.svelte')).ChatPage(chat)
 beforeEach(() => {
   Object.assign(server, { blobs: 200, up: [], sent: [] })
 })
@@ -74,9 +75,8 @@ test('a message never goes without its files: they wait with it, through a sign-
 })
 test('a scheduled message takes the files of its draft, and changing it later leaves the same file in the draft alone', async () => {
   const { chats, photo, held } = await begun()
-  const { ChatPage } = await import('./view/chat.svelte')
   const other = `c_${'2'.repeat(32)}`
-  const page = new ChatPage(other)
+  const page = await pageOf(other)
   const placed = async (many: number) => {
     const posts = () => server.sent.flatMap((one) => (one.kind === 'schedule' ? [one.post] : []))
     await vi.waitFor(() => expect(posts()).toHaveLength(many))
@@ -95,6 +95,18 @@ test('a scheduled message takes the files of its draft, and changing it later le
   expect(held(other).list).toHaveLength(1)
   expect(await placed(2)).toMatchObject({ body: 'At ten', files: [ref] })
   expect(held(other).list).toHaveLength(1)
+})
+test('a scheduled message that went while it was being changed gets the new words as an edit', async () => {
+  await begun()
+  const page = await pageOf(CHAT)
+  const post = { kind: 'post', id: 'e_1', message: 'm_1', body: 'At nine' } as const
+  const held = { id: 'e_1', sendAt: 1, post }
+  page.doing = { t: 'rewrite', held }
+  await page.rewrite(held, 'At ten')
+  expect(page.doing).toBeNull()
+  await vi.waitFor(() =>
+    expect(server.sent).toContainEqual(expect.objectContaining({ kind: 'edit', target: 'm_1', body: 'At ten' })),
+  )
 })
 test('a message refused because the account let its files go sends them again when it is tried again', async () => {
   await (await begun()).chats.forget(true)
