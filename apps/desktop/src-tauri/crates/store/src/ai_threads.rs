@@ -15,7 +15,7 @@ use orden_base::words::is_id;
 const MOST_BYTES: usize = 64 * 1024 * 1024;
 const MOST_WORDS: usize = 2_000;
 static LISTS: Mutex<()> = Mutex::new(());
-static LIST: Kept<BTreeMap<String, Value>> = Kept::new("index.json", |_, dir| heads_in(dir));
+static LIST: Kept<BTreeMap<String, Value>> = Kept::new("index.json", |_, _| BTreeMap::new());
 fn head_of(body: &[u8]) -> Option<Value> {
     let mut thread: Value = serde_json::from_slice(body).ok()?;
     let head = thread.as_object_mut()?;
@@ -32,10 +32,11 @@ fn head_of(body: &[u8]) -> Option<Value> {
     head.insert("words".into(), words.into());
     Some(thread)
 }
-fn heads_in(dir: &Path) -> BTreeMap<String, Value> {
-    let head = |path: PathBuf| {
+fn heads_in(dir: &Path, mut listed: BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+    let mut head = |path: PathBuf| {
         let id = thread_named(path.file_name()?.to_str()?.strip_suffix(".json")?).ok()?;
-        Some((id.to_owned(), head_of(&fs::read(&path).ok()?)?))
+        let head = listed.remove(id).or_else(|| head_of(&fs::read(&path).ok()?))?;
+        Some((id.to_owned(), head))
     };
     fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|one| head(one.path())).collect()
 }
@@ -54,7 +55,20 @@ fn space_dir(root: &Path, space: &str) -> Result<PathBuf, String> {
 }
 pub fn list(root: &Path, space: &str) -> Result<Vec<Value>, String> {
     let dir = space_dir(root, space)?;
-    Ok(LIST.read(&dir)?.into_values().collect())
+    let _held = LISTS.held();
+    let listed = LIST.read(&dir)?;
+    let known: Vec<String> = listed.keys().cloned().collect();
+    let heads = heads_in(&dir, listed);
+    if !heads.keys().eq(&known) {
+        let written = LIST.update(&dir, |list| {
+            list.clone_from(&heads);
+            Ok(())
+        });
+        if let Err(error) = written {
+            orden_base::logs::note("warn", &error);
+        }
+    }
+    Ok(heads.into_values().collect())
 }
 pub fn read(root: &Path, space: &str, id: &str) -> Result<Option<String>, String> {
     let path = space_dir(root, space)?.join(format!("{}.json", thread_named(id)?));
@@ -204,6 +218,9 @@ mod tests {
         assert_eq!(list(&root, "s").expect("made again"), heads);
         let copy = root.join("s").join("index.unread.json");
         assert_eq!(fs::read_to_string(copy).expect("the copy"), r#"{"t-1": {"id""#);
+        let one = json!({"t-2": heads[1], "t-9": {"id": "t-9"}}).to_string();
+        orden_base::paths::put(&path, one).expect("a list begun again without the others");
+        assert_eq!(list(&root, "s").expect("whole again"), heads);
         orden_base::paths::put(&path, "[]").expect("another form");
         write(&root, "s", "t-1", "{}").expect_err("refused");
         assert!(list(&root, "s").is_err());
