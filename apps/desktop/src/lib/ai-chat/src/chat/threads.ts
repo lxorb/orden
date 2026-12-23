@@ -10,6 +10,7 @@ import {
   isNative,
   invoke,
   stillHeld,
+  waited,
   windows,
 } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
@@ -279,12 +280,65 @@ function answerOthers(): void {
       windows.say('thread-answering', { id: said.id })
     }
   })
-  windows.hear('thread-fields', (said) => {
-    const thread = typeof said.id === 'string' ? answeringHere.get(said.id) : undefined
-    if (!thread || !isRecord(said.fields)) return
-    Object.assign(thread, said.fields)
-    void keepThread(thread).catch(() => undefined)
+  windows.hear('thread-fields', ({ id, change, fields }) => {
+    const thread = isString(id) ? answeringHere.get(id) : undefined
+    if (!thread || !isRecord(fields)) return
+    putFields(thread, fields)
+    void keepThread(thread)
+      .then(() => {
+        if (!claims.get(thread.id)?.lost) windows.say('thread-fields-kept', { id, change })
+      })
+      .catch(() => undefined)
   })
+  windows.hear('thread-fields-kept', ({ id, change }) => {
+    if (isString(id) && asked.get(id)?.change === change) fieldsKept(id)
+  })
+}
+type Fields = Record<string, unknown>
+interface Asked {
+  change: string
+  fields: Fields
+  kept: () => void
+  done: Promise<void>
+}
+const asked = new Map<string, Asked>()
+function putFields(thread: Thread, fields: Fields): void {
+  for (const [name, value] of Object.entries(fields)) {
+    if (value === null) Reflect.deleteProperty(thread, name)
+    else Object.assign(thread, { [name]: value })
+  }
+}
+function askFields({ id, space }: Thread, fields: Fields): void {
+  let one = asked.get(id)
+  if (!one) {
+    let kept = (): void => undefined
+    const done = new Promise<void>((resolve) => (kept = resolve))
+    one = { change: '', fields: {}, kept, done }
+    asked.set(id, one)
+    unawaited(untilKept(space, id, one))
+  }
+  one.change = crypto.randomUUID()
+  one.fields = { ...one.fields, ...fields }
+  windows.say('thread-fields', { id, change: one.change, fields: one.fields })
+}
+async function untilKept(space: string, id: string, one: Asked): Promise<void> {
+  const waiting = () => asked.get(id) === one
+  while (waiting()) {
+    await Promise.race([one.done, answerFreed(id)])
+    const thread = waiting() ? await readThread(space, id).catch(() => undefined) : null
+    if (!waiting()) return
+    if (thread?.elsewhere) windows.say('thread-fields', { id, change: one.change, fields: one.fields })
+    else if (thread !== undefined) {
+      if (thread) await keepThread(thread).catch(() => undefined)
+      fieldsKept(id)
+      return
+    }
+    await waited(SAYS_WITHIN)
+  }
+}
+function fieldsKept(id: string): void {
+  asked.get(id)?.kept()
+  asked.delete(id)
 }
 interface Claim {
   release: () => void
@@ -405,13 +459,15 @@ function ownFields(thread: Thread): Record<string, unknown> {
   return JSON.parse(JSON.stringify(fields)) as Record<string, unknown>
 }
 const readHere = new Map<string, Record<string, unknown>>()
-function changedHere(thread: Thread): Record<string, unknown> {
+function changedHere(thread: Thread): Fields {
   const fields = ownFields(thread)
   const read = readHere.get(thread.id) ?? {}
   readHere.set(thread.id, fields)
-  return Object.fromEntries(
-    Object.entries(fields).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(read[name])),
-  )
+  const gone = Object.keys(read).filter((name) => !(name in fields))
+  return Object.fromEntries([
+    ...Object.entries(fields).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(read[name])),
+    ...gone.map((name) => [name, null] as const),
+  ])
 }
 export function threadIn(value: unknown, gone = false): Thread | null {
   if (!isRecord(value)) return null
@@ -607,15 +663,13 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
   } catch {
     return null
   }
-  const thread = threadIn(value)
+  let thread = threadIn(value)
   if (thread) carryAlways(value, text, thread)
-  if (!thread?.elsewhere) return thread
-  if ((await answerHeld(id)) ?? (await saidAnswering(id))) {
-    readHere.set(id, ownFields(thread))
-    return thread
-  }
-  readHere.delete(id)
-  return threadIn(value, true)
+  if (thread?.elsewhere && !((await answerHeld(id)) ?? (await saidAnswering(id)))) thread = threadIn(value, true)
+  if (thread?.elsewhere) readHere.set(id, ownFields(thread))
+  else readHere.delete(id)
+  if (thread) putFields(thread, asked.get(id)?.fields ?? {})
+  return thread
 }
 const owed = new Map<string, { thread: Thread; then: (() => void)[] }>()
 function owe(thread: Thread): void {
@@ -651,7 +705,10 @@ function keepLater(): void {
   }, KEEP_AGAIN)
 }
 export function keepOwed(): Promise<void>[] {
-  return [...owed.values()].map(({ thread }) => writing.get(thread.id)?.done ?? keepThread(thread))
+  return [
+    ...[...owed.values()].map(({ thread }) => writing.get(thread.id)?.done ?? keepThread(thread)),
+    ...[...asked.values()].map((one) => one.done),
+  ]
 }
 function aliveIn(thread: Thread): { answeringAt?: number; answeringIn?: string } {
   return thread.answering ? { answeringAt: Date.now(), answeringIn: thisWindow() } : {}
@@ -739,7 +796,7 @@ export function keepThread(thread: Thread): Promise<void> {
   answerOthers()
   if (thread.elsewhere) {
     const fields = changedHere(thread)
-    if (Object.keys(fields).length) windows.say('thread-fields', { id: thread.id, fields })
+    if (Object.keys(fields).length) askFields(thread, fields)
     return Promise.resolve()
   }
   if (thread.answering) answeringHere.set(thread.id, thread)

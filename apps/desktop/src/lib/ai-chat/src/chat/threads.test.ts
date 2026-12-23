@@ -466,25 +466,53 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
       stop()
     }
   })
-  test('a window that says so is left to answer, and takes the name given here', async () => {
-    const thread = answeringOne()
-    inFile(thread)
-    expect(await claimAnswer(thread.id)).toBe(true)
+  test.each(['keeps the change', 'closes before it kept the change'])(
+    'a window that is answering is left to write, and when it %s the change is in the file',
+    async (how) => {
+      const thread = { ...answeringOne(), pinned: 7 }
+      inFile(thread)
+      expect(await claimAnswer(thread.id)).toBe(true)
+      onTestFinished(() => unclaimAnswer(thread.id))
+      const told: Record<string, unknown>[] = []
+      onTestFinished(other.hear('thread-fields', (said) => told.push(said)))
+      const reading = readThread('work', thread.id)
+      await vi.advanceTimersByTimeAsync(2_000)
+      const read = await reading
+      if (!read) throw new Error('no thread')
+      expect(read.elsewhere).toBe(true)
+      const before = writes.length
+      const { pinned, ...unpinned } = { ...read, title: 'Herons' }
+      expect(pinned).toBe(7)
+      await keepThread(unpinned)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(writes).toHaveLength(before)
+      expect(told.map((one) => one.fields)).toEqual([{ title: 'Herons', pinned: null }])
+      expect(keepOwed()).toHaveLength(1)
+      if (how === 'keeps the change') {
+        other.say('thread-fields-kept', { id: thread.id, change: told[0]?.change })
+        await vi.advanceTimersByTimeAsync(5_000)
+        expect(writes).toHaveLength(before)
+      } else {
+        unclaimAnswer(thread.id)
+        await vi.advanceTimersByTimeAsync(5_000)
+        const kept = JSON.parse(writes.at(-1) ?? '{}') as Record<string, unknown>
+        expect(kept.title).toBe('Herons')
+        expect(kept).not.toHaveProperty('pinned')
+      }
+      expect(keepOwed()).toEqual([])
+    },
+  )
+  test('a change another window asks for is written here and then answered', async () => {
+    const thread = { ...answeringOne(), pinned: 7 }
+    await keepThread(thread)
     onTestFinished(() => unclaimAnswer(thread.id))
-    const stop = other.hear('thread-answering?', (said) => other.say('thread-answering', { id: said.id }))
-    const named: unknown[] = []
-    const stopNamed = other.hear('thread-fields', (said) => named.push(said.fields))
-    const reading = readThread('work', thread.id)
-    await vi.advanceTimersByTimeAsync(2_000)
-    const read = await reading
-    expect(read?.elsewhere).toBe(true)
-    const before = writes.length
-    if (read) await keepThread({ ...read, title: 'Herons' })
-    expect(writes).toHaveLength(before)
-    expect(named).toHaveLength(1)
-    expect(named[0]).toEqual({ title: 'Herons' })
-    stop()
-    stopNamed()
+    const kept: unknown[] = []
+    onTestFinished(other.hear('thread-fields-kept', (said) => kept.push([said.change, writes.at(-1)])))
+    other.say('thread-fields', { id: thread.id, change: 'c1', fields: { title: 'Herons', pinned: null } })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(kept).toEqual([['c1', writes.at(-1)]])
+    expect(JSON.parse(writes.at(-1) ?? '{}')).toMatchObject({ title: 'Herons' })
+    expect(JSON.parse(writes.at(-1) ?? '{}')).not.toHaveProperty('pinned')
   })
 })
 describe('a file another window is still answering in', () => {
