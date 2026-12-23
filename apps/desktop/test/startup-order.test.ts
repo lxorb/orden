@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 import { memoryStorage } from './disk'
 import { withLook } from './look'
