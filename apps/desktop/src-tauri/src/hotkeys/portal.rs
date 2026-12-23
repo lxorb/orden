@@ -1,6 +1,5 @@
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
@@ -20,7 +19,7 @@ const REQUEST: &str = "org.freedesktop.portal.Request";
 const SESSION: &str = "org.freedesktop.portal.Session";
 const REGISTRY: &str = "org.freedesktop.host.portal.Registry";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-const ENTRIES: [&str; 3] = ["orden", "Orden", "so.orden.Orden"];
+const ENTRIES: [&str; 3] = ["orden.desktop", "Orden.desktop", "so.orden.Orden.desktop"];
 enum Ask {
     Want(BTreeMap<Which, String>),
     Change,
@@ -271,7 +270,7 @@ fn register(bus: &Connection) {
     if std::env::var_os("FLATPAK_ID").is_some() || std::env::var_os("SNAP").is_some() {
         return;
     }
-    let Some(entry) = installed_entry() else {
+    let Some(entry) = orden_system::default_browser::first_on_disk(&ENTRIES) else {
         return;
     };
     let options: HashMap<&str, Value> = HashMap::new();
@@ -280,31 +279,8 @@ fn register(bus: &Connection) {
         PATH,
         Some(REGISTRY),
         "Register",
-        &(entry.as_str(), options),
+        &(entry.trim_end_matches(".desktop"), options),
     );
-}
-fn installed_entry() -> Option<String> {
-    let home = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")));
-    let shared = std::env::var("XDG_DATA_DIRS")
-        .ok()
-        .filter(|dirs| !dirs.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    let folders: Vec<PathBuf> = home
-        .into_iter()
-        .chain(shared.split(':').map(PathBuf::from))
-        .map(|folder| folder.join("applications"))
-        .collect();
-    first_entry(&folders, std::path::Path::is_file)
-}
-fn first_entry(folders: &[PathBuf], exists: impl Fn(&std::path::Path) -> bool) -> Option<String> {
-    folders.iter().find_map(|folder| {
-        ENTRIES
-            .iter()
-            .find(|entry| exists(&folder.join(format!("{entry}.desktop"))))
-            .map(|entry| (*entry).to_owned())
-    })
 }
 fn set_session(session: Option<String>) {
     *SESSION_NOW.held() = session;
@@ -400,18 +376,6 @@ mod tests {
         assert_eq!(held.get(&Which::QuickAdd).map(String::as_str), Some("Ctrl+Alt+Space"));
         assert_eq!(held.get(&Which::StopAgents).map(String::as_str), Some(""));
         assert_eq!(held.len(), 2);
-    }
-    #[test]
-    fn the_first_entry_installed_is_the_one_registered() {
-        let folders = [
-            PathBuf::from("/home/a/.local/share/applications"),
-            PathBuf::from("/usr/share/applications"),
-        ];
-        let found = first_entry(&folders, |path| {
-            path == std::path::Path::new("/usr/share/applications/Orden.desktop")
-        });
-        assert_eq!(found.as_deref(), Some("Orden"));
-        assert_eq!(first_entry(&folders, |_| false), None);
     }
     #[test]
     fn every_key_has_a_portal_id_of_its_own() {

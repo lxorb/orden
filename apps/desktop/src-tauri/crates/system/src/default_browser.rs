@@ -83,17 +83,20 @@ fn exe_of(command: &str) -> Option<String> {
 const ENTRIES: [&str; 4] =
     ["orden.desktop", "orden-handler.desktop", "so.orden.Orden.desktop", "orden_orden.desktop"];
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn kept(
-    entry: &str,
+fn kept<'a>(
+    entries: &[&'a str],
     own: Option<std::path::PathBuf>,
     system: &str,
     there: impl Fn(&std::path::Path) -> bool,
-) -> bool {
+) -> Option<&'a str> {
     let system = if system.trim().is_empty() { "/usr/local/share:/usr/share" } else { system };
     own.into_iter()
         .chain(system.split(':').filter(|dir| !dir.is_empty()).map(std::path::PathBuf::from))
-        .any(|dir| there(&dir.join("applications").join(entry.trim())))
+        .map(|dir| dir.join("applications"))
+        .find_map(|dir| entries.iter().copied().find(|entry| there(&dir.join(entry.trim()))))
 }
+#[cfg(target_os = "linux")]
+pub use platform::first_on_disk;
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn is_ours(entry: &str) -> bool {
     ENTRIES.iter().any(|one| one.eq_ignore_ascii_case(entry.trim()))
@@ -253,10 +256,13 @@ mod platform {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
     }
-    fn on_disk(entry: &str) -> bool {
+    pub fn first_on_disk<'a>(entries: &[&'a str]) -> Option<&'a str> {
         let own = home_under("XDG_DATA_HOME", ".local/share");
         let system = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
-        kept(entry, own, &system, std::path::Path::is_file)
+        kept(entries, own, &system, std::path::Path::is_file)
+    }
+    fn on_disk(entry: &str) -> bool {
+        first_on_disk(&[entry]).is_some()
     }
     fn installed(entry: &str) -> bool {
         sandboxed() || on_disk(entry)
@@ -373,11 +379,14 @@ mod tests {
         ];
         let there = |path: &Path| on_disk.iter().any(|one| Path::new(one) == path);
         let own = || Some(PathBuf::from("/home/a/.local/share"));
-        assert!(kept("orden-handler.desktop\n", own(), "/usr/share", there));
-        assert!(kept("Orden.desktop", own(), "", there), "the default folders");
-        assert!(kept("Orden.desktop", None, "/opt/x:/usr/share", there));
-        assert!(!kept("so.orden.Orden.desktop", own(), "/usr/local/share:/usr/share", there));
-        assert!(!kept("Orden.desktop", own(), "/opt/x", there));
+        let kept = |entry, own, system| kept(&[entry], own, system, there).is_some();
+        assert!(kept("orden-handler.desktop\n", own(), "/usr/share"));
+        assert!(kept("Orden.desktop", own(), ""), "the default folders");
+        assert!(kept("Orden.desktop", None, "/opt/x:/usr/share"));
+        assert!(!kept("so.orden.Orden.desktop", own(), "/usr/local/share:/usr/share"));
+        assert!(!kept("Orden.desktop", own(), "/opt/x"));
+        let both = ["Orden.desktop", "orden-handler.desktop"];
+        assert_eq!(super::kept(&both, own(), "", there), Some("orden-handler.desktop"));
     }
     #[test]
     fn the_linux_packages_install_an_entry_the_app_knows_as_its_own() {
