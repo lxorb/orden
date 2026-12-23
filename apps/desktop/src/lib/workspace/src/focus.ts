@@ -6,7 +6,7 @@ import { isRegion, type Region, REGIONS, stepRegion } from './regions'
 import { workspace } from './workspace.svelte'
 
 const FOCUSABLE = '[tabindex="0"], button, input, select, textarea, a[href], summary, [contenteditable="true"]'
-export function shownIn(box: Element | null | undefined, selector: string): HTMLElement | null {
+function shownIn(box: Element | null | undefined, selector: string): HTMLElement | null {
   for (const one of box?.querySelectorAll<HTMLElement>(selector) ?? []) {
     const away = one.closest('[inert], [hidden]')
     if (away === null || away === box || !box?.contains(away)) return one

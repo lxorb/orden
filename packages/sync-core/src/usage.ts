@@ -52,7 +52,7 @@ interface UsageSizes {
   spaces: UsageSize
   tabs: UsageSize
 }
-export interface UsageDay extends UsageCommon {
+interface UsageDay extends UsageCommon {
   kind: 'usage'
   install: string
   commands: Record<string, Partial<Record<UsageVia, number>>>
