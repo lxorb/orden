@@ -1,8 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
-import { signedIn } from '../../../../test/signed-in'
-import { receive, syncStep1, syncUpdate } from '@orden/rooms'
+import { syncStep1, syncUpdate } from '@orden/rooms'
 import { readPlane, seedPlane } from '@orden/rooms/plane'
-import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { type Canvas, type CanvasNode, emptyCanvas } from '@orden/markdown/canvas'
 import type { Hand, PlaneSurface, Reachable, SharedPlane } from '@orden/markdown/plane'
@@ -12,14 +10,10 @@ vi.mock('./socket', async () => ({
   RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
 }))
 const { CarriedPlaneRoom, LentPlane } = await import('./api')
-class Server {
-  readonly doc = new Y.Doc()
-  private readonly awareness = new Awareness(this.doc)
+class Server extends sockets.Server {
   constructor(canvas: Canvas) {
+    super()
     this.doc.transact(() => seedPlane(this.doc, canvas), 'room')
-  }
-  answer(message: Uint8Array): Uint8Array | null {
-    return receive(message, this.doc, this.awareness, 'socket')
   }
   elsewhere(canvas: Canvas, socket: sockets.FakeSocket) {
     const before = Y.encodeStateVector(this.doc)
@@ -68,15 +62,8 @@ function joining(file: Canvas, theirs: Canvas) {
   const carrying = new LentPlane(null, { stored: () => undefined, again: () => undefined })
   const room = new CarriedPlaneRoom({
     carrying,
-    noteId: 'c1',
-    signIn: signedIn('session'),
+    ...sockets.entering(),
     surface,
-    who: { name: 'Mac', accent: 'blue' },
-    scheme: 'dark',
-    onPeers: () => undefined,
-    gone: () => undefined,
-    refused: () => undefined,
-    shut: () => undefined,
   })
   carrying.on(surface)
   return {

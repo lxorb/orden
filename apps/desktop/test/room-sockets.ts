@@ -1,4 +1,8 @@
 import type { SyncSignIn } from '@orden/contracts'
+import { receive, TEXT } from '@orden/rooms'
+import { Awareness } from 'y-protocols/awareness'
+import * as Y from 'yjs'
+import { signedIn } from './signed-in'
 
 interface Wire {
   opened: () => void
@@ -49,3 +53,26 @@ export function latest(): FakeSocket {
   if (!socket) throw new Error('no socket was opened')
   return socket
 }
+export class Server {
+  readonly doc = new Y.Doc()
+  protected readonly awareness = new Awareness(this.doc)
+  constructor(words = '') {
+    if (words) this.doc.getText(TEXT).insert(0, words)
+  }
+  answer(message: Uint8Array): Uint8Array | null {
+    return receive(message, this.doc, this.awareness, 'socket')
+  }
+  get words(): string {
+    return this.doc.getText(TEXT).toJSON()
+  }
+}
+export const entering = () => ({
+  noteId: 'n1',
+  signIn: signedIn('session'),
+  who: { name: 'Mac', accent: 'blue' },
+  scheme: 'dark' as const,
+  onPeers: () => undefined,
+  gone: () => undefined,
+  refused: () => undefined,
+  shut: () => undefined,
+})
