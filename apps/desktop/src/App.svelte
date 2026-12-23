@@ -1,11 +1,12 @@
 <script lang="ts">
   import { webDownloads } from './lib/web-tab/src/api'
   import { type Component, onDestroy, tick, untrack } from 'svelte'
-  import { moveSection, isDraft, scanHeadings } from './lib/documents/src/api'
+  import { headingNames, moveSection, isDraft, scanHeadings } from './lib/documents/src/api'
   import {
     busy,
     closeOnBack,
     currentPlatform,
+    type Followed,
     menu,
     overlays,
     pageHeight,
@@ -531,13 +532,15 @@
     landOnLine(on, line)
     on.focus()
   }
-  function moveSectionTo(from: number, to: number) {
+  function moveSectionTo(from: Followed, to: Followed) {
     const tab = workspace.panelTab
     if (!tab) return
     onNote(tab, (on) => {
       if (on.state.readOnly) return
       const text = on.state.doc.toString()
-      const made = moveSection(text, scanHeadings(text), from, to, on.state.selection.main.head)
+      const headings = scanHeadings(text)
+      const names = headingNames(headings)
+      const made = moveSection(text, headings, from(names), to(names), on.state.selection.main.head)
       if (!made) return
       on.dispatch({
         changes: made.changes,

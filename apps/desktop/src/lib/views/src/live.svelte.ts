@@ -2,6 +2,7 @@ import { answer as answered, type Answer, type Base, cellValue, type Context, ty
 import { untrack } from 'svelte'
 import { rows as store } from '../../rows/src/api'
 import { whenQuiet } from '../../platform/src/api'
+import { followed, menu } from '../../ui-kit/src/api'
 import { toneColour } from './chips'
 import { columnsOf } from './columns'
 import { contextFor } from './context'
@@ -66,8 +67,14 @@ export class LiveView {
     return this.#at
   }
   set at(at: number) {
+    if (at < 0) return
     this.#at = at
     this.kept()
+  }
+  followed(at: number): () => number {
+    const names = () => (this.base?.views ?? []).map((one) => one.name)
+    const now = followed(names(), at)
+    return () => now(names())
   }
   private kept() {
     this.source.keep?.({ at: this.#at, typed: this.typed })
@@ -122,10 +129,14 @@ export class LiveView {
       const base = guardedAt(loaded, this.source.path ?? null, this.source.stranger)
       if (!base) throw new Error('refused')
       this.fixed = this.source.fixed?.() ?? false
+      const shown = this.view && this.followed(this.at)
       this.base = base
       const named = this.source.view
-      const at = named === undefined ? -1 : base.views.findIndex((one) => one.name === named)
-      if (at !== -1 && !this.once) this.at = at
+      if (shown) {
+        const at = shown()
+        if (at < 0) menu.hide()
+        else this.#at = at
+      } else if (named !== undefined && !this.once) this.at = base.views.findIndex((one) => one.name === named)
       this.once = true
       if (this.at >= base.views.length) this.at = 0
       this.failed = false
@@ -172,9 +183,9 @@ export class LiveView {
   async change(next: Base, show?: number): Promise<void> {
     this.changes++
     this.saving++
+    const kept = next.views.findIndex((one) => one === this.view)
     this.base = next
-    if (show !== undefined) this.#at = show
-    if (this.#at >= next.views.length) this.#at = Math.max(0, next.views.length - 1)
+    this.#at = Math.max(0, Math.min(show ?? (kept < 0 ? this.#at : kept), next.views.length - 1))
     const shown = { at: this.#at, typed: this.typed }
     const written = this.writing.then(() => this.source.save(next, shown))
     this.writing = written.catch(() => undefined)

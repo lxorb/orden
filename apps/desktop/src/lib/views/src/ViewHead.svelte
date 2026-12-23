@@ -130,27 +130,31 @@
       menu.show(event, items, { title: 'New note' }),
     )
   }
-  let renaming = $state(false)
+  let renaming = $state.raw<(() => number) | null>(null)
   const toggle = (which: NonNullable<typeof open>) => (open = open === which ? null : which)
   function pick(next: Layout) {
     kit.change((one, at) => switched(one, at, next, live.rows))
   }
   function viewRows(base: Base): MenuEntry[] {
     const views = base.views
+    const shown = live.followed(live.at)
     return [
       ...(views.length > 1
         ? [
-            ...views.map((one, at) => ({
-              label: one.name ? one.name : title,
-              icon: LAYOUT_ICONS[layoutOf(one.type)],
-              checked: at === live.at,
-              run: () => (live.at = at),
-            })),
+            ...views.map((one, at) => {
+              const place = live.followed(at)
+              return {
+                label: one.name ? one.name : title,
+                icon: LAYOUT_ICONS[layoutOf(one.type)],
+                checked: at === live.at,
+                run: () => (live.at = place()),
+              }
+            }),
             DIVIDER,
           ]
         : []),
       ...(kit.writable && (kit.spec.builtin === undefined || views.length > 1)
-        ? [{ label: 'Rename', icon: Pencil, run: () => (renaming = true) }]
+        ? [{ label: 'Rename', icon: Pencil, run: () => (renaming = shown) }]
         : []),
       ...(kit.writable
         ? [
@@ -164,7 +168,7 @@
               label: 'Delete view',
               icon: Trash2,
               danger: true,
-              run: () => kit.change((one, at) => removeView(one, at)),
+              run: () => kit.change(removeView, false, shown()),
             },
           ]
         : []),
@@ -251,10 +255,8 @@
     if (!base) return
     menu.show(event, [...viewRows(base), DIVIDER, ...moreRows(event)], { title: named })
   }
-  let naming = $state<number | null>(null)
   function addTab(event: MouseEvent) {
     if (!base) return
-    const last = base.views.length - 1
     menu.show(
       event,
       offered.map((one) => ({
@@ -262,8 +264,8 @@
         icon: LAYOUT_ICONS[one],
         run: () =>
           void kit
-            .changed((b) => {
-              const rows = b.views[live.at]?.orden.rows
+            .changed((b, at) => {
+              const rows = b.views[at]?.orden.rows
               const fresh: Base = {
                 ...b,
                 views: [
@@ -282,8 +284,8 @@
                   },
                 ],
               }
-              return switched(fresh, last + 1, one, live.rows)
-            }, last + 1)
+              return switched(fresh, b.views.length, one, live.rows)
+            }, base.views.length)
             .catch(() => undefined),
       })),
       { title: 'New view' },
@@ -293,17 +295,18 @@
     if (!base) return
     event.preventDefault()
     const one = base.views[at]
+    const place = live.followed(at)
     const file = kit.file
     menu.show(
       event,
       [
         ...(kit.writable
           ? [
-              { label: 'Rename', icon: Pencil, run: () => (naming = at) },
+              { label: 'Rename', icon: Pencil, run: () => (renaming = place) },
               {
                 label: 'Duplicate view',
                 icon: CopyPlus,
-                run: () => void kit.changed((b) => addView(b, at), at + 1).catch(() => undefined),
+                run: () => void kit.changed(addView, place() + 1, place()).catch(() => undefined),
               },
             ]
           : csvRows()),
@@ -326,12 +329,7 @@
                 label: 'Delete view',
                 icon: Trash2,
                 danger: true,
-                run: () => {
-                  const showing = live.at
-                  void kit
-                    .changed((b) => removeView(b, at), showing > at ? showing - 1 : undefined)
-                    .catch(() => undefined)
-                },
+                run: () => kit.change(removeView, false, place()),
               },
             ]
           : []),
@@ -374,6 +372,28 @@
       <NameBuilder {kit} column={live.builder.column} />
     {/if}
   </Popover>
+{/snippet}
+{#snippet nameField(value: string)}
+  <input
+    class="orden-field rename"
+    {value}
+    aria-label="Rename"
+    use:focusSoon
+    onkeydown={(event) => {
+      if (event.key === 'Enter') event.currentTarget.blur()
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        renaming = null
+      }
+    }}
+    onblur={(event) => {
+      const at = renaming?.() ?? -1
+      const name = event.currentTarget.value
+      renaming = null
+      kit.change((b) => renameView(b, at, name), false, at)
+    }}
+  />
 {/snippet}
 {#snippet lock()}
   {#if live.locked}
@@ -487,27 +507,8 @@
     <div class="bar">
       <div class="tabs" role="tablist" aria-label="Views">
         {#each base?.views ?? [] as one, at (at)}
-          {#if naming === at}
-            <input
-              class="orden-field rename"
-              value={one.name}
-              aria-label="Rename"
-              use:focusSoon
-              onkeydown={(event) => {
-                if (event.key === 'Enter') event.currentTarget.blur()
-                if (event.key === 'Escape') {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  naming = null
-                }
-              }}
-              onblur={(event) => {
-                if (naming !== at) return
-                const name = event.currentTarget.value
-                naming = null
-                kit.change((b) => renameView(b, at, name))
-              }}
-            />
+          {#if renaming?.() === at}
+            {@render nameField(one.name)}
           {:else}
             <button
               type="button"
@@ -521,7 +522,7 @@
                 live.at = at
               }}
               ondblclick={() => {
-                if (kit.writable) naming = at
+                if (kit.writable) renaming = live.followed(at)
               }}
               oncontextmenu={(event) => tabMenu(event, at)}
             >
@@ -581,27 +582,8 @@
   </div>
 {:else}
   <div class="head" class:compact={kit.compact}>
-    {#if renaming}
-      <input
-        class="orden-field rename"
-        value={view?.name ?? ''}
-        aria-label="Rename"
-        use:focusSoon
-        onkeydown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur()
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            renaming = false
-          }
-        }}
-        onblur={(event) => {
-          if (!renaming) return
-          const name = event.currentTarget.value
-          renaming = false
-          kit.change((one, at) => renameView(one, at, name))
-        }}
-      />
+    {#if renaming?.() === live.at}
+      {@render nameField(view?.name ?? '')}
     {:else}
       <div class="tool named">
         <button type="button" class="name" onclick={nameMenu} oncontextmenu={nameMenu}>

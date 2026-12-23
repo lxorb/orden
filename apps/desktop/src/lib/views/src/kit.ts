@@ -27,8 +27,8 @@ export interface Kit {
   press(row: Row, column: string): void
   drop(row: Row, key: Value, property?: string, from?: Value): void
   add(group?: { property: string; key: Value }, template?: string | null): void
-  change(edit: (base: Base, at: number) => Base, unlocking?: boolean): void
-  changed(edit: (base: Base, at: number) => Base, show?: number): Promise<boolean>
+  change(edit: (base: Base, at: number) => Base, unlocking?: boolean, at?: number): void
+  changed(edit: (base: Base, at: number) => Base, show?: number, at?: number): Promise<boolean>
 }
 export function notePath(row: Row): string | null {
   const space = workspace.spaces.find((one) => one.name === row.space)
@@ -111,23 +111,23 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
       }
       void addNote(base, live.at, kit.home, placed, template === undefined ? {} : { template })
     },
-    change(edit, unlocking = false) {
+    change(edit, unlocking = false, at = live.at) {
       const base = live.base
-      if (!base || !kit.writable) return
+      if (!base || !kit.writable || at < 0) return
       if (live.locked && !unlocking) {
         live.refused++
         return
       }
-      void live.change(edit(base, live.at))
+      void live.change(edit(base, at))
     },
-    async changed(edit, show) {
+    async changed(edit, show, at = live.at) {
       const base = live.base
-      if (!base || !kit.writable) return false
+      if (!base || !kit.writable || at < 0) return false
       if (live.locked) {
         live.refused++
         return false
       }
-      await live.change(edit(base, live.at), show)
+      await live.change(edit(base, at), show)
       return true
     },
   }

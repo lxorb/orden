@@ -15,6 +15,14 @@ export function stepped(key: string, at: number | null, count: number, wrap = fa
       return null
   }
 }
+export type Followed = (now: readonly string[]) => number
+export function followed(was: readonly string[], at: number): Followed {
+  const alone = (names: readonly string[]) => names.filter((one) => one === was[at]).length === 1
+  return (now) => {
+    if (now.length === was.length && now.every((one, index) => one === was[index])) return at
+    return alone(was) && alone(now) ? now.findIndex((one) => one === was[at]) : -1
+  }
+}
 export class Lit<T> {
   private name = $state<string | null>(null)
   readonly at = $derived.by(() => (this.name === null ? -1 : this.rows().findIndex((one) => this.is(one))))

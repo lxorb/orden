@@ -12,6 +12,7 @@
     LINKS_MARK,
     longPress,
     menu,
+    type Followed,
     type MenuEntry,
     ORDER_MARK,
     OUTLINE_MARK,
@@ -77,7 +78,7 @@
   }: {
     side?: PanelSide
     ongoto?: (line: number) => void
-    onmovesection?: (from: number, to: number) => void
+    onmovesection?: (from: Followed, to: Followed) => void
     onpalette?: () => void
   } = $props()
   const syncNotice = retried(() => import('./SyncNotice.svelte'))

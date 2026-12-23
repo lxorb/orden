@@ -67,7 +67,7 @@ export {
 export type { Combination, Keystroke, Platform, Taken } from './keys'
 export { opensAt, spelled, walk } from './list-keys'
 export { keepFocus, roving } from './roving'
-export { Lit, stepped } from './lit.svelte'
+export { type Followed, followed, Lit, stepped } from './lit.svelte'
 export { longPress } from './longpress'
 export { Reorder, slotOf } from './reorder'
 export { touchLift } from './touch-lift'
@@ -162,7 +162,6 @@ export {
   isFileDrop,
   isLinkDrop,
   isPageDrag,
-  isSectionDrag,
   isTodoColumnDrag,
   isTodoDrag,
   isTreeDrag,

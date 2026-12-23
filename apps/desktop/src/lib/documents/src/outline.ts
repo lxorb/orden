@@ -7,6 +7,8 @@ export interface Heading {
 }
 export const scanHeadings = (text: string): Heading[] =>
   headingRows(text).map(({ level, text: words, line }) => ({ level, text: words, line }))
+export const headingNames = (headings: readonly Heading[]): string[] =>
+  headings.map(({ level, text }) => `${level} ${text}`)
 export function lineOf(text: string, at: number): number {
   let line = 0
   for (let i = text.indexOf('\n'); i !== -1 && i < at; i = text.indexOf('\n', i + 1)) line++

@@ -37,6 +37,23 @@ test('a second change to a database in a note, made while the first is written, 
   expect(note.text).toContain('name: Third')
   expect(note.text).not.toContain('name: Second')
 })
+test('the view shown and the one a menu is open for stay the same views when the file changes', async () => {
+  const base = (...names: string[]) =>
+    readBase(`views:\n${names.map((name) => `  - type: table\n    name: ${name}\n`).join('')}`)
+  let file = base('A', 'B', 'C')
+  const live = new LiveView({ scope: null, load: async () => file, save: async () => undefined })
+  await live.reload()
+  live.at = 1
+  const menuFor = live.followed(2)
+  file = base('X', 'A', 'B', 'C')
+  await live.reload()
+  expect([live.view?.name, live.at, menuFor()]).toEqual(['B', 2, 3])
+  await live.change({ ...file, views: file.views.slice(1) })
+  expect(live.view?.name).toBe('B')
+  file = base('A', 'B')
+  await live.reload()
+  expect(menuFor()).toBe(-1)
+})
 test('a load that lands after a change was made leaves the change on screen', async () => {
   let land: (base: Base) => void = () => undefined
   let saves = 0

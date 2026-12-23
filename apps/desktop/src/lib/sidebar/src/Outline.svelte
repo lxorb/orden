@@ -3,7 +3,8 @@
   import {
     carrySection,
     draggedSection,
-    isSectionDrag,
+    type Followed,
+    followed,
     menu,
     type MenuEntry,
     type OutlineDrag,
@@ -12,7 +13,7 @@
     viewport,
   } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
-  import { headingAt, lineOf, movesSection } from '../../documents/src/api'
+  import { headingAt, headingNames, lineOf, movesSection } from '../../documents/src/api'
   import { bookmarkEntry } from '../../row-menu/src/api'
   import { onMount } from 'svelte'
   import { FOOTNOTES_KEY, foldTool, outlineNote } from './outline-note.svelte'
@@ -26,7 +27,7 @@
     kit: Awaited<ReturnType<typeof outlineKit>>
     shown: boolean
     ongoto?: ((line: number) => void) | undefined
-    onmovesection?: ((from: number, to: number) => void) | undefined
+    onmovesection?: ((from: Followed, to: Followed) => void) | undefined
   } = $props()
   function jump(line: number) {
     const tab = workspace.panelTab
@@ -76,28 +77,20 @@
   })
   let dropAt = $state<number | null>(null)
   let dropAbove = $state(false)
-  let dragging = $state<number | null>(null)
-  function startSection(event: DragEvent, at: number) {
-    carrySection(event.dataTransfer, at)
-    dragging = at
-  }
-  function endSection() {
-    dropAt = null
-    dragging = null
-  }
+  const names = $derived(headingNames(workspace.headings))
   function overSection(event: DragEvent, at: number) {
-    if (!isSectionDrag(event.dataTransfer)) return
-    if (dragging !== null && !movesSection(workspace.headings, dragging, at)) return
+    const from = draggedSection(event.dataTransfer)?.(names) ?? -1
+    if (!movesSection(workspace.headings, from, at)) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
     dropAt = at
-    dropAbove = dragging !== null && dragging > at
+    dropAbove = from > at
   }
   function dropSection(event: DragEvent, at: number) {
     event.preventDefault()
     const from = draggedSection(event.dataTransfer)
-    endSection()
-    if (from !== null) onmovesection?.(from, at)
+    dropAt = null
+    if (from) onmovesection?.(from, followed(names, at))
   }
   function headingMenu(at: number, text: string): MenuEntry[] {
     return [...bookmarkEntry(workspace.bookmarks.forHeading(workspace.panelNote, text)), ...moveSectionEntries(at)]
@@ -108,6 +101,7 @@
       .map((heading, index) => ({ id: String(index), label: headingName(heading.text), index }))
       .filter((one) => movesSection(workspace.headings, at, one.index))
     if (!targets.length) return []
+    const was = names
     return [
       {
         label: 'Move',
@@ -120,7 +114,7 @@
               options: targets.map((one) => ({ id: one.id, label: one.label })),
               placeholder: 'Heading',
             })
-            if (to !== null) onmovesection?.(at, Number(to))
+            if (to !== null) onmovesection?.(followed(was, at), followed(was, Number(to)))
           })()
         },
       },
@@ -133,10 +127,10 @@
     get above() {
       return dropAbove
     },
-    start: (index, event) => startSection(event, index),
+    start: (index, event) => carrySection(event.dataTransfer, followed(names, index)),
     over: (index, event) => overSection(event, index),
     leave: () => (dropAt = null),
-    end: endSection,
+    end: () => (dropAt = null),
     drop: (index, event) => dropSection(event, index),
   }
   function open(index: number) {

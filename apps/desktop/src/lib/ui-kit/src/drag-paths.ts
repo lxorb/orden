@@ -2,6 +2,7 @@ import type { Bookmark } from '@orden/contracts'
 import type { CarriedFiles } from '@orden/editor'
 import type { Action } from 'svelte/action'
 import type { Platform } from './keys'
+import type { Followed } from './lit.svelte'
 
 const ONE = 'text/orden-path'
 const MANY = 'text/orden-paths'
@@ -30,6 +31,7 @@ export function carriedNothing() {
   carrying = []
   carryingTile = false
   carryingMark = null
+  carryingSection = null
 }
 export function carryFromExplorer(transfer: DataTransfer, paths: string[], inSpaces: boolean) {
   transfer.setData(EXPLORER, JSON.stringify(paths))
@@ -151,17 +153,15 @@ export function isBookmarkDrag(transfer: DataTransfer | null): boolean {
 export function draggedBookmark(transfer: DataTransfer | null): Bookmark | null {
   return index(transfer, BOOKMARK) === null ? null : carryingMark
 }
-export function carrySection(transfer: DataTransfer | null, at: number) {
+let carryingSection: Followed | null = null
+export function carrySection(transfer: DataTransfer | null, section: Followed) {
   if (!transfer) return
-  carryHere(transfer, SECTION, String(at))
+  carryHere(transfer, SECTION, '')
   transfer.effectAllowed = 'move'
+  carryingSection = section
 }
-export function isSectionDrag(transfer: DataTransfer | null): boolean {
-  return fromHere(transfer, SECTION)
-}
-export function draggedSection(transfer: DataTransfer | null): number | null {
-  return index(transfer, SECTION)
-}
+export const draggedSection = (transfer: DataTransfer | null): Followed | null =>
+  fromHere(transfer, SECTION) ? carryingSection : null
 export function carryTab(transfer: DataTransfer, id: string) {
   transfer.setData(TAB, id)
 }

@@ -14,5 +14,5 @@ export { type Across, acrossNow, downFor, fetchAcross, meetAcross, refusedSave, 
 export { OpenDocuments, secondWebTabs } from './open'
 export { holdsRetiredTab, isRetiredChat, isRetiredTab } from './retired-tabs'
 export { countText } from './counts'
-export { type Heading, headingAt, lineOf, lineOfHeading, scanHeadings } from './outline'
+export { type Heading, headingAt, headingNames, lineOf, lineOfHeading, scanHeadings } from './outline'
 export { moveSection, movesSection } from './sections'
