@@ -10,7 +10,7 @@ import {
   type Transaction,
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
-import { columnOf, leadOf, quoteEnd } from '@orden/markdown/lead'
+import { columnOf, indentOf, leadOf, quoteEnd, quotesIn } from '@orden/markdown/lead'
 import { ownLine } from '@orden/markdown/links'
 import { isWritten, ownIdEnd } from './block/span'
 import {
@@ -25,7 +25,7 @@ import {
   tooDeep,
   verbatimBlockAt,
 } from './code'
-import { ENDS_AT_A_BLANK, type Lines, linesOf, selectedLines } from './commands'
+import { ENDS_AT_A_BLANK, type Lines, linesOf, selectedLines, type Span } from './commands'
 import { rowsOf } from './lines'
 
 const itemLines = (state: EditorState): boolean =>
@@ -99,10 +99,10 @@ function partly(state: EditorState, number: number, picked: readonly number[]): 
 function inRow(state: EditorState, line: Line, { block, inRows }: Cut, by: number): ChangeSpec[] {
   if (!inRows || block.name === 'Table') return []
   const { under } = placeOf(state, state.doc.lineAt(block.from))
-  const marks = under.split('>').length - 1
-  const spaceOf = (text: string) => /^[ \t]*/.exec(text.slice(quoteEnd(text, marks) ?? 0))?.[0] ?? ''
-  const least = block.name === 'CodeBlock' ? 0 : columnOf(spaceOf(under))
-  return shifted(line, Math.max(by, Math.min(0, least - columnOf(spaceOf(line.text)))), Infinity, marks)
+  const marks = quotesIn(under)
+  const columnIn = (text: string) => indentOf(text.slice(quoteEnd(text, marks) ?? 0))
+  const least = block.name === 'CodeBlock' ? 0 : columnIn(under)
+  return shifted(line, Math.max(by, Math.min(0, least - columnIn(line.text))), Infinity, marks)
 }
 function placing(
   library: StateCommand,
@@ -185,10 +185,6 @@ export const copyLineOver =
   (delta: -1 | 1): StateCommand =>
   (target) =>
     cutsABlock(target.state) || (delta < 0 ? copyLineUp : copyLineDown)(target)
-interface Span {
-  from: number
-  to: number
-}
 function foldsBetween(state: EditorState, from: number, to: number): Span[] {
   const found: Span[] = []
   foldedRanges(state).between(from, to, (start, end) => {

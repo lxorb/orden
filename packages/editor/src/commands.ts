@@ -26,6 +26,7 @@ import {
   offsetAt,
   quoteEnd,
   quoteOf,
+  quotesIn,
 } from '@orden/markdown/lead'
 import { fenceMark } from '@orden/markdown/fences'
 import { taskAt } from '@orden/markdown/tasks'
@@ -254,10 +255,6 @@ function wordsOfLine(state: EditorState, line: Line): Words {
   const from = callout ? quote + callout : headed ? item : inItemBody(state, line, indent) ? indent : quote
   return { from: line.from + from, text: line.text.slice(from) }
 }
-const itemEnd = (text: string): number => {
-  const { marker, words } = leadOf(text)
-  return marker ? words : 0
-}
 function withCaretAfter(state: EditorState, changes: ChangeSpec[]) {
   const set = state.changes(changes)
   return state.update({ changes: set, selection: state.selection.map(set, 1), userEvent: 'input' })
@@ -296,35 +293,25 @@ function inItsItem(writesAt: (range: SelectionRange) => number[], command: State
     return command({ state: padded, dispatch })
   }
 }
-export function setHeading(level: number): StateCommand {
-  return inItsItem(caretIn, ({ state, dispatch }) => {
-    const lines = headingLines(state)
-    const already = level > 0 && lines.every((line) => headingOf(line.text).level === level)
-    const insert = level && !already ? `${'#'.repeat(level)} ` : ''
-    const changes: ChangeSpec[] = lines.map((line) => {
-      const item = insert ? itemEnd(line.text) : 0
-      return { from: line.from, to: line.from + (item || headingOf(line.text).length), insert }
-    })
-    dispatch(withCaretAfter(state, changes))
-    return true
-  })
-}
-export function shiftHeading(delta: number): StateCommand {
-  return inItsItem(caretIn, ({ state, dispatch }) => {
-    const changes: ChangeSpec[] = headingLines(state).map((line) => {
-      const existing = headingOf(line.text)
-      const next = Math.min(6, Math.max(0, existing.level + delta))
-      const item = next && !existing.level ? itemEnd(line.text) : 0
+const headingsTo = (levelFor: (was: number, all: number[]) => number): StateCommand =>
+  inItsItem(caretIn, ({ state, dispatch }) => {
+    const lines = headingLines(state).map((line) => ({ ...line, was: headingOf(line.text) }))
+    const all = lines.map(({ was }) => was.level)
+    const changes: ChangeSpec[] = lines.map(({ from, text, was }) => {
+      const level = levelFor(was.level, all)
+      const { marker, words } = leadOf(text)
       return {
-        from: line.from,
-        to: line.from + (item || existing.length),
-        insert: next ? `${'#'.repeat(next)} ` : '',
+        from,
+        to: from + (level && marker ? words : was.length),
+        insert: level ? `${'#'.repeat(level)} ` : '',
       }
     })
     dispatch(withCaretAfter(state, changes))
     return true
   })
-}
+export const setHeading = (level: number): StateCommand =>
+  headingsTo((_was, all) => (all.every((one) => one === level) ? 0 : level))
+export const shiftHeading = (delta: number): StateCommand => headingsTo((was) => Math.min(6, Math.max(0, was + delta)))
 const QUOTE_MARK = /^([ \t]*)>[ \t]?/
 function quoteColumn(state: EditorState, first: Line, last: Line): number {
   const start = first.from + first.text.length - first.text.trimStart().length
@@ -621,20 +608,19 @@ export const leaveQuote: StateCommand = ({ state, dispatch }) => {
   if (range.head !== line.to) return false
   const marks = EMPTY_QUOTE.exec(line.text)?.[1]
   if (marks === undefined || notQuoted(state, line)) return false
-  const levels = marks.split('>').length - 1
-  const lead = levels > 1 ? `${'> '.repeat(levels - 1).trimEnd()} ` : ''
+  dispatch(state.update(leftWith(state, line, '> '.repeat(quotesIn(marks) - 1))))
+  return true
+}
+function leftWith(state: EditorState, line: Line, lead: string): TransactionSpec {
   const left = state.update({ changes: { from: line.from, to: line.to, insert: lead } })
   const apart = apartFromWords(left.newDoc, line.from + lead.length)
   const kept = (apart?.above ?? '') + lead
-  dispatch(
-    state.update({
-      changes: { from: line.from, to: line.to, insert: kept + (apart?.below ?? '') },
-      selection: { anchor: line.from + kept.length },
-      scrollIntoView: true,
-      userEvent: 'input',
-    }),
-  )
-  return true
+  return {
+    changes: { from: line.from, to: line.to, insert: kept + (apart?.below ?? '') },
+    selection: { anchor: line.from + kept.length },
+    scrollIntoView: true,
+    userEvent: 'input',
+  }
 }
 const HOLDS_NO_FENCE = new Set(['CodeBlock', 'HTMLBlock', 'CommentBlock', 'Comment', 'BlockMath', 'FrontMatter'])
 const takesALaterOpener = (state: EditorState, code: SyntaxNode, mark: string): boolean =>
@@ -839,15 +825,7 @@ function endEmptyTask(state: EditorState): TransactionSpec | null {
   const line = state.doc.lineAt(caret.head)
   const task = numberedTask(line.text)
   if (!task?.empty || caret.head !== line.to || inCode(state, line.from)) return null
-  const { quote } = task
-  const left = state.update({ changes: { from: line.from, to: line.to, insert: quote } })
-  const apart = apartFromWords(left.newDoc, line.from + quote.length)
-  const insert = (apart?.above ?? '') + quote
-  return {
-    changes: { from: line.from, to: line.to, insert: insert + (apart?.below ?? '') },
-    selection: { anchor: line.from + insert.length },
-    userEvent: 'input',
-  }
+  return leftWith(state, line, task.quote)
 }
 function apartFromWords(doc: Text, head: number): { above: string; below: string } | null {
   const line = doc.lineAt(head)
@@ -1086,7 +1064,7 @@ function carried(made: Transaction): ChangeSpec[] {
       const line = old.lineAt(node.from)
       const ahead = old.sliceString(line.from, node.from)
       if (/[^ \t>]/.test(ahead)) return
-      const marks = ahead.split('>').length - 1
+      const marks = quotesIn(ahead)
       const was = leadIn(line, marks)
       const now = kept(line)
       if (!was || now?.text === line.text) return
