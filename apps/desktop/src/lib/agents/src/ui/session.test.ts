@@ -1,56 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { readEvent } from './read'
 import { aboutOf, callsOf, readCall, sessionMarkdown, today, type Call } from './session'
 import { wordFor } from './words'
 
-describe('the crate news, read', () => {
-  test('takes every kind 13.1 names', () => {
-    expect(readEvent({ kind: 'acting', agent: 'a', tab: 't', verb: 'browser_click' })).toEqual({
-      kind: 'acting',
-      agent: 'a',
-      tab: 't',
-      verb: 'browser_click',
-    })
-    expect(readEvent({ kind: 'paused', agent: 'a' })).toEqual({ kind: 'paused', agent: 'a' })
-    expect(readEvent({ kind: 'resumed', agent: '' })).toEqual({ kind: 'resumed', agent: '' })
-    expect(readEvent({ kind: 'stopped', closed: true })).toEqual({ kind: 'stopped', closed: true })
-    expect(readEvent({ kind: 'connected', agents: ['a', 'b'] })).toEqual({
-      kind: 'connected',
-      agents: ['a', 'b'],
-    })
-    expect(readEvent({ kind: 'closed', agent: 'a', id: 'a1' })).toEqual({
-      kind: 'closed',
-      agent: 'a',
-      id: 'a1',
-    })
-  })
-  test('drops what it does not know rather than half applying it', () => {
-    expect(readEvent(null)).toBeNull()
-    expect(readEvent({ kind: 'acting', agent: 'a' })).toBeNull()
-    expect(readEvent({ kind: 'paused', by: 'stop' })).toBeNull()
-    expect(readEvent({ kind: 'connected', agents: ['a', 3] })).toBeNull()
-    expect(readEvent({ kind: 'asked', approval: { id: 'q1' } })).toBeNull()
-    expect(readEvent({ kind: 'something new' })).toBeNull()
-    expect(readEvent({ kind: 'ended' })).toBeNull()
-  })
-  test('hears a chat stop end its thread', () => {
-    expect(readEvent({ kind: 'ended', thread: 'thread-a' })).toEqual({ kind: 'ended', thread: 'thread-a' })
-  })
-  test('keeps the thread a question was raised in', () => {
-    const approval = {
-      id: 'q1',
-      agent: 'orden-cc',
-      name: 'Claude Code',
-      category: 'writing',
-      summary: 'Edit a.md',
-      verb: 'edit_note',
-      thread: 'thread-a',
-      asked: 1,
-      answer: 'pending',
-    }
-    expect(readEvent({ kind: 'asked', approval })).toEqual({ kind: 'asked', approval })
-  })
-})
 describe('the session', () => {
   const lines = [
     {

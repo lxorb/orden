@@ -1,7 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { message } from '../../../ui-kit/src/api'
-import type { Grant, Minted } from '../../../agent-protocol/src/api'
-import type { AgentsCrate, Heard } from './crate'
+import type { AgentEvent, Grant, Minted } from '../../../agent-protocol/src/api'
+import type { AgentsCrate } from './crate'
 import { type Call, readCall } from '../ui/session'
 import { lastActive } from './sessions'
 
@@ -60,10 +60,8 @@ export class AgentsPane {
       this.error = message(error, 'that did not work')
     }
   }
-  private heard(heard: Heard): void {
-    if (heard.kind === 'acting' && heard.agent !== null) {
-      this.last.set(heard.agent, Date.now())
-    }
+  private heard(heard: AgentEvent): void {
+    if (heard.kind === 'acting') this.last.set(heard.agent, Date.now())
     if (heard.kind === 'answered' && this.pending === 0) void this.reload()
   }
   private async reload(): Promise<void> {

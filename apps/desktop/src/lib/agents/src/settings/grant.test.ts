@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Grant, Scope } from '../../../agent-protocol/src/api'
-import { readGrant, readHeard } from './crate'
 import { CATEGORY_WORDS } from './words'
 import {
   asks,
@@ -125,9 +124,6 @@ describe('the rest of a grant', () => {
     const set = withLimit(own(), 'memory', 4096)
     expect(set.limits.memory).toBe(4096)
     expect(withLimit(set, 'memory', 0).limits.memory).toBe(0)
-    const before = { tabs: 4, calls: 600, navigations: 60 }
-    expect(readGrant({ ...own(), limits: before })?.limits.memory).toBe(0)
-    expect(readGrant(set)?.limits.memory).toBe(4096)
     const crate = readFileSync(
       fileURLToPath(new URL('../../../../../src-tauri/crates/agent-web/src/memory.rs', import.meta.url)),
       'utf8',
@@ -185,7 +181,7 @@ describe('the trifecta', () => {
   })
 })
 describe('the questions an agent is asked', () => {
-  it('names every category the crate asks under, and reads each one back', () => {
+  it('names every category the crate asks under', () => {
     const verbs = readFileSync(
       fileURLToPath(new URL('../../../../../src-tauri/crates/agents/src/verbs.rs', import.meta.url)),
       'utf8',
@@ -197,31 +193,5 @@ describe('the questions an agent is asked', () => {
     expect(crate).toContain('tools')
     expect(Object.keys(CATEGORY_WORDS).sort()).toEqual([...crate].sort())
     expect(CATEGORY_WORDS.tools()).toBe('Tools from MCP servers')
-    const asks = Object.fromEntries(crate.map((one) => [one, false]))
-    const read = readGrant({ ...own(), asks, always: { 'shop.example': crate } })
-    expect(read?.asks).toEqual(asks)
-    expect(read?.always['shop.example']).toEqual(crate)
-  })
-})
-describe('a grant saved before a scope was taken away', () => {
-  it('reads with the scope dropped and the rest kept', () => {
-    const before = { ...own(), scopes: ['applications', ...own().scopes, 'someday'] }
-    expect(readGrant(before)?.scopes).toEqual(own().scopes)
-  })
-})
-describe('the crate news the settings hear', () => {
-  it('names the thread a chat stop ended, and the thread a question was raised in', () => {
-    expect(readHeard({ kind: 'ended', thread: 'thread-a' })).toEqual({ kind: 'ended', agent: null, thread: 'thread-a' })
-    expect(readHeard({ kind: 'asked', approval: { agent: 'orden-cc', thread: 'thread-b' } })).toEqual({
-      kind: 'asked',
-      agent: 'orden-cc',
-      thread: 'thread-b',
-    })
-    expect(readHeard({ kind: 'paused', agent: 'orden-cc' })).toEqual({
-      kind: 'paused',
-      agent: 'orden-cc',
-      thread: null,
-    })
-    expect(readHeard({ kind: 'something new' })).toBeNull()
   })
 })

@@ -32,6 +32,7 @@ import { settled, updates } from './updates/src/api'
 import { startRunner } from './views/src/api'
 import { acrossStarting, blankTabs, closing, featureGates, outsideHearing, workspace } from './workspace/src/api'
 import { providePort, unawaited } from '@orden/contracts'
+import type { AgentEvent } from './agent-protocol/src/api'
 
 providePort('keys', {
   pressed: (id, event) => shortcuts.pressed(id, event),
@@ -46,7 +47,7 @@ async function listenForAgents(): Promise<() => void> {
   if (!__AI__ || !isDesktop) return () => undefined
   const { listen } = await import('@tauri-apps/api/event')
   const heard = door(() => import('./agents/src/api').then((one) => one.agentsUi()).then(({ start }) => start()))
-  return listen<unknown>('orden://agent', ({ payload }) => {
+  return listen<AgentEvent>('orden://agent', ({ payload }) => {
     void heard().then((hear) => hear(payload))
   })
 }
