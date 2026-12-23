@@ -1,5 +1,6 @@
 import type { Bookmark } from '@orden/contracts'
 import type { Edit } from '@orden/scan/search/replace'
+import type { LeftTab } from '../../session/src/api'
 
 export type FileAction =
   | {
@@ -23,7 +24,7 @@ export type FileAction =
       notes?: { path: string; content: string; id?: string }[]
       folders?: string[]
       restored?: string[]
-      tabs?: string[]
+      tabs?: LeftTab[]
     }
   | { kind: 'create'; path: string; content?: string; trashId?: string; back?: string; folder?: boolean }
   | { kind: 'many'; steps: FileAction[] }
@@ -60,7 +61,7 @@ export type FileAction =
       root: string
       archived: string[]
       restored: string[]
-      closed: string[]
+      closed: LeftTab[]
     }
   | { kind: 'outside'; steps: OutsideStep[] }
 export type OutsideStep =
@@ -85,6 +86,7 @@ export interface Copied {
 import { shownName, folderOf, nameOf, samePath } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 const KEPT = 20
+const asOne = (steps: FileAction[]): FileAction[] => (steps.length > 1 ? [{ kind: 'many', steps }] : steps)
 export class FileActions {
   stack = $state.raw<FileAction[]>([])
   get last(): FileAction | undefined {
@@ -129,8 +131,7 @@ export class FileActions {
           return await work()
         } finally {
           this.#held = null
-          const [only, ...more] = held
-          if (only) this.#land(more.length ? { kind: 'many', steps: held } : only, alone ? this.ahead : [])
+          for (const action of asOne(held)) this.#land(action, alone ? this.ahead : [])
         }
       } finally {
         if (open) this.#open -= 1
@@ -170,12 +171,15 @@ export class FileActions {
   }
   drop(left: FileAction[] = []) {
     const last = this.last
-    if (last?.kind === 'many' && left.length) {
-      const back: FileAction = { kind: 'many', steps: last.steps.filter((one) => !left.includes(one)) }
+    if (!last) return
+    const steps = last.kind === 'many' ? last.steps : [last]
+    const done = steps.filter((one) => !left.includes(one))
+    if (last.kind === 'many' && done.length < steps.length) {
       last.steps = left
-      if (back.steps.length && doesAgain(back)) this.ahead = [...this.ahead, back]
-    } else if (last && !left.length) {
-      this.stack = this.stack.slice(0, -1)
+      const back: FileAction = { kind: 'many', steps: done }
+      if (done.length && doesAgain(back)) this.ahead = [...this.ahead, back]
+    } else if (done.length) {
+      this.stack = [...this.stack.slice(0, -1), ...asOne(left)]
       this.ahead = doesAgain(last) ? [...this.ahead, last] : []
     }
   }

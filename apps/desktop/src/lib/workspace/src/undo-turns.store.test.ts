@@ -23,7 +23,10 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       for (const one of folders) d.folders.delete(one)
       return { id }
     }
-    if (command === 'list_trash') return [...held.trash].map(([id, one]) => ({ id, from: one.root }))
+    if (command === 'list_trash') {
+      const folders = [...held.trash].map(([id, one]) => ({ id, from: one.root }))
+      return [...folders, ...((await d.invoke(command)) as typeof folders)]
+    }
     if (command === 'restore_trash' && held.trash.has(String(args?.id))) {
       const kept = held.trash.get(String(args?.id))!
       for (const one of kept.folders) d.folders.add(one)
@@ -86,12 +89,29 @@ test('two things done at once are two steps to undo', async () => {
   expect(d.files.has('/s/keep.md')).toBe(true)
   expect(d.folders.has('/s/Big')).toBe(false)
 })
-test('the tabs a folder delete closed open again when it is undone', async () => {
-  await workspace.openEntry(NOTES[3]!)
+test('an undone delete puts the strip back as it was, and the front unless another tab was chosen since (lxorb/orden-issues#2388)', async () => {
+  const strip = () => [workspace.active?.path, ...workspace.tabs.map((tab) => tab.path)]
+  const front = (path: string) => (workspace.activeTabId = workspace.tabs.find((tab) => tab.path === path)?.id ?? null)
+  const [a, b, c] = NOTES as [string, string, string]
+  await workspace.openEntry(a)
+  workspace.active!.cursor = 3
   await workspace.remove('/s/Big', true)
-  expect(workspace.tabs.some((tab) => tab.path === NOTES[3])).toBe(false)
+  expect(strip()).toEqual([undefined])
   await workspace.undoFileAction()
-  expect(workspace.tabs.some((tab) => tab.path === NOTES[3])).toBe(true)
+  expect(strip()).toEqual([a, a])
+  expect(workspace.active?.cursor).toBe(3)
+  await workspace.openEntry(b)
+  await workspace.openEntry(c)
+  await workspace.openEntry('/s/keep.md')
+  front(a)
+  const was = strip()
+  await workspace.removeMany([a, b], true)
+  await workspace.undoFileAction()
+  expect(strip()).toEqual(was)
+  await workspace.remove(a, false)
+  front(c)
+  await workspace.undoFileAction()
+  expect(strip()).toEqual([c, ...was.slice(1)])
 })
 test('an undo shows in the tree the moment it is pressed, before its turn comes (lxorb/orden-issues#1957)', async () => {
   await workspace.remove('/s/Big', true)

@@ -26,7 +26,7 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
   }
   const refuse = async (error: Error): Promise<never> => {
     await back()
-    ;(await notices()).failed.tell(() => void workspace.move(path, folder).catch(() => undefined))
+    ;(await notices()).failed.tell('Not moved', () => void workspace.move(path, folder).catch(() => undefined))
     throw error
   }
   if (await onDisk(joinPath(folder, nameOf(path)))) {

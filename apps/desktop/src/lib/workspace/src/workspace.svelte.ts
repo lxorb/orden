@@ -120,8 +120,10 @@ import {
   panesOf,
   readSession,
   type Session,
+  type ClosedTab,
   ClosedTabs,
   Layouts,
+  type LeftTab,
   Positions,
   panels,
   type Panel,
@@ -2518,26 +2520,34 @@ class Workspace {
     return this.saving.writing
   }
   close(id: string, reopenable = true, batch?: number) {
-    if (this.shut(id, reopenable, batch)) this.persist()
+    this.closeEach([id], reopenable, batch)
   }
-  closeEach(ids: readonly string[], reopenable = true, batch?: number) {
-    let shut = false
-    for (const id of ids) shut = this.shut(id, reopenable, batch) || shut
-    if (shut) this.persist()
+  closeEach(ids: readonly string[], reopenable = true, batch?: number): LeftTab[] {
+    const open = this.tabs
+    const left = ids.flatMap((id) => {
+      const tab = this.tabs.find((one) => one.id === id)
+      if (!tab) return []
+      const front = this.showing(tab.paneId) === tab
+      const closed = this.shut(tab, reopenable, batch)
+      return closed ? [front ? { ...closed, instead: this.standsIn(tab.paneId) } : closed] : []
+    })
+    if (this.tabs !== open) this.persist()
+    return left
   }
-  private shut(id: string, reopenable: boolean, batch?: number): boolean {
-    const tab = this.tabs.find((one) => one.id === id)
-    if (!tab) return false
-    const paneId = tab.paneId
-    const at = this.tabsIn(paneId).findIndex((one) => one.id === id)
+  private standsIn(paneId: string): string | null {
+    const tab = this.showing(this.panes.at(paneId) ? paneId : this.panes.focusedId)
+    return tab && (tab.path ?? tab.id)
+  }
+  private shut(tab: Tab, reopenable: boolean, batch?: number): ClosedTab | null {
+    const { id, paneId } = tab
+    const at = this.tabsIn(paneId).indexOf(tab)
     this.flush()
-    if (reopenable && worthReopening(tab)) {
-      this.closed.record({
-        draft: this.draftOf(tab),
-        paneId,
-        at: Math.max(at, 0),
-        ...(batch ? { batch } : {}),
-      })
+    const closed =
+      reopenable && worthReopening(tab)
+        ? { draft: this.draftOf(tab), paneId, at: Math.max(at, 0), ...(batch ? { batch } : {}) }
+        : null
+    if (closed) {
+      this.closed.record(closed)
       const last = !this.tabs.some((one) => one !== tab && one.note === tab.note)
       if (last && isDraft(tab.note) && !this.opened.glancedAt(tab.note)) void this.trashWords(tab.note)
     }
@@ -2546,12 +2556,12 @@ class Workspace {
     this.dropTwin(id)
     if (this.previewTabId === id) this.previewTabId = null
     this.saving.closed(tab.note)
-    if (!this.panes.at(paneId)) return true
+    if (!this.panes.at(paneId)) return closed
     const left = this.tabsIn(paneId)
     const showing = this.panes.at(paneId)?.activeTabId === id ? null : this.showing(paneId)
     if (!paneStays(left.length, showing)) {
       if (this.closePaneOf(paneId)) this.panes.activate(paneId, null)
-      return true
+      return closed
     }
     if (this.panes.at(paneId)?.activeTabId === id) {
       this.panes.activate(
@@ -2562,7 +2572,7 @@ class Workspace {
         ),
       )
     }
-    return true
+    return closed
   }
   private closePaneOf(paneId: string): boolean {
     const held = this.heldIn(paneId)
@@ -2572,7 +2582,7 @@ class Workspace {
   }
   async reopenClosed() {
     for (let batch = this.closed.take(); batch.length; batch = this.closed.take()) {
-      let back: { tab: Tab; paneId: string } | null = null
+      let back: Tab | null = null
       const after: Record<string, number> = {}
       for (const closed of batch) {
         const trashed = closed.trashed
@@ -2582,28 +2592,36 @@ class Workspace {
         }
         const { reopening } = await import('./moving-space')
         const draft = await reopening(closed.draft)
-        if (!draft) continue
-        const stays = this.panes.at(closed.paneId) !== null
-        const paneId = stays ? closed.paneId : this.panes.focusedId
-        if (!stays) after[closed.paneId] ??= this.tabsIn(paneId).length
-        const [tab] = await this.tabsFrom([draft], paneId)
-        if (!tab) continue
-        const twice = (one: Tab) => one.note === tab.note && one.essential === tab.essential
-        const there = this.otherOne(tab) ?? this.heldIn(tab.paneId).find(twice)
-        if (there) {
-          back = { tab: there, paneId: there.paneId }
-          continue
-        }
-        const at = tab.paneId !== paneId ? null : (after[closed.paneId] ?? 0) + closed.at
-        this.tabs = this.placed(tab, tab.paneId, at)
-        back = { tab, paneId: tab.paneId }
+        if (draft) back = (await this.tabBack({ ...closed, draft }, after)) ?? back
       }
       if (!back) continue
-      this.panes.activate(back.paneId, back.tab.id)
+      this.panes.activate(back.paneId, back.id)
       this.panes.focus(back.paneId)
       this.persist()
       return
     }
+  }
+  async tabsBack(closed: readonly LeftTab[]) {
+    const after: Record<string, number> = {}
+    for (const one of [...closed].reverse()) {
+      const tab = await this.tabBack(one, after)
+      if (!tab) continue
+      await (await sets()).fileAway([tab])
+      if (one.instead !== undefined && one.instead === this.standsIn(tab.paneId))
+        this.panes.activate(tab.paneId, tab.id)
+    }
+  }
+  private async tabBack({ draft, paneId: from, at }: ClosedTab, after: Record<string, number>): Promise<Tab | null> {
+    const stays = this.panes.at(from) !== null
+    const paneId = stays ? from : this.panes.focusedId
+    if (!stays) after[from] ??= this.tabsIn(paneId).length
+    const [tab] = await this.tabsFrom([draft], paneId)
+    if (!tab) return null
+    const twice = (one: Tab) => one.note === tab.note && one.essential === tab.essential
+    const there = this.otherOne(tab) ?? this.heldIn(tab.paneId).find(twice)
+    if (there) return there
+    this.tabs = this.placed(tab, tab.paneId, tab.paneId === paneId ? (after[from] ?? 0) + at : null)
+    return tab
   }
   private async trashWords(note: NoteDoc) {
     const { trashWords } = await import('./placing')
@@ -2765,7 +2783,7 @@ class Workspace {
     const left = paths.filter((path) => [...stuck, ...stayed].some((one) => within(one, path) !== null))
     if (!stayed.length) return { left, copied: false }
     const { failed } = await import('./notices.svelte')
-    failed.tell(() => void this.moveMany(stayed, intoFolder, undoing, true))
+    failed.tell('Not moved', () => void this.moveMany(stayed, intoFolder, undoing, true))
     return { left, copied: false }
   }
   private async nestFor(intoFolder: string, arriving: string[]) {
@@ -2887,7 +2905,7 @@ class Workspace {
     }
     if (!stayed.length) return
     const { failed } = await import('./notices.svelte')
-    failed.tell(() => void this.removeMany(stayed, true))
+    failed.tell('Not done', () => void this.removeMany(stayed, true))
   }
   async takesWritesAt(...paths: string[]): Promise<boolean> {
     return (await this.takesWritesOf(paths)).length === paths.length
@@ -3290,10 +3308,11 @@ class Workspace {
     await this.unnest(folderOf(path))
   }
   private async binned(path: string, isFolder: boolean, how: Binning) {
-    const tabs = this.tabs.flatMap((tab) => (tab.path && within(path, tab.path) !== null ? [tab.path] : []))
     const ended = await chatsEnding([path])
     const kept = await this.bin(path, isFolder, how)
     unawaited(ended())
+    const open = this.tabs.filter((tab) => tab.path !== null && within(path, tab.path) !== null)
+    const tabs = this.closeEach(open.map((tab) => tab.id))
     if (kept) this.undone.record({ kind: 'delete', path, ...kept, ...(tabs.length ? { tabs } : {}) })
     await this.fileGone(path, isFolder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
   }
@@ -3310,16 +3329,12 @@ class Workspace {
   }
   undoFileAction(only?: FileAction): Promise<void> {
     const last = this.undone.last
-    const foreseen = this.undone.idle && (!only || only === last) ? this.foresee(last) : undefined
-    return this.undone.turn(async () => {
-      if (only && this.undone.last !== only) return
-      await (await import('./undoing')).undoLastFileAction(this)
-      if (foreseen && this.undone.last === foreseen) await this.loadTree()
-    })
+    if (this.undone.idle && (!only || only === last)) this.foresee(last)
+    return this.undone.turn(async () => (await import('./undoing')).undoLastFileAction(this, only))
   }
-  private foresee(action: FileAction | undefined): FileAction | undefined {
+  private foresee(action: FileAction | undefined) {
     const tree = this.diskTree
-    if (!action || !tree) return undefined
+    if (!action || !tree) return
     if (action.kind === 'many') {
       for (const step of [...action.steps].reverse()) this.foresee(step)
     } else if (action.kind === 'delete') {
@@ -3331,10 +3346,9 @@ class Workspace {
     } else if (action.kind === 'move' || action.kind === 'rename') {
       if (entryAt(tree, action.to) && !entryAt(tree, action.from)) this.tree = withMove(tree, action.to, action.from)
     }
-    return action
   }
-  redoFileAction(): Promise<void> {
-    return this.undone.turn(async () => (await import('./redoing')).redoLastFileAction(this))
+  redoFileAction(only?: FileAction): Promise<void> {
+    return this.undone.turn(async () => (await import('./redoing')).redoLastFileAction(this, only))
   }
   async arrived(only?: string) {
     for (const note of this.waiting) {

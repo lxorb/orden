@@ -203,12 +203,12 @@ describe('a move that was refused', () => {
     files().set('/spaces/Home/Plan.md', '# theirs\n')
     await workspace.openEntry(PLAN)
     expect(await moveToSpace([tabAt(PLAN).id], 'home')).toBe(false)
-    expect(failed.retry).not.toBe(null)
+    expect(failed.now).not.toBe(null)
     expect(onScreen()).toContain('Plan.md')
     failed.dismiss()
     files().delete('/spaces/Home/Plan.md')
     expect(await moveToSpace([tabAt(PLAN).id], 'home')).toBe(true)
-    expect(failed.retry).toBe(null)
+    expect(failed.now).toBe(null)
   })
 })
 describe('a tab closed in another space, reopened', () => {
@@ -276,7 +276,7 @@ describe('a tab with nowhere to come back to', () => {
     await workspace.undoFileAction()
     workspace.archivedSpaces.set('/spaces/Work', false)
     expect(files().has('/spaces/Home/Plan.md')).toBe(true)
-    expect(failed.retry).not.toBe(null)
+    expect(failed.now).not.toBe(null)
     failed.dismiss()
     workspace.undone.stack = []
   })
@@ -291,7 +291,7 @@ describe('a tab with nowhere to come back to', () => {
     workspace.archivedSpaces.set('/spaces/Home', false)
     expect(files().has(PLAN)).toBe(true)
     expect(onScreen()).toContain('Plan.md')
-    expect(failed.retry).not.toBe(null)
+    expect(failed.now).not.toBe(null)
     failed.dismiss()
     workspace.undone.ahead = []
   })

@@ -3,6 +3,7 @@ export type { Panel, PanelSide, PhoneTab, Sides } from './panels'
 export {
   arrangementIn,
   arrivingWith,
+  type ClosedTab,
   type Draft,
   frameDraft,
   frameOf,
@@ -14,7 +15,7 @@ export {
   readSession,
   type Session,
 } from './session'
-export { ClosedTabs } from './closed.svelte'
+export { ClosedTabs, type LeftTab, tabMoved } from './closed.svelte'
 export { Layouts } from './layouts.svelte'
 export { Positions } from './positions'
 export const loadSlots = () => import('./slot')

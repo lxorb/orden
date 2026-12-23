@@ -85,7 +85,7 @@ test('carried into the writer’s own space anyway, nothing moves and nothing is
   expect(there(POINTER)).toBe(true)
   expect(there(`${MINE}/Plans.chat`)).toBe(false)
   expect(asked.moves).toEqual([])
-  expect(failed.retry).not.toBeNull()
+  expect(failed.now).not.toBeNull()
 })
 test('the account refusing a move the device thought fine, the pointer stays', async () => {
   asked.answer = () => Promise.reject(new ApiError(403, 'only the owner can do that'))
@@ -93,14 +93,14 @@ test('the account refusing a move the device thought fine, the pointer stays', a
   expect(asked.moves).toEqual([[CHAT, 'r-lab']])
   expect(there(POINTER)).toBe(true)
   expect(there(`${OWNERS}/Plans.chat`)).toBe(false)
-  expect(failed.retry).not.toBeNull()
+  expect(failed.now).not.toBeNull()
 })
 test('into another of the owner’s spaces, the chat moves on the account, then the file', async () => {
   await workspace.moveMany([POINTER], OWNERS)
   expect(asked.moves).toEqual([[CHAT, 'r-lab']])
   expect(there(POINTER)).toBe(false)
   expect(there(`${OWNERS}/Plans.chat`)).toBe(true)
-  expect(failed.retry).toBeNull()
+  expect(failed.now).toBeNull()
 })
 test('a folder holding a pointer is a pointer carried', async () => {
   disk.current?.folders.add(`${SHARED}/Projects`)

@@ -1,5 +1,5 @@
 {
   "name": "file-undo",
   "layer": "foundation",
-  "dependsOn": ["contracts", "file-ops", "markdown", "platform", "scan"]
+  "dependsOn": ["contracts", "file-ops", "markdown", "platform", "scan", "session"]
 }

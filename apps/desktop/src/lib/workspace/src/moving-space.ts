@@ -51,7 +51,7 @@ export async function moveToSpace(ids: readonly string[], space: string): Promis
   }
   if (refused.length) {
     const { failed } = await import('./notices.svelte')
-    failed.tell(() => void moveToSpace(refused, space))
+    failed.tell('Not moved', () => void moveToSpace(refused, space))
   }
   return tabs.every((tab) => moved.includes(tab))
 }

@@ -306,7 +306,7 @@
             : pending.filter((one) => one !== moving)
       } else {
         pending = pending.filter((one) => one !== moving)
-        ;(await notices()).failed.tell(() => {
+        ;(await notices()).failed.tell('Not moved', () => {
           pickedFrom = from
           carryTo(row, group, laneKey, index, null)
         })

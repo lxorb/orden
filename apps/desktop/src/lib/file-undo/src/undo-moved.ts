@@ -1,5 +1,6 @@
 import { movedTo } from '../../platform/src/api'
 import { landing, type FileOp } from '../../file-ops/src/api'
+import { tabMoved } from '../../session/src/api'
 import type { FileAction } from './undo.svelte'
 
 function did(action: FileAction, from: string, to: string): boolean {
@@ -27,7 +28,7 @@ export function rewritten(action: FileAction, from: string, to: string) {
       action.path = at(action.path)
       for (const note of action.notes ?? []) note.path = at(note.path)
       if (action.folders) action.folders = action.folders.map(at)
-      if (action.tabs) action.tabs = action.tabs.map(at)
+      if (action.tabs) action.tabs = action.tabs.map((one) => tabMoved(one, from, to))
       break
     case 'create':
       action.path = at(action.path)
@@ -69,7 +70,7 @@ export function rewritten(action: FileAction, from: string, to: string) {
       action.root = at(action.root)
       action.archived = action.archived.map(at)
       action.restored = action.restored.map(at)
-      action.closed = action.closed.map(at)
+      action.closed = action.closed.map((one) => tabMoved(one, from, to))
       break
     case 'outside':
       break

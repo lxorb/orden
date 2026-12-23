@@ -17,7 +17,7 @@
   $effect(() => {
     if (undoToast.kind) untrack(() => failed.dismiss())
   })
-  const turn = $derived(failed.retry ? 'failed' : undoToast.kind ? 'undo' : unread.shown ? 'unread' : null)
+  const turn = $derived(failed.now ? 'failed' : undoToast.kind ? 'undo' : unread.shown ? 'unread' : null)
   const up = {
     failed: () => turn === 'failed',
     undo: () => turn === 'undo',
@@ -97,13 +97,14 @@
 </script>
 
 {#if Toast}
-  {#if failed.retry}
+  {#if failed.now}
+    {@const { words, skip } = failed.now}
     <Toast
-      words={failed.undoing ? 'Not undone' : 'Not moved'}
-      said={() => `${failed.undoing ? 'Not undone' : 'Not moved'}. Retry`}
+      {words}
+      said={() => `${words}. Retry`}
       actions={[
         { label: 'Retry', run: () => failed.again() },
-        ...(failed.skip ? [{ label: 'Skip', run: () => failed.giveUp() }] : []),
+        ...(skip ? [{ label: 'Skip', run: () => failed.giveUp() }] : []),
       ]}
       ongone={() => failed.dismiss()}
       {@attach kept('failed')}

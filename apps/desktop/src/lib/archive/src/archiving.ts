@@ -47,14 +47,13 @@ async function done(action: Archiving) {
   const closed = action.kind === 'archive' ? closeHidden(action.root) : []
   workspace.undone.record({ ...action, closed })
 }
-function closeHidden(root: string): string[] {
+function closeHidden(root: string) {
   const keys = workspace.archive.keysOf(root)
   const hidden = workspace.tabs.filter((tab) => {
     const at = tab.path === null ? null : withinSpace(root, tab.path)
     return at !== null && coveredBy(keys, at) !== null
   })
-  for (const tab of hidden) workspace.close(tab.id)
-  return [...new Set(hidden.flatMap((tab) => tab.path ?? []))]
+  return workspace.closeEach(hidden.map((tab) => tab.id))
 }
 function childrenOf(root: string, folder: string): string[] {
   const entry = folder ? workspace.entryAt(insideSpace(root, folder)) : workspace.tree

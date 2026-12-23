@@ -47,30 +47,34 @@ class Unread extends Lingering {
     super.dismiss()
   }
 }
+interface Unmet {
+  readonly words: 'Not moved' | 'Not done' | 'Not undone'
+  readonly retry: () => void
+  readonly skip?: () => void
+  readonly stands?: () => boolean
+}
 class Failed extends Lingering {
-  retry = $state.raw<(() => void) | null>(null)
-  undoing = $state(false)
-  skip = $state.raw<(() => void) | null>(null)
-  tell(retry: () => void, undoing = false, skip: (() => void) | null = null) {
+  private unmet = $state.raw<Unmet | null>(null)
+  get now(): Unmet | null {
+    return this.unmet?.stands?.() === false ? null : this.unmet
+  }
+  tell(words: Unmet['words'], retry: () => void, step: Pick<Unmet, 'skip' | 'stands'> = {}) {
     undoToast.dismiss()
-    this.retry = retry
-    this.undoing = undoing
-    this.skip = skip
+    this.unmet = { words, retry, ...step }
     this.told()
   }
   again() {
-    const retry = this.retry
+    const now = this.now
     this.dismiss()
-    retry?.()
+    now?.retry()
   }
   giveUp() {
-    const skip = this.skip
+    const now = this.now
     this.dismiss()
-    skip?.()
+    now?.skip?.()
   }
   override dismiss() {
-    this.retry = null
-    this.skip = null
+    this.unmet = null
     super.dismiss()
   }
 }

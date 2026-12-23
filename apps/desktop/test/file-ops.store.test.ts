@@ -883,7 +883,7 @@ describe('an undo asked for while a move is on its way', () => {
       const undoing = workspace.undoFileAction().then(() => (over = true))
       await vi.advanceTimersByTimeAsync(60_000)
       expect(over).toBe(false)
-      expect(failed.retry).toBeNull()
+      expect(failed.now).toBeNull()
       land()
       await Promise.all([gone, undoing])
       expect(one.files.has(`${ROOT}/Plan.md`)).toBe(true)

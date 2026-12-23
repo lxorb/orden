@@ -25,12 +25,13 @@ import { unixLines } from '../../documents/src/api'
 import { changeText, type HoldsOpen, Unwritten, writeNewNote } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import type { Binning, FileAction, FileActions, Kept } from '../../file-undo/src/api'
+import { type LeftTab, tabMoved } from '../../session/src/api'
 import { services } from './services'
 
 export interface PutsBack extends HoldsOpen {
   readonly undone: FileActions
   readonly archive: Archive
-  openEntry(path: string, how?: { activate?: boolean }): Promise<void>
+  tabsBack(tabs: readonly LeftTab[]): Promise<void>
   entryAt(path: string): Entry | null
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
   fileMoved(from: string, to: string, kind: Kind): Promise<void>
@@ -45,18 +46,24 @@ export interface PutsBack extends HoldsOpen {
   bin(path: string, isFolder: boolean, how?: Binning): Promise<Kept | null>
   takesWritesAt(...paths: string[]): Promise<boolean>
 }
-export async function undoLastFileAction(ws: PutsBack): Promise<void> {
+export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promise<void> {
   const action = ws.undone.last
-  if (!action) return
-  if (!(await ws.takesWritesAt(...writesOf(action)))) {
-    await refused(ws, action)
-    return
-  }
-  const left = await undoSteps(ws, action.kind === 'many' ? action.steps : [action])
+  if (!action || (only && only !== action)) return
+  const steps = action.kind === 'many' ? action.steps : [action]
+  const left = (await ws.takesWritesAt(...writesOf(action))) ? await undoSteps(ws, steps) : steps
   ws.undone.drop(left)
-  if (left.length) await refused(ws, action)
+  if (left.length) await stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
   await ws.loadTree()
   ws.persist()
+}
+export async function stayed(undone: FileActions, on: 'last' | 'next', again: (step: FileAction) => Promise<void>) {
+  const step = undone[on]
+  if (!step) return
+  const { failed } = await import('./notices.svelte')
+  failed.tell(on === 'last' ? 'Not undone' : 'Not done', () => void again(step), {
+    skip: () => undone.giveUp(step),
+    stands: () => undone[on] === step,
+  })
 }
 export function writesOf(action: FileAction): string[] {
   switch (action.kind) {
@@ -88,24 +95,17 @@ export function writesOf(action: FileAction): string[] {
   }
 }
 async function undoSteps(ws: PutsBack, steps: readonly FileAction[]): Promise<FileAction[]> {
-  const stayed: FileAction[] = []
+  const left: FileAction[] = []
   for (let at = steps.length - 1; at >= 0; at -= 1) {
     const step = steps[at]
-    if (!step || (await undoOne(ws, step))) continue
-    if (step.kind !== 'delete') return [...steps.slice(0, at + 1), ...stayed]
-    stayed.unshift(step)
+    if (!step) continue
+    const rest = await undoOne(ws, step)
+    if (rest) left.unshift(rest)
+    if (rest === step && step.kind !== 'delete') return [...steps.slice(0, at), ...left]
   }
-  return stayed
+  return left
 }
-async function refused(ws: PutsBack, action: FileAction) {
-  const { failed } = await import('./notices.svelte')
-  failed.tell(
-    () => void ws.undoFileAction(action),
-    true,
-    () => ws.undone.giveUp(action),
-  )
-}
-async function undoOne(ws: PutsBack, action: FileAction): Promise<boolean> {
+async function undoOne(ws: PutsBack, action: FileAction): Promise<FileAction | null> {
   try {
     switch (action.kind) {
       case 'delete': {
@@ -118,8 +118,7 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<boolean> {
           action.back ?? action.trashId,
           true,
         )
-        for (const one of action.tabs ?? [])
-          await ws.openEntry(movedTo(one, was, action.path) ?? one, { activate: false })
+        await ws.tabsBack((action.tabs ?? []).map((one) => tabMoved(one, was, action.path)))
         break
       }
       case 'create': {
@@ -138,8 +137,7 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<boolean> {
         break
       }
       case 'many':
-        if ((await undoSteps(ws, action.steps)).length) return false
-        break
+        return (await undoSteps(ws, action.steps)).length ? action : null
       case 'keep': {
         const { moving } = await import('./list-landing.svelte')
         moving(() => ws.bookmarks.put(action.root, action.before))
@@ -150,12 +148,10 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<boolean> {
         break
       case 'split':
       case 'extract':
-        await uncarve(ws, action)
-        break
+        return await uncarve(ws, action)
       case 'move':
       case 'rename':
-        await putName(ws, action)
-        break
+        return await putName(ws, action)
       case 'replace':
         await putWordsBack(ws, action)
         break
@@ -175,9 +171,9 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<boolean> {
     }
   } catch (error) {
     log('warn', `undo: ${action.kind} ${shownOf(action)} not taken back - ${String(error)}`)
-    return false
+    return action
   }
-  return true
+  return null
 }
 function shownOf(action: FileAction): string {
   if (action.kind === 'delete' || action.kind === 'create') return action.path
@@ -341,7 +337,7 @@ const CLUTTER = /^(~\$.*|thumbs\.db|desktop\.ini|Icon\r)$/i
 const HELD = 4_000_000
 async function unarchive(ws: PutsBack, action: Extract<FileAction, { kind: 'archive' | 'unarchive' }>) {
   await ws.archive.change(action.root, action.restored, action.archived)
-  for (const path of action.closed) await ws.openEntry(path)
+  await ws.tabsBack(action.closed)
 }
 export async function putWordsBack(ws: HoldsOpen, action: Extract<FileAction, { kind: 'replace' }>) {
   for (const note of action.notes) {
@@ -396,12 +392,7 @@ async function linksBack(ws: PutsBack, changes: readonly { path: string; before:
       left.notes.push(note)
     })
   }
-  return left
-}
-async function stays(ws: PutsBack, step: Replaced) {
-  if (!step.notes.length) return
-  ws.undone.record(step)
-  await refused(ws, step)
+  return left.notes.length ? left : null
 }
 async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' | 'rename' }>) {
   if (action.kind === 'move' && action.carries) {
@@ -423,13 +414,14 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
     ...one,
     path: movedTo(one.path, action.to, action.from) ?? one.path,
   }))
-  await stays(ws, await linksBack(ws, wrote))
+  const left = await linksBack(ws, wrote)
   if (action.nests) {
     await invoke('remove_empty_folder', { path: folderOf(action.to) }).catch(quietly)
   }
   if (action.kind === 'move' && action.carries) {
     await (await import('./moving-space')).tabsFollow(action.from)
   }
+  return left
 }
 async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) {
   if (!(await saysAgain(ws, action.into, action.intoAfter, action.intoContent))) {
@@ -440,7 +432,7 @@ async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge'
   const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)
   const relinks = samePath(from, action.from) ? (action.relinks ?? []).filter((one) => others(one.path)) : []
   const left = await linksBack(ws, relinks)
-  const restored = relinks.filter((one) => !left.notes.some((note) => samePath(note.path, one.path)))
+  const restored = relinks.filter((one) => !left?.notes.some((note) => samePath(note.path, one.path)))
   const rest = action.relinked?.filter(others).filter((path) => !restored.some((one) => samePath(one.path, path)))
   if (!rest || rest.length) await ws.retarget(action.into, from, rest ? { only: rest } : {})
 }
@@ -455,5 +447,5 @@ async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split'
   }
   const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
   const relinks = (action.relinks ?? []).filter((one) => others(one.path))
-  await stays(ws, await linksBack(ws, relinks))
+  return linksBack(ws, relinks)
 }

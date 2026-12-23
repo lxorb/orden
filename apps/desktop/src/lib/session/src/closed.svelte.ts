@@ -4,6 +4,19 @@ import type { FileOp } from '../../file-ops/src/api'
 import { type ClosedTab, type Draft, unwritten } from './session'
 
 export const MOST_CLOSED = 20
+export interface LeftTab extends ClosedTab {
+  instead?: string | null
+}
+export function tabMoved<T extends LeftTab>(closed: T, from: string, to: string): T {
+  const path = closed.draft.path && movedTo(closed.draft.path, from, to)
+  const instead = closed.instead && movedTo(closed.instead, from, to)
+  if (!path && !instead) return closed
+  return {
+    ...closed,
+    ...(path ? { draft: { ...closed.draft, path, name: nameOf(path) } } : {}),
+    ...(instead ? { instead } : {}),
+  }
+}
 export class ClosedTabs {
   stack = $state<ClosedTab[]>([])
   readonly any = $derived(this.stack.length > 0)
@@ -33,12 +46,7 @@ export class ClosedTabs {
       })
       return
     }
-    if (op.op !== 'moved') return
-    const stack = this.stack.map((closed) => {
-      const path = closed.draft.path === null ? null : movedTo(closed.draft.path, op.from, op.to)
-      return path === null ? closed : { ...closed, draft: { ...closed.draft, path, name: nameOf(path) } }
-    })
-    if (stack.some((one, at) => one !== this.stack[at])) this.stack = stack
+    if (op.op === 'moved') this.remade((closed) => tabMoved(closed, op.from, op.to))
   }
   wroteAll(path: string, key: string, words: string) {
     this.remade((closed) => {

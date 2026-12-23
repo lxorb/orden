@@ -667,10 +667,10 @@ describe('selecting several rows', () => {
     await workspace.open('/space/a.md')
     const spy = vi.spyOn(workspace, 'bin').mockResolvedValue({ content: '' })
     await workspace.removeMany(['/space/a.md', '/space/d.md'], true)
-    expect(workspace.undone.last).toEqual({
+    expect(workspace.undone.last).toMatchObject({
       kind: 'many',
       steps: [
-        { kind: 'delete', path: '/space/a.md', content: '', tabs: ['/space/a.md'] },
+        { kind: 'delete', path: '/space/a.md', content: '', tabs: [{ draft: { path: '/space/a.md' } }] },
         { kind: 'delete', path: '/space/d.md', content: '' },
       ],
     })

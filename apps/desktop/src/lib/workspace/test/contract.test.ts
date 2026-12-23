@@ -65,11 +65,11 @@ describe('its notices', () => {
   test('open through a door, and a failure told lingers until it is retried or dismissed', async () => {
     const { failed, gateNote } = await notices()
     let retried = 0
-    failed.tell(() => retried++)
-    expect(failed.retry).not.toBe(null)
+    failed.tell('Not moved', () => retried++)
+    expect(failed.now?.words).toBe('Not moved')
     failed.again()
     expect(retried).toBe(1)
-    expect(failed.retry).toBe(null)
+    expect(failed.now).toBe(null)
     gateNote.show('Turned off')
     expect(gateNote.said).toBe('Turned off')
     gateNote.dismiss()

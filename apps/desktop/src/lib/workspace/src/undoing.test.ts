@@ -98,6 +98,7 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
       if (!takes) told.push('gate')
       return takes
     },
+    tabsBack: () => Promise.resolve(),
     loaded: 0,
     wrote: 0,
   }
@@ -323,16 +324,32 @@ describe('an undo or a redo where the gate refuses to write', () => {
     expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['rename_note '])
     expect(ws.undone.stack).toEqual([])
   })
-  test('a refused undo retried asks for that very action, so a file action done since is not the one undone', async () => {
-    const refusedOne: FileAction = { kind: 'rename', from: '/ro/c.md', to: '/ro/d.md' }
-    const ws = store(refusedOne)
-    const retried: (FileAction | undefined)[] = []
-    Object.assign(ws, { undoFileAction: (only?: FileAction) => void retried.push(only) })
+  test('is told by its own step: Retry asks for that step, and the notice goes once another is on top (lxorb/orden-issues#2214)', async () => {
+    const { failed } = await (await import('./api')).notices()
+    const step: FileAction = { kind: 'rename', from: '/ro/c.md', to: '/ro/d.md' }
+    const ws = store(step)
+    const retried: [string, FileAction | undefined][] = []
+    const does = Object.assign(ws, {
+      undoFileAction: async (only?: FileAction) => void retried.push(['undo', only]),
+      redoFileAction: async (only?: FileAction) => void retried.push(['redo', only]),
+    }) as unknown as PutsBack & DoesAgain
     shut.add('/ro')
-    await undoLastFileAction(ws)
+    await undoLastFileAction(does)
+    expect(failed.now?.words).toBe('Not undone')
+    failed.again()
+    shut.clear()
+    await undoLastFileAction(does)
+    shut.add('/ro')
+    await redoLastFileAction(does)
+    expect(failed.now?.words).toBe('Not done')
+    failed.again()
+    expect(retried).toEqual([
+      ['undo', step],
+      ['redo', step],
+    ])
+    await redoLastFileAction(does)
     ws.undone.record({ kind: 'rename', from: '/s/a.md', to: '/s/b.md' })
-    ;(await (await import('./api')).notices()).failed.again()
-    expect(retried).toEqual([refusedOne])
+    expect(failed.now).toBeNull()
   })
   test('a refused redo can be skipped, and is gone from what there is to redo', async () => {
     const ws = store({ kind: 'rename', from: '/ro/a.md', to: '/ro/b.md' })
@@ -351,7 +368,7 @@ describe('an undo or a redo where the gate refuses to write', () => {
     sent.length = 0
     await redoLastFileAction(does as unknown as DoesAgain)
     expect(asked).toEqual([])
-    expect(sent).toEqual([])
+    expect(sent.filter((one) => one.command !== 'write_log')).toEqual([])
     expect(ws.undone.canRedo).toBe(true)
   })
 })
@@ -639,24 +656,34 @@ describe('a merge and a carve put back', () => {
 describe('an archiving put back', () => {
   function archived(action: FileAction) {
     const changes: unknown[] = []
-    const opened: string[] = []
+    const opened: unknown[] = []
     const ws = Object.assign(store(action), {
       archive: { change: (...args: unknown[]) => void changes.push(args) },
-      openEntry: async (path: string) => void opened.push(path),
+      tabsBack: async (tabs: unknown[]) => void opened.push(...tabs),
     }) as unknown as PutsBack
     return { ws, changes, opened }
   }
   test('takes back what it put away, and opens the tabs it closed', async () => {
+    const draft = {
+      kind: 'note' as const,
+      path: '/s/Plan.md',
+      name: 'Plan.md',
+      doc: '',
+      dirty: false,
+      cursor: 0,
+      scroll: 0,
+    }
+    const closed = [{ draft, paneId: 'p', at: 0 }]
     const { ws, changes, opened } = archived({
       kind: 'archive',
       root: '/s',
       archived: ['Plan.md'],
       restored: [],
-      closed: ['/s/Plan.md'],
+      closed,
     })
     await undoLastFileAction(ws)
     expect(changes).toEqual([['/s', [], ['Plan.md']]])
-    expect(opened).toEqual(['/s/Plan.md'])
+    expect(opened).toEqual(closed)
     expect(ws.undone.stack).toEqual([])
     expect(sent).toEqual([])
   })
