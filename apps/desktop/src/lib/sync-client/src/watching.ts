@@ -92,6 +92,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
   const behind = (id: string | undefined) => {
     if (id !== undefined && !how.ready(id)) missed.add(id)
   }
+  const scan = (news: SpaceNews) => scanned(how, news.root).finally(() => how.tell({ ...news, changes: [] }))
   const heard = (news: SpaceNews) => {
     if (news.unwatched === 'limit') void limitReached()
     if (news.gone) return
@@ -101,7 +102,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
       queue.push({
         run: () => {
           if (again) behind(spaceAt(how.engine, news.root)?.id)
-          return scanned(how, news.root).finally(() => how.tell({ ...news, changes: [] }))
+          return scan(news)
         },
         tree: true,
       })
@@ -162,7 +163,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     caughtUp: (spaceId) => {
       const root = how.engine.core.spaces.get(spaceId)?.row.root
       if (!missed.delete(spaceId) || root === undefined) return
-      queue.push({ run: () => scanned(how, root), tree: true })
+      queue.push({ run: () => scan({ root, changes: [], scan: true, gone: false }), tree: true })
       void drain()
     },
     stop: () => {
