@@ -2,6 +2,7 @@
   "name": "agent-verbs",
   "layer": "content",
   "dependsOn": [
+    "bases",
     "contracts",
     "accounts",
     "agent-docs",

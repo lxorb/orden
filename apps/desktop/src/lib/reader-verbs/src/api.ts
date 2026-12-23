@@ -1,4 +1,4 @@
-export { Refused } from './refused'
+export { type Code, Refused } from './refused'
 export { judged, judgedForWriting, type Place, placeFor, reachable, reaches, reachesSpace } from './places'
 export {
   agentReach,

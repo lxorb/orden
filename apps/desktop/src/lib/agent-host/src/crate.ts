@@ -47,7 +47,7 @@ const ANSWERS: Record<CrateAsk, (args: Said) => unknown> = {
     return path === null ? null : workingPath(path)
   },
 }
-export async function answerTheCrate(name: string, args: Said): Promise<unknown> {
+export function answerTheCrate(name: string, args: Said): unknown {
   const asked = CRATE_ASKS.find((one) => one === name)
   if (!asked) throw new Error(`there is no verb called ${name}`)
   return ANSWERS[asked](args)

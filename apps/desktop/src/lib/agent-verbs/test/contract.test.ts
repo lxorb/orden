@@ -127,18 +127,21 @@ describe('a chat ending its thread', () => {
       { verb: 'run_terminal', args: {}, caller: agent([]) },
     ]
     const signals: AbortSignal[] = []
-    const over = Promise.withResolvers<null>()
+    let end: () => void = () => undefined
+    const over = new Promise<null>((done) => {
+      end = () => done(null)
+    })
     const running = calls.map((one, at) =>
       untilStopped(one, (stopped) => {
         signals[at] = stopped
-        return over.promise
+        return over
       }),
     )
     const aborted = () => signals.map((one) => one.aborted)
     await vi.waitFor(() => expect(aborted()).toEqual([false, false, false]))
     for (const hear of hearers) hear({ kind: 'ended', agent: 'claude', thread: 'thread-t' })
     expect(aborted()).toEqual([true, false, false])
-    over.resolve(null)
+    end()
     await Promise.all(running)
     for (const hear of hearers) hear({ kind: 'stopped' })
     expect(aborted()).toEqual([true, false, false])
