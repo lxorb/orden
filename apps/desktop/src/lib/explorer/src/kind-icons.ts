@@ -1,8 +1,8 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { invoke, isDesktop } from '../../platform/src/api'
+import { Few } from './few'
 import { endingOf } from './order'
 
-const AT_ONCE = 4
 type Ask = (ending: string) => Promise<string | null>
 export function kindOf(name: string): string {
   const ending = endingOf(name)
@@ -11,40 +11,24 @@ export function kindOf(name: string): string {
 export class KindIcons {
   readonly #shown = new SvelteMap<string, string>()
   readonly #asked = new Set<string>()
-  #waiting: string[] = []
-  #running = 0
-  readonly #ask: Ask | null
+  readonly #few: Few<string> | null
   constructor(ask: Ask | null) {
-    this.#ask = ask
+    this.#few =
+      ask &&
+      new Few(async (kind) => {
+        const url = await ask(kind).catch(() => null)
+        if (url) this.#shown.set(kind, url)
+      })
   }
   of(name: string): string | null {
     const kind = kindOf(name)
-    const shown = this.#shown.get(kind)
-    if (shown !== undefined) return shown
-    if (this.#ask && !this.#asked.has(kind)) {
+    const few = this.#few
+    if (few && !this.#asked.has(kind)) {
       this.#asked.add(kind)
-      this.#waiting.push(kind)
-      queueMicrotask(() => this.#next())
+      few.waiting.push(kind)
+      queueMicrotask(() => few.next())
     }
-    return null
-  }
-  #next(): void {
-    const ask = this.#ask
-    if (!ask) return
-    while (this.#running < AT_ONCE) {
-      const kind = this.#waiting.shift()
-      if (kind === undefined) return
-      this.#running++
-      void ask(kind)
-        .catch(() => null)
-        .then((url) => {
-          if (url) this.#shown.set(kind, url)
-        })
-        .finally(() => {
-          this.#running--
-          this.#next()
-        })
-    }
+    return this.#shown.get(kind) ?? null
   }
 }
 export const kindIcons = new KindIcons(
