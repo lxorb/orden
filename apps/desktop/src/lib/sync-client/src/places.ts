@@ -610,8 +610,9 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   const root = space.row.root
   const full = (path: string) => how.join(root, path)
   let unplaced = 0
+  const withInside = (entry: EntryRow) => [entry, ...(entry.kind === 'folder' ? space.inside(entry.local_path) : [])]
   const lost = (entry: EntryRow) => {
-    for (const one of [entry, ...(entry.kind === 'folder' ? space.inside(entry.local_path) : [])]) {
+    for (const one of withInside(entry)) {
       space.put(one, { local_path: '' })
       moved.add(one)
     }
@@ -626,7 +627,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   const inside = (folder: string, path: string) => space.key(path).startsWith(space.key(`${folder}${SEP}`))
   const moves = async (entry: EntryRow, to: string) => {
     const from = entry.local_path
-    const ids = [entry, ...(entry.kind === 'folder' ? space.inside(from) : [])].map((one) => one.id)
+    const ids = withInside(entry).map((one) => one.id)
     if (!from || from === to || ids.some(busy)) return false
     const move = async () => {
       await how.disk.move(full(from), full(to), entry.kind === 'folder' ? 'folder' : 'file')
@@ -663,6 +664,22 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       return !(await how.disk.exists(full(path)))
     }
   }
+  const left = (entry: EntryRow) => {
+    for (const one of entry.local_path ? withInside(entry) : []) {
+      space.put(one, { local_path: '' })
+      moved.add(one)
+      if (one.kind !== 'folder' && !how.keeps(one.id)) how.forget(one.id)
+    }
+  }
+  const takes = async (entry: EntryRow) => {
+    const path = entry.local_path
+    const was = await toGo(entry)
+    const ids = withInside(entry).map((one) => one.id)
+    await space.placing(ids, async () => {
+      if (!path || entry.local_path !== path || ids.some(inHand)) return
+      if (await removes(path, was)) left(entry)
+    })
+  }
   const makes = async (path: string) => {
     try {
       await how.disk.mkdir(full(path))
@@ -691,8 +708,8 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       .filter((one) => one.local_path !== folder && !hiddenPath(one.local_path))
       .sort((a, b) => depth(b.local_path) - depth(a.local_path))
     for (const one of tracked) {
-      if (!(await how.disk.exists(full(one.local_path)))) continue
-      if (one.kind !== 'folder' || !(await strays(one.local_path))) await removes(one.local_path, await toGo(one))
+      if (!one.local_path || !(await how.disk.exists(full(one.local_path)))) continue
+      if (one.kind !== 'folder' || !(await strays(one.local_path))) await takes(one)
     }
   }
   const loose = space.looseIds()
@@ -726,14 +743,11 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       continue
     const mine =
       inForeignCopy(entry.local_path) || (hiddenPath(entry.local_path) && !nameOf(entry.local_path).startsWith(ASIDE))
-    if (!mine && (await how.disk.exists(full(entry.local_path)))) {
-      if (entry.kind === 'folder' && (await strays(entry.local_path))) await clears(entry.local_path)
-      else if (!(await removes(entry.local_path, await toGo(entry)))) continue
-    }
-    if (entry.kind === 'folder') forgetUnder(space, entry.local_path, moved, how)
-    space.put(entry, { local_path: '' })
-    moved.add(entry)
-    if (entry.kind !== 'folder') how.forget(entry.id)
+    if (mine || !(await how.disk.exists(full(entry.local_path)))) left(entry)
+    else if (entry.kind === 'folder' && (await strays(entry.local_path))) {
+      await clears(entry.local_path)
+      left(entry)
+    } else await takes(entry)
   }
   const cleared = async (folder: string) => {
     for (let at = folder; at; at = folderOf(at)) {
@@ -852,13 +866,6 @@ function carry(space: SpaceState, entry: EntryRow, to: string, moved: Set<EntryR
   }
   space.put(entry, { local_path: to })
   moved.add(entry)
-}
-function forgetUnder(space: SpaceState, folder: string, moved: Set<EntryRow>, how: Settling) {
-  for (const one of space.inside(folder)) {
-    space.put(one, { local_path: '' })
-    moved.add(one)
-    if (one.kind !== 'folder') how.forget(one.id)
-  }
 }
 function madeByAnother(entry: EntryRow): boolean {
   return entry.kind === 'url' && entry.deleted && entry.name === entry.id

@@ -2117,6 +2117,15 @@ describe('notes pushed together that are larger than one request may carry', () 
   })
 })
 describe('a note another device renames', () => {
+  async function typedAndSaved(engine: Engine): Promise<Promise<void>[]> {
+    await engine.core.use(async () => {
+      const doc = await engine.core.doc(PLAN)
+      doc?.write((live) => live.transact(() => live.getText(TEXT).insert(0, 'mk1z '), HERE))
+    })
+    const saved = engine.pause()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    return [saved]
+  }
   test('is said to be placed once this device holds it at its new name, so an open note joins it again', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
@@ -2144,12 +2153,7 @@ describe('a note another device renames', () => {
       const move = here.disk.move.bind(here.disk)
       here.disk.move = async (...args) => {
         await move(...args)
-        await core.use(async () => {
-          const doc = await core.doc(PLAN)
-          doc?.write((live) => live.transact(() => live.getText(TEXT).insert(0, 'mk1z '), HERE))
-        })
-        saves.push(here.engine.pause())
-        await new Promise((resolve) => setTimeout(resolve, 0))
+        saves.push(...(await typedAndSaved(here.engine)))
       }
       if (by === 'sync') {
         const there = await device(account, 'd1')
@@ -2166,6 +2170,26 @@ describe('a note another device renames', () => {
       expect(core.entry(PLAN)?.local_path).toBe('Renamed.md')
     },
   )
+  test('or deletes comes back with the words typed in it here while sync takes its file (lxorb/orden-issues#2530)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const there = await device(account, 'd1')
+    await there.engine.removing(`${ROOT}/Plan.md`, () => there.disk.remove(`${ROOT}/Plan.md`))
+    await there.engine.pass(SPACE)
+    const saves: Promise<void>[] = []
+    const remove = here.disk.remove.bind(here.disk)
+    here.disk.remove = async (...args) => {
+      await remove(...args)
+      if (!saves.length) saves.push(...(await typedAndSaved(here.engine)))
+    }
+    for (let round = 0; round < 3; round += 1) await here.engine.pass(SPACE)
+    await Promise.all(saves)
+    await there.engine.pass(SPACE)
+    expect(saves).toHaveLength(1)
+    expect([...here.disk.files.keys()].sort()).toEqual([`${ROOT}/Ideas.md`, `${ROOT}/Plan.md`])
+    expect(here.disk.files.get(`${ROOT}/Plan.md`)).toContain('mk1z')
+    expect(there.disk.files.get(`${ROOT}/Plan.md`)).toContain('mk1z')
+  })
 })
 describe('a note made here that the account already has', () => {
   async function madeTwice(here: string, open = false) {
