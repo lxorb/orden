@@ -87,8 +87,10 @@ class Sync {
     }
   }
   private beginFor(user: Account) {
-    if (user.syncVersion === undefined) this.light.status = 'offline'
-    else if (onFirst(user) && storedText(VERSION) !== '2') this.startFirst(user)
+    if (user.syncVersion === undefined) {
+      this.light.status = 'offline'
+      arriving.settled()
+    } else if (onFirst(user) && storedText(VERSION) !== '2') this.startFirst(user)
     else this.startSecond(user)
   }
   private leaveEngine(): Promise<unknown> | null {

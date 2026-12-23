@@ -14,7 +14,6 @@ import {
 import { unawaited } from '@orden/contracts'
 import { isBaseTarget } from '@orden/markdown/links'
 import { onUnwatched, landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '../../crate/src/api'
-import { sync } from '../../sync-store/src/api'
 import { type Leadership, leadSync } from '../../sync-client/src/api'
 import { type FileOp, landing } from '../../file-ops/src/api'
 import { workspace } from './workspace.svelte'
@@ -147,7 +146,7 @@ export function heardNews(news: SpaceNews): Promise<void> {
   hearing = hearing.then(heard).catch((error: unknown) => log('error', `outside: ${news.root} - ${String(error)}`))
   return hearing
 }
-const engineWatches = () => account.user !== null && sync.engine !== null
+const engineWatches = () => account.syncable && account.user?.syncVersion === 2
 export class TheWatch {
   private giving: AbortController | null = null
   private lead: Leadership | null = null
