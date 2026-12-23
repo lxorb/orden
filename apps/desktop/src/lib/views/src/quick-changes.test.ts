@@ -45,7 +45,7 @@ test('a change is made to the file as it is by then, on the view it was made for
   await settled()
   expect([live.view?.name, live.at]).toEqual(['Mine', 2])
   disk.text = views('X', 'B')
-  await live.change((base, at) => removeView(base, at))
+  expect(await live.change((base, at) => removeView(base, at))).toBe(false)
   expect(namesOn(disk.text)).toEqual(['X', 'B'])
 })
 test('a change shows at once, and one that was not written goes from the screen again', async () => {

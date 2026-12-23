@@ -35,7 +35,11 @@ export function fileSource(path: string, view?: string, self?: () => Row | undef
       if (text === null) throw new Error('no such base')
       return readBase(text)
     },
-    change: (edit) => rewritten(path, (now) => writeBase(edit(readBase(now)), now)),
+    change: (edit) =>
+      rewritten(path, (now) => {
+        const made = edit(readBase(now))
+        return made && writeBase(made, now)
+      }),
     watch: watchFile(path),
   }
 }
@@ -83,8 +87,9 @@ export function fenceSource(code: string, path: string | null, stranger = false)
       let next = words
       const wrote = await rewritten(path, (now) => {
         const at = fenceAt(now, words)
-        if (!at) return null
-        next = writeBase(edit(readBase(words)), words)
+        const made = at && edit(readBase(words))
+        if (!made) return null
+        next = writeBase(made, words)
         if (next === words) return now
         if (shown) remember(fenceKey(path, next), shown)
         return now.slice(0, at.from) + (next.endsWith('\n') ? next : `${next}\n`) + now.slice(at.to)

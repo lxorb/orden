@@ -12,7 +12,7 @@ import { nowHere, todayHere } from './days'
 export interface Source {
   scope: string | null
   load(): Promise<Base>
-  change(edit: (base: Base) => Base): Promise<boolean>
+  change(edit: (base: Base) => Base | null): Promise<boolean>
   path?: string | null
   stranger?: boolean
   fixed?: () => boolean
@@ -175,9 +175,10 @@ export class LiveView {
     const place = followed(namesOf(base), at)
     const step = (now: Base) => {
       const here = place(namesOf(now))
-      return here === -1 ? now : edit(now, here)
+      return here === -1 ? null : edit(now, here)
     }
     const next = step(base)
+    if (!next) return false
     const kept = next.views.findIndex((one) => one === this.view)
     this.base = next
     this.at = Math.max(0, Math.min(show ?? (kept < 0 ? this.#at : kept), next.views.length - 1))
