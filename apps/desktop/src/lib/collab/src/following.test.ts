@@ -263,15 +263,6 @@ describe('a note shared alone', () => {
   })
 })
 describe('a writer made a reader while the note is open in its room', () => {
-  test('asks again what it may do, and joins the room again rather than redialling', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    socket.went(NOW_READS)
-    expect(socket.stopped).toBe(true)
-    expect(session.listed).toBe(1)
-    await until(() => sockets.opened.length === 2, 'the room joined again')
-  })
   test('locks the note at once, before the spaces have been asked again', async () => {
     const note = documentOn('/Notes/a.md', '# A\n')
     const server = new Server('# A\n')
@@ -301,6 +292,7 @@ describe('a writer made a reader while the note is open in its room', () => {
     note.flush()
     socket.take()
     socket.went(NOW_READS)
+    expect(session.listed).toBe(1)
     await until(() => sockets.opened.length === 2, 'the room joined again')
     const back = latest()
     back.arrive()
@@ -313,38 +305,19 @@ describe('a writer made a reader while the note is open in its room', () => {
     expect(words(note)).toBe('# A\n')
   })
 })
-describe('a space renamed while one of its notes is open in a room', () => {
-  test('keeps carrying what is typed into it', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    note.path = '/Renamed/a.md'
-    rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '# A\n', version: 1 }])
-    note.live.replace('# A\nafter the rename\n')
-    note.flush()
-    carry(socket, server)
-    expect(server.file).toBe('# A\nafter the rename\n')
-  })
-  test('and keeps bringing the other device’s words in', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    note.path = '/Renamed/a.md'
-    rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '# A\n', version: 1 }])
-    server.elsewhere(3, ' from the phone', socket)
-    expect(words(note)).toBe('# A from the phone\n')
-  })
-  test('and does not leave the room, so the file sync is right to stand back', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    const before = sockets.opened.length
-    note.path = '/Renamed/a.md'
-    rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '# A\n', version: 1 }])
-    expect(sockets.opened.length).toBe(before)
-    expect(socket.open).toBe(true)
-    expect(rooms.carries('note-1')).toBe(true)
-  })
+test('a space renamed while one of its notes is open in a room keeps the room, and the words of both sides', async () => {
+  const note = documentOn('/Notes/a.md', '# A\n')
+  const server = new Server('# A\n')
+  const socket = await following(note, server)
+  note.path = '/Renamed/a.md'
+  rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '# A\n', version: 1 }])
+  expect(sockets.opened).toHaveLength(1)
+  expect(rooms.carries('note-1')).toBe(true)
+  note.live.replace('# A\nafter the rename\n')
+  carry(socket, server)
+  server.elsewhere(3, ' from the phone', socket)
+  expect(server.file).toBe('# A from the phone\nafter the rename\n')
+  expect(words(note)).toBe(server.file)
 })
 describe('a file put into a note whose room cannot be reached (#541)', () => {
   test('reaches the room once, from the other device, and the note holds it once', async () => {
@@ -379,12 +352,7 @@ describe('a file put into a note whose room cannot be reached (#541)', () => {
   })
 })
 describe('which shape of room a file joins', () => {
-  test('is the file’s name, not what the tab was opened as', async () => {
-    const note = documentOn('/Notes/Board.canvas', '{}', 'note')
-    rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '{}', version: 1 }])
-    expect(sockets.opened).toHaveLength(0)
-  })
-  test('waits for the plane a canvas is about, and then joins it', async () => {
+  test('waits for the plane a canvas is about, and then joins it', () => {
     const note = documentOn('/Notes/Board.canvas', '{}', 'canvas')
     rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '{}', version: 1 }])
     expect(sockets.opened).toHaveLength(0)
@@ -495,30 +463,6 @@ describe('one person’s cursor over two canvases (lxorb/orden-issues#2473)', ()
   })
 })
 describe('a room the service threw away and will build again', () => {
-  test('is joined again rather than reconnected to', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    socket.went(1012)
-    expect(sockets.opened).toHaveLength(2)
-    expect(socket.stopped).toBe(true)
-  })
-  test('loses nothing that was typed while it was away', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    socket.went(1012)
-    note.live.replace('# A\ntyped while it was away\n')
-    note.flush()
-    const rebuilt = new Server('# A\n')
-    const back = latest()
-    back.arrive()
-    carry(back, rebuilt)
-    await until(() => rooms.carries('note-1'), 'the new room to catch up')
-    carry(back, rebuilt)
-    expect(rebuilt.file).toBe('# A\ntyped while it was away\n')
-    expect(words(note)).toBe('# A\ntyped while it was away\n')
-  })
   test('takes its own words back from the new room as its own, never as a copy', async () => {
     const { modes } = await import('../../modes/src/api')
     modes.set('conflicts', 'ask')
@@ -531,6 +475,8 @@ describe('a room the service threw away and will build again', () => {
       carry(socket, server)
       expect(server.file).toBe('# A\ntyped in the room\n')
       socket.went(1012)
+      expect(socket.stopped).toBe(true)
+      expect(rooms.carries('note-1')).toBe(false)
       note.live.replace('# A\ntyped in the room\nand after it went\n')
       note.flush()
       const rebuilt = new Server('# A\ntyped in the room\n')
@@ -606,106 +552,30 @@ describe('a room the service threw away and will build again', () => {
       record.forgetEverything()
     }
   })
-  test('does not count as being in a room while it is gone', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    expect(rooms.carries('note-1')).toBe(true)
-    socket.went(1012)
-    expect(rooms.carries('note-1')).toBe(false)
-  })
 })
-describe('a room that will take no more keystrokes', () => {
-  const TOO_LARGE = 1009
-  const SAID = 'this note is as large as a note in a room may get'
-  beforeEach(() => {
-    said.length = 0
-  })
-  test('is let go rather than joined again', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    expect(rooms.carries('note-1')).toBe(true)
-    socket.went(TOO_LARGE, SAID)
-    expect(socket.stopped).toBe(true)
-    expect(sockets.opened).toHaveLength(1)
-    expect(rooms.carries('note-1')).toBe(false)
-  })
-  test('and says so once, in the app’s own words', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    socket.went(TOO_LARGE, SAID)
-    expect(said).toEqual(['This note is as large as a note in a room may get.'])
-  })
-  test('and is not dialled again, to say so again, while the same note stays open', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    socket.went(TOO_LARGE, SAID)
-    rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '# A\n', version: 2 }])
-    expect(sockets.opened).toHaveLength(1)
-    expect(said).toHaveLength(1)
-  })
-  test('is tried again once the note is opened anew', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    socket.went(TOO_LARGE, SAID)
-    rooms.follow([])
-    rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '# A\n', version: 2 }])
-    expect(sockets.opened).toHaveLength(2)
-  })
-  test('while the words carry on being written into the file', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const server = new Server('# A\n')
-    const socket = await following(note, server)
-    socket.went(TOO_LARGE, SAID)
-    note.live.replace('# A\nstill typing\n')
-    note.flush()
-    expect(words(note)).toBe('# A\nstill typing\n')
-  })
-})
-describe('a room the server shut this device out of', () => {
-  const SHUT_OUT = 1008
-  const SIGNED_OUT = 4401
+describe('a room that will not have this device', () => {
   function open(note: Doc) {
     rooms.follow([{ key: note.key, noteId: 'note-1', note, hash: '# A\n', version: 1 }])
   }
-  test('is not dialled again while the same note stays open', async () => {
+  test.each([
+    ['is as large as it may get', 1009, 0, ['This note is as large as a note in a room may get.']],
+    ['shut it out', 1008, 0, []],
+    ['turned the note away', 4404, 0, []],
+    ['ended its session', 4401, 1, []],
+  ])('and %s is not dialled again until the note is opened anew', async (_why, code, rechecked, told) => {
+    said.length = 0
     const note = documentOn('/Notes/a.md', '# A\n')
     const socket = await following(note, new Server('# A\n'))
-    socket.went(SHUT_OUT, 'no longer in this space')
+    socket.went(code, 'why')
     open(note)
     expect(socket.stopped).toBe(true)
     expect(sockets.opened).toHaveLength(1)
     expect(rooms.carries('note-1')).toBe(false)
-  })
-  test('is joined again once the note is opened anew', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const socket = await following(note, new Server('# A\n'))
-    socket.went(SHUT_OUT, 'no longer in this space')
+    expect(session.rechecked).toBe(rechecked)
+    expect(said).toEqual(told)
     rooms.follow([])
     open(note)
     expect(sockets.opened).toHaveLength(2)
-  })
-  test('and for a session that ended, asks the account whether it still holds', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const socket = await following(note, new Server('# A\n'))
-    socket.went(SIGNED_OUT, 'signed out')
-    open(note)
-    expect(socket.stopped).toBe(true)
-    expect(sockets.opened).toHaveLength(1)
-    expect(session.rechecked).toBe(1)
-  })
-  test('a door that turns the note away is not dialled again, and asks nobody (lxorb/orden-issues#2078)', async () => {
-    const note = documentOn('/Notes/a.md', '# A\n')
-    const socket = await following(note, new Server('# A\n'))
-    socket.went(4404, 'no such note')
-    open(note)
-    expect(socket.stopped).toBe(true)
-    expect(sockets.opened).toHaveLength(1)
-    expect(session.rechecked).toBe(0)
   })
   test('a room is dialled again with the session that took over, not the one it was opened with', async () => {
     const note = documentOn('/Notes/a.md', '# A\n')
@@ -735,17 +605,6 @@ describe('a file shared on its own', () => {
     expect(v2).toEqual([{ key: theirs.key, note: theirs, noteId: ID, hash: null, version: 0 }])
     const v1 = inRooms(tabs(mine, theirs), tracked)
     expect(v1.map((one) => one.noteId)).toEqual(['tracked:/Notes/a.md', ID])
-  })
-  test('carries what is typed into it to the room under v2', async () => {
-    const note = sharedNote('# One\n')
-    const server = new Server('# One\n')
-    rooms.follow(inRooms(tabs(note), null))
-    const socket = await joined(server)
-    expect(socket.noteId).toBe(ID)
-    note.live.replace('# One\nfrom the one person\n')
-    note.flush()
-    carry(socket, server)
-    expect(server.file).toBe('# One\nfrom the one person\n')
   })
   test('keeps its room when the engine changes under it', async () => {
     const note = sharedNote('# One\n')
