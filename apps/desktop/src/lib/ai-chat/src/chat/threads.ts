@@ -565,24 +565,18 @@ function headIn(value: unknown): ThreadHead | null {
     words: isString(value.words) ? value.words : '',
   }
 }
-const listing = new Map<string, Promise<void>>()
-function inTurn(space: string, run: () => Promise<void>): Promise<void> {
-  const done = (listing.get(space) ?? Promise.resolve()).then(run)
-  const settled = done.catch(() => undefined)
-  listing.set(space, settled)
-  void settled.then(() => {
-    if (listing.get(space) === settled) listing.delete(space)
-  })
-  return done
-}
-async function web() {
+async function web(space: string) {
   const meta = await webMeta()
-  const listKey = (space: string) => `ai-threads:${space}`
-  const threadKey = (space: string, id: string) => `ai-thread:${space}:${id}`
-  const heads = async (space: string): Promise<unknown[]> => headsIn(await meta.get(listKey(space)))
-  const relist = (space: string, change: (heads: unknown[]) => unknown[]) =>
-    meta.change(listKey(space), (raw) => JSON.stringify(change(headsIn(raw))))
-  return { meta, threadKey, heads, relist }
+  const list = `ai-threads:${space}`
+  const threadKey = (id: string) => `ai-thread:${space}:${id}`
+  return {
+    heads: async (): Promise<unknown[]> => headsIn(await meta.get(list)),
+    read: (id: string) => meta.get(threadKey(id)),
+    put: (id: string, body: string | null, head: readonly unknown[]) =>
+      meta.change(list, (raw) => JSON.stringify([...headsIn(raw).filter((one) => headIn(one)?.id !== id), ...head]), {
+        [threadKey(id)]: body,
+      }),
+  }
 }
 function headsIn(raw: string | undefined): unknown[] {
   try {
@@ -593,7 +587,7 @@ function headsIn(raw: string | undefined): unknown[] {
   }
 }
 export async function listThreads(space: string): Promise<ThreadHead[]> {
-  const read = isNative ? await invoke<unknown>('ai_threads_list', { space }) : await (await web()).heads(space)
+  const read = isNative ? await invoke<unknown>('ai_threads_list', { space }) : await (await web(space)).heads()
   const heads = Array.isArray(read) ? read.map(headIn).filter((one) => one !== null) : []
   return heads.sort((a, b) => b.updated - a.updated)
 }
@@ -662,8 +656,7 @@ function carryAlways(value: unknown, text: string, thread: Thread): void {
 }
 export async function threadText(space: string, id: string): Promise<string | null> {
   if (isNative) return await invoke<string | null>('ai_thread_read', { space, id })
-  const store = await web()
-  return (await store.meta.get(store.threadKey(space, id))) ?? null
+  return (await (await web(space)).read(id)) ?? null
 }
 async function fileOf(space: string, id: string): Promise<{ thread: Thread; value: unknown; text: string } | null> {
   const text = await threadText(space, id)
@@ -752,12 +745,7 @@ export async function writeThread(given: Thread): Promise<void> {
     await invoke<null>('ai_thread_write', { space: thread.space, id: thread.id, body })
     return
   }
-  const head = { ...headOf(thread), ...aliveIn(thread) }
-  const store = await web()
-  await inTurn(thread.space, async () => {
-    await store.meta.put(store.threadKey(thread.space, thread.id), body)
-    await store.relist(thread.space, (heads) => [...heads.filter((one) => headIn(one)?.id !== thread.id), head])
-  })
+  await (await web(thread.space)).put(thread.id, body, [{ ...headOf(thread), ...aliveIn(thread) }])
 }
 const removed = new Set<string>()
 export function isDeleted(id: string): boolean {
@@ -789,15 +777,8 @@ export function deleteThread(space: string, id: string): Promise<void> {
   return done
 }
 async function deleted(space: string, id: string): Promise<void> {
-  if (isNative) {
-    await invoke<null>('ai_thread_delete', { space, id })
-    return
-  }
-  const store = await web()
-  await inTurn(space, async () => {
-    await store.meta.remove(store.threadKey(space, id))
-    await store.relist(space, (heads) => heads.filter((one) => headIn(one)?.id !== id))
-  })
+  if (isNative) await invoke<null>('ai_thread_delete', { space, id })
+  else await (await web(space)).put(id, null, [])
 }
 const writing = new Map<string, { next: boolean; thread: Thread; done: Promise<void> }>()
 function again(entry: { next: boolean }): boolean {
