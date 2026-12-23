@@ -8,7 +8,7 @@ import PenLine from 'lucide/dist/esm/icons/pen-line.mjs'
 import Redo2 from 'lucide/dist/esm/icons/redo-2.mjs'
 import Undo2 from 'lucide/dist/esm/icons/undo-2.mjs'
 import type { IconNode } from 'lucide'
-import { BY_ID, runnable } from './registry'
+import { nameFor, runnable } from '../../shortcuts/src/api'
 
 const SELECTION_BAR: readonly string[] = [
   'format.bold',
@@ -81,10 +81,6 @@ export function lowMark(id: string): boolean {
 export function markFor(id: string): string {
   const mark = MARKS[id]
   if (mark) return mark
-  const label = BY_ID.get(id)?.label() ?? id
-  const first = new Intl.Segmenter().segment(label)[Symbol.iterator]().next().value?.segment
+  const first = new Intl.Segmenter().segment(nameFor(id))[Symbol.iterator]().next().value?.segment
   return first?.toLocaleUpperCase() ?? '?'
-}
-export function nameFor(id: string): string {
-  return BY_ID.get(id)?.label() ?? id
 }

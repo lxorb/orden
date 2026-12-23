@@ -1,7 +1,7 @@
 <script lang="ts">
   import { webDownloads } from './lib/web-tab/src/api'
   import { type Component, onDestroy, tick, untrack } from 'svelte'
-  import { headingNames, moveSection, isDraft, scanHeadings } from './lib/documents/src/api'
+  import { headingNames, isDraft, scanHeadings, sectionMoving } from './lib/documents/src/api'
   import {
     busy,
     BackLayer,
@@ -519,9 +519,10 @@
     landOnLine(on, line)
     on.focus()
   }
-  function moveSectionTo(from: Followed, to: Followed) {
+  async function moveSectionTo(from: Followed, to: Followed) {
     const tab = workspace.panelTab
-    if (!tab) return
+    const { moveSection } = await sectionMoving()
+    if (!tab || workspace.panelTab?.id !== tab.id) return
     onNote(tab, (on) => {
       if (on.state.readOnly) return
       const text = on.state.doc.toString()

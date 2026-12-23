@@ -12,7 +12,7 @@ import {
   heardSettings,
   readSeats,
   turnedDown,
-  withoutMetadata,
+  pictureCleaning,
 } from '../src/api'
 import { readPerson } from '../src/read'
 import { elapse, memoryStorage } from './fakes'
@@ -68,7 +68,8 @@ describe('a person', () => {
   })
 })
 describe('a picture for a face', () => {
-  test('loses its metadata by its container, and anything unknown is no picture of this app', () => {
+  test('loses its metadata by its container, and anything unknown is no picture of this app', async () => {
+    const { withoutMetadata } = await pictureCleaning()
     const jpegPlain = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9])
     const jpegExif = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 2, 0xff, 0xda, 0, 2, 0xff, 0xd9])
     expect(withoutMetadata(jpegPlain)).toEqual(jpegPlain)

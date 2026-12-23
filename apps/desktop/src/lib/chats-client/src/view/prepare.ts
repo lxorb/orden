@@ -1,6 +1,6 @@
 import { unawaited } from '@orden/contracts'
 import { stemOf } from '@orden/markdown/shown'
-import { withoutMetadata } from '../../../accounts/src/api'
+import { pictureCleaning } from '../../../accounts/src/api'
 import { barsOf } from './media'
 
 export interface Prepared {
@@ -62,6 +62,7 @@ async function moves(file: File): Promise<boolean> {
   return String.fromCharCode(...head.subarray(12, 16)) === 'VP8X' && ((head[20] ?? 0) & WEBP_MOVES) !== 0
 }
 async function cleaned(file: File): Promise<Prepared> {
+  const { withoutMetadata } = await pictureCleaning()
   const kept = withoutMetadata(new Uint8Array(await file.arrayBuffer()))
   if (!kept) throw new Error('the picture could not be read')
   return { blob: new Blob([kept.slice()], { type: file.type }), name: file.name, type: file.type }

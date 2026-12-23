@@ -15,9 +15,8 @@ export {
   workspace,
 } from './workspace.svelte'
 export { agentMarks, type TabAct, type Worn } from './agent-marks.svelte'
-export { mayCarry, pointersMoving } from './chat-carry'
 export { dropOnList, fileClipboard, listMotion, moving } from './list-landing.svelte'
-export { hiddenTabs } from './hidden-tabs.svelte'
+export const tabHiding = () => import('./hidden-tabs.svelte')
 export { keptCoverOf, setCoverPosition } from './kept-cover'
 export {
   carvable,
@@ -29,7 +28,6 @@ export {
   writeNoteText,
 } from './note-text'
 export { isHiddenTabs, ownerOf } from './sets'
-export { movingOf, spacesFor } from './space-move'
 export const fileAsking = () => import('./asking')
 export const spaceMoving = () => import('./moving-space')
 export const spaceSets = () => import('./sets.svelte')

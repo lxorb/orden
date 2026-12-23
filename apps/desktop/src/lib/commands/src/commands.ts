@@ -27,7 +27,8 @@ import { askPlace } from '../../save-place/src/api'
 import { tabOps, tabToSpace } from '../../tab-strip/src/api'
 import { randomChoices } from './random-note'
 import { showFeedback } from '../../surfaces/src/api'
-import { commandRows, commandRowsLoaded, formerNames, runCommand, settingsWindow } from '@orden/contracts'
+import { commandRows, commandRowsLoaded, runCommand, settingsWindow } from '@orden/contracts'
+import { formerNames } from '../../new-here/src/api'
 import type { DialogAnswer, ExportRun, Reach } from '@orden/contracts'
 
 const opened = async (path: 'custom_css_path' | 'snippets_path') => workspace.open(await invoke<string>(path))

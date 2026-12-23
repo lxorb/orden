@@ -28,8 +28,9 @@ vi.mock('../src/services', async (original) => {
     }),
   }
 })
-const { firstVisiting, isHiddenTabs, movingOf, notices, ownerOf, spaceSets, spacesFor, titleOf, workspace } =
+const { firstVisiting, isHiddenTabs, notices, ownerOf, spaceMoving, spaceSets, titleOf, workspace } =
   await import('../src/api')
+const { movingOf, spacesFor } = await spaceMoving()
 const HERE = join(import.meta.dirname, '..')
 const LIB = join(HERE, '..')
 const own = JSON.parse(readFileSync(join(HERE, 'module.json'), 'utf8')) as {

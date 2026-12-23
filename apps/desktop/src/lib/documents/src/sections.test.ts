@@ -1,7 +1,7 @@
 import { EditorState, SharedDoc } from '@orden/editor'
 import { describe, expect, test } from 'vitest'
-import { type Heading, scanHeadings } from './api'
-import { moveSection, movesSection, sectionSpan } from './sections'
+import { type Heading, movesSection, scanHeadings } from './api'
+import { moveSection, sectionSpan } from './sections'
 
 const NOTE = ['# One', 'first', '', '## Under one', 'nested', '', '# Two', 'second', ''].join('\n')
 function moved(text: string, from: number, to: number): string | null {

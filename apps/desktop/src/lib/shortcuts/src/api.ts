@@ -6,6 +6,7 @@ export {
   FIXED_ENTRIES,
   fromEditor,
   hearAgain,
+  nameFor,
   offeredHere,
   runEntry,
   runnable,
@@ -16,4 +17,3 @@ export {
 export { shortcuts } from './shortcuts.svelte'
 export const shortcutPresets = () => import('./presets')
 export const doubleTaps = () => import('./tapped')
-export { barFor, glyphFor, lowMark, markFor, nameFor } from './toolbar.svelte'

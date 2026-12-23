@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
-const { barFor, glyphFor, markFor, nameFor } = await import('./toolbar.svelte')
-const { runnable } = await import('./registry')
+const { barFor, glyphFor, markFor } = await import('./toolbar.svelte')
+const { nameFor, runnable } = await import('../../shortcuts/src/api')
 describe('the phone bar (#2581, #2245)', () => {
   test('is the same ten, Undo and Redo first, in this order, for everyone', () => {
     expect(barFor(true).map(nameFor)).toEqual([

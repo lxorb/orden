@@ -7,13 +7,16 @@ vi.mock('../../workspace/src/api', () => ({
     archivedSpaces: new Set<string>(),
     spaceOfTab: () => 'home',
   },
-  mayCarry: () => true,
-  movingOf: (tab: { path: string }) => ({ path: tab.path, home: null, shared: null }),
-  spacesFor: (moving: unknown) => {
-    world.asked.push(moving)
-    return []
-  },
-  spaceMoving: () => Promise.resolve({ moveToSpace: () => Promise.resolve(world.answer) }),
+  spaceMoving: () =>
+    Promise.resolve({
+      mayCarry: () => true,
+      movingOf: (tab: { path: string }) => ({ path: tab.path, home: null, shared: null }),
+      moveToSpace: () => Promise.resolve(world.answer),
+      spacesFor: (moving: unknown) => {
+        world.asked.push(moving)
+        return []
+      },
+    }),
 }))
 const { spacesOf, toSpace } = await import('./to-space')
 type Tab = Parameters<typeof spacesOf>[0][number]

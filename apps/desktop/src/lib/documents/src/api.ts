@@ -16,5 +16,5 @@ export { type Across, acrossNow, downFor, fetchAcross, meetAcross, writer, wrote
 export { OpenDocuments, secondWebTabs } from './open'
 export { holdsRetiredTab, isRetiredChat, isRetiredTab } from './retired-tabs'
 export { countText } from './counts'
-export { type Heading, headingAt, headingNames, lineOf, lineOfHeading, scanHeadings } from './outline'
-export { moveSection, movesSection } from './sections'
+export { type Heading, headingAt, headingNames, lineOf, lineOfHeading, movesSection, scanHeadings } from './outline'
+export const sectionMoving = () => import('./sections')

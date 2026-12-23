@@ -40,7 +40,7 @@ export {
 } from './client'
 export { readSeats } from './read'
 export const faceMaking = () => import('./encode')
-export { withoutMetadata } from './without-metadata'
+export const pictureCleaning = () => import('./without-metadata')
 export type { Face, Presence, Status } from './face'
 export {
   AVAILABILITIES,
@@ -57,7 +57,6 @@ export {
 export { chooseAvailability, changeProfile, keepZone, nameIn, ownFace, removeFace, wearFace } from './mine'
 export { people } from './people.svelte'
 export { called, stands } from './person'
-export { farApart } from './zone'
 export { arriving } from './arriving.svelte'
 export { connectors } from './connectors.svelte'
 export const retireChats = () => import('./retired')

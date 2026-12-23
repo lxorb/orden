@@ -1,7 +1,7 @@
 import { ApiError } from '../../accounts/src/api'
 import { onDisk, nameOf, samePath, spaceHolding, within, joinPath } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
-import { mayCarry, notices, pointersMoving, workspace } from '../../workspace/src/api'
+import { notices, spaceMoving, workspace } from '../../workspace/src/api'
 import { carryQuestion } from './carry-question'
 import { listChats, moveChat } from './http'
 import { chatName, readPointer } from './pointers'
@@ -13,6 +13,7 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
   const to = spaceHolding(workspace.spaces, folder)
   if (!from || !to || samePath(from.root, to.root)) return none
   const mine = ownPointersHere()
+  const { mayCarry, pointersMoving } = await spaceMoving()
   const pointers = await pointersMoving(path)
   if (!pointers.length) return none
   const moved: string[] = []

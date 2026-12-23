@@ -1,9 +1,10 @@
 import { settingFieldsIn } from '@orden/contracts'
 import { isDesktop } from '../../platform/src/api'
-import { hiddenTabs, isHiddenTabs } from '../../workspace/src/api'
+import { isHiddenTabs, tabHiding } from '../../workspace/src/api'
 import type { Field, Pane } from './fields'
 import { labelled } from './held'
 
+const { hiddenTabs } = await tabHiding()
 function hiddenTabsField(): Field {
   return {
     kind: 'segmented',
