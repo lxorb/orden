@@ -176,12 +176,14 @@ export function shutFolds(target: FoldTarget, ranges: readonly FoldRange[], care
     .then(land)
     .catch(() => undefined)
 }
-export function openFolds(target: FoldTarget, ranges: readonly FoldRange[]): void {
+export function openFolds(
+  target: FoldTarget,
+  ranges: readonly FoldRange[],
+  also: readonly StateEffect<unknown>[] = [],
+): void {
   const called = target.state.field(shutting, false) ? [stopShut.of(null)] : []
   target.dispatch(
-    target.state.update({
-      effects: [...called, ...ranges.map((range) => unfoldEffect.of(range))],
-    }),
+    target.state.update({ effects: [...called, ...also, ...ranges.map((range) => unfoldEffect.of(range))] }),
   )
   const view = target instanceof EditorView ? target : null
   if (!view) return
