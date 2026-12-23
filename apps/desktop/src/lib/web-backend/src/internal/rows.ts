@@ -66,6 +66,10 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     copy: (from, to, beside) => whether(from, () => folder.copy(inSpace(from), inSpace(to), beside)),
     async remove(path, empty = false) {
       const at = inSpace(path)
+      if ((await folder.at(at))?.key) {
+        if (empty) return true
+        throw new Error(`${path} is not a folder`)
+      }
       const inside = `${folder.keyOf(at)}/`
       const vacant: Check = async () => !(await folder.list()).some((one) => folder.keyOf(one.path).startsWith(inside))
       return (await folder.remove(at, empty ? vacant : undefined)) || !(await folder.holds(at))

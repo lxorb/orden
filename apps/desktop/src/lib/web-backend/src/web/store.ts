@@ -479,6 +479,10 @@ const OWN: Rows = {
   copy: (from, to, beside) => Change.over((change) => change.carryAll(from, to, beside, true)),
   remove: (path, empty = false) =>
     Change.over(async (change) => {
+      if (await change.stat(path)) {
+        if (empty) return true
+        throw new Error(`${path} is not a folder`)
+      }
       const going = await change.under(path)
       if (empty && going.some((one) => one !== `${path}/${KEEP}`)) return false
       await change.drop(going)

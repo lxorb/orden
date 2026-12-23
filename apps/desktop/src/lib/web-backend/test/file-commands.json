@@ -217,6 +217,16 @@
     "after": { "Notes/a.md": "one", "Nest/In/": null }
   },
   {
+    "name": "a file is no folder: neither way to delete a folder takes it",
+    "given": { "a.md": "one", "b.png": "two" },
+    "steps": [
+      ["remove_empty_folder", { "path": "a.md" }],
+      ["delete_folder", { "path": "a.md" }, { "refused": true }],
+      ["delete_folder", { "path": "b.png" }, { "refused": true }]
+    ],
+    "after": { "a.md": "one", "b.png": "two" }
+  },
+  {
     "name": "a folder is made with those above it, is no trouble when there, and goes with all it holds",
     "given": { "a.md": "one", "Work/Deep/b.md": "two", "Work/c.png": "three" },
     "steps": [
