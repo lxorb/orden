@@ -34,9 +34,8 @@ function back<W>(step: Step<W>, said: Said, dirty: boolean): Step<W> {
     case 'placed':
       return { ...step, owes: 'write', placed: true }
     case 'deferred':
-      return { ...step, owes: step.owes === 'write' ? 'write' : dirty ? 'answer' : 'nothing', failed: null }
     case 'refused':
-      return { ...step, failed: null }
+      return { ...step, owes: step.owes === 'write' ? 'write' : dirty ? 'answer' : 'nothing', failed: null }
     case 'gone':
       return { ...step, failed: null, placed: false }
   }

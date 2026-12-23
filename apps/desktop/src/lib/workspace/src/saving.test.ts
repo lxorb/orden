@@ -186,7 +186,7 @@ function after({ step, dirty, allowed, asked }: World): World[] {
       const { kind } = said
       for (const left of kind === 'written' && dirty ? [true, false] : [dirty]) {
         const back = next(step, { kind: 'back', write, said, dirty: left })
-        worlds.push({ step: back, dirty: left, allowed: allowed && kind !== 'refused' && kind !== 'gone', asked })
+        worlds.push({ step: back, dirty: left, allowed: allowed && kind !== 'gone', asked })
       }
     }
   }
@@ -692,27 +692,12 @@ describe('what saving keeps of a note', () => {
     [
       A,
       async ({ type, saving }) => {
-        writer = refusedOnce()
-        type('# a typed')
-        await saving.settled()
-      },
-    ],
-    [
-      A,
-      async ({ type, saving }) => {
         type('# a typed')
         await saving.settledUnder([A])
       },
     ],
     [A, ({ saving }) => saving.holding(A, () => Promise.resolve())],
     [null, placed],
-    [
-      null,
-      async (it) => {
-        writer = refusedOnce()
-        await placed(it)
-      },
-    ],
     [
       null,
       async (it) => {
@@ -869,7 +854,7 @@ describe('what saving keeps of a note', () => {
     expect(written(B)).toHaveLength(1)
     expect(light.status).toBe('error')
   })
-  test('A WriteRefused under a delete is dropped and not tried again until the roles change', async () => {
+  test('A refused write is not tried again until the roles change, and its words stay owed though the tab closes', async () => {
     const it = open(A)
     writer = refusedOnce()
     it.type('# a typed')
@@ -878,6 +863,8 @@ describe('what saving keeps of a note', () => {
     expect(writer).toBe(writesAsTold)
     expect(written(A)).toEqual([])
     expect(it.saving.writing).toBe(false)
+    it.closed()
+    it.ws.documents.push(...it.saving.unwritten)
     it.saving.rolesChanged()
     await it.saving.settled()
     expect(written(A)).toHaveLength(1)

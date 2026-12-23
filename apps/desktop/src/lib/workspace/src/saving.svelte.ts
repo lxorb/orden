@@ -103,7 +103,7 @@ export class Saving {
     )
   }
   rolesChanged() {
-    for (const note of this.ws.documents) if (note.dirty && !this.steps.has(note)) this.owed(note)
+    for (const note of this.ws.documents) if (note.dirty) this.owed(note)
   }
   flush() {
     for (const note of this.ws.documents) note.flush()
