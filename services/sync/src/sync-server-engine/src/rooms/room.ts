@@ -41,6 +41,7 @@ import {
   PUSHER_HEADER,
   type Note,
   note as noted,
+  onAlarm,
   OPEN_HEADER,
   openAnswer,
   openIn,
@@ -547,9 +548,11 @@ export class NoteRoom implements DurableObject {
     await this.forgetSocket(socket)
   }
   async alarm() {
-    this.settleAt = null
-    await this.woken()
-    await this.settle()
+    await onAlarm(this.ctx, 'room alarm', async () => {
+      this.settleAt = null
+      await this.woken()
+      await this.settle()
+    })
   }
   private async woken(): Promise<void> {
     if (this.opened) return this.opened
@@ -559,48 +562,54 @@ export class NoteRoom implements DurableObject {
   private open(held: Held): Promise<void> {
     if (this.opened) return this.opened
     this.held = held
-    const opening = this.ctx.blockConcurrencyWhile(async () => {
-      const before = heldIn(await this.ctx.storage.get('note'))
-      if (before?.noteId === held.noteId) Object.assign(held, { ...before, ...held })
-      await this.ctx.storage.put('note', held)
-      const loaded = await this.state.load()
-      const row = await noteById(this.env, held.noteId)
-      if (row?.epoch) {
-        if (!loaded) await this.startEpoch(held, row, null)
-        else if (held.epoch !== row.epoch) await this.startEpoch(held, row, await this.carried(held))
-      } else if (!loaded) {
-        const file = await this.fileText(held, row)
-        await this.state.seed((doc) => fill(held.kind, doc, file))
-        if (held.kind === 'words') held.lines = linesOf(file)
-        if (row) {
-          held.version = row.version
-          held.hash = await sha256(this.written(held))
-        }
-        await this.ctx.storage.put('note', held)
-      } else {
-        await this.unixed(held)
-        await this.caughtUp(held)
+    this.opened = this.alone(() =>
+      this.load(held).catch((error: unknown) => {
+        this.opened = null
+        this.held = null
+        this.startEmpty()
+        throw error
+      }),
+    )
+    return this.opened
+  }
+  private async load(held: Held): Promise<void> {
+    const before = heldIn(await this.ctx.storage.get('note'))
+    if (before?.noteId === held.noteId) Object.assign(held, { ...before, ...held })
+    await this.ctx.storage.put('note', held)
+    const loaded = await this.state.load()
+    const row = await noteById(this.env, held.noteId)
+    if (row?.epoch) {
+      if (!loaded) await this.startEpoch(held, row, null)
+      else if (held.epoch !== row.epoch) await this.startEpoch(held, row, await this.carried(held))
+    } else if (!loaded) {
+      const file = await this.fileText(held, row)
+      await this.state.seed((doc) => fill(held.kind, doc, file))
+      if (held.kind === 'words') held.lines = linesOf(file)
+      if (row) {
+        held.version = row.version
+        held.hash = await sha256(this.written(held))
       }
-      await this.loadPlanted()
-      const unscanned = (await this.ctx.storage.get<boolean>(ITEM_BATCH)) === true
-      this.shown = unscanned ? new Set() : picturesIn(this.written(held))
-      this.batch = unscanned ? 'item' : null
-      const waiting = this.ctx.getWebSockets()
-      if (waiting.length) this.send(syncStep1(this.state.doc), null)
-    })
-    this.opened = opening
-    opening.catch(() => {
-      if (this.opened !== opening) return
-      this.opened = null
-      this.held = null
-    })
-    return opening
+      await this.ctx.storage.put('note', held)
+    } else {
+      await this.unixed(held)
+      await this.caughtUp(held)
+    }
+    await this.loadPlanted()
+    const unscanned = (await this.ctx.storage.get<boolean>(ITEM_BATCH)) === true
+    this.shown = unscanned ? new Set() : picturesIn(this.written(held))
+    this.batch = unscanned ? 'item' : null
+    const waiting = this.ctx.getWebSockets()
+    if (waiting.length) this.send(syncStep1(this.state.doc), null)
+  }
+  private async alone(work: () => Promise<void>): Promise<void> {
+    const ended = await this.ctx.blockConcurrencyWhile(() => Promise.allSettled([work()]))
+    if (ended[0].status === 'rejected') throw ended[0].reason
   }
   private async writtenPast(): Promise<void> {
     await this.woken()
     const held = this.held
     if (!held || (held.epoch ?? 0) >= 1) return
-    await this.ctx.blockConcurrencyWhile(() => this.caughtUp(held))
+    await this.alone(() => this.caughtUp(held))
   }
   private async caughtUp(held: Held): Promise<void> {
     if (held.version === undefined || held.hash === undefined) return
@@ -852,7 +861,7 @@ export class NoteRoom implements DurableObject {
     if (!held || said === undefined || said <= (held.epoch ?? 0)) return
     const row = await noteById(this.env, held.noteId)
     if (!row || (row.epoch ?? 0) <= (held.epoch ?? 0)) return
-    await this.ctx.blockConcurrencyWhile(async () => {
+    await this.alone(async () => {
       await this.startEpoch(held, row, await this.carried(held))
     })
   }

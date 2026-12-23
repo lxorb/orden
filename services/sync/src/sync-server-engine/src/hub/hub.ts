@@ -1,5 +1,5 @@
 import { isWho } from '@orden/chats/wire'
-import { closedBack, type Env, note, steadyEnv, stillSignedIn, turns } from '../../../sync-server/src/api'
+import { closedBack, type Env, note, onAlarm, steadyEnv, stillSignedIn, turns } from '../../../sync-server/src/api'
 import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
 import { type FromDevice, type FromHub, readFrame, say } from './frames'
@@ -115,6 +115,9 @@ export class AccountHub implements DurableObject {
     await this.gone(socket)
   }
   async alarm(): Promise<void> {
+    await onAlarm(this.ctx, 'hub alarm', () => this.look())
+  }
+  private async look(): Promise<void> {
     const now = Date.now()
     for (const { socket, attached } of everySocket(this.ctx)) {
       if (now - this.heardFrom(socket, attached) <= QUIET) continue

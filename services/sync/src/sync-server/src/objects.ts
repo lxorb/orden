@@ -1,4 +1,5 @@
 import { chunks } from './bound'
+import { note } from './failed'
 
 const AT_ONCE = 50
 export async function inRounds<One, Answer>(
@@ -45,6 +46,15 @@ export function turns(): InTurn {
     const turn = last.then(work)
     last = turn.catch(() => undefined)
     return turn
+  }
+}
+const ALARM_AGAIN = 60_000
+export async function onAlarm(ctx: DurableObjectState, at: string, work: () => Promise<void>): Promise<void> {
+  try {
+    await work()
+  } catch (error) {
+    note(at, error, null)
+    await ctx.storage.setAlarm(Date.now() + ALARM_AGAIN)
   }
 }
 export function amended<Held extends object>(

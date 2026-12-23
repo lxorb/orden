@@ -92,8 +92,14 @@ export class FakeState {
   drop(socket: FakeSocket) {
     this.sockets = this.sockets.filter((one) => one !== socket)
   }
-  blockConcurrencyWhile<T>(work: () => Promise<T>): Promise<T> {
-    return work()
+  async blockConcurrencyWhile<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work()
+    } catch (error) {
+      const reset = () => Promise.reject(new Error('the object was reset'))
+      for (const name of Object.keys(this.storage)) Object.assign(this.storage, { [name]: reset })
+      throw error
+    }
   }
   aborted: string | null = null
   abort(reason?: string) {
