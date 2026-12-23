@@ -122,6 +122,11 @@ describe('merging two copies of a canvas, the same whichever side asks', () => {
     expect(words(merged(one, spelled(two)), 'a')).toEqual(words(merged(two, spelled(one)), 'a'))
     expect(words(merged(spelled(one), two), 'a')).toEqual(words(merged(spelled(two), one), 'a'))
   })
+  test('of a file with a time past counting the next edit still stands', () => {
+    const far = readCanvas(writeCanvas({ ...shared, at: { a: 2 ** 60, b: 1 } }))
+    const next = readCanvas(writeCanvas(stamped(far, typed(far, 'a', 'next'), 200)))
+    expect(words(either(far, next), 'a')).toMatchObject({ text: 'next' })
+  })
   test('a file with no times keeps each side’s edit to its own card', () => {
     const file = plane({ nodes: [card('a'), card('b')] })
     const both = either(stamped(file, typed(file, 'b', 'B'), 100), stamped(file, typed(file, 'a', 'A'), 200))

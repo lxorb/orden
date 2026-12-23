@@ -376,10 +376,11 @@ const writtenPage = (page: PageNode): Record<string, unknown> => ({
 export const noTimes = (): Record<string, number> => Object.create(null) as Record<string, number>
 export const timeIn = <T>(times: Readonly<Record<string, T>>, id: string): T | undefined =>
   Object.hasOwn(times, id) ? times[id] : undefined
+const FAR = 2 ** 52
 function readTimes(value: unknown): Record<string, number> {
   const out = noTimes()
   for (const [id, when] of Object.entries(isRecord(value) ? value : {})) {
-    if (id && isNumber(when) && when > 0) out[id] = Math.round(when)
+    if (id && isNumber(when) && when > 0) out[id] = when < 1.5 * FAR ? Math.round(when) : FAR
   }
   return out
 }
