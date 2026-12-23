@@ -6,6 +6,7 @@ import type { Core } from './core'
 import { type Doc, MINE } from './docs'
 import { holdsDocument, type Shape, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
+import type { RootDisk } from './root-disk'
 import { foldedOut } from './ingest'
 import { project, wrote, wroteNow } from './project'
 import { wordsToKeep } from './world'
@@ -360,7 +361,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
   const queueBack = ({ id }: EntryRow) =>
     queue(core, space, { op: core.nextId('o'), t: 'restore', id, seen: space.row.cursor })
   const full = (at: string) => core.world.join(space.row.root, at)
-  const copies: { at: string; home: string; kind: EntryKind }[] = []
+  const copies: { id: string; at: string; home: string; kind: EntryKind }[] = []
   const carried: string[] = []
   const homeOf = (at: string) => {
     for (const copy of copies) {
@@ -373,7 +374,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
   for (const { entry, at: copy } of back) {
     if (here(entry)) {
       if (space.key(entry.local_path) !== space.key(copy) && !space.at(copy)) {
-        copies.push({ at: copy, home: entry.local_path, kind: entry.kind as EntryKind })
+        copies.push({ id: entry.id, at: copy, home: entry.local_path, kind: entry.kind as EntryKind })
       }
       queueBack(entry)
       continue
@@ -386,8 +387,10 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
         at = await spare(space, full, at, (one) => space.disk.exists(one))
       }
       try {
-        await space.unheld.mkdir(full(folderOf(at)))
-        await space.unheld.move(full(copy), full(at), entry.kind === 'folder' ? 'folder' : 'file')
+        await space.changes(entry.id, { t: 'move', from: copy, to: at }, async (disk) => {
+          await disk.mkdir(full(folderOf(at)))
+          await disk.move(full(copy), full(at), entry.kind === 'folder' ? 'folder' : 'file')
+        })
       } catch {
         continue
       }
@@ -440,7 +443,8 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     if (homeOf(copy.at) !== copy.at) continue
     const seen = await space.disk.look(full(copy.at))
     if (seen.kind === 'gone') continue
-    await space.unheld.remove(full(copy.at), copy.kind === 'folder' ? copy.kind : seen).catch(() => undefined)
+    const remove = (disk: RootDisk) => disk.remove(full(copy.at), copy.kind === 'folder' ? copy.kind : seen)
+    await space.changes(copy.id, { t: 'remove', from: copy.at }, remove).catch(() => undefined)
     await leftBehind(space, folderOf(copy.at))
   }
   const now = space.shown().entries.get(id)
@@ -499,7 +503,8 @@ async function ownPlace(core: Core, space: SpaceState, id: string, asked: string
   if (await space.disk.exists(full(want))) return asked
   if (folderOf(want) && !(await space.disk.exists(full(folderOf(want))))) return asked
   try {
-    await space.unheld.move(full(asked), full(want), space.entries.get(id)?.kind === 'folder' ? 'folder' : 'file')
+    const kind = space.entries.get(id)?.kind === 'folder' ? 'folder' : 'file'
+    await space.changes(id, { t: 'move', from: asked, to: want }, (disk) => disk.move(full(asked), full(want), kind))
   } catch {
     return asked
   }

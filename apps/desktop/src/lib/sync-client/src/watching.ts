@@ -282,7 +282,6 @@ export async function scanned(how: Watching, root: string): Promise<void> {
     const from = engine.core.world.join(root, twin.from)
     const to = engine.core.world.join(root, twin.to)
     if (engine.ownWork(from) || (await disk.exists(to)) || !(await disk.exists(from))) continue
-    await engine.moving(from, to, () => space.unheld.move(from, to, 'file'))
-    await how.moved?.(from, to, 'file')
+    if (await engine.renamed(from, to)) await how.moved?.(from, to, 'file')
   }
 }

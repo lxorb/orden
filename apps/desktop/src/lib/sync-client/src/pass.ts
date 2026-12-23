@@ -365,18 +365,20 @@ export async function readiedAnew(core: Core, space: SpaceState, op: Op): Promis
   const entry = space.entries.get(op.id)
   if (!entry?.local_path || (op.t !== 'restore' && entry.seq !== null)) return null
   const { local_path: path, kind } = entry
+  let text: string | undefined
   if (holdsDocument(kind)) {
     await foldIn(core, space, entry)
     await core.doc(op.id)
+    const seen = await space.disk.look(space.full(path))
+    if (seen.kind !== 'text') return null
+    text = (core.isHeld(op.id) ? null : await core.written(op.id)) ?? seen.text
   }
-  const seen = holdsDocument(kind) ? await space.disk.look(core.world.join(space.row.root, path)) : null
-  if (seen && seen.kind !== 'text') return null
   return await readied(core, space, {
     path,
     folder: kind === 'folder',
     kind: kind as EntryKind,
     ...(op.t === 'restore' ? { id: op.id } : {}),
-    ...(seen ? { text: seen.text } : {}),
+    ...(text === undefined ? {} : { text }),
   })
 }
 export function madeAnew(core: Core, space: SpaceState, op: Op, ready: Ready | null): void {
@@ -384,7 +386,8 @@ export function madeAnew(core: Core, space: SpaceState, op: Op, ready: Ready | n
   const words = core.isHeld(op.id) ? undefined : core.docs.get(op.id)?.text()
   if (op.t !== 'restore') core.drop(space, op.id)
   space.changed()
-  makes(core, space, ready, words)
+  const id = makes(core, space, ready, words)
+  if (holdsDocument(ready.kind)) core.unfolded.add(id)
 }
 export async function readFeed(
   core: Core,

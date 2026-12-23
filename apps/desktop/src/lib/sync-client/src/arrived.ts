@@ -4,7 +4,7 @@ import { holdsDocument, unixLines } from './kinds'
 import { isLocal } from './local'
 import { folderOf, hiddenPath, joined, nameOf, type SpaceState } from './places'
 import { readFine, readRefused, wantAgain, wroteNow } from './project'
-import type { RootDisk } from './root-disk'
+import type { Looks } from './root-disk'
 import type { EntryRow } from './store'
 
 export const UNPROVEN = ''
@@ -24,7 +24,7 @@ function lastPlace(space: SpaceState, entry: EntryRow): string {
 export async function standingIn(
   core: Core,
   space: SpaceState,
-  disk: RootDisk,
+  disk: Looks,
   paths: readonly string[],
   missing: ReadonlySet<EntryRow>,
 ): Promise<Standing[]> {

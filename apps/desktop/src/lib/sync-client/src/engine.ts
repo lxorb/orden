@@ -291,13 +291,10 @@ export class Engine implements AskedEngine {
     const left = awayUnder(was.space, was.path)
     if (!left.length) return true
     if (!(await this.bring(was.space, left))) return false
-    const { world } = this.core
     for (const one of left) {
-      const rest = one.local_path.slice(was.path.length)
-      await now.space.unheld.move(
-        world.join(was.space.row.root, one.local_path),
-        world.join(now.space.row.root, `${now.path}${rest}`),
-        'file',
+      const to = `${now.path}${one.local_path.slice(was.path.length)}`
+      await now.space.changes(`:${to}`, { t: 'make', to }, (disk) =>
+        disk.move(was.space.full(one.local_path), now.space.full(to), 'file'),
       )
     }
     return true
@@ -369,7 +366,7 @@ export class Engine implements AskedEngine {
     if (was.space !== now.space) {
       if (!(await this.carryAway(was, now))) {
         const kind = was.space.at(was.path)?.kind === 'folder' ? 'folder' : 'file'
-        await was.space.unheld.move(to, from, kind)
+        await was.space.changes(`:${was.path}`, { t: 'make', to: was.path }, (disk) => disk.move(to, from, kind))
         return
       }
       const inside = atOrUnder(was.space, was.path)
@@ -409,7 +406,19 @@ export class Engine implements AskedEngine {
     await this.core.commit()
     await this.settle(was.space)
   }
+  renamed(from: string, to: string): Promise<boolean> {
+    return this.core.use(async () => {
+      const [was, now] = [this.placed(from), this.placed(to)]
+      const entry = was?.space.at(was.path)
+      if (!was || !now || !entry) return false
+      intended(this.core, was.space, entry, now.path)
+      await this.core.commit()
+      await this.settle(was.space)
+      return entry.local_path === now.path
+    })
+  }
   async moving(from: string, to: string, run: () => Promise<void>): Promise<void> {
+    await this.core.ended()
     const was = this.placed(from)
     const now = this.placed(to)
     const entry = was?.space.at(was.path)
@@ -451,6 +460,7 @@ export class Engine implements AskedEngine {
     await this.inHand(was, id, [], run)
   }
   async removing(path: string, run: () => Promise<unknown>): Promise<void> {
+    await this.core.ended()
     const placed = this.placed(path)
     await this.inHand(placed, placed?.space.at(placed.path)?.id, [path], async () => {
       const back = await (placed ? this.going(placed, run) : run())
@@ -458,6 +468,7 @@ export class Engine implements AskedEngine {
     })
   }
   async making(path: string, run: () => Promise<unknown>): Promise<void> {
+    await this.core.ended()
     const back = this.inHand(null, undefined, [path], run)
     this.comingBack.add(back)
     await back.finally(() => this.comingBack.delete(back))
