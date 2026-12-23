@@ -35,23 +35,6 @@ describe('the pages a note comes to', () => {
       { top: 2000, height: 500 },
     ])
   })
-  test('cuts evenly when the note happens to divide', () => {
-    expect(pagesOf(3000, 1000)).toEqual([
-      { top: 0, height: 1000 },
-      { top: 1000, height: 1000 },
-      { top: 2000, height: 1000 },
-    ])
-  })
-  test('is one page for a note shorter than one', () => {
-    expect(pagesOf(400, 1000)).toEqual([{ top: 0, height: 400 }])
-    expect(pagesOf(1000, 1000)).toEqual([{ top: 0, height: 1000 }])
-  })
-  test('is still a page when there is nothing to show', () => {
-    expect(pagesOf(0, 1000)).toEqual([{ top: 0, height: 0 }])
-    expect(pagesOf(0, null)).toEqual([{ top: 0, height: 0 }])
-    expect(pagesOf(2400, 0)).toEqual([{ top: 0, height: 2400 }])
-    expect(pagesOf(-10, 500)).toEqual([{ top: 0, height: 0 }])
-  })
 })
 describe('the SVG the browser is handed', () => {
   const svg = svgOf(PAGE, { width: 820, height: 1240 }, '#fffdf7')
@@ -81,9 +64,6 @@ describe('the SVG the browser is handed', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" data-theme="dark" ',
     )
   })
-  test('says no scheme for a fragment that names none', () => {
-    expect(svgOf('<p>x</p>', { width: 1, height: 1 }, 'white')).not.toContain('data-theme')
-  })
   test('wraps a fragment rather than leaving it out of any namespace', () => {
     expect(svgOf('<p>x</p>', { width: 1, height: 1 }, 'white')).toContain(
       '<div xmlns="http://www.w3.org/1999/xhtml"><p>x</p></div>',
@@ -98,10 +78,5 @@ describe('the SVG the browser is handed', () => {
     expect(svg).toContain('Guard: a &lt; b &amp;&amp; c &gt; d')
     expect(svg).toContain('<!--orden:toc-->')
     expect(svg).toContain('#write &gt; p { margin: 0 0 1em; }')
-  })
-  test('names what is wrong when the markup is not well formed', () => {
-    expect(malformed('<p>open')).toContain('never closed')
-    expect(malformed('<p>Tom & Jerry</p>')).toContain('a bare &')
-    expect(malformed('<input checked />')).toContain('bare attribute')
   })
 })

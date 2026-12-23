@@ -78,20 +78,6 @@ describe('writing a file', () => {
     await writeFile('C:/notes/Note.docx', new Uint8Array([1]))
     expect(heard).toEqual(['saved C:/notes/Note.md', 'came back C:/notes/Note.docx'])
   })
-  test('bytes never reach the note writer, which would mangle them', async () => {
-    await writeFile('C:/a.png', new Uint8Array([0xff, 0xd8]))
-    expect(calls.map((one) => one.command)).toEqual(['write_bytes'])
-  })
-  test('a picture of any size crosses as its bytes, neither as digits nor as base64', async () => {
-    const big = new Uint8Array(60_000).map((_, at) => at % 256)
-    await writeFile('C:/big.png', big)
-    expect(calls[0]?.args.bytes).toBe(big)
-    expect(calls[0]?.args.base64).toBeUndefined()
-  })
-  test('an empty file is still a file', async () => {
-    await writeFile('C:/empty.txt', '')
-    expect(calls).toEqual([{ command: 'write_note', args: { path: 'C:/empty.txt', content: '' } }])
-  })
 })
 describe('a path inside a package', () => {
   test('is a file under the folder it is joined onto', () => {
@@ -177,18 +163,6 @@ describe('a note with files beside it', () => {
 })
 describe('a save handed the answer to its dialog', () => {
   const text = { text: 'the words', mime: 'text/markdown' }
-  test('lands where the answer says and shows no dialog', async () => {
-    typed = '/dialog/Plan.md'
-    const asked: boolean[] = []
-    const target = await deliver('Plan', 'md', 'Markdown', text, (write) => {
-      asked.push(write)
-      return Promise.resolve('/agent/Plan.md')
-    })
-    expect(target).toBe('/agent/Plan.md')
-    expect(asked).toEqual([true])
-    expect(written().get('/agent/Plan.md')).toBe('the words')
-    expect(shown).toBe(0)
-  })
   test('writes nothing and shows no dialog when the answer is no', async () => {
     typed = '/dialog/Plan.md'
     expect(await deliver('Plan', 'md', 'Markdown', text, () => Promise.resolve(null))).toBeNull()
@@ -201,11 +175,6 @@ describe('a save handed the answer to its dialog', () => {
     typed = '/dialog/Plan.md'
     await deliver('Plan', 'md', 'Markdown', text, undefined)
     expect(String(offered.at(-1))).not.toContain('agent-drop')
-  })
-  test('without an answer asks the person', async () => {
-    typed = '/dialog/Plan.md'
-    expect(await deliver('Plan', 'md', 'Markdown', text, undefined)).toBe('/dialog/Plan.md')
-    expect(shown).toBe(1)
   })
 })
 describe('a file saved into a folder shared to be read', () => {

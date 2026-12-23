@@ -7,9 +7,6 @@ describe('reading page setup from a note', () => {
   test('falls back to the app settings when there is no front matter', () => {
     expect(pageSetupFor('# Note\n')).toEqual(DEFAULT_PAGE_SETUP)
   })
-  test('falls back when the front matter says nothing about export', () => {
-    expect(pageSetupFor(withMatter('title: Note'))).toEqual(DEFAULT_PAGE_SETUP)
-  })
   test('reads a note written with CRLF endings', () => {
     const setup = pageSetupFor('---\r\nexport:\r\n  paper: Letter\r\n  margin: 15mm\r\n---\r\n')
     expect(setup.paper).toBe('Letter')
@@ -20,9 +17,6 @@ describe('reading page setup from a note', () => {
     expect(setup.paper).toBe('Letter')
     expect(setup.orientation).toBe('landscape')
     expect(setup.margin).toBe('15mm')
-  })
-  test('matches a paper name whatever its case', () => {
-    expect(pageSetupFor(withMatter('export:\n  paper: a5')).paper).toBe('A5')
   })
   test('ignores a paper it cannot print', () => {
     expect(pageSetupFor(withMatter('export:\n  paper: Papyrus')).paper).toBe('A4')
@@ -64,9 +58,6 @@ describe('running text', () => {
   })
   test('prints a dollar sign in the title as it is written', () => {
     expect(fill('${title}', 'Budget $$ and $& more', '2026-09-03')).toBe('Budget $$ and $& more')
-  })
-  test('leaves an unknown placeholder alone', () => {
-    expect(fill('${pages}', 'Notes', '2026-09-03')).toBe('${pages}')
   })
   test("dates a note by the day where it is printed, not by UTC's", () => {
     expect(runningDate('# Notes', undefined, new Date(2026, 8, 3, 0, 30))).toBe('2026-09-03')

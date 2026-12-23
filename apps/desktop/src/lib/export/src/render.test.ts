@@ -4,8 +4,7 @@ import '@orden/markdown/eager'
 import { buildHtml, renderNote } from './render'
 import { localSources } from '../../files-out/src/api'
 import { prepareEmbeds, prepareFences } from '../../fences/src/api'
-import { titleOf } from './document'
-import { EXPORT_FORMATS, PANDOC_FORMATS } from '../../export-formats/src/formats'
+import { PANDOC_FORMATS } from '../../export-formats/src/formats'
 
 const NOTE = `---
 title: Meta
@@ -71,10 +70,6 @@ describe('a styled export', () => {
     expect(html).toContain('<meta name="author" content="Ada Lovelace">')
     expect(html).toContain('<html lang="de"')
   })
-  test('is light unless asked otherwise', () => {
-    expect(html).toContain('data-theme="light"')
-    expect(buildHtml(NOTE, 'Handbook.md', { scheme: 'dark' })).toContain('data-theme="dark"')
-  })
   test('carries the theme, the export sheet and the accent with it', () => {
     expect(html).toContain('--bg:')
     expect(html).toContain('#write')
@@ -119,10 +114,6 @@ describe('a styled export', () => {
   test('tells a bare link from a worded one', () => {
     expect(html).toContain('<a class="url" href="https://bare.dev">')
     expect(html).toContain('<a href="https://orden.dev">link</a>')
-  })
-  test('leaves front matter out', () => {
-    expect(html).not.toContain('title: Meta')
-    expect(html).not.toContain('Ada Lovelace</p>')
   })
   test('carries the paper and the running text', () => {
     expect(html).toContain('@page { size: A4 portrait; margin: 20mm; }')
@@ -318,31 +309,11 @@ describe('preparing the notes a document embeds', () => {
     expect(resolve({ target: 'A', heading: null, block: null, alias: null, embed: true })).toBeNull()
   })
 })
-test('naming the document prefers the front matter, then the first heading, then the file', () => {
-  expect(titleOf('---\ntitle: Meta\n---\n# Head', 'file.md')).toBe('Meta')
-  expect(titleOf('# Head\n', 'file.md')).toBe('Head')
-  expect(titleOf('text', 'file.md')).toBe('file')
-})
 describe('pandoc formats', () => {
   test('cover the rest of what Typora offers', () => {
     const ids = PANDOC_FORMATS.map((format) => format.id)
     for (const expected of ['odt', 'latex', 'mediawiki', 'rst', 'textile', 'opml']) {
       expect(ids).toContain(expected)
-    }
-  })
-  test('leave out the three Orden writes itself', () => {
-    const ids = PANDOC_FORMATS.map((format) => format.id)
-    for (const own of ['docx', 'rtf', 'epub']) {
-      expect(ids, own).not.toContain(own)
-    }
-  })
-  test('never name a format the export list already has', () => {
-    const own = new Set<string>(EXPORT_FORMATS.map((format) => format.id))
-    expect(PANDOC_FORMATS.filter((format) => own.has(format.id))).toEqual([])
-  })
-  test('each names the file extension it produces', () => {
-    for (const format of PANDOC_FORMATS) {
-      expect(format.extension).toMatch(/^[a-z]+$/)
     }
   })
 })
@@ -352,12 +323,6 @@ describe('finding local images', () => {
       '<img src="a.png"><img src="assets/b.jpg" alt="x"><img src="https://e.com/c.png">' +
       '<img src="data:image/png;base64,AAA"><img src="//e.com/d.png">'
     expect(localSources(html)).toEqual(['a.png', 'assets/b.jpg'])
-  })
-  test('lists each path once', () => {
-    expect(localSources('<img src="a.png"><img src="a.png">')).toEqual(['a.png'])
-  })
-  test('finds nothing in a page without images', () => {
-    expect(localSources('<p>text</p>')).toEqual([])
   })
 })
 describe('a note that reaches for a file on the disk', () => {

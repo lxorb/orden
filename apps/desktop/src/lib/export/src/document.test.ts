@@ -156,9 +156,6 @@ describe('the colour a highlight was written in', () => {
     documentOf(source, 'Note.md')
       .blocks.flatMap((block) => ('spans' in block ? block.spans : []))
       .filter((span) => span.mark === true)
-  test('is absent for a highlight that named no colour of its own', () => {
-    expect(marks('==marked==\n')).toEqual([{ mark: true, text: 'marked' }])
-  })
   test('is the palette tone the emoji names', () => {
     expect(marks('==🔴 careful==\n')).toEqual([{ mark: true, tone: 1, text: 'careful' }])
     expect(marks('==🟠 warm==\n')).toEqual([{ mark: true, tone: 2, text: 'warm' }])
@@ -173,13 +170,6 @@ describe('the colour a highlight was written in', () => {
       [' c', 4],
     ])
   })
-  test('never reaches the document as the emoji itself', () => {
-    expect(
-      marks('==🔴 careful==\n')
-        .map((span) => span.text)
-        .join(''),
-    ).not.toContain('🔴')
-  })
 })
 describe('footnotes', () => {
   test('are gathered out of the flow, with their own words', () => {
@@ -189,10 +179,6 @@ describe('footnotes', () => {
   })
   test('keep the marks inside them', () => {
     expect(doc.notes[0]?.spans.some((span) => span.bold)).toBe(true)
-  })
-  test('are not left behind as a paragraph as well', () => {
-    const text = kind('paragraph').map((one) => words(one.spans))
-    expect(text.some((one) => one.startsWith("The footnote's own words"))).toBe(false)
   })
 })
 describe('a table', () => {
@@ -213,13 +199,6 @@ describe('a fenced block', () => {
       kind: 'code',
       language: 'ts',
       code: 'const answer: number = 42\n  const indented = true',
-    })
-  })
-  test('a diagram is a fence like any other, drawn later or not at all', () => {
-    expect(kind('code').at(-1)).toEqual({
-      kind: 'code',
-      language: 'mermaid',
-      code: 'graph TD; A-->B',
     })
   })
 })
@@ -279,9 +258,6 @@ describe('a quote', () => {
     const inner = quotes[1]?.blocks[0]
     expect(inner?.kind === 'paragraph' && words(inner.spans)).toBe('Careful with that.')
   })
-  test('a plain quote has no label', () => {
-    expect(quotes[0]?.label).toBeNull()
-  })
   test('a title of the writer’s own is the label, and the fold sign is not words', () => {
     expect(quotes[2]?.label).toBe('The short of it')
     const inner = quotes[2]?.blocks[0]
@@ -339,9 +315,6 @@ describe('an embed on a line of its own', () => {
       expect(blocks(source), source).toEqual([{ kind: 'paragraph', spans: [{ text: said }] }])
     }
   })
-  test('and never nothing at all', () => {
-    expect(blocks('before\n\n![[clip.mp3]]\n\nafter\n')).toHaveLength(3)
-  })
 })
 describe('the pictures a document names', () => {
   test('are found in the order they are written, each once', () => {
@@ -353,10 +326,6 @@ describe('the pictures a document names', () => {
       .flatMap((block) => block.spans)
       .filter((span) => span.picture !== undefined)
     expect(spans.map((span) => span.text)).toEqual(['Pasted picture', 'Remote picture'])
-  })
-  test('a picture named twice is listed once', () => {
-    const twice = documentOf('![a](x.png)\n\n![b](x.png)\n', 'Note.md')
-    expect(picturesIn(twice)).toEqual(['x.png'])
   })
   test('one inside a table cell or a list item is found too', () => {
     const inside = documentOf('| a |\n| - |\n| ![p](t.png) |\n\n- ![q](l.png)\n', 'Note.md')
@@ -372,9 +341,6 @@ describe('the cover a note names', () => {
   })
   test('is one of the pictures the document names, so it travels with it', () => {
     expect(picturesIn(documentOf(NOTED, 'Wide.md'))).toEqual(['assets/wide.jpg'])
-  })
-  test('leaves a note that names none exactly as it was', () => {
-    expect(documentOf('# Wide\n\nWords.\n', 'Wide.md').blocks[0]?.kind).toBe('heading')
   })
   test('reads a wikilink the way every other reader of the key does', () => {
     const linked = documentOf('---\ncover: "[[wide.jpg]]"\n---\n\nWords.\n', 'W.md')

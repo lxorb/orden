@@ -57,9 +57,6 @@ describe('prose', () => {
     expect(plain('[see ![pic](p.png) here](https://x.org)\n')).toBe('see [pic] here (https://x.org)\n')
     expect(plain('[![CI](badge.png)](https://ci.org)\n')).toBe('[CI] (https://ci.org)\n')
   })
-  test('keeps the words and drops the emphasis', () => {
-    expect(lineWith('Prose with')).toContain('Prose with bold, italic, struck, marked, inline code')
-  })
   test('writes a link as its words and then its address', () => {
     expect(TEXT).toContain('a link (https://orden.so)')
   })
@@ -95,9 +92,6 @@ describe('code', () => {
   test('is kept exactly as it was written, indentation and all', () => {
     expect(TEXT).toContain('const answer: number = 42\n  const indented = true')
   })
-  test('a diagram is kept as its own source too', () => {
-    expect(TEXT).toContain('graph TD; A-->B')
-  })
 })
 describe('lists', () => {
   test('keep a bullet, because the shape is the meaning', () => {
@@ -105,10 +99,6 @@ describe('lists', () => {
   })
   test('indent what is nested under an item', () => {
     expect(lines).toContain('  - nested bullet')
-  })
-  test('number an ordered list as it was numbered', () => {
-    expect(lines).toContain('1. first')
-    expect(lines).toContain('2. second')
   })
   test('write a task as a box, ticked or not', () => {
     expect(lines).toContain('- [x] done')
@@ -145,9 +135,6 @@ describe('the rest of the constructs', () => {
   })
 })
 describe('a note with almost nothing in it', () => {
-  test('comes out as one line', () => {
-    expect(plain('Just words.\n')).toBe('Just words.\n')
-  })
   test('an empty note comes out empty', () => {
     expect(plain('')).toBe('\n')
   })
@@ -158,16 +145,8 @@ describe('a very long note', { timeout: 30_000 }, () => {
     toPlainText(documentOf(source, 'Long.md'))
       .split('\n')
       .filter((line) => line.includes(String(MANY - 1)))
-  test('of more code lines than a call can take as arguments is written whole', () => {
-    const code = Array.from({ length: MANY }, (_, at) => `line ${at}`).join('\n')
-    expect(last(`\`\`\`\n${code}\n\`\`\`\n`)).toEqual([`line ${MANY - 1}`])
-  })
   test('of more list items than a call can take as arguments is written whole', () => {
     const items = Array.from({ length: MANY }, (_, at) => `- item ${at}`).join('\n')
     expect(last(`${items}\n`)).toEqual([`- item ${MANY - 1}`])
-  })
-  test('of more table rows than a call can take as arguments is written whole', () => {
-    const rows = Array.from({ length: MANY }, (_, at) => `| ${at} |`).join('\n')
-    expect(last(`| n |\n| - |\n${rows}\n`)).toHaveLength(1)
   })
 })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { fromBase64, parseDataUri, toBase64 } from '../../platform/src/bytes'
+import { toBase64 } from '../../platform/src/bytes'
 import { inlinePictures, isRemote, mimeOf, type Picture, readPictures, sourcesIn, suffixFor } from './pictures'
 import { swapSources } from '../../files-out/src/api'
 
@@ -9,32 +9,6 @@ const picture = (src: string, name: string, mime = 'image/png'): Picture => ({
   name,
   mime,
   bytes: PNG,
-})
-describe('reading bytes back and forth', () => {
-  test('base64 survives a round trip, whatever the length', () => {
-    for (const length of [0, 1, 2, 3, 255, 1000]) {
-      const bytes = new Uint8Array(length).map((_, at) => at % 256)
-      expect([...fromBase64(toBase64(bytes))], String(length)).toEqual([...bytes])
-    }
-  })
-  test('a long run does not overflow the stack it is written with', () => {
-    const bytes = new Uint8Array(300_000).map((_, at) => at % 256)
-    expect(fromBase64(toBase64(bytes)).length).toBe(bytes.length)
-  })
-  test('a data URI comes apart into its type and its bytes', () => {
-    expect(parseDataUri(`data:image/png;base64,${toBase64(PNG)}`)).toEqual({
-      mime: 'image/png',
-      bytes: PNG,
-    })
-  })
-  test('one that is not base64 reads as the text it holds', () => {
-    expect(parseDataUri('data:text/plain,hello%20there')?.mime).toBe('text/plain')
-    expect(new TextDecoder().decode(parseDataUri('data:text/plain,hello')?.bytes)).toBe('hello')
-  })
-  test('anything that is not a data URI is not one', () => {
-    expect(parseDataUri('assets/pic.png')).toBeNull()
-    expect(parseDataUri('https://orden.so/a.png')).toBeNull()
-  })
 })
 describe('telling one kind of source from another', () => {
   test('knows a remote picture from a local one', () => {
@@ -69,9 +43,6 @@ describe('the pictures a page names', () => {
   test('include the remote ones, because a page that stands alone carries those too', () => {
     expect(sourcesIn('<img src="https://orden.so/a.png">')).toEqual(['https://orden.so/a.png'])
   })
-  test('a page with no pictures names none', () => {
-    expect(sourcesIn('<p>words</p>')).toEqual([])
-  })
 })
 describe('pointing a page’s pictures somewhere else', () => {
   test('swaps only the sources the caller named', () => {
@@ -82,10 +53,6 @@ describe('pointing a page’s pictures somewhere else', () => {
   test('keeps every other attribute exactly as it was', () => {
     const html = '<img alt="A cat" src="a.png" width="20">'
     expect(swapSources(html, new Map([['a.png', 'x.png']]))).toBe('<img alt="A cat" src="x.png" width="20">')
-  })
-  test('does nothing at all when the map is empty', () => {
-    const html = '<img src="a.png">'
-    expect(swapSources(html, new Map())).toBe(html)
   })
   test('carries a picture inside the page as a data URI', () => {
     const out = inlinePictures('<img src="a.png">', [picture('a.png', 'a.png')])

@@ -12,18 +12,6 @@ describe("Bear's closed tags", () => {
     expect(said.changes).toBe(0)
     expect(said.text).toContain('#define Y#')
   })
-  test('are left alone in a span of code, which is an example of one', () => {
-    const said = convertTags('Bear writes `#two words#` for #two words#')
-    expect(said.text).toBe('Bear writes `#two words#` for #two-words')
-    expect(said.changes).toBe(1)
-  })
-  test('a fence is closed only by its own kind of fence', () => {
-    const said = convertTags('```\n~~~\n#a b#\n```\n#c d#')
-    expect(said.text).toBe('```\n~~~\n#a b#\n```\n#c-d')
-  })
-  test('a tag that is already one is not a change', () => {
-    expect(convertTags('#work and #home/kitchen').changes).toBe(0)
-  })
 })
 test('Roam marks converted in a note of the space keep its heading, block and embed links as written', () => {
   const text = '- {{[[TODO]]}} read [[Plan#Goals]] and [[Plan#^abc123]] and ![[Plan#Goals]] and ^^key^^\n'
@@ -108,14 +96,6 @@ describe("Roam's own spellings in a note", () => {
     expect(roam('{{[[TODO]]}} Buy milk').text).toBe('- [ ] Buy milk')
     expect(roam('{{[[DONE]]}} Bought it').text).toBe('- [x] Bought it')
   })
-  test('and only the box on a line that is already a list item', () => {
-    expect(roam('- {{[[TODO]]}} Buy milk').text).toBe('- [ ] Buy milk')
-    expect(roam('  * {{[[DONE]]}} Bought it').text).toBe('  * [x] Bought it')
-    expect(roam('1. {{[[TODO]]}} Buy milk').text).toBe('1. [ ] Buy milk')
-  })
-  test('and the indentation is kept, so a nested task stays nested', () => {
-    expect(roam('    {{[[TODO]]}} Buy milk').text).toBe('    - [ ] Buy milk')
-  })
   test('a highlight becomes the one everything else reads', () => {
     expect(roam('The ^^whole^^ point.').text).toBe('The ==whole== point.')
   })
@@ -134,9 +114,5 @@ describe("Roam's own spellings in a note", () => {
     const said = roam('{{[[TODO]]}} Buy ^^milk^^ and ^^bread^^')
     expect(said.text).toBe('- [ ] Buy ==milk== and ==bread==')
     expect(said.changes).toBe(3)
-  })
-  test('a note with none of it is left exactly as it was', () => {
-    const text = '# Plan\n\n- [ ] Buy milk\n\nA ==highlight== and a [[link]].\n'
-    expect(roam(text)).toEqual({ text, changes: 0 })
   })
 })

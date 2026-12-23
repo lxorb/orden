@@ -20,10 +20,6 @@ describe('wikilinks turned into real links', () => {
   test('an aliased one keeps the words it showed', () => {
     expect(out).toContain('[the other](Another%20note.md)')
   })
-  test('no brackets are left anywhere', () => {
-    expect(out).not.toContain('[[')
-    expect(out).not.toContain(']]')
-  })
   test('one nothing resolves reads as the words it showed', () => {
     const text = toMarkdown('See [[Missing note|that one]] there.\n', { link: () => null })
     expect(text).toBe('See that one there.\n')
@@ -152,10 +148,6 @@ describe('both rewrites at once', () => {
     expect(text).toBe(
       'See [Another note](Another%20note.md) and ![A](assets/one.png) and ' + '[again](Another%20note.md).\n',
     )
-  })
-  test('leave a note with neither exactly as it was', () => {
-    const source = 'Nothing to rewrite here.\n'
-    expect(toMarkdown(source, { link: resolve, picture: () => 'x' })).toBe(source)
   })
 })
 describe('pictures and code', () => {

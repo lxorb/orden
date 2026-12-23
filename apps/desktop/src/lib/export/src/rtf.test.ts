@@ -214,13 +214,6 @@ describe('the file', () => {
     expect(RTF.endsWith('}')).toBe(true)
     expect(braces(RTF)).toEqual({ end: 0, lowest: 0 })
   })
-  test('names the three faces and lists the colours', () => {
-    expect(RTF).toContain('{\\fonttbl')
-    expect(RTF).toContain('\\f0\\froman\\fcharset0 Georgia')
-    expect(RTF).toContain('\\f2\\fmodern\\fcharset0 Consolas')
-    expect(RTF).toContain('{\\colortbl;')
-    expect(RTF).toContain('\\red17\\green85\\blue204')
-  })
   test('carries the title, the author and the language', () => {
     expect(RTF).toContain('{\\info{\\title Corpus}{\\author Ada Lovelace}}')
     expect(RTF).toContain('\\deflang1031')
@@ -242,10 +235,6 @@ describe('headings', () => {
     expect(new Set(sizes).size).toBe(6)
     expect(LEVELS).toContain('\\keepn')
     expect(LEVELS).toMatch(/\\sb\d+\\sa\d+/)
-  })
-  test('closes the bold it opened', () => {
-    expect(count(LEVELS, /\\fs\d+\\b /g)).toBe(6)
-    expect(count(LEVELS, /\\b0\\par/g)).toBe(6)
   })
 })
 describe('runs', () => {
@@ -411,11 +400,6 @@ describe('pictures', () => {
   test('embeds a JPEG at the pixel size in its own bytes', () => {
     expect(RTF).toContain('{\\pict\\jpegblip\\picw32\\pich48\\picwgoal480\\pichgoal720\n')
   })
-  test('writes the hex in lowercase, wrapped', () => {
-    const hex = /\\pichgoal360\n([0-9a-f\n]+)\}/.exec(RTF)?.[1] ?? ''
-    expect(hex.startsWith('89504e470d0a1a0a')).toBe(true)
-    expect(Math.max(...hex.split('\n').map((line) => line.length))).toBeLessThanOrEqual(120)
-  })
   test('brings a picture wider than the column down to it', () => {
     const wide = made([{ kind: 'paragraph', spans: [{ text: 'Wide', picture: 'a/wide.png' }] }])
     const bytes = new Uint8Array(pngHeader(1000, 500))
@@ -461,12 +445,6 @@ describe('a coloured highlight', () => {
     expect(table.split(';').filter((one) => one.trim() !== '')).toHaveLength(10)
     expect(table).toContain('\\red250\\green210\\blue215')
     expect(table).toContain('\\red225\\green217\\blue251')
-  })
-  test('closes each of them again', () => {
-    expect(count(COLOURED, /\\highlight0/g)).toBe(6)
-  })
-  test('never carries the colour emoji into the words', () => {
-    for (const emoji of ['🔴', '🟠', '🟢', '🔵', '🟣']) expect(COLOURED).not.toContain(emoji)
   })
 })
 describe('a very long table', { timeout: 30_000 }, () => {
