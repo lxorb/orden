@@ -967,6 +967,7 @@ class Chat implements Panel {
       this.running.includes(id) ||
       this.unkept.has(thread) ||
       this.queued[id]?.length ||
+      tasks.of(id).length ||
       onceKept(id, () => this.spare(thread))
     )
       return

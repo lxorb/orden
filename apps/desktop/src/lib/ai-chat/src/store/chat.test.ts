@@ -1755,6 +1755,17 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     tasks.done(helper.id)
     expect(chat.working(id)).toBe(false)
   })
+  test('of a loop between its turns, is the one the loop goes on in once it is opened again', async () => {
+    const chat = await asked()
+    const worked = chat.thread
+    const { tasks } = await import('../commands/tasks.svelte')
+    const { onceKept } = await import('../chat/threads')
+    tasks.add({ thread: String(worked?.id), kind: 'loop', label: '', stop: () => undefined })
+    chat.newThread()
+    await waitFor(() => expect(onceKept(String(worked?.id), () => undefined)).toBe(false))
+    await chat.openThread(String(worked?.id))
+    expect(chat.thread).toBe(worked)
+  })
   test('while another window answers it, and no longer once that window is gone', async () => {
     const chat = await launched()
     const { keepThread, newThread } = await import('../chat/threads')
