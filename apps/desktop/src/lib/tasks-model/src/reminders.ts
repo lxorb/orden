@@ -24,42 +24,59 @@ function idOf(todo: string, at: number): string {
   }
   return value.toString(16).padStart(16, '0')
 }
-export function remindersOf(todos: readonly Todo[], now: number, before: number, most = REMINDERS_MOST): Reminder[] {
+interface Moment {
+  key: string
+  todo: Todo
+  day: string
+  time: string | null
+  written: Date
+  at: number
+}
+function momentsOf(todos: readonly Todo[], after: number, before: number): Moment[] {
   if (before < 0) return []
   return todos
-    .flatMap((one) => {
-      const day = one.done ? null : occurrenceOf(one)
+    .flatMap((todo) => {
+      const day = todo.done ? null : occurrenceOf(todo)
       if (day === null) return []
       const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-      const due = one.deadline !== null
-      const time = due ? one.deadlineTime : one.startTime
+      const time = todo.deadline === null ? todo.startTime : todo.deadlineTime
       const [hour = REMIND_AT, minute = 0] = time?.split(':').map(Number) ?? []
-      const moment = new Date(year, month - 1, date, hour, minute)
-      const at = moment.getTime() - before * 60_000
-      if (!(at > now)) return []
-      const when = time === null ? 'today' : `at ${localDate(moment, { hour: 'numeric', minute: '2-digit' })}`
-      const body = `${due ? 'Due' : 'Starts'} ${when}`
-      const key = `${one.id} ${day} ${time ?? ''}`
-      return [{ id: idOf(one.id, at), key, at, title: one.title, body, space: '', path: one.id, hash: day, line: 0 }]
+      const written = new Date(year, month - 1, date, hour, minute)
+      const at = written.getTime() - before * 60_000
+      return at > after ? [{ key: `${todo.id} ${day} ${time ?? ''}`, todo, day, time, written, at }] : []
     })
-    .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))
-    .slice(0, most)
+    .sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : 1))
 }
+function reminderOf({ key, todo: { id, title, deadline }, day, time, written, at }: Moment): Reminder {
+  const when = time === null ? 'today' : `at ${localDate(written, { hour: 'numeric', minute: '2-digit' })}`
+  const body = `${deadline === null ? 'Starts' : 'Due'} ${when}`
+  return { id: idOf(id, at), key, at, title, body, space: '', path: id, hash: day, line: 0 }
+}
+const soonest = (moments: readonly Moment[]) => moments.slice(0, REMINDERS_MOST).map(reminderOf)
+export const remindersOf = (todos: readonly Todo[], now: number, before: number): Reminder[] =>
+  soonest(momentsOf(todos, now, before))
 export type Moments = Readonly<Record<string, number>>
 export interface LaidOut {
   coming: Reminder[]
   due: Reminder[]
   late: Reminder[]
+  asked: string[]
   set: Moments
 }
 export function laidOut(todos: readonly Todo[], now: number, before: number, set: Moments): LaidOut {
+  const moments = momentsOf(todos, now - LATE, before)
+  const coming = moments.filter((one) => one.at > now)
+  const due = moments.filter((one) => one.at <= now).map(reminderOf)
+  const late = due.filter((one) => (set[one.key] ?? 0) > now)
   const ahead = Object.entries(set).filter(([, at]) => at > now)
-  const still = new Set(ahead.map(([key]) => key))
-  const coming = remindersOf(todos, now, before)
-  const due = remindersOf(todos, now - LATE, before, Infinity).filter((one) => one.at <= now)
-  const late = due.filter((one) => still.has(one.key))
   const laid = [...late, ...coming].map((one) => [one.key, one.at] as const)
-  return { coming, due, late, set: Object.fromEntries([...ahead, ...laid]) }
+  return {
+    coming: soonest(coming),
+    due,
+    late,
+    asked: moments.map((one) => one.key),
+    set: Object.fromEntries([...ahead, ...laid]),
+  }
 }
 const SET = 'orden:todo-reminders-set'
 export function setMoments(): Moments {
@@ -68,7 +85,7 @@ export function setMoments(): Moments {
 }
 export function keepMoments(set: Moments): void {
   const storage = portOf('sync.storage')
-  if (storage.ok) storage.value.keepJson(SET, set)
+  if (storage.ok && JSON.stringify(setMoments()) !== JSON.stringify(set)) storage.value.keepJson(SET, set)
 }
 export function samePlan(a: readonly Reminder[], b: readonly Reminder[]): boolean {
   return (

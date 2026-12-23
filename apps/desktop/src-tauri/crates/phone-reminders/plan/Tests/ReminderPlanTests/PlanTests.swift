@@ -126,6 +126,7 @@ final class PlanTests: XCTestCase {
     let plan = try JSONDecoder().decode(Plan.self, from: Data(json.utf8))
     XCTAssertEqual(plan.late.map(\.key), plan.asked)
     XCTAssertEqual(plan.reminders.map(\.id), ["t1", "t2"])
+    XCTAssertEqual(plan.reminders.first?.key, "t1 ")
     XCTAssertEqual(plan.reminders.first?.at, 1_764_748_800_000)
     XCTAssertEqual(plan.reminders.last?.every, .week)
     XCTAssertEqual(plan.words, Words(done: "Done", snooze: "Later"))

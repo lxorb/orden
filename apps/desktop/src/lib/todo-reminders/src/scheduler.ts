@@ -45,9 +45,9 @@ export class Scheduler {
         this.handed = null
         return false
       })
-      this.host.keep(set)
     }
-    const owed = due.filter((one) => late.includes(one) || this.waiting.has(one.id))
+    this.host.keep(set)
+    const owed = due.filter((one) => late.includes(one) || this.waiting.has(one.key))
     this.ring([...owed, ...(this.system ? [] : coming)].filter((one) => !this.rung.has(one.id)))
   }
   private ring(plan: readonly Reminder[]): void {
@@ -59,13 +59,13 @@ export class Scheduler {
       if (wait > HORIZON) continue
       const stop = this.host.later(
         () => {
-          this.waiting.delete(one.id)
+          this.waiting.delete(one.key)
           this.rung.add(one.id)
           this.host.show(one)
         },
         Math.max(wait, 0),
       )
-      this.waiting.set(one.id, stop)
+      this.waiting.set(one.key, stop)
     }
   }
 }

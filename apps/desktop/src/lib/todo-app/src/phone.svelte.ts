@@ -80,10 +80,8 @@ export function watchPhone(todos: () => readonly Todo[], today: () => string, re
       const laid = laidOut(held, Date.now(), reminders.before, setMoments())
       const plan = planOf(laid)
       const shown = widgetOf(held, today())
-      if (alarms && plan !== planned) {
-        alarms.plan(word, plan)
-        keepMoments(laid.set)
-      }
+      if (alarms && plan !== planned) alarms.plan(word, plan)
+      if (alarms) keepMoments(laid.set)
       if (widgets && shown !== drawn) widgets(word, shown)
       planned = plan
       drawn = shown

@@ -33,16 +33,19 @@ describe('the reminders a phone hands its system', () => {
     const asked = (one: Todo, before = 0) =>
       (JSON.parse(planOf(laidOut([one], NOW, before, {}))) as { asked: string[] }).asked
     const rang = { ...todo(1), deadline: '2026-11-28', deadlineTime: '10:00' }
-    const said = asked(rang)
-    expect(said).toHaveLength(1)
-    vi.stubEnv('TZ', 'America/New_York')
-    expect([asked(rang), asked(rang, 60)]).toEqual([said, said])
-    vi.stubEnv('TZ', 'Asia/Tokyo')
-    expect([asked(rang), asked(rang, 60)]).toEqual([said, said])
+    const key = 't1 2026-11-28 10:00'
+    expect(asked(rang)).toEqual([key, 't1 2026-11-28'])
+    for (const zone of ['America/New_York', 'Asia/Tokyo']) {
+      vi.stubEnv('TZ', zone)
+      expect(asked(rang)).toContain(key)
+      expect(asked(rang, 60)).toContain(key)
+      const { due, coming } = laidOut([rang], NOW, 0, {})
+      expect([...due, ...coming].map((one) => one.body)).toEqual([expect.stringMatching(/^Due at 10:00/)])
+    }
     vi.unstubAllEnvs()
     expect(asked(rang, -1)).toEqual([])
     expect(asked({ ...rang, done: true })).toEqual([])
     expect(asked({ ...rang, deadline: '2026-11-20' })).toEqual([])
-    expect(asked({ ...rang, deadlineTime: '11:00' })).not.toEqual(said)
+    expect(asked({ ...rang, deadlineTime: '11:00' })).not.toContain(key)
   })
 })

@@ -35,13 +35,13 @@ public struct Alarm: Codable, Equatable {
   public init(from decoder: Decoder) throws {
     let held = try decoder.container(keyedBy: CodingKeys.self)
     id = try held.decode(String.self, forKey: .id)
-    key = try held.decodeIfPresent(String.self, forKey: .key) ?? ""
     at = try held.decode(Double.self, forKey: .at)
     title = try held.decodeIfPresent(String.self, forKey: .title) ?? ""
     body = try held.decodeIfPresent(String.self, forKey: .body) ?? ""
     space = try held.decodeIfPresent(String.self, forKey: .space) ?? ""
     path = try held.decodeIfPresent(String.self, forKey: .path) ?? ""
     hash = try held.decodeIfPresent(String.self, forKey: .hash) ?? ""
+    key = try held.decodeIfPresent(String.self, forKey: .key) ?? "\(path) \(hash)"
     line = try held.decodeIfPresent(Int.self, forKey: .line) ?? 0
     every = try held.decodeIfPresent(Every.self, forKey: .every)
   }

@@ -62,11 +62,11 @@ export function remindWords(before: number): string {
   const at = new Date(2000, 0, 1, REMIND_AT, -before)
   return `At ${String(at.getHours())}:${String(at.getMinutes()).padStart(2, '0')}`
 }
-export function planOf({ coming, due, late }: LaidOut): string {
+export function planOf({ coming, due, late, asked }: LaidOut): string {
   return JSON.stringify({
     reminders: coming,
     late,
-    asked: [...due, ...coming].map((one) => one.key),
+    asked: [...asked, ...due.map((one) => `${one.path} ${one.hash}`)],
     words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
   })
 }

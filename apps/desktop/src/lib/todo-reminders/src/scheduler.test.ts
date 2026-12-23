@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Moments, Reminder, Todo } from '../../tasks-model/src/api'
+import { type Moments, type Reminder, REMINDERS_MOST, type Todo } from '../../tasks-model/src/api'
 import { type Host, QUIET, Scheduler } from './scheduler'
 
 const NINE = new Date(2026, 11, 4, 9, 0).getTime()
@@ -163,6 +163,21 @@ describe('the scheduler of todo reminders', () => {
     expect(shown).toEqual(['Call the bank'])
     scheduler.stop()
   })
+  test('rings each one a move east puts into the past, more than the system takes at once too', async () => {
+    system = true
+    vi.stubEnv('TZ', 'Europe/Zurich')
+    vi.setSystemTime(Date.UTC(2026, 11, 4, 5))
+    const scheduler = made()
+    await looks(scheduler)
+    held = Array.from({ length: REMINDERS_MOST + 16 }, (_, at) => todo({ id: `t${String(at)}` }))
+    await looks(scheduler)
+    held.push(todo({ id: 'u' }))
+    await looks(scheduler)
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    await looks(scheduler)
+    expect(shown).toHaveLength(held.length)
+    scheduler.stop()
+  })
   test('rings nothing at once for a todo made or moved to a moment past, or after a week off', async () => {
     held = [todo({ deadline: '2026-12-06' })]
     const first = made()
@@ -178,13 +193,19 @@ describe('the scheduler of todo reminders', () => {
     expect(shown).toEqual([])
     later.stop()
   })
-  test('rings a reminder that came due while the machine slept, though the next look comes first', async () => {
+  test.each([
+    ['at home', 'Europe/Zurich', 0],
+    ['on the way east', 'Asia/Tokyo', 0],
+    ['while the notice was made longer', 'Europe/Zurich', 60],
+  ])('rings what came due while the machine slept %s, though the next look comes first', async (_, zone, notice) => {
+    vi.stubEnv('TZ', 'Europe/Zurich')
+    vi.setSystemTime(Date.UTC(2026, 11, 4, 5))
     const scheduler = made()
-    scheduler.changed()
-    await vi.advanceTimersByTimeAsync(QUIET)
-    vi.setSystemTime(NINE + 60_000)
-    scheduler.changed()
-    await vi.advanceTimersByTimeAsync(QUIET + 1)
+    await looks(scheduler)
+    vi.stubEnv('TZ', zone)
+    before = notice
+    vi.setSystemTime(Date.UTC(2026, 11, 4, 9))
+    await looks(scheduler)
     expect(shown).toEqual(['Water the plants'])
     await vi.advanceTimersByTimeAsync(180_000)
     expect(shown).toEqual(['Water the plants'])

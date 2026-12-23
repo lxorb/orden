@@ -274,7 +274,7 @@ object Reminders {
       out.add(
         Alarm(
           id = id,
-          key = one.optString("key"),
+          key = one.optString("key", "${one.optString("path")} ${one.optString("hash")}"),
           at = one.optLong("at"),
           title = one.optString("title"),
           body = one.optString("body"),
