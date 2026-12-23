@@ -1,5 +1,3 @@
-import { headingRows } from '@orden/markdown/links'
-
 export interface Section {
   index: number
   fraction: number
@@ -23,4 +21,3 @@ export function positionOf(section: Section, offsets: readonly number[], end: nu
   const next = offsets[index + 1] ?? end
   return Math.round(from + Math.min(1, Math.max(0, fraction)) * Math.max(0, next - from))
 }
-export const headingOffsets = (text: string): number[] => headingRows(text).map((one) => one.from)

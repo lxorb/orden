@@ -11,9 +11,9 @@
   import { inlineFiles } from './drawn'
   import { reachKey } from './reach'
   import { paint, rangeOf, wordsOf } from './find'
-  import { headingOffsets, positionOf, type Section, sectionAt } from './places'
+  import { positionOf, type Section, sectionAt } from './places'
   import { readingHtml, tagAnchor, unreadableHtml } from './render'
-  import { carrySizes, showSpot, sizesOf, spotIn } from './spot'
+  import { carrySizes, placesOf, showSpot, sizesOf, spotIn } from './spot'
   import { trustsHtmlIn } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { followHref, MIDDLE, opensLink, workspace, tabAsk } from '../../workspace/src/api'
@@ -141,19 +141,11 @@
   })
   const style = $derived(`--measure: ${modes.width}rem; --leading-content: ${modes.lineHeight}`)
   const direction = $derived(modes.rtl ? 'rtl' : 'ltr')
-  function headings(): { elements: HTMLElement[]; offsets: number[] } {
-    const page = surface
-    const offsets = page ? headingOffsets(tab.doc) : []
-    if (!page) return { elements: [], offsets: [] }
-    const elements = [...page.children].filter(
-      (child): child is HTMLElement => child instanceof HTMLElement && /^H[1-6]$/.test(child.tagName) && !!child.id,
-    )
-    return elements.length === offsets.length ? { elements, offsets } : { elements: [], offsets: [] }
-  }
+  const drawnPlaces = () => (surface ? placesOf(surface, tab.doc) : { elements: [], offsets: [] })
   function spanOf(
     box: HTMLElement,
     page: HTMLElement,
-    elements: readonly HTMLElement[],
+    elements: readonly Element[],
     index: number,
   ): { from: number; to: number } {
     const base = box.getBoundingClientRect().top - box.scrollTop
@@ -167,7 +159,7 @@
   function show(position: number) {
     const box = scroller
     const page = surface
-    const { elements, offsets } = headings()
+    const { elements, offsets } = drawnPlaces()
     if (!box) return
     if (position <= 0) {
       box.scrollTop = 0
@@ -189,7 +181,7 @@
   function placeNow(): { section: Section; offsets: number[] } {
     const box = scroller
     const page = surface
-    const { elements, offsets } = headings()
+    const { elements, offsets } = drawnPlaces()
     if (!box || !page) return { section: { index: -1, fraction: 0 }, offsets }
     const edge = box.getBoundingClientRect().top + 1
     let index = -1

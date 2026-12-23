@@ -1,4 +1,5 @@
 import type { Spot } from '@orden/editor'
+import { lineStarts } from '@orden/scan/search/lines'
 
 const MARK = /^line (\d+)$/
 const TOP: Spot = { line: -1, lift: -Infinity }
@@ -11,6 +12,11 @@ function marked(page: HTMLElement): { element: Element; line: number }[] {
     if (line !== undefined && next instanceof Element) found.push({ element: next, line: Number(line) })
   }
   return found
+}
+export function placesOf(page: HTMLElement, text: string): { elements: Element[]; offsets: number[] } {
+  const drawn = marked(page)
+  const starts = lineStarts(text)
+  return { elements: drawn.map((one) => one.element), offsets: drawn.map((one) => starts[one.line] ?? text.length) }
 }
 const headIn = (page: HTMLElement): DOMRect | undefined =>
   page.querySelector(':scope > .orden-note-head')?.getBoundingClientRect()

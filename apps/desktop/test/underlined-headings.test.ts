@@ -4,7 +4,6 @@ import { scanRows } from '@orden/bases/scan'
 import { scanNote } from '@orden/scan/note'
 import { scanHeadings } from '../src/lib/documents/src/outline'
 import { headingsIn } from '../src/lib/agent-docs/src/anchors'
-import { headingOffsets } from '../src/lib/reading/src/places'
 
 const note = `---
 title: x
@@ -51,7 +50,6 @@ test('a heading underlined with = or - is a heading wherever headings are read',
   const words = wanted.map((one) => one.text)
   expect(headingRows(note)).toEqual(wanted.map((one, at) => ({ ...one, from: from[at] })))
   expect(scanHeadings(note)).toEqual(wanted)
-  expect(headingOffsets(note)).toEqual(from)
   expect([headingsOf(note), scanNote('Note.md', note).headings]).toEqual([words, words])
   expect(sectionOf(note, { heading: 'plan-for-the-week', block: null })).toBe(
     'Plan for\nthe week\n--------\n\n- [ ] second',
