@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import {
   addressMessage,
   addressMovedMessage,
@@ -30,8 +30,11 @@ const YOURS = 'that address is already yours'
 const LONGEST_ADDRESS = 254
 const UNDO = 'address-undo'
 const UNDO_FOR = 7 * 24 * 60 * 60 * 1000
-function isTaken(error: unknown): boolean {
-  return /address taken|UNIQUE constraint failed/.test(String(error))
+const MOVED_ON = 'your addresses were changed meanwhile, look at them again'
+function conflictIn(error: unknown): string | null {
+  const said = String(error)
+  if (/address taken|UNIQUE constraint failed/.test(said)) return TAKEN
+  return said.includes('NOT NULL constraint failed: users.email') ? MOVED_ON : null
 }
 async function secondOf(env: Env, userId: string): Promise<string | null> {
   const held = await env.DB.prepare('select email from user_addresses where user_id = ?')
@@ -99,6 +102,17 @@ async function changed(env: Env, user: User, second: string | null, to: Addresse
   const said = addressMovedMessage(signsIn, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
   await mailer(env).send(user.email, said.subject, said)
 }
+async function moved(context: Context<App>, second: string | null, to: Addresses): Promise<Response> {
+  const user = context.get('user')
+  try {
+    await changed(context.env, user, second, to)
+  } catch (error) {
+    const conflict = conflictIn(error)
+    if (!conflict) throw error
+    return context.json({ error: conflict }, 409)
+  }
+  return context.json(await shown(context.env, user.id))
+}
 export const addresses = new Hono<App>()
 addresses.get('/', async (context) => {
   return context.json(await shown(context.env, context.get('user').id))
@@ -139,25 +153,18 @@ addresses.post('/', async (context) => {
   const second = await secondOf(env, user.id)
   const to =
     as === 'second' ? { email: user.email, second: email } : { email, second: second === email ? null : second }
-  try {
-    await changed(env, user, second, to)
-  } catch (error) {
-    if (isTaken(error)) return context.json({ error: TAKEN }, 409)
-    throw error
-  }
-  return context.json(await shown(env, user.id))
+  return await moved(context, second, to)
 })
 addresses.post('/second/primary', async (context) => {
   const user = context.get('user')
   const second = await secondOf(context.env, user.id)
   if (!second) return context.json({ error: 'there is no second address' }, 404)
-  await changed(context.env, user, second, { email: second, second: user.email })
-  return context.json(await shown(context.env, user.id))
+  return await moved(context, second, { email: second, second: user.email })
 })
 addresses.delete('/second', async (context) => {
   const user = context.get('user')
   const second = await secondOf(context.env, user.id)
-  if (second) await changed(context.env, user, second, { email: user.email, second: null })
+  if (second) return await moved(context, second, { email: user.email, second: null })
   return context.json(await shown(context.env, user.id))
 })
 export const addressUndo = new Hono<{ Bindings: Env }>()
@@ -185,7 +192,12 @@ function undoSpent(env: Env, userId: string, key: string): D1PreparedStatement {
 addressUndo.get('/:token', async (context) => {
   const undo = await undoFor(context.env, context.req.param('token'))
   return context.html(
-    undo ? page(`Your Orden account was changed to sign in with ${undo.to}.`, true) : page(EXPIRED),
+    undo
+      ? page(
+          `Your Orden account goes back to signing in with ${[undo.was, undo.second].filter(Boolean).join(' and ')}.`,
+          true,
+        )
+      : page(EXPIRED),
     undo ? 200 : 404,
     { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
   )
@@ -204,8 +216,12 @@ addressUndo.post('/:token', async (context) => {
       along: [...signingInWith(env, userId, from, { email, second }), undoSpent(env, userId, await sha256(token))],
     })
   } catch (error) {
-    if (!isTaken(error)) throw error
-    return context.html(page(`${undo.was} belongs to another account now.`), 409)
+    const conflict = conflictIn(error)
+    if (!conflict) throw error
+    return context.html(
+      page(conflict === TAKEN ? `${email} belongs to another account now.` : 'Your addresses just changed. Try again.'),
+      409,
+    )
   }
   return context.html(page(`Your Orden account signs in with ${undo.was} again. Every device was signed out.`))
 })

@@ -96,8 +96,23 @@ describe('a second address (#2029)', () => {
     })
     expect(mailed).toContain('this address only, no longer with ann@work.example')
     expect((await takenAway()).status).toBe(200)
-    expect(undoIn(mailed)).toMatch(/^\w+$/)
+    expect((await call(env, `/v1/account/undo/${undoIn(mailed)}`)).text).toContain(
+      'goes back to signing in with ann@example.com and ann@work.example.',
+    )
     expect(await idOf(await signIn(env, 'ann@work.example'))).not.toBe(await idOf(token))
+  })
+  test.each([
+    ['POST', '/second/primary'],
+    ['DELETE', '/second'],
+  ])('is left as it is by a %s of %s while the address was changed elsewhere', async (method, path) => {
+    await confirmed('ann@work.example', 'second')
+    env.justBefore(/update users set email/, () => env.db.exec("update users set email = 'ann@else.example'"))
+    const late = await call<Addresses>(env, `/v1/account/addresses${path}`, { token, method })
+    expect([late.status, late.json.error]).toEqual([409, expect.stringContaining('changed meanwhile')])
+    expect((await call<Addresses>(env, '/v1/account/addresses', { token })).json).toEqual({
+      email: 'ann@else.example',
+      second: 'ann@work.example',
+    })
   })
   test('that belongs to another account is refused, before the code and after it', async () => {
     const bob = await signIn(env, 'bob@example.com')
