@@ -1670,12 +1670,8 @@ impl Page<'_> {
         })?;
         Some((part, backend))
     }
-    fn session_of_part(&self, prefix: &str) -> Option<String> {
-        if prefix.is_empty() {
-            return None;
-        }
-        let number = prefix.trim_start_matches('f').parse::<usize>().ok()?;
-        self.heard().seen().frame(number).map(|frame| frame.session)
+    fn frame_of_part(&self, prefix: &str) -> Option<cdp::Frame> {
+        self.heard().seen().frame(prefix.strip_prefix('f')?.parse().ok()?)
     }
     fn scanned(
         &self,
@@ -1685,11 +1681,12 @@ impl Page<'_> {
         let mut found = Vec::new();
         let mut seen = HashSet::new();
         for prefix in prefixes {
-            let session = self.session_of_part(&prefix);
-            let session = session.as_deref();
+            let frame = self.frame_of_part(&prefix);
+            let session = frame.as_ref().map(|one| one.session.as_str());
             let secret = |backend, filled| Secret { prefix: prefix.clone(), backend, filled };
             let in_time = || started.elapsed() <= MOST_ON_FRAMES;
-            let capture = (prefix.is_empty() || in_time()).then(|| self.capture(session)).flatten();
+            let there = prefix.is_empty() || (frame.is_some() && in_time());
+            let capture = there.then(|| self.capture(session)).flatten();
             let Some(capture) = capture else {
                 found.push(secret(UNREAD, true));
                 continue;
