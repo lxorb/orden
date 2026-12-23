@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::Path;
 
-use orden_base::paths::write_into_draft;
+use base64::prelude::{Engine as _, BASE64_STANDARD};
+use orden_base::paths::{made, write_into_draft};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -18,156 +19,109 @@ pub struct About {
     pub permissions: Vec<String>,
 }
 pub fn read(folder: &Path) -> Result<About, String> {
-    let manifest = Value::Object(fields(folder)?);
+    let manifest = fields(folder)?;
     Ok(about(&manifest, |key| message(folder, &manifest, key)))
 }
-fn fields(folder: &Path) -> Result<Map<String, Value>, String> {
-    let text = fs::read_to_string(folder.join("manifest.json"))
-        .map_err(|_| "that extension has no manifest".to_string())?;
-    serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|_| "that extension's manifest cannot be read".to_string())
+pub fn json(file: &Path) -> Option<Value> {
+    let text = fs::read_to_string(file).ok()?;
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
+}
+pub fn fields(folder: &Path) -> Result<Value, String> {
+    let file = folder.join("manifest.json");
+    json(&file).filter(Value::is_object).ok_or_else(|| {
+        let why = if file.is_file() { "'s manifest cannot be read" } else { " has no manifest" };
+        format!("that extension{why}")
+    })
+}
+pub fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+pub fn words(value: &Value) -> impl Iterator<Item = &str> {
+    list(value).filter_map(Value::as_str)
 }
 pub const OLD: &str = "It uses an old format this browser no longer runs";
-pub fn fault(folder: &Path) -> Option<String> {
-    let Ok(text) = fs::read_to_string(folder.join("manifest.json")) else {
-        return Some("Its files are missing".to_owned());
-    };
-    let Ok(manifest) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else {
-        return Some("Its description of itself cannot be read".to_owned());
-    };
-    if manifest.get("manifest_version").and_then(Value::as_u64).is_none_or(|version| version < 3) {
-        return Some(OLD.to_owned());
+pub fn runs(folder: &Path) -> Result<(), String> {
+    let file = folder.join("manifest.json");
+    let manifest = json(&file).ok_or(if file.is_file() {
+        "Its description of itself cannot be read"
+    } else {
+        "Its files are missing"
+    })?;
+    if manifest["manifest_version"].as_u64().is_none_or(|version| version < 3) {
+        return Err(OLD.to_owned());
     }
     let locales = folder.join("_locales");
-    match manifest.get("default_locale").and_then(Value::as_str) {
+    let lacks = match manifest["default_locale"].as_str() {
         Some(language) if !locales.join(language).join("messages.json").is_file() => {
-            return Some(format!("Its files are incomplete: _locales/{language} is missing"));
+            Some(format!("_locales/{language} is missing"))
         }
-        None if locales.is_dir() => {
-            return Some("Its files are incomplete: it names no default language".to_owned());
-        }
-        _ => {}
-    }
-    needed(&manifest)
-        .into_iter()
-        .find(|path| !folder.join(path).is_file())
-        .map(|path| format!("Its files are incomplete: {path} is missing"))
-}
-fn needed(manifest: &Value) -> Vec<String> {
-    let listed = |value: Option<&Value>| -> Vec<String> {
-        value
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter_map(inside)
-            .collect()
+        None if locales.is_dir() => Some("it names no default language".to_owned()),
+        _ => needed(&manifest)
+            .find(|path| !folder.join(path).is_file())
+            .map(|path| format!("{path} is missing")),
     };
-    let mut needed: Vec<String> = manifest
-        .pointer("/background/service_worker")
-        .and_then(Value::as_str)
-        .and_then(inside)
-        .into_iter()
-        .collect();
-    for script in manifest.get("content_scripts").and_then(Value::as_array).into_iter().flatten() {
-        needed.extend(listed(script.get("js")));
-        needed.extend(listed(script.get("css")));
-    }
-    if let Some(icons) = manifest.get("icons").and_then(Value::as_object) {
-        needed.extend(icons.values().filter_map(Value::as_str).filter_map(inside));
-    }
-    needed
+    lacks.map_or(Ok(()), |lacks| Err(format!("Its files are incomplete: {lacks}")))
+}
+fn needed(manifest: &Value) -> impl Iterator<Item = String> + '_ {
+    let scripts = list(&manifest["content_scripts"])
+        .flat_map(|one| words(&one["js"]).chain(words(&one["css"])));
+    let icons = manifest["icons"].as_object().into_iter().flat_map(Map::values);
+    let worker = manifest["background"]["service_worker"].as_str().into_iter();
+    worker.chain(scripts).chain(icons.filter_map(Value::as_str)).filter_map(inside)
 }
 pub fn keyed(folder: &Path, key: &[u8]) -> Result<(), String> {
-    use base64::Engine as _;
-
     let mut manifest = fields(folder)?;
-    manifest
-        .insert("key".into(), Value::String(base64::engine::general_purpose::STANDARD.encode(key)));
-    let written = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
-    write_into_draft(&folder.join("manifest.json"), written.as_bytes())
+    manifest["key"] = BASE64_STANDARD.encode(key).into();
+    write_into_draft(&folder.join("manifest.json"), format!("{manifest:#}").as_bytes())
 }
 pub fn bare(folder: &Path, into: &Path, version: &str) -> Result<(), String> {
-    let name = read(folder)?.name;
     let mut manifest = fields(folder)?;
-    manifest.retain(|field, _| {
-        matches!(field.as_str(), "manifest_version" | "key") || field.ends_with("permissions")
-    });
-    manifest.insert("name".into(), name.into());
-    manifest.insert("version".into(), version.into());
-    fs::create_dir_all(into).map_err(|why| why.to_string())?;
-    write_into_draft(&into.join("manifest.json"), Value::Object(manifest).to_string().as_bytes())
+    let name = read(folder)?.name;
+    if let Some(fields) = manifest.as_object_mut() {
+        fields.retain(|field, _| {
+            matches!(field.as_str(), "manifest_version" | "key") || field.ends_with("permissions")
+        });
+    }
+    manifest["name"] = name.into();
+    manifest["version"] = version.into();
+    made(into)?;
+    write_into_draft(&into.join("manifest.json"), manifest.to_string().as_bytes())
 }
 pub fn id(folder: &Path) -> Option<String> {
-    use base64::Engine as _;
-
-    let manifest = fields(folder).ok()?;
-    let key = manifest.get("key")?.as_str()?;
-    let key = base64::engine::general_purpose::STANDARD.decode(key).ok()?;
+    let key = BASE64_STANDARD.decode(fields(folder).ok()?["key"].as_str()?).ok()?;
     Some(super::crx::id_of_key(&key))
 }
 fn about(manifest: &Value, lookup: impl Fn(&str) -> Option<String>) -> About {
-    let words = |field: &str| {
-        let said = manifest.get(field).and_then(Value::as_str).unwrap_or_default();
-        said.strip_prefix("__MSG_")
-            .and_then(|rest| rest.strip_suffix("__"))
-            .and_then(&lookup)
-            .unwrap_or_else(|| said.to_owned())
-    };
-    let action = manifest
-        .get("action")
-        .or_else(|| manifest.get("browser_action"))
-        .or_else(|| manifest.get("page_action"));
-    let popup =
-        action.and_then(|one| one.get("default_popup")).and_then(Value::as_str).and_then(inside);
-    let options = manifest
-        .get("options_ui")
-        .and_then(|one| one.get("page"))
-        .or_else(|| manifest.get("options_page"))
-        .and_then(Value::as_str)
-        .and_then(inside);
-    let mut permissions: Vec<String> = ["permissions", "host_permissions"]
-        .iter()
-        .filter_map(|field| manifest.get(field).and_then(Value::as_array))
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect();
-    let matched = manifest
-        .get("content_scripts")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|one| one.get("matches").and_then(Value::as_array))
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_owned);
-    permissions.extend(matched);
+    let text = |field: &str| manifest[field].as_str().unwrap_or_default().to_owned();
+    let name = text("name");
+    let named = name.strip_prefix("__MSG_").and_then(|rest| rest.strip_suffix("__"));
+    let buttons = ["action", "browser_action", "page_action"].map(|field| &manifest[field]);
+    let action = buttons.into_iter().find(|one| !one.is_null());
+    let page = |value: &Value| value.as_str().and_then(inside);
+    let granted = words(&manifest["permissions"]).chain(words(&manifest["host_permissions"]));
+    let matched = list(&manifest["content_scripts"]).flat_map(|one| words(&one["matches"]));
     let mut seen = std::collections::HashSet::new();
-    permissions.retain(|one| seen.insert(one.clone()));
-    let icon = largest(manifest.get("icons")).or_else(|| {
-        action.and_then(|one| one.get("default_icon")).and_then(|icon| match icon {
-            Value::String(path) => inside(path),
-            other => largest(Some(other)),
-        })
-    });
     About {
-        name: words("name"),
-        version: manifest.get("version").and_then(Value::as_str).unwrap_or_default().to_owned(),
-        icon,
-        popup,
-        options,
+        icon: picture(&manifest["icons"])
+            .or_else(|| action.and_then(|one| picture(&one["default_icon"]))),
+        popup: action.and_then(|one| page(&one["default_popup"])),
+        options: page(&manifest["options_ui"]["page"]).or_else(|| page(&manifest["options_page"])),
         action: action.is_some(),
-        permissions,
+        permissions: granted
+            .chain(matched)
+            .filter(|one| seen.insert(*one))
+            .map(str::to_owned)
+            .collect(),
+        version: text("version"),
+        name: named.and_then(lookup).unwrap_or(name),
     }
 }
-fn largest(icons: Option<&Value>) -> Option<String> {
-    icons?
-        .as_object()?
-        .iter()
+fn picture(icons: &Value) -> Option<String> {
+    let sizes = icons.as_object().into_iter().flatten();
+    let largest = sizes
         .filter_map(|(size, path)| Some((size.parse::<u32>().ok()?, path.as_str()?)))
-        .max_by_key(|(size, _)| *size)
-        .and_then(|(_, path)| inside(path))
+        .max_by_key(|(size, _)| *size);
+    largest.map(|(_, path)| path).or(icons.as_str()).and_then(inside)
 }
 fn inside(path: &str) -> Option<String> {
     let path = path.trim_start_matches('/');
@@ -179,27 +133,22 @@ fn inside(path: &str) -> Option<String> {
     fine.then(|| path.to_owned())
 }
 fn message(folder: &Path, manifest: &Value, key: &str) -> Option<String> {
-    let language = manifest.get("default_locale").and_then(Value::as_str)?;
-    if language.contains(['/', '\\', '.']) {
-        return None;
-    }
-    let text =
-        fs::read_to_string(folder.join("_locales").join(language).join("messages.json")).ok()?;
-    let messages: Map<String, Value> =
-        serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
-    messages
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(key))
-        .and_then(|(_, entry)| entry.get("message"))
-        .and_then(Value::as_str)
-        .map(str::to_owned)
+    let language = manifest["default_locale"].as_str();
+    let language = language.filter(|language| !language.contains(['/', '\\', '.']))?;
+    let messages = json(&folder.join("_locales").join(language).join("messages.json"))?;
+    let mut all = messages.as_object()?.iter();
+    let (_, entry) = all.find(|(name, _)| name.eq_ignore_ascii_case(key))?;
+    entry["message"].as_str().map(str::to_owned)
 }
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::{about, bare, fault, id, inside, OLD};
+    use super::{about, bare, id, inside, runs, OLD};
 
+    fn fault(folder: &std::path::Path) -> Option<String> {
+        runs(folder).err()
+    }
     #[test]
     fn a_bare_extension_has_the_id_and_the_permissions_and_nothing_that_runs() {
         let home = tempfile::tempdir().expect("a folder");

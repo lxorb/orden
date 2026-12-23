@@ -108,7 +108,7 @@ pub fn shown(kept: Kept, folder: &Path) -> Shown {
     let about = manifest::read(folder).unwrap_or_default();
     let picture = about.icon.as_deref().and_then(|icon| picture(folder, icon));
     let problem = problem_of(&kept.id);
-    let cannot_run = manifest::fault(folder);
+    let cannot_run = manifest::runs(folder).err();
     Shown { kept, about, picture, problem, gaps: firefox::gaps_in(folder), cannot_run }
 }
 const LARGEST: u64 = 512 * 1024;
@@ -136,7 +136,7 @@ fn picture(folder: &Path, path: &str) -> Option<String> {
 fn wanted(root: &Path) -> Result<Vec<chromium::Wanted>, String> {
     let wanted = |one: Kept| {
         let folder = library::ours(root, &one).then(|| one.folder(root));
-        let runs = folder.as_deref().is_none_or(|at| manifest::fault(at).is_none());
+        let runs = folder.as_deref().is_none_or(|at| manifest::runs(at).is_ok());
         chromium::Wanted { on: one.enabled && runs, id: one.id, folder }
     };
     Ok(library::read(root)?.into_iter().map(wanted).collect())
