@@ -30,56 +30,35 @@ function isDigit(stroke: Stroke): boolean {
   return /^Digit\d$/.test(stroke.code) || (/^\d$/.test(stroke.key) && !stroke.code.startsWith('Numpad'))
 }
 export class AltHold {
-  holding = false
-  private spent = false
+  private alt: 'up' | 'held' | 'spent' | 'second' = 'up'
   private tapped = Number.NEGATIVE_INFINITY
   private since = Number.NEGATIVE_INFINITY
-  private quiet = false
+  get holding(): boolean {
+    return this.alt === 'held'
+  }
   down(stroke: Stroke, now = Number.NaN, claimed = false): boolean {
     const alone = !stroke.ctrlKey && !stroke.shiftKey && !stroke.metaKey && !stroke.altGraph
     if (stroke.key === 'Alt') {
-      if (stroke.repeat || this.holding || this.spent) return false
+      if (stroke.repeat || this.alt !== 'up') return false
       this.since = now
-      if (now - this.tapped <= WITHIN) {
-        this.spent = true
-        this.quiet = alone
-        return false
-      }
-      this.holding = alone
-      this.spent = !alone
+      const second = now - this.tapped <= WITHIN
+      this.alt = !alone ? 'spent' : second ? 'second' : 'held'
       return this.holding
     }
     this.tapped = Number.NEGATIVE_INFINITY
-    if (!stroke.altKey) {
-      this.forget()
-      return false
-    }
-    if (this.holding) return true
-    if (!alone || !(isDigit(stroke) || claimed)) return false
-    this.holding = true
-    this.spent = false
-    this.quiet = false
-    return true
+    if (!stroke.altKey) this.alt = 'up'
+    else if (alone && (isDigit(stroke) || claimed)) this.alt = 'held'
+    return this.holding
   }
   sense(alt: boolean, altGraph = false): boolean {
-    if (!alt) {
-      this.forget()
-      return false
-    }
-    if (this.holding || this.spent || altGraph) return false
-    this.holding = true
-    return true
+    const starts = alt && this.alt === 'up' && !altGraph
+    if (!alt) this.alt = 'up'
+    else if (starts) this.alt = 'held'
+    return starts
   }
   released(now = Number.NaN): void {
-    const tap = (this.holding || this.quiet) && now - this.since <= WITHIN
+    const tap = (this.alt === 'held' || this.alt === 'second') && now - this.since <= WITHIN
     this.tapped = tap ? now : Number.NEGATIVE_INFINITY
-    this.quiet = false
-    this.holding = false
-    this.spent = false
-  }
-  private forget() {
-    this.holding = false
-    this.spent = false
-    this.quiet = false
+    this.alt = 'up'
   }
 }
