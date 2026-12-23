@@ -1,4 +1,5 @@
 import { isReserved } from '@orden/markdown/note-name'
+import { platform } from './tauri'
 
 const CONTROL = 0x20
 const DELETE = 0x7f
@@ -11,7 +12,7 @@ export function insideOnly(said: string): string | null {
   if (!steps.length) return null
   if (steps.some((step) => step === '..')) return null
   if (steps.some(isReserved)) return null
-  if (onWindows() && steps.some((step) => /[. ]$/.test(step))) return null
+  if (platform() === 'windows' && steps.some((step) => /[. ]$/.test(step))) return null
   return steps.join('/')
 }
 const SHORT_NAME = /^([^\s.~]{0,6}~\d{1,6})(\.[^\s.]{1,3})?$/
@@ -20,11 +21,6 @@ function shortName(step: string): boolean {
   return base !== undefined && base.length <= 8
 }
 export const namesByShortName = (path: string): boolean => path.split(/[\\/]/).some(shortName)
-function onWindows(): boolean {
-  const os = (globalThis as { window?: { __TAURI_OS_PLUGIN_INTERNALS__?: { platform?: string } } }).window
-    ?.__TAURI_OS_PLUGIN_INTERNALS__
-  return os?.platform === 'windows'
-}
 function holdsUnnameable(path: string): boolean {
   for (const character of path) {
     const code = character.codePointAt(0) ?? 0

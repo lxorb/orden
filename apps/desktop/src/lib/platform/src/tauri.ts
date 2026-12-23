@@ -50,7 +50,6 @@ interface WindowLike {
   scaleFactor(): Promise<number>
   close(): Promise<void>
   destroy(): Promise<void>
-  setTitle(title: string): Promise<void>
   onCloseRequested(handler: (event: { preventDefault(): void }) => void): Promise<() => void>
   onResized(handler: () => void): Promise<() => void>
 }
@@ -69,10 +68,6 @@ const browserWindow: WindowLike = {
   scaleFactor: () => Promise.resolve(window.devicePixelRatio),
   close: () => Promise.resolve(),
   destroy: () => Promise.resolve(),
-  setTitle: (title: string) => {
-    document.title = title
-    return Promise.resolve()
-  },
   onCloseRequested: (handler) => {
     const listener = (event: BeforeUnloadEvent) => {
       const asked = { prevent: false }

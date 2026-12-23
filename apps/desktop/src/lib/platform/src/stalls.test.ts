@@ -6,14 +6,13 @@ const script = (invoker: string, name: string, url: string, at: number, duration
   sourceFunctionName: name,
   sourceURL: url,
   sourceCharPosition: at,
-  took: duration,
+  duration,
 })
 describe('a stall in the log', () => {
   it('names the longest scripts by file, and what the page was waiting on', () => {
     const line = described(
       {
-        startTime: 1200,
-        took: 1843.6,
+        duration: 1843.6,
         scripts: [
           script('TimerHandler:setTimeout', 'fold', 'http://tauri.localhost/assets/link-index-3bd2.js', 4120, 1610.2),
           script('Response.json.then', '', 'http://tauri.localhost/assets/index-a1.js?v=2', 88, 12),
@@ -30,7 +29,7 @@ describe('a stall in the log', () => {
     )
   })
   it('says so when nothing it ran can be named, and leaves out an empty wait', () => {
-    expect(described({ startTime: 0, took: 1000, scripts: [] }, [])).toBe(
+    expect(described({ duration: 1000, scripts: [] }, [])).toBe(
       'stall: the page was blocked 1000 ms; ran nothing it could name',
     )
   })

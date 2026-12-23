@@ -1,40 +1,44 @@
 import { log } from './log'
+import { isNumber, isRecord, isString } from './stored'
 import { asking, isNative } from './tauri'
 
 const STALL = 1000
 const MOST = 3
-interface Script {
+type Timed = Pick<PerformanceEntry, 'duration'>
+interface Script extends Timed {
   invoker: string
   sourceFunctionName: string
   sourceURL: string
   sourceCharPosition: number
-  took: number
 }
-interface Frame {
-  startTime: number
-  took: number
+interface Frame extends Timed {
   scripts: Script[]
 }
+const isScript = (one: unknown): one is Script =>
+  isRecord(one) &&
+  [one.invoker, one.sourceFunctionName, one.sourceURL].every(isString) &&
+  [one.sourceCharPosition, one.duration].every(isNumber)
 export function watchStalls(): void {
   if (!isNative || typeof PerformanceObserver === 'undefined') return
   if (!PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) return
   new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
-      const frame = frameOf(entry)
-      if (frame && frame.took >= STALL) log('warn', described(frame, waiting()))
+      const { duration, scripts } = entry as PerformanceEntry & { scripts?: unknown }
+      if (duration < STALL || !Array.isArray(scripts)) continue
+      log('warn', described({ duration, scripts: scripts.filter(isScript) }, waiting()))
     }
   }).observe({ type: 'long-animation-frame', buffered: true })
 }
 export function described(frame: Frame, waitingOn: string[]): string {
   const ran = [...frame.scripts]
-    .sort((a, b) => b.took - a.took)
+    .sort((a, b) => b.duration - a.duration)
     .slice(0, MOST)
     .map(
       (one) =>
-        `${fileOf(one.invoker)} ${one.sourceFunctionName || '-'} ${fileOf(one.sourceURL) || '-'}:${one.sourceCharPosition} ${Math.round(one.took)} ms`,
+        `${fileOf(one.invoker)} ${one.sourceFunctionName || '-'} ${fileOf(one.sourceURL) || '-'}:${one.sourceCharPosition} ${Math.round(one.duration)} ms`,
     )
   return [
-    `stall: the page was blocked ${Math.round(frame.took)} ms`,
+    `stall: the page was blocked ${Math.round(frame.duration)} ms`,
     ran.length ? `ran ${ran.join(', ')}` : 'ran nothing it could name',
     ...(waitingOn.length ? [`waiting on ${waitingOn.join(', ')}`] : []),
   ].join('; ')
@@ -48,31 +52,4 @@ function waiting(): string[] {
     .sort((a, b) => a.at - b.at)
     .slice(0, MOST)
     .map((one) => `${one.command} ${((now - one.at) / 1000).toFixed(1)} s`)
-}
-function frameOf(entry: PerformanceEntry): Frame | null {
-  const scripts: unknown = (entry as { scripts?: unknown }).scripts
-  if (!Array.isArray(scripts)) return null
-  return {
-    startTime: entry.startTime,
-    took: entry.duration,
-    scripts: scripts.filter(isScript).map((one) => ({
-      invoker: one.invoker,
-      sourceFunctionName: one.sourceFunctionName,
-      sourceURL: one.sourceURL,
-      sourceCharPosition: one.sourceCharPosition,
-      took: one.duration,
-    })),
-  }
-}
-type Reported = Omit<Script, 'took'> & Record<'duration', number>
-function isScript(one: unknown): one is Reported {
-  if (typeof one !== 'object' || one === null) return false
-  const held = one as Record<string, unknown>
-  return (
-    typeof held.invoker === 'string' &&
-    typeof held.sourceFunctionName === 'string' &&
-    typeof held.sourceURL === 'string' &&
-    typeof held.sourceCharPosition === 'number' &&
-    typeof held.duration === 'number'
-  )
 }

@@ -1,49 +1,26 @@
 import { answer, method } from './mobile-bridge'
+import { isNumber, isRecord, parsed } from './stored'
 
-export interface Edges {
-  top: number
-  right: number
-  bottom: number
-  left: number
+export type Edges = Record<'top' | 'right' | 'bottom' | 'left', number>
+const saidIn = (text: string): Record<string, unknown> => {
+  const said = parsed(text)
+  return isRecord(said) ? said : {}
 }
-const EDGES = ['top', 'right', 'bottom', 'left'] as const
+const isSize = (value: unknown): value is number => isNumber(value) && value >= 0
 export function edgesOf(text: string): Edges | null {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (typeof parsed !== 'object' || parsed === null) return null
-  const read: Record<string, unknown> = { ...parsed }
-  const edges: Edges = { top: 0, right: 0, bottom: 0, left: 0 }
-  for (const edge of EDGES) {
-    const value = read[edge]
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
-    edges[edge] = value
-  }
-  return edges
+  const { top, right, bottom, left } = saidIn(text)
+  return isSize(top) && isSize(right) && isSize(bottom) && isSize(left) ? { top, right, bottom, left } : null
 }
 export function writeEdges(root: HTMLElement, edges: Edges): void {
-  for (const edge of EDGES) root.style.setProperty(`--inset-${edge}`, `${edges[edge]}px`)
+  for (const [edge, size] of Object.entries(edges)) root.style.setProperty(`--inset-${edge}`, `${size}px`)
 }
 export interface Keys {
   keyboard: number
   height: number
 }
-const NO_KEYS: Keys = { keyboard: 0, height: 0 }
-const pixels = (value: unknown): number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
 export function keysOf(text: string): Keys {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return NO_KEYS
-  }
-  if (typeof parsed !== 'object' || parsed === null) return NO_KEYS
-  const { keyboard, height }: { keyboard?: unknown; height?: unknown } = parsed
-  return { keyboard: pixels(keyboard), height: pixels(height) }
+  const { keyboard, height } = saidIn(text)
+  return { keyboard: isSize(keyboard) ? keyboard : 0, height: isSize(height) ? height : 0 }
 }
 export function startInsets(keys?: (said: Keys) => void): void {
   const insets = method('insets')
