@@ -9,7 +9,10 @@ import { reactive } from './runes.svelte'
 import { settle } from './settle'
 
 const layer = (shut: string[], name: string) => {
-  const done = closeOnBack(true, () => shut.push(name))
+  const done = closeOnBack(true, () => {
+    shut.push(name)
+    done?.()
+  })
   if (!done) throw new Error('no layer')
   return done
 }
@@ -129,9 +132,12 @@ test('a detail page is closed by Back as by its own arrow', async () => {
   expect(left).toBe(2)
   await unmount(head)
 })
-test('a Back that was refused after a question asks again at the next Back', async () => {
+test.each([
+  ['at once', (asked: number) => asked],
+  ['after a question', (asked: number) => Promise.resolve(asked)],
+])('a Back that was refused %s asks again at the next Back', async (_, answer) => {
   let asked = 0
-  const refuse = () => Promise.resolve((asked += 1))
+  const refuse = () => answer((asked += 1))
   const page = mount(BackLayer, { target: document.body, props: { onback: refuse } })
   await settle()
   for (const count of [1, 2]) {
