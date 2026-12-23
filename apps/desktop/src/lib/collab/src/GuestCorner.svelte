@@ -2,14 +2,10 @@
   import { cubicOut } from 'svelte/easing'
   import { accentColour } from '../../theme/src/api'
   import { account } from '../../accounts/src/api'
-  import { closeOnBack } from '../../ui-kit/src/api'
-  import { initial } from '../../ui-kit/src/api'
-  import { message } from '../../ui-kit/src/api'
+  import { initial, layer, message, viewport } from '../../ui-kit/src/api'
   import { fly, LAYER } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
   import { deviceAccent } from './who'
   import { theme } from '../../theme/src/api'
-  import { viewport } from '../../ui-kit/src/api'
 
   let open = $state(false)
   let error = $state<string | null>(null)
@@ -17,8 +13,7 @@
   let field = $state<HTMLInputElement>()
   const name = $derived(account.guest?.name ?? '')
   const fill = $derived(accentColour(deviceAccent(), theme.current))
-  $effect(() => closeOnBack(open, shut))
-  $effect(() => (open ? overlays.show(shut, () => [corner]) : undefined))
+  $effect(() => layer(open, shut, () => [corner]))
   $effect(() => {
     if (open && !viewport.touch) field?.select()
   })
