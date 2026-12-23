@@ -39,9 +39,15 @@ test('the modes a theme cannot show are disabled, and the one it can is in force
     return found?.kind === 'segmented' ? [found.get(), found.options.map((one) => one.disabled)] : null
   }
   expect(mode()).toEqual(['system', [false, false, false]])
-  onTestFinished(() => void Object.assign(theme, { files: [], id: 'default' }))
-  theme.files = [{ id: 'file:warm-paper', name: 'Warm Paper', variants: ['light'], path: '/warm-paper.css' }]
-  theme.id = 'file:warm-paper'
+  const style = { setProperty: () => undefined, removeProperty: () => undefined }
+  const none = () => null
+  vi.stubGlobal('document', { documentElement: { dataset: {}, style }, querySelector: none, getElementById: none })
+  onTestFinished(() => {
+    theme.select('default')
+    Reflect.deleteProperty(globalThis, 'document')
+  })
+  theme.files = [{ id: 'file:warm-paper', name: 'Warm Paper', variants: ['light'], css: '' }]
+  theme.select('file:warm-paper')
   expect(mode()).toEqual(['light', [true, true, false]])
 })
 test('the release channel is offered only where Orden can install a version, the web version only on the web', async () => {

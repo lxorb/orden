@@ -50,7 +50,7 @@ function themeField(setting: ThemeSetting, owner = theme.id): Field {
   const worn = () => owner === theme.id
   const drawer = setting.shared === true ? SHARED : owner
   const get = () => (worn() ? theme.values[setting.id] : theme.keptFor(drawer, setting.id))
-  const put = (value: ThemeValue) => (worn() ? theme.set(setting.id, value) : theme.setFor(drawer, setting.id, value))
+  const put = (value: ThemeValue) => theme.setFor(drawer, setting.id, value)
   const common = {
     label,
     hint: setting.hint,
@@ -90,7 +90,7 @@ function themeField(setting: ThemeSetting, owner = theme.id): Field {
               get: () => pair.colours(String(get() ?? setting.initial), theme.current),
               own: () => pair.accepts(String(get() ?? '')),
               preview: (first, second) => theme.try(setting.id, pair.of(first, second)),
-              set: (first, second) => theme.set(setting.id, pair.of(first, second)),
+              set: (first, second) => put(pair.of(first, second)),
             } satisfies PairField,
           }
         : {}),
