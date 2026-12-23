@@ -332,7 +332,7 @@
     { cookieStoreId: 'firefox-container-3', name: 'Banking', color: 'green', icon: 'dollar' },
     { cookieStoreId: 'firefox-container-4', name: 'Shopping', color: 'pink', icon: 'cart' },
   ]
-  const identities = () => local.get(IDENTITIES, FIRST)
+  const identities = async () => [...(await local.get(IDENTITIES, FIRST))]
   const containers = {
     onCreated: event(),
     onUpdated: event(),
