@@ -16,6 +16,11 @@ describe('a property whose name reads like an expression', () => {
     expect(cellValue(plain, 'note.a.b', row, context)).toBe('deep')
     expect(cellValue(plain, 'e-mail', row, context)).toBe('x@y.z')
   })
+  test('is the formula of that name when the base has one', () => {
+    const base = readBase('formulas: { Total-2: "2", note.kind: "3", a.b: "4" }\n')
+    const read = ['Total-2', 'note.kind', 'a.b'].map((name) => cellValue(base, `formula.${name}`, row, context))
+    expect(read).toEqual([2, 3, 4])
+  })
   test('groups by its values', () => {
     const base = readBase('views:\n  - type: table\n    name: T\n    groupBy:\n      property: note.e-mail\n')
     const rows = [noteRow('a.md', 'e-mail: x'), noteRow('b.md', 'e-mail: y')]

@@ -25,40 +25,35 @@ function keyNamed(property: string): string | null {
   const name = bare(property)
   return /^(file|formula|task|this)\./.test(property) || PLAIN_NAME.test(name) ? null : name
 }
-function getter(property: string): Getter {
+const orNull =
+  (run: Getter['run']): Getter['run'] =>
+  (scope) => {
+    try {
+      return run(scope)
+    } catch {
+      return null
+    }
+  }
+function getter(base: Base, property: string): Getter {
+  const formula = property.startsWith('formula.') ? property.slice(8) : null
+  if (formula !== null && held(base.formulas, formula) !== undefined)
+    return {
+      local: true,
+      clock: false,
+      run: orNull((scope) => (scope.row ? scope.formula(formula, scope.row) : null)),
+    }
   try {
     const compiled = compile(property)
     const key = keyNamed(property)
+    const run = orNull(compiled.run)
     return {
       local: compiled.local,
       clock: compiled.clock,
-      run: (scope) => {
-        if (key !== null && scope.row && Object.hasOwn(scope.row.note, key)) {
-          return fieldOf(scope.row.note, key)
-        }
-        try {
-          return compiled.run(scope)
-        } catch {
-          return null
-        }
-      },
+      run: (scope) =>
+        key !== null && scope.row && Object.hasOwn(scope.row.note, key) ? fieldOf(scope.row.note, key) : run(scope),
     }
   } catch (error) {
     if (!(error instanceof BasesError)) throw error
-    if (property.startsWith('formula.')) {
-      const formula = property.slice(8)
-      return {
-        local: false,
-        clock: true,
-        run: (scope) => {
-          try {
-            return scope.row ? scope.formula(formula, scope.row) : null
-          } catch {
-            return null
-          }
-        },
-      }
-    }
     const name = bare(property)
     return {
       local: true,
@@ -115,12 +110,12 @@ export function compileView(base: Base, which?: string | number): CompiledView {
   const view = viewOf(base, which) ?? blankView()
   const filter = compileFilters(base.filters, view.filters)
   const sorts = view.sort.map((sort) => ({
-    get: getter(sort.property),
+    get: getter(base, sort.property),
     descending: sort.direction === 'DESC',
   }))
-  const group = view.groupBy ? getter(view.groupBy.property) : NONE
-  const sub = view.orden.subGroupBy ? getter(view.orden.subGroupBy.property) : NONE
-  const shown = view.order.map(getter)
+  const group = view.groupBy ? getter(base, view.groupBy.property) : NONE
+  const sub = view.orden.subGroupBy ? getter(base, view.orden.subGroupBy.property) : NONE
+  const shown = view.order.map((column) => getter(base, column))
   const formulas = Object.values(base.formulas).flatMap((source) => {
     try {
       return [compile(source)]
@@ -212,7 +207,7 @@ export function compileView(base: Base, which?: string | number): CompiledView {
     const summaries = (members: readonly { row: Row; facts: RowFacts }[]) => {
       const out: Record<string, Value> = {}
       for (const [property, name] of Object.entries(view.summaries)) {
-        const get = getter(property)
+        const get = getter(base, property)
         const values = members.map((one) => {
           scope.row = one.row
           return settled(get.run(scope))
@@ -343,5 +338,5 @@ function answerOf(base: Base, view: string | number | undefined, rows: readonly 
 export function cellValue(base: Base, property: string, row: Row, context: Context): Value {
   const read = formulaReader(base.formulas)
   const scope: Scope = { row, context, locals: null, formula: (name, at) => read(name, at, scope) }
-  return underGuard(base.guarded, () => settled(getter(property).run(scope)))
+  return underGuard(base.guarded, () => settled(getter(base, property).run(scope)))
 }
