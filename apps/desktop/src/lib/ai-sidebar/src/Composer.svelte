@@ -7,7 +7,7 @@
   import { untrack } from 'svelte'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
-  import { Facts, Cross, DIVIDER, enterSends, Lit, menu, layer } from '../../ui-kit/src/api'
+  import { Facts, Cross, DIVIDER, enterSends, keepFocus, Lit, menu, layer } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import { region, dur, fly, samePath, withinSpace } from '../../platform/src/api'
   import { chooseFiles, longPaste } from '../../ui-controls/src/api'
@@ -603,6 +603,8 @@
               title="Send"
               aria-label="Send"
               disabled={!chat.text.trim() && !chat.chips.length}
+              onpointerdown={keepFocus}
+              onmousedown={keepFocus}
               onclick={() => void submit()}
             >
               <svg viewBox="0 0 13 13"><path d={SEND} /></svg>

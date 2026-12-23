@@ -8,7 +8,7 @@
   import { onMount, untrack } from 'svelte'
   import { chooseFiles } from '../../../ui-controls/src/api'
   import { localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
-  import { enterSends, imeTook, Lit, longPress, menu, viewport } from '../../../ui-kit/src/api'
+  import { enterSends, imeTook, keepFocus, Lit, longPress, menu, viewport } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
   import { draftKeyOf, editKeyOf, type Filed, without } from '../shapes'
@@ -491,6 +491,8 @@
           aria-label={rewriting ? 'Save' : 'Send'}
           disabled={!attachments.ready}
           use:tip={() => (rewriting ? 'Save' : fresh ? 'Send, right-click to schedule' : 'Send')}
+          onpointerdown={keepFocus}
+          onmousedown={keepFocus}
           onclick={() => void send()}
           oncontextmenu={(event) => {
             if (!fresh) return
