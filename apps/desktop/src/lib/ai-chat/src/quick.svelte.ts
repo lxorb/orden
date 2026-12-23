@@ -190,7 +190,14 @@ class Quick {
     const end = await ended
     if (this.thread !== asked) return
     unawaited(chat.saw(asked.id))
-    if (end.stop === 'error' && !end.turn && end.error) this.failed = end.error
+    if (end.stop !== 'error' || end.turn || !end.error) return
+    this.failed = end.error
+    this.question = [question, this.question].filter((one) => one.trim()).join('\n\n')
+    this.texts = [...texts, ...this.texts]
+    if (thread) return
+    chat.unwatch(asked)
+    this.thread = null
+    this.context = context
   }
   async continueInPanel() {
     const thread = this.thread

@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 const started = vi.hoisted(() => [] as string[])
 const carried = vi.hoisted(() => [] as unknown[])
 const sent = vi.hoisted(() => [] as string[])
+const refusal = vi.hoisted(() => ({ now: {} }))
 vi.mock('../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../panes/src/api')>()),
   views: { of: () => null },
@@ -36,7 +37,7 @@ vi.mock('./store/chat.svelte', () => ({
       carried.push(chips)
       return {
         thread: { id: 't', turns: [] },
-        ended: Promise.resolve({ stop: 'end', turn: null, usage: null }),
+        ended: Promise.resolve({ stop: 'end', turn: null, usage: null, ...refusal.now }),
       }
     },
   },
@@ -67,6 +68,23 @@ test('a second Enter while the first question is still loading starts no second 
   await first
   expect(started).toEqual(['One'])
   expect(quick.question).toBe('Two')
+  quick.close()
+})
+test('a question that could not be sent stands in the field again, and is asked as a new one', async () => {
+  quick.show()
+  quick.question = 'Why do herons stand on one leg?'
+  quick.take('Birds', 'They rest.')
+  refusal.now = { stop: 'error', error: 'That key was refused.' }
+  await quick.ask()
+  refusal.now = {}
+  expect([quick.question, quick.texts.length, quick.trouble]).toEqual([
+    'Why do herons stand on one leg?',
+    1,
+    'That key was refused.',
+  ])
+  await quick.ask()
+  expect(started).toHaveLength(2)
+  expect(carried[1]).toHaveLength(1)
   quick.close()
 })
 test('a side chat carries the chat it was opened from, hides without ending, and goes on where it was', async () => {
