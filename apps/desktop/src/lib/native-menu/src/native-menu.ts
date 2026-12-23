@@ -57,20 +57,6 @@ interface NativeRule {
   id: string
 }
 export type NativeEntry = NativeItem | NativeSubmenu | NativeSystem | NativeRule
-export interface MenuBarWords {
-  app: string
-  about: string
-  services: string
-  hide: string
-  hideOthers: string
-  showAll: string
-  quit: string
-  window: string
-  minimize: string
-  zoom: string
-  bringAllToFront: string
-  find: string
-}
 export interface MenuBarSources {
   groups: MenuGroup[]
   file: { opening: MenuRow[]; closing: MenuRow[] }
@@ -80,7 +66,6 @@ export interface MenuBarSources {
   viewRows: MenuAction[]
   keyFor(command: string): string | null
   isWindowCommand(command: string): boolean
-  words: MenuBarWords
 }
 export interface MenuBar {
   entries: NativeEntry[]
@@ -228,10 +213,10 @@ export function chordFor(keyFor: (command: string) => string | null, command: st
   return second && !tapOf(second, 'mac') ? second : null
 }
 export function describeMenuBar(sources: MenuBarSources): MenuBar {
-  const { groups, words } = sources
   const runs = new Map<string, () => void>()
   const claim = claimer()
-  const say = titled
+  const system = (id: string, item: SystemItem, text: string): NativeSystem => ({ kind: 'system', id, item, text })
+  const rule = (id: string): NativeRule => ({ kind: 'rule', id })
   const item = (row: MenuAction, id: string): NativeItem => {
     const key = row.command ? chordFor((one) => sources.keyFor(one), row.command) : null
     const accelerator = claim(key ? toAccelerator(key) : null)
@@ -243,7 +228,7 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
     return {
       kind: 'item',
       id,
-      text: say(row.label) + (row.asks ? '…' : ''),
+      text: titled(row.label) + (row.asks ? '…' : ''),
       accelerator,
       enabled: standIn !== undefined || !row.disabled,
       ...(row.checked === undefined ? {} : { checked: row.checked }),
@@ -254,39 +239,33 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
   }
   const entries = (rows: MenuRow[], parent: string): NativeEntry[] =>
     tidy(rows).map((row, index): NativeEntry => {
-      const id = `${parent}.${index}`
-      if (row === DIVIDER) return { kind: 'rule', id }
+      if (row === DIVIDER) return rule(`${parent}.${index}`)
+      const id = `${parent}.${row.label}`
+      const text = titled(row.label)
       if (isSubmenu(row)) {
-        return {
-          kind: 'submenu',
-          id,
-          text: say(row.label),
-          enabled: !row.disabled,
-          items: entries(row.rows, id),
-        }
+        return { kind: 'submenu', id, text, enabled: !row.disabled, items: entries(row.rows, id) }
       }
-      const system = row.command ? SYSTEM_COMMANDS[row.command] : undefined
-      if (system) return { kind: 'system', id, item: system, text: say(row.label) }
-      return item(row, id)
+      const its = row.command ? SYSTEM_COMMANDS[row.command] : undefined
+      return its ? system(id, its, text) : item(row, id)
     })
   const { settings } = sources
   const app: NativeSubmenu = {
     kind: 'submenu',
     id: 'orden',
-    text: words.app,
+    text: 'Orden',
     enabled: true,
     items: [
-      { kind: 'system', id: 'orden.about', item: 'About', text: say(words.about) },
-      { kind: 'rule', id: 'orden.rule-1' },
+      system('orden.about', 'About', 'About Orden'),
+      rule('orden.rule-1'),
       ...(settings ? [item({ ...settings, asks: true }, 'orden.settings')] : []),
-      { kind: 'rule', id: 'orden.rule-2' },
-      { kind: 'system', id: 'orden.services', item: 'Services', text: say(words.services) },
-      { kind: 'rule', id: 'orden.rule-3' },
-      { kind: 'system', id: 'orden.hide', item: 'Hide', text: say(words.hide) },
-      { kind: 'system', id: 'orden.hide-others', item: 'HideOthers', text: say(words.hideOthers) },
-      { kind: 'system', id: 'orden.show-all', item: 'ShowAll', text: say(words.showAll) },
-      { kind: 'rule', id: 'orden.rule-4' },
-      { kind: 'system', id: 'orden.quit', item: 'Quit', text: say(words.quit) },
+      rule('orden.rule-2'),
+      system('orden.services', 'Services', 'Services'),
+      rule('orden.rule-3'),
+      system('orden.hide', 'Hide', 'Hide Orden'),
+      system('orden.hide-others', 'HideOthers', 'Hide Others'),
+      system('orden.show-all', 'ShowAll', 'Show All'),
+      rule('orden.rule-4'),
+      system('orden.quit', 'Quit', 'Quit Orden'),
     ],
   }
   const fileRows = (rows: MenuRow[]): MenuRow[] => [
@@ -303,7 +282,7 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
     const first = finding[0]
     if (!first) return rows
     const rest = rows.filter((row) => !finding.includes(row as MenuAction))
-    rest.splice(rows.indexOf(first), 0, { label: words.find, rows: finding })
+    rest.splice(rows.indexOf(first), 0, { label: 'Find', rows: finding })
     return rest
   }
   const rowsOf = (group: MenuGroup): MenuRow[] => {
@@ -317,10 +296,10 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
     }
     return group.rows
   }
-  const own = groups.map((group): NativeSubmenu => ({
+  const own = sources.groups.map((group): NativeSubmenu => ({
     kind: 'submenu',
     id: group.id,
-    text: say(group.label),
+    text: titled(group.label),
     enabled: true,
     items: entries(rowsOf(group), group.id),
     ...(group.id === 'help' ? { role: 'help' as const } : {}),
@@ -328,21 +307,16 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
   const window: NativeSubmenu = {
     kind: 'submenu',
     id: 'window',
-    text: say(words.window),
+    text: 'Window',
     enabled: true,
     role: 'window',
     items: [
-      { kind: 'system', id: 'window.minimize', item: 'Minimize', text: say(words.minimize) },
-      { kind: 'system', id: 'window.zoom', item: 'Maximize', text: say(words.zoom) },
-      ...(sources.windowRows.length ? [{ kind: 'rule' as const, id: 'window.rule-1' }] : []),
-      ...sources.windowRows.map((row, index) => item(row, `window.tab-${index}`)),
-      { kind: 'rule', id: 'window.rule-2' },
-      {
-        kind: 'system',
-        id: 'window.front',
-        item: 'BringAllToFront',
-        text: say(words.bringAllToFront),
-      },
+      system('window.minimize', 'Minimize', 'Minimize'),
+      system('window.zoom', 'Maximize', 'Zoom'),
+      rule('window.rule-1'),
+      ...sources.windowRows.map((row) => item(row, `window.${row.label}`)),
+      rule('window.rule-2'),
+      system('window.front', 'BringAllToFront', 'Bring All to Front'),
     ],
   }
   const help = own.findIndex((one) => one.id === 'help')
@@ -351,7 +325,6 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
 }
 interface Change {
   id: string
-  text?: string
   enabled?: boolean
   checked?: boolean
   accelerator?: string | null
@@ -360,16 +333,11 @@ export function flatten(entries: NativeEntry[]): NativeEntry[] {
   return entries.flatMap((one) => (one.kind === 'submenu' ? [one, ...flatten(one.items)] : [one]))
 }
 function shapeOf(entry: NativeEntry): string {
-  if (entry.kind === 'system') return `${entry.id} system ${entry.item}`
-  if (entry.kind === 'item') return `${entry.id} ${entry.checked === undefined ? 'item' : 'check'}`
-  if (entry.kind === 'submenu') return `${entry.id} submenu ${entry.role ?? ''}`
-  return `${entry.id} rule`
+  if (entry.kind === 'item') return `${entry.id} ${entry.checked === undefined ? 'item' : 'check'} ${entry.text}`
+  return `${entry.id} ${entry.kind}`
 }
 function changeOf(previous: NativeEntry, next: NativeEntry): Change | null {
   const change: Change = { id: next.id }
-  if (previous.kind !== 'rule' && next.kind !== 'rule' && previous.text !== next.text) {
-    change.text = next.text
-  }
   if (previous.kind === 'item' && next.kind === 'item') {
     if (previous.enabled !== next.enabled) change.enabled = next.enabled
     if (previous.checked !== next.checked && next.checked !== undefined) {

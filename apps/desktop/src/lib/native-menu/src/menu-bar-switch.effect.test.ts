@@ -28,7 +28,6 @@ vi.mock('@tauri-apps/api/menu', () => {
   }
   class Native {
     constructor(readonly id: string) {}
-    setText = (text: string) => said(`text ${this.id} ${text}`)
     setEnabled = (on: boolean) => said(`enabled ${this.id} ${on}`)
     setChecked = (on: boolean) => said(`checked ${this.id} ${on}`)
     setAccelerator = (key: string | null) => said(`accelerator ${this.id} ${key}`)
@@ -117,6 +116,18 @@ test.each([
   view?.destroy()
   expect(held).toEqual([row])
 })
+const idsOf = (entries: Entries): string[] =>
+  entries.flatMap((one) => (one.kind === 'submenu' ? [one.id, ...idsOf(one.items)] : [one.id]))
+test('no two rows of the menu bar have one name, which is what a pressed row is found by', async () => {
+  const ids: string[] = []
+  const stop = followDescribed(await appMenuRows(), context, ({ entries }) => {
+    ids.push(...idsOf(entries))
+  })
+  flushSync()
+  stop()
+  expect(ids.length).toBeGreaterThan(50)
+  expect(ids.filter((one, at) => ids.indexOf(one) !== at)).toEqual([])
+})
 describe('the menu bar, as the tab in front changes between a page and a note', () => {
   test('is never built again: a switch tells its rows after the switch turn, and a row that goes refills its own menu', async () => {
     workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
@@ -141,8 +152,8 @@ describe('the menu bar, as the tab in front changes between a page and a note', 
       expect(calls).toEqual([])
       await vi.waitFor(() => expect(calls.some((one) => one.startsWith('accelerator '))).toBe(true))
       await idle(200)
-      expect(calls.filter((one) => !/^(text|enabled|checked|accelerator) /.test(one))).toEqual([])
-      expect(calls.filter((one) => one.startsWith('accelerator ')).map((one) => one.split(' ')[2])).toContain(key)
+      expect(calls.filter((one) => !/^(enabled|checked|accelerator) /.test(one))).toEqual([])
+      expect(calls.filter((one) => one.startsWith('accelerator ')).map((one) => one.split(' ').at(-1))).toContain(key)
     }
     calls.length = 0
     hiddenKinds.change(() => ['note'])

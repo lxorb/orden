@@ -14,7 +14,6 @@ import {
   letPass,
   type MenuBar as Described,
   type MenuBarSources,
-  type MenuBarWords,
   type NativeEntry,
   type NativeItem,
   type NativeSubmenu,
@@ -36,7 +35,6 @@ export interface MenuBarContext {
   onhistory(): void
   app: AppContext
 }
-const NAME = 'Orden'
 const SETTLE = 60
 type Native = TauriMenuItem | CheckMenuItem | PredefinedMenuItem | Submenu
 interface Built {
@@ -51,22 +49,6 @@ async function othersOpen(): Promise<boolean> {
 }
 async function close(objects: { close(): Promise<void> }[]): Promise<void> {
   await Promise.all(objects.map((one) => one.close().catch(() => undefined)))
-}
-function words(): MenuBarWords {
-  return {
-    app: NAME,
-    about: `About ${NAME}`,
-    services: 'Services',
-    hide: `Hide ${NAME}`,
-    hideOthers: 'Hide others',
-    showAll: 'Show all',
-    quit: `Quit ${NAME}`,
-    window: 'Window',
-    minimize: 'Minimize',
-    zoom: 'Zoom',
-    bringAllToFront: 'Bring all to front',
-    find: 'Find',
-  }
 }
 function entryRow(id: string, context: MenuBarContext, row: Partial<MenuAction> = {}): MenuAction {
   return {
@@ -130,7 +112,6 @@ function describeNow(appMenu: AppMenu, context: MenuBarContext): Described {
     viewRows: reloadRows(context),
     keyFor: (command) => menuKey(command, writing),
     isWindowCommand: (command) => BY_ID.get(command)?.scope === 'app' || RELOADING.has(command),
-    words: words(),
   })
 }
 export function followDescribed(
@@ -226,7 +207,6 @@ class MenuBar {
       plan.changes.map(async (change) => {
         const native = this.byId.get(change.id)
         if (!native) return
-        if (change.text !== undefined) await native.setText(change.text)
         if ('setEnabled' in native && change.enabled !== undefined) {
           await native.setEnabled(change.enabled)
         }

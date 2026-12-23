@@ -75,20 +75,6 @@ const GROUPS: MenuGroup[] = [
   },
   { id: 'help', label: 'Help', rows: [row('Source code')] },
 ]
-const WORDS = {
-  app: 'Orden',
-  about: 'About Orden',
-  services: 'Services',
-  hide: 'Hide Orden',
-  hideOthers: 'Hide others',
-  showAll: 'Show all',
-  quit: 'Quit Orden',
-  window: 'Window',
-  minimize: 'Minimize',
-  zoom: 'Zoom',
-  bringAllToFront: 'Bring all to front',
-  find: 'Find',
-}
 function sources(over: Partial<MenuBarSources> = {}): MenuBarSources {
   return {
     groups: GROUPS,
@@ -102,7 +88,6 @@ function sources(over: Partial<MenuBarSources> = {}): MenuBarSources {
     viewRows: [],
     keyFor: (command) => KEYS[command] ?? null,
     isWindowCommand: (command) => command.startsWith('app.'),
-    words: WORDS,
     ...over,
   }
 }
@@ -258,7 +243,7 @@ describe('the strip', () => {
   })
   test('keeps the ticks, the greys and the nesting', () => {
     const format = menu(bar(), 'format')
-    const colour = menu(format.items, 'format.2')
+    const colour = menu(format.items, 'format.Colour')
     expect(read(colour)).toEqual(['Red', 'Blue'])
     expect(itemIn(colour, 'Red').checked).toBe(true)
     expect(itemIn(colour, 'Blue').checked).toBeUndefined()
@@ -329,29 +314,25 @@ describe('the strip', () => {
     const onNote = describeMenuBar(sources({ viewRows: greyed, keyFor })).entries
     expect(changesBetween(onPage, onNote)).toEqual({
       changes: [
-        { id: 'view.2', enabled: false, accelerator: null },
-        { id: 'view.3', enabled: false, accelerator: null },
+        { id: 'view.Back', enabled: false, accelerator: null },
+        { id: 'view.Forward', enabled: false, accelerator: null },
       ],
       refill: [],
     })
     expect(JSON.stringify(onNote)).not.toContain('Cmd+[')
   })
-  test('runs each row’s own function, by the row’s id', () => {
+  test('a row still on screen from before runs what it says or nothing, never the row now in its place', () => {
     const ran: string[] = []
-    const groups: MenuGroup[] = [
-      {
-        id: 'view',
-        label: 'View',
-        rows: [row('Focus', undefined, { run: () => ran.push('focus') })],
-      },
-    ]
-    const { runs } = describeMenuBar(sources({ groups }))
-    runs.get('view.0')?.()
-    expect(ran).toEqual(['focus'])
+    const doing = (label: string) => row(label, undefined, { run: () => ran.push(label) })
+    const view = (...rows: MenuAction[]) => describeMenuBar(sources({ groups: [{ id: 'view', label: 'View', rows }] }))
+    const { entries } = view(doing('Focus'), doing('Outline'))
+    const { runs } = view(doing('Outline'))
+    for (const one of menu(entries, 'view').items) runs.get(one.id)?.()
+    expect(ran).toEqual(['Outline'])
   })
 })
 describe('the strip, changed', () => {
-  test('in place, where only a tick, a grey, a word or a key moved', () => {
+  test('in place, where only a tick, a grey or a key moved', () => {
     const before = bar()
     const view: MenuGroup = {
       id: 'view',
@@ -367,14 +348,12 @@ describe('the strip, changed', () => {
     const after = bar({
       groups: GROUPS.map((one) => (one.id === 'view' ? view : one.id === 'file' ? file : one)),
       keyFor: (command) => (command === 'format.bold' ? 'Mod-Shift-b' : (KEYS[command] ?? null)),
-      words: { ...WORDS, quit: 'Leave Orden' },
     })
     expect(changesBetween(before, after)).toEqual({
       changes: [
-        { id: 'orden.quit', text: 'Leave Orden' },
-        { id: 'file.5', enabled: true },
-        { id: 'format.0', accelerator: 'Cmd+Shift+B' },
-        { id: 'view.0', checked: true },
+        { id: 'file.Version history', enabled: true },
+        { id: 'format.Bold', accelerator: 'Cmd+Shift+B' },
+        { id: 'view.Fullscreen', checked: true },
       ],
       refill: [],
     })
@@ -395,7 +374,7 @@ describe('the strip, changed', () => {
       rows: [row('Bold', 'format.bold'), row('Clash', 'format.clash'), { label: 'Colour', rows: [row('Red')] }],
     }
     const groups = GROUPS.map((one) => (one.id === 'format' ? colours : one))
-    expect(changesBetween(bar(), bar({ groups }))?.refill.map((one) => one.id)).toEqual(['format.2'])
+    expect(changesBetween(bar(), bar({ groups }))?.refill.map((one) => one.id)).toEqual(['format.Colour'])
   })
   test('built again only when a menu of the strip came or went', () => {
     const groups = GROUPS.filter((one) => one.id !== 'format')
