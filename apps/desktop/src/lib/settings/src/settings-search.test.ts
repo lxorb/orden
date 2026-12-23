@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { Pane } from './preferences'
+import type { Pane } from './fields'
 import { type Place, search } from './settings-search'
 
 const panes: Pane[] = [

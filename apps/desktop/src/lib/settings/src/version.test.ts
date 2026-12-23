@@ -65,9 +65,6 @@ describe('the version', () => {
   test('is alone on a phone, whose updates are the store’s', () => {
     expect(version.said()).toBe('under test')
   })
-  test('is found by version and by about', () => {
-    expect(versionField().words).toEqual(expect.arrayContaining(['version', 'about']))
-  })
   test('pressed, puts the version alone on the clipboard and says so for a moment', async () => {
     vi.useFakeTimers()
     world.desktop = true

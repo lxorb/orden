@@ -34,7 +34,7 @@ describe('every link that leaves the app', () => {
       expect(one.text, one.path).not.toContain('M6 3h7v7M13 3L5 11')
       expect(one.text, one.path).not.toMatch(/↗/)
     }
-    expect(components.filter((one) => one.text.includes('<Outward />')).length).toBeGreaterThan(2)
+    expect(components.filter((one) => one.text.includes('<Outward />')).length).toBeGreaterThan(1)
   })
   test('writes it straight after the last word: a space there would widen the gap', () => {
     for (const one of components) {

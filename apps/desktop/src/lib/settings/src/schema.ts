@@ -1,6 +1,5 @@
-import type { Field } from './fields'
+import type { Field, Value } from './fields'
 
-type Value = boolean | number | string
 export interface SettingSchema {
   type: 'boolean' | 'number' | 'string' | 'list'
   enum?: string[]
@@ -66,9 +65,6 @@ export function schemaOf(fields: Field[]): Schema {
     const there = found.get(field.key)
     found.set(field.key, there ? gathered(there, setting, field.key) : setting)
   }
-  return sorted(found)
-}
-function sorted(found: Map<string, SettingSchema>): Schema {
   return Object.fromEntries([...found].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 }
 export function refusal(setting: SettingSchema, value: unknown): string | null {

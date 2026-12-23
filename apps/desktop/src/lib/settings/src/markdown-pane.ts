@@ -1,6 +1,7 @@
 import type { EditorView } from '@orden/editor'
-import { DEFAULTS, modes } from '../../modes/src/api'
+import { modes } from '../../modes/src/api'
 import type { Group } from './fields'
+import { mode } from './held'
 
 export function markdownGroups(view: EditorView | undefined): Group[] {
   return [
@@ -22,18 +23,14 @@ export function markdownGroups(view: EditorView | undefined): Group[] {
           key: 'markdown.openInSource',
           label: 'Open notes in source mode',
           words: ['source mode', 'raw', 'plain text', 'default editing mode'],
-          initial: DEFAULTS.source,
-          get: () => modes.source,
-          set: (on) => modes.set('source', on),
+          ...mode('source'),
         },
         {
           kind: 'switch',
           key: 'markdown.smartPunctuation',
           label: 'Smart punctuation',
           hint: 'Turns straight quotes and dashes into typographic ones as you type.',
-          initial: DEFAULTS.punctuation,
-          get: () => modes.punctuation,
-          set: (on) => modes.set('punctuation', on, view),
+          ...mode('punctuation', view),
         },
       ],
     },
@@ -44,17 +41,13 @@ export function markdownGroups(view: EditorView | undefined): Group[] {
           kind: 'switch',
           key: 'markdown.numberHeadings',
           label: 'Number headings',
-          initial: DEFAULTS.numbers,
-          get: () => modes.numbers,
-          set: (on) => modes.set('numbers', on, view),
+          ...mode('numbers', view),
         },
         {
           kind: 'switch',
           key: 'markdown.numberEquations',
           label: 'Number equations',
-          initial: DEFAULTS.equationNumbers,
-          get: () => modes.equationNumbers,
-          set: (on) => modes.set('equationNumbers', on, view),
+          ...mode('equationNumbers', view),
         },
       ],
     },
@@ -65,9 +58,7 @@ export function markdownGroups(view: EditorView | undefined): Group[] {
           kind: 'switch',
           key: 'markdown.rightToLeft',
           label: 'Right to left',
-          initial: DEFAULTS.rtl,
-          get: () => modes.rtl,
-          set: (on) => modes.set('rtl', on, view),
+          ...mode('rtl', view),
         },
       ],
     },

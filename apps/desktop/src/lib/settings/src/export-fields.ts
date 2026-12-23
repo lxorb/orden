@@ -1,6 +1,13 @@
 import { DEFAULT_PAGE_SETUP, ORIENTATIONS, PAPER_SIZES } from '@orden/contracts'
 import { choices } from '../../modes/src/api'
 import type { Field } from './fields'
+import { labelled } from './held'
+
+const page = <K extends keyof typeof choices.page>(key: K) => ({
+  initial: DEFAULT_PAGE_SETUP[key],
+  get: () => choices.page[key],
+  set: (value: string) => choices.setPage({ [key]: value as never }),
+})
 
 export function exportFields(): Field[] {
   return [
@@ -10,9 +17,7 @@ export function exportFields(): Field[] {
       label: 'Paper',
       hint: 'The paper size of a PDF or a print.',
       options: PAPER_SIZES.map((size) => ({ value: size, label: size })),
-      initial: DEFAULT_PAGE_SETUP.paper,
-      get: () => choices.page.paper,
-      set: (value) => choices.setPage({ paper: value as never }),
+      ...page('paper'),
     },
     {
       kind: 'select',
@@ -20,9 +25,7 @@ export function exportFields(): Field[] {
       label: 'Orientation',
       hint: 'Whether pages are upright or on their side.',
       options: ORIENTATIONS.map((one) => ({ value: one, label: one })),
-      initial: DEFAULT_PAGE_SETUP.orientation,
-      get: () => choices.page.orientation,
-      set: (value) => choices.setPage({ orientation: value as never }),
+      ...page('orientation'),
     },
     {
       kind: 'text',
@@ -30,10 +33,7 @@ export function exportFields(): Field[] {
       label: 'Margin',
       hint: 'The space around the edge of each page, such as 20mm or 1in.',
       placeholder: DEFAULT_PAGE_SETUP.margin,
-      live: true,
-      initial: DEFAULT_PAGE_SETUP.margin,
-      get: () => choices.page.margin,
-      set: (value) => choices.setPage({ margin: value }),
+      ...page('margin'),
     },
     {
       kind: 'text',
@@ -41,10 +41,7 @@ export function exportFields(): Field[] {
       label: 'Header',
       hint: 'Text at the top of every page; ${title}, ${date} and ${year} are filled in.',
       placeholder: '${title}',
-      live: true,
-      initial: DEFAULT_PAGE_SETUP.header,
-      get: () => choices.page.header,
-      set: (value) => choices.setPage({ header: value }),
+      ...page('header'),
     },
     {
       kind: 'text',
@@ -52,21 +49,14 @@ export function exportFields(): Field[] {
       label: 'Footer',
       hint: 'Text at the bottom of every page; ${title}, ${date} and ${year} are filled in.',
       placeholder: '${date}',
-      live: true,
-      initial: DEFAULT_PAGE_SETUP.footer,
-      get: () => choices.page.footer,
-      set: (value) => choices.setPage({ footer: value }),
+      ...page('footer'),
     },
     {
       kind: 'select',
       key: 'export.appearance',
       label: 'Appearance',
       hint: 'Whether an export is light, dark, or as the app is now.',
-      options: [
-        { value: 'light', label: 'Light' },
-        { value: 'dark', label: 'Dark' },
-        { value: 'app', label: 'Match the app' },
-      ],
+      options: labelled({ light: 'Light', dark: 'Dark', app: 'Match the app' }),
       initial: 'light',
       get: () => choices.exportAppearance,
       set: (value) => choices.setExportAppearance(value as never),

@@ -2,7 +2,7 @@ import type { PaletteSetting, PaletteSettings } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import type { SettingsSectionId } from '@orden/contracts'
 import { settings } from './window.svelte'
-import { choicesOf, type Field, type Pane, rowsOf, wordOf } from './fields'
+import { choicesOf, type Field, type Pane, pressOf, rowsOf, wordOf } from './fields'
 import { landing } from './landing.svelte'
 import { places } from './places'
 import { preferences } from './preferences'
@@ -14,11 +14,6 @@ function fieldValue(field: Field): string | null {
   const held = field.get()
   if (field.kind === 'slider' || field.kind === 'value') return wordOf(field, held)
   return choicesOf(field).find((one) => one.value === held)?.label ?? null
-}
-function pressOf(field: Field): (() => void) | null {
-  if (field.kind === 'switch') return () => field.set(!field.get())
-  if (field.kind === 'value') return () => field.press()
-  return null
 }
 function plain(
   section: SettingsSectionId,
@@ -55,7 +50,7 @@ export function settingRows(
       names: [...names(field), ...(field.words ?? [])],
       switched: () => (field.kind === 'switch' ? field.get() : null),
       value: () => fieldValue(field),
-      press: pressOf(field),
+      press: pressOf(field) ?? null,
     })
   }
   for (const place of places) {
