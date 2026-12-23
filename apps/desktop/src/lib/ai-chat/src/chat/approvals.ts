@@ -90,7 +90,7 @@ export const crateAnswers: Answers = {
       await replyTo(id, null)
       return true
     }
-    return invoke('agents_answer', { id, allow, always: false, inThread: always }).then(
+    return invoke('agents_answer', { id, allow, always: always ? 'thread' : null }).then(
       () => true,
       () => false,
     )

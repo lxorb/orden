@@ -378,9 +378,6 @@ fn judged_times(
     };
     let summary = said_times(question.summary.clone(), times);
     let key = approvals::on_page(key, &page.url(), &question_key(&question, &summary, facts));
-    if approvals::allowed(&grant.id, grant.thread.as_deref(), &key) {
-        return cleared();
-    }
     if let Some(answer) =
         ask(app, grant, question.category, summary, Some(&page.url()), place.id(), &key)
     {
@@ -540,7 +537,7 @@ fn ask(
     tab: &str,
     key: &str,
 ) -> Option<Answer> {
-    approvals::ask(app, asking(grant, category, summary, url, tab, key))
+    approvals::unless_allowed(app, asking(grant, category, summary, url, tab, key))
 }
 fn asking<'a>(
     grant: &'a Grant,
@@ -807,6 +804,7 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                         }
                     }
                 }
+                page.acting();
                 for (((target, _), field), press) in targets.iter().zip(&form.fields).zip(&ticks) {
                     page.fill(target, &field.value, &|on| press.landed(on))?;
                 }
@@ -881,10 +879,7 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                         &page.url(),
                         "",
                     );
-                    if !outside.is_empty()
-                        && grant.asks(Category::Files)
-                        && !approvals::is_allowed(&grant.id, grant.thread.as_deref(), &key)
-                    {
+                    if !outside.is_empty() && grant.asks(Category::Files) {
                         let named: Vec<String> =
                             outside.iter().map(|(path, _)| path.display().to_string()).collect();
                         let summary = format!(
@@ -908,21 +903,6 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                 let key = approvals::key("browser_upload_press", Some(&tab), Some(&upload.element));
                 let press = OnePress::new(app, caller, page, place, key);
                 page.upload(&target, &paths, &|on| press.landed(on))?;
-                if let Caller::Agent(grant) = caller {
-                    let _ = approvals::allowed(
-                        &grant.id,
-                        grant.thread.as_deref(),
-                        &approvals::on_page(
-                            &approvals::key(
-                                "browser_upload",
-                                Some(&tab),
-                                Some(&upload.files.join("|")),
-                            ),
-                            &page.url(),
-                            "",
-                        ),
-                    );
-                }
                 acted(page)
             }
             Verb::Screenshot(shot) => {
@@ -980,18 +960,16 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                             &held.url,
                             &held.message,
                         );
-                        if !approvals::allowed(&grant.id, grant.thread.as_deref(), &key) {
-                            if let Some(answer) = ask(
-                                app,
-                                grant,
-                                question.category,
-                                question.summary,
-                                Some(&held.url),
-                                place.id(),
-                                &key,
-                            ) {
-                                return Err(answer);
-                            }
+                        if let Some(answer) = ask(
+                            app,
+                            grant,
+                            question.category,
+                            question.summary,
+                            Some(&held.url),
+                            place.id(),
+                            &key,
+                        ) {
+                            return Err(answer);
                         }
                     }
                 }

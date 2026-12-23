@@ -27,7 +27,7 @@ function chatOf(told: unknown) {
     ...(typeof told.space === 'string' && told.space ? { space: told.space } : {}),
   }
 }
-export function callerOf(told: unknown, thread?: unknown): Caller {
+export function callerOf(told: unknown, thread?: unknown, call?: unknown): Caller {
   if (told === undefined || told === null) return READER
   const grant = isRecord(told) ? told : {}
   const id = typeof grant.id === 'string' && grant.id ? grant.id : 'agent'
@@ -51,6 +51,7 @@ export function callerOf(told: unknown, thread?: unknown): Caller {
     },
     ...threadOf,
     ...(chat ? { chat } : {}),
+    ...(call === undefined ? {} : { call }),
   }
 }
 export const fullPermissions = (grant: { mode?: string } | null | undefined): boolean => grant?.mode === 'autonomous'

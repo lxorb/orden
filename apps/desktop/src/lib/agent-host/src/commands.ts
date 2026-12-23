@@ -204,17 +204,18 @@ async function reachesNothingShut(call: Call, id: string, scopes: readonly Scope
   if (note && touches) await readable(call, note, 'The note in front')
 }
 async function withPath(call: Call, found: Command, path: string): Promise<AgentAnswer> {
-  const agent = call.caller.agent
+  const { caller } = call
   let refusal: AgentAnswer | null | undefined
   const answer: DialogAnswer = async (write) => {
-    if (agent === null) {
+    if (caller.agent === null) {
       refusal = null
       return path
     }
     const said = await invoke<unknown>('agents_dialog_path', {
-      agent: agent.id,
+      agent: caller.agent.id,
       path,
       write,
+      call: caller.call,
     }).catch((error: unknown) => ({ status: 'error', code: 'failed', message: String(error) }))
     refusal = answered(said)
     if (refusal !== null) return null

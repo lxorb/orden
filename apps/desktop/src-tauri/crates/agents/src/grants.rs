@@ -168,6 +168,8 @@ pub struct Grant {
     pub chat: Option<Chat>,
     #[serde(skip)]
     pub lease: Option<Lease>,
+    #[serde(skip)]
+    pub call: Option<crate::approvals::Call>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Chat {
@@ -222,6 +224,7 @@ impl Grant {
             thread: None,
             chat: None,
             lease: None,
+            call: None,
         }
     }
     pub fn third_party(id: String, client: &str) -> Self {

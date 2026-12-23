@@ -1309,6 +1309,11 @@ impl Page<'_> {
             let _ = self.call("Overlay.hideHighlight", &json!({}));
         }
     }
+    pub(crate) fn acting(&self) {
+        if let Some(call) = self.limits.as_ref().and_then(|(grant, _)| grant.call.as_ref()) {
+            call.acted();
+        }
+    }
     fn mouse(
         &self,
         kind: &str,
@@ -1317,6 +1322,9 @@ impl Page<'_> {
         count: u8,
         modifiers: u8,
     ) -> Result<(), Answer> {
+        if kind == "mousePressed" {
+            self.acting();
+        }
         let buttons = match (kind, button) {
             ("mousePressed", "left") => 1,
             ("mousePressed", "right") => 2,

@@ -193,7 +193,7 @@ async function fromCrate(
 }
 async function crateBytes(call: Call, from: { file: string } | { url: string }): Promise<AgentAnswer | Uint8Array> {
   const { caller } = call
-  const agent = caller.agent === null ? {} : { agent: caller.agent.id, thread: caller.thread }
+  const agent = caller.agent === null ? {} : { agent: caller.agent.id, thread: caller.thread, call: caller.call }
   const said = await invoke<unknown>('agents_picture', { ...agent, from }).catch((error: unknown) => {
     throw new Refused('failed', String(error))
   })

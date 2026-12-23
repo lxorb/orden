@@ -54,6 +54,7 @@ interface Request {
   rest?: unknown
   agent?: unknown
   thread?: unknown
+  call?: unknown
   within_ms?: unknown
 }
 async function answer(id: number, asked: Request) {
@@ -63,7 +64,7 @@ async function answer(id: number, asked: Request) {
     const verb = typeof asked.verb === 'string' ? asked.verb : ''
     const args = isRecord(asked.args) ? asked.args : {}
     const rest = Array.isArray(asked.rest) ? asked.rest.filter((one): one is string => typeof one === 'string') : []
-    const caller = callerOf(asked.agent, asked.thread)
+    const caller = callerOf(asked.agent, asked.thread, asked.call)
     const result = await Promise.race([dispatch(verb, args, rest, 'here', caller, due.deadline), due.late])
     await invoke('automation_result', { id, result }).catch(() => undefined)
   } finally {

@@ -1,7 +1,8 @@
 use serde_json::Value;
 use tauri::{AppHandle, Manager as _};
 
-use crate::verbs::{self, Answer, Approval, ApprovalAnswer, Category, Code};
+use crate::approvals::{Asking, Call};
+use crate::verbs::{self, Answer, Approval, Category, Code};
 use crate::{approvals, files, http, log, state, stop, Caller};
 
 #[tauri::command(async)]
@@ -58,14 +59,16 @@ pub async fn agents_dialog_path(
     agent: String,
     path: String,
     write: bool,
+    call: Option<Call>,
 ) -> Answer {
     orden_base::lane::off_the_runtime(move || -> Answer {
         if let Err(why) = orden_base::labels::from_the_app(&webview) {
             return Answer::error(Code::NotGranted, why);
         }
-        let Some(grant) = state(&app).grants.by_id(&app, &agent) else {
+        let Some(mut grant) = state(&app).grants.by_id(&app, &agent) else {
             return Answer::error(Code::NotGranted, "there is no such agent");
         };
+        grant.call = call;
         let op = if write { verbs::FilesOp::Write } else { verbs::FilesOp::Read };
         match files::reachable(&app, &Caller::Agent(Box::new(grant)), &path, op) {
             Ok(path) => {
@@ -89,6 +92,7 @@ pub async fn agents_picture(
     app: AppHandle,
     agent: Option<String>,
     thread: Option<String>,
+    call: Option<Call>,
     from: PictureFrom,
 ) -> Answer {
     orden_base::lane::off_the_runtime(move || -> Answer {
@@ -100,6 +104,7 @@ pub async fn agents_picture(
             Some(None) => return Answer::error(Code::NotGranted, "there is no such agent"),
             Some(Some(mut grant)) => {
                 grant.set_thread(thread);
+                grant.call = call;
                 Caller::Agent(Box::new(grant))
             }
         };
@@ -110,49 +115,46 @@ pub async fn agents_picture(
     })
     .await
 }
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Always {
+    Site,
+    Thread,
+}
 #[tauri::command(async)]
 pub fn agents_answer(
     webview: tauri::Webview,
     app: AppHandle,
     id: String,
     allow: bool,
-    always: bool,
-    in_thread: Option<bool>,
+    always: Option<Always>,
 ) -> Result<Approval, String> {
     orden_base::labels::from_the_app(&webview)?;
-    let wanted = in_thread.unwrap_or(false);
-    let mut kept = false;
+    let mut kept = always.is_none();
     let approval = approvals::answer(&app, &id, allow, |approval| {
-        kept = wanted && keep_always(&app, approval);
+        kept |= always.is_some_and(|always| keep_always(&app, approval, always));
     })?;
-    if always && approval.answer == ApprovalAnswer::Allowed {
-        if let Some(site) = approval.site.clone() {
-            let category = approval.category;
-            let _ = state(&app).grants.change(&app, &approval.agent, |grant| {
-                let kept = grant.always.entry(site).or_default();
-                if !kept.contains(&category) {
-                    kept.push(category);
-                }
-            });
-        }
-    }
-    if wanted && allow && !kept {
+    if allow && !kept {
         return Err("Always was not kept".to_owned());
     }
     Ok(approval)
 }
-fn keep_always(app: &AppHandle, approval: &Approval) -> bool {
-    let Some(thread) = approval.thread.as_deref() else {
-        return false;
+fn keep_always(app: &AppHandle, approval: &Approval, always: Always) -> bool {
+    let grants = &state(app).grants;
+    let kept = match (always, approvals::kind_in_thread(approval), approval.site.clone()) {
+        (Always::Thread, Some((thread, kind)), _) => grants.keep_kind(app, thread, kind),
+        (Always::Site, _, Some(site)) => grants.change(app, &approval.agent, |grant| {
+            let kept = grant.always.entry(site).or_default();
+            if !kept.contains(&approval.category) {
+                kept.push(approval.category);
+            }
+        }),
+        _ => Err("the question has no place to keep it for".to_owned()),
     };
-    let kind = approvals::kind_of(&approval.verb, approval.site.as_deref());
-    match state(app).grants.keep_kind(app, thread, kind) {
-        Ok(()) => true,
-        Err(why) => {
-            orden_base::logs::say(app, "warn", &format!("agents: an Always was not kept: {why}"));
-            false
-        }
+    if let Err(why) = &kept {
+        orden_base::logs::say(app, "warn", &format!("agents: an Always was not kept: {why}"));
     }
+    kept.is_ok()
 }
 fn forget_always(app: &AppHandle, thread: &str) {
     if let Err(why) = state(app).grants.forget_thread(app, thread) {
@@ -183,6 +185,7 @@ pub fn agents_ask(
     key: String,
     site: Option<String>,
     thread: Option<String>,
+    call: Option<Call>,
 ) -> Answer {
     if let Err(why) = orden_base::labels::from_the_app(&webview) {
         return Answer::error(Code::NotGranted, why);
@@ -191,17 +194,14 @@ pub fn agents_ask(
         return Answer::error(Code::NotGranted, "there is no such agent");
     };
     grant.set_thread(thread);
-    if approvals::allowed(&agent, grant.thread.as_deref(), &key) {
+    grant.call = call;
+    let free =
+        !grant.asks(category) || site.as_deref().is_some_and(|site| grant.always(site, category));
+    let asking = Asking { site, ..Asking::of(&grant, category, summary, key) };
+    if approvals::allowed(&asking) || free {
         return Answer::ok(verbs::Nothing {});
     }
-    if !grant.asks(category) || site.as_deref().is_some_and(|site| grant.always(site, category)) {
-        return Answer::ok(verbs::Nothing {});
-    }
-    approvals::ask(
-        &app,
-        approvals::Asking { site, ..approvals::Asking::of(&grant, category, summary, key) },
-    )
-    .unwrap_or_else(|| Answer::ok(verbs::Nothing {}))
+    approvals::ask(&app, asking).unwrap_or_else(|| Answer::ok(verbs::Nothing {}))
 }
 #[tauri::command(async)]
 pub fn agents_log(

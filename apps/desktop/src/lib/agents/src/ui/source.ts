@@ -22,7 +22,7 @@ export const crate: Source = {
   state: () => invoke<Overview>('agents_state'),
   stop: (agent) => invoke<boolean>('agents_stop', agent === undefined ? {} : { agent }),
   resume: (agent) => invoke('agents_resume', agent === undefined ? {} : { agent }),
-  answer: (id, allow, always) => invoke<Approval>('agents_answer', { id, allow, always }),
+  answer: (id, allow, always) => invoke<Approval>('agents_answer', { id, allow, always: always ? 'site' : null }),
   log: (day, from) => invoke<LogRead>('agents_log_after', { day, from }),
   adopt: (agentTab, tab) => invoke('agents_adopt', { agentTab, tab }),
   peek: (tab) => invoke<Picture>('agents_peek', { tab }),

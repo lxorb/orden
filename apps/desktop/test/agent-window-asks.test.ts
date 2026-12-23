@@ -55,7 +55,7 @@ function call(verb: string, args: Record<string, unknown>, mode = 'unsupervised'
   return {
     verb,
     args,
-    caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['clipboard', 'ask'], mode }),
+    caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['clipboard', 'ask'], mode }, undefined, 'this call'),
   }
 }
 let pasted = 'what was copied'
@@ -87,7 +87,7 @@ describe('the clipboard', () => {
       status: 'needs_approval',
     })
     expect(copied).toEqual([])
-    expect(asked[0]).toMatchObject({ command: 'agents_ask', args: { category: 'writing' } })
+    expect(asked[0]).toMatchObject({ command: 'agents_ask', args: { category: 'writing', call: 'this call' } })
   })
   test('takes read or write and nothing else', async () => {
     await expect(clipboard(call('system_clipboard', { op: 'paste' }))).rejects.toMatchObject({

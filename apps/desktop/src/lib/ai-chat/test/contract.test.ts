@@ -564,7 +564,7 @@ describe('an answer to a question an agent asked', () => {
     invoked.length = 0
     expect(await crateAnswers.answer('q1', true, true)).toBe(true)
     expect(invoked.filter((one) => one.command === 'agents_answer').map((one) => one.args)).toEqual([
-      { id: 'q1', allow: true, always: false, inThread: true },
+      { id: 'q1', allow: true, always: 'thread' },
     ])
     expect(await crateAnswers.answer('q-gone', true)).toBe(false)
     expect(await crateAnswers.answer('ask_1', true)).toBe(false)

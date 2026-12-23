@@ -82,22 +82,32 @@ impl Caller {
             Caller::Agent(grant) => serde_json::to_value(grant).ok(),
         }
     }
-    pub fn sign(&self, asked: &mut Value) -> Result<(), String> {
+    pub fn sign(&self, asked: &mut Value) -> Result<Caller, String> {
         let Some(body) = asked.as_object_mut() else {
-            return Ok(());
+            return Ok(self.clone());
         };
-        body.remove("agent");
-        body.remove("thread");
+        for name in ["agent", "thread", "call"] {
+            body.remove(name);
+        }
         let Caller::Agent(grant) = self else {
-            return Ok(());
+            return Ok(Caller::Reader);
         };
-        let told = serde_json::to_value(grant)
-            .map_err(|error| format!("this agent's grant could not be told: {error}"))?;
-        body.insert("agent".to_owned(), told);
+        let call = approvals::Call::new(body.get("verb"), body.get("args"));
+        let untold =
+            |error: serde_json::Error| format!("this agent's grant could not be told: {error}");
+        body.insert("agent".to_owned(), serde_json::to_value(grant).map_err(untold)?);
+        body.insert("call".to_owned(), serde_json::to_value(&call).map_err(untold)?);
         if let Some(thread) = &grant.thread {
             body.insert("thread".to_owned(), Value::from(thread.as_str()));
         }
-        Ok(())
+        Ok(Caller::Agent(Box::new(Grant { call: Some(call), ..Grant::clone(grant) })))
+    }
+    pub fn ended(&self, answered: &Answer) {
+        if let (Caller::Agent(grant), Answer::NeedsApproval { .. }) = (self, answered) {
+            if let Some(call) = &grant.call {
+                call.ended_asking();
+            }
+        }
     }
     pub fn thread(&self) -> Option<&str> {
         match self {
@@ -207,27 +217,25 @@ pub fn pair_client(app: &AppHandle, caller: &Caller, pair: &verbs::Pair) -> Answ
     let wait = Duration::from_millis(pair.wait_ms.unwrap_or(0)).min(LONGEST_PAIRING_WAIT);
     let started = Instant::now();
     loop {
-        if approvals::allowed(PAIRING, None, &key) {
+        let asking = approvals::Asking {
+            built_in: false,
+            agent: PAIRING,
+            name: &client,
+            category: Category::Pairing,
+            summary: client.clone(),
+            site: None,
+            tab: None,
+            key: key.clone(),
+            thread: None,
+            call: None,
+        };
+        if approvals::allowed(&asking) {
             return match state(app).grants.mint(app, &client, Grant::own) {
                 Ok((grant, token)) => Answer::ok(Paired { agent: grant.id, token }),
                 Err(why) => Answer::error(Code::Failed, why),
             };
         }
-        let asked = approvals::ask_unoffered(
-            app,
-            approvals::Unoffered::Pairing,
-            approvals::Asking {
-                built_in: false,
-                agent: PAIRING,
-                name: &client,
-                category: Category::Pairing,
-                summary: client.clone(),
-                site: None,
-                tab: None,
-                key: key.clone(),
-                thread: None,
-            },
-        );
+        let asked = approvals::ask_unoffered(app, approvals::Unoffered::Pairing, asking);
         if !matches!(asked, Answer::NeedsApproval { .. }) || started.elapsed() >= wait {
             return asked;
         }

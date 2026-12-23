@@ -28,6 +28,7 @@ fn a_call_reaches_the_window_as_the_agent_and_thread_its_token_holds_never_as_it
         "verb": "edit_note",
         "thread": "thread-b",
         "agent": { "id": "other", "built_in": true },
+        "call": "said",
     });
     let signed = |caller: &Caller| {
         let mut asked = said.clone();
@@ -40,8 +41,9 @@ fn a_call_reaches_the_window_as_the_agent_and_thread_its_token_holds_never_as_it
     let unbound = signed(&Caller::Agent(Box::new(Grant::own("contract-cc".into(), "CC"))));
     assert!(unbound.get("thread").is_none());
     assert_eq!(unbound["agent"]["id"], "contract-cc");
+    assert_ne!(unbound["call"], held["call"]);
     let reader = signed(&Caller::Reader);
-    assert!(reader.get("thread").is_none() && reader.get("agent").is_none());
+    assert!(["thread", "agent", "call"].iter().all(|name| reader.get(name).is_none()));
     assert_eq!(reader["verb"], "edit_note");
 }
 fn asked(grant: &Grant, heard: &mut Vec<Event>) -> Option<String> {

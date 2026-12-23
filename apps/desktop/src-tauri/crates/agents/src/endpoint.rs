@@ -268,9 +268,10 @@ pub fn dispatch(
     mut asked: serde_json::Value,
     eval: bool,
 ) -> (u16, String) {
-    if let Err(why) = caller.sign(&mut asked) {
-        return (500, refused(&why));
-    }
+    let caller = &match caller.sign(&mut asked) {
+        Ok(signed) => signed,
+        Err(why) => return (500, refused(&why)),
+    };
     if caller.withdrawn() {
         return (401, refused("that token is withdrawn"));
     }
@@ -288,6 +289,7 @@ pub fn dispatch(
             Ok(one) => crate::answer(app, caller, &session, one, args),
             Err(why) => crate::verbs::Answer::error(crate::verbs::Code::BadArguments, why),
         };
+        caller.ended(&answered);
         let text = serde_json::to_string(&answered).unwrap_or_else(|_| refused("no answer"));
         return (200, text);
     }
@@ -308,6 +310,7 @@ pub fn dispatch(
             Ok(text) => crate::verbs::Answer::from_window(text),
             Err(reason) => crate::verbs::Answer::error(crate::verbs::Code::Failed, reason.clone()),
         };
+        caller.ended(&answered);
         let tab = args.get("tab").and_then(serde_json::Value::as_str);
         crate::logged(app, caller, &session, &verb, tab, args.clone(), &answered, started);
     }
@@ -606,10 +609,10 @@ mod tests {
         let dispatch = source.split("pub fn dispatch(").nth(1).expect("dispatch");
         let body = &dispatch[dispatch.find(") -> (u16, String) {").expect("its body")..];
         let first = body.lines().nth(1).map(str::trim);
-        assert_eq!(first, Some("if let Err(why) = caller.sign(&mut asked) {"));
-        let second = body.lines().nth(4).map(str::trim);
+        assert_eq!(first, Some("let caller = &match caller.sign(&mut asked) {"));
+        let second = body.lines().nth(5).map(str::trim);
         assert_eq!(second, Some("if caller.withdrawn() {"));
-        let withdrawn = body.lines().nth(5).map(str::trim);
+        let withdrawn = body.lines().nth(6).map(str::trim);
         assert_eq!(withdrawn, Some("return (401, refused(\"that token is withdrawn\"));"));
     }
     use crate::grants::hex;

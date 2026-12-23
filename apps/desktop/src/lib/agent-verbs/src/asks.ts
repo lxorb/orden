@@ -40,6 +40,7 @@ export async function asked(
     key: keyOf(call),
     ...(site ? { site } : {}),
     ...(caller.thread ? { thread: caller.thread } : {}),
+    call: caller.call,
   }).catch((error: unknown) => ({ status: 'error', code: 'failed', message: String(error) }))
   return answered(said)
 }
