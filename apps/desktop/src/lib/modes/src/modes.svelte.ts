@@ -42,7 +42,7 @@ export const KEEP_YEAR = 365
 const KEEP_VERSIONS: readonly number[] = [KEEP_MONTH, KEEP_YEAR]
 export const REMIND_BEFORE: readonly number[] = [0, 5, 15, 30, 60, -1]
 export const WIDTHS = [32, 38, 42, 48, 50, 60, 80] as const
-export const LINE_HEIGHTS = [1.5, 1.62, 1.72, 1.85, 2] as const
+const LINE_HEIGHTS = [1.5, 1.62, 1.72, 1.85, 2] as const
 const STEPS: Record<'zoom' | 'width' | 'lineHeight', readonly number[]> = {
   zoom: ZOOM_STEPS,
   width: WIDTHS,

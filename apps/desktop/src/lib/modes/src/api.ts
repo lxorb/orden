@@ -6,7 +6,6 @@ export {
   INTERFACE_ZOOMS,
   KEEP_MONTH,
   KEEP_YEAR,
-  LINE_HEIGHTS,
   modes,
   type OpenCodeConfig,
   REMIND_BEFORE,
