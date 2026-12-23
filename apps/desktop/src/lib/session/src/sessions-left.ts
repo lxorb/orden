@@ -11,8 +11,8 @@ import {
   isNumber,
   isRecord,
 } from '../../platform/src/api'
-import { leftLately, ownSlot, sessionKeys, slotLock, slotOf, UNLOCKED } from './slot'
-import { keptSession } from './written'
+import { leftLately, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
+import { keysLeft, leftSession } from './written'
 import { mergedOver } from './unwritten'
 
 function parted(value: unknown, found: Draft[]): unknown {
@@ -71,9 +71,9 @@ export async function takeSessionsLeft(
   const telling = (await locksWork(locks)) ? locks : undefined
   const living = new Set((await livingWindows()).map(ownSlot))
   let waiting = false
-  for (const key of sessionKeys()) {
+  for (const key of await keysLeft(mine)) {
     const slot = slotOf(key)
-    if (slot === null || slot === mine || living.has(slot)) continue
+    if (slot === null || living.has(slot)) continue
     if (!telling && (mine !== 0 || slot < UNLOCKED)) continue
     if (leftLately(slot, localStorage, now)) {
       waiting = true
@@ -81,11 +81,13 @@ export async function takeSessionsLeft(
     }
     let working: Promise<void> = Promise.resolve()
     const work = async () => {
-      const drafts: Draft[] = []
-      const rest = parted(await keptSession(key), drafts)
+      const { session, lost, taken } = await leftSession(key)
+      const drafts = lost.flatMap((one) => readDraft(one) ?? [])
+      const rest = parted(session, drafts)
       if (drafts.length) await take(drafts)
       if (slot !== 0) forget(key)
-      else if (drafts.length && isRecord(rest)) keepJson(key, rest)
+      else if (!drafts.length || (isRecord(rest) && !keepJson(key, rest))) return
+      await taken()
     }
     if (telling) await ifFree(telling, slotLock(slot), () => (working = work()))
     else working = work()
