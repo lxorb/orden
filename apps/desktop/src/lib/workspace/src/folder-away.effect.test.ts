@@ -221,7 +221,7 @@ test('a waiting tab whose file was renamed is not closed for want of the old nam
   await workspace.arrived(A)
   expect(waiting()).toBe(0)
   expect(workspace.active).toMatchObject({ path: to, kind: 'note' })
-  expect(workspace.active?.note.latest).toBe(FILES[A])
+  expect(workspace.active?.note.text).toBe(FILES[A])
 })
 test('a tab whose file went while its folder was away goes once the folder is back', async () => {
   await startAway(A, B)
