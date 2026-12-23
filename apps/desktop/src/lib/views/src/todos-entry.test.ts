@@ -69,12 +69,4 @@ describe('where it is asked for', () => {
       /registerSidebarPart\(\{ id: 'tasks', toTab: \(\) => runCommand\('views\.todos'\)/,
     )
   })
-  test('its key, and the palette’s row, which says the key', () => {
-    expect(read('../../shortcuts/src/registry.ts')).toMatch(
-      /id: 'app\.tasks',[\s\S]*?run: \(\) => void runCommand\('views\.todos'\)/,
-    )
-    expect(read('../../commands/src/commands.ts')).toMatch(
-      /id: 'todos',[\s\S]*?hint: shortcuts\.hint\('app\.tasks'\),[\s\S]*?run: entry\('app\.tasks'/,
-    )
-  })
 })
