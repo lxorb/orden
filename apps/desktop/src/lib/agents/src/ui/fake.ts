@@ -23,7 +23,6 @@ export class FakeSource implements Source {
   readonly grants = new Grants({
     read: () => Promise.resolve(structuredClone(this.overview.agents)),
     write: () => Promise.reject(new Error('the panel writes no agent')),
-    mint: () => Promise.reject(new Error('the panel makes no agent')),
   })
   readonly asked: { command: string; args: unknown[] }[] = []
   readonly lines: Record<string, unknown>[] = []
