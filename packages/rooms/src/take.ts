@@ -139,7 +139,6 @@ export function rule(doc: Y.Doc, update: Uint8Array, origin: unknown): Uint8Arra
   try {
     const decided = doc.transact((turn) => {
       const ended = endedBy(doc, update, turn)
-      if (ended.length) turn.local = true
       stand(doc, ended)
       fill(doc, ended)
       return ended.length > 0
