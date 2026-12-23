@@ -694,6 +694,14 @@ describe("a space written out keeps each note's own metadata (#1210)", () => {
     expect(read('/picked/Disk/Work/Plan.md')).toBe('---\nicon: rocket\nicon-color: red\ncover: cat.png\n---\n# Plan\n')
     expect(read('/picked/Disk/Bare.md')).toBe('words\n')
   })
+  test('and a note that is not UTF-8 goes out byte for byte', async () => {
+    const { exportSpaceTo } = await import('./export')
+    const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
+    disk.dirs.add('/spaces/Disk')
+    disk.files.set('/spaces/Disk/Old.md', latin)
+    await exportSpaceTo('/spaces/Disk', 'Disk', '/picked', () => ({ icon: 'rocket' }))
+    expect(disk.files.get('/picked/Disk/Old.md')).toEqual(latin)
+  })
 })
 describe("a space written out for an agent's command (#1078)", () => {
   test('goes into the folder its path names, and the dialog is never shown', async () => {

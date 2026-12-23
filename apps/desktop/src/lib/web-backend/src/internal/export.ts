@@ -67,13 +67,19 @@ async function freeFolder(picked: string, name: string): Promise<string> {
 }
 type MetaOf = (path: string) => ItemMeta | null
 export type LeftOut = (path: string) => boolean
+const strict = new TextDecoder('utf-8', { fatal: true })
 async function bytesOut(file: { path: string; read: () => Promise<Uint8Array> }, metaOf: MetaOf) {
   const bytes = await file.read()
   if (!/\.(md|markdown)$/i.test(file.path)) return bytes
   const meta = metaOf(file.path)
   if (!meta) return bytes
   const { withOwnKeys } = await import('@orden/scan/own-keys')
-  const text = new TextDecoder().decode(bytes)
+  let text: string
+  try {
+    text = strict.decode(bytes)
+  } catch {
+    return bytes
+  }
   const written = withOwnKeys(text, meta)
   return written === text ? bytes : new TextEncoder().encode(written)
 }
