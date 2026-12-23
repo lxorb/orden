@@ -1,27 +1,22 @@
 import { account } from './account.svelte'
-import { heardSettings, SETTINGS_HEARD } from './account-owed'
+import { heardSettings, said, SETTINGS_HEARD } from './account-owed'
 import { type By, request } from './client'
 import type { AccountSettings, KeyState } from './routes'
 import { isRecord, amend } from '../../platform/src/api'
 
-const ordered = (_: string, one: unknown) =>
-  isRecord(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => a.localeCompare(b))) : one
-const textOf = (value: unknown): string | undefined => JSON.stringify(value, ordered)
 function joined(mine: unknown[], base: unknown[], theirs: unknown[]) {
-  const ours = mine.map(textOf)
-  const was = base.map(textOf)
-  const held = theirs.map(textOf)
+  const ours = mine.map(said)
+  const was = base.map(said)
+  const held = theirs.map(said)
   return [
     ...theirs.filter((_, at) => !was.includes(held[at]) || ours.includes(held[at])),
     ...mine.filter((_, at) => !was.includes(ours[at]) && !held.includes(ours[at])),
   ]
 }
 function merged(mine: unknown, base: unknown, theirs: unknown): unknown {
-  if (textOf(mine) === textOf(base)) return theirs
+  if (said(mine) === said(base)) return theirs
   if (isRecord(mine) && isRecord(base) && isRecord(theirs)) {
-    const changed = [...Object.keys(base), ...Object.keys(mine)].filter(
-      (key) => textOf(mine[key]) !== textOf(base[key]),
-    )
+    const changed = [...Object.keys(base), ...Object.keys(mine)].filter((key) => said(mine[key]) !== said(base[key]))
     return Object.fromEntries([
       ...Object.entries(theirs).filter(([key]) => !changed.includes(key)),
       ...Object.entries(mine).filter(([key]) => changed.includes(key)),
@@ -37,7 +32,6 @@ function heard(settings: AccountSettings): void {
 }
 
 type Name = keyof AccountSettings
-const said = (value: unknown) => JSON.stringify(value)
 const shaped = (value: unknown) => Array.isArray(value) || isRecord(value)
 export function settingMerged(name: Name, base: unknown, mine: unknown, theirs: unknown): unknown {
   const read = (value: unknown) => (name === 'hiddenKinds' && value === null ? [] : value)

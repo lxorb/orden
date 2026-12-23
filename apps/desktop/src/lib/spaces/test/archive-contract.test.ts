@@ -29,13 +29,17 @@ const workspace = vi.hoisted(() => {
   }
   return held
 })
-const server: { settings: Record<string, unknown>; sent: Record<string, unknown>[]; offline: boolean } = {
-  settings: {},
-  sent: [],
+const server = {
+  settings: {} as Record<string, unknown>,
+  sent: [] as Record<string, unknown>[],
   offline: false,
+  refused: 0,
 }
 vi.stubGlobal('fetch', (_url: string, init: { method?: string; body?: string } = {}) => {
-  if (server.offline) return Promise.reject(new TypeError('offline'))
+  if (server.offline) {
+    server.refused++
+    return Promise.reject(new TypeError('offline'))
+  }
   if (init.method === 'PATCH') {
     const body = JSON.parse(init.body ?? '{}') as Record<string, unknown>
     server.sent.push(body)
@@ -67,6 +71,7 @@ async function archivedOffline(): Promise<void> {
   server.offline = true
   const three = workspace.spaces[2]
   if (three) await archive.archiveSpace(three)
+  await vi.waitFor(() => expect(server.refused).toBe(1))
   server.offline = false
 }
 beforeEach(() => {
@@ -77,6 +82,7 @@ beforeEach(() => {
   server.settings = {}
   server.sent.length = 0
   server.offline = false
+  server.refused = 0
   store.mapped = true
 })
 describe('a space archived on one device', () => {
@@ -85,6 +91,7 @@ describe('a space archived on one device', () => {
     await archive.listed()
     await vi.waitFor(() => expect(server.sent.at(-1)?.archivedSpaces).toEqual(['id-Two', 'id-Three']))
     workspace.spaces = [...workspace.spaces, space('Two')]
+    await archive.listed()
     await vi.waitFor(() => expect(archive.archivedSpaces().map((one) => one.name)).toEqual(['Three', 'Two']))
   })
   test('nor after a reload that heard the other device first while this one still owed its own', async () => {

@@ -16,9 +16,9 @@ vi.mock('../../accounts/src/client', () => ({
 vi.stubGlobal('localStorage', memoryStorage())
 const { hush, WEEKDAYS } = await import('./hush.svelte')
 describe('hush', () => {
-  it('keeps hours that read, and null for every hour', () => {
+  it('keeps hours that read, and null for every hour', async () => {
     hush.setHours({ days: WEEKDAYS, from: 540, to: 1080 })
-    expect(saved.at(-1)).toEqual({ chatHours: { days: WEEKDAYS, from: 540, to: 1080 } })
+    await vi.waitFor(() => expect(saved.at(-1)).toEqual({ chatHours: { days: WEEKDAYS, from: 540, to: 1080 } }))
     hush.setHours({ days: [9], from: 0, to: 0 })
     expect(hush.hours).toEqual({ days: WEEKDAYS, from: 540, to: 1080 })
     hush.setHours(null)
