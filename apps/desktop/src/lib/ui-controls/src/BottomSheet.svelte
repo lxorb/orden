@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { type Snippet, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fade, fly } from '../../platform/src/api'
-  import { layer } from '../../ui-kit/src/api'
+  import { layer, overlays } from '../../ui-kit/src/api'
   import { pullsAway } from './sheet-pull'
   import { trap } from './trap'
 
@@ -13,12 +13,21 @@
     lands = false,
     children,
   }: { open: boolean; label: string; onclose: () => void; lands?: boolean; children: Snippet } = $props()
-  $effect(() => layer(open, onclose))
+  let sheet = $state<HTMLElement>()
+  $effect(() =>
+    layer(
+      open,
+      onclose,
+      undefined,
+      untrack(() => overlays.opener(sheet)),
+    ),
+  )
 </script>
 
 {#if open}
   <div class="orden-scrim shade" aria-hidden="true" transition:fade={{ duration: dur(130) }} onclick={onclose}></div>
   <div
+    bind:this={sheet}
     class="sheet"
     role="dialog"
     aria-modal="true"
