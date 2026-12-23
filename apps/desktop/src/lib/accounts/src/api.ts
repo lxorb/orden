@@ -19,7 +19,7 @@ export type {
   SpaceFile,
   SpaceRole,
 } from './routes'
-export { account, GUEST_WAS } from './account.svelte'
+export { account, GUEST_WAS, whenSignedIn } from './account.svelte'
 export { AccountOwed, heardSettings } from './account-owed'
 export { readableSize, usage } from './usage.svelte'
 export {

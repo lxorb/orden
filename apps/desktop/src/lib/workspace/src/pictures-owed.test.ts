@@ -8,7 +8,12 @@ interface Who {
 const state = vi.hoisted(() => {
   const account: Who = { me: 't', user: { id: 'u' } }
   const puts: unknown[] = []
-  return { account, puts, put: (..._args: unknown[]): Promise<unknown> => new Promise(() => undefined) }
+  return {
+    account,
+    puts,
+    signed: (): void => undefined,
+    put: (..._args: unknown[]): Promise<unknown> => new Promise(() => undefined),
+  }
 })
 vi.mock('../../accounts/src/api', () => {
   class ApiError extends Error {
@@ -29,6 +34,10 @@ vi.mock('../../accounts/src/api', () => {
     },
     ApiError,
     usage: { refresh: () => Promise.resolve() },
+    whenSignedIn: (run: () => void) => {
+      state.signed = run
+      if (state.account.me) run()
+    },
   }
 })
 const bytes = (fill: number) => new Uint8Array([fill, fill, fill]).buffer
@@ -40,6 +49,11 @@ const fresh = async () => {
     platform: await import('../../platform/src/images'),
     api: await import('../../accounts/src/api'),
   }
+}
+const started = async () => {
+  const all = await fresh()
+  await all.owing.carryOwed()
+  return all
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 const putsOf = (hash: string) => state.puts.filter((one) => one === hash).length
@@ -63,7 +77,7 @@ describe('a picture inserted while signed in', () => {
   })
   test('is tried again after a failed upload, with a quiet note on it until it lands', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { owing, platform } = await fresh()
+    const { owing, platform } = await started()
     const hash = 'b2'.repeat(32)
     const address = `https://orden.so/i/${hash}.png`
     state.put = () => Promise.reject(new Error('Failed to fetch'))
@@ -80,6 +94,21 @@ describe('a picture inserted while signed in', () => {
     const again = await fresh()
     await again.owing.carryOwed()
     expect(again.platform.heldPicture(address)).toBeNull()
+  })
+  test('whose retry fell while signed out is tried again on signing in', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { owing, platform } = await started()
+    const hash = '18'.repeat(32)
+    state.put = () => Promise.reject(new Error('Failed to fetch'))
+    await owing.oweLanded(owed(hash))
+    state.account.me = null
+    await vi.advanceTimersByTimeAsync(600_000)
+    const puts = putsOf(hash)
+    state.put = () => Promise.resolve({ hash, stored: true })
+    state.account.me = 'again'
+    state.signed()
+    await vi.waitFor(() => expect(putsOf(hash)).toBe(puts + 1))
+    await vi.waitFor(() => expect(platform.pictureNote(platform.imageUrl(`/i/${hash}.png`))).toBeNull())
   })
   test('says the storage is full when the account turns it down for space', async () => {
     const { owing, platform, api } = await fresh()
@@ -132,7 +161,7 @@ describe('a picture an agent adds', () => {
   })
   test('is answered as not landed when the upload fails, and is still owed', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { owing } = await fresh()
+    const { owing } = await started()
     const hash = '07'.repeat(32)
     state.put = () => Promise.reject(new Error('Failed to fetch'))
     expect(await owing.oweLanded(owed(hash))).toBe(false)

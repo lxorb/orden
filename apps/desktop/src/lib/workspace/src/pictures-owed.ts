@@ -1,5 +1,5 @@
 import { unawaited } from '@orden/contracts'
-import { account, api, ApiError, type SignIn, usage } from '../../accounts/src/api'
+import { account, api, ApiError, type SignIn, usage, whenSignedIn } from '../../accounts/src/api'
 import { heldDatabase } from '../../held-database/src/api'
 import { holdPicture, markPicture, picturesMoved } from '../../platform/src/api'
 
@@ -17,9 +17,10 @@ const database = heldDatabase('orden-pictures-owed', 1, (request) => {
 const WAITS = [2_000, 10_000, 30_000, 120_000, 600_000]
 export const NOT_YET = 'Not uploaded yet. Orden keeps trying.'
 export const FULL = 'Not uploaded, your storage is full. Orden keeps trying.'
-const tries = new Map<string, number>()
+const owing = new Map<string, Owed>()
 const going = new Map<string, Promise<boolean>>()
-const waiting = new Map<string, ReturnType<typeof setTimeout>>()
+let waits = 0
+let clock: ReturnType<typeof setTimeout> | undefined
 let resumed: Promise<void> | null = null
 function done<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -30,7 +31,10 @@ function done<T>(request: IDBRequest<T>): Promise<T> {
 async function owedStore(mode: IDBTransactionMode): Promise<IDBObjectStore> {
   return (await database.transaction(STORE, mode)).objectStore(STORE)
 }
-const held = (one: Owed) => holdPicture(one.hash, new Blob([one.bytes], { type: one.type }))
+function hold(one: Owed): void {
+  owing.set(one.hash, one)
+  holdPicture(one.hash, new Blob([one.bytes], { type: one.type }))
+}
 async function everyOwed(): Promise<Owed[]> {
   try {
     return await done((await owedStore('readonly')).getAll() as IDBRequest<Owed[]>)
@@ -66,41 +70,38 @@ function carry(one: Owed): Promise<boolean> {
   return trip
 }
 async function upload(one: Owed, me: SignIn): Promise<boolean> {
-  clearTimeout(waiting.get(one.hash))
   try {
     await api.putBlob(me, one.hash, one.type, one.bytes, {}, one.space)
-    tries.delete(one.hash)
+    owing.delete(one.hash)
     markPicture(one.hash, null)
     await write((store) => store.delete(one.hash))
     unawaited(usage.refresh())
     return true
   } catch (error) {
-    const tried = (tries.get(one.hash) ?? 0) + 1
-    tries.set(one.hash, tried)
     const full = isFull(error)
     markPicture(one.hash, full ? FULL : NOT_YET)
     if (full) unawaited(usage.refresh())
-    const wait = WAITS[Math.min(tried, WAITS.length) - 1] ?? 600_000
-    const later = setTimeout(() => void carry(one), wait)
-    waiting.set(one.hash, later)
+    clearTimeout(clock)
+    clock = setTimeout(() => carryAll(waits + 1), WAITS[Math.min(waits, WAITS.length - 1)])
     return false
   }
 }
-async function again(): Promise<void> {
-  for (const one of await everyOwed()) unawaited(carry(one))
+function carryAll(waited = 0): void {
+  waits = waited
+  for (const one of owing.values()) unawaited(carry(one))
 }
 export function carryOwed(): Promise<void> {
   resumed ??= (async () => {
-    if ('addEventListener' in globalThis) globalThis.addEventListener('online', () => void again())
     const owed = await everyOwed()
-    for (const one of owed) held(one)
+    for (const one of owed) hold(one)
     if (owed.length) picturesMoved()
-    for (const one of owed) unawaited(carry(one))
+    if ('addEventListener' in globalThis) globalThis.addEventListener('online', () => carryAll())
+    whenSignedIn(() => carryAll())
   })()
   return resumed
 }
 function kept(one: Owed): Promise<boolean> {
-  held(one)
+  hold(one)
   void carryOwed()
   return write((store) => store.put(one))
 }
