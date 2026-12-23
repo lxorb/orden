@@ -26,7 +26,7 @@ impl Client {
                 .filter(|one| !one.is_empty())
         };
         let own = said("name");
-        let key = own.as_deref().map(file_name).unwrap_or_default();
+        let key = orden_base::letters::dashed(own.as_deref().unwrap_or_default(), 48);
         let key = if key.is_empty() { "agent".to_owned() } else { key };
         let known = KNOWN
             .iter()
@@ -35,20 +35,6 @@ impl Client {
         let name = said("title").or(known).or(own).unwrap_or_else(|| "An agent".to_owned());
         Client { key, name: name.chars().take(LONGEST_NAME).collect() }
     }
-}
-fn file_name(name: &str) -> String {
-    let mut key = String::new();
-    for one in name.chars().flat_map(char::to_lowercase) {
-        if one.is_ascii_alphanumeric() {
-            key.push(one);
-        } else if !key.is_empty() && !key.ends_with('-') {
-            key.push('-');
-        }
-        if key.len() >= 48 {
-            break;
-        }
-    }
-    key.trim_end_matches('-').to_owned()
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {

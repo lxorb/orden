@@ -630,19 +630,8 @@ fn carry(file: &mut File) {
     (file.chats, file.helpers, file.orden) = (true, true, true);
 }
 fn free_id(client: &str, taken: &[&str]) -> String {
-    let mut stem = String::new();
-    for one in client.chars().flat_map(char::to_lowercase) {
-        if one.is_ascii_alphanumeric() {
-            stem.push(one);
-        } else if !stem.is_empty() && !stem.ends_with('-') {
-            stem.push('-');
-        }
-        if stem.len() >= 32 {
-            break;
-        }
-    }
-    let stem = stem.trim_end_matches('-');
-    let stem = if stem.is_empty() { "agent" } else { stem };
+    let stem = orden_base::letters::dashed(client, 32);
+    let stem = if stem.is_empty() { "agent" } else { &stem };
     let kept = format!("agent-{stem}");
     let built_in = |prefix: &str| stem == prefix.trim_end_matches('-') || stem.starts_with(prefix);
     let stem = if built_in(BUILT_IN) { kept.as_str() } else { stem };

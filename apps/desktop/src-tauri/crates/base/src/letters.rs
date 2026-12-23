@@ -106,6 +106,20 @@ pub fn within(text: &str, bytes: usize) -> &str {
 pub fn shortened(text: &str, letters: usize) -> Option<&str> {
     text.char_indices().nth(letters).and_then(|(end, _)| text.get(..end))
 }
+pub fn dashed(name: &str, most: usize) -> String {
+    let mut out = String::new();
+    for one in name.chars().flat_map(char::to_lowercase) {
+        if one.is_ascii_alphanumeric() {
+            out.push(one);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= most {
+            break;
+        }
+    }
+    out.trim_end_matches('-').to_owned()
+}
 pub fn plain_name(said: &str) -> String {
     said.chars()
         .filter(|one| !is_format(*one))
