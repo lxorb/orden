@@ -1,32 +1,8 @@
 import { expect, test, vi } from 'vitest'
-import '../test/storage'
+import { settle } from '../../../../test/effects/settle'
+import { server } from '../test/server'
 
-const server = vi.hoisted(() => ({
-  stored: {},
-  puts: [] as { body: unknown; land: () => void }[],
-  holdGet: false,
-  gets: [] as (() => void)[],
-}))
-vi.mock('../../accounts/src/api', () => ({
-  account: { signIn: 'token', user: { id: 'u1' } },
-  request: (_path: string, options: { method?: string; body?: unknown } = {}) => {
-    if (options.method === 'PUT') {
-      return new Promise((resolve) => {
-        const body = options.body as { protected: Record<string, unknown> }
-        server.puts.push({
-          body,
-          land: () => {
-            server.stored = { s1: body.protected }
-            resolve({ password: null, spaces: server.stored })
-          },
-        })
-      })
-    }
-    const snapshot = { password: null, spaces: server.stored }
-    if (server.holdGet) return new Promise((go) => server.gets.push(() => go(snapshot)))
-    return Promise.resolve(snapshot)
-  },
-}))
+vi.mock('../../accounts/src/api', async () => (await import('../test/server')).accounts)
 vi.mock('@orden/contracts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@orden/contracts')>()),
   syncStore: () => ({ remoteIdFor: () => 's1' }),
@@ -45,15 +21,12 @@ const second = {
 const ROOT = '/space'
 const DIARY = `${ROOT}/Diary.md`
 const PAIRS = [{ root: ROOT, spaceId: 's1' }]
-const settle = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((go) => setTimeout(go, 0))
-}
 const told = () => page.dispatchEvent(Object.assign(new Event('storage'), { key: main.STORAGE_KEY }))
 test('a pull another window’s push overtook keeps the lock that push landed', async () => {
   expect(main.protection).not.toBe(second.protection)
   await main.pulled('token' as never, 'u1', PAIRS)
   await settle()
-  server.holdGet = true
+  server.holds.add('GET').add('PUT')
   const pulling = main.pulled('token' as never, 'u1', PAIRS)
   await settle()
   second.protection.set(ROOT, DIARY, 'password')

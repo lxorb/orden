@@ -1,50 +1,19 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import '../test/storage'
+import { settle } from '../../../../test/effects/settle'
+import { server } from '../test/server'
 
-const server = vi.hoisted(() => ({
-  stored: {},
-  puts: [] as { body: unknown; land: (answer?: unknown) => void; fail: () => void }[],
-  holdGet: false,
-  gets: [] as (() => void)[],
-}))
-vi.mock('../../accounts/src/api', () => ({
-  account: { signIn: 'token', user: { id: 'u1' } },
-  request: (_path: string, options: { method?: string; body?: unknown } = {}) => {
-    if (options.method === 'PUT') {
-      return new Promise((resolve, reject) => {
-        const body = options.body as { protected: unknown }
-        server.puts.push({
-          body,
-          land: (answer?: unknown) => {
-            server.stored = { s1: body.protected }
-            resolve(answer ?? {})
-          },
-          fail: () => reject(new Error('offline')),
-        })
-      })
-    }
-    const snapshot = { password: null, spaces: server.stored }
-    if (server.holdGet) return new Promise((go) => server.gets.push(() => go(snapshot)))
-    return Promise.resolve(snapshot)
-  },
-}))
-vi.mock('@orden/contracts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/contracts')>()),
-  syncStore: () => ({ remoteIdFor: () => 's1' }),
-}))
+vi.mock('../../accounts/src/api', async () => (await import('../test/server')).accounts)
 const { protection } = await import('./protection.svelte')
 const { pulled } = await import('./synced')
 const ROOT = '/space'
 const PAIRS = [{ root: ROOT, spaceId: 's1' }]
-const settle = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((go) => setTimeout(go, 0))
-}
 beforeEach(async () => {
   await protection.forget(ROOT)
-  server.stored = {}
+  server.spaces = {}
   server.puts = []
   server.gets = []
-  server.holdGet = false
+  server.holds.clear()
+  server.holds.add('PUT')
   await pulled('token' as never, 'u1', PAIRS)
   await settle()
 })
@@ -82,7 +51,7 @@ describe('the locks a space sends the account', () => {
     await pulling
   })
   test('are not taken back by a pull the account answered before the push landed', async () => {
-    server.holdGet = true
+    server.holds.add('GET')
     const pulling = pulled('token' as never, 'u1', PAIRS)
     await settle()
     protection.set(ROOT, `${ROOT}/Diary.md`, 'password')
@@ -95,7 +64,7 @@ describe('the locks a space sends the account', () => {
     expect(protection.locked(`${ROOT}/Diary.md`)).toBe(true)
   })
   test('carry what the account last held, and take the map it merged them into', async () => {
-    server.stored = { s1: { 'Plans.md': 'password' } }
+    server.spaces = { s1: { 'Plans.md': 'password' } }
     await pulled('token' as never, 'u1', PAIRS)
     await settle()
     protection.set(ROOT, `${ROOT}/Taxes.md`, 'password')
@@ -105,7 +74,8 @@ describe('the locks a space sends the account', () => {
       base: { 'Plans.md': 'password' },
     })
     const merged = { 'Plans.md': 'password', 'Diary.md': 'device', 'Taxes.md': 'password' }
-    server.puts.at(-1)?.land({ password: null, spaces: { s1: merged } })
+    server.spaces = { s1: { 'Plans.md': 'password', 'Diary.md': 'device' } }
+    server.puts.at(-1)?.land()
     await settle()
     expect(protection.ways(ROOT)).toEqual(merged)
     protection.set(ROOT, `${ROOT}/Plans.md`, null)
