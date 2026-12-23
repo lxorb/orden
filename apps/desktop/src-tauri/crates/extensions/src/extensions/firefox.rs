@@ -1,12 +1,14 @@
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use base64::Engine as _;
-use orden_base::paths::write_into_draft;
-use serde::Serialize;
+use base64::prelude::{Engine as _, BASE64_STANDARD};
+use orden_base::paths::{at_most, made, write_into_draft};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest as _, Sha256};
+use tauri::Url;
+
+use super::manifest::{list, picture, words};
 
 const FOLDER: &str = "orden";
 const FIREFOX_JS: &str = include_str!("firefox/firefox.js");
@@ -21,8 +23,7 @@ const FIREFOX_VERSION: &str = "140.0";
 const MOST_READ: u64 = 64 * 1024 * 1024;
 const ED25519_SPKI: [u8; 12] =
     [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gaps {
     pub said: Vec<String>,
     pub apis: Vec<String>,
@@ -32,22 +33,16 @@ impl Gaps {
         self.said.is_empty() && self.apis.is_empty()
     }
     fn say(&mut self, what: &str) {
-        if !self.said.iter().any(|one| one == what) {
-            self.said.push(what.to_owned());
-        }
+        add(&mut self.said, what);
     }
     fn api(&mut self, what: &str) {
-        if !self.apis.iter().any(|one| one == what) {
-            self.apis.push(what.to_owned());
-        }
+        add(&mut self.apis, what);
     }
 }
 pub fn id_and_key(guid: &str) -> (String, String) {
     let seed = Sha256::digest(format!("orden firefox add-on\0{guid}"));
-    let mut key = ED25519_SPKI.to_vec();
-    key.extend_from_slice(&seed);
-    let id = super::link::id_of(&Sha256::digest(&key)[..16]);
-    (id, base64::engine::general_purpose::STANDARD.encode(&key))
+    let key = [&ED25519_SPKI[..], &seed[..]].concat();
+    (super::crx::id_of_key(&key), BASE64_STANDARD.encode(&key))
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Background {
@@ -63,174 +58,122 @@ pub struct Translated {
     background: Option<Background>,
 }
 pub fn translate(firefox: &Value, key: &str) -> Translated {
-    let empty = Map::new();
-    let source = firefox.as_object().unwrap_or(&empty);
-    let mut out = Map::new();
     let mut gaps = Gaps::default();
-    let mut layer = Map::new();
-    layer.insert("firefox".into(), json!(FIREFOX_VERSION));
-    for (field, value) in source {
-        if !TAKEN.contains(&field.as_str()) && !DROPPED.contains(&field.as_str()) {
-            out.insert(field.clone(), value.clone());
-        }
-    }
-    out.insert("manifest_version".into(), json!(3));
-    out.insert("key".into(), json!(key));
-    let version = source.get("version").and_then(Value::as_str).unwrap_or("0");
+    let version = firefox["version"].as_str().unwrap_or("0");
     let chromium = chromium_version(version);
-    if chromium != version && !source.contains_key("version_name") {
-        out.insert("version_name".into(), json!(version));
+    let icons = drawable(&firefox["icons"]);
+    let action = there(&firefox["action"]).or(there(&firefox["browser_action"]));
+    let page_action = there(&firefox["page_action"]);
+    if action.is_some() && page_action.is_some() {
+        gaps.api("pageAction");
     }
-    out.insert("version".into(), json!(chromium));
-    if let Some(icons) = source.get("icons").and_then(drawable) {
-        if let Some(icon) = largest(&icons) {
-            layer.insert("icon".into(), json!(icon));
-        }
-        out.insert("icons".into(), icons);
-    }
-    pages_of(source, &mut out, &mut layer, &mut gaps);
-    let background = background_of(source.get("background"));
-    permissions_of(source, background.as_ref(), &mut out, &mut gaps);
-    match &background {
-        Some(Background::Page(page)) => {
-            layer.insert("background".into(), json!(page));
-            out.insert("background".into(), json!({ "service_worker": "orden/host.js" }));
-        }
-        Some(Background::Scripts(scripts, _)) => {
-            layer.insert("background".into(), json!(BACKGROUND_PAGE));
-            layer.insert("scripts".into(), json!(scripts));
-            out.insert("background".into(), json!({ "service_worker": "orden/host.js" }));
-        }
-        Some(Background::Worker(_, module)) => {
-            let mut worker = Map::new();
-            worker.insert("service_worker".into(), json!("orden/worker.js"));
-            if *module {
-                worker.insert("type".into(), json!("module"));
-            }
-            out.insert("background".into(), Value::Object(worker));
-        }
-        None => {}
-    }
-    if let Some(scripts) = source.get("content_scripts").and_then(Value::as_array) {
-        let scripts: Vec<Value> = scripts.iter().filter_map(content_script).collect();
-        if !scripts.is_empty() {
-            out.insert("content_scripts".into(), Value::Array(scripts));
-        }
-    }
-    if let Some(resources) = source.get("web_accessible_resources").and_then(Value::as_array) {
-        let resources = accessible(resources);
-        if !resources.is_empty() {
-            out.insert("web_accessible_resources".into(), Value::Array(resources));
-        }
-    }
-    if let Some(policy) = source.get("content_security_policy") {
-        let said = match policy {
-            Value::String(one) => one.as_str(),
-            other => other.get("extension_pages").and_then(Value::as_str).unwrap_or_default(),
-        };
-        if said.contains("'wasm-unsafe-eval'") {
-            out.insert(
-                "content_security_policy".into(),
-                json!({ "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" }),
-            );
-        }
-    }
-    if let Some(commands) = source.get("commands").and_then(Value::as_object) {
-        out.insert("commands".into(), Value::Object(shortcuts(commands)));
-    }
-    Translated { manifest: Value::Object(out), layer: Value::Object(layer), gaps, background }
-}
-fn pages_of(
-    source: &Map<String, Value>,
-    out: &mut Map<String, Value>,
-    layer: &mut Map<String, Value>,
-    gaps: &mut Gaps,
-) {
-    let browser_action = source.get("action").or_else(|| source.get("browser_action"));
-    let page_action = source.get("page_action");
-    if let Some(action) = browser_action.or(page_action) {
-        out.insert("action".into(), button(action));
-        if browser_action.is_none() {
-            layer.insert("pageAction".into(), json!("action"));
-        } else if page_action.is_some() {
-            gaps.api("pageAction");
-        }
-    }
-    if let Some(options) = source.get("options_ui").and_then(Value::as_object) {
-        let mut kept = Map::new();
-        if let Some(page) = options.get("page").and_then(Value::as_str) {
-            kept.insert("page".into(), json!(relative(page)));
-        }
-        if let Some(open) = options.get("open_in_tab") {
-            kept.insert("open_in_tab".into(), open.clone());
-        }
-        out.insert("options_ui".into(), Value::Object(kept));
-    }
-    if let Some(sidebar) = source.get("sidebar_action").and_then(Value::as_object) {
-        if let Some(panel) = sidebar.get("default_panel").and_then(Value::as_str) {
-            layer.insert("sidebar".into(), json!(relative(panel)));
-        }
-        if let Some(title) = sidebar.get("default_title").and_then(Value::as_str) {
-            layer.insert("sidebarTitle".into(), json!(title));
-        }
+    let (options, sidebar) = (&firefox["options_ui"], &firefox["sidebar_action"]);
+    if sidebar.is_object() {
         gaps.say("sidebar");
     }
-}
-fn permissions_of(
-    source: &Map<String, Value>,
-    background: Option<&Background>,
-    out: &mut Map<String, Value>,
-    gaps: &mut Gaps,
-) {
-    let (mut permissions, mut hosts) = split(source.get("permissions"), gaps);
-    let (optional, mut optional_hosts) = split(source.get("optional_permissions"), gaps);
-    hosts.extend(patterns(source.get("host_permissions")));
-    optional_hosts.extend(patterns(source.get("optional_host_permissions")));
-    let mut layered = vec!["scripting", "storage"];
-    if matches!(background, Some(Background::Page(_) | Background::Scripts(..))) {
-        layered.push("offscreen");
-    }
-    for one in layered {
-        if !permissions.iter().any(|held| held == one) {
-            permissions.push(one.to_owned());
+    let background = background_of(&firefox["background"]);
+    let host = Some(json!({ "service_worker": "orden/host.js" }));
+    let (worker, page, scripts) = match &background {
+        None => (None, None, None),
+        Some(Background::Page(page)) => (host, Some(page.as_str()), None),
+        Some(Background::Scripts(scripts, _)) => (host, Some(BACKGROUND_PAGE), Some(scripts)),
+        Some(Background::Worker(_, module)) => {
+            let kind = module.then(|| json!("module"));
+            let worker = [("service_worker", Some(json!("orden/worker.js"))), ("type", kind)];
+            (Some(object(worker)), None, None)
+        }
+    };
+    let (mut permissions, mut hosts) = split(&firefox["permissions"], &mut gaps);
+    let (mut optional, mut optional_hosts) = split(&firefox["optional_permissions"], &mut gaps);
+    for (hosts, more) in [
+        (&mut hosts, &firefox["host_permissions"]),
+        (&mut optional_hosts, &firefox["optional_host_permissions"]),
+    ] {
+        for one in patterns(more) {
+            add(hosts, &one);
         }
     }
-    let optional: Vec<String> = optional
-        .into_iter()
-        .filter(|one| !permissions.contains(one) && !NEVER_OPTIONAL.contains(&one.as_str()))
-        .collect();
-    out.insert("permissions".into(), json!(permissions));
-    if !hosts.is_empty() {
-        out.insert("host_permissions".into(), json!(unique(hosts)));
+    for one in ["scripting", "storage"].into_iter().chain(page.map(|_| "offscreen")) {
+        add(&mut permissions, one);
     }
-    if !optional.is_empty() {
-        out.insert("optional_permissions".into(), json!(optional));
+    optional.retain(|one| !permissions.contains(one) && !NEVER_OPTIONAL.contains(&one.as_str()));
+    let policy = &firefox["content_security_policy"];
+    let policy = policy.as_str().or(policy["extension_pages"].as_str()).unwrap_or_default();
+    let policy = policy.contains("'wasm-unsafe-eval'").then(
+        || json!({ "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" }),
+    );
+    let layer = object([
+        ("firefox", Some(json!(FIREFOX_VERSION))),
+        ("icon", icons.as_ref().and_then(picture).map(Value::String)),
+        ("pageAction", page_action.filter(|_| action.is_none()).map(|_| json!("action"))),
+        ("sidebar", path(&sidebar["default_panel"])),
+        ("sidebarTitle", sidebar["default_title"].as_str().map(Value::from)),
+        ("background", page.map(Value::from)),
+        ("scripts", scripts.map(|scripts| json!(scripts))),
+    ]);
+    let mut out = firefox.as_object().cloned().unwrap_or_default();
+    out.retain(|field, _| !DROPPED.contains(&field.as_str()));
+    if chromium != version && !out.contains_key("version_name") {
+        out.insert("version_name".into(), json!(version));
     }
-    if !optional_hosts.is_empty() {
-        out.insert("optional_host_permissions".into(), json!(unique(optional_hosts)));
+    let manifest = with(
+        out,
+        [
+            ("manifest_version", Some(json!(3))),
+            ("key", Some(json!(key))),
+            ("version", Some(json!(chromium))),
+            ("icons", icons),
+            ("action", action.or(page_action).map(button)),
+            (
+                "options_ui",
+                options.is_object().then(|| {
+                    let tab = there(&options["open_in_tab"]).cloned();
+                    object([("page", path(&options["page"])), ("open_in_tab", tab)])
+                }),
+            ),
+            ("background", worker),
+            ("permissions", Some(json!(permissions))),
+            ("host_permissions", listed(hosts)),
+            ("optional_permissions", listed(optional)),
+            ("optional_host_permissions", listed(optional_hosts)),
+            (
+                "content_scripts",
+                listed(list(&firefox["content_scripts"]).filter_map(content_script).collect()),
+            ),
+            ("web_accessible_resources", listed(accessible(&firefox["web_accessible_resources"]))),
+            ("content_security_policy", policy),
+            ("commands", firefox["commands"].as_object().map(shortcuts)),
+        ],
+    );
+    Translated { manifest, layer, gaps, background }
+}
+fn with<const N: usize>(mut out: Map<String, Value>, set: [(&str, Option<Value>); N]) -> Value {
+    for (field, value) in set {
+        match value {
+            Some(value) => out.insert(field.to_owned(), value),
+            None => out.remove(field),
+        };
+    }
+    Value::Object(out)
+}
+fn object<const N: usize>(fields: [(&str, Option<Value>); N]) -> Value {
+    with(Map::new(), fields)
+}
+fn there(value: &Value) -> Option<&Value> {
+    Some(value).filter(|value| !value.is_null())
+}
+fn listed<T: Serialize>(all: Vec<T>) -> Option<Value> {
+    (!all.is_empty()).then(|| json!(all))
+}
+fn add(all: &mut Vec<String>, one: &str) {
+    if !all.iter().any(|held| held == one) {
+        all.push(one.to_owned());
     }
 }
-const TAKEN: [&str; 18] = [
-    "manifest_version",
-    "key",
-    "version",
-    "icons",
-    "action",
+const DROPPED: [&str; 15] = [
     "browser_action",
     "page_action",
-    "options_ui",
     "sidebar_action",
-    "permissions",
-    "optional_permissions",
-    "host_permissions",
-    "optional_host_permissions",
-    "background",
-    "content_scripts",
-    "web_accessible_resources",
-    "content_security_policy",
-    "commands",
-];
-const DROPPED: [&str; 12] = [
     "browser_specific_settings",
     "applications",
     "developer",
@@ -276,10 +219,9 @@ const NEVER_OPTIONAL: [&str; 9] = [
     "ttsEngine",
     "wallpaper",
 ];
-fn split(list: Option<&Value>, gaps: &mut Gaps) -> (Vec<String>, Vec<String>) {
-    let mut names = Vec::new();
-    let mut hosts = Vec::new();
-    for one in strs(list) {
+fn split(all: &Value, gaps: &mut Gaps) -> (Vec<String>, Vec<String>) {
+    let (mut names, mut hosts) = (Vec::new(), Vec::new());
+    for one in words(all) {
         match one {
             "webRequestBlocking" => gaps.say("blocking"),
             "contextualIdentities" => gaps.say("containers"),
@@ -291,228 +233,143 @@ fn split(list: Option<&Value>, gaps: &mut Gaps) -> (Vec<String>, Vec<String>) {
         }
         if one == "<all_urls>" || one.contains("://") {
             if pattern(one) {
-                hosts.push(one.to_owned());
+                add(&mut hosts, one);
             }
-            continue;
-        }
-        if ONLY_FIREFOX.contains(&one) {
-            continue;
-        }
-        let name = if one == "menus" { "contextMenus" } else { one };
-        if !names.iter().any(|held| held == name) {
-            names.push(name.to_owned());
+        } else if !ONLY_FIREFOX.contains(&one) {
+            add(&mut names, if one == "menus" { "contextMenus" } else { one });
         }
     }
     (names, hosts)
 }
-fn strs(list: Option<&Value>) -> impl Iterator<Item = &str> {
-    list.and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
+fn relatives(all: &Value) -> Vec<String> {
+    words(all).map(relative).collect()
 }
-fn relatives(list: Option<&Value>) -> Vec<String> {
-    strs(list).map(relative).collect()
-}
-fn patterns(list: Option<&Value>) -> Vec<String> {
-    strs(list).filter(|one| pattern(one)).map(str::to_owned).collect()
-}
-fn unique(mut list: Vec<String>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    list.retain(|one| seen.insert(one.clone()));
-    list
+fn patterns(all: &Value) -> Vec<String> {
+    words(all).filter(|one| pattern(one)).map(str::to_owned).collect()
 }
 fn pattern(said: &str) -> bool {
-    if said == "<all_urls>" {
-        return true;
-    }
     let Some((scheme, rest)) = said.split_once("://") else {
-        return false;
+        return said == "<all_urls>";
     };
-    if !["*", "http", "https", "ws", "wss", "ftp", "file", "urn"].contains(&scheme) {
-        return false;
-    }
-    let Some((host, _)) = rest.split_once('/') else {
-        return false;
-    };
-    if scheme == "file" {
-        return host.is_empty();
-    }
-    let name = host.strip_prefix("*.").unwrap_or(host);
-    !host.is_empty() && (host == "*" || !name.contains('*'))
+    let host = rest.split_once('/').map(|(host, _)| host);
+    ["*", "http", "https", "ws", "wss", "ftp", "file", "urn"].contains(&scheme)
+        && host.is_some_and(|host| {
+            let name = host.strip_prefix("*.").unwrap_or(host);
+            host.is_empty() == (scheme == "file") && (host == "*" || !name.contains('*'))
+        })
 }
-fn background_of(background: Option<&Value>) -> Option<Background> {
-    let background = background?.as_object()?;
-    let module = background.get("type").and_then(Value::as_str) == Some("module");
-    if let Some(page) = background.get("page").and_then(Value::as_str) {
-        return Some(Background::Page(relative(page)));
+fn background_of(background: &Value) -> Option<Background> {
+    let module = background["type"] == "module";
+    let scripts = relatives(&background["scripts"]);
+    if let Some(page) = background["page"].as_str() {
+        Some(Background::Page(relative(page)))
+    } else if scripts.is_empty() {
+        let worker = background["service_worker"].as_str()?;
+        Some(Background::Worker(relative(worker), module))
+    } else {
+        Some(Background::Scripts(scripts, module))
     }
-    let scripts: Vec<String> = relatives(background.get("scripts"));
-    if !scripts.is_empty() {
-        return Some(Background::Scripts(scripts, module));
-    }
-    background
-        .get("service_worker")
-        .and_then(Value::as_str)
-        .map(|worker| Background::Worker(relative(worker), module))
 }
 fn relative(path: &str) -> String {
     let mut path = path.trim();
-    loop {
-        if let Some(rest) = path.strip_prefix("./") {
-            path = rest;
-        } else if let Some(rest) = path.strip_prefix('/') {
-            path = rest;
-        } else {
-            return path.to_owned();
-        }
+    while let Some(rest) = path.strip_prefix("./").or(path.strip_prefix('/')) {
+        path = rest;
     }
+    path.to_owned()
 }
-fn draws(path: &str) -> bool {
-    let file = path.split('#').next().unwrap_or_default();
-    !file.is_empty()
-        && !Path::new(file).extension().is_some_and(|one| one.eq_ignore_ascii_case("svg"))
+fn path(value: &Value) -> Option<Value> {
+    value.as_str().map(|path| json!(relative(path)))
+}
+fn ends_in(path: &Path, endings: &[&str]) -> bool {
+    let ending = path.extension().unwrap_or_default();
+    endings.iter().any(|one| ending.eq_ignore_ascii_case(one))
+}
+fn draws(icon: &Value) -> bool {
+    let file = icon.as_str().and_then(|path| path.split('#').next()).unwrap_or_default();
+    !file.is_empty() && !ends_in(Path::new(file), &["svg"])
 }
 fn drawable(icons: &Value) -> Option<Value> {
-    match icons {
-        Value::String(path) => draws(path).then(|| json!(relative(path))),
-        Value::Object(sizes) => {
-            let kept: Map<String, Value> = sizes
-                .iter()
-                .filter(|(size, _)| size.parse::<u32>().is_ok())
-                .filter_map(|(size, path)| {
-                    let path = path.as_str()?;
-                    draws(path).then(|| (size.clone(), json!(relative(path))))
-                })
-                .collect();
-            (!kept.is_empty()).then_some(Value::Object(kept))
-        }
-        _ => None,
-    }
-}
-fn largest(icons: &Value) -> Option<String> {
-    match icons {
-        Value::String(path) => Some(path.clone()),
-        Value::Object(sizes) => sizes
-            .iter()
-            .filter_map(|(size, path)| Some((size.parse::<u32>().ok()?, path.as_str()?)))
-            .max_by_key(|(size, _)| *size)
-            .map(|(_, path)| path.to_owned()),
-        _ => None,
-    }
+    let Some(sizes) = icons.as_object() else {
+        return path(icons).filter(|_| draws(icons));
+    };
+    let kept: Map<String, Value> = sizes
+        .iter()
+        .filter(|(size, icon)| size.parse::<u32>().is_ok() && draws(icon))
+        .filter_map(|(size, icon)| Some((size.clone(), path(icon)?)))
+        .collect();
+    (!kept.is_empty()).then_some(Value::Object(kept))
 }
 fn button(action: &Value) -> Value {
-    let mut out = Map::new();
-    if let Some(popup) = action.get("default_popup").and_then(Value::as_str) {
-        out.insert("default_popup".into(), json!(relative(popup)));
-    }
-    if let Some(title) = action.get("default_title") {
-        out.insert("default_title".into(), title.clone());
-    }
-    if let Some(icon) = action.get("default_icon").and_then(drawable) {
-        out.insert("default_icon".into(), icon);
-    }
-    Value::Object(out)
+    object([
+        ("default_popup", path(&action["default_popup"])),
+        ("default_title", there(&action["default_title"]).cloned()),
+        ("default_icon", drawable(&action["default_icon"])),
+    ])
 }
 fn content_script(script: &Value) -> Option<Value> {
-    let mut out = script.as_object()?.clone();
-    out.remove("cookieStoreId");
-    let matches = patterns(script.get("matches"));
-    if matches.is_empty() {
-        return None;
-    }
-    out.insert("matches".into(), json!(matches));
-    if script.get("exclude_matches").is_some() {
-        out.insert("exclude_matches".into(), json!(patterns(script.get("exclude_matches"))));
-    }
-    let files = |field: &str| -> Vec<String> { relatives(script.get(field)) };
-    let mut js = files("js");
-    if !js.is_empty() && script.get("world").and_then(Value::as_str) != Some("MAIN") {
+    let matches = listed(patterns(&script["matches"]))?;
+    let mut js = relatives(&script["js"]);
+    if !js.is_empty() && script["world"] != "MAIN" {
         js.splice(0..0, [format!("{FOLDER}/firefox.js"), format!("{FOLDER}/browser-polyfill.js")]);
     }
-    if !js.is_empty() {
-        out.insert("js".into(), json!(js));
-    }
-    let css = files("css");
-    if !css.is_empty() {
-        out.insert("css".into(), json!(css));
-    }
-    Some(Value::Object(out))
+    let excluded = there(&script["exclude_matches"]).map(|all| json!(patterns(all)));
+    let set = [
+        ("cookieStoreId", None),
+        ("matches", Some(matches)),
+        ("exclude_matches", excluded),
+        ("js", listed(js)),
+        ("css", listed(relatives(&script["css"]))),
+    ];
+    Some(with(script.as_object()?.clone(), set))
 }
-fn accessible(resources: &[Value]) -> Vec<Value> {
-    let plain: Vec<String> = resources.iter().filter_map(Value::as_str).map(relative).collect();
-    let mut out: Vec<Value> = resources
-        .iter()
-        .filter_map(Value::as_object)
-        .filter_map(|one| {
-            let mut one = one.clone();
-            let listed: Vec<String> = relatives(one.get("resources"));
-            let matches: Vec<String> =
-                patterns(one.get("matches")).iter().map(String::as_str).map(origin_of).collect();
-            if listed.is_empty() || (matches.is_empty() && one.get("extension_ids").is_none()) {
-                return None;
-            }
-            one.insert("resources".into(), json!(listed));
-            if one.get("matches").is_some() {
-                one.insert("matches".into(), json!(matches));
-            }
-            Some(Value::Object(one))
-        })
-        .collect();
-    if !plain.is_empty() {
-        out.insert(0, json!({ "resources": plain, "matches": ["<all_urls>"] }));
-    }
-    out
+fn accessible(resources: &Value) -> Vec<Value> {
+    let plain = listed(relatives(resources))
+        .map(|plain| json!({ "resources": plain, "matches": ["<all_urls>"] }));
+    let own = list(resources).filter_map(|one| {
+        let files = listed(relatives(&one["resources"]))?;
+        let matches = patterns(&one["matches"]);
+        if matches.is_empty() && one["extension_ids"].is_null() {
+            return None;
+        }
+        let matches: Vec<String> = matches.iter().map(|one| origin_of(one)).collect();
+        let matches = there(&one["matches"]).map(|_| json!(matches));
+        Some(with(one.as_object()?.clone(), [("resources", Some(files)), ("matches", matches)]))
+    });
+    plain.into_iter().chain(own).collect()
 }
 fn origin_of(pattern: &str) -> String {
-    match pattern.split_once("://") {
-        Some((scheme, rest)) => {
-            let host = rest.split('/').next().unwrap_or_default();
-            format!("{scheme}://{host}/*")
-        }
-        None => pattern.to_owned(),
-    }
+    let Some((scheme, rest)) = pattern.split_once("://") else {
+        return pattern.to_owned();
+    };
+    format!("{scheme}://{}/*", rest.split('/').next().unwrap_or_default())
 }
-fn shortcuts(commands: &Map<String, Value>) -> Map<String, Value> {
+fn shortcuts(commands: &Map<String, Value>) -> Value {
+    const ITS_BUTTON: [&str; 3] =
+        ["_execute_browser_action", "_execute_page_action", "_execute_action"];
+    const PLATFORMS: [&str; 5] = ["default", "windows", "mac", "linux", "chromeos"];
     let mut out = Map::new();
     let mut bound = 0;
     let mut ordered: Vec<(&String, &Value)> = commands.iter().collect();
     ordered.sort_by_key(|(name, _)| !name.starts_with("_execute_"));
     for (name, command) in ordered {
-        let name = match name.as_str() {
-            "_execute_browser_action" | "_execute_page_action" | "_execute_action" => {
-                "_execute_action"
-            }
-            other if other.starts_with('_') => continue,
-            other => other,
-        };
-        if out.contains_key(name) {
+        let own = !ITS_BUTTON.contains(&name.as_str());
+        let name = if own { name.as_str() } else { "_execute_action" };
+        if (own && name.starts_with('_')) || out.contains_key(name) {
             continue;
         }
-        let mut kept = Map::new();
-        let description = command
-            .get("description")
-            .and_then(Value::as_str)
-            .filter(|one| !one.trim().is_empty())
-            .unwrap_or(name);
-        if name != "_execute_action" {
-            kept.insert("description".into(), json!(description));
-        }
-        if let Some(keys) = command.get("suggested_key").and_then(Value::as_object) {
-            let keys: Map<String, Value> = keys
-                .iter()
-                .filter(|(platform, key)| {
-                    key.as_str().is_some_and(|key| shortcut(key, platform.as_str() == "mac"))
-                        && ["default", "windows", "mac", "linux", "chromeos"]
-                            .contains(&platform.as_str())
-                })
-                .map(|(platform, key)| (platform.clone(), key.clone()))
-                .collect();
-            if !keys.is_empty() && bound < 4 {
-                bound += 1;
-                kept.insert("suggested_key".into(), Value::Object(keys));
-            }
-        }
-        out.insert(name.to_owned(), Value::Object(kept));
+        let description = command["description"].as_str().filter(|one| !one.trim().is_empty());
+        let mut keys = command["suggested_key"].as_object().cloned().unwrap_or_default();
+        keys.retain(|platform, key| {
+            PLATFORMS.contains(&platform.as_str())
+                && key.as_str().is_some_and(|key| shortcut(key, platform == "mac"))
+        });
+        let keys = (!keys.is_empty() && bound < 4).then_some(Value::Object(keys));
+        bound += usize::from(keys.is_some());
+        let description = own.then(|| json!(description.unwrap_or(name)));
+        let kept = object([("description", description), ("suggested_key", keys)]);
+        out.insert(name.to_owned(), kept);
     }
-    out
+    Value::Object(out)
 }
 fn shortcut(said: &str, mac: bool) -> bool {
     const MEDIA: [&str; 4] = ["MediaNextTrack", "MediaPlayPause", "MediaPrevTrack", "MediaStop"];
@@ -527,48 +384,28 @@ fn shortcut(said: &str, mac: bool) -> bool {
     if MEDIA.contains(key) {
         return modifiers.is_empty();
     }
-    let known_key = (key.len() == 1 && key.bytes().all(|byte| byte.is_ascii_alphanumeric()))
-        || KEYS.contains(key);
-    if !known_key {
-        return false;
-    }
-    let mut seen = std::collections::HashSet::new();
-    let fine = modifiers.iter().all(|one| {
-        seen.insert(*one)
-            && match *one {
-                "Ctrl" | "Alt" | "Shift" => true,
-                "Command" | "MacCtrl" => mac,
-                _ => false,
-            }
+    let has = |one: &str| modifiers.contains(&one);
+    let known = KEYS.contains(key)
+        || (key.len() == 1 && key.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+    let fine = modifiers.iter().enumerate().all(|(at, one)| {
+        !modifiers[..at].contains(one)
+            && (["Ctrl", "Alt", "Shift"].contains(one)
+                || (mac && ["Command", "MacCtrl"].contains(one)))
     });
-    let main = ["Ctrl", "Alt", "Command", "MacCtrl"].iter().any(|one| seen.contains(one));
-    fine && main && !(seen.contains("Ctrl") && seen.contains("Alt"))
+    known && fine && modifiers.iter().any(|one| *one != "Shift") && !(has("Ctrl") && has("Alt"))
 }
 pub fn chromium_version(version: &str) -> String {
     let parts: Vec<&str> = version.split('.').collect();
-    let number = |part: &str| -> Option<u32> {
-        (!part.is_empty() && part.len() <= 5 && part.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| part.parse::<u32>().ok())
-            .flatten()
-            .filter(|one| *one <= 65_535)
-    };
-    if parts.len() <= 4 && parts.iter().all(|part| number(part).is_some()) {
-        return parts
-            .iter()
-            .filter_map(|part| number(part))
-            .map(|one| one.to_string())
-            .collect::<Vec<_>>()
-            .join(".");
+    let digits =
+        |part: &str| -> String { part.chars().take_while(char::is_ascii_digit).take(5).collect() };
+    let number = |part: &&str| digits(part).parse::<u32>().unwrap_or(0).min(65_535);
+    let whole = |part: &&str| digits(part) == **part && part.parse::<u16>().is_ok();
+    let mut numbers: Vec<u32> = parts.iter().map(number).collect();
+    if parts.len() > 4 || !parts.iter().all(whole) {
+        let hash = Sha256::digest(version.as_bytes());
+        numbers.resize(3, 0);
+        numbers.push(1 + u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]) % 65_000);
     }
-    let leading = |part: &str| -> u32 {
-        let digits: String = part.chars().take_while(char::is_ascii_digit).take(5).collect();
-        digits.parse::<u32>().unwrap_or(0).min(65_535)
-    };
-    let mut numbers: Vec<u32> = parts.iter().take(3).map(|part| leading(part)).collect();
-    numbers.resize(3, 0);
-    let hash = Sha256::digest(version.as_bytes());
-    let own = 1 + u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]) % 65_000;
-    numbers.push(own);
     numbers.iter().map(u32::to_string).collect::<Vec<_>>().join(".")
 }
 pub fn converted(folder: &Path) -> bool {
@@ -577,75 +414,57 @@ pub fn converted(folder: &Path) -> bool {
 pub fn apply(folder: &Path, guid: &str) -> Result<Gaps, String> {
     let path = folder.join("manifest.json");
     let text = fs::read_to_string(&path).map_err(|_| "that add-on has no manifest".to_string())?;
-    let firefox: Value = serde_json::from_str(&uncommented(&text))
+    let mut firefox: Value = serde_json::from_str(&uncommented(&text))
         .map_err(|_| "that add-on's manifest cannot be read".to_string())?;
-    let (_, key) = id_and_key(guid);
-    let mut translated = translate(&firefox, &key);
-    named_plainly(&mut translated.manifest);
-    let mut own = firefox.clone();
-    named_plainly(&mut own);
-    if let Some(layer) = translated.layer.as_object_mut() {
-        layer.insert("manifest".into(), own);
-    }
+    named_plainly(&mut firefox);
+    let Translated { manifest, mut layer, mut gaps, background } =
+        translate(&firefox, &id_and_key(guid).1);
+    layer["manifest"] = firefox;
     locales(folder)?;
-    if let Some(Background::Page(page)) = &translated.background {
-        let scripts = page_scripts(folder, page);
-        if let Some(layer) = translated.layer.as_object_mut() {
-            layer.insert("scripts".into(), json!(scripts));
-        }
-    }
     let layer_dir = folder.join(FOLDER);
-    fs::create_dir_all(&layer_dir).map_err(|error| error.to_string())?;
-    let told = format!("globalThis.__ordenLayer = {};\n", translated.layer);
-    let write = |name: &str, text: &str| write_into_draft(&layer_dir.join(name), text.as_bytes());
-    write("firefox.js", &format!("{told}{FIREFOX_JS}"))?;
-    write("browser-polyfill.js", POLYFILL_JS)?;
-    write("bridge.js", BRIDGE_JS)?;
-    write("host.js", HOST_JS)?;
-    write_into_draft(&layer_dir.join("icon.png"), ICON_PNG)?;
+    made(&layer_dir)?;
+    let write = |name: &str, bytes: &[u8]| write_into_draft(&layer_dir.join(name), bytes);
     let mut background_page = None;
-    match &translated.background {
-        Some(Background::Page(page)) => background_page = Some(folder.join(page)),
+    match background {
+        Some(Background::Page(page)) => {
+            layer["scripts"] = json!(page_scripts(folder, &page));
+            background_page = Some(folder.join(page));
+        }
         Some(Background::Scripts(scripts, module)) => {
-            let kind = if *module { r#" type="module""# } else { "" };
-            let tags = scripts.iter().fold(String::new(), |mut tags, one| {
-                let _ = write!(tags, r#"<script{kind} src="/{one}"></script>"#);
-                tags
-            });
-            write(
-                "background.html",
-                &format!(
-                    "<!doctype html><html><head><meta charset=\"utf-8\">{BACKGROUND_SCRIPTS}</head><body>{tags}</body></html>\n"
-                ),
-            )?;
+            let kind = if module { r#" type="module""# } else { "" };
+            let tag = |one: &String| format!(r#"<script{kind} src="/{one}"></script>"#);
+            let tags = scripts.iter().map(tag).collect::<Vec<_>>().concat();
+            let page = format!("<!doctype html><html><head><meta charset=\"utf-8\">{BACKGROUND_SCRIPTS}</head><body>{tags}</body></html>\n");
+            write("background.html", page.as_bytes())?;
         }
         Some(Background::Worker(worker, module)) => {
-            let text = if *module {
+            let text = if module {
                 format!("import '/orden/firefox.js'\nimport '/orden/browser-polyfill.js'\nimport '/{worker}'\n")
             } else {
                 format!("importScripts('/orden/firefox.js', '/orden/browser-polyfill.js', '/{worker}')\n")
             };
-            write("worker.js", &text)?;
+            write("worker.js", text.as_bytes())?;
         }
         None => {}
     }
-    for page in pages(folder) {
-        let Ok(html) = fs::read_to_string(&page) else {
+    let told = format!("globalThis.__ordenLayer = {layer};\n{FIREFOX_JS}");
+    write("firefox.js", told.as_bytes())?;
+    write("browser-polyfill.js", POLYFILL_JS.as_bytes())?;
+    write("bridge.js", BRIDGE_JS.as_bytes())?;
+    write("host.js", HOST_JS.as_bytes())?;
+    write("icon.png", ICON_PNG)?;
+    let own = files(folder);
+    for page in own.iter().filter(|path| ends_in(path, &["html", "htm"])) {
+        let Ok(html) = fs::read_to_string(page) else {
             continue;
         };
-        let first = if background_page.as_deref() == Some(page.as_path()) {
-            BACKGROUND_SCRIPTS
-        } else {
-            PAGE_SCRIPTS
-        };
-        write_into_draft(&page, headed(&html, first).as_bytes())?;
+        let background = background_page.as_ref() == Some(page);
+        let first = if background { BACKGROUND_SCRIPTS } else { PAGE_SCRIPTS };
+        write_into_draft(page, headed(&html, first).as_bytes())?;
     }
-    let mut gaps = translated.gaps;
-    read_for_gaps(folder, &mut gaps);
-    let written =
-        serde_json::to_string_pretty(&translated.manifest).map_err(|error| error.to_string())?;
-    write_into_draft(&path, written.as_bytes())?;
-    write("gaps.json", &serde_json::to_string(&gaps).map_err(|error| error.to_string())?)?;
+    read_for_gaps(&own, &mut gaps);
+    write_into_draft(&path, format!("{manifest:#}").as_bytes())?;
+    write("gaps.json", json!(gaps).to_string().as_bytes())?;
     Ok(gaps)
 }
 fn uncommented(text: &str) -> String {
@@ -693,48 +512,35 @@ fn locales(folder: &Path) -> Result<(), String> {
             continue;
         };
         let mut out = Map::new();
-        for (name, entry) in messages {
-            let Some(message) = entry.get("message").and_then(Value::as_str) else {
+        for (name, mut entry) in messages {
+            let Some(message) = entry["message"].as_str() else {
                 continue;
             };
-            let mut message = message.to_owned();
-            let mut entry = entry.clone();
-            let mut defined = Vec::new();
-            if let Some(held) = entry.get("placeholders").and_then(Value::as_object).cloned() {
-                let mut renamed = Map::new();
-                for (place, content) in held {
-                    let plain = message_name(&place);
-                    if plain != place {
-                        message = replace_ignoring_case(
-                            &message,
-                            &format!("${place}$"),
-                            &format!("${plain}$"),
-                        );
-                    }
-                    defined.push(plain.to_ascii_lowercase());
-                    renamed.insert(plain, content);
-                }
-                entry["placeholders"] = Value::Object(renamed);
+            let held = entry["placeholders"].as_object().cloned().unwrap_or_default();
+            let places: Map<String, Value> =
+                held.into_iter().map(|(place, content)| (message_name(&place), content)).collect();
+            let message = reworded(message, &places);
+            entry["message"] = json!(message);
+            if !places.is_empty() {
+                entry["placeholders"] = Value::Object(places);
             }
-            entry["message"] = json!(undefined_left_out(&message, &defined));
             out.entry(message_name(&name)).or_insert(entry);
         }
-        let written = serde_json::to_string(&out).map_err(|error| error.to_string())?;
-        write_into_draft(&path, written.as_bytes())?;
+        write_into_draft(&path, Value::Object(out).to_string().as_bytes())?;
     }
     Ok(())
 }
-fn undefined_left_out(message: &str, defined: &[String]) -> String {
+fn reworded(message: &str, places: &Map<String, Value>) -> String {
     let mut out = String::new();
     let mut rest = message;
     while let Some((before, after)) = rest.split_once('$') {
         out.push_str(before);
-        let name = after.split_once('$').filter(|(name, _)| {
-            message_name(name) == *name
-                && !name.bytes().all(|byte| byte.is_ascii_digit())
-                && !defined.contains(&name.to_ascii_lowercase())
-        });
-        if let Some((_, past)) = name {
+        let (said, past) = after.split_once('$').unwrap_or_default();
+        let name = message_name(said);
+        if let Some(place) = places.keys().find(|place| place.eq_ignore_ascii_case(&name)) {
+            out.extend(["$", place.as_str(), "$"]);
+            rest = past;
+        } else if name == said && !name.bytes().all(|byte| byte.is_ascii_digit()) {
             rest = past;
         } else {
             out.push('$');
@@ -744,28 +550,9 @@ fn undefined_left_out(message: &str, defined: &[String]) -> String {
     out.push_str(rest);
     out
 }
-fn replace_ignoring_case(text: &str, from: &str, to: &str) -> String {
-    let lower = text.to_ascii_lowercase();
-    let from = from.to_ascii_lowercase();
-    let mut out = String::new();
-    let mut at = 0;
-    for (found, _) in lower.match_indices(&from) {
-        out.push_str(text.get(at..found).unwrap_or_default());
-        out.push_str(to);
-        at = found + from.len();
-    }
-    out.push_str(text.get(at..).unwrap_or_default());
-    out
-}
 pub fn gaps_in(folder: &Path) -> Option<Gaps> {
-    #[derive(serde::Deserialize)]
-    struct Said {
-        said: Vec<String>,
-        apis: Vec<String>,
-    }
-    let text = fs::read_to_string(folder.join(FOLDER).join("gaps.json")).ok()?;
-    let said: Said = serde_json::from_str(&text).ok()?;
-    Some(Gaps { said: said.said, apis: said.apis })
+    let said = super::manifest::json(&folder.join(FOLDER).join("gaps.json"))?;
+    serde_json::from_value(said).ok()
 }
 fn headed(html: &str, first: &str) -> String {
     let lower = html.to_ascii_lowercase();
@@ -781,143 +568,80 @@ fn headed(html: &str, first: &str) -> String {
     format!("{before}{first}{rest}")
 }
 fn page_scripts(folder: &Path, page: &str) -> Vec<String> {
-    let Ok(html) = fs::read_to_string(folder.join(page)) else {
-        return Vec::new();
-    };
-    let base: Vec<&str> = page.split('/').collect();
-    let base = &base[..base.len().saturating_sub(1)];
+    let html = fs::read_to_string(folder.join(page)).unwrap_or_default();
     let lower = html.to_ascii_lowercase();
-    let mut out = Vec::new();
-    let mut from = 0;
-    let after = |from: usize, mark: &str| Some(from + lower.get(from..)?.find(mark)?);
-    while let Some(at) = after(from, "<script") {
-        let Some(end) = after(at, ">") else {
-            break;
-        };
-        let tag = html.get(at..end).unwrap_or_default();
-        from = end;
-        let Some(src) = attribute(tag, "src") else {
-            continue;
-        };
-        if src.contains(':') {
-            continue;
-        }
-        let mut parts: Vec<&str> = if src.starts_with('/') { Vec::new() } else { base.to_vec() };
-        for part in src.split('/') {
-            match part {
-                "" | "." => {}
-                ".." => {
-                    parts.pop();
-                }
-                one => parts.push(one),
-            }
-        }
-        out.push(parts.join("/"));
-    }
-    out
+    let base = Url::parse(&format!("https://page/{page}"));
+    let script = |(at, _): (usize, &str)| {
+        let end = at + lower.get(at..)?.find('>')?;
+        let src = source_of(html.get(at..end)?).filter(|src| !src.contains(':'))?;
+        let script = base.as_ref().ok()?.join(src).ok()?;
+        let ours = script.host_str() == Some("page");
+        ours.then(|| script.path().trim_start_matches('/').to_owned())
+    };
+    lower.match_indices("<script").filter_map(script).collect()
 }
-fn attribute(tag: &str, name: &str) -> Option<String> {
+fn source_of(tag: &str) -> Option<&str> {
     let lower = tag.to_ascii_lowercase();
-    for (at, _) in lower.match_indices(name) {
-        let before = lower.as_bytes().get(at.wrapping_sub(1)).copied();
-        if !matches!(before, Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            continue;
+    let value = |(at, name): (usize, &str)| {
+        let rest = tag.get(at + name.len()..)?.trim_start().strip_prefix('=')?.trim_start();
+        match rest.chars().next()? {
+            quote @ ('"' | '\'') => rest.split(quote).nth(1),
+            _ => rest.split(char::is_whitespace).next(),
         }
-        let rest = tag.get(at + name.len()..).unwrap_or_default().trim_start();
-        let Some(rest) = rest.strip_prefix('=') else {
-            continue;
-        };
-        let rest = rest.trim_start();
-        let value = match rest.chars().next()? {
-            quote @ ('"' | '\'') => rest.split(quote).nth(1)?.to_owned(),
-            _ => rest.split(|one: char| one.is_whitespace() || one == '>').next()?.to_owned(),
-        };
-        return Some(value);
-    }
-    None
-}
-fn pages(folder: &Path) -> Vec<PathBuf> {
-    files(folder)
-        .into_iter()
-        .filter(|path| {
-            path.extension().and_then(|one| one.to_str()).is_some_and(|one| {
-                one.eq_ignore_ascii_case("html") || one.eq_ignore_ascii_case("htm")
-            })
-        })
-        .collect()
+    };
+    let named = |(at, _): &(usize, &str)| {
+        let before = at.checked_sub(1).and_then(|before| lower.as_bytes().get(before));
+        before.is_some_and(u8::is_ascii_whitespace)
+    };
+    lower.match_indices("src").filter(named).find_map(value)
 }
 fn files(folder: &Path) -> Vec<PathBuf> {
+    let layer = folder.join(FOLDER);
     let mut out = Vec::new();
     let mut waiting = vec![folder.to_path_buf()];
     while let Some(dir) = waiting.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
-                if dir != folder || entry.file_name() != FOLDER {
-                    waiting.push(path);
-                }
-            } else if kind.is_file() {
-                out.push(path);
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_file() => out.push(entry.path()),
+                Ok(kind) if kind.is_dir() && entry.path() != layer => waiting.push(entry.path()),
+                _ => {}
             }
         }
     }
     out.sort();
     out
 }
-const CALLS: [(&str, Gap); 14] = [
-    ("filterResponseData", Gap::Api("webRequest.filterResponseData")),
-    ("contextualIdentities", Gap::Said("containers")),
-    ("cookieStoreId", Gap::Said("containers")),
-    ("sidebarAction", Gap::Said("sidebar")),
-    ("tabs.hide", Gap::Said("hiddenTabs")),
-    ("dns.resolve", Gap::Api("dns")),
-    ("pkcs11", Gap::Api("pkcs11")),
-    ("proxy.onRequest", Gap::Api("proxy.onRequest")),
-    ("theme.update", Gap::Api("theme.update")),
-    ("overrideContext", Gap::Api("menus.overrideContext")),
-    ("browserSettings", Gap::Api("browserSettings")),
-    ("captivePortal", Gap::Api("captivePortal")),
-    ("toggleReaderMode", Gap::Api("tabs.toggleReaderMode")),
-    ("geckoProfiler", Gap::Api("geckoProfiler")),
+const SAID_BY: [(&str, &str); 4] = [
+    ("contextualIdentities", "containers"),
+    ("cookieStoreId", "containers"),
+    ("sidebarAction", "sidebar"),
+    ("tabs.hide", "hiddenTabs"),
 ];
-#[derive(Clone, Copy)]
-enum Gap {
-    Said(&'static str),
-    Api(&'static str),
-}
-fn read_for_gaps(folder: &Path, gaps: &mut Gaps) {
-    let mut read = 0u64;
-    for path in files(folder) {
-        let script = path
-            .extension()
-            .and_then(|one| one.to_str())
-            .is_some_and(|one| matches!(one, "js" | "mjs" | "html" | "htm"));
-        if !script {
-            continue;
-        }
-        let size = fs::metadata(&path).map_or(0, |one| one.len());
-        if read + size > MOST_READ {
-            break;
-        }
-        read += size;
-        let Ok(bytes) = fs::read(&path) else {
-            continue;
+const APIS_BY: [(&str, &str); 10] = [
+    ("filterResponseData", "webRequest.filterResponseData"),
+    ("dns.resolve", "dns"),
+    ("pkcs11", "pkcs11"),
+    ("proxy.onRequest", "proxy.onRequest"),
+    ("theme.update", "theme.update"),
+    ("overrideContext", "menus.overrideContext"),
+    ("browserSettings", "browserSettings"),
+    ("captivePortal", "captivePortal"),
+    ("toggleReaderMode", "tabs.toggleReaderMode"),
+    ("geckoProfiler", "geckoProfiler"),
+];
+fn read_for_gaps(own: &[PathBuf], gaps: &mut Gaps) {
+    let mut left = MOST_READ;
+    for path in own.iter().filter(|path| ends_in(path, &["js", "mjs", "html", "htm"])) {
+        let bytes = match at_most(path, left) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => break,
+            Err(_) => continue,
         };
+        left -= bytes.len() as u64;
         let text = String::from_utf8_lossy(&bytes);
-        for (word, gap) in CALLS {
-            if text.contains(word) {
-                match gap {
-                    Gap::Said(said) => gaps.say(said),
-                    Gap::Api(api) => gaps.api(api),
-                }
-            }
-        }
+        let calls = |(word, _): &(&str, &str)| text.contains(*word);
+        SAID_BY.into_iter().filter(calls).for_each(|(_, said)| gaps.say(said));
+        APIS_BY.into_iter().filter(calls).for_each(|(_, api)| gaps.api(api));
     }
 }
 #[cfg(test)]
