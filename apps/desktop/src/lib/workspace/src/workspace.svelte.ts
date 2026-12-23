@@ -904,26 +904,22 @@ class Workspace {
     if (state.sets !== undefined) void startup.turn('doors').then(sets)
     this.onePane()
     await this.leaveArchived()
-    await this.closedWritten()
+    for (const one of this.closed.stack) unawaited(this.closedWritten(one))
     unawaited(this.takeWhatWasLeft(slot))
     markPainted('active tab painted')
   }
-  private async closedWritten() {
-    const owed = this.closed.stack.filter(({ draft }) => draft.dirty && draft.path !== null)
+  private async closedWritten(owed: ClosedTab) {
+    const { draft } = owed
+    if (!draft.dirty || draft.path === null) return
     try {
-      const tabs = await this.tabsAlong(
-        owed.map(({ draft }) => draft),
-        this.panes.focusedId,
-        false,
-      )
-      for (const [at, tab] of tabs.entries()) {
-        if (!tab) continue
-        const now = (one: ClosedTab) => (one === owed[at] ? { ...one, draft: this.draftOf(tab) } : one)
-        this.closed.restore(this.closed.stack.map(now))
-        if (tab.path === null) this.leftBehind(tab.note)
-      }
+      await readText(draft.path)
+      const [tab] = await this.tabsAlong([draft], this.panes.focusedId, false)
+      if (!tab) return
+      const now = (one: ClosedTab) => (one === owed ? { ...one, draft: this.draftOf(tab) } : one)
+      this.closed.restore(this.closed.stack.map(now))
+      if (tab.path === null) this.leftBehind(tab.note)
     } catch (error) {
-      log('warn', `session: words of closed tabs stay with them - ${String(error)}`)
+      log('warn', `session: words of a closed tab stay with it - ${String(error)}`)
     }
   }
   wroteAll(path: string, key: string, words: string) {

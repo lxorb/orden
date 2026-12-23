@@ -6,6 +6,7 @@ const held = vi.hoisted(() => ({
   disk: null as import('../../../../test/disk').Disk | null,
   stopAt: -1,
   stopOn: null as string | null,
+  stuck: null as string | null,
   count: 0,
   reached: false,
   gate: null as Promise<void> | null,
@@ -23,6 +24,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       held.reached = true
       await held.gate
     }
+    if (held.stuck !== null && JSON.stringify(args ?? {}).includes(held.stuck)) await new Promise(() => undefined)
     if (command === 'list_spaces') {
       return [
         { name: 'One', path: '/spaces/One' },
@@ -153,7 +155,7 @@ async function goodLaunch() {
   expect(words).toContain(IN_A_SET)
   expect(words.some((one) => one.includes(TYPED))).toBe(true)
   expect(d.files.get(`${ONE}/b.md`)).toContain(TYPED)
-  expect(d.files.get(`${ONE}/closed.md`)).toContain(CLOSED)
+  await vi.waitFor(() => expect(d.files.get(`${ONE}/closed.md`)).toContain(CLOSED), { timeout: 5000 })
   return workspace
 }
 async function roundTrips() {
@@ -197,6 +199,17 @@ describe('a persist while the session is coming back', () => {
       await goodLaunch()
     }
   }, 240_000)
+  test('a closed note on a disk that never answers holds up nothing, and its words wait for the next launch', async () => {
+    freshRound()
+    held.stopAt = -1
+    held.stuck = 'closed.md'
+    const workspace = await newWindow()
+    await workspace.restore()
+    expect(await allIn(workspace)).toContain(DRAFT)
+    expect(kept(CLOSED)).toBe(true)
+    held.stuck = null
+    await goodLaunch()
+  })
   test('a launch that fails keeps what it read for the next', async () => {
     freshRound()
     held.stopAt = -1
