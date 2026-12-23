@@ -39,7 +39,7 @@
   import { cardEntries, columnEntries, renameOption } from './board-menus'
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
-  import { displayName, editorOf, isWhen, keyWritten, optionAt, optionsAt } from './columns'
+  import { displayName, type Editor, editorOf, isWhen, keyWritten, optionAt, optionsAt } from './columns'
   import { dragging, droppable, placeAmong, type Point, type Taken, takenBy } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
@@ -63,6 +63,17 @@
   import { cardPlace, keepFocus } from './keep-focus'
 
   const { kit }: { kit: Kit } = $props()
+  const WHEN_TONES: Record<string, string> = {
+    overdue: 'var(--danger)',
+    today: 'var(--success)',
+    tomorrow: 'var(--canvas-2)',
+    later: 'var(--canvas-6)',
+  }
+  const SUMMARIES: Partial<Record<Editor, string[]>> = {
+    number: ['Sum', 'Average', 'Min', 'Max'],
+    date: ['Earliest', 'Latest'],
+    checkbox: ['Checked'],
+  }
   const live = $derived(kit.live)
   const view = $derived(live.view)
   const base = $derived(live.base)
@@ -108,24 +119,13 @@
     property ? `No ${propertyName(property, base ? displayName(base, property) : undefined)}` : 'None',
   )
   function columnName(group: Group): string {
-    if (isWhen(property)) return groupLabel(property, group.key, live.today)
-    if (group.key === null || group.key === '') return nothing
+    if (!isWhen(property) && (group.key === null || group.key === '')) return nothing
     return groupLabel(property, group.key, live.today, noteCounts)
   }
   function toneOfGroup(group: Group): string | null {
     if (!coloured) return null
-    const key = group.key
-    if (isWhen(property))
-      return key === 'overdue'
-        ? 'var(--danger)'
-        : key === 'today'
-          ? 'var(--success)'
-          : key === 'tomorrow'
-            ? 'var(--canvas-2)'
-            : key === 'later'
-              ? 'var(--canvas-6)'
-              : null
-    return toneColour(optionAt(base, property, key)?.tone)
+    if (isWhen(property)) return held(WHEN_TONES, groupName(group.key)) ?? null
+    return toneColour(optionAt(base, property, group.key)?.tone)
   }
   function unlisted(group: Group): boolean {
     const key = group.key
@@ -171,16 +171,8 @@
     const summaries = view?.summaries ?? {}
     const offered = shown.flatMap((one): MenuEntry[] => {
       const kind = editorOf(base, one, live.rows)
-      const names =
-        kind === 'number'
-          ? ['Sum', 'Average', 'Min', 'Max']
-          : kind === 'date'
-            ? ['Earliest', 'Latest']
-            : kind === 'checkbox'
-              ? ['Checked']
-              : []
       const label = propertyName(one, displayName(base, one))
-      return names.map((summary) => ({
+      return (SUMMARIES[kind] ?? []).map((summary) => ({
         label: `${label}: ${summaryName(summary)}`,
         icon: EDITOR_ICONS[kind],
         checked: summaries[one] === summary,
@@ -296,7 +288,7 @@
       index,
     }
     moves = [...pending.filter((one) => one.card !== card), moving]
-    announce(`${titleOf(row)} moved to ${columnName(group)}`)
+    said = `${row.file.basename} moved to ${columnName(group)}`
     const others = ids.filter((one) => one !== id).length
     const stored = (held(view?.orden.order, name)?.length ?? 0) > 0
     const keepOrder = !sorted && (stored || index < others)
@@ -342,11 +334,7 @@
       { title: 'Remove sort?' },
     )
   }
-  const titleOf = (row: Row) => row.file.basename
   let said = $state('')
-  function announce(words: string) {
-    said = words
-  }
   function cardMenu(event: MouseEvent, row: Row, from: Where) {
     menu.show(
       event,
@@ -366,7 +354,7 @@
           if (group) carryTo(row, from, group, undefined, group.rows.length)
         },
       }),
-      { title: titleOf(row) },
+      { title: row.file.basename },
     )
   }
   let focus = $state.raw<{ column: string; lane: string | null; card: string } | null>(null)

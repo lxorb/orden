@@ -38,7 +38,7 @@
   import { addView, freeViewName, removeView, renameView, setBaseOrden, setViewOrden } from './edit'
   import FilterBuilder from './FilterBuilder.svelte'
   import type { Kit } from './kit'
-  import { layoutsFor, switched } from './layout'
+  import { layoutsFor, pickLayout, switched } from './layout'
   import type { Builder, Panel } from './live.svelte'
   import { ADD_MARK, FILTER_MARK, GROUP_MARK, LAYOUT_MARKS } from './marks'
   import { LOCK_MARK } from '../../sharing/src/api'
@@ -128,12 +128,18 @@
   let renaming = $state.raw<(() => number) | null>(null)
   const shut = () => (live.panel = null)
   const toggle = (which: Panel) => (live.panel = live.panel === which ? null : which)
-  function pick(next: Layout) {
-    kit.change((one, at) => switched(one, at, next, live.rows))
-  }
+  const viewActs = (place: () => number) => ({
+    rename: { label: 'Rename', icon: Pencil, run: () => (renaming = place) },
+    copy: {
+      label: 'Duplicate view',
+      icon: CopyPlus,
+      run: () => kit.change(addView, { at: place(), show: place() + 1 }),
+    },
+    remove: { label: 'Delete view', icon: Trash2, danger: true, run: () => kit.change(removeView, { at: place() }) },
+  })
   function viewRows(base: Base): MenuEntry[] {
     const views = base.views
-    const shown = live.followed(live.at)
+    const acts = viewActs(live.followed(live.at))
     return [
       ...(views.length > 1
         ? [
@@ -149,25 +155,11 @@
             DIVIDER,
           ]
         : []),
-      ...(kit.writable && (kit.spec.builtin === undefined || views.length > 1)
-        ? [{ label: 'Rename', icon: Pencil, run: () => (renaming = shown) }]
-        : []),
+      ...(kit.writable && (kit.spec.builtin === undefined || views.length > 1) ? [acts.rename] : []),
       ...(kit.writable
-        ? [
-            { label: 'New view', icon: Plus, run: () => kit.change((one, at) => addView(one, at, 'table')) },
-            { label: 'Duplicate view', icon: CopyPlus, run: () => kit.change((one, at) => addView(one, at)) },
-          ]
+        ? [{ label: 'New view', icon: Plus, run: () => kit.change((one, at) => addView(one, at, 'table')) }, acts.copy]
         : []),
-      ...(kit.writable && views.length > 1
-        ? [
-            {
-              label: 'Delete view',
-              icon: Trash2,
-              danger: true,
-              run: () => kit.change(removeView, { at: shown() }),
-            },
-          ]
-        : []),
+      ...(kit.writable && views.length > 1 ? [acts.remove] : []),
       ...(kit.file === null && copiesToBase()
         ? [
             DIVIDER,
@@ -278,21 +270,12 @@
     if (!base) return
     event.preventDefault()
     const one = base.views[at]
-    const place = live.followed(at)
+    const acts = viewActs(live.followed(at))
     const file = kit.file
     menu.show(
       event,
       [
-        ...(kit.writable
-          ? [
-              { label: 'Rename', icon: Pencil, run: () => (renaming = place) },
-              {
-                label: 'Duplicate view',
-                icon: CopyPlus,
-                run: () => kit.change(addView, { at: place(), show: place() + 1 }),
-              },
-            ]
-          : csvRows()),
+        ...(kit.writable ? [acts.rename, acts.copy] : csvRows()),
         ...(file !== null && one?.name
           ? [
               {
@@ -305,17 +288,7 @@
               },
             ]
           : []),
-        ...(kit.writable && base.views.length > 1
-          ? [
-              DIVIDER,
-              {
-                label: 'Delete view',
-                icon: Trash2,
-                danger: true,
-                run: () => kit.change(removeView, { at: place() }),
-              },
-            ]
-          : []),
+        ...(kit.writable && base.views.length > 1 ? [DIVIDER, acts.remove] : []),
       ],
       { title: one?.name.trim() ? one.name : title },
     )
@@ -408,6 +381,13 @@
     </label>
   {/if}
 {/snippet}
+{#snippet arranger(tool: Tool)}
+  {#if tool === 'filter'}
+    <FilterBuilder {kit} />
+  {:else}
+    <ArrangeBuilder {kit} part={tool} />
+  {/if}
+{/snippet}
 {#snippet tools(which: readonly Tool[])}
   {#each TOOLS.filter((one) => which.includes(one.id)) as tool (tool.id)}
     <div class="tool">
@@ -425,11 +405,7 @@
         <svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>
       </button>
       <Popover open={live.panel === tool.id} label={tool.label} onclose={shut}>
-        {#if tool.id === 'filter'}
-          <FilterBuilder {kit} />
-        {:else}
-          <ArrangeBuilder {kit} part={tool.id} />
-        {/if}
+        {@render arranger(tool.id)}
       </Popover>
     </div>
   {/each}
@@ -460,11 +436,7 @@
       onclick={() => toggle(which)}>{label}</button
     >
     <Popover start open={live.panel === which} {label} onclose={shut}>
-      {#if tool === 'filter'}
-        <FilterBuilder {kit} />
-      {:else}
-        <ArrangeBuilder {kit} part="sort" />
-      {/if}
+      {@render arranger(tool)}
     </Popover>
   </div>
 {/snippet}
@@ -575,7 +547,7 @@
             aria-selected={layout === one}
             title={layoutName(one)}
             aria-label={layoutName(one)}
-            onclick={() => pick(one)}
+            onclick={() => pickLayout(kit, one)}
           >
             <svg viewBox="0 0 13 13"><path d={LAYOUT_MARKS[one]} /></svg>
           </button>

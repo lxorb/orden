@@ -11,6 +11,7 @@ export const layoutsFor = (kit: Kit): Layout[] =>
       (one !== 'timeline' || (!kit.compact && viewport.device !== 'phone')) &&
       (one !== 'form' || (kit.live.view?.orden.rows ?? 'notes') === 'notes'),
   )
+export const pickLayout = (kit: Kit, next: Layout) => kit.change((one, at) => switched(one, at, next, kit.live.rows))
 export function switched(base: Base, at: number, layout: Layout, rows: readonly Row[]): Base {
   let next = setLayout(base, at, layout)
   const view = next.views[at]

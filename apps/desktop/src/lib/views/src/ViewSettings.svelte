@@ -7,8 +7,8 @@
   import { displayName, knownProperties } from './columns'
   import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
   import type { Kit } from './kit'
-  import { layoutsFor, switched } from './layout'
-  import { type Layout, layoutName, layoutOf, propertyName } from './words'
+  import { layoutsFor, pickLayout } from './layout'
+  import { layoutName, layoutOf, propertyName } from './words'
 
   const {
     kit,
@@ -42,9 +42,6 @@
     { kind: 'tasks', label: 'Tasks' },
     { kind: 'both', label: 'Both' },
   ]
-  function pick(next: Layout) {
-    kit.change((one, at) => switched(one, at, next, live.rows))
-  }
   function shows(property: string, on: boolean) {
     const rows = live.rows
     kit.change((one, at) => (on ? showColumn : hideColumn)(one, at, rows, property))
@@ -80,7 +77,7 @@
         class="orden-chip"
         class:is-on={layout === one}
         aria-pressed={layout === one}
-        onclick={() => pick(one)}>{layoutName(one)}</button
+        onclick={() => pickLayout(kit, one)}>{layoutName(one)}</button
       >
     {/each}
   </div>
