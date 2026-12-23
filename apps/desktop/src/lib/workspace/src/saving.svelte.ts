@@ -74,14 +74,6 @@ export class Saving {
   constructor(private readonly ws: Writes) {
     owes('last', () => this.ws.persist())
     owes('last', () => this.hurry())
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener('blur', () => this.hurry())
-      window.addEventListener('pagehide', () => this.ws.persist())
-      window.addEventListener('pagehide', () => this.hurry())
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') this.hurry()
-      })
-    }
   }
   edited(note: NoteDoc) {
     const preview = this.ws.tabs.find((tab) => tab.id === this.ws.previewTabId)

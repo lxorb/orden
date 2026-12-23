@@ -14,6 +14,7 @@ export async function guardClose(quitting: () => Promise<Quitting>): Promise<voi
       else writeOwed()
     } else if (isMobile) void workspace.loadTree()
   })
+  addEventListener('blur', () => writeOwed())
   addEventListener('pagehide', () => settle())
   const window = await currentWindow()
   await window.onCloseRequested((event) => void onClose(event, window))

@@ -22,7 +22,7 @@ const { closing, workspace } = await import('../src/api')
 const { keptInTray, leave, owes } = await import('../../parting/src/api')
 vi.spyOn(workspace, 'writesSettled').mockImplementation(() => settled())
 vi.stubGlobal('document', new EventTarget())
-vi.stubGlobal('addEventListener', () => undefined)
+vi.stubGlobal('addEventListener', (name: string, run: () => void) => void heard.set(name, run))
 vi.stubGlobal('reportError', (error: Error) => did.push(error.message))
 await (await closing()).guardClose(() => Promise.reject(new Error('not asked for')))
 for (const turn of ['words', 'work', 'last', 'end'] as const) {
@@ -58,6 +58,11 @@ test('a window whose notes cannot be waited for still ends', async () => {
   expect(await said).toEqual(new Error('no disk'))
   for (const one of theirs) process.on('unhandledRejection', one)
   expect(did).toEqual([...ENDED, 'destroyed'])
+})
+test('a window left for another asks every surface for its words, and a page that ends says goodbye too (lxorb/orden-issues#2122)', () => {
+  heard.get('blur')?.()
+  heard.get('pagehide')?.()
+  expect(did).toEqual([...WRITTEN, ...ENDED])
 })
 test('a close into the tray writes what is owed and leaves the window', async () => {
   keptInTray(async () => {
