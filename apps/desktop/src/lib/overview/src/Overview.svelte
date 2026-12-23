@@ -30,11 +30,11 @@
     zoomedAt,
     moved as panned,
   } from './camera'
-  import { isDrag, type Landing } from './drag'
+  import { isDrag } from './drag'
   import { places, showsAllAtFirst } from './places.svelte'
   import { type Cell, cellAt } from './cells'
   import Cells from './Cells.svelte'
-  import { boundsOf, boxOutline, holds, moved as shifted, type Outline, outlineOf } from './outline'
+  import { boundsOf, boxOutline, holds, middleOf, moved as shifted, type Outline, outlineOf } from './outline'
   import { canWriteAt } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { type Frame, panesIn } from '../../panes/src/api'
@@ -88,8 +88,6 @@
   let unmoved = false
   function lookAtAll() {
     landFlight()
-    placeNew([spaceKey])
-    places.place(spaceKey, { w: screenRoom.w, h: screenRoom.h })
     camera = lookingAt(wholeOf(cellBoxes), screenRoom)
     if (started) readZoom = camera.zoom
   }
@@ -152,11 +150,8 @@
     const taken = Object.entries(places.every()).map(
       ([key, place]) => (known.has(key) ? outlineAt(key) : null) ?? boxOutline(place),
     )
-    const whole = around(taken.map(boundsOf))
-    const middle = whole
-      ? { x: whole.x + whole.w / 2, y: whole.y + whole.h / 2 }
-      : { x: screenRoom.w / 2, y: screenRoom.h / 2 }
-    places.arrange(packedPlaces(fresh, taken, middle))
+    const whole = around(taken.map(boundsOf)) ?? { x: 0, y: 0, w: screenRoom.w, h: screenRoom.h }
+    places.arrange(packedPlaces(fresh, taken, { x: whole.x + whole.w / 2, y: whole.y + whole.h / 2 }))
   }
   function sortedPlaces(keys: readonly string[]): Record<string, Box> {
     const rank = (key: string) => workspace.shownSpaces.findIndex((space) => space.id === key)
@@ -178,15 +173,12 @@
     }
     return out
   }
-  const byHand = () => places.byHand
   function arrange(keys: readonly string[]) {
-    if (byHand()) placeNew(keys)
+    if (places.byHand) placeNew(keys)
     else places.tidy(sortedPlaces(keys))
-    for (const key of keys) places.place(key, { w: screenRoom.w, h: screenRoom.h })
   }
   async function tidy() {
-    places.tidy()
-    arrange(shownKeys)
+    places.tidy(sortedPlaces(shownKeys))
     await laidOut()
     flyTo(lookingAt(wholeOf(cellBoxes), screenRoom))
   }
@@ -324,10 +316,8 @@
     const keys = shownKeys
     untrack(() => {
       const before = shown ? places.at(spaceKey) : null
-      if (byHand()) {
-        arrange(keys)
-        apartAll()
-      } else if (shown) arrange(keys)
+      if (shown || places.byHand) arrange(keys)
+      if (places.byHand) apartAll()
       const after = places.at(spaceKey)
       if (before && after && (before.x !== after.x || before.y !== after.y)) {
         const dx = before.x - after.x
@@ -346,25 +336,21 @@
     const order = [...cellBoxes].sort((a, b) => Number(b.key === spaceKey) - Number(a.key === spaceKey))
     for (const { key } of order) {
       const outline = outlineAt(key)
-      if (!outline) continue
-      if (!taken.some((one) => meets(one, outline, CELLS_APART))) {
-        taken.push(outline)
-        continue
-      }
-      const box = boundsOf(outline)
-      const middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
-      const spot = packed([{ key, outline }], CELLS_APART, taken, middle)[key]
-      if (!spot) continue
-      shiftSpace(key, spot.x, spot.y)
-      taken.push(shifted(outline, spot.x, spot.y))
+      if (outline) taken.push(partedFrom(taken, key, outline))
     }
+  }
+  function partedFrom(others: readonly Outline[], key: string, outline: Outline): Outline {
+    if (!others.some((one) => meets(one, outline, CELLS_APART))) return outline
+    const { x, y } = packed([{ key, outline }], CELLS_APART, others, middleOf(outline))[key] ?? { x: 0, y: 0 }
+    shiftSpace(key, x, y)
+    return shifted(outline, x, y)
   }
   let held = $state.raw<{
     id: string
     fx: number
     fy: number
     box: Box | null
-    landing: (Landing & { kind: 'space' }) | null
+    landing: string | null
     from: string
     goes: readonly string[]
     with: readonly { id: string; dx: number; dy: number; w: number; h: number }[]
@@ -382,17 +368,8 @@
   const heldIds = $derived<ReadonlySet<string>>(new Set(held ? [held.id, ...held.with.map((one) => one.id)] : []))
   const gridCells = $derived(
     shownKeys.flatMap((key) => {
-      const own = key === spaceKey
-      const panesOf = own ? frame : sets?.frameOf(key)
-      if (!panesOf) return []
-      const place = placeOf(key)
-      return [
-        {
-          key,
-          frame: panesOf,
-          slots: lay(panesOf, place, laying, scale).slots,
-        },
-      ]
+      const panesOf = frameOf(key)
+      return panesOf ? [{ key, frame: panesOf, slots: lay(panesOf, placeOf(key), laying, scale).slots }] : []
     }),
   )
   const resting = $derived.by(() => {
@@ -408,7 +385,7 @@
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made afresh by the derived, never changed after
     const map = new Map(gridCells.flatMap((one) => one.slots.map((slot) => [slot.id, one.key] as const)))
     const landing = held?.landing
-    if (landing?.kind === 'space') for (const id of heldIds) map.set(id, landing.key)
+    if (landing) for (const id of heldIds) map.set(id, landing)
     return map
   })
   const slots = $derived.by((): Slot[] => {
@@ -1117,7 +1094,7 @@
       }
       at = id
     }
-    hand = toCanvas(camera, { x: event.clientX, y: event.clientY })
+    const hand = toCanvas(camera, { x: event.clientX, y: event.clientY })
     const own = resting.find((one) => one.id === id)
     const w = own?.w ?? 1
     const h = own?.h ?? 1
@@ -1126,14 +1103,14 @@
     for (const one of heldIds) follow(one)
     fly()
   }
-  function landingFor(point: Point): (Landing & { kind: 'space' }) | null {
+  function landingFor(point: Point): string | null {
     if (!held) return null
     const from = held.from
     const goes = held.goes
-    const now = held.landing?.key ?? from
+    const now = held.landing ?? from
     const cells = cellBoxes.filter((one) => one.key === from || goes.includes(one.key))
     const cell = all ? cellAt(cells, now, point.x, point.y, camera.zoom) : from
-    return cell === from ? null : { kind: 'space', key: cell }
+    return cell === from ? null : cell
   }
   function pushedNow(): { key: string; boxes: Box[] } | null {
     if (!held) return null
@@ -1141,9 +1118,8 @@
       const pose = flights.get(id)?.pose
       return pose ? [captioned({ x: pose.x, y: pose.y, w: pose.w, h: pose.h })] : []
     })
-    return { key: held.landing?.key ?? held.from, boxes }
+    return { key: held.landing ?? held.from, boxes }
   }
-  let hand: Point = { x: 0, y: 0 }
   function follow(id: string) {
     const box = heldBoxes.get(id)
     const flight = flights.get(id)
@@ -1158,15 +1134,15 @@
     const hand = held
     if (!hand) return
     dragged = true
-    const before = places.windows
     const lying = laid.slots
     const box = hand.box
     const ids = [hand.id, ...hand.with.map((one) => one.id)]
     held = null
     if (box) {
-      places.keepWindows(Object.fromEntries(lying.map((one) => [one.id, one])), workspace.tabs)
+      const stay = hand.landing ? lying.filter((one) => !ids.includes(one.id)) : lying
+      places.keepWindows(Object.fromEntries(stay.map((one) => [one.id, one])), workspace.tabs)
     }
-    if (hand.landing) void carry(ids, hand.landing, before)
+    if (hand.landing) void carry(ids, hand.landing)
     else if (box) {
       void settleApart(hand.from, false)
       const own = lying.filter((one) => cellOf.get(one.id) === spaceKey && onStrip(one.id))
@@ -1177,7 +1153,7 @@
         .filter((one) => ids.includes(one.id))
         .sort(readsBefore)
         .map((one) => one.id)
-      if (strip) for (const id of order) drop([id], { kind: 'strip', paneId: strip.paneId, before: strip.before })
+      if (strip) for (const id of order) drop(id, strip.paneId, strip.before)
     }
     aimAll()
   }
@@ -1199,13 +1175,7 @@
       const outline = outlines.get(mover)
       if (!outline) continue
       const others = [...outlines].filter(([other]) => other !== mover).map(([, one]) => one)
-      if (!others.some((one) => meets(one, outline, CELLS_APART))) continue
-      const box = boundsOf(outline)
-      const middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
-      const spot = packed([{ key: mover, outline }], CELLS_APART, others, middle)[mover]
-      if (!spot) continue
-      shiftSpace(mover, spot.x, spot.y)
-      outlines.set(mover, shifted(outline, spot.x, spot.y))
+      outlines.set(mover, partedFrom(others, mover, outline))
     }
   }
   function shiftSpace(key: string, dx: number, dy: number) {
@@ -1223,28 +1193,17 @@
     aside = {}
     aimAll()
   }
-  async function carry(
-    ids: readonly string[],
-    landing: Landing & { kind: 'space' },
-    before: Readonly<Record<string, Box>>,
-  ) {
-    for (const id of ids) {
-      const box = before[id]
-      if (box) places.keepWindows({ [id]: box }, workspace.tabs)
-      else places.forgetWindow(id, workspace.tabs)
-    }
-    const went = await (await spaceMoving()).moveToSpace(ids, landing.key)
+  async function carry(ids: readonly string[], into: string) {
+    const went = await (await spaceMoving()).moveToSpace(ids, into)
     if (went !== null) for (const id of ids) places.forgetWindow(id, workspace.tabs)
   }
-  function drop(ids: readonly string[], landing: Landing & { kind: 'strip' }) {
-    const id = ids[0]
-    if (!id) return
-    const strip = workspace.tabsIn(landing.paneId).map((tab) => tab.id)
-    const into = stripPlace(strip, id, landing.before)
+  function drop(id: string, paneId: string, before: string | null) {
+    const strip = workspace.tabsIn(paneId).map((tab) => tab.id)
+    const into = stripPlace(strip, id, before)
     if (into === null) return
     const fronts = workspace.panes.all.map((one) => [one.id, one.activeTabId] as const)
     const working = workspace.activeTabId
-    workspace.moveTab(id, landing.paneId, into)
+    workspace.moveTab(id, paneId, into)
     const paneOf = (tab: string | null) => workspace.tabs.find((one) => one.id === tab)?.paneId
     for (const [pane, front] of fronts) if (front && paneOf(front) === pane) workspace.panes.activate(pane, front)
     if (working && paneOf(working)) workspace.activate(working)
@@ -1275,7 +1234,6 @@
     camera = showing(camera, next.slot, screenRoom)
     elements.get(next.tab.id)?.window.focus({ preventScroll: true })
   }
-  const spaces = $derived(workspace.shownSpaces)
   const zoomer = zoomGlide<Point>({
     scale: () => camera.zoom,
     zoom: (at, by) => (camera = zoomedAt(camera, at, by)),
@@ -1463,7 +1421,7 @@
     <div class="floor" class:is-over={over !== null} style:top="{barBottom}px" aria-hidden="true"></div>
 
     <div class="top" style:--overview-top="{barBottom > 0 ? barBottom : ROW}px" bind:this={top}>
-      {#if spaces.length > 1}
+      {#if workspace.shownSpaces.length > 1}
         <button class="orden-chip scope" type="button" aria-pressed={all} onclick={() => void showAll(!all)}
           >{all ? 'Only this space' : 'All spaces'}</button
         >

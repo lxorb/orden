@@ -6,7 +6,6 @@ const KEY = 'orden:overview-places'
 const WINDOWS = 'orden:overview-windows-2'
 const WINDOWS_BEFORE = 'orden:overview-windows'
 const HAND = 'orden:overview-by-hand'
-const APART = 360
 export function readPlaces(value: unknown): Record<string, Box> {
   if (typeof value !== 'object' || value === null) return {}
   const out: Record<string, Box> = {}
@@ -21,13 +20,6 @@ export function readPlaces(value: unknown): Record<string, Box> {
   return out
 }
 export const showsAllAtFirst = (said: string | null): boolean => said === 'all'
-export function nextPlace(all: Record<string, Box>, size: { w: number; h: number }): Box {
-  const placed = Object.values(all)
-  if (!placed.length) return { x: 0, y: 0, ...size }
-  const right = placed.map((one) => one.x + one.w).reduce((high, one) => Math.max(high, one), -Infinity)
-  const top = placed.map((one) => one.y).reduce((low, one) => Math.min(low, one), Infinity)
-  return { x: right + APART, y: top, ...size }
-}
 const scoped = (key: string, slot: number) => (slot === 0 ? key : `${key}:${slot}`)
 const boxesOf = (key: string, slot: number) =>
   new Kept(scoped(key, slot), (saved) => readPlaces(saved === null && slot ? stored(key) : saved))
@@ -107,13 +99,6 @@ class Places {
   }
   at(space: string): Box | null {
     return this.spaces.value[space] ?? null
-  }
-  place(space: string, size: { w: number; h: number }): Box {
-    const known = this.at(space)
-    if (known) return known
-    const made = nextPlace(this.spaces.value, size)
-    this.arrange({ [space]: made })
-    return made
   }
 }
 export const places = new Places()
