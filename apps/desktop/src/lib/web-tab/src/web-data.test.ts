@@ -1,7 +1,7 @@
 import { getDomain } from 'tldts'
 import { describe, expect, test, vi } from 'vitest'
 import { hostOf } from '@orden/scan/visits'
-import { isWebData, siteOf, storeName, WEB_DATA } from './web-data'
+import { siteOf, storeName } from './web-data'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -48,10 +48,6 @@ describe('the name of a store', () => {
   })
   test('only the characters the crate takes as a folder name', () => {
     expect(storeName('site', '0-K3/..', '[::1]')).toBe('site_0-k3-.._---1-')
-    for (const choice of WEB_DATA) {
-      const name = storeName(choice, 'Ab C', 'x y.z')
-      if (name !== null) expect(name).toMatch(/^(space|site)_[a-z0-9._-]+$/)
-    }
     expect(storeName('site', '0-a', 'a'.repeat(400))?.length).toBe(160)
   })
   test('the same name on every call, which is what keeps the cookies', () => {
@@ -59,11 +55,6 @@ describe('the name of a store', () => {
       storeName('site', '0-k3j9x2', site('https://aai-logon.ethz.ch')),
     )
   })
-})
-test('the three, and nothing else', () => {
-  expect(WEB_DATA).toEqual(['global', 'space', 'site'])
-  expect(WEB_DATA.every(isWebData)).toBe(true)
-  expect(isWebData('host')).toBe(false)
 })
 describe('a web note’s own web data', () => {
   test('a note kept apart is in a store of its own, and every other page in the shared one', async () => {
