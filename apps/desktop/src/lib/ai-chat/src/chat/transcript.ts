@@ -70,7 +70,7 @@ export function penOf(thread: Thread, on: (event: EngineEvent) => void) {
   return {
     put,
     say: (turn: Turn, part: Part) => put(turn, turn.parts.length, part),
-    begin(turn: Turn): Turn {
+    begin: (turn: Turn): Turn => {
       thread.turns.push(turn)
       on({ type: 'turn', turn })
       return turn
