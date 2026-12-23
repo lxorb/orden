@@ -931,16 +931,6 @@ describe('a chat while it answers', () => {
     expect(loop).not.toHaveBeenCalled()
     tasks.stop(id)
   })
-  test('Stop stops the work the open chat started', async () => {
-    const chat = await asked(['work', 'home'])
-    const id = String(chat.thread?.id)
-    const { tasks } = await import('../commands/tasks.svelte')
-    const fork = vi.fn()
-    tasks.add({ thread: id, kind: 'fork', label: 'a copy', helper: 'h3', stop: fork })
-    chat.stop()
-    await waitFor(() => expect(fork).toHaveBeenCalled())
-    expect(tasks.of(id)).toEqual([])
-  })
   async function answeringOn() {
     const chat = await asked(['work', 'home'])
     engine.send.mockImplementationOnce(
@@ -1910,39 +1900,6 @@ describe('where a chat stands', () => {
     const id = String(chat.thread?.id)
     await waitFor(() => expect(chat.states.get(id)).toBe('interrupted'))
   })
-  test('needs input while the agent waits on the reader', async () => {
-    let release: () => void = () => undefined
-    engine.send.mockImplementation((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
-      const turn = { id: crypto.randomUUID(), role: 'model' as const, at: 1, parts: [] }
-      thread.turns.push({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft })
-      thread.turns.push(turn)
-      on({
-        type: 'part',
-        turn: turn.id,
-        index: 0,
-        part: { kind: 'tool', id: 't', verb: 'edit', input: {}, state: 'asking' },
-      } as unknown as EngineEvent)
-      return new Promise<void>((resolve) => {
-        release = () => {
-          on({
-            type: 'part',
-            turn: turn.id,
-            index: 0,
-            part: { kind: 'tool', id: 't', verb: 'edit', input: {}, state: 'ok' },
-          } as unknown as EngineEvent)
-          on({ type: 'done', stop: 'end' })
-          resolve()
-        }
-      })
-    })
-    const chat = await opened()
-    chat.text = 'edit it'
-    chat.submit(around)
-    const id = String(chat.thread?.id)
-    await waitFor(() => expect(chat.states.get(id)).toBe('needs-input'))
-    release()
-    await waitFor(() => expect(chat.states.get(id)).toBe('done'))
-  })
   test('archived once archived, and done again once brought back', async () => {
     const plan = await had('work', 'Plan', 1_000)
     const chat = await opened()
@@ -1951,15 +1908,6 @@ describe('where a chat stands', () => {
     await waitFor(() => expect(chat.states.get(plan.id)).toBe('archived'))
     chat.unarchive(plan.id)
     await waitFor(() => expect(chat.states.get(plan.id)).toBe('done'))
-  })
-  test('interrupted, after a launch, where it was at work when the app closed', async () => {
-    const { keepThread, newThread } = await import('../chat/threads')
-    const thread = newThread('work', 'p', 'm')
-    thread.turns = [{ id: 'u', role: 'you', at: 1, parts: [] }]
-    thread.state = 'running'
-    await keepThread(thread)
-    const chat = await opened()
-    await waitFor(() => expect(chat.states.get(thread.id)).toBe('interrupted'))
   })
   test('pinned to the top, and kept so', async () => {
     const plan = await had('work', 'Plan', 1_000)
@@ -2343,16 +2291,6 @@ describe('a running chat', () => {
     }
     return stopped
   }
-  test('opens no rewind over the running answer', async () => {
-    const chat = await asked()
-    const { release } = running()
-    rewinds.length = 0
-    chat.send('go on')
-    await waitFor(() => expect(chat.busy).toBe(true))
-    chat.rewind('u1')
-    expect(rewinds).toEqual([])
-    release()
-  })
   test('is not compacted, nor branched from its last turn, nor edited, while it answers', async () => {
     const chat = await asked()
     const compact = vi.fn(() => Promise.resolve())

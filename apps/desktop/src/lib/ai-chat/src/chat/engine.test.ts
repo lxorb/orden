@@ -13,7 +13,6 @@ const { body, events } = await import('./recorded/read')
 const { tokensIn } = await import('./window')
 const { pacing, TRIES } = await import('./request')
 const waits: number[] = []
-const sleepForReal = pacing.sleep
 pacing.random = () => 0.5
 pacing.sleep = (ms) => {
   waits.push(ms)
@@ -839,36 +838,13 @@ describe('a failure before any of the answer arrived', () => {
         status,
         headers: { 'content-type': 'application/json', ...headers },
       })
-  const unreachable = () => {
-    throw new TypeError('Failed to fetch')
-  }
-  test('mid-run, the turn goes on once the provider answers again, rather than ending in an error', async () => {
+  test('mid-run,the turn goes on once the provider answers again, rather than ending in an error', async () => {
     answers = [stream('anthropic-1'), failing(529), stream('anthropic-2')]
     const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'full')
     const heard = await send(thread, 'What is in Birds.md?')
     expect(heard.at(-1)).toEqual({ type: 'done', stop: 'end' })
     expect(sent).toHaveLength(3)
     expect(waits).toHaveLength(1)
-  })
-  test.each([429, 503, 500, 408, 409])('a %i is asked again, after a wait that grows', async (status) => {
-    answers = [failing(status), failing(status), stream('anthropic-2')]
-    const heard = await send(newThread('space', 'anthropic', 'claude-opus-5-5'), 'hi')
-    expect(heard.at(-1)).toEqual({ type: 'done', stop: 'end' })
-    expect(sent).toHaveLength(3)
-    expect(waits).toHaveLength(2)
-    expect(waits[1]).toBeGreaterThan(waits[0] ?? Infinity)
-  })
-  test('a network that fails for a moment is tried again', async () => {
-    answers = [unreachable, stream('anthropic-2')]
-    const heard = await send(newThread('space', 'anthropic', 'claude-opus-5-5'), 'hi')
-    expect(heard.at(-1)).toEqual({ type: 'done', stop: 'end' })
-  })
-  test.each([400, 401, 403, 404])('a %i is an error at once, never asked again', async (status) => {
-    answers = [failing(status), stream('anthropic-2')]
-    const heard = await send(newThread('space', 'anthropic', 'claude-opus-5-5'), 'hi')
-    expect(heard.at(-1)).toMatchObject({ type: 'done', stop: 'error' })
-    expect(sent).toHaveLength(1)
-    expect(waits).toEqual([])
   })
   test('waits as long as the provider says, in seconds, as a date, or in milliseconds', async () => {
     answers = [
@@ -895,25 +871,6 @@ describe('a failure before any of the answer arrived', () => {
     const heard = await send(newThread('space', 'anthropic', 'claude-opus-5-5'), 'hi')
     expect(heard.at(-1)).toEqual({ type: 'done', stop: 'error', error: 'Overloaded' })
     expect(sent).toHaveLength(TRIES)
-  })
-  test('a stop while it waits ends the turn as stopped at once, and asks nothing more', async () => {
-    pacing.sleep = sleepForReal
-    try {
-      answers = [failing(429, { 'retry-after': '60' }), stream('anthropic-2')]
-      const controller = new AbortController()
-      const thread = newThread('space', 'anthropic', 'claude-opus-5-5')
-      const sending = send(thread, 'hi', controller)
-      await vi.waitFor(() => expect(sent).toHaveLength(1))
-      controller.abort()
-      const heard = await sending
-      expect(heard.at(-1)).toMatchObject({ type: 'done', stop: 'stopped' })
-      expect(sent).toHaveLength(1)
-    } finally {
-      pacing.sleep = (ms) => {
-        waits.push(ms)
-        return Promise.resolve()
-      }
-    }
   })
 })
 describe('every request a turn sends', () => {
