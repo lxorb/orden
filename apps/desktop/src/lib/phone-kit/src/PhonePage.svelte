@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import type { HTMLAttributes } from 'svelte/elements'
   import PhoneHeader from './PhoneHeader.svelte'
 
   const {
@@ -9,6 +10,7 @@
     actions,
     children,
     name = '',
+    ...rest
   }: {
     title: string
     onback: () => void
@@ -16,10 +18,10 @@
     actions?: Snippet | undefined
     children: Snippet
     name?: string
-  } = $props()
+  } & Omit<HTMLAttributes<HTMLDivElement>, 'title'> = $props()
 </script>
 
-<div class="page" data-phone-page={name || undefined}>
+<div class="page" data-phone-page={name || undefined} {...rest}>
   <PhoneHeader {title} {onback} {onmore} {actions} />
   <div class="body">{@render children()}</div>
 </div>

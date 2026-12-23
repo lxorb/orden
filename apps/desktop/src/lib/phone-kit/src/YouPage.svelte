@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte'
+  import type { HTMLAttributes } from 'svelte/elements'
   import { account, ownFace } from '../../accounts/src/api'
   import { Avatar } from '../../faces/src/api'
   import { statusChoice } from '../../status-choice/src/api'
@@ -12,11 +13,21 @@
     onback,
     children,
     after,
+    onrefresh,
+    ...rest
   }: {
     onback: () => void
     children?: Snippet
     after?: Snippet
-  } = $props()
+    onrefresh?: () => Promise<unknown>
+  } & HTMLAttributes<HTMLDivElement> = $props()
+  let syncing = $state(false)
+  function sync() {
+    syncing = true
+    void onrefresh?.()
+      .catch(() => undefined)
+      .then(() => (syncing = false))
+  }
   const SCHEMES = [
     { id: 'system', label: 'System' },
     { id: 'light', label: 'Light' },
@@ -25,82 +36,79 @@
   onMount(() => account.listOnce())
 </script>
 
-<div class="you" data-phone-you-page>
-  <PhonePage title="Settings" {onback} name="you">
-    <section class="card who" aria-label="Account">
-      <Avatar face={ownFace()} size={80} />
-      <span class="name">{account.known || account.unreached ? (account.name ?? 'Account') : 'Not signed in'}</span>
-      {#if account.known?.email}<span class="mail">{account.known.email}</span>{/if}
-      {#if account.unreached && !account.restoring}<span class="mail" role="status">Offline</span>{/if}
-    </section>
-    {#if account.user && account.statusShown}
-      <h2 class="orden-section">Status</h2>
-      <div class="card" data-phone-status>
-        {#await statusChoice() then { default: StatusChoice }}
-          <StatusChoice />
-        {:catch}
-          <Unloaded />
-        {/await}
-      </div>
-    {/if}
-    <h2 class="orden-section">Appearance</h2>
-    <div class="card">
-      <div class="line">
-        <span>Mode</span>
-        <div class="orden-segmented" role="radiogroup" aria-label="Mode" use:segmented>
-          {#each SCHEMES as one (one.id)}
-            <button
-              type="button"
-              role="radio"
-              class:on={theme.scheme === one.id}
-              aria-checked={theme.scheme === one.id}
-              data-phone-scheme={one.id}
-              onclick={() => theme.setScheme(one.id)}
-            >
-              {one.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-      <div class="line">
-        <span>Accent</span>
-        <div class="accents" role="radiogroup" aria-label="Accent">
-          {#each ACCENTS as one (one.id)}
-            <button
-              type="button"
-              role="radio"
-              class="accent"
-              class:on={theme.accent === one.id}
-              aria-checked={theme.accent === one.id}
-              aria-label={one.name}
-              style:--swatch={accentColour(one.id, theme.current)}
-              onclick={() => theme.setAccent(one.id)}
-            ></button>
-          {/each}
-        </div>
+<PhonePage {...rest} data-phone-you-page title="Settings" {onback} name="you">
+  <section class="card who" aria-label="Account">
+    <Avatar face={ownFace()} size={80} />
+    <span class="name">{account.known || account.unreached ? (account.name ?? 'Account') : 'Not signed in'}</span>
+    {#if account.known?.email}<span class="mail">{account.known.email}</span>{/if}
+    {#if account.unreached && !account.restoring}<span class="mail" role="status">Offline</span>{/if}
+  </section>
+  {#if account.user && account.statusShown}
+    <h2 class="orden-section">Status</h2>
+    <div class="card" data-phone-status>
+      {#await statusChoice() then { default: StatusChoice }}
+        <StatusChoice />
+      {:catch}
+        <Unloaded />
+      {/await}
+    </div>
+  {/if}
+  <h2 class="orden-section">Appearance</h2>
+  <div class="card">
+    <div class="line">
+      <span>Mode</span>
+      <div class="orden-segmented" role="radiogroup" aria-label="Mode" use:segmented>
+        {#each SCHEMES as one (one.id)}
+          <button
+            type="button"
+            role="radio"
+            class:on={theme.scheme === one.id}
+            aria-checked={theme.scheme === one.id}
+            data-phone-scheme={one.id}
+            onclick={() => theme.setScheme(one.id)}
+          >
+            {one.label}
+          </button>
+        {/each}
       </div>
     </div>
-    {@render children?.()}
-    {#if account.user !== null || after}
-      <div class="card">
-        {@render after?.()}
-        {#if account.user}
-          <button type="button" class="orden-row is-danger" data-phone-leave onclick={() => void leaveAsked(onback)}
-            >Log out</button
-          >
-        {/if}
+    <div class="line">
+      <span>Accent</span>
+      <div class="accents" role="radiogroup" aria-label="Accent">
+        {#each ACCENTS as one (one.id)}
+          <button
+            type="button"
+            role="radio"
+            class="accent"
+            class:on={theme.accent === one.id}
+            aria-checked={theme.accent === one.id}
+            aria-label={one.name}
+            style:--swatch={accentColour(one.id, theme.current)}
+            onclick={() => theme.setAccent(one.id)}
+          ></button>
+        {/each}
       </div>
-    {/if}
-  </PhonePage>
-</div>
+    </div>
+  </div>
+  {@render children?.()}
+  {#if account.user !== null || after || onrefresh}
+    <div class="card">
+      {@render after?.()}
+      {#if onrefresh}
+        <button type="button" class="orden-row" disabled={syncing} data-phone-sync onclick={sync}
+          >{syncing ? 'Syncing' : 'Sync now'}</button
+        >
+      {/if}
+      {#if account.user}
+        <button type="button" class="orden-row is-danger" data-phone-leave onclick={() => void leaveAsked(onback)}
+          >Log out</button
+        >
+      {/if}
+    </div>
+  {/if}
+</PhonePage>
 
 <style>
-  .you {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
   .who {
     align-items: center;
     gap: var(--space-1);

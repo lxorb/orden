@@ -51,73 +51,65 @@
   }
 </script>
 
-<div class="activity" data-track-activity-page>
-  <PhonePage title={shown?.name ?? 'Activity'} {onback} onmore={more} name="activity">
-    {#if shown}
-      <div class="card">
-        <label class="orden-row line">
-          <span class="key">Name</span>
-          <input
-            class="naming"
-            aria-label="Name"
-            value={shown.name}
-            enterkeyhint="done"
-            data-activity-name
-            onchange={(event) => renamed(event.currentTarget)}
-            onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-          />
-        </label>
-        {#if iconChoosing()}
-          <button
-            type="button"
-            class="orden-row line"
-            data-activity-icon
-            onclick={() => iconChoosing()?.pass(shown.icon, (icon) => time.changeActivity(shown.id, { icon }))}
-          >
-            <span class="key">Icon</span>
-            <ActivityMark activity={shown.id} size={20} />
-          </button>
-        {/if}
-      </div>
-      <h2 class="orden-section">Colour</h2>
-      <div class="card swatches" data-activity-colours>
-        <Swatches
-          options={swatches}
-          label="Colour"
-          chosen={shown.tint ?? ''}
-          own
-          onchoose={(tint: string) => time.changeActivity(shown.id, { tint })}
+<PhonePage data-track-activity-page title={shown?.name ?? 'Activity'} {onback} onmore={more} name="activity">
+  {#if shown}
+    <div class="card">
+      <label class="orden-row line">
+        <span class="key">Name</span>
+        <input
+          class="naming"
+          aria-label="Name"
+          value={shown.name}
+          enterkeyhint="done"
+          data-activity-name
+          onchange={(event) => renamed(event.currentTarget)}
+          onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
         />
-      </div>
-      <h2 class="orden-section">Goals</h2>
-      <div class="card">
-        {#each GOALS as goal (goal.per)}
-          <button
-            type="button"
-            class="orden-row line"
-            data-activity-goal={goal.per}
-            onclick={() => (asks.goal = { activity: shown.id, per: goal.per })}
-          >
-            <span class="key">{goal.label}</span>
-            <span class="orden-row-meta">{goalWords(shown.id, goal.per) || 'None'}</span>
-            <svg class="next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
-          </button>
-        {/each}
-      </div>
-      {#if shown.archived}
-        <p class="hint">Archived: it is kept with its time, and left off the timer.</p>
+      </label>
+      {#if iconChoosing()}
+        <button
+          type="button"
+          class="orden-row line"
+          data-activity-icon
+          onclick={() => iconChoosing()?.pass(shown.icon, (icon) => time.changeActivity(shown.id, { icon }))}
+        >
+          <span class="key">Icon</span>
+          <ActivityMark activity={shown.id} size={20} />
+        </button>
       {/if}
+    </div>
+    <h2 class="orden-section">Colour</h2>
+    <div class="card swatches" data-activity-colours>
+      <Swatches
+        options={swatches}
+        label="Colour"
+        chosen={shown.tint ?? ''}
+        own
+        onchoose={(tint: string) => time.changeActivity(shown.id, { tint })}
+      />
+    </div>
+    <h2 class="orden-section">Goals</h2>
+    <div class="card">
+      {#each GOALS as goal (goal.per)}
+        <button
+          type="button"
+          class="orden-row line"
+          data-activity-goal={goal.per}
+          onclick={() => (asks.goal = { activity: shown.id, per: goal.per })}
+        >
+          <span class="key">{goal.label}</span>
+          <span class="orden-row-meta">{goalWords(shown.id, goal.per) || 'None'}</span>
+          <svg class="next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
+        </button>
+      {/each}
+    </div>
+    {#if shown.archived}
+      <p class="hint">Archived: it is kept with its time, and left off the timer.</p>
     {/if}
-  </PhonePage>
-</div>
+  {/if}
+</PhonePage>
 
 <style>
-  .activity {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
   .line {
     gap: var(--space-3);
   }

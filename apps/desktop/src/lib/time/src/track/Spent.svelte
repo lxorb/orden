@@ -34,34 +34,17 @@
   )
 </script>
 
-<div class="spent" data-track-spent={drill.activity}>
-  <PhonePage title={nameOf(drill.activity, 'Not set')} {onback} name="spent">
-    {#snippet actions()}
-      <button type="button" class="orden-glyph" aria-label="Edit activity" data-track-spent-edit onclick={onedit}>
-        <svg viewBox="0 0 13 13" aria-hidden="true"><path d={EDIT_MARK} /></svg>
-      </button>
-    {/snippet}
-    <p class="sum"><strong>{length(spent)}</strong><span>{span}</span></p>
-    <Blocks
-      from={drill.from}
-      to={drill.to}
-      {now}
-      minutes={[]}
-      untracked={false}
-      phone
-      only={drill.activity}
-      {onmanage}
-    />
-  </PhonePage>
-</div>
+<PhonePage data-track-spent={drill.activity} title={nameOf(drill.activity, 'Not set')} {onback} name="spent">
+  {#snippet actions()}
+    <button type="button" class="orden-glyph" aria-label="Edit activity" data-track-spent-edit onclick={onedit}>
+      <svg viewBox="0 0 13 13" aria-hidden="true"><path d={EDIT_MARK} /></svg>
+    </button>
+  {/snippet}
+  <p class="sum"><strong>{length(spent)}</strong><span>{span}</span></p>
+  <Blocks from={drill.from} to={drill.to} {now} minutes={[]} untracked={false} phone only={drill.activity} {onmanage} />
+</PhonePage>
 
 <style>
-  .spent {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
   .sum {
     display: flex;
     align-items: baseline;

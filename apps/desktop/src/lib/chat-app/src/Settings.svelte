@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Component } from 'svelte'
-  import { NextRow, PhonePage, PushStack, YouPage } from '../../phone-kit/src/api'
+  import { NextRow, PhonePage, PushStack, SwitchRow, YouPage } from '../../phone-kit/src/api'
   import { closeOnBack } from '../../ui-kit/src/api'
 
   const {
@@ -19,40 +19,23 @@
   } = $props()
   let blocked = $state(false)
   $effect(() => closeOnBack(blocked, () => (blocked = false)))
-  const SWITCHES = [
-    {
-      id: 'previews',
-      label: 'Show message text',
-      on: () => quiet.previews,
-      set: (on: boolean) => quiet.setPreviews(on),
-    },
-    { id: 'sound', label: 'Sound', on: () => quiet.sound, set: (on: boolean) => quiet.setSound(on) },
-  ]
 </script>
 
 <PushStack shown={blocked ? true : null} onback={() => (blocked = false)} name="blocked">
   {#snippet under()}
-    <div class="settings" data-chat-settings>
-      <YouPage onback={onclose}>
-        <h2 class="orden-section">Notifications</h2>
-        <div class="card">
-          {#each SWITCHES as one (one.id)}
-            <button
-              type="button"
-              role="switch"
-              class="orden-row line"
-              aria-checked={one.on()}
-              data-chat-switch={one.id}
-              onclick={() => one.set(!one.on())}
-            >
-              <span>{one.label}</span>
-              <span class="orden-switch" class:on={one.on()} aria-hidden="true"></span>
-            </button>
-          {/each}
-          <NextRow label="Blocked people" onclick={() => (blocked = true)} />
-        </div>
-      </YouPage>
-    </div>
+    <YouPage data-chat-settings onback={onclose}>
+      <h2 class="orden-section">Notifications</h2>
+      <div class="card">
+        <SwitchRow
+          label="Show message text"
+          on={quiet.previews}
+          data-chat-switch="previews"
+          onchange={(on) => quiet.setPreviews(on)}
+        />
+        <SwitchRow label="Sound" on={quiet.sound} data-chat-switch="sound" onchange={(on) => quiet.setSound(on)} />
+        <NextRow label="Blocked people" onclick={() => (blocked = true)} />
+      </div>
+    </YouPage>
   {/snippet}
   {#snippet over()}
     <PhonePage title="Blocked people" onback={() => (blocked = false)} name="blocked">
@@ -60,15 +43,3 @@
     </PhonePage>
   {/snippet}
 </PushStack>
-
-<style>
-  .settings {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .line {
-    justify-content: space-between;
-  }
-</style>

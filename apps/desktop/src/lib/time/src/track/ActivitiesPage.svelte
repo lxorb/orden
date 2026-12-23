@@ -48,47 +48,39 @@
   </button>
 {/snippet}
 
-<div class="activities" data-track-activities-page>
-  <PhonePage title="Activities and goals" {onback} name="activities">
-    {#snippet actions()}
-      <button type="button" class="orden-glyph" aria-label="New activity" data-activity-add onclick={() => void add()}>
-        <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
-      </button>
-    {/snippet}
-    {#if live.length}
-      <div class="card" data-time-sheet use:reorder.list>
-        {#each live as activity (activity.id)}
-          {@render row(activity)}
-        {/each}
-      </div>
-      <p class="hint">
-        Touch an activity to change its name, colour and goals. Hold it for a menu, or hold and drag it to change the
-        order.
-      </p>
-    {:else}
-      <div class="empty">
-        <p>No activities yet. An activity is what your time goes to, like Reading or Work.</p>
-        <button type="button" class="orden-button" onclick={() => void add()}>New activity</button>
-      </div>
-    {/if}
-    {#if archived.length}
-      <h2 class="orden-section">Archived</h2>
-      <div class="card" data-activity-archived>
-        {#each archived as activity (activity.id)}
-          {@render row(activity)}
-        {/each}
-      </div>
-    {/if}
-  </PhonePage>
-</div>
+<PhonePage data-track-activities-page title="Activities and goals" {onback} name="activities">
+  {#snippet actions()}
+    <button type="button" class="orden-glyph" aria-label="New activity" data-activity-add onclick={() => void add()}>
+      <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
+    </button>
+  {/snippet}
+  {#if live.length}
+    <div class="card" data-time-sheet use:reorder.list>
+      {#each live as activity (activity.id)}
+        {@render row(activity)}
+      {/each}
+    </div>
+    <p class="hint">
+      Touch an activity to change its name, colour and goals. Hold it for a menu, or hold and drag it to change the
+      order.
+    </p>
+  {:else}
+    <div class="empty">
+      <p>No activities yet. An activity is what your time goes to, like Reading or Work.</p>
+      <button type="button" class="orden-button" onclick={() => void add()}>New activity</button>
+    </div>
+  {/if}
+  {#if archived.length}
+    <h2 class="orden-section">Archived</h2>
+    <div class="card" data-activity-archived>
+      {#each archived as activity (activity.id)}
+        {@render row(activity)}
+      {/each}
+    </div>
+  {/if}
+</PhonePage>
 
 <style>
-  .activities {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
   .entry {
     -webkit-touch-callout: none;
     -webkit-user-select: none;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BACK_MARK, NEXT_MARK, NextRow } from '../../../phone-kit/src/api'
+  import { BACK_MARK, NEXT_MARK, NextRow, SwitchRow } from '../../../phone-kit/src/api'
   import { midnightOf } from '../../../platform/src/api'
   import { DateField } from '../../../ui-controls/src/api'
   import { segmented } from '../../../ui-kit/src/api'
@@ -164,17 +164,7 @@
   </p>
 {/if}
 <div class="card">
-  <button
-    type="button"
-    role="switch"
-    class="orden-row line"
-    aria-checked={untracked}
-    data-track-untracked
-    onclick={() => onuntracked(!untracked)}
-  >
-    <span class="orden-row-label">Untracked</span>
-    <span class="orden-switch" class:on={untracked} aria-hidden="true"></span>
-  </button>
+  <SwitchRow label="Untracked" on={untracked} data-track-untracked onchange={onuntracked} />
   {#if placed}
     <span class="places" data-track-places>
       <NextRow label="Where time went" onclick={() => onplaces({ from, to: until })} />
@@ -235,9 +225,6 @@
   .today {
     flex: none;
     min-height: var(--touch-target);
-  }
-  .line {
-    justify-content: space-between;
   }
   .places {
     display: contents;
