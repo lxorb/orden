@@ -1,6 +1,6 @@
 import { callbacksIn, isCallbackOf, isWebUrl } from '@orden/online/urls'
 import { untrack } from 'svelte'
-import { openExternal } from '../../../platform/src/api'
+import { openExternal, whenQuiet } from '../../../platform/src/api'
 import { webPages } from '@orden/contracts'
 import { workspace } from '../../../workspace/src/api'
 
@@ -69,10 +69,11 @@ export class Opener {
         })
       })
     })
-    const timer = setTimeout(() => this.forget(id), WATCHED_FOR)
+    const over = whenQuiet(() => this.forget(id), WATCHED_FOR)
+    over()
     this.watched.set(id, {
       stop: () => {
-        clearTimeout(timer)
+        over.cancel()
         stop()
       },
       landed: null,
