@@ -111,8 +111,8 @@
         class:is-on={row.index === holder}
         class:top={row.depth === 0}
         class:deep={row.depth > 1}
-        class:above={drag?.at === row.index && drag.above}
-        class:below={drag?.at === row.index && !drag.above}
+        data-reorder={drag ? row.path : undefined}
+        data-drop={drag?.at === row.index ? (drag.above ? 'before' : 'after') : undefined}
         data-index={row.index}
         data-path={row.path}
         role="treeitem"
@@ -167,7 +167,7 @@
   .heading.is-on {
     color: var(--active-file-text-color);
   }
-  .heading.is-on::after {
+  .heading.is-on::before {
     content: '';
     position: absolute;
     inset-block: 5px;
@@ -204,22 +204,6 @@
   .heading:focus-visible .twist,
   .heading[aria-expanded='false'] .twist {
     opacity: 1;
-  }
-  .heading.above::before,
-  .heading.below::before {
-    content: '';
-    position: absolute;
-    left: 4px;
-    right: 4px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
-  }
-  .heading.above::before {
-    top: -1px;
-  }
-  .heading.below::before {
-    bottom: -1px;
   }
   @media (hover: hover) {
     .heading:hover {

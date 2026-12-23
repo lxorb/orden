@@ -355,8 +355,8 @@
           <button
             class="page"
             class:is-on={at + 1 === on}
-            class:above={over === at && above}
-            class:below={over === at && !above}
+            data-reorder={page.id}
+            data-drop={over === at ? (above ? 'before' : 'after') : undefined}
             draggable="true"
             aria-label="Page {at + 1}"
             aria-current={at + 1 === on ? 'true' : undefined}
@@ -419,6 +419,7 @@
     position: absolute;
   }
   .page {
+    --drop-edge: -3px;
     position: relative;
     display: block;
     width: 100%;
@@ -452,21 +453,6 @@
     .page:hover {
       border-color: var(--line-strong);
     }
-  }
-  .page.above::before,
-  .page.below::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: var(--accent);
-  }
-  .page.above::before {
-    top: -3px;
-  }
-  .page.below::after {
-    bottom: -3px;
   }
   .add {
     display: flex;
