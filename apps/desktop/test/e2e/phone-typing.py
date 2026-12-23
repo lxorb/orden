@@ -8,6 +8,7 @@ DRIVE = Drive(__file__)
 check, wait_for, waited = DRIVE.check, DRIVE.wait_for, DRIVE.waited
 WORDS = "window.ordenApp.workspace.active?.note?.text"
 HEARD = "document.querySelector('.cm-content')?.editContext?.text"
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 DOCKED = ".orden-bar.docked"
 TEN = ["Undo", "Redo", "Task list", "Bulleted list", "Heading 2", "Bold", "Italic", "Outdent", "Indent", "Handwriting"]
 PICTURE = "![Cable pushdown](pushdown.png)"
@@ -79,6 +80,34 @@ def a_key_counts_once_when_the_note_changes_with_it(page: Any) -> None:
             time.sleep(0.2)
             words = page.evaluate("window.orden.state.doc.toString()")
             check(words == wanted, f"{key} {'with an update beside it ' if updated else ''}made {words!r} of the word")
+LISTED = """() => {
+  const list = document.querySelector('.cm-tooltip-autocomplete > ul'), rows = [...list.querySelectorAll('li')]
+  const box = list.getBoundingClientRect(), first = rows[0].getBoundingClientRect()
+  return {
+    rows: rows.length,
+    cut: list.scrollHeight > list.clientHeight + 1,
+    empty: Math.round(box.bottom - Math.max(...rows.map((row) => row.getBoundingClientRect().bottom))),
+    seen: rows[0].contains(document.elementFromPoint((first.left + first.right) / 2, (first.top + first.bottom) / 2)),
+    within: box.top >= 0 && box.bottom <= innerHeight,
+    over: getComputedStyle(list.parentElement).position === 'fixed',
+  }
+}"""
+@DRIVE.part(**{**kit.PHONE, "viewport": {"width": 400, "height": 360}, "user_agent": IPHONE})
+def a_list_stands_over_the_page_only_as_high_as_its_rows(page: Any) -> None:
+    page.add_init_script("Object.defineProperty(navigator, 'vendor', { value: 'Apple Computer, Inc.' })")
+    page.reload()
+    DRIVE.ready(page)
+    DRIVE.seed(page, "# Pond\n\nsee ", *(f"# Heron {one}\n\nwords" for one in "abcdefghi"))
+    DRIVE.open_note(page, "Pond")
+    page.locator(".cm-content").first.focus()
+    page.evaluate("window.orden.dispatch({ selection: { anchor: window.orden.state.doc.length } })")
+    for words, rows in (("[[Heron", 9), (" c", 1), ("\b\b", 9)):
+        for letter in words:
+            page.keyboard.press("Backspace" if letter == "\b" else letter if letter != " " else "Space")
+        wait_for(page, f"document.querySelectorAll('.cm-tooltip-autocomplete li').length === {rows}", f"{rows} rows after {words!r}")
+        time.sleep(0.3)
+        listed = page.evaluate(LISTED)
+        check(listed["cut"] == (rows > 1) and listed["empty"] < 2 and listed["seen"] and listed["within"] and listed["over"], f"after {words!r} the list is {listed}")
 @DRIVE.part(**kit.PHONE)
 def a_finger_scrolls_over_things_without_touching_them(page: Any) -> None:
     DRIVE.seed(page, GYM)

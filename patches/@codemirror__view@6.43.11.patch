@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1021312cb249ef4c52559c82500ce061e9d66b17..9783e2d3a813f73d1705cc17635891d294af79c9 100644
+index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c4f58e200 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1662,9 +1662,18 @@ class ViewUpdate {
@@ -230,3 +230,78 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..9783e2d3a813f73d1705cc17635891d2
                  for (let marker of RectangleMarker.forRange(view, "cm-selectionBackground", r))
                      markers.push(marker);
              }
+@@ -10294,13 +10374,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
+     combine: values => {
+         var _a, _b, _c;
+         return ({
+-            position: browser.ios ? "absolute" : ((_a = values.find(conf => conf.position)) === null || _a === void 0 ? void 0 : _a.position) || "fixed",
++            // Patched (pnpm patch): a position the host asks for holds on iOS too,
++            // where the page of this host never scrolls.
++            position: ((_a = values.find(conf => conf.position)) === null || _a === void 0 ? void 0 : _a.position) || (browser.ios ? "absolute" : "fixed"),
+             parent: ((_b = values.find(conf => conf.parent)) === null || _b === void 0 ? void 0 : _b.parent) || null,
+             tooltipSpace: ((_c = values.find(conf => conf.tooltipSpace)) === null || _c === void 0 ? void 0 : _c.tooltipSpace) || windowSpace,
+         });
+     }
+ });
+-const knownHeight = /*@__PURE__*/new WeakMap();
++const cutTo = /*@__PURE__*/new WeakMap();
+ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+     constructor(view) {
+         this.view = view;
+@@ -10425,8 +10507,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+                 // Safari always sets offsetParent to null, even if a fixed
+                 // element is positioned relative to a transformed parent. So
+                 // we use this kludge to try and detect this.
++                // Patched (pnpm patch): only a tooltip not placed yet can tell.
+                 let rect = dom.getBoundingClientRect();
+-                makeAbsolute = Math.abs(rect.top + 10000) > 1 || Math.abs(rect.left) > 1;
++                makeAbsolute = dom.style.top == Outside && dom.style.left == "0px" &&
++                    (Math.abs(rect.top + 10000) > 1 || Math.abs(rect.left) > 1);
+             }
+             else {
+                 // More conforming browsers will set offsetParent to the
+@@ -10463,7 +10547,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+         };
+     }
+     writeMeasure(measured) {
+-        var _a;
+         if (measured.makeAbsolute) {
+             this.madeAbsolute = true;
+             this.position = "absolute";
+@@ -10485,7 +10568,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+             }
+             let arrow = tooltip.arrow ? tView.dom.querySelector(".cm-tooltip-arrow") : null;
+             let arrowHeight = arrow ? 7 /* Arrow.Size */ : 0;
+-            let width = size.right - size.left, height = (_a = knownHeight.get(tView)) !== null && _a !== void 0 ? _a : size.bottom - size.top;
++            let width = size.right - size.left, height = size.bottom - size.top;
+             let offset = tView.offset || noOffset, ltr = this.view.textDirection == Direction.LTR;
+             let left = size.width > space.right - space.left
+                 ? (ltr ? space.left : space.right - size.width)
+@@ -10498,16 +10581,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+                 above == (space.bottom - pos.bottom > pos.top - space.top))
+                 above = this.above[i] = !above;
+             let spaceVert = (above ? pos.top - space.top : space.bottom - pos.bottom) - arrowHeight;
+-            if (spaceVert < height && tView.resize !== false) {
++            // Patched (pnpm patch): the room limits a tooltip and does not set its
++            // height, so one whose content gets shorter gets shorter too.
++            let cut = cutTo.get(tView);
++            if (tView.resize !== false && (spaceVert < height || height > cut - 1)) {
+                 if (spaceVert < this.view.defaultLineHeight) {
+                     dom.style.top = Outside;
+                     continue;
+                 }
+-                knownHeight.set(tView, height);
+-                dom.style.height = (height = spaceVert) / scaleY + "px";
++                if (spaceVert > cut)
++                    this.maybeMeasure();
++                cutTo.set(tView, height = spaceVert);
++                dom.style.maxHeight = height / scaleY + "px";
+             }
+-            else if (dom.style.height) {
+-                dom.style.height = "";
++            else if (cut) {
++                cutTo.delete(tView);
++                dom.style.maxHeight = "";
+             }
+             let top = above ? pos.top - height - arrowHeight - offset.y : pos.bottom + arrowHeight + offset.y;
+             let right = left + width;

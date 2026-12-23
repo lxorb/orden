@@ -15,4 +15,4 @@ function inSight(view: EditorView) {
     bottom: covered ? Math.min(low, view.scrollDOM.getBoundingClientRect().bottom - covered) : low,
   }
 }
-export const popupRoom = tooltips({ tooltipSpace: inSight })
+export const popupRoom = tooltips({ position: 'fixed', tooltipSpace: inSight })
