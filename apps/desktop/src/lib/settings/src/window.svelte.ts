@@ -1,7 +1,7 @@
 import type { SettingsSectionId } from '@orden/contracts'
 import { connectors } from '../../accounts/src/api'
 import { rootedAt } from '../../platform/src/api'
-import { viewport } from '../../ui-kit/src/api'
+import { message, viewport } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 
 const paging = () => viewport.device === 'phone'
@@ -55,6 +55,14 @@ class SettingsWindow {
   }
   seek() {
     this.paged = { section: null, search: true }
+  }
+  async tried(run: () => Promise<unknown>) {
+    this.error = null
+    try {
+      await run()
+    } catch (error) {
+      this.error = message(error, 'that did not work')
+    }
   }
   back() {
     if (this.paged?.section) this.paged = { ...this.paged, section: null }

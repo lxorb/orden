@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { message } from '../../ui-kit/src/api'
   import { dur, fade, invoke } from '../../platform/src/api'
   import { settings } from './window.svelte'
 
@@ -9,12 +8,7 @@
     is = await invoke<boolean>('default_browser').catch(() => false)
   }
   async function make() {
-    settings.error = null
-    try {
-      await invoke('make_default_browser')
-    } catch (error) {
-      settings.error = message(error, 'that did not work')
-    }
+    await settings.tried(() => invoke('make_default_browser'))
     await check()
   }
   onMount(() => {
