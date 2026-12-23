@@ -15,8 +15,9 @@ import threading
 import time
 from typing import Any
 from devtools import Session, targets
+from extension_button import pressed
 from fresh_app import ended, fresh
-from native_app import App, box, config_of, endpoint, forward, known, middle, quit_as_a_person, to_screen
+from native_app import App, box, config_of, endpoint, forward, known, middle, press, quit_as_a_person, to_screen
 
 KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm4E3EbEEMas0rGBZRWZoOyGu3Z/1Y22lP3fgQOsPwbaq9e8ON7honIRq3ElbT+VLAQOIGJbY4RjdYeUUW28wp4E7rqpINGjPbGX413t7tlgq9+ePjxIGJofzLkXwooA1c2daTlX/Gz1IZYJYhi59i4UWOfhc245xMs/XoUzBJOAzGK91qKKSjWSMxQAqZpxCxeMDsFGWJLKR1d6rWoGSO9/LjyigCaFTTB6OTWu8jalQ+z0LtbnIK20vHPmXe6LMsRX4Jz+pkQR8SdOQZ7R1JuhHmLrsqzGzgJTn7040vU1WjCDP5TpVeHP7PyWHbxrrjijUx8HxxVKF5jKPazGoCQIDAQAB"
 ID = "pdpohffpigmmcalppcomfihphbdjlckg"
@@ -40,10 +41,8 @@ MANIFEST = {
 MARKS = f"document.documentElement.getAttribute({json.dumps(MARK)})"
 SEEN = "document.title.startsWith('{') ? document.title : null"
 ROW = "Act on this page"
-PICKED = (
-    "(() => { const rows = [...document.querySelectorAll('[role=menu] [role=menuitem]')].filter((one) => one.getClientRects().length);"
-    f" const names = rows.map((one) => one.textContent.trim()); rows[names.indexOf({json.dumps(ROW)})]?.click(); return names }})()"
-)
+MENU = "[role=menu] [role=menuitem]"
+ROWS = f"(() => {{ const rows = [...document.querySelectorAll({json.dumps(MENU)})].filter((one) => one.getClientRects().length).map((one) => one.textContent.trim()); return rows.length ? rows : null }})()"
 class Site(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_: Any) -> None:
         pass
@@ -213,12 +212,8 @@ class Drive:
             page.close()
     def popup(self, tab: str) -> dict[str, Any]:
         self.shown(tab)
-        self.waited(
-            f"(() => {{ const button = [...document.querySelectorAll('button[data-extension=\"{ID}\"]')].find((one) => one.offsetParent);"
-            " if (!button) return null; button.click(); return 'pressed' })()",
-            30,
-            "the extension has no button in this tab's web bar",
-        )
+        assert self.app is not None
+        pressed(self.app, ID)
         said: Any = None
         until = time.monotonic() + 30
         while time.monotonic() < until:
@@ -245,9 +240,11 @@ class Drive:
         hand.click(*at)
         hand.chord("Mod-Shift-k")
         hand.click(*at, right=True)
-        rows = self.waited(PICKED, 10, "the page shows no menu")
+        rows = self.waited(ROWS, 10, "the page shows no menu")
         print(f"the page's menu: {rows}", flush=True)
-        if ROW not in rows:
+        if ROW in rows:
+            press(self.app, MENU, f"!document.querySelector({json.dumps(MENU)})", words=ROW)
+        else:
             hand.chord("Escape")
     def turned(self, verb: str, args: dict[str, Any]) -> None:
         said = self.eval(f"return await window.__TAURI_INTERNALS__.invoke({json.dumps(verb)}, {json.dumps(args)}).then(() => 'done', (error) => 'ERR ' + error)", 120)

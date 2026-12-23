@@ -666,14 +666,7 @@ class Drive:
 
     def dark(self) -> None:
         self.sidebar(True)
-        said = "not tried"
-        for _ in range(3):
-            said = clicked(self.eval, "dark")
-            if self.eval("document.documentElement.dataset.theme") == "dark":
-                break
-            time.sleep(1)
-        if self.eval("document.documentElement.dataset.theme") != "dark":
-            raise SystemExit(f"the app would not go dark: {said}")
+        clicked(self.app, "dark")
         print("the app is dark", flush=True)
 
     def style(self, name: str, css: str | None) -> None:

@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 from devtools import Session, targets
+from extension_button import list_opened, pressed
 from fresh_app import ended, fresh
 from native_app import INNER, App, config_of, endpoint, forward, press
 
@@ -220,12 +221,11 @@ def installed(drive: Drive, how: str) -> dict[str, Any]:
     return {}
 def pasted(drive: Drive) -> dict[str, Any]:
     drive.step("the Extensions button in the web bar is pressed")
-    drive.waited("!!document.querySelector('[data-opens=\"extensions\"]')", 30, "the web bar has no Extensions button")
+    assert drive.app is not None
     filled: Any = None
     for _ in range(3):
         filled = None
-        drive.eval("document.querySelector('[data-opens=\"extensions\"]').click(); return true")
-        drive.waited(BUBBLE, 15, "the Extensions bubble did not open")
+        list_opened(drive.app)
         drive.step("the Web Store link is pasted into the bubble's field and sent")
         until = time.monotonic() + 15
         while time.monotonic() < until and drive.eval(BUBBLE) and filled != "submitted":
@@ -496,14 +496,8 @@ def app_key_in(drive: Drive, page: Session, name: str, at: tuple[float, float]) 
 def popup(drive: Drive, login: str, ext: str = ID, name: str = NAME, keys: bool = False) -> None:
     drive.step(f"{name}'s button in the web bar is pressed and its popup opens")
     drive.opened(login)
-    drive.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
-    pressed = drive.waited(
-        f"(() => {{ const button = [...document.querySelectorAll('button[data-extension=\"{ext}\"]')].find((one) => one.offsetParent);"
-        " if (!button) return null; button.click(); return 'pressed' })()",
-        30,
-        f"{name} has no button in the web bar",
-    )
-    print(f"its button: {pressed}", flush=True)
+    assert drive.app is not None
+    pressed(drive.app, ext)
     origin = f"chrome-extension://{ext}/"
     listed = drive.eval(LISTED, 40)
     try:
@@ -639,28 +633,16 @@ def old_one(drive: Drive) -> None:
     if not row or OLD_WORDS not in str(row.get("cannotRun") or ""):
         drive.fail(f"the old extension is not listed as unable to run with its reason: {row}")
     drive.step("the extensions menu says it does not work, and offers Remove")
-    drive.waited("!!document.querySelector('[data-opens=\"extensions\"]')", 30, "the web bar has no Extensions button")
-    drive.eval("document.querySelector('[data-opens=\"extensions\"]').click(); return true")
-    bubble = drive.waited(BUBBLE, 15, "the Extensions bubble did not open")
+    assert drive.app is not None
+    list_opened(drive.app)
+    bubble = drive.eval(BUBBLE)
     drive.shot("old-extension")
     if OLD_NAME not in str(bubble) or "Not working" not in str(bubble) or OLD_WORDS not in str(bubble):
         drive.fail(f"the bubble does not say the old extension is not working and why: {bubble!r}")
     if drive.eval(f"!!document.querySelector('button[data-extension=\"{OLD_ID}\"]')"):
         drive.fail("the old extension has a button in the web bar")
-    pressed = drive.eval(
-        "(() => { const bubble = document.querySelector('[role=dialog][aria-label=\"Extensions\"]');"
-        " const button = [...(bubble?.querySelectorAll('button') ?? [])].find((one) => /^remove/i.test(one.innerText.trim()));"
-        " if (!button) return null; button.click(); return 'removed' })()"
-    )
-    if not pressed:
-        drive.fail(f"the bubble offers no Remove for the old extension: {bubble!r}")
-    until = time.monotonic() + 30
-    while time.monotonic() < until:
-        said = drive.eval(LISTED, 40)
-        if OLD_ID not in str(said):
-            break
-        time.sleep(1)
-    else:
+    press(drive.app, "[role=dialog][aria-label=Extensions] button", f"!({BUBBLE} ?? '').includes({json.dumps(OLD_NAME)})", 30, "Remove")
+    if OLD_ID in str(drive.eval(LISTED, 40)):
         drive.fail("Remove left the old extension listed")
     drive.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
     print("the old extension showed as not working, with no Chromium dialog, and Remove took it away", flush=True)

@@ -6,14 +6,13 @@ import native_app
 from pathlib import Path
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / os.environ.get("DRIVEN_ID", "so.orden.Orden")
-_UP = native_app.endpoint(CONFIG, seconds=60, tell=False)
-PORT, SECRET = _UP.port, _UP.secret
+APP = native_app.endpoint(CONFIG, seconds=60, tell=False)
 def said(code, timeout=10, tries=6):
     body = json.dumps({"verb": "eval", "args": {"code": code, "yes": True}, "rest": []})
     asked = urllib.request.Request(
-        f"http://127.0.0.1:{PORT}/",
+        f"http://127.0.0.1:{APP.port}/",
         data=body.encode(),
-        headers={"authorization": f"Bearer {SECRET}", "content-type": "application/json"},
+        headers={"authorization": f"Bearer {APP.secret}", "content-type": "application/json"},
         method="POST",
     )
     for at in range(tries):
