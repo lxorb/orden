@@ -506,7 +506,7 @@ export function reachOf(ops: readonly Op[]): Reach {
   const under: string[] = []
   for (const op of ops) {
     const parent = 'parent' in op ? { parent: op.parent } : {}
-    const name = 'name' in op && op.name !== undefined ? { name: op.name } : {}
+    const name = 'name' in op ? { name: op.name } : {}
     const joins = op.t === 'mkdir' && op.mergeable ? { joins: true as const } : {}
     ids.push(op.id, ...(parent.parent ? [parent.parent] : []))
     touched.push({ id: op.id, ...parent, ...name, ...joins })

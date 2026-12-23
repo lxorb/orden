@@ -171,7 +171,7 @@ export class ChatLog implements DurableObject {
     await this.start(headers.get('x-orden-chat') ?? '')
     return (await this.inside(() => this.answer(ask, request))) ?? new Response(NO_SUCH_CHAT, { status: 404 })
   }
-  private async answer(ask: ChatAsk, request: Request): Promise<Response> {
+  private async answer(ask: Exclude<ChatAsk, 'erase' | 'open' | 'revoke'>, request: Request): Promise<Response> {
     const headers = request.headers
     if (ask === 'held-files') {
       return Response.json({ hashes: filesHeldBy(this.sql, headers.get('x-orden-held-by') ?? '') })
