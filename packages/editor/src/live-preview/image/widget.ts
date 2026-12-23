@@ -355,9 +355,6 @@ export class ImageWidget extends OrdenWidget {
     handle.addEventListener('pointerup', finish)
     handle.addEventListener('pointercancel', finish)
   }
-  override ignoreEvent() {
-    return true
-  }
 }
 export function imageWidget(
   state: EditorState,

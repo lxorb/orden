@@ -95,9 +95,6 @@ export class TaskChipsWidget extends OrdenWidget {
     }
     return row
   }
-  override ignoreEvent() {
-    return true
-  }
 }
 export function taskDrawing(
   line: string,
@@ -128,6 +125,7 @@ export function commentDrawing(
   return hide.length ? { hide, chips } : null
 }
 export class CommentChipsWidget extends OrdenWidget {
+  override readonly pressedThrough = true
   constructor(readonly chips: readonly string[]) {
     super()
   }
@@ -144,8 +142,5 @@ export class CommentChipsWidget extends OrdenWidget {
       row.append(one)
     }
     return row
-  }
-  override ignoreEvent() {
-    return false
   }
 }

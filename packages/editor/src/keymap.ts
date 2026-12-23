@@ -237,7 +237,7 @@ function adopt(id: string, from: readonly KeyBinding[], key: string, extra: Extr
   if (original.preventDefault !== undefined) spec.preventDefault = original.preventDefault
   return spec
 }
-type Extra = Pick<Partial<BindingSpec>, 'alias' | 'run'>
+type Extra = Pick<Partial<BindingSpec>, 'alias' | 'run' | 'scope'>
 function claim(
   from: readonly KeyBinding[],
   match: (binding: KeyBinding) => boolean,
@@ -257,10 +257,12 @@ claim(defaultKeymap, (binding) => binding.key === 'Mod-Alt-ArrowUp', 'the librar
 claim(defaultKeymap, (binding) => binding.key === 'Mod-Alt-ArrowDown', 'the library cursor below')
 claim(defaultKeymap, (binding) => binding.key === 'Alt-ArrowLeft', 'the library node left')
 claim(defaultKeymap, (binding) => binding.key === 'Alt-ArrowRight', 'the library node right')
+const ON_A_BOX_TOO = { scope: 'editor box' }
 export const standardBindings: BindingSpec[] = [
-  adopt('edit.undo', historyKeymap, 'Mod-z', { run: undoEdit }),
-  adopt('edit.redo', historyKeymap, 'Mod-y', { run: redoEdit }),
+  adopt('edit.undo', historyKeymap, 'Mod-z', { run: undoEdit, ...ON_A_BOX_TOO }),
+  adopt('edit.redo', historyKeymap, 'Mod-y', { run: redoEdit, ...ON_A_BOX_TOO }),
   {
+    ...ON_A_BOX_TOO,
     id: 'edit.redo.alt',
     key: null,
     win: 'Ctrl-Shift-z',
@@ -270,7 +272,7 @@ export const standardBindings: BindingSpec[] = [
     alias: true,
   },
   adopt('edit.select-all', defaultKeymap, 'Mod-a'),
-  { id: 'edit.find', key: 'Mod-f', run: openFind, preventDefault: true },
+  { id: 'edit.find', key: 'Mod-f', run: openFind, preventDefault: true, ...ON_A_BOX_TOO },
   { id: 'edit.find-next', key: 'Mod-g', run: findNext, preventDefault: true },
   { id: 'edit.find-next.alt', key: 'F3', run: findNext, preventDefault: true, alias: true },
   { id: 'edit.goto-line', key: 'Mod-Alt-g', run: gotoLine },

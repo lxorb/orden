@@ -216,6 +216,7 @@ export const foldsChanged = (update: ViewUpdate): boolean =>
   foldedRanges(update.startState) !== foldedRanges(update.state)
 const chevron = (): SVGElement => iconElement(CHEVRON)
 class FoldWidget extends OrdenWidget {
+  override readonly pressedThrough = true
   constructor(private readonly folded: boolean) {
     super()
   }
@@ -257,9 +258,6 @@ class FoldWidget extends OrdenWidget {
     })
     slot.append(hinge)
     return slot
-  }
-  override ignoreEvent() {
-    return false
   }
 }
 function placeholder(view: EditorView, onclick: (event: Event) => void): HTMLElement {

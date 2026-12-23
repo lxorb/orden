@@ -54,10 +54,10 @@ describe('every widget', () => {
     widget.destroy(second)
     expect(taken).toEqual(['first', 'second'])
   })
-  test('extends OrdenWidget rather than WidgetType', () => {
+  test('extends OrdenWidget rather than WidgetType, and leaves it to say whose an event is', () => {
     const offenders = sourceFiles(SOURCE)
       .filter((path) => !path.endsWith(join('live-preview', 'widget.ts')))
-      .filter((path) => /class\s+\w+\s+extends\s+WidgetType\b/.test(readFileSync(path, 'utf8')))
+      .filter((path) => /class\s+\w+\s+extends\s+WidgetType\b|\bignoreEvent\(/.test(readFileSync(path, 'utf8')))
       .map((path) => path.slice(SOURCE.length).replace(/\\/g, '/'))
     expect(offenders, `these would desync the editor: ${offenders.join(', ')}`).toEqual([])
   })

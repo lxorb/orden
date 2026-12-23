@@ -184,9 +184,6 @@ class RunPanelWidget extends OrdenWidget {
     }
     return room
   }
-  override ignoreEvent() {
-    return true
-  }
   private stateText(): string {
     const panel = this.panel
     if (panel.status === 'running') return 'Running…'

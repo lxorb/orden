@@ -15,12 +15,8 @@ export function prepare(tex: string, labels = NO_LABELS): string {
     return number ? `(${number})` : whole
   })
 }
-abstract class PictureWidget extends OrdenWidget {
-  override ignoreEvent() {
-    return false
-  }
-}
-export class MathWidget extends PictureWidget {
+export class MathWidget extends OrdenWidget {
+  override readonly pressedThrough: boolean
   private readonly shown: string
   constructor(
     readonly tex: string,
@@ -29,13 +25,11 @@ export class MathWidget extends PictureWidget {
     labels = NO_LABELS,
   ) {
     super()
+    this.pressedThrough = block
     this.shown = prepare(tex, labels)
   }
   override eq(other: MathWidget) {
     return other.shown === this.shown && other.block === this.block && other.number === this.number
-  }
-  override ignoreEvent() {
-    return !this.block
   }
   toDOM() {
     const host = document.createElement(this.block ? 'div' : 'span')
@@ -76,7 +70,8 @@ export function drawMaths(
 }
 export { RENDERED_LANGUAGES }
 let diagramSeq = 0
-export class DiagramWidget extends PictureWidget {
+export class DiagramWidget extends OrdenWidget {
+  override readonly pressedThrough = true
   constructor(
     private readonly code: string,
     private readonly language: string,
@@ -140,7 +135,8 @@ function keepDrawn(key: string, svg: string) {
   }
 }
 let charts: typeof import('@orden/markdown/chart') | null = null
-export class ChartWidget extends PictureWidget {
+export class ChartWidget extends OrdenWidget {
+  override readonly pressedThrough = true
   constructor(private readonly code: string) {
     super()
   }
@@ -202,9 +198,6 @@ export class BaseWidget extends OrdenWidget {
     const mounted = this.index.mountBase?.(host, this.ask)
     if (mounted) this.onDestroy(host, mounted)
     return host
-  }
-  override ignoreEvent() {
-    return true
   }
 }
 const themeColour = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim()

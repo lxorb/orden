@@ -144,9 +144,6 @@ export class TableWidget extends OrdenWidget {
   override eq(other: TableWidget) {
     return other.source === this.source && other.writable === this.writable
   }
-  override ignoreEvent() {
-    return true
-  }
   toDOM(view: EditorView) {
     const model = parseLedTable(this.source)
     const wrap = element('div', 'orden-table-wrap')

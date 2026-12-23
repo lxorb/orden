@@ -82,6 +82,7 @@ function landingFor(view: EditorView, span: BlockSpan, y: number): number | null
 }
 const A_DRAG = 4
 class BlockHandleWidget extends OrdenWidget {
+  override readonly pressedThrough = true
   override eq() {
     return true
   }
@@ -105,9 +106,6 @@ class BlockHandleWidget extends OrdenWidget {
     })
     slot.append(mark)
     return slot
-  }
-  override ignoreEvent() {
-    return false
   }
 }
 function carry(view: EditorView, mark: HTMLElement, span: BlockSpan, start: MouseEvent) {

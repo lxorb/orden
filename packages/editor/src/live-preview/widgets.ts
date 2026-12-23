@@ -2,7 +2,7 @@ import { calloutIconParts } from '@orden/markdown/callouts'
 import { COPY_CODE } from '@orden/markdown/code'
 import { OrdenWidget, type Place } from './widget'
 import { EditorSelection } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { glyph, iconElement } from '../icon'
 import { fenceCodeAt } from '../fence'
 import { pressed } from '../press'
@@ -26,6 +26,7 @@ export class BulletWidget extends OrdenWidget {
   }
 }
 export class CheckboxWidget extends OrdenWidget {
+  override readonly pressedThrough = true
   constructor(private readonly checked: boolean) {
     super()
   }
@@ -59,15 +60,12 @@ export class CheckboxWidget extends OrdenWidget {
     })
     box.addEventListener('click', (event) => event.preventDefault())
     box.addEventListener('keydown', (event) => {
-      if (event.key !== ' ' && event.key !== 'Enter') return
-      event.preventDefault()
-      tick()
+      const ticks = event.key === ' ' || event.key === 'Enter'
+      if (ticks) tick()
+      if (ticks || runScopeHandlers(view, event, 'box')) event.preventDefault()
     })
     holder.append(box)
     return holder
-  }
-  override ignoreEvent() {
-    return false
   }
 }
 const TASK_MARK = /^\[[ xX]\]$/
@@ -267,9 +265,6 @@ export class FenceHeaderWidget extends OrdenWidget {
     label.replaceWith(field)
     field.focus()
     field.select()
-  }
-  override ignoreEvent() {
-    return true
   }
 }
 export class PageBreakWidget extends OrdenWidget {

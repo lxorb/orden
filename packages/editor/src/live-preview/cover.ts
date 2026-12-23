@@ -125,7 +125,4 @@ export class CoverWidget extends OrdenWidget {
     })
     return host
   }
-  override ignoreEvent() {
-    return true
-  }
 }

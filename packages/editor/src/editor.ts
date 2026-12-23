@@ -102,6 +102,8 @@ const carried: Extension[] = []
 export function carryIntoEditors(extension: Extension): void {
   if (!carried.includes(extension)) carried.push(extension)
 }
+const heldByAWidget = (_event: Event, { root, contentDOM }: EditorView) =>
+  root.activeElement !== contentDOM && contentDOM.contains(root.activeElement)
 export function editorState(options: StateOptions): EditorState {
   const { doc = '', onChange, onImage, resolveImage, onSelection } = options
   const { openLink, openNote, nameBlock, writeLink, shared, selection, folds } = options
@@ -112,6 +114,7 @@ export function editorState(options: StateOptions): EditorState {
     ...(selection ? { selection: { anchor: Math.min(Math.max(0, selection.anchor), text.length) } } : {}),
     extensions: [
       undoSteps,
+      Prec.highest(EditorView.domEventHandlers({ cut: heldByAWidget, paste: heldByAWidget })),
       Prec.high(
         EditorView.domEventHandlers({
           beforeinput(event, view) {

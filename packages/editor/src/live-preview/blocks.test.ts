@@ -70,8 +70,8 @@ describe('what is drawn in place of its source', () => {
   })
   test('a press on it goes to the editor, but for maths in a row of words', () => {
     for (const widget of [new MathWidget('x', true), new DiagramWidget('graph TD', 'mermaid'), new ChartWidget('a, 1')])
-      expect(widget.ignoreEvent()).toBe(false)
-    expect(new MathWidget('E', false).ignoreEvent()).toBe(true)
+      expect(widget.pressedThrough).toBe(true)
+    expect(new MathWidget('E', false).pressedThrough).toBe(false)
   })
 })
 describe('the source shows', () => {

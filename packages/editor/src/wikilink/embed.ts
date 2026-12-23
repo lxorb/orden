@@ -139,9 +139,6 @@ export class EmbedWidget extends OrdenWidget {
         if (current()) missing()
       })
   }
-  override ignoreEvent() {
-    return true
-  }
 }
 const filling = new WeakMap<HTMLElement, number>()
 export function drawnAsLink(state: EditorState, link: LinkSpan): boolean {
@@ -194,9 +191,6 @@ export class EmbedMediaWidget extends OrdenWidget {
     })
     return player
   }
-  override ignoreEvent() {
-    return true
-  }
 }
 export class EmbedFileWidget extends OrdenWidget {
   constructor(
@@ -234,8 +228,5 @@ export class EmbedFileWidget extends OrdenWidget {
     const draw = view.state.facet(noteIndex).drawFile
     if (drawing !== null && draw !== undefined) this.onDestroy(room, draw(card, drawing))
     return room
-  }
-  override ignoreEvent() {
-    return true
   }
 }

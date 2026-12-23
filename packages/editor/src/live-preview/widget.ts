@@ -12,6 +12,10 @@ export const keptPlaces = ViewPlugin.define(() => ({
 }))
 
 export abstract class OrdenWidget extends WidgetType {
+  readonly pressedThrough: boolean = false
+  override ignoreEvent(event: Event) {
+    return event.type.startsWith('key') || !this.pressedThrough
+  }
   override destroy(dom: HTMLElement) {
     const undo = TEARDOWN.get(dom)
     TEARDOWN.delete(dom)

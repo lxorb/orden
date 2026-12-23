@@ -30,9 +30,6 @@ class TitleWidget extends OrdenWidget {
     this.onDestroy(host, this.mount(host, view))
     return host
   }
-  override ignoreEvent() {
-    return true
-  }
 }
 function decorated(state: EditorState): DecorationSet {
   const mount = state.facet(titleMount)

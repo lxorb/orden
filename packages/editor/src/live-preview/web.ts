@@ -17,7 +17,4 @@ export class WebEmbedWidget extends OrdenWidget {
     this.onDestroy(room, embedClicks(card))
     return room
   }
-  override ignoreEvent() {
-    return true
-  }
 }

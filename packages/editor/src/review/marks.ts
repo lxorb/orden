@@ -21,6 +21,7 @@ export function setReviewActions(act: (id: string, keep: boolean) => void) {
 }
 const SHOWN = 120
 class Removed extends OrdenWidget {
+  override readonly pressedThrough = true
   constructor(
     private readonly words: string,
     private readonly fading: boolean,
@@ -38,9 +39,6 @@ class Removed extends OrdenWidget {
     struck.textContent = flat.length > SHOWN ? `${flat.slice(0, SHOWN)}…` : flat || '¶'
     struck.title = this.words
     return struck
-  }
-  override ignoreEvent(): boolean {
-    return false
   }
 }
 interface Held {
