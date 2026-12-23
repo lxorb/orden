@@ -336,27 +336,6 @@ function sizeOf(size: { width: number; height: number | null } | null): Pick<Spa
   if (size === null) return {}
   return size.height ? { width: size.width, height: size.height } : { width: size.width }
 }
-export interface Size {
-  width: number
-  height: number
-}
-export function sizedPicture(natural: Size, span: Span): Size {
-  if (span.width && span.height) return { width: span.width, height: span.height }
-  if (span.width) {
-    return { width: span.width, height: Math.round((natural.height * span.width) / natural.width) }
-  }
-  if (span.height) {
-    return {
-      width: Math.round((natural.width * span.height) / natural.height),
-      height: span.height,
-    }
-  }
-  if (span.zoom) {
-    const scale = span.zoom / 100
-    return { width: Math.round(natural.width * scale), height: Math.round(natural.height * scale) }
-  }
-  return natural
-}
 export function picturesIn(doc: Doc): string[] {
   const found = new Set<string>()
   JSON.stringify(doc, (key, value: unknown) => {

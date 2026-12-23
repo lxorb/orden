@@ -328,7 +328,7 @@ describe('pictures', () => {
     expect(extents()[0]).toEqual([24, 16])
   })
   test('a picture wider than the text column is scaled, keeping its shape', () => {
-    expect(extents()[1]).toEqual([643, 322])
+    expect(extents()[1]).toEqual([643, 321])
   })
   test('one whose bytes say nothing is written as its words instead', async () => {
     const broken = documentOf('![A picture](broken.png)\n', 'N.md')

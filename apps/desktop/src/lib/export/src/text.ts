@@ -1,9 +1,10 @@
 import type { Block, Doc, Item, Span } from './document'
+import { pictureWords } from './picture-size'
 
 const STEP = '  '
 const CHECKS = { true: '[x] ', false: '[ ] ' }
 function spanText(span: Span): string {
-  if (span.picture !== undefined) return span.text ? `[${span.text}]` : '[picture]'
+  if (span.picture !== undefined) return pictureWords(span)
   if (span.note !== undefined) return `[${span.note}]`
   return span.text
 }
