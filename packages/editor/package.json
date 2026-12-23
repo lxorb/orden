@@ -10,6 +10,7 @@
     "./code-theme": "./src/code-theme.ts",
     "./fence-kinds": "./src/fence-kinds.ts",
     "./flow": "./src/live-preview/flow.ts",
+    "./ime": "./src/ime.ts",
     "./languages": "./src/languages.ts",
     "./lightbox": "./src/live-preview/image/lightbox.ts",
     "./menu": "./src/menu.ts",

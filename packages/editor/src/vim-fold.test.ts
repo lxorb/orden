@@ -146,7 +146,6 @@ describe('Tab, as normal mode reads it', () => {
     ctrlKey: false,
     metaKey: false,
     altKey: false,
-    isComposing: false,
   }
   const idle = { prefixRepeat: [], operator: null, keyBuffer: [] }
   const normal = { insertMode: false, visualMode: false, inputState: idle }

@@ -113,7 +113,6 @@ describe('Enter, as normal mode reads it', () => {
     ctrlKey: false,
     metaKey: false,
     altKey: false,
-    isComposing: false,
   }
   const idle = { prefixRepeat: [], operator: null, keyBuffer: [] }
   const normal = { insertMode: false, visualMode: false, inputState: idle }
@@ -127,7 +126,6 @@ describe('Enter, as normal mode reads it', () => {
     [enter, false, { ...normal, inputState: { ...idle, keyBuffer: ['g'] } }],
     [{ ...enter, ctrlKey: true }, false, normal],
     [{ ...enter, shiftKey: true }, false, normal],
-    [{ ...enter, isComposing: true }, false, normal],
     [{ ...enter, key: 'j' }, false, normal],
     [enter, false, null],
   ])('%j', (input, wanted, extra) => expect(plainNormalEnter(input, extra)).toEqual(wanted))

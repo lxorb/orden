@@ -1,4 +1,5 @@
 import type { PressedKey } from '@orden/contracts'
+import { imeTook } from '@orden/editor/ime'
 export type Platform = 'mac' | 'win' | 'linux'
 export function currentPlatform(): Platform {
   const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
@@ -227,10 +228,7 @@ export function showCombination(text: string, platform: Platform): string {
   parts.push(key)
   return parts.join('+')
 }
-const IME_KEY_CODE = 229
-export function imeTook(event: Pick<Keystroke, 'key' | 'keyCode'>): boolean {
-  return event.key === 'Process' || (event.keyCode === IME_KEY_CODE && event.key !== 'Dead')
-}
+export { imeTook }
 function plainField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return false
   return target.closest('.xterm') === null
