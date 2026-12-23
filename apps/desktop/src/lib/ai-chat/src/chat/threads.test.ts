@@ -31,9 +31,6 @@ vi.mock('../../../platform/src/tauri', () => ({
       case 'ai_thread_delete':
         disk.delete(key)
         return null
-      case 'ai_threads_forget':
-        for (const at of [...disk.keys()]) if (at.startsWith(`${String(args.space)}/`)) disk.delete(at)
-        return null
       default:
         throw new Error(command)
     }
@@ -70,7 +67,6 @@ const {
   claimAnswer,
   deleteThread,
   findParents,
-  forgetSpace,
   headOf,
   keepOwed,
   keepThread,
@@ -253,15 +249,6 @@ describe('a thread kept', () => {
       expect(await storedThread('space-1', id)).toMatchObject({ title: 'Newer' })
     },
   )
-  test('goes with its space, and no other space’s does', async () => {
-    const here = had()
-    const there = { ...had(), id: 'there', space: 'space-2' }
-    await writeThread(here)
-    await writeThread(there)
-    await forgetSpace('space-1')
-    expect(await listThreads('space-1')).toEqual([])
-    expect(await readThread('space-2', 'there')).not.toBeNull()
-  })
   test('on an account the vault moved to a fresh id is on that id, unless written since', async () => {
     const { keepMoves } = await import('../../../ai-providers/src/api')
     await writeThread({ ...had(), id: 'before', provider: 'compatible-1', updated: 1_000 })

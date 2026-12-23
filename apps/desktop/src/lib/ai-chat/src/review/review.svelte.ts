@@ -9,6 +9,7 @@ import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { writeIfAbsent } from '../../../file-writes/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
+import { forgetCutCompaction } from '../chat/threads'
 import { readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
 import type { Thread, Turn } from '../../../ai-providers/src/api'
 import { cutForEdit, switchBranch as switchTail } from './branches'
@@ -340,8 +341,7 @@ class Review {
     if (redo.taken.length || redo.turns) this.redo = redo
   }
   private cut(thread: Thread, panel: ReviewPanel, turn: Turn): void {
-    const upTo = thread.compaction?.upTo
-    if (upTo && !thread.turns.some((one) => one.id === upTo)) delete thread.compaction
+    forgetCutCompaction(thread)
     thread.updated = Date.now()
     void rewound(thread)
     panel.fill(thread, wordsOf(turn))
@@ -467,8 +467,7 @@ class Review {
       const { short } = await this.stepsBack(thread, plan.steps)
       if (short) saidShort()
       if (!cutForEdit(thread, turn)) return
-      const upTo = thread.compaction?.upTo
-      if (upTo && !thread.turns.some((one) => one.id === upTo)) delete thread.compaction
+      forgetCutCompaction(thread)
       await rewound(thread)
       panel.touched(thread)
     }).catch((error: unknown) => {

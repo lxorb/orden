@@ -1442,15 +1442,6 @@ class Chat implements Panel {
       .then(() => this.refreshHeads())
     this.focus()
   }
-  continueFrom(turns: readonly { role: 'you' | 'model'; text: string }[], space: string): void {
-    const provider = this.providerForNew()
-    const thread = threadFromAsk(turns, space, provider?.id ?? '', provider?.model ?? '')
-    if (!thread) return
-    thread.mode = lastMode()
-    this.adopt(thread, true)
-    rememberOpen(thread.id)
-    this.focus()
-  }
   voice(on?: boolean): void {
     void import('./dictate.svelte').then(({ dictation }) => dictation.toggle(on))
   }
