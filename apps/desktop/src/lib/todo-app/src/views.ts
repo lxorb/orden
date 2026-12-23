@@ -37,13 +37,3 @@ export function countsOf(todos: readonly Todo[], today: string): Record<TodoView
     all: open.length,
   }
 }
-export function pickedTodos(
-  todos: readonly Todo[],
-  shown: { label: string | null; done: boolean; keep: readonly string[] },
-): Todo[] {
-  return todos.filter(
-    (one) =>
-      (shown.label === null || one.labels.includes(shown.label)) &&
-      (!one.done || shown.done || shown.keep.includes(one.id)),
-  )
-}

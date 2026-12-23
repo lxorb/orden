@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { MemoryTodoDisk, MemoryTodoServer, type StoreWorld, type Todo, TodoStore } from '../src/api'
+import { type StoreWorld, type Todo, TodoStore } from '../src/api'
+import { MemoryTodoDisk, MemoryTodoServer } from '../src/fake-server'
 import {
   boardOf,
   GROUPINGS,

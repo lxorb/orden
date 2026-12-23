@@ -4,8 +4,9 @@ import { describe, expect, test, vi } from 'vitest'
 vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 vi.mock('../../tasks-model/src/api', async (actual) => {
   const real = await actual<typeof import('../../tasks-model/src/api')>()
-  const disk = new real.MemoryTodoDisk()
-  const later = new real.MemoryTodoDisk()
+  const { MemoryTodoDisk } = await import('../../tasks-model/src/fake-server')
+  const disk = new MemoryTodoDisk()
+  const later = new MemoryTodoDisk()
   let letGo: () => void = () => undefined
   const gate = new Promise<void>((done) => (letGo = done))
   const store = new real.TodoStore({

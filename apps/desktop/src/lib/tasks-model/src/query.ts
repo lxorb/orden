@@ -20,20 +20,15 @@ export function momentOf(at: number | Date = new Date()): string {
   return `${dayOf(date)}T${two(date.getHours())}:${two(date.getMinutes())}`
 }
 export const dayIn = (moment: string): string => moment.slice(0, 10)
-const hasLabel = (todo: Todo, label: string | null): boolean => label === ALL_LABELS || todo.labels.includes(label)
-const stillShown = (todo: Todo, filter: Pick<Filter, 'done' | 'keep'>): boolean =>
-  !todo.done || filter.done === true || (filter.keep?.includes(todo.id) ?? false)
+export const pickedTodos = (todos: readonly Todo[], { label, done = false, keep = [] }: Omit<Filter, 'now'>): Todo[] =>
+  todos.filter(
+    (one) => (label === ALL_LABELS || one.labels.includes(label)) && (!one.done || done || keep.includes(one.id)),
+  )
 export const shownTodos = (todos: readonly Todo[], filter: Filter): Todo[] =>
-  todos.filter((todo) => stillShown(todo, filter) && hasBegun(todo, filter.now) && hasLabel(todo, filter.label))
+  pickedTodos(todos, filter).filter((one) => hasBegun(one, filter.now))
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
-export function labelsOf(todos: readonly Todo[], filter: Pick<Filter, 'done' | 'keep'>): string[] {
-  const seen = new Set<string>()
-  for (const todo of todos) {
-    if (!stillShown(todo, filter)) continue
-    for (const label of todo.labels) seen.add(label)
-  }
-  return [...seen].sort(byName)
-}
+export const labelsOf = (todos: readonly Todo[]): string[] =>
+  [...new Set(todos.flatMap((one) => one.labels))].sort(byName)
 const deadlineOrder = (a: Todo, b: Todo): number => {
   const [first, second] = [dueMoment(a), dueMoment(b)]
   if (first === second) return 0
@@ -64,7 +59,7 @@ export function keepsSort(todos: readonly Todo[], sort: Sort): boolean {
     return !before || (finished(before) - finished(one) || order(before, one)) <= 0
   })
 }
-export interface Group {
+interface Group {
   readonly label: string | null
   readonly todos: Todo[]
 }

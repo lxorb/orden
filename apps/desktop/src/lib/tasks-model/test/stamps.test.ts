@@ -1,6 +1,7 @@
 import { inboxStamp } from '@orden/sync-core'
 import { expect, test } from 'vitest'
-import { MemoryTodoDisk, MemoryTodoServer, type StoreWorld, TodoStore } from '../src/api'
+import { type StoreWorld, TodoStore } from '../src/api'
+import { MemoryTodoDisk, MemoryTodoServer } from '../src/fake-server'
 
 const NOON = Date.parse('2026-11-14T12:00:00')
 function device(server: MemoryTodoServer, owner: string, now: () => number) {

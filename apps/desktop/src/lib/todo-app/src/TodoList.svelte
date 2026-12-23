@@ -1,11 +1,11 @@
 <script lang="ts">
   import { Mascot } from '../../mascot/src/api'
-  import { sortedTodos, todos } from '../../tasks-model/src/api'
+  import { pickedTodos, sortedTodos, todos } from '../../tasks-model/src/api'
   import { Carrying, openNote, previewed, rowKeys, type Shown, TodoRow, TodoRows } from '../../tasks-views/src/api'
   import { dayWords } from '../../ui-controls/src/api'
   import { pulls, segmented } from '../../ui-kit/src/api'
   import type { TodoNav, TodoView } from './nav.svelte'
-  import { countsOf, groupsOf, pickedTodos } from './views'
+  import { countsOf, groupsOf } from './views'
 
   const { nav, shown }: { nav: TodoNav; shown: Shown } = $props()
   const TABS: readonly { id: TodoView; label: string; empty: string }[] = [
@@ -15,15 +15,9 @@
   ]
   const today = $derived(shown.today)
   const label = $derived(shown.filter.label)
-  const picked = $derived(
-    sortedTodos(
-      pickedTodos(todos.todos, { label, done: shown.showDone, keep: shown.lingering }),
-      shown.sort,
-      shown.lingering,
-    ),
-  )
+  const picked = $derived(sortedTodos(pickedTodos(todos.todos, shown.filter), shown.sort, shown.lingering))
   const groups = $derived(groupsOf(picked, nav.view, shown.filter.now))
-  const counts = $derived(countsOf(pickedTodos(todos.todos, { label, done: false, keep: [] }), today))
+  const counts = $derived(countsOf(pickedTodos(todos.todos, { label }), today))
   const tab = $derived(TABS.find((one) => one.id === nav.view) ?? TABS[0])
   const nameOf = (group: { key: string; day: string | null; late: boolean }) =>
     group.late ? 'Overdue' : group.day === null ? '' : dayWords(group.day, today, 'long')

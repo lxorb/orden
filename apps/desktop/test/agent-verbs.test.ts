@@ -458,7 +458,8 @@ vi.mock('../src/lib/terminal/src/shells.svelte', () => ({
 }))
 vi.mock('../src/lib/tasks-model/src/api', async (original) => {
   const real = await original<typeof import('../src/lib/tasks-model/src/api')>()
-  const disk = new real.MemoryTodoDisk()
+  const { MemoryTodoDisk } = await import('../src/lib/tasks-model/src/fake-server')
+  const disk = new MemoryTodoDisk()
   const store = new real.TodoStore({
     openDisk: () => Promise.resolve(disk),
     now: () => Date.now(),

@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import { MemoryTodoDisk, MemoryTodoServer, TodoStore } from '../src/api'
+import { TodoStore } from '../src/api'
+import { MemoryTodoDisk, MemoryTodoServer } from '../src/fake-server'
 
 const on = (disk: MemoryTodoDisk) =>
   new TodoStore({

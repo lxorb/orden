@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest'
+import { pickedTodos } from '../../tasks-model/src/api'
 import {
   askedOf,
   backOf,
   countsOf,
   groupsOf,
   pageOf,
-  pickedTodos,
   placeOf,
   pressesOf,
   REMIND_BEFORE,

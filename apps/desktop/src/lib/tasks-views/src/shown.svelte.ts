@@ -163,13 +163,8 @@ export class Shown {
     }
   }
   get labels(): string[] {
-    const shown = shownTodos(this.world.todos(), {
-      label: ALL_LABELS,
-      now: this.now,
-      done: this.showDone,
-      keep: this.lingering,
-    })
-    return labelsOf(shown, { done: true })
+    const everywhere = { label: ALL_LABELS, now: this.now, done: this.showDone, keep: this.lingering }
+    return labelsOf(shownTodos(this.world.todos(), everywhere))
   }
   get todos(): Todo[] {
     return sortedTodos(shownTodos(this.world.todos(), this.filter), this.sort, this.lingering)

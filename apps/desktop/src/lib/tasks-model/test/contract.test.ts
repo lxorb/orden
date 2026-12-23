@@ -6,12 +6,11 @@ import {
   groupedByLabel,
   labelsOf,
   LIMITS,
-  MemoryTodoDisk,
-  MemoryTodoServer,
   momentOf,
   occurrenceField,
   occurrenceOf,
   occurrenceSeen,
+  pickedTodos,
   shownTodos,
   SORTS,
   sortedTodos,
@@ -21,6 +20,7 @@ import {
   type TodoServer,
   TodoStore,
 } from '../src/api'
+import { MemoryTodoDisk, MemoryTodoServer } from '../src/fake-server'
 import { joined, type Kept, TodoRecords } from '../src/records'
 
 class HeldDisk extends MemoryTodoDisk {
@@ -667,7 +667,7 @@ describe('tasks-model contract', () => {
       todo({ id: 'b', labels: ['meeting'] }),
       todo({ id: 'c', labels: ['old'], done: true, doneAt: NOON - 86_400_000 * 3 }),
     ]
-    expect(labelsOf(all, {})).toEqual(['errand', 'meeting', 'Urgent'])
+    expect(labelsOf(pickedTodos(all, { label: null }))).toEqual(['errand', 'meeting', 'Urgent'])
     expect(shownTodos(all, { label: 'meeting', now: `${TODAY}T12:00` }).map((t) => t.id)).toEqual(['b'])
   })
   test('a todo with a start date after today stays out of the way until that day', () => {

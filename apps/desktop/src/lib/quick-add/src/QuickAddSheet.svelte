@@ -7,11 +7,11 @@
   import type { Entry } from './entry'
   import QuickAdd from './QuickAdd.svelte'
   import { links } from '../../link-index/src/api'
-  import { labelsOf, todos } from '../../tasks-model/src/api'
+  import { labelsOf, pickedTodos, todos } from '../../tasks-model/src/api'
   import { ai } from '../../ai-providers/src/api'
   import { addTask } from './write'
 
-  const labels = $derived(labelsOf(todos.todos, {}))
+  const labels = $derived(labelsOf(pickedTodos(todos.todos, { label: null })))
   $effect(() => layer(quickAdd.open, () => quickAdd.hide()))
   async function added(entry: Entry, open: boolean): Promise<boolean> {
     const went = (await addTask(entry, { open })) !== null

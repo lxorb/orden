@@ -22,12 +22,12 @@ export {
   dayIn,
   dayOf,
   type Filter,
-  type Group,
   groupedByLabel,
   isSort,
   keepsSort,
   labelsOf,
   momentOf,
+  pickedTodos,
   placedBetween,
   shownTodos,
   type Sort,
@@ -37,7 +37,7 @@ export {
 export { isOverdue } from '@orden/bases'
 export { followingMoves } from './relink'
 export { TodoStore, type StoreWorld } from './store.svelte'
-export { MemoryTodoDisk, MemoryTodoServer, type TodoServer } from './records'
+export type { TodoServer } from './records'
 export { startTodos, todos } from './start.svelte'
 export { addEntry, addTask, listed, tickTask } from './actions'
 export {
@@ -47,7 +47,6 @@ export {
   columnPatch,
   columnsOf,
   dayAfter,
-  dueOf,
   dueOn,
   type Grouping,
   GROUPING_NAMES,
