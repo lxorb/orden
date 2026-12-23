@@ -47,7 +47,7 @@ pub struct Note<'a> {
     pub body: Cow<'a, str>,
     without_pictures: Option<String>,
     pictures: Vec<Region>,
-    lowered: OnceCell<String>,
+    lowered: OnceCell<Folded>,
 }
 impl<'a> Note<'a> {
     #[must_use]
@@ -67,8 +67,8 @@ impl<'a> Note<'a> {
     pub(crate) fn seen(&self) -> &str {
         self.without_pictures.as_deref().unwrap_or(&self.body)
     }
-    pub(crate) fn folded(&self) -> &str {
-        self.lowered.get_or_init(|| fold(self.seen()))
+    pub(crate) fn folded(&self) -> &Folded {
+        self.lowered.get_or_init(|| Folded::of(self.seen()))
     }
     fn touches(&self, span: &Span) -> bool {
         self.pictures.iter().any(|one| span.to > one.from && span.from < one.to)
@@ -174,21 +174,62 @@ fn slot(unit: Unit) -> usize {
 }
 const UNITS: usize = 6;
 fn fold_char(one: char) -> char {
+    if one.is_ascii() {
+        return one.to_ascii_lowercase();
+    }
     let mut lower = one.to_lowercase();
     match (lower.next(), lower.next()) {
-        (Some(only), None) if only.len_utf8() == one.len_utf8() => only,
+        (Some(only), None) => only,
         _ => one,
     }
 }
 pub(crate) fn fold(text: &str) -> String {
-    if text.is_ascii() {
-        return text.to_ascii_lowercase();
+    text.chars().map(fold_char).collect()
+}
+pub(crate) struct Folded {
+    pub(crate) text: String,
+    capitals: bool,
+}
+impl Folded {
+    pub(crate) fn of(seen: &str) -> Self {
+        if seen.is_ascii() {
+            return Self { text: seen.to_ascii_lowercase(), capitals: false };
+        }
+        let mut capitals = false;
+        let in_place = |one: char| {
+            let lower = fold_char(one);
+            let fits = lower.len_utf8() == one.len_utf8();
+            capitals |= !fits;
+            if fits {
+                lower
+            } else {
+                one
+            }
+        };
+        let text = seen.chars().map(in_place).collect();
+        Self { text, capitals }
     }
-    let mut out = String::with_capacity(text.len());
-    for one in text.chars() {
-        out.push(if one.is_ascii() { one.to_ascii_lowercase() } else { fold_char(one) });
+    pub(crate) fn find(&self, letter: char, from: usize, to: usize) -> Option<usize> {
+        let region = self.text.get(from..to)?;
+        let found = if self.capitals {
+            region.find(|one| fold_char(one) == letter)
+        } else {
+            region.find(letter)
+        };
+        found.map(|at| from + at)
     }
-    out
+    fn literals(&self, needle: &str, region: Region) -> Vec<Span> {
+        if !self.capitals {
+            return literals(&self.text, needle, region);
+        }
+        spans_of(&self.text, region, |rest| {
+            rest.char_indices().find_map(|(at, _)| {
+                let mut said = rest.get(at..)?.chars();
+                let all = needle.chars().all(|one| said.next().map(fold_char) == Some(one));
+                all.then(|| (at, rest.len() - said.as_str().len()))
+            })
+        })
+    }
 }
 fn line_starts(body: &str) -> Vec<usize> {
     let mut starts = vec![0];
@@ -262,18 +303,17 @@ fn front_matter(body: &str) -> HashMap<String, Vec<String>> {
     out
 }
 fn literals(hay: &str, needle: &str, region: Region) -> Vec<Span> {
+    spans_of(hay, region, |rest| rest.find(needle).map(|at| (at, at + needle.len())))
+}
+fn spans_of(hay: &str, region: Region, next: impl Fn(&str) -> Option<(usize, usize)>) -> Vec<Span> {
     let mut out = Vec::new();
-    if needle.is_empty() {
-        return out;
-    }
     let mut at = region.from;
-    while at <= region.to {
-        let Some(found) = hay.get(at..region.to).and_then(|rest| rest.find(needle)) else {
+    while let Some((from, to)) = hay.get(at..region.to).and_then(&next) {
+        if from == to {
             break;
-        };
-        let from = at + found;
-        at = from + needle.len();
-        out.push(Span { from, to: at });
+        }
+        out.push(Span { from: at + from, to: at + to });
+        at += to;
     }
     out
 }
@@ -469,11 +509,14 @@ fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Found {
         Term::Not(of) => walk(of, note, facts, region).not(),
         Term::Text { needle, folded, body } => {
             let words = if *body { words_in(&note.body) } else { 0 };
-            let hay = if *folded { note.folded() } else { note.seen() };
             let Some(within) = clip(Region { from: words, to: note.body.len() }, region) else {
                 return Found::No;
             };
-            let mut spans = literals(hay, needle, within);
+            let mut spans = if *folded {
+                note.folded().literals(needle, within)
+            } else {
+                literals(note.seen(), needle, within)
+            };
             spans.retain(|span| !note.touches(span));
             Found::at(spans)
         }
@@ -714,7 +757,7 @@ mod tests {
     #[test]
     fn a_note_folds_itself_once() {
         let note = note("The Quarter Plan");
-        assert_eq!(note.folded(), "the quarter plan");
+        assert_eq!(note.folded().text, "the quarter plan");
         assert!(std::ptr::eq(note.folded(), note.folded()));
     }
     fn answers(json: &str, body: &str) -> bool {
