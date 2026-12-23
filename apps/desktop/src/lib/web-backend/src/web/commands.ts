@@ -23,7 +23,7 @@ import { type Read, type Token, tokenFor, WELCOME, WELCOME_PATH, WELCOME_SPACE, 
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { markSeeded, markSeedSpace, wasSeeded } from '../../../seeded/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
-import { scanLinks, spaceList, spaceTags, tree } from './listing'
+import { scanLinks, spaceList, tree } from './listing'
 import {
   everyRows,
   type Held,
@@ -448,7 +448,6 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return (await meta.get('identity')) ?? null
   },
   let_go_note: ({ path }) => rowsAt(path).drop(normalise(path), []),
-  space_tags: ({ root }) => spaceTags(root),
   scan_links: ({ root }) => scanLinks(root),
   spaces_root: () => '/',
   list_spaces: spaceList,

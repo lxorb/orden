@@ -43,7 +43,6 @@ export const FILE_COMMANDS = new Set([
   'remove_empty_folder',
   'read_tree',
   'path_exists',
-  'space_tags',
   'scan_links',
   'trash_item',
   'trash_words',

@@ -273,7 +273,6 @@ export const ELSEWHERE: readonly string[] = [
   'snapshot_note',
   'snippets_path',
   'space_scan',
-  'space_tags',
   'space_unwatch',
   'space_watch',
   'spaces_root',
