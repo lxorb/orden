@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type ClientFrame, IMAGE_PART, type ServerFrame } from '@orden/online/wire'
-import { withLook } from '../../../../../test/look'
+import { Disk } from '../../../../../test/disk'
 import { ApiError } from '../../../accounts/src/client'
 import type { Said } from '../source'
+import { termText } from '@orden/online/term'
 import { termSession } from './calls'
 import { OnlineSource } from './source'
 
@@ -11,8 +12,7 @@ interface Linked {
 }
 const seen = vi.hoisted(
   (): {
-    words: string | null
-    written: string[]
+    version: number
     passes: number
     forgets: (() => void)[]
     closed: number
@@ -20,8 +20,7 @@ const seen = vi.hoisted(
     said: ClientFrame[]
     up: boolean
   } => ({
-    words: '',
-    written: [],
+    version: 2,
     passes: 0,
     forgets: [],
     closed: 0,
@@ -37,7 +36,13 @@ vi.mock('../../../accounts/src/account.svelte', () => ({
     holdsNoAccount: () => undefined,
   },
 }))
-vi.mock('../../../sync-store/src/api', () => ({ sync: { version: 2 } }))
+vi.mock('../../../sync-store/src/api', () => ({
+  sync: {
+    get version() {
+      return seen.version
+    },
+  },
+}))
 vi.mock('../../../sync-client/src/runner.svelte', () => ({
   runner: {
     idAt: () => Promise.resolve({ id: 'file-1', own: true }),
@@ -51,14 +56,7 @@ vi.mock('../../../sync-client/src/runner.svelte', () => ({
 }))
 vi.mock('../../../platform/src/tauri', async (real) => ({
   ...(await real<typeof import('../../../platform/src/tauri')>()),
-  invoke: withLook(() => Promise.resolve(seen.words)),
-}))
-vi.mock('../../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../../file-writes/src/api')>()),
-  writeFile: (_path: string, text: string) => {
-    seen.written.push(text)
-    return Promise.resolve()
-  },
+  invoke: (command: string, args: Record<string, unknown>) => disk.invoke(command, args),
 }))
 vi.mock('./calls', async (real) => ({
   ...(await real<typeof import('./calls')>()),
@@ -82,9 +80,11 @@ vi.mock('../../../online-link/src/api', async (real) => ({
     }
   },
 }))
-const source = () =>
+const disk = new Disk()
+const FILE = '/space/Terminal.term'
+const source = (path: () => string = () => FILE) =>
   new OnlineSource(
-    () => '/space/Terminal.term',
+    path,
     () => '',
     () => Promise.resolve('device'),
     { tab: () => 't1', front: () => true, offer: () => undefined },
@@ -124,37 +124,50 @@ describe('an online source told it is refused', () => {
     expect(await hearing({ t: 'refused', error: 'role' })).toEqual([{ typing: false }])
   })
 })
-describe('an online source starting under v2', () => {
+describe('an online source naming its session in its file', () => {
   const asked = vi.mocked(termSession)
-  const OLD = '{"v":1,"machine":"m1","session":"s_old"}\n'
+  const term = (session: string, icon?: string) => termText({ v: 1, machine: 'm1', session, ...(icon ? { icon } : {}) })
+  const begin = (one = source()) => one.start(80, 24, () => undefined)
   beforeEach(() => {
     asked.mockReset()
-    seen.written = []
-  })
-  test('asks by the file’s id with the session its words name, and leaves them', async () => {
-    seen.words = OLD
-    asked.mockResolvedValue({ v: 1, machine: 'm1', session: 's_old' })
-    await source().start(80, 24, () => undefined)
-    expect(asked).toHaveBeenCalledWith('file-1', 's_old')
-    expect(seen.written).toEqual([])
-  })
-  test('writes the session the account answered where the words name another, or none', async () => {
-    seen.words = OLD
     asked.mockResolvedValue({ v: 1, machine: 'm1', session: 's_new' })
-    await source().start(80, 24, () => undefined)
-    seen.words = ''
-    await source().start(80, 24, () => undefined)
-    expect(asked).toHaveBeenLastCalledWith('file-1', undefined)
-    expect(seen.written).toEqual([
-      '{"v":1,"machine":"m1","session":"s_new"}\n',
-      '{"v":1,"machine":"m1","session":"s_new"}\n',
-    ])
+    disk.reset()
+    seen.version = 2
+  })
+  test('asks by the file’s id with the session its words name, and writes the one the account answered', async () => {
+    disk.files.set(FILE, term('s_old'))
+    await begin()
+    expect(asked).toHaveBeenCalledWith('file-1', 's_old')
+    expect(disk.files.get(FILE)).toBe(term('s_new'))
+  })
+  test.each([1, 2])('under v%i keeps what the file came to hold while the account was asked', async (version) => {
+    seen.version = version
+    disk.files.set(FILE, '')
+    const held = version === 1 ? term('s_theirs', 'leaf') : term('s_new', 'leaf')
+    asked.mockImplementation(() => {
+      disk.files.set(FILE, version === 1 ? held : term('s_old', 'leaf'))
+      return Promise.resolve({ v: 1, machine: 'm1', session: 's_new' })
+    })
+    await begin()
+    expect(disk.files.get(FILE)).toBe(held)
+  })
+  test('writes into the file under the name it was given meanwhile, and never brings the old one back', async () => {
+    let at = FILE
+    disk.files.set(FILE, '')
+    asked.mockImplementation(() => {
+      disk.files.delete(at)
+      at = '/space/Build.term'
+      disk.files.set(at, '')
+      return Promise.resolve({ v: 1, machine: 'm1', session: 's_new' })
+    })
+    await begin(source(() => at))
+    expect([...disk.files]).toEqual([['/space/Build.term', term('s_new')]])
   })
   test('writes nothing into a file it could not read', async () => {
-    seen.words = null
-    asked.mockResolvedValue({ v: 1, machine: 'm1', session: 's_new' })
-    await source().start(80, 24, () => undefined)
-    expect(seen.written).toEqual([])
+    disk.files.set(FILE, 'sealed')
+    disk.unreadable.add(FILE)
+    await begin()
+    expect(disk.files.get(FILE)).toBe('sealed')
   })
 })
 describe('an online source whose file the account does not have yet', () => {
@@ -162,7 +175,7 @@ describe('an online source whose file the account does not have yet', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     asked.mockReset()
-    seen.words = ''
+    disk.files.set(FILE, '')
     seen.passes = 0
   })
   afterEach(() => {
@@ -216,7 +229,7 @@ describe('an online source carrying a picture up', () => {
 describe('an online source when the account is forgotten (#2167)', () => {
   test('lets go of the terminal it opened for the old account and says it is signed out', async () => {
     vi.mocked(termSession).mockResolvedValue({ v: 1, machine: 'm1', session: 's_old' })
-    seen.words = '{"v":1,"machine":"m1","session":"s_old"}\n'
+    disk.files.set(FILE, '{"v":1,"machine":"m1","session":"s_old"}\n')
     const said: Said[] = []
     const open = source()
     await open.start(80, 24, (what) => said.push(what))
