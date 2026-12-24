@@ -2,9 +2,8 @@ import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { findLinks } from '@orden/markdown/links'
 import { folderOf } from '../../platform/src/api'
 import { isNoteFile } from './folder'
-import { isHidden, nameKey } from './names'
+import { isHidden, joined, nameKey } from './names'
 import type { FormatId } from './plan'
-import { joined } from './rewrite'
 import type { Source } from './sources'
 
 const FOLDERS_OF_NOTES: ReadonlySet<FormatId> = new Set([

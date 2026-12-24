@@ -38,6 +38,12 @@ describe('reading a CSV', () => {
       ['"Hello', '1'],
       ['2', '3'],
     ])
+    expect(readCsv('A,"open\nB,two\nC,""\nD,four\n')).toEqual([
+      ['A', '"open'],
+      ['B', 'two'],
+      ['C', ''],
+      ['D', 'four'],
+    ])
   })
   test('a separator inside quotes is not one', () => {
     expect(delimiterOf('"a;b;c;d",second\n1,2')).toBe(',')
