@@ -1317,6 +1317,12 @@ describe('a new tab left alone', () => {
     workspace.closeLeftBlank()
     expect(blank && open(blank.id)).toBe(true)
   })
+  test('that is an empty note goes when something opens in front of it, and one with words stays', () => {
+    const words = blank('words')
+    const empty = blank()
+    website()
+    expect([open(words.id), open(empty.id)]).toEqual([true, false])
+  })
 })
 describe('a new tab', () => {
   const written = () => sent.filter((one) => one.command === 'write_note')

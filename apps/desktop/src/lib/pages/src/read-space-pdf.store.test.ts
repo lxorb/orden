@@ -68,7 +68,7 @@ beforeEach(async () => {
   workspace.changeSpaces(() => [{ id: 't', name: 'Theirs', root: ROOT }])
   workspace.activeSpaceId = 't'
   workspace.tabs = []
-  workspace.activeTabId = null
+  workspace.deselect()
   workspace.previewTabId = null
   await workspace.loadTree()
   disk.sent.length = 0
