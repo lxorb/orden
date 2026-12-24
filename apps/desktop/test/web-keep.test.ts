@@ -45,7 +45,7 @@ function site(release: string, edge: string) {
   expect(ran.status, ran.stderr).toBe(0)
   return dist
 }
-async function deploy(dist: string, live: string | number, main = '', most = 95_000): Promise<number | null> {
+async function deploy(dist: string, live: string | number, main = '', most = 40_000): Promise<number | null> {
   const server = createServer((request, response) => {
     const path = join(String(live), new URL(request.url ?? '/', 'http://x').pathname)
     if (typeof live === 'number' || !existsSync(path)) response.writeHead(typeof live === 'number' ? live : 404).end()
