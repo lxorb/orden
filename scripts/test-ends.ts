@@ -1,8 +1,11 @@
-import { relative } from 'node:path'
+import { hash } from 'node:crypto'
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { ForksPoolWorker, type PoolOptions, type PoolRunnerInitializer, type WorkerRequest } from 'vitest/node'
 
 class EndingWorker extends ForksPoolWorker {
   override readonly name = 'ending-forks'
+  override readonly cacheFs = false
   private readonly failed = new Set<(error: Error) => void>()
   private limit: NodeJS.Timeout | undefined
   private readonly minutes: number
@@ -42,3 +45,11 @@ export const endsWithin = (minutes: number): PoolRunnerInitializer => ({
   createPoolWorker: (options) => new EndingWorker(options, minutes),
 })
 export const pool = endsWithin(5)
+const packages = join(import.meta.dirname, '../node_modules')
+const caches = join(packages, '.vitest-cache')
+const installed = hash('sha1', readFileSync(join(packages, '.pnpm/lock.yaml')))
+mkdirSync(caches, { recursive: true })
+for (const one of readdirSync(caches)) {
+  if (one !== installed) rmSync(join(caches, one), { recursive: true, force: true })
+}
+export const cached = { fsModuleCache: true, fsModuleCachePath: join(caches, installed) }
