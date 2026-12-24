@@ -59,6 +59,7 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
 }
 export async function stoodIn(pages: Held, tabId: string, page: Page, quick: boolean): Promise<void> {
   try {
+    await pages.settle(tabId, page)
     await pages.shoot(tabId, quick)
     await onceDrawn()
   } finally {
