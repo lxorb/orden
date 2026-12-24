@@ -466,11 +466,11 @@ describe('/compact (lxorb/orden-issues#2031)', () => {
       (ends) => (end = ends),
       () => end(),
     )
-    const compacting = engine.compact(one, undefined, halt.signal)
+    const compacting = expect(engine.compact(one, undefined, halt.signal)).rejects.toThrow('stopped')
     await vi.waitFor(() => expect(names()).toContain('summarize'))
     halt.abort()
-    await sent(engine, one)
     await compacting
+    await sent(engine, one)
     expect(names()).toEqual(['ready', 'summarize', 'abort', 'abort', 'revert', 'ready', 'ready', 'prompt'])
     expect(calls).toContainEqual(['revert', S, 'msg_c'])
   })

@@ -1,11 +1,11 @@
-import { unawaited } from '@orden/contracts'
 import type { Draft, Engine, EngineEvent, ModelInfo, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
 import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import type { Setup } from '../chat/engine'
+import { ending, until } from '../chat/stopping'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { errorText, halted, modelTurn, openTurn, penOf, userStep } from '../chat/transcript'
+import { errorText, modelTurn, openTurn, penOf, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
 import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
@@ -26,9 +26,12 @@ export interface Wiring {
   follow(on: (event: Event) => void): Promise<unknown>
   configured?(): string | undefined
 }
+interface End {
+  stop: Stop
+  error?: string
+}
 const LOOK_EVERY = 5_000
 const LOOKS_FOR = 60_000
-const STOPPING = 10_000
 const STOP_AGAIN = 500
 const FAILED = 'OpenCode failed'
 const after = <T>(ms: number, value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms))
@@ -100,55 +103,78 @@ export function createOpenCodeEngine(
     loaded.add(session)
     return left?.error ?? null
   }
-  async function quietEnd(session: string): Promise<{ stop: Stop; error?: string }> {
+  async function quietEnd(session: string): Promise<End> {
     await load(session).catch(() => undefined)
     const last = feed.turns(session).at(-1)
     return last?.role === 'model' && last.took !== undefined ? { stop: 'end' } : { stop: 'error', error: FAILED }
   }
-  const undoing = new Map<string, Promise<void>>()
-  async function readied(thread: Thread, preset: Preset): Promise<string> {
-    await undoing.get(thread.id)
-    await wiring.ready(preset)
-    await follow()
-    const id = await sessionFor(thread)
-    if (!loaded.has(id)) {
-      await wiring.ofChat(id, thread.id)
-      await load(id)
+  async function fellQuiet(session: string, begun: () => boolean, signal: AbortSignal): Promise<End> {
+    const asked = Date.now()
+    let last: boolean | null = true
+    for (;;) {
+      await until(signal, after(LOOK_EVERY, null))
+      const going = await until(
+        signal,
+        Promise.race([wiring.busy(session), after(LOOKS_FOR, null)]).catch(() => null),
+      )
+      if (going === false && !begun() && Date.now() - asked < LOOKS_FOR) continue
+      if (going === null && last === null) return { stop: 'error', error: FAILED }
+      if (going === false && last === false) return await until(signal, quietEnd(session))
+      last = going
     }
-    return id
   }
-  async function compacted(
-    session: string,
-    { providerID, modelID }: Required<ReturnType<typeof modelOf>>,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const over = new AbortController()
+  const changing = new Map<string, Promise<void>>()
+  function inTurn<T>(chat: string, change: () => Promise<T>): Promise<T> {
+    const work = (changing.get(chat) ?? Promise.resolve()).then(change)
+    const done = work.then(
+      () => undefined,
+      () => undefined,
+    )
+    changing.set(chat, done)
+    void done.then(() => changing.get(chat) === done && changing.delete(chat))
+    return work
+  }
+  const readied = (thread: Thread, preset: Preset): Promise<string> =>
+    inTurn(thread.id, async () => {
+      await wiring.ready(preset)
+      await follow()
+      const id = await sessionFor(thread)
+      if (!loaded.has(id)) {
+        await wiring.ofChat(id, thread.id)
+        await load(id)
+      }
+      return id
+    })
+  function compacting(session: string, { providerID, modelID }: Required<ReturnType<typeof modelOf>>) {
+    let stopped = false
+    let over = false
     const stop = async () => {
-      while (!over.signal.aborted) {
+      stopped = true
+      while (!over) {
         await wiring.abort(session).catch(() => undefined)
         await after(STOP_AGAIN, null)
       }
     }
-    const stopping = () => void stop()
-    signal.addEventListener('abort', stopping, { once: true })
-    loaded.delete(session)
-    const wrong = await wiring.summarize(session, providerID, modelID).then(() => null, errorText)
-    signal.removeEventListener('abort', stopping)
-    over.abort()
-    const left = await load(session)
-    if (left && !signal.aborted) throw new Error(wrong ?? left)
+    const run = async () => {
+      loaded.delete(session)
+      const wrong = await wiring.summarize(session, providerID, modelID).then(() => null, errorText)
+      over = true
+      const left = await load(session)
+      if (left && !stopped) throw new Error(wrong ?? left)
+    }
+    return { run, stop }
   }
-  async function startsOnKept(thread: Thread): Promise<void> {
+  async function startingModel(thread: Thread): Promise<string> {
     const asked = modelOf(thread.model)
-    if (keeping.shown || (asked.providerID && asked.providerID !== 'opencode')) return
+    if (keeping.shown || (asked.providerID && asked.providerID !== 'opencode')) return thread.model
     const given = await wiring.providers().catch(() => null)
-    if (!given) return
+    if (!given) return thread.model
     const hidden = (id: string): boolean => {
       const { providerID = '', modelID = '' } = modelOf(id)
       const entry = given.all.find((one) => one.id === providerID)?.models[modelID]
       return keepsOf(providerID, entry ?? { id: modelID }) !== null
     }
-    if (asked.modelID && !hidden(thread.model)) return
+    if (asked.modelID && !hidden(thread.model)) return thread.model
     const connected = given.all.filter((one) => given.connected.includes(one.id))
     const own = wiring.configured?.()
     const picked = [
@@ -156,7 +182,7 @@ export function createOpenCodeEngine(
       ...connected.flatMap((one) => (given.default[one.id] ? [`${one.id}/${given.default[one.id] ?? ''}`] : [])),
       ...connected.flatMap((one) => Object.keys(one.models).map((model) => `${one.id}/${model}`)),
     ].find((one) => modelOf(one).modelID && !hidden(one))
-    if (picked) thread.model = picked
+    return picked ?? thread.model
   }
   async function run(thread: Thread, message: Draft, on: (event: EngineEvent) => void, signal: AbortSignal) {
     const fresh = !thread.turns.length
@@ -190,18 +216,13 @@ export function createOpenCodeEngine(
       on(error === undefined ? { type: 'done', stop } : { type: 'done', stop, error })
       return stop
     }
-    const opened = async (): Promise<string> => {
-      const id = await readied(thread, preset)
-      if (fresh) await startsOnKept(thread)
-      return id
-    }
+    const cut = (error: unknown): Stop => (signal.aborted ? finish('stopped') : finish('error', errorText(error)))
     let session: string
     try {
-      const id = await Promise.race([halted(signal, null), opened()])
-      if (id === null) return finish('stopped')
-      session = id
+      session = await until(signal, readied(thread, preset))
+      if (fresh) thread.model = await until(signal, startingModel(thread))
     } catch (error) {
-      return finish('error', errorText(error))
+      return cut(error)
     }
     const before = new Set(feed.turns(session).map((one) => one.id))
     const sync = () => {
@@ -225,8 +246,8 @@ export function createOpenCodeEngine(
       }
     }
     let busy = false
-    let settle: (end: { stop: Stop; error?: string }) => void = () => undefined
-    const ended = new Promise<{ stop: Stop; error?: string }>((resolve) => (settle = resolve))
+    let settle: (end: End) => void = () => undefined
+    const ended = new Promise<End>((resolve) => (settle = resolve))
     const listener = (event: Event) => {
       sync()
       if (event.type === 'session.status') busy ||= event.properties.status.type !== 'idle'
@@ -238,59 +259,53 @@ export function createOpenCodeEngine(
     const listening = heard.get(session) ?? new Set()
     listening.add(listener)
     heard.set(session, listening)
-    const halting = () => signal.aborted
-    const stopped = () => settle({ stop: 'stopped' })
-    const stop = () => {
-      wiring.abort(session).catch(stopped)
-      setTimeout(stopped, STOPPING)
-    }
+    const stopped = (): End => ({ stop: 'stopped' })
+    const stop = () => void wiring.abort(session).catch(() => settle(stopped()))
     const over = new AbortController()
-    const look = async () => {
-      const asked = Date.now()
-      let last: boolean | null = true
-      for (;;) {
-        await after(LOOK_EVERY, null)
-        if (over.signal.aborted) return
-        const going = await Promise.race([wiring.busy(session), after(LOOKS_FOR, null)]).catch(() => null)
-        if (going === false && !busy && !mine.size && Date.now() - asked < LOOKS_FOR) continue
-        if (going !== true && going === last) {
-          const end = going === null ? { stop: 'error' as const, error: FAILED } : await quietEnd(session)
-          settle(signal.aborted ? { stop: 'stopped' } : end)
-          return
-        }
-        last = going
-      }
-    }
-    const unhear = await answers
-      .asked({ agent: grantOf('opencode'), thread: thread.id }, (asked) => {
-        askedByOrden.set(asked.id, asked)
-        sync()
-        void answers.answered(asked.id, over.signal).then(() => {
-          askedByOrden.delete(asked.id)
-          if (!over.signal.aborted) sync()
-        })
-      })
-      .catch(() => () => undefined)
-    signal.addEventListener('abort', stop, { once: true })
-    try {
-      const own = (await setup.instructions?.(thread).catch(() => '')) ?? ''
-      await Promise.race([halted(signal, null), wiring.ready(preset)])
-      if (halting()) return finish('stopped')
-      const system = [SYSTEM[mode], OWN_TOOLS, own].filter(Boolean).join('\n\n')
+    const prompted = async (system: string): Promise<End> => {
       const how = { agent: agentOf(thread), system, ...modelOf(thread.model) }
-      await Promise.race([wiring.prompt(session, userStep(message).text, how), ended])
-      if (halting()) stop()
-      unawaited(look())
-      const end = await ended
+      const asked = wiring.prompt(session, userStep(message).text, how).then(() => {
+        if (over.signal.aborted) return
+        if (signal.aborted) stop()
+        fellQuiet(session, () => busy || !!mine.size, over.signal).then(
+          (end) => settle(signal.aborted ? stopped() : end),
+          () => undefined,
+        )
+      })
+      return await ending(signal, Promise.race([asked.then(() => ended), ended]), stop, stopped)
+    }
+    let unhear: (() => void) | null = null
+    try {
+      unhear = await until(
+        signal,
+        answers
+          .asked({ agent: grantOf('opencode'), thread: thread.id }, (asked) => {
+            askedByOrden.set(asked.id, asked)
+            sync()
+            void answers.answered(asked.id, over.signal).then(() => {
+              askedByOrden.delete(asked.id)
+              if (!over.signal.aborted) sync()
+            })
+          })
+          .catch(() => null),
+        (hearing) => hearing?.(),
+      )
+      const own = setup.instructions
+        ? await until(
+            signal,
+            setup.instructions(thread).catch(() => ''),
+          )
+        : ''
+      await until(signal, wiring.ready(preset))
+      const end = await prompted([SYSTEM[mode], OWN_TOOLS, own].filter(Boolean).join('\n\n'))
       sync()
       return finish(end.stop, end.error)
     } catch (error) {
-      return finish('error', errorText(error))
+      return cut(error)
     } finally {
       over.abort()
-      unhear()
+      unhear?.()
       listening.delete(listener)
-      signal.removeEventListener('abort', stop)
       thread.updated = Date.now()
     }
   }
@@ -323,14 +338,11 @@ export function createOpenCodeEngine(
     async compact(thread, _focus, signal) {
       const { providerID, modelID } = modelOf(thread.model)
       if (!openCodeSessions.of(thread.id) || !providerID || !modelID) return
-      const preset = presetOf(thread.mode)
-      const session = await readied(thread, preset)
-      if (signal.aborted) return
-      const work = compacted(session, { providerID, modelID }, signal)
-      const undone = work.catch(() => undefined)
-      undoing.set(thread.id, undone)
-      void undone.then(() => undoing.get(thread.id) === undone && undoing.delete(thread.id))
-      await work
+      const session = await until(signal, readied(thread, presetOf(thread.mode)))
+      signal.throwIfAborted()
+      const { run, stop } = compacting(session, { providerID, modelID })
+      signal.addEventListener('abort', () => void stop(), { once: true })
+      await until(signal, inTurn(thread.id, run))
     },
   }
 }

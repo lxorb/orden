@@ -9,6 +9,7 @@ import { floatingCommand } from './scripts/floating-command.mjs'
 import { deepLists } from './scripts/deep-lists.mjs'
 import { eventClock } from './scripts/event-clock.mjs'
 import { privateReach } from './scripts/private-reach.mjs'
+import { ENGINE_FILES, stoppableAwaits } from './scripts/stoppable-awaits.mjs'
 import { syntaxBlocks, syntaxRules } from './scripts/syntax-laws.mjs'
 
 const DIRECTIVE =
@@ -603,6 +604,7 @@ export default tseslint.config(
           'floating-command': floatingCommand,
           'deep-lists': deepLists,
           'event-clock': eventClock,
+          'stoppable-awaits': stoppableAwaits,
           ...syntaxRules,
         },
       },
@@ -621,6 +623,10 @@ export default tseslint.config(
       'orden/deep-lists': 'error',
       'orden/event-clock': 'error',
     },
+  },
+  {
+    files: ENGINE_FILES,
+    rules: { 'orden/stoppable-awaits': 'error', '@typescript-eslint/return-await': ['error', 'always'] },
   },
   {
     files: ['**/*.effect.test.ts', 'apps/desktop/test/effects/**/*.ts'],

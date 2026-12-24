@@ -3,6 +3,7 @@ import { list, record, text } from '../../../ai-providers/src/api'
 import { ordered, SCALE } from './effort'
 import { learnt } from './learned'
 import { request } from './request'
+import { until } from './stopping'
 import type { Effort, ModelInfo, SignedIn } from '../../../ai-providers/src/api'
 
 export const ANTHROPIC_COMPACT_BETA = 'compact-2026-09-04'
@@ -126,7 +127,7 @@ export function withLearnt(provider: string, model: ModelInfo): ModelInfo {
   const efforts = known.reasons === false ? ['auto' as const] : model.efforts.filter((one) => !refused.has(one))
   return { ...model, efforts: ordered(efforts), window: model.window ?? known.window ?? null }
 }
-async function anthropicList(provider: SignedIn, signal?: AbortSignal): Promise<ModelInfo[]> {
+async function anthropicList(provider: SignedIn, signal: AbortSignal): Promise<ModelInfo[]> {
   const found: ModelInfo[] = []
   let after = ''
   for (let page = 0; page < 10; page++) {
@@ -137,7 +138,7 @@ async function anthropicList(provider: SignedIn, signal?: AbortSignal): Promise<
       { method: 'GET', headers: { 'anthropic-beta': ANTHROPIC_COMPACT_BETA } },
       signal,
     )
-    const body = sseJson(await response.text())
+    const body = sseJson(await until(signal, response.text()))
     found.push(...anthropicModels(body))
     const more = record(body)
     if (more.has_more !== true || !text(more.last_id)) break
@@ -145,21 +146,22 @@ async function anthropicList(provider: SignedIn, signal?: AbortSignal): Promise<
   }
   return found
 }
-async function geminiList(provider: SignedIn, signal?: AbortSignal): Promise<ModelInfo[]> {
+async function geminiList(provider: SignedIn, signal: AbortSignal): Promise<ModelInfo[]> {
   const found: ModelInfo[] = []
   let token = ''
   for (let page = 0; page < 10; page++) {
     const url = `${modelsUrl(provider)}${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`
     const response = await request(provider, url, { method: 'GET' }, signal)
-    const body = sseJson(await response.text())
+    const body = sseJson(await until(signal, response.text()))
     found.push(...geminiModels(body))
     token = text(record(body).nextPageToken)
     if (!token) break
   }
   return found
 }
-export async function catalogue(provider: SignedIn, signal?: AbortSignal): Promise<ModelInfo[]> {
+export async function catalogue(provider: SignedIn): Promise<ModelInfo[]> {
   if (isLocal(provider.kind)) return []
+  const { signal } = new AbortController()
   if (provider.kind === 'gemini') {
     return (await geminiList(provider, signal)).map((one) => withLearnt(provider.id, one))
   }
@@ -167,7 +169,7 @@ export async function catalogue(provider: SignedIn, signal?: AbortSignal): Promi
     return (await anthropicList(provider, signal)).map((one) => withLearnt(provider.id, one))
   }
   const response = await request(provider, modelsUrl(provider), { method: 'GET' }, signal)
-  const body = sseJson(await response.text())
+  const body = sseJson(await until(signal, response.text()))
   const read =
     provider.kind === 'chatgpt'
       ? planModels(body)
