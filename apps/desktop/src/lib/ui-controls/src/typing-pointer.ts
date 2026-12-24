@@ -58,8 +58,10 @@ export class TypingPointer {
     if (!this.under) return
     this.hidden = true
     this.wear(this.under)
-    this.listening.addEventListener('pointermove', this, true)
-    this.unwatch = this.world?.watch(() => this.replaced()) ?? null
+    this.unwatch = together(
+      hear(this.listening, { pointermove: this }, true),
+      this.world?.watch(() => this.replaced()) ?? (() => undefined),
+    )
   }
   over(event: Event): void {
     this.under = deepest(event)
@@ -98,7 +100,6 @@ export class TypingPointer {
     this.hidden = false
     this.at = null
     this.wear(null)
-    this.listening.removeEventListener('pointermove', this, true)
     this.unwatch?.()
     this.unwatch = null
   }
