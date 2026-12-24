@@ -1,7 +1,12 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, test, vi } from 'vitest'
 import { signedIn } from '../../../../test/signed-in'
-import { unframe } from '@orden/sync-core'
+import { frame, unframe } from '@orden/sync-core'
 import { testDevice } from '../test/test-device'
+import { Engine } from './engine'
+import type { World } from './api'
+import { put } from './store'
+import { entryRow, spaceRows } from '../test/sim-device'
 import { accountOver, readingOver, Refused, remoteFiles } from './transport'
 import { parseQuery } from '@orden/scan/search/query'
 
@@ -106,6 +111,12 @@ describe('which device asks (#2280)', () => {
     ])
     expect(asked.map((one) => one.headers.get('x-orden-device'))).toEqual(['Laptop', 'Laptop', 'Laptop', 'Laptop'])
   })
+  test('no v2 request is answered from what the browser kept', async () => {
+    const asked: Request[] = []
+    await accountOver(reaching(asked)).ask('feed', { since: 0 }, 's')
+    await remoteFiles(reaching(asked)).down('s', 'f')
+    expect(asked.map((one) => one.cache)).toEqual(['no-store', 'no-store'])
+  })
   test('with no device id known yet, sends no such header', async () => {
     const asked: Request[] = []
     await accountOver(reaching(asked, () => null)).ask('push', { docs: [] }, 's')
@@ -114,6 +125,42 @@ describe('which device asks (#2280)', () => {
   })
 })
 describe('a file’s bytes over the network', () => {
+  test.each([
+    ['is fetched', 'old', 'now'],
+    ['is kept and held apart where it was changed here since', 'mine', 'mine'],
+  ])('a file kept here as the newest although the account has another %s', async (_said, here, after) => {
+    const bytes = (words: string) => new TextEncoder().encode(words)
+    const hash = (words: string) => createHash('sha256').update(words).digest('hex')
+    const name = 'Plan.base'
+    const sinces: (string | null)[] = []
+    const now = { hash: hash('now'), size: 3, by: 'two', at: 1 }
+    const item = { id: 'f', kind: 'file', parent: null, name, seq: 3, deleted: false, ...now }
+    const device = await testDevice({
+      token: 'token-1',
+      files: { [name]: bytes(here) },
+      fetch: (request) => {
+        const { pathname, searchParams } = new URL(request.url)
+        if (pathname.startsWith('/v2/files/')) return Promise.resolve(new Response(bytes('now')))
+        if (!pathname.endsWith('/feed')) return Promise.resolve(new Response('', { status: 503 }))
+        sinces.push(searchParams.get('since'))
+        const items = sinces.length === 1 ? [item] : []
+        return Promise.resolve(new Response(new Uint8Array(frame({ items, cursor: 3, more: false }))))
+      },
+    })
+    const { world, store } = device.engine.core
+    const kept = { file_key: hash('old'), written_hash: hash('old') }
+    const entry = entryRow({ id: 'f', space_id: SPACE, kind: 'file', name, seq: 3, ...kept })
+    await store.write([...spaceRows(SPACE, device.root, 3), put('entries', entry)])
+    for (let start = 0; start < 2; start += 1) {
+      const engine = await Engine.start(world as World, store)
+      await engine.foreign(`${device.root}/${name}`)
+      await engine.pass(SPACE)
+      expect(new TextDecoder().decode(device.disk.bytes.get(`${device.root}/${name}`))).toBe(after)
+      expect(engine.core.isHeld('f')).toBe(here === 'mine')
+    }
+    expect(sinces).toEqual(['0', '3'])
+    expect(device.asked.filter((one) => one.startsWith('PUT'))).toEqual([])
+  })
   const over = (status: number) =>
     remoteFiles({
       base: 'https://sync.test',

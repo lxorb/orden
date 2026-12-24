@@ -74,7 +74,7 @@ export async function answered(
   send: (url: string, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<Response> {
   const bearer = token ? { authorization: `Bearer ${token}` } : {}
-  const response = await send(`${BASE}${path}`, { ...init, headers: { ...bearer, ...headers } })
+  const response = await send(`${BASE}${path}`, { cache: 'no-cache', ...init, headers: { ...bearer, ...headers } })
   if (response.ok) return response
   const body = parsed(await response.text())
   const said = isRecord(body) && isString(body.error) ? body.error : null

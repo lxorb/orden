@@ -443,8 +443,9 @@ export async function readFeed(
   alive: () => boolean,
   heard?: (item: FeedItem) => void,
 ): Promise<boolean> {
+  let since = core.filesHeard.has(space.id) ? space.row.cursor : 0
   for (let page = 0; page < 10_000; page += 1) {
-    const reply = await ask(core, space, 'feed', { since: space.row.cursor })
+    const reply = await ask(core, space, 'feed', { since })
     if (!alive() || reply === null) return false
     const read = feedPageOf(reply)
     if (!read) throw new Error('the account answered the feed with something else')
@@ -457,7 +458,12 @@ export async function readFeed(
       space.unsure.delete(item.id)
       core.by.set(item.id, item.by)
       const had = space.entries.get(item.id)
-      if (had && had.seq !== null && had.seq >= item.seq) continue
+      if (had && had.seq !== null && had.seq >= item.seq) {
+        const newest = item.hash || null
+        if (had.seq === item.seq && item.kind === 'file' && had.file_key !== newest)
+          space.put(had, { file_key: newest })
+        continue
+      }
       const { id, kind, parent, name, deleted, seq, size, at } = item
       const heardNow = {
         ...{ kind, parent, name, deleted, seq },
@@ -484,10 +490,13 @@ export async function readFeed(
       space.reordered()
     }
     if (keeping.on !== few) space.keeps(few ? { on: few } : { on: few, refused: false })
-    const asked = space.row.cursor
-    space.says({ cursor: Math.max(asked, read.cursor) })
-    const whole = !read.more || space.row.cursor === asked
-    if (whole) sure(space)
+    space.says({ cursor: Math.max(space.row.cursor, read.cursor) })
+    const whole = !read.more || read.cursor <= since
+    since = read.cursor
+    if (whole) {
+      sure(space)
+      core.heardFiles(space.id)
+    }
     space.changed()
     await core.commit()
     if (!alive()) return false

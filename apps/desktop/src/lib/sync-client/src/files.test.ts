@@ -39,7 +39,7 @@ function fixture(bytes: string, role = 'owner') {
       hash: (one: Uint8Array) => Promise.resolve(disk.hashed(one)),
       down: (_space: string, id: string) => {
         downs.push(id)
-        return Promise.resolve(new TextEncoder().encode('from the account'))
+        return Promise.resolve(new TextEncoder().encode(entry.file_key?.slice('hash:'.length)))
       },
       up: (hash: string) => {
         sent.push(`up ${hash}`)
@@ -99,6 +99,16 @@ describe('a file at the place its own entry wants, with no entry holding it', ()
   })
 })
 describe('a file changed on another device', () => {
+  test('is not replaced by bytes that are not the ones the account named', async () => {
+    const { disk, entry, space, core } = fixture('old')
+    space.put(entry, { local_path: 'App.application', written_hash: 'hash:old', file_key: 'hash:new' })
+    core.world.blobs.down = () => Promise.resolve(new TextEncoder().encode('older'))
+    const room = { full: false, unanswered: new Map<string, string>() }
+    expect(await settleFiles(core as never, space, () => true, room)).toBe(true)
+    expect(disk.hashed(disk.bytes.get(`${ROOT}/App.application`) ?? new Uint8Array())).toBe('hash:old')
+    expect(entry.file_key).toBe('hash:new')
+    expect([...room.unanswered]).toEqual([['a', 'hash:new']])
+  })
   test('is not written over a change made here while its bytes come down', async () => {
     const { disk, entry, space, core, held } = fixture('old')
     space.put(entry, { local_path: 'App.application', written_hash: 'hash:old', file_key: 'hash:new' })
@@ -124,7 +134,7 @@ describe('a file changed on another device', () => {
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     const kept = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe('made here')
-    expect(entry.written_hash).not.toBe('hash:from the account')
+    expect(entry.written_hash).not.toBe('hash:old')
   })
   test.each(['', 'App.application'])('nor over one put there after the last look, held at "%s"', async (held) => {
     const { disk, entry, space, core } = fixture('old')
@@ -155,7 +165,7 @@ describe('a file changed on another device, in a space whose folder is not there
     expect(await settleFiles(core as never, space, () => true, room)).toBe(true)
     expect(downs).toEqual(['a'])
     const written = await disk.readBytes(`${ROOT}/App.application`)
-    expect(new TextDecoder().decode(written ?? new Uint8Array())).toBe('from the account')
+    expect(new TextDecoder().decode(written ?? new Uint8Array())).toBe('new')
   })
 })
 describe('a look for files the account lost, in a space whose folder is not there', () => {
@@ -201,7 +211,7 @@ describe('a file changed here in a space this account can only read', () => {
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(sent).toEqual([])
     expect(trashed).toEqual([`${ROOT}/App.application`])
-    expect(await text(disk, `${ROOT}/App.application`)).toBe('from the account')
+    expect(await text(disk, `${ROOT}/App.application`)).toBe('old')
     expect(downs).toEqual(['a'])
     expect(said).toEqual(['You can only read this space, so your change to App went to Recently deleted'])
   })
@@ -211,7 +221,7 @@ describe('a file changed here in a space this account can only read', () => {
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(sent).toEqual(['up hash:edited here', 'replace a hash:edited here'])
     expect(trashed).toEqual([`${ROOT}/App.application`])
-    expect(await text(disk, `${ROOT}/App.application`)).toBe('from the account')
+    expect(await text(disk, `${ROOT}/App.application`)).toBe('old')
     expect(said).toHaveLength(1)
   })
 })
