@@ -38,7 +38,7 @@
 <section class="list" aria-label="Todos" data-todos-phone={nav.view}>
   <Segmented
     tabs
-    tight
+    fit="tight"
     label="Which todos"
     options={TABS}
     value={nav.view}

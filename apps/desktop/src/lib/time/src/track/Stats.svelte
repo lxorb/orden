@@ -65,7 +65,7 @@
 </script>
 
 <Segmented
-  tight
+  fit="tight"
   label="Range"
   options={RANGES}
   value={range.kind}
