@@ -167,12 +167,14 @@ test('what a request took is counted, with the window of the model', () => {
   expect(reading('gemini-cli')({ type: 'result', status: 'success', stats })).toEqual({
     ended: 'end',
     usage: { input: 170, cached: 120, output: 10 },
-    spent: { input: 170, output: 10 },
+    spent: { input: 170, cached: 120, output: 10 },
   })
 })
 test('every request of a turn is spent once, however often it is told', () => {
   const claude = reading('claude-code')
-  const asked = (input_tokens: number) => ({ message: { usage: { input_tokens, output_tokens: 1 } } })
+  const asked = (input_tokens: number) => ({
+    message: { usage: { input_tokens, cache_read_input_tokens: 50, output_tokens: 1 } },
+  })
   const stream = (event: object) => claude({ type: 'stream_event', event }).spent
   expect([
     stream({ type: 'message_start', ...asked(100) }),
@@ -180,10 +182,10 @@ test('every request of a turn is spent once, however often it is told', () => {
     stream({ type: 'message_start', ...asked(200) }),
     stream({ type: 'message_delta', usage: { output_tokens: 9 } }),
   ]).toEqual([
-    { input: 100, output: 1 },
-    { input: 0, output: 39 },
-    { input: 200, output: 1 },
-    { input: 0, output: 8 },
+    { input: 150, cached: 50, output: 1 },
+    { input: 0, cached: 0, output: 39 },
+    { input: 250, cached: 50, output: 1 },
+    { input: 0, cached: 0, output: 8 },
   ])
 })
 test('a ChatGPT plan stands where its fuller window does', () => {

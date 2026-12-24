@@ -34,7 +34,7 @@ describe('the providers’ counts', () => {
           { type: 'message', input_tokens: 23_000, output_tokens: 1_000 },
         ],
       }),
-    ).toEqual({ input: 180_000, output: 3_500 })
+    ).toEqual({ input: 180_000, cached: 0, output: 3_500 })
   })
   test('OpenAI’s shapes, cached and reasoning tokens included', () => {
     expect(

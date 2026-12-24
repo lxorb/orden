@@ -12,8 +12,8 @@ export function anthropicUsage(said: unknown, window: number | null): Usage {
   const input = count(usage.input_tokens) + read + count(usage.cache_creation_input_tokens)
   return { input, cached: read, output: count(usage.output_tokens), reasoning: 0, window }
 }
-export function compactionSpent(said: unknown): { input: number; output: number } {
-  const spent = { input: 0, output: 0 }
+export function compactionSpent(said: unknown): Spent {
+  const spent = { input: 0, cached: 0, output: 0 }
   for (const one of list(record(said).iterations).map(record)) {
     if (one.type !== 'compaction') continue
     spent.input += count(one.input_tokens)
@@ -65,7 +65,10 @@ export function added(before: Usage, after: Usage): Usage {
     ...(before.cost !== undefined || after.cost !== undefined ? { cost } : {}),
   }
 }
-export function spend(thread: Thread, usage: Pick<Usage, 'input' | 'output' | 'cost'>): void {
+type Spent = Pick<Usage, 'input' | 'cached' | 'output' | 'cost'>
+export function spend(thread: Pick<Thread, 'spent' | 'goal'>, usage: Spent): void {
+  const { goal } = thread
+  if (goal?.state === 'pursuing') goal.tokens += usage.output + Math.max(0, usage.input - usage.cached)
   const before = thread.spent ?? { input: 0, output: 0 }
   const cost = (before.cost ?? 0) + (usage.cost ?? 0)
   thread.spent = {

@@ -62,14 +62,19 @@ interface Live {
   told: boolean
   hear: ((said: Heard) => void) | null
   early: Heard[]
-  total: { input: number; output: number }
+  total: NonNullable<Read['total']>
 }
+const NOTHING = { input: 0, cached: 0, output: 0 }
 function pay(thread: Thread, live: Live, { spent, total }: Read): void {
   if (spent) spend(thread, spent)
   if (!total) return
   const anew = total.input < live.total.input || total.output < live.total.output
-  const from = anew ? { input: 0, output: 0 } : live.total
-  spend(thread, { input: total.input - from.input, output: total.output - from.output })
+  const from = anew ? NOTHING : live.total
+  spend(thread, {
+    input: total.input - from.input,
+    cached: total.cached - from.cached,
+    output: total.output - from.output,
+  })
   live.total = total
 }
 interface Running {
@@ -181,7 +186,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       told: false,
       hear: null,
       early,
-      total: { input: 0, output: 0 },
+      total: NOTHING,
     }
     box.live = live
     sessions.set(thread.id, live)

@@ -37,8 +37,8 @@ export function codexReader(): (line: string) => Heard {
         const said = record(params.tokenUsage)
         const usage = countsIn(record(said.last), number(said.modelContextWindow))
         if (!isRecord(said.total)) return { usage }
-        const { input, output } = countsIn(said.total, 0)
-        return { usage, total: { input, output } }
+        const { input, cached, output } = countsIn(said.total, 0)
+        return { usage, total: { input, cached, output } }
       }
       case 'account/rateLimits/updated': {
         const limit = limitIn(record(params.rateLimits))

@@ -19,13 +19,18 @@ export interface Counted {
   reasoning?: number
   window?: number
 }
+interface Spent {
+  input: number
+  cached: number
+  output: number
+}
 export interface Heard {
   text?: string
   thinking?: string
   tool?: ToolHeard
   usage?: Counted
-  spent?: { input: number; output: number }
-  total?: { input: number; output: number }
+  spent?: Spent
+  total?: Spent
   ended?: 'end' | 'stopped' | 'error'
   compacted?: boolean
   model?: string
