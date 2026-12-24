@@ -18,7 +18,8 @@ import {
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
 import { arrivingFrom, below, contents, folderBytes, freeIn, fromDisk, notRead, whole } from './bytes'
-import { InternalFolder, parentsOf } from './folder'
+import { parentsOf } from './difference'
+import { InternalFolder } from './folder'
 import { mountOf } from './roots'
 import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept } from './spaces'
 

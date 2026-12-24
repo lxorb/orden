@@ -1,7 +1,6 @@
 import { searchRows } from './search'
 import type { Answer, Ask, Warm } from './search-protocol'
 import { space } from './space-cache'
-import { watchRows } from './store'
 
 function post(answer: Answer) {
   self.postMessage(answer)
@@ -9,10 +8,6 @@ function post(answer: Answer) {
 function warmth() {
   post({ kind: 'warmth', warmth: space.warmth() })
 }
-watchRows((change) => {
-  for (const path of change.gone) space.gone(path)
-  void Promise.allSettled(change.written.map((path) => space.rewritten(path))).then(warmth)
-})
 self.onmessage = (event: MessageEvent<Ask | Warm>) => {
   const told = event.data
   if (told.kind === 'warm') {

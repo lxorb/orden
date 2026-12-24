@@ -15,11 +15,12 @@ import {
   spaceOf,
   under,
   utf8Of,
+  windows,
 } from '../../../platform/src/api'
 import { type SpaceLook, unawaited } from '@orden/contracts'
-import { asked, askedAll, heldDatabase, type Steps } from '../../../held-database/src/api'
+import { asked, askedAll, heldDatabase, newVersion, type Steps, versionOf } from '../../../held-database/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
-import { assetGone, assetWritten, showAssets } from './asset-blobs'
+import { assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
 import { scans } from './scans'
 import { allBelow, below } from './slices'
@@ -90,49 +91,39 @@ function statOf(row: Row): StatRow {
   if ('data' in row) return { path, modified, created: modified, size: row.data.length }
   return { path, modified, created: row.created, size: row.content.length }
 }
-export interface RowChange {
-  written: string[]
-  gone: string[]
-}
-const CHANNEL = 'orden:rows'
-let channel: BroadcastChannel | null = null
-function bus(): BroadcastChannel | null {
-  if (typeof BroadcastChannel !== 'function') return null
-  return (channel ??= new BroadcastChannel(CHANNEL))
-}
-function isRowChange(value: unknown): value is RowChange {
-  if (!isRecord(value)) return false
-  const { written, gone } = value
-  return Array.isArray(written) && written.every(isString) && Array.isArray(gone) && gone.every(isString)
-}
-export function watchRows(heard: (change: RowChange) => unknown): void {
-  const listening = bus()
-  if (!listening) return
-  listening.onmessage = (event: MessageEvent<unknown>) => {
-    if (isRowChange(event.data)) heard(event.data)
-  }
-}
+const version = () => versionOf(database)
 const onPage =
   !isNative &&
   typeof document !== 'undefined' &&
   typeof MutationObserver === 'function' &&
   typeof URL.createObjectURL === 'function'
+const shown = new Map<string, string | null>()
+const turnOf = (stat: StatRow | undefined) => (stat ? (stat.turn ?? '') : null)
 async function bytesAt(path: string): Promise<Uint8Array | null> {
-  const row = await database.within<AssetRow | undefined>('assets', 'readonly', (s) => s.get(path))
+  const row = await database.within(['assets', 'stats'], 'readonly', function* (assets, stats) {
+    shown.set(path, turnOf((yield* asked(stats.get(path))) as StatRow | undefined))
+    return (yield* asked(assets.get(path))) as AssetRow | undefined
+  })
   try {
     return row ? fromBase64(row.data) : null
   } catch {
     return null
   }
 }
-async function shown({ written, gone }: RowChange): Promise<void> {
-  for (const path of gone) if (!readsAsText(path)) await assetGone(path)
-  for (const path of written) if (!readsAsText(path)) await assetWritten(path, () => bytesAt(path))
+async function showAgain(): Promise<void> {
+  const paths = [...shown.keys()]
+  const stats = await database.within('stats', 'readonly', (held) =>
+    askedAll<StatRow | undefined>(paths.map((path) => held.get(path))),
+  )
+  for (const [at, path] of paths.entries()) {
+    const turn = turnOf(stats[at])
+    if (turn === shown.get(path)) continue
+    await assetWritten(path, () => bytesAt(path))
+    shown.set(path, turn)
+  }
 }
-if (onPage) {
-  showAssets(bytesAt)
-  watchRows(shown)
-}
+if (onPage) showAssets(bytesAt)
+const pictures = onPage ? windows.follow('rows', version, showAgain) : null
 export function readsAsText(path: string): boolean {
   return (
     isMarkdownPath(path) ||
@@ -255,32 +246,25 @@ class Change {
       made = new Change(...(stores as [IDBObjectStore, IDBObjectStore, IDBObjectStore, IDBObjectStore]))
       const done = yield* work(made)
       yield* made.keepSpaces()
+      if (made.told.size) newVersion(made.meta, ![...made.told.values()].includes(true))
       return done
     })
+    if (!made?.told.size) return answer
     unawaited(
       scans
-        .forget([...(made?.told.keys() ?? [])])
+        .forget([...made.told.keys()])
         .catch((error: unknown) => log('warn', `store: what was read of changed notes stays: ${String(error)}`)),
     )
-    await made?.tell().catch((error: unknown) => log('warn', `store: a change landed untold: ${String(error)}`))
+    windows.ring('rows')
+    await pictures?.look().catch((error: unknown) => log('warn', `store: a change is not shown yet: ${String(error)}`))
     return answer
   }
-  private news(): RowChange {
-    const paths = (is: boolean) => [...this.told].filter(([, written]) => written === is).map(([path]) => path)
-    return { written: paths(true), gone: paths(false) }
-  }
   private *keepSpaces(): Steps<void> {
-    const { gone } = this.news()
-    for (const space of new Set(gone.filter((path) => parent(path) !== '/').map(spaceOf))) {
+    const gone = [...this.told].flatMap(([path, written]) => (written || parent(path) === '/' ? [] : [path]))
+    for (const space of new Set(gone.map(spaceOf))) {
       if (space === this.ended || space === TRASH || (yield* this.stat(`${space}/${KEEP}`))) continue
       this.keep(space)
     }
-  }
-  private async tell() {
-    if (!this.told.size) return
-    const change = this.news()
-    bus()?.postMessage(change)
-    if (onPage) await shown(change)
   }
   holds(paths: string | readonly string[]): Steps<boolean> {
     return heldIn(this.stats, paths)
@@ -379,9 +363,10 @@ export interface Rows {
   stats(root?: string): Promise<StatRow[]>
   learn(found: readonly Learnt[]): Promise<void>
   scans: Omit<typeof scans, 'forget'>
+  version(): Promise<unknown>
   words: {
     paths(root?: string): Promise<string[]>
-    between(from: string, to: string): Promise<FileRow[]>
+    at(paths: readonly string[]): Promise<FileRow[]>
   }
   pictures(root?: string): Promise<string[]>
   trash: {
@@ -461,16 +446,15 @@ const OWN: Rows = {
       }
     }),
   scans,
+  version,
   words: {
     paths: (root = '/') =>
       database.within('files', 'readonly', (s) => s.getAllKeys(below(root)) as IDBRequest<string[]>),
-    between: async (from, to) =>
-      (await database.within<FileRow[]>('files', 'readonly', (s) => s.getAll(IDBKeyRange.bound(from, to)))).map(
-        (row) => ({
-          ...row,
-          content: unmarked(row.content),
-        }),
-      ),
+    async at(paths) {
+      const range = IDBKeyRange.bound(paths[0], paths.at(-1))
+      const rows = await database.within<FileRow[]>('files', 'readonly', (s) => s.getAll(range))
+      return rows.map((row) => ({ ...row, content: unmarked(row.content) }))
+    },
   },
   pictures: (root = '/') =>
     database.within('assets', 'readonly', (s) => s.getAllKeys(below(root)) as IDBRequest<string[]>),

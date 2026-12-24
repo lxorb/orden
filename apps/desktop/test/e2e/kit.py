@@ -23,9 +23,10 @@ async ({ path, type, data }) => {
   })
   const made = Date.now()
   await new Promise((resolve, reject) => {
-    const write = db.transaction(['assets', 'stats'], 'readwrite')
+    const write = db.transaction(['assets', 'stats', 'meta'], 'readwrite')
     write.objectStore('assets').put({ path, type, data, modified: made })
-    write.objectStore('stats').put({ path, modified: made, created: made })
+    write.objectStore('stats').put({ path, modified: made, created: made, turn: crypto.randomUUID() })
+    write.objectStore('meta').put(crypto.randomUUID(), 'version')
     write.oncomplete = () => resolve()
     write.onerror = () => reject(write.error)
   })

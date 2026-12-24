@@ -101,10 +101,6 @@ export function assetWritten(path: string, bytes: () => Bytes | Promise<Bytes>):
     URL.revokeObjectURL(before.url)
   })
 }
-export function assetGone(path: string): Promise<void> {
-  const at = normalise(path)
-  return turn(at, () => gone(at))
-}
 function guard(event: Event): void {
   const el = event.target
   if (!(el instanceof Element) || !el.matches(SHOWN)) return

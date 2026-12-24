@@ -201,7 +201,7 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
   const learnt: Learnt[] = []
   for (const chunk of chunksOf(paths, sizes, read)) {
     const fresh: KeptScan[] = []
-    for (const row of await rows.words.between(chunk[0] ?? '', chunk.at(-1) ?? '')) {
+    for (const row of await rows.words.at(chunk)) {
       const had = turns.get(row.path)
       const turn = had ?? crypto.randomUUID()
       const found = { path: row.path, modified: row.modified, size: row.content.length, turn }

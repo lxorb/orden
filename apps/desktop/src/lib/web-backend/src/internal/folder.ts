@@ -1,23 +1,13 @@
 import { type Read, type Was, wasOf } from '@orden/contracts'
 import type { SpaceChange } from '../../../crate/src/api'
-import { stands } from '../../../platform/src/api'
+import { stands, type Windows } from '../../../platform/src/api'
 import { nameKey } from '@orden/sync-core'
 import type { Trashed } from '../web/store'
+import { changesBetween, idOf, type InternalEntry, type Named, parentsOf } from './difference'
 
-export interface InternalEntry {
-  key: string | null
-  made: number
-  modified: number
-  size: number
-}
-interface Named {
-  path: string
-  entry: InternalEntry
-}
 interface Under extends Named {
   key: string
   rest: string
-  top: boolean
 }
 export interface Arriving {
   bytes: Uint8Array
@@ -32,7 +22,6 @@ export interface InternalTrashed extends Trashed {
   held: [string, InternalEntry][]
 }
 export type Reading = { kind: 'readable' } | { kind: 'unreadable'; why: string }
-type Channel = ReturnType<NonNullable<InternalWorld['channel']>>
 export interface InternalBytes {
   readText(key: string): Promise<string | null>
   read(key: string, piece?: Piece): Promise<Uint8Array | null>
@@ -55,7 +44,7 @@ export interface InternalWorld {
   key(): string
   foldsCase: boolean
   exclusive?<T>(name: string, then: () => Promise<T>): Promise<T>
-  channel?(name: string, heard: (message: unknown) => void): { post(message: unknown): void; close(): void }
+  windows?: Pick<Windows, 'ring' | 'reads'>
 }
 interface Written {
   index: 1
@@ -65,25 +54,10 @@ interface Written {
   trash: InternalTrashed[]
   end?: number
 }
-export const idOf = (key: string | null): string | null => key?.replace(/~.*$/, '') ?? null
 const endingOf = (path: string) => /[^/](\.[a-z0-9]{1,8})$/i.exec(path)?.[1]?.toLowerCase() ?? ''
 const rekeyed = (key: string, mark: string, path: string) => `${idOf(key) ?? key}~${mark}${endingOf(path)}`
-const toldOf = ({ key, size, modified }: InternalEntry) => ({ dir: !key, size, mtime: modified, id: idOf(key) })
 export const movedChange = (one: SpaceChange, at: (path: string) => string): SpaceChange =>
   one.kind === 'renamed' ? { ...one, path: at(one.path), from: at(one.from) } : { ...one, path: at(one.path) }
-const goneOf = ({ path, entry }: Named): SpaceChange => ({
-  kind: 'removed',
-  path,
-  dir: !entry.key,
-  id: idOf(entry.key),
-})
-export function parentsOf(rel: string): string[] {
-  const out: string[] = []
-  for (let at = rel.lastIndexOf('/'); at > 0; at = rel.lastIndexOf('/', at - 1)) {
-    out.push(rel.slice(0, at))
-  }
-  return out
-}
 const encoder = new TextEncoder()
 const MOST_TRIES = 20
 function readIndex(slot: Read): Written | 'torn' | 'foreign' | null {
@@ -100,6 +74,7 @@ function readIndex(slot: Read): Written | 'torn' | 'foreign' | null {
 }
 export class InternalFolder {
   private paths = new Map<string, Named>()
+  private told: typeof this.paths | null = null
   private trashed: InternalTrashed[] = []
   private id: string | undefined
   private gen = 0
@@ -108,22 +83,21 @@ export class InternalFolder {
   private changing = false
   private readonly loose = new Set<string>()
   private readonly listeners = new Set<(changes: SpaceChange[]) => void>()
-  private untold: { at: number; changes: SpaceChange[] }[] = []
   private reading: Reading = { kind: 'readable' }
   private news = 1
   private known = 0
   private retired = false
   private readonly readers = new Set<(now: Reading) => void>()
-  private readonly channel: Channel | null
+  private readonly unheard: (() => void) | undefined
   private constructor(
     readonly name: string,
     readonly bytes: InternalBytes,
     private readonly world: InternalWorld,
   ) {
-    this.channel =
-      world.channel?.(`orden:internal:${name}`, (message) => {
-        this.fromAnother(message)
-      }) ?? null
+    this.unheard = world.windows?.reads(`internal:${name}`, () => {
+      this.news += 1
+      return this.fresh()
+    })
   }
   static async open(name: string, bytes: InternalBytes, world: InternalWorld): Promise<InternalFolder> {
     const folder = new InternalFolder(name, bytes, world)
@@ -144,9 +118,6 @@ export class InternalFolder {
     const was = this.reading.kind === 'unreadable'
     this.reading = now
     if ((now.kind === 'unreadable') !== was) for (const listener of [...this.readers]) listener(now)
-  }
-  private heardOf(gen: number) {
-    if (gen > this.gen) this.news += 1
   }
   private async load() {
     const { paths, news } = this
@@ -178,30 +149,25 @@ export class InternalFolder {
     this.known = news
     this.become({ kind: 'readable' })
   }
-  private fromAnother(message: unknown) {
-    if (typeof message !== 'object' || message === null) return
-    const said = message as { gen?: unknown; changes?: unknown }
-    if (typeof said.gen !== 'number') return
-    this.heardOf(said.gen)
-    const changes = Array.isArray(said.changes) ? (said.changes as SpaceChange[]) : []
-    if (!changes.length) return
-    this.untold.push({ at: this.news, changes })
-    void this.fresh().catch(() => undefined)
-  }
   async fresh(): Promise<void> {
     const { news } = this
     while (this.known < news && !this.changing) await this.load()
-    if (this.changing) return
-    const later = this.untold.findIndex((one) => one.at > this.known)
-    this.tell(this.untold.splice(0, later < 0 ? Infinity : later).flatMap((one) => one.changes))
+    const { told, paths } = this
+    if (this.changing || told === paths) return
+    this.told = paths
+    if (!told) return
+    const apart = (one: typeof paths, other: typeof paths) =>
+      [...one].flatMap(([key, named]) => (other.get(key) === named ? [] : [named]))
+    const changes = changesBetween(apart(told, paths), apart(paths, told))
+    if (changes.length) for (const listener of [...this.listeners]) listener(changes)
+  }
+  async version(): Promise<number> {
+    await this.fresh()
+    return this.gen
   }
   heard(listener: (changes: SpaceChange[]) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
-  }
-  private tell(changes: SpaceChange[]) {
-    if (!changes.length) return
-    for (const listener of [...this.listeners]) listener(changes)
   }
   private named(): Set<string> {
     const entries = [...this.paths.values(), ...this.trashed.flatMap((one) => one.held.map(([, entry]) => ({ entry })))]
@@ -214,12 +180,10 @@ export class InternalFolder {
       const index = readIndex(slot)
       const gen = index === 'foreign' ? Infinity : index === 'torn' ? 0 : (index?.gen ?? 0)
       if (gen <= this.gen) return wasOf(slot)
-      this.heardOf(gen)
+      this.news += 1
     }
   }
-  private async change(
-    change: (wrote: Set<string>) => SpaceChange[] | null | Promise<SpaceChange[] | null>,
-  ): Promise<boolean> {
+  private async change(change: (wrote: Set<string>) => boolean | Promise<boolean>): Promise<boolean> {
     if (this.retired) throw new Error(`${this.name} has moved or gone`)
     let changed = false
     const wrote = new Set<string>()
@@ -231,27 +195,24 @@ export class InternalFolder {
       this.changing = true
       this.paths = new Map(paths)
       this.trashed = [...trashed]
-      let changes: SpaceChange[] | null
       let done = false
       try {
-        changes = await change(wrote)
-        if (changes) spare = []
+        changed = await change(wrote)
+        if (changed) spare = []
         for (const key of wrote) this.loose.add(key)
-        done = !changes || (await this.persist(was))
+        done = !changed || (await this.persist(was))
         spare = wrote
       } finally {
         this.changing = false
         if (!done) {
           Object.assign(this, { id, paths: new Map(paths), trashed })
-          this.heardOf(Infinity)
+          this.news += 1
         }
       }
-      changed = changes !== null
-      if (done && changes) {
+      if (done && changed) {
         spare = [...had, ...this.loose]
         this.loose.clear()
-        this.channel?.post({ gen: this.gen, changes })
-        this.untold.push({ at: this.news, changes })
+        this.world.windows?.ring(`internal:${this.name}`)
       }
       return done
     }
@@ -263,7 +224,7 @@ export class InternalFolder {
       } finally {
         const named = this.named()
         for (const key of spare) if (!named.has(key)) await this.bytes.remove(key).catch(() => this.loose.add(key))
-        if (this.untold.length) await this.fresh().catch(() => undefined)
+        await this.fresh().catch(() => undefined)
       }
     }
     const turn = this.last.then(() => this.world.exclusive?.(`orden:internal:${this.name}`, run) ?? run())
@@ -292,7 +253,7 @@ export class InternalFolder {
     this.close()
   }
   close() {
-    this.channel?.close()
+    this.unheard?.()
     this.listeners.clear()
     this.readers.clear()
   }
@@ -300,9 +261,9 @@ export class InternalFolder {
     await this.fresh()
     if (this.id === undefined) {
       await this.change(() => {
-        if (this.id !== undefined) return null
+        if (this.id !== undefined) return false
         this.id = this.world.key()
-        return []
+        return true
       })
     }
     return this.id ?? null
@@ -331,7 +292,7 @@ export class InternalFolder {
       return [...this.paths].flatMap(([key, { path, entry }]) => {
         if (key !== own && !key.startsWith(`${own}/`)) return []
         const below = path.split('/').slice(depth)
-        return { path, entry, key, rest: [end, ...below].join('/'), top: !below.length }
+        return { path, entry, key, rest: [end, ...below].join('/') }
       })
     })
   }
@@ -345,7 +306,7 @@ export class InternalFolder {
       if (got !== null && got !== undefined) return got
       await this.change(async () => {
         await this.load()
-        return null
+        return false
       })
       entry = this.atNow(path)
       if (entry?.key === key) return undefined
@@ -358,22 +319,20 @@ export class InternalFolder {
   async read(path: string, piece?: Piece): Promise<Uint8Array | null> {
     return (await this.through(path, ({ key }) => this.bytes.read(key, piece))) ?? null
   }
-  private folders(path: string, at: number): SpaceChange[] {
-    const changes: SpaceChange[] = []
+  private folders(path: string, at: number): void {
     for (const folder of parentsOf(path)) {
       const there = this.atNow(folder)
       if (there?.key) throw new Error(`${folder} is a file`)
       if (there) break
       const entry = { key: null, made: at, modified: at, size: 0 }
       this.paths.set(this.keyOf(folder), { path: folder, entry })
-      changes.unshift({ kind: 'created', path: folder, ...toldOf(entry) })
     }
-    return changes
   }
   async mkdir(path: string): Promise<void> {
     await this.change(() => {
-      const made = this.folders(`${path}/-`, this.world.now())
-      return made.length ? made : null
+      const { size } = this.paths
+      this.folders(`${path}/-`, this.world.now())
+      return this.paths.size > size
     })
   }
   async write(path: string, what: string | Uint8Array, was?: number | null | Check): Promise<number | null> {
@@ -381,7 +340,7 @@ export class InternalFolder {
     await this.change(async (wrote) => {
       written = null
       const there = this.paths.get(this.keyOf(path))
-      if (was !== undefined && !(await still(there?.entry ?? null, was))) return null
+      if (was !== undefined && !(await still(there?.entry ?? null, was))) return false
       if (there && !there.entry.key) throw new Error(`${path} is a folder`)
       const at = Math.max(this.world.now(), (there?.entry.modified ?? 0) + 1)
       const from = there?.entry.key
@@ -390,12 +349,11 @@ export class InternalFolder {
       const rewrote = from && typeof what === 'string' ? await this.bytes.rewrite(from, key, what) : undefined
       const size = rewrote ?? (await this.keep(key, what))
       written = at
-      const changes = this.folders(path, at)
-      const named = { path: there?.path ?? path, entry: { made: at, ...there?.entry, key, modified: at, size } }
-      this.paths.set(this.keyOf(path), named)
-      changes.push({ kind: there ? 'modified' : 'created', path: named.path, ...toldOf(named.entry) })
+      this.folders(path, at)
+      const entry = { made: at, ...there?.entry, key, modified: at, size }
+      this.paths.set(this.keyOf(path), { path: there?.path ?? path, entry })
       if (there && rewrote === null) this.trashed.push(this.setAside(there, at))
-      return changes
+      return true
     })
     return written
   }
@@ -415,7 +373,7 @@ export class InternalFolder {
       if (!there?.entry.key) throw new Error(`no file at ${path}`)
       const entry = { ...there.entry, modified, made: made ?? there.entry.made }
       this.paths.set(this.keyOf(path), { path: there.path, entry })
-      return [{ kind: 'modified', path: there.path, ...toldOf(entry) }]
+      return true
     })
   }
   private newKey(path: string): string {
@@ -444,18 +402,15 @@ export class InternalFolder {
         from,
         beside.filter((end) => this.free(`${from}${end}`, `${to}${end}`)),
       )
-      const landed: (Named & { was: Under })[] = []
+      const landed: Named[] = []
       for (const was of moving) {
         const path = `${to}${was.rest}`
-        landed.push({ path, entry: await this.ended(path, was.entry, wrote), was })
+        landed.push({ path, entry: await this.ended(path, was.entry, wrote) })
       }
-      const changes = this.folders(to, this.world.now())
+      this.folders(to, this.world.now())
       this.forget(moving)
-      for (const { path, entry, was } of landed) {
-        this.paths.set(this.keyOf(path), { path, entry })
-        if (was.top) changes.push({ kind: 'renamed', from: was.path, path, ...toldOf(entry) })
-      }
-      return changes
+      for (const one of landed) this.paths.set(this.keyOf(one.path), one)
+      return true
     })
   }
   async copy(from: string, to: string, beside: readonly string[] = []): Promise<void> {
@@ -488,7 +443,7 @@ export class InternalFolder {
     if (!bytes) throw new Error(`${path} cannot be read`)
     return bytes
   }
-  private async brought(to: string, coming: readonly Coming[], wrote: Set<string>): Promise<SpaceChange[]> {
+  private async brought(to: string, coming: readonly Coming[], wrote: Set<string>): Promise<true> {
     const at = this.world.now()
     const made: Named[] = []
     for (const { rest, take } of coming) {
@@ -503,26 +458,26 @@ export class InternalFolder {
       if (back.byteLength !== bytes.byteLength || back.some((byte, one) => byte !== bytes[one]))
         throw new Error(`${path} did not read back as it was written`)
     }
-    return this.land(made)
+    this.land(made)
+    return true
   }
-  private land(landing: readonly Named[]): SpaceChange[] {
-    return landing.flatMap(({ path, entry }) => {
+  private land(landing: readonly Named[]): void {
+    for (const { path, entry } of landing) {
       const there = this.atNow(path)
       if (there && (there.key || entry.key)) throw new Error(`something is at ${path} already`)
-      if (there) return []
-      const changes = this.folders(path, this.world.now())
+      if (there) continue
+      this.folders(path, this.world.now())
       this.paths.set(this.keyOf(path), { path, entry })
-      return [...changes, { kind: 'created', path, ...toldOf(entry) }]
-    })
+    }
   }
   async remove(path: string, was?: number | Check, beside: readonly string[] = []): Promise<boolean> {
     return this.change(async () => {
       const going = this.under(path, beside)
       const there = this.atNow(path)
       const filled = !there?.key && going.some((one) => one.entry.key)
-      if (!there || (was !== undefined && (filled || !(await still(there, was))))) return null
+      if (!there || (was !== undefined && (filled || !(await still(there, was))))) return false
       this.forget(going)
-      return going.filter((one) => one.top).map(goneOf)
+      return true
     })
   }
   async removeFolder(path: string, empty: boolean): Promise<boolean> {
@@ -532,9 +487,9 @@ export class InternalFolder {
       if (there?.key && !empty) throw new Error(`${path} is not a folder`)
       const going = there?.key ? [] : this.under(path)
       filled = empty && going.length > 1
-      if (filled || !going.length) return null
+      if (filled || !going.length) return false
       this.forget(going)
-      return going.filter((one) => one.top).map(goneOf)
+      return true
     })
     return !filled
   }
@@ -550,12 +505,12 @@ export class InternalFolder {
   ): Promise<boolean> {
     return this.change(async () => {
       const there = this.atNow(path)
-      if (!there || (was && !(await was(there)))) return null
+      if (!there || (was && !(await was(there)))) return false
       const going = this.under(path, beside)
       const from = this.spelled(path)
       this.forget(going)
       this.trashed.push({ ...item, from, held: going.map((one) => [one.rest, one.entry]) })
-      return going.filter((one) => one.top).map(goneOf)
+      return true
     })
   }
   async wordsToTrash(from: string, text: string, item: Omit<InternalTrashed, 'held' | 'from'>): Promise<void> {
@@ -565,7 +520,7 @@ export class InternalFolder {
       wrote.add(key)
       const size = await this.keep(key, text)
       this.trashed.push({ ...item, from, held: [['', { key, made: at, modified: at, size }]] })
-      return []
+      return true
     })
   }
   async fromTrash(id: string, to: string): Promise<void> {
@@ -574,17 +529,17 @@ export class InternalFolder {
       if (!item) throw new Error('nothing to restore')
       if (this.atNow(to)) throw new Error(`something is at ${to} already`)
       const held = item.held.map(([rest, entry]) => ({ path: `${to}${rest}`, entry }))
-      const changes = this.land(held.sort((a, b) => a.path.length - b.path.length))
+      this.land(held.sort((a, b) => a.path.length - b.path.length))
       this.trashed = this.trashed.filter((one) => one !== item)
-      return changes.filter((one) => !one.path.startsWith(`${to}/`))
+      return true
     })
   }
   async purge(id: string): Promise<void> {
     await this.change(() => {
       const left = this.trashed.filter((one) => one.id !== id)
-      if (left.length === this.trashed.length) return null
+      if (left.length === this.trashed.length) return false
       this.trashed = left
-      return []
+      return true
     })
   }
 }

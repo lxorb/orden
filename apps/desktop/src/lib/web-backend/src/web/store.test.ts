@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
-import { meta, mountRows, type RowChange, rowsAt, type Rows } from './store'
+import { windows } from '../../../platform/src/api'
+import { meta, mountRows, rowsAt, type Rows } from './store'
 
 const own = rowsAt('/')
 const words = (path: string, content: string) => own.write(path, { content })
@@ -22,11 +23,16 @@ describe('a file written over', () => {
     expect(await own.at('/s/plane.canvas')).toMatchObject({ content: '[]', created: 100 })
     expect((await own.stats()).find((row) => row.path === '/s/plane.canvas')).toMatchObject({ created: 100, size: 2 })
   })
-  test('says which path changed, and not what is in it', async () => {
-    const listening = new BroadcastChannel('orden:rows')
-    const arrived = new Promise((done) => (listening.onmessage = (event: MessageEvent<unknown>) => done(event.data)))
+  test('raises the version of the store and rings, and the bell says neither the path nor what is in it', async () => {
+    const listening = new BroadcastChannel('orden:windows')
+    const rung = vi.fn()
+    listening.onmessage = ({ data }: MessageEvent<{ kind: string }>) => {
+      if (data.kind === 'rows') rung(data)
+    }
+    const was = await own.version()
     await words('/s/note.md', '# words')
-    expect(await arrived).toEqual({ written: ['/s/note.md'], gone: [] } satisfies RowChange)
+    expect(await own.version()).not.toBe(was)
+    await vi.waitFor(() => expect(rung).toHaveBeenCalledExactlyOnceWith({ kind: 'rows', from: windows.me }))
     listening.close()
   })
 })

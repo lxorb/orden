@@ -14,6 +14,7 @@ export function holdAtMost(characters: number): void {
   cap = characters
 }
 const READ_AT_ONCE = 256
+type Turns = ReadonlyMap<string, string>
 class Held implements SearchNote {
   private lowered: string | null = null
   private lines: readonly number[] | null = null
@@ -22,6 +23,7 @@ class Held implements SearchNote {
     readonly relative: string,
     readonly name: string,
     readonly body: string,
+    readonly turn: string,
   ) {}
   readonly folded = (): string => (this.lowered ??= fold(this.body))
   readonly starts = (): readonly number[] => (this.lines ??= lineStarts(this.body))
@@ -36,26 +38,23 @@ class Held implements SearchNote {
     this.lines = null
   }
 }
-function noteOf(base: string, row: FileRow): Held {
+function noteOf(base: string, row: FileRow, turn: string): Held {
   const relative = row.path.slice(base === '/' ? 1 : base.length + 1)
-  return new Held(row.path, relative, relative.split('/').pop() ?? relative, unmarked(row.content))
+  return new Held(row.path, relative, relative.split('/').pop() ?? relative, unmarked(row.content), turn)
 }
 class Space {
   private root: string | null = null
-  private order: string[] = []
+  private version: unknown
+  private turns: Turns = new Map()
   private held = new Map<string, Held>()
   private whole = false
-  private listing = 0
   private characters = 0
   private dropped = 0
   private read = 0
-  private now = 0
-  private reading = 0
-  private readonly heard = new Map<string, { at: number; there: boolean }>()
   warmth(): Warmth {
     return {
       notes: this.held.size,
-      of: this.order.length,
+      of: this.turns.size,
       characters: this.characters,
       cap,
       dropped: this.dropped,
@@ -66,126 +65,67 @@ class Space {
   async fill(root: string): Promise<void> {
     const base = normalise(root)
     if (this.root === base && this.whole) return
-    await this.walk(base)
-    this.settle()
+    await this.each(base, () => this.root === base)
   }
   async each(root: string, visit: (note: Held) => boolean): Promise<void> {
     const base = normalise(root)
     try {
-      if (this.root !== base || !this.whole) {
-        await this.walk(base, visit)
-        return
-      }
-      for (const path of [...this.order]) {
-        const note = this.held.get(path) ?? (await this.fetch(base, path))
-        if (note && !visit(note)) return
-      }
+      const turns = await this.listed(base)
+      if ((await this.visited(base, turns, visit)) && this.turns === turns) this.whole = true
     } finally {
       this.settle()
     }
   }
-  async rewritten(path: string): Promise<void> {
-    const base = this.root
-    if (base === null || !searched(base, path)) return
-    this.gone(path)
-    this.place(path)
-    this.hear(path, true)
-    if (this.whole) await this.fetch(base, path)
-  }
-  gone(path: string): void {
-    this.hear(path, false)
-    const at = this.at(path)
-    if (this.order[at] === path) this.order.splice(at, 1)
-    const note = this.held.get(path)
-    if (!note) return
-    this.held.delete(path)
-    this.characters -= note.chars
-  }
   forget(root: string | null): void {
-    this.root = root === null ? null : normalise(root)
-    this.order = []
-    this.listing += 1
+    this.root = root
+    this.version = undefined
+    this.turns = new Map()
     this.held.clear()
     this.whole = false
     this.characters = 0
     this.dropped = 0
     this.read = 0
   }
-  private hear(path: string, there: boolean): void {
-    if (this.reading) this.heard.set(path, { at: ++this.now, there })
-  }
-  private async asked<Told>(ask: (stands: (path: string) => boolean) => Promise<Told>): Promise<Told> {
-    const { now: at, listing } = this
-    this.reading++
-    try {
-      return await ask((path) => this.listing === listing && (this.heard.get(path)?.at ?? 0) <= at)
-    } finally {
-      if (!--this.reading) this.heard.clear()
-    }
-  }
-  private async walk(base: string, visit?: (note: Held) => boolean): Promise<void> {
+  private async listed(base: string): Promise<Turns> {
+    const rows = rowsAt(base)
+    const version = await rows.version()
+    const known = () => this.root === base && version !== undefined && this.version === version
+    if (known()) return this.turns
+    const stats = (await rows.stats(base)).filter(({ path }) => searched(base, path))
+    if (known()) return this.turns
     if (this.root !== base) this.forget(base)
-    await this.asked((stands) => this.walked(base, stands, visit))
+    this.version = version
+    this.turns = new Map(stats.map(({ path, turn = '' }) => [path, turn]))
+    for (const path of this.held.keys()) if (!this.turns.has(path)) this.held.delete(path)
+    return this.turns
   }
-  private async walked(
-    base: string,
-    stands: (path: string) => boolean,
-    visit?: (note: Held) => boolean,
-  ): Promise<void> {
-    const mine = this.listing
-    const { words } = rowsAt(base)
-    const paths = (await words.paths(base)).filter((path) => searched(base, path))
-    if (this.listing === mine) {
-      const since = [...this.heard].flatMap(([path, { there }]) => (there && !stands(path) ? [path] : []))
-      const listed = new Set([...paths.filter(stands), ...since])
-      this.order = [...listed].sort()
-      for (const path of this.held.keys()) if (!listed.has(path)) this.held.delete(path)
+  private async visited(base: string, turns: Turns, visit: (note: Held) => boolean): Promise<boolean> {
+    const paths = [...turns.keys()]
+    const heldAt = (at: number) => {
+      const note = this.held.get(paths[at] ?? '')
+      return note && note.turn === turns.get(note.path) ? note : null
     }
-    for (let at = 0; at < paths.length; at += READ_AT_ONCE) {
-      const chunk = paths.slice(at, at + READ_AT_ONCE)
-      const rows = await words.between(chunk[0] ?? '', chunk.at(-1) ?? '')
-      const ours = this.listing === mine
-      if (!ours && !visit) return
+    for (let at = 0; at < paths.length;) {
+      const held = heldAt(at)
+      if (held) {
+        if (!visit(held)) return false
+        at += 1
+        continue
+      }
+      const from = at
+      while (at < paths.length && at < from + READ_AT_ONCE && !heldAt(at)) at += 1
+      const rows = await rowsAt(base).words.at(paths.slice(from, at))
       this.read += rows.length
       for (const row of rows) {
-        if (!searched(base, row.path)) continue
-        const note = noteOf(base, row)
-        if (stands(row.path)) this.keep(note)
-        if (visit && !visit(note)) return
+        const turn = turns.get(row.path)
+        if (turn === undefined) continue
+        const note = noteOf(base, row, turn)
+        if (this.turns === turns) this.held.set(row.path, note)
+        if (!visit(note)) return false
       }
       await breathe()
     }
-    if (this.listing === mine) this.whole = true
-  }
-  private keep(note: Held): void {
-    this.characters += note.chars - (this.held.get(note.path)?.chars ?? 0)
-    this.held.set(note.path, note)
-  }
-  private fetch(base: string, path: string): Promise<Held | null> {
-    return this.asked(async (stands) => {
-      this.read += 1
-      const row = await rowsAt(path).at(path)
-      const note = row && 'content' in row ? noteOf(base, row) : null
-      if (stands(path)) {
-        if (note) this.keep(note)
-        else this.gone(path)
-      }
-      return note
-    })
-  }
-  private at(path: string): number {
-    let low = 0
-    let high = this.order.length
-    while (low < high) {
-      const middle = (low + high) >> 1
-      if ((this.order[middle] ?? '') < path) low = middle + 1
-      else high = middle
-    }
-    return low
-  }
-  private place(path: string): void {
-    const at = this.at(path)
-    if (this.order[at] !== path) this.order.splice(at, 0, path)
+    return true
   }
   private settle(): void {
     let held = 0

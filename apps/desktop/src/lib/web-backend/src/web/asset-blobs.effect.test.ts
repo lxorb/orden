@@ -15,7 +15,7 @@ URL.revokeObjectURL = (url: string) => {
   revoked.push(url)
 }
 const { assetPath, assetUrl } = await import('../../../platform/src/api')
-const { assetGone, assetWritten, showAssets } = await import('./asset-blobs')
+const { assetWritten, showAssets } = await import('./asset-blobs')
 showAssets((path) => {
   reads.push(path)
   return Promise.resolve(disk.get(path) ?? null)
@@ -244,7 +244,7 @@ describe('a file deleted', () => {
     const heard: string[] = []
     el.addEventListener('error', () => heard.push('error'))
     disk.delete(path)
-    await assetGone(path)
+    await assetWritten(path, () => null)
     expect(revoked).toEqual([old])
     await vi.waitFor(() => expect(heard).toEqual(['error']))
     expect(src(el)).toBe(assetUrl(path))

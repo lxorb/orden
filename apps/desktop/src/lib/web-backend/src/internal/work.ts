@@ -35,7 +35,8 @@ import {
   unwatchWorking,
   watchWorking,
 } from '../../../crate/src/api'
-import { type Check, type InternalFolder, movedChange, parentsOf } from './folder'
+import { parentsOf } from './difference'
+import { type Check, type InternalFolder, movedChange } from './folder'
 import { type Mounted, mountOf, mounts } from './roots'
 
 export const WORK = '.work'

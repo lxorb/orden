@@ -31,7 +31,7 @@ HELD = """
   const look = setInterval(() => { if (one.src.startsWith('blob:')) { clearInterval(look); done(one.src) } }, 50)
 })
 """
-TOLD = "(path) => new BroadcastChannel('orden:rows').postMessage({ written: [path], gone: [] })"
+TOLD = "() => new BroadcastChannel('orden:windows').postMessage({ kind: 'rows', from: 'another' })"
 GRADED = """
 async ([width, height, type]) => {
   const canvas = new OffscreenCanvas(width, height)
@@ -176,7 +176,7 @@ def files_alone(page) -> None:
     for name, (kind, body) in files.items():
         path = f"{root(page)}/assets/{name}"
         kit.put(page, path, body.encode(), kind)
-        page.evaluate(TOLD, path)
+        page.evaluate(TOLD)
         url = page.evaluate(HELD, path)
         if name.endswith(".svg"):
             shown = "async (url) => { const one = new Image(); one.src = url; await one.decode(); return one.naturalWidth > 0 }"
@@ -197,7 +197,7 @@ def files_alone(page) -> None:
                 raise
     path = f"{root(page)}/assets/tone.wav"
     kit.put(page, path, held.getvalue(), "")
-    page.evaluate(TOLD, path)
+    page.evaluate(TOLD)
     sought = page.evaluate(
         """(path) => new Promise((done) => {
           const player = document.createElement('audio')
@@ -236,7 +236,7 @@ def only_what_is_shown(page) -> None:
     draws(page, ".canvas img", [220, 220], "the card and the file on a canvas")
     old = page.evaluate("() => document.querySelector('.canvas img').src")
     kit.put(page, f"{here}/assets/pic.png", kit.png(90, 60), "image/png")
-    page.evaluate(TOLD, f"{here}/assets/pic.png")
+    page.evaluate(TOLD)
     draws(page, ".canvas img", [90, 90], "a picture written over, on a canvas")
     check(page.evaluate("(url) => fetch(url).then(() => false, () => true)", old), "the old picture was never let go")
     DRIVE.open_note(page, "Many")

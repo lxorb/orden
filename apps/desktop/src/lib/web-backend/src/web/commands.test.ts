@@ -465,6 +465,22 @@ describe('the welcome note', () => {
     expect(await held()).toEqual({})
   })
 })
+test('a search finds what the store holds at that moment, after each note written and each one let go', async () => {
+  const { space } = await import('./space-cache')
+  const found = async () => {
+    const names: string[] = []
+    await space.each('/Notes', (note) => names.push(`${note.name} ${note.body}`) > 0)
+    return names
+  }
+  for (const name of ['A', 'B', 'C']) await write(`/Notes/${name}.md`, 'one')
+  expect(await found()).toEqual(['A.md one', 'B.md one', 'C.md one'])
+  await write('/Notes/A.md', 'two')
+  expect(await found()).toEqual(['A.md two', 'B.md one', 'C.md one'])
+  for (const left of [['A.md two', 'B.md one'], ['A.md two'], []]) {
+    await rowsAt('/').drop(`/Notes/${['A', 'B', 'C'][left.length]}.md`, [])
+    expect(await found()).toEqual(left)
+  }
+})
 describe('reading a whole space for the link index', () => {
   const page = 'the wind was steady and the ink took its time. '.repeat(90)
   const numbered = (at: number) => `/Notes/note-${String(at).padStart(3, '0')}.md`
@@ -474,10 +490,10 @@ describe('reading a whole space for the link index', () => {
     orden: { version: 1, icon: 'rocket', ink: [], padding: 'x'.repeat(400_000) },
   })
   const chunks = async (work: () => Promise<unknown>) => {
-    const between = vi.spyOn(words, 'between')
+    const asked = vi.spyOn(words, 'at')
     await work()
-    const rows = await Promise.all(between.mock.results.map((one) => one.value as ReturnType<typeof words.between>))
-    between.mockRestore()
+    const rows = await Promise.all(asked.mock.results.map((one) => one.value as ReturnType<typeof words.at>))
+    asked.mockRestore()
     return rows
   }
   test('answers every note in order, in chunks of about one length, a longer plane on its own', async () => {

@@ -1,28 +1,28 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Row } from './store'
 
-const disk = vi.hoisted(() => ({ files: new Map<string, Row>() }))
+const disk = vi.hoisted(() => ({ files: new Map<string, Row & { turn: string }>(), version: 0 }))
 const worded = (path: string) => [disk.files.get(path)].flatMap((row) => (row && 'content' in row ? [row] : []))
 const inOrder = () => [...disk.files.keys()].filter((path) => worded(path).length).sort()
-const words = {
-  paths: () => Promise.resolve(inOrder()),
-  between: (from: string, to: string) =>
-    Promise.resolve(
-      inOrder()
-        .filter((path) => path >= from && path <= to)
-        .flatMap(worded),
-    ),
+const words = { at: (paths: readonly string[]) => Promise.resolve(paths.flatMap(worded)) }
+const rows = {
+  version: () => Promise.resolve(disk.version),
+  stats: () =>
+    Promise.resolve([...disk.files.values()].map((row) => ({ ...row })).sort((a, b) => (a.path < b.path ? -1 : 1))),
+  words,
 }
-const rows = { at: (path: string) => Promise.resolve(disk.files.get(path)), words }
 vi.mock('./store', () => ({ unmarked: (text: string) => text, rowsAt: () => rows }))
 const { holdAtMost, space } = await import('./space-cache')
 const { searchRows } = await import('./search')
 const { parseQuery } = await import('@orden/scan/search/query')
 const ROOT = '/Space'
-function write(name: string, content: string, root = ROOT) {
-  const path = `${root}/${name}`
-  disk.files.set(path, { path, content, modified: 1, created: 1 })
-  return path
+const kept = (row: Row) => disk.files.set(row.path, { ...row, turn: String((disk.version += 1)) })
+const write = (name: string, content: string, root = ROOT) =>
+  kept({ path: `${root}/${name}`, content, modified: 1, created: 1 })
+const unread = (name: string) => kept({ path: `${ROOT}/${name}`, type: 'text/markdown', data: '//4AgA==', modified: 1 })
+function drop(name: string) {
+  disk.files.delete(`${ROOT}/${name}`)
+  disk.version += 1
 }
 async function searched(text: string, root = ROOT): Promise<{ names: string[]; reads: number }> {
   const names: string[] = []
@@ -49,7 +49,7 @@ describe('the space a search holds', () => {
     expect((await searched('wind')).names).toEqual(['Kestrel.md', 'Plan.md'])
     await space.fill(ROOT)
     expect((await searched('wind')).names).toEqual(['Kestrel.md', 'Plan.md'])
-    await space.rewritten(`${ROOT}/.Inbox.md`)
+    write('.Inbox.md', '- [ ] wind the clock again')
     expect((await searched('wind')).names).toEqual(['Kestrel.md', 'Plan.md'])
   })
   test('the first search reads the store and the next reads nothing', async () => {
@@ -124,15 +124,15 @@ describe('the space a search holds', () => {
     expect((await searched('wind')).reads).toBe(0)
   })
   test('a walk that stops early while the warm pass reads leaves every note to later searches', async () => {
-    const reading = words.between
+    const reading = words.at
     let reached = (): void => undefined
     let resume = (): void => undefined
     const asked = new Promise<void>((done) => (reached = done))
     const held = new Promise<void>((done) => (resume = done))
-    vi.spyOn(words, 'between').mockImplementationOnce(async (from, to) => {
+    vi.spyOn(words, 'at').mockImplementationOnce(async (paths) => {
       reached()
       await held
-      return reading(from, to)
+      return reading(paths)
     })
     const filling = space.fill(ROOT)
     await asked
@@ -149,46 +149,33 @@ describe('the space a search holds', () => {
   })
 })
 describe('keeping up with the store', () => {
-  test('a note that was written answers from what was written', async () => {
+  test('a note that was written answers from what was written, and it alone is read again', async () => {
     await space.fill(ROOT)
-    const path = write('Plan.md', '# Plan\n\nThe quarter plan, and a kestrel in it.')
-    await space.rewritten(path)
+    write('Plan.md', '# Plan\n\nThe quarter plan, and a kestrel in it.')
     const found = await searched('kestrel')
     expect(found.names).toEqual(['Kestrel.md', 'Plan.md'])
-    expect(found.reads).toBe(0)
+    expect(found.reads).toBe(1)
   })
   test('a note that has gone stops answering, and a new one starts', async () => {
     await space.fill(ROOT)
-    disk.files.delete(`${ROOT}/Kestrel.md`)
-    space.gone(`${ROOT}/Kestrel.md`)
+    drop('Kestrel.md')
     let found = await searched('kestrel')
     expect(found.names).toEqual([])
     expect(found.reads).toBe(0)
-    const path = write('Bird.md', '# Bird\n\nA kestrel again.')
-    await space.rewritten(path)
+    write('Bird.md', '# Bird\n\nA kestrel again.')
     found = await searched('kestrel')
     expect(found.names).toEqual(['Bird.md'])
-    expect(found.reads).toBe(0)
+    expect(found.reads).toBe(1)
     expect((await searched('a')).names[0]).toBe('Bird.md')
   })
-  test('a note whose bytes are no longer text, or that went before it was read again, stops answering', async () => {
+  test('a note whose bytes are no longer text, or that went, stops answering', async () => {
     await space.fill(ROOT)
-    const path = `${ROOT}/Kestrel.md`
-    disk.files.set(path, { path, type: 'text/markdown', data: '//4AgA==', modified: 2 })
-    disk.files.delete(`${ROOT}/Plan.md`)
-    await space.rewritten(path)
-    await space.rewritten(`${ROOT}/Plan.md`)
+    unread('Kestrel.md')
+    drop('Plan.md')
     expect((await searched('wind')).names).toEqual([])
   })
-  test('a note written into a space nobody has read yet is not held twice', async () => {
-    const path = write('Bird.md', '# Bird\n\nA kestrel again.')
-    await space.rewritten(path)
-    await space.fill(ROOT)
-    expect(space.warmth()).toMatchObject({ notes: 4, of: 4 })
-    expect((await searched('kestrel')).names).toEqual(['Bird.md', 'Kestrel.md'])
-  })
   test('whatever is written, deleted or asked while the store still answers, the next search reads the store', async () => {
-    const { at: one, words: many } = rows
+    const { version, stats } = rows
     const waiting: (() => void)[] = []
     const late =
       <Args extends unknown[], Said>(ask: (...args: Args) => Promise<Said>) =>
@@ -200,27 +187,26 @@ describe('keeping up with the store', () => {
     let state = 7
     const roll = (most: number) => (state = (state * 48271) % 2147483647) % most
     for (let round = 0; round < 60; round++) {
-      rows.at = late(one)
-      rows.words = { paths: late(many.paths), between: late(many.between) }
+      Object.assign(rows, { version: late(version), stats: late(stats), words: { at: late(words.at) } })
       const asked: Promise<unknown>[] = []
       for (let left = 12; left || waiting.length;) {
-        const path = `${ROOT}/${['Ink.md', 'Plan.md', 'Bird.md', 'Kestrel.md'][roll(4)]!}`
+        const name = ['Ink.md', 'Plan.md', 'Bird.md', 'Kestrel.md'][roll(4)]!
         const kind = left ? roll(6) : 5
         if (kind < 5) left--
         if (kind === 0) asked.push(space.fill(ROOT))
         else if (kind === 1) asked.push(space.each(ROOT, () => roll(4) > 0))
-        else if (kind === 2) {
-          disk.files.delete(path)
-          space.gone(path)
-        } else if (kind < 5) {
-          if (roll(5)) write(path.slice(ROOT.length + 1), `wind ${round} ${left}`)
-          else disk.files.set(path, { path, type: 'text/markdown', data: '//4AgA==', modified: 1 })
-          asked.push(space.rewritten(path))
+        else if (kind === 2) drop(name)
+        else if (kind < 5) {
+          if (roll(5)) write(name, `wind ${round} ${left}`)
+          else unread(name)
         } else waiting.splice(roll(waiting.length), 1)[0]?.()
         await vi.dynamicImportSettled()
       }
-      await Promise.all(asked)
-      Object.assign(rows, { at: one, words: many })
+      Object.assign(rows, { version, stats, words })
+      const answered = Promise.all(asked).then(() => true)
+      do {
+        for (const go of waiting.splice(0)) go()
+      } while (!(await Promise.race([answered, new Promise((go) => setTimeout(go, 0, false))])))
       const held: string[] = []
       await space.each(ROOT, (note) => held.push(`${note.path} ${note.body}`) > 0)
       expect(held, `round ${round}`).toEqual(
@@ -273,7 +259,7 @@ describe('the cap', () => {
     holdAtMost(600)
     await searched('nothing at all')
     expect(space.warmth().dropped).toBe(1)
-    disk.files.delete(`${ROOT}/Ink.md`)
+    drop('Ink.md')
     const found = await searched('the')
     expect(found.names).toEqual(['Deep.md', 'Kestrel.md', 'Plan.md'])
     expect(space.warmth().of).toBe(3)
@@ -283,7 +269,7 @@ describe('the cap', () => {
     await space.fill(ROOT)
     holdAtMost(600)
     await searched('nothing at all')
-    disk.files.delete(`${ROOT}/Novel.md`)
+    drop('Novel.md')
     expect((await searched('Novel')).names).toEqual([])
     expect(space.warmth().of).toBe(3)
   })

@@ -1,7 +1,8 @@
 import { assetType, fromBase64, nameOf, normalise, parent, toBase64 } from '../../../platform/src/api'
-import { type FileRow, type Held, KEEP, readsAsText, type Row, type Rows, stillAs, type Trashed } from '../web/store'
+import { type Held, KEEP, readsAsText, type Row, type Rows, stillAs, type Trashed } from '../web/store'
 import type { KeptScan } from '../web/scans'
-import type { Check, InternalEntry, InternalFolder, InternalTrashed } from './folder'
+import type { InternalEntry } from './difference'
+import type { Check, InternalFolder, InternalTrashed } from './folder'
 
 export function internalRows(folder: InternalFolder, root: string): Rows {
   const base = normalise(root)
@@ -82,20 +83,14 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
         return Promise.resolve()
       },
     },
+    version: () => folder.version(),
     words: {
       paths: async (from) =>
         (await listing(from)).filter(({ path, entry }) => !entry.key || readsAsText(path)).map(({ path }) => path),
-      async between(from, to) {
-        const out: FileRow[] = []
-        for (const { path, entry } of await listing()) {
-          if (path < from || path > to) continue
-          if (!entry.key) out.push({ path, content: '', modified: entry.modified, created: entry.made })
-          else if (readsAsText(path)) {
-            const row = await at(path)
-            if (row && 'content' in row) out.push(row)
-          }
-        }
-        return out
+      async at(paths) {
+        const rows: (Row | undefined)[] = []
+        for (const path of paths) rows.push(readsAsText(path) ? await at(path) : undefined)
+        return rows.flatMap((row) => (row && 'content' in row ? [row] : []))
       },
     },
     pictures: async (from) =>

@@ -1,7 +1,8 @@
 import { untilLoaded } from '@orden/contracts'
 import type { Listed, SpaceChange } from '../../../crate/src/api'
 import { joinPath, keptShaped, log } from '../../../platform/src/api'
-import { idOf, movedChange } from './folder'
+import { idOf } from './difference'
+import { movedChange } from './folder'
 import { mountOf, rootAt } from './roots'
 
 export async function mountedFor(root: string): Promise<boolean> {

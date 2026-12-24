@@ -3,25 +3,8 @@ import type { Hit } from '@orden/scan/search/match'
 import type { Ended, Query } from '@orden/scan/search/query'
 import type { Warmth } from '@orden/scan/search/warmth'
 import { joinPath } from '../../../platform/src/api'
-import { type At, type Mounted, mountOf } from './roots'
+import { mountOf } from './roots'
 
-const following = new WeakSet<Mounted>()
-async function follow({ mount }: At) {
-  if (following.has(mount)) return
-  following.add(mount)
-  const { space } = await import('../web/space-cache')
-  mount.folder.heard((changes) => {
-    for (const change of changes) {
-      const at = `${mount.web}/${change.path}`
-      if (change.dir && change.kind !== 'created') space.forget(null)
-      else if (change.kind === 'renamed') {
-        space.gone(`${mount.web}/${change.from}`)
-        void space.rewritten(at)
-      } else if (change.kind === 'removed') space.gone(at)
-      else if (!change.dir) void space.rewritten(at)
-    }
-  })
-}
 export async function searchInternal(
   root: string,
   query: Query,
@@ -32,7 +15,6 @@ export async function searchInternal(
 ): Promise<Ended | null> {
   const at = mountOf(root)
   if (!at) return null
-  await follow(at)
   const out = <T extends { path: string }>(hit: T): T => {
     const inside = hit.path.startsWith(`${at.mount.web}/`) ? hit.path.slice(at.mount.web.length + 1) : ''
     return inside ? { ...hit, path: joinPath(at.mount.root, inside) } : hit
@@ -52,7 +34,6 @@ export async function searchInternal(
 export async function warmInternal(root: string): Promise<Warmth | null> {
   const at = mountOf(root)
   if (!at) return null
-  await follow(at)
   const { space } = await import('../web/space-cache')
   await space.fill(at.web)
   return space.warmth()

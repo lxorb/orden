@@ -1,7 +1,8 @@
 import type { Read, Was } from '@orden/contracts'
 import { shaped, unmarked } from '../web/store'
 import { nameOf, utf8Of as words } from '../../../platform/src/api'
-import { type InternalBytes, type InternalFolder, type InternalWorld, parentsOf, type Piece } from './folder'
+import { parentsOf } from './difference'
+import type { InternalBytes, InternalFolder, InternalWorld, Piece } from './folder'
 
 export class MemoryBytes implements InternalBytes {
   readonly blobs = new Map<string, Uint8Array>()
@@ -50,12 +51,13 @@ export class MemoryBytes implements InternalBytes {
 }
 export function sharedWindows(late = false) {
   let lock: Promise<unknown> = Promise.resolve()
-  const listeners = new Set<(message: unknown) => void>()
-  const waiting: (() => void)[] = []
+  const all = new Set<{ read: () => unknown }>()
+  const waiting: (() => unknown)[] = []
   let keys = 0
   let clock = 1000
   return {
     world(): Partial<InternalWorld> {
+      const own = { read: (): unknown => undefined }
       return {
         now: () => (clock += 1),
         key: () => `k${String((keys += 1))}`,
@@ -64,31 +66,29 @@ export function sharedWindows(late = false) {
           lock = turn.catch(() => undefined)
           return turn
         },
-        channel(_name, heard) {
-          const own = (message: unknown) => {
-            heard(message)
-          }
-          listeners.add(own)
-          return {
-            post(message) {
-              for (const one of listeners) {
-                if (one === own) continue
-                waiting.push(() => {
-                  one(message)
-                })
-                if (!late) waiting.shift()?.()
-              }
-            },
-            close() {
-              listeners.delete(own)
-            },
-          }
+        windows: {
+          ring() {
+            for (const one of all) if (one !== own) waiting.push(() => one.read())
+            if (!late) for (const bell of waiting.splice(0)) bell()
+          },
+          reads(_bell, read) {
+            own.read = () => Promise.resolve(read()).catch(() => undefined)
+            all.add(own)
+            return () => all.delete(own)
+          },
         },
       }
     },
-    settled() {
-      for (const delivery of waiting.splice(0)) delivery()
+    async settled() {
+      await Promise.all(waiting.splice(0).map((bell) => bell()))
+    },
+    lost() {
+      waiting.length = 0
       return Promise.resolve()
+    },
+    async woken() {
+      waiting.length = 0
+      await Promise.all([...all].map((one) => one.read()))
     },
   }
 }

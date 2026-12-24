@@ -62,9 +62,12 @@ function written(path: string, value: number | null): Promise<void> {
   return new Promise<void>((done, failed) => {
     const asked = indexedDB.open('orden')
     asked.onsuccess = () => {
-      const change = asked.result.transaction('assets', 'readwrite')
-      if (value === null) change.objectStore('assets').delete(path)
-      else change.objectStore('assets').put(row(path, value))
+      const change = asked.result.transaction(['assets', 'stats', 'meta'], 'readwrite')
+      for (const name of ['assets', 'stats']) {
+        if (value === null) change.objectStore(name).delete(path)
+        else change.objectStore(name).put({ ...row(path, value), turn: crypto.randomUUID() })
+      }
+      change.objectStore('meta').put(crypto.randomUUID(), 'version')
       change.oncomplete = () => {
         asked.result.close()
         done()
@@ -127,36 +130,33 @@ describe('the files a browser keeps, shown from its own store', () => {
     el.addEventListener('error', heard)
     await vi.waitFor(() => expect(heard).toHaveBeenCalledOnce())
   })
-  test('what another tab writes over a shown file is heard, and so is its delete', async () => {
+  test('what another tab writes over a shown file is seen at its bell, and its delete at the next look though the bell is lost', async () => {
     const path = fresh('shared.png')
     await assets.put(row(path, 1))
     const el = put(path)
     await filled(el)
     const before = src(el)
-    const other = new BroadcastChannel('orden:rows')
+    const other = new BroadcastChannel('orden:windows')
     await written(path, 2)
-    other.postMessage({ written: [path], gone: [] })
+    other.postMessage({ kind: 'rows', from: 'other' })
     await vi.waitFor(() => expect(src(el)).not.toBe(before))
     expect(await bytesAt(src(el))).toEqual([2])
+    other.close()
     await written(path, null)
-    other.postMessage({ written: [], gone: [path] })
+    window.dispatchEvent(new Event('focus'))
     await vi.waitFor(() => expect(src(el)).toBe(assetUrl(path)))
-    other.close()
   })
-  test('and this tab tells the others', async () => {
-    const path = fresh('told.png')
-    const other = new BroadcastChannel('orden:rows')
-    const told: unknown[] = []
-    other.onmessage = (event) => told.push(event.data)
-    await assets.put(row(path, 1))
-    await assets.remove(path)
-    await vi.waitFor(() =>
-      expect(told).toEqual([
-        { written: [path], gone: [] },
-        { written: [expect.stringMatching(/\/\.keep$/)], gone: [path] },
-      ]),
-    )
-    other.close()
+  test('and one that was missing shows once another tab has written it, though the bell is lost', async () => {
+    const path = fresh('later.png')
+    const el = put(path)
+    const heard = vi.fn()
+    el.addEventListener('error', heard)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledOnce())
+    await written(path, 3)
+    window.dispatchEvent(new Event('focus'))
+    await filled(el)
+    expect(await bytesAt(src(el))).toEqual([3])
+    expect(heard).toHaveBeenCalledOnce()
   })
 })
 describe('a space with many attachments', () => {
