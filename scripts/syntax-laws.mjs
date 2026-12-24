@@ -42,6 +42,8 @@ const LAWS = {
       "CallExpression[callee.property.name='catch'] > :function > Identifier.params[name=/^_/]":
         'going.catch((_error) => null)',
       "CallExpression[callee.property.name='then'][arguments.1.params.length=0]": 'going.then(landed, () => null)',
+      "CallExpression[callee.property.name='then'][arguments.1.params.0.name=/^_/]":
+        'going.then(landed, (_error) => null)',
     },
   },
   'account-token': {
