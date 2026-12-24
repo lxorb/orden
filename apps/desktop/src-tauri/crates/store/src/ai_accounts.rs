@@ -24,18 +24,6 @@ fn accounts(root: &Path) -> Result<&'static kept::Kept<Map<String, Value>>, Stri
     }
     Ok(&ACCOUNTS)
 }
-pub(crate) fn ours(webview: &tauri::Webview) -> Result<(), String> {
-    let label = webview.label();
-    #[cfg(desktop)]
-    let own = orden_base::labels::is_document_window(label);
-    #[cfg(mobile)]
-    let own = true;
-    if own && label == webview.window().label() {
-        Ok(())
-    } else {
-        Err("only Orden's own window may ask that".into())
-    }
-}
 pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(orden_base::paths::data_dir(app)?.join("ai"))
 }
@@ -78,18 +66,11 @@ pub fn home_dir(root: &Path, name: &str) -> Result<PathBuf, String> {
     }
 }
 #[tauri::command(async)]
-pub fn ai_accounts_read(webview: tauri::Webview, app: AppHandle) -> Result<Kept, String> {
-    ours(&webview)?;
+pub fn ai_accounts_read(app: AppHandle) -> Result<Kept, String> {
     read(&root(&app)?)
 }
 #[tauri::command(async)]
-pub fn ai_accounts_write(
-    webview: tauri::Webview,
-    app: AppHandle,
-    text: String,
-    stamp: String,
-) -> Result<String, String> {
-    ours(&webview)?;
+pub fn ai_accounts_write(app: AppHandle, text: String, stamp: String) -> Result<String, String> {
     let written = write(&root(&app)?, &text, &stamp)?;
     let _ = app.emit(EVENT, &written);
     Ok(written)

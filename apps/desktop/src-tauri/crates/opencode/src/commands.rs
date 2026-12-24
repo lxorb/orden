@@ -156,8 +156,7 @@ pub struct Engine {
     downloading: bool,
 }
 #[tauri::command(async)]
-pub fn opencode_engine(webview: tauri::Webview, app: AppHandle) -> Result<Engine, Failure> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_engine(app: AppHandle) -> Result<Engine, Failure> {
     let pin = engine::pin();
     let engines = engines(&app)?;
     Ok(Engine {
@@ -171,12 +170,7 @@ pub fn opencode_engine(webview: tauri::Webview, app: AppHandle) -> Result<Engine
     })
 }
 #[tauri::command]
-pub async fn opencode_download(
-    webview: tauri::Webview,
-    app: AppHandle,
-    events: Channel<Heard>,
-) -> Result<(), Failure> {
-    orden_base::labels::from_the_app(&webview)?;
+pub async fn opencode_download(app: AppHandle, events: Channel<Heard>) -> Result<(), Failure> {
     let cancel =
         begun().ok_or_else(|| Failure::new(Kind::Busy, "OpenCode is being downloaded already"))?;
     let landed = fetched(&app, &cancel, &mut |heard| {
@@ -188,20 +182,13 @@ pub async fn opencode_download(
     Ok(())
 }
 #[tauri::command(async)]
-pub fn opencode_download_cancel(webview: tauri::Webview) -> Result<(), Failure> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_download_cancel() {
     if let Some(cancel) = DOWNLOADING.held().as_ref() {
         cancel.store(true, Ordering::Relaxed);
     }
-    Ok(())
 }
 #[tauri::command(async)]
-pub fn opencode_background(
-    webview: tauri::Webview,
-    app: AppHandle,
-    on: bool,
-) -> Result<(), Failure> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_background(app: AppHandle, on: bool) -> Result<(), Failure> {
     engines(&app)?.set_background(on).map_err(|why| Failure::new(Kind::Failed, why.to_string()))
 }
 #[tauri::command]
@@ -211,7 +198,6 @@ pub async fn opencode_start(
     config: Value,
     preset: Preset,
 ) -> Result<Status, Failure> {
-    orden_base::labels::from_the_app(&webview)?;
     let window = webview.label().to_owned();
     orden_base::lane::off_the_runtime(move || {
         let launched = launch(&app, config, preset);
@@ -225,75 +211,46 @@ pub async fn opencode_start(
     .await
 }
 #[tauri::command(async)]
-pub fn opencode_status(webview: tauri::Webview) -> Result<Status, String> {
-    orden_base::labels::from_the_app(&webview)?;
-    Ok(host::status())
+pub fn opencode_status() -> Status {
+    host::status()
 }
 #[tauri::command(async)]
-pub fn opencode_restart(
-    webview: tauri::Webview,
-    app: AppHandle,
-    config: Value,
-    preset: Preset,
-) -> Result<Status, Failure> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_restart(app: AppHandle, config: Value, preset: Preset) -> Result<Status, Failure> {
     let launched = launch(&app, config, preset);
     kept_fresh(&app, &launched);
     Ok(host::restart(launched?))
 }
 #[tauri::command(async)]
-pub fn opencode_stop(webview: tauri::Webview) -> Result<Status, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_stop() -> Status {
     host::stop_all();
-    Ok(host::status())
+    host::status()
 }
 #[tauri::command]
 pub async fn opencode_call(
-    webview: tauri::Webview,
     method: String,
     path: String,
     body: Option<Value>,
 ) -> Result<Answer, String> {
-    orden_base::labels::from_the_app(&webview)?;
     orden_base::lane::off_the_runtime(move || proxy::call(&method, &path, body.as_ref())).await
 }
 #[tauri::command(async)]
-pub fn opencode_events_start(
-    webview: tauri::Webview,
-    events: Channel<Value>,
-) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_events_start(webview: tauri::Webview, events: Channel<Value>) {
     feed::start(webview.label().to_owned(), move |event| events.send(event).is_ok());
-    Ok(())
 }
 #[tauri::command(async)]
-pub fn opencode_events_stop(webview: tauri::Webview) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_events_stop(webview: tauri::Webview) {
     feed::stop(webview.label());
-    Ok(())
 }
 #[tauri::command(async)]
-pub fn opencode_key_set(
-    webview: tauri::Webview,
-    app: AppHandle,
-    provider: String,
-    key: String,
-) -> Result<(), Failure> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_key_set(app: AppHandle, provider: String, key: String) -> Result<(), Failure> {
     Ok(keys::set(&app, &provider, &key)?)
 }
 #[tauri::command(async)]
-pub fn opencode_key_remove(
-    webview: tauri::Webview,
-    app: AppHandle,
-    provider: String,
-) -> Result<(), Failure> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_key_remove(app: AppHandle, provider: String) -> Result<(), Failure> {
     Ok(keys::remove(&app, &provider)?)
 }
 #[tauri::command(async)]
-pub fn opencode_keys(webview: tauri::Webview, app: AppHandle) -> Result<Vec<String>, Failure> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn opencode_keys(app: AppHandle) -> Result<Vec<String>, Failure> {
     Ok(keys::providers(&app)?)
 }
 #[cfg(test)]

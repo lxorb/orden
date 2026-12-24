@@ -28,21 +28,6 @@ pub fn is_document_window(label: &str) -> bool {
 pub fn kept_for_the_documents(label: &str) -> bool {
     !is_document_window(label) && !label.starts_with(PRINT)
 }
-pub fn own_window(webview: &tauri::Webview) -> Result<String, String> {
-    let label = webview.label();
-    if label == webview.window().label() && is_document_window(label) {
-        Ok(label.to_owned())
-    } else {
-        Err("not a window of this app".into())
-    }
-}
-pub fn from_the_app(webview: &tauri::Webview) -> Result<(), String> {
-    if is_document_window(webview.label()) {
-        Ok(())
-    } else {
-        Err("only Orden's own window may ask that".into())
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::{is_document_window, kept_for_the_documents};

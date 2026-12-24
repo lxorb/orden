@@ -398,7 +398,6 @@ pub fn connect(
 #[tauri::command]
 pub async fn remote_end(webview: Webview, host: String, key: String) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        super::owner(&webview)?;
         super::usable(&key)?;
         let Way { program, args, .. } = way(&webview, &host)?;
         let mut args = bounded(&program, args, false);
@@ -434,7 +433,6 @@ pub(super) fn way(webview: &Webview, id: &str) -> Result<Way, String> {
 }
 #[tauri::command(async)]
 pub fn remote_hosts(webview: Webview) -> Result<Hosts, String> {
-    super::owner(&webview)?;
     let places = places(&webview)?;
     let config = ssh_config::hosts(&places.config, &places.home, &ssh_config::Disk);
     let file = places.config.is_file().then(|| places.config.to_string_lossy().into_owned());
@@ -442,14 +440,12 @@ pub fn remote_hosts(webview: Webview) -> Result<Hosts, String> {
 }
 #[tauri::command(async)]
 pub fn remote_keep(webview: Webview, was: Kept, kept: Kept) -> Result<Kept, String> {
-    super::owner(&webview)?;
     let places = places(&webview)?;
     HOSTS.update(&places.kept, |Checked(now)| replaced(now, &was, kept))
 }
 #[tauri::command]
 pub async fn remote_config_open(webview: Webview) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        super::owner(&webview)?;
         let path = places(&webview)?.config;
         if !path.is_file() {
             return Err("there is no ssh config".to_owned());

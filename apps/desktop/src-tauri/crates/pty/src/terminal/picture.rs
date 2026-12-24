@@ -90,7 +90,6 @@ fn shell_of(program: &Path, args: &[String]) -> Option<&'static str> {
 }
 #[tauri::command]
 pub async fn remote_shell(webview: Webview, host: String) -> Result<Option<String>, String> {
-    super::owner(&webview)?;
     orden_base::lane::off_the_runtime(move || {
         let (program, args) = asking(&webview, &host, PROBE.to_owned())?;
         Ok(shell_of(&program, &args).map(str::to_owned))
@@ -143,7 +142,6 @@ fn kept(folder: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
 }
 #[tauri::command(async)]
 pub fn local_image(webview: Webview, request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    super::owner(&webview)?;
     let (Pasted { kind, .. }, bytes) =
         orden_base::sent::raw_sent(request.headers(), request.body())?;
     let end = picture_of(&kind, &bytes)?;
@@ -156,7 +154,6 @@ pub async fn remote_image(
     webview: Webview,
     request: tauri::ipc::Request<'_>,
 ) -> Result<String, String> {
-    super::owner(&webview)?;
     let (Pasted { kind, host }, bytes) =
         orden_base::sent::raw_sent(request.headers(), request.body())?;
     let host = host.ok_or("a picture for another machine needs which machine")?;

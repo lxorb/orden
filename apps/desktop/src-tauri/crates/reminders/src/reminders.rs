@@ -155,13 +155,11 @@ fn may_schedule() -> bool {
 }
 #[tauri::command]
 pub async fn reminders_set(
-    webview: tauri::Webview,
     app: AppHandle,
     reminders: Vec<Planned>,
     words: Words,
 ) -> Result<bool, String> {
     orden_base::lane::off_the_runtime(move || -> Result<bool, String> {
-        orden_base::labels::from_the_app(&webview)?;
         if !may_schedule() {
             return Ok(true);
         }
@@ -199,8 +197,7 @@ fn handed(
     }
 }
 #[tauri::command(async)]
-pub fn reminders_taken(webview: tauri::Webview, app: AppHandle) -> Result<Vec<Pressed>, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn reminders_taken(app: AppHandle) -> Result<Vec<Pressed>, String> {
     let last = LAST.slowly().clone();
     let file = KEPT.read(&config_dir(&app)?);
     let mut kept = by_id(if last.is_empty() { file? } else { file.unwrap_or_default() });
@@ -272,18 +269,16 @@ pub fn answer_link(app: &AppHandle, url: &str) -> bool {
     true
 }
 #[tauri::command(async)]
-pub fn reminders_quietly(webview: tauri::Webview, app: AppHandle) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn reminders_quietly(app: AppHandle) {
     let quiet = LAUNCHED_QUIETLY.swap(false, Ordering::Relaxed);
     let hidden =
         orden_base::labels::host(&app).is_some_and(|window| !window.is_visible().unwrap_or(true));
     let Some(host) = host() else {
-        return Ok(());
+        return;
     };
     if goes_again(quiet, hidden, (host.in_tray)()) {
         (host.quit)(&app);
     }
-    Ok(())
 }
 fn goes_again(launched_quietly: bool, hidden: bool, in_tray: bool) -> bool {
     launched_quietly && hidden && !in_tray
