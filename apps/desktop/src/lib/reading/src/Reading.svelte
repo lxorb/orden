@@ -8,7 +8,7 @@
   import { modes } from '../../modes/src/api'
   import { picturesDrawn } from '../../platform/src/api'
   import { placesIn } from '@orden/scan/search/find'
-  import { inlineFiles } from './drawn'
+  import { inlineFiles } from './drawn.svelte'
   import { reachKey } from './reach'
   import { paint, rangeOf, wordsOf } from './find'
   import { readingHtml, tagAnchor, unreadableHtml } from './render'
