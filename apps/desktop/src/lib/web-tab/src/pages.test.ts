@@ -96,8 +96,8 @@ const PANE = { x: 0, y: 0, width: 800, height: 600 }
 const MOVED = { x: 260, y: 40, width: 540, height: 600 }
 const FLOATS = { all: false, hollows: [{ x: 500, y: 520, width: 280, height: 60, radius: 8 }] }
 const SHADED = { all: false, hollows: [{ x: 480, y: 500, width: 320, height: 100, radius: 28 }] }
-const LAYER = { cut: FLOATS, shaded: SHADED, frame: null }
-const SCRIM = { cut: ALL, shaded: ALL, frame: null }
+const LAYER = { ...NOTHING, cut: FLOATS, shaded: SHADED }
+const SCRIM = { ...NOTHING, dimmed: true }
 const APART_NOW = 'This note keeps its own web data now'
 const PATIENCE = { timeout: 10_000, interval: 1 }
 function asked(): Promise<() => void> {
@@ -779,13 +779,14 @@ describe('a page out of sight', () => {
     landed()
     await shooting
   })
-  test('a picture the engine took longer over than the clock stands in once it lands', async () => {
+  test('a picture the engine takes long over stands in once it lands', async () => {
     await built('t0')
     let landed = (): void => undefined
     photographing = new Promise<void>((go) => (landed = go))
     photo = 'data:image/png;base64,late'
     pages.of('t0').shot = null
-    await pages.shoot('t0')
+    void pages.shoot('t0')
+    await settle()
     expect(pages.of('t0').shot).toBeNull()
     landed()
     await settle()
@@ -797,7 +798,8 @@ describe('a page out of sight', () => {
     photographing = new Promise<void>((go) => (landed = go))
     photo = 'data:image/png;base64,late'
     pages.of('t0').shot = null
-    await pages.shoot('t0')
+    void pages.shoot('t0')
+    await settle()
     pages.of('t0').url = 'https://example.org/'
     landed()
     await settle()
@@ -1291,7 +1293,7 @@ describe('a page something comes over', () => {
         (one.args.pane as { x: number }).x === -OUT_OF_THE_WAY,
     )
   }
-  async function covered(): Promise<() => void> {
+  async function covered(over = SCRIM): Promise<() => void> {
     await built()
     await settle()
     pages.of('a').shot = null
@@ -1299,7 +1301,7 @@ describe('a page something comes over', () => {
     photographing = new Promise<void>((go) => (landed = go))
     photo = 'data:image/png;base64,now'
     calls.length = 0
-    void pages.show('a', SITE, PANE, SCRIM)
+    void pages.show('a', SITE, PANE, over)
     await settle()
     return landed
   }
@@ -1312,6 +1314,14 @@ describe('a page something comes over', () => {
     expect(calls.some((one) => one.command === 'web_place' && one.args.visible === false)).toBe(false)
     await pages.show('a', SITE, PANE)
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
+  })
+  test('is cut round a layer at once, before its picture is there, so a sheet never waits for the page', async () => {
+    const landed = await covered({ ...LAYER, dimmed: true })
+    expect(calls.filter((one) => one.command === 'web_place').map((one) => [one.args.visible, one.args.cut])).toEqual([
+      [true, FLOATS],
+    ])
+    landed()
+    await vi.waitFor(() => expect(moved()).toBe(true))
   })
   test('is not moved once it was shown again while its picture was being taken', async () => {
     const landed = await covered()
@@ -1409,30 +1419,31 @@ describe('where a page stands, in every state it can be in', () => {
   const cut = { all: false, hollows: [{ x: 10, y: 10, width: 100, height: 100, radius: 8 }] }
   const wider = { all: false, hollows: [{ x: 0, y: 0, width: 120, height: 120, radius: 18 }] }
   const COVERS = {
-    nothing: { cut: null, shaded: null, frame: null },
-    shadow: { cut: null, shaded: wider, frame: null },
-    layer: { cut, shaded: wider, frame: null },
-    shade: { cut, shaded: ALL, frame: null },
-    scrim: { cut: ALL, shaded: ALL, frame: null },
+    nothing: NOTHING,
+    shadow: { ...NOTHING, shaded: wider },
+    layer: { ...NOTHING, cut, shaded: wider },
   }
   const both = [false, true]
   const states: Parameters<typeof placementOf>[0][] = Object.values(COVERS).flatMap((over) =>
     both.flatMap((blank) =>
-      both.flatMap((onScreen) =>
+      (['out', 'leaving', 'in'] as const).flatMap((stand) =>
         both.flatMap((lent) =>
           both.flatMap((still) =>
-            both.flatMap((dozing) =>
-              both.flatMap((grounded) =>
-                (['cut', 'hollows'] as const).map((layering) => ({
-                  room: { ...over, pane },
-                  blank,
-                  onScreen,
-                  lent,
-                  still,
-                  dozing,
-                  grounded,
-                  layering,
-                })),
+            (['no', 'asked', 'stands'] as const).flatMap((veil) =>
+              both.flatMap((dozing) =>
+                both.flatMap((grounded) =>
+                  (['cut', 'hollows'] as const).map((layering) => ({
+                    room: { ...over, pane },
+                    blank,
+                    stand,
+                    lent,
+                    still,
+                    veil,
+                    dozing,
+                    grounded,
+                    layering,
+                  })),
+                ),
               ),
             ),
           ),
@@ -1440,35 +1451,35 @@ describe('where a page stands, in every state it can be in', () => {
       ),
     ),
   )
-  test('a page that has painted nothing, or has no pane, is not moved from where it was built', () => {
+  const waits = (one: (typeof states)[0]) => one.blank || one.stand === 'leaving'
+  test('a page that has painted nothing, has no pane, or leaves as another comes in, stays where it is', () => {
     for (const one of states) expect(placementOf({ ...one, room: null })).toBeNull()
-    for (const one of states.filter((each) => each.blank)) expect(placementOf(one)).toBeNull()
+    for (const one of states.filter(waits)) expect(placementOf(one)).toBeNull()
   })
-  const drawn = states.filter((one) => !one.blank)
-  test('only a page on screen is ever seen in its pane, whoever else is using it', () => {
-    for (const one of drawn.filter((each) => !each.onScreen)) {
+  const drawn = states.filter((one) => !waits(one))
+  test('a page that has left is never seen in its pane, whoever else is using it', () => {
+    for (const one of drawn.filter((each) => each.stand === 'out')) {
       expect(placementOf(one)).toEqual(
         one.lent ? awayFrom(pane) : { pane, visible: false, away: false, frame: null, cut: null },
       )
     }
   })
-  test('a page on screen is never over what covers it, and gives way whole to a scrim or the overview', () => {
-    for (const one of drawn.filter((each) => each.onScreen)) {
+  test('a page in its pane is never over a layer, and gives way whole to the overview or once its picture stands in', () => {
+    for (const one of drawn.filter((each) => each.stand === 'in')) {
       const said = placementOf(one)
-      const covered = one.still || one.room?.cut?.all === true
+      const covered = one.still || one.veil === 'stands'
       if (covered && one.dozing && !one.lent) expect(said?.visible).toBe(false)
       else if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
       else {
         expect(said).toMatchObject({ pane, visible: true, away: false })
-        const lies = one.grounded && !one.room?.shaded?.all
-        expect(said?.cut).toEqual(covered ? ALL : lies ? one.room?.shaded : one.room?.cut)
+        expect(said?.cut).toEqual(covered ? ALL : one.grounded ? one.room?.shaded : one.room?.cut)
       }
     }
   })
   test('its drawing is followed only while something covers it and it is not held still', () => {
     for (const one of drawn) {
-      const open = one.onScreen && !one.still && one.room?.shaded
-      expect(watchOf(one)).toBe(!open ? 'none' : open.all ? 'half' : 'sharp')
+      const open = one.stand === 'in' && !one.still
+      expect(watchOf(one)).toBe(!open ? 'none' : one.veil !== 'no' ? 'half' : one.room?.shaded ? 'sharp' : 'none')
     }
   })
 })

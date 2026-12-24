@@ -7,6 +7,14 @@ export interface Rect {
   width: number
   height: number
 }
+export function meets(one: Rect, other: Rect): boolean {
+  return (
+    one.x < other.x + other.width &&
+    other.x < one.x + one.width &&
+    one.y < other.y + other.height &&
+    other.y < one.y + one.height
+  )
+}
 interface Hollow extends Rect {
   radius: number
 }
@@ -24,6 +32,7 @@ export type Foot = readonly [left: number, right: number]
 export interface Over {
   cut: Cut | null
   shaded: Cut | null
+  dimmed: boolean
   frame: Frame | null
   corner?: Foot
 }
@@ -31,12 +40,15 @@ export interface Room extends Over {
   pane: Rect
 }
 export type Layering = 'cut' | 'hollows'
+export type Stand = 'out' | 'leaving' | 'in'
+export type Veil = 'no' | 'asked' | 'stands'
 export interface Standing {
   room: Room | null
   blank: boolean
-  onScreen: boolean
+  stand: Stand
   lent: boolean
   still: boolean
+  veil: Veil
   dozing: boolean
   grounded: boolean
   layering: Layering
@@ -50,25 +62,31 @@ export interface Placement {
   corner?: Foot
 }
 export type Watch = 'none' | 'half' | 'sharp'
-export const NOTHING: Over = { cut: null, shaded: null, frame: null }
+export const NOTHING: Over = { cut: null, shaded: null, dimmed: false, frame: null }
 export function awayFrom(pane: Rect): Placement {
   const away = { ...pane, x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY }
   return { pane: away, visible: true, away: true, frame: null, cut: ALL }
 }
 export function placementOf(page: Standing): Placement | null {
-  const { room, onScreen } = page
-  if (!room || page.blank) return null
+  const { room, stand } = page
+  if (!room || page.blank || stand === 'leaving') return null
   const { pane, frame, corner } = room
-  const lies = page.grounded && !room.shaded?.all
-  const cut = !onScreen ? null : page.still ? ALL : lies ? room.shaded : room.cut
-  const seen = page.lent || (onScreen && !(page.dozing && cut?.all))
+  const here = stand === 'in'
+  const covered = page.still || page.veil === 'stands'
+  const cut = !here ? null : covered ? ALL : page.grounded ? room.shaded : room.cut
+  const seen = page.lent || (here && !(page.dozing && cut?.all))
   if (!seen) return { pane, visible: false, away: false, frame: null, cut }
-  if (!onScreen || (cut?.all && page.layering === 'hollows')) return awayFrom(pane)
+  if (!here || (cut?.all && page.layering === 'hollows')) return awayFrom(pane)
   return { pane, visible: true, away: false, frame, cut, ...(corner && { corner }) }
 }
-export function watchOf({ room, onScreen, still }: Pick<Standing, 'room' | 'onScreen' | 'still'>): Watch {
-  if (!onScreen || still || !room?.shaded) return 'none'
-  return room.shaded.all ? 'half' : 'sharp'
+export function veilOver(veil: Veil, dimmed: boolean, seen: boolean): Veil {
+  if (!dimmed) return 'no'
+  if (veil !== 'no') return veil
+  return seen ? 'asked' : 'stands'
+}
+export function watchOf({ room, stand, still, veil }: Pick<Standing, 'room' | 'stand' | 'still' | 'veil'>): Watch {
+  if (stand !== 'in' || still) return 'none'
+  return veil !== 'no' ? 'half' : room?.shaded ? 'sharp' : 'none'
 }
 interface Up {
   loading: boolean

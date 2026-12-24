@@ -15,12 +15,16 @@ import {
   next,
   NONE,
   type Layering,
+  meets,
   NOTHING,
   type Over,
   type Placement,
   placementOf,
   type Rect,
   type Room,
+  type Stand,
+  type Veil,
+  veilOver,
   type Watch,
   watchOf,
 } from './placing'
@@ -61,7 +65,6 @@ const listeners = door(() =>
   ]),
 )
 const SHOT_KEEPS = 400
-const SHOT_WAITS = 300
 const LOOK_WAITS = 500
 const BLANK_WAITS = 3000
 const ARRIVES = 3000
@@ -221,7 +224,11 @@ export class Page {
   loaded(loading: boolean) {
     this.arriving = loading ? Infinity : Date.now() + ARRIVES
   }
-  onScreen = false
+  stand: Stand = 'out'
+  veil: Veil = 'no'
+  get onScreen(): boolean {
+    return this.stand === 'in'
+  }
   lent = false
   dozing = false
   nodding: ReturnType<typeof setTimeout> | undefined
@@ -276,7 +283,7 @@ class Pages {
   }
   show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
     const done = this.showing(tabId, url, { ...over, pane })
-    if (over.cut || !this.held.get(tabId)?.live) return done
+    if (over.cut || over.dimmed || !this.held.get(tabId)?.live) return done
     const one = { pane, done }
     this.arriving.add(one)
     void done.finally(() => this.arriving.delete(one))
@@ -287,8 +294,9 @@ class Pages {
     const page = this.of(tabId)
     this.wake(page)
     page.url ??= url
-    page.onScreen = true
+    page.stand = 'in'
     page.room = room
+    page.veil = veilOver(page.veil, room.dimmed, page.sent?.visible === true && !page.sent.away)
     if (!isDesktop) {
       page.become({ to: 'open', url })
       page.become({ to: 'opened', store: null })
@@ -298,7 +306,12 @@ class Pages {
     if (page.life.at === 'over' || page.opening || this.held.get(tabId)?.onScreen !== true) return
     if (!page.live) return this.build(tabId, page)
     await this.thaw(tabId)
-    if (this.placementOf(page)?.away && !page.sent?.away) await this.shoot(tabId)
+    await this.settle(tabId, page)
+    if (page.veil === 'asked') await this.veiled(tabId, page)
+  }
+  private async veiled(tabId: string, page: Page): Promise<void> {
+    await this.shoot(tabId)
+    if (page.veil === 'asked') page.veil = 'stands'
     await this.settle(tabId, page)
   }
   private opens(page: Page, work: Promise<unknown>): Promise<void> {
@@ -381,8 +394,8 @@ class Pages {
     void this.settle(tabId, page)
   }
   private placementOf(page: Page): Placement | null {
-    const { room, blank, onScreen, lent, dozing, grounded } = page
-    return placementOf({ room, blank, onScreen, lent, still: this.still, dozing, grounded, layering })
+    const { room, blank, stand, lent, veil, dozing, grounded } = page
+    return placementOf({ room, blank, stand, lent, still: this.still, veil, dozing, grounded, layering })
   }
   private doze(tabId: string, page: Page, covered: boolean): void {
     if (covered === (page.nodding !== undefined)) return
@@ -428,8 +441,8 @@ class Pages {
     this.watch(tabId, page)
   }
   private watch(tabId: string, page: Page): void {
-    const { room, onScreen } = page
-    const watch = watchOf({ room, onScreen, still: this.still })
+    const { room, stand, veil } = page
+    const watch = watchOf({ room, stand, still: this.still, veil })
     const turned = watch !== page.watched
     page.watched = watch
     if (watch !== 'sharp') page.under = null
@@ -459,7 +472,7 @@ class Pages {
   hide(tabId: string) {
     const page = this.held.get(tabId)
     if (!page) return
-    page.onScreen = false
+    if (page.onScreen) page.stand = 'leaving'
     page.looked = Date.now()
     if (!isDesktop) return
     void this.leave(tabId, page)
@@ -467,7 +480,10 @@ class Pages {
   }
   private async leave(tabId: string, page: Page): Promise<void> {
     await Promise.resolve()
-    if (this.arriving.size && page.room) await (await still()).arrived(this, page.room.pane)
+    const { room } = page
+    const into = [...this.arriving].filter((one) => room && meets(one.pane, room.pane))
+    await Promise.allSettled(into.map((one) => one.done))
+    if (page.stand === 'leaving') page.stand = 'out'
     await this.settle(tabId, page)
   }
   async rest(tabId: string): Promise<void> {
@@ -553,7 +569,7 @@ class Pages {
     const page = this.held.get(tabId)
     if (!isDesktop || !page?.live || !page.shown) return
     if (page.shot && Date.now() - page.shotAt < SHOT_KEEPS) return
-    await Promise.race([this.retake(tabId, page, quick), new Promise((go) => setTimeout(go, SHOT_WAITS))])
+    await this.retake(tabId, page, quick)
   }
   retake(tabId: string, page: Page, quick = false): Promise<void> {
     page.shooting ??= this.photograph(tabId, page, quick).finally(() => (page.shooting = null))

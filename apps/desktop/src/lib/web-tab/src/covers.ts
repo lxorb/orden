@@ -1,4 +1,4 @@
-import type { Cut, Rect } from './placing'
+import { type Cut, meets, type Rect } from './placing'
 
 export interface Layer {
   box: Rect
@@ -19,14 +19,6 @@ const ANY = Object.values(OVER).flat().join(', ')
 const UNCUT = ['orden-scrim', 'orden-swipe-room'] as const
 const UNDER = UNCUT.map((one) => `.${one}`).join(', ')
 const EDGE = '[data-covers="edge"]'
-function meets(one: Rect, other: Rect): boolean {
-  return (
-    one.x < other.x + other.width &&
-    other.x < one.x + one.width &&
-    one.y < other.y + other.height &&
-    other.y < one.y + one.height
-  )
-}
 function painted(one: Layer): Layer {
   const by = one.reach ?? 0
   if (by <= 0) return one
@@ -119,20 +111,30 @@ function restingBox(node: Element, among: readonly Animation[] = running()): Rec
 }
 const TRAVELS = 4
 const areaOf = (box: Rect): number => Math.max(0, box.width) * Math.max(0, box.height)
-export const TRAIL = 120
-const trails = new WeakMap<Element, { at: number; box: Rect }[]>()
-let movedAt = -Infinity
+export function onceDrawn(): Promise<void> {
+  return new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(() => go())))
+}
+const trails = new WeakMap<Element, Rect[]>()
+let trailing = 0
 function same(one: Rect, other: Rect): boolean {
   return one.x === other.x && one.y === other.y && one.width === other.width && one.height === other.height
 }
 function trailed(node: Element, box: Rect): Rect {
-  const now = Date.now()
-  const kept = (trails.get(node) ?? []).filter((one) => now - one.at < TRAIL)
-  const last = kept.at(-1)
-  if (last && !same(last.box, box)) movedAt = now
-  kept.push({ at: now, box })
-  trails.set(node, kept)
-  return kept.reduce((all, one) => joined(all, one.box), box)
+  const trail = trails.get(node)
+  const last = trail?.at(-1)
+  if (!trail || !last) {
+    trails.set(node, [box])
+    return box
+  }
+  if (!same(last, box)) {
+    trail.push(box)
+    trailing += 1
+    void onceDrawn().then(() => {
+      trail.splice(0, trail.indexOf(box))
+      trailing -= 1
+    })
+  }
+  return trail.reduce(joined, box)
 }
 type Standing = 'drawn' | 'hidden' | 'held'
 function standing(node: Element): Standing {
@@ -154,6 +156,7 @@ export function coverOver(hole: HTMLElement): { layers: Layer[]; held: Element |
   for (const node of document.querySelectorAll(HOLLOW)) {
     const stands = standing(node)
     if (stands === 'held') held ??= node
+    if (stands !== 'drawn') trails.delete(node)
     if (hole.contains(node) || stands !== 'drawn') continue
     const box = trailed(node, restingBox(node, among))
     layers.push({
@@ -169,7 +172,7 @@ function radiusOf(node: Element): number {
   return parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0
 }
 export function moving(hole: HTMLElement): boolean {
-  if (Date.now() - movedAt < TRAIL) return true
+  if (trailing > 0) return true
   const among = running()
   if (among.length === 0) return false
   for (const node of document.querySelectorAll(ANY)) {
@@ -239,7 +242,10 @@ function layersIn(nodes: Iterable<Node>): Element[] {
   })
 }
 function arrivals(records: readonly Change[]): Element[] {
-  for (const one of layersIn(records.flatMap((record) => [...record.removedNodes]))) drawn.delete(one)
+  for (const one of layersIn(records.flatMap((record) => [...record.removedNodes]))) {
+    drawn.delete(one)
+    trails.delete(one)
+  }
   const touched = layersIn(
     records.flatMap((record) => (record.type === 'attributes' ? [record.target] : [...record.addedNodes])),
   )

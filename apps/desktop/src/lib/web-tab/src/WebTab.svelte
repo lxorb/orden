@@ -43,7 +43,7 @@
   import { zoomTo as zoomPageTo } from './zoom'
   import { shownAddress } from '@orden/scan/visits'
   import { cardCorner, pages, siteMark, type Step } from './pages.svelte'
-  import { ALL, type Cut, type Frame, type Rect } from './placing'
+  import { type Frame, type Over, type Rect } from './placing'
   import { glance } from './still'
   import { seek, shut, sought } from './seek'
   import { watchScale, watchShifts } from './shifts'
@@ -101,13 +101,12 @@
       height: box.height - inset * 2,
     }
   }
-  function coverOf(box: Rect): { cut: Cut | null; shaded: Cut | null; held?: Element | null } {
-    if (page.filling || !hole) return { cut: null, shaded: null }
-    if (filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null) return { cut: ALL, shaded: ALL }
+  function coverOf(box: Rect): Omit<Over, 'frame'> & { held?: Element | null } {
+    if (page.filling || !hole) return { cut: null, shaded: null, dimmed: false }
     const { layers, held } = coverOver(hole)
     watchLayers(layers)
-    if (dims(hole)) return { cut: ALL, shaded: ALL, held }
-    return { cut: cutOf(box, layers), shaded: cutOf(box, layers, true), held }
+    const dimmed = filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null || dims(hole)
+    return { cut: cutOf(box, layers), shaded: cutOf(box, layers, true), dimmed, held }
   }
   let watched: Element[] = []
   function watchLayers(layers: readonly Layer[]) {
@@ -197,15 +196,12 @@
       if (page.onScreen) pages.hide(tab.id)
       return
     }
-    const { cut, shaded, held } = coverOf(box)
+    const { cut, shaded, dimmed, held } = coverOf(box)
     const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
-    if (shaded && hole && moving(hole)) follow()
+    if ((shaded || dimmed) && hole && moving(hole)) follow()
     if (!page.live) page.own = apart
-    const showing = pages.show(tab.id, address, box, { cut, shaded, frame: frameOf(), corner })
-    stands(
-      !hole || cut?.all === true || strangerOver(hole) === null,
-      'everything over a web page that shows is a layer',
-    )
+    const showing = pages.show(tab.id, address, box, { cut, shaded, dimmed, frame: frameOf(), corner })
+    stands(!hole || dimmed || strangerOver(hole) === null, 'everything over a web page that shows is a layer')
     stands(!held, 'a layer is hidden only by itself or by leaving')
     return showing
   }

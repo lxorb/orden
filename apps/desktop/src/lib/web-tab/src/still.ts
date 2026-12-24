@@ -1,24 +1,13 @@
 import { unawaited } from '@orden/contracts'
 import { invoke } from '../../platform/src/api'
+import { onceDrawn } from './covers'
 import { type Page, type pages as Pages, sceneOf } from './pages.svelte'
 import type { Rect } from './placing'
 
 type Held = typeof Pages
 const GROUND_WAITS = 1000
-const FRAME_WAITS = 500
 const SLACK = 2
 const SAMPLE = 16
-const ARRIVAL_WAITS = 100
-const overlaps = (one: Rect, other: Rect): boolean =>
-  one.x < other.x + other.width &&
-  other.x < one.x + one.width &&
-  one.y < other.y + other.height &&
-  other.y < one.y + one.height
-export async function arrived(pages: Held, pane: Rect): Promise<void> {
-  const into = [...pages.arriving].filter((one) => overlaps(one.pane, pane)).map((one) => one.done)
-  if (into.length === 0) return
-  await Promise.race([Promise.all(into), new Promise((go) => setTimeout(go, ARRIVAL_WAITS))])
-}
 export async function decoded(picture: string): Promise<HTMLImageElement | null> {
   if (typeof Image !== 'function') return null
   const one = new Image()
@@ -47,11 +36,6 @@ function fills(image: HTMLImageElement | null, picture: string, pane: Rect | nul
   if (Math.abs(tall - pane.height) > SLACK) return false
   return picture.startsWith('data:image/jpeg') || opaque(image)
 }
-async function painted(): Promise<boolean> {
-  if (typeof requestAnimationFrame !== 'function') return false
-  const frames = new Promise<boolean>((go) => requestAnimationFrame(() => requestAnimationFrame(() => go(true))))
-  return Promise.race([frames, new Promise<boolean>((go) => setTimeout(() => go(false), FRAME_WAITS))])
-}
 interface Taken {
   picture: string
   scene: string
@@ -65,11 +49,13 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
   const lies = page.watched === 'sharp' && fills(image, picture, page.pane)
   page.shot = picture
   page.shotAt = at
-  const drawn = lies && (grounded || (await painted()))
-  if (drawn && page.shot === picture && page.watched === 'sharp' && scene === sceneOf(page)) {
-    page.under = { picture, scene }
+  const lay = () => {
+    if (page.shot === picture && page.watched === 'sharp' && scene === sceneOf(page)) page.under = { picture, scene }
+    unawaited(pages.settle(tabId, page))
   }
-  unawaited(pages.settle(tabId, page))
+  if (lies && !grounded) unawaited(onceDrawn().then(lay))
+  if (lies && grounded) lay()
+  else unawaited(pages.settle(tabId, page))
 }
 async function calm(): Promise<void> {
   if (typeof document === 'undefined' || typeof document.getAnimations !== 'function') return

@@ -13,7 +13,6 @@ import {
   noticeRows,
   OVER,
   reachOf,
-  TRAIL,
   watchArrivals,
   type Layer,
 } from './covers'
@@ -512,24 +511,28 @@ describe('a layer arriving over a page', () => {
   })
 })
 describe('a layer on the move', () => {
-  afterEach(() => vi.restoreAllMocks())
-  test('keeps the page cut where it was a moment ago too, as long as the screen may still show it there', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  test('keeps the page cut where it was too, until the app has drawn it where it is now', async () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (go: FrameRequestCallback) => frames.push(go))
+    const frame = async () => {
+      for (const go of frames.splice(0)) go(0)
+      await Promise.resolve()
+    }
     document.body.innerHTML = '<div class="hole"></div><div class="ghost" data-covers></div>'
     const hole = document.querySelector<HTMLElement>('.hole')!
     const ghost = document.querySelector('.ghost')!
     let x = 100
-    let now = 1000
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
     ghost.getBoundingClientRect = () => ({ x, y: 50, width: 40, height: 40 }) as DOMRect
     expect(layersOver(hole)[0]?.box).toEqual({ x: 100, y: 50, width: 40, height: 40 })
     expect(moving(hole)).toBe(false)
-    now += 16
     x = 160
     expect(layersOver(hole)[0]?.box).toEqual({ x: 100, y: 50, width: 100, height: 40 })
+    await frame()
+    expect(layersOver(hole)[0]?.box).toEqual({ x: 100, y: 50, width: 100, height: 40 })
     expect(moving(hole)).toBe(true)
-    now += TRAIL
+    await frame()
     expect(layersOver(hole)[0]?.box).toEqual({ x: 160, y: 50, width: 40, height: 40 })
-    now += TRAIL
     expect(moving(hole)).toBe(false)
   })
 })
