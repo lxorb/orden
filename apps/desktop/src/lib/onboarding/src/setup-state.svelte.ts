@@ -110,6 +110,8 @@ class Setup {
   }
 }
 export const setup = new Setup()
+let before: Preset | null = null
+export const settingsBefore = (): Preset => before ?? currentSettings()
 export function applyPreset(preset: Preset | null) {
   const set: Record<PresetSetting, (on: boolean) => void> = {
     fitTabs: (on) => fitTabs.set(on),
@@ -117,7 +119,9 @@ export function applyPreset(preset: Preset | null) {
     byUse: (on) => tabCycle.setByUse(on),
     swipe: (on) => swipeChoice.set(on),
   }
-  for (const [setting, on] of settingsIn(preset)) set[setting](on)
+  const now = currentSettings()
+  before ??= now
+  for (const [setting, on] of settingsIn({ ...before, ...preset })) if (now[setting] !== on) set[setting](on)
 }
 export const settingsIn = (preset: Preset | null) => Object.entries(preset ?? {}) as [PresetSetting, boolean][]
 export const currentSettings = (): Preset => ({
