@@ -6,85 +6,64 @@ import Tip from './Tip.svelte'
 interface Shown {
   label: string
   keys: string
-  at: { left: number; top: number; right: number; bottom: number }
+  at: DOMRect
   over: Element
 }
 class Showing {
   shown = $state.raw<Shown | null>(null)
 }
 export const tip = new Showing()
-let mounted = false
-export function showTip(over: Element, label: string, keys: string): void {
-  if (!mounted) {
-    mount(Tip, { target: document.body })
-    mounted = true
-  }
-  const box = over.getBoundingClientRect()
-  tip.shown = { label, keys, at: { left: box.left, top: box.top, right: box.right, bottom: box.bottom }, over }
-}
-export function hideTip(over: Element): void {
-  if (tip.shown?.over === over) tip.shown = null
-}
+let drawn: object | undefined
 const WAIT = 450
 const CHECK = 200
+const PASSING = { capture: true, passive: true }
 export function follow(node: HTMLElement, label: () => string, keys: () => string | undefined, first: Event) {
   let waiting: ReturnType<typeof setTimeout> | undefined
   let checking: ReturnType<typeof setInterval> | undefined
-  let byFocus = false
-  const still = () =>
-    node.isConnected && (byFocus ? node.matches(':focus-visible') : node.matches(':hover')) && document.hasFocus()
+  let away: (() => void)[] = []
+  let by: ':hover' | ':focus-visible' = ':hover'
+  const still = () => node.isConnected && node.matches(by) && document.hasFocus()
+  const leave = () => {
+    clearTimeout(waiting)
+    clearInterval(checking)
+    for (const off of away.splice(0)) off()
+    if (tip.shown?.over === node) tip.shown = null
+  }
   const show = () => {
     const text = label()
     if (!text || viewport.touch || !still()) return
-    showTip(node, text, keys() ?? '')
-    watch(true)
+    leave()
+    drawn ??= mount(Tip, { target: document.body })
+    tip.shown = { label: text, keys: keys() ?? '', at: node.getBoundingClientRect(), over: node }
+    checking = setInterval(() => !still() && leave(), CHECK)
+    away = [
+      on(window, 'blur', leave),
+      on(window, 'scroll', leave, PASSING),
+      on(window, 'wheel', leave, PASSING),
+      on(document, 'mouseout', (event) => !event.relatedTarget && leave()),
+      on(document, 'visibilitychange', () => document.hidden && leave()),
+    ]
   }
   const enter = () => {
-    byFocus = false
+    by = ':hover'
     clearTimeout(waiting)
     waiting = setTimeout(show, WAIT)
   }
-  const leave = () => {
-    clearTimeout(waiting)
-    watch(false)
-    hideTip(node)
-  }
   const focus = () => {
-    byFocus = true
+    by = ':focus-visible'
     show()
   }
-  const outside = (event: MouseEvent) => {
-    if (!event.relatedTarget) leave()
-  }
-  const hidden = () => {
-    if (document.hidden) leave()
-  }
-  const away: [EventTarget, string, EventListener, boolean][] = [
-    [window, 'blur', leave, false],
-    [window, 'scroll', leave, true],
-    [window, 'wheel', leave, true],
-    [document, 'mouseout', outside as EventListener, false],
-    [document, 'visibilitychange', hidden, false],
+  const heard = [
+    on(node, 'pointerenter', enter),
+    on(node, 'pointerleave', leave),
+    on(node, 'pointerdown', leave),
+    on(node, 'focusin', focus),
+    on(node, 'focusout', leave),
   ]
-  function watch(on: boolean) {
-    clearInterval(checking)
-    for (const [where, name, run, capture] of away) where.removeEventListener(name, run, capture)
-    if (!on) return
-    checking = setInterval(() => !still() && leave(), CHECK)
-    for (const [where, name, run, capture] of away) where.addEventListener(name, run, { capture, passive: true })
-  }
-  const pointed: [string, () => void][] = [
-    ['pointerenter', enter],
-    ['pointerleave', leave],
-    ['pointerdown', leave],
-  ]
-  for (const [name, run] of pointed) node.addEventListener(name, run)
-  const focused = [on(node, 'focusin', focus), on(node, 'focusout', leave)]
   if (first.type === 'focusin') focus()
   else enter()
   return () => {
     leave()
-    for (const [name, run] of pointed) node.removeEventListener(name, run)
-    for (const off of focused) off()
+    for (const off of heard) off()
   }
 }
