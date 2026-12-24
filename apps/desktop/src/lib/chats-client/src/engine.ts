@@ -34,7 +34,7 @@ export interface Remote {
   read(chat: string, seq: number, back: boolean): Promise<boolean>
 }
 export type Change =
-  | { t: 'messages'; chat: string; kept: Kept[]; gone: string[]; arrived: Message[] }
+  | { t: 'messages'; chat: string; kept: Kept[]; gone: string[]; arrived: Message[]; whole?: true }
   | { t: 'outbox'; chat: string; went?: readonly string[] }
   | { t: 'taken'; chat: string; events: Event[] }
   | { t: 'list' }
@@ -217,7 +217,7 @@ export class ChatEngine {
     const chat = copied()
     this.chats.set(chat.id, chat)
     this.settle(chat)
-    this.say({ t: 'messages', chat: chat.id, kept, gone: [], arrived: [] })
+    this.say({ t: 'messages', chat: chat.id, kept, gone: [], arrived: [], whole: true })
     return chat
   }
   fill(id: string): Promise<boolean> {
