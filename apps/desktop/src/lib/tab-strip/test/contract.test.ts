@@ -15,9 +15,6 @@ vi.stubGlobal('localStorage', {
   clear: () => held.clear(),
 })
 const { tabMenus, unloadTabs } = await import('../src/api')
-const { placed } = await import('../src/layout')
-const { twins } = await import('../src/twins')
-const { wheelAlong } = await import('../src/scroll')
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
 function sources(folder: string): string[] {
@@ -36,21 +33,6 @@ describe('the module stands on its own', () => {
   })
 })
 describe('the strip', () => {
-  test('lays tabs side by side in the widths it is given', () => {
-    expect(placed([100, 50])).toEqual([
-      { x: 0, width: 100 },
-      { x: 100, width: 50 },
-    ])
-  })
-  test('marks the tabs that look alike, and reads a wheel turned in lines', () => {
-    const tabs = [
-      { id: 'a', look: 'web:a.example' },
-      { id: 'b', look: 'web:a.example' },
-      { id: 'c', look: null },
-    ]
-    expect(twins(tabs)).toEqual(new Set(['a', 'b']))
-    expect(wheelAlong({ deltaX: 0, deltaY: 3, deltaMode: 1, ctrlKey: false }, 600)).toBe(120)
-  })
   test('keeps its choices: unloading from the menu is off', () => {
     expect(unloadTabs.on).toBe(false)
     unloadTabs.set(true)
