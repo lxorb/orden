@@ -1015,8 +1015,7 @@ class Workspace {
         let draft = written.path ? { ...written, path: this.spelled(written.path) } : written
         if (draft.kind === 'pdf' && draft.path) {
           if (!(await this.opens(draft.path))) return null
-          const writable = await this.mayTurn(draft.path)
-          const path = await (writable ? this.pageNoteForPdf(draft.path) : this.heldBy(draft.path))
+          const path = await (canWriteAt(draft.path) ? this.pageNoteForPdf(draft.path) : this.heldBy(draft.path))
           draft = path
             ? { ...draft, kind: 'pages', path, name: nameOf(path), dirty: false, doc: '' }
             : { ...draft, dirty: false }
@@ -1737,7 +1736,7 @@ class Workspace {
     const path = this.spelled(asked)
     const held = isPagesTarget(path) ? path : await this.heldBy(path)
     if (held && held !== path) this.lockedLikeItsPaper(held, path)
-    if (!held && !(await this.mayTurn(path))) {
+    if (!held && !canWriteAt(path)) {
       await this.openFile('pdf', path, page, how)
       return
     }
@@ -1747,9 +1746,6 @@ class Workspace {
   }
   private async heldBy(path: string): Promise<string | null> {
     return (await services().pdfPages()).heldBy(path, this.rootHolding(path))
-  }
-  private async mayTurn(path: string): Promise<boolean> {
-    return canWriteAt(path)
   }
   private async openFile(kind: 'pdf' | 'canvas' | 'pages', path: string, page: number | null, how: OpenHow) {
     const tab = this.showTab(
@@ -1803,7 +1799,7 @@ class Workspace {
     return note
   }
   private async turning(path: string) {
-    if (!(await this.mayTurn(path))) throw new Error(`${path} is in a space shared to be read`)
+    if (!canWriteAt(path)) throw new Error(`${path} is in a space shared to be read`)
     const pdf = await services().pdfPages()
     const move = (one: string, to: string) => this.renameFile(one, to, false, true)
     return { pdf, root: this.rootHolding(path), move }
@@ -1956,7 +1952,7 @@ class Workspace {
     kept?: { apart: string | null; inPrivate: boolean },
   ): string | null {
     if (viewport.touch) return null
-    const back = ask === 'behind' && !viewport.touch
+    const back = ask === 'behind'
     const from = this.tabs.find((one) => one.id === opener)
     const pane = from?.paneId ?? this.panes.focusedId
     const source = from ?? this.active
@@ -2044,7 +2040,7 @@ class Workspace {
   private async holdPaperBeside(path: string) {
     const pdf = path.replace(/\.pages$/i, '.pdf')
     if (this.opened.at(path) || !this.files.some((one) => samePath(one.path, pdf))) return
-    if (!(await this.mayTurn(path))) return
+    if (!canWriteAt(path)) return
     await this.turning(path)
       .then(({ pdf, root, move }) => pdf.adoptBeside(path, root, move))
       .then((adopted) => adopted && this.lockedLikeItsPaper(path, `${path}.pdf`))
