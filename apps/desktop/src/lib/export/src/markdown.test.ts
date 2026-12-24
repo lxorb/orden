@@ -74,13 +74,13 @@ describe('wikilinks turned into real links', () => {
     expect(toMarkdown(source, { link: () => 'Plan.md' })).toBe(
       [
         '---',
-        'up: "[Plan](Plan.md)"',
+        "up: '[Plan](Plan.md)'",
         'related:',
-        '  - "[Plan](Plan.md)"',
+        "  - '[Plan](Plan.md)'",
         'quoted: "[Plan](Plan.md) and more"',
         "single: '[Plan](Plan.md)'",
-        'flow: ["[Plan](Plan.md)", "[Plan](Plan.md)"]',
-        'with: "[Plan](Plan.md)" # parent',
+        "flow: ['[Plan](Plan.md)', '[Plan](Plan.md)']",
+        "with: '[Plan](Plan.md)' # parent",
         '---',
         'body [Plan](Plan.md)',
         '',
@@ -90,7 +90,7 @@ describe('wikilinks turned into real links', () => {
   test('a link in a quoted front matter value keeps the quotes it sits in apart', () => {
     const source = '---\na: "[[Plan|say \\"hi\\"]]"\nb: \'[[Plan|it\'\'s]]\'\nc: [[Plan|it\'s "x"]]\n---\n'
     expect(toMarkdown(source, { link: () => 'Plan.md' })).toBe(
-      '---\na: "[say \\"hi\\"](Plan.md)"\nb: "[it\'s](Plan.md)"\nc: \'[it\'\'s "x"](Plan.md)\'\n---\n',
+      `---\na: "[say \\"hi\\"](Plan.md)"\nb: '[it''s](Plan.md)'\nc: '[it''s "x"](Plan.md)'\n---\n`,
     )
   })
   test('a block inside the link reads back as that block', () => {

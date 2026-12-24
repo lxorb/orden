@@ -228,7 +228,7 @@ export function parseWikilink(inner: string, embed = false): Wikilink | null {
   if (!target && !heading && !block) return null
   return { target, heading, block, alias: alias === '' ? null : alias, embed }
 }
-const NOT_IN_WIKILINK = /[#^[\]|`]/
+const NOT_IN_WIKILINK = /[#^[\]|`]|\\$/
 export const wikilinkCannotName = (name: string): boolean => NOT_IN_WIKILINK.test(name)
 export function formatWikilink(link: Wikilink): string {
   const alias = link.alias === null ? '' : `|${link.alias}`

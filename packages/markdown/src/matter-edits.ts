@@ -1,7 +1,7 @@
 import { appliedEdits, type TextEdit } from './edits'
 import { frontMatterBlock } from './front-matter'
 import { pastKey, pastQuote } from './front-matter-lines'
-import { plainHolds, uncommented } from './yaml'
+import { plainHolds, quoted, quotedOnOneLine, readInQuotes, uncommented } from './yaml'
 
 interface Scalar {
   from: number
@@ -96,25 +96,22 @@ function scalarsOf(source: string): Scalar[] {
 }
 function settled(text: string, { from, to, quote, flow }: Scalar, edits: readonly TextEdit[]): readonly TextEdit[] {
   const held = text.slice(from, to)
-  const saying = (all: readonly TextEdit[]) =>
+  const applied = (all: readonly TextEdit[]) =>
     appliedEdits(
       held,
       all.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
     )
-  if (quote === null) {
-    const words = saying(edits)
-    if (!words || plainHolds(words, flow)) return edits
-    return [{ from, to, insert: /["\\]/.test(words) ? `'${words.replace(/'/g, "''")}'` : `"${words}"` }]
+  if (quote !== null) {
+    const inside = edits.map((one) => ({
+      ...one,
+      insert: quote === '"' ? one.insert.replace(/["\\]/g, '\\$&') : one.insert.replace(/'/g, "''"),
+    }))
+    if (!held.includes('\n') || !edits.some((one) => /["'\\]/.test(one.insert))) return inside
+    return [{ from: from - 1, to: to + 1, insert: quotedOnOneLine(quote, applied(inside)) }]
   }
-  const escaped = edits.map((one) => ({
-    ...one,
-    insert: quote === '"' ? one.insert.replace(/["\\]/g, (mark) => `\\${mark}`) : one.insert.replace(/'/g, "''"),
-  }))
-  if (escaped.every((one, at) => one.insert === edits[at]?.insert)) return edits
-  const words = quote === '"' ? saying(edits) : saying(escaped).replace(/''/g, "'")
-  const other = quote === '"' ? "'" : '"'
-  const fits = quote === '"' ? !words.includes("'") && !held.includes('\\') : !/["\\]/.test(words)
-  return fits ? [{ from: from - 1, to: to + 1, insert: `${other}${words}${other}` }] : escaped
+  const words = applied(edits)
+  const plain = plainHolds(words, flow) && readInQuotes(words).text === words
+  return !words || plain ? edits : [{ from, to, insert: quoted(words) }]
 }
 export function matterEdits(text: string, given: readonly TextEdit[]): TextEdit[] {
   const edits = [...given].sort((one, other) => one.from - other.from)
