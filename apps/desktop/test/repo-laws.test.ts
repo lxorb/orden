@@ -94,13 +94,18 @@ test('a lint rule takes its options in one block alone: the last block would sil
   expect(told.length).toBeGreaterThan(5)
   expect(told.filter((name, at) => told.indexOf(name) !== at)).toEqual([])
 })
-test('every vitest config takes the one moment of scripts/test-clock.ts for its fake clock, and every package with tests has one', () => {
+test('every vitest config takes its clock from scripts/test-clock.ts and the limit of a file from scripts/test-ends.ts, and every package with tests has one', () => {
   const configs = tracked.filter((path) => /\/vitest[^/]*\.config\.ts$/.test(path))
   const homes = tracked.flatMap((path) => /^((?:apps|packages|services)\/[^/]+)\/.*\.test\.ts$/.exec(path)?.[1] ?? [])
   const pinned = /import \{ fakeTimers \} from '\.\.\/\.\.\/scripts\/test-clock'[^]*\btest: \{\s*fakeTimers\b/
+  const ends = /import \{ pool \} from '\.\.\/\.\.\/scripts\/test-ends'[^]*\btest: \{\s*fakeTimers,\s*pool\b/
   const own = configs.filter((path) => {
     const text = readFileSync(join(ROOT, path), 'utf8')
-    return !pinned.test(text) || text.includes('fakeTimers:')
+    return (
+      !pinned.test(text) ||
+      text.includes('fakeTimers:') ||
+      (path.endsWith('/vitest.config.ts') && (!ends.test(text) || text.includes('pool:')))
+    )
   })
   expect(own).toEqual([])
   expect([...new Set(homes)].filter((home) => !configs.includes(`${home}/vitest.config.ts`))).toEqual([])

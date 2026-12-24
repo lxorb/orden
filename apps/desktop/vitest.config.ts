@@ -3,6 +3,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import type { Plugin } from 'vite'
 import { defaultExclude, defineConfig } from 'vitest/config'
 import { fakeTimers } from '../../scripts/test-clock'
+import { pool } from '../../scripts/test-ends'
 import { emojiOutlines } from './emoji-outlines'
 import { dirOnWords } from './svelte-dir'
 import { iconSetDefines, ORDEN_APPS } from './app-build'
@@ -52,6 +53,7 @@ export default defineConfig({
   },
   test: {
     fakeTimers,
+    pool,
     fsModuleCache: true,
     projects: [
       {
