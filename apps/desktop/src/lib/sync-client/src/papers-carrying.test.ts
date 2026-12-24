@@ -15,7 +15,10 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   isNative: true,
   joinPath: (root: string, path: string) => `${root}/${path}`,
   readDisk: (_command: string, { path }: { path: string }) =>
-    Promise.resolve({ kind: path === '/s/New.pages.pdf' ? 'gone' : 'there', value: { modified: 1, len: 3 } }),
+    Promise.resolve({
+      kind: path.startsWith('/s/New') && path.endsWith('.pdf') ? 'gone' : 'there',
+      value: { modified: 1, len: 3 },
+    }),
   readText: () => Promise.resolve(writeCanvas(pagesFromPdf('New.pages.pdf', [{ width: 595, height: 842 }]))),
   writeBytesOver: (_send: unknown, path: string) => Promise.resolve(world.happened.push(path)),
 }))
@@ -53,8 +56,12 @@ test('a new sign-in carries at once what the old session was refused or failed a
   await carryNow(NOTES)
   expect(world.puts).toBe(2)
 })
-test('a paper that came down is in the file list at once', async () => {
+test('papers that came down are in the file list, which is read once for all of them', async () => {
   vi.setSystemTime(Date.now() + 60_000)
-  await carryNow(() => [{ path: '/s/New.pages', id: 'n2', writes: true, space: 'Work' }])
-  expect(world.happened).toEqual(['/s/New.pages.pdf', 'list read'])
+  const note = { writes: true, space: 'Work' }
+  await carryNow(() => [
+    { path: '/s/New.pages', id: 'n2', ...note },
+    { path: '/s/New 2.pages', id: 'n3', ...note },
+  ])
+  await vi.waitFor(() => expect(world.happened).toEqual(['/s/New.pages.pdf', '/s/New 2.pages.pdf', 'list read']))
 })
