@@ -278,7 +278,7 @@
       {@render nameField(view?.name ?? '')}
     {:else}
       <div class="tool named">
-        <button type="button" class="name" onclick={menus.name} oncontextmenu={menus.name}>
+        <button type="button" class="orden-glyph is-worded name" onclick={menus.name} oncontextmenu={menus.name}>
           <span class="words orden-one-line">{viewTitle(kit, title)}</span>
           <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M3.8 5.2l2.7 2.7 2.7-2.7" /></svg>
         </button>
@@ -332,22 +332,13 @@
     border-bottom: none;
   }
   .name {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
     min-width: 0;
     max-width: 30%;
-    padding: 0 var(--space-2);
-    height: var(--row-height);
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
     color: var(--text-strong);
     font: inherit;
     font-size: var(--text-head);
     font-weight: var(--weight-strong);
-    cursor: default;
-    transition: background var(--dur-fast) var(--ease-out);
+    flex-shrink: 1;
   }
   .compact .name {
     font-size: var(--text-row);

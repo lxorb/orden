@@ -112,7 +112,7 @@
 
 <div class="picker">
   <button
-    class="chip"
+    class="orden-glyph is-worded chip"
     class:on={open}
     aria-haspopup="dialog"
     aria-expanded={open}
@@ -253,21 +253,13 @@
     min-width: 0;
   }
   .chip {
-    display: inline-flex;
-    align-items: center;
     gap: 2px;
     min-width: 0;
     max-width: 100%;
     height: var(--row-height-sm);
     padding: 0 4px 0 var(--space-2);
-    border: 0;
     border-radius: var(--radius-sm);
-    background: none;
     color: var(--muted-strong);
-    font-size: var(--text-sm);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .chip span {
     overflow: hidden;

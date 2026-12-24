@@ -242,7 +242,7 @@
 {#snippet control(name: string, icon: IconNode, rows: () => MenuEntry[], set: boolean, said = '', colour = '')}
   <button
     type="button"
-    class="control"
+    class="orden-glyph is-worded control"
     class:set
     style:color={colour}
     onclick={(event) => (over = { kind: 'rows', rows: rows(), at: event.currentTarget.getBoundingClientRect() })}
@@ -285,9 +285,9 @@
 
   {#if pasted.length}
     <div class="controls" role="group">
-      <button type="button" class="control" onclick={() => (pasted = [])}>Cancel</button>
+      <button type="button" class="orden-glyph is-worded control" onclick={() => (pasted = [])}>Cancel</button>
       <span class="gap"></span>
-      <button type="button" class="control" onclick={asOne}>One task</button>
+      <button type="button" class="orden-glyph is-worded control" onclick={asOne}>One task</button>
       <button type="button" class="add" onclick={() => void sends(each())}>One per line</button>
     </div>
   {:else}
@@ -313,7 +313,7 @@
       {#if think}
         <button
           type="button"
-          class="control"
+          class="orden-glyph is-worded control"
           disabled={!read.title || thinking}
           onclick={() => void submit(false, true)}
           title="Add with AI"
@@ -389,25 +389,12 @@
   }
   .control {
     --mark: var(--icon-sm);
-
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
     min-width: 0;
-    padding: 0 var(--space-2);
+    height: auto;
     border: 1px solid transparent;
-    background: none;
-    color: var(--muted);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .control:hover {
-    background: var(--surface-hover);
     color: var(--text);
-  }
-  .control:active {
-    background: var(--surface-press);
   }
   .control.set {
     color: var(--accent);

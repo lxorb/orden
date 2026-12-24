@@ -68,7 +68,7 @@
     />
   </div>
 {:else}
-  <button type="button" class="new" data-new-page onclick={open}>
+  <button type="button" class="orden-glyph is-worded new" data-new-page onclick={open}>
     <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
     New page
   </button>
@@ -96,39 +96,17 @@
     font-weight: var(--weight-strong);
   }
   .new {
-    display: flex;
-    align-items: center;
     gap: var(--space-2);
     width: calc(100% - 2 * var(--space-1));
-    height: var(--row-height);
     margin: 0 var(--space-1) var(--space-1);
-    padding: 0 var(--space-2);
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
-    color: var(--muted);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
     .new:hover {
-      background: var(--surface-hover);
       color: var(--text);
     }
-  }
-  .new:active {
-    background: var(--surface-press);
   }
   .new svg {
     width: var(--icon-sm);
     height: var(--icon-sm);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
   }
 </style>

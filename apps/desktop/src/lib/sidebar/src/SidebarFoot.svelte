@@ -24,7 +24,7 @@
 
 <div class="foot" data-region="foot">
   <button
-    class="who"
+    class="orden-glyph is-worded who"
     class:looking={account.restoring}
     title={who}
     aria-label={who}
@@ -100,17 +100,7 @@
     background: var(--ink-wash);
   }
   .who {
-    display: flex;
-    align-items: center;
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
     color: var(--muted-strong);
-    font-family: var(--font-ui);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
     flex: 1;
     min-width: 0;
     gap: var(--row-gap);
@@ -118,19 +108,10 @@
     padding: 0 calc(var(--row-pad) - var(--space-1));
     font-size: var(--text-row);
     text-align: start;
+    height: auto;
   }
   button:focus-visible {
     outline-offset: -1px;
-  }
-  @media (hover: hover) {
-    .who:hover:not(:disabled) {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
-  .who:active:not(:disabled) {
-    background: var(--surface-press);
-    color: var(--text-strong);
   }
   .who .orden-row-label {
     flex: 0 1 auto;

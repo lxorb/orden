@@ -64,7 +64,7 @@
     {/if}
   </div>
   {#if (site !== null || chat) && approval.category !== 'takeover' && approval.category !== 'showing'}
-    <button class="always" disabled={answering} onclick={() => void answer(true, true)}>
+    <button class="orden-glyph is-worded always" disabled={answering} onclick={() => void answer(true, true)}>
       {chat ? 'Always in this chat' : 'Always on this site'}
     </button>
   {/if}
@@ -112,22 +112,15 @@
   }
   .always {
     align-self: flex-end;
-    padding: var(--space-1) var(--space-2);
-    border: none;
     border-radius: var(--radius-sm);
-    background: none;
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
-    cursor: default;
-    transition: background var(--dur-fast) var(--ease-out);
+    padding: var(--space-1) var(--space-2);
+    height: auto;
   }
   @media (hover: hover) {
     .always:hover:not(:disabled) {
-      background: var(--surface-hover);
+      color: var(--muted-strong);
     }
-  }
-  .always:active:not(:disabled) {
-    background: var(--surface-press);
   }
 </style>

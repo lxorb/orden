@@ -241,7 +241,11 @@
   />
 
   {#if locked}
-    <button class="held" title={locked === 'archived' ? 'Unarchive this page' : 'Unlock this page'} onclick={onunlock}>
+    <button
+      class="orden-glyph is-worded held"
+      title={locked === 'archived' ? 'Unarchive this page' : 'Unlock this page'}
+      onclick={onunlock}
+    >
       <Glyph icon={LOCK_MARK} />
       <span>{locked === 'archived' ? 'Archived' : 'Locked'}</span>
     </button>
@@ -284,17 +288,8 @@
 
 <style>
   .held {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding: 0 var(--space-2);
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
-    font: var(--text-sm) / 1 var(--font-ui);
-    color: var(--muted);
-    cursor: default;
+    height: auto;
+    line-height: 1;
   }
   .held:hover {
     background: var(--surface-hover);

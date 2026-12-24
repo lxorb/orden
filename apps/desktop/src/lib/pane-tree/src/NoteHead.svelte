@@ -102,11 +102,11 @@
   {#if path !== null && editable}
     <div class="adds">
       {#if icon === null}
-        <button type="button" class="add" onclick={() => iconChoice.file(path)}>
+        <button type="button" class="orden-glyph is-worded add" onclick={() => iconChoice.file(path)}>
           <span class="glyph"><Icon icon={null} fallback={AddIcon} /></span>Add icon
         </button>
       {/if}
-      <button type="button" class="add cover" onclick={() => addCover(path)}>
+      <button type="button" class="orden-glyph is-worded add cover" onclick={() => addCover(path)}>
         <span class="glyph"><Icon icon={null} fallback={AddCover} /></span>Add cover
       </button>
     </div>
@@ -202,17 +202,13 @@
     display: none;
   }
   .add {
-    display: flex;
-    align-items: center;
     gap: 0.35rem;
     padding: var(--space-1) var(--space-2);
-    border: 0;
     border-radius: var(--radius-sm);
-    background: none;
-    color: var(--muted);
     font: 500 var(--text-sm) / 1 var(--font-ui);
     white-space: nowrap;
     cursor: pointer;
+    height: auto;
   }
   @media (hover: hover) {
     .add:hover {

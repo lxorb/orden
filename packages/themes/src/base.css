@@ -1005,6 +1005,15 @@ select option {
   background: var(--surface-press);
   color: var(--text-strong);
 }
+.orden-glyph.is-worded {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: auto;
+  padding: 0 var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
 .orden-glyph.is-on {
   color: var(--accent);
 }
