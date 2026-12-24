@@ -82,7 +82,7 @@ const BUTTON =
 const CONTROL_KIT: Record<string, RegExp> = {
   button: BUTTON,
   radio: BUTTON,
-  input: /orden-(field|title-field|checkbox|switch|slider|edit-row|setting)\b/,
+  input: /orden-(field|ask-field|title-field|checkbox|switch|slider|edit-row|setting)\b/,
   textarea: /orden-(field|title-field|edit-row)\b/,
   dialog: /orden-(layer|screen)\b/,
   alertdialog: /orden-(layer|screen)\b/,
@@ -342,12 +342,15 @@ export function scanText(path: string, text: string): Hit[] {
     }
   }
   if (!kit) {
-    onEachTag(markup, (name, attrs, at) => {
+    let field = { shut: '', from: 0 }
+    onEachTag(markup, (name, attrs, at, end) => {
+      if (/\borden-field(?![\w-])/.test(attrs)) field = { shut: `</${name}>`, from: end }
       const role = ROLE.exec(attrs)?.[1]
       const kind = role ?? (['button', 'input', 'textarea', 'dialog'].includes(name) ? name : null)
       if (kind) {
         const wears = CONTROL_KIT[kind]
-        if (!wears?.test(attrs)) add('hand-made', at, `<${name}${role ? ` role="${role}"` : ''}>`)
+        const inside = /^(input|textarea)$/.test(kind) && !markup.slice(field.from, at).includes(field.shut)
+        if (!inside && !wears?.test(attrs)) add('hand-made', at, `<${name}${role ? ` role="${role}"` : ''}>`)
       }
     })
     for (const one of code.matchAll(/createElement\(\s*['"`](button|input|textarea|dialog)['"`]\s*\)/g)) {
