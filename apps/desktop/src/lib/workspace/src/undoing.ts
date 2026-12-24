@@ -343,18 +343,20 @@ export async function heldIn(path: string): Promise<Pick<Kept, 'notes' | 'folder
   return { notes, folders }
 }
 const allUnder = (entry: Entry): Entry[] => entry.children.flatMap((one) => [one, ...allUnder(one)])
-export async function accountHoldsAll(path: string): Promise<boolean> {
+export type Listing = Readonly<Record<string, number>>
+export async function accountHoldsAll(path: string): Promise<Listing | null> {
   const options = { papers: true, every: true, showHidden: true }
   const listed = await invoke<Entry>('read_tree', { root: path, options }).catch(() => null)
-  if (!listed) return false
+  if (!listed) return null
   const under = allUnder(listed)
   const files = under.filter((one) => !one.is_dir && !CLUTTER.test(one.name))
-  if ([listed, ...under].some((one) => one.unlisted)) return false
-  if (under.some((one) => one.name.startsWith('.')) || !files.every((one) => isMarkdownPath(one.name))) return false
+  if ([listed, ...under].some((one) => one.unlisted)) return null
+  if (under.some((one) => one.name.startsWith('.')) || !files.every((one) => isMarkdownPath(one.name))) return null
   const { sync } = await import('../../sync-store/src/api')
   const budget = { left: HOLDS_READ }
-  for (const { path, modified } of files) if (!(await sync.holds(path, { modified, budget }))) return false
-  return true
+  for (const { path, modified } of files) if (!(await sync.holds(path, { modified, budget }))) return null
+  const named = (one: Entry) => `${within(path, one.path) ?? ''}${one.is_dir ? '/' : ''}`
+  return Object.fromEntries(under.map((one) => [named(one), one.modified]))
 }
 const HOLDS_READ = 16_000_000
 const CLUTTER = /^(~\$.*|thumbs\.db|desktop\.ini|Icon\r)$/i

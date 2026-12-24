@@ -1,6 +1,6 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use orden_base::paths::{judged_space, Taken, TRASH};
+use orden_base::paths::{Taken, TRASH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -58,6 +58,7 @@ struct Args {
     alone: bool,
     arrived: bool,
     was: Option<Was>,
+    held: Option<trash::Listing>,
 }
 fn under(root: &Path, rel: &str) -> PathBuf {
     rel.split('/').filter(|part| !part.is_empty()).fold(root.to_path_buf(), |at, one| at.join(one))
@@ -140,10 +141,10 @@ fn asked(
         "copy_path" => told(notes::copied(&from, &to)?),
         "create_folder" => told(notes::folder_made(&path)?),
         "fresh_folder" => told(notes::fresh_folder_at(&path)?),
-        "delete_folder" => trash::gone_from(base, &path).map(|_| Value::Null),
         "remove_empty_folder" => told(notes::emptied(&path)?),
         "trash_item" => {
-            told(trash::binned(base, &path, args.kind, args.alone, args.arrived, was, held)?)
+            let said = trash::binned(base, &path, args.kind, args.alone, args.arrived, was, held)?;
+            told(trash::unless_held(base, said, args.held.as_ref())?)
         }
         "trash_words" => told(trash::words_kept(base, &path, &args.content)?),
         "snapshot_note" => told(history::keep_in(&history, &note, &args.content)?),
@@ -160,7 +161,6 @@ fn asked(
             let wanted = spaces::folder_name(&args.name).ok_or("no name")?;
             told(spaces::renamed(base, &was_at, &wanted)?)
         }
-        "delete_space" => trash::gone_from(base, &judged_space(base, &note)?).map(|_| Value::Null),
         "restore_trash" => told(trash::tests::restored_now(base, &args.id)?),
         _ => panic!("{command} is not in the table's words"),
     }
@@ -207,6 +207,15 @@ fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
             let mut args = step[1].clone();
             if args["was"] == "read" {
                 args["was"] = json!({ "token": token });
+            }
+            if let Some(listed) = args["held"].as_array() {
+                let top = under(&root, args["path"].as_str().expect("a folder"));
+                let stamped = listed.iter().map(|rel| {
+                    let rel = rel.as_str().expect("a name");
+                    let stamp = notes::stamp_of(&under(&top, rel)).expect("a look");
+                    (rel.to_owned(), json!(stamp.map_or(0, |stamp| stamp.modified)))
+                });
+                args["held"] = Value::Object(stamped.collect());
             }
             if args["id"] == "binned" {
                 args["id"] = binned.clone();

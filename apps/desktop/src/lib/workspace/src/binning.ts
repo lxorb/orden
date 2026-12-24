@@ -6,6 +6,7 @@ import type { FileOps } from '../../file-ops/src/api'
 import type { Entry } from '@orden/contracts'
 import { folderOf, isMarkdownPath, look, removeTaking, samePath, versionKept, within } from '../../platform/src/api'
 import { rowIds } from '../../tree/src/api'
+import type { Listing } from './undoing'
 
 interface Bins {
   readonly fileOps: FileOps
@@ -28,13 +29,8 @@ export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binnin
   const content = open && open !== onDisk ? open : onDisk
   if (content) await versionKept(path, content)
   const unread = words && content === null && !keptAway.at(path)
-  const toAccount =
-    account.signedIn &&
-    !madeHere &&
-    !unread &&
-    !(!isFolder && isPagesTarget(path)) &&
-    (await accountHolds(ws, path, isFolder))
-  const held = toAccount && isFolder ? await (await import('./undoing')).heldIn(path) : null
+  const mayHold = account.signedIn && !madeHere && !unread && !(!isFolder && isPagesTarget(path))
+  const held = mayHold ? await accountHolds(ws, path, isFolder) : null
   const gone = {
     op: 'removed',
     path,
@@ -42,34 +38,39 @@ export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binnin
     root: ws.rootHolding(path),
   } as const
   try {
-    if (toAccount) {
-      const { sync } = await import('../../sync-store/src/api')
-      const back = sync.tracked(path)?.id ?? crypto.randomUUID()
-      await ws.fileOps.doing({ ...gone, back }, async () => taking(isFolder ? 'delete_folder' : 'delete_note'))
-      if (isFolder) return held && { content: '', folder: true, ...held, back }
-      return words ? { content: content ?? '', back } : null
+    if (held && !held.listing) {
+      await ws.fileOps.doing({ ...gone, back: held.back }, async () => taking('delete_note'))
+      return words ? { content: content ?? '', back: held.back } : null
     }
-    let trashId = ''
-    await ws.fileOps.doing(gone, async () => {
-      const entry = await taking<{ id: string }>('trash_item', { kind: isFolder ? 'folder' : 'note' })
-      trashId = entry.id
-      return entry.id
+    let trashId: string | undefined
+    await ws.fileOps.doing({ ...gone, ...(held ? { back: held.back } : {}) }, async () => {
+      const sent = { kind: isFolder ? 'folder' : 'note', ...(held ? { held: held.listing } : {}) }
+      trashId = (await taking<{ id: string } | null>('trash_item', sent))?.id
+      return trashId
     })
-    return { content: content ?? '', trashId, ...(isFolder ? { folder: true } : {}) }
+    if (trashId !== undefined) return { content: content ?? '', trashId, ...(isFolder ? { folder: true } : {}) }
+    return held?.kept ? { content: '', folder: true, ...held.kept, back: held.back } : null
   } catch (error) {
     await ws.loadTree()
     throw error
   }
 }
-async function accountHolds(ws: Bins, path: string, isFolder: boolean): Promise<boolean> {
-  if (!isFolder && !isMarkdownPath(path)) return false
+interface HeldThere {
+  back: string
+  listing?: Listing
+  kept?: Pick<Kept, 'notes' | 'folders'> | null
+}
+async function accountHolds(ws: Bins, path: string, isFolder: boolean): Promise<HeldThere | null> {
+  if (!isFolder && !isMarkdownPath(path)) return null
   const root = ws.rootHolding(path)
-  if (!root) return false
+  if (!root) return null
   const { sync } = await import('../../sync-store/src/api')
-  if (account.space(sync.remoteIdFor(root))?.role !== 'owner') return false
-  if (!isFolder) return sync.holds(path)
-  const { accountHoldsAll } = await import('./undoing')
-  return accountHoldsAll(path)
+  if (account.space(sync.remoteIdFor(root))?.role !== 'owner') return null
+  const back = sync.tracked(path)?.id ?? crypto.randomUUID()
+  if (!isFolder) return (await sync.holds(path)) ? { back } : null
+  const { accountHoldsAll, heldIn } = await import('./undoing')
+  const listing = await accountHoldsAll(path)
+  return listing && { back, listing, kept: await heldIn(path) }
 }
 interface Widens {
   readonly spaces: readonly { root: string }[]

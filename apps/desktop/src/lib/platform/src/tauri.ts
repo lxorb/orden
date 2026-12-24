@@ -29,7 +29,7 @@ export const internal: {
   routed: ((command: string, args?: Record<string, unknown>) => boolean) | null
   file: ((path: string) => string | null) | null
 } = { routed: null, file: null }
-const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space', 'delete_space'])
+const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space'])
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isNative) return needPort('backend.web').invoke<T>(command, args)
   if (internal.routed?.(command, args) || (isDesktop && SPACE_COMMANDS.has(command))) {

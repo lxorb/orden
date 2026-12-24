@@ -221,7 +221,6 @@
     "given": { "a.md": "one" },
     "steps": [
       ["delete_note", { "path": "gone.md" }],
-      ["delete_folder", { "path": "Gone" }],
       ["remove_empty_folder", { "path": "Gone" }],
       ["trash_item", { "path": "gone.md", "kind": "note" }, { "refused": true }]
     ],
@@ -238,25 +237,36 @@
     "after": { "Notes/a.md": "one", "Nest/In/": null }
   },
   {
-    "name": "a file is no folder: neither way to delete a folder takes it",
+    "name": "a file is no folder: an empty folder's delete does not take it",
     "given": { "a.md": "one", "b.png": "two" },
-    "steps": [
-      ["remove_empty_folder", { "path": "a.md" }],
-      ["delete_folder", { "path": "a.md" }, { "refused": true }],
-      ["delete_folder", { "path": "b.png" }, { "refused": true }]
-    ],
+    "steps": [["remove_empty_folder", { "path": "a.md" }]],
     "after": { "a.md": "one", "b.png": "two" }
   },
   {
-    "name": "a folder is made with those above it, is no trouble when there, and goes with all it holds",
+    "name": "a folder is made with those above it, is no trouble when there",
     "given": { "a.md": "one", "Work/Deep/b.md": "two", "Work/c.png": "three" },
     "steps": [
       ["create_folder", { "path": "New/In" }],
       ["create_folder", { "path": "New/In" }],
-      ["create_folder", { "path": "a.md" }, { "refused": true }],
-      ["delete_folder", { "path": "Work" }]
+      ["create_folder", { "path": "a.md" }, { "refused": true }]
     ],
-    "after": { "a.md": "one", "New/In/": null }
+    "after": { "a.md": "one", "Work/Deep/b.md": "two", "Work/c.png": "three", "New/In/": null }
+  },
+  {
+    "name": "a folder goes for good when all in it was listed, and to the trash when anything was not",
+    "given": {
+      "Held/a.md": "one",
+      "Held/In/b.md": "two",
+      "Held/None/": null,
+      "Trip/a.md": "one",
+      "Trip/new.md": "two"
+    },
+    "steps": [
+      ["trash_item", { "path": "Held", "kind": "folder", "held": ["a.md", "In/", "In/b.md", "None/"] }],
+      ["trash_item", { "path": "Trip", "kind": "folder", "held": ["a.md"] }, { "kind": "folder", "name": "Trip" }]
+    ],
+    "after": {},
+    "trash": { "Trip/a.md": "one", "Trip/new.md": "two" }
   },
   {
     "name": "a move lands on nothing that is there, in itself, or beside a notebook that would take it as its paper",
@@ -393,10 +403,15 @@
       ["restore_trash", { "id": "binned" }, "Work"],
       ["restore_trash", { "id": "binned" }, { "refused": true }],
       ["trash_item", { "path": "Work/b.pdf", "kind": "note" }, { "kind": "note", "name": "b.pdf" }],
-      ["delete_folder", { "path": "Work" }],
+      ["rename_note", { "from": "Work", "to": "Away" }],
       ["restore_trash", { "id": "binned" }, "Work/b.pdf"]
     ],
-    "after": { "Work/b.pdf": "two", "Work/b.pdf.highlights.json": "[2]" }
+    "after": {
+      "Away/a.md": "new",
+      "Away/a 2.md": "one",
+      "Work/b.pdf": "two",
+      "Work/b.pdf.highlights.json": "[2]"
+    }
   },
   {
     "name": "words can be kept in the trash without a file of theirs",
@@ -586,13 +601,9 @@
       ["rename_space", { "from": "gone", "name": "Ideas" }, { "refused": true }],
       ["rename_space", { "from": "home/Trip", "name": "Trip" }, { "refused": true }],
       ["rename_space", { "from": "", "name": "Every" }, { "refused": true }],
-      ["delete_space", { "path": "home/Trip" }, { "refused": true }],
-      ["delete_space", { "path": "" }, { "refused": true }],
-      ["delete_space", { "path": "CON space" }],
-      ["delete_space", { "path": "CON space" }],
-      ["list_spaces", {}, [{ "name": "home" }, { "name": "home 2" }, { "name": "work" }]]
+      ["list_spaces", {}, [{ "name": "CON space" }, { "name": "home" }, { "name": "home 2" }, { "name": "work" }]]
     ],
-    "after": { "home/a.md": "one", "home/Trip/b.md": "two", "home 2/": null, "work/c.md": "three" }
+    "after": { "CON space/": null, "home/a.md": "one", "home/Trip/b.md": "two", "home 2/": null, "work/c.md": "three" }
   },
   {
     "name": "what was deleted out of a space goes back under the space's new name, and out of no other's",
@@ -604,7 +615,6 @@
       ["restore_trash", { "id": "binned" }, "Workshop/b.md"],
       ["trash_item", { "path": "Job/In/a.md", "kind": "note" }, { "kind": "note", "name": "a.md" }],
       ["rename_space", { "from": ".trash", "name": "Bin" }, { "refused": true }],
-      ["delete_space", { "path": ".trash" }, { "refused": true }],
       ["rename_space", { "from": "Job", "name": "Ideas" }, { "name": "Ideas" }],
       ["restore_trash", { "id": "binned" }, "Ideas/In/a.md"]
     ],

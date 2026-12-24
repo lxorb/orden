@@ -147,7 +147,6 @@ export class Disk {
         return undefined
       }
       case 'delete_note':
-      case 'delete_folder':
       case 'remove_empty_folder': {
         if (args.was !== undefined && args.was !== null && this.overWas(path, args.was) === 'changed') return 'changed'
         const at = this.spelled(path) ?? path
@@ -163,10 +162,12 @@ export class Disk {
         const id = `trash-${this.trash.size + 1}`
         const files = [...this.files].filter(([one]) => this.under(one, at))
         const folders = [...this.folders].filter((one) => this.under(one, at))
-        this.trash.set(id, { path: at, files, folders })
+        const listed = args.held as Record<string, number> | undefined
+        const whole = listed && files.every(([one]) => one.slice(at.length + 1) in listed)
+        if (!whole) this.trash.set(id, { path: at, files, folders })
         for (const [one] of files) this.files.delete(one)
         for (const one of folders) this.folders.delete(one)
-        return { id }
+        return whole ? null : { id }
       }
       case 'list_trash':
         return [...this.trash].map(([id, kept]) => ({ id, from: kept.path }))

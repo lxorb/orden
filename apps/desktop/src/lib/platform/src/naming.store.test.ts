@@ -68,7 +68,7 @@ vi.mock('./tauri', () => ({
   isNative: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = text(args?.path)
-    sent.push(`${command} ${path || text(args?.from)}`)
+    sent.push(`${command}${args?.held ? ' held' : ''} ${path || text(args?.from ?? args?.id)}`)
     switch (command) {
       case 'read_note': {
         if (locked.has(path)) throw new Error(`could not read ${path}: stream did not contain valid UTF-8`)
@@ -141,18 +141,14 @@ vi.mock('./tauri', () => ({
         files.delete(path)
         if (path.endsWith('.pages')) files.delete(`${path}.pdf`)
         return undefined
-      case 'delete_folder':
-        for (const one of [...files.keys()]) if (one.startsWith(`${path}/`)) files.delete(one)
-        for (const one of [...folders]) {
-          if (one === path || one.startsWith(`${path}/`)) folders.delete(one)
-        }
-        return undefined
       case 'trash_item': {
         const under = (one: string) => one === path || one.startsWith(`${path}/`)
+        const listed = args?.held as Record<string, number> | undefined
+        const whole = listed && [...files.keys()].every((one) => !under(one) || one.slice(path.length + 1) in listed)
         for (const one of [...files.keys()]) if (under(one)) files.delete(one)
         if (path.endsWith('.pages')) files.delete(`${path}.pdf`)
         for (const one of [...folders]) if (under(one)) folders.delete(one)
-        return { id: `trash-${path}` }
+        return whole ? null : { id: `trash-${path}` }
       }
       case 'same_pdf': {
         const words = outside.get(text(args?.from))
@@ -1056,7 +1052,6 @@ describe('signed in', () => {
     sent.length = 0
     await workspace.undoFileAction()
     expect(sent).toContain('trash_item /space/Trip copy')
-    expect(sent).not.toContain('delete_folder /space/Trip copy')
   })
   test('and a picture dropped in and taken back goes there too', async () => {
     vi.spyOn(sync, 'remoteIdFor').mockReturnValue('remote')
@@ -1079,13 +1074,21 @@ describe('signed in', () => {
   test('a folder deleted in a space on no account goes to the trash', async () => {
     await workspace.remove('/space/Work', true)
     expect(sent).toContain('trash_item /space/Work')
-    expect(sent).not.toContain('delete_folder /space/Work')
   })
   test('but one in a space on the account goes to the account', async () => {
     vi.spyOn(sync, 'remoteIdFor').mockReturnValue('remote')
     vi.spyOn(sync, 'holds').mockResolvedValue(true)
     await workspace.remove('/space/Work', true)
-    expect(sent).toContain('delete_folder /space/Work')
+    expect(sent).toContain('trash_item held /space/Work')
+  })
+  test('and what another program puts in it once the account was asked about it can be had back (lxorb/orden-issues#2999)', async () => {
+    vi.spyOn(sync, 'remoteIdFor').mockReturnValue('remote')
+    vi.spyOn(sync, 'holds').mockImplementation(() => {
+      files.set('/space/Work/theirs.pdf', '%PDF')
+      return Promise.resolve(true)
+    })
+    await workspace.remove('/space/Work', true)
+    expect(workspace.undone.last).toMatchObject({ kind: 'delete', trashId: 'trash-/space/Work' })
   })
   test('a folder holding a dotfile goes to the trash', async () => {
     vi.spyOn(sync, 'remoteIdFor').mockReturnValue('remote')
@@ -1097,7 +1100,6 @@ describe('signed in', () => {
     sent.length = 0
     await workspace.remove('/space/Project', true)
     expect(sent).toContain('trash_item /space/Project')
-    expect(sent).not.toContain('delete_folder /space/Project')
   })
   test('a paper the account was never handed goes to the trash', async () => {
     vi.spyOn(sync, 'remoteIdFor').mockReturnValue('remote')
@@ -1116,6 +1118,5 @@ describe('signed in', () => {
     sent.length = 0
     await workspace.remove('/space/Work', true)
     expect(sent).toContain('trash_item /space/Work')
-    expect(sent).not.toContain('delete_folder /space/Work')
   })
 })

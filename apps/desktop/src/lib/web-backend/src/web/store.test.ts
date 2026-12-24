@@ -13,7 +13,7 @@ test('a whole store is read in slices of a bounded size, in order, stopping at t
   expect(read.mock.calls.map(([, most]) => most)).toEqual([500, 500, 500])
   expect((await own.stats()).map((row) => row.path)).toEqual([...paths, '/Bigger/one.md'])
   read.mockRestore()
-  await Promise.all([own.remove('/Big'), own.remove('/Bigger')])
+  await own.drop('/Bigger/one.md', paths)
 })
 describe('a file written over', () => {
   test('keeps the day it was made', async () => {

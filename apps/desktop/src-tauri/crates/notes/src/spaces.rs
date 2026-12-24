@@ -6,9 +6,8 @@ use std::path::Path;
 use tauri::AppHandle;
 
 use crate::notes::{move_entry, respelled};
-use crate::trash::folder_deleted;
 use orden_base::letters::within;
-use orden_base::paths::{self, a_space, cannot, is_reserved, judged_space, same_entry};
+use orden_base::paths::{self, cannot, is_reserved, judged_space, same_entry};
 use orden_base::trees::trees_of;
 
 const MAX_NAME: usize = 64;
@@ -77,11 +76,6 @@ pub(crate) fn renamed(base: &Path, from: &str, wanted: &str) -> Result<Space, St
         crate::trash::space_renamed(base, &source, &target);
     }
     Ok(space_at(&target))
-}
-#[tauri::command]
-pub async fn delete_space(app: AppHandle, path: String) -> Result<(), String> {
-    let (trees, base) = (trees_of(&app, &[&path]), paths::spaces_dir(&app)?);
-    folder_deleted(trees, base, move || a_space(&app, &path)).await
 }
 fn space_at(path: &Path) -> Space {
     Space {

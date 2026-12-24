@@ -298,7 +298,9 @@ describe("a kept space's working folder", () => {
     await folder.copy('Last', 'Copy')
     await idle(mirror)
     expect(disk.inside()).toMatchObject({ 'Last/Plan.md': 'plan', 'Last/Deep/Idea.md': 'idea', 'Copy/Plan.md': 'plan' })
-    await folder.removeFolder('Last', false)
+    const at = async (rel: string) => (await folder.at(`Last/${rel}`))?.modified ?? 0
+    const held = { 'Plan.md': await at('Plan.md'), 'Deep/': 0, 'Deep/Idea.md': await at('Deep/Idea.md') }
+    expect(await folder.removeFolder('Last', held)).toBe(true)
     await idle(mirror)
     expect([...disk.files.keys()].sort()).toEqual(['Copy/Deep/Idea.md', 'Copy/Plan.md', 'Z.md'])
   })

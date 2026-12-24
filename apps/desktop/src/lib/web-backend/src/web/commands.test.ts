@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Entry } from '@orden/contracts'
 import type { SpaceLinks } from '@orden/scan/note'
 import { indexed } from '@orden/scan/indexed'
 import { saved } from '../../../../../test/look'
@@ -39,6 +40,15 @@ const rename = (from: string, to: string, more = {}) => webInvoke('rename_note',
 const copy = (from: string, to: string) => webInvoke('copy_path', { from, to })
 const trash = (path: string, kind = 'note', more = {}) =>
   webInvoke<{ id: string }>('trash_item', { path, kind, ...more })
+async function goneForGood(path: string, kind: string) {
+  const options = { papers: true, every: true, showHidden: true }
+  const under = (one: Entry): Entry[] => one.children.flatMap((child) => [child, ...under(child)])
+  const listed = under(await webInvoke<Entry>('read_tree', { root: path, options }))
+  const named = ({ path: at, is_dir }: Entry) => `${at.slice(path.length + 1)}${is_dir ? '/' : ''}`
+  expect(
+    await trash(path, kind, { held: Object.fromEntries(listed.map((one) => [named(one), one.modified])) }),
+  ).toBeNull()
+}
 const restore = (id: string) => webInvoke<string>('restore_trash', { id })
 const binned = async () => (await webInvoke<{ from: string }[]>('list_trash')).map((one) => one.from).sort()
 const highlight = (path: string, content: string) => webInvoke('write_highlights', { path, content })
@@ -103,7 +113,7 @@ describe('every act on the files is one step', () => {
     'a folder copied': () => copy('/Notes/Med', '/Notes/Again'),
     'a folder deleted': () => trash('/Notes/Med', 'folder'),
     'a notebook deleted': () => trash('/Notes/Talk.pages'),
-    'a folder removed': () => webInvoke('delete_folder', { path: '/Notes/Med' }),
+    'a folder removed': () => goneForGood('/Notes/Med', 'folder'),
     'a space renamed': () => webInvoke('rename_space', { from: '/Notes', name: 'Ideas' }),
     'words over bytes': () => webInvoke('write_bytes', { path: '/Notes/odd.md', base64: btoa('words') }),
     'a file put back': async () => restore((await webInvoke<{ id: string }[]>('list_trash'))[0]?.id ?? ''),
@@ -286,7 +296,7 @@ describe('spaces', () => {
     ['deleted', () => webInvoke('delete_note', { path: '/Notes/In/Read me.md' })],
     ['let go', () => webInvoke('let_go_note', { path: '/Notes/In/Read me.md' })],
     ['moved to another space', () => rename('/Notes/In/Read me.md', '/Work/Read me.md')],
-    ['deleted with its folder', () => webInvoke('delete_folder', { path: '/Notes/In' })],
+    ['deleted with its folder', () => goneForGood('/Notes/In', 'folder')],
   ])(
     'stay when their last note is %s, the first one of a browser too, until they are deleted themselves (lxorb/orden-issues#2552)',
     async (_how, going) => {
@@ -296,7 +306,7 @@ describe('spaces', () => {
       expect(await names()).toContain('/Notes')
       expect(id).toBeTypeOf('string')
       expect(await webInvoke('root_identity', { path: '/Notes' })).toBe(id)
-      await webInvoke('delete_space', { path: '/Notes' })
+      await goneForGood('/Notes', 'space')
       expect(await names()).not.toContain('/Notes')
       expect(await webInvoke('root_identity', { path: '/Notes' })).toBeNull()
     },
@@ -339,7 +349,6 @@ describe('spaces', () => {
       () => rename('/Notes', '/Overview'),
       () => rename('/Notes/Work', '/Work'),
       () => copy('/Notes/Work', '/Work'),
-      () => webInvoke('delete_folder', { path: '/Notes' }),
       () => webInvoke('remove_empty_folder', { path: '/Notes' }),
       () => trash('/Notes', 'folder'),
     ])
@@ -553,7 +562,7 @@ describe('reading a whole space for the link index', () => {
     expect(await kept()).toEqual(['/Notes/Locked.md', '/Notes/Plan.md'])
     await write('/Notes/Locked.md', 'sealed')
     expect(await kept()).toEqual(['/Notes/Plan.md'])
-    await webInvoke('delete_space', { path: '/Notes' })
+    await goneForGood('/Notes', 'space')
     expect(await kept()).toEqual([])
   })
   test('waits for no cache that does not answer, neither with a save nor with what the notes say', async () => {
@@ -691,7 +700,7 @@ describe('a note kept away', () => {
       expect(Object.keys(await held('/Notes'))).toEqual(
         online ? ['/Notes/Idea.md', '/Notes/Plan.md'] : ['/Notes/Idea.md'],
       )
-      await webInvoke('delete_space', { path: '/Notes' })
+      await goneForGood('/Notes', 'space')
     }
     away(false)
     await trash('/Notes', 'space')

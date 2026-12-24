@@ -79,7 +79,7 @@ function workspace(...names: string[]) {
 disk.put('/spaces', null)
 afterEach(async () => {
   for (const { path } of await call<{ path: string }[]>('list_spaces')) {
-    if (path.includes('/.orden/')) await call('delete_space', { path })
+    if (path.includes('/.orden/')) await call('trash_item', { path, kind: 'space' })
   }
   disk.clear()
   disk.put('/spaces', null)
@@ -188,11 +188,11 @@ describe('a new space', () => {
   test('the disk would not delete is still open, its notes read and written', async () => {
     await made('Stays')
     await put(`${kept('Stays')}/Plan.md`, 'ship it')
-    for (const command of ['delete_space', 'trash_item']) {
-      const refused = failing(
-        (asked, path) => path === '/spaces/.orden/Stays' && /^(delete_folder|trash_item)$/.test(asked),
-      )
-      const going = disk.during(refused, () => call(command, { path: kept('Stays'), kind: 'space' }))
+    const { modified } = await call<{ modified: number }>('file_stamp', { path: `${kept('Stays')}/Plan.md` })
+    for (const held of [undefined, { 'Plan.md': modified }]) {
+      const how = held ? 'delete_folder' : 'trash_item'
+      const refused = failing((asked, path) => path === '/spaces/.orden/Stays' && asked === how)
+      const going = disk.during(refused, () => call('trash_item', { path: kept('Stays'), kind: 'space', held }))
       await expect(going).rejects.toThrow('in use')
       expect(await read(`${kept('Stays')}/Plan.md`)).toBe('ship it')
     }
@@ -206,7 +206,6 @@ describe('a new space', () => {
       ['rename_note', { from: path, to: '/spaces/.orden/Notes/Overview' }],
       ['rename_note', { from: `${path}/Notes.md`, to: '/spaces/.orden/Notes/Notes.md' }],
       ['rename_note', { from: `${path}/Notes.md`, to: '/spaces/Disk/../Notes.md' }],
-      ['delete_folder', { path }],
       ['remove_empty_folder', { path }],
       ['trash_item', { path, kind: 'folder' }],
     ] as const) {
@@ -266,7 +265,7 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
   test('is not written over when a space is removed, and the space stays', async () => {
     await moved()
     disk.put('/spaces/.orden/.retired', odd)
-    await expect(call('delete_space', { path: kept('Notes') })).rejects.toThrow('will not read')
+    await expect(call('trash_item', { path: kept('Notes'), kind: 'space' })).rejects.toThrow('will not read')
     expect(disk.files.get('/spaces/.orden/.retired')).toBe(odd)
     expect(await keeps('Notes')).toEqual({ 'Plan.md': 'ship it' })
     disk.files.delete('/spaces/.orden/.retired')
@@ -480,7 +479,7 @@ describe('a folder moved in as a kept space', () => {
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: kept('Notes') }])
     await convertAll(ws)
     expect(said).toHaveLength(1)
-    await call('delete_space', { path: kept('Notes') })
+    await call('trash_item', { path: kept('Notes'), kind: 'space' })
     expect(await call('list_spaces')).toEqual([])
   })
   test('has notes that read the same before and after, the addresses of their pictures too', async () => {

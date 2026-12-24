@@ -1,6 +1,6 @@
 import type { Entry, Invoke } from '@orden/contracts'
 import { joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
-import type { Trashed } from '../web/store'
+import type { Listing, Trashed } from '../web/store'
 import type { Piece } from './folder'
 import { type Mounted, mountOf, mounts, PATH_ARGS, rootAt, TRASH_COMMANDS } from './roots'
 
@@ -57,8 +57,8 @@ export async function internalInvoke<T>(command: string, args: Record<string, un
   const own = [args.from, args.path].find((path): path is string => typeof path === 'string' && rootAt(path) !== null)
   if (own !== undefined) {
     if (command === 'rename_space') return (await spaces()).renameKept(own, String(args.name)) as T
-    const binned = command === 'trash_item' && args.kind === 'space' && (args.was ?? null) === null
-    if (binned || command === 'delete_space') return (await spaces()).removeKept(own, !binned) as T
+    if (command === 'trash_item' && args.kind === 'space' && (args.was ?? null) === null)
+      return (await spaces()).removeKept(own, args.held as Listing | undefined) as T
   }
   const inWeb: Record<string, unknown> = { ...args }
   const named = new Set<Mounted | null>()
@@ -101,8 +101,8 @@ export async function internalInvoke<T>(command: string, args: Record<string, un
       return outOf(mount, await web<string>(command, inWeb)) as T
     case 'trash_item':
     case 'trash_words': {
-      const entry = await web<Trashed | 'changed'>(command, inWeb)
-      return (entry === 'changed' ? entry : { ...entry, from: outOf(mount, entry.from) }) as T
+      const entry = await web<Trashed | 'changed' | null>(command, inWeb)
+      return (entry === 'changed' || entry === null ? entry : { ...entry, from: outOf(mount, entry.from) }) as T
     }
     default:
       return web<T>(command, inWeb)

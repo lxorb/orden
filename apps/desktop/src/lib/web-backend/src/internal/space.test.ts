@@ -132,7 +132,8 @@ describe('a space Orden keeps, through the file commands', () => {
     await webInvoke('copy_path', { from: `${WEB}/Work`, to: `${WEB}/Copy` })
     expect(await keyAt(folder, 'Copy/Plan.md')).not.toBe(await keyAt(folder, 'Work/Plan.md'))
     expect((await folder.at('Copy/Empty'))?.key).toBeNull()
-    await webInvoke('delete_folder', { path: `${WEB}/Work` })
+    const held = { 'Plan.md': (await folder.at('Work/Plan.md'))?.modified, 'Empty/': 0 }
+    expect(await webInvoke('trash_item', { path: `${WEB}/Work`, kind: 'folder', held })).toBeNull()
     expect((await folder.list()).map((one) => one.path)).toEqual(['Copy', 'Copy/Empty', 'Copy/Plan.md'])
     expect([bytes.blobs.size, await folder.readText('Copy/Plan.md')]).toEqual([1, 'ship it'])
   })

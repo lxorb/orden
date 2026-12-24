@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR_STR};
@@ -48,16 +48,19 @@ pub async fn trash_item(
     alone: Option<bool>,
     arrived: Option<bool>,
     was: Option<Was>,
-) -> Result<Wrote<TrashEntry>, String> {
+    held: Option<Listing>,
+) -> Result<Wrote<Option<TrashEntry>>, String> {
     if !KINDS.contains(&kind.as_str()) {
         return Err(format!("{kind} is not something Orden can delete"));
     }
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<Wrote<TrashEntry>, String> {
+        .held_off(move || -> Result<Wrote<Option<TrashEntry>>, String> {
             let place = if kind == "space" { in_spaces } else { below_spaces };
-            let source = place(&app, &path)?;
+            let (base, source) = (spaces_dir(&app)?, place(&app, &path)?);
             let (alone, arrived) = (alone == Some(true), arrived == Some(true));
-            binned(&spaces_dir(&app)?, &source, kind, alone, arrived, was.as_ref(), held)
+            let said =
+                binned(&base, &source, kind, alone, arrived, was.as_ref(), crate::notes::held)?;
+            unless_held(&base, said, held.as_ref())
         })
         .await
 }
@@ -98,6 +101,41 @@ pub fn binned(
         Some(aside) => put_back(aside, source, &error),
         None => error,
     })
+}
+pub type Listing = BTreeMap<String, u64>;
+pub(crate) fn unless_held(
+    base: &Path,
+    said: Wrote<TrashEntry>,
+    held: Option<&Listing>,
+) -> Result<Wrote<Option<TrashEntry>>, String> {
+    let entry = match said {
+        Wrote::Landed(entry) => entry,
+        Wrote::Changed => return Ok(Wrote::Changed),
+    };
+    let dir = trash_in(base)?;
+    let slot = dir.join(&entry.id);
+    if !held.is_some_and(|held| lists_all(&slot.join(&entry.name), "", held)) {
+        return Ok(Wrote::Landed(Some(entry)));
+    }
+    let Ok(Some(going)) = gone_from(base, &slot) else {
+        return Ok(Wrote::Landed(Some(entry)));
+    };
+    drop(spawn(off_the_runtime(move || delete(going))));
+    let _ = forgotten(&dir, &[entry.id]);
+    Ok(Wrote::Landed(None))
+}
+fn lists_all(folder: &Path, above: &str, listing: &Listing) -> bool {
+    let listed = |one: fs::DirEntry| {
+        let name = format!("{above}{}", one.file_name().to_string_lossy());
+        one.metadata().is_ok_and(|meta| {
+            if !meta.is_dir() {
+                return listing.get(&name) == Some(&clock::of(meta.modified().ok()));
+            }
+            let inside = format!("{name}/");
+            listing.contains_key(&inside) && lists_all(&one.path(), &inside, listing)
+        })
+    };
+    fs::read_dir(folder).is_ok_and(|mut all| all.all(|one| one.is_ok_and(listed)))
 }
 fn entry_for(from: String, name: String, kind: String, alone: bool, arrived: bool) -> TrashEntry {
     TrashEntry { id: new_id(), kind, name, from, trashed_at: clock::now(), apart: alone, arrived }
@@ -680,6 +718,38 @@ pub(crate) mod tests {
             });
             assert!(cut.is_err());
             assert_eq!((shown(&trash).expect("a list").len() == 1, file.exists()), (moved, !moved));
+        }
+    }
+    #[test]
+    fn a_folder_goes_for_good_only_as_it_was_listed() {
+        for meanwhile in [None, Some("In/new.md"), Some("In/a.md"), Some("More")] {
+            let dir = tempfile::tempdir().expect("a temp folder");
+            let (base, note) = (dir.path(), dir.path().join("Trip/In/a.md"));
+            std::fs::create_dir_all(base.join("Trip/In")).expect("a folder");
+            orden_base::paths::put(&note, "words").expect("a note");
+            let at = crate::notes::stamp_of(&note).expect("a look").expect("a stamp").modified;
+            let held = [("In/".to_owned(), 0), ("In/a.md".to_owned(), at)].into();
+            match meanwhile {
+                Some("More") => std::fs::create_dir(base.join("Trip/More")).expect("a folder"),
+                Some(name) => {
+                    while orden_base::clock::now() <= at {
+                        std::thread::yield_now();
+                    }
+                    orden_base::paths::put(base.join("Trip").join(name), "theirs").expect("theirs");
+                }
+                None => {}
+            }
+            let source = base.join("Trip");
+            let kind = "folder".to_owned();
+            let said = super::binned(base, &source, kind, false, false, None, crate::notes::held)
+                .and_then(|said| super::unless_held(base, said, Some(&held)));
+            let Ok(crate::notes::Wrote::Landed(entry)) = said else { panic!("not deleted") };
+            assert_eq!(entry.is_some(), meanwhile.is_some(), "{meanwhile:?}");
+            assert_eq!(
+                shown(&base.join(".trash")).expect("a list").len(),
+                usize::from(entry.is_some())
+            );
+            assert!(!source.exists());
         }
     }
     #[test]

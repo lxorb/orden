@@ -62,6 +62,7 @@ async function filesUnder(invoke: Invoke, root: string): Promise<Files> {
   await walk(await invoke<Listed>('read_tree', { root, options }))
   return out
 }
+const STAMP: Step[0] = 'file_stamp'
 const FIELDS = new Set(['token', 'id', 'from', 'path', 'trashedAt', 'taken_at', 'modified', 'created'])
 const lines = (folder: Listed, root: string): string[] =>
   folder.children.flatMap((one) => [
@@ -84,7 +85,15 @@ async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
   let id: unknown
   let versions: { path: string }[] = []
   for (const [command, args, answer = null] of steps) {
+    const stamped = async (rel: string): Promise<[string, number]> => {
+      const path = `${root}/${String(args.path)}/${rel}`
+      const stamp = await invoke<{ modified: number } | null>(STAMP, { path })
+      return [rel, stamp?.modified ?? 0]
+    }
+    const names = Array.isArray(args.held) ? args.held.map(String) : []
+    const held = Object.fromEntries(await Promise.all(names.map(stamped)))
     const sent = Object.entries(args).map(([key, value]) => {
+      if (key === 'held') return [key, held]
       if (Array.isArray(value)) return [key, String(value[0]).repeat(Number(value[1]))]
       if (key === 'path' && typeof value === 'number') return [key, versions[value]?.path]
       if (PATHS.has(key) && command !== 'read_theme') return [key, `${root}/${String(value)}`]

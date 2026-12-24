@@ -61,7 +61,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     stamp: (path, modified, created) => folder.stamp(inSpace(path), modified, created),
     move: (from, to, beside) => whether(from, () => folder.move(inSpace(from), inSpace(to), beside)),
     copy: (from, to, beside) => whether(from, () => folder.copy(inSpace(from), inSpace(to), beside)),
-    remove: (path, empty = false) => folder.removeFolder(inSpace(path), empty),
+    remove: (path, listing) => folder.removeFolder(inSpace(path), listing),
     holds: (path) => folder.holds(inSpace(path)),
     stats: async (from) =>
       (await listing(from)).map(({ path, entry: { key, modified, made, size } }) => ({

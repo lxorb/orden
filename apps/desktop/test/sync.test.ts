@@ -107,9 +107,9 @@ const fake = vi.hoisted(() => {
       list_snapshots: () => [],
     }
     if (/^(delete|trash)_/.test(command)) {
-      remote.local.push(`${command} ${path}`)
+      remote.local.push(`${command}${args.held ? ' held' : ''} ${path}`)
       for (const key of [path, ...under(path)]) disk.delete(key)
-      return { id: `trash-${path}` } as T
+      return (args.held ? null : { id: `trash-${path}` }) as T
     }
     return answers[command]?.() as T
   }
@@ -420,7 +420,7 @@ describe('a space', () => {
   test('whose folder is gone is left alone rather than read as every note deleted', async () => {
     accountHolds('Account', { 'Hello.md': HELLO })
     await inStep()
-    await fake.invoke('delete_space', { path: '/Account' })
+    await fake.invoke('trash_item', { path: '/Account', kind: 'space' })
     holdSpaces()
     await sync.first?.run()
     expect(remote.calls).toEqual([])
@@ -774,7 +774,7 @@ describe('what the account holds of a file', () => {
     ['trash_item', 'a.md', true, a, a, {}, 'write'],
     ['trash_item', 'p.pdf', true, { 'p.pdf': '%PDF' }, {}, { 'p.pdf': ['%PDF', 0] }],
     ['trash_item', 'p.pdf', false, { 'p.pdf': '%PDF highlighted offline' }, {}, { 'p.pdf': ['%PDF', 1] }],
-    ['delete_folder', 'Work', null, { ...work, 'Work/In/b.md': '# b' }, { ...work, 'Work/In/b.md': '# b' }],
+    ['trash_item held', 'Work', null, { ...work, 'Work/In/b.md': '# b' }, { ...work, 'Work/In/b.md': '# b' }],
     ['trash_item', 'Work', null, work, work, {}, 'write'],
     ['trash_item', 'Work', null, { 'Work/a.md': '# a\nwritten offline' }, work],
     ['trash_item', 'Work', null, { ...work, ...paper }, work, { 'Work/paper.pdf': ['%PDF', 0] }],

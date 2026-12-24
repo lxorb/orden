@@ -2,7 +2,7 @@ import { type Read, type Was, wasOf } from '@orden/contracts'
 import type { SpaceChange } from '../../../crate/src/api'
 import { stands, type Windows } from '../../../platform/src/api'
 import { nameKey } from '@orden/sync-core'
-import type { Trashed } from '../web/store'
+import type { Listing, Trashed } from '../web/store'
 import { changesBetween, idOf, type InternalEntry, type Named, parentsOf } from './difference'
 
 interface Under extends Named {
@@ -58,6 +58,8 @@ const endingOf = (path: string) => /[^/](\.[a-z0-9]{1,8})$/i.exec(path)?.[1]?.to
 const rekeyed = (key: string, mark: string, path: string) => `${idOf(key) ?? key}~${mark}${endingOf(path)}`
 export const movedChange = (one: SpaceChange, at: (path: string) => string): SpaceChange =>
   one.kind === 'renamed' ? { ...one, path: at(one.path), from: at(one.from) } : { ...one, path: at(one.path) }
+const inListing = (listing: Listing, rel: string, { key, modified }: InternalEntry): boolean =>
+  key ? listing[rel] === modified : Object.hasOwn(listing, `${rel}/`)
 const encoder = new TextEncoder()
 const MOST_TRIES = 20
 function readIndex(slot: Read): Written | 'torn' | 'foreign' | null {
@@ -480,13 +482,16 @@ export class InternalFolder {
       return true
     })
   }
-  async removeFolder(path: string, empty: boolean): Promise<boolean> {
+  async holdsOnly(listing: Listing): Promise<boolean> {
+    await this.fresh()
+    return [...this.paths.values()].every(({ path, entry }) => inListing(listing, path, entry))
+  }
+  async removeFolder(path: string, listing: Listing): Promise<boolean> {
     let filled = false
     await this.change(() => {
       const there = this.atNow(path)
-      if (there?.key && !empty) throw new Error(`${path} is not a folder`)
       const going = there?.key ? [] : this.under(path)
-      filled = empty && going.length > 1
+      filled = !going.every(({ top, rest, entry }) => top || inListing(listing, rest.slice(1), entry))
       if (filled || !going.length) return false
       this.forget(going)
       return true

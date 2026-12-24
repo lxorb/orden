@@ -5,7 +5,7 @@ const sent: string[] = []
 let trees = new Map<string, unknown>()
 vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
-    sent.push(command)
+    sent.push(args?.held ? `${command} but for ${Object.keys(args.held).join(' ')}` : command)
     if (command === 'read_tree') return Promise.resolve(trees.get(String(args?.root)) ?? null)
     if (command === 'trash_item') return Promise.resolve({ id: 't1' })
     return Promise.resolve('')
@@ -62,41 +62,35 @@ beforeEach(() => {
 describe('a space of your own deleted signed in', () => {
   test('that the account holds whole is left to the account', async () => {
     await deleteSpace(store(), 'w')
-    expect(sent).toContain('delete_space')
-    expect(sent).not.toContain('trash_item')
+    expect(sent).toContain('trash_item but for a.md')
   })
   test('with a note not pushed yet goes to this device’s trash', async () => {
     unpushed.add('/s/Work/a.md')
     await deleteSpace(store(), 'w')
     expect(sent).toContain('trash_item')
-    expect(sent).not.toContain('delete_space')
   })
   test('with a dotfile in it goes to this device’s trash', async () => {
     trees.set('/s/Work', at('/s/Work', [at('/s/Work/a.md'), at('/s/Work/.git', [at('/s/Work/.git/HEAD')])]))
     await deleteSpace(store(), 'w')
     expect(sent).toContain('trash_item')
-    expect(sent).not.toContain('delete_space')
   })
   test('never pushed, so the account has no id for it, goes to this device’s trash', async () => {
     remote.clear()
     await deleteSpace(store(), 'w')
     expect(sent).toContain('trash_item')
-    expect(sent).not.toContain('delete_space')
   })
 })
 test('a space somebody else owns goes to this device’s trash', async () => {
   account.spaces = [{ id: 'r1', role: 'writer' }]
   await deleteSpace(store(), 'w')
   expect(sent).toContain('trash_item')
-  expect(sent).not.toContain('delete_space')
 })
 describe('a space deleted to keep, as another device does when the account deleted it', () => {
   test('that the account has in its Recently deleted and holds whole leaves no second copy here', async () => {
     account.spaces = []
     account.deletedSpaces = ['r1']
     await deleteSpace(store(), 'w', true)
-    expect(sent).toContain('delete_space')
-    expect(sent).not.toContain('trash_item')
+    expect(sent).toContain('trash_item but for a.md')
   })
   test('with a note not pushed yet goes to this device’s trash, so nothing is lost', async () => {
     account.spaces = []
@@ -104,11 +98,9 @@ describe('a space deleted to keep, as another device does when the account delet
     unpushed = new Set(['/s/Work/a.md'])
     await deleteSpace(store(), 'w', true)
     expect(sent).toContain('trash_item')
-    expect(sent).not.toContain('delete_space')
   })
   test('that the account still holds goes to this device’s trash as before', async () => {
     await deleteSpace(store(), 'w', true)
     expect(sent).toContain('trash_item')
-    expect(sent).not.toContain('delete_space')
   })
 })

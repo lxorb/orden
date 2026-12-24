@@ -81,7 +81,8 @@ test('of an account that is not here only what it has not been told stays, and o
   localStorage.setItem('orden:protected-crossing', JSON.stringify({ 1: { root: '/Later', at: 'd.md', versions } }))
   for (const path of LOCKED) await version(path)
   await invoke('trash_item', { path: '/Binned', kind: 'space' })
-  await invoke('delete_space', { path: '/Gone' })
+  const { modified } = await invoke<{ modified: number }>('file_stamp', { path: '/Gone/b.md' })
+  await invoke('trash_item', { path: '/Gone', kind: 'space', held: { 'b.md': modified } })
   const VERSIONS = [...PATHS, ...LOCKED]
   const scans = { 'orden-scans/notes': ['/Here/a.md'] }
   await keepOnlyOwed(isIn('ben'))

@@ -39,6 +39,7 @@ import {
   lookAt,
   everyRows,
   type Held,
+  type Listing,
   meta,
   type Row,
   type Rows,
@@ -204,6 +205,13 @@ async function trashItem(
   if (entry) return entry
   if (seen) return 'changed'
   throw new Error('nothing is there')
+}
+async function listedGone(path: string, listing: Listing): Promise<boolean> {
+  const source = deletable(path)
+  if (!(await held(source)) || (await rowAt(source, true)) || !(await rowsAt(source).remove(source, listing)))
+    return false
+  keptAway.letGoUnder(source)
+  return true
 }
 async function restoreTrash(id: string): Promise<string> {
   for (const { trash } of everyRows()) {
@@ -403,10 +411,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const name = await madeFresh(path, path, 'next', (at) => rowsAt(at).mkdir(at))
     return normalise(`${parent(normalise(path))}/${name}`)
   },
-  async delete_folder({ path }) {
-    await rowsAt(path).remove(inASpace(path))
-  },
-  remove_empty_folder: async ({ path }) => ((await rowsAt(path).remove(inASpace(path), true)) ? null : 'filled'),
+  remove_empty_folder: async ({ path }) => ((await rowsAt(path).remove(inASpace(path), {})) ? null : 'filled'),
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
   path_exists: there,
   file_there: there,
@@ -445,14 +450,11 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     keptAway.letGoUnder(from, path)
     return { name, path }
   },
-  async delete_space({ path }) {
-    const space = aSpace(path)
-    await rowsAt(space).remove(space)
-    keptAway.letGoUnder(space)
-  },
   look_space: ({ path }) => lookAt(aSpace(path)),
   drop_space: ({ path, look, of }) => dropSeen(aSpace(path), look, of),
-  async trash_item({ path, kind, alone, arrived, was }) {
+  async trash_item({ path, kind, alone, arrived, was, held: listing }) {
+    if (isRecord(listing) && (await listedGone(kind === 'space' ? path : inASpace(path), listing as Listing)))
+      return null
     const asked = askedOf(path, was)
     const seen = asked && (await seenAt(path, asked))
     if (seen === 'changed') return seen

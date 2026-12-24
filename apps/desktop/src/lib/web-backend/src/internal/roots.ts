@@ -48,7 +48,6 @@ export const FILE_COMMANDS = new Set([
   'copy_path',
   'create_folder',
   'fresh_folder',
-  'delete_folder',
   'remove_empty_folder',
   'read_tree',
   'path_exists',

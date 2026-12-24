@@ -683,16 +683,16 @@ describe('what the account holds of a folder', () => {
     ...more,
   })
   const A = at('/s/W/a.md')
-  test.each<[string, unknown[], boolean, object?]>([
+  test.each<[string, unknown[], object | null, object?]>([
     [
       'with every file held is held, clutter aside',
       [A, at('/s/W/In', [at('/s/W/In/b.md')]), at('/s/W/Thumbs.db')],
-      true,
+      { 'a.md': 7, 'In/': 7, 'In/b.md': 7, 'Thumbs.db': 7 },
     ],
-    ['with a note it does not hold is not', [A, at('/s/W/In', [at('/s/W/In/new.md')])], false],
-    ['with a paper deeper down is not', [A, at('/s/W/In', [at('/s/W/In/paper.pdf')])], false],
-    ['with a folder the listing did not read into is not', [A, at('/s/W/linked', [], { unlisted: true })], false],
-    ['the listing could not read into itself is not', [], false, { unlisted: true }],
+    ['with a note it does not hold is not', [A, at('/s/W/In', [at('/s/W/In/new.md')])], null],
+    ['with a paper deeper down is not', [A, at('/s/W/In', [at('/s/W/In/paper.pdf')])], null],
+    ['with a folder the listing did not read into is not', [A, at('/s/W/linked', [], { unlisted: true })], null],
+    ['the listing could not read into itself is not', [], null, { unlisted: true }],
   ])('one %s', async (_which, children, held, more) => {
     const { sync } = await import('../../sync-store/src/api')
     const asked: HoldCheck[] = []
@@ -701,7 +701,7 @@ describe('what the account holds of a folder', () => {
       return Promise.resolve(!path.endsWith('new.md'))
     })
     trees.set('/s/W', at('/s/W', children, more))
-    expect(await accountHoldsAll('/s/W')).toBe(held)
+    expect(await accountHoldsAll('/s/W')).toEqual(held)
     holds.mockRestore()
     expect(asked.every((one) => one.modified === 7 && one.budget === asked[0]?.budget)).toBe(true)
   })

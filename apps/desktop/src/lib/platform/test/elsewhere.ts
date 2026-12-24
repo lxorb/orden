@@ -1,7 +1,6 @@
 export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
   'ends or changes a file of the person': [
     'ai_agent_call',
-    'delete_space',
     'drop_space',
     'let_go_note',
     'purge_trash',
@@ -24,6 +23,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'chatgpt_keep',
     'chatgpt_sign_out',
     'crash_report_done',
+    'delete_folder',
     'dictation_local_remove',
     'drop_after_move',
     'extensions_remove',

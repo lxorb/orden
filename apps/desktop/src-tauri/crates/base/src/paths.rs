@@ -665,6 +665,17 @@ fn judged_below(root: &Path, path: &str) -> Result<PathBuf, String> {
     }
     Ok(target)
 }
+pub fn own_folder(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
+    judged_own(&spaces_dir(app)?, path)
+}
+fn judged_own(root: &Path, path: &str) -> Result<PathBuf, String> {
+    let target = judged_below(root, path)?;
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    if name.ends_with(".orden.tmp") || lies_in(&root.join(ORDEN_DIR), &target) {
+        return Ok(target);
+    }
+    Err(format!("{path} is not Orden's own"))
+}
 pub fn not_thrown_away(spaces: &Path, path: &Path) -> bool {
     not_thrown_away_as(NAMING, spaces, path)
 }
@@ -1354,9 +1365,9 @@ mod tests {
         a_shareable_folder, at_most, copy_held, drop_held, fnv1a, folded, folder_key,
         folder_key_as, folder_named, free_spot, held_paper, highlights_of, is_base, is_canvas,
         is_markdown, is_pages, is_pdf, is_shortcut, judged, judged_as, judged_below, judged_beyond,
-        judged_space, kept_folder_named, lies, lies_as, move_held, paper_of, path_key_as, piece_of,
-        same_path, space_root, stripped_by_win32, this_computer, unspoken, upcased,
-        write_atomically, Naming, Picked, Place, ORIGIN,
+        judged_own, judged_space, kept_folder_named, lies, lies_as, move_held, paper_of,
+        path_key_as, piece_of, same_path, space_root, stripped_by_win32, this_computer, unspoken,
+        upcased, write_atomically, Naming, Picked, Place, ORIGIN,
     };
     #[cfg(unix)]
     use super::{link_to, stays_in_space, walked};
@@ -1673,6 +1684,11 @@ mod tests {
         assert!(said(&["Documents", "Orden", "Work", "Old", ".."]).is_err());
         assert!(said(&["Documents", "Orden", "Work", "Old"]).is_ok());
         assert!(said(&["Documents", "Orden", ".moving"]).is_ok());
+        let own = |one: &[&str]| judged_own(&root, &path(one).to_string_lossy()).is_ok();
+        assert!(own(&["Documents", "Orden", ".orden", ".work", "Work"]));
+        assert!(own(&["Documents", "Orden", "Work", ".1-2.orden.tmp"]));
+        assert!(!own(&["Documents", "Orden", "Work", "Old"]));
+        assert!(!own(&["Documents", "Orden", ".orden"]));
     }
     #[test]
     fn the_gate_refuses_a_path_that_climbs_out_of_the_spaces_folder() {

@@ -12,6 +12,7 @@ import {
   readDisk,
   safeName,
 } from '../../../platform/src/api'
+import type { Listing } from '../web/store'
 import { type Mounted, rootAt } from './roots'
 
 interface Space {
@@ -174,13 +175,15 @@ export async function renameKept(from: string, name: string): Promise<Space> {
   if (worked) await keepWorking(root)
   return { name: wanted, path: root }
 }
-export async function removeKept(root: string, forGood: boolean): Promise<unknown> {
+export async function removeKept(root: string, listing?: Listing): Promise<unknown> {
   const mount = keptAt(root)
   const path = mount.folder.name
   const was = fromOf.get(root)
   if (was) await addLine(RETIRED, was)
-  const gone = await handedOver(mount, () =>
-    forGood ? crate('delete_folder', { path }) : crate('trash_item', { path, kind: 'space' }),
+  const gone = await handedOver(mount, async () =>
+    listing && (await mount.folder.holdsOnly(listing))
+      ? crate('delete_folder', { path })
+      : crate('trash_item', { path, kind: 'space' }),
   )
   fromOf.delete(root)
   await (await work()).letGoWorking(path, 'gone')

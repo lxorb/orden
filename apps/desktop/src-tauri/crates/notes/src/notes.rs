@@ -14,8 +14,8 @@ use orden_base::clock;
 use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
     drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
-    named_for_every_machine, openable, opened_file, opened_to_pour, paper_in_the_way, pour_into,
-    replace_if, same_entry, slashed, spaces_dir, write_in_place, Put,
+    named_for_every_machine, openable, opened_file, opened_to_pour, own_folder, paper_in_the_way,
+    pour_into, replace_if, same_entry, slashed, spaces_dir, write_in_place, Put,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -550,7 +550,7 @@ fn new_names_judged(target: &Path) -> Result<(), String> {
 #[tauri::command]
 pub async fn delete_folder(app: AppHandle, path: String) -> Result<(), String> {
     let (trees, base) = (trees_of(&app, &[&path]), spaces_dir(&app)?);
-    let target = move || below_spaces(&app, &path);
+    let target = move || own_folder(&app, &path);
     crate::trash::folder_deleted(trees, base, target).await
 }
 #[tauri::command]

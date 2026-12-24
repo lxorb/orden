@@ -21,7 +21,6 @@ export const WRITES: Readonly<Record<string, Named>> = {
   write_note: at('path'),
   write_bytes: at('path'),
   delete_note: at('path'),
-  delete_folder: at('path'),
   rename_note: at('from', 'to'),
   copy_path: at('to'),
   create_folder: at('path'),

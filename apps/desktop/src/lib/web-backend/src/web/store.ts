@@ -1,5 +1,6 @@
 import {
   assetType,
+  basename,
   fromBase64,
   isCanvas,
   isMarkdownPath,
@@ -349,6 +350,7 @@ class Change {
   }
 }
 export type Item = Omit<Trashed, 'from'>
+export type Listing = Readonly<Record<string, number>>
 export interface Rows {
   at(path: string): Promise<Row | undefined>
   write(path: string, next: Held): Promise<void>
@@ -358,7 +360,7 @@ export interface Rows {
   stamp(path: string, modified: number, created?: number): Promise<void>
   move(from: string, to: string, beside: readonly string[]): Promise<boolean>
   copy(from: string, to: string, beside: readonly string[]): Promise<boolean>
-  remove(path: string, empty?: boolean): Promise<boolean>
+  remove(path: string, listing: Listing): Promise<boolean>
   holds(path: string): Promise<boolean>
   stats(root?: string): Promise<StatRow[]>
   learn(found: readonly Learnt[]): Promise<void>
@@ -420,16 +422,17 @@ const OWN: Rows = {
       return yield* change.carryAll(from, to, beside)
     }),
   copy: (from, to, beside) => Change.over((change) => change.carryAll(from, to, beside, true)),
-  remove: (path, empty = false) =>
+  remove: (path, listing) =>
     Change.over(function* (change) {
-      if (yield* change.stat(path)) {
-        if (empty) return true
-        throw new Error(`${path} is not a folder`)
+      if (yield* change.stat(path)) return true
+      const going = yield* change.under(path)
+      for (const one of going) {
+        const rel = one.path.slice(path.length + 1)
+        const folder = basename(rel) === KEEP ? rel.slice(0, -KEEP.length) : null
+        if (folder === null ? listing[rel] !== one.modified : folder && !Object.hasOwn(listing, folder)) return false
       }
-      const going = (yield* change.under(path)).map((one) => one.path)
-      if (empty && going.some((one) => one !== `${path}/${KEEP}`)) return false
       change.ended = path
-      yield* change.drop(going)
+      yield* change.drop(going.map((one) => one.path))
       return true
     }),
   holds: (path) => database.within('stats', 'readonly', (stats) => heldIn(stats, path)),

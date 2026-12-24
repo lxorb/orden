@@ -5,6 +5,7 @@ import { identifier, log, isRecord, samePath, invoke, windows } from '../../plat
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
+import type { Listing } from './undoing'
 import { firstShown, type HoldsSpaces, isAnothers, sameName, showSpace, tabSets } from './spaces'
 import { failed } from './notices.svelte'
 import { services } from './services'
@@ -93,20 +94,17 @@ export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false, end
   if (!space) return false
   const { sync } = await import('../../sync-store/src/api')
   const end = keep ? null : await sync.ending(space.root, await roleAsked(space.root))
-  const toAccount = account.signedIn && (await accountHoldsSpace(space.root, keep))
-  const gone = await (
-    toAccount
-      ? invoke('delete_space', { path: space.root }).then(() => ({ back: undefined }))
-      : invoke<{ id: string }>('trash_item', { path: space.root, kind: 'space' }).then((entry) => ({
-          back: entry.id,
-        }))
-  ).catch((error: unknown) => {
-    if (!keep) return refused(error)
-    log('warn', `space not deleted: ${space.root} - ${String(error)}`)
-    return null
-  })
+  const held = account.signedIn ? await accountHoldsSpace(space.root, keep) : null
+  const asked = { path: space.root, kind: 'space', ...(held ? { held } : {}) }
+  const gone = await invoke<{ id: string } | null>('trash_item', asked)
+    .then((entry) => ({ back: entry?.id }))
+    .catch((error: unknown) => {
+      if (!keep) return refused(error)
+      log('warn', `space not deleted: ${space.root} - ${String(error)}`)
+      return null
+    })
   if (!gone) return false
-  if (toAccount) leftGone(space.root)
+  if (gone.back === undefined) leftGone(space.root)
   await spaceGone(ws, space, gone.back, ended, end?.owe)
   await end?.tell()
   return true
@@ -157,12 +155,12 @@ export async function mayEndSpace(ws: HoldsSpaces, id: string): Promise<(() => v
   if (!tabs.some((tab) => tab.kind === 'terminal')) return () => undefined
   return await services().mayEnd(tabs)
 }
-async function accountHoldsSpace(root: string, deleted: boolean): Promise<boolean> {
+async function accountHoldsSpace(root: string, deleted: boolean): Promise<Listing | null> {
   const { sync } = await import('../../sync-store/src/api')
   const id = sync.remoteIdFor(root)
-  if (id === null) return false
+  if (id === null) return null
   const held = deleted ? account.deletedSpaces.includes(id) : account.space(id)?.role === 'owner'
-  if (!held) return false
+  if (!held) return null
   const { accountHoldsAll } = await import('./undoing')
   return accountHoldsAll(root)
 }
