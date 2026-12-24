@@ -91,9 +91,11 @@ export async function asDrafts(
   drafts: readonly Draft[],
   says: (path: string) => Promise<string | null>,
   spaceOf: (path: string) => string | null = () => null,
+  stands: (draft: Draft) => boolean = () => false,
 ): Promise<Draft[]> {
   const out: Draft[] = []
   for (const [at, draft] of drafts.entries()) {
+    if (stands(draft)) continue
     if (draft.path === null) {
       out.push(draft)
       continue

@@ -987,8 +987,15 @@ class Workspace {
       const waiting = await takeSessionsLeft(slot, async (drafts) => {
         const says = async (path: string) =>
           this.documents.find((one) => samePath(one.path, path))?.text ?? (await readText(path))
+        const aside = await sets()
+        await aside.wake()
+        const stands = ({ kind, doc, lent }: Draft) =>
+          !lent &&
+          this.tabs.some(
+            (tab) => unsaved(tab) && worthReopening(tab) && tab.kind === kind && tab.doc === unixLines(doc),
+          )
         const tabs = await this.tabsFrom(
-          await asDrafts(drafts, says, (path) => this.spaceIdAt(path)),
+          await asDrafts(drafts, says, (path) => this.spaceIdAt(path), stands),
           this.panes.focusedId,
         )
         const ones = new Set(
@@ -996,7 +1003,7 @@ class Workspace {
         )
         const taken = firstOnes(tabs, ones).filter((tab) => tab !== null)
         this.tabs = [...this.tabs, ...taken]
-        await (await sets()).fileAway(taken)
+        await aside.fileAway(taken)
         this.persist()
         if (!(await this.persisted)) throw new Error('no room to write them down')
       })
