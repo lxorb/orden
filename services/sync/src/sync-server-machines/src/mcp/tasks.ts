@@ -42,7 +42,7 @@ import {
   rowWords,
   viewNamed,
 } from '@orden/bases/agent'
-import { type InboxChange, inboxFits, inboxStamp, mergedInbox, newer } from '@orden/sync-core'
+import { type InboxChange, inboxFits, InboxWriter, mergedInbox } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { askedSpace, HIDDEN, hiddenPath, marked, putNote, type Space, spaceSource, wordsAt } from './tools'
 import { object, string, tool } from './tool'
@@ -267,18 +267,11 @@ function undone(subtasks: unknown[]): unknown[] {
     return held ? JSON.stringify({ ...held, done: false }) : one
   })
 }
-const STAMP = /^([0-9a-z]{9})-([0-9a-z]{4})-/
-function stampPast(now: string, held: string | undefined): string {
-  if (held === undefined || newer(now, held)) return now
-  const [, time = '0', step = '0'] = STAMP.exec(held) ?? []
-  const at = parseInt(time, 36)
-  const next = parseInt(step, 36) + 1
-  return next < 36 ** 4 ? inboxStamp(at, next, 'mcp') : inboxStamp(at + 1, 0, 'mcp')
-}
 async function keep(env: Env, userId: string, id: string, fields: Fields): Promise<void> {
   const held = await heldInbox(env, userId, id)
-  const now = inboxStamp(Date.now(), 0, 'mcp')
-  const stamps = Object.fromEntries(Object.keys(fields).map((key) => [key, stampPast(now, held?.stamps[key])]))
+  const keys = Object.keys(fields)
+  const stamp = new InboxWriter(() => Date.now()).stamp(keys.map((key) => held?.stamps[key]))
+  const stamps = Object.fromEntries(keys.map((key) => [key, stamp]))
   const change = { id, fields: fields as InboxChange['fields'], stamps }
   if (!inboxFits({ id, ...mergedInbox(held, change) })) {
     throw new Said('That would make the todo too large for a device to read. Say it in fewer words.')
