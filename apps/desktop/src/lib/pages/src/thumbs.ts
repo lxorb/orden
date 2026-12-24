@@ -2,23 +2,23 @@ import type { InkStroke, PageNode } from '@orden/markdown/canvas'
 import { overlaps, strokeBox } from '../../plane/src/api'
 import { sharpness } from '../../pdf/src/api'
 
-export interface Sheet {
+interface Sheet {
   width: number
   height: number
 }
-export interface Shelves {
+interface Shelves {
   columns: number
   cell: number
   tops: number[]
   heights: number[]
   total: number
 }
-export interface Shelf {
+interface Shelf {
   least: number
   gap: number
   edge: number
 }
-export interface Shown {
+interface Shown {
   from: number
   to: number
   above: number
@@ -44,7 +44,7 @@ export function shelvesOf(sheets: readonly Sheet[], wide: number, shelf: Shelf):
   }
   return { columns, cell, tops, heights, total: Math.max(0, y - gap) }
 }
-export interface ThumbSize {
+interface ThumbSize {
   scale: number
   tall: number
   ratio: number

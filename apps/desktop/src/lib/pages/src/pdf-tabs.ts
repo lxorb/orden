@@ -8,19 +8,9 @@ export const draftPdf: typeof import('./drafts').draftPdf = async (ws, from) => 
 export const keepPaper: typeof import('./drafts').keepPaper = async (ws, note, path) =>
   (await drafts()).keepPaper(ws, note, path)
 export const heldBy = (path: string, root: string | null): Promise<string | null> =>
-  noteHolding(path, {
-    root,
-    stands: onDisk,
-    read: (one) => readText(one),
-  })
+  noteHolding(path, { root, stands: onDisk, read: (one) => readText(one) })
 export const asItself = (path: string): Promise<string> => itself(path, pageSizes)
-export const asPageNote = (
-  path: string,
-  root: string | null,
-  move: (from: string, to: string) => Promise<void>,
-): Promise<string> => pageNote(path, turningIn(root, move))
-export const adoptBeside = (
-  path: string,
-  root: string | null,
-  move: (from: string, to: string) => Promise<void>,
-): Promise<boolean> => adopt(path, turningIn(root, move))
+export const asPageNote = (path: string, ...how: Parameters<typeof turningIn>): Promise<string> =>
+  pageNote(path, turningIn(...how))
+export const adoptBeside = (path: string, ...how: Parameters<typeof turningIn>): Promise<boolean> =>
+  adopt(path, turningIn(...how))

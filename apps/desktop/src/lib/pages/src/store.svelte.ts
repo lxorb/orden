@@ -7,7 +7,6 @@ import { type BarRoom, type KeptView, CanvasStore, type Sighted } from '../../ca
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
 import { stillness } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
-import { snapBy } from './snap'
 import type { Tab } from '../../documents/src/api'
 
 const MARGIN = 28
@@ -16,6 +15,7 @@ export const MOST_OF_A_PAGE = 0.6
 export const PEEK = 88
 const SETTLE = 420
 const SNAP_SETTLE = 200
+const SNAP_REACH = 40
 const WHEEL_SETTLE = 120
 export class PagesStore extends CanvasStore {
   constructor(tab: Tab) {
@@ -28,12 +28,6 @@ export class PagesStore extends CanvasStore {
   outline = $state.raw<readonly PdfHeading[]>([])
   outlineOf = $state<string | null>(null)
   marks = $state.raw<readonly Highlight[]>([])
-  private get chose(): boolean {
-    return this.tab.zoomChosen
-  }
-  private set chose(chosen: boolean) {
-    this.tab.zoomChosen = chosen
-  }
   paperAt(file: string, root: string | null): PaperAt {
     return { file, note: this.path, root, shared: this.tab.note.shared }
   }
@@ -47,7 +41,7 @@ export class PagesStore extends CanvasStore {
     untrack(() => {
       if (!this.framed || !this.widest) return
       const { scale, x } = this.camera
-      if (this.chose || typing) {
+      if (this.tab.zoomChosen || typing) {
         if (resized) this.stand(scale, this.line, x)
       } else if (resized || scale !== opening) this.open()
     })
@@ -60,13 +54,13 @@ export class PagesStore extends CanvasStore {
     })
   }
   private theirs() {
-    this.chose = true
+    this.tab.zoomChosen = true
     this.halt()
     this.stillZoom()
   }
   protected override get keptView(): KeptView {
     const view = { ...this.camera, height: this.tab.cameraHeight }
-    return this.chose ? { ...view, chose: true } : view
+    return this.tab.zoomChosen ? { ...view, chose: true } : view
   }
   get pages() {
     return pagesOf(this.canvas)
@@ -142,9 +136,6 @@ export class PagesStore extends CanvasStore {
   open(keepTop = true) {
     this.fitTo(this.opening, keepTop)
   }
-  fitWidth(keepTop = true) {
-    this.fitTo(this.fitted, keepTop)
-  }
   private fitTo(scale: number, keepTop: boolean) {
     if (!scale || !this.pane.height) return
     this.halt()
@@ -165,7 +156,7 @@ export class PagesStore extends CanvasStore {
     this.glideAt({ x: width / 2, y: height / 2 }, by)
   }
   glideAt(at: { x: number; y: number }, by: number, ease?: number) {
-    this.chose = true
+    this.tab.zoomChosen = true
     this.halt()
     this.zoomToward({ ...at, ...this.pane }, by, ease)
   }
@@ -202,15 +193,11 @@ export class PagesStore extends CanvasStore {
     if (!this.pane.height) return
     this.theirs()
     const wanted = clampScale(scale, PAPER_CLOSEST)
-    this.camera = this.held({
-      ...this.camera,
-      y: this.top + this.pane.height / wanted / 2,
-      scale: wanted,
-    })
+    this.camera = this.held({ ...this.camera, y: this.top + this.pane.height / wanted / 2, scale: wanted })
   }
   fitAgain() {
     this.theirs()
-    this.fitWidth()
+    this.fitTo(this.fitted, true)
   }
   addPage(after: string | null = null): number {
     if (!this.canAdd) return 0
@@ -221,12 +208,9 @@ export class PagesStore extends CanvasStore {
     const scale = this.camera.scale
     if (!this.pane.height || !scale) return false
     const rest = this.goal ?? this.camera.y
-    const by = snapBy(
-      this.pages.map((page) => page.y),
-      this.top + rest - this.camera.y + MARGIN / scale,
-      scale,
-    )
-    if (!by) return false
+    const at = this.top + rest - this.camera.y + MARGIN / scale
+    const [by] = this.pages.map((page) => page.y - at).sort((one, other) => Math.abs(one) - Math.abs(other))
+    if (!by || Math.abs(by) * scale > SNAP_REACH) return false
     this.glideDown(rest + by, SNAP_SETTLE)
     return true
   }
