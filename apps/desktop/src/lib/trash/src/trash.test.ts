@@ -13,6 +13,7 @@ interface Entry {
   name: string
   from: string
   trashedAt: number
+  arrived?: boolean
 }
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const notes = new Map<string, string>()
