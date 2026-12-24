@@ -14,7 +14,6 @@ import type { Reached } from './reach'
 export const CHAT_AWAY = 'this chat is not answering - try again'
 export const NO_SUCH_CHAT = 'no such chat'
 export const NOT_THAT = 'that is not what this route reads'
-export const ONLY_ACCOUNTS = 'only somebody with an account can do this'
 export function asking(reached: Reached, device?: string | null): Record<string, string> {
   return {
     'x-orden-space': reached.space,
