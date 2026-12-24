@@ -1,6 +1,9 @@
 import { invoke, isDesktop, isNative, isString, quietly, thisApp, waited } from '../../platform/src/api'
 import { GIVE_UP, settleUp, wordsKept, writeOwed, written } from '../../parting/src/api'
 
+export const SOURCE_URL = 'https://github.com/lxorb/orden'
+export const ISSUES_URL = `${SOURCE_URL}/issues`
+export const RELEASES_URL = `${SOURCE_URL}/releases`
 const CHANNELS = ['stable', 'unstable'] as const
 export type Channel = (typeof CHANNELS)[number]
 export function asChannel(value: unknown): Channel {

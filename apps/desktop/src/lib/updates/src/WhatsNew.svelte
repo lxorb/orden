@@ -2,8 +2,8 @@
   import { Mascot } from '../../mascot/src/api'
   import { keep, openExternal, storedText } from '../../platform/src/api'
   import { Sheet } from '../../ui-controls/src/api'
-  import { RELEASES_URL } from './links'
   import { faceAfter, type News } from './news'
+  import { RELEASES_URL } from './updater'
 
   const { version, since, bugs, added, updates, byHand = false, onclose }: News & { onclose: () => void } = $props()
   const FACE_KEY = 'orden:news-face'

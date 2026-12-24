@@ -1,8 +1,7 @@
-import { keep, storedText, tried } from '../../platform/src/api'
+import { keep, storedKeys, storedText } from '../../platform/src/api'
 
 const KEY = 'orden:renamed'
-const usedBefore = (): boolean =>
-  (tried(() => Object.keys(localStorage)) ?? []).some((key) => key !== KEY && key.startsWith('orden:'))
+const usedBefore = (): boolean => storedKeys().some((key) => key !== KEY && key.startsWith('orden:'))
 class Renamed {
   showing = $state(false)
   constructor() {

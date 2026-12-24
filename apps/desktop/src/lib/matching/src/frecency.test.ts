@@ -45,7 +45,7 @@ describe('the store', () => {
     const reads = vi.spyOn(localStorage, 'getItem')
     const { frecency } = await import('./frecency')
     frecency.use('note:/a.md', NOW)
-    expect(reads).not.toHaveBeenCalled()
+    expect(reads).not.toHaveBeenCalledWith('orden:palette-picks')
     expect(frecency.worth('note:/a.md', NOW)).toBe(1)
     expect(frecency.last('note:/a.md')).toBe(NOW)
     expect(reads).toHaveBeenCalledWith('orden:palette-picks')

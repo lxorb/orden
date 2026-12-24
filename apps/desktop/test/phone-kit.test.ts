@@ -158,8 +158,8 @@ describe('the phone apps CI builds and drives (#2286)', () => {
   test('each say when their first screen can be used, or a release build of them cannot be timed', () => {
     for (const one of apps.filter((app) => app.built)) {
       const page = readFileSync(join(ROOT, 'apps', 'desktop', entryOf(one.app as OrdenApp)), 'utf8')
-      const scripts = [...page.matchAll(/<script type="module" src="\/(src\/[\w-]+\.ts)">/g)].map(
-        (found) => found[1] ?? '',
+      const scripts = [...page.matchAll(/<script type="module" src="\/src\/(?:open\/)?([\w-]+)\.ts">/g)].map(
+        (found) => `src/${found[1]}.ts`,
       )
       const marking = scripts.filter((script) =>
         /markPainted\('shell painted'\)|await startPhoneApp\(/.test(

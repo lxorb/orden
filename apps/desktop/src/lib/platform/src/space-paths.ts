@@ -213,3 +213,18 @@ export const spacesFrom = (saved: unknown): Listed[] => listedIn(saved, () => tr
 export const goneFrom = (saved: unknown): Gone[] => listedIn(saved, (one, held) => one.who === held.who)
 export const listedSpaceAt = (root: string): string | null =>
   [SPACES_KEY, GONE_KEY].flatMap((key) => spacesFrom(stored(key))).find((one) => samePath(one.root, root))?.id ?? null
+export function spaceRelative(root: string, notePath: string, written: string): string | null {
+  const folder = relativeTo(root, folderOf(notePath))
+  if (folder.startsWith('/') || /^[a-z]:/i.test(folder)) return null
+  const parts = folder ? folder.split('/') : []
+  for (const step of written.split('/')) {
+    if (!step || step === '.') continue
+    if (step === '..') {
+      if (!parts.length) return null
+      parts.pop()
+      continue
+    }
+    parts.push(step)
+  }
+  return parts.join('/')
+}

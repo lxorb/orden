@@ -28,7 +28,7 @@ test('what was learnt and how far it followed the moves are kept as one, so neit
   })
   learn('anthropic', 'opus', { reasons: false })
   vi.restoreAllMocks()
-  expect(written).toEqual(['orden:ai-chat'])
+  expect(written).toEqual(['orden-count:orden:ai-chat', 'orden:ai-chat'])
   vi.resetModules()
   const again = await import('./learned')
   expect(again.learnt('anthropic', 'opus')).toEqual({ reasons: false })

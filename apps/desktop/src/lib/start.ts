@@ -4,7 +4,6 @@ import { busy, guardDrops, outsideDrops, reloading, viewport } from './ui-kit/sr
 import { installAiRunner } from './ai-chat/src/api'
 import { joining } from './sharing/src/api'
 import {
-  askWhetherKept,
   collectErrors,
   every,
   log,
@@ -14,6 +13,7 @@ import {
   invoke,
   mark,
   stallWatch,
+  tellRefused,
   whileWaiting,
 } from './platform/src/api'
 import { startup, Stops } from './launch/src/api'
@@ -125,11 +125,8 @@ export function start(): () => void {
     // Answered by reloading.svelte.ts.
   })
   fetchAcross(() => acrossStarting().then(({ startAcross }) => startAcross()))
+  if (!document.documentElement.dataset.demo) tellRefused()
   if (isDesktop) {
-    void import('./windows/src/api')
-      .then(({ hearThenTake }) => hearThenTake('orden://kept-refused', () => unawaited(askWhetherKept())))
-      .then(stops.keep)
-      .catch((error: unknown) => log('warn', `kept is not heard: ${String(error)}`))
     void outsideDrops()
       .then(({ hearOutsideDrops }) => hearOutsideDrops())
       .then(stops.keep)

@@ -108,6 +108,7 @@ export type JobsFailed = { path: string; why: string }
 export type JobsFound = { within: string } & (ListingEntry)
 export type JobsMoved = { from: string; to: string; stayed?: boolean }
 export type JobsPairIn = { from: string; to: string }
+export type KeptKept = { values: Record<string, string>; gone: string[] }
 export type KeyboardLeft = { tab: string; next: boolean }
 export type Keys = { reach: HotkeysReach; change: boolean; held: Record<string, string>; refused: string[]; run: string }
 export type Label = { shell: string; name?: string; folder?: string }
@@ -415,8 +416,8 @@ export interface Commands {
   interface_zoom_choose: { args: { factor: number }; gives: undefined }
   interface_zoom_chosen: { args: {  }; gives: number }
   keep_after_move: { args: { text: string }; gives: undefined }
-  kept_refused: { args: {  }; gives: boolean }
-  kept_write: { args: { key: string; value?: string | null | undefined }; gives: undefined }
+  kept_left: { args: {  }; gives: KeptKept | null }
+  kept_taken: { args: {  }; gives: undefined }
   keyboard_back: { args: { tab?: string | null | undefined }; gives: boolean }
   keyboard_here: { args: {  }; gives: undefined }
   keyboard_into: { args: { tab: string; last: boolean }; gives: boolean }
@@ -660,7 +661,6 @@ export interface Wires {
   'orden://extensions': null
   'orden://global-keys': null
   'orden://icloud': Fetching
-  'orden://kept-refused': null
   'orden://keyboard-in-page': null
   'orden://keyboard-left-page': KeyboardLeft
   'orden://mcp': null

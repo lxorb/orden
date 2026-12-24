@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { spaceRelative } from './space-relative'
+import { spaceRelative } from './space-paths'
 
 test.each<[string, string, string, string | null]>([
   ['/notes', '/notes/Plan.md', './assets//take.weba', 'assets/take.weba'],

@@ -14,21 +14,13 @@ export function formerSaid(): Former | null {
   if (!isRecord(said) || !Array.isArray(said.homes)) return null
   return said as unknown as Former
 }
-function everything(storage: Storage): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (let at = 0; at < storage.length; at++) {
-    const key = storage.key(at)
-    const value = key === null || key === HOME_CARRIED ? null : storage.getItem(key)
-    if (key !== null && value !== null) out[key] = value
-  }
-  return out
-}
 export async function finishFormerHome(former: Former | null = formerSaid()): Promise<boolean> {
   if (former === null) return false
-  const { invoke } = await import('../../platform/src/api')
+  const { invoke, storedKeys, storedText } = await import('../../platform/src/api')
   if (former.waiting) {
+    const keys = storedKeys().filter((key) => key !== HOME_CARRIED)
     const kept = await invoke('keep_after_move', {
-      text: JSON.stringify(everything(localStorage)),
+      text: JSON.stringify(Object.fromEntries(keys.map((key) => [key, storedText(key)]))),
     }).then(
       () => true,
       () => false,

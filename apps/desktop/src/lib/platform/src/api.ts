@@ -52,8 +52,8 @@ export * from './kept.svelte'
 export type { KeyFor, KeyWith, StoredKey } from './keys'
 export const storedKinds = () => untilLoaded(() => import('./keys'))
 export * from './space-paths'
-export * from './space-relative'
 export * from './stored'
+export { type Keys, type Recorded, recorded, storage } from '../../storage/src/api'
 export {
   assetPath,
   assetUrl,
@@ -91,7 +91,6 @@ export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
 export const printOut = (page: string | Blob, paper?: { width: number; height: number; landscape: boolean }) =>
   import('./hand-out').then((one) => one.printOut(page, paper))
 export { startInsets, tintSystemBars } from './insets'
-export * from './identifier'
 export * from './trace'
 export const iCloud = () => import('./icloud-placeholder')
 export * from './images'

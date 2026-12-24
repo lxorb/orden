@@ -437,7 +437,6 @@ mod tests {
         carry(&config, &homes);
         let kept = crate::kept::read_back(&config.join(crate::kept::FOLDER));
         assert_eq!(kept.values.get("orden:session").map(String::as_str), Some("the-token"));
-        assert!(crate::kept::kept_script_of(kept).contains("the-token"));
         assert!(config.join(CARRIED).is_file());
         let _ = orden_base::carry::delete(&config);
     }

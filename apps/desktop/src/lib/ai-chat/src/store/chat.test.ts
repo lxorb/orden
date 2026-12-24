@@ -1771,7 +1771,9 @@ describe('an answer on its way', () => {
     await waitFor(() => expect(written()?.turns).toEqual(one.thread.turns))
     await settled()
     expect(read()).toEqual(written()?.turns)
-    expect(Object.keys(localStorage).filter((name) => name.includes(one.thread.id))).toEqual([])
+    expect(
+      Object.keys(localStorage).filter((name) => name.startsWith('orden:') && name.includes(one.thread.id)),
+    ).toEqual([])
   })
   test('is written with the thread’s own mode and model, not a one-shot send’s, and a mode chosen meanwhile stays', async () => {
     const chat = await opened()

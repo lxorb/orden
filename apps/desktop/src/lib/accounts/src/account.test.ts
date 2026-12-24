@@ -509,11 +509,12 @@ test('a window that hears late that its account was left takes nothing of the ne
   await launch()
   await restored('session')
   await account.arrive(account.question(), 'next', OTHER)
-  const next = new Map(kept)
-  expect(next.get('orden:account-known')).toContain('other@example.com')
+  const values = () => [...kept].filter(([key]) => !/^orden-count:|^orden:left-behind$/.test(key)).sort()
+  const next = values()
+  expect(kept.get('orden:account-known')).toContain('other@example.com')
   await late.signOut('expired')
   expect(late.known).toBeNull()
-  await vi.waitFor(() => expect(kept).toEqual(next))
+  await vi.waitFor(() => expect(values()).toEqual(next))
 })
 describe('what is here for one account', () => {
   test.each<[string, () => Promise<unknown>, typeof US | typeof GUEST, (string | null)[], string?]>([

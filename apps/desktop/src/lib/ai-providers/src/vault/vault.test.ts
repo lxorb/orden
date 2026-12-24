@@ -778,7 +778,7 @@ describe('what an older version kept on the device', () => {
       expect(machine.keys, where).toEqual({ openai: typed })
       expect(server.held().keys, where).toEqual({ openai: typed })
       expect(
-        [...machine.storage.keys()].filter((key) => /base|vault-account/.test(key)),
+        [...machine.storage.keys()].filter((key) => /^orden:.*(base|vault-account)/.test(key)),
         where,
       ).toEqual([])
       if (lived) break

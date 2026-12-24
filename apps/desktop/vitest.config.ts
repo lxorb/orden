@@ -65,6 +65,7 @@ export default defineConfig({
           exclude: [...defaultExclude, '**/*.effect.test.ts', ...APPS.map((app) => `**/*.${app}.test.ts`)],
           environment: 'node',
           setupFiles: [
+            'test/table.ts',
             'test/loads.ts',
             'test/hashes.ts',
             'test/invariants.ts',
@@ -89,6 +90,7 @@ export default defineConfig({
           include: [`src/**/*.${app}.test.ts`, `test/**/*.${app}.test.ts`],
           environment: 'node' as const,
           setupFiles: [
+            'test/table.ts',
             'test/loads.ts',
             'test/hashes.ts',
             'test/invariants.ts',
@@ -107,6 +109,7 @@ export default defineConfig({
           environment: 'jsdom',
           setupFiles: [
             'test/effects/jsdom-layout.ts',
+            'test/table.ts',
             'test/loads.ts',
             'test/hashes.ts',
             'test/invariants.ts',

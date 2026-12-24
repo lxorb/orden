@@ -19,6 +19,7 @@ const ONLY_IN: Law[] = [
     pattern: /\bindexedDB\s*\??\.\w/,
     only: [
       'lib/held-database/src/held-database.ts',
+      'lib/storage/src/storage.ts',
       'lib/sync-client/src/browser-store.ts',
       'lib/sync-client/src/index-store.ts',
     ],

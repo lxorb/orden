@@ -51,9 +51,10 @@ function reached(starts: string[], lazy: boolean, left: readonly string[]): stri
 }
 const PAGES = readdirSync(APP).filter((name) => name.endsWith('.html'))
 test.each(PAGES)('%s binds at startup every port its code may need, itself and not by way of another file', (page) => {
-  const starts = all(readFileSync(join(APP, page), 'utf8'), /<script type="module" src="\/([^"]+)"/g).map((one) =>
-    join(APP, one),
-  )
+  const starts = all(readFileSync(join(APP, page), 'utf8'), /<script type="module" src="\/([^"]+)"/g).flatMap((one) => {
+    const start = join(APP, one)
+    return one.startsWith('src/open/') ? all(textOf(start), LAZY).flatMap((it) => fileOf(start, it) ?? []) : [start]
+  })
   expect(starts.length).toBeGreaterThan(0)
   const app = page === 'index.html' ? undefined : ORDEN_APPS.find((one) => entryOf(one) === page)
   const left = app ? leftOut(app) : []

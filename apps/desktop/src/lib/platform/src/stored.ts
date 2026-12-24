@@ -1,8 +1,8 @@
 import './former-keys'
 import { sayNotice } from '@orden/contracts'
+import { keepTogether as together, storage, storedKeys as kept, whenRefused } from '../../storage/src/api'
 import type { StoredKey } from './keys'
 import { log } from './log'
-import { invoke } from './tauri'
 
 export function parsed(text: string | null, change?: (key: string, value: unknown) => unknown): unknown {
   if (text === null) return null
@@ -14,25 +14,26 @@ export function parsed(text: string | null, change?: (key: string, value: unknow
 }
 export function storedText(key: string): string | null {
   try {
-    return localStorage.getItem(key)
+    return storage.getItem(key)
   } catch {
     return null
   }
 }
 export const stored = (key: string): unknown => parsed(storedText(key))
+export const keepTogether = (texts: ReadonlyMap<StoredKey, string | null>): void => together(texts)
 export function storedKeys(): string[] {
   try {
-    return Object.keys(localStorage)
+    return kept()
   } catch {
     return []
   }
 }
 export function keep(key: StoredKey, value: string, quiet = false): boolean {
   try {
-    localStorage.setItem(key, value)
+    storage.setItem(key, value)
     return true
-  } catch {
-    if (!quiet) lost()
+  } catch (error) {
+    if (!quiet) lost(error)
     return false
   }
 }
@@ -53,15 +54,13 @@ export function amend(
   return text === undefined || keep(key, text, quiet)
 }
 let told = false
-function lost() {
+function lost(error: unknown) {
   if (told) return
   told = true
   sayNotice('Storage would take no more, so some of what this machine knows is not kept.')
-  log('warn', 'storage would take no more, so some of what this machine knows is not kept')
+  log('warn', `storage would take no more, so some of what this machine knows is not kept: ${String(error)}`)
 }
-export async function askWhetherKept(): Promise<void> {
-  if (await invoke('kept_refused')) lost()
-}
+export const tellRefused = (): void => whenRefused(lost)
 export function heardElsewhere(keys: readonly string[], heard: (key: string | null) => void): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
     return () => undefined
@@ -74,7 +73,7 @@ export function heardElsewhere(keys: readonly string[], heard: (key: string | nu
 }
 export function forget(key: string): void {
   try {
-    localStorage.removeItem(key)
+    storage.removeItem(key)
   } catch {
     // Nothing to do and nobody to tell.
   }

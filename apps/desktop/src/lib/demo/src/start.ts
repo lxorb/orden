@@ -1,9 +1,9 @@
 import { unawaited } from '@orden/contracts'
-import { demoRun } from './api'
 
 if (document.documentElement.dataset.demo)
   Object.assign(window, {
-    ordenDemo: demoRun().then(async (run) => {
+    ordenDemo: import('./api').then(async ({ demoRun }) => {
+      const run = await demoRun()
       await run.seed()
       unawaited(run.play())
     }),

@@ -96,7 +96,8 @@ test('each Android app removes from the main manifest only what is there, and th
   expect(names('track')).toEqual([...NOTES, ...TODOS, ...SOUND, ...ALARMS].sort())
 })
 test.each(OWN_PAGE)('%s, which has a page of its own, starts and is framed as the others are', (app) => {
-  const entry = read(APP, /<script type="module" src="\/([^"]+)"/.exec(read(APP, entryOf(app)))?.[1] ?? '')
+  const opens = read(APP, /<script type="module" src="\/([^"]+)"/.exec(read(APP, entryOf(app)))?.[1] ?? '')
+  const entry = read(APP, 'src', `${/import\('\.\.\/([\w-]+)'\)/.exec(opens)?.[1]}.ts`)
   expect(entry).toContain('await startPhoneApp(')
   const root = /from '\.\/lib\/((?:chat|todo|track)-app)\/src\/api'/.exec(entry)?.[1] ?? ''
   const drawn = walk(join(APP, 'src/lib', root, 'src'), svelte).filter((path) => read(path).includes('<PhoneApp '))

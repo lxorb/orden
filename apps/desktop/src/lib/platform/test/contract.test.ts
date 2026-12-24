@@ -42,7 +42,7 @@ import { needPort, providePort, type WriteGate, WriteRefused } from '@orden/cont
 vi.unmock('../src/invariant')
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
-  test('nothing under src reaches past it by path but the crate, parting and windows, and the backends come through ports', () => {
+  test('nothing under src reaches past it by path but the crate, parting, storage and windows, and the backends come through ports', () => {
     const reached = readdirSync(SRC)
       .filter((name) => !name.includes('.test.'))
       .flatMap((name) => [...readFileSync(join(SRC, name), 'utf8').matchAll(/'(\.\.\/[^']*)'/g)])
@@ -50,6 +50,7 @@ describe('the module stands on its own', () => {
     expect([...new Set(reached)].sort()).toEqual([
       '../../crate/src/api',
       '../../parting/src/api',
+      '../../storage/src/api',
       '../../windows/src/api',
     ])
   })
@@ -347,7 +348,7 @@ describe('a start on a machine an older version kept', () => {
     vi.stubGlobal('localStorage', memoryStorage(memory))
     vi.resetModules()
     await import('../src/api')
-    expect(Object.fromEntries(memory)).toEqual({
+    expect(Object.fromEntries([...memory].filter(([key]) => !key.startsWith('orden-count:')))).toEqual({
       other: 'x',
       'orden:theme-scheme': 'dark',
       'orden:workspace': '{"tabs":[]}',
@@ -632,6 +633,10 @@ describe('a write into a space asks the one gate first', () => {
     const past: Record<string, { why: string; writes: boolean }> = {
       'apps/desktop/src/early.ts': {
         why: 'asks two things the app has read before the app itself loads',
+        writes: false,
+      },
+      'apps/desktop/src/open.ts': {
+        why: 'asks for the copy an older version kept before the app itself loads, and lets that copy go',
         writes: false,
       },
       'apps/desktop/src/lib/platform/src/tauri.ts': {

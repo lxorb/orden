@@ -93,6 +93,31 @@ const doorsAskedOnce: Plugin = {
     },
   },
 }
+const pageAhead: Plugin = {
+  name: 'orden-page-ahead',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html, { chunk, bundle }) => {
+      const files = new Set(chunk?.isEntry ? chunk.dynamicImports : [])
+      const styles = new Set<string>()
+      for (const file of files) {
+        const held = bundle?.[file]
+        if (held?.type !== 'chunk') continue
+        for (const one of held.imports) files.add(one)
+        for (const one of held.viteMetadata?.importedCss ?? []) styles.add(one)
+      }
+      const link = (rel: string) => (file: string) => ({
+        tag: 'link',
+        attrs: { rel, crossorigin: true, href: `/${file}` },
+        injectTo: 'head' as const,
+      })
+      return [...[...styles].map(link('stylesheet')), ...[...files].map(link('modulepreload'))].filter(
+        ({ attrs }) => !html.includes(attrs.href),
+      )
+    },
+  },
+}
 const FLOOR = resolve(import.meta.dirname, 'src/floor.ts')
 const floor: Plugin = {
   name: 'orden-floor',
@@ -174,6 +199,7 @@ export default defineConfig(({ command, mode }) => {
       doorsAskedOnce,
       floor,
       startWhole,
+      pageAhead,
       ...(ai ? [] : [without(NAMES_AI, AI_MODULES, app !== 'orden')]),
       ...(entryOf(app) === 'index.html' ? [] : [asIndex(entryOf(app))]),
       ...(left.length ? [without(new RegExp(names), new RegExp(`/src/lib/(${names})/src/`), true)] : []),

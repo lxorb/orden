@@ -30,7 +30,8 @@ function everything(): Record<string, string> {
   const out: Record<string, string> = {}
   const keys: string[] = []
   for (let at = 0; at < localStorage.length; at++) keys.push(localStorage.key(at) ?? '')
-  for (const key of keys.sort()) out[key] = localStorage.getItem(key) ?? ''
+  for (const key of keys.filter((one) => !one.startsWith('orden-count:')).sort())
+    out[key] = localStorage.getItem(key) ?? ''
   return out
 }
 function held(store: Awaited<ReturnType<typeof restarted>>): string | null {

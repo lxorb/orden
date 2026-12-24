@@ -1,8 +1,7 @@
 import { unawaited, pressLoaded } from '@orden/contracts'
 import { every, KeptText, openExternal, isDesktop, quietly } from '../../platform/src/api'
-import { asChannel, type Channel, look, managedBy, updatedBySystem } from './updater'
+import { asChannel, type Channel, look, managedBy, RELEASES_URL, updatedBySystem } from './updater'
 import type { News } from './news'
-import { RELEASES_URL } from './links'
 
 const EVERY = 6 * 60 * 60 * 1000
 const TICK = 10 * 60 * 1000

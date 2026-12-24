@@ -81,6 +81,14 @@ const LAWS = {
       "CallExpression[callee.name='fetch'] > TemplateLiteral > Identifier[name='BASE']": 'fetch(`${BASE}/v1/me`)',
     },
   },
+  'one-storage': {
+    files: ['**/*.{ts,svelte}'],
+    ignores: [...TESTS, '**/test-*.ts', 'apps/desktop/src/lib/storage/src/storage.ts'],
+    message: 'Keep it through stored.ts of platform: what goes past its table is gone when the power is.',
+    broken: {
+      "Identifier[name='localStorage']": "localStorage.setItem('orden:font', 'Lato')",
+    },
+  },
   'account-token': {
     files: [DESKTOP],
     ignores: [
@@ -169,7 +177,7 @@ const LAWS = {
   },
   'top-await': {
     files: [DESKTOP, 'packages/*/src/**/*.{ts,svelte}'],
-    ignores: [...TESTS, '**/*.drive.ts', 'apps/desktop/src/*.ts'],
+    ignores: [...TESTS, '**/*.drive.ts', 'apps/desktop/src/*.ts', 'apps/desktop/src/open/*.ts'],
     message:
       'Import what the file needs: when what it awaits at its top fails to load once, every later import of the file fails until a reload. A module that startup evaluates offers the rest in src/late.ts.',
     broken: {

@@ -1,3 +1,4 @@
+import { type Keys, storage as kept } from '../../storage/src/api'
 import { log } from './log'
 
 const RENAMED: readonly (readonly [string, string])[] = [
@@ -17,7 +18,7 @@ function renamedOf(key: string | null): string | null {
   const pair = key === null ? undefined : RENAMED.find(([old]) => key.startsWith(old))
   return key !== null && pair ? pair[1] + key.slice(pair[0].length) : null
 }
-function carried(storage: Storage, key: string, renamed: string): boolean {
+function carried(storage: Keys, key: string, renamed: string): boolean {
   const value = storage.getItem(key)
   if (value === null || storage.getItem(renamed) !== null) return true
   try {
@@ -27,7 +28,7 @@ function carried(storage: Storage, key: string, renamed: string): boolean {
   }
   return storage.getItem(renamed) === value
 }
-export function carryKeys(storage: Storage): void {
+export function carryKeys(storage: Keys): void {
   const old: string[] = []
   for (let at = 0; at < storage.length; at++) {
     const key = storage.key(at)
@@ -46,7 +47,7 @@ export function carryKeys(storage: Storage): void {
   for (const key of GONE) storage.removeItem(key)
 }
 try {
-  carryKeys(localStorage)
+  carryKeys(kept)
 } catch {
   // A window told to keep no site data refuses the getter, and holds nothing to carry.
 }

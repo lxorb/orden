@@ -1,4 +1,4 @@
-import { carryKeys, keep, type StoredKey, storedText } from '../../platform/src/api'
+import { carryKeys, keep, storage, type StoredKey, storedKeys, storedText } from '../../platform/src/api'
 import { type DatabaseDump, dump, opened, versionsHere } from './database-dump'
 import { FORMER_DATABASE } from './former-database'
 
@@ -12,6 +12,7 @@ export const LEGACY_WEBS: readonly string[] = (
 export const HANDOFF_PATH = '/handoff'
 const KIND = 'orden-handoff'
 const NOTES = ['orden', FORMER_DATABASE]
+const KEPT = 'orden-kept'
 export interface Handoff {
   kind: typeof KIND
   databases: DatabaseDump[]
@@ -32,14 +33,14 @@ export async function pack(): Promise<Handoff> {
   const names = [...(await versionsHere()).keys()]
   const databases: DatabaseDump[] = []
   for (const name of names.length > 0 ? names : NOTES) {
+    if (name === KEPT) continue
     const one = await dump(name)
     if (one) databases.push(one)
   }
   const local: [string, string][] = []
-  for (let at = 0; at < localStorage.length; at++) {
-    const key = localStorage.key(at)
-    const value = key === null ? null : storedText(key)
-    if (key !== null && value !== null) local.push([key, value])
+  for (const key of storedKeys()) {
+    const value = storedText(key)
+    if (value !== null) local.push([key, value])
   }
   return { kind: KIND, databases, local }
 }
@@ -91,5 +92,5 @@ export async function unpack(handoff: Handoff): Promise<void> {
   for (const [key, value] of handoff.local) {
     if (!keep(key as StoredKey, value)) throw new Error('this browser keeps no more site data')
   }
-  carryKeys(localStorage)
+  carryKeys(storage)
 }
