@@ -1,9 +1,17 @@
-import { mimeOfPath, normalise, sha256, showAssetsFrom, UNKNOWN_TYPE } from '../../../platform/src/api'
+import {
+  ASSET_PLACE,
+  assetPath,
+  assetUrl,
+  mimeOfPath,
+  nameAssetsBy,
+  normalise,
+  sha256,
+  UNKNOWN_TYPE,
+} from '../../../platform/src/api'
 
-const PLACE = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=#'
 const TAGS = ['img', 'audio', 'video', 'source']
 const SHOWN = TAGS.join(',')
-const NAMED = TAGS.flatMap((tag) => [`${tag}[src^="${PLACE}"]`, `${tag}[src^="blob:"]`]).join(',')
+const NAMED = TAGS.flatMap((tag) => [`${tag}[src^="${ASSET_PLACE}"]`, `${tag}[src^="blob:"]`]).join(',')
 type Shown = HTMLImageElement | HTMLMediaElement | HTMLSourceElement
 type Bytes = Uint8Array | null
 interface Held {
@@ -16,15 +24,6 @@ const reading = new Map<string, Promise<Held | null>>()
 const turns = new Map<string, Promise<unknown>>()
 const missed = new WeakSet<Element>()
 let read: (path: string) => Promise<Bytes> = () => Promise.resolve(null)
-const place = (path: string): string => PLACE + path.split('/').map(encodeURIComponent).join('/')
-function pathOf(url: string): string | null {
-  if (!url.startsWith(PLACE)) return named.get(url.split('#')[0] ?? url) ?? null
-  try {
-    return normalise(decodeURIComponent(url.slice(PLACE.length)))
-  } catch {
-    return null
-  }
-}
 async function hold(path: string, bytes: Uint8Array, sum?: string): Promise<Held> {
   const one = {
     url: URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeOfPath(path) ?? UNKNOWN_TYPE })),
@@ -57,7 +56,7 @@ const showing = (src: string): Shown[] => [
 ]
 function fill(el: Shown): void {
   const src = el.getAttribute('src') ?? ''
-  const path = pathOf(src)
+  const path = assetPath(src)
   if (path === null) return
   const one = held.get(path)
   if (one) {
@@ -68,7 +67,7 @@ function fill(el: Shown): void {
   void loaded(path).then((got) => {
     if (el.getAttribute('src') !== src) return
     if (got) point(el, got.url)
-    else if (!src.startsWith(PLACE)) point(el, place(path))
+    else if (!src.startsWith(ASSET_PLACE)) point(el, assetUrl(path))
     else {
       missed.add(el)
       el.dispatchEvent(new Event('error'))
@@ -89,7 +88,7 @@ async function gone(path: string): Promise<void> {
   const before = held.get(path)
   if (!before) return
   held.delete(path)
-  for (const el of showing(before.url)) point(el, place(path))
+  for (const el of showing(before.url)) point(el, assetUrl(path))
   URL.revokeObjectURL(before.url)
 }
 export function assetWritten(path: string, bytes: () => Bytes | Promise<Bytes>): Promise<void> {
@@ -98,7 +97,7 @@ export function assetWritten(path: string, bytes: () => Bytes | Promise<Bytes>):
     await reading.get(at)
     const before = held.get(at)
     if (!before) {
-      for (const el of showing(place(at))) fill(el)
+      for (const el of showing(assetUrl(at))) fill(el)
       return
     }
     const now = await bytes()
@@ -117,7 +116,7 @@ export function assetGone(path: string): Promise<void> {
 function guard(event: Event): void {
   const el = event.target
   if (!(el instanceof Element) || !el.matches(SHOWN)) return
-  if (!(el.getAttribute('src') ?? '').startsWith(PLACE)) return
+  if (!(el.getAttribute('src') ?? '').startsWith(ASSET_PLACE)) return
   if (event.type === 'error' && missed.has(el)) return
   event.stopImmediatePropagation()
 }
@@ -136,7 +135,7 @@ function seen(records: MutationRecord[]): void {
 }
 export function showAssets(reader: (path: string) => Promise<Bytes>): void {
   read = reader
-  showAssetsFrom({ url: (path) => place(normalise(path)), path: pathOf })
+  nameAssetsBy((url) => named.get(url.split('#')[0] ?? url) ?? null)
   document.addEventListener('load', guard, true)
   document.addEventListener('error', guard, true)
   new MutationObserver(seen).observe(document, {
