@@ -1,4 +1,4 @@
-import { movedTo } from '../../platform/src/api'
+import { insideSpace, movedTo, relativeTo } from '../../platform/src/api'
 import { landing, type FileOp } from '../../file-ops/src/api'
 import { tabMoved } from '../../session/src/api'
 import type { FileAction } from './undo.svelte'
@@ -28,6 +28,7 @@ export function rewritten(action: FileAction, from: string, to: string) {
       action.path = at(action.path)
       for (const note of action.notes ?? []) note.path = at(note.path)
       if (action.folders) action.folders = action.folders.map(at)
+      if (action.restored) action.restored = action.restored.map(at)
       if (action.tabs) action.tabs = action.tabs.map((one) => tabMoved(one, from, to))
       break
     case 'create':
@@ -64,12 +65,15 @@ export function rewritten(action: FileAction, from: string, to: string) {
       if (action.from !== undefined) action.from = at(action.from)
       break
     case 'archive':
-    case 'unarchive':
-      action.root = at(action.root)
-      action.archived = action.archived.map(at)
-      action.restored = action.restored.map(at)
+    case 'unarchive': {
+      const { root } = action
+      action.root = at(root)
+      const inside = (path: string) => relativeTo(action.root, at(insideSpace(root, path)))
+      action.archived = action.archived.map(inside)
+      action.restored = action.restored.map(inside)
       action.closed = action.closed.map((one) => tabMoved(one, from, to))
       break
+    }
     case 'outside':
       break
   }
