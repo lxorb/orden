@@ -152,6 +152,10 @@ export class Told {
       this.shown()
     }
   }
+  awayBut(listed: readonly { path: string }[]): string[] {
+    const real = new Set(this.away.size ? listed.flatMap(({ path }) => above(path)) : [])
+    return [...this.away].filter((path) => !real.has(path))
+  }
   leadsAway(path: string): boolean {
     return above(path).some((one) => this.away.has(one))
   }
