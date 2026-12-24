@@ -1,13 +1,12 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
 import { sync } from '../../sync-store/src/api'
-import { asked, folderOf, invoke, joinPath, KEPT_HOME, nameOf } from '../../platform/src/api'
+import { asked, folderOf, invoke, joinPath, KEPT_HOME, nameOf, placed } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { protection } from '../../protect/src/api'
 import type { TrashItem } from './trash.svelte'
 
 async function spaceRoot(path: string): Promise<string> {
-  const placed = path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)
-  const at = placed ? path : joinPath(await invoke<string>('spaces_root'), path)
+  const at = placed(path) ? path : joinPath(await invoke<string>('spaces_root'), path)
   const slashed = at.replace(/\\/g, '/')
   return nameOf(folderOf(slashed)) === KEPT_HOME ? joinPath(at, nameOf(slashed)) : at
 }
