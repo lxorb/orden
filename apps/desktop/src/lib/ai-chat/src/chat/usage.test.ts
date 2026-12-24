@@ -9,7 +9,16 @@ import {
   filled,
   responsesUsage,
   shouldCompact,
+  spend,
 } from './usage'
+
+test('a goal is charged what each answer took fresh, and nothing for a compaction', () => {
+  const goal = { condition: 'c', state: 'pursuing' as const, started: 0, turns: 1, tokens: 0, budget: { turns: 9 } }
+  spend({ goal }, { input: 900, cached: 700, output: 50 }, 'answer')
+  spend({ goal }, { input: 9_000, cached: 0, output: 50 }, 'compaction')
+  spend({ goal }, { input: 1_000, cached: 600, output: 50 }, 'answer')
+  expect(goal.tokens).toBe(700)
+})
 
 describe('the providers’ counts', () => {
   test('Claude’s input is its uncached, cache-read and cache-written tokens together', () => {

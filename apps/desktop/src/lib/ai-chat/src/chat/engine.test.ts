@@ -9,7 +9,6 @@ vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
 const { createApiEngine, MOST_ROUNDS } = await import('./engine')
 const { forgetLearnt, learnt } = await import('./learned')
 const { newThread } = await import('./threads')
-const { newGoal } = await import('../commands/goal')
 const { body, events } = await import('./recorded/read')
 const { tokensIn } = await import('./window')
 const { pacing, TRIES } = await import('./request')
@@ -616,7 +615,7 @@ describe('a send that ends early', () => {
       const halt = new AbortController()
       const hangs = <T>(wait: string, real: () => Promise<T>): Promise<T> => {
         if (wait !== hung) return real()
-        setTimeout(() => halt.abort())
+        queueMicrotask(() => halt.abort())
         return new Promise(() => undefined)
       }
       const { fetch } = globalThis
@@ -722,7 +721,7 @@ describe('compaction', () => {
     ]
     const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
     await send(thread, 'one')
-    thread.goal = { ...newGoal(thread, 'herons', 0), tokens: 7 }
+    thread.goal = { condition: 'herons', state: 'pursuing', started: 0, turns: 1, tokens: 7, budget: { turns: 9 } }
     await engine.compact(thread, 'the herons', new AbortController().signal)
     expect(thread.goal.tokens).toBe(7)
     expect(sent[1]?.body).toMatchObject({ stream: false, compaction: { type: 'summarize' } })
