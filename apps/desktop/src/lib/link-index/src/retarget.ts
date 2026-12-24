@@ -134,6 +134,7 @@ export async function retargetIn(
   for (const note of [...notes]) {
     if (++walked % BREATHE_EVERY === 0) await breathe()
     if (only && !only.some((path) => samePath(path, insideSpace(root, note.path)))) continue
+    if (!moved && part === undefined && samePath(note.path, asked.was)) continue
     const went = moved ? moving(note.path) : null
     const source = went ?? note.path
     const shifted = went !== null && folderOf(went) !== folderOf(note.path)
