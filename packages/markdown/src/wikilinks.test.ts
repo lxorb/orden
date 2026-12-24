@@ -114,6 +114,7 @@ describe('a file embedded in a note', () => {
     ],
     ['![[paper.pdf]]', ['<figure'], ['data-page']],
     ['![[board.canvas]]', ['data-kind="canvas"', 'data-file="board.canvas"'], ['data-page=']],
+    ['![[list.base]]', ['data-kind="base"'], ['<audio']],
     ['![[missing.pdf]]', ['missing.pdf'], ['<a']],
     ...['png', 'mp3', 'mp4', 'pdf', 'canvas'].map((kind): Row => {
       const resolveAll = { resolveEmbed: () => 'Something else' }
