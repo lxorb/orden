@@ -29,7 +29,7 @@ function kitOf(fixed: boolean, path: string | null) {
     panel: null,
     change: () => Promise.resolve(),
   }
-  return kitFor(live as unknown as Parameters<typeof kitFor>[0], {}, null, true)
+  return kitFor(live as unknown as Parameters<typeof kitFor>[0], null, true)
 }
 const head = (kit: ReturnType<typeof kitOf>) =>
   render(ViewHead, { props: { kit, title: 'Base', onadd: () => undefined } }).body

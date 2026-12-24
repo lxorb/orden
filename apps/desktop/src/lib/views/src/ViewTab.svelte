@@ -8,30 +8,17 @@
   import ViewFrame from './ViewFrame.svelte'
 
   const { tab, focused }: { tab: Tab; focused: boolean } = $props()
-  const which = $derived.by(() => {
-    const spec = readViewSpec(tab.doc) ?? {}
-    return JSON.stringify([spec.builtin, spec.space, spec.path, spec.tag, spec.view])
-  })
+  const view = $derived(readViewSpec(tab.doc)?.view)
   const made = $derived.by(() => {
-    const view = which
-    return untrack(() => make(view))
+    const shown = view
+    return untrack(() => {
+      const live = new LiveView(fileSource(tab.path ?? '', shown))
+      return { live, kit: kitFor(live, tab.path, false) }
+    })
   })
-  function make(view: string) {
-    const spec = readViewSpec(tab.doc) ?? {}
-    const path = tab.path
-    const live = new LiveView(fileSource(path ?? '', spec.view))
-    return { view, live, kit: kitFor(live, spec, path, false) }
-  }
   $effect(() => {
     const now = made
     return untrack(() => now.live.start())
-  })
-  let seen = untrack(() => tab.doc)
-  $effect(() => {
-    const words = tab.doc
-    if (words === seen) return
-    seen = words
-    if (tab.path === null) untrack(() => void made.live.reload())
   })
 </script>
 
