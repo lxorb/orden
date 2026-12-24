@@ -8,6 +8,8 @@ const PRIVATE = {
   'referrer-policy': 'no-referrer',
   'x-robots-tag': 'noindex',
 } as const
+const OPEN = `id = ? and expires_at > ? and body <> '' and held_at is null
+  and (max_views is null or views < max_views)`
 export const openLink = new Hono<{ Bindings: Env }>()
 function answer(context: Context<{ Bindings: Env }>, body: object, status: 200 | 404 | 410 | 429) {
   return context.json(body, status, PRIVATE)
@@ -18,26 +20,20 @@ openLink.get('/:id', async (context) => {
   }
   const id = context.req.param('id')
   const db = context.env.DB
-  const opened = await db
-    .prepare(
-      `update pass_links set views = views + 1
-        where id = ? and expires_at > ? and body <> '' and held_at is null
-          and (max_views is null or views < max_views)
-       returning body, expires_at, max_views, views`,
-    )
-    .bind(id, now())
-    .first<{ body: string; expires_at: number; max_views: number | null; views: number }>()
-  if (!opened) {
-    const there = await db.prepare('select 1 as one from pass_links where id = ?').bind(id).first()
-    return there ? answer(context, { error: LINK_GONE }, 410) : answer(context, { error: NO_SUCH_LINK }, 404)
-  }
-  if (opened.max_views !== null && opened.views >= opened.max_views) {
-    await db.prepare(`update pass_links set body = '' where id = ?`).bind(id).run()
-  }
-  const read: LinkOpened = {
-    body: opened.body,
-    expires: opened.expires_at,
-    left: opened.max_views === null ? null : opened.max_views - opened.views,
-  }
-  return answer(context, read, 200)
+  const at = now()
+  const [found] = await db.batch<LinkOpened>([
+    db
+      .prepare(`select body, expires_at as expires, max_views - views - 1 as left from pass_links where ${OPEN}`)
+      .bind(id, at),
+    db
+      .prepare(
+        `update pass_links set views = views + 1, body = case when views + 1 >= max_views then '' else body end
+          where ${OPEN}`,
+      )
+      .bind(id, at),
+  ])
+  const opened = found?.results[0]
+  if (opened) return answer(context, opened, 200)
+  const there = await db.prepare('select 1 as one from pass_links where id = ?').bind(id).first()
+  return there ? answer(context, { error: LINK_GONE }, 410) : answer(context, { error: NO_SUCH_LINK }, 404)
 })
