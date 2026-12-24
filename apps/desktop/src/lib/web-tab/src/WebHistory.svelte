@@ -120,7 +120,7 @@
 <div class="history">
   <div class="top">
     <input
-      class="find"
+      class="orden-field is-filled"
       type="search"
       bind:this={field}
       bind:value={typed}
@@ -226,24 +226,6 @@
     align-items: center;
     gap: var(--space-2);
     padding-block: var(--space-4) var(--space-2);
-  }
-  .find {
-    flex: 1;
-    min-width: 0;
-    padding: 7px 11px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    outline: none;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
-  }
-  .find:focus {
-    border-color: var(--accent);
   }
   .list {
     flex: 1;
