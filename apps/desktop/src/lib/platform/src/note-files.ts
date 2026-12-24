@@ -105,8 +105,8 @@ export async function removedOver(
   if (to === 'gone' && kept && was.kind !== 'unread') return over(invokeArriving, 'delete_note', { path }, seen)
   return over(invokeArriving, 'trash_item', { path, kind: 'note', ...how }, seen)
 }
-export function saidElsewhere(path: string, text: string): void {
-  if (!windows.alone) windows.say('words', { path, text })
+export function saidElsewhere(path: string, text: string, to = windows): void {
+  to.say('words', to.alone ? { path } : { path, text })
 }
 export function answered<T>(paths: readonly string[], act: () => Promise<T>): Promise<T> {
   let acting: Promise<T> | undefined
