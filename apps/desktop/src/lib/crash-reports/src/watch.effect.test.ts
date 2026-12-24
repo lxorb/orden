@@ -15,8 +15,8 @@ vi.mock('../../surfaces/src/api', async (original) => ({
     },
   },
 }))
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: () => Promise.resolve(() => undefined),
+vi.mock('../../windows/src/api', () => ({
+  hearHere: () => Promise.resolve(() => undefined),
 }))
 vi.mock('./send', () => ({
   nativeSending: () => ({}),

@@ -1,6 +1,7 @@
 import { invoke } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
-import { type Permission, type Pick, type Secrets, type Server, type ServerView, type State, said } from './mcp'
+import { hearThenTake } from '../../windows/src/api'
+import { type Permission, type Pick, type Secrets, type Server, type ServerView, said } from './mcp'
 
 class McpServers {
   list = $state.raw<ServerView[]>([])
@@ -12,10 +13,7 @@ class McpServers {
   private unlisten: (() => void) | null = null
   open(): () => void {
     this.users += 1
-    if (this.users === 1) {
-      void this.listen()
-      void this.load()
-    }
+    if (this.users === 1) void this.listen()
     return () => {
       this.users -= 1
       if (this.users > 0) return
@@ -25,17 +23,12 @@ class McpServers {
   }
   private async listen() {
     try {
-      const { listen } = await import('@tauri-apps/api/event')
-      const stop = await listen<{ id: string; state: State }>('orden://mcp', (event) => this.heard(event.payload))
+      const stop = await hearThenTake('orden://mcp', () => void this.load())
       if (this.users > 0) this.unlisten = stop
       else stop()
     } catch {
       return
     }
-  }
-  heard(news: { id: string; state: State }) {
-    this.list = this.list.map((one) => (one.id === news.id ? { ...one, state: news.state } : one))
-    void this.load()
   }
   async load(): Promise<void> {
     const mine = ++this.asked

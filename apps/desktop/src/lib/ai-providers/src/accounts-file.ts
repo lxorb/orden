@@ -1,4 +1,5 @@
 import { keep, storedText, invoke, isNative } from '../../platform/src/api'
+import { hearThenTake } from '../../windows/src/api'
 
 const EVENT = 'orden://ai-accounts'
 export const COPY = 'orden:ai-shelf'
@@ -30,8 +31,5 @@ export async function writeKept(text: string, stamp: string): Promise<string> {
 }
 export async function hearChanges(on: () => void): Promise<void> {
   if (!isNative) return
-  const { listen } = await import('@tauri-apps/api/event')
-  await listen<unknown>(EVENT, () => {
-    on()
-  })
+  await hearThenTake(EVENT, on)
 }

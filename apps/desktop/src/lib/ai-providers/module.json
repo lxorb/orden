@@ -11,6 +11,7 @@
     "ui-controls",
     "ui-kit",
     "glyphs",
-    "pass"
+    "pass",
+    "windows"
   ]
 }

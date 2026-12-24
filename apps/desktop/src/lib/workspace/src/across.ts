@@ -89,6 +89,11 @@ export class Across {
       if (isString(text)) this.desk.noteSaved(String(path), text, 'arrived')
       void this.wroteHere(String(path))
     })
+    windows.hear('lists?', () => {
+      windows.say('spaces-again')
+      windows.say('list-again')
+    })
+    windows.say('lists?')
     this.inTurn(() => this.caughtUp())
   }
   private async caughtUp() {

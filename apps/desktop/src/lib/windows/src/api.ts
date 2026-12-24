@@ -20,3 +20,10 @@ export async function hearHere<T>(event: string, then: (event: Event<T>) => void
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   return getCurrentWindow().listen<T>(event, then)
 }
+export async function hearThenTake(event: string, take: () => unknown): Promise<UnlistenFn> {
+  try {
+    return await hearHere(event, take)
+  } finally {
+    take()
+  }
+}
