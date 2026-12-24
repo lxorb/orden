@@ -598,7 +598,7 @@
       {/each}
     </div>
   {/if}
-  <p class="said" aria-live="polite">{said}</p>
+  <p class="orden-said" aria-live="polite">{said}</p>
 </div>
 
 <style>
@@ -649,8 +649,6 @@
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
   .switch.toned.on {
-    background: color-mix(in srgb, var(--pill) 22%, transparent);
-    color: color-mix(in srgb, var(--pill) 62%, var(--text-strong));
     box-shadow: none;
   }
   .switch .n {
@@ -809,7 +807,8 @@
     background: var(--surface-3);
     color: var(--text-strong);
   }
-  .tag.toned {
+  .tag.toned,
+  .switch.toned.on {
     background: color-mix(in srgb, var(--pill) 22%, transparent);
     color: color-mix(in srgb, var(--pill) 62%, var(--text-strong));
   }
@@ -817,14 +816,5 @@
     margin-inline-start: auto;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
-  }
-  .said {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 </style>
