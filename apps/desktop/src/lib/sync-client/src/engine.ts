@@ -122,6 +122,10 @@ export class Engine implements AskedEngine {
       }
     }
   }
+  async formerAsides(): Promise<void> {
+    const { formerAsidesShown } = await import('./former-asides')
+    await formerAsidesShown(this)
+  }
   retryFiles(): void {
     restNoLonger(this.core)
   }

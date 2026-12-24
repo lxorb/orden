@@ -24,6 +24,7 @@ import {
   type Step,
 } from '@orden/sync-core/sim'
 import { MemoryDisk, MemoryStore, type World } from '../src/api'
+import { hash32 } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { firstPass, type V1Space } from '../src/migrate'
 import { madeTwice } from '../src/twins'
@@ -1765,4 +1766,42 @@ describe('what a live session brings and an editor types while a hold stands (lx
       expect((await account.view()).texts.n1).toBe(words)
     },
   )
+})
+const FRESH = '/fresh/here'
+const CANVAS = '{\n\t"nodes": [],\n\t"edges": []\n}\n'
+const hidden = (id: string) => `.orden-moving-${hash32(id).toString(36)}`
+test('a file an earlier version left at a hidden name is seen again, once, and none is lost', async () => {
+  const account = new ReferenceAccount(new Clock(), [])
+  const device = await freshDevice(account, 'here', { 'Work/Plan.md': 'plan', 'Trip.md': 'trip' })
+  const { disk } = device
+  expect(await firstPass(device.engine.core, device.space(), null)).toBe(true)
+  await device.engine.pass('sim')
+  const entry = device.space().knownAt('Work/Plan.md')
+  if (!entry) throw new Error('the note has no entry')
+  await disk.move(`${FRESH}/Work/Plan.md`, `${FRESH}/Work/${hidden(entry.id)}`)
+  device.space().put(entry, { local_path: '' })
+  disk.files.set(`${FRESH}/.orden-moving-1abc`, '# Words')
+  disk.files.set(`${FRESH}/.orden-moving-2abc`, CANVAS)
+  disk.files.set(`${FRESH}/.nib-moving-3abc-Trip.md`, 'another trip')
+  disk.bytes.set(`${FRESH}/.orden-moving-4abc`, new TextEncoder().encode('%PDF-1.7'))
+  disk.folders.add(`${FRESH}/.orden-moving-5abc`)
+  disk.files.set(`${FRESH}/.orden-moving-5abc/.orden-moving-6abc`, 'inside')
+  const engine = await restarted(device, device.engine)
+  await engine.formerAsides()
+  await engine.pass('sim')
+  const shown = {
+    '(moving 1abc).md': '# Words',
+    '(moving 2abc).canvas': CANVAS,
+    '(moving 5abc)/(moving 6abc).md': 'inside',
+    'Trip 2.md': 'another trip',
+    'Trip.md': 'trip',
+    'Work/Plan.md': 'plan',
+  }
+  expect(Object.fromEntries([...disk.files].map(([path, text]) => [path.slice(FRESH.length + 1), text]))).toEqual(shown)
+  expect([...disk.bytes.keys()]).toEqual([`${FRESH}/(moving 4abc).pdf`])
+  const held = [...(engine.core.spaces.get('sim')?.entries.values() ?? [])].map((one) => one.local_path)
+  expect(held).toEqual(expect.arrayContaining(Object.keys(shown)))
+  const looks = vi.spyOn(disk, 'holds')
+  await (await restarted(device, engine)).formerAsides()
+  expect(looks).not.toHaveBeenCalledWith(FRESH)
 })

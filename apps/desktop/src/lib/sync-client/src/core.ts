@@ -120,6 +120,7 @@ export class Core {
   readonly wants = new Map<string, Wants>()
   readonly firsts = new Set<string>()
   readonly filesHeard = new Set<string>()
+  readonly asidesShown = new Set<string>()
   readonly by = new Map<string, string>()
   readonly mine = new Set<string>()
   readonly carried = new Set<string>()
@@ -192,6 +193,7 @@ export class Core {
       const first = firstOf(row)
       if (first !== null) core.firsts.add(first)
       if (row.key.startsWith(FILES)) core.filesHeard.add(row.key.slice(FILES.length))
+      if (row.key.startsWith(ASIDES)) core.asidesShown.add(row.key.slice(ASIDES.length))
       if (row.key.startsWith(GEN)) {
         core.generations.set(row.key.slice(GEN.length), Number(row.value) || 0)
       }
@@ -343,6 +345,7 @@ export class Core {
     for (const table of ['entries', 'outbox'] as const) this.owed(`${table} of ${spaceId}`, () => clear(table, spaceId))
     this.owe('spaces', spaceId)
     if (this.filesHeard.delete(spaceId)) this.owe('meta', FILES + spaceId)
+    if (this.asidesShown.delete(spaceId)) this.owe('meta', ASIDES + spaceId)
     for (const key of [orderKey, goneKey, unsureKey, keepKey, rootKey]) this.owe('meta', key(spaceId))
   }
   startOver(spaceId: string): void {
@@ -360,6 +363,11 @@ export class Core {
     if (this.filesHeard.has(spaceId)) return
     this.filesHeard.add(spaceId)
     this.owe('meta', FILES + spaceId, () => ({ key: FILES + spaceId, value: 1 }))
+  }
+  showedAsides(spaceId: string): Promise<void> {
+    this.asidesShown.add(spaceId)
+    this.owe('meta', ASIDES + spaceId, () => ({ key: ASIDES + spaceId, value: 1 }))
+    return this.commit()
   }
   rootSeen(space: SpaceState, { rootId, left }: RootMark): void {
     Object.assign(space, { rootId, left })
@@ -619,4 +627,5 @@ export class Core {
 }
 const GEN = 'gen:'
 const FILES = 'files:'
+const ASIDES = 'asides:'
 const COUNTER = 'counter'

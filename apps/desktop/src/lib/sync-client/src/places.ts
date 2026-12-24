@@ -726,12 +726,12 @@ export interface Settling {
   forget: (id: string) => void
   busy?: (id: string) => boolean
 }
-const FORMER_ASIDE = '.orden-moving-'
-const ownHidden = (path: string) =>
-  path.split(/[\\/]/).some((name) => hiddenName(name) && !name.startsWith(FORMER_ASIDE))
+export const FORMER_ASIDE = /^\.(?:orden|nib)-moving-(?=.)(?:([0-9a-z]+)(?:-(?=.)|$))?(.*)$/
+export const movingMark = (hash: string) => `(moving ${hash})`
+const ownHidden = (path: string) => path.split(/[\\/]/).some((name) => hiddenName(name) && !FORMER_ASIDE.test(name))
 const ASIDE_KEEPS = 40
 function aside(entry: EntryRow, at: string): string {
-  const mark = ` (moving ${hash32(entry.id).toString(36)})`
+  const mark = ` ${movingMark(hash32(entry.id).toString(36))}`
   const name = nameOf(entry.local_path).replace(/^\.+/, '')
   const end = entry.kind === 'folder' ? '' : (/\.[^\s.]{1,16}$/.exec(name)?.[0] ?? '')
   const stem = name.slice(0, name.length - end.length)
