@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import * as Y from 'yjs'
 import { providePort } from '@orden/contracts'
 import { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
@@ -977,6 +978,22 @@ describe('a push the account refuses', () => {
     await one.engine.pass(SPACE)
     expect(pushes()).toBe(1)
     expect(one.engine.waiting(SPACE)).toBe(false)
+  })
+  test('lowered to reading while offline with a note open, sets the edit aside before its room is entered (lxorb/orden-issues#2740)', async () => {
+    const { one, told } = await refusing('role')
+    const room = Y.encodeStateAsUpdateV2(new Y.Doc())
+    expect(await one.engine.meet(PLAN, room, true)).toBe('hold')
+    expect(one.disk.trashed[0]?.text.startsWith('kept ')).toBe(true)
+    expect(one.disk.files.get(`${ROOT}/Plan.md`)).toBe(await textOn(one.account, PLAN))
+    expect(told).toHaveLength(1)
+    expect(await one.engine.meet(PLAN, room, true)).toBe('go')
+  })
+  test('lowered to reading before the room said it kept the words it took, sets nothing aside', async () => {
+    const { one } = await refusing('role')
+    const doc = one.engine.core.docs.get(PLAN)
+    doc?.flush()
+    await one.engine.meet(PLAN, doc?.whole() ?? new Uint8Array(), true)
+    expect(one.disk.trashed).toEqual([])
   })
   test('lowered to reading with an edit, words another program saves as it goes to Recently deleted stay in the file', async () => {
     const { one } = await refusing('role')
