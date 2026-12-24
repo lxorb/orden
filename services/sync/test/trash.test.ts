@@ -298,6 +298,9 @@ describe('purging', () => {
       id: string
     }[]
     expect(left).toHaveLength(1)
+    expect((await call<TrashView>(env, '/v1/trash', { token })).json.spaces).toEqual([])
+    const back = await call(env, `/v1/trash/spaces/${space}/restore`, { method: 'POST', token })
+    expect(back.status).toBe(404)
     for (const one of left) expect(await stored(one.id)).not.toBeNull()
     expect(spaceRow(space)?.deleted_at).not.toBeNull()
     await call(env, `/v1/trash/spaces/${space}`, { method: 'DELETE', token })

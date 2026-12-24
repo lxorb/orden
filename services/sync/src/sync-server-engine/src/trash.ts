@@ -67,15 +67,15 @@ const noteHeld = (user: string) =>
   `s.user_id = ${user} and n.deleted = 1 and n.deleted_at is not null and not ${keptFrom('n', user)}`
 const folderHeld = (t: 'f' | 'p', user: string, since: string) =>
   `s.user_id = ${user} and ${t}.deleted = 1 and ${t}.deleted_at >= ${since}`
-async function deletedSpaces(env: Env, userId: string) {
+async function deletedSpaces(env: Env, userId: string, since = now() - KEEP_FOR) {
   const { results } = await env.DB.prepare(
     `select id, name, deleted_at as deletedAt, deleted_at + ?3 as purgeAt,
             (select count(*) from notes where space_id = spaces.id and deleted = 0) as notes
        from spaces
-      where user_id = ?1 and deleted = 1 and deleted_at is not null
+      where user_id = ?1 and deleted = 1 and deleted_at >= ?4
       order by deleted_at desc limit ?2`,
   )
-    .bind(userId, AT_ONCE, KEEP_FOR)
+    .bind(userId, AT_ONCE, KEEP_FOR, since)
     .all<{ id: string; name: string; deletedAt: number; purgeAt: number; notes: number }>()
   return results
 }
@@ -145,9 +145,9 @@ function heldOne<T>(
 const deletedNote = (env: Env, userId: string, id: string) => heldOne<Note>(env, 'notes', userId, id)
 const deletedFolder = (env: Env, userId: string, id: string) =>
   heldOne<{ id: string; space_id: string }>(env, 'folders', userId, id)
-const deletedSpace = (env: Env, userId: string, id: string): Promise<Space | null> =>
-  env.DB.prepare('select * from spaces where id = ? and user_id = ? and deleted = 1 and deleted_at is not null')
-    .bind(id, userId)
+const deletedSpace = (env: Env, userId: string, id: string, since = now() - KEEP_FOR): Promise<Space | null> =>
+  env.DB.prepare('select * from spaces where id = ? and user_id = ? and deleted = 1 and deleted_at >= ?')
+    .bind(id, userId, since)
     .first()
 async function usedBy(env: Env, note: Pick<Note, 'id' | 'space_id'>): Promise<Set<string>> {
   const row = await env.DB.prepare('select kind, hash, paper, front_rev, size from notes where id = ?')
@@ -239,6 +239,12 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
 async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null, budget = AT_ONCE): Promise<number> {
   const take = Math.max(0, Math.min(budget, AT_ONCE))
   if (!take) return 0
+  const begun = await env.DB.prepare(
+    'update spaces set deleted_at = 0 where id = ? and deleted = 1 and deleted_at is not null',
+  )
+    .bind(space.id)
+    .run()
+  if (!begun.meta.changes) return 0
   const { results } = await env.DB.prepare('select id from notes where space_id = ? limit ?')
     .bind(space.id, take)
     .all<{ id: string }>()
@@ -363,11 +369,18 @@ trash.post('/spaces/:id/restore', async (context) => {
   const back = await env.DB.prepare(
     `update spaces set deleted = 0, deleted_at = null, name = ?1, updated_at = ?2,
             position = (select coalesce(max(position), -1) + 1 from spaces where user_id = ?4 and deleted = 0)
-      where id = ?3
+      where id = ?3 and deleted = 1 and deleted_at = ?6
         and (select count(*) from spaces where user_id = ?4 and deleted = 0) < ?5
       returning *`,
   )
-    .bind(freeName(new Set(live.results.map((one) => one.name)), space.name), now(), space.id, user.id, MOST_OWN_SPACES)
+    .bind(
+      freeName(new Set(live.results.map((one) => one.name)), space.name),
+      now(),
+      space.id,
+      user.id,
+      MOST_OWN_SPACES,
+      space.deleted_at,
+    )
     .first<Space>()
   if (!back) return context.json({ error: TOO_MANY_SPACES }, 409)
   return context.json({
@@ -447,7 +460,7 @@ trash.delete('/notes/:id', async (context) => {
 })
 trash.delete('/spaces/:id', async (context) => {
   const user = context.get('user')
-  const space = await deletedSpace(context.env, user.id, context.req.param('id'))
+  const space = await deletedSpace(context.env, user.id, context.req.param('id'), 0)
   if (!space) return context.json({ error: 'nothing to delete' }, 404)
   const started = now()
   const purged = await purgeSpace(context.env, space, user.id)
@@ -473,7 +486,7 @@ trash.delete('/', async (context) => {
       .run()
   }
   let budget = AT_ONCE - notes.length
-  for (const space of await deletedSpaces(env, user.id)) {
+  for (const space of await deletedSpaces(env, user.id, 0)) {
     if (budget <= 0) break
     budget -= await purgeSpace(env, space, user.id, budget)
   }
