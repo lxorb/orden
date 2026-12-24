@@ -18,6 +18,7 @@ import {
   keepVersionNow,
   LATE,
   type Note,
+  note as noted,
   type Role,
   sha256,
   madeByAnother,
@@ -149,15 +150,13 @@ async function pulled(env: Env, found: Reached | undefined, doc: PullDoc): Promi
     const held = await documentOf(env, note)
     if (held) return { id: doc.id, update: diffUpdateV2(held.update, doc.sv), seq: held.seq }
     const answer = await askRoom(env, note, 'pull', frame({ sv: doc.sv }))
-    if (answer === LATE) return null
-    if (!answer?.ok) return { id: doc.id, refused: 'gone' }
-    const said = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
-    const { update, seq } = said
+    if (answer === LATE || !answer?.ok) return null
+    const { update, seq } = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
     if (update instanceof Uint8Array && typeof seq === 'number') return { id: doc.id, update, seq }
-  } catch {
-    // A state vector that does not read as one names nothing to diff against.
+  } catch (error) {
+    noted(`pull ${doc.id}`, error, null)
   }
-  return { id: doc.id, refused: 'gone' }
+  return null
 }
 function roomAnswer(bytes: Uint8Array): Record<string, unknown> {
   const value = unframe(bytes)
@@ -170,7 +169,7 @@ export async function pushDocs(env: Env, who: Asking, device: string, docs: read
     docs.map((doc) => doc.id),
   )
   await onEpochs(env, found)
-  const answers: PushAnswer[] = new Array<PushAnswer>(docs.length)
+  const answers = new Array<PushAnswer | null>(docs.length).fill(null)
   let next = 0
   const worker = async () => {
     for (let at = next++; at < docs.length; at = next++) {
@@ -179,7 +178,7 @@ export async function pushDocs(env: Env, who: Asking, device: string, docs: read
     }
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, docs.length) }, worker))
-  return answers
+  return answers.filter((one) => one !== null)
 }
 function refused(id: string, why: DocRefusal): PushAnswer {
   return { id, refused: why }
@@ -190,7 +189,7 @@ async function pushed(
   doc: PushDoc,
   device: string,
   pusher: string,
-): Promise<PushAnswer> {
+): Promise<PushAnswer | null> {
   const note = found?.note
   if (!note || !DOCUMENT_KINDS.has(note.kind ?? 'note')) return refused(doc.id, 'gone')
   if (!allows(found.role, 'write')) return refused(doc.id, 'role')
@@ -213,7 +212,7 @@ async function pushed(
     found.whole,
     pusher,
   )
-  if (answer === LATE || !answer?.ok) return refused(doc.id, 'gone')
+  if (answer === LATE || !answer?.ok) return null
   const said = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
   const { ok, seq, sv, moved, at, epoch: newer } = said
   if (ok === true && typeof seq === 'number' && sv instanceof Uint8Array) {

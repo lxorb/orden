@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { PULL_BYTES, type PullAnswer, type PullResponse } from '@orden/sync-core'
+import { PULL_BYTES, type PullAnswer, type PullResponse, type PushResponse } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { askRoom, ROOM_PATIENCE } from '../src/sync-server-engine/src/rooms'
 import { call, signIn, type TestEnv, testEnv } from './harness'
@@ -69,6 +69,19 @@ describe('a pull', () => {
     const answer = await inFakeTime(pulled(ids, true))
     expect(answer.status).toBe(200)
     expect(updated(answer).map((one) => one.id)).toEqual([ids[0], ids[2]])
+  })
+  test('or a push says nothing of a note whose room failed, and never that it is gone', async () => {
+    const id = await made('A.md', 'a\n')
+    await prepare()
+    await frozen(id)
+    env.ROOMS = {
+      idFromName: String,
+      get: () => ({ fetch: () => Promise.resolve(new Response('', { status: 500 })) }),
+    } as unknown as DurableObjectNamespace
+    expect((await pulled([id], true)).value.docs).toEqual([])
+    const doc = { id, push: 'p', epoch: 1, seq: 1, base: EMPTY, update: Y.encodeStateAsUpdateV2(new Y.Doc()), at: 1 }
+    const pushed = await framed<PushResponse>(env, '/v2/docs/push', token, { docs: [doc] })
+    expect([pushed.status, pushed.value.docs]).toEqual([200, []])
   })
   test('is a try-again, not an answer without it, for an asker that does not ask again', async () => {
     const ids = [await made('A.md', 'a\n'), await made('B.md', 'b\n')]

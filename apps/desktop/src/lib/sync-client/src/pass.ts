@@ -633,10 +633,7 @@ async function pullDocs(
       const entry = space.entries.get(one.id)
       if (!entry) continue
       if (core.hasPending(one.id) || core.isHeld(one.id) || core.carried.has(one.id)) continue
-      if ('refused' in one) {
-        wanted.delete(one.id)
-        continue
-      }
+      if ('refused' in one) continue
       const shape = shapeOf(entry.kind) ?? 'words'
       let doc = await core.doc(one.id)
       if (doc !== (asked.get(one.id) ?? null) || !space.isLive(one.id)) continue
