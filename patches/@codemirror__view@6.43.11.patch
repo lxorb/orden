@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718010bf6a9 100644
+index 1021312cb249ef4c52559c82500ce061e9d66b17..3a949fe50ad545e7b35714f3244f20dc086db2e8 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1662,9 +1662,18 @@ class ViewUpdate {
@@ -45,7 +45,42 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
          return this.parent ? this.parent.posBefore(this) : 0;
      }
      get posAtEnd() {
-@@ -2319,11 +2335,10 @@ class TileBuilder {
+@@ -1825,7 +1841,7 @@ class CompositeTile extends Tile {
+             return;
+         super.sync(track);
+         let parent = this.dom, prev = null, next;
+-        let tracking = (track === null || track === void 0 ? void 0 : track.node) == parent ? track : null;
++        let tracking = (track === null || track === void 0 ? void 0 : track.nodes.includes(parent)) ? track : null;
+         let length = 0;
+         for (let child of this.children) {
+             child.sync(track);
+@@ -1834,8 +1850,15 @@ class CompositeTile extends Tile {
+             if (tracking && next != child.dom)
+                 tracking.written = true;
+             if (child.dom.parentNode == parent) {
+-                while (next && next != child.dom)
++                while (next && next != child.dom) {
++                    // Patched (pnpm patch): the text an input method writes in must not leave the
++                    // page, so a node drawn behind it that now goes before it moves.
++                    if (Tile.get(next) && Tile.get(next).flags & 8 /* TileFlag.Composition */) {
++                        parent.insertBefore(child.dom, next);
++                        break;
++                    }
+                     next = rm$1(next);
++                }
+             }
+             else {
+                 parent.insertBefore(child.dom, next);
+@@ -2061,7 +2084,7 @@ class TextTile extends Tile {
+             return;
+         super.sync(track);
+         if (this.dom.nodeValue != this.text) {
+-            if (track && track.node == this.dom)
++            if (track && track.nodes.includes(this.dom))
+                 track.written = true;
+             this.dom.nodeValue = this.text;
+         }
+@@ -2319,11 +2342,10 @@ class TileBuilder {
                  head = last;
              }
              else {
@@ -61,7 +96,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
                  let nw = MarkTile.of(mark.mark, mark.dom);
                  head.append(nw);
                  head = nw;
-@@ -2754,11 +2769,14 @@ class TileUpdate {
+@@ -2754,11 +2776,14 @@ class TileUpdate {
                              throw new RangeError("Decorations that replace line breaks may not be specified via plugins");
                      }
                      markCount = active.length;
@@ -78,7 +113,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
                          let flags = widgetFlags(deco);
                          let tile = this.cache.findWidget(widget, to - from, flags) || WidgetTile.of(widget, this.view, to - from, flags);
                          if (deco.block) {
-@@ -2768,7 +2786,7 @@ class TileUpdate {
+@@ -2768,7 +2793,7 @@ class TileUpdate {
                          }
                          else {
                              b.ensureLine(pendingLineAttrs);
@@ -87,7 +122,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
                          }
                      }
                      pendingLineAttrs = null;
-@@ -2812,6 +2830,9 @@ class TileUpdate {
+@@ -2812,6 +2837,9 @@ class TileUpdate {
              this.old.advance(to - from - 10, -1);
              this.old.advance(5, side, this.reuseWalker);
          }
@@ -97,7 +132,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
      }
      getCompositionContext(text) {
          let marks = [], line = null;
-@@ -2947,7 +2968,10 @@ class DocView {
+@@ -2947,7 +2975,10 @@ class DocView {
              else if (!touchesComposition(update.changes, this.hasComposition) && !update.selectionSet)
                  readCompositionAt = update.state.selection.main.head;
          }
@@ -109,7 +144,21 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
          this.domChanged = null;
          if (this.hasComposition) {
              let { from, to } = this.hasComposition;
-@@ -3632,7 +3656,7 @@ function groupAt(state, pos, bias = 1) {
+@@ -3007,9 +3038,11 @@ class DocView {
+             // around the selection, get confused and report a different
+             // selection from the one it displays (issue #218). This tries
+             // to detect that situation.
+-            let track = browser.chrome || browser.ios ? { node: observer.selectionRange.focusNode, written: false } : undefined;
++            // Patched (pnpm patch): the same goes for the other end of the selection.
++            let ends = () => [observer.selectionRange.focusNode, observer.selectionRange.anchorNode];
++            let track = browser.chrome || browser.ios ? { nodes: ends(), written: false } : undefined;
+             this.tile.sync(track);
+-            if (track && (track.written || observer.selectionRange.focusNode != track.node || !this.tile.dom.contains(track.node)))
++            if (track && (track.written || ends().some((node, i) => node != track.nodes[i] || !this.tile.dom.contains(node))))
+                 this.forceSelection = true;
+             this.tile.dom.style.height = "";
+         });
+@@ -3632,7 +3665,7 @@ function groupAt(state, pos, bias = 1) {
      return EditorSelection.undirectionalRange(from + line.from, to + line.from);
  }
  function posAtCoordsImprecise(view, contentRect, block, x, y) {
@@ -118,7 +167,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
      if (view.lineWrapping && block.height > view.defaultLineHeight * 1.5) {
          let textHeight = view.viewState.heightOracle.textHeight;
          let line = Math.floor((y - block.top - (view.defaultLineHeight - textHeight) * 0.5) / textHeight);
-@@ -3723,7 +3747,7 @@ function moveVertically(view, start, forward, distance) {
+@@ -3723,7 +3756,7 @@ function moveVertically(view, start, forward, distance) {
      else {
          let line = view.viewState.lineBlockAt(startPos);
          if (goal == null)
@@ -127,7 +176,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
          startY = (dir < 0 ? line.top : line.bottom) + docTop;
      }
      let resolvedGoal = rect.left + goal;
-@@ -4024,7 +4048,29 @@ class DOMReader {
+@@ -4024,7 +4057,29 @@ class DOMReader {
      readRange(start, end) {
          if (!start)
              return this;
@@ -157,24 +206,23 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
          for (let cur = start;;) {
              this.findPointBefore(parent, cur);
              let oldLen = this.text.length;
-@@ -4235,6 +4281,16 @@ function domBoundsAround(tile, from, to, offset) {
+@@ -4235,6 +4290,15 @@ function domBoundsAround(tile, from, to, offset) {
          return null;
      }
  }
-+function composedNode(view, pos, text) {
-+    let { node, offset } = view.docView.domAtPos(pos, -1);
-+    if (node.nodeType == 3 && node.nodeValue.startsWith(text, offset) && Tile.get(node).text != node.nodeValue)
-+        return new DOMPos(node, offset + text.length);
-+    while (node != view.contentDOM && node.parentNode != view.contentDOM)
-+        node = node.parentNode;
-+    let wrote, texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-+    while ((wrote = texts.nextNode()) && (Tile.get(wrote) || wrote.nodeValue != text)) ;
-+    return wrote ? new DOMPos(wrote, text.length) : null;
++// The input method goes on in the piece of text it wrote in, so what `text` replaced leaves that
++// piece here, and the update draws the rest around it.
++function composedOver(view, sel, text) {
++    let { focusNode: node, focusOffset: end } = view.observer.selectionRange, tile = node && Tile.get(node);
++    if (!tile || !tile.isText())
++        return;
++    let after = tile.posAtStart + end - text.length;
++    view.observer.ignore(() => node.deleteData(end, Math.max(0, sel.to - after)));
 +}
  function applyDOMChange(view, domChange) {
      let change;
      let { newSel } = domChange, { state } = view, sel = state.selection.main;
-@@ -4271,6 +4327,9 @@ function applyDOMChange(view, domChange) {
+@@ -4271,6 +4335,9 @@ function applyDOMChange(view, domChange) {
      }
      if (!change && !newSel)
          return false;
@@ -184,7 +232,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
      if ((browser.mac || browser.android) && change && change.from == change.to && change.from == sel.head - 1 &&
          /^\. ?$/.test(change.insert.toString()) && view.contentDOM.getAttribute("autocorrect") == "off") {
          // Detect insert-period-on-double-space Mac and Android behavior,
-@@ -4279,17 +4338,16 @@ function applyDOMChange(view, domChange) {
+@@ -4279,17 +4346,20 @@ function applyDOMChange(view, domChange) {
              newSel = EditorSelection.single(newSel.main.anchor - 1, newSel.main.head - 1);
          change = { from: change.from, to: change.to, insert: Text.of([change.insert.toString().replace(".", " ")]) };
      }
@@ -195,7 +243,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
 -        // widgets, and move it into the joined line. This tries to detect
 -        // such a situation, and replaces the change with a selection
 -        // replace of the text provided by the beforeinput event.
-+    else if (change && !sel.empty && view.inputState.composing < 0 && inserted) {
++    else if (change && !sel.empty && inserted && (view.inputState.composing < 0 || view.inputState.compositionFirstChange)) {
 +        // Patched (pnpm patch): text typed over a selection replaces what the state has selected.
 +        // The browser takes the text of the line after the selection and flattens its widgets, and
 +        // the DOM has no place for an edge at a block widget, so neither the change nor the caret
@@ -206,28 +254,13 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
 +            insert: state.toText(inserted)
          };
 +        newSel = EditorSelection.single(change.from + change.insert.length);
++        if (view.inputState.compositionFirstChange) {
++            composedOver(view, sel, inserted);
++            view.docView.domChanged = { newSel: newSel.main };
++        }
      }
      else if (browser.chrome && change && change.from == change.to && change.from == sel.head &&
          change.insert.toString() == "\n " && view.lineWrapping) {
-@@ -4300,6 +4358,18 @@ function applyDOMChange(view, domChange) {
-             newSel = EditorSelection.single(newSel.main.anchor - 1, newSel.main.head - 1);
-         change = { from: sel.from, to: sel.to, insert: Text.of([" "]) };
-     }
-+    if (change && view.inputState.compositionFirstChange && sel.empty && change.from == sel.head && change.to == sel.head) {
-+        // Patched (pnpm patch): Chrome counts where to put the caret before it asks for the text to
-+        // be written, so it goes astray when the selection was deleted on the way.
-+        let end = change.from + change.insert.length;
-+        let wrote = newSel && newSel.main.head > change.from && newSel.main.head <= end ? null : composedNode(view, sel.head, change.insert.toString());
-+        if (wrote) {
-+            getSelection(view.root).collapse(wrote.node, wrote.offset);
-+            view.observer.setSelectionRange(wrote, wrote);
-+            newSel = EditorSelection.single(end);
-+            view.docView.domChanged = { newSel: newSel.main };
-+        }
-+    }
-     if (change) {
-         return applyDOMChangeInner(view, change, newSel, lastKey);
-     }
 @@ -4320,7 +4390,7 @@ function applyDOMChange(view, domChange) {
      }
  }
@@ -237,6 +270,15 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
          return true;
      let sel = view.state.selection.main;
      // Android browsers don't fire reasonable key events for enter,
+@@ -4367,7 +4437,7 @@ function applyDefaultInsert(view, change, newSel) {
+     }
+     else if (change.from >= sel.from && change.to <= sel.to && change.to - change.from >= (sel.to - sel.from) / 3 &&
+         (!newSel || newSel.main.empty && newSel.main.from == change.from + change.insert.length) &&
+-        view.inputState.composing < 0) {
++        (view.inputState.composing < 0 || view.inputState.compositionFirstChange && startState.selection.ranges.some(range => !range.empty))) {
+         let before = sel.from < change.from ? startState.sliceDoc(sel.from, change.from) : "";
+         let after = sel.to > change.to ? startState.sliceDoc(change.to, sel.to) : "";
+         tr = startState.replaceSelection(view.state.toText(before + change.insert.sliceString(0, undefined, view.state.lineBreak) + after));
 @@ -4495,10 +4565,10 @@ class InputState {
          this.lastScrollTop = 0;
          this.lastScrollLeft = 0;
@@ -320,7 +362,9 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
 +        if (event.type == "compositionstart")
 +            return true;
 +        if (event.type != "beforeinput")
-+            return false;
+             return false;
+-        // This looks like an autocorrection before Enter
+-        if (key.key == "Enter" && change && change.from < change.to && /^\S+$/.test(change.insert.toString()))
 +        let key = this.waitingKey, own = PendingKeys.find(key => key.inputType == event.inputType);
 +        if (own)
 +            return !browser.ios && (own.key != key.key || key.signalled);
@@ -348,9 +392,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718
 +                return true;
 +        }
 +        else if (!(key.key == "Enter" ? change.insert.lines > 1 : change.from < change.to)) {
-             return false;
--        // This looks like an autocorrection before Enter
--        if (key.key == "Enter" && change && change.from < change.to && /^\S+$/.test(change.insert.toString()))
++            return false;
 +        }
 +        this.dropKey();
 +        // applyDOMChangeInner goes on to run the key that such a change stands for.
