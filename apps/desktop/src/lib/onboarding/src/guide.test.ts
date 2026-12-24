@@ -16,6 +16,10 @@ describe('the guide behind Show me around', () => {
     expect(walked(pressed, writing, late, 1)).toMatchObject({ at: 1, to: 2 })
     expect(walked(pressed, writing, there, 1)).toMatchObject({ at: 2, to: null })
     expect(walked(pressed, writing, late, PATIENCE + 1)).toMatchObject({ at: 3, to: null })
+    expect(walked({ ...pressed, to: 2 }, now, late, 1)).toMatchObject({ at: 1, to: null })
+    const asked = { at: 6, to: stopAfter(6, now), since: 0 }
+    expect(walked(asked, now, late, 1)).toEqual(asked)
+    expect(walked(asked, now, there, 1)).toMatchObject({ at: 8, to: null })
     expect(stopAfter(0, { ...now, notes: false })).toBe(4)
     expect(stopAfter(3, { ...now, bars: false })).toBe(STOPS.length - 1)
     expect(stopAfter(STOPS.length - 1, now)).toBe(STOPS.length)
