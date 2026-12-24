@@ -150,7 +150,7 @@ async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: R
         author: doc.author,
         lang: doc.lang,
         identifier: `urn:orden:${encodeURIComponent(note.path ?? doc.title)}`,
-        modified: (options.now ?? new Date().toISOString()).replace(/\.\d+Z$/, 'Z'),
+        modified: options.now ?? new Date().toISOString(),
         body,
         css: buildStyles(body, note.source, options),
         pictures: await picturesOf(sourcesIn(body), options),
