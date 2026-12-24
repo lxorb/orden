@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { MARKS } from '../../marks/src/api'
-  import type { IconNode } from '../../ui-kit/src/api'
+  import { drags, type Grip, type IconNode } from '../../ui-kit/src/api'
   import { KINDS, lineTitle, MOST_SLOTS, type NewKindRow, type Slot } from './new-kinds'
   import { Motion } from './springs.svelte'
   import {
@@ -52,7 +52,7 @@
   let svg = $state<SVGSVGElement>()
   let room = $state.raw<DOMRectReadOnly>()
   let leaving = 0
-  let hand: { id: number; x: number; y: number; is: 'down' | 'dragging' | 'spent' } | null = null
+  let dragging = false
   const counts = $derived(slots.map((kinds) => kinds.length))
   const scale = $derived(room?.width ? room.width / (REACH * 2) : 1)
   const labelled = $derived(scale >= 0.7)
@@ -103,7 +103,7 @@
     leaving = 0
   }
   function hover(event: PointerEvent, next: Aim) {
-    if (touch || event.pointerType === 'touch' || hand?.is === 'dragging' || locked) return
+    if (touch || event.pointerType === 'touch' || dragging || locked) return
     if (next.open !== null) {
       calm()
       onaim(next)
@@ -115,36 +115,32 @@
       }, LEAVING)
     }
   }
-  function press(event: PointerEvent) {
-    const { pointerId, clientX, clientY } = event
-    hand = locked || event.button > 0 ? null : { id: pointerId, x: clientX, y: clientY, is: 'down' }
-  }
-  function move(event: PointerEvent) {
-    const point = pointOf(event)
-    const far = !!hand && Math.hypot(event.clientX - hand.x, event.clientY - hand.y) >= MOVED
-    if (hand?.id !== event.pointerId || hand.is === 'spent' || (hand.is === 'down' && !far)) {
-      hover(event, hovered(point, aim.open, counts))
-      return
-    }
-    if (hand.is === 'down') {
-      hand.is = 'dragging'
+  const pulls: Grip = {
+    slop: MOVED,
+    takes: () => !locked,
+    lift() {
       calm()
-      root?.setPointerCapture(event.pointerId)
-    }
-    const { aim: next, pull } = aimed(point, aim.open, counts)
-    onaim(next)
-    pullTo(next, pull)
-    if (next.open === null || next.index === null || pull < PULL) return
-    hand.is = 'spent'
-    onpick(next.open, next.index, false)
-  }
-  function lift(event: PointerEvent) {
-    if (hand?.id !== event.pointerId) return
-    if (hand.is === 'down') hand = null
-    if (hand?.is !== 'dragging') return
-    hand.is = 'spent'
-    pullTo(RESTING, 0)
-    onaim(RESTING)
+      dragging = true
+      const rest = () => {
+        if (!dragging) return
+        dragging = false
+        pullTo(RESTING, 0)
+        onaim(RESTING)
+      }
+      return {
+        move(to) {
+          if (!dragging) return
+          const { aim: next, pull } = aimed(pointOf(to), aim.open, counts)
+          onaim(next)
+          pullTo(next, pull)
+          if (next.open === null || next.index === null || pull < PULL) return
+          dragging = false
+          onpick(next.open, next.index, false)
+        },
+        drop: rest,
+        undone: rest,
+      }
+    },
   }
   function pressed(event: MouseEvent): Aim {
     const over = hovered(pointOf(event), aim.open, counts)
@@ -154,10 +150,8 @@
     return group ? { open: Number(group.dataset.slot), index: option && Number(option.dataset.index) } : RESTING
   }
   function click(event: MouseEvent) {
-    const dragged = hand?.is === 'spent'
-    hand = null
     const { open, index } = pressed(event)
-    if (dragged || locked || open === null) return
+    if (locked || open === null) return
     if (index !== null && aim.open === open) onpick(open, index, event.shiftKey)
     else if (counts[open] === 1) onpick(open, 0, event.shiftKey)
     else if (touch || aim.open !== open) onaim(aim.open === open ? RESTING : { open, index: null })
@@ -194,10 +188,8 @@
   bind:contentRect={room}
   class:dim={aim.open !== null}
   style:--words={`${words}px`}
-  onpointerdown={press}
-  onpointermove={move}
-  onpointerup={lift}
-  onpointercancel={lift}
+  use:drags={pulls}
+  onpointermove={(event) => hover(event, hovered(pointOf(event), aim.open, counts))}
   onpointerleave={(event) => hover(event, RESTING)}
   onclick={click}
   oncontextmenu={menu}

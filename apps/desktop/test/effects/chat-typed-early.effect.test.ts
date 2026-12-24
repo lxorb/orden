@@ -178,8 +178,13 @@ test('a drag over an enlarged picture moves it, and only one over a whole pictur
   }
   const drag = () => {
     const stage = target.querySelector('.lightbox .stage')
-    stage?.dispatchEvent(new MouseEvent('pointerdown', { clientX: 300, bubbles: true }))
-    stage?.dispatchEvent(new MouseEvent('pointerup', { clientX: 100, bubbles: true }))
+    for (const [type, clientX] of [
+      ['pointerdown', 300],
+      ['pointermove', 100],
+      ['pointerup', 100],
+      ['click', 100],
+    ] as const)
+      stage?.dispatchEvent(new PointerEvent(type, { clientX, buttons: 1, isPrimary: true, bubbles: true }))
     flushSync()
   }
   enlarge()

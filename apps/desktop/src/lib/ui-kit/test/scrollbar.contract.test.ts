@@ -57,7 +57,9 @@ describe('a scrollbar over a surface that scrolls itself (#2447)', () => {
     page.at = 200
     Object.assign(thumb ?? {}, { setPointerCapture: () => undefined })
     const at = (type: string, clientY: number) =>
-      thumb?.dispatchEvent(Object.assign(new MouseEvent(type, { clientY, bubbles: true }), { pointerId: 1 }))
+      thumb?.dispatchEvent(
+        Object.assign(new MouseEvent(type, { clientY, buttons: 1, bubbles: true }), { pointerId: 1 }),
+      )
     at('pointerdown', 50)
     at('pointermove', 80)
     at('pointermove', 20)

@@ -1,5 +1,6 @@
 import type { Attachment } from 'svelte/attachments'
 import { dur, whenQuiet, onceAFrame } from '../../platform/src/api'
+import { drags } from './drags'
 
 const LEAST = 28
 const IDLE = 900
@@ -174,29 +175,28 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
     pointer = sensed = null
     hovered(false)
   }
-  const grab = (event: PointerEvent) => {
-    const each = contentPerThumb(track())
-    if (!each) return
-    event.preventDefault()
-    thumb.setPointerCapture(event.pointerId)
-    held = true
-    bar.classList.add('is-held')
-    light()
-    const from = { y: event.clientY, at: surface.at() }
-    const move = (moved: PointerEvent) => surface.to(from.at + (moved.clientY - from.y) * each)
-    const done = () => {
-      held = false
-      bar.classList.remove('is-held')
-      light()
-      thumb.removeEventListener('pointermove', move)
-      thumb.removeEventListener('pointerup', done)
-      thumb.removeEventListener('pointercancel', done)
-    }
-    thumb.addEventListener('pointermove', move)
-    thumb.addEventListener('pointerup', done)
-    thumb.addEventListener('pointercancel', done)
-  }
-  thumb.addEventListener('pointerdown', grab)
+  const grip = drags(thumb, {
+    lift(down) {
+      const each = contentPerThumb(track())
+      if (!each) return null
+      down.preventDefault()
+      const was = surface.at()
+      const holds = (on: boolean) => {
+        held = on
+        bar.classList.toggle('is-held', on)
+        light()
+      }
+      holds(true)
+      return {
+        move: (to) => surface.to(was + (to.clientY - down.clientY) * each),
+        drop: () => holds(false),
+        undone() {
+          surface.to(was)
+          holds(false)
+        },
+      }
+    },
+  })
   host.addEventListener('pointermove', moving, { passive: true })
   host.addEventListener('pointerleave', left)
   soon()
@@ -209,11 +209,11 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
       light()
     },
     stop: () => {
+      grip.destroy()
       stopped = true
       drawing.delete(drawn)
       dimming.cancel()
       easing.cancel()
-      thumb.removeEventListener('pointerdown', grab)
       host.removeEventListener('pointermove', moving)
       host.removeEventListener('pointerleave', left)
       bar.remove()

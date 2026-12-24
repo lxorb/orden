@@ -119,7 +119,7 @@ test('a tap after a finger was dragged over the wheel and let go opens the group
   here()
   const sun = document.querySelector('.sun')
   const point = (type: string, y: number) => {
-    sun?.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: 340, clientY: y, bubbles: true }))
+    sun?.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: 340, clientY: y, buttons: 1, bubbles: true }))
     flushSync()
   }
   point('pointerdown', 240)
