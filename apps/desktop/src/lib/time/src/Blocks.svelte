@@ -346,18 +346,18 @@
 {#if phone}
   {@const chosen = only !== null && open ? (blocks.find((one) => one.id === only) ?? null) : null}
   <BottomSheet open={chosen !== null} label="Block" onclose={() => (open = false)} lands>
-    {#if chosen}
+    {#each chosen ? [chosen] : [] as one (one.id)}
       <BlockEditor
-        span={chosen.row.span}
+        span={one.row.span}
         {now}
-        acts={actsOf(chosen.id)}
+        acts={actsOf(one.id)}
         onclose={() => (open = false)}
-        onactivity={(event: MouseEvent) => changeOf(chosen.id, event.currentTarget)}
+        onactivity={(event: MouseEvent) => changeOf(one.id, event.currentTarget)}
       />
-      <button type="button" class="orden-row is-quiet select" data-time-select onclick={() => pressed(chosen.id)}
+      <button type="button" class="orden-row is-quiet select" data-time-select onclick={() => pressed(one.id)}
         >Select blocks</button
       >
-    {/if}
+    {/each}
   </BottomSheet>
   <BottomSheet open={asking !== null} label="Activity" onclose={() => (asking = null)} lands>
     {#if asking}

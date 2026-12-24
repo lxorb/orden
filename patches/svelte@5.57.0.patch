@@ -1,3 +1,23 @@
+diff --git a/src/internal/client/dom/blocks/each.js b/src/internal/client/dom/blocks/each.js
+index 9a2504f8875ab2101e5c1cbd28d6565dc8dc9833..04379fb5d38dc9111d0bce109996ad6a62003078 100644
+--- a/src/internal/client/dom/blocks/each.js
++++ b/src/internal/client/dom/blocks/each.js
+@@ -23,6 +23,7 @@ import {
+ 	create_text,
+ 	get_first_child,
+ 	get_next_sibling,
++	let_go,
+ 	should_defer_append
+ } from '../operations.js';
+ import {
+@@ -719,6 +720,7 @@ function move(effect, next, anchor) {
+ 
+ 	while (node !== null) {
+ 		var next_node = /** @type {TemplateNode} */ (get_next_sibling(node));
++		let_go(node);
+ 		dest.before(node);
+ 
+ 		if (node === end) {
 diff --git a/src/internal/client/dom/operations.js b/src/internal/client/dom/operations.js
 index 21b5ee4ecb49b11fe0cffc4bdb5e5cf39c71a1e8..6c5411be1414f39cfbc63961617c7a5db8b31123 100644
 --- a/src/internal/client/dom/operations.js

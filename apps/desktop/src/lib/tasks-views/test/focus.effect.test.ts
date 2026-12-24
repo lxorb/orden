@@ -109,3 +109,19 @@ test.each([
   await vi.waitFor(() => expect(todos.todo(mine)?.title).toBe('Call Ann'))
   expect(todos.todo(other)?.title).toMatch(/^Errand/)
 })
+test.each([0, 1])('a title being typed in row %i outlives the rows changing places', async (at) => {
+  const { target, order } = await shownWith(TodosPanel, 2)
+  const [first = '', second = ''] = order()
+  const mine = at === 0 ? first : second
+  target.querySelector<HTMLElement>(`[data-todo="${mine}"] .body`)?.click()
+  flushSync()
+  const title = target.querySelector<HTMLInputElement>('[data-todo-editor] [aria-label="Title"]')
+  if (!title) throw new Error('no title')
+  title.focus()
+  title.value = 'Call Ann'
+  title.dispatchEvent(new Event('input', { bubbles: true }))
+  await todos.update(second, { order: (todos.todo(first)?.order ?? 0) - 1 })
+  await settled(() => expect(order()).toEqual([second, first]))
+  if (document.activeElement !== title) expect(todos.todo(mine)?.title).toBe('Call Ann')
+  expect(title.value).toBe('Call Ann')
+})
