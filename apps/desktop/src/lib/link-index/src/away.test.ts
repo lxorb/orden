@@ -18,7 +18,7 @@ const scan = vi.hoisted(() => ({ away: ['x.md'], held: null as Promise<void> | n
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   isNative: true,
-  staysInItsSpace: (path: string) => Promise.resolve(!['/w/x.md', '/w/y.md', '/w/q.md'].includes(path)),
+  isOwnFile: (path: string) => Promise.resolve(!['/w/x.md', '/w/y.md', '/w/q.md'].includes(path)),
   invoke: async (command: string) => {
     if (command === 'scan_links') {
       await scan.held
