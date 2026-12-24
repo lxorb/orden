@@ -37,6 +37,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         RunEvent::Reopen { has_visible_windows: false, .. } => launch::reopen(app),
         RunEvent::ExitRequested { code, api, .. } => exit_requested(app, code, &api),
         RunEvent::Exit => {
+            orden_carry::kept::settled(app);
             orden_crashes::crashes::ended_well();
             orden_pty::terminal::end_all(app);
             orden_ai::ai_cli::end_all(app);
@@ -137,6 +138,7 @@ pub fn before_installer(app: &AppHandle) {
         orden_base::trace::mark("update: installer starting with a window not settled");
     }
     orden_crashes::crashes::written();
+    orden_carry::kept::settled(app);
 }
 fn settle(app: &AppHandle, windows: &[String]) -> bool {
     change(app, |quit| quit.unsettled = windows.iter().cloned().collect());
