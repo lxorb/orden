@@ -236,6 +236,7 @@ vi.mock('../src/lib/collab/src/api', () => ({
     letGoUnreached: (noteId: string) => fake.remote.lettingGo.push(noteId),
     present: {},
   },
+  whoHere: () => ({ name: 'Windows', accent: 'blue' }),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('BroadcastChannel', undefined)
