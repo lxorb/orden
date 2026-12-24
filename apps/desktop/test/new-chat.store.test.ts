@@ -31,7 +31,9 @@ Object.defineProperty(account, 'me', { get: () => 'token' })
 const remote = (id: string, chats: boolean, role = 'owner') => ({ id, name: id, role, shared: false, chats }) as never
 const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)
 const failed = vi.spyOn(busy, 'failed')
-const idFor = vi.spyOn(sync, 'remoteIdFor')
+const idFor = vi.fn((_root: string): string | null => null)
+vi.spyOn(sync, 'remoteIdFor').mockImplementation(idFor)
+vi.spyOn(sync, 'spaceIdKept').mockImplementation(idFor)
 vi.spyOn(sync, 'wrote').mockImplementation(() => undefined)
 vi.spyOn(sync, 'pass').mockResolvedValue(true)
 beforeEach(async () => {
