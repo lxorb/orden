@@ -118,12 +118,13 @@ const shared = (key: string, value: unknown): unknown =>
 interface Row {
   readonly id: string
   readonly z: number
+  readonly kind: unknown
   readonly said: Said
   readonly fields: () => Fields
 }
 function rowOf(id: string, said: Said, fields: () => Fields): Row {
   const z = said.get(Z)
-  return { id, z: typeof z === 'number' ? z : Number.MAX_SAFE_INTEGER, said, fields }
+  return { id, z: typeof z === 'number' ? z : Number.MAX_SAFE_INTEGER, kind: said.get(KIND), said, fields }
 }
 function rowsAt(plane: Plane, ids: Iterable<string>): Row[] {
   return [...ids].flatMap((id) => {
@@ -268,18 +269,21 @@ function onlyInk(doc: Y.Doc, { nodes, edges }: Canvas, changed: ReadonlySet<stri
 }
 function slippedIn(plane: Plane, ink: InkStroke[], rows: readonly Row[], drawn: readonly InkStroke[]): InkStroke[] {
   const places = new Map(rows.map((row) => [row.id, row]))
+  const parts: InkStroke[][] = []
+  let from = 0
   for (const one of drawn) {
     const place = places.get(one.id)
-    let [low, high] = [0, ink.length]
+    let [low, high] = [from, ink.length]
     while (place && low < high) {
       const middle = (low + high) >> 1
       const [other] = rowsAt(plane, [ink[middle]?.id ?? ''])
       if (other && under(other, place)) low = middle + 1
       else high = middle
     }
-    ink.splice(low, 0, one)
+    parts.push(ink.slice(from, low), [one])
+    from = low
   }
-  return ink
+  return [...parts.flat(), ...ink.slice(from)]
 }
 export function readPlane(doc: Y.Doc, previous?: Canvas, changed?: ReadonlySet<string>): Canvas {
   const [plane, buried] = [planeOf(doc), buriedOf(doc)]
@@ -301,7 +305,7 @@ export function readPlane(doc: Y.Doc, previous?: Canvas, changed?: ReadonlySet<s
     const when = buried.get(id)
     if (typeof when === 'number' && !plane.has(id) && !revived.has(id)) gone[id] = when
   }
-  const of = (kind: ThingKind) => rows.filter(({ said }) => said.get(KIND) === kind)
+  const of = (kind: ThingKind) => rows.filter((row) => row.kind === kind)
   const nodesRead = of('node')
   const pages = nodesRead.flatMap(({ said, fields }) => {
     const page = said.get('type') === 'page' ? nodeOf(fields()) : null
@@ -309,8 +313,9 @@ export function readPlane(doc: Y.Doc, previous?: Canvas, changed?: ReadonlySet<s
   })
   const lay = columnFrom(pages, revived)
   const shown = <T extends Thing>(some: readonly Row[], were: readonly T[], read: (fields: Fields) => T | null) => {
-    const held = new Map(were.flatMap((one) => (changed?.has(one.id) ? [] : [[one.id, one]])))
-    return some.flatMap(({ id, said, fields }) => lay(said, held.get(id), () => read(fields())) ?? [])
+    const held = new Map(were.map((one) => [one.id, one]))
+    const unchanged = (id: string) => (changed?.has(id) ? undefined : held.get(id))
+    return some.flatMap(({ id, said, fields }) => lay(said, unchanged(id), () => read(fields())) ?? [])
   }
   const nodes = kept?.nodes ?? shown(nodesRead, last?.nodes ?? [], nodeOf)
   const there = new Set(nodes.map((one) => one.id))
