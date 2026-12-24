@@ -16,11 +16,17 @@ beforeEach(async () => {
 afterEach(() => env.close())
 async function whileRefusing<T>(prefix: string, work: () => Promise<T>): Promise<T> {
   const put = env.NOTES.put.bind(env.NOTES)
+  const refused = vi.fn(() => {
+    setImmediate(() => vi.isFakeTimers() && vi.advanceTimersByTime(1100))
+    return Promise.reject(new Error('storage is away'))
+  })
   env.NOTES.put = ((...args: Parameters<typeof put>) =>
-    args[0].startsWith(prefix) ? Promise.reject(new Error('storage is away')) : put(...args)) as typeof put
-  if (prefix === 'versions/') vi.useFakeTimers().setTimerTickMode('nextTimerAsync')
+    args[0].startsWith(prefix) ? refused() : put(...args)) as typeof put
+  if (prefix === 'versions/') vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
-    return await work()
+    const answer = await work()
+    expect(refused).toHaveBeenCalled()
+    return answer
   } finally {
     vi.useRealTimers()
     env.NOTES.put = put
