@@ -54,7 +54,7 @@ async function removed(root: string): Promise<boolean> {
 async function handedOver(root: string, spaceId: string): Promise<string> {
   await seedsGone(root, workspace)
   const space = workspace.spaces.find((one) => samePath(one.root, root))
-  const name = account.spaces.find((one) => one.id === spaceId)?.name
+  const name = account.space(spaceId)?.name
   if (!space || name === undefined || workspace.spaces.some((one) => one.name === name)) return root
   await workspace.renameSpace(space.id, name)
   return workspace.spaces.find((one) => one.id === space.id)?.root ?? root
@@ -102,7 +102,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   }
   for (const root of plan.detach) pairing.unpair(root)
   for (const root of plan.drop) if (!(await pairing.unsent?.(root))) pairing.unpair(root)
-  const shared = (id: string) => account.spaces.find((one) => one.id === id)?.role !== 'owner'
+  const shared = (id: string) => account.space(id)?.role !== 'owner'
   for (const { root, spaceId } of plan.pair) {
     const given = untouched !== null && samePath(root, untouched)
     pairing.pair(given ? await handedOver(root, spaceId) : root, spaceId, shared(spaceId))
@@ -119,7 +119,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   if (seeded !== null && pairing.pairs().some((one) => samePath(one.root, seeded))) forgetSeedSpace()
   const paired = () => pairing.pairs()
   for (const space of plan.adopt) {
-    if (!account.spaces.some((one) => one.id === space.id)) continue
+    if (!account.space(space.id)) continue
     if (owes !== null && endsOwed(owes).has(space.id)) continue
     if (paired().some((one) => one.spaceId === space.id)) continue
     const taken =

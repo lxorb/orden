@@ -66,8 +66,7 @@ async function accountHolds(ws: Bins, path: string, isFolder: boolean): Promise<
   const root = ws.rootHolding(path)
   if (!root) return false
   const { sync } = await import('../../sync-store/src/api')
-  const id = sync.remoteIdFor(root)
-  if (account.spaces.find((one) => one.id === id)?.role !== 'owner') return false
+  if (account.space(sync.remoteIdFor(root))?.role !== 'owner') return false
   if (!isFolder) return sync.holds(path)
   const { accountHoldsAll } = await import('./undoing')
   return accountHoldsAll(path)

@@ -247,8 +247,7 @@
     const { who } = account
     if (!who) return
     const held = workspace.spaces.flatMap((space) => {
-      const id = sync.remoteIdFor(space.root)
-      const remote = id === null ? undefined : account.spaces.find((one) => one.id === id)
+      const remote = account.space(sync.remoteIdFor(space.root))
       return remote ? [{ root: space.root, remote }] : []
     })
     if (!held.length) return

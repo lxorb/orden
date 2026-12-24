@@ -54,7 +54,7 @@ export async function loadSpaces(ws: HoldsSpaces) {
     const all = found
     named = (entry) => {
       const home = homeOf(entry.path, who)
-      const theirs = home === null ? undefined : account.spaces.find((one) => one.id === home)
+      const theirs = account.space(home)
       if (!theirs || theirs.name === entry.name) return entry.name
       const held = all.some((one) => sameName(one.name, theirs.name) && isAnothers(one.path))
       return held ? theirs.name : entry.name

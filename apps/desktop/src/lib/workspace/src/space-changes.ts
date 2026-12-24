@@ -160,9 +160,7 @@ async function accountHoldsSpace(root: string, deleted: boolean): Promise<boolea
   const { sync } = await import('../../sync-store/src/api')
   const id = sync.remoteIdFor(root)
   if (id === null) return false
-  const held = deleted
-    ? account.deletedSpaces.includes(id)
-    : account.spaces.find((one) => one.id === id)?.role === 'owner'
+  const held = deleted ? account.deletedSpaces.includes(id) : account.space(id)?.role === 'owner'
   if (!held) return false
   const { accountHoldsAll } = await import('./undoing')
   return accountHoldsAll(root)

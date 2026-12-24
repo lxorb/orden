@@ -90,8 +90,7 @@ export async function publishStatus(args: Said): Promise<unknown> {
     import('../../accounts/src/api'),
     import('../../sync-store/src/api'),
   ])
-  const id = sync.remoteIdFor(space.root)
-  const blog = id === null ? undefined : account.spaces.find((one) => one.id === id)?.blog
+  const blog = account.space(sync.remoteIdFor(space.root))?.blog
   return {
     space: space.name,
     published: blog?.enabled === true,

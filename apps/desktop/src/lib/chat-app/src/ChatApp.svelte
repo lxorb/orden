@@ -33,7 +33,7 @@
   let wide = $state(0)
   let settings = $state(false)
   const beside = $derived(wide >= WIDE)
-  const here = $derived(account.spaces.find((one) => one.id === nav.space)?.name ?? 'Chats')
+  const here = $derived(account.space(nav.space)?.name ?? 'Chats')
   function spacesFrom(from: HTMLElement) {
     const box = from.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom })

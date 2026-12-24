@@ -18,7 +18,7 @@ export function spaceAt(path: string): string | null {
 export function onlyMine({ root }: Space): boolean {
   const id = accountIdOf(root)
   if (id === null) return account.noAccountForSure && leftBy(root) === null
-  const listed = account.listed ? account.spaces.find((one) => one.id === id) : undefined
+  const listed = account.listed ? account.space(id) : undefined
   return listed?.role === 'owner' && !listed.blog.enabled && !reachedByOthersIn(root)
 }
 export function homeFor(piece: Piece, name: string, now: { stopped: boolean; noteThere: boolean }): Home | null {

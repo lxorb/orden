@@ -16,7 +16,7 @@ function keptAt(item: SharedItem): string | null {
 }
 async function openWhereKept(item: SharedItem): Promise<boolean> {
   if (!account.user) return false
-  const holds = () => account.spaces.some((one) => one.id === item.space.id)
+  const holds = () => account.space(item.space.id) !== undefined
   if (!holds()) await account.loadSpaces().catch(() => undefined)
   if (!holds()) return false
   const path = await found(async () => {

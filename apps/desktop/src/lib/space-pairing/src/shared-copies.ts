@@ -126,13 +126,12 @@ export async function mendSharedCopies(
   const pairs = pairing
     .pairs()
     .filter((one) => before.some((was) => was.spaceId === one.spaceId && samePath(was.root, one.root)))
-  const listed = (id: string) => account.spaces.find((one) => one.id === id)
   const named = (root: string) => workspace.spaces.find((one) => samePath(one.root, root))?.name
   for (const original of pairs) {
-    const theirs = listed(original.spaceId)
+    const theirs = account.space(original.spaceId)
     if (!theirs || theirs.role === 'owner' || named(original.root) === undefined) continue
     for (const copy of pairs) {
-      const mine = listed(copy.spaceId)
+      const mine = account.space(copy.spaceId)
       const folder = named(copy.root)
       if (!mine || folder === undefined) continue
       if (copy.spaceId === original.spaceId || samePath(copy.root, original.root)) continue

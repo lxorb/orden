@@ -51,11 +51,7 @@ import {
 const remoteIdFor = (root: string) => syncStore()?.remoteIdFor(root) ?? null
 const idOf = (path: string) => syncStore()?.idOf(path) ?? null
 const spaceAt = (path: string) => spaceHolding(workspaceView().spaces, path)
-function remoteOf(root: string): RemoteSpace | null {
-  const id = remoteIdFor(root)
-  if (!id) return null
-  return account.spaces.find((one) => one.id === id) ?? null
-}
+const remoteOf = (root: string) => account.space(remoteIdFor(root))
 function ownerIn(root: string): string | null {
   const remote = remoteOf(root)
   if (!remote || remote.role === 'owner') return account.user?.id ?? null

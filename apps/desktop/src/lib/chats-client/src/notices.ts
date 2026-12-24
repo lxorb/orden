@@ -18,7 +18,7 @@ const world: NoticeWorld = {
   chat(chat) {
     const entry = chats.entry(chat)
     if (!entry) return null
-    const space = account.spaces.find((one) => one.id === entry.space)?.name ?? null
+    const space = account.space(entry.space)?.name ?? null
     const { members, notify, mutedUntil, readSeq } = entry
     return { place: entry.name ? `#${entry.name}` : space, members, notify, mutedUntil, readSeq }
   },

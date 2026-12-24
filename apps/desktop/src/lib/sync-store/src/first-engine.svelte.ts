@@ -141,7 +141,7 @@ class FirstEngine {
     let waiting = 0
     for (const mirror of Object.values(this.mirrors)) {
       if (mirror.cursor !== 0) continue
-      waiting += account.spaces.find((one) => one.id === mirror.spaceId)?.notes ?? 0
+      waiting += account.space(mirror.spaceId)?.notes ?? 0
     }
     return waiting
   }
@@ -178,7 +178,7 @@ class FirstEngine {
     this.mirrors = { ...without(this.mirrors, key), [to]: mirror }
     this.save()
     const { signIn } = this
-    const listed = account.spaces.find((one) => one.id === mirror.spaceId)
+    const listed = account.space(mirror.spaceId)
     const { manages } = await import('../../sync-client/src/api')
     if (listed && !manages(listed)) return
     const owes = await owing(signIn)
@@ -315,7 +315,7 @@ class FirstEngine {
     return mirror && !mirror.shared ? 'owner' : null
   }
   private reads(spaceId: string): boolean {
-    return account.spaces.find((one) => one.id === spaceId)?.role === 'read'
+    return account.space(spaceId)?.role === 'read'
   }
   async broughtBack(id: string, path: string): Promise<boolean> {
     return this.tracked(path)?.id === id && (await this.holds(path))

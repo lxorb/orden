@@ -16,6 +16,9 @@ export abstract class SpaceList {
   private readonly withChats = $derived(
     this.spaces.filter((one) => this.wished.find(({ space }) => space === one.id)?.chats ?? one.chats === true),
   )
+  space(id: string | null): RemoteSpace | undefined {
+    return this.spaces.find((one) => one.id === id)
+  }
   get statusShown(): boolean {
     return this.withChats.some((one) => (one.people?.length ?? 0) > 0)
   }

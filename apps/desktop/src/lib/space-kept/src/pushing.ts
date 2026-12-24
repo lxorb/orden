@@ -6,7 +6,7 @@ export type Said = Readonly<Record<string, unknown>>
 export function reached(root: string, readers: boolean) {
   const { signIn } = account
   const spaceId = syncStore()?.remoteIdFor(root) ?? null
-  const role = spaceId ? account.spaces.find((one) => one.id === spaceId)?.role : undefined
+  const role = account.space(spaceId)?.role
   return !signIn || !spaceId || (role === 'read' && !readers) ? null : { signIn, spaceId }
 }
 type Way = NonNullable<ReturnType<typeof reached>>
