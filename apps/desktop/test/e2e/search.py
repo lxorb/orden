@@ -58,6 +58,7 @@ def words(page) -> None:
     finds(page, "paper", "Paper", "This week")
     page.get_by_role("button", name="Replace", exact=True).click()
     page.locator('aside input[aria-label="Replace with"]').fill("vellum")
+    page.locator("aside .tick").first.wait_for()
     DRIVE.check(page.evaluate(OFF_CENTRE) == [], f"marks off the centre of their buttons: {page.evaluate(OFF_CENTRE)}")
     page.locator("aside .line", has_text="read the").locator('[role=checkbox]').click()
     page.locator("aside .apply").click()
