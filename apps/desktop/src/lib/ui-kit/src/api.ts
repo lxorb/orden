@@ -80,6 +80,7 @@ export {
   FILES_MARK,
   GRAPH_MARK,
   LINKS_MARK,
+  LOCK_MARK,
   ORDER_MARK,
   OUTLINE_MARK,
   panelIcon,

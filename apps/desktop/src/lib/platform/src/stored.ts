@@ -1,3 +1,4 @@
+import './former-keys'
 import { portProvided, sayNotice } from '@orden/contracts'
 import { log } from './log'
 

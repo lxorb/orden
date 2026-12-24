@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { ORDER_MARK, segmented } from '../../ui-kit/src/api'
+  import { LOCK_MARK, ORDER_MARK, segmented } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import AutomationsBuilder from './AutomationsBuilder.svelte'
   import ButtonBuilder from './ButtonBuilder.svelte'
@@ -11,7 +11,6 @@
   import { layoutsFor, pickLayout } from './layout'
   import type { Builder, Panel } from './live.svelte'
   import { ADD_MARK, FILTER_MARK, GROUP_MARK, LAYOUT_MARKS } from './marks'
-  import { LOCK_MARK } from '../../sharing/src/api'
   import FormulaBuilder from './FormulaBuilder.svelte'
   import NameBuilder from './NameBuilder.svelte'
   import OptionsBuilder from './OptionsBuilder.svelte'

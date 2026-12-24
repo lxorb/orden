@@ -1,7 +1,6 @@
 <script lang="ts">
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
-  import { deviceName } from '../../protect/src/api'
-  import { LEFT_BEHIND, pass, PIN_TRIES, supersededWord, type Unlock } from '../../pass-sync/src/api'
+  import { deviceName, LEFT_BEHIND, pass, PIN_TRIES, supersededWord, type Unlock } from '../../pass-sync/src/api'
   import Gate from './Gate.svelte'
 
   const { focused = false }: { focused?: boolean } = $props()
