@@ -203,11 +203,11 @@ def web_page(browser: Any, token: str) -> Any:
     page = context.new_page()
     page.set_default_timeout(30000)
     page.on("pageerror", lambda error: say(f"[web] page error: {error}"))
-    def opened(ws: Any) -> None:
-        path = ws.url.split("://", 1)[-1].split("/", 1)[-1].split("?")[0]
+    def opened(line: Any) -> None:
+        path = line.url.split("://", 1)[-1].split("/", 1)[-1].split("?")[0]
         note("web", "open", f"/{path}")
-        ws.on("framereceived", lambda frame: note("web", "text", f"/{path} {frame}"[:160]) if isinstance(frame, str) else None)
-        ws.on("close", lambda _: note("web", "gone", f"/{path}"))
+        line.on("framereceived", lambda frame: note("web", "text", f"/{path} {frame}"[:160]) if isinstance(frame, str) else None)
+        line.on("close", lambda _: note("web", "gone", f"/{path}"))
     page.on("websocket", opened)
     page.goto(harness.worker_origin(), wait_until="domcontentloaded")
     web_until(page, "() => !!window.ordenApp?.account.user", "[web] the account")

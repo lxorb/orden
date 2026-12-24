@@ -265,18 +265,18 @@ return true
 """
 SETUP = """
 for (const one of document.querySelectorAll('button')) if (one.textContent.trim() === 'Keep running') one.click()
-const w = orden.workspace
-w.panes.fills = null
-for (const tab of [...w.tabs]) w.close(tab.id, false)
-while (w.panes.all.length > 1) w.panes.close(w.panes.all.at(-1).id)
-if (!w.panel) w.toggleSidebar('left')
-w.openBlank('Other', '# Other\\n\\n' + 'Words of another note. '.repeat(80))
-const other = w.active.id
+const ws = orden.workspace
+ws.panes.fills = null
+for (const tab of [...ws.tabs]) ws.close(tab.id, false)
+while (ws.panes.all.length > 1) ws.panes.close(ws.panes.all.at(-1).id)
+if (!ws.panel) ws.toggleSidebar('left')
+ws.openBlank('Other', '# Other\\n\\n' + 'Words of another note. '.repeat(80))
+const other = ws.active.id
 let target
-if (%s) target = w.openPage(%s)
-else { w.openBlank('Target', '# Target\\n\\n' + 'Words of the target note. '.repeat(80)); target = w.active.id }
-const pane = w.tabs.find((one) => one.id === target).paneId
-w.panes.activate(pane, target)
+if (%s) target = ws.openPage(%s)
+else { ws.openBlank('Target', '# Target\\n\\n' + 'Words of the target note. '.repeat(80)); target = ws.active.id }
+const pane = ws.tabs.find((one) => one.id === target).paneId
+ws.panes.activate(pane, target)
 return { pane, other, target }
 """
 SEEN = """
