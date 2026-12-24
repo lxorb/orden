@@ -9,10 +9,9 @@ import { runsTerminals } from './facts'
 import TabCard from './TabCard.svelte'
 import { stillOf } from './thumb'
 
-export interface Aim {
+interface Aim {
   tab: Tab
   box: Anchor
-  focused?: boolean
 }
 export interface Shown {
   tab: Tab
@@ -42,7 +41,6 @@ class Hovering {
   private leftAt = Number.NEGATIVE_INFINITY
   private hushed: string | null = null
   private uncover: (() => void) | null = null
-  private mounted = false
   constructor() {
     const hush = () => this.hush()
     window.addEventListener('pointerdown', hush, true)
@@ -51,23 +49,20 @@ class Hovering {
     window.addEventListener(
       'keydown',
       (event) => {
-        if (WALKING.has(event.key) && inStrip(document.activeElement)) return
-        this.hush()
+        if (!WALKING.has(event.key) || !document.activeElement?.closest('[data-strip]')) this.hush()
       },
       true,
     )
+    mount(TabCard, { target: document.body, props: { hovering: this } })
   }
   restOn(tab: Tab, node: Element, focused = false) {
     const { left, right, bottom } = (node.closest('.tab')?.querySelector('.fill') ?? node).getBoundingClientRect()
-    this.enter({ tab, box: { left, right, bottom }, focused })
-  }
-  enter(aim: Aim) {
-    if (viewport.touch || aim.tab.id === this.hushed) return
+    if (viewport.touch || tab.id === this.hushed) return
+    const aim = { tab, box: { left, right, bottom } }
     this.aim = aim
     clearTimeout(this.timer)
-    void this.stillFor(aim)
-    const now = this.card !== null || aim.focused === true || this.slippedBack()
-    if (now) void this.show(aim)
+    void this.stillFor(tab)
+    if (this.card || focused || performance.now() - this.leftAt < REENTRY) void this.show(aim)
     else this.timer = setTimeout(() => void this.show(aim), PREVIEW_MS)
   }
   leave(tabId: string) {
@@ -86,9 +81,6 @@ class Hovering {
     clearTimeout(this.timer)
     this.hide(false)
   }
-  private slippedBack(): boolean {
-    return performance.now() - this.leftAt < REENTRY
-  }
   private may(): boolean {
     const own = this.uncover ? 1 : 0
     return overlays.depth <= own && workspace.panes.dragging === null && workspace.panes.landing === null
@@ -99,7 +91,7 @@ class Hovering {
     const web = tab.kind === 'web'
     const width = wide()
     const at = spot(aim.box, width, window.innerWidth)
-    const still = await this.stillFor(aim)
+    const still = await this.stillFor(tab)
     const facts = runsTerminals() ? FACTS_TALL : 0
     const tall = WORDS_TALL + (still ? STILL_TALL : 0) + facts
     const sliding = this.card !== null
@@ -119,13 +111,8 @@ class Hovering {
       this.uncover()
       this.uncover = overlays.peek(() => this.hush())
     }
-    if (!this.mounted) {
-      this.mounted = true
-      mount(TabCard, { target: document.body, props: { hovering: this } })
-    }
   }
-  private async stillFor(aim: Aim): Promise<string | null> {
-    const { tab } = aim
+  private async stillFor(tab: Tab): Promise<string | null> {
     if (tab.kind !== 'web' || workspace.panes.at(tab.paneId)?.activeTabId === tab.id) return null
     const shot = webPages().of(tab.id).shot
     return shot ? stillOf(tab.id, shot, wide()) : null
@@ -147,9 +134,6 @@ class Hovering {
   }
 }
 const WALKING = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])
-function inStrip(node: Element | null): boolean {
-  return !!node?.closest('[data-strip]')
-}
 function wide(): number {
   return WIDE_REM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
 }

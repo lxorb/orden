@@ -17,24 +17,13 @@ function underneath(point: { x: number; y: number }): Element | null {
   return document.elementsFromPoint(point.x, point.y).find((one) => !one.matches(CATCH)) ?? null
 }
 function nearList(point: { x: number; y: number }, button: HTMLElement): boolean {
-  const spans = [button, document.querySelector(LIST)].reduce(
-    (span, one) => {
-      if (!one) return span
-      const box = one.getBoundingClientRect()
-      return {
-        left: Math.min(span.left, box.left),
-        right: Math.max(span.right, box.right),
-        top: Math.min(span.top, box.top),
-        bottom: Math.max(span.bottom, box.bottom),
-      }
-    },
-    { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity },
-  )
+  const own = button.getBoundingClientRect()
+  const list = document.querySelector(LIST)?.getBoundingClientRect() ?? own
   return (
-    point.x >= spans.left - NEAR &&
-    point.x <= spans.right + NEAR &&
-    point.y >= spans.top - NEAR &&
-    point.y <= spans.bottom + NEAR
+    point.x >= Math.min(own.left, list.left) - NEAR &&
+    point.x <= Math.max(own.right, list.right) + NEAR &&
+    point.y >= Math.min(own.top, list.top) - NEAR &&
+    point.y <= Math.max(own.bottom, list.bottom) + NEAR
   )
 }
 function spacesFor(carried: Carried): Space[] {
@@ -53,8 +42,7 @@ export function overSpaces(carried: Carried, point: { x: number; y: number } | n
 }
 export function droppedOnSpace(carried: Carried): boolean {
   const space = over?.getAttribute(ATTRIBUTE) ?? null
-  light(null)
-  close()
+  leftSpaces()
   if (space === null || space === SWITCHER) return false
   if ('tab' in carried) {
     void toSpace([carried.tab], space)
