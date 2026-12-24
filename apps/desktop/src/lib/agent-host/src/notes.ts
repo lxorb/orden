@@ -5,10 +5,11 @@ import { taskAt } from '@orden/markdown/tasks'
 import { LONGEST_META_VALUE } from '@orden/sync-core'
 import { type Item, type Value, valueWritten } from '@orden/markdown/yaml'
 import { bodyFor } from '@orden/markdown/note-name'
+import { unixLines } from '@orden/contracts'
 import { notePath, joinPath, isMarkdownPath, isRecord, nameOf, shownName } from '../../platform/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { workspace } from '../../workspace/src/api'
-import { inTurn, type NoteRead, revOf, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
+import { inTurn, type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn, wholeText } from '../../agent-docs/src/api'
 import { SCRATCHPAD } from '../../scratchpad/src/api'
 import {
   byPath,
@@ -160,8 +161,11 @@ async function sent(call: Call, note: Writing, doing: string, change: (words: st
 }
 export async function writeNote(call: Call) {
   const note = await noteWriting(call)
-  const rev = ifRev(call) ?? revOf('')
-  return sent(call, note, 'Write', (words) => noteWritten(call, note, words, rev))
+  const read = ifRev(call) ?? wholeText('').rev
+  return sent(call, note, 'Write', async (words) => {
+    const { rev } = wholeText(unixLines(words))
+    return { ...(await noteWritten(call, note, words, read)), rev }
+  })
 }
 export async function appendNote(call: Call) {
   const under = maybe(call, 'under')
@@ -229,7 +233,7 @@ export async function setTask(call: Call) {
   const wanted = flag(call, 'done')
   const read = await notes.readNote(at(note), note.reached, ['text', 'tasks'])
   const row = taskIn(read.tasks ?? [], call.args.at)
-  if (row.done === wanted) return done({ path: relative, rev: read.rev, changed: false })
+  if (row.done === wanted) return done({ path: relative, changed: false })
   const line = (read.text ?? '').split('\n')[row.line] ?? ''
   const task = taskAt(line)
   if (!task) throw new Refused('not_found', `that task has moved in ${relative}`)

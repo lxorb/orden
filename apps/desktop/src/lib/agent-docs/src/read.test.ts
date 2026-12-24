@@ -68,7 +68,7 @@ describe('a note, read', () => {
   })
   test('says only what it was asked', async () => {
     const read = await readNote(deskWith({ 'plan.md': NOTE }).desk, { path: 'plan.md' }, ['properties'])
-    expect(Object.keys(read).sort()).toEqual(['meta', 'open', 'path', 'properties', 'rev', 'space', 'typing'])
+    expect(Object.keys(read).sort()).toEqual(['meta', 'open', 'path', 'properties', 'space', 'typing'])
     expect(read.properties?.map((one) => one.key)).toEqual(['tags'])
   })
   test('where the reader is only for the note in front of them', async () => {

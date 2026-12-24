@@ -1,5 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
 import { notePath, versionKept } from '../../platform/src/api'
+import { wholeText } from '../../agent-docs/src/api'
 import { type Version, versionsOf, versionText } from '../../history/src/api'
 import { type Call, done, need, onDisk, permitted, placeOf, sharedSource } from '../../agent-verbs/src/api'
 import { judged, judgedForWriting, type Place, readable, Refused } from '../../reader-verbs/src/api'
@@ -44,6 +45,6 @@ export async function restoreVersion(call: Call) {
   if (now.text && !(await versionKept(path, now.text))) {
     throw new Refused('failed', `the words ${relative} has now could not be kept as a version, so nothing was put back`)
   }
-  const wrote = await noteWritten(call, note, words, now.rev)
+  const wrote = await noteWritten(call, note, words, wholeText(now.text ?? '').rev)
   return done({ ...wrote, restored: wanted })
 }

@@ -111,6 +111,29 @@ test('an edit that waits for the reader never begins once they stopped the agent
   expect(await edit).toMatchObject({ code: 'stopped' })
   expect(live.text.toString()).toBe(words)
 })
+test('only a call that read or wrote the whole note answers the rev that writes over it', async () => {
+  const at = { tab: reading().id }
+  const partly: [string, Record<string, unknown>][] = [
+    ['append_note', { content: '- [ ] Buy milk' }],
+    ['edit_note', { edits: [{ at: { quote: 'beta' }, replace: 'delta' }] }],
+    ['set_property', { key: 'status', value: 'draft' }],
+    ['set_task', { at: { task: 'Buy milk' }, done: true }],
+    ['set_task', { at: { task: 'Buy milk' }, done: true }],
+    ['read_note', { include: ['outline', 'tasks'] }],
+  ]
+  for (const [verb, args] of partly) {
+    const said = await asks(verb, { ...at, ...args })
+    expect(said, verb).toMatchObject({ status: 'ok' })
+    expect((said as { result: object }).result, verb).not.toHaveProperty('rev')
+  }
+  let last = await asks('read_note', { ...at, include: ['text'] })
+  for (const content of ['One.', 'Two.']) {
+    const { rev } = (last as { result: { rev: string } }).result
+    last = await asks('write_note', { ...at, content, if_rev: rev })
+    expect(last).toMatchObject({ status: 'ok' })
+  }
+  expect(view?.state.doc.toString()).toBe('Two.')
+})
 test('a whole note goes only over the words that stood when it was asked for', async () => {
   const tab = reading()
   const read = await asks('read_note', { tab: tab.id, include: ['text'] })

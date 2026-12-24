@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { deskOpen, deskWith, putBack, undoAgent, undoSome } from './test-desk'
-import { revOf, touchedBy } from './api'
+import { touchedBy, wholeText } from './api'
 import { editNote, writeNote } from './edit'
 import { Track } from './track'
 import { tracksMoved, tracksOf } from './tracks'
@@ -146,7 +146,7 @@ test.each(['open', 'closed'])(
 test('what a reader types between two places an agent rewrote stays between them', async () => {
   const { desk, pane } = deskOpen('a.md', '# A\n\none two\n\nend')
   const agent = anAgent()
-  await writeNote(desk, agent, A, '# B\n\none two\n\nthe end', revOf('# A\n\none two\n\nend'))
+  await writeNote(desk, agent, A, '# B\n\none two\n\nthe end', wholeText('# A\n\none two\n\nend').rev)
   pane.type(pane.text.indexOf(' two'), ' and')
   await undoAgent(desk, agent, A)
   expect(pane.text).toBe('# A\n\none and two\n\nend')

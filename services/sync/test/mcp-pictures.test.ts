@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { revOf } from '@orden/contracts'
 import type { OpsResponse } from '@orden/sync-core'
-import { call, joined, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { call, joined, revOf, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 import { live } from './sync2'
 
 let env: TestEnv

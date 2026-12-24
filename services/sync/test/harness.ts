@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { wholeText } from '@orden/contracts'
 import app from '../src'
 import { eraseAccount } from '../src/sync-server-engine/src/api'
 import { newGuest } from '../src/sync-server/src/guests'
@@ -8,6 +9,7 @@ import { type TestEnv, testEnv } from '../src/sync-server/test/fakes'
 import { type Shut, shutOf } from './upgrades'
 
 export { type TestEnv, testEnv }
+export const revOf = (text: string): string => wholeText(text).rev
 interface UserView {
   id: string
   email: string

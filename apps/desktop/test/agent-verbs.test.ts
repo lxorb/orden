@@ -322,15 +322,14 @@ const docs = {
     const was = files.get(fileAt(at)) ?? ''
     const text = make(was)
     files.set(fileAt(at), text)
-    return { path: at.path, rev: 'r2', edits: text === was ? 0 : 1, lines: [] }
+    return { path: at.path, edits: text === was ? 0 : 1, lines: [] }
   }),
   editNote: vi.fn(
     async (_agent: unknown, at: At, _edits?: unknown, _rev?: string, _due?: AbortSignal): Promise<unknown> => ({
       path: at.path,
-      rev: 'r2',
     }),
   ),
-  writeNote: vi.fn(async (_agent: unknown, at: At, _text?: string, _rev?: string) => ({ path: at.path, rev: 'r2' })),
+  writeNote: vi.fn(async (_agent: unknown, at: At, _text?: string, _rev?: string) => ({ path: at.path })),
 }
 vi.mock('../src/lib/agent-docs/src/late', () => ({ notes: docs }))
 vi.mock('../src/lib/automation/src/agent-events', async () => ({
@@ -510,7 +509,7 @@ vi.spyOn(theme, 'setScheme').mockReturnValue(undefined)
 const { protection } = await import('../src/lib/protect/src/protection.svelte')
 const { unlocks } = await import('../src/lib/protect/src/unlocked.svelte')
 const { NO_LIST, todos } = await import('../src/lib/tasks-model/src/api')
-const { revOf } = await import('../src/lib/agent-docs/src/api')
+const { wholeText } = await import('../src/lib/agent-docs/src/api')
 const EVERY =
   'context notes.read notes.write tree workspace workspace.focus browser browser.reader settings terminal'.split(' ')
 const GRANT = { id: 'claude-code', name: 'Claude Code', scopes: EVERY, spaces: ['Work', 'Home'] as unknown }
@@ -624,7 +623,7 @@ const WRITES: Record<string, Args> = {
   add_row: { base: 'Books.base', title: 'Emma' },
   bookmarks: { op: 'add', path: 'Soup.md' },
   move_file: { path: 'Soup.md', to: 'Food/Soup.md' },
-  trash_file: { path: 'Soup', if_rev: revOf('# Soup\n\n- [ ] Buy milk\n') },
+  trash_file: { path: 'Soup', if_rev: wholeText('# Soup\n\n- [ ] Buy milk\n').rev },
   create_folder: { path: 'Drinks' },
 }
 const ACTS = { ...READS, ...WRITES }
@@ -1384,7 +1383,7 @@ describe('a note', () => {
   test('is written whole at the rev the agent read, or, with none said, only while it is empty', async () => {
     await inSoup('write_note', { content: 'New.' })
     await inSoup('write_note', { content: 'New.', if_rev: 'r1' })
-    expect(docs.writeNote.mock.calls.map((one) => one[3])).toEqual([revOf(''), 'r1'])
+    expect(docs.writeNote.mock.calls.map((one) => one[3])).toEqual([wholeText('').rev, 'r1'])
   })
   test('version put back keeps the words that were there', async () => {
     await inSoup('restore_version', { version: 'device:1000' })
@@ -1670,7 +1669,7 @@ describe('a base', () => {
     docs.changeNote.mockClear()
     docs.changeNote.mockImplementationOnce(async (_agent, at) => {
       tellAgents({ kind: 'paused', agent: 'claude-code' })
-      return { path: at.path, rev: 'r2', edits: 1, lines: [] }
+      return { path: at.path, edits: 1, lines: [] }
     })
     expect(await call('edit_rows', change)).toMatchObject({
       code: 'stopped',

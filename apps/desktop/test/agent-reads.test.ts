@@ -90,7 +90,7 @@ const LAWS: Record<string, Law> = {
       ],
       [
         'lib/agent-host/src/tabs.ts',
-        "if (words) await notes.writeNote(writerOf(call), { path: '', tab: made.id }, words, revOf(''))",
+        "if (words) await notes.writeNote(writerOf(call), { path: '', tab: made.id }, words, wholeText('').rev)",
         'the words an agent gave a tab it has just opened, before it has any file',
       ],
     ],

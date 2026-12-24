@@ -1,7 +1,6 @@
-import { revOf } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { QUOTA } from '../src/sync-server/src/storage'
-import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { call, revOf, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
 let token: string

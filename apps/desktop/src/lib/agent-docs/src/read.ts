@@ -1,4 +1,4 @@
-import { revOf } from '@orden/contracts'
+import { type WholeText, wholeText } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
 import { blocksOf, rowsOf } from '@orden/markdown/links'
 import { type Property, readProperties } from '@orden/markdown/properties'
@@ -28,13 +28,12 @@ interface Where {
   caret: { line: number; column: number }
   visible: { from: number; to: number }
 }
-export interface NoteRead {
+export type NoteRead = Parts & (WholeText | { text?: never; rev?: never })
+interface Parts {
   path: string
   space: string
-  rev: string
   open: boolean
   typing: boolean
-  text?: string
   outline?: ReturnType<typeof outlineOf>
   tasks?: ReturnType<typeof tasksOf>
   blocks?: ReturnType<typeof blocksIn>
@@ -106,10 +105,9 @@ export async function readNote(desk: Desk, at: NoteAt, include?: unknown): Promi
   return {
     path: note.relative,
     space: note.space.name,
-    rev: revOf(text),
     open: open !== null,
     typing: typingIn(open),
-    ...(asked.has('text') ? { text } : {}),
+    ...(asked.has('text') ? wholeText(text) : {}),
     ...(asked.has('outline') ? { outline: outlineOf(text) } : {}),
     ...(asked.has('tasks') ? { tasks: tasksOf(text) } : {}),
     ...(asked.has('blocks') ? { blocks: blocksIn(text) } : {}),

@@ -29,7 +29,7 @@ describe('a draft an agent wrote in, given its place', () => {
     if (!tab) throw new Error('no tab')
     const agent = { id: 'orden-draft', name: 'X' }
     const at = { path: '', tab: tab.id }
-    const { rev } = await docs.notes.readNote(at, null)
+    const { rev = '' } = await docs.notes.readNote(at, null)
     await docs.notes.writeNote(agent, at, '# hello\n\nAGENT WORDS\n', rev)
     expect([...docs.tracksOf(agent.id).keys()]).toEqual([`unsaved:${tab.note.key}`])
     await workspace.save(tab, '/s', 'Kept.md')

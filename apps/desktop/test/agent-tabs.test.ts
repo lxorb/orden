@@ -114,10 +114,10 @@ providePort('agents.reader', {
 })
 const docs = {
   readNote: vi.fn((at: { path: string }) => Promise.resolve({ path: at.path, rev: 'r1', text: 'words' })),
-  writeNote: vi.fn((_agent: unknown, at: { path: string }) => Promise.resolve({ path: at.path, rev: 'r2' })),
+  writeNote: vi.fn((_agent: unknown, at: { path: string }) => Promise.resolve({ path: at.path })),
 }
 vi.mock('../src/lib/agent-docs/src/late', () => ({ notes: docs }))
-const { revOf } = await import('../src/lib/agent-docs/src/api')
+const { wholeText } = await import('../src/lib/agent-docs/src/api')
 providePort('web.pages', { ...webPages(), addressOf: () => null })
 vi.mock('../src/lib/panes/src/api', () => ({
   views: { of: () => null },
@@ -364,7 +364,7 @@ describe('a tab an agent makes', () => {
       expect(await inTabs('new', args)).toMatchObject({ result: made })
       expect(open).toHaveBeenLastCalledWith(...how)
     }
-    expect(docs.writeNote.mock.lastCall?.slice(1)).toEqual([{ path: '', tab: 'new-note' }, 'Hi', revOf('')])
+    expect(docs.writeNote.mock.lastCall?.slice(1)).toEqual([{ path: '', tab: 'new-note' }, 'Hi', wholeText('').rev])
     expect(workspace.activate).not.toHaveBeenCalled()
   })
   test.each([

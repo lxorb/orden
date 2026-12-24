@@ -1,4 +1,4 @@
-import { overWhy, revOf, STOPPED, unreadWords } from '@orden/contracts'
+import { overWhy, STOPPED, unreadWords, wholeText } from '@orden/contracts'
 import type { ChangeSet } from '@orden/editor'
 import { changeOf } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
@@ -16,7 +16,6 @@ import { inTurn, startsBefore, waitedUntil } from './turns'
 export const PATIENCE = 20_000
 export interface NoteEdited {
   path: string
-  rev: string
   edits: number
   lines: number[]
 }
@@ -102,7 +101,7 @@ function changed(asked: Asked): Promise<NoteEdited> {
   return startsBefore(over, late, (go) => inTurnOf(agent, note, go), run)
 }
 function refuseStale(text: string, { ifRev, note: { relative } }: Asked) {
-  if (ifRev === undefined || revOf(text) === ifRev) return
+  if (ifRev === undefined || wholeText(text).rev === ifRev) return
   throw new DocError('rev_changed', relative, unreadWords(relative, 'read_note with include ["text"]'))
 }
 function selectedIn(desk: Desk, open: NoteDoc): Selected | null {
@@ -156,7 +155,6 @@ function answer(note: Located, after: string, planned: Planned, changes: ChangeS
   const text = ropeOf(after)
   return {
     path: note.relative,
-    rev: revOf(after),
     edits: planned.edits.length,
     lines: planned.places.map(({ from }) => text.lineAt(changes?.mapPos(from, 1) ?? from).number - 1),
   }

@@ -1,5 +1,5 @@
 import { untrusted } from '@orden/chats/agent'
-import { revOf, unreadWords } from '@orden/contracts'
+import { unreadWords, wholeText } from '@orden/contracts'
 import { findLinks } from '@orden/markdown'
 import { noteAt, noteNamed } from '@orden/markdown/resolve'
 import { bodyFor, shownName } from '@orden/markdown/note-name'
@@ -170,7 +170,7 @@ function stoppedAt(count: number): string {
   return `I stopped after ${count} notes, so the others are not listed.`
 }
 type Said = string | string[]
-const withRev = (said: string, words: string): Said => [said, `rev: ${revOf(words)}`]
+const withRev = (said: string, words: string): Said => [said, `rev: ${wholeText(words).rev}`]
 async function readNote(env: Env, space: Space, args: Record<string, unknown>, shut: Shut): Promise<Said> {
   const path = readablePath(text(args, 'path') ?? '')
   if (!path) return 'That is not a note path.'
@@ -256,7 +256,8 @@ async function writeNote(env: Env, space: Space, path: string, args: Args, token
   if (hiddenPath(path)) return HIDDEN(path)
   const read = await wordsNoteAt(env, space.id, path)
   const before = read ? await noteText(env, space.id, read) : ''
-  if (read && revOf(before) !== (text(args, 'if_rev') ?? revOf(''))) return unreadWords(path, 'read_note')
+  const seen = text(args, 'if_rev') ?? wholeText('').rev
+  if (read && wholeText(before).rev !== seen) return unreadWords(path, 'read_note')
   const content = await picturesWritten(env, space.id, token.user_id, path, text(args, 'content') ?? '', before)
   const put = await putNote(env, space, path, content, token.device, read, undefined, token.user_id)
   if (put === MOVED) return changedWhileWriting(path)

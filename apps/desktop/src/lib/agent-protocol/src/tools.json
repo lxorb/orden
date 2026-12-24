@@ -465,7 +465,7 @@
   },
   "read_note": {
     "scope": "notes.read",
-    "description": "One note's words as they are on screen, unsaved ones included. Without `include`, its text alone. With `include`, JSON with `rev` (it changes with every edit) and what you asked for; outline, tasks and blocks carry the anchors edit_note takes.",
+    "description": "One note's words as they are on screen, unsaved ones included. Without `include`, its text alone. With `include`, JSON with what you asked for, and with `text` its `rev` too (it changes with every edit); outline, tasks and blocks carry the anchors edit_note takes.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -607,7 +607,7 @@
   },
   "write_note": {
     "scope": "notes.write",
-    "description": "Create a note, or replace its whole text. Over words a note already has it needs `if_rev`, the `rev` read_note gives with `include`, and lands as the smallest edit, one undo step; for part of a note use edit_note, for a picture add_picture. A picture linked by name is stored too; one not found refuses the write.",
+    "description": "Create a note, or replace its whole text. Over words a note already has it needs `if_rev`, the `rev` read_note gives with `text` in `include` (read again after any other edit), and lands as the smallest edit, one undo step; for part of a note use edit_note, for a picture add_picture. A picture linked by name is stored too; one not found refuses the write.",
     "inputSchema": {
       "type": "object",
       "properties": {

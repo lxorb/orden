@@ -21,7 +21,7 @@ import { agentMarks, workspace } from '../../workspace/src/api'
 import { fileNamed, isDraft, isUnsaved, type Tab } from '../../documents/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 import { ACTIVE_FOR, type ReaderTab } from '../../agent-protocol/src/api'
-import { revOf, TYPING } from '../../agent-docs/src/api'
+import { TYPING, wholeText } from '../../agent-docs/src/api'
 import {
   type Call,
   docSource,
@@ -236,7 +236,7 @@ async function newTab(call: Call) {
     case 'note': {
       const made = openUnsaved(call, 'note', '')
       const words = text(call, 'content')
-      if (words) await notes.writeNote(writerOf(call), { path: '', tab: made.id }, words, revOf(''))
+      if (words) await notes.writeNote(writerOf(call), { path: '', tab: made.id }, words, wholeText('').rev)
       return answered(made)
     }
   }

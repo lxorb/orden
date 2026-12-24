@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { revOf } from '@orden/contracts'
 import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
 import { type PullResponse, type PushResponse, seedPlane, seedUpdate } from '@orden/sync-core'
 import { subprotocol, TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
-import { call, type RpcView, signIn, type TestEnv, testEnv } from './harness'
+import { call, revOf, type RpcView, signIn, type TestEnv, testEnv } from './harness'
 import { doorway, join } from './room'
 import { framed, type Live, live } from './sync2'
 

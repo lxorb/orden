@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { DocError, plan, readEdits, revOf, touchedBy } from '../src/api'
+import { DocError, plan, readEdits, touchedBy, wholeText } from '../src/api'
 
 const followed = vi.hoisted(() => [] as unknown[])
 vi.mock('../../workspace/src/api', () => ({
@@ -12,8 +12,8 @@ describe('the module stands on its own', () => {
 })
 describe('a note an agent reads', () => {
   test('has one revision for the same words and another for other words', () => {
-    expect(revOf('plan')).toBe(revOf('plan'))
-    expect(revOf('plan')).not.toBe(revOf('plans'))
+    expect(wholeText('plan')).toEqual(wholeText('plan'))
+    expect(wholeText('plan').rev).not.toBe(wholeText('plans').rev)
   })
   test('was touched by nobody while no agent wrote to it', () => {
     expect(touchedBy('notes/a.md')).toEqual([])

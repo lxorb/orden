@@ -1,4 +1,4 @@
-import { providePort, revOf } from '@orden/contracts'
+import { providePort, wholeText } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { changeNote, editNote, PATIENCE, writeNote } from './edit'
 import { readNote } from './read'
@@ -11,6 +11,7 @@ import { touchedBy } from './touched'
 const ENDPOINT_PATIENCE = 30_000
 const DELIVERY = 5000
 const PLAN = { path: 'plan.md' }
+const revOf = (text: string) => wholeText(text).rev
 function deadlineIn(ms: number): AbortSignal {
   const due = new AbortController()
   setTimeout(() => due.abort(), ms)
@@ -53,7 +54,7 @@ describe('an edit to an open note', () => {
     const answer = await edit([{ at: { quote: 'alpha' }, replace: 'ALPHA ONE' }])
     expect(pane.text).toBe('ALPHA ONE beta gamma')
     expect(pane.caret).toBe(20)
-    expect(answer).toEqual({ path: 'plan.md', rev: revOf(pane.text), edits: 1, lines: [0] })
+    expect(answer).toEqual({ path: 'plan.md', edits: 1, lines: [0] })
     expect(pane.note.dirty).toBe(true)
   })
   test('tells the live agents which tabs show the note it changed', async () => {

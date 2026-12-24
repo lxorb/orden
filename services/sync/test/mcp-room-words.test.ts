@@ -1,10 +1,9 @@
-import { revOf } from '@orden/contracts'
 import { receive, syncStep1, TEXT } from '@orden/rooms'
 import { seedUpdate, type PushResponse } from '@orden/sync-core'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { call, type RpcView, signIn, type TestEnv, testEnv } from './harness'
+import { call, revOf, type RpcView, signIn, type TestEnv, testEnv } from './harness'
 import { join, say } from './room'
 import { framed, type Live, live } from './sync2'
 

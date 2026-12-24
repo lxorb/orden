@@ -4,7 +4,7 @@ import { automationMoving } from '../../automation/src/api'
 import { isMarkdownPath, notePath, relativeTo, invoke, coveredBy } from '../../platform/src/api'
 import { entryAt, withoutPictureFolders } from '../../tree/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
-import { revOf } from '../../agent-docs/src/api'
+import { wholeText } from '../../agent-docs/src/api'
 import {
   type Call,
   count,
@@ -140,7 +140,7 @@ export async function trashFile(call: Call) {
   if (rev !== null && !entry.is_dir) {
     const reached = await readable(call, path, relative)
     const words = workspace.documentAt(path)?.text ?? (await wordsAt(reached, relative))
-    if (words === null || revOf(words.replace(/\r\n?/g, '\n')) !== rev) {
+    if (words === null || wholeText(words.replace(/\r\n?/g, '\n')).rev !== rev) {
       throw new Refused('rev_changed', `${relative} has changed since it was read`)
     }
   }
