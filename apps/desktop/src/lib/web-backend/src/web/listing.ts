@@ -23,9 +23,8 @@ import {
   paperOf,
   PDF_SIDECAR,
 } from '@orden/markdown/links'
-import { markedPlane, type PlaneMarks, planeMarks } from '@orden/scan/canvas'
-import { rehomed, unread } from '@orden/scan/indexed'
-import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
+import { indexed, rehomed, unread } from '@orden/scan/indexed'
+import { type ScannedNote, scanNote, type SpaceLinks } from '@orden/scan/note'
 import { keptAway } from '../../../away/src/api'
 import type { KeptScan } from './scans'
 import { KEEP, rowsAt } from './store'
@@ -166,61 +165,49 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
   const beside: string[] = []
   const paths = (await rows.words.paths(base)).filter(wanted)
   const sizes = new Map<string, number>()
-  const marked = new Map<string, PlaneMarks>()
   const turns = new Map<string, string>()
   for (const row of await rows.stats(base)) {
     if (row.size !== undefined) sizes.set(row.path, row.size)
-    if (row.plane) marked.set(row.path, row.plane)
     if (row.turn) turns.set(row.path, row.turn)
   }
   for (const path of paths) {
     if (!sizes.has(path) && (isCanvas(path) || isPages(path))) sizes.set(path, Infinity)
   }
   const kept = new Map<string, ScannedNote>()
-  for (const { path, turn, note } of (await rows.scans?.below(base).catch(() => [])) ?? []) {
+  for (const { path, turn, note } of await rows.scans.below(base).catch(() => [])) {
     if (turns.get(path) === turn) kept.set(path, note)
   }
   const read = (path: string) =>
-    !kept.has(path) &&
-    (isMarkdownPath(path) || isWebTarget(path) || ((isCanvas(path) || isPages(path)) && !marked.has(path)))
+    !kept.has(path) && (isMarkdownPath(path) || isWebTarget(path) || isCanvas(path) || isPages(path))
   for (const path of paths) {
     if (read(path)) continue
-    const marks = marked.get(path)
-    if (marks) notes.push(markedPlane(relative(path), marks))
     const note = kept.get(path)
     if (note) notes.push({ ...note, path: relative(path) })
     if (basename(path) !== KEEP && !path.endsWith(PDF_SIDECAR) && !isMarkdownPath(path)) beside.push(path)
   }
-  const learnt: { path: string; modified: number; size: number; plane?: PlaneMarks }[] = []
+  const learnt: { path: string; modified: number; size: number }[] = []
   for (const chunk of chunksOf(paths, sizes, read)) {
     const fresh: KeptScan[] = []
     for (const row of await rows.words.between(chunk[0] ?? '', chunk.at(-1) ?? '')) {
-      const found = { path: row.path, modified: row.modified, size: row.content.length }
-      if ((isCanvas(row.path) || isPages(row.path)) && read(row.path)) {
-        const marks = planeMarks(row.content)
-        notes.push(markedPlane(relative(row.path), marks))
-        learnt.push({ ...found, plane: marks })
-        beside.push(row.path)
-        continue
-      }
-      if (!sizes.has(row.path) || (rows.scans && !turns.has(row.path))) learnt.push(found)
-      if (!read(row.path)) continue
       const turn = turns.get(row.path)
+      if (!turn) learnt.push({ path: row.path, modified: row.modified, size: row.content.length })
+      if (!read(row.path)) continue
       const at = relative(row.path)
       const mark = turn ? { mark: turn } : {}
       const stamp = { size: row.content.length, mtime: row.modified, ctime: row.created, ...mark }
       const note = isMarkdownPath(row.path)
         ? { ...scanNote(at, row.content), front: frontOf(row.content), stamp }
-        : scanShortcut(at, row.content)
+        : indexed(at, row.content, stamp)
+      if (!note) continue
       notes.push(note)
       if (!isMarkdownPath(row.path)) beside.push(row.path)
       if (turn) fresh.push({ path: row.path, turn, note })
     }
-    if (fresh.length) await rows.scans?.keep(fresh).catch(() => undefined)
+    if (fresh.length) await rows.scans.keep(fresh).catch(() => undefined)
     await breathe()
   }
   if (learnt.length) await rows.learn(learnt).catch(() => undefined)
-  await rows.scans?.only(new Set(await rows.words.paths())).catch(() => undefined)
+  await rows.scans.only(new Set(await rows.words.paths())).catch(() => undefined)
   const here = new Set(paths)
   for (const away of keptAway.under(base)) {
     const path = normalise(away.path)
