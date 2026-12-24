@@ -3,7 +3,6 @@ import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { crate, crateStore } from './memory-crate'
-import { rootKey, rootOf, rootRow } from './records'
 const folder = vi.hoisted((): { listed: [] | null } => ({ listed: [] }))
 vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -32,7 +31,7 @@ vi.mock('./app-world', async () => {
 crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
 vi.stubGlobal('localStorage', memoryStorage())
 const { get, MemoryStore, put, runner, scan } = await import('./api')
-const { entryRow, spaceRow } = await import('../test/sim-device')
+const { entryRow, rootKey, rootOf, rootRow, spaceRow } = await import('../test/sim-device')
 const { account } = await import('../../accounts/src/account.svelte')
 describe('the engine kept signed out', () => {
   beforeEach(async () => {

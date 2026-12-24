@@ -28,11 +28,12 @@ import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
 import { Refused } from '../src/transport'
 import { folderOf, joined, nameOf, type SpaceState } from '../src/places'
-import { firstKey, numbersRow, wantedRow } from '../src/records'
+import { firstKey, numbersRow, rootKey, rootOf, rootRow, wantedRow } from '../src/records'
 import { type Change, put } from '../src/store'
 import type { EntryRow, SpaceRow, World } from '../src/api'
 import { type Answers, listing, testWorld, through } from './test-world'
 export { firstPass, mirrorsFrom, type V1Space } from '../src/migrate'
+export { rootKey, rootOf, rootRow }
 
 const SPACE = 'sim'
 export const spaceRow = (space_id: string, root: string, cursor = 0, role = 'owner'): SpaceRow => ({
