@@ -1,5 +1,14 @@
 import { type SyncSignIn, unawaited } from '@orden/contracts'
-import { awarenessUpdate, forget, isCatchUp, receive, saysReading, syncStep1, syncUpdate } from '@orden/rooms'
+import {
+  awarenessUpdate,
+  forget,
+  isCatchUp,
+  receive,
+  saysReading,
+  syncStep1,
+  syncUpdate,
+  touchesRows,
+} from '@orden/rooms'
 import { NEW_EPOCH, NOW_READS, shutOut, SIGNED_OUT } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
@@ -97,8 +106,9 @@ export class RoomDoor {
   protected dropped() {
     this.doc.destroy()
   }
-  private readonly sendOut = (update: Uint8Array, origin: unknown) => {
-    if (origin !== ROOM && this.sending()) this.socket.send(syncUpdate(update))
+  private readonly sendOut = (update: Uint8Array, origin: unknown, _doc: Y.Doc, turn: Y.Transaction) => {
+    if (origin === ROOM || !this.sending()) return
+    this.socket.send(syncUpdate(update, touchesRows(turn) ? Y.encodeStateVector(turn.beforeState) : undefined))
   }
   protected sending(): boolean {
     return true

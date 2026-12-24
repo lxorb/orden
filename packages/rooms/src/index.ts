@@ -1,3 +1,4 @@
+export { type Died, diedIn, touchesRows } from './matter'
 export { MINE, rule, take } from './take'
 export {
   awarenessState,

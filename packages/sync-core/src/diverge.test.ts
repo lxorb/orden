@@ -6,6 +6,7 @@ import { growth, GROWS_AT_MOST } from '../../../scripts/growth'
 import { changes, edited, note } from '../test/markdown'
 import { CONTESTED, diverge, excerpt } from './diverge'
 import { analyse } from './merge3'
+import { mergedOn } from './merged-on'
 import { seedUpdate } from './seed'
 import { textops } from './textops'
 
@@ -1389,4 +1390,23 @@ describe('two sides adding at one point (#2351)', () => {
       }
     }
   })
+})
+test('two copies that changed the properties apart meet property by property (lxorb/orden-issues#2825)', () => {
+  const [base, times] = ['---\nstatus: Todo\ntags: [a]\n---\nThe plan is good.\n', { local: 2, remote: 1 }]
+  const met = (local: string, remote: string, from = base) => {
+    const { verdict, resolution } = diverge(from, local, remote, times)
+    expect(verdict).toBe('minor')
+    expect(mergedOn(from, local, remote)).toBe(resolution)
+    return resolution
+  }
+  const [bare, one] = ['The plan is good.\n', '---\ntags: [a]\n---\nThe plan is good.\n']
+  expect(met(bare, one.replace('[a]', '[a, b]'), one)).toBe(one.replace('[a]', '[a, b]'))
+  expect(met(`---\nstatus: Doing\n---\n${bare}`, `---\ndue: 1\n---\n${bare}`, bare)).toBe(
+    `---\nstatus: Doing\ndue: 1\n---\n${bare}`,
+  )
+  const far = [
+    base.replace('Todo', 'Doing').replace('[a]', '[a, b]').replace('plan', 'big plan'),
+    base.replace('Todo', 'Done').replace('[a]', '[c]').replace('good', 'very good'),
+  ] as const
+  expect(met(...far)).toBe('---\nstatus: Doing\ntags: [c, b]\n---\nThe big plan is very good.\n')
 })

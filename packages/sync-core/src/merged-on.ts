@@ -1,3 +1,4 @@
+import { metMatter } from '@orden/markdown/matter'
 import { coder, inCommon, linesOf, type Pair } from './diff'
 import { HELD_WHOLE } from './merge3'
 import { withTables } from './tables'
@@ -316,5 +317,7 @@ export function mergedOn(base: string, local: string, remote: string): string {
   if (local === base || local === remote) return remote
   if (remote === base) return local
   const both = (...cells: [string, string, string]) => merged(words, ...cells)
-  return merged(lines, ...withTables(base, local, remote, both))
+  const { text, ends } = metMatter(base, remote, local) ?? { text: '', ends: { base: 0, older: 0, newer: 0 } }
+  const body = [base.slice(ends.base), local.slice(ends.newer), remote.slice(ends.older)] as const
+  return text + merged(lines, ...withTables(...body, both))
 }

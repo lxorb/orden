@@ -1,4 +1,5 @@
 import { readProperties } from '@orden/markdown/properties'
+import { metMatter } from '@orden/markdown/matter'
 import { closesFence, fenceMark } from '@orden/markdown/fences'
 import { type Block, blocksOf, contentOf } from './blocks'
 import { edits, remembering, wordEdits } from './diff'
@@ -411,6 +412,38 @@ function overlapOf(first: string, then: string): string | null {
   return null
 }
 export function diverge(base: string, local: string, remote: string, times: Times, merged?: string): Divergence {
+  const newer: Whose = times.local >= times.remote ? 'local' : 'remote'
+  const [last, first] = newer === 'local' ? [local, remote] : [remote, local]
+  const matter = metMatter(base, first, last)
+  if (!matter) return divergeWords(base, local, remote, times, merged)
+  const { text, ends, taken } = matter
+  const cut = { base: ends.base, [newer]: ends.newer, [newer === 'local' ? 'remote' : 'local']: ends.older } as Record<
+    Whose | 'base',
+    number
+  >
+  const at = (words: string, side: keyof typeof cut) => text + words.slice(cut[side])
+  const body = divergeWords(at(base, 'base'), at(local, 'local'), at(remote, 'remote'), times)
+  const moved = (span: Span, side: keyof typeof cut) => {
+    const by = cut[side] - text.length
+    return { from: Math.max(0, span.from + by), to: Math.max(0, span.to + by) }
+  }
+  const written = { base: { from: 0, to: cut.base }, local: { from: 0, to: cut.local } }
+  const over: Overlap = { ...written, remote: { from: 0, to: cut.remote }, size: text.length, newer, asks: null }
+  return {
+    ...body,
+    verdict: body.verdict === 'clean' ? 'minor' : body.verdict,
+    overlaps: [
+      ...(taken ? [over] : []),
+      ...body.overlaps.map((one) => ({
+        ...one,
+        base: moved(one.base, 'base'),
+        local: moved(one.local, 'local'),
+        remote: moved(one.remote, 'remote'),
+      })),
+    ],
+  }
+}
+function divergeWords(base: string, local: string, remote: string, times: Times, merged?: string): Divergence {
   if (times.local >= times.remote) return remembering(() => settledOf(base, local, remote, times, merged))
   const turned = remembering(() => settledOf(base, remote, local, { local: times.remote, remote: times.local }, merged))
   const other = (side: Whose): Whose => (side === 'local' ? 'remote' : 'local')

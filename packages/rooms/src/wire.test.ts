@@ -198,6 +198,7 @@ describe('the sync messages a v2 device reads before it applies them', () => {
     expect(readSync(syncStep1Of(sv))).toEqual({ kind: 'step1', sv })
     expect(readSync(syncStep2Of(update))).toEqual({ kind: 'step2', update })
     expect(readSync(syncUpdate(update))).toEqual({ kind: 'update', update })
+    expect(readSync(syncUpdate(update, sv))).toEqual({ kind: 'update', update, knew: sv })
     expect(readSync(new Uint8Array([1, 2]))).toBeNull()
     expect(readSync(new Uint8Array([0, 9]))).toBeNull()
   })

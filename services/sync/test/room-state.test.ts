@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { MAX_NOTE_BYTES } from '../src/sync-server-engine/src/notes'
 import { MOST_DOCUMENT_BYTES, RoomState, TOO_LARGE_IN_A_ROOM } from '../src/sync-server-engine/src/rooms/state'
-import { TEXT } from '@orden/rooms'
+import { rule, TEXT } from '@orden/rooms'
 
 class Kept {
   readonly held = new Map<string, unknown>()
@@ -66,6 +66,34 @@ describe('how large a room’s document may get', () => {
     expect(again.doc.getText(TEXT).toJSON()).toBe(words)
     expect(again.full()).toBe(true)
   })
+})
+test('a room that was put away still knows the properties somebody had removed (lxorb/orden-issues#2825)', async () => {
+  const note = '---\ntags: [a]\n---\nbody\n'
+  const start = new Y.Doc()
+  start.getText(TEXT).insert(0, note)
+  const knew = Y.encodeStateVector(start)
+  const apart = (from: number, to: number, insert: string) => {
+    const doc = new Y.Doc()
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(start))
+    doc.transact(() => {
+      doc.getText(TEXT).delete(from, to - from)
+      doc.getText(TEXT).insert(from, insert)
+    })
+    return Y.encodeStateAsUpdate(doc, knew)
+  }
+  const kept = new Kept()
+  const state = new RoomState(kept)
+  await state.seed((doc) => {
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(start))
+  })
+  const removal = apart(0, note.indexOf('body'), '')
+  rule(state.doc, removal, 'socket', knew)
+  await state.record(removal)
+  await state.flushAll()
+  const again = new RoomState(kept)
+  await again.load()
+  rule(again.doc, apart(4, 14, 'tags: [a, b]\n'), 'socket', knew)
+  expect(again.doc.getText(TEXT).toJSON()).toBe(note.replace('[a]', '[a, b]'))
 })
 describe('the pieces a room is stored in', () => {
   test('go back together in the order they were written, not in the order they sort', async () => {
