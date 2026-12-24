@@ -167,7 +167,7 @@ class Joining {
     this.stopAsking()
     this.step = null
     this.closed = false
-    account.ask()
+    account.form.ask()
   }
   private async landed(joined: Joined) {
     this.landing = true
@@ -179,7 +179,7 @@ class Joining {
   }
   private async settle(joined: Joined) {
     if (joined.code && joined.email) {
-      account.askForCode(joined.email, joined.resendIn ?? 0)
+      account.form.askForCode(joined.email, joined.resendIn ?? 0)
       return
     }
     if (joined.token) await account.arrive(joined.token, joined)

@@ -11,7 +11,7 @@ import {
   readSeats,
   turnedDown,
 } from '../src/api'
-import { readPerson } from '../src/read'
+import { readPerson } from '../src/calls'
 import { elapse, memoryStorage } from './fakes'
 
 const HELD = [
@@ -491,8 +491,8 @@ describe('the account a sign-in leaves', () => {
     vi.unstubAllGlobals()
   })
   test('carries the sync version /v1/me gives, through a code', async () => {
-    account.email = 'ver@example.org'
-    expect(await account.verify('123456')).toBe(true)
+    account.form.email = 'ver@example.org'
+    expect(await account.form.verify('123456')).toBe(true)
     expect(account.user?.syncVersion).toBe(2)
   })
   test('and asks again for it when /v1/me could not be reached', async () => {

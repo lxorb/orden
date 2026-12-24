@@ -86,7 +86,7 @@ export const plain = {
 }
 export function accountCommands(): Command[] {
   if (account.unreached) return []
-  if (!account.user) return [act('signin', 'Sign in', () => (account.open = true))]
+  if (!account.user) return [act('signin', 'Sign in', () => (account.form.open = true))]
   const { email } = account.user
   return [act('signout', email ? `Sign out ${email}` : 'Sign out', () => void account.leave(), { byHand: true })]
 }

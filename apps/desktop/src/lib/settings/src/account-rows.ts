@@ -75,7 +75,7 @@ export function accountRows(at: MouseEvent, more: MenuEntry[]): MenuEntry[] {
           DIVIDER,
           account.user
             ? { label: 'Sign out', icon: LogOut, run: () => void account.leave() }
-            : { label: 'Sign in', icon: LogIn, run: () => (account.open = true) },
+            : { label: 'Sign in', icon: LogIn, run: () => (account.form.open = true) },
         ]),
   ]
 }

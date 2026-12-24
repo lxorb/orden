@@ -77,7 +77,7 @@ LAYERS = (
     ("tick question", ASKED, '[role="dialog"]:has(.tick)'),
     ("sync question", HOLD, '[role="dialog"][aria-label="Plan.md"]'),
 )
-SIGN_IN = ("sign in", "() => (window.ordenApp.account.open = true)", '[role="dialog"]:has(input[type="email"])')
+SIGN_IN = ("sign in", "() => (window.ordenApp.account.form.open = true)", '[role="dialog"]:has(input[type="email"])')
 MENUS = (("file menu", '.row[data-path$="/Plan.md"]'), ("tab menu", '[data-region="tabs"] .tab'))
 def still(page: Any, quiet: int = 100) -> None:
     page.evaluate(STILL, quiet)

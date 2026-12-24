@@ -292,8 +292,8 @@ function accountHolds(name: string, notes: Record<string, string>, role: 'owner'
   for (const [path, text] of Object.entries(notes)) fake.add(`s-${name}`, path, text)
 }
 async function signIn() {
-  account.email = 'me@example.com'
-  expect(await account.verify('123456')).toBe(true)
+  account.form.email = 'me@example.com'
+  expect(await account.form.verify('123456')).toBe(true)
 }
 function begun() {
   inAWindow()

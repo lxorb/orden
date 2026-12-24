@@ -102,7 +102,7 @@ def writes_without_an_account() -> None:
     kept_words = PHONE.page.evaluate(f"{WS}.noteText({json.dumps(path)})")
     check("kestrel hovers" in (kept_words or ""), f"the note written without an account holds {kept_words!r} once the app was closed")
 def signs_in(worker: harness.Worker) -> None:
-    PHONE.page.evaluate("window.ordenApp.account.open = true")
+    PHONE.page.evaluate("window.ordenApp.account.form.open = true")
     PHONE.signs_in(worker, EMAIL, [".panel button[type=submit]"], turned=True)
     PHONE.page.wait_for("window.ordenApp.account.syncable", "the account settled")
     PHONE.keys_down("after signing in")

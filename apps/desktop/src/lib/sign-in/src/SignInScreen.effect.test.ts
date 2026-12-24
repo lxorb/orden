@@ -9,8 +9,8 @@ afterEach(() => {
   close?.()
   close = undefined
   document.body.innerHTML = ''
-  account.step = 'email'
-  account.email = ''
+  account.form.step = 'email'
+  account.form.email = ''
   localStorage.clear()
 })
 function opened(given: { alone: boolean; onsignedin: () => void; onalone?: () => void }): HTMLElement {
@@ -31,7 +31,7 @@ describe('the first screen of a phone app (#2286)', () => {
     expect(target.textContent).toContain('Log in or sign up')
     expect(target.querySelector('input[type="email"]')).not.toBeNull()
     expect(button(target, 'Continue')?.disabled).toBe(true)
-    account.email = 'ada@example.com'
+    account.form.email = 'ada@example.com'
     flushSync()
     expect(button(target, 'Continue')?.disabled).toBe(false)
   })
@@ -47,12 +47,12 @@ describe('the first screen of a phone app (#2286)', () => {
   })
   test('says the person is logged in once the code is taken, and tells the app after, not before', async () => {
     vi.useFakeTimers()
-    const code = account.verify.bind(account)
+    const code = account.form.verify.bind(account.form)
     let signed = 0
     try {
-      account.email = 'ada@example.com'
-      account.step = 'code'
-      account.verify = () => Promise.resolve(true)
+      account.form.email = 'ada@example.com'
+      account.form.step = 'code'
+      account.form.verify = () => Promise.resolve(true)
       const target = opened({ alone: false, onsignedin: () => (signed += 1) })
       expect(target.querySelectorAll('.digits input')).toHaveLength(1)
       expect(target.querySelectorAll('.digits .box')).toHaveLength(6)
@@ -67,17 +67,17 @@ describe('the first screen of a phone app (#2286)', () => {
       await elapse(2000)
       expect(signed).toBe(1)
     } finally {
-      account.verify = code
+      account.form.verify = code
       vi.useRealTimers()
     }
   })
   test('goes back from the code to the email', () => {
-    account.email = 'typo@exmaple.com'
-    account.step = 'code'
+    account.form.email = 'typo@exmaple.com'
+    account.form.step = 'code'
     const target = opened({ alone: false, onsignedin: () => undefined })
     button(target, 'Back')?.click()
     flushSync()
-    expect(account.step).toBe('email')
+    expect(account.form.step).toBe('email')
     expect(target.querySelector('input[type="email"]')).not.toBeNull()
   })
 })

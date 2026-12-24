@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  stands,
   AVAILABILITIES,
   AVAILABILITY_LOOKS,
   availabilityOf,
@@ -54,5 +55,13 @@ describe('an availability', () => {
     const holes = (one: (typeof AVAILABILITIES)[number]) =>
       String(AVAILABILITY_LOOKS[one].icon[0]?.[1].d ?? '').split('M').length - 1
     expect(AVAILABILITIES.map(holes)).toEqual([1, 1, 2, 2])
+  })
+})
+describe('a status', () => {
+  test('stands until its moment and not at it', () => {
+    expect(stands({ until: 1000 }, 999)).toBe(true)
+    expect(stands({ until: 1000 }, 1000)).toBe(false)
+    expect(stands({ until: null }, Number.MAX_SAFE_INTEGER)).toBe(true)
+    expect(stands(null, 0)).toBe(false)
   })
 })

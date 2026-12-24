@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-const account = { signedIn: true, open: false }
+const account = { signedIn: true, form: { open: false } }
 const sync = {
   status: 'idle',
   lastError: null as string | null,
@@ -24,7 +24,7 @@ const SyncNotice = (await import('./SyncNotice.svelte')).default
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   vi.useRealTimers()
-  Object.assign(account, { signedIn: true, open: false })
+  Object.assign(account, { signedIn: true, form: { open: false } })
   Object.assign(sync, { status: 'idle', lastError: null })
   workspace.activeSpace = { root: '/kept' }
   troubles.clear()

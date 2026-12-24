@@ -18,10 +18,10 @@
   $effect(() => {
     if (menu.open) void contextMenu.ask()
     if (prompt.open) void promptSheet.ask()
-    if (account.open || account.staying) void signInSheet.ask()
+    if (account.form.open || account.form.staying) void signInSheet.ask()
   })
   $effect(() => {
-    if (!waiting && !account.user && !account.unreached) account.open = true
+    if (!waiting && !account.user && !account.unreached) account.form.open = true
   })
 </script>
 
@@ -44,7 +44,7 @@
     <Gate icon={KeyRound} title="Orden Pass" line="Offline" />
   {:else}
     <Gate icon={KeyRound} title="Orden Pass">
-      <button class="orden-button" type="button" onclick={() => (account.open = true)}> Sign in </button>
+      <button class="orden-button" type="button" onclick={() => (account.form.open = true)}> Sign in </button>
     </Gate>
   {/if}
 </main>

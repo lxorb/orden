@@ -1,7 +1,7 @@
 <script lang="ts">
   import { account, leavingDay, leavingNow } from '../../accounts/src/api'
 
-  const pending = $derived(account.user || account.staying ? null : leavingNow())
+  const pending = $derived(account.user || account.form.staying ? null : leavingNow())
 </script>
 
 {#if pending}
