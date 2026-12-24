@@ -1,23 +1,8 @@
 name: hang-soak
 
 on:
-  workflow_dispatch:
-    inputs:
-      minutes:
-        description: How long each probe is worked
-        required: false
-        default: '40'
-      work:
-        description: 'day: everything; switching: only fast tab switches'
-        type: choice
-        options: [day, switching]
-        default: day
   push:
     branches: ['tmp/hang-soak-*']
-
-concurrency:
-  group: hang-soak-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -28,61 +13,50 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-            seed: 1
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-            seed: 2
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-            seed: 3
-          - runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            seed: 4
+          - { runner: macos-latest, target: aarch64-apple-darwin, code: before }
+          - { runner: macos-latest, target: aarch64-apple-darwin, code: after }
+          - { runner: macos-latest, target: aarch64-apple-darwin, code: undone }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, code: after }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 170
-    permissions:
-      contents: read
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
     env:
       IDENTIFIER: so.orden.Orden.probe.soak
       PYTHONIOENCODING: utf-8
-      MINUTES: ${{ inputs.minutes || '40' }}
-      WORK: ${{ inputs.work || 'day' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
+      - name: The code looked at
+        run: |
+          if [ ${{ matrix.code }} = before ]; then
+            git fetch -q --depth 2 origin e866ddc77160f11b20c9e487b7cbc93bd146b72a
+            git checkout -q e866ddc77160f11b20c9e487b7cbc93bd146b72a^ -- apps/desktop/src-tauri/crates apps/desktop/src-tauri/src
+          fi
+          if [ ${{ matrix.code }} = undone ]; then
+            git fetch -q --depth 2 origin e866ddc77160f11b20c9e487b7cbc93bd146b72a
+            git checkout -q e866ddc77160f11b20c9e487b7cbc93bd146b72a^ -- apps/desktop/src-tauri/crates/ai/src/ai_cli/enroll.rs apps/desktop/src-tauri/crates/web/src/page_carry.rs
+          fi
+          git status --short
       - uses: ./.github/actions/desktop-setup
         with:
           target: ${{ matrix.target }}
-
-      - name: The probe, its reports kept by a stand-in service
+      - if: runner.os == 'macOS'
+        uses: ./.github/actions/mac-python
+      - name: The probe
         env:
           VITE_ORDEN_API: http://127.0.0.1:47290
         run: |
+          printf '{"identifier":"%s","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}' "$IDENTIFIER" > soak.json
           release=apps/desktop/src-tauri/target/${{ matrix.target }}/release
-          export CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
-          printf '{"identifier":"%s","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}' \
-            "$IDENTIFIER" > soak.json
-          bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle --ignore-version-mismatches --config ../../soak.json
-          bash scripts/cef-beside.sh $release
-          echo "EXE=$(cygpath -w "$PWD/$release/orden.exe")" >>"$GITHUB_ENV"
-
-      - name: The drive's tools
-        run: python -m pip install --quiet pillow mss numpy
-
-      - name: The soak
-        run: python scripts/hang-soak-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out soak --minutes "$MINUTES" --work "$WORK" --seed ${{ matrix.seed }}
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: hang-soak-${{ matrix.seed }}
-          path: |
-            soak
-            apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden.pdb
-          retention-days: 14
-          if-no-files-found: ignore
+          if [ "$RUNNER_OS" = Windows ]; then
+            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle --ignore-version-mismatches --config ../../soak.json
+            bash scripts/cef-beside.sh $release
+            echo "EXE=$(cygpath -w "$PWD/$release/orden.exe")" >>"$GITHUB_ENV"
+          else
+            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --bundles app --ignore-version-mismatches --config ../../soak.json
+            app=$(ls -d $release/bundle/macos/*.app | head -1)
+            echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
+          fi
+      - name: Three starts
+        run: python${{ runner.os == 'macOS' && '3' || '' }} scripts/start-seen.py --exe "$EXE" --identifier "$IDENTIFIER"
