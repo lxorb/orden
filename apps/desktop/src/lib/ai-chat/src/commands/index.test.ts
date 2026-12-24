@@ -177,7 +177,7 @@ describe('the menu', () => {
     expect(effortNamed('extra')).toBe('xhigh')
     expect(effortNamed('none')).toBe('off')
     expect(effortNamed('MAX')).toBe('max')
-    expect(effortNamed('')).toBeNull()
+    expect([effortNamed(''), effortNamed('constructor')]).toEqual([null, null])
   })
   test('sets a goal, starts its first turn on the condition, and stops it with /stop', async () => {
     const { panel } = fakePanel(thread)
