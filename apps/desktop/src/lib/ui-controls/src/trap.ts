@@ -1,3 +1,4 @@
+import { IN_A_PAGE } from '../../platform/src/api'
 import { POINTING } from '../../ui-kit/src/api'
 
 const FOCUSABLE = [
@@ -25,7 +26,6 @@ function lands(node: HTMLElement): HTMLElement | null {
   return node.querySelector<HTMLElement>(':is([data-lands], [autofocus]):not(:disabled)')
 }
 const standing = (one: HTMLElement): boolean => one.isConnected && one.getClientRects().length > 0
-export const IN_A_PAGE = 'data-keyboard-in-page'
 export { POINTING }
 export function trap(node: HTMLElement, holds = true) {
   if (!holds) return { destroy: () => undefined }

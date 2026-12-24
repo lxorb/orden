@@ -1,5 +1,6 @@
 import { invoke, isDesktop } from './tauri'
 
+export const IN_A_PAGE = 'data-keyboard-in-page'
 let told = false
 export function keyboardHere(): void {
   if (told || !isDesktop) return

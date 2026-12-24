@@ -1,6 +1,6 @@
 import { tabOverview, workspace } from './workspace.svelte'
 import { focusEditor } from './focus'
-import { IN_A_PAGE } from '../../ui-controls/src/api'
+import { IN_A_PAGE } from '../../platform/src/api'
 import { paneAround, type Toward } from '../../panes/src/api'
 
 export function movePane(toward: Toward): void {

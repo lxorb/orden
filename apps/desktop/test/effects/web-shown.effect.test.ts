@@ -67,7 +67,7 @@ const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
 const { OUT_OF_THE_WAY } = await import('../../src/lib/web-tab/src/placing')
 const { default: WebTab } = await import('../../src/lib/web-tab/src/WebTab.svelte')
 const { stepRegionFocus, workspace } = await import('../../src/lib/workspace/src/api')
-const { IN_A_PAGE } = await import('../../src/lib/ui-controls/src/api')
+const { IN_A_PAGE } = await import('../../src/lib/platform/src/api')
 const { layer: open, overlays, replay } = await import('../../src/lib/ui-kit/src/api')
 await Promise.all([
   import('../../src/lib/web-tab/src/visited'),

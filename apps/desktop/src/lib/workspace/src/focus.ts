@@ -1,7 +1,6 @@
 import { boxOfPane, paneAround } from '../../panes/src/api'
-import { isDesktop, keyboardBack } from '../../platform/src/api'
+import { IN_A_PAGE, isDesktop, keyboardBack } from '../../platform/src/api'
 import type { Panel } from '../../session/src/api'
-import { IN_A_PAGE } from '../../ui-controls/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { isRegion, type Region, REGIONS, stepRegion } from './regions'
 import { workspace } from './workspace.svelte'

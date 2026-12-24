@@ -1,8 +1,17 @@
 import { tick } from 'svelte'
 import { askSheet, unawaited, webPages } from '@orden/contracts'
 import { focusEditor } from './focus'
-import { identifier, log, without, forget, isRecord, ownerOf, stored, isDesktop } from '../../platform/src/api'
-import { IN_A_PAGE } from '../../ui-controls/src/api'
+import {
+  IN_A_PAGE,
+  identifier,
+  log,
+  without,
+  forget,
+  isRecord,
+  ownerOf,
+  stored,
+  isDesktop,
+} from '../../platform/src/api'
 import { hasWords, isDraft, type Tab } from '../../documents/src/api'
 import { archivedRefused, workspace } from './workspace.svelte'
 import { type Frame, pane, paneIn, paneInUse, panesIn } from '../../panes/src/api'

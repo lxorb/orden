@@ -34,10 +34,10 @@ vi.mock('../../windows/src/api', () => ({
   },
 }))
 const { IN_PAGE } = await import('./keyboard-home')
-const { keyboardBack } = await import('../../platform/src/api')
+const { IN_A_PAGE, keyboardBack } = await import('../../platform/src/api')
 const { layer } = await import('../../ui-kit/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
-const { IN_A_PAGE, POINTING } = await import('./trap')
+const { POINTING } = await import('./trap')
 async function pageTookIt() {
   await vi.waitFor(() => expect(crate.heard.has(IN_PAGE)).toBe(true))
   crate.heard.get(IN_PAGE)?.()

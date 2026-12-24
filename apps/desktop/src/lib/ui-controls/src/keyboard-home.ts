@@ -1,8 +1,16 @@
 import { focusShownPane } from '@orden/contracts'
 import { holdsKeys, mayBeCommand, overlays, viewport } from '../../ui-kit/src/api'
-import { invoke, isDesktop, keyboardAway, keyboardBack, keyboardHere, keyboardLayers } from '../../platform/src/api'
+import {
+  IN_A_PAGE,
+  invoke,
+  isDesktop,
+  keyboardAway,
+  keyboardBack,
+  keyboardHere,
+  keyboardLayers,
+} from '../../platform/src/api'
 import { adrift, pressedThrough } from './adrift'
-import { IN_A_PAGE, POINTING } from './trap'
+import { POINTING } from './trap'
 
 export const IN_PAGE = 'orden://keyboard-in-page'
 const LEAVING = 300

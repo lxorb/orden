@@ -13,7 +13,7 @@
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { middleOpens } from '../../workspace/src/api'
   import { LOCK_MARK, longPress, overlays } from '../../ui-kit/src/api'
-  import { dur, scale, isDesktop, keyboardBack } from '../../platform/src/api'
+  import { dur, scale, IN_A_PAGE, isDesktop, keyboardBack } from '../../platform/src/api'
   import { shortcuts, showTab } from '../../shortcuts/src/api'
   import AddressField from './AddressField.svelte'
   import PrivateMark from './PrivateMark.svelte'
@@ -26,7 +26,6 @@
   import { meantBy, shownUrl } from '@orden/scan/idn'
   import { downloads, progressOf } from './downloads.svelte'
   import { addressing } from './passed.svelte'
-  import { IN_A_PAGE } from '../../ui-controls/src/api'
   import { type Page, siteMark } from './pages.svelte'
 
   const {
