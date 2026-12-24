@@ -3,7 +3,7 @@ import { apartOf, readWebFile } from '@orden/scan/shortcut'
 import { invoke, isString, Kept, look, recordOf, samePath, without } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { sitesSince } from './clearing'
-import { isCopying, ownStore } from './web-data.svelte'
+import { isCopying, storeOf } from './web-data.svelte'
 
 const given = new Kept('orden:web-data-dropped', (said) => recordOf(said, isString))
 export async function textOf(path: string): Promise<Read> {
@@ -31,8 +31,8 @@ export async function sweep(): Promise<void> {
   for (const [own, note] of Object.entries(given.now)) {
     const still = await named(own, note)
     if (still === 'later') continue
-    const asked = { store: ownStore(own), sites: sitesSince(0) }
-    if (still || (await invoke<boolean>('web_drop', asked).catch(() => false)))
+    const asked = { store: storeOf(own), sites: sitesSince(0) }
+    if (still || (await invoke('web_drop', asked).catch(() => false)))
       given.change((held) => (held[own] === note ? without(held, own) : held))
   }
 }

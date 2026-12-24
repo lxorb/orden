@@ -1,9 +1,10 @@
 use crate::given::{Given, One};
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
-const OPENED: &str = "orden://open-url";
+const OPEN_URL: Wire<()> = Wire::new("orden://open-url");
 #[derive(Default)]
 pub struct Pending(pub Mutex<Given<String>>);
 #[cfg(mobile)]
@@ -13,7 +14,7 @@ pub fn watch(app: &AppHandle) {
     let (opened, hearing) = (app.clone(), schemes.clone());
     app.deep_link().on_open_url(move |event| {
         opened.state::<Pending>().0.held().add(said(event.urls(), &hearing), None);
-        let _ = opened.emit_to("main", OPENED, ());
+        let _ = OPEN_URL.tell(&opened, "main", &());
     });
     let launched = said(app.deep_link().get_current().ok().flatten().unwrap_or_default(), &schemes);
     let pending = app.state::<Pending>();
@@ -71,7 +72,7 @@ pub fn deliver(app: &AppHandle) {
         .collect();
     match link_window(&windows, |label| waiting.hears(label)) {
         Some(label) => {
-            let _ = app.emit_to(label.as_str(), OPENED, ());
+            let _ = OPEN_URL.tell(app, &label, &());
             if let Some(window) = app.get_window(&label) {
                 crate::launch::brought_up(&window);
             }

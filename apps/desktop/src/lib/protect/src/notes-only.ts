@@ -26,7 +26,7 @@ const running = new Map<string, Promise<void>>()
 const settled = new Map<string, string>()
 
 async function seen(root: string): Promise<Seen | null> {
-  const tree = await invoke<Listed>('read_tree', {
+  const tree = await invoke('read_tree', {
     root,
     options: { showHidden: false, papers: false, every: true },
   }).catch(() => null)

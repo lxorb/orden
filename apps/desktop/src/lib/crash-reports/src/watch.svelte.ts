@@ -9,7 +9,6 @@ import { nativeSending, sendWaiting } from './send'
 const ALIVE = 2000
 const SHAPED = 2000
 const AGAIN = 6 * 60 * 60 * 1000
-const TOLD = 'orden://crash-report'
 function kindsOf(tabs: readonly { kind: string }[]): Record<string, number> {
   const kinds: Record<string, number> = {}
   for (const tab of tabs) {
@@ -53,8 +52,8 @@ export function watchForCrashes(sending: boolean): () => void {
     if (!ended && !crashAskDue() && !crashReports.asking) void sendAll()
   }
   let stopAnswer: (() => void) | null = null
-  const listening = hearHere(TOLD, send).catch(() => () => undefined)
-  void Promise.all([invoke<boolean>('crash_hang_ended').catch(() => false), listening]).then(([hung]) => {
+  const listening = hearHere('orden://crash-report', send).catch(() => () => undefined)
+  void Promise.all([invoke('crash_hang_ended').catch(() => false), listening]).then(([hung]) => {
     if (ended) return
     if (hung) {
       crashReports.askAfterHang()

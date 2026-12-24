@@ -1,6 +1,6 @@
 import { protection } from './protect/src/api'
-import { providePort, type SpaceLook, unawaited, untilLoaded } from '@orden/contracts'
-import { folderOf, invoke, listedSpaceAt, within } from './platform/src/api'
+import { needPort, providePort, type SpaceLook, unawaited, untilLoaded } from '@orden/contracts'
+import { folderOf, listedSpaceAt, within } from './platform/src/api'
 import { outsideHearing, workspace, howFor } from './workspace/src/api'
 import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
@@ -52,7 +52,7 @@ providePort('sync.workspace', {
   copied: (from, to, root, into) => protection.copied(from, to, root, into),
   open: (path) => workspace.open(path),
   openBehind: (path) => workspace.openRow(path, howFor('behind')),
-  lookSpace: (path) => invoke<SpaceLook>('look_space', { path }),
+  lookSpace: async (path) => needPort('backend.web').invoke<SpaceLook>('look_space', { path }),
   dropSpace: (root, look) => workspace.dropSpace(root, look),
   loadTree: () => workspace.loadTree(),
   writeNow: () => workspace.writeNow(),

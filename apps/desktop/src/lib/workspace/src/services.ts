@@ -43,7 +43,7 @@ interface WebSites {
   readonly zoomStep: (tab: string, step: 'in' | 'out' | 'reset') => Promise<void>
 }
 interface WebData {
-  readonly ownStore: (own: string | null | undefined) => string | null
+  readonly storeOf: (own: string) => string
   readonly freshOwn: () => string
   readonly copyingOut: <T>(own: string, copy: () => Promise<T>) => Promise<T>
 }

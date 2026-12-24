@@ -45,7 +45,7 @@ const ROWS = 1000
 const MOST_ROWS = 5000
 async function treeOf(place: Place): Promise<Entry | null> {
   if (place.open) return workspace.wholeTree
-  return invoke<Entry>('read_tree', {
+  return invoke('read_tree', {
     root: place.space.root,
     options: { showHidden: false },
   }).catch(() => null)

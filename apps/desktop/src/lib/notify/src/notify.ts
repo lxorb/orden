@@ -1,7 +1,7 @@
 import { door } from '@orden/markdown/door'
+import type { NoticesAnswer } from '../../crate/src/api'
 import { invoke, isDesktop } from '../../platform/src/api'
 
-const PRESSED = 'orden://notice'
 const KEPT = 64
 export interface Notice {
   title: string
@@ -16,7 +16,7 @@ const answering = new Map<string, Notice>()
 const showing = new Map<string, string>()
 const up = new Map<string, Notification>()
 const listening = door(() =>
-  import('../../windows/src/api').then(({ hearHere }) => hearHere<unknown>(PRESSED, (event) => pressed(event.payload))),
+  import('../../windows/src/api').then(({ hearHere }) => hearHere('orden://notice', pressed)),
 )
 export function notify(title: string, body: string, tag?: string, opened?: () => void): void {
   show({ title, body, ...(tag ? { tag } : {}), ...(opened ? { opened } : {}) })
@@ -93,13 +93,10 @@ function shownByTheCrate(one: Notice): void {
     },
   }).catch(() => undefined)
 }
-function pressed(said: unknown): void {
-  if (typeof said !== 'object' || said === null) return
-  const { id, act, text } = said as Record<string, unknown>
-  const one = typeof id === 'string' ? answering.get(id) : undefined
-  if (!one) return
-  if (act === 'reply' && typeof text === 'string' && text.trim()) one.reply?.replied(text)
-  else if (act === 'open') one.opened?.()
+function pressed({ id, act, text }: NoticesAnswer): void {
+  const one = answering.get(id)
+  if (act === 'open') one?.opened?.()
+  else if (text?.trim()) one?.reply?.replied(text)
 }
 function fresh(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8))

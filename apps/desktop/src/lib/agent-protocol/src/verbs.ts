@@ -1,4 +1,5 @@
 import type { AgentScope as Scope } from '@orden/contracts'
+import type { Category, Code } from '../../crate/src/api'
 export const ACTIVE_FOR = 15_000
 export const CRATE_ASKS = [
   'agent.reader_tabs',
@@ -12,23 +13,7 @@ export const CRATE_ASKS = [
 export type CrateAsk = (typeof CRATE_ASKS)[number]
 export const actOf = (verb: string, args: Readonly<Record<string, unknown>>): string =>
   verb === 'run_command' ? `${verb}@${String(args.id)}` : verb
-export type { Scope }
-export type Category =
-  | 'paying'
-  | 'sending'
-  | 'publishing'
-  | 'deleting'
-  | 'signing_in'
-  | 'settings'
-  | 'terminal'
-  | 'files'
-  | 'writing'
-  | 'trashing'
-  | 'unread'
-  | 'showing'
-  | 'takeover'
-  | 'pairing'
-  | 'tools'
+export type { Category, Code, Scope }
 export type SiteRule = 'allow' | 'deny' | 'agent-store'
 export interface Grant {
   id: string
@@ -49,20 +34,6 @@ export interface Minted {
   grant: Grant
   token: string
 }
-export type Code =
-  | 'unsupported_on_this_engine'
-  | 'bad_arguments'
-  | 'not_granted'
-  | 'site_denied'
-  | 'no_such_tab'
-  | 'no_such_ref'
-  | 'stopped'
-  | 'password_field'
-  | 'limit'
-  | 'timeout'
-  | 'failed'
-  | 'no_dialog'
-  | 'denied'
 export interface ReaderTab {
   id: string
   title: string

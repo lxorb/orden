@@ -31,7 +31,7 @@ export async function signIn({ id, kind }: { id: string; kind: LocalKind }, prog
   const failed = () => new Error(out ? 'Could not sign out.' : 'Could not sign in.')
   const terminal = portOf('terminal.lines')
   if (!terminal.ok) throw failed()
-  const home = await invoke<string | null>('ai_cli_home', { tool: kind, home: nameIn(await ai.login(id)) })
+  const home = await invoke('ai_cli_home', { tool: kind, home: nameIn(await ai.login(id)) })
   const windows = platform() === 'windows'
   const line = `${loginLine(kind, program, windows, out, home)}\r`
   if (!(await terminal.value.typeIn(line, (list, chosen) => signingShell(list, chosen, windows)))) throw failed()

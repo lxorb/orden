@@ -18,8 +18,7 @@ async function insideOf(root: string): Promise<{ all: Out[]; unread: string[] }>
   }
   const found = await below(root, true, true)
   const { some, unread } = 'all' in found ? { some: found.all, unread: [] } : found
-  const read = async (path: string) =>
-    new Uint8Array(await crate<ArrayBuffer>('read_file', { path: joinPath(root, path) }))
+  const read = async (path: string) => new Uint8Array(await crate('read_file', { path: joinPath(root, path) }))
   return { all: some.map((one) => ({ ...one, read: () => read(one.path) })), unread }
 }
 type MetaOf = (path: string) => ItemMeta | null

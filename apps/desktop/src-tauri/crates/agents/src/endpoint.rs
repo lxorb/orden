@@ -1,3 +1,5 @@
+use orden_base::wire::Wire;
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write as _};
@@ -5,9 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-
-use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::verbs::{bad, failed, Answer, Verb};
 use crate::Caller;
@@ -16,7 +16,18 @@ use orden_base::watched::Watched;
 
 pub const SOON: Duration = Duration::from_millis(800);
 const TAKES: Duration = Duration::from_millis(1500);
-const ASKED: &str = "orden://automation";
+const AUTOMATION: Wire<Asking> = Wire::new("orden://automation");
+#[derive(serde::Serialize)]
+struct Asking<'a> {
+    id: u64,
+    within_ms: u64,
+    verb: &'a Value,
+    args: &'a Value,
+    rest: &'a Value,
+    agent: &'a Value,
+    thread: &'a Value,
+    call: Option<crate::approvals::Call>,
+}
 const MOST_BYTES: usize = 8 * 1024 * 1024;
 const PATIENCE: Duration = Duration::from_secs(30);
 const DELIVERY: Duration = Duration::from_secs(5);
@@ -281,7 +292,7 @@ fn dispatched(
     crate::may_ask_the_window(caller, &verb).or_else(|why| no(403, why))?;
     let started = Instant::now();
     let patience = window_patience(&verb, &args);
-    let outcome = ask_the_window_within(app, &mut asked, patience);
+    let outcome = ask_the_window_within(app, &asked, patience);
     if matches!(caller, Caller::Agent(_)) {
         let answered = match &outcome {
             Ok(text) => Answer::from_window(text),
@@ -298,8 +309,8 @@ fn named(asked: &Value, verb: &str, args: &Value) -> Option<Result<Verb, String>
     (!words).then(|| Verb::read(verb, args.clone())).flatten()
 }
 pub fn ask(app: &AppHandle, verb: &str, args: Value, patience: Duration) -> Result<Value, String> {
-    let mut asked = serde_json::json!({ "verb": verb, "args": args, "rest": [] });
-    match Answer::from_window(&ask_the_window_within(app, &mut asked, patience)?) {
+    let asked = serde_json::json!({ "verb": verb, "args": args, "rest": [] });
+    match Answer::from_window(&ask_the_window_within(app, &asked, patience)?) {
         Answer::Ok { result, .. } => Ok(result),
         Answer::Error { message, .. } | Answer::NeedsApproval { summary: message, .. } => {
             Err(message)
@@ -342,26 +353,28 @@ fn listening_patience(left: Duration) -> Duration {
 fn working_within(left: Duration) -> Duration {
     left.saturating_sub(DELIVERY.min(left / 4))
 }
-fn stamped(asked: &mut Value, deadline: Instant) {
+fn asking(id: u64, asked: &Value, deadline: Instant) -> Asking<'_> {
     let left = deadline.saturating_duration_since(Instant::now());
-    let within = orden_base::clock::millis(working_within(left));
-    if let Some(body) = asked.as_object_mut() {
-        body.insert("within_ms".to_owned(), Value::from(within));
+    Asking {
+        id,
+        within_ms: orden_base::clock::millis(working_within(left)),
+        verb: &asked["verb"],
+        args: &asked["args"],
+        rest: &asked["rest"],
+        agent: &asked["agent"],
+        thread: &asked["thread"],
+        call: serde_json::from_value(asked["call"].clone()).ok(),
     }
 }
 fn ask_the_window_within(
     app: &AppHandle,
-    asked: &mut Value,
+    asked: &Value,
     patience: Duration,
 ) -> Result<String, String> {
     if orden_base::labels::document_windows(app).is_empty() {
         return Err("the app has no window open to ask".to_owned());
     }
-    let Some(body) = asked.as_object_mut() else {
-        return Err("that body is not an object".to_owned());
-    };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    body.insert("id".to_owned(), Value::from(id));
     let waiting = app.state::<Waiting>();
     let deadline = Instant::now() + patience;
     let Some(window) =
@@ -377,7 +390,8 @@ fn ask_the_window_within(
         deadline,
         || answering_order(app),
         |window, asked| {
-            app.emit_to(window, ASKED, asked)
+            AUTOMATION
+                .tell(app, window, asked)
                 .map_err(|error| format!("the window could not be asked: {error}"))
         },
     )
@@ -389,16 +403,15 @@ fn asked_of_one(
     waiting: &Waiting,
     id: u64,
     first: String,
-    asked: &mut Value,
+    asked: &Value,
     deadline: Instant,
     windows: impl Fn() -> Vec<String>,
-    emit: impl Fn(&str, &Value) -> Result<(), String>,
+    emit: impl Fn(&str, &Asking) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut window = first;
     loop {
         waiting.0.change(|windows| windows.asks.insert(id, Ask::Of(window.clone())));
-        stamped(asked, deadline);
-        emit(&window, asked)?;
+        emit(&window, &asking(id, asked, deadline))?;
         let left = deadline.saturating_duration_since(Instant::now());
         if waiting.taken_within(id, left.min(TAKES)) {
             return Ok(());
@@ -780,19 +793,15 @@ mod tests {
     #[test]
     fn the_window_is_told_how_long_it_has_to_answer_with_time_left_to_carry_it_back() {
         use orden_base::clock::millis;
-        let mut asked = serde_json::json!({ "verb": "append_note", "within_ms": 999_999_999 });
-        stamped(&mut asked, Instant::now() + PATIENCE);
-        let within = asked["within_ms"].as_u64().expect("told");
+        let asked = serde_json::json!({ "verb": "append_note", "within_ms": 999_999_999 });
+        let within_of = |left| asking(1, &asked, Instant::now() + left).within_ms;
+        let within = within_of(PATIENCE);
         let answered_by = millis(PATIENCE) - millis(DELIVERY);
         assert!(within <= answered_by);
         assert!(within > answered_by - 1000);
-        let mut quick = serde_json::json!({ "verb": "verbs" });
-        stamped(&mut quick, Instant::now() + Duration::from_secs(2));
-        let within = quick["within_ms"].as_u64().expect("told");
+        let within = within_of(Duration::from_secs(2));
         assert!(within > 1000 && within <= 1500, "{within}");
-        let mut late = serde_json::json!({ "verb": "verbs" });
-        stamped(&mut late, Instant::now());
-        assert_eq!(late["within_ms"].as_u64(), Some(0));
+        assert_eq!(within_of(Duration::ZERO), 0);
     }
     #[test]
     fn the_window_stops_its_work_before_the_answer_is_too_late_to_carry_back() {
@@ -844,12 +853,12 @@ mod tests {
         let waiting = Waiting::default();
         waiting.page_started("main");
         let asks = AtomicUsize::new(0);
-        let mut asked = serde_json::json!({ "verb": "eval" });
+        let asked = serde_json::json!({ "verb": "eval" });
         let taken = asked_of_one(
             &waiting,
             1,
             "main".to_owned(),
-            &mut asked,
+            &asked,
             Instant::now() + Duration::from_secs(10),
             || vec!["main".to_owned()],
             |window, _| {

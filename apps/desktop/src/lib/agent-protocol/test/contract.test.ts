@@ -5,13 +5,19 @@ import { AGENT_WINDOW_VERBS } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
-  test('reaches no other file of the app, only the contracts', () => {
+  test('reaches no other file of the app, only the contracts and the crate', () => {
     const reached = readdirSync(SRC)
       .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
       .flatMap((name) =>
         [...readFileSync(join(SRC, name), 'utf8').matchAll(/from '([^']*)'/g)].map((found) => found[1]),
       )
-    expect([...new Set(reached)].sort()).toEqual(['./tools', './tools.json', './verbs', '@orden/contracts'])
+    expect([...new Set(reached)].sort()).toEqual([
+      '../../crate/src/api',
+      './tools',
+      './tools.json',
+      './verbs',
+      '@orden/contracts',
+    ])
   })
 })
 describe('what an agent may do', () => {

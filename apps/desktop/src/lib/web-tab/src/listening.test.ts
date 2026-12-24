@@ -7,7 +7,7 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: async (command: string) => {
     if (command === 'web_open') order.push('web_open')
-    return undefined
+    return command === 'web_downloads' ? [] : undefined
   },
 }))
 let release: () => void = () => undefined

@@ -28,9 +28,16 @@ pub struct Stamp {
     #[serde(skip_serializing_if = "Option::is_none")]
     mark: Option<String>,
 }
+#[derive(Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum LinkKind {
+    #[default]
+    Wikilink,
+    Markdown,
+}
 #[derive(Default, Serialize)]
 pub struct Link {
-    kind: &'static str,
+    kind: LinkKind,
     target: String,
     heading: Option<String>,
     block: Option<String>,
@@ -172,7 +179,7 @@ fn card_link(card: &Value) -> Option<Link> {
     let file = card_field(card, "file").filter(|file| !file.is_empty())?;
     let subpath = card_field(card, "subpath").unwrap_or_default();
     Some(Link {
-        kind: "wikilink",
+        kind: LinkKind::Wikilink,
         target: if file.starts_with('/') { file.to_string() } else { format!("/{file}") },
         heading: subpath
             .strip_prefix('#')
@@ -596,7 +603,7 @@ fn wikilink(inner: &str, embed: bool) -> Option<Link> {
         return None;
     }
     Some(Link {
-        kind: "wikilink",
+        kind: LinkKind::Wikilink,
         target,
         heading,
         block,
@@ -616,7 +623,7 @@ fn note_link(label: &str, written: &str, embed: bool) -> Option<Link> {
         return None;
     }
     Some(Link {
-        kind: "markdown",
+        kind: LinkKind::Markdown,
         target,
         heading,
         block,

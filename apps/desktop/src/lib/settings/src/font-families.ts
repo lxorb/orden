@@ -14,7 +14,7 @@ export function installedFamilies(): Promise<Family[]> {
   return families().catch(() => [])
 }
 async function listed(): Promise<Family[]> {
-  if (isDesktop) return await invoke<Family[]>('font_families')
+  if (isDesktop) return await invoke('font_families')
   const query = (globalThis as { queryLocalFonts?: () => Promise<LocalFont[]> }).queryLocalFonts
   if (!query) return []
   const found = await query().catch(() => [])

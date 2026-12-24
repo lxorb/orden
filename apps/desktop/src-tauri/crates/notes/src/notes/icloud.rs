@@ -52,8 +52,6 @@ pub fn evicted(target: &Path) -> bool {
 #[cfg(target_os = "macos")]
 pub fn fetched(app: &tauri::AppHandle, target: &Path) -> Result<(), String> {
     use std::time::{Duration, Instant};
-    use tauri::Emitter as _;
-
     const PATIENCE: Duration = Duration::from_secs(120);
     let dataless = std::fs::symlink_metadata(target).is_ok_and(|meta| is_dataless(&meta));
     if !dataless {
@@ -69,7 +67,7 @@ pub fn fetched(app: &tauri::AppHandle, target: &Path) -> Result<(), String> {
     }
     let shown = target.to_string_lossy().to_string();
     let say = |done: bool| {
-        let _ = app.emit(EVENT, Fetching { path: &shown, done });
+        let _ = FETCHING.tell_all(app, &Fetching { path: &shown, done });
     };
     say(false);
     if let Err(error) = download(target) {
@@ -88,9 +86,9 @@ pub fn fetched(app: &tauri::AppHandle, target: &Path) -> Result<(), String> {
     }
 }
 #[cfg(target_os = "macos")]
-const EVENT: &str = "orden://icloud";
+const FETCHING: orden_base::wire::Wire<Fetching> = orden_base::wire::Wire::new("orden://icloud");
 #[cfg(target_os = "macos")]
-#[derive(Clone, serde::Serialize)]
+#[derive(serde::Serialize)]
 struct Fetching<'a> {
     path: &'a str,
     done: bool,

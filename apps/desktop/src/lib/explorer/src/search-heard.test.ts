@@ -1,10 +1,10 @@
 import { expect, test, vi } from 'vitest'
 
-type Heard = (event: { payload: { job: string; found: unknown[] } }) => void
+type Heard = (said: { job: string; found: unknown[] }) => void
 const ears = vi.hoisted(() => ({ heard: null as Heard | null }))
 vi.mock('../../platform/src/tauri', () => ({ invoke: undefined, isDesktop: true }))
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: async (_event: string, heard: Heard) => {
+vi.mock('../../windows/src/api', () => ({
+  hearHere: async (_event: string, heard: Heard) => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     ears.heard = heard
     return () => undefined
@@ -14,21 +14,19 @@ vi.mock('./commands', () => ({
   cancelJob: () => Promise.resolve(),
   searchBelow: (job: string) => {
     ears.heard?.({
-      payload: {
-        job,
-        found: [
-          {
-            within: '/home/me/letters',
-            name: 'bank.txt',
-            kind: 'file',
-            folder: false,
-            size: 1,
-            modified: 0,
-            created: 0,
-            hidden: false,
-          },
-        ],
-      },
+      job,
+      found: [
+        {
+          within: '/home/me/letters',
+          name: 'bank.txt',
+          kind: 'file',
+          folder: false,
+          size: 1,
+          modified: 0,
+          created: 0,
+          hidden: false,
+        },
+      ],
     })
     return Promise.resolve({ found: 1, cut: false, cancelled: false })
   },

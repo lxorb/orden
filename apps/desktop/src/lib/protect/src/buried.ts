@@ -71,7 +71,7 @@ const pathOf = (root: string, at: string) => (at ? insideSpace(root, at) : root)
 let last = Promise.resolve(true)
 function rehome(from: string, to: string): Promise<boolean> {
   last = last
-    .then(() => invoke<number>('rehome_snapshots', { from, to }))
+    .then(() => invoke('rehome_snapshots', { from, to }))
     .then(
       () => true,
       () => false,

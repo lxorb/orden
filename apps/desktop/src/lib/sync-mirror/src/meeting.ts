@@ -25,7 +25,7 @@ export async function meeting(token: By, local: readonly Here[], remote: readonl
 async function meets(token: By, root: string, spaceId: string): Promise<boolean> {
   const held = await notesOf(token, spaceId)
   if (!held.size) return false
-  const tree = await invokeArriving<Entry>('read_tree', { root }).catch(() => null)
+  const tree = await invokeArriving('read_tree', { root }).catch(() => null)
   if (!tree) return false
   const differing: { id: string; hash: string }[] = []
   for (const file of files(tree)) {

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Listed } from '../../space-pairing/src/seed-space'
 import { freshAnswer } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
 import { withLook } from '../../../../test/look'
@@ -224,8 +223,8 @@ describe('the space a fresh start made', () => {
       import('../../platform/src/tauri'),
     ])
     const read = {
-      tree: (root: string) => invoke<Listed>('read_tree', { root }),
-      note: (path: string) => invoke<string>('read_note', { path }),
+      tree: (root: string) => invoke('read_tree', { root }),
+      note: (path: string) => invoke('read_note', { path }),
     }
     const roots = () => now.workspace.spaces.map((one) => one.root)
     return { ...now, seedSpaceRoot, madeSpace, untouched: () => untouchedSeedSpace(seedSpaceRoot(), roots(), read) }

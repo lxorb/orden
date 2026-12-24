@@ -18,7 +18,7 @@ class AppIcons {
   seen(app: string): void {
     if (!isDesktop || !app || this.asked.includes(app) || this.of(app) !== null) return
     this.asked.push(app)
-    void invoke<unknown>('app_icon', { app })
+    void invoke('app_icon', { app })
       .then((picture) => {
         if (!drawable(picture)) return
         this.pictures.change((held) =>

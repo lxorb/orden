@@ -1,9 +1,10 @@
 use orden_base::labels::in_front;
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
+use tauri::{AppHandle, Manager as _, Webview};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Keyboard {
@@ -132,10 +133,10 @@ fn overlaps(page: [i32; 4], window: [i32; 4]) -> bool {
     let [from_x, from_y, to_x, to_y] = window;
     left < right && top < bottom && left < to_x && right > from_x && top < to_y && bottom > from_y
 }
-const IN_PAGE: &str = "orden://keyboard-in-page";
+const IN_PAGE: Wire<()> = Wire::new("orden://keyboard-in-page");
 fn page_took(app: &AppHandle, window: &str, page: &str) {
     step(window, Event::Took(page));
-    let _ = app.emit_to(window, IN_PAGE, ());
+    let _ = IN_PAGE.tell(app, window, &());
     crate::web_tabs::page_chosen(app, window, page);
 }
 pub fn page_pressed(window: &str, page: &str) {
@@ -169,7 +170,7 @@ pub fn window_came_back(app: &AppHandle, window: &str) {
 }
 pub const PRESS_SCRIPT: &str = include_str!("keyboard_press.js");
 const INTO_SCRIPT: &str = include_str!("keyboard_into.js");
-const LEFT: &str = "orden://keyboard-left-page";
+const LEFT: Wire<Left> = Wire::new("orden://keyboard-left-page");
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 #[derive(Clone, Debug, serde::Serialize)]
 struct Left {
@@ -213,7 +214,7 @@ pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool
                 orden_placement::placement::keyboard_to(&ours);
             }
         }
-        let _ = telling.emit_to(window.as_str(), crate::web_keys::PRESSED, said);
+        let _ = crate::web_keys::PRESSED.tell(&telling, &window, &said);
     });
     true
 }
@@ -225,7 +226,7 @@ pub fn left(label: &str, next: bool) {
     let _ = app.run_on_main_thread(move || {
         give(&telling, &window, &step(&window, Event::Own));
         if let Some(tab) = tab {
-            let _ = telling.emit_to(window.as_str(), LEFT, Left { tab, next });
+            let _ = LEFT.tell(&telling, &window, &Left { tab, next });
         }
     });
 }

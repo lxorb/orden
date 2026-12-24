@@ -1,22 +1,5 @@
-import type { PressedKey } from '@orden/contracts'
-import { isRecord } from '../../platform/src/api'
 import { isFunctionKey, mayBeCommand, parseCombination, PHYSICAL, type Platform } from '../../ui-kit/src/api'
 
-export function readPressed(value: unknown): PressedKey | null {
-  if (!isRecord(value)) return null
-  const { key, code, ctrl, shift, alt, meta, repeat, down } = value
-  if (typeof key !== 'string' || !key || typeof code !== 'string') return null
-  return {
-    key,
-    code,
-    ctrl: ctrl === true,
-    shift: shift === true,
-    alt: alt === true,
-    meta: meta === true,
-    repeat: repeat === true,
-    down: down === true,
-  }
-}
 interface AppKey {
   key: string
   code: string
@@ -83,10 +66,6 @@ export function appKeys<T extends Listed>(
     seen.add(named)
     return [{ ...one, yields: entry.shares !== undefined && keyFor(entry.shares) === key }]
   })
-}
-export function readLeft(value: unknown): { tab: string; next: boolean } | null {
-  if (!isRecord(value) || typeof value.tab !== 'string' || typeof value.next !== 'boolean') return null
-  return { tab: value.tab, next: value.next }
 }
 const TABBABLE = [
   'a[href]',

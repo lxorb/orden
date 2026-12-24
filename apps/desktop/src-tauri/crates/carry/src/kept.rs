@@ -5,13 +5,14 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use orden_base::wire::Wire;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
+use tauri::{AppHandle, Manager as _, Webview};
 
 const SCRIPT: &str = include_str!("kept.js");
 const EMPTY: &str = "/* kept */ { values: {}, gone: [] }";
 pub(crate) const FOLDER: &str = "kept";
-const REFUSED: &str = "orden://kept-refused";
+const REFUSED: Wire<()> = Wire::new("orden://kept-refused");
 const ON_DISK_WITHIN: Duration = Duration::from_secs(2);
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +81,7 @@ fn owe(webview: Webview, key: String, said: Said) {
     let told = move |landed: Result<(), String>| {
         if let Err(error) = landed {
             orden_base::logs::say(webview.app_handle(), "warn", &format!("kept: {error}"));
-            let _ = webview.emit_to(webview.label(), REFUSED, ());
+            let _ = REFUSED.tell(&webview, webview.label(), &());
         }
     };
     settle(&app, Box::new(told));

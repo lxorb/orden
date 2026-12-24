@@ -1,5 +1,5 @@
 {
   "name": "windows",
   "layer": "foundation",
-  "dependsOn": ["contracts"]
+  "dependsOn": ["contracts", "crate"]
 }

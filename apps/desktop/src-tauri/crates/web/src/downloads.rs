@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -5,13 +6,13 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::webview::DownloadEvent;
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewBuilder};
+use tauri::{AppHandle, Manager, Runtime, WebviewBuilder};
 
 use orden_base::letters::{is_blank, is_format, within};
 use orden_base::paths::{config_dir, is_reserved};
 use orden_base::Held as _;
 
-const MOVED: &str = "orden://web-download";
+const MOVED: Wire<Download> = Wire::new("orden://web-download");
 const DOWNLOADS_DIR: &str = "ORDEN_DOWNLOADS_DIR";
 const LONGEST_NAME: usize = 180;
 const LONGEST_EXTENSION: usize = 32;
@@ -290,7 +291,7 @@ fn heard(app: &AppHandle, page: &str, window: &str, event: DownloadEvent<'_>) ->
             let _ = std::fs::create_dir_all(&folder);
             let made = held(app).start(page, url.as_str(), destination, &folder);
             destination.clone_from(&made.path);
-            let _ = app.emit_to(window, MOVED, made);
+            let _ = MOVED.tell(app, window, &made);
         }
         DownloadEvent::Finished { url, path, success } => {
             ended(app, window, held(app).finish(url.as_str(), path.as_deref(), success));
@@ -304,7 +305,7 @@ fn ended(app: &AppHandle, window: &str, one: Option<Download>) {
         handed(app, std::slice::from_ref(&one));
         settle(app, &one.page);
         keep(app);
-        let _ = app.emit_to(window, MOVED, one);
+        let _ = MOVED.tell(app, window, &one);
     }
 }
 pub fn linger(app: &AppHandle, page: &str) -> bool {
@@ -356,14 +357,14 @@ pub fn web_download_cancel(webview: tauri::Webview, id: u64) {
     };
     let _ = app.run_on_main_thread(move || progress::cancel(id));
     settle(app, &stopped.page);
-    let _ = app.emit_to(webview.window().label(), MOVED, stopped);
+    let _ = MOVED.tell(app, webview.window().label(), &stopped);
 }
 mod progress {
     use orden_base::Held as _;
     use std::sync::{LazyLock, Mutex, OnceLock};
 
     use serde_json::{json, Value};
-    use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
+    use tauri::{AppHandle, Manager as _, Webview};
 
     use super::{held, State, MOVED};
 
@@ -434,7 +435,7 @@ mod progress {
                 let total = bytes(params, "totalBytes").filter(|one| *one > 0);
                 let received = bytes(params, "receivedBytes").unwrap_or(0);
                 if let Some(one) = held(app).moved(id, received, total) {
-                    let _ = app.emit_to(window, MOVED, one);
+                    let _ = MOVED.tell(app, window, &one);
                 }
             }
             Some("completed") => {}

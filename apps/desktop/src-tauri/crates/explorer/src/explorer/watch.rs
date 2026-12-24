@@ -1,4 +1,5 @@
 use orden_base::paths::below;
+use orden_base::wire::Wire;
 use orden_base::{Held as _, Slow};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -7,12 +8,12 @@ use std::time::Duration;
 
 use notify::{Config, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher as _};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
+use tauri::{AppHandle, Manager as _, Webview};
 
 use super::listing::asked;
 use super::reach::Use;
 
-const CHANGED: &str = "explorer://changed";
+const CHANGED: Wire<Changed> = Wire::new("explorer://changed");
 const ANY: &str = "";
 const GATHER: Duration = Duration::from_millis(200);
 static GATHERED: Gathered = Gathered(Mutex::new(None));
@@ -40,7 +41,7 @@ fn heard(app: &AppHandle, folders: Vec<String>) {
             if cfg!(not(target_os = "macos")) {
                 app.state::<Watching>().watch_again(folders.iter().map(Path::new));
             }
-            let _ = app.emit(CHANGED, Changed { folders });
+            let _ = CHANGED.tell_all(&app, &Changed { folders });
         }
     });
 }
@@ -49,7 +50,7 @@ pub struct Watching(
     Slow<Option<(RecommendedWatcher, HashMap<PathBuf, usize>)>>,
     Mutex<HashMap<String, Vec<PathBuf>>>,
 );
-#[derive(Serialize, Clone)]
+#[derive(Serialize)]
 struct Changed {
     folders: Vec<String>,
 }

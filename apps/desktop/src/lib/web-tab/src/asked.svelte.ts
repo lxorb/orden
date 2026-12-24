@@ -1,110 +1,18 @@
 import { untilLoaded } from '@orden/contracts'
 import type { IconNode } from 'lucide'
-import { invoke, isRecord, isString } from '../../platform/src/api'
+import type { Wires } from '../../crate/src/api'
+import { invoke } from '../../platform/src/api'
+import type { Hear } from '../../windows/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { grants, isAsk, siteOf, type Ask } from './permissions.svelte'
 import { pages } from './pages.svelte'
 import type { Rect } from './placing'
 
-type Listen = (name: string, tell: (event: { payload: unknown }) => void) => Promise<unknown>
-interface MenuItemAsked {
-  command: number
-  label: string
-  kind: 'command' | 'check' | 'radio' | 'separator' | 'submenu'
-  enabled: boolean
-  checked: boolean
-  does: Does | null
-  name: string | null
-  items: MenuItemAsked[]
-}
-export interface MenuAsked {
-  tab: string
-  id: number
-  x: number
-  y: number
-  zoom: number
-  link: string | null
-  image: string | null
-  keys: boolean
-  items: MenuItemAsked[]
-}
-export interface DialogAsked {
-  tab: string
-  id: number
-  kind: 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'sign-in'
-  message: string
-  default: string | null
-  origin: string | null
-  reload: boolean
-}
-export interface PermissionAsked {
-  tab: string
-  id: number
-  origin: string
-  asks: Ask[]
-}
+type MenuAsked = Wires['orden://web-menu']
+type MenuItemAsked = MenuAsked['items'][number]
+export type DialogAsked = Wires['orden://web-dialog']
+export type PermissionAsked = Omit<Wires['orden://web-permission'], 'asks'> & { asks: Ask[] }
 const SHOWN_HERE = ['menu', 'dialog', 'permission'] as const
-const KINDS = ['command', 'check', 'radio', 'separator', 'submenu'] as const
-const DOES = ['open-link', 'open-image'] as const
-type Does = (typeof DOES)[number]
-const DIALOGS = ['alert', 'confirm', 'prompt', 'beforeunload', 'sign-in'] as const
-const number = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
-const text = (value: unknown): string | null => (isString(value) ? value : null)
-const filled = (value: unknown): string | null => (isString(value) && value !== '' ? value : null)
-function readItem(said: unknown): MenuItemAsked | null {
-  if (!isRecord(said)) return null
-  const command = number(said.command)
-  const kind = KINDS.find((one) => one === said.kind)
-  if (command === null || !kind) return null
-  return {
-    command,
-    label: text(said.label) ?? '',
-    kind,
-    enabled: said.enabled === true,
-    checked: said.checked === true,
-    does: DOES.find((one) => one === said.does) ?? null,
-    name: filled(said.name),
-    items: Array.isArray(said.items) ? said.items.flatMap((one) => readItem(one) ?? []) : [],
-  }
-}
-export function readMenu(said: unknown): MenuAsked | null {
-  if (!isRecord(said) || !isString(said.tab)) return null
-  const [id, x, y] = [number(said.id), number(said.x), number(said.y)]
-  if (id === null || x === null || y === null || !Array.isArray(said.items)) return null
-  return {
-    tab: said.tab,
-    id,
-    x,
-    y,
-    zoom: number(said.zoom) ?? 1,
-    link: filled(said.link),
-    image: filled(said.image),
-    keys: said.keys === true,
-    items: said.items.flatMap((one) => readItem(one) ?? []),
-  }
-}
-export function readDialog(said: unknown): DialogAsked | null {
-  if (!isRecord(said) || !isString(said.tab)) return null
-  const id = number(said.id)
-  const kind = DIALOGS.find((one) => one === said.kind)
-  if (id === null || !kind) return null
-  return {
-    tab: said.tab,
-    id,
-    kind,
-    message: text(said.message) ?? '',
-    default: text(said.default),
-    origin: filled(said.origin),
-    reload: said.reload === true,
-  }
-}
-export function readPermission(said: unknown): PermissionAsked | null {
-  if (!isRecord(said) || !isString(said.tab) || !isString(said.origin)) return null
-  const id = number(said.id)
-  if (id === null || !Array.isArray(said.asks)) return null
-  const asks = said.asks.filter(isAsk)
-  return { tab: said.tab, id, origin: said.origin, asks }
-}
 function paneOf(tab: string): Rect | null {
   const page = pages.peek(tab)
   return page?.sent && !page.sent.away && page.sent.visible ? page.sent.pane : null
@@ -159,7 +67,7 @@ class Asked {
     )
     const at = onScreen(asked.tab, { x: asked.x, y: asked.y, width: 0, height: 0 }, asked.zoom)
     if (!at) {
-      await this.menuPicked(asked.tab, asked.id, null)
+      await this.menuPicked(asked.id, null)
       return
     }
     this.closeMenu()
@@ -167,7 +75,7 @@ class Asked {
     const pick = (command: number | null) => {
       if (this.menuOpen !== done) return null
       this.menuOpen = null
-      return this.menuPicked(asked.tab, asked.id, command)
+      return this.menuPicked(asked.id, command)
     }
     const rows = menuRows(asked, (command) => void pick(command), {
       open: (url) => {
@@ -195,7 +103,7 @@ class Asked {
     const open = this.menuOpen
     if (!open) return
     this.menuOpen = null
-    void this.menuPicked(open.tab, open.id, null)
+    void this.menuPicked(open.id, null)
   }
   private watchMenu() {
     if (this.watching) return
@@ -212,10 +120,10 @@ class Asked {
     if (this.menuOpen !== mine) return
     if (mine.which < 0 || menu.which === mine.which) return
     this.menuOpen = null
-    void this.menuPicked(mine.tab, mine.id, null)
+    void this.menuPicked(mine.id, null)
   }
-  private menuPicked(tab: string, id: number, command: number | null): Promise<unknown> {
-    return invoke('web_menu_pick', { tab, id, command }).catch(() => undefined)
+  private menuPicked(id: number, command: number | null): Promise<unknown> {
+    return invoke('web_menu_pick', { id, command }).catch(() => undefined)
   }
   heardDialog(asked: DialogAsked) {
     this.dialogs = [...this.dialogs.filter((one) => !(one.tab === asked.tab && one.id === asked.id)), asked]
@@ -226,9 +134,7 @@ class Asked {
     const typing = asked.kind === 'prompt' || asked.kind === 'sign-in'
     const text = typing && answer ? (typed ?? '') : null
     const signed = asked.kind === 'sign-in' && answer ? { user: user ?? '' } : {}
-    void invoke('web_dialog_answer', { tab: asked.tab, id: asked.id, ok: answer, text, ...signed }).catch(
-      () => undefined,
-    )
+    void invoke('web_dialog_answer', { id: asked.id, ok: answer, text, ...signed }).catch(() => undefined)
   }
   dialogGone(tab: string, id: number) {
     this.dialogs = this.dialogs.filter((one) => !(one.tab === tab && one.id === id))
@@ -254,7 +160,7 @@ class Asked {
       const privately = pages.peek(asked.tab)?.inPrivate ?? false
       for (const one of asked.asks) grants.remember(siteOf(asked.origin), one, allow ? 'allow' : 'block', privately)
     }
-    void invoke('web_permission_answer', { tab: asked.tab, id: asked.id, allow }).catch(() => undefined)
+    void invoke('web_permission_answer', { id: asked.id, allow }).catch(() => undefined)
   }
   permissionGone(tab: string, id: number) {
     this.permissions = this.permissions.filter((one) => !(one.tab === tab && one.id === id))
@@ -265,30 +171,13 @@ class Asked {
   }
 }
 export const asked = new Asked()
-export async function hearAsks(listen: Listen): Promise<void> {
-  const gone = (said: unknown): { tab: string; id: number } | null =>
-    isRecord(said) && isString(said.tab) && number(said.id) !== null
-      ? { tab: said.tab, id: number(said.id) ?? 0 }
-      : null
-  await listen('orden://web-menu', (event) => {
-    const said = readMenu(event.payload)
-    if (said) void asked.showMenu(said)
+export async function hearAsks(hear: Hear): Promise<void> {
+  await hear('orden://web-menu', (said) => void asked.showMenu(said))
+  await hear('orden://web-dialog', (said) => asked.heardDialog(said))
+  await hear('orden://web-dialog-gone', ({ tab, id }) => asked.dialogGone(tab, id))
+  await hear('orden://web-permission', (said) => {
+    asked.heardPermission({ ...said, asks: said.asks.filter(isAsk) })
   })
-  await listen('orden://web-dialog', (event) => {
-    const said = readDialog(event.payload)
-    if (said) asked.heardDialog(said)
-  })
-  await listen('orden://web-dialog-gone', (event) => {
-    const said = gone(event.payload)
-    if (said) asked.dialogGone(said.tab, said.id)
-  })
-  await listen('orden://web-permission', (event) => {
-    const said = readPermission(event.payload)
-    if (said) asked.heardPermission(said)
-  })
-  await listen('orden://web-permission-gone', (event) => {
-    const said = gone(event.payload)
-    if (said) asked.permissionGone(said.tab, said.id)
-  })
+  await hear('orden://web-permission-gone', ({ tab, id }) => asked.permissionGone(tab, id))
   await invoke('web_page_ui', { kinds: SHOWN_HERE }).catch(() => undefined)
 }

@@ -81,7 +81,7 @@ async function writeFiles(target: string, payload: Files, was: Was | 'picked'): 
   return target
 }
 async function saveOnPhone(file: string, payload: Payload): Promise<string | null> {
-  const folder = joinPath(await invoke<string>('spaces_root'), EXPORTS)
+  const folder = joinPath(await invoke('spaces_root'), EXPORTS)
   const path = joinPath(folder, file)
   return asked(async () => {
     await invoke('create_folder', { path: folder })

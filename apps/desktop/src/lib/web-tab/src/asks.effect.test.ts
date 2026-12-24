@@ -8,7 +8,7 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve(undefined)
   },
 }))
-const { asked: asks, readMenu } = await import('./asked.svelte')
+const { asked: asks } = await import('./asked.svelte')
 const { pages } = await import('./pages.svelte')
 const { menu } = await import('../../ui-kit/src/api')
 const { settle } = await import('../../../../test/effects/settle')
@@ -38,19 +38,19 @@ test('a row of the page’s menu, or of its submenu, answers the page with its c
   const target = document.createElement('div')
   document.body.append(target)
   const shown = mount(ContextMenu, { target })
+  const plain = { enabled: true, checked: false, does: null, name: null, items: [] }
   const items = [
-    { command: 113, label: 'Copy image', kind: 'command', enabled: true, checked: false },
+    { ...plain, command: 113, label: 'Copy image', kind: 'command' },
     {
+      ...plain,
       command: 200,
       label: 'Writing direction',
       kind: 'submenu',
-      enabled: true,
-      checked: false,
-      items: [{ command: 201, label: 'Left to right', kind: 'radio', enabled: true, checked: false }],
+      items: [{ ...plain, command: 201, label: 'Left to right', kind: 'radio' }],
     },
   ]
   const open = async (id: number, keys: boolean) => {
-    const said = readMenu({
+    const said = {
       tab: 't',
       id,
       x: 30,
@@ -60,8 +60,7 @@ test('a row of the page’s menu, or of its submenu, answers the page with its c
       image: 'https://a.example/a.png',
       keys,
       items,
-    })
-    if (!said) throw new Error('no menu')
+    }
     await asks.showMenu(said)
     flushSync()
     await settle()
@@ -75,7 +74,7 @@ test('a row of the page’s menu, or of its submenu, answers the page with its c
   row('Copy image')?.click()
   flushSync()
   await settle()
-  expect(picks()).toEqual([{ tab: 't', id: 5, command: 113 }])
+  expect(picks()).toEqual([{ id: 5, command: 113 }])
   asked.length = 0
   await open(6, true)
   expect(document.activeElement).toBe(row('Copy image'))
@@ -87,7 +86,7 @@ test('a row of the page’s menu, or of its submenu, answers the page with its c
   row('Left to right')?.click()
   flushSync()
   await settle()
-  expect(picks()).toEqual([{ tab: 't', id: 6, command: 201 }])
+  expect(picks()).toEqual([{ id: 6, command: 201 }])
   expect(menu.open).toBe(false)
   void unmount(shown)
   target.remove()

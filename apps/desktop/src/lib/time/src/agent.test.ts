@@ -36,6 +36,7 @@ const { onViewSlip } = await import('../../agent-verbs/src/api')
 
 const READER: AgentCaller = { agent: null }
 const CONFIRMING: AgentCaller = {
+  call: { run: 1, of: 'this call' },
   agent: {
     id: 'claude',
     builtIn: false,

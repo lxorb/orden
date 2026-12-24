@@ -198,7 +198,7 @@ async function takenIn(target: ImportTarget): Promise<Set<string>> {
 }
 async function filesIn(root: string): Promise<Entry[]> {
   const options = workspace.treeOptions
-  const tree = await invoke<Entry>('read_tree', { root, options }).catch(quietly)
+  const tree = await invoke('read_tree', { root, options }).catch(quietly)
   const files: Entry[] = []
   const walk = (entry: Entry) => {
     for (const child of entry.children) {

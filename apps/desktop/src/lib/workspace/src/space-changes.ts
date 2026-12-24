@@ -1,4 +1,4 @@
-import { sayNotice, type SpaceLook } from '@orden/contracts'
+import { needPort, sayNotice, type SpaceLook } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
 import { identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
@@ -19,7 +19,7 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
   if (existing) return existing.root
   const created =
     (fresh && home === undefined ? null : await keptFolder(name.trim(), fresh ? home : undefined)) ??
-    (await invoke<{ name: string; path: string }>('create_space', { name: name.trim() }))
+    (await invoke('create_space', { name: name.trim() }))
   if (!ws.spaces.some((space) => samePath(space.root, created.path))) {
     const asked = name.trim()
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
@@ -36,14 +36,14 @@ function listedAt(ws: HoldsSpaces, name: string, root: string): Space {
   return at(ws.spaces) ?? made
 }
 async function heldByAnother(name: string): Promise<boolean> {
-  const listed = await invoke<{ name: string; path: string }[]>('list_spaces').catch(() => null)
+  const listed = await invoke('list_spaces').catch(() => null)
   return listed?.some((one) => sameName(one.name, name) && isAnothers(one.path)) ?? false
 }
 async function keptFolder(name: string, home?: string): Promise<{ name: string; path: string } | null> {
-  const listed = await invoke<{ name: string; path: string }[] | null>('list_spaces')
+  const listed = await invoke('list_spaces')
   const who = account.accountId
   return (
-    listed?.find(
+    listed.find(
       (one) =>
         one.name === name && !leftByAnother(one.path, who) && (home === undefined || homeOf(one.path, who) === home),
     ) ?? null
@@ -51,7 +51,7 @@ async function keptFolder(name: string, home?: string): Promise<{ name: string; 
 }
 export async function addSpace(ws: HoldsSpaces, name: string) {
   if (!name.trim()) return
-  const created = await invoke<{ name: string; path: string }>('create_space', {
+  const created = await invoke('create_space', {
     name: name.trim(),
   }).catch(refused)
   if (!created) return
@@ -66,7 +66,7 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
   if (!space || !name.trim()) return
   const done = { moved: false }
   await ws.holdingUnder(space.root, async () => {
-    const renamed = await invoke<{ name: string; path: string }>('rename_space', {
+    const renamed = await invoke('rename_space', {
       from: space.root,
       name: name.trim(),
     }).catch(refused)
@@ -96,8 +96,8 @@ export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false, end
   const end = keep ? null : await sync.ending(space.root, await roleAsked(space.root))
   const held = account.signedIn ? await accountHoldsSpace(space.root, keep) : null
   const asked = { path: space.root, kind: 'space', ...(held ? { held } : {}) }
-  const gone = await invoke<{ id: string } | null>('trash_item', asked)
-    .then((entry) => ({ back: entry?.id }))
+  const gone = await invoke('trash_item', asked)
+    .then((entry) => ({ back: entry === 'changed' ? undefined : entry?.id }))
     .catch((error: unknown) => {
       if (!keep) return refused(error)
       log('warn', `space not deleted: ${space.root} - ${String(error)}`)
@@ -123,7 +123,8 @@ export function cameBack(saved: unknown, spaces: readonly Space[], from: string,
 export async function dropSpace(ws: HoldsSpaces, root: string, look: SpaceLook): Promise<boolean> {
   const space = ws.heldSpaces.find((entry) => samePath(entry.root, root))
   const of = leftBy(root)
-  if (!space || of === null || !(await invoke<boolean>('drop_space', { path: space.root, look, of }))) return false
+  if (!space || of === null) return false
+  if (!(await needPort('backend.web').invoke<boolean>('drop_space', { path: space.root, look, of }))) return false
   ws.changeSpaces((all) => all.filter((one) => one.id !== space.id))
   leftGone(root)
   await spaceGone(ws, space)

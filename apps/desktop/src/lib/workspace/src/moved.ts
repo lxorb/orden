@@ -117,10 +117,7 @@ export async function spacesMoved(): Promise<boolean> {
   if (!isMobile) return false
   const roots = readSession(stored('orden:workspace'))?.spaces.map((space) => space.root) ?? []
   try {
-    const [now, listed] = await Promise.all([
-      invoke<string>('spaces_root'),
-      invoke<{ name: string; path: string }[]>('list_spaces'),
-    ])
+    const [now, listed] = await Promise.all([invoke('spaces_root'), invoke('list_spaces')])
     const was = settleRoot(
       now,
       roots,

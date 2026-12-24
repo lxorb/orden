@@ -159,7 +159,7 @@ class Settings {
     })
   }
   async lookKeys(): Promise<void> {
-    this.keys = await invoke<string[]>('opencode_keys').catch(() => null)
+    this.keys = await invoke('opencode_keys').catch(() => null)
   }
   private resolved(schema: unknown): Schema {
     const held = asRecord(schema)

@@ -118,6 +118,7 @@ export {
 } from './surfaces'
 export {
   type AgentAnswer,
+  type AgentCall,
   type AgentCaller,
   type AgentAsked,
   type AgentReaderPort,

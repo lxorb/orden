@@ -7,12 +7,12 @@ import { heard } from './heard'
 import type { TrashItem } from './trash.svelte'
 
 async function spaceRoot(path: string): Promise<string> {
-  const at = placed(path) ? path : joinPath(await invoke<string>('spaces_root'), path)
+  const at = placed(path) ? path : joinPath(await invoke('spaces_root'), path)
   const slashed = at.replace(/\\/g, '/')
   return nameOf(folderOf(slashed)) === KEPT_HOME ? joinPath(at, nameOf(slashed)) : at
 }
 async function outOfTrash({ ref }: TrashItem): Promise<string | null> {
-  const back = await asked(() => invoke<string>('restore_trash', { id: ref }))
+  const back = await asked(() => invoke('restore_trash', { id: ref }))
   if (back !== null) workspace.undone.forget(ref)
   return back
 }

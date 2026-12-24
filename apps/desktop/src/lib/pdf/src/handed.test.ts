@@ -70,9 +70,9 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
-    listen: (event: string, handler: () => void) => {
+    listen: (event: string, handler: (event: { payload: null }) => void) => {
       world.asked.push(`listen ${event}`)
-      world.heard = handler
+      world.heard = () => handler({ payload: null })
       return Promise.resolve(() => undefined)
     },
   }),
@@ -117,8 +117,7 @@ test('one in another space opens where it is, in that space, while the app runs'
   expect(world.done).toEqual(['space home', 'open C:\\Orden\\Home\\Papers\\b.pdf'])
 })
 test('nothing but paths is read', async () => {
-  await showPdfs(['C:\\Users\\me\\Downloads\\big.pdf', 42, null, ''])
-  await showPdfs('C:\\not-a-list.pdf')
+  await showPdfs(['C:\\Users\\me\\Downloads\\big.pdf', ''])
   expect(world.done).toEqual([
     'look for C:\\Users\\me\\Downloads\\big.pdf in C:\\Orden\\Work',
     'draft C:\\Users\\me\\Downloads\\big.pdf',

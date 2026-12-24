@@ -70,7 +70,7 @@ export interface Hit {
   tab?: string
   text: string
   ranges: Range[]
-  bare?: true
+  bare?: boolean
   score?: number
 }
 const LINE = 200

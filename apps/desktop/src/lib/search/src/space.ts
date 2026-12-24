@@ -8,7 +8,6 @@ import type { Hit } from '@orden/scan/search/match'
 import { type Answer, answerOf, type Ended, endedAs, type Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 
-const HITS = 'orden://search-hits'
 const PAPERS = 20
 let asked = 0
 let page: string | null = null
@@ -69,13 +68,13 @@ async function onDisk({ root, query, terms, limit, excluded, endsEarlier }: Sear
   const judged = await judging()
   const { hearHere } = await import('../../windows/src/api')
   let told = 0
-  const stop = await hearHere<{ id: number; hits: Hit[] }>(HITS, ({ payload }) => {
-    if (payload.id !== id) return
-    told += payload.hits.length
-    tell({ hits: payload.hits, loose: [] })
+  const stop = await hearHere('orden://search-hits', (said) => {
+    if (said.id !== id) return
+    told += said.hits.length
+    tell({ hits: said.hits, loose: [] })
   })
   try {
-    const answer = await invoke<Found & { ended: Ended }>('search_space', {
+    const answer = await invoke('search_space', {
       root,
       query: judged(query),
       terms,

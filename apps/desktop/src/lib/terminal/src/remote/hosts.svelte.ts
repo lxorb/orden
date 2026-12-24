@@ -57,7 +57,7 @@ class Remote {
     return this.asking
   }
   private reread(): Promise<void> {
-    return invoke<unknown>('remote_hosts')
+    return invoke('remote_hosts')
       .then((answer) => {
         const { config, kept, file } = readAnswer(answer)
         this.config = config
@@ -94,7 +94,7 @@ class Remote {
     for (;;) {
       const was = this.disk
       try {
-        this.disk = readKept(await invoke<unknown>('remote_keep', { was, kept: this.edited(was, edit) }))
+        this.disk = readKept(await invoke('remote_keep', { was, kept: this.edited(was, edit) }))
         return
       } catch (error) {
         await this.reread()

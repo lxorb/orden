@@ -1,12 +1,13 @@
-import type { Entry, Invoke } from '@orden/contracts'
+import type { Entry } from '@orden/contracts'
 import { joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
+import type { Invoke } from '../../../crate/src/api'
 import type { Listing, Trashed } from '../web/store'
 import type { Piece } from './folder'
 import { type Mounted, mountOf, mounts, PATH_ARGS, rootAt, TRASH_COMMANDS } from './roots'
 
-const crate: Invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
-  const { invoke } = await import('../../../crate/src/api')
-  return invoke<T>(command, args)
+async function crate<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const { asked } = await import('../../../crate/src/api')
+  return asked<T>(command, args)
 }
 async function web<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { webInvoke } = await import('../web/commands')
@@ -30,7 +31,7 @@ const outOfAny = (path: string) => mounts().reduce((at, mount) => outOf(mount, a
 async function trash<T>(command: string, args: Record<string, unknown>): Promise<T> {
   const kept = (await web<Trashed[]>('list_trash')).map((one) => ({ ...one, from: outOfAny(one.from) }))
   if (command === 'list_trash') {
-    const all = [...((await mustRead('list_trash', undefined, crate)) ?? []), ...kept]
+    const all = [...((await mustRead('list_trash', undefined, crate as Invoke)) ?? []), ...kept]
     return all.sort((a, b) => b.trashedAt - a.trashedAt) as T
   }
   if (command !== 'restore_trash') {

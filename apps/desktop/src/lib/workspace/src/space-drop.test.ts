@@ -1,12 +1,12 @@
-import { describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { describe, expect, test } from 'vitest'
 
 let unchanged = false
 const seen = [['C:\\Spaces\\Uni\\Plan.md', 't']] as const
-vi.mock('../../platform/src/tauri', () => ({
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    return Promise.resolve(command === 'drop_space' && args?.look === seen ? unchanged : null)
-  },
-}))
+providePort('backend.web', {
+  invoke: <T>(command: string, args?: Record<string, unknown>) =>
+    Promise.resolve((command === 'drop_space' && args?.look === seen ? unchanged : null) as T),
+})
 const { dropSpace } = await import('./space-changes')
 const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
 describe('a space dropped for good', () => {

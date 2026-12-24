@@ -107,12 +107,8 @@ function hear(): () => void {
   const heard = import('../../windows/src/api')
     .then(({ hearHere }) =>
       Promise.allSettled([
-        hearHere<{ dx: number; dy: number }>('orden://touchpad-pan', ({ payload }) => {
-          freeScroll.pan(payload.dx, payload.dy, performance.now())
-        }),
-        hearHere<{ fingers: number }>('orden://touchpad', ({ payload }) => {
-          freeScroll.fingers(payload.fingers)
-        }),
+        hearHere('orden://touchpad-pan', ({ dx, dy }) => freeScroll.pan(dx, dy, performance.now())),
+        hearHere('orden://touchpad', ({ fingers }) => freeScroll.fingers(fingers)),
       ]),
     )
     .catch(() => [])

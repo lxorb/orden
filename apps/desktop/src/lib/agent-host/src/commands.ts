@@ -1,6 +1,7 @@
 import { type AgentsMay, commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
+import { invoke } from '../../platform/src/api'
 import { appCommands, type Command } from '../../commands/src/api'
-import { keptFromAgents } from '../../automation/src/api'
+import { callOf, keptFromAgents } from '../../automation/src/api'
 import { protection } from '../../protect/src/api'
 import { views } from '../../panes/src/api'
 import { nothingLockedWaits } from './deleted'
@@ -91,7 +92,7 @@ async function withPath(call: Call, found: Command, path: string) {
   const { caller } = call
   const reach = async (write: boolean) => {
     if (caller.agent === null) return path
-    const reached = await askCrate('agents_dialog_path', { call: caller.call, path, write })
+    const reached = await askCrate(invoke('agents_dialog_path', { call: callOf(caller), path, write }))
     return typeof reached.path === 'string' ? reached.path : null
   }
   let reaching = null as Promise<string | null> | null

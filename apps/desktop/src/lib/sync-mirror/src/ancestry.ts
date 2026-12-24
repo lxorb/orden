@@ -23,7 +23,7 @@ export async function baseOf(token: By, path: string, id: string, hash: string):
   if (!hash) return null
   const kept = await readDisk('list_snapshots', { path })
   for (const one of kept.kind === 'there' ? kept.value.slice(0, LOOKED_AT) : []) {
-    const text = await invokeArriving<string>('read_snapshot', { path: one.path, notePath: path }).catch(() => null)
+    const text = await invokeArriving('read_snapshot', { path: one.path }).catch(() => null)
     if (text !== null && (await sha256(text)) === hash) return text
   }
   const held = await api.saidAs(token, id, hash).catch(() => null)

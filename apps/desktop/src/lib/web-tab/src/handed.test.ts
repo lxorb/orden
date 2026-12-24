@@ -29,16 +29,17 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
-    listen: (event: string, handler: () => void) => {
+    listen: (event: string, handler: (event: { payload: null }) => void) => {
       world.asked.push(`listen ${event}`)
-      world.heard = handler
+      world.heard = () => handler({ payload: null })
       return Promise.resolve(() => undefined)
     },
   }),
 }))
-const { hearPages, showPages } = await import('./handed')
+const { hearPages, showPage } = await import('./handed')
 const { leave } = await import('../../parting/src/api')
-const { takesHanded } = await import('../../platform/src/api')
+const { invoke, takesHanded } = await import('../../platform/src/api')
+const take = (shown: number | null) => invoke('take_startup', { handed: 'pages', shown })
 beforeEach(() => {
   world.opened = []
   world.waiting = []
@@ -67,7 +68,7 @@ test('and so does a page that arrives while it runs', async () => {
 test('what hangs holds up nothing after it, and a page that is leaving neither takes nor tells what it shows', async () => {
   world.waiting = ['hangs', 'quick', 'late']
   const showing = new Map<unknown, () => void>()
-  const all = takesHanded('pages', (what) => new Promise<void>((done) => showing.set(what, done)))()
+  const all = takesHanded(take, (what) => new Promise<void>((done) => showing.set(what, done)))()
   await vi.waitFor(() => expect([...showing.keys()]).toEqual(['hangs', 'quick', 'late']))
   showing.get('quick')?.()
   await vi.waitFor(() => expect(world.shown).toEqual([2]))
@@ -80,23 +81,20 @@ test('what hangs holds up nothing after it, and a page that is leaving neither t
   expect([world.shown, world.asked]).toEqual([[2], []])
 })
 test('nothing but a page on the web opens anything', () => {
-  showPages([
+  for (const page of [
     'file:///C:/Users/me/Notes/Idea.md',
     'C:\\Users\\me\\Notes\\Idea.md',
     'javascript:alert(1)',
     'orden://open?path=Idea.md',
     'https://tauri.localhost/',
-    42,
-    null,
     'https://fine.example/',
   ])
-  showPages('https://not-a-list.example/')
-  showPages(null)
+    showPage(page)
   expect(world.opened).toEqual([{ url: 'https://fine.example/', ask: 'front' }])
 })
 test("an extension's own page it opened by itself is a tab too, and no other of its scheme", () => {
   const page = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/welcome.html?installed'
-  showPages([page, 'chrome-extension://not-an-id/welcome.html', 'chrome://settings/'])
+  for (const one of [page, 'chrome-extension://not-an-id/welcome.html', 'chrome://settings/']) showPage(one)
   expect(world.opened).toEqual([{ url: page, ask: 'front' }])
 })
 test("a page an extension opened in a note's own web data, or privately, opens in front where it was opened", async () => {
@@ -117,21 +115,19 @@ test("a page an extension opened in a note's own web data, or privately, opens i
   ])
 })
 test('nothing but a page on the web opens where it was opened, and never in other web data than it names', () => {
-  showPages([
+  for (const page of [
     { url: 'javascript:alert(1)', store: 'note_3f9a0c17e2b4d685', private: false },
-    { url: 'https://fine.example/', store: 42, private: false },
     { url: 'https://fine.example/', store: 'note_3f9a0c17e2b4d685', private: true },
-    { url: 'https://fine.example/', store: 'note_3f9a0c17e2b4d685' },
-    { url: 'https://fine.example/' },
-    null,
   ])
+    showPage(page)
   expect(world.opened).toEqual([])
 })
 test("a page opened in web data that is not a note's own opens in the global web data, not nowhere", () => {
-  showPages([
+  for (const page of [
     { url: 'https://space.example/', store: 'space_0-k3j9x2', private: false },
     { url: 'https://site.example/', store: 'site_github.com', private: false },
   ])
+    showPage(page)
   expect(world.opened).toEqual([
     { url: 'https://space.example/', ask: 'front', kept: { apart: null, inPrivate: false } },
     { url: 'https://site.example/', ask: 'front', kept: { apart: null, inPrivate: false } },

@@ -17,7 +17,7 @@ pub type Call =
     fn(&Webview, Option<&str>, &str, &Value, std::time::Duration) -> Result<Value, String>;
 pub type Tell = fn(&Webview, Option<&str>, Vec<(&'static str, Value)>);
 pub type Zooms = Box<dyn Fn(crate::web_page::Step) + Send + Sync>;
-pub type Asks = std::sync::Arc<dyn Fn(&'static str, Value) -> bool + Send + Sync>;
+pub type Asks = std::sync::Arc<dyn Fn(crate::web_asks::Ask) -> bool + Send + Sync>;
 pub type Fails = Box<dyn Fn(&str, i32) + Send + Sync>;
 pub type Page = WebviewBuilder<orden_base::Engine>;
 pub type ChromePage = Box<dyn Fn(&str, std::time::Duration) -> Option<Value> + Send>;

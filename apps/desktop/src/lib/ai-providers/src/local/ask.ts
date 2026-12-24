@@ -22,7 +22,9 @@ async function asked(ask: Ask, kind: LocalKind, login: string, hear: (said: Said
   const prompt = unbroken(promptFor(ask.messages))
   const model = ask.model.trim() || null
   if (kind === 'claude-code') {
-    const id = await started(kind, 'ai_cli_ask', { tool: kind, model, home: nameIn(login), prompt }, hear)
+    const id = await started(kind, hear, (id, output) =>
+      invoke('ai_cli_ask', { id, tool: kind, model, home: nameIn(login), prompt, output }),
+    )
     return { stop: () => invoke('ai_cli_stop', { id }), close: () => Promise.resolve() }
   }
   const { id, name } = ask.provider

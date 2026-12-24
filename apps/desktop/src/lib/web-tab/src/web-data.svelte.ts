@@ -1,9 +1,8 @@
 import { door } from '@orden/markdown/door'
 
 const OWN = 'note_'
-export function ownStore(own: string | null | undefined): string | null {
-  return own ? `${OWN}${own}` : null
-}
+export const storeOf = (own: string): string => `${OWN}${own}`
+export const ownStore = (own: string | null | undefined): string | null => (own ? storeOf(own) : null)
 export function ownOf(store: string): string | null {
   return (store.startsWith(OWN) && store.slice(OWN.length)) || null
 }

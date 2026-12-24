@@ -1,14 +1,10 @@
 import { EVERYWHERE, type Reach } from '@orden/contracts'
+import type { RealHeld } from '../../crate/src/api'
 import { samePath } from './space-paths'
 import { invoke, isNative } from './tauri'
 
-interface Held {
-  root: string | null
-  written: string | null
-  path: string
-}
-const heldAt = (path: string) => invoke<Held | null>('held_at', { path }).catch(() => null)
-const inItsSpace = (held: Held | null): held is Held =>
+const heldAt = (path: string) => invoke('held_at', { path }).catch(() => null)
+const inItsSpace = (held: RealHeld | null): held is RealHeld =>
   typeof held?.path === 'string' && samePath(held.written ?? null, held.root ?? null)
 declare const made: unique symbol
 export type Reached = string & { readonly [made]: true }

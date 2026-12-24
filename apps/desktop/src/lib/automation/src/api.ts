@@ -10,6 +10,7 @@ export {
   holds,
   READER,
   refusal,
+  callOf,
   signedBy,
   threadSpaceOf,
 } from './caller'

@@ -26,7 +26,7 @@ export async function versionsOf(path: string): Promise<Version[]> {
   const hashesOf = (copy: string) => {
     let held = hashes.get(copy)
     if (!held) {
-      held = invoke<string>('read_snapshot', { path: copy, notePath: path }).then(
+      held = invoke('read_snapshot', { path: copy }).then(
         (words) => {
           const lf = unixLines(words)
           return Promise.all([sha256(words), sha256(lf), sha256(lf.replace(/\n/g, '\r\n'))])
@@ -54,7 +54,7 @@ export async function versionsOf(path: string): Promise<Version[]> {
 }
 export async function versionText(version: Version, notePath: Reached): Promise<string> {
   if (version.path !== null) {
-    return await invoke<string>('read_snapshot', { path: version.path, notePath })
+    return await invoke('read_snapshot', { path: version.path })
   }
   const { me } = account
   const id = sync.tracked(notePath)?.id

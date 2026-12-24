@@ -58,9 +58,9 @@ async function filesUnder(invoke: Invoke, root: string): Promise<Files> {
     if (one.is_dir) for (const child of one.children) await walk(child)
     const rel = one.path.slice(root.length + 1)
     if (one.is_dir && rel && !one.children.length) out[`${rel}/`] = null
-    if (!one.is_dir) out[rel] = bodyOf(new Uint8Array(await invoke<ArrayBuffer>('read_file', { path: one.path })))
+    if (!one.is_dir) out[rel] = bodyOf(new Uint8Array(await invoke('read_file', { path: one.path })))
   }
-  await walk(await invoke<Listed>('read_tree', { root, options }))
+  await walk(await invoke('read_tree', { root, options }))
   return out
 }
 const STAMP: Step[0] = 'file_stamp'

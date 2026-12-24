@@ -9,7 +9,7 @@ import { endKept, type PtySource } from './source'
 import { hostIdOf, type Spec } from './spec'
 
 export async function held(key: string): Promise<boolean> {
-  return key !== '' && (await invoke<unknown>('pty_held', { key }).catch(quietly)) === true
+  return key !== '' && (await invoke('pty_held', { key }).catch(quietly)) === true
 }
 export function holds(host: string): boolean {
   return !isPlain(host) && !remote.byId(host)?.command

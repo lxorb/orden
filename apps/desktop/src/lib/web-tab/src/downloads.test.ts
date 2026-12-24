@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import type { DownloadsDownload as Download } from '../../crate/src/api'
 
 const asked: { command: string; id: unknown }[] = []
 let earlier: unknown[] = []
@@ -26,7 +27,7 @@ vi.mock('../../files-out/src/api', () => ({
     return Promise.resolve()
   },
 }))
-const { downloads, merged, progressOf, readDownload } = await import('./downloads.svelte')
+const { downloads, merged, progressOf } = await import('./downloads.svelte')
 beforeEach(() => {
   asked.length = 0
   shown.length = 0
@@ -34,7 +35,6 @@ beforeEach(() => {
   earlier = []
   downloads.list = []
 })
-type Download = NonNullable<ReturnType<typeof readDownload>>
 function one(id: number, change: Partial<Download> = {}): Download {
   return {
     id,
@@ -48,36 +48,6 @@ function one(id: number, change: Partial<Download> = {}): Download {
     ...change,
   }
 }
-test('what the crate sends is read, and nothing else is', () => {
-  expect(
-    readDownload({
-      id: 3,
-      tab: 't',
-      url: 'https://a.example/f',
-      name: 'f.pdf',
-      path: '/d/f.pdf',
-      state: 'done',
-      received: 10,
-      total: 10,
-    }),
-  ).toEqual({
-    id: 3,
-    tab: 't',
-    url: 'https://a.example/f',
-    name: 'f.pdf',
-    path: '/d/f.pdf',
-    state: 'done',
-    received: 10,
-    total: 10,
-  })
-  const said = { id: 1, tab: 't', url: 'u', name: 'n', path: '/d/n', state: 'going', total: null }
-  expect(readDownload(said)?.total).toBeNull()
-  expect(readDownload({ ...said, state: 'lost' })).toBeNull()
-  expect(readDownload({ ...said, id: '1' })).toBeNull()
-  expect(readDownload({ ...said, path: undefined })).toBeNull()
-  expect(readDownload(null)).toBeNull()
-  expect(readDownload('done')).toBeNull()
-})
 test('a new download goes at the end and a known one stays where it is', () => {
   const list = merged(merged([], one(1)), one(2))
   expect(list.map((each) => each.id)).toEqual([1, 2])
@@ -143,7 +113,6 @@ test('the downloads of earlier runs come back once, in order, without a notice e
     one(38, { state: 'done', received: 9, total: 9 }),
     one(39, { state: 'failed' }),
     one(40, { state: 'done' }),
-    { id: 'nope' },
   ]
   await downloads.load()
   expect(downloads.list.map((each) => [each.id, each.state])).toEqual([

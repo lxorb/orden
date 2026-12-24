@@ -1,8 +1,9 @@
+use orden_base::wire::Wire;
 use serde::{Deserialize, Serialize};
 
 pub const SCRIPT: &str = include_str!("web_pointer.js");
 pub const BINDING: &str = "ordenPointed";
-const POINTED: &str = "orden://web-pointer";
+const POINTED: Wire<Pointed> = Wire::new("orden://web-pointer");
 #[derive(Deserialize)]
 struct Said {
     x: f64,
@@ -20,10 +21,8 @@ pub fn read(tab: &str, payload: &str) -> Option<Pointed> {
     (inside(x) && inside(y)).then(|| Pointed { tab: tab.to_string(), x, y })
 }
 pub fn heard(app: &tauri::AppHandle, window: &str, tab: &str, payload: &str) {
-    use tauri::Emitter;
-
     if let Some(pointed) = read(tab, payload) {
-        let _ = app.emit_to(window, POINTED, pointed);
+        let _ = POINTED.tell(app, window, &pointed);
     }
 }
 #[cfg(test)]

@@ -121,7 +121,7 @@ function summary(op: string, paths: readonly Here[], to: Here | null, name: stri
 type Here = Branded<string, 'Here'>
 async function here<const Paths extends readonly string[]>(paths: Paths): Promise<{ [At in keyof Paths]: Here }> {
   try {
-    return await invoke('agents_paths', { paths })
+    return (await invoke('agents_paths', { paths })) as { [At in keyof Paths]: Here }
   } catch (error) {
     throw new Refused('bad_arguments', message(error, 'could not read this folder'))
   }

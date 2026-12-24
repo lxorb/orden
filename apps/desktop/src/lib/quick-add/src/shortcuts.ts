@@ -21,7 +21,7 @@ type Add = (text: string) => Promise<boolean>
 const addedHere: Add = async (text) => (await addTask(text, { typed: false })) !== null
 const unread = (path: string) => new Error(`${path} will not read, so nothing is written over it`)
 async function waiting(add: Add): Promise<number> {
-  const all = await crate<unknown>('shortcuts_added').catch(() => [])
+  const all = await crate('shortcuts_added').catch(() => [])
   let count = 0
   for (const one of Array.isArray(all) ? (all as unknown[]) : []) {
     if (!isRecord(one) || !isString(one.id) || !isString(one.text)) continue
@@ -45,12 +45,9 @@ function linesSince(before: string, now: string): string[] {
     return at < 0
   })
 }
-interface Listed {
-  children?: { name: string; path: string; is_dir: boolean }[]
-}
 async function backupOf(from: string, rest: string): Promise<string | null> {
-  const root = joinPath(joinPath(await crate<string>('spaces_root'), KEPT_HOME), '.backups')
-  const tree = await crate<Listed>('read_tree', { root, options: { every: true } }).catch(() => null)
+  const root = joinPath(joinPath(await crate('spaces_root'), KEPT_HOME), '.backups')
+  const tree = await crate('read_tree', { root, options: { every: true } }).catch(() => null)
   const found = (tree?.children ?? []).filter((one) => one.is_dir && one.name.startsWith(`${nameOf(from)} `))
   for (const one of found.sort((a, b) => (a.name < b.name ? 1 : -1))) {
     const text = await textOf(joinPath(one.path, rest))
@@ -65,7 +62,7 @@ async function keptText(kept: Kept, rest: string): Promise<string> {
   return text ?? ''
 }
 async function leftBehind(add: Add): Promise<number> {
-  const left = await crate<string | null>('shortcuts_left_inbox').catch(() => null)
+  const left = await crate('shortcuts_left_inbox').catch(() => null)
   if (!left) return 0
   for (const { root, from } of await keptCameFrom()) {
     const rest = within(from, left)

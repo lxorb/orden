@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
-import crateSide from '../../../../src-tauri/crates/web/src/keyboard.rs?raw'
 import { settle } from '../../../../test/effects/settle'
 
 const crate = vi.hoisted(() => ({
@@ -33,10 +32,11 @@ vi.mock('../../windows/src/api', () => ({
     return Promise.resolve(() => undefined)
   },
 }))
-const { IN_PAGE } = await import('./keyboard-home')
+await import('./keyboard-home')
 const { IN_A_PAGE, keyboardBack } = await import('../../platform/src/api')
 const { layer } = await import('../../ui-kit/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
+const IN_PAGE = 'orden://keyboard-in-page'
 const { POINTING } = await import('./trap')
 async function pageTookIt() {
   await vi.waitFor(() => expect(crate.heard.has(IN_PAGE)).toBe(true))
@@ -499,7 +499,4 @@ describe('what had the keyboard being taken away', () => {
     key('a')
     expect(document.activeElement).toBe(document.body)
   })
-})
-test('the crate and the page name the word the same', () => {
-  expect(crateSide).toContain(`const IN_PAGE: &str = "${IN_PAGE}";`)
 })

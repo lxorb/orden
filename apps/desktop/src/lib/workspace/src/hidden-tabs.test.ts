@@ -7,7 +7,7 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args?: Record<string, unknown>) => {
     sent.push({ command, args: args ?? {} })
-    return Promise.resolve(undefined)
+    return Promise.resolve(command === 'web_pause' || undefined)
   },
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({

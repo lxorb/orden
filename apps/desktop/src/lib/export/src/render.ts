@@ -125,7 +125,7 @@ export async function exportPandoc(
   const target = await chooseTarget(name, spec.extension, spec.label, answer)
   if (!target) return
   const at = note === null ? null : await diskPathOf(note)
-  const missing = await asked(() => invoke<string[]>('run_pandoc', { source, output: target, format, note: at }))
+  const missing = await asked(() => invoke('run_pandoc', { source, output: target, format, note: at }))
   if (missing === null) return
   if (missing.length) {
     busy.failed(attachmentsMissing(missing.length))

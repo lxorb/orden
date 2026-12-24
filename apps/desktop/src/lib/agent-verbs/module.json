@@ -2,15 +2,16 @@
   "name": "agent-verbs",
   "layer": "content",
   "dependsOn": [
-    "bases",
-    "contracts",
     "accounts",
     "agent-docs",
     "agent-protocol",
     "automation",
-    "reader-verbs",
+    "bases",
+    "contracts",
+    "crate",
     "documents",
     "platform",
+    "reader-verbs",
     "sharing",
     "workspace"
   ]

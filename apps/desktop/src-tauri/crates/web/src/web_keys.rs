@@ -1,7 +1,9 @@
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use serde::Serialize;
+use std::borrow::Cow;
 
-pub const PRESSED: &str = "orden://web-key";
+pub const PRESSED: Wire<Pressed> = Wire::new("orden://web-key");
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Held {
@@ -11,21 +13,24 @@ pub struct Held {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Pressed {
-    key: &'static str,
-    code: &'static str,
+    key: Cow<'static, str>,
+    code: Cow<'static, str>,
     #[serde(flatten)]
     held: Held,
+    meta: bool,
     repeat: bool,
     down: bool,
 }
 impl Pressed {
-    #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-    fn keeps_page(&self) -> bool {
+    fn of(key: &'static str, code: &'static str, held: Held, down: bool, repeat: bool) -> Self {
+        Self { key: key.into(), code: code.into(), held, meta: false, repeat, down }
+    }
+    pub fn keeps_page(&self) -> bool {
         self.code == "F11"
     }
 }
 pub fn meaning(vk: u32, held: Held, down: bool, repeat: bool) -> Option<Pressed> {
-    let pressed = |key, code| Pressed { key, code, held, repeat, down };
+    let pressed = |key, code| Pressed::of(key, code, held, down, repeat);
     if !down {
         return match vk {
             0x11 => Some(pressed("Control", "ControlLeft")),
@@ -65,7 +70,7 @@ pub fn told(vk: u32, held: Held, down: bool, repeat: bool) -> Option<Pressed> {
     if !down || repeat || held.ctrl {
         return None;
     }
-    let pressed = |key, code| Pressed { key, code, held, repeat, down };
+    let pressed = |key, code| Pressed::of(key, code, held, down, repeat);
     if vk == 0x12 {
         return (!held.shift).then(|| pressed("Alt", "AltLeft"));
     }
@@ -134,7 +139,7 @@ fn app_s(vk: u32, held: Held, down: bool, repeat: bool, taken: &[Chord]) -> Opti
         return None;
     }
     let (key, code) = named(vk, held.shift)?;
-    Some(Pressed { key, code, held, repeat, down })
+    Some(Pressed::of(key, code, held, down, repeat))
 }
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn heard_raw(
@@ -179,21 +184,6 @@ pub struct Press {
     pub meta: bool,
     pub altgr: bool,
     pub repeat: bool,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Played {
-    key: String,
-    code: String,
-    #[serde(flatten)]
-    held: Held,
-    meta: bool,
-    repeat: bool,
-    down: bool,
-}
-impl Played {
-    pub fn keeps_page(&self) -> bool {
-        self.code == "F11"
-    }
 }
 impl AppKey {
     fn chorded(&self) -> bool {
@@ -271,16 +261,16 @@ fn hand_keys(window: &str, keys: Vec<AppKey>) {
     all.retain(|(one, _)| one != window);
     all.push((window.to_owned(), keys));
 }
-pub fn app_key(window: &str, press: Press, unused: bool) -> Option<Played> {
+pub fn app_key(window: &str, press: Press, unused: bool) -> Option<Pressed> {
     if press.altgr {
         return None;
     }
     let all = APP_KEYS.held();
     let (_, keys) = all.iter().find(|(one, _)| one == window)?;
     let (_, one) = keys.iter().find(|(vk, one)| one.yields == unused && one.heard(*vk, press))?;
-    Some(Played {
-        key: one.key.clone(),
-        code: one.code.clone(),
+    Some(Pressed {
+        key: one.key.clone().into(),
+        code: one.code.clone().into(),
         held: press.held,
         meta: press.meta,
         repeat: press.repeat,
@@ -304,7 +294,7 @@ fn reloading(vk: u32, held: Held) -> Option<Pressed> {
     if held.alt {
         return None;
     }
-    let pressed = |key, code| Pressed { key, code, held, repeat: false, down: true };
+    let pressed = |key, code| Pressed::of(key, code, held, true, false);
     match (vk, held.ctrl, held.shift) {
         (0x74, _, false) => Some(pressed("F5", "F5")),
         (0x52, true, false) => Some(pressed("r", "KeyR")),
@@ -348,7 +338,7 @@ mod grabbed {
     use std::sync::atomic::{AtomicU8, Ordering};
     use std::sync::{Arc, Mutex, OnceLock};
 
-    use tauri::{AppHandle, Emitter, Manager};
+    use tauri::{AppHandle, Manager};
     use x11rb::connection::Connection as _;
     use x11rb::protocol::xinput::{
         self, ConnectionExt as _, Device, KeyEventFlags, RawKeyPressEvent, XIEventMask,
@@ -568,7 +558,7 @@ mod grabbed {
                 },
             );
             if let (Some(said), Some(holder)) = (said, holder) {
-                let _ = app.emit_to(holder.as_str(), PRESSED, said);
+                let _ = PRESSED.tell(app, &holder, &said);
             }
         }
         fn hear(&self, app: &AppHandle) {
@@ -635,7 +625,7 @@ mod grabbed {
                     orden_placement::placement::keyboard_to(&ours);
                 }
             }
-            let _ = telling.emit_to(window.as_str(), PRESSED, said);
+            let _ = PRESSED.tell(&telling, &window, &said);
         });
     }
     fn grabs(app: &AppHandle) -> Option<Arc<Grabs>> {
@@ -826,7 +816,7 @@ mod grabbed {
 mod tests {
     use super::{
         app_chords, app_key, app_s, every_chord, hand_keys, heard_raw, meaning, page_took_focus,
-        take, told, vk_of_code, AppKey, Asked, Chord, Held, Press,
+        take, told, vk_of_code, AppKey, Asked, Chord, Cow, Held, Press,
     };
 
     const ALT: Held = Held { ctrl: false, shift: false, alt: true };
@@ -838,7 +828,7 @@ mod tests {
     fn a_chord_the_window_asks_for_is_taken_and_said_as_itself() {
         let taken = [asked("KeyE", false, false, true).expect("Alt and E")];
         let said = app_s(0x45, ALT, true, false, &taken).expect("taken");
-        assert_eq!((said.key, said.code), ("e", "KeyE"));
+        assert_eq!((said.key.as_ref(), said.code.as_ref()), ("e", "KeyE"));
         assert!(said.held.alt && said.down && !said.keeps_page());
         assert!(app_s(0x45, ALT, true, true, &taken).is_some_and(|one| one.repeat));
         assert_eq!(app_s(0x46, ALT, true, false, &taken), None);
@@ -885,16 +875,16 @@ mod tests {
             heard_raw(vk, held, down, false, &taken, grabbing, || page)
                 .map(|one| (one.key, one.down))
         };
-        assert_eq!(raw(0x12, ALT, true, false, true), Some(("Alt", true)));
-        assert_eq!(raw(0x12, Held::default(), false, false, true), Some(("Alt", false)));
-        assert_eq!(raw(0x44, ALT, true, false, true), Some(("Unidentified", true)));
+        assert_eq!(raw(0x12, ALT, true, false, true), Some(("Alt".into(), true)));
+        assert_eq!(raw(0x12, Held::default(), false, false, true), Some(("Alt".into(), false)));
+        assert_eq!(raw(0x44, ALT, true, false, true), Some(("Unidentified".into(), true)));
         assert_eq!(raw(0x12, ALT, true, false, false), None);
         assert_eq!(raw(0x12, Held::default(), false, false, false), None);
         assert_eq!(raw(0x31, ALT, true, false, true), None);
         assert_eq!(raw(0x54, CTRL, true, false, true), None);
         assert_eq!(raw(0x74, Held::default(), true, false, true), None);
         assert_eq!(raw(0x45, ALT, true, false, true), None);
-        assert_eq!(raw(0x11, Held::default(), false, true, false), Some(("Control", false)));
+        assert_eq!(raw(0x11, Held::default(), false, true, false), Some(("Control".into(), false)));
         assert_eq!(raw(0x45, Held::default(), false, true, true), None);
         let shift = Held { shift: true, ..ALT };
         assert_eq!(raw(0x12, shift, true, false, true), None);
@@ -931,7 +921,7 @@ mod tests {
         }
     }
     const CTRL: Held = Held { ctrl: true, shift: false, alt: false };
-    fn down(vk: u32, shift: bool) -> Option<(&'static str, &'static str)> {
+    fn down(vk: u32, shift: bool) -> Option<(Cow<'static, str>, Cow<'static, str>)> {
         meaning(vk, Held { shift, ..CTRL }, true, false).map(|one| (one.key, one.code))
     }
     #[test]
@@ -962,13 +952,14 @@ mod tests {
             (0x50, false, None),
             (0x52, false, None),
         ] {
+            let taken = taken.map(|(key, code): (&str, &str)| (key.into(), code.into()));
             assert_eq!(down(vk, shift), taken, "{vk:#x} {shift}");
         }
     }
     #[test]
     fn and_f6_to_the_address_field() {
         let alone = |vk, held| meaning(vk, held, true, false).map(|one| one.key);
-        assert_eq!(alone(0x75, Held::default()), Some("F6"));
+        assert_eq!(alone(0x75, Held::default()), Some("F6".into()));
         assert_eq!(alone(0x75, SHIFT), None);
         assert_eq!(alone(0x75, CTRL), None);
     }
@@ -984,11 +975,11 @@ mod tests {
     fn reloading_is_f5_and_ctrl_r_with_shift_for_the_hard_one() {
         use super::reloading;
         let key = |vk, held| reloading(vk, held).map(|one| (one.key, one.code, one.held.shift));
-        assert_eq!(key(0x74, Held::default()), Some(("F5", "F5", false)));
-        assert_eq!(key(0x52, CTRL), Some(("r", "KeyR", false)));
+        assert_eq!(key(0x74, Held::default()), Some(("F5".into(), "F5".into(), false)));
+        assert_eq!(key(0x52, CTRL), Some(("r".into(), "KeyR".into(), false)));
         let shifted = Held { shift: true, ..CTRL };
-        assert_eq!(key(0x52, shifted), Some(("R", "KeyR", true)));
-        assert_eq!(key(0x74, CTRL).map(|one| one.0), Some("F5"));
+        assert_eq!(key(0x52, shifted), Some(("R".into(), "KeyR".into(), true)));
+        assert_eq!(key(0x74, CTRL).map(|one| one.0), Some("F5".into()));
         assert_eq!(key(0x52, Held::default()), None);
         assert_eq!(key(0x52, Held { alt: true, ..CTRL }), None);
     }
@@ -1011,11 +1002,11 @@ mod tests {
     #[test]
     fn alt_held_on_its_own_is_told_and_left_to_the_page() {
         let said = |vk, held, repeat| told(vk, held, true, repeat).map(|one| one.key);
-        assert_eq!(said(0x12, Held::default(), false), Some("Alt"));
-        assert_eq!(said(0x12, ALT, false), Some("Alt"));
+        assert_eq!(said(0x12, Held::default(), false), Some("Alt".into()));
+        assert_eq!(said(0x12, ALT, false), Some("Alt".into()));
         assert_eq!(said(0x12, ALT, true), None);
-        assert_eq!(said(0x25, ALT, false), Some("Unidentified"));
-        assert_eq!(said(0x44, ALT, false), Some("Unidentified"));
+        assert_eq!(said(0x25, ALT, false), Some("Unidentified".into()));
+        assert_eq!(said(0x44, ALT, false), Some("Unidentified".into()));
         assert_eq!(said(0x44, Held::default(), false), None);
         assert_eq!(meaning(0x12, ALT, true, false), None);
         assert_eq!(told(0x12, ALT, false, false), None);
@@ -1026,7 +1017,7 @@ mod tests {
         assert_eq!(told(0x32, Held { alt: true, ..CTRL }, true, false), None);
         assert_eq!(told(0x12, SHIFT, true, false), None);
         let held = Held { alt: true, shift: true, ..Held::default() };
-        assert_eq!(told(0x10, held, true, false).map(|one| one.key), Some("Unidentified"));
+        assert_eq!(told(0x10, held, true, false).map(|one| one.key), Some("Unidentified".into()));
     }
     #[test]
     fn a_chord_with_alt_is_a_character_on_altgr_keyboards() {
@@ -1038,10 +1029,10 @@ mod tests {
     fn alt_and_a_digit_are_the_tabs_by_number_nought_included() {
         let alt = |shift| Held { ctrl: false, shift, alt: true };
         let pressed = |vk, held| meaning(vk, held, true, false).map(|one| (one.key, one.code));
-        assert_eq!(pressed(0x31, alt(false)), Some(("1", "Digit1")));
-        assert_eq!(pressed(0x33, alt(false)), Some(("3", "Digit3")));
-        assert_eq!(pressed(0x39, alt(false)), Some(("9", "Digit9")));
-        assert_eq!(pressed(0x30, alt(false)), Some(("0", "Digit0")));
+        assert_eq!(pressed(0x31, alt(false)), Some(("1".into(), "Digit1".into())));
+        assert_eq!(pressed(0x33, alt(false)), Some(("3".into(), "Digit3".into())));
+        assert_eq!(pressed(0x39, alt(false)), Some(("9".into(), "Digit9".into())));
+        assert_eq!(pressed(0x30, alt(false)), Some(("0".into(), "Digit0".into())));
         assert!(meaning(0x30, alt(false), true, false).is_some_and(|one| one.held.alt));
         assert_eq!(pressed(0x31, alt(true)), None);
         assert_eq!(pressed(0x44, alt(false)), None);
@@ -1051,8 +1042,8 @@ mod tests {
     #[test]
     fn f11_and_shift_f11_are_the_window_s_and_leave_the_page_its_keyboard() {
         let filled = meaning(0x7A, SHIFT, true, false);
-        let named = filled.as_ref().map(|one| (one.key, one.code));
-        assert_eq!(named, Some(("F11", "F11")));
+        let named = filled.clone().map(|one| (one.key, one.code));
+        assert_eq!(named, Some(("F11".into(), "F11".into())));
         assert!(filled.as_ref().is_some_and(|one| one.held.shift));
         assert!(filled.is_some_and(|one| one.keeps_page()));
         let full = meaning(0x7A, Held::default(), true, false);
@@ -1068,9 +1059,9 @@ mod tests {
     #[test]
     fn a_modifier_let_go_of_is_told_and_nothing_else_released_is() {
         let up = |vk| meaning(vk, Held::default(), false, false).map(|one| one.key);
-        assert_eq!(up(0x11), Some("Control"));
-        assert_eq!(up(0x10), Some("Shift"));
-        assert_eq!(up(0x12), Some("Alt"));
+        assert_eq!(up(0x11), Some("Control".into()));
+        assert_eq!(up(0x10), Some("Shift".into()));
+        assert_eq!(up(0x12), Some("Alt".into()));
         assert_eq!(up(0x54), None);
     }
     fn held(ctrl: bool, shift: bool, alt: bool) -> Held {
@@ -1115,7 +1106,7 @@ mod tests {
         let heard = |vk, held, meta| {
             app_key("keys-window", press(vk, held, meta), false).map(|one| (one.key, one.code))
         };
-        let named = |key: &str, code: &str| Some((key.to_string(), code.to_string()));
+        let named = |key: &str, code: &str| Some((key.to_owned().into(), code.to_owned().into()));
         assert_eq!(heard(0x4F, CTRL, false), named("o", "KeyO"));
         assert_eq!(heard(0x50, held(true, true, false), false), named("p", "KeyP"));
         assert_eq!(heard(0x50, CTRL, false), None);

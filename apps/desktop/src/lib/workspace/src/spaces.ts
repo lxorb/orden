@@ -40,9 +40,7 @@ export async function loadSpaces(ws: HoldsSpaces) {
   for (let round = 0; round < 3; round += 1) {
     before = ws.spaces
     const ahead = await spacesAhead()
-    found = ahead
-      ? await withKept(ahead)
-      : await invoke<{ name: string; path: string }[]>('list_spaces').catch(() => null)
+    found = ahead ? await withKept(ahead) : await invoke('list_spaces').catch(() => null)
     if (!found) return
     if (ws.spaces === before) break
   }

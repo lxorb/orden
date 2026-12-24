@@ -1,10 +1,11 @@
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::fuzzy::{without_words, Fuzzy, FuzzyHit};
 use crate::matcher::{Ended, Hit, Matcher, Note};
@@ -138,8 +139,8 @@ pub fn warm_search(app: AppHandle, root: String) -> Result<Warmth, String> {
     Ok(warm.warmth())
 }
 const BATCH: usize = 24;
-const HITS: &str = "orden://search-hits";
-#[derive(Serialize, Clone)]
+const HITS: Wire<Batch> = Wire::new("orden://search-hits");
+#[derive(Serialize)]
 struct Batch<'a> {
     id: u32,
     hits: &'a [Hit],
@@ -199,7 +200,7 @@ pub fn search_space(
         if !here.is_empty() {
             hits.append(&mut here);
             if let Some(new) = hits.get(told..).filter(|new| new.len() >= BATCH) {
-                let _ = app.emit_to(window.label(), HITS, Batch { id, hits: new });
+                let _ = HITS.tell(app, window.label(), &Batch { id, hits: new });
                 told = hits.len();
             }
             continue;

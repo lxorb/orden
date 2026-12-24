@@ -1,4 +1,5 @@
 import { portOf, startHearings, unawaited } from '@orden/contracts'
+import type { Wires } from '../../crate/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { log, invoke, isDesktop, isNative, openExternal, isRecord, takesHanded } from '../../platform/src/api'
 import { hearHere } from '../../windows/src/api'
@@ -21,18 +22,15 @@ export async function startAutomation(): Promise<() => void> {
     return () => undefined
   }
   const stopping: (() => void)[] = []
-  const takeStartup = takesHanded('uris', (link) => unawaited(follow(String(link))))
+  const takeStartup = takesHanded(
+    (shown) => invoke('take_startup_uris', { shown }),
+    (link) => unawaited(follow(link)),
+  )
   if (isDesktop) stopping.push(...(await startHearings()))
   stopping.push(await hearHere('orden://open-url', () => void takeStartup()))
   if (isDesktop) {
     stopping.push(await hearAgents(stopHeard))
-    stopping.push(
-      await hearHere<Request>('orden://automation', (event) => {
-        const asked = event.payload
-        if (typeof asked.id !== 'number') return
-        void answer(asked.id, asked)
-      }),
-    )
+    stopping.push(await hearHere('orden://automation', (asked) => void answer(asked)))
     await invoke('automation_listening')
   }
   await takeStartup()
@@ -40,24 +38,15 @@ export async function startAutomation(): Promise<() => void> {
     for (const stop of stopping) stop()
   }
 }
-interface Request {
-  id?: unknown
-  verb?: unknown
-  args?: unknown
-  rest?: unknown
-  agent?: unknown
-  thread?: unknown
-  call?: unknown
-  within_ms?: unknown
-}
-async function answer(id: number, asked: Request) {
+async function answer(asked: Wires['orden://automation']) {
+  const { id } = asked
   const verb = typeof asked.verb === 'string' ? asked.verb : ''
   const args = isRecord(asked.args) ? asked.args : {}
   const rest = Array.isArray(asked.rest) ? asked.rest.filter((one): one is string => typeof one === 'string') : []
-  const caller = callerOf(asked.agent, asked.thread, asked.call)
+  const caller = callerOf(asked.agent, asked.thread, asked.call ?? undefined)
   const result = await answeredWithin(caller, asked.within_ms, async (over) => {
     const claimed = await invoke('automation_claim', { id }).catch(() => false)
-    return claimed === true ? dispatch(verb, args, rest, 'here', caller, over) : null
+    return claimed ? dispatch(verb, args, rest, 'here', caller, over) : null
   })
   if (result !== null) await invoke('automation_result', { id, result }).catch(() => undefined)
 }

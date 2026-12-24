@@ -45,9 +45,8 @@ function heardIn(value: unknown): Heard | null {
 }
 export async function started(
   tool: LocalKind,
-  command: 'ai_cli_ask' | 'ai_cli_open',
-  args: Record<string, unknown>,
   heard: (said: Heard) => void,
+  start: (id: string, output: Channel) => Promise<void>,
 ): Promise<string> {
   const id = identifier()
   const output = new Channel<unknown>()
@@ -55,7 +54,7 @@ export async function started(
     const said = heardIn(value)
     if (said) heard(said)
   }
-  await invoke(command, { id, ...args, output }).catch((error: unknown) => {
+  await start(id, output).catch((error: unknown) => {
     const said = reason(error)
     throw new Error(said === 'missing' ? `${KINDS[tool].name} is not installed.` : said, { cause: error })
   })
@@ -72,10 +71,14 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
   let ended = false
   const { login, agent, ...rest } = opening
   const asked = { ...rest, agent: { ...agent, id: rightsKey(agent.id) }, home: nameIn(login) }
-  const id = await started(opening.tool, 'ai_cli_open', { opening: asked }, (said) => {
-    if (said.kind === 'end') ended = true
-    heard(said)
-  })
+  const id = await started(
+    opening.tool,
+    (said) => {
+      if (said.kind === 'end') ended = true
+      heard(said)
+    },
+    (id, output) => invoke('ai_cli_open', { id, opening: asked, output }),
+  )
   let last: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const next = last.then(run)

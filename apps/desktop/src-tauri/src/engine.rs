@@ -160,13 +160,53 @@ fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
 }
 pub(crate) fn asks(
     page: orden_web::engine::Page,
-    menu: orden_web::engine::Asks,
+    asks: orden_web::engine::Asks,
 ) -> orden_web::engine::Page {
-    use tauri_runtime_cef::WebviewBuilderCefExt as _;
-    let (dialog, permission) = (menu.clone(), menu.clone());
-    page.on_context_menu(move |asked| menu("menu", serde_json::json!({ "asked": asked })))
-        .on_js_dialog(move |said| dialog("dialog", serde_json::json!(said)))
-        .on_permission_ask(move |said| permission("permission", serde_json::json!(said)))
+    use orden_web::web_asks::{Ask, Dialog, Menu, Permission};
+    use tauri_runtime_cef::{JsDialogEvent, PermissionEvent, WebviewBuilderCefExt as _};
+    let (menu, dialog, permission) = (asks.clone(), asks.clone(), asks);
+    page.on_context_menu(move |asked| {
+        let tauri_runtime_cef::ContextMenu { id, x, y, zoom, link, image, keys, .. } = asked;
+        let items = menu_items(asked.items);
+        menu(Ask::Menu(Menu { id, x, y, zoom, link, image, keys, items }))
+    })
+    .on_js_dialog(move |said| {
+        dialog(match said {
+            JsDialogEvent::Gone(id) => Ask::DialogGone(id),
+            JsDialogEvent::Asked(asked) => {
+                let tauri_runtime_cef::JsDialog { id, kind, message, default, origin, reload } =
+                    asked;
+                Ask::Dialog(Dialog { id, kind, message, default, origin, reload })
+            }
+        })
+    })
+    .on_permission_ask(move |said| {
+        permission(match said {
+            PermissionEvent::Gone(id) => Ask::PermissionGone(id),
+            PermissionEvent::Asked(asked) => {
+                let tauri_runtime_cef::PermissionAsk { id, origin, asks } = asked;
+                Ask::Permission(Permission { id, origin, asks })
+            }
+        })
+    })
+}
+fn menu_items(
+    items: Vec<tauri_runtime_cef::ContextMenuItem>,
+) -> Vec<orden_web::web_asks::MenuItem> {
+    let item = |one: tauri_runtime_cef::ContextMenuItem| {
+        let tauri_runtime_cef::ContextMenuItem { command, label, kind, enabled, checked, .. } = one;
+        orden_web::web_asks::MenuItem {
+            command,
+            label,
+            kind,
+            enabled,
+            checked,
+            does: one.does,
+            name: one.name,
+            items: menu_items(one.items.unwrap_or_default()),
+        }
+    };
+    items.into_iter().map(item).collect()
 }
 pub(crate) fn dialog_answer(id: u64, ok: bool, text: Option<String>) -> bool {
     tauri_runtime_cef::answer_js_dialog(id, ok, text.as_deref())

@@ -38,8 +38,8 @@ export function lull(pages: Held, tabId: string, page: Page): Promise<void> {
   page.lulling = page.lulling.then(async () => {
     if (page.frozen) await page.shooting
     const asked = { tab: tabId, paused: page.frozen }
-    const done = await invoke<boolean | undefined>('web_pause', asked).catch(() => false)
-    if (!asked.paused || done !== false || !page.frozen) return
+    const done = await invoke('web_pause', asked).catch(() => false)
+    if (!asked.paused || done || !page.frozen) return
     page.become({ to: 'frozen', on: false })
     rest(pages, tabId, true)
   })

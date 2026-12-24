@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use std::ffi::{c_char, CStr};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,7 +7,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use security_framework::os::macos::code_signing::{Flags, SecCode, SecRequirement};
-use tauri::{AppHandle, Emitter as _};
+use tauri::AppHandle;
 
 use orden_base::paths::{
     config_dir, made, not_thrown_away, spaces_dir, unless_missing, write_atomically,
@@ -15,7 +16,7 @@ use orden_base::paths::{
 const INBOX: &str = ".Inbox.md";
 const FRONT: &str = "inbox.txt";
 const ADDED: &str = "added";
-pub const ADDED_EVENT: &str = "orden://shortcuts-added";
+const SHORTCUTS_ADDED: Wire<()> = Wire::new("orden://shortcuts-added");
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static COUNT: AtomicU32 = AtomicU32::new(0);
 pub fn offered() -> bool {
@@ -56,7 +57,7 @@ fn told() {
         return;
     };
     if let Some(window) = orden_base::labels::host(app) {
-        let _ = app.emit_to(window.label(), ADDED_EVENT, ());
+        let _ = SHORTCUTS_ADDED.tell(app, window.label(), &());
     }
 }
 fn queued(folder: &Path, text: &str) -> Result<PathBuf, String> {

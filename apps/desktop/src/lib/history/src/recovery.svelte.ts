@@ -73,7 +73,7 @@ class Recovery {
     this.taken = now
   }
   private async sweep() {
-    await invoke<number>('purge_snapshots', { days: this.days }).catch(() => 0)
+    await invoke('purge_snapshots', { days: this.days }).catch(() => 0)
   }
   private retime() {
     this.ticker?.()

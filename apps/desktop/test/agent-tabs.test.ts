@@ -255,15 +255,19 @@ const settings = { ...settingsWindow(), show: vi.fn() }
 providePort('settings.window', settings)
 const SCOPES = ['context', 'notes.read', 'notes.write', 'tree', 'workspace', 'terminal', 'workspace.focus']
 const agent = (change: Args = {}): Caller =>
-  callerOf({
-    id: 'claude-code',
-    name: 'Claude Code',
-    scopes: SCOPES,
-    spaces: 'all',
-    mode: 'unsupervised',
-    programs: ['git'],
-    ...change,
-  })
+  callerOf(
+    {
+      id: 'claude-code',
+      name: 'Claude Code',
+      scopes: SCOPES,
+      spaces: 'all',
+      mode: 'unsupervised',
+      programs: ['git'],
+      ...change,
+    },
+    undefined,
+    { run: 1, of: 'this call' },
+  )
 const READER: Caller = { agent: null }
 const onlyWork = () => agent({ spaces: ['Work'] })
 const call = (verb: string, args: Args, caller = agent()) =>

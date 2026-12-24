@@ -30,7 +30,7 @@ interface Answer {
 }
 export type Call = (method: string, path: string, body?: unknown) => Promise<Answer>
 const viaApp: Call = (method, path, body) =>
-  invoke<Answer>('opencode_call', { method, path, ...(body === undefined ? {} : { body }) })
+  invoke('opencode_call', { method, path, ...(body === undefined ? {} : { body }) })
 function said(body: unknown): string {
   if (typeof body === 'string') return body
   const fields = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
@@ -115,21 +115,21 @@ export const opencode = new OpenCode()
 let preset: Preset | null = null
 export function startOpenCode(config: unknown, chosen: Preset): Promise<Status> {
   preset = chosen
-  return invoke<Status>('opencode_start', { config, preset: chosen })
+  return invoke('opencode_start', { config, preset: chosen })
 }
 function restartOpenCode(config: unknown, chosen: Preset): Promise<Status> {
   preset = chosen
-  return invoke<Status>('opencode_restart', { config, preset: chosen })
+  return invoke('opencode_restart', { config, preset: chosen })
 }
 export async function reconfigureOpenCode(config: unknown): Promise<void> {
   if (preset === null || (await openCodeStatus()).state === 'off') return
   await restartOpenCode(config, preset)
 }
 export function openCodeStatus(): Promise<Status> {
-  return invoke<Status>('opencode_status')
+  return invoke('opencode_status')
 }
 export function stopOpenCode(): Promise<Status> {
-  return invoke<Status>('opencode_stop')
+  return invoke('opencode_stop')
 }
 function isEvent(value: unknown): value is Event {
   if (typeof value !== 'object' || value === null) return false

@@ -39,7 +39,7 @@ export async function untouchedSeedSpace(
   return (await holdsOnlySeeds(tree, (path) => read.note(path).catch(() => null))) ? seeded : null
 }
 export async function seedsGone(root: string, held: Holding): Promise<void> {
-  const tree = await invoke<Listed | null>('read_tree', { root }).catch(() => null)
+  const tree = await invoke('read_tree', { root }).catch(() => null)
   for (const { path, is_dir } of tree?.children ?? []) {
     if (is_dir) continue
     const gone = async () => {

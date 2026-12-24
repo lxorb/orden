@@ -1,6 +1,6 @@
-import type { Findable } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
 import type { MetaPatch } from '@orden/sync-core'
+import type { Gives } from '../../crate/src/api'
 import { links } from '../../link-index/src/api'
 import { invoke, log, isMarkdownPath, quietly, readDisk, samePath, joinPath } from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
@@ -66,7 +66,7 @@ async function moveOwnKeys(root: string, workspace: Notes, signedIn: boolean): P
   )
 }
 async function keepingTimes(paths: readonly string[], change: () => Promise<unknown>): Promise<void> {
-  const stamps = new Map<string, Findable['file_stamp']>()
+  const stamps = new Map<string, NonNullable<Gives<'file_stamp'>>>()
   for (const path of paths) {
     const read = await readDisk('file_stamp', { path })
     if (read.kind === 'there') stamps.set(path, read.value)

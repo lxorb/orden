@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { type AgentEvent, CAPTURE_AS, type Captured, CRATE_ASKS, type Grant } from './verbs'
+import { type Captured, CRATE_ASKS } from './verbs'
 
 function crate(name: string): string {
   return readFileSync(
@@ -11,57 +11,10 @@ function crate(name: string): string {
 }
 describe('the mirror of the crate agent verbs', () => {
   it('reads a capture as the crate answers it', () => {
-    const shapes = crate('verbs.rs').split('enum CaptureAs {')[1]?.split('}')[0] ?? ''
-    const named = [...shapes.matchAll(/^\s*([A-Z]\w*),$/gm)].map((one) => one[1]?.toLowerCase())
-    expect(named).toEqual([...CAPTURE_AS])
     const fields = crate('verbs.rs').split('struct Captured {')[1]?.split('}')[0] ?? ''
     const written = [...fields.matchAll(/^\s*(\w+):/gm)].map((one) => one[1])
     const read: Required<Captured> = { url: '', title: '', html: '', png: '', pdf: '' }
     expect(written).toEqual(Object.keys(read))
-  })
-  it('hears every event in the fields the crate tells it with', () => {
-    type Told = { [Kind in AgentEvent['kind']]: Exclude<keyof Extract<AgentEvent, { kind: Kind }>, 'kind'>[] }
-    const heard: Told = {
-      acting: ['agent', 'tab', 'verb'],
-      paused: ['agent'],
-      resumed: ['agent'],
-      asked: ['approval'],
-      answered: ['approval'],
-      show: ['window', 'tab', 'front'],
-      tab: ['agent', 'id', 'url', 'title'],
-      closed: ['agent', 'id'],
-      stopped: ['closed'],
-      connected: ['agents'],
-      ended: ['thread'],
-    }
-    const events = crate('verbs.rs').split('pub enum Event {')[1]?.split('\n}')[0] ?? ''
-    const told = [...events.matchAll(/^\s*(\w+) \{ (.*) \},$/gm)].map((one) => [
-      one[1]?.toLowerCase(),
-      [...(one[2] ?? '').matchAll(/(\w+):/g)].map((field) => field[1]),
-    ])
-    expect(Object.fromEntries(told)).toEqual(heard)
-  })
-  it('reads a grant in the fields the crate writes it with', () => {
-    const read: Record<keyof Grant, true> = {
-      id: true,
-      name: true,
-      client: true,
-      scopes: true,
-      spaces: true,
-      sites: true,
-      scripts: true,
-      mode: true,
-      asks: true,
-      always: true,
-      programs: true,
-      limits: true,
-      created: true,
-    }
-    const fields = crate('grants.rs').split('pub struct Grant {')[1]?.split('\n}')[0] ?? ''
-    const written = [...fields.matchAll(/(#\[serde\((skip)\w*[,)].*\n)?\s*pub (\w+):/g)].flatMap((one) =>
-      one[2] ? [] : [one[3]],
-    )
-    expect(written).toEqual([...Object.keys(read), 'built_in'])
   })
   it('names the window verbs the crate asks as the crate does', () => {
     const source = crate('verbs.rs') + crate('working.rs')

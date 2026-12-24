@@ -56,7 +56,7 @@ async function runs(tab: Tab, closing: readonly Tab[]): Promise<boolean> {
   const key = spec?.key
   if (!key || shellTabs().some((one) => !closing.includes(one) && placeOf(one).key === key)) return false
   const id = ptyOf(tab.id)
-  const idle = id !== undefined && (await invoke<unknown>('pty_busy', { id }).catch(quietly)) === false
+  const idle = id !== undefined && (await invoke('pty_busy', { id }).catch(quietly)) === false
   if (idle) return false
   const [{ heldRows }, { held, onHost }] = await Promise.all([import('./remote/held.svelte'), import('./ending')])
   const row = (await heldRows()).find((one) => one.key === key)

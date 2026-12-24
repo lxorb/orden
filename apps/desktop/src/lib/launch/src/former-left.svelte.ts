@@ -35,7 +35,7 @@ class FormerLeft {
     keep(TOLD_KEY, this.told)
   }
   async look() {
-    const former = await invoke<unknown>('former_homes').catch(() => null)
+    const former = await invoke('former_homes').catch(() => null)
     if (former !== null) this.left = listed(former)
   }
 }

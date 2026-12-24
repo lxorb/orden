@@ -58,22 +58,23 @@ vi.mock('../../platform/src/tauri', () => ({
       return looked
     }
     if (command === 'look_note') return { kind: 'gone' }
+    if (command === 'web_downloads') return []
     if (command === 'web_place') return cuts
     if (command !== 'web_open') return undefined
     if (!opensAtOnce) await new Promise<void>((go) => (building = go))
     if (refuse) throw new Error('no webview to be had here')
-    if (paints) heard.get('orden://web-painted')?.({ payload: { tab: args?.tab, url: args?.url } })
+    if (paints) heard.get('orden://web-painted')?.({ tab: args?.tab, url: args?.url })
     return cuts
   },
 }))
-const heard = new Map<string, (event: { payload: unknown }) => void>()
+const heard = new Map<string, (said: unknown) => void>()
 vi.mock('../../windows/src/api', () => ({
-  hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
+  hearHere: (name: string, tell: (said: unknown) => void) => {
     heard.set(name, tell)
     return Promise.resolve(() => undefined)
   },
 }))
-const { cardCorner, pages, readOpening } = await import('./pages.svelte')
+const { cardCorner, pages } = await import('./pages.svelte')
 const { ALL, awayFrom, lightOf, NOTHING, OUT_OF_THE_WAY, placementOf, watchOf } = await import('./placing')
 const lending = await (await import('./api')).webLending()
 const { webPages } = await import('@orden/contracts')
@@ -114,7 +115,7 @@ function looks(): Promise<() => void> {
     return held
   }, PATIENCE)
 }
-async function hearing(name: string): Promise<(event: { payload: unknown }) => void> {
+async function hearing(name: string): Promise<(said: unknown) => void> {
   return vi.waitFor(
     () => {
       const tell = heard.get(name)
@@ -232,7 +233,7 @@ describe('a new page before it first paints', () => {
     expect((last('web_open')?.pane as { x: number }).x).toBe(-OUT_OF_THE_WAY)
     await settle()
     expect(placedIn()).toBe(false)
-    heard.get('orden://web-painted')?.({ payload: { tab: 'a', url: SITE } })
+    heard.get('orden://web-painted')?.({ tab: 'a', url: SITE })
     await settle()
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
   })
@@ -240,8 +241,7 @@ describe('a new page before it first paints', () => {
     paints = false
     await built()
     const told = await hearing('orden://web-tab')
-    const loading = (on: boolean) =>
-      told({ payload: { tab: 'a', url: SITE, title: '', back: false, forward: false, loading: on } })
+    const loading = (on: boolean) => told({ tab: 'a', url: SITE, title: '', back: false, forward: false, loading: on })
     loading(true)
     await settle()
     expect(placedIn()).toBe(false)
@@ -297,7 +297,7 @@ describe('a page under something', () => {
     await vi.waitFor(() => expect(last('web_place')?.cut).toEqual(SHADED))
     tall = 900
     const drew = await hearing('orden://web-drew')
-    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,short' } })
+    drew({ tab: 'a', picture: 'data:image/jpeg;base64,short' })
     await settle()
     tall = 1200
     expect(last('web_place')?.cut).toEqual(FLOATS)
@@ -322,12 +322,12 @@ describe('a page under something', () => {
     expect(last('web_place')).toMatchObject({ visible: true, cut: ALL, pane: { x: -OUT_OF_THE_WAY } })
     expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: true, sharp: false })
     const drew = await hearing('orden://web-drew')
-    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,drawn' } })
+    drew({ tab: 'a', picture: 'data:image/jpeg;base64,drawn' })
     await settle()
     expect(pages.of('a').shot).toBe('data:image/jpeg;base64,drawn')
     await pages.show('a', SITE, PANE)
     expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: false })
-    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,late' } })
+    drew({ tab: 'a', picture: 'data:image/jpeg;base64,late' })
     await settle()
     expect(pages.of('a').shot).toBe('data:image/jpeg;base64,drawn')
   })
@@ -346,7 +346,7 @@ describe('a page under something', () => {
     expect(last('web_place')).toMatchObject({ tab: 'a', visible: false })
     await pages.show('a', SITE, PANE)
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: awayFrom(PANE).pane, visible: true })
-    heard.get('orden://web-drew')?.({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,first' } })
+    heard.get('orden://web-drew')?.({ tab: 'a', picture: 'data:image/jpeg;base64,first' })
     await settle()
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true, cut: null })
   })
@@ -368,8 +368,8 @@ describe('a page under something', () => {
       await settle()
       const before = pages.of('a').shot
       const drew = await hearing('orden://web-drew')
-      drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,moving' } })
-      drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,still' } })
+      drew({ tab: 'a', picture: 'data:image/jpeg;base64,moving' })
+      drew({ tab: 'a', picture: 'data:image/jpeg;base64,still' })
       await settle()
       expect(pages.of('a').shot).toBe(before)
       running = [spinner]
@@ -388,9 +388,9 @@ test('a page that lands is photographed once, not once per report', async () => 
   const moved = await hearing('orden://web-tab')
   calls.length = 0
   const said = { tab: 'a', url: SITE, title: '', back: false, forward: false }
-  moved({ payload: { ...said, loading: true } })
-  moved({ payload: { ...said, loading: false, title: 'Example Domain' } })
-  moved({ payload: { ...said, loading: false } })
+  moved({ ...said, loading: true })
+  moved({ ...said, loading: false, title: 'Example Domain' })
+  moved({ ...said, loading: false })
   await settle()
   expect(commands().filter((one) => one === 'web_shot')).toHaveLength(1)
 })
@@ -399,8 +399,7 @@ describe('while the address is being typed', () => {
     await built()
     await settle()
     const moved = await hearing('orden://web-tab')
-    const went = (url: string) =>
-      moved({ payload: { tab: 'a', url, title: '', back: true, forward: false, loading: false } })
+    const went = (url: string) => moved({ tab: 'a', url, title: '', back: true, forward: false, loading: false })
     pages.typing('a', true)
     return went
   }
@@ -428,9 +427,8 @@ describe("a page's mark", () => {
     await settle()
     const moved = await hearing('orden://web-tab')
     const iconed = await hearing('orden://web-icon')
-    const load = (loading: boolean) =>
-      moved({ payload: { tab: 'a', url: SITE, title: '', back: false, forward: false, loading } })
-    const mark = (icon: string) => iconed({ payload: { tab: 'a', icon } })
+    const load = (loading: boolean) => moved({ tab: 'a', url: SITE, title: '', back: false, forward: false, loading })
+    const mark = (icon: string) => iconed({ tab: 'a', icon })
     return { load, mark, page: pages.of('a') }
   }
   let now = 0
@@ -485,14 +483,6 @@ describe("a page's mark", () => {
     mark(NEW)
     expect(page.icon).toBe(NEW)
     expect(page.kept).toBe(NEW)
-  })
-  test('what is not a mark is not heard', async () => {
-    const { mark, page } = await loaded()
-    heard.get('orden://web-icon')?.({ payload: { tab: 'a', icon: 7 } })
-    heard.get('orden://web-icon')?.({ payload: null })
-    expect(page.icon).toBeNull()
-    mark(PLAIN)
-    expect(page.icon).toBe(PLAIN)
   })
 })
 describe('a tab closed while its page is in front', () => {
@@ -596,7 +586,7 @@ describe('where a page keeps what the site stores', () => {
     expect(pages.of('a')).toMatchObject({ live: true, notice: null })
     looked = UNTOUCHED
     const moved = await hearing('orden://web-tab')
-    moved({ payload: { tab: 'a', url: `${SITE}next`, title: '', loading: false, back: true, forward: false } })
+    moved({ tab: 'a', url: `${SITE}next`, title: '', loading: false, back: true, forward: false })
     await vi.waitFor(() => expect(last('web_open')).toMatchObject({ profile: { store: 'note_3f9a0c17e2b4d685' } }))
     await vi.waitFor(() => expect(pages.of('a').notice).toBe(APART_NOW))
     expect(commands().filter((one) => one === 'web_open' || one === 'web_close')).toEqual(['web_close', 'web_open'])
@@ -911,28 +901,6 @@ describe('a page out of sight', () => {
     })
   })
 })
-describe('what a page asking for a window says', () => {
-  test('carries whether the tab goes behind', () => {
-    expect(readOpening({ tab: 't', url: 'https://example.com/', behind: true })).toEqual({
-      tab: 't',
-      url: 'https://example.com/',
-      behind: true,
-    })
-  })
-  test('is in front when it does not say, as a crate from before this said nothing', () => {
-    expect(readOpening({ tab: 't', url: 'https://example.com/' })?.behind).toBe(false)
-    expect(readOpening({ tab: 't', url: 'https://example.com/', behind: 'yes' })?.behind).toBe(false)
-  })
-  test('names nothing a tab may not hold', () => {
-    expect(readOpening({ tab: 't', url: 'file:///C:/Windows/', behind: true })).toBeNull()
-    expect(readOpening({ url: 'https://example.com/' })).toBeNull()
-    expect(readOpening({ tab: 't', url: 'chrome-extension://short/page.html' })).toBeNull()
-  })
-  test("names an extension's own page, which its popup opens as a tab (#1161)", () => {
-    const page = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/dashboard.html'
-    expect(readOpening({ tab: 't', url: page })).toEqual({ tab: 't', url: page, behind: false })
-  })
-})
 describe("the card's corner a page is placed with", () => {
   function frame(radius: string) {
     const panes = {}
@@ -1012,23 +980,22 @@ describe('a page a person presses in or types into', () => {
     await built('b')
     fronts = { left: 'a', right: 'c' }
     const chosen = await hearing('orden://web-chosen')
-    chosen({ payload: { tab: 'b' } })
+    chosen({ tab: 'b' })
     await settle()
     expect(did).toEqual([])
   })
   test('makes its tab, in the other pane, the one being worked in', async () => {
     await built('b')
     const chosen = await hearing('orden://web-chosen')
-    chosen({ payload: { tab: 'b' } })
+    chosen({ tab: 'b' })
     await vi.waitFor(() => expect(did).toEqual(['activate b']))
-    chosen({ payload: { tab: 'b' } })
+    chosen({ tab: 'b' })
     await settle()
     expect(did).toEqual(['activate b'])
   })
-  test('chooses no tab it does not hold, and reads nothing else as one', async () => {
+  test('chooses no tab it does not hold', async () => {
     const chosen = await hearing('orden://web-chosen')
-    chosen({ payload: { tab: 'elsewhere' } })
-    for (const payload of [{}, { tab: 3 }, null]) chosen({ payload })
+    chosen({ tab: 'elsewhere' })
     await settle()
     expect(did).toEqual([])
   })
@@ -1056,12 +1023,12 @@ describe('a tab that closes itself when its download starts', () => {
   async function downloadFromB(id: number): Promise<void> {
     await built()
     const opening = await hearing('orden://web-open')
-    opening({ payload: { tab: 'a', url: FILE } })
+    opening({ tab: 'a', url: FILE })
     await settle()
     await built('b', FILE)
     await settle()
     const download = await hearing('orden://web-download')
-    download({ payload: { id, tab: 'b', url: FILE, name: 'slides.pdf', path: '/d/slides.pdf', state: 'going' } })
+    download({ id, tab: 'b', url: FILE, name: 'slides.pdf', path: '/d/slides.pdf', state: 'going' })
   }
   test('hands the keyboard to the app when the tab in front closes itself', async () => {
     await downloadFromB(1)
@@ -1078,14 +1045,14 @@ describe('a tab that closes itself when its download starts', () => {
 describe('a page whose process died', () => {
   const crash = async (tab: string) => {
     const page = await hearing('orden://web-page')
-    page({ payload: { tab, said: 'crashed' } })
+    page({ tab, said: 'crashed' })
     await settle()
   }
   test('goes with what it asked, keeps its trail, and is not built again on its own', async () => {
     const { asked } = await import('./asked.svelte')
     await built('crashing')
     const asks = await hearing('orden://web-dialog')
-    asks({ payload: { tab: 'crashing', id: 3, kind: 'confirm', message: 'Sure?' } })
+    asks({ tab: 'crashing', id: 3, kind: 'confirm', message: 'Sure?' })
     expect(asked.dialogOf('crashing')).not.toBeNull()
     calls.length = 0
     await crash('crashing')
@@ -1136,14 +1103,10 @@ describe('a page whose process died', () => {
     calls.length = 0
     const page = await hearing('orden://web-page')
     page({
-      payload: {
-        tab: 'failing',
-        said: 'arrived',
-        url: 'https://no-such-host.invalid/',
-        failure: 'other',
-        bare: true,
-        reason: 'A server with the specified hostname could not be found.',
-      },
+      tab: 'failing',
+      said: 'arrived',
+      url: 'https://no-such-host.invalid/',
+      failure: 'other',
     })
     await settle()
     const failed = pages.of('failing')
@@ -1155,7 +1118,6 @@ describe('a page whose process died', () => {
       failure: {
         url: 'https://no-such-host.invalid/',
         failure: 'other',
-        reason: 'A server with the specified hostname could not be found.',
       },
     })
     expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'failing', keep: true } })
@@ -1164,8 +1126,7 @@ describe('a page whose process died', () => {
   })
   test('one that did not arrive while it was being built says why, and an address given meanwhile is built instead', async () => {
     const page = await hearing('orden://web-page')
-    const lost = (tab: string) =>
-      page({ payload: { tab, said: 'arrived', url: SITE, failure: 'offline', bare: true, reason: null } })
+    const lost = (tab: string) => page({ tab, said: 'arrived', url: SITE, failure: 'offline' })
     const shown = pages.show('offline', SITE, PANE)
     const arrive = await asked()
     lost('offline')
@@ -1191,13 +1152,12 @@ describe('a page whose process died', () => {
     'an address given %s the one being built was lost is the one built, whatever the lost one still says',
     async (_when, lostFirst) => {
       const [moved, page] = [await hearing('orden://web-tab'), await hearing('orden://web-page')]
-      const lost = () =>
-        page({ payload: { tab: 'late', said: 'arrived', url: SITE, failure: 'offline', bare: true, reason: null } })
+      const lost = () => page({ tab: 'late', said: 'arrived', url: SITE, failure: 'offline' })
       const shown = pages.show('late', SITE, PANE)
       const first = await asked()
       if (lostFirst) lost()
       await pages.go('late', 'https://example.org/')
-      moved({ payload: { tab: 'late', url: SITE, title: '', loading: !lostFirst, back: false, forward: false } })
+      moved({ tab: 'late', url: SITE, title: '', loading: !lostFirst, back: false, forward: false })
       if (!lostFirst) lost()
       building = null
       first()
@@ -1210,23 +1170,12 @@ describe('a page whose process died', () => {
   test('one the engine could not say the address of keeps the tab where it was going', async () => {
     await built('nameless')
     const page = await hearing('orden://web-page')
-    page({
-      payload: { tab: 'nameless', said: 'arrived', url: '', failure: 'other', bare: true },
-    })
+    page({ tab: 'nameless', said: 'arrived', url: '', failure: 'other' })
     await settle()
     const failed = pages.of('nameless')
     expect(failed.life.at).toBe('over')
     expect(failed.url).toBe(SITE)
     expect(failed.life).toMatchObject({ failure: { url: SITE } })
-  })
-  test('one an engine drew its own page for stays', async () => {
-    await built('drawn')
-    const page = await hearing('orden://web-page')
-    page({
-      payload: { tab: 'drawn', said: 'arrived', url: SITE, failure: 'other', bare: false },
-    })
-    await settle()
-    expect(pages.of('drawn').live).toBe(true)
   })
   test('a build that is refused after Reload offers Reload again', async () => {
     await built('refused')
@@ -1402,7 +1351,7 @@ test('a page glanced at before the overview opens is pictured quick', async () =
   expect(last('web_shot')).toEqual({ tab: 'a', quick: true })
 })
 describe('a page its host had hidden comes back', () => {
-  const drew = () => heard.get('orden://web-drew')?.({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,first' } })
+  const drew = () => heard.get('orden://web-drew')?.({ tab: 'a', picture: 'data:image/jpeg;base64,first' })
   const seenIn = () =>
     calls
       .filter((one) => one.command === 'web_place')

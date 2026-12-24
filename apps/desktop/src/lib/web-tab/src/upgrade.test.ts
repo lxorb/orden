@@ -35,8 +35,7 @@ test('nothing answering over https goes to http', () => {
 test('a wrong certificate is shown, never stepped round', () => {
   expect(settled(upgrade, 'https://example.com/', 'certificate')).toBe('done')
 })
-test('a page that arrived, or failed for another reason, settles it', () => {
-  expect(settled(upgrade, 'https://example.com/', null)).toBe('done')
+test('a page that failed for another reason settles it', () => {
   expect(settled(upgrade, 'https://example.com/', 'other')).toBe('done')
   expect(settled(upgrade, 'https://example.com/', 'offline')).toBe('done')
   expect(settled(upgrade, 'https://example.com/', 'unknown')).toBe('done')
@@ -44,5 +43,5 @@ test('a page that arrived, or failed for another reason, settles it', () => {
 })
 test('another site finishing as the tab left it is not the upgrade', () => {
   expect(settled(upgrade, 'https://svelte.dev/', 'unreachable')).toBe('unrelated')
-  expect(settled(upgrade, 'about:blank', null)).toBe('unrelated')
+  expect(settled(upgrade, 'about:blank', 'other')).toBe('unrelated')
 })

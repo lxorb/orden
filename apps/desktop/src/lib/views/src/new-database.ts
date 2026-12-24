@@ -55,7 +55,7 @@ export async function createDatabase(into: Into, named?: string): Promise<void> 
   if (named === undefined && workspace.startNaming('database', dir)) return
   const wanted = joinPath(dir, await freeFolder(dir, databaseName(named)))
   const path = await asked(async () => {
-    const made = folderNotePath(await invoke<string>('fresh_folder', { path: wanted }))
+    const made = folderNotePath(await invoke('fresh_folder', { path: wanted }))
     await writeIfAbsent(made, DATABASE_NOTE)
     return made
   })

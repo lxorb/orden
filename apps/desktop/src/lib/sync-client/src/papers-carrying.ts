@@ -67,7 +67,7 @@ function how(by: SyncSignIn, whose: string): Carrying {
 }
 async function onDisk(path: string): Promise<boolean> {
   if (isNative) return (await readDisk('file_stamp', { path })).kind !== 'gone'
-  return await invokeArriving<unknown>('read_asset', { path }).then(
+  return await invokeArriving('read_asset', { path }).then(
     (held) => typeof held === 'string',
     () => false,
   )

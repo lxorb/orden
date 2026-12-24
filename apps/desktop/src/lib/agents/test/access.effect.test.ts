@@ -14,7 +14,9 @@ vi.mock('../../platform/src/api', () => ({
     return new Promise((done) => minted.give.push(done))
   },
 }))
-vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ listen: () => Promise.resolve(() => undefined) }),
+}))
 await import('../src/api')
 const pressing = (named: string) =>
   [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === named)

@@ -54,7 +54,7 @@ export async function hearsHere(words: readonly string[]): Promise<Hears> {
     new DataView(body.buffer).setUint32(0, said.length, true)
     body.set(said, 4)
     body.set(new Uint8Array(sound.buffer, sound.byteOffset, sound.byteLength), 4 + said.length)
-    return invoke<string>('dictation_local_hear', body)
+    return invoke('dictation_local_hear', body)
   }
 }
 const joinedWords = (all: readonly string[]) => all.filter(Boolean).join(' ')

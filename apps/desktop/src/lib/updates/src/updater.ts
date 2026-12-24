@@ -21,7 +21,7 @@ const SYSTEM = new Set(['apt', 'dnf'])
 export const updatedBySystem = (manager: string | null) => manager !== null && SYSTEM.has(manager)
 export async function look(channel: Channel): Promise<string | null> {
   if (!isDesktop) return null
-  const version = await invoke<unknown>('update_look', { channel }).catch(() => null)
+  const version = await invoke('update_look', { channel }).catch(() => null)
   return isString(version) ? version : null
 }
 export async function settled(): Promise<void> {
@@ -43,7 +43,7 @@ export async function restartToUpdate(channel: Channel) {
   if (await install(channel, false)) await restart()
 }
 export const install = (channel: Channel, closing: boolean): Promise<boolean> =>
-  invoke<boolean>('update_install', { channel, closing }).catch(() => false)
+  invoke('update_install', { channel, closing }).catch(() => false)
 export async function settledForInstaller(): Promise<void> {
   await settled()
   await invoke('update_settled').catch(() => undefined)

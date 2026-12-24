@@ -10,7 +10,9 @@ const held: Held = vi.hoisted(() => ({ os: 'ios', system: {}, calls: [], answer:
 vi.mock('../../platform/src/api', () => ({
   platform: () => held.os,
   method: (name: string) => held.system[name],
-  invoke: (command: string, args?: unknown) => {
+}))
+vi.mock('../../crate/src/api', () => ({
+  asked: (command: string, args?: unknown) => {
     held.calls.push([command, args])
     return held.answer(command)
   },

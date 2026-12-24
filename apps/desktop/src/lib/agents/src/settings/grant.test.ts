@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Grant, Scope } from '../../../agent-protocol/src/api'
-import { CATEGORY_WORDS, SCOPE_GROUPS, SCOPE_WORDS } from './words'
+import { SCOPE_GROUPS, SCOPE_WORDS } from './words'
 import {
   reaches,
   sidebars,
@@ -143,20 +143,5 @@ describe('the trifecta', () => {
     expect(trifecta(only('browser', 'browser.reader'))).toBe(false)
     expect(trifecta(withScope(own(), 'notes.read', false))).toBe(true)
     expect(trifecta(withScope(withScope(own(), 'notes.read', false), 'context', false))).toBe(false)
-  })
-})
-describe('the questions an agent is asked', () => {
-  it('names every category the crate asks under', () => {
-    const verbs = readFileSync(
-      fileURLToPath(new URL('../../../../../src-tauri/crates/agents/src/verbs.rs', import.meta.url)),
-      'utf8',
-    )
-    const body = /enum Category \{([^}]*)\}/.exec(verbs)?.[1] ?? ''
-    const crate = [...body.matchAll(/(\w+),/g)].map((one) =>
-      (one[1] ?? '').replace(/(?<!^)([A-Z])/g, '_$1').toLowerCase(),
-    )
-    expect(crate).toContain('tools')
-    expect(Object.keys(CATEGORY_WORDS).sort()).toEqual([...crate].sort())
-    expect(CATEGORY_WORDS.tools).toBe('Tools from MCP servers')
   })
 })

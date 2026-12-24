@@ -1,17 +1,18 @@
+use orden_base::wire::Wire;
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Webview};
+use tauri::Webview;
 
-const ICON: &str = "orden://web-icon";
+const ICON: Wire<Iconed> = Wire::new("orden://web-icon");
 const WANT: u32 = 32;
 const MOST: usize = 22 * 1024;
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 struct Iconed<'a> {
     tab: &'a str,
     icon: &'a str,
 }
 pub fn said(view: &Webview, icon: &str) {
     if let Some(tab) = crate::web_tabs::tab_of(view.label()) {
-        let _ = view.emit_to(view.window().label(), ICON, Iconed { tab: &tab, icon });
+        let _ = ICON.tell(view, view.window().label(), &Iconed { tab: &tab, icon });
     }
 }
 #[derive(Debug, Default, Deserialize)]

@@ -25,7 +25,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../platform/src/tauri')>()
   return {
     invoke: (command: string, args?: Record<string, unknown>) => {
-      if (command !== 'interface_zoom_choose') return real.invoke(command, args)
+      if (command !== 'interface_zoom_choose') return (real.invoke as (...of: unknown[]) => unknown)(command, args)
       crate.asked.push(args?.factor)
       return crate.refuses ? Promise.reject(new Error('disk full')) : Promise.resolve()
     },

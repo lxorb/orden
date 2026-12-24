@@ -17,12 +17,12 @@ afterEach(() => {
   world.refuse = false
 })
 describe('printing on an iPhone', () => {
-  test('hands the page and its paper to the system print sheet', async () => {
+  test('hands the page to the system print sheet', async () => {
     await printOnPhone(new Blob(['<p>hello</p>']), PAGE)
     expect(world.asked).toEqual([
       {
         command: 'print_page',
-        args: { bytes: new TextEncoder().encode('<p>hello</p>'), page: PAGE },
+        args: { bytes: new TextEncoder().encode('<p>hello</p>') },
       },
     ])
   })
@@ -32,10 +32,6 @@ describe('printing on an iPhone', () => {
     const sent = world.asked[0]?.args?.bytes
     expect(sent).toBeInstanceOf(Uint8Array)
     expect(new TextDecoder().decode(sent as Uint8Array)).toBe('<p>h\u00e9llo</p>')
-  })
-  test('says no paper when the caller knows none', async () => {
-    await printOnPhone(new Blob(['<p>hello</p>']))
-    expect(world.asked[0]?.args?.page).toBeNull()
   })
   test('says so when the sheet cannot be shown', async () => {
     world.refuse = true

@@ -1,5 +1,5 @@
 {
   "name": "notify",
   "layer": "foundation",
-  "dependsOn": ["markdown", "platform", "windows"]
+  "dependsOn": ["crate", "markdown", "platform", "windows"]
 }

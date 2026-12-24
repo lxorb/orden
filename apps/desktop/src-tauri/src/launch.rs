@@ -2,13 +2,16 @@ use crate::given::{Given, One};
 use orden_base::handed::BACKGROUND_FLAG;
 use orden_base::labels::{document_windows, host, in_front, MAIN};
 use orden_base::one_app::{Heard, Ticket};
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+const OPEN_PAGES: Wire<()> = Wire::new("orden://open-pages");
+const OPEN_PDFS: Wire<()> = Wire::new("orden://open-pdfs");
 static WINDOWS: AtomicU32 = AtomicU32::new(0);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -17,10 +20,10 @@ pub enum Handed {
     Pdfs,
 }
 impl Handed {
-    fn event(self) -> &'static str {
+    fn wire(self) -> Wire<()> {
         match self {
-            Self::Pages => "orden://open-pages",
-            Self::Pdfs => "orden://open-pdfs",
+            Self::Pages => OPEN_PAGES,
+            Self::Pdfs => OPEN_PDFS,
         }
     }
 }
@@ -259,10 +262,10 @@ pub fn deliver(app: &AppHandle) {
     for handed in [Handed::Pages, Handed::Pdfs] {
         match pending.next(handed, &seen(app)) {
             Handover::Call(label) => {
-                let _ = app.emit_to(label.as_str(), handed.event(), ());
+                let _ = handed.wire().tell(app, &label, &());
             }
             Handover::To(label) => {
-                let _ = app.emit_to(label.as_str(), handed.event(), ());
+                let _ = handed.wire().tell(app, &label, &());
                 if let Some(window) = app.get_window(&label) {
                     bring_forward(&window);
                 }

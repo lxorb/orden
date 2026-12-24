@@ -1,11 +1,12 @@
 import { invoke, inTurn, isDesktop, keep, log, secrets, storedText } from '../../platform/src/api'
 import { added } from './accounts'
+import { isKind, isLocal } from './kinds'
 import { LOGIN, type SignedIn } from './providers'
 import { ai } from './store.svelte'
 import { freshName, printIn } from './vault/crypto'
 import { without } from './vault/merge'
 import { noted } from './vault/removed'
-import { at, EARLIER, type Edit, named, nameIn, type Shelf } from './vault/shelf'
+import { at, EARLIER, type Edit, named, nameIn, ownName, type Shelf } from './vault/shelf'
 
 const PATIENCE = 5 * 60_000
 const CARRIED = 'orden:keyring-carried'
@@ -66,7 +67,7 @@ export function keepLogin(owner: string, login: string, id?: string): Promise<st
     }
     const shelf = await ai.change((now) => (id ? now : at(now, owner, add)))
     if (!named(shelf).includes(login)) throw new Error('stopped')
-    await invoke('chatgpt_keep', { name: nameIn(login) })
+    await invoke('chatgpt_keep', { name: ownName(login) })
     await swept()
     for (const one of moved) one()
     return its
@@ -75,8 +76,9 @@ export function keepLogin(owner: string, login: string, id?: string): Promise<st
 async function forgetNamed(name: string): Promise<void> {
   const home = name.includes('/') && nameIn(name)
   if (!home) return (await secrets()).forgetSecret(name)
-  const [tool] = name.split('/')
-  await (tool === 'chatgpt' ? invoke('chatgpt_sign_out', { name: home }) : invoke('ai_cli_forget', { tool, home }))
+  const tool = name.slice(0, name.indexOf('/'))
+  if (tool === 'chatgpt') await invoke('chatgpt_sign_out', { name: home })
+  else if (isKind(tool) && isLocal(tool)) await invoke('ai_cli_forget', { tool, home })
 }
 export async function readSecret(id: string): Promise<string | null> {
   const name = ai.names[id]

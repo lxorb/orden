@@ -514,11 +514,14 @@ const EVERY =
   'context notes.read notes.write tree workspace workspace.focus browser browser.reader settings terminal'.split(' ')
 const GRANT = { id: 'claude-code', name: 'Claude Code', scopes: EVERY, spaces: ['Work', 'Home'] as unknown }
 const agent = (change: Args = {}): Caller =>
-  callerOf({ ...GRANT, mode: 'unsupervised', programs: ['git'], ...change }, undefined, 'this call')
+  callerOf({ ...GRANT, mode: 'unsupervised', programs: ['git'], ...change }, undefined, { run: 1, of: 'this call' })
 const lacking = (scope: string) => agent({ scopes: EVERY.filter((one) => one !== scope), spaces: 'all' })
 const onlyWork = (change: Args = {}) => agent({ spaces: ['Work'], ...change })
 const inThread = (change: Args = {}) =>
-  callerOf({ ...GRANT, spaces: 'all', mode: 'unsupervised', built_in: true, ...change }, 'thread-1')
+  callerOf({ ...GRANT, spaces: 'all', mode: 'unsupervised', built_in: true, ...change }, 'thread-1', {
+    run: 1,
+    of: 'this call',
+  })
 const call = (verb: string, args: Args, caller: Caller = agent()) =>
   answeredWithin(caller, null, (over) => runAgentVerb(verb, args, caller, over))
 const resultOf = async <T = Args>(verb: string, args: Args, caller?: Caller) =>
@@ -757,7 +760,7 @@ describe('every verb', () => {
       const was = held()
       expect([verb, await code(verb, args, agent({ mode: 'confirm' }))]).toEqual([verb, 'needs_approval'])
       expect(held(), verb).toEqual(was)
-      expect(asks(), verb).toMatchObject([{ call: 'this call', category }])
+      expect(asks(), verb).toMatchObject([{ call: { of: 'this call' }, category }])
       expect(String(asks()[0]?.summary), verb).not.toMatch(/\.(md|canvas)\b/)
       afresh()
       answer = NEEDS
@@ -1434,7 +1437,7 @@ describe('a page into a note', () => {
       })
       expect(files.get(NOTE)).toBe(bodyFor('A page', clip))
       expect(files.get(NOTE)).toContain(`source: ${PAGE.url}`)
-      expect(crateAsked()).toMatchObject({ by: { call: 'this call' }, tab: from, shape: 'clip' })
+      expect(crateAsked()).toMatchObject({ by: { call: { of: 'this call' } }, tab: from, shape: 'clip' })
     }
   })
   test('is a note by any title or name, never a hidden one nor a canvas', async () => {
@@ -1816,7 +1819,7 @@ describe('a picture an agent puts into a note', () => {
         expect([asks(), pictures.kept]).toEqual([[], []])
         fetched = answers
         expect(await confirmed()).toMatchObject({ status: 'ok' })
-        expect(asksCrate().at(-1)).toEqual({ by: { call: 'this call' }, from })
+        expect(asksCrate().at(-1)).toEqual({ by: { call: { run: 1, of: 'this call' } }, from })
         expect(asks()).toMatchObject([{ category: 'writing' }])
         expect(pictures.kept.splice(0)).toMatchObject([
           { name: 'plot.png', address: expect.stringContaining(await sha256(PNG.slice().buffer)) as string },

@@ -8,7 +8,7 @@ export interface PaperInches {
 }
 export async function printOnPhone(html: Blob, page?: PaperInches): Promise<void> {
   if (printsOut()) await printOut(html, page)
-  else await invoke('print_page', { bytes: new Uint8Array(await html.arrayBuffer()), page: page ?? null })
+  else await invoke('print_page', { bytes: new Uint8Array(await html.arrayBuffer()) })
 }
 export function printInFrame(html: string): Promise<void> {
   const from = document.activeElement

@@ -34,8 +34,8 @@ export interface Held extends Reach {
 }
 async function grants(): Promise<Held[] | null> {
   if (!isDesktop) return []
-  const state = await invoke<{ agents?: unknown }>('agents_state').catch(() => null)
-  return Array.isArray(state?.agents) ? (state.agents as Held[]) : null
+  const state = await invoke('agents_state').catch(() => null)
+  return state?.agents ?? null
 }
 const grantOf = (all: readonly Held[], provider: string) => all.find((one) => one.id === agentOf(provider)) ?? null
 const SUPERVISION: Readonly<Record<string, number>> = { autonomous: 0, unsupervised: 1, confirm: 2 }

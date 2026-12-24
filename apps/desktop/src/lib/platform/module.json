@@ -1,5 +1,5 @@
 {
   "name": "platform",
   "layer": "foundation",
-  "dependsOn": ["contracts", "crate", "markdown", "parting", "scan", "sync-core"]
+  "dependsOn": ["contracts", "crate", "markdown", "parting", "scan", "sync-core", "windows"]
 }

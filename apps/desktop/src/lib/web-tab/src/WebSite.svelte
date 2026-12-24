@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Certificate } from '../../crate/src/api'
   import Glyph from './Glyph.svelte'
   import { layer } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
@@ -23,29 +24,12 @@
     onclose: () => void
     privately?: boolean
   } = $props()
-  interface Party {
-    name: string
-    organization: string[]
-  }
-  interface Link {
-    to: Party
-    by: Party
-    from: number
-    until: number
-    serial: string
-    sha256: string
-    root: boolean
-  }
-  interface Certificate {
-    secure: boolean
-    separately: boolean
-    chain: Link[]
-  }
-  const role = (link: Link, index: number) => (index === 0 ? 'Site' : link.root ? 'Root' : 'Intermediate')
+  const role = (link: Certificate['chain'][number], index: number) =>
+    index === 0 ? 'Site' : link.root ? 'Root' : 'Intermediate'
   const https = $derived(url?.startsWith('https:') === true)
   const read = loadedFor(
     () => (https ? url : null),
-    (address) => invoke<Certificate | null>('web_certificate', { tab, address }).catch(() => null),
+    (address) => invoke('web_certificate', { tab, address }).catch(() => null),
   )
   const certificate = $derived(read.now?.value)
   let showingCertificate = $state(false)
@@ -69,7 +53,7 @@
   aria-label={shownSite(site)}
   transition:fly={{ y: -6, duration: dur(120), easing: cubicOut }}
 >
-  {#snippet party(one: Party)}
+  {#snippet party(one: Certificate['chain'][number]['to'])}
     <span class="lines">
       <span>{one.name}</span>
       {#each one.organization as org (org)}

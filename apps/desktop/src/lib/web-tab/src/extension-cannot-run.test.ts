@@ -22,6 +22,7 @@ const one = (id: string, name: string, cannotRun: string | null = null): Extensi
   enabled: true,
   pinned: true,
   picture: null,
+  icon: null,
   popup: 'popup.html',
   options: null,
   action: true,

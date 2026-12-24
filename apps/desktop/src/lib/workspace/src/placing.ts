@@ -106,15 +106,15 @@ export async function keepTerm(
 }
 async function ownFor(tab: Tab, url: string): Promise<string | null> {
   if (!tab.apart) return null
-  const { copyingOut, freshOwn, ownStore } = await services().webData()
+  const { copyingOut, freshOwn, storeOf } = await services().webData()
   const own = freshOwn()
   const from = tab.apart
   if (isDesktop) {
     const origins = originOf(url)
     await copyingOut(from, () =>
       invoke('web_copy', {
-        from: ownStore(from),
-        into: ownStore(own),
+        from: storeOf(from),
+        into: storeOf(own),
         origins: origins ? [origins] : [],
       }),
     ).catch((error: unknown) => {
@@ -145,7 +145,7 @@ export async function trashWords(ws: Places, note: NoteDoc): Promise<void> {
   const root = roots.find((one) => canWriteAt(joinPath(one, file))) ?? roots[0]
   if (root === undefined) return
   const path = joinPath(root, file)
-  const entry = await invoke<{ id: string }>('trash_words', { path, content: note.text })
+  const entry = await invoke('trash_words', { path, content: note.text })
   ws.closed.stack = ws.closed.stack.map((one) =>
     one.draft.share === note.share && one.trashed === undefined ? { ...one, trashed: entry.id } : one,
   )

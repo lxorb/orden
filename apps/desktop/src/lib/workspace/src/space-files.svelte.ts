@@ -49,9 +49,7 @@ export class SpaceFiles {
     if (this.reading.includes(space.id)) return
     this.reading = [...this.reading, space.id]
     try {
-      const tree = await invoke<Entry>('read_tree', { root: space.root, options: this.ws.treeOptions }).catch(
-        () => null,
-      )
+      const tree = await invoke('read_tree', { root: space.root, options: this.ws.treeOptions }).catch(() => null)
       this.read = { ...this.read, [space.id]: { root: space.root, files: tree ? this.ws.listedIn(tree) : [] } }
     } finally {
       this.reading = this.reading.filter((id) => id !== space.id)

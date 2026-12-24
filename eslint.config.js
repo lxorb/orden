@@ -462,6 +462,7 @@ export default tseslint.config(
       '.claude/**',
       'packaging/**',
       'apps/desktop/src-tauri/gen/**',
+      'apps/desktop/src/lib/crate/src/wires.ts',
       'apps/desktop/src-tauri/crates/extensions/src/extensions/firefox/browser-polyfill.js',
     ],
   },

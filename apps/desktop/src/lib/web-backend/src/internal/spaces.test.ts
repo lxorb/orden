@@ -8,6 +8,7 @@ import { overRead, saved } from '../../../../../test/look'
 vi.hoisted(() => vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: {} })))
 vi.mock('../../../crate/src/native', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => disk.invoke(command, args),
+  asked: (command: string, args?: Record<string, unknown>) => disk.invoke(command, args),
 }))
 const dialogs = vi.hoisted(() => ({ opened: 0 }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({

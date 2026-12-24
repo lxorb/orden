@@ -8,7 +8,7 @@ const sameBytes = (one: Uint8Array, two: Uint8Array) =>
   one.length === two.length && one.every((byte, at) => byte === two[at])
 async function holds(path: string, wanted: Uint8Array): Promise<boolean> {
   for (let start = 0; ; start += PIECE) {
-    const read = await invoke<ArrayBuffer | number[]>('read_file', { path, start, most: PIECE })
+    const read = await invoke('read_file', { path, start, most: PIECE })
     const piece = new Uint8Array(read)
     if (!sameBytes(wanted.subarray(start, start + PIECE), piece)) return false
     if (piece.length < PIECE) return true

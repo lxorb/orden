@@ -5,54 +5,7 @@ import { JSDOM } from 'jsdom'
 import { defaultKeyFor } from '@orden/editor'
 import { BY_ID, SHORTCUTS } from '../../shortcuts/src/api'
 import type { Platform } from '../../ui-kit/src/api'
-import { appKeyOf, appKeys, cameFromAfter, focusBeside, readLeft, readPressed } from './keys'
-
-describe('a key out of a page', () => {
-  test('is read as the crate sends it', () => {
-    expect(
-      readPressed({
-        key: 't',
-        code: 'KeyT',
-        ctrl: true,
-        shift: false,
-        alt: false,
-        repeat: false,
-        down: true,
-      }),
-    ).toEqual({
-      key: 't',
-      code: 'KeyT',
-      ctrl: true,
-      shift: false,
-      alt: false,
-      meta: false,
-      repeat: false,
-      down: true,
-    })
-  })
-  test('with Cmd held as Cmd', () => {
-    expect(readPressed({ key: 'o', code: 'KeyO', meta: true, down: true })).toMatchObject({ meta: true, ctrl: false })
-  })
-  test('and a release is a release', () => {
-    expect(readPressed({ key: 'Control', code: 'ControlLeft', down: false })).toMatchObject({
-      key: 'Control',
-      ctrl: false,
-      down: false,
-    })
-  })
-  test('holds nothing it was not told', () => {
-    expect(readPressed({ key: 'w', code: 'KeyW', ctrl: 'yes', down: 1 })).toMatchObject({
-      ctrl: false,
-      down: false,
-    })
-  })
-  test('and is nothing where the crate said nothing a key could be', () => {
-    expect(readPressed(null)).toBeNull()
-    expect(readPressed('t')).toBeNull()
-    expect(readPressed({ key: '', code: 'KeyT' })).toBeNull()
-    expect(readPressed({ key: 't' })).toBeNull()
-  })
-})
+import { appKeyOf, appKeys, cameFromAfter, focusBeside } from './keys'
 
 function tableOn(platform: Platform) {
   const keys = appKeys(
@@ -176,11 +129,6 @@ describe('the keyboard at the ends of a page', () => {
     expect(cameFromAfter(slot, document.getElementById('more'))).toBe(false)
     expect(cameFromAfter(slot, document.getElementById('next'))).toBe(true)
     expect(cameFromAfter(slot, null)).toBe(false)
-  })
-  test("is told by the window with the page's tab and its way", () => {
-    expect(readLeft({ tab: 'a-1', next: false })).toEqual({ tab: 'a-1', next: false })
-    expect(readLeft({ tab: 'a-1' })).toBeNull()
-    expect(readLeft({ next: true })).toBeNull()
   })
 })
 describe('the keyboard handed into a page', () => {

@@ -5,7 +5,7 @@
 
   let is = $state<boolean | null>(null)
   async function check() {
-    is = await invoke<boolean>('default_browser').catch(() => false)
+    is = await invoke('default_browser').catch(() => false)
   }
   async function make() {
     await settings.tried(() => invoke('make_default_browser'))

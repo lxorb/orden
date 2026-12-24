@@ -5,16 +5,17 @@ mod toast;
 #[cfg(windows)]
 mod windows;
 
+use orden_base::wire::Wire;
 use orden_base::words::is_id;
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter as _, Manager as _};
+use tauri::{AppHandle, Manager as _};
 
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-const PRESSED: &str = "orden://notice";
+const PRESSED: Wire<Answer> = Wire::new("orden://notice");
 const LONGEST_TAG: usize = 64;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -140,7 +141,7 @@ pub fn answered(app: &AppHandle, id: &str, act: Act, text: Option<String>) {
         orden_placement::placement::raised(&window);
     }
     let answer = Answer { id: id.to_string(), act, text };
-    let _ = app.emit_to(window.label(), PRESSED, answer);
+    let _ = PRESSED.tell(app, window.label(), &answer);
 }
 #[cfg(test)]
 mod tests {

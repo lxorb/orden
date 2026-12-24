@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -6,8 +7,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Url, Webview, WebviewBuilder,
-    WebviewUrl,
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, Webview, WebviewBuilder, WebviewUrl,
 };
 
 use crate::engine::WebData;
@@ -63,15 +63,18 @@ pub fn own_page(kind: &str) -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     format!("{OWN}{kind}-{}", MADE.fetch_add(1, Ordering::Relaxed))
 }
-const CHOSEN: &str = "orden://web-chosen";
+const CHOSEN: Wire<Chosen> = Wire::new("orden://web-chosen");
+#[derive(Serialize)]
+struct Chosen {
+    tab: String,
+}
 pub fn page_chosen(app: &AppHandle, window: &str, page: &str) {
     if let Some(tab) = tab_of(page) {
-        let _ = app.emit_to(window, CHOSEN, serde_json::json!({ "tab": tab }));
+        let _ = CHOSEN.tell(app, window, &Chosen { tab });
     }
 }
-const MOVED: &str = "orden://web-tab";
-const OPENED: &str = "orden://web-open";
-const BLOCKED: &str = "orden://web-blocked";
+const OPENED: Wire<Opening> = Wire::new("orden://web-open");
+const BLOCKED: Wire<Blocked> = Wire::new("orden://web-blocked");
 const LONGEST_PAGE: usize = 4_000_000;
 const BLANK: &str = "about:blank";
 const PLACE: &str = r"(function () {
@@ -273,18 +276,15 @@ fn tell(told: Telling) {
         return;
     };
     let steps = app.try_state::<WebTabs>().map(|tabs| tabs.steps(&tab, engine)).unwrap_or_default();
-    let payload = Moved {
-        tab: tab.clone(),
+    let moved = Moved {
+        tab,
         url,
         title: title.unwrap_or_default(),
         back: steps.back(),
         forward: steps.forward(),
         loading,
     };
-    let Ok(payload) = serde_json::to_value(payload) else {
-        return;
-    };
-    crate::web_steady::say(&app, view.window().label(), MOVED, &tab, loading, payload);
+    crate::web_steady::say(&app, view.window().label(), moved);
 }
 #[derive(Deserialize)]
 pub struct Pane {
@@ -294,19 +294,24 @@ pub struct Pane {
     height: f64,
 }
 #[derive(Clone, Serialize)]
-struct Moved {
-    tab: String,
-    url: String,
-    title: String,
-    back: bool,
-    forward: bool,
-    loading: bool,
+pub struct Moved {
+    pub tab: String,
+    pub url: String,
+    pub title: String,
+    pub back: bool,
+    pub forward: bool,
+    pub loading: bool,
 }
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 struct Opening {
     tab: String,
     url: String,
     behind: bool,
+}
+#[derive(Serialize)]
+struct Blocked {
+    tab: String,
+    url: String,
 }
 #[derive(Clone, Copy, Deserialize, Serialize)]
 pub struct Place {
@@ -364,20 +369,20 @@ pub use orden_web_engine::allowed;
 pub fn tab_may_open(url: &Url) -> bool {
     orden_web_engine::tab_may_open(url, crate::extension_ids::ours)
 }
-fn asked_for(app: &AppHandle, window: &str, event: &str, tab: &str, url: String, behind: bool) {
-    let _ = app.emit_to(window, event, Opening { tab: tab.to_string(), url, behind });
+fn asked_for(app: &AppHandle, window: &str, tab: &str, url: String, behind: bool) {
+    let _ = OPENED.tell(app, window, &Opening { tab: tab.to_string(), url, behind });
 }
 pub fn open_as_tab(app: &AppHandle, window: &str, tab: &str, url: &Url) {
-    asked_for(app, window, OPENED, tab, url.to_string(), false);
+    asked_for(app, window, tab, url.to_string(), false);
 }
 pub fn opened_beside(app: &AppHandle, window: &str, tab: &str, url: &str, behind: bool) {
     if let Some(url) = handed_over(url) {
-        asked_for(app, window, OPENED, tab, url, behind);
+        asked_for(app, window, tab, url, behind);
     }
 }
 pub fn popup_blocked(app: &AppHandle, window: &str, tab: &str, url: &str) {
     if let Some(url) = handed_over(url) {
-        asked_for(app, window, BLOCKED, tab, url, false);
+        let _ = BLOCKED.tell(app, window, &Blocked { tab: tab.to_string(), url });
     }
 }
 fn handed_over(url: &str) -> Option<String> {
@@ -567,7 +572,7 @@ fn windows_asked(
             Becomes::Tab(address) => address,
             Becomes::Window => return NewWindowResponse::Allow,
         };
-        asked_for(&opening, &holder, OPENED, &tab, address, false);
+        asked_for(&opening, &holder, &tab, address, false);
         NewWindowResponse::Deny
     })
 }

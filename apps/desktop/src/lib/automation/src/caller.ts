@@ -1,4 +1,10 @@
-import { type AgentAnswer, type AgentCaller as Caller, agentRefusal, type AgentScope as Scope } from '@orden/contracts'
+import {
+  type AgentAnswer,
+  type AgentCall,
+  type AgentCaller as Caller,
+  agentRefusal,
+  type AgentScope as Scope,
+} from '@orden/contracts'
 import { isRecord } from '../../platform/src/api'
 
 export type { AgentAnswer, Caller }
@@ -27,7 +33,7 @@ function chatOf(told: unknown) {
     ...(typeof told.space === 'string' && told.space ? { space: told.space } : {}),
   }
 }
-export function callerOf(told: unknown, thread?: unknown, call?: unknown): Caller {
+export function callerOf(told: unknown, thread?: unknown, call?: AgentCall): Caller {
   if (told === undefined || told === null) return READER
   const grant = isRecord(told) ? told : {}
   const id = typeof grant.id === 'string' && grant.id ? grant.id : 'agent'
@@ -54,8 +60,12 @@ export function callerOf(told: unknown, thread?: unknown, call?: unknown): Calle
     ...(call === undefined ? {} : { call }),
   }
 }
-export const signedBy = (caller: Caller): 'reader' | { call: unknown } =>
-  caller.agent === null ? 'reader' : { call: caller.call }
+export function callOf(caller: Caller): AgentCall {
+  if (caller.agent === null || !caller.call) throw new Error('no agent is asking')
+  return caller.call
+}
+export const signedBy = (caller: Caller): 'reader' | { call: AgentCall } =>
+  caller.agent === null ? 'reader' : { call: callOf(caller) }
 export const fullPermissions = (grant: { mode?: string } | null | undefined): boolean => grant?.mode === 'autonomous'
 export function holds(caller: Caller, scope: Scope): boolean {
   return caller.agent === null || fullPermissions(caller.agent) || caller.agent.scopes.includes(scope)

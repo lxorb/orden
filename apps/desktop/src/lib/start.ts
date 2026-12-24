@@ -1,6 +1,5 @@
 import { door } from '@orden/markdown/door'
 import { account } from './accounts/src/api'
-import type { Overview } from './agent-protocol/src/api'
 import { busy, guardDrops, outsideDrops, reloading, viewport } from './ui-kit/src/api'
 import { installAiRunner } from './ai-chat/src/api'
 import { joining } from './sharing/src/api'
@@ -45,7 +44,7 @@ async function listenForAgents(): Promise<() => void> {
   const heard = door(() => import('./agents/src/api').then((one) => one.agentsUi()).then(({ start }) => start()))
   const { hearAgents } = await import('./automation/src/api')
   const stop = await hearAgents((event) => void untilLoaded(heard).then((hear) => hear(event)))
-  const now = await invoke<Overview | null>('agents_state').catch(() => null)
+  const now = await invoke('agents_state').catch(() => null)
   if (now?.approvals.length || now?.connected.length) unawaited(untilLoaded(heard))
   return stop
 }

@@ -15,7 +15,7 @@ vi.mock('../../pdf/src/api', () => ({
   handed: () => Promise.resolve({ showPdfs: (paths: unknown) => Promise.resolve(opened.push(paths)) }),
 }))
 const { webDownloads } = await import('./api')
-const { downloads, readDownload } = await webDownloads()
+const { downloads } = await webDownloads()
 const { default: WebDownloads } = await import('./WebDownloads.svelte')
 const { carried, dropOver, guardDrops, landing } = await import('../../ui-kit/src/api')
 const { fileMark, MARKS } = await import('../../marks/src/api')
@@ -33,9 +33,8 @@ class Transfer {
 }
 type State = 'going' | 'done' | 'failed'
 function listed(name: string, state: State = 'done', id = 1) {
-  const said = { id, tab: 't', url: 'https://a.example/f', name, path: `/home/me/Downloads/${name}`, state }
-  const one = readDownload(said)
-  if (one) downloads.list = [...downloads.list, one]
+  const file = { url: 'https://a.example/f', name, path: `/home/me/Downloads/${name}` }
+  downloads.list = [...downloads.list, { id, tab: 't', ...file, state, received: 0, total: null }]
 }
 let shown: Record<string, unknown> | undefined
 let sidebar: HTMLElement

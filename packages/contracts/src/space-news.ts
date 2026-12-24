@@ -5,7 +5,7 @@ export interface Listed {
   mtime: number
   mark?: string
   id: string | null
-  unlisted?: true
+  unlisted?: boolean
   drive?: string
 }
 export type SpaceChange =

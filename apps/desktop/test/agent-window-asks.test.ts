@@ -51,7 +51,10 @@ providePort('agents.reader', {
 const call = (verb: string, args: Args, mode = 'unsupervised', over = NEVER_OVER) => ({
   verb,
   args,
-  caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['clipboard', 'ask'], mode }, undefined, 'this call'),
+  caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['clipboard', 'ask'], mode }, undefined, {
+    run: 1,
+    of: 'this call',
+  }),
   over,
 })
 const ask = (args: Args) =>
@@ -79,7 +82,7 @@ test('the clipboard is read as words not the reader’s, and written only once t
   answer = { status: 'needs_approval', approval: 'a1', summary: 'Copy' }
   await expect(use({ op: 'write', text: 'no' }, 'confirm')).rejects.toMatchObject({ approval: 'a1' })
   expect(copied).toEqual(['hi'])
-  expect(asked).toMatchObject([{ command: 'agents_ask', args: { category: 'writing', call: 'this call' } }])
+  expect(asked).toMatchObject([{ command: 'agents_ask', args: { category: 'writing', call: { of: 'this call' } } }])
   await expect(use({ op: 'paste' })).rejects.toMatchObject(refused)
 })
 describe('a question put to the reader', () => {

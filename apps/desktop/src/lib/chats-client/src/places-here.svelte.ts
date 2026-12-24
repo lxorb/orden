@@ -46,7 +46,7 @@ interface Walked {
   readonly unread: readonly string[]
 }
 async function walk(root: string, showHidden: boolean): Promise<Walked> {
-  const tree = await invoke<Entry>('read_tree', { root, options: { showHidden } }).catch(() => null)
+  const tree = await invoke('read_tree', { root, options: { showHidden } }).catch(() => null)
   if (!tree) return { pointers: [], unread: [root] }
   const read = await Promise.all(pointerPaths(tree).map(async (path) => ({ path, chat: await named(path) })))
   return {

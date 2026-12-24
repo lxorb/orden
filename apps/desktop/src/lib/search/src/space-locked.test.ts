@@ -8,14 +8,14 @@ const asked = vi.hoisted(() => ({
   query: null as object | null,
   early: 0,
 }))
-let told: ((event: { payload: { id: number; hits: Hit[] } }) => void) | null = null
+let told: ((said: { id: number; hits: Hit[] }) => void) | null = null
 vi.mock('../../platform/src/api', () => ({
   isNative: true,
   invoke: (command: string, args: { asked: { id: number }; excluded: string[]; query: object }) => {
     if (command !== 'search_space') return Promise.resolve(null)
     asked.excluded = args.excluded
     asked.query = args.query
-    told?.({ payload: { id: args.asked.id, hits: asked.hits.slice(0, asked.early) } })
+    told?.({ id: args.asked.id, hits: asked.hits.slice(0, asked.early) })
     return Promise.resolve({ ended: 'whole', hits: asked.hits, loose: [] })
   },
 }))

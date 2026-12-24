@@ -1,10 +1,11 @@
+import type { VerbsAnswer } from '../../crate/src/api'
 import { account } from '../../accounts/src/api'
-import { fullPermissions, threadSpaceOf } from '../../automation/src/api'
+import { callOf, fullPermissions, threadSpaceOf } from '../../automation/src/api'
 import { invoke, isRecord } from '../../platform/src/api'
 import { actOf, type Category } from '../../agent-protocol/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, inTime, maybe } from './call'
-import { type Code, Refused } from '../../reader-verbs/src/api'
+import { Refused } from '../../reader-verbs/src/api'
 import { Unapproved } from './problem'
 
 export function readersOwn(call: Call, why: string): void {
@@ -28,17 +29,13 @@ function meant(call: Call, summary: string, site?: string): string {
   const space = maybe(call, 'space') ?? threadSpaceOf(call.caller)
   return JSON.stringify([summary, site, space ?? [workspace.activeSpace?.id], tab?.path])
 }
-export async function askCrate(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const said = await invoke<unknown>(command, args).catch((error: unknown) => {
+export async function askCrate(asked: Promise<VerbsAnswer>): Promise<Record<string, unknown>> {
+  const answer = await asked.catch((error: unknown) => {
     throw new Refused('failed', String(error))
   })
-  const answer = isRecord(said) ? said : {}
-  const words = (key: string) => (typeof answer[key] === 'string' ? answer[key] : '')
   if (answer.status === 'ok') return isRecord(answer.result) ? answer.result : {}
-  if (answer.status === 'needs_approval' && words('approval')) {
-    throw new Unapproved(words('approval'), words('summary'))
-  }
-  throw new Refused((words('code') || 'denied') as Code, words('message') || 'the reader was not asked')
+  if (answer.status === 'needs_approval') throw new Unapproved(answer.approval, answer.summary)
+  throw new Refused(answer.code, answer.message)
 }
 async function askedFor(
   call: Call,
@@ -51,14 +48,16 @@ async function askedFor(
   if (caller.agent === null || fullPermissions(caller.agent)) return
   const about = category ?? (caller.agent.mode === 'confirm' ? quietly : null)
   if (about === null) return
-  await askCrate('agents_ask', {
-    call: caller.call,
-    category: about,
-    summary,
-    verb: actOf(call.verb, call.args),
-    key: keyOf(call) + meant(call, summary, site),
-    ...(site ? { site } : {}),
-  })
+  await askCrate(
+    invoke('agents_ask', {
+      call: callOf(caller),
+      category: about,
+      summary,
+      verb: actOf(call.verb, call.args),
+      key: keyOf(call) + meant(call, summary, site),
+      ...(site ? { site } : {}),
+    }),
+  )
 }
 export async function permitted(
   call: Call,

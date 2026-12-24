@@ -6,5 +6,5 @@ export function placeholderOf(path: string): string {
 }
 export async function evictedHere(path: string): Promise<boolean> {
   if (!isNative) return false
-  return invoke<boolean>('note_evicted', { path }).catch(() => true)
+  return invoke('note_evicted', { path }).catch(() => true)
 }

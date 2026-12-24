@@ -79,7 +79,7 @@ function roll(): void {
 }
 const sendQueued = oneAtATime(() => flush((events) => request('/v1/usage', { body: { events } })))
 const inFront = (): Promise<boolean> =>
-  isDesktop ? invoke<boolean>('window_in_front').catch(() => false) : Promise.resolve(document.hasFocus())
+  isDesktop ? invoke('window_in_front').catch(() => false) : Promise.resolve(document.hasFocus())
 async function tick(): Promise<void> {
   if (document.visibilityState === 'visible' && (await inFront())) {
     const kind = workspace.active?.kind

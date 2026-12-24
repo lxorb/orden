@@ -27,6 +27,7 @@ vi.mock('./pages.svelte', () => ({ pages: { rehouse: () => moving } }))
 const copying = new Set<string>()
 vi.mock('./web-data.svelte', () => ({
   isCopying: (own: string) => copying.has(own),
+  storeOf: (own: string) => `note_${own}`,
 }))
 const tabs: { kind: string; path: string | null; apart: string | null; id: string }[] = []
 const listed: { path: string; name: string }[] = []

@@ -1,3 +1,5 @@
+use crate::web_tabs::Moved;
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -75,49 +77,36 @@ impl<T> Steady<T> {
         self.tabs.remove(tab);
     }
 }
-type Said = (String, serde_json::Value);
-fn said_over(older: Said, newer: Said) -> Said {
-    let (window, mut payload) = newer;
-    if let (serde_json::Value::Object(kept), serde_json::Value::Object(now)) =
-        (older.1, &mut payload)
-    {
-        for (key, was) in kept {
-            let blank = now.get(&key).is_none_or(|one| one.as_str() == Some(""));
-            if blank && was.as_str().is_some_and(|one| !one.is_empty()) {
-                now.insert(key, was);
-            }
+const MOVED: Wire<Moved> = Wire::new("orden://web-tab");
+type Said = (String, Moved);
+fn said_over((_, older): Said, (window, mut newer): Said) -> Said {
+    for (now, was) in [(&mut newer.url, older.url), (&mut newer.title, older.title)] {
+        if now.is_empty() {
+            *now = was;
         }
     }
-    (window, payload)
+    (window, newer)
 }
 static TOLD: LazyLock<Mutex<Steady<Said>>> = LazyLock::new(Mutex::default);
 fn told<R>(look: impl FnOnce(&mut Steady<Said>) -> R) -> R {
     look(&mut TOLD.held())
 }
-pub fn say(
-    app: &tauri::AppHandle,
-    window: &str,
-    event: &'static str,
-    tab: &str,
-    loading: bool,
-    payload: serde_json::Value,
-) {
-    use tauri::Emitter;
-
+pub fn say(app: &tauri::AppHandle, window: &str, moved: Moved) {
+    let (tab, loading) = (moved.tab.clone(), moved.loading);
     let (now, later) = told(|all| {
-        all.told_over(tab, loading, (window.to_string(), payload), Instant::now(), said_over)
+        all.told_over(&tab, loading, (window.to_string(), moved), Instant::now(), said_over)
     });
     for (window, one) in now {
-        let _ = app.emit_to(window.as_str(), event, one);
+        let _ = MOVED.tell(app, &window, &one);
     }
     let Some(wait) = later else {
         return;
     };
-    let (app, tab) = (app.clone(), tab.to_string());
+    let app = app.clone();
     orden_base::lane::aside(move || {
         std::thread::sleep(wait);
         if let Some((window, one)) = told(|all| all.due(&tab, Instant::now())) {
-            let _ = app.emit_to(window.as_str(), event, one);
+            let _ = MOVED.tell(&app, &window, &one);
         }
     });
 }
@@ -126,7 +115,7 @@ pub fn forget(tab: &str) {
 }
 #[cfg(test)]
 mod tests {
-    use super::{said_over, Steady, STEADY};
+    use super::{said_over, Moved, Steady, STEADY};
     use std::time::{Duration, Instant};
 
     #[test]
@@ -172,10 +161,8 @@ mod tests {
         let mut steady = Steady::default();
         let at = Instant::now();
         let word = |url: &str, title: &str| {
-            (
-                "main".to_string(),
-                serde_json::json!({ "tab": "t", "url": url, "title": title, "back": false }),
-            )
+            let (tab, url, title) = ("t".into(), url.into(), title.into());
+            ("main".into(), Moved { tab, url, title, back: false, forward: false, loading: false })
         };
         steady.told_over("t", false, word("http://a/", "carry"), at, said_over);
         let held = steady.told_over("t", false, word("http://a/", "carried {}"), at, said_over);
@@ -183,8 +170,8 @@ mod tests {
         let after = steady.told_over("t", false, word("http://a/b", ""), at, said_over);
         assert!(after.0.is_empty());
         let (_, sent) = steady.due("t", at + STEADY).unwrap();
-        assert_eq!(sent["title"], "carried {}");
-        assert_eq!(sent["url"], "http://a/b");
+        assert_eq!(sent.title, "carried {}");
+        assert_eq!(sent.url, "http://a/b");
     }
     #[test]
     fn each_tab_keeps_its_own_pace_and_a_closed_one_is_forgotten() {

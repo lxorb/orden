@@ -7,7 +7,7 @@ import { limitSentence } from './local/trouble'
 import { LOGIN, type SignedIn } from './providers'
 import { reason, record, text } from './read'
 import { ai } from './store.svelte'
-import { freshLogin, nameIn } from './vault/shelf'
+import { freshLogin, ownName } from './vault/shelf'
 
 const kind = 'chatgpt'
 const SIGN_IN = 'Sign in to ChatGPT first.'
@@ -21,7 +21,7 @@ const REFUSALS: Record<string, string> = {
 export async function signInToPlan(id?: string): Promise<string> {
   const { owner } = ai
   const login = id ? await ai.login(id) : freshLogin(kind)
-  await invoke('chatgpt_sign_in', { name: nameIn(login) })
+  await invoke('chatgpt_sign_in', { name: ownName(login) })
   const its = await keepLogin(owner, login, id)
   if (ai.logins[its] !== login) throw new Error('stopped')
   await plans.check({ id: its, kind })
@@ -33,12 +33,12 @@ export function signInTrouble(error: unknown): string {
   return said === 'timed out' ? UNSIGNED : message(new Error(said), UNSIGNED)
 }
 export async function signOutOfPlan(id: string): Promise<void> {
-  await invoke('chatgpt_sign_out', { name: nameIn(await ai.login(id)) })
+  await invoke('chatgpt_sign_out', { name: ownName(await ai.login(id)) })
   await plans.check({ id, kind })
 }
 export async function planToken({ [LOGIN]: login }: SignedIn): Promise<string> {
   try {
-    return await invoke<string>('chatgpt_token', { name: nameIn(login) })
+    return await invoke('chatgpt_token', { name: ownName(login) })
   } catch (error) {
     const said = reason(error)
     if (said === 'signed out') plans.signedOut(login)

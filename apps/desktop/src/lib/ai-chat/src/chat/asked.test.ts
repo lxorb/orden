@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from 'vitest'
 
-let heard: ((event: { payload: unknown }) => void) | null = null
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: (_: string, on: (event: { payload: unknown }) => void) => {
+let heard: ((said: unknown) => void) | null = null
+vi.mock('../../../windows/src/api', () => ({
+  hearHere: (_: string, on: (said: unknown) => void) => {
     heard = on
     return Promise.resolve(() => (heard = null))
   },
@@ -19,14 +19,14 @@ describe('a question the crate asks', () => {
     const said = { id: 'q1', verb: 'read_note', category: 'writing', summary: 'Copy Gym.md' }
     const mine = { ...said, agent: 'orden-cc', thread: 'thread-b' }
     for (const approval of [mine, { ...mine, thread: 'thread-a' }, { ...mine, thread: null }, { ...mine, agent: 'x' }])
-      heard?.({ payload: { kind: 'asked', approval } })
+      heard?.({ kind: 'asked', approval })
     expect(asked).toEqual([said])
     end()
   })
   test('is answered for the chat though the answer came before the chat waited for it', async () => {
     const never = new AbortController().signal
     const chat = { agent: 'orden-cc', thread: 'thread-b' }
-    const answered = (approval: object) => heard?.({ payload: { kind: 'answered', approval } })
+    const answered = (approval: object) => heard?.({ kind: 'answered', approval })
     const end = await crateAnswers.asked(chat, () => undefined)
     answered({ ...chat, id: 'q2', answer: 'allowed' })
     expect(await crateAnswers.answered('q2', never)).toBe(true)

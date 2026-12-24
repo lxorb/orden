@@ -2,48 +2,108 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
+use orden_base::wire::Wire;
 use orden_base::Held as _;
+use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
+use tauri::{AppHandle, Manager as _, Webview};
 
 use crate::engine::{engine, Page};
 
-fn told(kind: &str, tab: &str, mut said: Value) -> (String, Value) {
-    if let Some(id) = said.get("gone") {
-        return (format!("orden://web-{kind}-gone"), json!({ "tab": tab, "id": id }));
-    }
-    let mut asked = said["asked"].take();
-    asked["tab"] = tab.into();
-    (format!("orden://web-{kind}"), asked)
+const MENU: Wire<Asked<Menu>> = Wire::new("orden://web-menu");
+const DIALOG: Wire<Asked<Dialog>> = Wire::new("orden://web-dialog");
+const DIALOG_GONE: Wire<Gone> = Wire::new("orden://web-dialog-gone");
+const PERMISSION: Wire<Asked<Permission>> = Wire::new("orden://web-permission");
+const PERMISSION_GONE: Wire<Gone> = Wire::new("orden://web-permission-gone");
+pub enum Ask {
+    Menu(Menu),
+    Dialog(Dialog),
+    DialogGone(u64),
+    Permission(Permission),
+    PermissionGone(u64),
+}
+#[derive(Serialize)]
+struct Asked<T> {
+    tab: String,
+    #[serde(flatten)]
+    asked: T,
+}
+#[derive(Serialize)]
+struct Gone {
+    tab: String,
+    id: u64,
+}
+#[derive(Serialize)]
+pub struct Menu {
+    pub id: u64,
+    pub x: f64,
+    pub y: f64,
+    pub zoom: f64,
+    pub link: Option<String>,
+    pub image: Option<String>,
+    pub keys: bool,
+    pub items: Vec<MenuItem>,
+}
+#[derive(Serialize)]
+pub struct MenuItem {
+    pub command: i32,
+    pub label: String,
+    pub kind: &'static str,
+    pub enabled: bool,
+    pub checked: bool,
+    pub does: Option<&'static str>,
+    pub name: Option<&'static str>,
+    pub items: Vec<MenuItem>,
+}
+#[derive(Serialize)]
+pub struct Dialog {
+    pub id: u64,
+    pub kind: &'static str,
+    pub message: String,
+    pub default: Option<String>,
+    pub origin: Option<String>,
+    pub reload: bool,
+}
+#[derive(Serialize)]
+pub struct Permission {
+    pub id: u64,
+    pub origin: String,
+    pub asks: Vec<&'static str>,
 }
 pub fn asking(page: Page, app: &AppHandle, label: &str, window: &str) -> Page {
     let (app, label, window) = (app.clone(), label.to_owned(), window.to_owned());
     crate::engine::asks(
         page,
-        Arc::new(move |kind, said| {
-            let tab = crate::web_tabs::opened_for(&label).unwrap_or_default();
-            if let Some(asked) = said.get("asked") {
-                if crate::web_tabs::tab_of(&label).is_none() {
-                    return refused(kind, asked);
+        Arc::new(move |said| {
+            let tab = crate::web_tabs::opened_for(&label).unwrap_or_default().to_owned();
+            let is_tab = crate::web_tabs::tab_of(&label).is_some();
+            let takes = |kind| crate::web_page_ui::takes(&window, kind);
+            match said {
+                Ask::Menu(asked) => {
+                    is_tab
+                        && takes("menu")
+                        && MENU.tell(&app, &window, &Asked { tab, asked }).is_ok()
                 }
-                if !crate::web_page_ui::takes(&window, kind) {
-                    return false;
+                Ask::Dialog(asked) if !is_tab => engine().is_ok_and(|engine| {
+                    (engine.dialog_answer)(asked.id, asked.kind == "beforeunload", None)
+                }),
+                Ask::Dialog(asked) => {
+                    takes("dialog") && DIALOG.tell(&app, &window, &Asked { tab, asked }).is_ok()
+                }
+                Ask::Permission(asked) if !is_tab => {
+                    engine().is_ok_and(|engine| (engine.permission_answer)(asked.id, false))
+                }
+                Ask::Permission(asked) => {
+                    takes("permission")
+                        && PERMISSION.tell(&app, &window, &Asked { tab, asked }).is_ok()
+                }
+                Ask::DialogGone(id) => DIALOG_GONE.tell(&app, &window, &Gone { tab, id }).is_ok(),
+                Ask::PermissionGone(id) => {
+                    PERMISSION_GONE.tell(&app, &window, &Gone { tab, id }).is_ok()
                 }
             }
-            let (event, said) = told(kind, tab, said);
-            app.emit_to(&window, &event, said).is_ok()
         }),
     )
-}
-fn refused(kind: &str, asked: &Value) -> bool {
-    let (Ok(engine), Some(id)) = (engine(), asked["id"].as_u64()) else {
-        return false;
-    };
-    match kind {
-        "dialog" => (engine.dialog_answer)(id, asked["kind"] == "beforeunload", None),
-        "permission" => (engine.permission_answer)(id, false),
-        _ => false,
-    }
 }
 static SIGNING_IN: LazyLock<Mutex<HashMap<u64, (String, String)>>> = LazyLock::new(Mutex::default);
 static NEXT: AtomicU64 = AtomicU64::new(1 << 40);
@@ -76,16 +136,15 @@ fn asked_sign_in(page: &Webview, app: &AppHandle, window: &str, request: &str, p
     SIGNING_IN.held().insert(id, (page.label().to_owned(), request.to_owned()));
     let shown = tab.filter(|_| crate::web_page_ui::takes(window, "dialog")).is_some_and(|tab| {
         let challenge = &params["authChallenge"];
-        let asked = json!({
-            "id": id,
-            "kind": "sign-in",
-            "message": challenge["realm"].as_str().unwrap_or_default(),
-            "default": null,
-            "origin": challenge["origin"].as_str().filter(|one| !one.is_empty()),
-            "reload": false,
-        });
-        let (event, said) = told("dialog", &tab, json!({ "asked": asked }));
-        app.emit_to(window, &event, said).is_ok()
+        let asked = Dialog {
+            id,
+            kind: "sign-in",
+            message: challenge["realm"].as_str().unwrap_or_default().to_owned(),
+            default: None,
+            origin: challenge["origin"].as_str().filter(|one| !one.is_empty()).map(str::to_owned),
+            reload: false,
+        };
+        DIALOG.tell(app, window, &Asked { tab, asked }).is_ok()
     });
     if !shown {
         SIGNING_IN.held().remove(&id);
@@ -147,7 +206,7 @@ pub fn web_dialog_answer(
 }
 #[cfg(test)]
 mod tests {
-    use super::{signed_in, told};
+    use super::signed_in;
     use serde_json::json;
 
     #[test]
@@ -161,20 +220,5 @@ mod tests {
             json!({ "response": "CancelAuth" })
         );
         assert_eq!(signed_in(true, None, None), json!({ "response": "CancelAuth" }));
-    }
-    #[test]
-    fn what_a_page_asks_is_said_whole_with_its_tab_and_its_going_by_its_number() {
-        let asked = json!({ "id": 5, "origin": "https://a.example", "asks": ["camera"] });
-        assert_eq!(
-            told("permission", "t1", json!({ "asked": asked })),
-            (
-                "orden://web-permission".to_owned(),
-                json!({ "id": 5, "origin": "https://a.example", "asks": ["camera"], "tab": "t1" })
-            )
-        );
-        assert_eq!(
-            told("dialog", "t1", json!({ "gone": 4 })),
-            ("orden://web-dialog-gone".to_owned(), json!({ "tab": "t1", "id": 4 }))
-        );
     }
 }

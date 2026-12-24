@@ -324,7 +324,7 @@ class Themes {
   async reload({ atLaunch = false } = {}) {
     let found: ThemeFile[]
     try {
-      found = await invoke<ThemeFile[]>('list_themes')
+      found = await invoke('list_themes')
     } catch (error) {
       log('warn', `themes: could not list the folder: ${String(error)}`)
       await this.loadCustom()
@@ -422,7 +422,7 @@ class Themes {
     const stem = look.theme.startsWith(FILE) ? look.theme.slice(FILE.length) : ''
     if (!look.css || !stem) return this.keptId
     try {
-      await invoke<string>('write_theme', { id: stem, css: look.css })
+      await invoke('write_theme', { id: stem, css: look.css })
       await this.reload()
     } catch (error) {
       log('warn', `themes: could not keep ${stem} from the account: ${String(error)}`)

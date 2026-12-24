@@ -19,11 +19,7 @@ export async function importDocument(): Promise<{
     ],
   })
   if (typeof picked !== 'string') return null
-  const { markdown, leftOut, pictures } = await invoke<{
-    markdown: string
-    leftOut: string | null
-    pictures: PandocPicture[]
-  }>('import_document', { path: picked })
+  const { markdown, leftOut, pictures } = await invoke('import_document', { path: picked })
   if (leftOut) busy.failed(leftOut)
   const last = picked.split(/[\\/]/).pop()
   const name = last === undefined ? 'Imported' : stemOf(last)

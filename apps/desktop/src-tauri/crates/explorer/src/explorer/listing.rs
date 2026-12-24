@@ -129,9 +129,23 @@ pub async fn explorer_list(app: AppHandle, path: String) -> Result<Listing, Stri
     })
     .await
 }
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlaceKind {
+    Home,
+    Desktop,
+    Documents,
+    Downloads,
+    Pictures,
+    Music,
+    Videos,
+    Spaces,
+    Root,
+    Disk,
+}
 #[derive(Serialize)]
 pub struct Place {
-    pub kind: &'static str,
+    pub kind: PlaceKind,
     pub path: String,
     pub name: Option<String>,
 }
@@ -140,14 +154,14 @@ pub async fn explorer_places(app: AppHandle) -> Vec<Place> {
     orden_base::lane::off_the_runtime(move || -> Vec<Place> {
         let paths = app.path();
         let mut out: Vec<Place> = [
-            ("home", paths.home_dir().ok()),
-            ("desktop", paths.desktop_dir().ok()),
-            ("documents", paths.document_dir().ok()),
-            ("downloads", paths.download_dir().ok()),
-            ("pictures", paths.picture_dir().ok()),
-            ("music", paths.audio_dir().ok()),
-            ("videos", paths.video_dir().ok()),
-            ("spaces", orden_base::paths::spaces_dir(&app).ok()),
+            (PlaceKind::Home, paths.home_dir().ok()),
+            (PlaceKind::Desktop, paths.desktop_dir().ok()),
+            (PlaceKind::Documents, paths.document_dir().ok()),
+            (PlaceKind::Downloads, paths.download_dir().ok()),
+            (PlaceKind::Pictures, paths.picture_dir().ok()),
+            (PlaceKind::Music, paths.audio_dir().ok()),
+            (PlaceKind::Videos, paths.video_dir().ok()),
+            (PlaceKind::Spaces, orden_base::paths::spaces_dir(&app).ok()),
         ]
         .into_iter()
         .filter_map(|(kind, path)| {
@@ -156,11 +170,11 @@ pub async fn explorer_places(app: AppHandle) -> Vec<Place> {
         })
         .collect();
         if cfg!(unix) {
-            out.push(Place { kind: "root", path: "/".to_owned(), name: None });
+            out.push(Place { kind: PlaceKind::Root, path: "/".to_owned(), name: None });
         }
         out.extend(disks().into_iter().map(|path| {
             Place {
-                kind: "disk",
+                kind: PlaceKind::Disk,
                 name: path
                     .file_name()
                     .map(|one| one.to_string_lossy().into_owned())

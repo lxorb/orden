@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
 const api = await import('../src/api')
@@ -41,11 +39,6 @@ describe('moving a note', () => {
     const { movedPath } = await api.automationMoving()
     expect(movedPath('Plan.md', 'Work/Later')).toBe('Work/Later.md')
   })
-})
-test('an agent is heard on the event the crate emits on', () => {
-  const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8')
-  const event = /const EVENT: &str = "([^"]+)";/.exec(read('../../../../src-tauri/crates/agents/src/shell.rs'))?.[1]
-  expect(read('../src/agent-events.ts')).toContain(`listen<AgentEvent>('${event}',`)
 })
 const ruleAt = (sites: Record<string, string>, host: string) => api.siteRule(sites, api.siteNamed(host))?.rule ?? null
 test('the narrowest site says the rule, and of two spellings of one site the stricter, in any order', () => {

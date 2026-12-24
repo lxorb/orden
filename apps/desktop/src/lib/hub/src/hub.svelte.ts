@@ -182,7 +182,7 @@ export async function deviceId(): Promise<string> {
 }
 async function deviceName(): Promise<string> {
   if (isDesktop) {
-    const named = await invoke<unknown>('device_name').catch(() => null)
+    const named = await invoke('device_name').catch(() => null)
     if (typeof named === 'string' && named.trim()) return named.trim()
   }
   return (await engine()?.name()) ?? ''

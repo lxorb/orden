@@ -62,7 +62,7 @@ export async function writeBytes(path: string, bytes: Uint8Array, was: Was | 'pi
   })
 }
 export async function writeFresh(path: string, bytes: Uint8Array, fresh = path): Promise<string> {
-  const made = landedAt(fresh, await invoke<unknown>('write_bytes', { path, bytes, fresh, taken: 'next' }))
+  const made = landedAt(fresh, await invoke('write_bytes', { path, bytes, fresh, taken: 'next' }))
   if (made === null) throw new Error(`${path} was not made`)
   await links.cameBack(made, false)
   await heard()?.made(made)
@@ -83,7 +83,7 @@ const EDITED_IN_PLACE = /\.(md|markdown|mdown|mkd|canvas|base|pages|url|webloc|c
 export const editedInPlace = (name: string): boolean => EDITED_IN_PLACE.test(name.trim())
 export async function saveAsset(notePath: string, folder: string, name: string, bytes: Uint8Array): Promise<string> {
   const fresh = editedInPlace(name)
-  const relative = await invoke<string>('save_asset', { notePath, folder, name, fresh, bytes })
+  const relative = await invoke('save_asset', { notePath, folder, name, fresh, bytes })
   await heard()?.made(foldedPath(joinPath(folderOf(notePath), relative)))
   return relative
 }

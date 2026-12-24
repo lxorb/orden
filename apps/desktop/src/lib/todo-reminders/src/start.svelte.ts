@@ -39,13 +39,13 @@ const host: Host = {
       return false
     }
     const reminders = plan.map((one) => ({ ...one, tomorrow: untilTomorrow(one.at) }))
-    return invoke<boolean>('reminders_set', { reminders, words: WORDS })
+    return invoke('reminders_set', { reminders, words: WORDS })
   },
   show: (one) => notify(one.title, one.body, `todo-reminder-${one.id}`, showTodos),
   later,
 }
 export async function answerPresses(): Promise<void> {
-  const said = await invoke<unknown>('reminders_taken').catch(() => [])
+  const said = await invoke('reminders_taken').catch(() => [])
   const presses = Array.isArray(said) ? (said as { act?: unknown; path?: unknown; hash?: unknown }[]) : []
   for (const { act, path, hash } of presses) {
     if (typeof path !== 'string' || !path) continue

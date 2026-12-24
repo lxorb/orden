@@ -1,116 +1,34 @@
 import type { Listed, SpaceChange, SpaceNews } from '@orden/contracts'
 import { Channel, invoke } from './native'
+import type { News, SpaceWatchListing } from './wires'
 
 export type { Listed, SpaceChange, SpaceNews }
-export function watchSpaces(roots: readonly string[], heard: (news: SpaceNews) => void): Promise<void> {
-  const news = new Channel<unknown>()
-  news.onmessage = (message) => {
-    const checked = newsOf(message)
-    if (checked) heard(checked)
-    else console.error('the space watcher said something odd', message)
-  }
-  return invoke('space_watch', { roots, news })
+function hearing(heard: (news: SpaceNews) => void): Channel<News> {
+  const news = new Channel<News>()
+  news.onmessage = heard
+  return news
 }
-export function scanSpace(root: string): Promise<Listed[]> {
-  return scanned('space_scan', root)
-}
-function scanned(command: string, root: string): Promise<Listed[]> {
+export const watchSpaces = (roots: readonly string[], heard: (news: SpaceNews) => void): Promise<void> =>
+  invoke('space_watch', { roots, news: hearing(heard) })
+export const watchWorking = (root: string, heard: (news: SpaceNews) => void): Promise<void> =>
+  invoke('working_watch', { root, news: hearing(heard) })
+function scanned(command: 'space_scan' | 'working_scan', root: string): Promise<Listed[]> {
   return new Promise((resolve, reject) => {
     const all: Listed[] = []
-    const listing = new Channel<unknown>()
-    listing.onmessage = (message) => {
-      const chunk = listingOf(message)
-      if (!chunk) {
-        reject(new Error('the space listing said something odd'))
-        return
-      }
-      all.push(...chunk.listed)
-      if (chunk.done) resolve(all)
+    const listing = new Channel<SpaceWatchListing>()
+    listing.onmessage = ({ listed, done }) => {
+      all.push(...listed)
+      if (done) resolve(all)
     }
     invoke(command, { root, listing }).catch(reject)
   })
 }
-export function watchWorking(root: string, heard: (news: SpaceNews) => void): Promise<void> {
-  const news = new Channel<unknown>()
-  news.onmessage = (message) => {
-    const checked = newsOf(message)
-    if (checked) heard(checked)
-  }
-  return invoke('working_watch', { root, news })
-}
+export const scanSpace = (root: string): Promise<Listed[]> => scanned('space_scan', root)
 export function unwatchWorking(root: string): Promise<void> {
   return invoke('working_unwatch', { root })
 }
-export function scanWorking(root: string): Promise<Listed[]> {
-  return scanned('working_scan', root)
-}
-export async function fileIdentity(path: string): Promise<string | null> {
-  const id: unknown = await invoke('file_identity', { path })
-  return typeof id === 'string' ? id : null
-}
-type Loose = Record<string, unknown>
-const record = (value: unknown): value is Loose => typeof value === 'object' && value !== null
-const whole = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
-const identity = (value: unknown): value is string | null => value === null || typeof value === 'string'
-function listedOf(value: unknown): Listed | null {
-  if (!record(value)) return null
-  const { path, dir, size, mtime, id } = value
-  if (typeof path !== 'string' || typeof dir !== 'boolean' || !whole(size) || !whole(mtime)) {
-    return null
-  }
-  if (!identity(id)) return null
-  return {
-    path,
-    dir,
-    size,
-    mtime,
-    ...(typeof value.mark === 'string' ? { mark: value.mark } : {}),
-    id,
-    ...(value.unlisted === true ? { unlisted: true } : {}),
-    ...(typeof value.drive === 'string' ? { drive: value.drive } : {}),
-  }
-}
-function changeOf(value: unknown): SpaceChange | null {
-  if (!record(value)) return null
-  switch (value.kind) {
-    case 'created':
-    case 'modified': {
-      const listed = listedOf(value)
-      return listed && { kind: value.kind, ...listed }
-    }
-    case 'renamed': {
-      const listed = listedOf(value)
-      return listed && typeof value.from === 'string' ? { kind: 'renamed', from: value.from, ...listed } : null
-    }
-    case 'removed': {
-      const { path, dir, id } = value
-      return typeof path === 'string' && typeof dir === 'boolean' && identity(id)
-        ? { kind: 'removed', path, dir, id }
-        : null
-    }
-    default:
-      return null
-  }
-}
-export function newsOf(value: unknown): SpaceNews | null {
-  if (!record(value)) return null
-  const { root, changes, scan, gone, unwatched } = value
-  if (typeof root !== 'string' || !Array.isArray(changes)) return null
-  if (typeof scan !== 'boolean' || typeof gone !== 'boolean') return null
-  const checked = changes.map(changeOf)
-  if (checked.some((one) => one === null)) return null
-  const news: SpaceNews = { root, changes: checked as SpaceChange[], scan, gone }
-  if (unwatched === 'folders' || unwatched === 'limit') news.unwatched = unwatched
-  return news
-}
-export function listingOf(value: unknown): { listed: Listed[]; done: boolean } | null {
-  if (!record(value) || !Array.isArray(value.listed) || typeof value.done !== 'boolean') {
-    return null
-  }
-  const listed = value.listed.map(listedOf)
-  if (listed.some((one) => one === null)) return null
-  return { listed: listed as Listed[], done: value.done }
-}
+export const scanWorking = (root: string): Promise<Listed[]> => scanned('working_scan', root)
+export const fileIdentity = (path: string): Promise<string | null> => invoke('file_identity', { path })
 export function landedElsewhere(changes: readonly SpaceChange[]): Map<string, string> {
   const landed = new Map<string, string>()
   for (const one of changes) {

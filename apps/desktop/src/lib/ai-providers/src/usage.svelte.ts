@@ -41,7 +41,7 @@ class Usage {
     if (login === null) return
     if (!force && Date.now() - (this.asked.get(login) ?? -Infinity) < USAGE_EVERY) return
     this.asked.set(login, Date.now())
-    const said = await invoke<unknown>('ai_cli_usage', { tool: kind, home: nameIn(login) }).catch(() => undefined)
+    const said = await invoke('ai_cli_usage', { tool: kind, home: nameIn(login) }).catch(() => undefined)
     if (said === undefined) return
     this.weeks = { ...this.weeks, [login]: weeklyIn(kind, said) }
   }

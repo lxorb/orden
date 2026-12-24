@@ -1,8 +1,9 @@
 #![cfg_attr(not(windows), allow(dead_code))]
+use orden_base::wire::Wire;
 use serde::Serialize;
 
-const FINGERS: &str = "orden://touchpad";
-const PAN: &str = "orden://touchpad-pan";
+const FINGERS: Wire<Fingers> = Wire::new("orden://touchpad");
+const PAN: Wire<Pan> = Wire::new("orden://touchpad-pan");
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 struct Fingers {
     fingers: u32,
@@ -103,7 +104,7 @@ mod raw {
     use std::collections::HashMap;
     use std::sync::OnceLock;
 
-    use tauri::{AppHandle, Emitter};
+    use tauri::AppHandle;
     use windows::core::w;
     use windows::Win32::Devices::HumanInterfaceDevice::{
         HidP_GetCaps, HidP_GetLinkCollectionNodes, HidP_GetSpecificValueCaps, HidP_GetUsageValue,
@@ -276,10 +277,10 @@ mod raw {
             return;
         };
         if let Some(fingers) = told {
-            let _ = app.emit(FINGERS, Fingers { fingers });
+            let _ = FINGERS.tell_all(app, &Fingers { fingers });
         }
         for pan in pans {
-            let _ = app.emit(PAN, pan);
+            let _ = PAN.tell_all(app, &pan);
         }
     }
     fn shape_of(device: HANDLE) -> Option<Pad> {

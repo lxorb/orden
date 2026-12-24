@@ -2,25 +2,26 @@
   "name": "automation",
   "layer": "shell",
   "dependsOn": [
-    "contracts",
     "accounts",
     "agent-protocol",
     "commands",
+    "contracts",
+    "crate",
+    "documents",
+    "file-writes",
+    "link-index",
     "markdown",
+    "panes",
     "parting",
     "platform",
     "protect",
     "scan",
     "sharing",
     "sync-core",
+    "sync-store",
     "ui-kit",
     "web-backend",
     "windows",
-    "link-index",
-    "workspace",
-    "sync-store",
-    "documents",
-    "file-writes",
-    "panes"
+    "workspace"
   ]
 }

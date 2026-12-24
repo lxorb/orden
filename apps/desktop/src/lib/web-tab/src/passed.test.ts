@@ -12,18 +12,14 @@ vi.mock('../../ui-kit/src/api', () => ({
     },
   },
 }))
-const { answer, readAsk } = await import('./passed.svelte')
-test('Escape is one of the words a page can say, and nothing new besides', () => {
-  expect(readAsk({ tab: 'web-1', key: 'escape' })).toEqual({ tab: 'web-1', key: 'escape' })
-  expect(readAsk({ tab: 'web-1', key: 'fullscreen' })).toBeNull()
-})
-test('and it gives the screen back', () => {
-  answer('web-1', {} as never, 'escape')
+const { answer } = await import('./passed.svelte')
+test('Escape in a page gives the screen back', () => {
+  answer({ tab: 'web-1', key: 'escape' }, {} as never)
   expect(left.times).toBe(1)
 })
 test('but not a Mac window full screen with the app still on it, as a browser keeps it there', () => {
   left.hides = false
-  answer('web-1', {} as never, 'escape')
+  answer({ tab: 'web-1', key: 'escape' }, {} as never)
   expect(left.times).toBe(1)
   left.hides = true
 })
@@ -34,7 +30,7 @@ test('a store page asking to install opens the tab’s extensions, where it is s
     installed.push(link)
     return Promise.resolve(false)
   })
-  answer('web-2', { url: 'https://chromewebstore.google.com/detail/x/abc' } as never, 'install')
+  answer({ tab: 'web-2', key: 'install' }, { url: 'https://chromewebstore.google.com/detail/x/abc' } as never)
   await vi.waitFor(() => expect(installed).toEqual(['https://chromewebstore.google.com/detail/x/abc']))
   expect(extensions.shownIn).toBe('web-2')
 })

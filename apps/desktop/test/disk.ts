@@ -212,6 +212,8 @@ export class Disk {
         return !this.files.has(this.spelled(path) ?? '') && this.holdsUnder(path)
       case 'root_identity':
         return this.holdsUnder(path) ? this.drive : null
+      case 'web_downloads':
+        return []
       default:
         return undefined
     }

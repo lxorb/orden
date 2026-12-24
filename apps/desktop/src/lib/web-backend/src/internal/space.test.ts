@@ -30,6 +30,7 @@ vi.mock('./work', () => ({
 }))
 vi.mock('../../../crate/src/native', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => crate.invoke(command, args),
+  asked: (command: string, args?: Record<string, unknown>) => crate.invoke(command, args),
 }))
 const write = (path: string, content: string) => saved(webInvoke, path, content)
 const DISK = '/d/Desk'

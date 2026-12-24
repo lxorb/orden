@@ -113,7 +113,7 @@ interface SearchHit {
   tab?: string
   text: string
   ranges: { from: number; to: number }[]
-  bare?: true
+  bare?: boolean
   score?: number
 }
 export type SearchSort = 'relevance' | 'name' | 'modified' | 'created'

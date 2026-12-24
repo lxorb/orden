@@ -27,7 +27,7 @@ class Choices {
   }
   restore() {
     if (isDesktop) {
-      void invoke<boolean>('has_pandoc')
+      void invoke('has_pandoc')
         .catch(() => false)
         .then((found) => (this.pandoc = found))
     }
@@ -41,7 +41,7 @@ class Choices {
   }
   async loadSnippets() {
     if (!isNative) return
-    const raw = await invoke<string>('read_snippets').catch(() => '{}')
+    const raw = await invoke('read_snippets').catch(() => '{}')
     try {
       const parsed = JSON.parse(raw) as Record<string, unknown>
       const usable = Object.fromEntries(

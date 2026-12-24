@@ -5,7 +5,7 @@ import { folderPlan } from './folder'
 import { dayOf, type Meta } from './meta'
 import { Names, safeParts } from './names'
 import type { ImportPlan } from './plan'
-import { bytesFrom, lazily, sourceOf, type Source } from './sources'
+import { lazily, sourceOf, type Source } from './sources'
 import { lostLine } from './counted'
 
 interface AppleNote {
@@ -37,7 +37,7 @@ export function notesFault(error: unknown): { noAccess: boolean; said: string } 
   return { noAccess: false, said: message(error, 'Those notes could not be read.') }
 }
 export async function readMacNotes(): Promise<ImportPlan> {
-  return planFor(await invoke<AppleNotes>('read_apple_notes'))
+  return planFor(await invoke('read_apple_notes'))
 }
 export async function planFor(read: AppleNotes): Promise<ImportPlan> {
   const names = new Names()
@@ -51,7 +51,8 @@ export async function planFor(read: AppleNotes): Promise<ImportPlan> {
       meta: { date: dayOf(note.created), updated: dayOf(note.modified) },
     })
   }
-  for (const one of read.media) sources.push(lazily(one.path, () => bytesFrom('read_apple_media', { at: one.at })))
+  for (const one of read.media)
+    sources.push(lazily(one.path, async () => new Uint8Array(await invoke('read_apple_media', { at: one.at }))))
   const plan = await folderPlan(sources, {
     format: 'apple-notes',
     place: (source) => {

@@ -8,6 +8,7 @@ pub(crate) mod toast;
 #[cfg(windows)]
 mod toasts;
 
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::path::Path;
@@ -15,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter as _};
+use tauri::AppHandle;
 
 use link::Act;
 use orden_base::paths::config_dir;
@@ -66,7 +67,7 @@ pub struct Pressed {
     pub line: u32,
 }
 const ANSWERED_FOR_MS: i64 = 7 * 86_400_000;
-const PRESSED: &str = "orden://reminder";
+const PRESSED: Wire<()> = Wire::new("orden://reminder");
 static LAUNCHED_QUIETLY: AtomicBool = AtomicBool::new(false);
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Kept {
@@ -256,7 +257,7 @@ fn press(app: &AppHandle, act: Act, id: &str, nonce: Option<&str>) {
         }
     }
     if let Some(window) = orden_base::labels::host(app) {
-        let _ = app.emit_to(window.label(), PRESSED, ());
+        let _ = PRESSED.tell(app, window.label(), &());
     }
 }
 pub fn answer_link(app: &AppHandle, url: &str) -> bool {

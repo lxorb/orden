@@ -1,7 +1,8 @@
 import { identifier } from '../../platform/src/api'
-import { cancelJob, hearing, type Progress } from './commands'
+import type { Progress } from '../../crate/src/api'
+import { cancelJob, hearing } from './commands'
 
-interface Running extends Progress {
+interface Running extends Pick<Progress, 'bytes' | 'total'> {
   id: string
   label: string
   shown: boolean

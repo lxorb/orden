@@ -62,7 +62,7 @@ import { tagUnder } from '@orden/scan/search/tags'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { frontOf } from '@orden/markdown/front-matter'
 import { elsewhere } from './marks-elsewhere.svelte'
-import { type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
+import { needPort, type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, services } from './services'
 import { carried, filesByName, type Found, grouped, Told } from './told'
 
@@ -196,8 +196,8 @@ const webRead = ({ path, words, stamp }: NonNullable<SpaceLinks['webs']>[number]
   stamp,
 })
 const scanLinks = (root: string): Promise<SpaceLinks | null> =>
-  invoke<SpaceLinks | undefined>('scan_links', { root }).then(
-    (found) =>
+  invoke('scan_links', { root }).then(
+    (found: SpaceLinks | null) =>
       found
         ? {
             ...found,
@@ -456,7 +456,11 @@ class Links {
   }
   readonly websitesHere = $derived.by(
     (): ReadonlyMap<string, { address: string | null; favicon: string | null }> =>
-      new Map(this.notes.filter((one) => [one.favicon, one.address].some(Boolean)).map((one) => [one.path, one])),
+      new Map(
+        this.notes.flatMap(({ path, favicon = null, address = null }) =>
+          favicon || address ? [[path, { address, favicon }]] : [],
+        ),
+      ),
   )
   readonly websiteNotes = $derived.by(() => this.notes.some((one) => !!one.url))
   clear() {
@@ -1217,7 +1221,9 @@ async function missingOf(told: Told, root: string, found: readonly string[]) {
   return Promise.all(missing.map(async (path) => ({ path, left: await onDisk(insideSpace(root, path)) })))
 }
 async function listedIn(root: string): Promise<OnDisk<Marked>[] | null> {
-  const asked = isNative ? stampedIn(root) : invoke<OnDisk<Marked>[] | null>('list_stamps', { root })
+  const asked = isNative
+    ? stampedIn(root)
+    : needPort('backend.web').invoke<OnDisk<Marked>[] | null>('list_stamps', { root })
   const all = await asked.catch(() => null)
   return (
     all?.flatMap((one) => {
@@ -1261,7 +1267,7 @@ async function stampOf(path: string, content: string): Promise<Stamp | null> {
   const read = await readDisk('file_stamp', { path }).catch(() => null)
   if (read?.kind !== 'there') return null
   const { modified: mtime, created } = read.value
-  return { size: bytesOf(content), mtime, ctime: created ?? mtime }
+  return { size: bytesOf(content), mtime, ctime: created }
 }
 const isBeside = (path: string): boolean => !isMarkdownPath(path) && !path.endsWith(PDF_SIDECAR)
 export const nothing = () => Promise.resolve(null)

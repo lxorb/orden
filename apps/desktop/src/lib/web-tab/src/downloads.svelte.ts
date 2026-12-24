@@ -1,37 +1,9 @@
 import { pressLoaded } from '@orden/contracts'
+import type { DownloadsDownload } from '../../crate/src/api'
 import { downloadStarted } from '../../downloads/src/api'
-import { invoke, isRecord, isString, opensFromOutside } from '../../platform/src/api'
+import { invoke, opensFromOutside } from '../../platform/src/api'
 
-type DownloadState = 'going' | 'done' | 'failed' | 'cancelled'
-export interface Download {
-  id: number
-  tab: string
-  url: string
-  name: string
-  path: string
-  state: DownloadState
-  received: number
-  total: number | null
-}
-const STATES: readonly DownloadState[] = ['going', 'done', 'failed', 'cancelled']
-export function readDownload(said: unknown): Download | null {
-  if (!isRecord(said)) return null
-  const { id, tab, url, name, path } = said
-  const state = STATES.find((one) => one === said.state)
-  if (typeof id !== 'number' || !isString(tab) || !isString(url) || !isString(name) || !isString(path) || !state) {
-    return null
-  }
-  return {
-    id,
-    tab,
-    url,
-    name,
-    path,
-    state,
-    received: typeof said.received === 'number' ? said.received : 0,
-    total: typeof said.total === 'number' && said.total > 0 ? said.total : null,
-  }
-}
+export type Download = DownloadsDownload
 export function merged(list: readonly Download[], one: Download): Download[] {
   if (one.state === 'cancelled') return list.filter((each) => each.id !== one.id)
   if (!list.some((each) => each.id === one.id)) return [...list, one]
@@ -62,9 +34,8 @@ class Downloads {
     return fresh
   }
   async load(): Promise<void> {
-    const earlier = await invoke<unknown[]>('web_downloads').catch(() => [])
-    const read = (Array.isArray(earlier) ? earlier : []).map(readDownload).filter((one) => one !== null)
-    this.list = read
+    const earlier = await invoke('web_downloads').catch(() => [])
+    this.list = earlier
       .reduce((list, one) => (list.some((each) => each.id === one.id) ? list : [...list, one]), this.list)
       .sort((one, other) => one.id - other.id)
   }

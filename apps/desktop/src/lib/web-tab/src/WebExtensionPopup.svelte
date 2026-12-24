@@ -28,10 +28,10 @@
   onMount(() => {
     let gone = false
     let unlisten: (() => void) | null = null
-    void import('@tauri-apps/api/event')
-      .then(({ listen }) =>
-        listen<unknown>('orden://extension-popup', ({ payload }) => {
-          size = extensions.heardPopup(popped, payload) ?? size
+    void import('../../windows/src/api')
+      .then(({ hearHere }) =>
+        hearHere('orden://extension-popup', (said) => {
+          size = extensions.heardPopup(popped, said) ?? size
         }),
       )
       .then((stop) => {

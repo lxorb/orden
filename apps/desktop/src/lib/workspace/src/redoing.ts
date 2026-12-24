@@ -59,7 +59,7 @@ async function again(ws: DoesAgain, action: Inside): Promise<void> {
       break
     case 'create': {
       if (action.folder) {
-        const path = await invoke<string>('fresh_folder', { path: action.path })
+        const path = await invoke('fresh_folder', { path: action.path })
         await ws.fileCame(path, 'folder', null)
         ws.undone.record({ kind: 'create', path, folder: true })
         break

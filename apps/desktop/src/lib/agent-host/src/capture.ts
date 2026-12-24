@@ -8,7 +8,7 @@ import { choices } from '../../modes/src/api'
 import { paperInches } from '../../files-out/src/api'
 import { fromBase64, invoke, isPicturePath } from '../../platform/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
-import { CAPTURE_AS, type CaptureAs, type Captured, type Overview } from '../../agent-protocol/src/api'
+import { CAPTURE_AS, type CaptureAs, type Captured } from '../../agent-protocol/src/api'
 import {
   askCrate,
   type Call,
@@ -66,7 +66,7 @@ async function pageIn(call: Call, tab: string, shape: Shape): Promise<Page> {
   }
   needScope(call, 'browser', 'an agent tab')
   if (shape !== 'link') return captured(call, tab, shape)
-  const state = await invoke<Overview>('agents_state').catch(() => null)
+  const state = await invoke('agents_state').catch(() => null)
   const own = state?.tabs.find(([agent, one]) => agent === call.caller.agent?.id && one.id === tab)
   if (!own) throw new Refused('no_such_tab', `there is no tab ${tab}: browser_tabs lists them`)
   return { url: own[1].url, title: own[1].title, html: '', file: null }
@@ -88,13 +88,15 @@ async function readersPage(call: Call, tab: string, shape: CaptureAs, known: Pag
   }
 }
 async function captured(call: Call, tab: string, shape: CaptureAs): Promise<Page> {
-  const read = await askCrate('agents_capture', {
-    by: signedBy(call.caller),
-    tab,
-    shape,
-    fullPage: flag(call, 'full_page'),
-    page: paperInches(choices.page),
-  })
+  const read = await askCrate(
+    invoke('agents_capture', {
+      by: signedBy(call.caller),
+      tab,
+      shape,
+      fullPage: flag(call, 'full_page'),
+      page: paperInches(choices.page),
+    }),
+  )
   const page = pageOf(read, shape)
   if (shape !== 'clip' && !page.file) throw new Refused('failed', 'the engine answered nothing')
   return page

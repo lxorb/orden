@@ -12,7 +12,6 @@ import {
 import { adrift, pressedThrough } from './adrift'
 import { POINTING } from './trap'
 
-export const IN_PAGE = 'orden://keyboard-in-page'
 const LEAVING = 300
 const DRAGGED = new Set(['insertFromDrop', 'deleteByDrag'])
 const LAYERS = '.orden-screen, .orden-layer, .orden-bubble'
@@ -58,7 +57,7 @@ class KeyboardHome {
     if (isDesktop) {
       void invoke('keyboard_watch').catch(() => undefined)
       void import('../../windows/src/api')
-        .then(({ hearHere }) => hearHere(IN_PAGE, () => void this.went()))
+        .then(({ hearHere }) => hearHere('orden://keyboard-in-page', () => void this.went()))
         .catch(() => undefined)
     }
   }
@@ -120,7 +119,7 @@ class KeyboardHome {
   }
   private async went() {
     const moves = this.moves
-    if (!(await invoke<boolean>('keyboard_went').catch(() => false))) return
+    if (!(await invoke('keyboard_went').catch(() => false))) return
     if (moves === this.moves) this.release()
   }
   private release() {

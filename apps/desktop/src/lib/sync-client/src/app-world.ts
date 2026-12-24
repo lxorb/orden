@@ -24,7 +24,7 @@ import {
   writeBytesOver,
 } from '../../platform/src/api'
 import { ancestry } from '../../sync-mirror/src/api'
-import { keptMounts } from '../../web-backend/src/api'
+import { keptMounts, webInvoke } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
 import { isBaseTarget } from '@orden/markdown/links'
 import { holderOf } from '@orden/markdown/pages'
@@ -50,13 +50,7 @@ function parentOf(path: string): string {
   return at > 0 ? path.slice(0, at) : path
 }
 const raw = () => (isNative() ? {} : { raw: true })
-const standing = (path: string): Promise<Standing> =>
-  isNative()
-    ? onDisk(path)
-    : invoke<unknown>('path_exists', { path, ...raw() }).then(
-        (there) => (there === true ? 'there' : 'gone'),
-        () => 'unread',
-      )
+const standing = (path: string): Promise<Standing> => onDisk(path, !isNative())
 const thereOrUnsure = async (path: string): Promise<boolean> =>
   isNative() ? fileThere(path) : (await standing(path)) !== 'gone'
 async function look(path: string): Promise<Read> {
@@ -127,7 +121,7 @@ function diskOf(telling: Telling): Disk {
       await acting(
         path,
         async () => {
-          const left = await answered([path], () => invoke<'filled' | null>('remove_empty_folder', { path }))
+          const left = await answered([path], () => invoke('remove_empty_folder', { path }))
           if (left === 'filled') throw new ChangedSince(path)
         },
         () => telling.gone(path, 'folder'),
@@ -143,7 +137,7 @@ function diskOf(telling: Telling): Disk {
   }
 }
 export const lettingGo = {
-  drop: (path: string) => invoke('let_go_note', { path }).then(() => undefined),
+  drop: (path: string) => webInvoke<undefined>('let_go_note', { path }),
 }
 interface Listed {
   path: string
@@ -152,18 +146,13 @@ interface Listed {
   children?: Listed[]
 }
 async function folder(path: string): Promise<boolean> {
-  const tree = await invoke<Listed>('read_tree', { root: path, options: { showHidden: true }, ...raw() }).catch(
-    () => null,
-  )
+  const tree = await invoke('read_tree', { root: path, options: { showHidden: true }, ...raw() }).catch(() => null)
   if (!tree || tree.unlisted || !tree.is_dir) return false
-  if (isNative() || tree.children?.length) return true
-  return invoke<unknown>('path_exists', { path: joinPath(path, '.keep'), raw: true }).then(
-    (there) => there === true,
-    () => false,
-  )
+  if (isNative() || tree.children.length) return true
+  return (await standing(joinPath(path, '.keep'))) === 'there'
 }
 async function holds(folder: string): Promise<readonly string[] | null> {
-  const tree = await invoke<Listed>('read_tree', {
+  const tree = await invoke('read_tree', {
     root: folder,
     options: { showHidden: true, papers: true, every: true },
     ...raw(),
@@ -196,7 +185,7 @@ async function listedAll(root: string): Promise<InList[] | null> {
       return path === null ? [] : [{ path, dir: one.dir, unlisted: one.unlisted }]
     })
   }
-  const tree = await invoke<Listed>('read_tree', {
+  const tree = await invoke('read_tree', {
     root,
     options: { showHidden: false, papers: true },
     ...raw(),

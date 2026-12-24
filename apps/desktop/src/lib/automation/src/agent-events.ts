@@ -19,13 +19,13 @@ function verdictOf(id: string): Verdict {
   return one
 }
 const listening = door(async () => {
-  const { listen } = await import('@tauri-apps/api/event')
-  return listen<AgentEvent>('orden://agent', ({ payload }) => {
-    if (payload.kind === 'answered') {
-      const { id, answer } = payload.approval
+  const { hearHere } = await import('../../windows/src/api')
+  return hearHere('orden://agent', (said) => {
+    if (said.kind === 'answered') {
+      const { id, answer } = said.approval
       verdictOf(id).say(answer === 'allowed' || answer === 'done')
     }
-    heard.dispatchEvent(new CustomEvent('agent', { detail: payload }))
+    heard.dispatchEvent(new CustomEvent('agent', { detail: said satisfies AgentEvent }))
   })
 })
 export async function hearAgents(on: (event: AgentEvent) => void): Promise<() => void> {

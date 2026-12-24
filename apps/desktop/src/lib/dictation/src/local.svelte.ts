@@ -25,7 +25,7 @@ class Local {
     pace === null ? null : String(pace),
   )
   private readonly read = door(async () => {
-    this.machine = await invoke<Machine>('dictation_local')
+    this.machine = await invoke('dictation_local')
   })
   ask(): Promise<void> {
     return isDesktop ? this.read().catch(() => undefined) : Promise.resolve()
@@ -68,7 +68,7 @@ class Local {
     this.pace = null
   }
   async open(): Promise<void> {
-    const opened = await invoke<{ pace: number }>('dictation_local_open')
+    const opened = await invoke('dictation_local_open')
     this.pace = opened.pace
   }
 }

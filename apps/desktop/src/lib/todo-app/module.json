@@ -2,16 +2,17 @@
   "name": "todo-app",
   "layer": "features",
   "dependsOn": [
-    "contracts",
     "accounts",
+    "contracts",
+    "crate",
     "mascot",
+    "phone-app",
     "phone-kit",
     "platform",
+    "share-sheet",
     "tasks-model",
     "tasks-views",
     "ui-controls",
-    "ui-kit",
-    "share-sheet",
-    "phone-app"
+    "ui-kit"
   ]
 }

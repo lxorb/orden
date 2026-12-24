@@ -1,4 +1,5 @@
 import { needPort, untilLoaded } from '@orden/contracts'
+import type { Invoke } from '../../crate/src/api'
 import { assetPlace, placedAsset } from './asset-route'
 
 interface Host {
@@ -30,16 +31,17 @@ export const internal: {
   file: ((path: string) => string | null) | null
 } = { routed: null, file: null }
 const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space'])
-export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  if (!isNative) return needPort('backend.web').invoke<T>(command, args)
+export const invoke: Invoke = async (command, ...sent) => {
+  const args = sent[0] as Record<string, unknown> | undefined
+  if (!isNative) return needPort('backend.web').invoke(command, args)
   if (internal.routed?.(command, args) || (isDesktop && SPACE_COMMANDS.has(command))) {
-    return needPort('backend.internal').invoke<T>(command, args)
+    return needPort('backend.internal').invoke(command, args)
   }
   const call = ++calls
   asking.set(call, { command, at: performance.now() })
   try {
     const { invoke } = await import('../../crate/src/api')
-    return await invoke<T>(command, args)
+    return await invoke(command, ...sent)
   } finally {
     asking.delete(call)
   }
@@ -96,8 +98,8 @@ export async function currentWindow(): Promise<WindowLike> {
   if (!isNative) return browserWindow
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   return Object.assign(Object.create(getCurrentWindow()) as WindowLike, {
-    setFullscreen: (on: boolean) => invoke<undefined>('window_fullscreen', { on }),
-    isFullscreen: () => invoke<boolean>('window_is_fullscreen'),
+    setFullscreen: (on: boolean) => invoke('window_fullscreen', { on }),
+    isFullscreen: () => invoke('window_is_fullscreen'),
   })
 }
 function numbered(label: string | undefined): number | null {

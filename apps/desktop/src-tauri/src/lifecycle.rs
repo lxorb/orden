@@ -1,6 +1,7 @@
 use orden_base::watched::Watched;
+use orden_base::wire::Wire;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, ExitRequestApi, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, ExitRequestApi, Manager, RunEvent, WindowEvent};
 
 use crate::launch;
 use orden_base::labels::document_windows;
@@ -8,8 +9,8 @@ use stage::{Quit, Stage, Then};
 
 mod stage;
 
-const QUIT: &str = "orden://quit";
-const UPDATE_SETTLE: &str = "orden://update-settle";
+const QUIT: Wire<()> = Wire::new("orden://quit");
+const UPDATE_SETTLE: Wire<()> = Wire::new("orden://update-settle");
 const SETTLE_WAIT: Duration = Duration::from_secs(10);
 const QUIT_WITHIN: Duration = Duration::from_secs(10);
 const INSTALL_WITHIN: Duration = Duration::from_secs(600);
@@ -143,7 +144,7 @@ pub fn before_installer(app: &AppHandle) {
 fn settle(app: &AppHandle, windows: &[String]) -> bool {
     change(app, |quit| quit.unsettled = windows.iter().cloned().collect());
     for label in windows {
-        let _ = app.emit_to(label.as_str(), UPDATE_SETTLE, ());
+        let _ = UPDATE_SETTLE.tell(app, label, &());
     }
     state(app).until(SETTLE_WAIT, |quit| quit.unsettled.is_empty())
 }
@@ -181,7 +182,7 @@ fn quit_and(app: &AppHandle, then: Then) {
         let (app, going) = (app.clone(), window.clone());
         let ask = move || {
             if listening {
-                let _ = app.emit_to(label.as_str(), QUIT, ());
+                let _ = QUIT.tell(&app, &label, &());
             } else {
                 let _ = going.destroy();
             }
@@ -216,14 +217,14 @@ mod asked_to_quit {
     use objc2_foundation::{NSDate, NSString};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::OnceLock;
-    use tauri::{AppHandle, Emitter as _};
+    use tauri::AppHandle;
 
     static APP: OnceLock<AppHandle> = OnceLock::new();
     const CANCEL: usize = 0;
     const NOW: usize = 1;
     const LATER: usize = 2;
     const HOLD: f64 = 1.0;
-    const QUIT_HOLD: &str = "orden://quit-hold";
+    const QUIT_HOLD: orden_base::wire::Wire<()> = orden_base::wire::Wire::new("orden://quit-hold");
     static WAITING: AtomicBool = AtomicBool::new(false);
     type ShouldTerminate = extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> usize;
     #[allow(
@@ -307,7 +308,7 @@ mod asked_to_quit {
         if let Some(window) =
             orden_base::labels::document_windows(app).into_iter().find(orden_base::labels::in_front)
         {
-            let _ = app.emit_to(window.label(), QUIT_HOLD, ());
+            let _ = QUIT_HOLD.tell(app, window.label(), &());
         }
     }
     pub fn answer(app: &AppHandle, yes: bool) -> bool {

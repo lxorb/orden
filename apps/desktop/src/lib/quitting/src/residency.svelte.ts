@@ -6,7 +6,7 @@ export const hasTray = isDesktop && ['windows', 'macos'].includes(platform())
 function choiceOf(text: string | null): Choice {
   return text === 'on' || text === 'off' ? text : 'auto'
 }
-const hide = (): Promise<boolean> => invoke<boolean>('agents_hold', { hide: true }).catch(() => false)
+const hide = (): Promise<boolean> => invoke('agents_hold', { hide: true }).catch(() => false)
 class Residency {
   readonly #kept = new KeptText('orden.tray', choiceOf)
   #chats = $state(false)

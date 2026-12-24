@@ -59,7 +59,7 @@ function readFrame(win: Window): PageSaid {
 async function asked(tab: string): Promise<PageSaid | null> {
   if (isDesktop) {
     return Promise.race([
-      invoke<PageSaid>('web_tint', { tab }).catch(() => null),
+      invoke('web_tint', { tab }).catch(() => null),
       new Promise<null>((go) => setTimeout(() => go(null), ANSWERS)),
     ])
   }

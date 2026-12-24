@@ -19,11 +19,10 @@ export async function guardClose(quitting: () => Promise<Quitting>): Promise<voi
   const window = await currentWindow()
   await window.onCloseRequested((event) => void onClose(event, window))
   if (isDesktop) {
-    const { getCurrentWindow } = await import('@tauri-apps/api/window')
-    const own = getCurrentWindow()
-    await own.listen('orden://quit', () => void quit(window))
-    await own.listen('orden://update-settle', () => void settledForInstaller())
-    await own.listen('orden://quit-hold', () => void (async () => (await quitting()).holdToQuit())())
+    const { hearHere } = await import('../../windows/src/api')
+    await hearHere('orden://quit', () => void quit(window))
+    await hearHere('orden://update-settle', () => void settledForInstaller())
+    await hearHere('orden://quit-hold', () => void (async () => (await quitting()).holdToQuit())())
   }
 }
 interface Closing {

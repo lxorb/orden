@@ -17,7 +17,7 @@ test.each([
         },
       }),
     )
-    const answered = send('web_zoom')
+    const answered = send('web_zoom', { tab: 'a', factor: 1 })
     expect(sent).toEqual(process.env.ORDEN_COMMAND_TURNS ? [] : ['web_zoom'])
     await answered
     expect(sent).toEqual(['web_zoom'])

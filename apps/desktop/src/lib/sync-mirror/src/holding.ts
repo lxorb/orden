@@ -15,6 +15,6 @@ export async function mirrorHolds(mirror: Mirror, relative: string, path: string
   if (!file) return false
   if (how.modified !== undefined && how.modified === file.modified) return true
   if (how.budget) return false
-  const bytes = await invokeArriving<ArrayBuffer>('read_file', { path }).catch(() => null)
+  const bytes = await invokeArriving('read_file', { path }).catch(() => null)
   return bytes !== null && (await sha256(bytes)) === file.hash
 }

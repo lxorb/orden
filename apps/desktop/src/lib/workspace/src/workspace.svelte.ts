@@ -2236,7 +2236,7 @@ class Workspace {
     try {
       tree =
         (await ahead.treeAhead(root, this.treeOptions)) ??
-        (await invoke<Entry>('read_tree', { root, options: this.treeOptions }))
+        (await invoke('read_tree', { root, options: this.treeOptions }))
     } catch {
       tree = null
     }
@@ -2898,7 +2898,7 @@ class Workspace {
     const bytes =
       note.path === null
         ? new TextEncoder().encode(note.text)
-        : await invoke<ArrayBuffer>('read_file', { path: note.path }).catch(() => null)
+        : await invoke('read_file', { path: note.path }).catch(() => null)
     if (bytes !== null) await this.bringIn([new File([bytes], name)], intoFolder)
   }
   async asksOwnCopy(names: readonly string[]): Promise<boolean> {
@@ -2939,7 +2939,7 @@ class Workspace {
     return wrote
   }
   samePdfIn(from: string, root: string): Promise<string | null> {
-    return invoke<string | null>('same_pdf', { from, space: root }).catch(() => null)
+    return invoke('same_pdf', { from, space: root }).catch(() => null)
   }
   async draftPdf(from: string): Promise<void> {
     const open = await (await services().pdfPages()).draftPdf(this, from)

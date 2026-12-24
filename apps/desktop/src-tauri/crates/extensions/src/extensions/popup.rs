@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -9,8 +10,8 @@ use orden_web::web_tabs;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{
-    AppHandle, Emitter as _, LogicalSize, Manager as _, PhysicalPosition, PhysicalSize,
-    Rect as Bounds, Url, Webview, WebviewBuilder, WebviewUrl,
+    AppHandle, LogicalSize, Manager as _, PhysicalPosition, PhysicalSize, Rect as Bounds, Url,
+    Webview, WebviewBuilder, WebviewUrl,
 };
 
 use super::chromium::{evaluated, origin_of};
@@ -36,7 +37,7 @@ fn shown(app: &AppHandle) -> Option<Webview> {
     let (label, _) = SHOWN.held().clone()?;
     app.get_webview(&label)
 }
-const SAID: &str = "orden://extension-popup";
+const POPUP: Wire<Said> = Wire::new("orden://extension-popup");
 const SMALLEST: f64 = 25.0;
 const WIDEST: f64 = 800.0;
 const TALLEST: f64 = 600.0;
@@ -52,7 +53,7 @@ pub struct Rect {
     width: f64,
     height: f64,
 }
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum Said {
     Size { width: u32, height: u32 },
@@ -206,7 +207,7 @@ fn closed(app: &AppHandle) {
 fn went(app: &AppHandle, label: &str, said: Said) {
     if is_shown(label) {
         closed(app);
-        let _ = app.emit(SAID, said);
+        let _ = POPUP.tell_all(app, &said);
     }
 }
 fn refused(url: &Url) -> bool {
@@ -322,7 +323,7 @@ fn resized(app: &AppHandle, label: &str, (width, height): (u32, u32), said: Opti
         {
             let _ = view.set_bounds(bounds(at, PhysicalSize::new(width, height)));
             if let Some(said) = said {
-                let _ = sizing.emit(SAID, said);
+                let _ = POPUP.tell_all(&sizing, &said);
             }
         }
     });

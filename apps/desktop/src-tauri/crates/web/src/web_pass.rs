@@ -1,11 +1,12 @@
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter as _, Manager as _};
+use tauri::{AppHandle, Manager as _};
 
 pub const BINDING: &str = "ordenPass";
 pub const SCRIPT: &str = include_str!("web_pass.js");
@@ -16,40 +17,52 @@ const MOST_FORMS: usize = 64;
 const MOST_FIELDS: usize = 256;
 const MOST_VALUES: usize = 64;
 const MOST_FRAMES: usize = 64;
-const FORMS: &str = "orden://pass-forms";
-const MARK: &str = "orden://pass-mark";
-const SUBMITTED: &str = "orden://pass-submitted";
+const FORMS: Wire<Placed<Forms>> = Wire::new("orden://pass-forms");
+const MARK: Wire<Placed<Mark>> = Wire::new("orden://pass-mark");
+const SUBMITTED: Wire<Placed<Submitted>> = Wire::new("orden://pass-submitted");
 const FILL: &str =
     "function (asked) { var pass = globalThis.__ordenPass; return pass ? pass.fill(asked) : false }";
-const KINDS: [&str; 8] =
-    ["login", "username", "password", "totp", "signup", "change", "card", "identity"];
-const ROLES: [&str; 25] = [
-    "username",
-    "email",
-    "password",
-    "new-password",
-    "totp",
-    "cc-name",
-    "cc-number",
-    "cc-exp",
-    "cc-exp-month",
-    "cc-exp-year",
-    "cc-csc",
-    "given-name",
-    "additional-name",
-    "family-name",
-    "name",
-    "tel",
-    "street-address",
-    "address-line2",
-    "postal-code",
-    "address-level2",
-    "address-level1",
-    "country",
-    "organization",
-    "bday",
-    "unknown",
-];
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+enum FormKind {
+    Login,
+    Username,
+    Password,
+    Totp,
+    Signup,
+    Change,
+    Card,
+    Identity,
+}
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+enum Role {
+    Username,
+    Email,
+    Password,
+    NewPassword,
+    Totp,
+    CcName,
+    CcNumber,
+    CcExp,
+    CcExpMonth,
+    CcExpYear,
+    CcCsc,
+    GivenName,
+    AdditionalName,
+    FamilyName,
+    Name,
+    Tel,
+    StreetAddress,
+    AddressLine2,
+    PostalCode,
+    AddressLevel2,
+    AddressLevel1,
+    Country,
+    Organization,
+    Bday,
+    Unknown,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub frame: String,
@@ -67,37 +80,54 @@ pub fn secure(origin: &str) -> bool {
         _ => false,
     }
 }
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct PageField {
     field: String,
-    role: String,
+    role: Role,
     visible: bool,
 }
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct PageForm {
     form: String,
-    kind: String,
+    kind: FormKind,
     fields: Vec<PageField>,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+struct Forms {
+    forms: Vec<PageForm>,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+struct Mark {
+    form: String,
+    field: String,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct Submitted {
+    form: String,
+    #[serde(alias = "formKind")]
+    kind: FormKind,
+    username: Option<String>,
+    password: Option<String>,
+    new_password: Option<String>,
 }
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum Said {
-    Forms {
-        forms: Vec<PageForm>,
-    },
-    Mark {
-        form: String,
-        field: String,
-    },
-    Submitted {
-        form: String,
-        #[serde(rename = "formKind")]
-        form_kind: String,
-        username: Option<String>,
-        password: Option<String>,
-        #[serde(rename = "newPassword")]
-        new_password: Option<String>,
-    },
+    Forms(Forms),
+    Mark(Mark),
+    Submitted(Submitted),
+}
+#[derive(Serialize)]
+struct Placed<T> {
+    tab: String,
+    frame: String,
+    origin: String,
+    url: String,
+    secure: bool,
+    top: bool,
+    #[serde(flatten)]
+    said: T,
 }
 #[derive(Debug, PartialEq, Eq)]
 struct Heard {
@@ -113,21 +143,17 @@ fn short_value(value: Option<&String>) -> bool {
 impl Said {
     fn sound(&self) -> bool {
         match self {
-            Self::Forms { forms } => {
+            Self::Forms(Forms { forms }) => {
                 forms.len() <= MOST_FORMS
                     && forms.iter().all(|form| {
                         script_named(&form.form)
-                            && KINDS.contains(&form.kind.as_str())
                             && form.fields.len() <= MOST_FIELDS
-                            && form.fields.iter().all(|one| {
-                                script_named(&one.field) && ROLES.contains(&one.role.as_str())
-                            })
+                            && form.fields.iter().all(|one| script_named(&one.field))
                     })
             }
-            Self::Mark { form, field } => script_named(form) && script_named(field),
-            Self::Submitted { form, form_kind, username, password, new_password } => {
+            Self::Mark(Mark { form, field }) => script_named(form) && script_named(field),
+            Self::Submitted(Submitted { form, username, password, new_password, .. }) => {
                 script_named(form)
-                    && KINDS.contains(&form_kind.as_str())
                     && short_value(username.as_ref())
                     && short_value(password.as_ref())
                     && short_value(new_password.as_ref())
@@ -148,50 +174,23 @@ fn message_read(payload: &str) -> Option<Heard> {
     let said: Said = serde_json::from_value(value).ok()?;
     said.sound().then_some(Heard { doc, said })
 }
-fn event_told(tab: &str, place: &Place, said: &Said) -> (&'static str, Value) {
-    let mut told = json!({
-        "tab": tab,
-        "frame": place.frame,
-        "origin": place.origin,
-        "url": place.url,
-        "secure": secure(&place.origin),
-        "top": place.top,
-    });
-    let (event, more) = match said {
-        Said::Forms { forms } => (
-            FORMS,
-            json!({
-                "forms": forms.iter().map(|form| json!({
-                    "form": form.form,
-                    "kind": form.kind,
-                    "fields": form.fields.iter().map(|one| json!({
-                        "field": one.field,
-                        "role": one.role,
-                        "visible": one.visible,
-                    })).collect::<Vec<_>>(),
-                })).collect::<Vec<_>>(),
-            }),
-        ),
-        Said::Mark { form, field } => (MARK, json!({ "form": form, "field": field })),
-        Said::Submitted { form, form_kind, username, password, new_password } => (
-            SUBMITTED,
-            json!({
-                "form": form,
-                "kind": form_kind,
-                "username": username,
-                "password": password,
-                "newPassword": new_password,
-            }),
-        ),
-    };
-    if let (Some(all), Value::Object(more)) = (told.as_object_mut(), more) {
-        all.extend(more);
+fn placed<T>(tab: &str, place: &Place, said: T) -> Placed<T> {
+    Placed {
+        tab: tab.to_owned(),
+        frame: place.frame.clone(),
+        origin: place.origin.clone(),
+        url: place.url.clone(),
+        secure: secure(&place.origin),
+        top: place.top,
+        said,
     }
-    (event, told)
 }
-fn said_emitted(app: &AppHandle, window: &str, tab: &str, place: &Place, said: &Said) {
-    let (event, body) = event_told(tab, place, said);
-    let _ = app.emit_to(window, event, body);
+fn said_told(app: &AppHandle, window: &str, tab: &str, place: &Place, said: Said) {
+    let _ = match said {
+        Said::Forms(forms) => FORMS.tell(app, window, &placed(tab, place, forms)),
+        Said::Mark(mark) => MARK.tell(app, window, &placed(tab, place, mark)),
+        Said::Submitted(sent) => SUBMITTED.tell(app, window, &placed(tab, place, sent)),
+    };
 }
 fn fill_asked(
     form: &str,
@@ -387,7 +386,7 @@ mod engine {
         let Some(place) = place else {
             return;
         };
-        super::said_emitted(&job.app, &job.window, &job.tab, &place, &heard.said);
+        super::said_told(&job.app, &job.window, &job.tab, &place, heard.said);
     }
     fn place_now(
         view: &Webview,
@@ -533,8 +532,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        event_told, fill_asked, fill_checked, frames_in, message_read, place_in, placed_by, secure,
-        Place, Queues, Said, MOST_FRAMES,
+        fill_asked, fill_checked, frames_in, message_read, place_in, placed, placed_by, secure,
+        Mark, Place, Queues, Said, MOST_FRAMES,
     };
 
     #[test]
@@ -595,6 +594,13 @@ mod tests {
             assert!(!secure(origin), "{origin}");
         }
     }
+    fn told(said: Said) -> serde_json::Value {
+        match said {
+            Said::Forms(one) => json!(placed("t1", &place(), one)),
+            Said::Mark(one) => json!(placed("t1", &place(), one)),
+            Said::Submitted(one) => json!(placed("t1", &place(), one)),
+        }
+    }
     #[test]
     fn the_forms_a_page_has_are_told_with_where_the_engine_says_they_are() {
         let heard = message_read(
@@ -602,10 +608,8 @@ mod tests {
         )
         .expect("forms");
         assert_eq!(heard.doc.as_deref(), Some("ab12"));
-        let (event, body) = event_told("t1", &place(), &heard.said);
-        assert_eq!(event, "orden://pass-forms");
         assert_eq!(
-            body,
+            told(heard.said),
             json!({
                 "tab": "t1",
                 "frame": "F1",
@@ -627,8 +631,7 @@ mod tests {
     #[test]
     fn a_mark_pressed_and_a_form_sent_are_told_in_their_own_shapes() {
         let mark = message_read(r#"{"kind":"mark","form":"f1","field":"e3"}"#).expect("mark");
-        let (event, body) = event_told("t1", &place(), &mark.said);
-        assert_eq!(event, "orden://pass-mark");
+        let body = told(mark.said);
         assert_eq!(body["form"], "f1");
         assert_eq!(body["field"], "e3");
         assert_eq!(body["secure"], true);
@@ -636,8 +639,7 @@ mod tests {
             r#"{"kind":"submitted","form":"f1","formKind":"change","username":null,"password":"old","newPassword":"new"}"#,
         )
         .expect("submitted");
-        let (event, body) = event_told("t1", &place(), &sent.said);
-        assert_eq!(event, "orden://pass-submitted");
+        let body = told(sent.said);
         assert_eq!(body["kind"], "change");
         assert_eq!(body["username"], serde_json::Value::Null);
         assert_eq!(body["password"], "old");
@@ -683,7 +685,7 @@ mod tests {
         assert_eq!(heard.expect("mark").doc, None);
         assert_eq!(
             message_read(r#"{"kind":"mark","form":"f1","field":"e1"}"#).expect("mark").said,
-            Said::Mark { form: "f1".into(), field: "e1".into() }
+            Said::Mark(Mark { form: "f1".into(), field: "e1".into() })
         );
     }
     #[test]

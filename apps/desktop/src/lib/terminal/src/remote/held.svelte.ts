@@ -56,8 +56,7 @@ function tmuxOf(value: unknown): TmuxRow | null {
 function listOf<T>(value: unknown, of: (one: unknown) => T | null): T[] {
   return Array.isArray(value) ? value.flatMap((one) => of(one) ?? []) : []
 }
-export const heldRows = async (): Promise<HeldRow[]> =>
-  listOf(await invoke<unknown>('terminal_sessions').catch(quietly), heldOf)
+export const heldRows = async (): Promise<HeldRow[]> => listOf(await invoke('terminal_sessions').catch(quietly), heldOf)
 const holds = (key: string) => (tab: Tab) => tab.kind === 'terminal' && readSpec(tab.doc)?.key === key
 function tabOf(key: string): Tab | undefined {
   return workspace.tabs.find(holds(key))
@@ -74,7 +73,7 @@ class HeldSessions {
   list = $state.raw<HeldRow[]>([])
   tmux = $state.raw<TmuxRow[]>([])
   async refresh(): Promise<void> {
-    const [held, tmux] = await Promise.all([heldRows(), invoke<unknown>('terminal_tmux').catch(quietly)])
+    const [held, tmux] = await Promise.all([heldRows(), invoke('terminal_tmux').catch(quietly)])
     this.list = held.sort((a, b) => b.last - a.last)
     this.tmux = listOf(tmux, tmuxOf).sort((a, b) => b.last - a.last)
   }

@@ -297,7 +297,7 @@ class Modes extends (Object as unknown as new () => Settings) {
       this.wear(wanted)
       return
     }
-    this.restarts = invoke<boolean>('set_frame', { system: wanted === 'system' }).then(
+    this.restarts = invoke('set_frame', { system: wanted === 'system' }).then(
       (system) => {
         if (this.frame === wanted) this.wear(system ? 'system' : 'orden')
         return this.worn !== this.frame
@@ -310,7 +310,7 @@ class Modes extends (Object as unknown as new () => Settings) {
     document.documentElement.dataset.frame = frame
   }
   async askInterfaceZoom() {
-    this.interfaceZoom = await invoke<number>('interface_zoom_chosen')
+    this.interfaceZoom = await invoke('interface_zoom_chosen')
   }
   async setInterfaceZoom(factor: number) {
     await invoke('interface_zoom_choose', { factor })

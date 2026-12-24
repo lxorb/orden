@@ -1,5 +1,6 @@
 import type { Kept, Who } from '@orden/chats'
 import { chatRowOf, eventOf, isWho, messageOf, REFUSALS } from '@orden/chats/wire'
+import type { ChatsAskIn, ChatsChangeIn } from '../../crate/src/api'
 import { oweTogether } from '../../held-database/src/api'
 import { isRecord, isString, invoke, log } from '../../platform/src/api'
 import {
@@ -63,7 +64,7 @@ function outboxOf(row: Row): OwedRow | null {
     holds: isRecord(held) && Array.isArray(held.holds) ? held.holds.filter(isString) : [],
   }
 }
-function wired(change: CacheChange): Row {
+function wired(change: CacheChange): ChatsChangeIn {
   switch (change.t) {
     case 'chat': {
       const { older, row, under, ...chat } = change.chat
@@ -116,11 +117,11 @@ async function written(account: string, changes: readonly CacheChange[]): Promis
   )
 }
 export function nativeCache(account: string): ChatCache {
-  const read = async (ask: Row): Promise<unknown> => {
-    const answers = await invoke<unknown[]>('chat_store_read', { account, asks: [ask] })
-    return answers[0]
+  const read = async (ask: ChatsAskIn): Promise<unknown> => {
+    const answers = await invoke('chat_store_read', { account, asks: [ask] })
+    return Array.isArray(answers) ? answers[0] : null
   }
-  const rows = async (ask: Row): Promise<Row[]> => {
+  const rows = async (ask: ChatsAskIn): Promise<Row[]> => {
     const answer = await read(ask)
     return Array.isArray(answer) ? answer.filter(isRecord) : []
   }

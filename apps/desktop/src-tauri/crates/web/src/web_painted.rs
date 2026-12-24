@@ -1,8 +1,9 @@
+use orden_base::wire::Wire;
 use serde::{Deserialize, Serialize};
 
 pub const SCRIPT: &str = include_str!("web_painted.js");
 pub const BINDING: &str = "ordenPainted";
-pub const PAINTED: &str = "orden://web-painted";
+const PAINTED: Wire<Painted> = Wire::new("orden://web-painted");
 const LONGEST: usize = 8192;
 #[derive(Deserialize)]
 struct Said {
@@ -18,19 +19,16 @@ pub fn read(tab: &str, payload: &str) -> Option<Painted> {
     (url.len() <= LONGEST).then(|| Painted { tab: tab.to_string(), url })
 }
 pub fn heard(app: &tauri::AppHandle, window: &str, tab: &str, payload: &str) {
-    use tauri::Emitter;
-
     if let Some(painted) = read(tab, payload) {
-        let _ = app.emit_to(window, PAINTED, painted);
+        let _ = PAINTED.tell(app, window, &painted);
     }
 }
 #[cfg(test)]
 mod tests {
-    use super::{read, Painted, BINDING, PAINTED, SCRIPT};
+    use super::{read, Painted, BINDING, SCRIPT};
 
     #[test]
-    fn a_page_s_first_paint_is_told_as_orden_web_painted_with_its_tab_and_address() {
-        assert_eq!(PAINTED, "orden://web-painted");
+    fn a_page_s_first_paint_is_told_with_its_tab_and_address() {
         let said = read("t1", r#"{"url":"https://a.example/"}"#).expect("a paint");
         assert_eq!(said, Painted { tab: "t1".into(), url: "https://a.example/".into() });
         assert_eq!(

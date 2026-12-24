@@ -12,7 +12,7 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 const { seek, shut, sought } = await import('./seek')
-const { addressing, answer, readAsk } = await import('./passed.svelte')
+const { addressing, answer } = await import('./passed.svelte')
 const { Page } = await import('./pages.svelte')
 beforeEach(() => {
   called.length = 0
@@ -240,31 +240,10 @@ describe('a modifier tapped twice in a page', () => {
     expect([down.prevented, up.prevented]).toEqual([false, false])
   })
 })
-describe("the crate's word for an ask", () => {
-  test('is one of seven, for a tab', () => {
-    for (const key of ['find', 'next', 'previous', 'address', 'shift-shift', 'ctrl-ctrl', 'alt-alt']) {
-      expect(readAsk({ tab: 't1', key })).toEqual({ tab: 't1', key })
-    }
-  })
-  test('and nothing else is read as one', () => {
-    for (const value of [
-      null,
-      'find',
-      { key: 'find' },
-      { tab: 't1' },
-      { tab: 't1', key: 'open' },
-      { tab: 't1', key: 'fresh' },
-      { tab: 't1', key: 'app.close' },
-      { tab: 1, key: 'find' },
-    ]) {
-      expect(readAsk(value), JSON.stringify(value)).toBeNull()
-    }
-  })
-})
 describe('an ask', () => {
   test('for the find opens the bar', () => {
     const one = new Page()
-    answer('t1', one, 'find')
+    answer({ tab: 't1', key: 'find' }, one)
     expect(one.find.open).toBe(true)
     expect(called).toEqual([])
   })
@@ -278,17 +257,17 @@ describe('an ask', () => {
     const one = new Page()
     one.find.open = true
     one.find.query = 'orden'
-    answer('t1', one, 'previous')
+    answer({ tab: 't1', key: 'previous' }, one)
     await settle()
     expect(called).toEqual([{ command: 'web_find', args: { tab: 't1', term: 'orden', look: 'previous' } }])
   })
   test("for the address field is that page's, and a new ask each time", () => {
     const one = new Page()
-    answer('t1', one, 'address')
+    answer({ tab: 't1', key: 'address' }, one)
     const first = addressing.asked
     expect(first?.page).toBe(one)
     expect(one.find.open).toBe(false)
-    answer('t1', one, 'address')
+    answer({ tab: 't1', key: 'address' }, one)
     expect(addressing.asked).not.toBe(first)
     expect(addressing.asked?.page).toBe(one)
   })

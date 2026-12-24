@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 const { heightOf, indexAt, listHeight, windowDocuments, windowFor } = await import('../src/api')
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
-  test('no file under src imports anything of the app', () => {
+  test('no file under src imports anything of the app but the crate', () => {
     const reaching = readdirSync(SRC)
       .filter((name) => /\.(ts|svelte)$/.test(name) && !name.includes('.test.'))
       .flatMap((name) =>
@@ -14,7 +14,7 @@ describe('the module stands on its own', () => {
           .filter((specifier) => !specifier.startsWith('./') && !specifier.startsWith('@tauri-apps/'))
           .map((specifier) => `${name}: ${specifier}`),
       )
-    expect(reaching).toEqual([])
+    expect(reaching).toEqual(['api.ts: ../../crate/src/api'])
   })
 })
 describe('a window of rows', () => {

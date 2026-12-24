@@ -74,7 +74,7 @@
   import WebSite from './WebSite.svelte'
   import WebAsks from './WebAsks.svelte'
   import { handAppKeys } from './app-keys.svelte'
-  import { cameFromAfter, focusBeside, readLeft } from './keys'
+  import { cameFromAfter, focusBeside } from './keys'
 
   const { tab: given, focused, shown = true }: { tab: Tab; focused: boolean; shown?: boolean } = $props()
   const tab = untrack(() => given)
@@ -231,9 +231,8 @@
       void extensions.start()
       void untilLoaded(() => import('../../windows/src/api'))
         .then(({ hearHere }) =>
-          hearHere('orden://keyboard-left-page', (event) => {
-            const said = readLeft(event.payload)
-            if (said?.tab === tab.id && hole) focusBeside(hole, said.next)
+          hearHere('orden://keyboard-left-page', (said) => {
+            if (said.tab === tab.id && hole) focusBeside(hole, said.next)
           }),
         )
         .then((stop) => {

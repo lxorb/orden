@@ -1,10 +1,9 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { unawaited } from '@orden/contracts'
-import { found, invoke, isRecord } from '../../../platform/src/api'
+import { found, invoke } from '../../../platform/src/api'
 import type { LocalKind } from '../kinds'
-import { text } from '../read'
 import { ai } from '../store.svelte'
-import { nameIn } from '../vault/shelf'
+import { nameIn, ownName } from '../vault/shelf'
 import type { Limit, Standing } from './heard'
 import { standingOf } from './programs'
 
@@ -35,14 +34,13 @@ class Plans {
   async check({ id, kind }: LocalAccount): Promise<Plan> {
     const login = await ai.login(id).catch(() => null)
     if (login === null) return UNASKED
-    const name = nameIn(login)
     if (kind !== 'chatgpt') {
-      const said = await invoke('ai_cli_status', { tool: kind, home: name }).catch(() => null)
+      const said = await invoke('ai_cli_status', { tool: kind, home: nameIn(login) }).catch(() => null)
       return this.now(login, standingOf(kind, said))
     }
-    const said = await invoke('chatgpt_account', { name }).catch(() => null)
-    if (!isRecord(said)) return this.signedOut(login)
-    return this.now(login, { state: 'in', account: text(said.email) || null })
+    const said = await invoke('chatgpt_account', { name: ownName(login) }).catch(() => null)
+    if (!said) return this.signedOut(login)
+    return this.now(login, { state: 'in', account: said.email })
   }
   awaits(id: string): boolean {
     return this.watching.has(id)

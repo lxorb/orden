@@ -54,7 +54,7 @@ export async function added(database: DatabaseDump): Promise<number> {
   }
 }
 export async function carryOldDatabases(): Promise<void> {
-  const said = await invoke<string | null>('old_engine_databases')
+  const said = await invoke('old_engine_databases')
   if (!said) return
   const databases = JSON.parse(said) as Carried[]
   for (const database of databases) {

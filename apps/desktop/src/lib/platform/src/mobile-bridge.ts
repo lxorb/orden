@@ -1,7 +1,7 @@
 import { unawaited, untilLoaded } from '@orden/contracts'
 import { takesHanded } from './handed'
 import { asRecord, isString, parsed } from './stored'
-import { isMobile, isNative } from './tauri'
+import { invoke, isMobile, isNative } from './tauri'
 import { waited } from './timing'
 
 export interface OrdenSystem {
@@ -139,12 +139,12 @@ export function heardLinks(take: (link: string) => void): () => void {
   if (!isNative) return () => undefined
   let gone = false
   let stop: () => void = () => undefined
-  const next = takesHanded('uris', (link) => take(String(link)))
+  const next = takesHanded((shown) => invoke('take_startup_uris', { shown }), take)
   const waiting = () => {
     if (!gone) void next()
   }
-  void untilLoaded(() => import('@tauri-apps/api/window'))
-    .then(({ getCurrentWindow }) => getCurrentWindow().listen('orden://open-url', waiting))
+  void untilLoaded(() => import('../../windows/src/api'))
+    .then(({ hearHere }) => hearHere('orden://open-url', waiting))
     .then(
       (unlisten) => {
         if (gone) unlisten()

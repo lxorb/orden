@@ -95,7 +95,7 @@ export * from './identifier'
 export * from './trace'
 export const iCloud = () => import('./icloud-placeholder')
 export * from './images'
-export const takeKeyboard = (): Promise<void> => invoke<undefined>('take_keyboard').catch(() => undefined)
+export const takeKeyboard = (): Promise<void> => invoke('take_keyboard').catch(() => undefined)
 export function keyboardOutOfPages(): void {
   if (isDesktop && !document.hasFocus()) void invoke('keyboard_own').catch(() => undefined)
 }

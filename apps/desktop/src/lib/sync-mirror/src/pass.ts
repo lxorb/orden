@@ -173,7 +173,7 @@ async function listedIn(mirror: Mirror): Promise<{ now: string; seen: Listed } |
   const look = await lookedAt(
     () => rootIdentity(root),
     async () => {
-      const tree = await invokeArriving<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null)
+      const tree = await invokeArriving('read_tree', { root, options: { papers: true } }).catch(() => null)
       if (!tree || tree.unlisted) return null
       const all = await placedAs(mirror, [...flatten(tree), ...(await ownNotes(root, tree))])
       const folders = foldersIn(tree).map((one) => ({ ...one, at: relativeTo(root, one.path) }))
@@ -1197,7 +1197,7 @@ async function pushFiles(
     const wanted = new Set(missing)
     for (const file of manifest) {
       if (!wanted.has(file.hash)) continue
-      const bytes = await invokeArriving<ArrayBuffer>('read_file', {
+      const bytes = await invokeArriving('read_file', {
         path: joinPath(root, file.path),
       }).catch(() => null)
       if (bytes) {
@@ -1234,7 +1234,7 @@ function contentTypeOf(path: string): string {
   return 'application/pdf'
 }
 async function hashFile(path: string): Promise<string | null> {
-  const bytes = await invokeArriving<ArrayBuffer>('read_file', { path }).catch(() => null)
+  const bytes = await invokeArriving('read_file', { path }).catch(() => null)
   return bytes === null ? null : sha256(bytes)
 }
 function same(was: Record<string, TrackedFile>, now: Record<string, TrackedFile>): boolean {

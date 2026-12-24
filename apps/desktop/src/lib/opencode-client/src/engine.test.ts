@@ -17,15 +17,15 @@ const world = vi.hoisted(() => ({
   calls: [] as [string, unknown][],
   script: [] as Said[],
   ends: undefined as { kind: string; detail: string } | undefined,
-  heard: null as ((event: { payload: Said }) => void) | null,
+  heard: null as ((said: Said) => void) | null,
 }))
 vi.mock('../../crate/src/api', () => ({
   Channel: class {
     onmessage: ((said: Said) => void) | null = null
   },
 }))
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: (_name: string, heard: (event: { payload: Said }) => void) => {
+vi.mock('../../windows/src/api', () => ({
+  hearHere: (_name: string, heard: (said: Said) => void) => {
     world.heard = heard
     return Promise.resolve(() => undefined)
   },
@@ -112,7 +112,7 @@ describe('the OpenCode engine Orden downloads', () => {
     world.ends = { kind: 'busy', detail: '' }
     await engine.download()
     expect(engine.trouble).toBeNull()
-    world.heard?.({ payload: { type: 'progress', received: 5, total: 10 } })
+    world.heard?.({ type: 'progress', received: 5, total: 10 })
     expect(engine.received).toBe(5)
   })
   test('Cancel asks the app to stop the download', async () => {

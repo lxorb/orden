@@ -50,12 +50,8 @@ describe('bytes on their way to a file', () => {
       })),
     )
   })
-  test('base64 and every other command go on unchanged', async () => {
-    await invoke('write_bytes', { path: '/a.png', base64: 'AQI=' })
+  test('every other command goes on unchanged', async () => {
     await invoke('read_note', { path: '/a.md' })
-    expect(handed).toEqual([
-      { command: 'write_bytes', args: { path: '/a.png', base64: 'AQI=' }, options: undefined },
-      { command: 'read_note', args: { path: '/a.md' }, options: undefined },
-    ])
+    expect(handed).toEqual([{ command: 'read_note', args: { path: '/a.md' }, options: undefined }])
   })
 })

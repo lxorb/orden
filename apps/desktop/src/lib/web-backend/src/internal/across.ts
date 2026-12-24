@@ -1,4 +1,4 @@
-import { type Read, sentWas, wasOf, type WroteOver } from '@orden/contracts'
+import { wasOf } from '@orden/contracts'
 import { invoke as crate } from '../../../crate/src/api'
 import {
   folderOf,
@@ -13,7 +13,7 @@ import {
 } from '../../../platform/src/api'
 import { besideOf, webInvoke } from '../web/commands'
 import { TAKEN } from '../web/store'
-import { arrivingFrom, below, whole } from './bytes'
+import { arrivingFrom, below, overOwn, whole } from './bytes'
 import type { Arriving, Coming } from './folder'
 import { type At, mountOf, mounts } from './roots'
 
@@ -49,7 +49,7 @@ function keptSide({ mount: { folder }, inside, web }: At): Side {
 function diskSide(path: string): Side {
   const under = (top: string, rest: string) => (rest.startsWith('/') ? joinPath(top, rest.slice(1)) : `${top}${rest}`)
   const at = (rest: string) => under(path, rest)
-  const holds = (rest: string) => crate<boolean>('file_there', { path: at(rest) })
+  const holds = (rest: string) => crate('file_there', { path: at(rest) })
   return {
     at,
     holds,
@@ -60,9 +60,9 @@ function diskSide(path: string): Side {
       return [{ rest: '', dir: true }, ...inside.map((one) => ({ rest: `/${one.path}`, dir: one.dir }))]
     },
     async take(rest) {
-      const seen = await crate<Read>('look_note', { path: at(rest) })
+      const seen = await crate('look_note', { path: at(rest) })
       const was = { token: seen.kind === 'gone' ? undefined : seen.token }
-      const drop = async () => (await crate<WroteOver>('delete_note', { path: at(rest), was })) !== 'changed'
+      const drop = async () => (await crate('delete_note', { path: at(rest), was })) !== 'changed'
       return { ...(await arrivingFrom(at(rest))), drop }
     },
     empty: (rest) => crate('remove_empty_folder', { path: at(rest) }),
@@ -71,7 +71,7 @@ function diskSide(path: string): Side {
       if (refused) throw refused
       const folder = !coming[0]?.take
       const top = folder ? joinPath(folderOf(path), `.${crypto.randomUUID()}.orden.tmp`) : path
-      const wrote: { path: string; was: unknown }[] = []
+      const wrote: { path: string; was: ReturnType<typeof overOwn> }[] = []
       try {
         for (const { rest, take } of folder ? coming : [...coming].reverse()) {
           const one = under(top, rest)
@@ -81,7 +81,7 @@ function diskSide(path: string): Side {
           }
           const { bytes, modified, made } = await take()
           if ((await crate('write_bytes', { path: one, bytes, was: 'none' })) === 'changed') throw new Error(TAKEN)
-          const was = sentWas(wasOf(await crate<Read>('look_note', { path: one })))
+          const was = overOwn(wasOf(await crate('look_note', { path: one })))
           wrote.push({ path: one, was })
           if (modified)
             await crate('set_file_times', { path: one, modified, created: made }).catch((error: unknown) => {

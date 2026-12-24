@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { swipeChoice } from '../../src/lib/back-swipe/src/choice.svelte'
 import { QUIET, SETTLE } from '../../src/lib/back-swipe/src/gesture'
 import { swiping } from '../../src/lib/back-swipe/src/shown.svelte'
-import { HOLD, listen, pageSaid, PLAYS, readFingers, touchpad } from '../../src/lib/back-swipe/src/swipes'
+import { HOLD, listen, pageSaid, PLAYS, touchpad } from '../../src/lib/back-swipe/src/swipes'
 
 const world = vi.hoisted(() => ({
   pressed: [] as string[],
@@ -164,8 +164,6 @@ test('a precision touchpad goes back as the fingers lift', () => {
   expect(pressed).toEqual([])
   touchpad(0)
   expect(pressed).toEqual(['back n1'])
-  expect(readFingers({ fingers: 2 })).toBe(2)
-  for (const wrong of [null, 2, {}, { fingers: -1 }, { fingers: 1.5 }]) expect(readFingers(wrong)).toBeNull()
 })
 const lifts = () => wait(HOLD)
 test.each<[string, () => void, () => void]>([

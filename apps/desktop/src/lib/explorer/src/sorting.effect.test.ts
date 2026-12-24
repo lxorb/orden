@@ -6,14 +6,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import type { Entry, Found, Listing } from './commands'
 import { idle, settle } from '../../../../test/effects/settle'
 
-type Heard = (event: { payload: unknown }) => void
+type Heard = (said: unknown) => void
 const ears = vi.hoisted(() => ({ heard: new Map<string, Heard>() }))
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: () => Promise.resolve(),
 }))
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: (event: string, heard: Heard) => {
+vi.mock('../../windows/src/api', () => ({
+  hearHere: (event: string, heard: Heard) => {
     ears.heard.set(event, heard)
     return Promise.resolve(() => undefined)
   },
@@ -51,7 +51,7 @@ vi.mock('./commands', () => ({
   peekAt: () => Promise.resolve({ bytes: new Uint8Array(), cut: false }),
   searchBelow: (job: string, root: string, query: string) => {
     const found = below(root, root, query)
-    ears.heard.get('explorer://found')?.({ payload: { job, found } })
+    ears.heard.get('explorer://found')?.({ job, found })
     return Promise.resolve({ found: found.length, cut: false, cancelled: false })
   },
   cancelJob: () => Promise.resolve(),
@@ -227,7 +227,7 @@ describe('sorting a real folder in the file explorer', () => {
     made('new 3.txt', 5_000, 8)
     writeFileSync(join(root, 'Ärger.pdf'), 'x'.repeat(3_000_000))
     try {
-      ears.heard.get('explorer://changed')?.({ payload: { folders: [root] } })
+      ears.heard.get('explorer://changed')?.({ folders: [root] })
       await vi.waitFor(() => {
         flushSync()
         expect(shown()).toEqual([

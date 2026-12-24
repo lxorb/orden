@@ -25,5 +25,5 @@ export async function keyboardLayers(now: number): Promise<void> {
 }
 export function keyboardBack(tab?: string): Promise<boolean> {
   told = false
-  return invoke<boolean>('keyboard_back', { tab }).catch(() => false)
+  return invoke('keyboard_back', { tab }).catch(() => false)
 }

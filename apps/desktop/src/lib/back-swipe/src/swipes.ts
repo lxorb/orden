@@ -1,3 +1,4 @@
+import type { Swiped } from '../../crate/src/api'
 import { mount, unmount } from 'svelte'
 import { overlays, penDown, viewport } from '../../ui-kit/src/api'
 import { dur, isDesktop, isMobile, log } from '../../platform/src/api'
@@ -295,29 +296,7 @@ function released(event: TouchEvent) {
   finger = null
   if (live?.source === 'touch') end(event.type === 'touchcancel' ? 'dropped' : 'lifted', event.timeStamp)
 }
-export interface Said {
-  tab: string
-  kind: 'wheel' | 'touch' | 'lift'
-  dx: number
-  dy: number
-  at: number
-  left: boolean
-  right: boolean
-}
-function readSaid(value: unknown): Said | null {
-  if (typeof value !== 'object' || value === null) return null
-  const said = value as Record<string, unknown>
-  const { tab, kind, dx, dy, at, left, right } = said
-  if (typeof tab !== 'string' || (kind !== 'wheel' && kind !== 'touch' && kind !== 'lift')) return null
-  if (typeof dx !== 'number' || typeof dy !== 'number' || typeof at !== 'number') return null
-  return { tab, kind, dx, dy, at, left: left === true, right: right === true }
-}
-export function readFingers(value: unknown): number | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { fingers } = value as Record<string, unknown>
-  return typeof fingers === 'number' && Number.isInteger(fingers) && fingers >= 0 ? fingers : null
-}
-export function pageSaid(said: Said): void {
+export function pageSaid(said: Swiped): void {
   if (said.kind === 'lift') {
     if (live?.tab.id === said.tab) end('lifted', said.at)
     return
@@ -364,14 +343,8 @@ export function listen(): () => void {
   if (isDesktop) {
     const hear = async () => {
       const { hearHere } = await untilLoaded(() => import('../../windows/src/api'))
-      const off = await hearHere('orden://web-swipe', (event) => {
-        const said = readSaid(event.payload)
-        if (said) pageSaid(said)
-      })
-      const offPad = await hearHere('orden://touchpad', (event) => {
-        const fingers = readFingers(event.payload)
-        if (fingers !== null) touchpad(fingers)
-      })
+      const off = await hearHere('orden://web-swipe', pageSaid)
+      const offPad = await hearHere('orden://touchpad', ({ fingers }) => touchpad(fingers))
       const both = () => {
         off()
         offPad()

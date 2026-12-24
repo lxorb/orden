@@ -1,21 +1,8 @@
 import { door } from '@orden/markdown/door'
-import { Channel } from '../../crate/src/api'
+import { Channel, type CommandsEngine, type EngineHeard } from '../../crate/src/api'
 import { invoke } from '../../platform/src/api'
 
 export type Trouble = 'offline' | 'disk_full' | 'checksum' | 'http' | 'cancelled' | 'busy' | 'failed'
-export interface EngineStatus {
-  version: string
-  installed: boolean
-  usable: boolean
-  bytes: number
-  source: string
-  background: boolean
-  downloading: boolean
-}
-type Heard =
-  | { type: 'progress'; received: number; total: number }
-  | { type: 'done'; version: string }
-  | { type: 'failed'; kind: Trouble; detail: string }
 const TROUBLES: readonly Trouble[] = ['offline', 'disk_full', 'checksum', 'http', 'cancelled', 'busy', 'failed']
 const LINES: Record<Trouble, string> = {
   offline: 'No connection. Try again.',
@@ -34,7 +21,7 @@ function troubleOf(said: unknown): Trouble {
   return TROUBLES.find((one) => one === kind) ?? 'failed'
 }
 class Engine {
-  status = $state.raw<EngineStatus | null>(null)
+  status = $state.raw<CommandsEngine | null>(null)
   received = $state<number | null>(null)
   trouble = $state<Trouble | null>(null)
   get usable(): boolean {
@@ -44,19 +31,19 @@ class Engine {
     return this.received !== null && this.trouble === null
   }
   private readonly hearing = door(async () => {
-    const { listen } = await import('@tauri-apps/api/event')
-    await listen<Heard>('opencode-engine', (event) => this.heard(event.payload))
+    const { hearHere } = await import('../../windows/src/api')
+    await hearHere('opencode-engine', (said) => this.heard(said))
   })
   async look(): Promise<void> {
     await this.hearing()
-    this.status = await invoke<EngineStatus>('opencode_engine')
+    this.status = await invoke('opencode_engine')
     if (this.status.downloading && this.received === null) this.received = 0
   }
   async setBackground(on: boolean): Promise<void> {
     await invoke('opencode_background', { on })
     if (this.status) this.status = { ...this.status, background: on }
   }
-  heard(said: Heard): void {
+  heard(said: EngineHeard): void {
     if (said.type === 'progress') {
       this.received = said.received
       this.trouble = null
@@ -74,7 +61,7 @@ class Engine {
     this.received = 0
     try {
       if (this.status?.background !== true) await invoke('opencode_background', { on: true })
-      const events = new Channel<Heard>()
+      const events = new Channel<EngineHeard>()
       events.onmessage = (said) => this.heard(said)
       await invoke('opencode_download', { events })
     } catch (error) {

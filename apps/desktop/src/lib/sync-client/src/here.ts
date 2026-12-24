@@ -9,7 +9,7 @@ export function deviceActivity(): Activity {
   if (made) return made
   made = new Activity({
     now: () => Date.now(),
-    system: async () => (isDesktop() ? readSystemInput(await invoke<unknown>('input_idle')) : null),
+    system: async () => (isDesktop() ? readSystemInput(await invoke('input_idle')) : null),
     listen: listenForInput,
     every: (ms, tick) => {
       const timer = setInterval(tick, ms)

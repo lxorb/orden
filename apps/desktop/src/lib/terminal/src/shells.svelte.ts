@@ -64,7 +64,7 @@ class Shells {
   private asked: Promise<Shell[]> | null = null
   ask(): Promise<Shell[]> {
     if (!isDesktop) return Promise.resolve([])
-    this.asked ??= invoke<unknown>('terminal_shells')
+    this.asked ??= invoke('terminal_shells')
       .then((found) => {
         this.list = readShells(found)
         return this.list

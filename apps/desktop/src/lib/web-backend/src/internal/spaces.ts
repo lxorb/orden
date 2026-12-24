@@ -23,7 +23,7 @@ export const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform
 const spelled = (name: string) => (foldsCase() ? name.normalize('NFC').toLowerCase() : name.normalize('NFC'))
 const same = (one: string, other: string) => spelled(one) === spelled(other)
 async function home(): Promise<string> {
-  return joinPath(await crate<string>('spaces_root'), KEPT_HOME)
+  return joinPath(await crate('spaces_root'), KEPT_HOME)
 }
 let finding: Promise<Space[]> | null = null
 export function keptSpaces(): Promise<Space[]> {
@@ -49,12 +49,10 @@ async function addLine(name: string, line: string): Promise<void> {
 }
 export async function keptFolders(): Promise<Entry[]> {
   const path = await home()
-  const tree = await crate<Entry>('read_tree', { root: path, options: { every: true } }).catch(
-    async (error: unknown) => {
-      if (await crate<boolean>('file_there', { path })) throw error
-      return null
-    },
-  )
+  const tree = await crate('read_tree', { root: path, options: { every: true } }).catch(async (error: unknown) => {
+    if (await crate('file_there', { path })) throw error
+    return null
+  })
   if (tree?.unlisted) throw new Error(`${path} could not be read`)
   return (tree?.children ?? []).filter((one) => one.is_dir)
 }
@@ -126,7 +124,7 @@ export function freeName(wanted: string, taken: readonly string[]): string {
   return freeWhole(wanted, (one) => taken.some((name) => same(name, one)))
 }
 async function names(): Promise<string[]> {
-  const folders = await crate<Space[]>('list_spaces')
+  const folders = await crate('list_spaces')
   return [...folders, ...(await keptFolders())].map((one) => one.name)
 }
 function wantedName(name: string): string {

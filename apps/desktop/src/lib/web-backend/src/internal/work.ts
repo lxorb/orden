@@ -62,13 +62,13 @@ export interface WorkDisk {
   write(rel: string, bytes: Uint8Array, over: string | null): Promise<unknown>
   look(rel: string): Promise<There>
   identity(): Promise<RootId | null>
-  mkdir(rel: string): Promise<void>
+  mkdir(rel: string): Promise<unknown>
   remove(rel: string, over: string | null): Promise<unknown>
-  rmdir(rel: string): Promise<void>
+  rmdir(rel: string): Promise<unknown>
   rename(from: string, to: string): Promise<unknown>
   watch(heard: (news: SpaceNews) => void): Promise<() => void>
   loadSeen(): Promise<Read>
-  saveSeen(text: string): Promise<void>
+  saveSeen(text: string): Promise<unknown>
 }
 const JUNK = /^(~\$|thumbs\.db$|desktop\.ini$|Icon\r$)/i
 export function carried(rel: string): boolean {
@@ -416,7 +416,7 @@ export class Mirror {
   }
 }
 export const workFolderOf = (folder: string): string => joinPath(joinPath(folderOf(folder), WORK), nameOf(folder))
-const taken = (path: string) => crate<boolean>('path_taken', { path }).catch(() => false)
+const taken = (path: string) => crate('path_taken', { path }).catch(() => false)
 function crateDisk(folder: string): WorkDisk {
   const root = workFolderOf(folder)
   const at = (rel: string) => (rel ? joinPath(root, diskPath(rel)) : root)
@@ -433,7 +433,7 @@ function crateDisk(folder: string): WorkDisk {
     root,
     list: async () => (await scanWorking(root)).map((one) => ({ ...one, path: back(one.path) })),
     read: (rel) =>
-      crate<ArrayBuffer>('read_file', { path: at(rel) }).then(
+      crate('read_file', { path: at(rel) }).then(
         (bytes) => new Uint8Array(bytes),
         () => null,
       ),
@@ -443,12 +443,12 @@ function crateDisk(folder: string): WorkDisk {
       const read = await readDisk('file_stamp', { path }, crate)
       if (read.kind === 'there') return { size: read.value.len, mtime: read.value.modified }
       if (read.kind === 'gone' && (await taken(path))) return 'dir'
-      return (await crate<boolean>('file_there', { path }).catch(() => true)) ? 'unread' : null
+      return (await crate('file_there', { path }).catch(() => true)) ? 'unread' : null
     },
     identity: () => rootIdentity(root),
     mkdir: (rel) => crate('create_folder', { path: at(rel) }),
     remove: async (rel, over) => deletedOver(crate, at(rel), await holding(rel, over)),
-    rmdir: (rel) => crate<undefined>('remove_empty_folder', { path: at(rel) }).catch(() => undefined),
+    rmdir: (rel) => crate('remove_empty_folder', { path: at(rel) }).catch(() => undefined),
     rename: (from, to) => crate('rename_note', { from: at(from), to: at(to) }),
     async watch(heard) {
       await watchWorking(root, (news) => heard({ ...news, changes: news.changes.map((one) => movedChange(one, back)) }))

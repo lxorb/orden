@@ -8,7 +8,7 @@ class Gpu {
   on = $state(true)
   line = $state<string | null>(null)
   private readonly read = door(async () => {
-    const { on, line } = await invoke<{ on: boolean; line: string | null }>('gpu_drawing')
+    const { on, line } = await invoke('gpu_drawing')
     this.on = on
     this.line = line
   })

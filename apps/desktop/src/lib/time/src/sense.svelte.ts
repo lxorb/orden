@@ -44,7 +44,7 @@ const near = (): Sensed => ({
 const sampler = new Sampler({
   asked: async () => {
     if (!isDesktop) return null
-    const said = sensedOf(await invoke<unknown>('time_sense'))
+    const said = sensedOf(await invoke('time_sense'))
     return said && withIdle(said, Date.now() - lastInput)
   },
   near,

@@ -4,7 +4,7 @@ import { invoke, isNative } from '../../platform/src/api'
 
 const nativeStretcher: Stretcher = async (secret, salt, { m, t, p }) => {
   try {
-    return unbase64(await invoke<string>('pass_stretch', { secret, salt: base64(salt), m, t, p }))
+    return unbase64(await invoke('pass_stretch', { secret, salt: base64(salt), m, t, p }))
   } catch {
     useStretcher(null)
     return await stretch(secret, salt, { m, t, p })

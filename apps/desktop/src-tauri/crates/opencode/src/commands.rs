@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use std::path::{Path, PathBuf};
 
 use orden_base::Held as _;
@@ -7,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter as _, Manager as _};
+use tauri::{AppHandle, Manager as _};
 
 use crate::engine::{self, Asked, Engines, Failure, Heard, Kind};
 use crate::env::{Dirs, Launch};
@@ -19,7 +20,7 @@ use orden_ai::ai_agent::Builtin;
 
 const BINARY_VAR: &str = "ORDEN_OPENCODE_BIN";
 const GUARD: &str = "orden-shell.exe";
-const ENGINE_EVENT: &str = "opencode-engine";
+const ENGINE: Wire<Heard> = Wire::new("opencode-engine");
 static DOWNLOADING: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(orden_base::paths::data_dir(app)?.join("opencode"))
@@ -119,7 +120,7 @@ fn behind(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let landed = fetched(&app, &cancel, &mut |heard| {
-            let _ = app.emit(ENGINE_EVENT, heard);
+            let _ = ENGINE.tell_all(&app, &heard);
         })
         .await;
         ended();

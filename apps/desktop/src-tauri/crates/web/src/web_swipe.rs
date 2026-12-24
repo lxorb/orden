@@ -1,8 +1,9 @@
+use orden_base::wire::Wire;
 use serde::{Deserialize, Serialize};
 
 pub const SCRIPT: &str = include_str!("web_swipe.js");
 pub const BINDING: &str = "ordenSwiped";
-const SWIPED: &str = "orden://web-swipe";
+const SWIPED: Wire<Swiped> = Wire::new("orden://web-swipe");
 const LONGEST: f64 = 10_000.0;
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "k")]
@@ -14,10 +15,17 @@ enum Said {
     #[serde(rename = "e")]
     End { t: f64 },
 }
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Wheel,
+    Touch,
+    Lift,
+}
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Swiped {
     tab: String,
-    kind: &'static str,
+    kind: Kind,
     dx: f64,
     dy: f64,
     at: f64,
@@ -39,38 +47,36 @@ pub fn read(tab: &str, payload: &str) -> Option<Swiped> {
         })
     };
     match said {
-        Said::Wheel { dx, dy, t, l, r } => step("wheel", dx, dy, t, l, r),
-        Said::Touch { dx, dy, t, l, r } => step("touch", dx, dy, t, l, r),
-        Said::End { t } => step("lift", 0.0, 0.0, t, false, false),
+        Said::Wheel { dx, dy, t, l, r } => step(Kind::Wheel, dx, dy, t, l, r),
+        Said::Touch { dx, dy, t, l, r } => step(Kind::Touch, dx, dy, t, l, r),
+        Said::End { t } => step(Kind::Lift, 0.0, 0.0, t, false, false),
     }
 }
 pub fn heard(app: &tauri::AppHandle, window: &str, tab: &str, payload: &str) {
-    use tauri::Emitter;
-
     if let Some(swiped) = read(tab, payload) {
-        let _ = app.emit_to(window, SWIPED, swiped);
+        let _ = SWIPED.tell(app, window, &swiped);
     }
 }
 #[cfg(test)]
 mod tests {
-    use super::{read, Swiped, BINDING, SCRIPT};
+    use super::{read, Kind, Swiped, BINDING, SCRIPT};
 
-    fn swiped(kind: &'static str, dx: f64, dy: f64, at: f64, left: bool, right: bool) -> Swiped {
+    fn swiped(kind: Kind, dx: f64, dy: f64, at: f64, left: bool, right: bool) -> Swiped {
         Swiped { tab: "t1".into(), kind, dx, dy, at, left, right }
     }
     #[test]
     fn a_frame_of_scroll_is_read_as_numbers_for_the_tab_it_came_from() {
         assert_eq!(
             read("t1", r#"{"k":"w","dx":-12.5,"dy":0.5,"t":1234.5,"l":false,"r":true}"#),
-            Some(swiped("wheel", -12.5, 0.5, 1234.5, false, true))
+            Some(swiped(Kind::Wheel, -12.5, 0.5, 1234.5, false, true))
         );
         assert_eq!(
             read("t1", r#"{"k":"t","dx":3,"dy":-1,"t":8,"l":true,"r":false}"#),
-            Some(swiped("touch", 3.0, -1.0, 8.0, true, false))
+            Some(swiped(Kind::Touch, 3.0, -1.0, 8.0, true, false))
         );
         assert_eq!(
             read("t1", r#"{"k":"e","t":99}"#),
-            Some(swiped("lift", 0.0, 0.0, 99.0, false, false))
+            Some(swiped(Kind::Lift, 0.0, 0.0, 99.0, false, false))
         );
     }
     #[test]
@@ -90,7 +96,7 @@ mod tests {
     }
     #[test]
     fn the_window_is_told_in_its_own_words() {
-        let told = serde_json::to_value(swiped("wheel", -4.0, 0.0, 10.0, false, true))
+        let told = serde_json::to_value(swiped(Kind::Wheel, -4.0, 0.0, 10.0, false, true))
             .expect("a swipe is said as JSON");
         assert_eq!(
             told,

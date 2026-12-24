@@ -33,7 +33,7 @@ class McpServers {
   async load(): Promise<void> {
     const mine = ++this.asked
     try {
-      const list = await invoke<ServerView[]>('mcp_servers')
+      const list = await invoke('mcp_servers')
       if (mine !== this.asked) return
       this.list = list
       this.problem = ''
@@ -52,10 +52,10 @@ class McpServers {
     const at = this.list.findIndex((one) => one.id === view.id)
     this.list = at < 0 ? [...this.list, view] : this.list.map((one, index) => (index === at ? view : one))
   }
-  private async call(command: string, args: Record<string, unknown>): Promise<ServerView | null> {
+  private async call(asked: Promise<ServerView>): Promise<ServerView | null> {
     this.problem = ''
     try {
-      const view = await invoke<ServerView>(command, args)
+      const view = await asked
       this.put(view)
       return view
     } catch (error) {
@@ -64,27 +64,27 @@ class McpServers {
     }
   }
   save(server: Server, secrets: Secrets | null): Promise<ServerView | null> {
-    return this.call('mcp_server_save', secrets ? { server, secrets } : { server })
+    return this.call(invoke('mcp_server_save', secrets ? { server, secrets } : { server }))
   }
   switch(id: string, on: boolean) {
-    return this.call('mcp_server_switch', { id, on })
+    return this.call(invoke('mcp_server_switch', { id, on }))
   }
   permission(id: string, tool: string, permission: Permission) {
-    return this.call('mcp_tool_permission', { id, tool, permission })
+    return this.call(invoke('mcp_tool_permission', { id, tool, permission }))
   }
   restart(id: string) {
-    return this.call('mcp_server_restart', { id })
+    return this.call(invoke('mcp_server_restart', { id }))
   }
   async signIn(id: string) {
     this.signing = id
     try {
-      return await this.call('mcp_server_sign_in', { id })
+      return await this.call(invoke('mcp_server_sign_in', { id }))
     } finally {
       this.signing = null
     }
   }
   signOut(id: string) {
-    return this.call('mcp_server_sign_out', { id })
+    return this.call(invoke('mcp_server_sign_out', { id }))
   }
   async remove(view: ServerView): Promise<boolean> {
     const sure = await prompt.confirm({
@@ -106,7 +106,7 @@ class McpServers {
     }
   }
   async imported(picks: Pick[]): Promise<ServerView[]> {
-    const views = await invoke<ServerView[]>('mcp_import', { picks })
+    const views = await invoke('mcp_import', { picks })
     for (const view of views) this.put(view)
     return views
   }

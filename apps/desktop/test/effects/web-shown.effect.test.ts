@@ -7,7 +7,7 @@ import { elapseAnswered } from './settle'
 
 const world = vi.hoisted(() => ({
   asked: [] as { command: string; args: Record<string, unknown> }[],
-  hears: new Map<string, (event: { payload: unknown }) => void>(),
+  hears: new Map<string, (said: unknown) => void>(),
   owed: new Set<Promise<unknown>>(),
   building: null as Promise<void> | null,
   refuses: '',
@@ -20,11 +20,11 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     asked.push({ command, args })
     if (command === 'web_open') {
-      world.hears.get('orden://web-painted')?.({ payload: { tab: args.tab, url: args.url } })
+      world.hears.get('orden://web-painted')?.({ tab: args.tab, url: args.url })
       if (world.building) return world.building
     }
     if (command === world.refuses) return Promise.reject(new Error('refused'))
-    const answer = Promise.resolve(command === 'web_place' ? world.cuts : undefined)
+    const answer = Promise.resolve(command === 'web_place' ? world.cuts : command === 'web_downloads' ? [] : undefined)
     if (command === 'web_place') {
       world.owed.add(answer)
       void answer.finally(() => world.owed.delete(answer))
@@ -32,9 +32,8 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
     return answer
   },
 }))
-vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))
 vi.mock('../../src/lib/windows/src/api', () => ({
-  hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
+  hearHere: (name: string, tell: (said: unknown) => void) => {
     world.hears.set(name, tell)
     return Promise.resolve(() => undefined)
   },

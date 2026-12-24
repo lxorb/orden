@@ -34,7 +34,7 @@ export async function openNative(account: string, lead = false, device?: string)
   }
 }
 export async function deviceNative(account: string): Promise<string | null> {
-  const device = await invoke<unknown>('sync_store_device', { account })
+  const device = await invoke('sync_store_device', { account })
   return typeof device === 'string' ? device : null
 }
 export function forgetNative(account: string): Promise<void> {

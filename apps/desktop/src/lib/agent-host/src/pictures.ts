@@ -3,7 +3,7 @@ import { shownPath } from '@orden/markdown/shown'
 import { shownHost } from '@orden/scan/web-address'
 import { BASE } from '../../accounts/src/api'
 import { signedBy } from '../../automation/src/api'
-import { decoded, fromBase64, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
+import { decoded, fromBase64, invoke, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
 import { links } from '../../link-index/src/api'
 import { askCrate, type Call, flag, maybe, needScope, permitted } from '../../agent-verbs/src/api'
@@ -189,7 +189,7 @@ async function fromCrate(
   return file
 }
 async function crateBytes(call: Call, from: { file: string } | { url: string }): Promise<Uint8Array> {
-  const got = await askCrate('agents_picture', { by: signedBy(call.caller), from })
+  const got = await askCrate(invoke('agents_picture', { by: signedBy(call.caller), from }))
   if (typeof got.status === 'number' && (got.status < 200 || got.status > 299)) {
     throw new Refused('failed', `the address answered ${String(got.status)}`)
   }

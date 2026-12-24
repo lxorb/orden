@@ -253,7 +253,7 @@ async function writtenBack(action: Extract<FileAction, { kind: 'delete' }>): Pro
       if (there === null) missing.push(note)
       else if (within(action.path, there) !== null) ours = true
     }
-    const top = ours ? action.path : await invoke<string>('fresh_folder', { path: action.path })
+    const top = ours ? action.path : await invoke('fresh_folder', { path: action.path })
     if (ours) await invoke('create_folder', { path: top })
     const at = (path: string) => movedTo(path, action.path, top) ?? path
     for (const path of action.folders ?? []) await invoke('create_folder', { path: at(path) })
@@ -271,7 +271,7 @@ async function writtenBack(action: Extract<FileAction, { kind: 'delete' }>): Pro
     }
     return writeBeside(action.path, action.content)
   }
-  const restored = await invoke<string>('restore_trash', { id: action.trashId }).catch(quietly)
+  const restored = await invoke('restore_trash', { id: action.trashId }).catch(quietly)
   if (restored !== undefined) return action.trashedAt ? cameOver(action, restored) : restored || action.path
   if (!action.content) throw new Error('the deleted note is no longer in the trash')
   return writeBeside(action.path, action.content)
@@ -323,7 +323,7 @@ export async function heldIn(path: string): Promise<Pick<Kept, 'notes' | 'folder
   if (away.reduce((all, one) => all + one.size, 0) > HELD) return null
   if (away.length && !(await keptAway.bringBackUnder(path))) return null
   const options = { papers: true, every: true }
-  const listed = await invoke<Entry>('read_tree', { root: path, options }).catch(() => null)
+  const listed = await invoke('read_tree', { root: path, options }).catch(() => null)
   if (!listed) return null
   const { sync } = await import('../../sync-store/src/api')
   const notes: NonNullable<Kept['notes']> = []
@@ -346,7 +346,7 @@ const allUnder = (entry: Entry): Entry[] => entry.children.flatMap((one) => [one
 export type Listing = Readonly<Record<string, number>>
 export async function accountHoldsAll(path: string): Promise<Listing | null> {
   const options = { papers: true, every: true, showHidden: true }
-  const listed = await invoke<Entry>('read_tree', { root: path, options }).catch(() => null)
+  const listed = await invoke('read_tree', { root: path, options }).catch(() => null)
   if (!listed) return null
   const under = allUnder(listed)
   const files = under.filter((one) => !one.is_dir && !CLUTTER.test(one.name))

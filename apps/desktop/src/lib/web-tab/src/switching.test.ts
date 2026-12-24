@@ -19,7 +19,7 @@ const shown = new Set<string>()
 let thawing = 160
 let held: Promise<void> | null = null
 let queue = Promise.resolve()
-const heard = new Map<string, (event: { payload: unknown }) => void>()
+const heard = new Map<string, (said: unknown) => void>()
 
 function later(ms: number): Promise<void> {
   return new Promise((go) => setTimeout(go, ms))
@@ -40,6 +40,7 @@ async function crate(command: string, args: Record<string, unknown>): Promise<un
     return true
   }
   if (command === 'web_look') throw new Error('that page said nothing')
+  if (command === 'web_downloads') return []
   const turn = queue.then(async () => {
     if (command === 'web_place' && held) await held
     await later(COSTS[command] ?? 0)
@@ -47,7 +48,7 @@ async function crate(command: string, args: Record<string, unknown>): Promise<un
   })
   queue = turn.catch(() => undefined)
   await turn
-  if (command === 'web_open') heard.get('orden://web-painted')?.({ payload: { tab: args.tab, url: args.url } })
+  if (command === 'web_open') heard.get('orden://web-painted')?.({ tab: args.tab, url: args.url })
   return undefined
 }
 vi.mock('../../platform/src/tauri', () => ({
@@ -58,7 +59,7 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 vi.mock('../../windows/src/api', () => ({
-  hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
+  hearHere: (name: string, tell: (said: unknown) => void) => {
     heard.set(name, tell)
     return Promise.resolve(() => undefined)
   },

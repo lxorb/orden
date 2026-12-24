@@ -1,9 +1,10 @@
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter as _};
+use tauri::AppHandle;
 
 #[cfg(any(target_os = "macos", test))]
 mod layout;
@@ -12,7 +13,7 @@ mod portal;
 #[cfg(any(target_os = "linux", test))]
 mod trigger;
 
-const EVENT: &str = "orden://global-keys";
+const GLOBAL_KEYS: Wire<()> = Wire::new("orden://global-keys");
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Which {
     QuickAdd,
@@ -267,7 +268,7 @@ fn changed(app: &AppHandle, shown: BTreeMap<Which, String>) {
     told_page(app);
 }
 fn told_page(app: &AppHandle) {
-    let _ = app.emit(EVENT, keys_now());
+    let _ = GLOBAL_KEYS.tell_all(app, &());
 }
 fn keys_now() -> Keys {
     with_state(|held| Keys {

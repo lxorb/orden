@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { extensions, GAP_WORDS, type Gaps } from './extensions.svelte'
+  import type { Gaps } from '../../crate/src/api'
+  import { extensions, GAP_WORDS } from './extensions.svelte'
 
   const { gaps, asking = false }: { gaps: Gaps; asking?: boolean } = $props()
 </script>

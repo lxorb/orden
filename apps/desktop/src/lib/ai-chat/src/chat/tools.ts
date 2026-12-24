@@ -53,7 +53,7 @@ const refused = (text: string): ToolOutput => ({ text, images: [], error: true }
 export const crateTools: Tools = {
   async list(provider, mode) {
     if (!isDesktop) return { instructions: '', tools: [] }
-    const listed = record(await invoke<unknown>('ai_agent_tools', { agent: agentOf(provider), mode }))
+    const listed = record(await invoke('ai_agent_tools', { agent: agentOf(provider), mode }))
     const tools = list(listed.tools)
       .map(toolIn)
       .filter((one): one is ToolDef => one !== null)
@@ -62,7 +62,7 @@ export const crateTools: Tools = {
   },
   async context(provider, thread) {
     if (!isDesktop) return ''
-    const said = await invoke<unknown>('ai_agent_context', { agent: agentOf(provider), thread })
+    const said = await invoke('ai_agent_context', { agent: agentOf(provider), thread })
     const heard = list(said).map(outputIn)
     return heard.flatMap((one) => (one.error || !one.text ? [] : [one.text])).join('\n\n')
   },
@@ -80,7 +80,7 @@ export const crateTools: Tools = {
           ...('agent' in answered ? { agent: answered.agent } : {}),
         }
       }
-      const answered = await invoke<unknown>('ai_agent_call', {
+      const answered = await invoke('ai_agent_call', {
         agent: agentOf(provider),
         mode,
         tool: name,

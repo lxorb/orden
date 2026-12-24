@@ -60,7 +60,7 @@ function lost() {
   log('warn', 'storage would take no more, so some of what this machine knows is not kept')
 }
 export async function askWhetherKept(): Promise<void> {
-  if (await invoke<boolean>('kept_refused')) lost()
+  if (await invoke('kept_refused')) lost()
 }
 export function heardElsewhere(keys: readonly string[], heard: (key: string | null) => void): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {

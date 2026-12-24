@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,7 +7,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter as _, Manager as _};
+use tauri::{AppHandle, Manager as _};
 
 use super::bin::{self, Ticket};
 use super::listing::{asked, listed, touches, Entry};
@@ -16,8 +17,8 @@ use orden_base::paths::{first_spot, lies_in, path_key, same_path, taken};
 use orden_base::sought::sought;
 use orden_base::Held as _;
 
-const PROGRESS: &str = "explorer://progress";
-const FOUND: &str = "explorer://found";
+const PROGRESS: Wire<Progress> = Wire::new("explorer://progress");
+const FOUND: Wire<Finding> = Wire::new("explorer://found");
 const EVERY: Duration = Duration::from_millis(120);
 const MOST_FOUND: usize = 5_000;
 const MOST_WALKED: usize = 500_000;
@@ -74,7 +75,7 @@ pub enum Clash {
     Skip,
     Keep,
 }
-#[derive(Serialize, Clone)]
+#[derive(Serialize)]
 struct Progress<'a> {
     job: &'a str,
     bytes: u64,
@@ -373,9 +374,9 @@ impl Meter<'_> {
         let Some(app) = self.app else {
             return;
         };
-        let _ = app.emit(
-            PROGRESS,
-            Progress {
+        let _ = PROGRESS.tell_all(
+            app,
+            &Progress {
                 job: self.job,
                 bytes: self.bytes,
                 total: self.total,
@@ -468,7 +469,7 @@ pub struct Found {
     #[serde(flatten)]
     pub entry: Entry,
 }
-#[derive(Serialize, Clone)]
+#[derive(Serialize)]
 struct Finding<'a> {
     job: &'a str,
     found: &'a [Found],
@@ -496,7 +497,7 @@ pub async fn explorer_search(
         let mut said = Instant::now();
         let send = |batch: &mut Vec<Found>| {
             if !batch.is_empty() {
-                let _ = app.emit(FOUND, Finding { job: &job, found: batch });
+                let _ = FOUND.tell_all(&app, &Finding { job: &job, found: batch });
                 batch.clear();
             }
         };

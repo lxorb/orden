@@ -1,27 +1,8 @@
 import { door } from '@orden/markdown/door'
-import { amend, stored, invoke, isDesktop, isRecord } from '../../platform/src/api'
+import type { ExtensionsShown, Gaps, PopupSaid } from '../../crate/src/api'
+import { amend, stored, invoke, isDesktop } from '../../platform/src/api'
 
-export interface Gaps {
-  said: string[]
-  apis: string[]
-}
-export interface Extension {
-  id: string
-  store: 'chrome' | 'edge' | 'firefox'
-  addon?: string
-  version: string
-  enabled: boolean
-  pinned: boolean
-  name: string
-  picture: string | null
-  popup: string | null
-  options: string | null
-  action: boolean
-  permissions: string[]
-  problem: string | null
-  gaps: Gaps | null
-  cannotRun: string | null
-}
+export type Extension = ExtensionsShown
 interface Asking {
   link: string
   name: string
@@ -33,7 +14,6 @@ export const GAP_WORDS: Record<string, string> = {
   sidebar: 'Its sidebar opens as a tab.',
   hiddenTabs: 'Tabs it hides stay in the tab bar.',
 }
-export const POPUP_UNKNOWN = 'Orden closed this popup: it got an answer it does not know'
 export const NOT_WORKING = 'Not working'
 export function runs(one: Extension): boolean {
   return one.cannotRun === null
@@ -49,21 +29,6 @@ export function updateDue(last: number | null, now: number): boolean {
 export interface Popped {
   id: string
   tab: string
-}
-export type PopupSaid =
-  { kind: 'size'; width: number; height: number } | { kind: 'closed' } | { kind: 'failed'; problem: string }
-export function readPopupSaid(said: unknown): PopupSaid {
-  if (!isRecord(said)) return { kind: 'failed', problem: POPUP_UNKNOWN }
-  if (said.kind === 'closed') return { kind: 'closed' }
-  if (said.kind === 'failed') {
-    const problem = typeof said.problem === 'string' && said.problem.trim() ? said.problem : POPUP_UNKNOWN
-    return { kind: 'failed', problem }
-  }
-  const { width, height } = said
-  if (said.kind === 'size' && typeof width === 'number' && typeof height === 'number' && width > 0 && height > 0) {
-    return { kind: 'size', width, height }
-  }
-  return { kind: 'failed', problem: POPUP_UNKNOWN }
 }
 interface PopupRect {
   x: number
@@ -86,8 +51,8 @@ class Extensions {
   private moving: Promise<unknown> = Promise.resolve()
   private readonly problems = new Set<string>()
   private readonly hearing = door(async () => {
-    const { listen } = await import('@tauri-apps/api/event')
-    await listen('orden://extensions', () => void this.load())
+    const { hearHere } = await import('../../windows/src/api')
+    await hearHere('orden://extensions', () => void this.load())
   })
   readonly start = door(async () => {
     if (!isDesktop) return
@@ -100,7 +65,7 @@ class Extensions {
     let said: Extension[] | null
     for (;;) {
       const moves = this.moves
-      said = await invoke<Extension[]>('extensions_list').catch(() => null)
+      said = await invoke('extensions_list').catch(() => null)
       if (mine !== this.asked) return
       if (moves === this.moves) break
       await this.moving
@@ -119,7 +84,7 @@ class Extensions {
     this.failed = null
     this.asking = null
     try {
-      const answer = await invoke<Extension | { name: string; asks: Gaps }>('extensions_install', { link, anyway })
+      const answer = await invoke('extensions_install', { link, anyway })
       if ('asks' in answer) {
         this.asking = { link, name: answer.name, gaps: answer.asks }
         return false
@@ -159,10 +124,10 @@ class Extensions {
     return this.optionsOf(one.id)
   }
   async optionsOf(id: string): Promise<string | null> {
-    return invoke<string>('extensions_page', { id, options: true }).catch(() => null)
+    return invoke('extensions_page', { id, options: true }).catch(() => null)
   }
   async named(url: string): Promise<string | null> {
-    const said = await invoke<[string, string] | null>('extensions_named', { link: url }).catch(() => null)
+    const said = await invoke('extensions_named', { link: url }).catch(() => null)
     return said ? said[1] : null
   }
   open(id: string, tab: string): void {
@@ -173,8 +138,7 @@ class Extensions {
   close(which?: Popped): void {
     if (!which || this.popped === which) this.pop(null)
   }
-  heardPopup(popped: Popped, said: unknown): { width: number; height: number } | null {
-    const one = readPopupSaid(said)
+  heardPopup(popped: Popped, one: PopupSaid): { width: number; height: number } | null {
     if (one.kind === 'size') return { width: one.width, height: one.height }
     this.close(popped)
     if (one.kind === 'failed') {
@@ -192,7 +156,7 @@ class Extensions {
     if (this.popped !== popped || !rect) return null
     try {
       const asked = { id: popped.id, tab: popped.tab, rect }
-      const label = (await invoke<string | null>('extension_popup_open', asked)) ?? null
+      const label = (await invoke('extension_popup_open', asked)) ?? null
       if (this.popped !== popped) return null
       if (!at()) {
         if (label) await invoke('extension_popup_close', { label }).catch(() => undefined)
@@ -226,7 +190,7 @@ class Extensions {
     if (!updateDue(typeof last === 'number' ? last : null, Date.now())) return
     setTimeout(() => {
       amend(LOOKED, () => Date.now())
-      void invoke<number>('extensions_update')
+      void invoke('extensions_update')
         .then((moved) => (moved > 0 ? this.load() : undefined))
         .catch(() => undefined)
     }, 60_000)

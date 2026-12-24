@@ -1,7 +1,7 @@
 import { type Usage, usageOf } from '@orden/online/load'
 import type { DownReason, ImageKind } from '@orden/online/wire'
 import { Channel } from '../../crate/src/api'
-import { asRecord, invoke, isNumber, isRecord, oneAtATime, quietly } from '../../platform/src/api'
+import { invoke, isNumber, isRecord, oneAtATime, quietly } from '../../platform/src/api'
 import type { Destination } from './remote/hosts'
 import type { Allowed } from './running'
 import { filled } from './spec'
@@ -41,7 +41,7 @@ const remoteShells = new Map<string, Promise<string | null>>()
 export function remoteShell(host: string): Promise<string | null> {
   let asked = remoteShells.get(host)
   if (!asked) {
-    asked = invoke<unknown>('remote_shell', { host }).then(filled, (error: unknown) => {
+    asked = invoke('remote_shell', { host }).then(filled, (error: unknown) => {
       remoteShells.delete(host)
       quietly(error)
       return null
@@ -51,10 +51,11 @@ export function remoteShell(host: string): Promise<string | null> {
   return asked
 }
 export const endKept = (key: string, _may: Allowed): Promise<unknown> => invoke('pty_end', { key })
+const told = <T>(asked: Promise<T>): Promise<T | undefined> => asked.catch(quietly)
 export class PtySource implements Source {
   private spawned: Promise<unknown> | null = null
   private size = { cols: 0, rows: 0 }
-  private readonly sizing = oneAtATime(() => this.tell('pty_resize', this.size))
+  private readonly sizing = oneAtATime(() => told(invoke('pty_resize', { id: this.id, ...this.size })))
   constructor(
     readonly id: string,
     readonly shell: string,
@@ -64,11 +65,8 @@ export class PtySource implements Source {
     private readonly name: string | null,
     private readonly at: () => string | null,
   ) {}
-  private tell(command: string, more: object = {}): Promise<unknown> {
-    return invoke<unknown>(command, { id: this.id, ...more }).catch(quietly)
-  }
   async usage(): Promise<Usage | null> {
-    return usageOf(await this.tell('pty_usage'))
+    return usageOf(await told(invoke('pty_usage', { id: this.id })))
   }
   async start(cols: number, rows: number, said: (what: Said) => void): Promise<void> {
     const output = new Channel<unknown>()
@@ -94,7 +92,7 @@ export class PtySource implements Source {
     await this.spawned
   }
   async write(data: string, binary: boolean): Promise<string> {
-    await this.tell('pty_write', { data, binary })
+    await told(invoke('pty_write', { id: this.id, data, binary }))
     return ''
   }
   resize(cols: number, rows: number): void {
@@ -102,36 +100,32 @@ export class PtySource implements Source {
     void this.sizing()
   }
   seen(bytes: number): void {
-    void this.tell('pty_seen', { bytes })
+    void told(invoke('pty_seen', { id: this.id, bytes }))
   }
   get begun(): Promise<unknown> {
     return Promise.resolve(this.spawned).catch(quietly)
   }
   leave(): void {
-    void this.spawned?.then(() => this.tell('pty_detach')).catch(quietly)
+    void this.spawned?.then(() => told(invoke('pty_detach', { id: this.id }))).catch(quietly)
   }
   take(): void {
-    void this.tell('pty_take')
+    void told(invoke('pty_take', { id: this.id }))
   }
   async image(bytes: Uint8Array, kind: ImageKind): Promise<string> {
     const host = this.at()
-    if (host === null) return invoke<string>('local_image', { kind, bytes })
-    return invoke<string>('remote_image', { host, kind, bytes })
+    if (host === null) return invoke('local_image', { kind, bytes })
+    return invoke('remote_image', { host, kind, bytes })
   }
   async program(): Promise<string | null | undefined> {
-    const found = await this.tell('pty_program')
-    return found === undefined ? undefined : filled(found)
+    return told(invoke('pty_program', { id: this.id }))
   }
   async ssh(): Promise<Destination | null> {
-    const found = asRecord(await this.tell('pty_ssh'))
-    const hostname = filled(found.hostname)
-    if (hostname === null) return null
-    return { hostname, user: filled(found.user), port: isNumber(found.port) ? found.port : null }
+    return (await told(invoke('pty_ssh', { id: this.id }))) ?? null
   }
   async busy(): Promise<boolean> {
-    return (await this.tell('pty_busy')) !== false
+    return (await told(invoke('pty_busy', { id: this.id }))) !== false
   }
   async where(): Promise<string | null> {
-    return filled(await this.tell('pty_folder'))
+    return (await told(invoke('pty_folder', { id: this.id }))) ?? null
   }
 }

@@ -45,7 +45,7 @@
       onsubmit={added}
       ondone={hide}
       onclose={closed}
-      onpicking={(open) => void invoke('quick_add_tall', { tall: open }).catch(() => undefined)}
+      onpicking={(open: boolean) => void invoke('quick_add_tall', { tall: open }).catch(() => undefined)}
     />
   {/key}
 </main>

@@ -143,7 +143,7 @@ fn kept(folder: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
 #[tauri::command(async)]
 pub fn local_image(webview: Webview, request: tauri::ipc::Request<'_>) -> Result<String, String> {
     let (Pasted { kind, .. }, bytes) =
-        orden_base::sent::raw_sent(request.headers(), request.body())?;
+        orden_base::sent::raw_sent::<Pasted>(request.headers(), request.body())?;
     let end = picture_of(&kind, &bytes)?;
     let folder = orden_base::cache::folder(webview.app_handle(), "images")?;
     let path = kept(&folder, &fresh_name(end)?, &bytes)?;
@@ -155,7 +155,7 @@ pub async fn remote_image(
     request: tauri::ipc::Request<'_>,
 ) -> Result<String, String> {
     let (Pasted { kind, host }, bytes) =
-        orden_base::sent::raw_sent(request.headers(), request.body())?;
+        orden_base::sent::raw_sent::<Pasted>(request.headers(), request.body())?;
     let host = host.ok_or("a picture for another machine needs which machine")?;
     let end = picture_of(&kind, &bytes)?;
     let bytes = bytes.into_owned();

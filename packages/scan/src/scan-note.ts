@@ -29,8 +29,8 @@ export interface ScannedNote {
   iconColor: string | null
   aliases: string[]
   url: string | null
-  favicon: string | null
-  address: string | null
+  favicon?: string | null
+  address?: string | null
   cover: string | null
   bare: boolean
   bases?: boolean

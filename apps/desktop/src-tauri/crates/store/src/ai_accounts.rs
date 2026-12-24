@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -5,9 +6,9 @@ use orden_base::kept;
 use orden_base::paths::{cannot, write_privately};
 use serde::Serialize;
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-const EVENT: &str = "orden://ai-accounts";
+const WRITTEN: Wire<()> = Wire::new("orden://ai-accounts");
 const MOST_BYTES: usize = 256 * 1024;
 const SHELF: &str = "shelf.json";
 static ACCOUNTS: kept::Kept<Map<String, Value>> = kept::Kept::new(SHELF, |_, _| Map::new());
@@ -72,7 +73,7 @@ pub fn ai_accounts_read(app: AppHandle) -> Result<Kept, String> {
 #[tauri::command(async)]
 pub fn ai_accounts_write(app: AppHandle, text: String, stamp: String) -> Result<String, String> {
     let written = write(&root(&app)?, &text, &stamp)?;
-    let _ = app.emit(EVENT, &written);
+    let _ = WRITTEN.tell_all(&app, &());
     Ok(written)
 }
 #[cfg(test)]

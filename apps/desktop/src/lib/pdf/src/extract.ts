@@ -27,7 +27,7 @@ const pass = oneAtATime(async () => {
   if (!asked) return
   const { root, seen } = asked
   const here = () => asked?.root === root
-  const tree = seen ? await invoke<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null) : NOTHING
+  const tree = seen ? await invoke('read_tree', { root, options: { papers: true } }).catch(() => null) : NOTHING
   if (!here()) return
   if (!tree) {
     asked = null

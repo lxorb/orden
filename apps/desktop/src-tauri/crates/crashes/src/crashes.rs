@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -6,7 +7,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use tauri::Manager as _;
-use tauri::{AppHandle, Emitter, Webview};
+use tauri::{AppHandle, Webview};
 
 mod exit;
 pub mod freeze;
@@ -20,7 +21,7 @@ mod stacks;
 use report::{App, Facts, Report, System};
 
 const FOLDER: &str = "crash-reports";
-const TOLD: &str = "orden://crash-report";
+const TOLD: Wire<()> = Wire::new("orden://crash-report");
 const CLAIM: Duration = Duration::from_secs(120);
 const MOST_JS: usize = 10;
 const INVARIANT: &str = "invariant";
@@ -98,7 +99,7 @@ pub fn start(app: &AppHandle) {
 }
 fn told() {
     if let Some(app) = APP.get() {
-        let _ = app.emit(TOLD, ());
+        let _ = TOLD.tell_all(app, &());
     }
 }
 pub fn crumb(command: &str) {

@@ -322,7 +322,7 @@ async function rewritingWhile(path: string, act: () => Promise<unknown>) {
     let reading!: () => void
     const read = new Promise<void>((go) => (reading = go))
     const rewrite = oneWriteAt(path, async (turn) => {
-      const words = await invoke<string>('read_note', { path })
+      const words = await invoke('read_note', { path })
       reading()
       await second
       await turn.write(() => invoke('write_note', { path, content: `${words}[[Trip]]\n` }))

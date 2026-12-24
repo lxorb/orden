@@ -68,7 +68,7 @@ test('the quit waits for a change to a note that is open, while the version befo
 test('the quit waits for every write from the call to its answer, also one that sync sends, and not for a read', async () => {
   shell.slow = ''
   const waitedFor = async (send: typeof invoke, command: string) => {
-    const answer = send(command, {}).catch(() => undefined)
+    const answer = (send as (command: string, args: object) => Promise<unknown>)(command, {}).catch(() => undefined)
     const during = stillWriting()
     await Promise.all([answer, written()])
     return during && !stillWriting()

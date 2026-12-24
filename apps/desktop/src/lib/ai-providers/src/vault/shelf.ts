@@ -36,7 +36,8 @@ export function at(shelf: Shelf, whose: string, make: Edit): Shelf {
 export const named = (shelf: Shelf) =>
   Object.values(shelf.tables).flatMap(({ names, logins }) => [...Object.values(names), ...Object.values(logins)])
 export const freshLogin = (kind: unknown) => `${String(kind)}/${crypto.randomUUID()}`
-export const nameIn = (login: string) => login.slice(login.indexOf('/') + 1) || null
+export const ownName = (login: string): string => login.slice(login.indexOf('/') + 1)
+export const nameIn = (login: string): string | null => ownName(login) || null
 export function loginsOf({ accounts, logins }: Table): Record<string, string> {
   const first = accounts.accounts.filter(({ kind, own }) => isLocal(kind) && !own)
   return { ...logins, ...Object.fromEntries(first.map(({ id, kind }) => [id, `${kind}/`])) }

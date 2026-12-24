@@ -25,12 +25,12 @@ const isPaperText = (value: unknown): value is PaperText =>
 const isPaperFile = (value: unknown): value is PaperFile =>
   isRecord(value) && isString(value.path) && isNumber(value.size)
 export async function paperFiles(): Promise<PaperFile[]> {
-  const found = await invoke<unknown>('list_paper_texts').catch(() => null)
+  const found = await invoke('list_paper_texts').catch(() => null)
   if (!Array.isArray(found)) return []
   return found.filter(isPaperFile).sort((one, other) => one.size - other.size)
 }
 export async function paperText(path: Reached, hash?: string): Promise<PaperText | null> {
-  const text = await invoke<unknown>('read_paper_text', { path }).catch(() => '')
+  const text = await invoke('read_paper_text', { path }).catch(() => '')
   if (!isString(text) || !text) return null
   try {
     const found: unknown = JSON.parse(text)

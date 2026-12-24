@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, test, vi } from 'vitest'
 import type { Extension } from './extensions.svelte'
 import { settle } from '../../../../test/effects/settle'
@@ -32,8 +31,7 @@ vi.mock('../../platform/src/tauri', () => ({
     return refuse ? Promise.reject(new Error('no')) : Promise.resolve(undefined)
   },
 }))
-const { POPUP_UNKNOWN, UPDATE_EVERY, extensions, pinnedOf, readPopupSaid, updateDue } =
-  await import('./extensions.svelte')
+const { UPDATE_EVERY, extensions, pinnedOf, updateDue } = await import('./extensions.svelte')
 function row(fields: Partial<Extension>): Extension {
   return {
     id: 'ddkjiahejlhfcafbddmgiahcphecmpfh',
@@ -43,6 +41,7 @@ function row(fields: Partial<Extension>): Extension {
     pinned: true,
     name: 'uBlock Origin Lite',
     picture: 'data:image/png;base64,AA==',
+    icon: null,
     popup: 'popup.html',
     options: null,
     action: true,
@@ -144,47 +143,7 @@ test('a popup closed while it was being built goes', async () => {
   expect(asked.map((one) => one.command)).toEqual(['extension_popup_open', 'extension_popup_close'])
 })
 describe('what a popup says', () => {
-  const RUST = readFileSync(
-    new URL('../../../../src-tauri/crates/extensions/src/extensions/popup.rs', import.meta.url),
-    'utf8',
-  )
-  const said = RUST.split('enum Said {')[1]?.split('\n}')[0] ?? ''
-  const kinds = [...said.matchAll(/^\s*([A-Z]\w*)\s*(?:\{([^}]*)\})?,?\s*$/gm)].map(([, name = '', fields = '']) => ({
-    kind: name.charAt(0).toLowerCase() + name.slice(1),
-    payload: Object.fromEntries(
-      [...fields.matchAll(/(\w+):\s*(\w+)/g)].map(([, field = '', type = '']) => [
-        field,
-        type === 'String' ? 'Chromium would not open it' : 7,
-      ]),
-    ),
-  }))
-  test('every kind the crate sends is one the app knows', () => {
-    expect(kinds.map((one) => one.kind)).toContain('size')
-    expect(kinds.map((one) => one.kind)).toContain('closed')
-    for (const { kind, payload } of kinds) {
-      const read = readPopupSaid({ kind, ...payload })
-      expect(read.kind, kind).toBe(kind)
-      if (read.kind === 'failed') expect(read.problem).not.toBe(POPUP_UNKNOWN)
-    }
-  })
-  test('a refusal keeps its words, and anything else it cannot read is a refusal that says so', () => {
-    expect(readPopupSaid({ kind: 'failed', problem: 'ERR_BLOCKED_BY_CLIENT' })).toEqual({
-      kind: 'failed',
-      problem: 'ERR_BLOCKED_BY_CLIENT',
-    })
-    for (const one of [
-      null,
-      'closed',
-      { kind: 'failed', problem: '  ' },
-      { kind: 'size', width: 0, height: 20 },
-      { kind: 'size', width: '300' },
-      { kind: 'grown' },
-      {},
-    ]) {
-      expect(readPopupSaid(one), JSON.stringify(one)).toEqual({ kind: 'failed', problem: POPUP_UNKNOWN })
-    }
-  })
-  test('a size keeps the popup open; closing, a refusal or an unknown answer closes it, and only a refusal or an unknown answer leaves words on its button', async () => {
+  test('a size keeps the popup open; closing or a refusal closes it, and only a refusal leaves words on its button', async () => {
     await extensions.load()
     extensions.open('a', 't1')
     const popped = extensions.popped
@@ -197,21 +156,16 @@ describe('what a popup says', () => {
     expect(extensions.heardPopup(popped, { kind: 'closed' })).toBeNull()
     expect(extensions.popped).toBeNull()
     expect(extensions.list[0]?.problem).toBeNull()
-    for (const [payload, words] of [
-      [{ kind: 'failed', problem: 'ERR_BLOCKED_BY_CLIENT' }, 'ERR_BLOCKED_BY_CLIENT'],
-      [{ kind: 'grown' }, POPUP_UNKNOWN],
-    ] as const) {
-      await extensions.load()
-      extensions.open('a', 't1')
-      const one = extensions.popped
-      if (!one) throw new Error('no popup')
-      asked.length = 0
-      expect(extensions.heardPopup(one, payload)).toBeNull()
-      expect(extensions.popped).toBeNull()
-      expect(extensions.list[0]?.problem).toBe(words)
-      await settle()
-      expect(asked.map((each) => each.command)).toEqual(['extension_popup_close', 'extensions_list'])
-    }
+    await extensions.load()
+    extensions.open('a', 't1')
+    const refused = extensions.popped
+    if (!refused) throw new Error('no popup')
+    asked.length = 0
+    expect(extensions.heardPopup(refused, { kind: 'failed', problem: 'ERR_BLOCKED_BY_CLIENT' })).toBeNull()
+    expect(extensions.popped).toBeNull()
+    expect(extensions.list[0]?.problem).toBe('ERR_BLOCKED_BY_CLIENT')
+    await settle()
+    expect(asked.map((each) => each.command)).toEqual(['extension_popup_close', 'extensions_list'])
     await extensions.load()
   })
 })

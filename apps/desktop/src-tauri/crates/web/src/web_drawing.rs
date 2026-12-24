@@ -1,3 +1,4 @@
+use orden_base::wire::Wire;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -5,9 +6,9 @@ use std::time::{Duration, Instant};
 use orden_base::Held as _;
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter as _, Webview};
+use tauri::{AppHandle, Webview};
 
-pub const DREW: &str = "orden://web-drew";
+const DREW: Wire<Drew> = Wire::new("orden://web-drew");
 const EVERY: Duration = Duration::from_millis(200);
 const QUALITY: u8 = 60;
 struct Watched {
@@ -91,7 +92,7 @@ fn turned(app: &AppHandle, view: &Webview, label: &str, tab: &str, mut turn: Tur
             return;
         };
         if let Some(data) = turn.say.take() {
-            let _ = app.emit_to(&window, DREW, told(tab, &data));
+            let _ = DREW.tell(app, &window, &told(tab, &data));
         }
         for ack in turn.acks.drain(..) {
             crate::engine::devtools::tell(
@@ -182,13 +183,12 @@ pub fn forget(label: &str) {
 }
 #[cfg(test)]
 mod tests {
-    use super::{asked, due, take, tick, told, Drew, Turn, Watched, DREW};
+    use super::{asked, due, take, tick, told, Drew, Turn, Watched};
     use serde_json::json;
     use std::time::{Duration, Instant};
 
     #[test]
     fn a_page_that_drew_is_said_as_orden_web_drew_with_its_picture() {
-        assert_eq!(DREW, "orden://web-drew");
         assert_eq!(
             told("t1", "abc"),
             Drew { tab: "t1".into(), picture: "data:image/jpeg;base64,abc".into() }

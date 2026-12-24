@@ -39,15 +39,11 @@ export interface FoundBrowser {
   name: string
   profiles: BrowserProfile[]
 }
-interface Listed {
-  id: string
-  profiles: Omit<BrowserProfile, 'browser'>[]
-}
-export async function listedBrowsers(): Promise<Listed[]> {
+export async function listedBrowsers() {
   if (!isDesktop) return []
-  return (await invoke<Listed[]>('browser_profiles').catch(quietly)) ?? []
+  return (await invoke('browser_profiles').catch(quietly)) ?? []
 }
-const known = (one: Listed): one is Listed & { id: BrowserId } => one.id in BROWSER_NAMES
+const known = <T extends { id: string }>(one: T): one is T & { id: BrowserId } => one.id in BROWSER_NAMES
 export async function foundBrowsers(): Promise<FoundBrowser[]> {
   return (await listedBrowsers()).filter(known).map((one) => ({
     browser: one.id,
@@ -76,6 +72,6 @@ interface Within {
 }
 export const browserFile = <T>(told: Told, { browser, path }: Within, file: string, read: Bytes<T>) =>
   noted(told, file, invoke('read_browser_file', { browser, profile: path, file }), (said) => read(fromBase64(said)))
-export const browserJson = (told: Told, file: string, command: string, args: Record<string, unknown>) =>
-  noted(told, file, invoke(command, args), (said) => JSON.parse(said) as unknown)
+export const browserJson = (told: Told, file: string, asked: Promise<string>) =>
+  noted(told, file, asked, (said) => JSON.parse(said) as unknown)
 export const openAccess = () => invoke('open_full_disk_access').catch(quietly)

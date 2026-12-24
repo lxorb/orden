@@ -323,7 +323,7 @@ struct Written {
 #[tauri::command]
 pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Wrote, String> {
     let (Written { path, fresh, taken, was }, bytes) =
-        orden_base::sent::raw_sent(request.headers(), request.body())?;
+        orden_base::sent::raw_sent::<Written>(request.headers(), request.body())?;
     let bytes = bytes.into_owned();
     trees_of(&app, &[&path])
         .held_off(move || -> Result<Wrote, String> {

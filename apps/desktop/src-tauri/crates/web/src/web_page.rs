@@ -1,14 +1,15 @@
+use orden_base::wire::Wire;
 use serde::Serialize;
 use tauri::AppHandle;
 
-const SAID: &str = "orden://web-page";
+const PAGE: Wire<Heard> = Wire::new("orden://web-page");
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "said", rename_all = "lowercase")]
 enum Said {
     Sound { playing: bool },
     Zoom { factor: f64 },
     Step { step: Step },
-    Arrived { url: String, failure: Failure, bare: bool },
+    Arrived { url: String, failure: Failure },
     Crashed,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -43,7 +44,7 @@ pub enum Step {
     Out,
     Reset,
 }
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 struct Heard {
     tab: String,
     #[serde(flatten)]
@@ -54,7 +55,7 @@ pub fn ended(view: &tauri::Webview) {
 }
 pub fn failed(app: &AppHandle, page: &str, url: &str, code: i32) {
     if let Some(failure) = Failure::of(code) {
-        said_by(app, page, Said::Arrived { url: url.to_string(), failure, bare: true });
+        said_by(app, page, Said::Arrived { url: url.to_string(), failure });
     }
 }
 pub fn stepped(app: &AppHandle, page: &str, step: Step) {
@@ -71,21 +72,17 @@ fn said_by(app: &AppHandle, page: &str, said: Said) {
     }
 }
 fn heard(view: &tauri::Webview, said: Said) {
-    use tauri::Emitter;
-
     if let Some(tab) = crate::web_tabs::tab_of(view.label()) {
-        let _ = view.emit_to(view.window().label(), SAID, Heard { tab, said });
+        let _ = PAGE.tell(view, view.window().label(), &Heard { tab, said });
     }
 }
 pub fn actual_size(app: &AppHandle, window: &str, tab: &str) {
-    use tauri::Emitter;
-
     let Ok(view) = crate::web_tabs::found(app, tab) else {
         return;
     };
     if view.set_zoom(crate::page_scale::web(1.0)).is_ok() {
         let heard = Heard { tab: tab.to_string(), said: Said::Zoom { factor: 1.0 } };
-        let _ = app.emit_to(window, SAID, heard);
+        let _ = PAGE.tell(app, window, &heard);
     }
 }
 #[tauri::command]
@@ -97,29 +94,8 @@ pub fn mute(view: &tauri::Webview, muted: bool) -> Result<(), String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{Failure, Heard, Said, Step};
+    use super::Failure;
 
-    #[test]
-    fn a_page_that_does_not_arrive_says_why_in_the_window_s_words() {
-        let said = Heard {
-            tab: "t2".into(),
-            said: Said::Arrived {
-                url: "https://a.test/".into(),
-                failure: Failure::Offline,
-                bare: true,
-            },
-        };
-        assert_eq!(
-            serde_json::to_value(said).expect("a failure"),
-            serde_json::json!({
-                "tab": "t2",
-                "said": "arrived",
-                "url": "https://a.test/",
-                "failure": "offline",
-                "bare": true,
-            })
-        );
-    }
     #[test]
     fn chromium_s_net_errors_are_read_as_what_they_mean() {
         assert_eq!(Failure::of(-3), None);
@@ -131,19 +107,5 @@ mod tests {
         assert_eq!(Failure::of(-202), Some(Failure::Certificate));
         assert_eq!(Failure::of(-20), Some(Failure::Blocked));
         assert_eq!(Failure::of(-310), Some(Failure::Other));
-    }
-
-    #[test]
-    fn a_zoom_asked_in_the_page_reaches_the_window_as_a_step() {
-        let said = |step| {
-            serde_json::to_value(Heard { tab: "t1".into(), said: Said::Step { step } })
-                .expect("a step")
-        };
-        assert_eq!(
-            said(Step::In),
-            serde_json::json!({ "tab": "t1", "said": "step", "step": "in" })
-        );
-        assert_eq!(said(Step::Out)["step"], "out");
-        assert_eq!(said(Step::Reset)["step"], "reset");
     }
 }

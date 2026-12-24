@@ -14,7 +14,10 @@ vi.mock('../../platform/src/api', () => ({
     }),
 }))
 vi.mock('@tauri-apps/api/window', () => ({
-  getCurrentWindow: () => ({ listen: async (name: string, run: () => void) => void heard.set(name, run) }),
+  getCurrentWindow: () => ({
+    listen: async (name: string, run: (event: { payload: null }) => void) =>
+      void heard.set(name, () => run({ payload: null })),
+  }),
 }))
 const { closing } = await import('../src/api')
 const { GIVE_UP, keepsWords, keptInTray, leave, owes, writing } = await import('../../parting/src/api')

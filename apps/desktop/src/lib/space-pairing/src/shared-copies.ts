@@ -90,9 +90,9 @@ async function mendCopy(
 ): Promise<boolean> {
   const space = workspace.spaces.find((one) => samePath(one.root, copy.root))
   if (!space) return false
-  const files = filesIn(await invoke<Entry>('read_tree', { root: copy.root }))
+  const files = filesIn(await invoke('read_tree', { root: copy.root }))
   if (notes > files.length) return false
-  const held = filesIn(await invoke<Entry>('read_tree', { root: original.root }))
+  const held = filesIn(await invoke('read_tree', { root: original.root }))
   if (theirs > held.length) return false
   const mine = heard(token, copy.spaceId)
   const shared = heard(token, original.spaceId)

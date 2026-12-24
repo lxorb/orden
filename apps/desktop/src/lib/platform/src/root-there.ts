@@ -5,14 +5,13 @@ import { nameOf } from './space-paths'
 import { isNative } from './tauri'
 import { invokeArriving } from './writes'
 
-export const fileThere = (path: string): Promise<boolean> =>
-  invokeArriving<boolean>('file_there', { path }).catch(() => true)
+export const fileThere = (path: string): Promise<boolean> => invokeArriving('file_there', { path }).catch(() => true)
 export type RootId = string
 export const UNTOLD_ROOT: RootId = '?'
 export const rootIdOf = (said: string): RootId => said || UNTOLD_ROOT
 export class RootLeft extends Error {}
 export const rootIdentity = (root: string): Promise<RootId | null> =>
-  invokeArriving<unknown>('root_identity', { path: root }).then(
+  invokeArriving('root_identity', { path: root }).then(
     (id) => (typeof id === 'string' ? rootIdOf(id) : null),
     () => null,
   )
@@ -106,12 +105,12 @@ export const judgeDrive = (
 ): RootMark | null => judgeRoot(folder, { rootId: known ?? null }, now ?? PLAIN, tracked, found, false)
 export async function kindOnDisk(path: string): Promise<'file' | 'folder'> {
   if (await mustRead('file_stamp', { path })) return 'file'
-  if (await invokeArriving<boolean>('root_there', { path })) return 'folder'
+  if (await invokeArriving('root_there', { path })) return 'folder'
   if (!(await fileThere(path))) throw new Error('nothing is there')
   if (isNative) throw new Error('could not be read')
   return 'file'
 }
 export const entryOnDisk = async (path: string): Promise<Entry> =>
   (await kindOnDisk(path)) === 'folder'
-    ? invokeArriving<Entry>('read_tree', { root: path, options: { showHidden: true } })
+    ? invokeArriving('read_tree', { root: path, options: { showHidden: true } })
     : { name: nameOf(path), path, is_dir: false, modified: 0, created: 0, children: [] }

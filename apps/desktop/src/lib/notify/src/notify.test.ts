@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
   asked: [] as { command: string; args: Record<string, unknown> | undefined }[],
-  pressed: null as ((event: { payload: unknown }) => void) | null,
+  pressed: null as ((said: unknown) => void) | null,
 }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
@@ -12,7 +12,7 @@ vi.mock('../../platform/src/api', () => ({
   },
 }))
 vi.mock('../../windows/src/api', () => ({
-  hearHere: (_name: string, heard: (event: { payload: unknown }) => void) => {
+  hearHere: (_name: string, heard: (said: unknown) => void) => {
     world.pressed = heard
     return Promise.resolve(() => undefined)
   },
@@ -75,11 +75,10 @@ describe('notices on a desktop', () => {
     })
     const id = lastId()
     await vi.waitFor(() => expect(world.pressed).not.toBeNull())
-    world.pressed?.({ payload: { id, act: 'reply', text: 'on it' } })
-    world.pressed?.({ payload: { id, act: 'reply', text: '   ' } })
-    world.pressed?.({ payload: { id, act: 'open' } })
-    world.pressed?.({ payload: { id: 'somebody else', act: 'open' } })
-    world.pressed?.({ payload: 'nonsense' })
+    world.pressed?.({ id, act: 'reply', text: 'on it' })
+    world.pressed?.({ id, act: 'reply', text: '   ' })
+    world.pressed?.({ id, act: 'open' })
+    world.pressed?.({ id: 'somebody else', act: 'open' })
     expect(replied.mock.calls).toEqual([['on it']])
     expect(opened).toHaveBeenCalledOnce()
   })
@@ -91,8 +90,8 @@ describe('notices on a desktop', () => {
     notify('a', 'b', 'c_3', second)
     const kept = lastId()
     await settled()
-    world.pressed?.({ payload: { id: old, act: 'open' } })
-    world.pressed?.({ payload: { id: kept, act: 'open' } })
+    world.pressed?.({ id: old, act: 'open' })
+    world.pressed?.({ id: kept, act: 'open' })
     expect(first).not.toHaveBeenCalled()
     expect(second).toHaveBeenCalledOnce()
     unshow('c_3')

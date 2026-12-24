@@ -50,8 +50,7 @@ pub async fn explorer_write(
     app: AppHandle,
     request: tauri::ipc::Request<'_>,
 ) -> Result<String, String> {
-    let (said, bytes): (Written, _) =
-        orden_base::sent::raw_sent(request.headers(), request.body())?;
+    let (said, bytes) = orden_base::sent::raw_sent::<Written>(request.headers(), request.body())?;
     let bytes = bytes.into_owned();
     orden_base::lane::off_the_runtime(move || {
         let folder = asked(&app, &said.folder, Use::Into)?;

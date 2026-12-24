@@ -1,10 +1,13 @@
-import { type Invoke, portOf, type WriteGate, WriteRefused } from '@orden/contracts'
+import { portOf, type WriteGate, WriteRefused } from '@orden/contracts'
+import type { Gives, Invoke } from '../../crate/src/api'
 import { underWay } from '../../parting/src/api'
 import { readDisk } from './on-disk'
 import { placed } from './space-paths'
-import { invoke as handedOn, joinPath } from './tauri'
+import { invoke as native, joinPath } from './tauri'
 
 type Args = Record<string, unknown>
+const handedOn = <T>(command: string, args?: Args) =>
+  (native as (command: string, args?: Args) => Promise<T>)(command, args)
 type Named = (args: Args, gate: WriteGate) => unknown
 const at =
   (...keys: string[]): Named =>
@@ -15,7 +18,7 @@ async function trashedFrom(id: unknown): Promise<unknown> {
   const listed = await readDisk('list_trash')
   const from = listed.kind === 'there' ? listed.value.find((one) => one.id === id)?.from : undefined
   if (from === undefined) return []
-  return placed(from) ? from : joinPath(await invokeArriving<string>('spaces_root'), from)
+  return placed(from) ? from : joinPath(await invokeArriving('spaces_root'), from)
 }
 export const WRITES: Readonly<Record<string, Named>> = {
   write_note: at('path'),
@@ -82,10 +85,10 @@ async function judgedFirst<T>(command: string, args?: Args): Promise<T> {
   return handedOn<T>(command, args)
 }
 const reaching =
-  (send: Invoke): Invoke =>
-  <T>(command: string, args?: Args): Promise<T> => {
-    const answer = send<T>(command, args)
+  (send: typeof handedOn): Invoke =>
+  (command, ...sent) => {
+    const answer = send<Gives<typeof command>>(command, sent[0] as Args | undefined)
     return Object.hasOwn(WRITES, command) ? underWay(answer) : answer
   }
-export const invokeArriving = reaching((command, args) => handedOn(command, args))
+export const invokeArriving = reaching(handedOn)
 export const invoke = reaching(judgedFirst)

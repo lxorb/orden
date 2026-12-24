@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 import { listing } from '../test/listing'
 
-type Heard = (event: { payload: { folders: string[] } }) => void
+type Heard = (said: { folders: string[] }) => void
 const ears = vi.hoisted(() => ({
   heard: null as Heard | null,
   open: null as (() => void) | null,
@@ -25,8 +25,8 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve([])
   },
 }))
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: async (_event: string, heard: Heard) => {
+vi.mock('../../windows/src/api', () => ({
+  hearHere: async (_event: string, heard: Heard) => {
     await new Promise<void>((resolve) => (ears.open = resolve))
     ears.heard = heard
     return () => undefined
@@ -62,7 +62,7 @@ test('a folder is watched only once its changes can be heard and read once more 
   )
   ears.calls.length = 0
   ears.disk.set('/home/me/letters', ['a.txt', 'b.txt'])
-  ears.heard?.({ payload: { folders: ['/home/me/letters'] } })
+  ears.heard?.({ folders: ['/home/me/letters'] })
   await vi.waitFor(() => {
     flushSync()
     const names = [...target.querySelectorAll('.orden-row-label')].map((one) => one.textContent)
@@ -80,12 +80,12 @@ test('a folder that goes while it is shown is heard of from above, and shown as 
   await view.appear()
   await vi.waitFor(() => expect(ears.calls).toContain('watch /home/me/out'))
   ears.disk.set('/home/me/out', ['gone'])
-  ears.heard?.({ payload: { folders: ['/home/me/out'] } })
+  ears.heard?.({ folders: ['/home/me/out'] })
   await vi.waitFor(() => expect(ears.calls).toContain('watch /home/me'))
   expect(view.wrong).not.toBeNull()
   ears.calls.length = 0
   ears.disk.set('/home/me/out', ['new.txt'])
-  ears.heard?.({ payload: { folders: ['/home/me', '/home/me/out'] } })
+  ears.heard?.({ folders: ['/home/me', '/home/me/out'] })
   await vi.waitFor(() => expect(view.names).toEqual(['new.txt']))
   await vi.waitFor(() => expect(ears.calls).toContain('watch /home/me/out'))
   view.stop()

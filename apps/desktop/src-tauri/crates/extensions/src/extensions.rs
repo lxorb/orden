@@ -1,4 +1,5 @@
 use orden_base::kept::Word;
+use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use std::sync::Mutex;
 use base64::prelude::{Engine as _, BASE64_STANDARD};
 use orden_web::engine::{Missed, PagesHeld, WebData};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter as _, Manager as _};
+use tauri::{AppHandle, Manager as _};
 
 mod amo;
 mod crx;
@@ -28,7 +29,7 @@ use library::Kept;
 use link::Store;
 use manifest::About;
 
-const CHANGED: &str = "orden://extensions";
+const CHANGED: Wire<()> = Wire::new("orden://extensions");
 static LISTING: orden_base::Slow<()> = orden_base::Slow::new(());
 static CHANGING: orden_base::Slow<()> = orden_base::Slow::new(());
 static PROBLEMS: Mutex<BTreeMap<(String, WebData), String>> = Mutex::new(BTreeMap::new());
@@ -250,7 +251,7 @@ fn problem_of(id: &str) -> Option<String> {
     PROBLEMS.held().iter().find(|((one, _), _)| one == id).map(|(_, why)| why.clone())
 }
 fn changed(app: &AppHandle) {
-    let _ = app.emit(CHANGED, ());
+    let _ = CHANGED.tell_all(app, &());
 }
 #[tauri::command]
 pub async fn extensions_list(app: AppHandle) -> Vec<Shown> {

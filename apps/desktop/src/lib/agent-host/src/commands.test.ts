@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AgentsMay, Reach, Touches } from '@orden/contracts'
 import { callerOf } from '../../automation/src/api'
 
+const CALL = { run: 1, of: 'this call' }
 const ran: string[] = []
 const reaches: (Reach | undefined)[] = []
 const row = (id: string, touches: Touches, agents: AgentsMay) => ({
@@ -70,13 +71,17 @@ function call(id: string, path: string | null = '/tmp/out') {
   return {
     verb: 'run_command',
     args: path === null ? { id } : { id, path },
-    caller: callerOf({
-      id: 'claude',
-      name: 'Claude',
-      scopes: ['workspace', 'notes.read', 'notes.write', 'tree'],
-      spaces: 'all',
-      mode: 'unsupervised',
-    }),
+    caller: callerOf(
+      {
+        id: 'claude',
+        name: 'Claude',
+        scopes: ['workspace', 'notes.read', 'notes.write', 'tree'],
+        spaces: 'all',
+        mode: 'unsupervised',
+      },
+      undefined,
+      CALL,
+    ),
     over: NEVER_OVER,
   }
 }
@@ -97,7 +102,11 @@ describe('an agent asking to open a lock to agents', () => {
   test('is refused, even with every permission', async () => {
     const all = {
       ...call('protect.let-agents', null),
-      caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['workspace'], spaces: 'all', mode: 'autonomous' }),
+      caller: callerOf(
+        { id: 'claude', name: 'Claude', scopes: ['workspace'], spaces: 'all', mode: 'autonomous' },
+        undefined,
+        CALL,
+      ),
     }
     await expect(runCommand(all)).rejects.toMatchObject({ code: 'by_hand' })
     expect(ran).toEqual([])
@@ -143,13 +152,17 @@ describe('an agent undoing a file change', () => {
   test('cannot when it reaches only some spaces, since the last change may be in another', async () => {
     const narrow = {
       ...call('undo-file', null),
-      caller: callerOf({
-        id: 'claude',
-        name: 'Claude',
-        scopes: ['workspace', 'notes.write', 'tree'],
-        spaces: ['Work'],
-        mode: 'unsupervised',
-      }),
+      caller: callerOf(
+        {
+          id: 'claude',
+          name: 'Claude',
+          scopes: ['workspace', 'notes.write', 'tree'],
+          spaces: ['Work'],
+          mode: 'unsupervised',
+        },
+        undefined,
+        CALL,
+      ),
     }
     await expect(runCommand(narrow)).rejects.toMatchObject({ code: 'no_such_space' })
     expect(ran).toEqual([])

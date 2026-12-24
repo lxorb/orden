@@ -1,4 +1,5 @@
-import { invoke, isRecord, isString, method, parsed, platform } from '../../platform/src/api'
+import { asked } from '../../crate/src/api'
+import { isRecord, isString, method, parsed, platform } from '../../platform/src/api'
 
 export const REMINDERS_PLUGIN = 'orden-phone-reminders'
 export const PAGE_CALLS = ['schedule', 'taken'] as const
@@ -17,10 +18,10 @@ export function alarmsHere(): PhoneAlarms | undefined {
     worded: false,
     plan: (_word, json) => {
       const read = parsed(json)
-      if (isRecord(read)) void invoke<null>(call('schedule'), read).catch(() => undefined)
+      if (isRecord(read)) void asked(call('schedule'), read).catch(() => undefined)
     },
     taken: () =>
-      invoke<unknown>(call('taken')).then(
+      asked(call('taken')).then(
         (held) => (isString(held) ? held : '[]'),
         () => '[]',
       ),

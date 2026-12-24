@@ -1,13 +1,7 @@
 import { door } from '@orden/markdown/door'
 import { invoke, isMobile, isNative, platform } from './tauri'
 
-interface ThisApp {
-  manager: string | null
-  stuck: boolean
-  sandboxBlocked: boolean
-  usageHeld: boolean
-}
-export const thisApp = door(() => invoke<ThisApp>('this_app'))
+export const thisApp = door(() => invoke('this_app'))
 const SYSTEMS: Readonly<Record<string, string>> = {
   windows: 'Windows',
   macos: 'Mac',

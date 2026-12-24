@@ -4,7 +4,10 @@
   "dependsOn": [
     "asking",
     "contracts",
+    "crate",
     "file-writes",
+    "launch",
+    "link-format",
     "markdown",
     "parting",
     "platform",
@@ -12,9 +15,8 @@
     "scan",
     "sharing",
     "sync-client",
-    "workspace",
     "sync-store",
-    "launch",
-    "link-format"
+    "windows",
+    "workspace"
   ]
 }

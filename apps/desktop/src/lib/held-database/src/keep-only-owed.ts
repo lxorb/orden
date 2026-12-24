@@ -24,7 +24,7 @@ function placeOf(path: string): string | null {
   return path.startsWith('/') && !path.startsWith('/.') ? spaceOf(path) : null
 }
 async function placesHere(): Promise<(string | null)[]> {
-  const [spaces, trash] = await Promise.all([invoke<{ path: string }[]>('list_spaces'), mustRead('list_trash')])
+  const [spaces, trash] = await Promise.all([invoke('list_spaces'), mustRead('list_trash')])
   const here = [...spaces.map((one) => one.path), ...(trash ?? []).map((one) => spaceOf(one.from))]
   const locked = Object.entries(recordOf(stored(named), isString))
   const kept = locked.filter(([name]) => here.includes(name.split('\n')[0] ?? '')).map(([, at]) => at)

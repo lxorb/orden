@@ -31,6 +31,4 @@ export class KindIcons {
     return this.#shown.get(kind) ?? null
   }
 }
-export const kindIcons = new KindIcons(
-  isDesktop ? (ending) => invoke<string | null>('explorer_icon', { ending }) : null,
-)
+export const kindIcons = new KindIcons(isDesktop ? (ending) => invoke('explorer_icon', { ending }) : null)

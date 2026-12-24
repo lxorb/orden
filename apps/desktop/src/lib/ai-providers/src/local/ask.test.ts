@@ -7,7 +7,7 @@ const said = line({ type: 'stream_event', event: { type: 'content_block_delta', 
 const gone = (code: number | null): Heard => ({ kind: 'end', end: { code, timedOut: false, stopped: false, err: '' } })
 let program: Heard[] = []
 vi.mock('./session', () => ({
-  started: (_tool: string, _command: string, _args: object, hear: (said: Heard) => void) => {
+  started: (_tool: string, hear: (said: Heard) => void) => {
     for (const one of program) hear(one)
     return Promise.resolve('1')
   },

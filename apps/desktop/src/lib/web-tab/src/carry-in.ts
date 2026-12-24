@@ -48,7 +48,7 @@ export function carryToPages(paths: readonly string[], look: Looking = looking):
     const carrying = await carryingOf(paths, look)
     if (!carrying.files.length && !carrying.addresses.length) return
     carrying.files = await Promise.all(carrying.files.map(diskPathOf))
-    told = (await invoke<boolean | null>('page_carry', { ...carrying })) ?? false
+    told = await invoke('page_carry', { ...carrying })
   })
 }
 export function carriedToPages(): void {

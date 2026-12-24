@@ -116,9 +116,9 @@ export function accountCommands(): Command[] {
     act(READER, 'signout', email ? `Sign out ${email}` : 'Sign out', () => void account.leave(), { byHand: true }),
   ]
 }
-const opened = async (which: 'customCss' | 'snippets') => workspace.open(await invoke<string>('own_place', { which }))
+const opened = async (which: 'customCss' | 'snippets') => workspace.open(await invoke('own_place', { which }))
 async function revealed(which: 'log' | 'themes') {
-  const path = await invoke<string>('own_place', { which })
+  const path = await invoke('own_place', { which })
   const { reveal } = await pressLoaded(() => import('../../files-out/src/api'))
   await reveal(path)
 }

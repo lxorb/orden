@@ -27,7 +27,7 @@ class Warm {
     if (!isNative) return warmSpace(root, heard)
     mark('warm_search asked')
     const kept = internal.routed ? await warmInternal(root).catch(() => null) : null
-    heard(kept ?? (await invoke<unknown>('warm_search', { root }).catch(() => null)))
+    heard(kept ?? (await invoke('warm_search', { root }).catch(() => null)))
     mark('warm_search answered')
   }
 }

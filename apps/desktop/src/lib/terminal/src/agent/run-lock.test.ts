@@ -2,6 +2,7 @@ import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../../automation/src/api'
 
+const CALL = { run: 1, of: 'this call' }
 const spaceW = { id: 'w', root: '/s/Work', name: 'Work' }
 vi.mock('../../../workspace/src/api', () => ({
   agentMarks: { opened: {}, on: {} },
@@ -35,7 +36,7 @@ vi.mock('../../../platform/src/api', () => ({
 const { protection } = await import('../../../protect/src/api')
 const { runTerminal } = await import('./run')
 const agent = (mode: string) =>
-  callerOf({ id: 'x', name: 'X', scopes: ['terminal'], spaces: ['Work'], mode, programs: ['git'] })
+  callerOf({ id: 'x', name: 'X', scopes: ['terminal'], spaces: ['Work'], mode, programs: ['git'] }, undefined, CALL)
 describe('a listed command an agent runs', () => {
   test.each([
     ['in a folder shut to agents', 'Private'],

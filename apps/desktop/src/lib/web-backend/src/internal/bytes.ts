@@ -1,4 +1,4 @@
-import { type Entry, type Read, sentWas, wasOf, type WroteOver } from '@orden/contracts'
+import { type Entry, sentWas, type Was, wasOf } from '@orden/contracts'
 import { HOUSEKEEPING_FOLDERS, isHousekeeping } from '@orden/markdown/housekeeping'
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead, utf8Of } from '../../../platform/src/api'
@@ -7,7 +7,7 @@ import { readsAsText } from '../web/store'
 import type { Arriving, InternalBytes, Piece } from './folder'
 
 export async function fromDisk(path: string): Promise<Uint8Array> {
-  const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_file', { path }))
+  const bytes = new Uint8Array(await invoke('read_file', { path }))
   const filed = readsAsText(path) && bytes.byteLength <= MOST_NOTE_BYTES ? utf8Of(bytes) : null
   if (filed === null) return bytes
   const read = asRead(path, filed)
@@ -35,7 +35,7 @@ export async function below(root: string, showHidden: boolean, onlyTheirs = fals
       return onlyTheirs && !isTheirs(one) ? [] : [one, ...walk(child)]
     })
   }
-  const found = walk(await invoke<Entry>('read_tree', { root, options }))
+  const found = walk(await invoke('read_tree', { root, options }))
   return unread.length ? { some: found, unread } : { all: found }
 }
 export const notRead = (paths: readonly string[]) => new Error(`${paths.join(', ')} could not be read`)
@@ -54,20 +54,21 @@ export async function contents(root: string, beside: readonly string[]): Promise
 export async function freeIn(folder: string, name: string): Promise<string> {
   for (let counter = 1; ; counter += 1) {
     const path = joinPath(folder, counter === 1 ? name : `${name} ${String(counter)}`)
-    if (!(await invoke<boolean>('path_taken', { path }))) return path
+    if (!(await invoke('path_taken', { path }))) return path
   }
 }
+export const overOwn = (was: Was) => sentWas(was) as { token?: string } | 'none'
 export function folderBytes(folder: string): InternalBytes {
   const at = (key: string) => joinPath(folder, `.entries/${key}`)
   const slot = (one: 0 | 1) => joinPath(folder, `.index.${String(one)}.json`)
   const gone = (path: string) => async (error: unknown) => {
-    if (await invoke<boolean>('file_there', { path }).catch(() => true)) throw error
+    if (await invoke('file_there', { path }).catch(() => true)) throw error
     return null
   }
   const bytesAt = (path: string, piece?: Piece) =>
-    invoke<ArrayBuffer>('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
+    invoke('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
   const look = async (path: string) => {
-    const read = await invoke<Read>('look_note', { path })
+    const read = await invoke('look_note', { path })
     if (read.kind === 'unread' && !read.token) throw new Error(`${path} cannot be opened`)
     return read
   }
@@ -78,19 +79,19 @@ export function folderBytes(folder: string): InternalBytes {
     },
     async rewrite(from, key, text) {
       await invoke('copy_path', { from: at(from), to: at(key) })
-      const was = sentWas(wasOf(await look(at(key))))
-      if ((await invoke<WroteOver>('write_note', { path: at(key), content: text, was })) === 'changed') return null
+      const was = overOwn(wasOf(await look(at(key))))
+      if ((await invoke('write_note', { path: at(key), content: text, was })) === 'changed') return null
       const made = await mustRead('file_stamp', { path: at(key) }, invoke)
       if (!made) throw new Error(`${at(key)} went as it was written`)
       return made.len
     },
     read: (key, piece) => bytesAt(at(key), piece),
-    write: (key, bytes) => invoke<undefined>('write_bytes', { path: at(key), bytes }),
-    remove: (key) => invoke<undefined>('delete_note', { path: at(key) }),
+    write: (key, bytes) => invoke('write_bytes', { path: at(key), bytes }).then(() => undefined),
+    remove: (key) => invoke('delete_note', { path: at(key) }).then(() => undefined),
     slot: (one) => look(slot(one)),
     async writeSlot(one, text, was) {
-      const write = { path: slot(one), bytes: new TextEncoder().encode(text), was: sentWas(was) }
-      return (await invoke<WroteOver>('write_bytes', write)) !== 'changed'
+      const write = { path: slot(one), bytes: new TextEncoder().encode(text), was: overOwn(was) }
+      return (await invoke('write_bytes', write)) !== 'changed'
     },
     where: at,
   }

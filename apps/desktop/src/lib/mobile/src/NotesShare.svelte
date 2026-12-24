@@ -27,7 +27,7 @@
       trees = { ...trees, [space]: workspace.shownTree }
       return
     }
-    void invoke<Entry>('read_tree', { root, options: workspace.treeOptions })
+    void invoke('read_tree', { root, options: workspace.treeOptions })
       .catch(() => null)
       .then((tree) => (trees = { ...trees, [space]: tree && withoutPictureFolders(tree) }))
   }

@@ -8,7 +8,8 @@ import Image from 'lucide/dist/esm/icons/image.mjs'
 import Library from 'lucide/dist/esm/icons/library.mjs'
 import Monitor from 'lucide/dist/esm/icons/monitor.mjs'
 import Music from 'lucide/dist/esm/icons/music.mjs'
-import { listPlaces, type Place, type PlaceKind } from './commands'
+import type { ListingPlace as Place, PlaceKind } from '../../crate/src/api'
+import { listPlaces } from './commands'
 
 const SHOWN: Record<PlaceKind, [name: string, mark: IconNode]> = {
   home: ['Home', House],

@@ -1,22 +1,42 @@
-const PASSED: &str = "orden://web-passed";
-const KEYS: [(&str, &str); 9] = [
-    ("orden-find", "find"),
-    ("orden-find-next", "next"),
-    ("orden-find-previous", "previous"),
-    ("orden-address", "address"),
-    ("orden-twice-shift", "shift-shift"),
-    ("orden-twice-ctrl", "ctrl-ctrl"),
-    ("orden-twice-alt", "alt-alt"),
-    ("orden-install-extension", "install"),
-    ("orden-escape", "escape"),
+use orden_base::wire::Wire;
+
+const PASSED: Wire<Passed> = Wire::new("orden://web-passed");
+#[derive(serde::Serialize)]
+struct Passed<'a> {
+    tab: &'a str,
+    key: Key,
+}
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum Key {
+    Find,
+    Next,
+    Previous,
+    Address,
+    ShiftShift,
+    CtrlCtrl,
+    AltAlt,
+    Install,
+    Escape,
+}
+const KEYS: [(&str, Key); 9] = [
+    ("orden-find", Key::Find),
+    ("orden-find-next", Key::Next),
+    ("orden-find-previous", Key::Previous),
+    ("orden-address", Key::Address),
+    ("orden-twice-shift", Key::ShiftShift),
+    ("orden-twice-ctrl", Key::CtrlCtrl),
+    ("orden-twice-alt", Key::AltAlt),
+    ("orden-install-extension", Key::Install),
+    ("orden-escape", Key::Escape),
 ];
-fn passed(app: &tauri::AppHandle, window: &str, tab: &str, key: &str) {
-    use tauri::{Emitter, Manager};
+fn passed(app: &tauri::AppHandle, window: &str, tab: &str, key: Key) {
+    use tauri::Manager;
 
     if let Some(ours) = app.get_webview(window) {
         orden_placement::placement::keyboard_to(&ours);
     }
-    let _ = app.emit_to(window, PASSED, serde_json::json!({ "tab": tab, "key": key }));
+    let _ = PASSED.tell(app, window, &Passed { tab, key });
 }
 pub const PAGE_SCRIPT: &str = r"(function () {
   if (typeof Proxy !== 'function' || typeof WeakSet !== 'function') return
@@ -401,7 +421,7 @@ pub fn heard_on_chromium(app: &tauri::AppHandle, window: &str, tab: &str, payloa
         "orden-escape" if !orden_system::full_screen::is_on(window) => {}
         _ => {
             if let Some((_, key)) = KEYS.iter().find(|(asked, _)| *asked == name) {
-                passed(app, window, tab, key);
+                passed(app, window, tab, *key);
             }
         }
     }

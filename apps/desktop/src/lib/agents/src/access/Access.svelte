@@ -64,15 +64,14 @@
   let enrolled = $state<boolean | null>(null)
   onMount(() => {
     if (!isDesktop) return
-    void invoke<unknown>('ai_cli_enroll_read').then((said) => {
-      const { offered, on } = (said ?? {}) as { offered?: unknown; on?: unknown }
-      enrolled = offered === true ? on !== false : null
+    void invoke('ai_cli_enroll_read').then(({ offered, on }) => {
+      enrolled = offered ? on : null
     })
   })
   let shortcuts = $state(false)
   onMount(() => {
     if (!isDesktop || platform() !== 'macos') return
-    void invoke<boolean>('shortcuts_offered').then((said) => (shortcuts = said))
+    void invoke('shortcuts_offered').then((said) => (shortcuts = said))
   })
   function enroll() {
     const on = !enrolled

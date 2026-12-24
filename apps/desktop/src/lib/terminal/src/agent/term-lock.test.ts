@@ -2,6 +2,7 @@ import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../../automation/src/api'
 
+const CALL = { run: 1, of: 'this call' }
 const spaceA = { id: 'a', root: '/s/A', name: 'A' }
 const lockedTerm = '/s/A/Servers/Prod.term'
 const tab = {
@@ -32,7 +33,7 @@ const may = vi.spyOn(protection, 'agentsMay').mockImplementation((path) => path 
 const { readTerminal, typeTerminal } = await import('./tab')
 describe('a terminal note behind a lock shut to agents', () => {
   test('is not read by an agent of its space', async () => {
-    const caller = callerOf({ id: 'x', name: 'X', scopes: ['context'], spaces: ['A'] })
+    const caller = callerOf({ id: 'x', name: 'X', scopes: ['context'], spaces: ['A'] }, undefined, CALL)
     await expect(
       readTerminal({ verb: 'read_terminal', caller, args: { tab: 'tt' }, over: NEVER_OVER }),
     ).rejects.toMatchObject({
@@ -40,20 +41,28 @@ describe('a terminal note behind a lock shut to agents', () => {
     })
   })
   test('is not typed into by an agent of its space', async () => {
-    const caller = callerOf({
-      id: 'x',
-      name: 'X',
-      scopes: ['terminal'],
-      spaces: ['A'],
-      mode: 'unsupervised',
-    })
+    const caller = callerOf(
+      {
+        id: 'x',
+        name: 'X',
+        scopes: ['terminal'],
+        spaces: ['A'],
+        mode: 'unsupervised',
+      },
+      undefined,
+      CALL,
+    )
     await expect(
       typeTerminal({ verb: 'type_terminal', caller, args: { tab: 'tt', text: 'ls' }, over: NEVER_OVER }),
     ).rejects.toMatchObject({ code: 'protected' })
   })
 })
 test('a title the program in the terminal sets does not make another question of the same line', async () => {
-  const caller = callerOf({ id: 'x', name: 'X', scopes: ['terminal'], spaces: ['A'], mode: 'unsupervised' })
+  const caller = callerOf(
+    { id: 'x', name: 'X', scopes: ['terminal'], spaces: ['A'], mode: 'unsupervised' },
+    undefined,
+    CALL,
+  )
   may.mockReturnValue(true)
   for (const title of ['Prod', 'Prod 2']) {
     tab.shown = title

@@ -1,14 +1,15 @@
+use orden_base::wire::Wire;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use orden_base::lane::off_the_runtime;
-use tauri::{AppHandle, Emitter as _};
+use tauri::AppHandle;
 
 use crate::hub::{Host, Hub};
 use crate::import;
 use crate::types::{Found, Permission, Pick, Secrets, Server, ServerView, State};
 
-pub const EVENT: &str = "orden://mcp";
+const MCP: Wire<()> = Wire::new("orden://mcp");
 static HUB: OnceLock<Arc<Hub>> = OnceLock::new();
 struct Kept(AppHandle);
 impl Host for Kept {
@@ -31,8 +32,8 @@ impl Host for Kept {
     fn forget_copies(&self) -> Result<(), String> {
         orden_secrets::secrets::secret_copies_forget(self.0.clone())
     }
-    fn said(&self, id: &str, state: State) {
-        let _ = self.0.emit(EVENT, serde_json::json!({ "id": id, "state": state }));
+    fn said(&self, _: &str, _: State) {
+        let _ = MCP.tell_all(&self.0, &());
     }
     fn open(&self, url: &str) -> Result<(), String> {
         orden_base::outside::open(url).map_err(|error| error.to_string())

@@ -1,4 +1,5 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
+import type { TrashEntry as Kept } from '../../crate/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, joinPath, placed, readDisk, rowName, spaceHolding, within, invoke } from '../../platform/src/api'
@@ -111,10 +112,10 @@ class Trash {
   }
   private async fromDevice(asked: number): Promise<TrashItem[]> {
     const read = await readDisk('list_trash')
-    const all = read.kind === 'there' ? read.value : []
+    const all: (Kept & { of?: string })[] = read.kind === 'there' ? read.value : []
     const entries = all.filter(({ of }) => of === undefined || of === account.accountId)
     const settled = entries.every((one) => placed(one.from))
-    const home = settled ? '' : await invoke<string>('spaces_root').catch(() => null)
+    const home = settled ? '' : await invoke('spaces_root').catch(() => null)
     if ((read.kind === 'unread' || home === null) && asked === this.asked) {
       this.error = 'Recently deleted could not be read'
     }

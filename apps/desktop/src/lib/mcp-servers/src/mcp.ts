@@ -139,6 +139,6 @@ export function importable(found: readonly Found[]): Found[] {
     .filter((one) => one.servers.length > 0)
   return kept.some((one) => one.servers.some((server) => !server.already)) ? kept : []
 }
-export const scanMcp = async (): Promise<Found[]> => importable(await invoke<Found[]>('mcp_import_scan'))
+export const scanMcp = async (): Promise<Found[]> => importable(await invoke('mcp_import_scan'))
 export const said = (error: unknown): string =>
   error instanceof Error ? error.message : typeof error === 'string' ? error : String(error)

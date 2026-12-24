@@ -97,7 +97,7 @@ interface Half {
 const noted = (from: string, { folder, backup, why }: Half) =>
   keepOwn(crate, joinPath(folder, CONVERTING), `${from}\n${backup}\n${why}\n`)
 async function begun(space: Space, ws: HoldsSpaces): Promise<Half> {
-  const home = joinPath(await crate<string>('spaces_root'), KEPT_HOME)
+  const home = joinPath(await crate('spaces_root'), KEPT_HOME)
   const taken = ws.spaces.filter((one) => one !== space).map((one) => one.name)
   const unread: string[] = []
   for (const { name, path, children } of await keptFolders()) {
@@ -117,13 +117,13 @@ async function begun(space: Space, ws: HoldsSpaces): Promise<Half> {
     const free = freeName(space.name, taken)
     taken.push(free)
     const half = { folder: joinPath(home, free), backup, why: '' }
-    if (await crate<boolean>('path_taken', { path: half.folder })) continue
+    if (await crate('path_taken', { path: half.folder })) continue
     await noted(space.root, half)
     return half
   }
 }
 async function backedUp(from: string, backup: string): Promise<void> {
-  if (await crate<boolean>('path_taken', { path: backup })) return
+  if (await crate('path_taken', { path: backup })) return
   const part = `${backup}.part`
   await crate('delete_folder', { path: part })
   await crate('copy_path', { from, to: part })

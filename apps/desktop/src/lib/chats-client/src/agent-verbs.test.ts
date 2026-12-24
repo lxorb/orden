@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { answerThreadSpaces, callerOf, type Caller, READER } from '../../automation/src/api'
 import { MemoryServer } from './memory-server'
 
+const CALL = { run: 1, of: 'this call' }
 type ChatMember = Parameters<MemoryServer['add']>[1][number]
 const ME: Who = 'user:me'
 const LUCILE: Who = 'user:lucile'
@@ -62,13 +63,17 @@ const VERBS: Record<
   react: verbs.react,
 }
 function agent(mode: 'unsupervised' | 'confirm' | 'autonomous', spaces: 'all' | string[] = ['Team']) {
-  return callerOf({
-    id: 'claude',
-    name: 'Claude Code',
-    scopes: ['chats.read', 'chats.write'],
-    spaces,
-    mode,
-  })
+  return callerOf(
+    {
+      id: 'claude',
+      name: 'Claude Code',
+      scopes: ['chats.read', 'chats.write'],
+      spaces,
+      mode,
+    },
+    undefined,
+    CALL,
+  )
 }
 async function call(verb: string, args: Record<string, unknown>, caller: Caller = agent('confirm')) {
   try {
@@ -121,10 +126,12 @@ describe('the chats an agent sees', () => {
     server.speak(await secretThesis(), ME, 'the other thesis')
     answerThreadSpaces((thread) => (thread === 'in-secret' ? 'secret' : null))
     try {
-      expect(said(await call('read_chat', { chat: 'thesis' }, callerOf(GRANT, 'in-secret')))).toContain(
+      expect(said(await call('read_chat', { chat: 'thesis' }, callerOf(GRANT, 'in-secret', CALL)))).toContain(
         'the other thesis',
       )
-      expect(said(await call('read_chat', { chat: 'thesis' }, callerOf(GRANT)))).toContain('Draft of chapter 3')
+      expect(said(await call('read_chat', { chat: 'thesis' }, callerOf(GRANT, undefined, CALL)))).toContain(
+        'Draft of chapter 3',
+      )
     } finally {
       answerThreadSpaces(() => null)
     }
@@ -135,10 +142,12 @@ describe('the chats an agent sees', () => {
     server.speak(twin, ME, 'the other thesis')
     answerThreadSpaces((thread) => (thread === 'in-secret' ? 'secret' : null))
     try {
-      const asked = JSON.stringify(await call('read_chat', { chat: 'thesis' }, callerOf(GRANT, 'in-secret')))
+      const asked = JSON.stringify(await call('read_chat', { chat: 'thesis' }, callerOf(GRANT, 'in-secret', CALL)))
       for (const part of ['"ok":false', 'ambiguous', twin, third]) expect(asked).toContain(part)
       expect(asked).not.toContain('the other thesis')
-      expect(said(await call('read_chat', { chat: twin }, callerOf(GRANT, 'in-secret')))).toContain('the other thesis')
+      expect(said(await call('read_chat', { chat: twin }, callerOf(GRANT, 'in-secret', CALL)))).toContain(
+        'the other thesis',
+      )
     } finally {
       answerThreadSpaces(() => null)
     }
@@ -147,7 +156,7 @@ describe('the chats an agent sees', () => {
     const twin = await secretThesis()
     answerThreadSpaces((thread) => (thread === 'in-third' ? 'third' : null))
     try {
-      const asked = JSON.stringify(await call('read_chat', { chat: 'thesis' }, callerOf(GRANT, 'in-third')))
+      const asked = JSON.stringify(await call('read_chat', { chat: 'thesis' }, callerOf(GRANT, 'in-third', CALL)))
       expect(asked).toContain('ambiguous')
       expect(asked).toContain(twin)
       expect(asked).not.toContain('Draft of chapter 3')

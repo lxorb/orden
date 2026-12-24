@@ -48,7 +48,7 @@ class Numbers {
             return one ? [one] : []
           })
           const chords = [...letters, ...panes]
-          void invoke<boolean>('web_keys_take', { chords })
+          void invoke('web_keys_take', { chords })
             .then((tells) => (this.pageTells = tells))
             .catch(() => undefined)
         })

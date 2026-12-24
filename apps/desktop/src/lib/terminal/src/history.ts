@@ -35,7 +35,7 @@ function readHistory(value: unknown): History | null {
   if (!isNumber(cols) || !isNumber(rows) || !isNumber(at) || !isString(text) || !text) return null
   return { cols, rows, at, text }
 }
-const read = async (place: Place) => readHistory(await invoke<unknown>('terminal_history_read', { ...place }))
+const read = async (place: Place) => readHistory(await invoke('terminal_history_read', { ...place }))
 const write = (place: Place, history: History) => invoke('terminal_history_write', { ...place, history })
 const erase = (place: Place) => invoke('terminal_history_forget', { ...place })
 const closed = new Map<string, History>()

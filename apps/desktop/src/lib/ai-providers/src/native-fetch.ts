@@ -3,10 +3,6 @@ import { Channel } from '../../crate/src/api'
 import { invoke } from '../../platform/src/api'
 import { reason, record } from './read'
 
-interface Head {
-  status: number
-  headers: [string, string][]
-}
 const NO_BODY = new Set([101, 204, 205, 304])
 let next = Math.floor(Math.random() * 2 ** 31)
 const bytesOf = (text: string) => Uint8Array.from(atob(text), (one) => one.charCodeAt(0))
@@ -50,7 +46,7 @@ export async function nativeFetch(url: string, init: RequestInit): Promise<Respo
     else if (end === true) close()
     else if (typeof error === 'string') close(new TypeError(error))
   }
-  const asked = invoke<Head>('ai_fetch', {
+  const asked = invoke('ai_fetch', {
     id,
     url: request.url,
     method: request.method,

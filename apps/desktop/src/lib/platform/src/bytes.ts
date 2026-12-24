@@ -48,15 +48,15 @@ const unescaped = (text: string): string =>
     .replace(/[^\0-\x7f]+/g, encodeURIComponent)
     .replace(/%([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
 export async function fileBytes(path: string, most?: number): Promise<Uint8Array> {
-  if (isNative) return new Uint8Array(await invoke<ArrayBuffer>('read_file', { path, ...(most && { most }) }))
-  return await decoded(await invoke<string>('read_asset', { path }))
+  if (isNative) return new Uint8Array(await invoke('read_file', { path, ...(most && { most }) }))
+  return await decoded(await invoke('read_asset', { path }))
 }
 const PIECE = 4 * 1024 * 1024
 export async function fileHash(path: string): Promise<string> {
   const { sha256: hashing } = await import('@noble/hashes/sha2.js')
   const hash = hashing.create()
   for (let start = 0; ; start += PIECE) {
-    const piece = new Uint8Array(await invoke<ArrayBuffer>('read_file', { path, start, most: PIECE }))
+    const piece = new Uint8Array(await invoke('read_file', { path, start, most: PIECE }))
     hash.update(piece)
     if (piece.length < PIECE) return hexOf(hash.digest())
   }

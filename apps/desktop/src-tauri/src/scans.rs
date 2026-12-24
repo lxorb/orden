@@ -35,7 +35,7 @@ fn a_command_on_the_window_s_thread_waits_for_nothing_itself() {
     assert!(late.is_empty(), "waits on the window's thread, say async: {late:#?}");
 }
 fn holds_over_something_slow(lines: &[&str], at: usize) -> bool {
-    const SLOW: [&str; 15] = [
+    const SLOW: [&str; 16] = [
         "fs::",
         "File::",
         "OpenOptions",
@@ -49,7 +49,8 @@ fn holds_over_something_slow(lines: &[&str], at: usize) -> bool {
         ".recv_timeout(",
         ".join();",
         ".update(",
-        ".emit(",
+        ".tell(",
+        ".tell_all(",
         "run_on_main_thread(",
     ];
     let depth = |line: &str| line.len() - line.trim_start().len();

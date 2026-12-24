@@ -1,7 +1,8 @@
+use orden_base::wire::Wire;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-const FOUND: &str = "orden://web-found";
+const FOUND: Wire<Found> = Wire::new("orden://web-found");
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Look {
@@ -57,7 +58,7 @@ pub fn web_find(app: AppHandle, tab: String, term: String, look: Look) -> Result
             .and_then(|said| serde_json::from_value::<Found>(said).ok());
         if let Some(mut found) = found {
             found.tab = tab;
-            let _ = view.emit_to(view.window().label(), FOUND, found);
+            let _ = FOUND.tell(&view, view.window().label(), &found);
         }
     });
     Ok(())

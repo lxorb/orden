@@ -15,9 +15,9 @@ vi.mock('./tauri', () => ({
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
-    listen: (event: string, then: () => void) => {
+    listen: (event: string, then: (event: { payload: null }) => void) => {
       expect(event).toBe('orden://open-url')
-      hearing.then = then
+      hearing.then = () => then({ payload: null })
       hearing.startup.push(...hearing.meanwhile.splice(0))
       return Promise.resolve(() => {
         hearing.unlistened += 1
@@ -26,6 +26,7 @@ vi.mock('@tauri-apps/api/window', () => ({
   }),
 }))
 const { heardLinks } = await import('./mobile-bridge')
+await import('../../windows/src/api')
 const settled = () => new Promise((done) => setTimeout(done, 0))
 beforeEach(() => {
   hearing.then = () => undefined

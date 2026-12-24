@@ -4,6 +4,7 @@ import { posix } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
+const CALL = { run: 1, of: 'this call' }
 const tabs: { id: string; kind: string; path: null }[] = [{ id: 'e1', kind: 'explorer', path: null }]
 const recorded: unknown[] = []
 vi.mock('../../workspace/src/api', () => ({
@@ -115,7 +116,7 @@ const call = (args: Record<string, unknown>, mode = 'confirm') =>
   explorerTabs({
     verb: 'explorer_tabs',
     args,
-    caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['files'], mode }),
+    caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['files'], mode }, undefined, CALL),
     over: NEVER_OVER,
   }).catch((error: unknown) => error)
 beforeEach(() => {

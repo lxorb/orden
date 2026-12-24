@@ -82,7 +82,7 @@ test('of an account that is not here only what it has not been told stays, and o
   for (const path of LOCKED) await version(path)
   await invoke('trash_item', { path: '/Binned', kind: 'space' })
   const seen = await mustRead('file_stamp', { path: '/Gone/b.md' })
-  await invoke('trash_item', { path: '/Gone', kind: 'space', held: { 'b.md': seen?.modified } })
+  await invoke('trash_item', { path: '/Gone', kind: 'space', held: { 'b.md': seen?.modified ?? 0 } })
   const VERSIONS = [...PATHS, ...LOCKED]
   const scans = { 'orden-scans/notes': ['/Here/a.md'] }
   await keepOnlyOwed(isIn('ben'))

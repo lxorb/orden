@@ -58,7 +58,7 @@ async function readFirefox(profile: BrowserProfile, name: string, told: Arriving
   let bookmarks: unknown = null
   if (profile.files.includes('places.sqlite')) {
     const args = { browser: 'firefox', profile: profile.path }
-    bookmarks = await browserJson(told, 'places.sqlite', 'read_browser_places', args)
+    bookmarks = await browserJson(told, 'places.sqlite', invoke('read_browser_places', args))
   }
   const backup = profile.files.find((one) => one.startsWith('bookmarkbackups/'))
   if (!bookmarks && backup) bookmarks = await browserFile(told, profile, backup, mozJson)
@@ -92,7 +92,7 @@ async function readChromium(profile: BrowserProfile, name: string, told: Arrivin
   return { sidebar: chromiumSidebar(session, bookmarks, name, account), lost }
 }
 async function readArc(profile: BrowserProfile, told: Arriving): Promise<Read | null> {
-  const said = await browserJson(told, 'StorableSidebar.json', 'read_arc_sidebar', { profile: profile.path })
+  const said = await browserJson(told, 'StorableSidebar.json', invoke('read_arc_sidebar', { profile: profile.path }))
   const arc = arcSidebar(said, nameOf(profile.path))
   if (!arc) return null
   const lost = arc.stayed ? ['Easels and notes stay in Arc'] : []
@@ -103,7 +103,7 @@ const NO_ACCESS = 'no access'
 async function readSafari(name: string): Promise<Read | null> {
   let said: string
   try {
-    said = await invoke<string>('read_safari')
+    said = await invoke('read_safari')
   } catch (error) {
     if (error === NO_ACCESS || (error instanceof Error && error.message === NO_ACCESS)) {
       await openAccess()

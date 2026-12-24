@@ -1,4 +1,6 @@
-import type { Event, UnlistenFn } from '@tauri-apps/api/event'
+import type { UnlistenFn } from '@tauri-apps/api/event'
+import type { Wires } from '../../crate/src/api'
+
 export {
   autoScrollBy,
   type Fold,
@@ -16,13 +18,15 @@ export { ListView, measuredRow, tokenFloor, tokenRow } from './row-window.svelte
 export type { Showing } from './window-document'
 export { type Resizable, WindowState } from './window-state.svelte'
 export const windowDocuments = () => import('./window-document')
-export async function hearHere<T>(event: string, then: (event: Event<T>) => void): Promise<UnlistenFn> {
+export type Hear = <K extends keyof Wires>(wire: K, then: (said: Wires[K]) => void) => Promise<UnlistenFn>
+export const hearHere: Hear = async (wire, then) => {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
-  return getCurrentWindow().listen<T>(event, then)
+  return getCurrentWindow().listen(wire, (event: { payload: Parameters<typeof then>[0] }) => then(event.payload))
 }
-export async function hearThenTake(event: string, take: () => unknown): Promise<UnlistenFn> {
+type Bell = { [K in keyof Wires]: Wires[K] extends null ? K : never }[keyof Wires]
+export async function hearThenTake(wire: Bell, take: () => unknown): Promise<UnlistenFn> {
   try {
-    return await hearHere(event, take)
+    return await hearHere(wire, () => void take())
   } finally {
     take()
   }

@@ -2,15 +2,10 @@ import { log, amend, invoke } from '../../platform/src/api'
 import { restate } from './moved'
 import { moveEnds } from './moves'
 import { OUTSIDE_FOLDER } from '@orden/contracts'
-import { noteRootsMoved, type RootMoved } from './roots-moved'
+import { noteRootsMoved } from './roots-moved'
 
-interface TakenIn {
-  folder: string
-  moved: RootMoved[]
-  left: string[]
-}
 export async function takeIn(): Promise<boolean> {
-  const taken = await invoke<TakenIn | null>('take_in_outside').catch((error: unknown) => {
+  const taken = await invoke('take_in_outside').catch((error: unknown) => {
     log('error', `the spaces folder outside Orden's own: ${String(error)}`)
     return null
   })

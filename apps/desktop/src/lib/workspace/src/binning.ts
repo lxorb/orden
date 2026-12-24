@@ -54,8 +54,7 @@ export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binnin
     await ws.fileOps.doing({ ...gone, ...(held ? { back: held.back } : {}) }, async () => {
       const sent = { kind: isFolder ? 'folder' : 'note', ...(held ? { held: held.listing } : {}) }
       rowIds.sameAt(path, id)
-      trashId = (await binTaking<{ id: string } | null>(path, seen.kind === 'text' ? seen : { kind: 'unread' }, sent))
-        ?.id
+      trashId = (await binTaking(path, seen.kind === 'text' ? seen : { kind: 'unread' }, sent))?.id
       return trashId
     })
     if (trashId !== undefined) return { content: content ?? '', trashId, ...(isFolder ? { folder: true } : {}) }

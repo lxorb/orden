@@ -42,21 +42,15 @@ import { needPort, providePort, type WriteGate, WriteRefused } from '@orden/cont
 vi.unmock('../src/invariant')
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
-  test('nothing under src reaches past it by path but the crate and parting, and the backends come through ports', () => {
-    const reaching = readdirSync(SRC)
+  test('nothing under src reaches past it by path but the crate, parting and windows, and the backends come through ports', () => {
+    const reached = readdirSync(SRC)
       .filter((name) => !name.includes('.test.'))
-      .flatMap((name) => {
-        const text = readFileSync(join(SRC, name), 'utf8')
-        return [...text.matchAll(/'(\.\.\/[^']*)'/g)].map((found) => `${name}: ${found[1]}`)
-      })
-    expect(reaching).toEqual([
-      'handed.ts: ../../parting/src/api',
-      'reload.ts: ../../parting/src/api',
-      'tauri.ts: ../../crate/src/api',
-      'tauri.ts: ../../crate/src/api',
-      'timing.ts: ../../parting/src/api',
-      'windows.ts: ../../parting/src/api',
-      'writes.ts: ../../parting/src/api',
+      .flatMap((name) => [...readFileSync(join(SRC, name), 'utf8').matchAll(/'(\.\.\/[^']*)'/g)])
+      .map((found) => found[1])
+    expect([...new Set(reached)].sort()).toEqual([
+      '../../crate/src/api',
+      '../../parting/src/api',
+      '../../windows/src/api',
     ])
   })
   test('loads outside the app as the web build: no native host, no platform name', () => {
@@ -438,7 +432,7 @@ function pastTheGate(text: string): boolean {
   if (DOORS.some((one) => text.includes(one)) || TAURI_ROOT.test(text)) return true
   const mentions = [...text.matchAll(CRATE)].length
   const quiet = [...text.matchAll(QUIET)].filter(
-    (one) => one[2] !== undefined || !/\binvoke\b/.test(one[3] ?? one[4] ?? ''),
+    (one) => one[2] !== undefined || !/\b(?:invoke|asked)\b/.test(one[3] ?? one[4] ?? ''),
   ).length
   return mentions > quiet
 }
@@ -513,18 +507,33 @@ describe('a write into a space asks the one gate first', () => {
     const refused = [
       () => invoke('rename_note', { from: '/Shared/a.md', to: '/Mine/a.md' }),
       () => invoke('rename_note', { from: '/Mine/a.md', to: '/Shared/a.md' }),
-      () => invoke('explorer_transfer', { sources: ['/Shared/a.md'], folder: '/Mine', how: 'move' }),
-      () => invoke('explorer_put', { pairs: [{ from: '/Shared/a.md', to: '/Mine/a.md' }], how: 'move' }),
+      () =>
+        invoke('explorer_transfer', {
+          sources: ['/Shared/a.md'],
+          folder: '/Mine',
+          how: 'move',
+          job: 'j',
+          clash: 'keep',
+        }),
+      () => invoke('explorer_put', { pairs: [{ from: '/Shared/a.md', to: '/Mine/a.md' }], how: 'move', job: 'j' }),
       () => invoke('explorer_trash', { paths: ['/Mine/b.md', '/Shared/a.md'] }),
       () => invoke('trash_item', { path: '/Shared/a.md', kind: 'note' }),
       () => invoke('explorer_untrash', { tickets: [{ path: '/Shared/a.md', back: 'x', at: 1 }] }),
-      () => invoke('save_asset', { notePath: '/Shared/a.md', folder: 'pictures', name: 'p.png' }),
+      () =>
+        invoke('save_asset', { notePath: '/Shared/a.md', folder: 'pictures', name: 'p.png', bytes: new Uint8Array() }),
       () => invoke('trash_item', { path: '/Shared/a.md', kind: 'space' }),
     ]
     for (const run of refused) expect((await written(READ_ONLY, run)).said).toBeInstanceOf(WriteRefused)
     const copied = [
-      () => invoke('explorer_transfer', { sources: ['/Shared/a.md'], folder: '/Mine', how: 'copy' }),
-      () => invoke('explorer_put', { pairs: [{ from: '/Shared/a.md', to: '/Mine/a.md' }], how: 'copy' }),
+      () =>
+        invoke('explorer_transfer', {
+          sources: ['/Shared/a.md'],
+          folder: '/Mine',
+          how: 'copy',
+          job: 'j',
+          clash: 'keep',
+        }),
+      () => invoke('explorer_put', { pairs: [{ from: '/Shared/a.md', to: '/Mine/a.md' }], how: 'copy', job: 'j' }),
       () => invoke('copy_path', { from: '/Shared/a.md', to: '/Mine/a.md' }),
       () => invoke('trash_item', { path: '/Shared', kind: 'space' }),
     ]
@@ -570,8 +579,11 @@ describe('a write into a space asks the one gate first', () => {
       () => invoke('write_note', { path: '/Mine/./a.md', content: 'x' }),
       () => invoke('write_note', { path: 'C:\\Mine\\..\\Shared\\a.md', content: 'x' }),
       () => invoke('write_note', { path: '', content: 'x' }),
-      () => invoke('rename_note', { from: 7, to: '/Mine/a.md' }),
-      () => invoke('explorer_untrash', { tickets: [{ back: 'x', at: 1 }] }),
+      () => invoke('rename_note', { from: 7 as unknown as string, to: '/Mine/a.md' }),
+      () =>
+        invoke('explorer_untrash', {
+          tickets: [{ back: 'x', at: 1 } as unknown as { path: string; back: string; at: number }],
+        }),
       () => invoke('explorer_trash', { paths: [] }),
     ]
     for (const run of unclear) {
@@ -662,6 +674,7 @@ describe('a write into a space asks the one gate first', () => {
         why: 'sync’s own store, not the files',
         writes: false,
       },
+      'apps/desktop/src/lib/todo-app/src/alarms.ts': { why: 'the reminders of an iPhone', writes: false },
       'apps/desktop/src/lib/dictation/src/listening.ts': { why: 'dictation, which writes no file', writes: false },
     }
     const crate = join(LIB, 'crate', 'src')
@@ -695,6 +708,7 @@ describe('a write into a space asks the one gate first', () => {
       "import { invoke } from '../../crate/src/api.ts'",
       "export { invoke } from '../../crate/src/api'",
       "import { Channel, invoke as crate } from '../../crate/src/native'",
+      "import { asked } from '../../crate/src/api'",
     ]
     for (const door of doors) expect([door, pastTheGate(door)]).toEqual([door, true])
     const quiet = [
