@@ -37,7 +37,7 @@ function me(): Who | null {
 }
 export const onAccount: Grounds = { server: { ...http, live }, me, places, cache: cacheOf }
 export const chatsCame = (chats: { readonly ready: boolean; readonly me: Who | null }): Promise<boolean> =>
-  until(() => chats.ready || (!chats.me && account.noAccountForSure))
+  until(() => chats.ready || (!chats.me && account.whoIsIn() === null))
 export const idOf = (who: Who): string => who.slice(who.indexOf(':') + 1)
 export function idHere(): string | null {
   const who = me()
