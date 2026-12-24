@@ -84,8 +84,9 @@
           {/if}
           {#if editing}
             <EditMessage
-              text={one.text}
+              text={chat.heldWords ?? one.text}
               label="Save"
+              ontype={(text: string) => chat.typeHeld(text)}
               onsend={(text: string) => chat.changeQueued(one.id, text)}
               oncancel={() => chat.letQueuedGo()}
             />

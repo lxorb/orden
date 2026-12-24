@@ -281,7 +281,8 @@
             {/if}
             {#if editing}
               <EditMessage
-                text={words}
+                text={chat.editedWords ?? words}
+                ontype={(text: string) => chat.typeEdit(text)}
                 onsend={(text: string) => chat.resend(text)}
                 oncancel={() => chat.cancelEdit()}
               />

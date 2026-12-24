@@ -517,14 +517,6 @@ describe('the field while a message is changed', () => {
     expect(chat.holding).toBe(null)
     expect(chat.queue.map((one) => one.text)).toEqual(['second', 'third', 'fourth'])
   })
-  test('lets the edit go when another thread comes to the front', async () => {
-    const chat = await asked()
-    chat.text = 'a long new draft'
-    chat.startEdit('u1')
-    chat.newThread()
-    expect(chat.editing).toBe(null)
-    expect(chat.text).toBe('a long new draft')
-  })
   test('keeps an edited message that could not be sent, with the draft it gave back', async () => {
     const chat = await asked()
     engine.send.mockImplementationOnce(() => Promise.reject(new Error('down')))
@@ -614,15 +606,26 @@ describe('the field while a message is changed', () => {
     chat.changeQueued(id, 'second, changed')
     await waitFor(() => expect(sentWords()).toEqual(['first', 'second, changed']))
   })
-  test('sends a queued message let go by another thread coming to the front after the answer ended', async () => {
+  test('keeps what is being changed with its chat while another one is in front, and sends none of it (lxorb/orden-issues#2854)', async () => {
     const chat = await asked()
+    const id = String(chat.thread?.id)
     const answer = await queuedBehind(chat)
-    chat.holdQueued(chat.queue[0]!.id)
+    const second = chat.queue[0]!.id
+    chat.holdQueued(second)
+    chat.typeHeld('second, chan')
     answer()
     await waitFor(() => expect(chat.busy).toBe(false))
+    chat.startEdit('u1')
+    chat.typeEdit('old question, chan')
     chat.newThread()
-    expect(chat.holding).toBe(null)
-    await waitFor(() => expect(sentWords()).toEqual(['first', 'second']))
+    expect([chat.editing, chat.editedWords, chat.holding, chat.heldWords]).toEqual([null, null, null, null])
+    await settled()
+    expect(sentWords()).toEqual(['first'])
+    await chat.openThread(id)
+    expect([chat.editing, chat.editedWords]).toEqual(['u1', 'old question, chan'])
+    expect([chat.holding, chat.heldWords]).toEqual([second, 'second, chan'])
+    chat.changeQueued(second, 'second, changed')
+    await waitFor(() => expect(sentWords()).toEqual(['first', 'second, changed']))
   })
   test('keeps a queued message let go after a stop waiting in the queue', async () => {
     const chat = await asked()
