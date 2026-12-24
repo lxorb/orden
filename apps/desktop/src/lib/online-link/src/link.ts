@@ -22,6 +22,7 @@ export class Link {
   private readonly line: Line
   private since: number | null = null
   private booting = false
+  private shell: string | null = null
   private over = false
   constructor(
     term: string,
@@ -51,7 +52,8 @@ export class Link {
     )
   }
   private hello(): void {
-    const since = this.since === null ? {} : { since: this.since }
+    const since =
+      this.since === null ? {} : { since: this.since, ...(this.shell === null ? {} : { shell: this.shell }) }
     this.say({ t: 'hello', ...this.size, ...since, hold: true })
   }
   private hear(said: string | Uint8Array): void {
@@ -62,6 +64,7 @@ export class Link {
     const frame = serverFrameOf(said)
     if (!frame) return
     if (frame.t === 'screen') this.since = frame.seq
+    if (frame.t === 'shell') this.shell = frame.id
     if (this.anew(frame)) this.hello()
     if (frame.t === 'refused' && endsLine(frame.error)) this.over = true
     this.told(frame)
