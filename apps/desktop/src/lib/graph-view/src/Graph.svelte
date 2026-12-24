@@ -5,7 +5,8 @@
   import { neighbours, type NoteGraph, signature } from '../../graph/src/api'
   import { Fingers } from './fingers'
   import { graphFilter, type Keeps } from './filter'
-  import { type GraphColours, Layout, paint, radiusOf } from '../../graph-drawing/src/api'
+  import { masked } from './mask'
+  import { type GraphColours, Layout, paint } from '../../graph-drawing/src/api'
   import { type Camera, Coast, framing, graphPoint, nodeAt, panned, zoomed } from '../../camera/src/api'
   import { wheelPixels } from '../../ui-kit/src/api'
   import { relativeTo, stillness } from '../../platform/src/api'
@@ -39,10 +40,7 @@
   let host = $state<HTMLElement>()
   let canvas = $state<HTMLCanvasElement>()
   let layout: Layout | null = null
-  let radii = new Float64Array(0)
   let lit = new Uint8Array(0)
-  let shown = new Uint8Array(0)
-  let tint = new Int8Array(0)
   let camera: Camera = { x: 0, y: 0, scale: 1 }
   let colours: GraphColours | null = null
   let width = 0
@@ -97,7 +95,21 @@
   })
   const shape = $derived(signature(graph))
   const indexOf = (id: string | null) => graph.nodes.findIndex((node) => node.id === id)
-  const currentAt = $derived(indexOf(current))
+  const drawn = $derived({
+    graph,
+    current: indexOf(current),
+    arrows: settings.arrows,
+    lines: settings.lines,
+    fade: settings.fade,
+    ...masked(graph, {
+      keeps: filter,
+      groups,
+      orphans: !whole || settings.orphans,
+      sized: settings.sized,
+      madeAt,
+      until: at,
+    }),
+  })
   const pushedBy = $derived([settings.spread, settings.gather, settings.distance, settings.push].join('\n'))
   const arrangedBy = $derived(`${pushedBy}\n${shape}`)
   const follows = (_value: unknown) => undefined
@@ -106,23 +118,10 @@
     untrack(rebuild)
   })
   $effect(() => {
-    follows(filter)
-    follows(groups)
-    follows(settings.orphans)
-    follows(settings.sized)
-    follows(madeAt)
-    follows(at)
-    untrack(remask)
+    follows(drawn)
     schedule()
   })
   $effect(() => {
-    follows(settings.arrows)
-    follows(settings.lines)
-    follows(settings.fade)
-    schedule()
-  })
-  $effect(() => {
-    follows(currentAt)
     follows(theme.current)
     follows(theme.accent)
     colours = null
@@ -157,60 +156,20 @@
   }
   function rebuild() {
     const from = placed()
-    layout = new Layout(graph, {
-      spread: settings.spread,
-      gather: settings.gather,
-      distance: settings.distance,
-      push: settings.push,
-      from,
-    })
+    const { spread, gather, distance, push } = settings
+    layout = new Layout(graph, { spread, gather, distance, push, from })
     laidOut = { graph, by: pushedBy }
     lit = new Uint8Array(graph.nodes.length)
     hovered = -1
-    remask()
     settling = stillness()
     if (!from) touched = false
     if (!touched) frameGraph()
     schedule()
   }
   let settling = false
-  function remask() {
-    const nodes = graph.nodes
-    const edges = graph.edges
-    const dates = madeAt
-    const colours = groups
-    const keeps = filter
-    const sized = settings.sized
-    const count = nodes.length
-    if (shown.length !== count) shown = new Uint8Array(count)
-    if (tint.length !== count) tint = new Int8Array(count)
-    if (radii.length !== count) radii = new Float64Array(count)
-    const cut = at
-    const orphans = !whole || settings.orphans
-    for (let one = 0; one < count; one++) {
-      const node = nodes[one]
-      if (!node) continue
-      const made = dates.get(node.path ?? '') ?? 0
-      const yet = cut === null || made === 0 || made <= cut
-      const kept = !keeps || keeps(node)
-      shown[one] = node.path !== null && yet && kept && (orphans || node.degree > 0) ? 1 : 0
-      radii[one] = radiusOf(sized ? node.degree : 0)
-      let colour = -1
-      for (const group of colours) {
-        if (!group.keeps(node)) continue
-        colour = group.colour
-        break
-      }
-      tint[one] = colour
-    }
-    for (const edge of edges) {
-      if (nodes[edge.a]?.path === null && shown[edge.b]) shown[edge.a] = 1
-      if (nodes[edge.b]?.path === null && shown[edge.a]) shown[edge.b] = 1
-    }
-  }
   function frameGraph() {
     if (!layout) return
-    camera = framing(layout.x, layout.y, graph.nodes.length, width, height, PADDING, shown)
+    camera = framing(layout.x, layout.y, graph.nodes.length, width, height, PADDING, drawn.shown)
   }
   function resize() {
     const element = host
@@ -292,48 +251,26 @@
     if (!context) return
     colours ??= palette(element)
     context.clearRect(0, 0, width, height)
-    paint(context, {
-      graph,
-      x: layout.x,
-      y: layout.y,
-      radii,
-      camera,
-      width,
-      height,
-      colours,
-      current: currentAt,
-      hovered,
-      lit,
-      shown,
-      tint,
-      arrows: settings.arrows,
-      lines: settings.lines,
-      fade: settings.fade,
-      ratio,
-    })
+    paint(context, { ...drawn, x: layout.x, y: layout.y, camera, width, height, colours, hovered, lit, ratio })
   }
-  function relight(node: number) {
+  function hover(node: number) {
+    if (node === hovered) return
+    hovered = node
     lit.fill(0)
-    if (node < 0) return
-    lit[node] = 2
-    for (const near of neighbours(graph, node)) lit[near] ||= 1
+    if (node >= 0) {
+      lit[node] = 2
+      for (const near of neighbours(graph, node)) lit[near] ||= 1
+    }
+    schedule()
   }
-  function nodeUnder(event: PointerEvent | MouseEvent): number {
-    const surface = canvas
-    if (!surface || !layout) return -1
-    const box = surface.getBoundingClientRect()
-    return nodeAt(
-      layout.x,
-      layout.y,
-      radii,
-      camera,
-      width,
-      height,
-      event.clientX - box.left,
-      event.clientY - box.top,
-      undefined,
-      shown,
-    )
+  function spotOf(clientX: number, clientY: number): [number, number] {
+    const box = canvas?.getBoundingClientRect()
+    return [clientX - (box?.left ?? 0), clientY - (box?.top ?? 0)]
+  }
+  function nodeUnder(event: PointerEvent): number {
+    if (!layout) return -1
+    const [x, y] = spotOf(event.clientX, event.clientY)
+    return nodeAt(layout.x, layout.y, drawn.radii, camera, width, height, x, y, undefined, drawn.shown)
   }
   function onPointerDown(event: PointerEvent) {
     if (event.button === 1) {
@@ -361,19 +298,12 @@
     drag = node ? { node: node.id } : 'pan'
   }
   function onPointerMove(event: PointerEvent) {
-    const surface = canvas
-    if (!surface) return
     const pinched = fingers.move(event.pointerId, { x: event.clientX, y: event.clientY })
     if (fingers.pinching) {
       if (!pinched) return
       touched = true
-      const box = surface.getBoundingClientRect()
-      const moved = {
-        ...camera,
-        x: camera.x - pinched.dx / camera.scale,
-        y: camera.y - pinched.dy / camera.scale,
-      }
-      camera = zoomed(moved, width, height, pinched.at.x - box.left, pinched.at.y - box.top, pinched.by)
+      const moved = panned(camera, pinched.dx, pinched.dy)
+      camera = zoomed(moved, width, height, ...spotOf(pinched.at.x, pinched.at.y), pinched.by)
       schedule()
       return
     }
@@ -381,7 +311,7 @@
     if (drag !== 'none' && event.buttons === 0) {
       drag = 'none'
       fingers.lift(event.pointerId)
-      if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId)
+      if (canvas?.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
     }
     if (drag !== 'none') {
       const dx = event.clientX - lastX
@@ -396,22 +326,16 @@
         schedule()
       } else if (travelled > A_CLICK) {
         touched = true
-        const box = surface.getBoundingClientRect()
-        const point = graphPoint(camera, width, height, event.clientX - box.left, event.clientY - box.top)
+        const point = graphPoint(camera, width, height, ...spotOf(event.clientX, event.clientY))
         const held = indexOf(drag.node)
         if (held >= 0) layout?.hold(held, point.x, point.y)
         schedule()
       }
       return
     }
-    const node = nodeUnder(event)
-    if (node === hovered) return
-    hovered = node
-    relight(node)
-    schedule()
+    hover(nodeUnder(event))
   }
   function onPointerUp(event: PointerEvent) {
-    if (canvas?.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
     const leading = fingers.lead === event.pointerId
     const left = fingers.lift(event.pointerId)
     if (left) {
@@ -440,20 +364,11 @@
     onopen?.(path, howFor(ask, { preview: true }))
   }
   function onWheel(event: WheelEvent) {
-    const surface = canvas
-    if (!surface) return
     event.preventDefault()
     coast.stop()
     touched = true
-    const box = surface.getBoundingClientRect()
-    camera = zoomed(
-      camera,
-      width,
-      height,
-      event.clientX - box.left,
-      event.clientY - box.top,
-      Math.exp(-wheelPixels(event).y * 0.0015),
-    )
+    const by = Math.exp(-wheelPixels(event).y * 0.0015)
+    camera = zoomed(camera, width, height, ...spotOf(event.clientX, event.clientY), by)
     schedule()
   }
   function onKeydown(event: KeyboardEvent) {
@@ -479,12 +394,7 @@
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
     onpointercancel={onPointerUp}
-    onpointerleave={() => {
-      if (hovered < 0) return
-      hovered = -1
-      relight(-1)
-      schedule()
-    }}
+    onpointerleave={() => hover(-1)}
     ondblclick={onDoubleClick}
   ></canvas>
 
