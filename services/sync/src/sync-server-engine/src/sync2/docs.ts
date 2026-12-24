@@ -169,7 +169,7 @@ export async function pushDocs(env: Env, who: Asking, device: string, docs: read
     docs.map((doc) => doc.id),
   )
   await onEpochs(env, found)
-  const answers = new Array<PushAnswer | null>(docs.length).fill(null)
+  const answers: PushAnswer[] = new Array<PushAnswer>(docs.length)
   let next = 0
   const worker = async () => {
     for (let at = next++; at < docs.length; at = next++) {
@@ -178,7 +178,7 @@ export async function pushDocs(env: Env, who: Asking, device: string, docs: read
     }
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, docs.length) }, worker))
-  return answers.filter((one) => one !== null)
+  return answers
 }
 function refused(id: string, why: DocRefusal): PushAnswer {
   return { id, refused: why }
@@ -189,7 +189,7 @@ async function pushed(
   doc: PushDoc,
   device: string,
   pusher: string,
-): Promise<PushAnswer | null> {
+): Promise<PushAnswer> {
   const note = found?.note
   if (!note || !DOCUMENT_KINDS.has(note.kind ?? 'note')) return refused(doc.id, 'gone')
   if (!allows(found.role, 'write')) return refused(doc.id, 'role')
@@ -212,7 +212,7 @@ async function pushed(
     found.whole,
     pusher,
   )
-  if (answer === LATE || !answer?.ok) return null
+  if (answer === LATE || !answer?.ok) return refused(doc.id, 'gone')
   const said = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
   const { ok, seq, sv, moved, at, epoch: newer } = said
   if (ok === true && typeof seq === 'number' && sv instanceof Uint8Array) {

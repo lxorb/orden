@@ -3060,43 +3060,59 @@ describe('a note the account refuses as gone is made anew', () => {
       expect(here.disk.files.get(alpha)).toBe(words)
     },
   )
+  async function purgedWhileWordsWait(before: (here: Device, file: string) => Promise<void> | void) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const [here, other] = [await device(account, 'd0'), await device(account, 'd1')]
+    await here.engine.pass(SPACE)
+    const doc = await here.engine.hold(PLAN)
+    doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'TYPED '), HERE)
+    await here.engine.flush()
+    const words = doc?.text() ?? ''
+    const name = here.engine.core.entry(PLAN)?.name ?? ''
+    const file = `${ROOT}/${name}`
+    await here.engine.letGo(PLAN)
+    await before(here, file)
+    await other.disk.remove(file)
+    await other.engine.removed(file)
+    await other.engine.pass(SPACE)
+    const { account: asked } = here.engine.core.world
+    const ask = asked.ask.bind(asked)
+    let purged = false
+    asked.ask = async (route, body, space) => {
+      const answer = await ask(route, body, space)
+      if (route === 'feed' && !purged) account.purge(PLAN)
+      purged = true
+      return answer
+    }
+    here.routes.length = 0
+    for (let round = 0; round < 6; round += 1) await here.engine.pass(SPACE)
+    return { here, account, words, name, file }
+  }
   test.each(['at its place', 'on its way to another place'])(
     'when it was purged while words waited here, its file %s',
     async (where) => {
-      const account = new ReferenceAccount(new Clock(), SEEDED)
-      const [here, other] = [await device(account, 'd0'), await device(account, 'd1')]
-      await here.engine.pass(SPACE)
-      const doc = await here.engine.hold(PLAN)
-      doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'TYPED '), HERE)
-      await here.engine.flush()
-      const words = doc?.text() ?? ''
-      const name = here.engine.core.entry(PLAN)?.name ?? ''
-      await here.engine.letGo(PLAN)
-      if (where !== 'at its place') {
-        const entry = here.engine.core.entry(PLAN)
+      const { here, account, words, name, file } = await purgedWhileWordsWait(async (one, from) => {
+        if (where === 'at its place') return
+        const entry = one.engine.core.entry(PLAN)
         if (!entry) throw new Error('no such note')
-        await here.disk.move(`${ROOT}/${name}`, `${ROOT}/.orden-moving-a`)
-        await here.store.open().write([put('entries', { ...entry, local_path: '.orden-moving-a' })])
-        await here.launch()
-      }
-      await other.disk.remove(`${ROOT}/${name}`)
-      await other.engine.removed(`${ROOT}/${name}`)
-      await other.engine.pass(SPACE)
-      const { account: asked } = here.engine.core.world
-      const ask = asked.ask.bind(asked)
-      let purged = false
-      asked.ask = async (route, body, space) => {
-        const answer = await ask(route, body, space)
-        if (route === 'feed' && !purged) account.purge(PLAN)
-        purged = true
-        return answer
-      }
-      for (let round = 0; round < 6; round += 1) await here.engine.pass(SPACE)
+        await one.disk.move(from, `${ROOT}/.orden-moving-a`)
+        await one.store.open().write([put('entries', { ...entry, local_path: '.orden-moving-a' })])
+        await one.launch()
+      })
       const { entries, texts } = await account.view()
       expect(entries.filter((one) => one.name === name).map(({ id }) => texts[id])).toEqual([words])
-      expect(here.disk.files.get(`${ROOT}/${name}`)).toBe(words)
+      expect(here.disk.files.get(file)).toBe(words)
     },
   )
+  test('later, and is not asked about at every pass, while its file cannot be read', async () => {
+    const { here } = await purgedWhileWordsWait((one, file) => {
+      const look = one.disk.look.bind(one.disk)
+      one.disk.look = (path) => (path === file ? Promise.resolve({ kind: 'unread' }) : look(path))
+    })
+    expect(here.engine.core.hasPending(PLAN)).toBe(true)
+    expect(here.routes.filter((route) => route === 'push')).toHaveLength(1)
+    expect(here.engine.waiting(SPACE)).toBe(false)
+  })
 })
 describe('a change to the disk is written down before it is made (lxorb/orden-issues#2571)', () => {
   const FROM = `${ROOT}/Ideas.md`

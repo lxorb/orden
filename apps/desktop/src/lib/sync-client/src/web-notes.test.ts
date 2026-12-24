@@ -123,7 +123,7 @@ describe('a copy of another member’s web note from when they were shared', () 
     expect(held(bob)).toEqual(['Ideas.md', 'Plan.md', 'Work/Bank 2.url', 'Work/Mine.url'])
     expect(bob.disk.files.get(full(bob, 'Work/Bank 2.url'))).toBe(`${SITE}Title=Bob\n`)
     expect(ann.disk.files.get(full(ann, 'Work/Bank.url'))).toBe(SITE)
-    expect(bob.space().at('Work/Bank 2.url')?.seq).toBeGreaterThan(0)
+    expect(bob.space().knownAt('Work/Bank 2.url')?.seq).toBeGreaterThan(0)
     expect(bob.space().outbox).toEqual([])
   })
   test('put back from Recently deleted, is a web note of one’s own', async () => {

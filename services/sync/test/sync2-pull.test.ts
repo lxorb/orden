@@ -70,7 +70,7 @@ describe('a pull', () => {
     expect(answer.status).toBe(200)
     expect(updated(answer).map((one) => one.id)).toEqual([ids[0], ids[2]])
   })
-  test('or a push says nothing of a note whose room failed, and never that it is gone', async () => {
+  test('says nothing of a note whose room failed, and a push of it is refused, so a device waits longer each time', async () => {
     const id = await made('A.md', 'a\n')
     await prepare()
     await frozen(id)
@@ -81,7 +81,7 @@ describe('a pull', () => {
     expect((await pulled([id], true)).value.docs).toEqual([])
     const doc = { id, push: 'p', epoch: 1, seq: 1, base: EMPTY, update: Y.encodeStateAsUpdateV2(new Y.Doc()), at: 1 }
     const pushed = await framed<PushResponse>(env, '/v2/docs/push', token, { docs: [doc] })
-    expect([pushed.status, pushed.value.docs]).toEqual([200, []])
+    expect(pushed.value.docs).toEqual([{ id, refused: 'gone' }])
   })
   test('is a try-again, not an answer without it, for an asker that does not ask again', async () => {
     const ids = [await made('A.md', 'a\n'), await made('B.md', 'b\n')]

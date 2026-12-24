@@ -450,6 +450,7 @@ export function madeAnew(core: Core, space: SpaceState, op: Op, ready: Ready | n
   if (op.t !== 'restore') core.drop(space, op.id)
   space.changed()
   const id = makes(core, space, ready, words)
+  refusals.get(core)?.delete(id)
   if (holdsDocument(ready.kind)) core.readsAgain(id)
 }
 export async function readFeed(
@@ -837,10 +838,11 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       }
       if ('refused' in one) {
         doc.land()
+        refusedAgain(core, entry, one.refused)
         if (one.refused === 'gone' && entry.deleted) {
           const restore: Op = { op: core.nextId('o'), t: 'restore', id: one.id, seen: space.row.cursor }
           core.queue(space, { t: 'op', op: restore })
-        } else refusedAgain(core, entry, one.refused)
+        }
         continue
       }
       refusals.get(core)?.delete(one.id)
