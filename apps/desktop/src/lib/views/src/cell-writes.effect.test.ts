@@ -1,4 +1,4 @@
-import { readBase, type Row } from '@orden/bases'
+import { cellValue, readBase, type Row } from '@orden/bases'
 import { rowsOf } from '@orden/bases/rows'
 import { scanRows } from '@orden/bases/scan'
 import { scanNote } from '@orden/scan/note'
@@ -27,11 +27,13 @@ function shown(
   const target = document.createElement('div')
   document.body.append(target)
   const writes: RowChange[] = []
+  const read = readBase(base)
+  const context = { today: '2026-11-15', now: '2026-11-15T10:00:00', me: 'Emil' }
   const kit = {
     live: {
-      base: readBase(base),
+      base: read,
       today: '2026-11-15',
-      context: { today: '2026-11-15', now: '2026-11-15T10:00:00', me: 'Emil' },
+      value: (one: Row, name: string) => cellValue(read, name, one, context),
       rows: [row],
     },
     writes: () => true,

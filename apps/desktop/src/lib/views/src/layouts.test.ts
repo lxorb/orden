@@ -26,12 +26,15 @@ const Cell = (await import('./Cell.svelte')).default
 const TODAY = '2026-10-04'
 function kitOf(base: Base, rows: readonly Row[], spec = {}) {
   const context = contextFor({ rows, today: TODAY, now: `${TODAY}T10:00:00` })
+  const value = (row: Row, property: string) => cellValue(base, property, row, context)
   const live = {
     base,
     at: 0,
     view: base.views[0] ?? null,
+    kinds: base.views[0]?.orden.rows ?? 'notes',
+    properties: [],
     rows,
-    context,
+    value,
     today: TODAY,
     typed: '',
     failed: false,
@@ -45,7 +48,7 @@ function kitOf(base: Base, rows: readonly Row[], spec = {}) {
     locked: base.orden.locked === true || base.views[0]?.orden.locked === true,
     colourOf: (row: Row) => {
       const expression = base.views[0]?.orden.colour
-      const tone = expression ? cellValue(base, expression, row, context) : null
+      const tone = expression && value(row, expression)
       return typeof tone === 'string' ? toneColour(tone) : null
     },
   }

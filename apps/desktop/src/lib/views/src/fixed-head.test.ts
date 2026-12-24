@@ -10,14 +10,16 @@ const { kitFor } = await import('./kit')
 const { contextFor } = await import('./context')
 const { default: ViewHead } = await import('./ViewHead.svelte')
 const { columnMenu } = await import('./column-menu')
-function kitOf(fixed: boolean, path: string | null, rows = 'notes') {
+function kitOf(fixed: boolean, path: string | null) {
   const base = readBase('views:\n  - type: table\n    name: One\n  - type: table\n    name: Two\n')
   const live = {
     base,
     at: 0,
     today: '2026-10-24',
     context: contextFor({ rows: [], today: '2026-10-24', now: '2026-10-24T12:00' }),
-    view: { ...base.views[0], orden: { rows } },
+    view: base.views[0],
+    kinds: 'notes',
+    properties: [],
     rows: [],
     writtenAt: path,
     fixed,

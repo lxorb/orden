@@ -4,7 +4,7 @@
   import { Select } from '../../ui-controls/src/api'
   import { CHART_KINDS, donutPaths, heights, linePath, MEASURES, seriesOf, settingsOf, totalOf } from './chart'
   import { toneColour } from './chips'
-  import { knownProperties, optionAt } from './columns'
+  import { optionAt } from './columns'
   import { setOrdenOption } from './edit'
   import type { Kit } from './kit'
   import { dayWords } from '@orden/editor/task-days'
@@ -15,12 +15,8 @@
   const view = $derived(live.view)
   const settings = $derived(view ? settingsOf(view) : null)
   const property = $derived(view?.groupBy?.property)
-  const points = $derived(
-    live.answer && settings && live.base ? seriesOf(live.answer, settings, live.base, live.context) : [],
-  )
-  const total = $derived(
-    live.answer && settings && live.base ? totalOf(live.answer, settings, live.base, live.context) : null,
-  )
+  const points = $derived(live.answer && settings ? seriesOf(live.answer, settings, live.value) : [])
+  const total = $derived(live.answer && settings ? totalOf(live.answer, settings, live.value) : null)
   const fractions = $derived(heights(points))
   const TONES = [
     'var(--canvas-5)',
@@ -42,7 +38,6 @@
     return one.day ? dayWords(one.day, live.today) : localNumber(Math.round(one.value * 100) / 100)
   }
   const set = (key: string, value: unknown) => kit.change(setOrdenOption, key, value)
-  const numeric = $derived(live.base ? knownProperties(live.base, view?.orden.rows ?? 'notes', live.rows) : [])
   const W = 640
   const H = 260
 </script>
@@ -73,7 +68,7 @@
         <Select
           label="Property"
           value={settings.of ?? ''}
-          options={propertyChoices(live.base, numeric)}
+          options={propertyChoices(live.base, live.properties)}
           onchange={(value: string) => set('of', value)}
         />
       </span>

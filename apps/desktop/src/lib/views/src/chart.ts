@@ -1,5 +1,6 @@
-import { type Answer, type Base, cellValue, type Context, dayNumber, type View } from '@orden/bases'
+import { type Answer, dayNumber, type View } from '@orden/bases'
 import { everyRow } from './list-items'
+import type { LiveView } from './live.svelte'
 import { dayIn } from './values'
 
 export type ChartKind = 'bar' | 'hbar' | 'line' | 'donut' | 'number'
@@ -25,15 +26,11 @@ export function settingsOf(view: View): ChartSettings {
   if (typeof kept.of === 'string') settings.of = kept.of
   return settings
 }
-function measured(
-  rows: Answer['groups'][number]['rows'],
-  settings: ChartSettings,
-  base: Base,
-  context: Context,
-): Omit<Point, 'key'> {
+type Read = LiveView['value']
+function measured(rows: Answer['groups'][number]['rows'], settings: ChartSettings, read: Read): Omit<Point, 'key'> {
   if (settings.measure === 'count' || !settings.of) return { value: rows.length }
   const property = settings.of
-  const values = rows.map((row) => cellValue(base, property, row, context))
+  const values = rows.map((row) => read(row, property))
   if (settings.measure === 'earliest' || settings.measure === 'latest') {
     const days = values
       .map((one) => dayIn(one))
@@ -47,18 +44,18 @@ function measured(
   if (settings.measure === 'sum') return { value: sum }
   return { value: numbers.length ? sum / numbers.length : 0 }
 }
-export function seriesOf(answer: Answer, settings: ChartSettings, base: Base, context: Context): Point[] {
+export function seriesOf(answer: Answer, settings: ChartSettings, read: Read): Point[] {
   let running = 0
   return answer.groups.map((group) => {
-    const one = measured(group.rows, settings, base, context)
+    const one = measured(group.rows, settings, read)
     running += one.value
     const value = settings.cumulative && one.day === undefined ? running : one.value
     return { key: group.key, ...one, value }
   })
 }
-export const totalOf = (answer: Answer, settings: ChartSettings, base: Base, context: Context): Point => ({
+export const totalOf = (answer: Answer, settings: ChartSettings, read: Read): Point => ({
   key: null,
-  ...measured(everyRow(answer.groups), settings, base, context),
+  ...measured(everyRow(answer.groups), settings, read),
 })
 export function heights(points: readonly Point[]): number[] {
   const dated = points.some((one) => one.day !== undefined)
