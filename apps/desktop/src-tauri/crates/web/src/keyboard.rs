@@ -106,7 +106,7 @@ fn homes<T>(look: impl FnOnce(&mut Homes) -> T) -> T {
 struct Engine {
     focused: HashMap<String, String>,
 }
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg_attr(all(target_os = "linux", not(test)), allow(dead_code))]
 impl Engine {
     fn got(&mut self, window: &str, label: &str) {
         if label == window {
@@ -203,7 +203,7 @@ fn page_of(label: &str) -> Option<(AppHandle, String)> {
     (label != window).then(|| (app.clone(), window))
 }
 pub fn took(label: &str) {
-    if !cfg!(windows) {
+    if cfg!(target_os = "linux") {
         return;
     }
     let own = APP
@@ -369,7 +369,7 @@ pub fn keyboard_back(webview: Webview, tab: Option<String>) -> bool {
 }
 mod native {
     use orden_base::Held as _;
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -441,7 +441,7 @@ mod native {
             super::page_took(app, &window, &label);
         }
     }
-    #[cfg(windows)]
+    #[cfg(not(target_os = "linux"))]
     pub fn holding(window: &str) -> Option<String> {
         let page = super::engine(|all| all.holding(window).map(str::to_string))?;
         let mine = super::APP
@@ -450,7 +450,7 @@ mod native {
             .is_some_and(|view| view.window().label() == window);
         (mine && seen(&page)).then_some(page)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     pub fn holding(window: &str) -> Option<String> {
         let pages: HashMap<u32, String> = PAGES
             .held()
