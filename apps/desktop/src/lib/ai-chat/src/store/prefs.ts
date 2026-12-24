@@ -69,17 +69,18 @@ export function lastMode(): Mode {
 export function rememberMode(mode: Mode): void {
   remember(() => ({ mode }))
 }
-export interface TaskPrefs {
-  mode: Mode
-  ask: string
-  off: readonly TaskTool[]
-}
-export function taskPrefs(): TaskPrefs {
-  const { task, taskAsk, taskOff } = held()
+export function taskPrefs(): { mode: Mode; ask: string; off: readonly TaskTool[] } {
+  const { task, taskAsk, taskOff } = caughtUp(kept.value)
   return { mode: task, ask: taskAsk, off: taskOff }
 }
-export function rememberTask({ mode, ask, off }: TaskPrefs): void {
-  remember(() => ({ task: mode, taskAsk: ask.trim() ? ask : '', taskOff: [...off] }))
+export function rememberTaskMode(mode: Mode): void {
+  remember(() => ({ task: mode }))
+}
+export function rememberTaskAsk(ask: string): void {
+  remember(() => ({ taskAsk: ask.trim() ? ask : '' }))
+}
+export function rememberTaskUses(tool: TaskTool, on: boolean): void {
+  remember(({ taskOff }) => ({ taskOff: [...taskOff.filter((one) => one !== tool), ...(on ? [] : [tool])] }))
 }
 export function effortFor(provider: string, model: string): Effort {
   return held().efforts[modelKey(provider, model)] ?? 'auto'

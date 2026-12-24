@@ -2,9 +2,21 @@ import { expect, test, vi } from 'vitest'
 
 test('a task done with AI works in Auto until another mode is picked, which a launch keeps', async () => {
   expect((await import('./prefs')).taskPrefs().mode).toBe('auto')
-  ;(await import('./prefs')).rememberTask({ mode: 'approve', ask: '', off: ['notes'] })
+  const { rememberTaskMode, rememberTaskUses } = await import('./prefs')
+  rememberTaskMode('approve')
+  rememberTaskUses('notes', false)
   vi.resetModules()
   expect((await import('./prefs')).taskPrefs()).toEqual({ mode: 'approve', ask: '', off: ['notes'] })
+})
+test('new instructions for a task leave the mode and tools another window just set', async () => {
+  vi.resetModules()
+  const { rememberTaskAsk, taskPrefs } = await import('./prefs')
+  vi.resetModules()
+  const other = await import('./prefs')
+  other.rememberTaskMode('approve')
+  other.rememberTaskUses('browser', false)
+  rememberTaskAsk('Do it well.')
+  expect(taskPrefs()).toEqual({ mode: 'approve', ask: 'Do it well.', off: ['browser'] })
 })
 test('the model and effort picked on an account the vault moved stay with it, not with its old id', async () => {
   const prefs = await import('./prefs')

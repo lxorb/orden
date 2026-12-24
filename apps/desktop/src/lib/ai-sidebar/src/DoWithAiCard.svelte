@@ -1,13 +1,11 @@
 <script lang="ts">
   import { Hint, Select, Switch, TextSetting } from '../../ui-controls/src/api'
   import { MODES, modeIn, modeWord } from '../../ai-providers/src/api'
-  import { DEFAULT_ASK, rememberTask, TASK_TOOLS, type TaskTool, taskPrefs } from './chat-parts'
+  import { DEFAULT_ASK, rememberTaskAsk, rememberTaskMode, rememberTaskUses } from './chat-parts'
+  import { TASK_TOOLS, type TaskTool, taskPrefs } from './chat-parts'
 
-  let task = $state.raw(taskPrefs())
-  function change(part: Partial<typeof task>): void {
-    task = { ...task, ...part }
-    rememberTask(task)
-  }
+  const task = $derived(taskPrefs())
+  let ask = $state(taskPrefs().ask)
   const TOOL_WORDS: Record<TaskTool, { label: string; hint: string }> = {
     browser: {
       label: 'Use the browser',
@@ -22,10 +20,7 @@
       hint: 'Lets a task done with AI write, move and delete notes other than the task.',
     },
   }
-  function turn(tool: TaskTool): void {
-    const off = task.off.filter((one) => one !== tool)
-    change({ off: off.length < task.off.length ? off : [...off, tool] })
-  }
+  const turn = (tool: TaskTool) => rememberTaskUses(tool, task.off.includes(tool))
 </script>
 
 {#snippet hinted(label: string, text: string)}
@@ -42,7 +37,7 @@
           value: one,
           label: modeWord(one),
         }))}
-        onchange={(value: string) => change({ mode: modeIn(value) ?? task.mode })}
+        onchange={(value: string) => rememberTaskMode(modeIn(value) ?? task.mode)}
         label="Do with AI"
         plain
       />
@@ -52,9 +47,9 @@
     label="Instructions"
     hint="What a task done with AI is asked to do. It still ticks the task when done, or asks in a comment."
     rows={3}
-    value={task.ask}
+    value={ask}
     placeholder={DEFAULT_ASK}
-    ontext={(ask: string) => change({ ask })}
+    ontext={(text: string) => rememberTaskAsk((ask = text))}
   />
 </div>
 
