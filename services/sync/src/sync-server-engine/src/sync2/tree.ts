@@ -1,3 +1,4 @@
+import { isPdfTarget, PDF_SIDECAR, pdfOfSidecar } from '@orden/markdown/links'
 import { freePath, uncounted } from '@orden/markdown/paths'
 import {
   applyOp,
@@ -293,6 +294,7 @@ export class Tree {
       out.set(entry.id, path)
       if (this.raw.has(entry.id) || !this.changed(entry)) {
         entry.seq = this.tick()
+        if (entry.deleted) continue
         if (this.device === undefined) delete entry.by
         else entry.by = this.device
       }
@@ -571,6 +573,10 @@ class Rows {
     await this.folderRows(where('parent_id'), parent ?? '', prefix)
     await this.noteRows(where('folder_id'), parent ?? '', prefix)
   }
+  async deletedAt(parent: string | null, name: string) {
+    const where = `space_id = ?1 and coalesce(folder_id, '') = ?2 and name_key = ?3 and deleted = 1`
+    await this.noteRows(where, parent ?? '', nameKey(name))
+  }
   async foldersNamed(parents: readonly (string | null)[], name: string): Promise<string[]> {
     const found: string[] = []
     for (const parent of parents) {
@@ -641,11 +647,8 @@ export async function readReach(
   for (const walk of reach.walks ?? []) {
     let at: (string | null)[] = [null]
     for (const folder of walk.folders) at = await rows.foldersNamed(at, folder)
-    for (const parent of at) {
-      if (walk.id === undefined) await rows.named(parent, walk.name)
-      else parents.add(walk.id, parent)
-    }
-    if (walk.id !== undefined) names.add(walk.id, walk.name)
+    for (const parent of at) parents.add(walk.id ?? '', parent)
+    names.add(walk.id ?? '', walk.name)
   }
   for (const one of reach.touched) {
     for (const row of also(one.id).flatMap((id) => rows.get(id) ?? [])) {
@@ -660,7 +663,14 @@ export async function readReach(
     if (wanted) named.set(placeAt(parent, wanted), { parent, name: wanted })
   }
   for (const [id, places] of parents) {
-    for (const parent of places) for (const wanted of names.get(id) ?? []) name(parent, wanted)
+    for (const parent of places) {
+      for (const wanted of names.get(id) ?? []) {
+        name(parent, wanted)
+        const beside = pdfOfSidecar(wanted) ?? (isPdfTarget(wanted) ? `${wanted}${PDF_SIDECAR}` : '')
+        name(parent, beside)
+        if (beside) await rows.deletedAt(parent, beside)
+      }
+    }
   }
   for (const row of rows.folders.values()) if (row.deleted === 1) name(row.parent, row.name)
   for (const one of named.values()) await rows.named(one.parent, one.name)

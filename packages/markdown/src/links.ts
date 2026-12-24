@@ -164,6 +164,10 @@ export const isNoteTarget = (target: string): boolean => schemeOf(target) === ''
 export const PDF_SIDECAR = '.highlights.json'
 const ending = (pattern: RegExp) => (target: string) => pattern.test(target.trim())
 export const isPdfTarget = ending(/\.pdf$/i)
+export function pdfOfSidecar(path: string): string | null {
+  const pdf = path.endsWith(PDF_SIDECAR) ? path.slice(0, -PDF_SIDECAR.length) : ''
+  return isPdfTarget(pdf) ? pdf : null
+}
 export const isCanvasTarget = ending(/\.canvas$/i)
 export const isBaseTarget = (target: string): boolean => /\.base$/i.test(target.split('#')[0]?.trim() ?? '')
 export const isChatTarget = (target: string): boolean => /\.chat$/i.test(target)

@@ -397,6 +397,36 @@ describe('tree operations', () => {
     expect((await feed(since)).items).toMatchObject([{ id: 'seen', deleted: true }])
     expect([row('new').deleted, folders()[0]?.deleted]).toEqual([0, 0])
   })
+  test('a new name for a deleted folder leaves who deleted what is in it, so words of the device that gave the name still bring a note back (lxorb/orden-issues#3016)', async () => {
+    const id = await made('Plan.md', 'first\n')
+    const { cursor } = await ops([
+      op('mkdir', { id: 'f', parent: null, name: 'Folder' }),
+      op('move', { id, parent: 'f' }),
+    ])
+    await one(op('delete', { id: 'f' }, cursor))
+    const deleter = () => env.db.prepare('select updated_by from notes where id = ?').get(id)
+    const [before, { seq }] = [deleter(), row(id)]
+    expect(await one(op('rename', { id: 'f', name: 'Other' }, cursor), other)).toMatchObject({ refused: 'gone' })
+    expect(row(id).path).toBe('Other/Plan.md')
+    expect(row(id).seq).toBeGreaterThan(seq)
+    expect(deleter()).toEqual(before)
+  })
+  test('delete and bring back a PDF and its highlights as one (lxorb/orden-issues#3016)', async () => {
+    const file = async (name: string, words: string) => {
+      const hash = createHash('sha256').update(words).digest('hex')
+      await call(env, `/v2/blobs/${hash}`, { method: 'PUT', token, raw: new TextEncoder().encode(words) })
+      return { kind: 'file', parent: null, name, hash }
+    }
+    const { cursor } = await ops([
+      op('create', { id: 'marks', ...(await file('x.pdf.highlights.json', '{}')) }),
+      op('create', { id: 'paper', ...(await file('x.pdf', '%PDF-1.7')) }),
+    ])
+    const left = () => [row('paper').deleted, row('marks').deleted]
+    expect(await one(op('delete', { id: 'paper' }, cursor))).toMatchObject({ ok: true })
+    expect(left()).toEqual([1, 1])
+    expect(await one(op('restore', { id: 'marks' }, cursor))).toMatchObject({ ok: true })
+    expect(left()).toEqual([0, 0])
+  })
   test('leave a note in a deleted folder that another device moved in, though this one wrote in it', async () => {
     const id = await made('Plan.md', 'first\n')
     const { cursor } = await ops([op('mkdir', { id: 'f', parent: null, name: 'Folder' })])

@@ -31,3 +31,8 @@ test.each([
     if (start.length < 2) expect(everyOrder(start, depth, { made: 1, joins: true, broken: 1 }).broken).toEqual([])
   },
 )
+test('a note taken out of a folder stays though the folder was deleted and another note kept or brought that back', () => {
+  const start = [at('f', 'folder', 'a'), at('m', 'note', 'a', 'f'), at('n', 'note', 'b', 'f')]
+  const only = ['write', 'move', 'delete'] as const
+  expect(everyOrder(start, 5, { made: 0, joins: false, broken: 1, only }).broken).toEqual([])
+})
