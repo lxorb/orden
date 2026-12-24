@@ -34,6 +34,8 @@ const LOOK_EVERY = 5_000
 const LOOKS_FOR = 60_000
 const STOP_AGAIN = 500
 const FAILED = 'OpenCode failed'
+const ALL_KEEP =
+  'Every OpenCode model you can use may keep or train on your data. Allow them in Settings or connect another provider.'
 const after = <T>(ms: number, value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms))
 export function presetOf(mode: Thread['mode']): Preset {
   return mode === 'auto' || mode === 'full' ? mode : 'approve'
@@ -164,11 +166,11 @@ export function createOpenCodeEngine(
     }
     return { run, stop }
   }
-  async function startingModel(thread: Thread): Promise<string> {
+  async function sendingModel(thread: Thread, session: string): Promise<string> {
     const asked = modelOf(thread.model)
-    if (keeping.shown || (asked.providerID && asked.providerID !== 'opencode')) return thread.model
-    const given = await wiring.providers().catch(() => null)
-    if (!given) return thread.model
+    if (feed.turns(session).length || keeping.shown) return thread.model
+    if (asked.providerID && asked.providerID !== 'opencode') return thread.model
+    const given = await wiring.providers()
     const hidden = (id: string): boolean => {
       const { providerID = '', modelID = '' } = modelOf(id)
       const entry = given.all.find((one) => one.id === providerID)?.models[modelID]
@@ -182,10 +184,10 @@ export function createOpenCodeEngine(
       ...connected.flatMap((one) => (given.default[one.id] ? [`${one.id}/${given.default[one.id] ?? ''}`] : [])),
       ...connected.flatMap((one) => Object.keys(one.models).map((model) => `${one.id}/${model}`)),
     ].find((one) => modelOf(one).modelID && !hidden(one))
-    return picked ?? thread.model
+    if (!picked) throw new Error(ALL_KEEP)
+    return picked
   }
   async function run(thread: Thread, message: Draft, on: (event: EngineEvent) => void, signal: AbortSignal) {
-    const fresh = !thread.turns.length
     const { mode } = thread
     const preset = presetOf(mode)
     openTurn(thread, message, on)
@@ -220,7 +222,6 @@ export function createOpenCodeEngine(
     let session: string
     try {
       session = await until(signal, readied(thread, preset))
-      if (fresh) thread.model = await until(signal, startingModel(thread))
     } catch (error) {
       return cut(error)
     }
@@ -263,6 +264,7 @@ export function createOpenCodeEngine(
     const stop = () => void wiring.abort(session).catch(() => settle(stopped()))
     const over = new AbortController()
     const prompted = async (system: string): Promise<End> => {
+      thread.model = await until(signal, sendingModel(thread, session))
       const how = { agent: agentOf(thread), system, ...modelOf(thread.model) }
       const asked = wiring.prompt(session, userStep(message).text, how).then(() => {
         if (over.signal.aborted) return
