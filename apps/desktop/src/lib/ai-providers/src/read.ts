@@ -5,6 +5,12 @@ export const record = (value: unknown): Record<string, unknown> => (isRecord(val
 export const text = (value: unknown): string => (isString(value) ? value : '')
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 export const number = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
+type Nothing = undefined | null | false | ''
+type Present<T> = { [Name in keyof T]?: Exclude<T[Name], Nothing> }
+export const present = <T extends object>(fields: T): Present<T> =>
+  Object.fromEntries(
+    Object.entries(fields).filter(([, one]) => one !== undefined && one !== null && one !== false && one !== ''),
+  ) as Present<T>
 export const textIn = (blocks: unknown, between = ''): string =>
   list(blocks)
     .map(record)

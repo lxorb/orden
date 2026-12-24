@@ -2,8 +2,11 @@ import { isNumber, isRecord, isString, without } from '../../../platform/src/api
 import {
   FIRST_MODE,
   isSessionState,
+  list,
   modeIn,
   movedSince,
+  present,
+  text,
   type Compaction,
   type NoticeCode,
   type Part,
@@ -20,6 +23,19 @@ import { isEffort } from './effort'
 import { textOf } from './transcript'
 import { noUsage } from './usage'
 
+type Value = Record<string, unknown>
+const number = (value: unknown): number => (isNumber(value) ? value : 0)
+const strings = (value: unknown): string[] => list(value).filter(isString)
+const fitting = <Fields extends object>(
+  tests: Record<keyof Fields & string, (value: unknown) => boolean>,
+  value: object,
+): Partial<Fields> => {
+  const names = Object.keys(tests) as (keyof Fields & string)[]
+  const all = value as Record<keyof Fields, unknown>
+  return Object.fromEntries(
+    names.filter((name) => tests[name](all[name])).map((name) => [name, all[name]]),
+  ) as Partial<Fields>
+}
 const WORDS = 2_000
 export function wordsOf(thread: Thread): string {
   return thread.turns
@@ -28,6 +44,7 @@ export function wordsOf(thread: Thread): string {
     .replace(/\s+/g, ' ')
     .slice(0, WORDS)
 }
+type Place = Pick<ThreadHead, 'parent' | 'answered' | 'seen' | 'state' | 'pinned'>
 const PLACE = {
   parent: (value: unknown) => isString(value) && value !== '',
   answered: isNumber,
@@ -35,30 +52,25 @@ const PLACE = {
   state: isSessionState,
   pinned: isNumber,
 }
-type Place = Pick<ThreadHead, keyof typeof PLACE>
-function placeIn(value: { readonly [Name in keyof Place]?: unknown }): Place {
-  const names = Object.keys(PLACE) as (keyof Place)[]
-  return Object.fromEntries(names.filter((name) => PLACE[name](value[name])).map((name) => [name, value[name]]))
-}
+const placeIn = (value: object) => fitting<Place>(PLACE, value)
 export type Chosen = Pick<Thread, 'provider' | 'model' | 'effort' | 'fast'>
 export const chosenIn = (thread: Thread): Chosen => ({ ...thread, ...thread.own })
 export function headOf(thread: Thread, words = wordsOf(thread)): ThreadHead {
   const { id, title, updated, archived } = thread
   const { provider, model } = chosenIn(thread)
-  return { id, title, provider, model, updated, words, ...placeIn(thread), ...(archived ? { archived } : {}) }
+  return { id, title, provider, model, updated, words, ...placeIn(thread), ...present({ archived }) }
 }
-function usageIn(value: unknown): Usage {
-  if (!isRecord(value)) return noUsage(null)
-  const number = (one: unknown) => (isNumber(one) ? one : 0)
-  return {
-    input: number(value.input),
-    cached: number(value.cached),
-    output: number(value.output),
-    reasoning: number(value.reasoning),
-    window: isNumber(value.window) ? value.window : null,
-    ...(isNumber(value.cost) ? { cost: value.cost } : {}),
-  }
-}
+const usageIn = (value: unknown): Usage =>
+  isRecord(value)
+    ? {
+        input: number(value.input),
+        cached: number(value.cached),
+        output: number(value.output),
+        reasoning: number(value.reasoning),
+        window: isNumber(value.window) ? value.window : null,
+        ...fitting<Pick<Usage, 'cost'>>({ cost: isNumber }, value),
+      }
+    : noUsage(null)
 const NOTICES: readonly NoticeCode[] = [
   'compacted',
   'model',
@@ -71,87 +83,67 @@ const NOTICES: readonly NoticeCode[] = [
   'command',
   'tasks',
 ]
-const STATES: readonly ToolState[] = ['running', 'ok', 'error', 'asking']
-function questionIn(value: unknown): Question[] {
-  if (!isRecord(value) || !isString(value.question) || !Array.isArray(value.options)) return []
-  return [
-    {
-      question: value.question,
-      header: isString(value.header) ? value.header : '',
-      options: value.options.flatMap((one) =>
-        isRecord(one) && isString(one.label)
-          ? [{ label: one.label, description: isString(one.description) ? one.description : '' }]
-          : [],
-      ),
-      ...(value.multiple === true ? { multiple: true } : {}),
-      ...(value.custom === false ? { custom: false } : {}),
-      ...(isString(value.placeholder) ? { placeholder: value.placeholder } : {}),
-    },
-  ]
+const STATES: readonly ToolState[] = ['ok', 'error', 'asking']
+const ASKED = {
+  multiple: (value: unknown) => value === true,
+  custom: (value: unknown) => value === false,
+  placeholder: isString,
 }
-function outputIn(value: unknown): ToolOutput | undefined {
-  if (!isRecord(value)) return undefined
-  const images = Array.isArray(value.images)
-    ? value.images.flatMap((one) =>
-        isRecord(one) && isString(one.mime) && isString(one.data) ? [{ mime: one.mime, data: one.data }] : [],
-      )
-    : []
-  return {
-    text: isString(value.text) ? value.text : '',
-    images,
-    error: value.error === true,
-    ...(isString(value.approval) ? { approval: value.approval } : {}),
-    ...(isString(value.asks) ? { asks: value.asks } : {}),
-    ...(Array.isArray(value.questions) ? { questions: value.questions.flatMap(questionIn) } : {}),
-    ...(isString(value.category) ? { category: value.category } : {}),
-    ...(isString(value.site) ? { site: value.site } : {}),
-    ...(isString(value.agent) ? { agent: value.agent } : {}),
-  }
-}
+const questionIn = (value: Value): Question => ({
+  question: text(value.question),
+  header: text(value.header),
+  options: list(value.options).flatMap((one) =>
+    isRecord(one) && isString(one.label) ? [{ label: one.label, description: text(one.description) }] : [],
+  ),
+  ...fitting<Pick<Question, keyof typeof ASKED>>(ASKED, value),
+})
+const isQuestion = (value: unknown): value is Value =>
+  isRecord(value) && isString(value.question) && Array.isArray(value.options)
+const SAID = { approval: isString, asks: isString, category: isString, site: isString, agent: isString }
+const outputIn = (value: Value): ToolOutput => ({
+  text: text(value.text),
+  images: list(value.images).flatMap((one) =>
+    isRecord(one) && isString(one.mime) && isString(one.data) ? [{ mime: one.mime, data: one.data }] : [],
+  ),
+  error: value.error === true,
+  ...fitting<Pick<ToolOutput, keyof typeof SAID>>(SAID, value),
+  ...(Array.isArray(value.questions) ? { questions: value.questions.filter(isQuestion).map(questionIn) } : {}),
+})
 function partIn(value: unknown): Part | null {
   if (!isRecord(value)) return null
-  const { kind, text } = value
-  if (kind === 'text') return isString(text) ? { kind, text } : null
-  if (kind === 'thinking') return isString(text) ? { kind, text, ms: isNumber(value.ms) ? value.ms : 0 } : null
+  const { kind, result, change, id, verb } = value
+  if (kind === 'text') return isString(value.text) ? { kind, text: value.text } : null
+  if (kind === 'thinking') return isString(value.text) ? { kind, text: value.text, ms: number(value.ms) } : null
   if (kind === 'notice') {
     const code = NOTICES.find((one) => one === value.code)
-    const threads = Array.isArray(value.threads) ? value.threads.filter(isString) : []
-    return code ? { kind, code, text: isString(text) ? text : '', ...(threads.length ? { threads } : {}) } : null
+    const threads = strings(value.threads)
+    return code ? { kind, code, text: text(value.text), ...(threads.length ? { threads } : {}) } : null
   }
-  if (kind !== 'tool' || !isString(value.id) || !isString(value.verb)) return null
-  const state = STATES.find((one) => one === value.state && one !== 'running') ?? 'error'
-  const result = outputIn(value.result)
-  const change = isRecord(value.change) && isString(value.change.path) ? value.change : null
+  if (kind !== 'tool' || !isString(id) || !isString(verb)) return null
   return {
     kind,
-    id: value.id,
-    verb: value.verb,
+    id,
+    verb,
     args: value.args ?? {},
-    state,
-    ...(typeof value.at === 'number' ? { at: value.at } : {}),
-    ...(result ? { result } : {}),
-    ...(change
-      ? {
-          change: {
-            path: isString(change.path) ? change.path : '',
-            added: isNumber(change.added) ? change.added : 0,
-            removed: isNumber(change.removed) ? change.removed : 0,
-          },
-        }
+    state: STATES.find((one) => one === value.state) ?? 'error',
+    ...fitting<{ at: number }>({ at: isNumber }, value),
+    ...(isRecord(result) ? { result: outputIn(result) } : {}),
+    ...(isRecord(change) && isString(change.path)
+      ? { change: { path: change.path, added: number(change.added), removed: number(change.removed) } }
       : {}),
   }
 }
 function turnIn(value: unknown): Turn | null {
-  if (!isRecord(value) || !isString(value.id) || (value.role !== 'you' && value.role !== 'model')) {
-    return null
-  }
-  const parts = Array.isArray(value.parts) ? value.parts.map(partIn).filter((one) => one !== null) : []
-  const turn = { ...(value as unknown as Turn), parts, at: isNumber(value.at) ? value.at : 0 }
+  if (!isRecord(value) || !isString(value.id) || (value.role !== 'you' && value.role !== 'model')) return null
+  const parts = list(value.parts)
+    .map(partIn)
+    .filter((one) => one !== null)
+  const turn = { ...(value as unknown as Turn), parts, at: number(value.at) }
   if (!isString(turn.context)) delete turn.context
   return turn
 }
 const GONE_AFTER = 3 * 60_000
-export const answeredLately = ({ answeringAt }: Record<string, unknown>): boolean =>
+export const answeredLately = ({ answeringAt }: Value): boolean =>
   isNumber(answeringAt) && Date.now() - answeringAt < GONE_AFTER
 const ENDED: ReadonlySet<NoticeCode> = new Set<NoticeCode>(['stopped', 'error', 'steps', 'max_tokens', 'refusal'])
 function cutOff(turns: Turn[], answering: string): void {
@@ -165,64 +157,53 @@ function cutOff(turns: Turn[], answering: string): void {
   if (!turn || turn.parts.some((one) => one.kind === 'notice' && ENDED.has(one.code))) return
   turn.parts.push({ kind: 'notice', code: 'stopped', text: '' })
 }
+const READ_HERE = ['always', 'without', 'only', 'answering', 'answeringAt', 'answeringIn', 'elsewhere', 'compaction']
 export function threadIn(value: unknown, elsewhere = false): Thread | null {
   if (!isRecord(value)) return null
-  const { id, space, title, provider, model, effort, mode } = value
+  const { id, space, provider, model, effort, mode, compaction } = value
   if (!isString(id) || !isString(space) || !isString(provider) || !isString(model)) return null
-  const turns = Array.isArray(value.turns) ? value.turns.map(turnIn).filter((one): one is Turn => one !== null) : []
+  const turns = list(value.turns)
+    .map(turnIn)
+    .filter((one) => one !== null)
   if (isString(value.answering) && !elsewhere) cutOff(turns, value.answering)
-  const compaction =
-    isRecord(value.compaction) && isString(value.compaction.upTo)
-      ? (value.compaction as unknown as Compaction)
-      : undefined
-  const updated = isNumber(value.updated) ? value.updated : 0
-  const kept = Array.isArray(value.without) ? value.without.filter(isString) : []
-  const only = Array.isArray(value.only) ? value.only.filter(isString) : null
-  const rest = [
-    'always',
-    'without',
-    'only',
-    'answering',
-    'answeringAt',
-    'answeringIn',
-    'elsewhere',
-    ...Object.keys(PLACE),
-  ].reduce(without, value)
+  const updated = number(value.updated)
+  const kept = strings(value.without)
   return {
-    ...(rest as unknown as Thread),
+    ...([...READ_HERE, ...Object.keys(PLACE)].reduce(without, value) as unknown as Thread),
     id,
     space,
-    title: isString(title) ? title : '',
+    title: text(value.title),
     ...placeIn(value),
     provider: movedSince(provider, updated),
     model,
     effort: isEffort(effort) ? effort : 'auto',
     mode: modeIn(mode) ?? FIRST_MODE,
     ...(kept.length ? { without: kept } : {}),
-    ...(only ? { only } : {}),
+    ...(Array.isArray(value.only) ? { only: strings(value.only) } : {}),
     turns,
     usage: usageIn(value.usage),
-    created: isNumber(value.created) ? value.created : 0,
+    created: number(value.created),
     updated,
-    ...(compaction ? { compaction } : {}),
-    ...(elsewhere ? { elsewhere } : {}),
+    ...(isRecord(compaction) && isString(compaction.upTo) ? { compaction: compaction as unknown as Compaction } : {}),
+    ...present({ elsewhere }),
   }
 }
 export function headIn(value: unknown, answering: (id: string) => Answering): ThreadHead | null {
   if (!isRecord(value) || !isString(value.id)) return null
   const at = isNumber(value.answeringAt) ? answering(value.id) : 'nowhere'
-  const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
-  const updated = isNumber(value.updated) ? value.updated : 0
+  const updated = number(value.updated)
   return {
     id: value.id,
-    title: isString(value.title) ? value.title : '',
+    title: text(value.title),
     ...placeIn(value),
-    provider: isString(value.provider) ? movedSince(value.provider, updated) : '',
-    model: isString(value.model) ? value.model : '',
+    provider: movedSince(text(value.provider), updated),
+    model: text(value.model),
     updated,
-    ...(value.archived === true ? { archived: true } : {}),
-    ...(elsewhere ? { elsewhere } : {}),
-    words: isString(value.words) ? value.words : '',
+    ...present({
+      archived: value.archived === true,
+      elsewhere: at === 'there' || (at === 'unknown' && answeredLately(value)),
+    }),
+    words: text(value.words),
   }
 }
 export const aliveIn = (thread: Thread): { answeringAt?: number } =>
