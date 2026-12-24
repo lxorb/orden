@@ -197,15 +197,23 @@ describe('a chat’s window', () => {
   })
   test('shows a chat copied afresh as the copy is, with nothing left of what went meanwhile (lxorb/orden-issues#2756)', async () => {
     const account = new Account()
+    account.scheduled.set('late', {
+      id: 's1',
+      sendAt: 9,
+      post: { kind: 'post', id: 'e1', message: 'late', body: 'later' },
+    })
     const { view, engine } = await opened(account)
     expect(view.atStart).toBe(true)
+    await vi.waitFor(() => expect(view.scheduled).toHaveLength(1))
     said(account, 3)
     await engine.sync(CHAT)
     const last = view.messages.at(-1)?.id ?? ''
     account.place('user:ben', { kind: 'delete', id: 'd1', target: last })
+    account.scheduled.clear()
     account.blocked = ['user:zoe']
     await engine.refresh()
     await vi.waitFor(() => expect(view.messages.map((one) => one.seq)).toEqual([1, 2]))
+    await vi.waitFor(() => expect(view.scheduled).toEqual([]))
   })
   test('asks the account for no more once it is closed', async () => {
     const account = new Account()
