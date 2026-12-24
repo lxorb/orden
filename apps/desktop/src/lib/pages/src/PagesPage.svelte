@@ -1,20 +1,16 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
   import { type PageNode, rulingStep } from '@orden/markdown/canvas'
-  import { atRest } from '../../canvas/src/api'
+  import { placedOn, ShownPaper } from '../../canvas/src/api'
+  import { type Box, boxOf, overlaps } from '../../plane/src/api'
   import { rulingCss } from './ruling'
   import {
-    boxOf,
-    closeUpOf,
+    boxOf as quadBox,
     COLOURS,
-    densityFor,
     type Highlight,
     linksOf,
     paperEdition,
     type PaperLink,
-    paperOf,
     type PaperView,
-    type Part,
     spansOver,
     toViewport,
     viewOf,
@@ -47,151 +43,45 @@
     notePath: string | null
     root: string | null
     shared?: string | null
-    seen?: { x: number; y: number; width: number; height: number } | null
+    seen?: Box | null
     still?: boolean
     marks?: readonly Highlight[]
     selectable?: boolean
     following?: boolean
     sought?: readonly Sought[]
     current?: number | null
-    onfound?: (box: { x: number; y: number; width: number; height: number }) => void
+    onfound?: (box: Box) => void
   } = $props()
   interface Sought {
     at: number
     length: number
   }
-  let paper = $state.raw<ImageBitmap | null>(null)
-  let lost = $state(false)
-  let sheet = $state<HTMLCanvasElement>()
   const paperFile = $derived(page.file)
   const paperNumber = $derived(page.page)
   const sheetWide = $derived(page.width)
-  const backed = $derived(!!paperFile && !!paperNumber)
-  const wanted = $derived(pixelRatio.now / unit)
-  const density = $derived(densityFor(wanted))
-  const CLOSE_UP = 160
-  const STRETCH = 1.1
-  let close = $state<HTMLCanvasElement>()
-  let paperWide = $state(0)
-  let closeUp = $state.raw<Part | null>(null)
-  let lastPart: Part | null = null
-  const part = $derived.by((): Part | null => {
-    const found = partSeen()
-    if (
-      found &&
-      lastPart?.x === found.x &&
-      found.y === lastPart.y &&
-      found.width === lastPart.width &&
-      found.height === lastPart.height
-    ) {
-      return lastPart
-    }
-    lastPart = found
-    return found
-  })
-  function partSeen(): Part | null {
-    if (!backed || !paperWide || !seen || !page.width || !page.height) return null
-    if (wanted <= (paperWide / page.width) * STRETCH) return null
-    const left = Math.max(0, Math.floor(seen.x - page.x))
-    const top = Math.max(0, Math.floor(seen.y - page.y))
-    const right = Math.min(page.width, Math.ceil(seen.x + seen.width - page.x))
-    const bottom = Math.min(page.height, Math.ceil(seen.y + seen.height - page.y))
-    if (right <= left || bottom <= top) return null
-    return {
-      x: left / page.width,
-      y: top / page.height,
-      width: (right - left) / page.width,
-      height: (bottom - top) / page.height,
-    }
-  }
-  $effect(() => {
-    const want = part
-    if (!want) {
-      closeUp = null
-      return
-    }
-    const file = paperFile
-    const at = paperNumber
-    if (!file || !at) return
-    const across = sheetWide * wanted
-    paperEdition({ file, note: notePath, root, shared })
-    const leaving = new AbortController()
-    const stop = atRest(CLOSE_UP, () => {
-      void closeUpOf({ file, note: notePath, root, shared }, at, want, across, leaving.signal).then((image) => {
-        if (!image?.width) return
-        if (leaving.signal.aborted || !close) {
-          image.close()
-          return
-        }
-        close.width = image.width
-        close.height = image.height
-        close.getContext('2d')?.drawImage(image, 0, 0)
-        image.close()
-        closeUp = want
-      })
-    })
-    return () => {
-      stop()
-      leaving.abort()
-    }
-  })
-  $effect(() => {
-    if (!backed) return
-    const file = paperFile
-    const at = paperNumber
-    if (!file || !at) return
-    const asking = tries
-    paperEdition({ file, note: notePath, root, shared })
-    const leaving = new AbortController()
-    void paperOf({ file, note: notePath, root, shared }, at, leaving.signal, false, density).then((drawn) => {
-      if (leaving.signal.aborted || asking !== tries) return
-      if (drawn?.image.width) paper = drawn.image
-      lost = !drawn && !paper
-    })
-    return () => leaving.abort()
-  })
-  let tries = $state(0)
-  const RETRY = 5000
-  const MOST_TRIES = 60
-  $effect(() => {
-    if (!lost || tries >= MOST_TRIES) return
-    const timer = setTimeout(() => (tries += 1), RETRY)
-    return () => clearTimeout(timer)
-  })
-  $effect(() => {
-    const element = sheet
-    const image = paper
-    if (!element || !image?.width) return
-    element.width = image.width
-    element.height = image.height
-    element.getContext('2d')?.drawImage(image, 0, 0)
-    paperWide = image.width
-  })
-  onDestroy(() => (paper = null))
+  const backed = $derived(
+    paperFile && paperNumber ? { at: { file: paperFile, note: notePath, root, shared }, number: paperNumber } : null,
+  )
+  const paper = new ShownPaper(
+    () => backed,
+    () => backed && { ...boxOf(page), fit: 1, sharp: pixelRatio.now / unit, seen },
+  )
   const WORDS_AFTER = 200
   let words = $state<HTMLDivElement>()
   let read = $state.raw<Words | null>(null)
-  const inView = $derived(
-    !seen ||
-      (page.x < seen.x + seen.width &&
-        page.x + page.width > seen.x &&
-        page.y < seen.y + seen.height &&
-        page.y + page.height > seen.y),
-  )
   let wordsWanted = $state(false)
   $effect(() => {
-    if (still && inView) wordsWanted = true
+    if (still && (!seen || overlaps(page, seen))) wordsWanted = true
   })
   $effect(() => {
     const layer = words
-    const file = paperFile
-    const at = paperNumber
     const wide = sheetWide
-    if (!wordsWanted || !layer || !file || !at || !wide) return
-    paperEdition({ file, note: notePath, root, shared })
+    if (!wordsWanted || !layer || !backed || !wide) return
+    const { at, number } = backed
+    paperEdition(at)
     const leaving = new AbortController()
     const timer = setTimeout(() => {
-      void wordsInto({ file, note: notePath, root, shared }, at, wide, layer, leaving.signal).then((found) => {
+      void wordsInto(at, number, wide, layer, leaving.signal).then((found) => {
         if (!leaving.signal.aborted) read = found
       })
     }, WORDS_AFTER)
@@ -207,23 +97,11 @@
     if (layer && read) return wordsEnd(layer)
   })
   let links = $state.raw<readonly PaperLink[]>([])
-  const shownLinks = $derived(
-    links.map((link) => ({
-      url: link.url,
-      paper: link.paper,
-      left: link.left * 100,
-      top: link.top * 100,
-      width: link.width * 100,
-      height: link.height * 100,
-    })),
-  )
   $effect(() => {
-    const file = paperFile
-    const at = paperNumber
-    if (!wordsWanted || !file || !at) return
-    paperEdition({ file, note: notePath, root, shared })
+    if (!wordsWanted || !backed) return
+    paperEdition(backed.at)
     let mine = true
-    void linksOf({ file, note: notePath, root, shared }, at).then((found) => {
+    void linksOf(backed.at, backed.number).then((found) => {
       if (mine) links = found
     })
     return () => {
@@ -244,10 +122,10 @@
         range.setEnd(node, to)
         return [...range.getClientRects()].map((box) => ({
           current: one.at === current,
-          left: ((box.left - whole.left) / whole.width) * 100,
-          top: ((box.top - whole.top) / whole.height) * 100,
-          width: (box.width / whole.width) * 100,
-          height: (box.height / whole.height) * 100,
+          x: (box.left - whole.left) / whole.width,
+          y: (box.top - whole.top) / whole.height,
+          width: box.width / whole.width,
+          height: box.height / whole.height,
         }))
       }),
     )
@@ -256,19 +134,17 @@
     const shown = hits.find((one) => one.current)
     if (!shown) return
     onfound?.({
-      x: page.x + (shown.left / 100) * page.width,
-      y: page.y + (shown.top / 100) * page.height,
-      width: (shown.width / 100) * page.width,
-      height: (shown.height / 100) * page.height,
+      x: page.x + shown.x * page.width,
+      y: page.y + shown.y * page.height,
+      width: shown.width * page.width,
+      height: shown.height * page.height,
     })
   })
   let view = $state.raw<PaperView | null>(null)
   $effect(() => {
-    const file = paperFile
-    const at = paperNumber
-    if (!marks.length || !file || !at) return
+    if (!marks.length || !backed) return
     let mine = true
-    void viewOf({ file, note: notePath, root, shared }, at).then((found) => {
+    void viewOf(backed.at, backed.number).then((found) => {
       if (mine) view = found
     })
     return () => {
@@ -281,13 +157,13 @@
     const point = toViewport(view.transform)
     return marks.flatMap((mark) =>
       mark.quads.map((quad) => {
-        const box = boxOf(quad, point)
+        const box = quadBox(quad, point)
         return {
           colour: COLOURS[mark.colour] ?? COLOURS[0],
-          left: (box.left / width) * 100,
-          top: (box.top / height) * 100,
-          width: (box.width / width) * 100,
-          height: (box.height / height) * 100,
+          x: box.left / width,
+          y: box.top / height,
+          width: box.width / width,
+          height: box.height / height,
         }
       }),
     )
@@ -312,56 +188,31 @@
   aria-hidden="true"
 >
   {#if backed}
-    <canvas bind:this={sheet} class:there={!!paper}></canvas>
-    {#if part}
-      <canvas
-        bind:this={close}
-        class="close"
-        class:there={!!closeUp}
-        style:left="{(closeUp?.x ?? 0) * 100}%"
-        style:top="{(closeUp?.y ?? 0) * 100}%"
-        style:width="{(closeUp?.width ?? 0) * 100}%"
-        style:height="{(closeUp?.height ?? 0) * 100}%"
-      ></canvas>
+    <canvas {@attach paper.sheet} class:there={!!paper.paper}></canvas>
+    {#if paper.part}
+      <canvas {@attach paper.close} class="close" class:there={paper.there} style={paper.place}></canvas>
     {/if}
   {/if}
   {#each hits as hit, index (index)}
-    <span
-      class="hit"
-      class:current={hit.current}
-      style:left="{hit.left}%"
-      style:top="{hit.top}%"
-      style:width="{hit.width}%"
-      style:height="{hit.height}%"
-    ></span>
+    <span class="hit" class:current={hit.current} style={placedOn(hit)}></span>
   {/each}
   {#if backed}
     <div class="words" class:live={selectable} bind:this={words}></div>
   {/if}
-  {#each shownLinks as link, index (index)}
+  {#each links as link, index (index)}
     <span
       class="link"
       class:live={following}
       data-url={link.url}
       data-paper={link.paper}
       title={link.url ?? `Page ${String(link.paper)}`}
-      style:left="{link.left}%"
-      style:top="{link.top}%"
-      style:width="{link.width}%"
-      style:height="{link.height}%"
+      style={placedOn({ x: link.left, y: link.top, width: link.width, height: link.height })}
     ></span>
   {/each}
   {#each shownMarks as mark, index (index)}
-    <span
-      class="mark"
-      style:left="{mark.left}%"
-      style:top="{mark.top}%"
-      style:width="{mark.width}%"
-      style:height="{mark.height}%"
-      style:background={mark.colour}
-    ></span>
+    <span class="mark" style={placedOn(mark)} style:background={mark.colour}></span>
   {/each}
-  {#if lost}
+  {#if paper.lost}
     <span class="missing">The paper could not be read</span>
   {/if}
   <span class="number">{number}</span>
