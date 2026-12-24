@@ -81,14 +81,15 @@ describe('/goal', () => {
     expect(await pursued(goal, road)).toBe('budget_limited')
     expect(sent).toHaveLength(4)
   })
-  test('stops when the budget of tokens or of time is spent, tokens being what every request took fresh', async () => {
+  test('stops when the budget of tokens or of time is spent, tokens being what every request but a compaction took fresh', async () => {
     const tokens = goalOf()
     tokens.budget.tokens = 1_500
     const first = scripted(
       [
         () => {
-          spend({ goal: tokens }, { input: 900, cached: 700, output: 50 })
-          spend({ goal: tokens }, { input: 1_000, cached: 600, output: 50 })
+          spend({ goal: tokens }, { input: 900, cached: 700, output: 50 }, 'answer')
+          spend({ goal: tokens }, { input: 9_000, cached: 0, output: 50 }, 'compaction')
+          spend({ goal: tokens }, { input: 1_000, cached: 600, output: 50 }, 'answer')
           return worked()
         },
       ],

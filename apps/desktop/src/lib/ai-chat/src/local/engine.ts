@@ -67,16 +67,17 @@ interface Live {
 const NOTHING = { input: 0, cached: 0, output: 0 }
 const lastAsked = (turns: readonly Turn[]): string | null =>
   [...turns].reverse().find((one) => one.role === 'you')?.id ?? null
-function pay(thread: Thread, live: Live, { spent, total }: Read): void {
-  if (spent) spend(thread, spent)
+function pay(thread: Thread, live: Live, { spent, total }: Read, on: 'answer' | 'compaction'): void {
+  if (spent) spend(thread, spent, on)
   if (!total) return
   const anew = total.input < live.total.input || total.output < live.total.output
   const from = anew ? NOTHING : live.total
-  spend(thread, {
+  const since = {
     input: total.input - from.input,
     cached: total.cached - from.cached,
     output: total.output - from.output,
-  })
+  }
+  spend(thread, since, on)
   live.total = total
 }
 interface Running {
@@ -341,7 +342,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
           place()
         }
         if (said.compacted) say({ kind: 'notice', code: 'compacted', text: '' })
-        pay(thread, live, said)
+        pay(thread, live, said, 'answer')
         if (said.usage) counted(said.usage)
         if (said.ended) ended(said.ended)
       }
@@ -468,7 +469,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
         timer = setTimeout(done, 120_000)
         live.hear = (said) => {
           const told = said.kind === 'line' ? read(said.line) : {}
-          pay(thread, live, told)
+          pay(thread, live, told, 'compaction')
           if (said.kind === 'end' || (said.kind === 'reply' && said.to === 'compact') || finished(told)) done()
         }
         live.session.say({ kind: 'compact', focus: focus ?? '' }).catch(() => done())

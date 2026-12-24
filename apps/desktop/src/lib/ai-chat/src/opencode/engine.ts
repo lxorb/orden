@@ -205,7 +205,7 @@ export function createOpenCodeEngine(
     const finish = (stop: Stop, error?: string): Stop => {
       const turn = last ?? begin(null)
       for (const one of mine.values()) {
-        if (one.usage) spend(thread, one.usage)
+        if (one.usage) spend(thread, one.usage, 'answer')
         one.parts.forEach((part, index) => {
           if (part.kind !== 'tool' || (part.state !== 'asking' && part.state !== 'running')) return
           const approval = part.result?.approval

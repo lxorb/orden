@@ -299,7 +299,7 @@ export function createApiEngine(setup: Setup): Engine {
           (usage) => {
             used = used ? added(used, usage) : usage
             thread.usage = { ...usage, window: usage.window ?? model.window }
-            spend(thread, usage)
+            spend(thread, usage, 'answer')
             on({ type: 'usage', usage: thread.usage })
           },
           signal,
