@@ -4,7 +4,6 @@ import { contrastCss } from '@orden/themes/contrast'
 import { graphiteCss } from '@orden/themes/graphite'
 import { everySurface } from '@orden/themes/write'
 import { ACCENTS, accentSetting, DEFAULT_ACCENT } from './accents'
-import { tintSystemBars } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import {
   log,
@@ -23,6 +22,7 @@ import {
   storedText,
   invoke,
   isDesktop,
+  tintSystemBars,
 } from '../../platform/src/api'
 import { chrome } from './chrome.svelte'
 import { wearGeist } from './geist'
@@ -66,25 +66,8 @@ const ACCENT_KEY = 'orden:accent'
 const SHEET_KEY = 'orden:theme-sheet'
 const OFFERED_KEY = 'orden:contrast-offered'
 const CONTRAST_THEME = 'contrast'
-const DEFAULT_ID = 'default'
-const DEFAULT_THEME: ThemeInfo = {
-  id: DEFAULT_ID,
-  name: 'Classic',
-  variants: ['dark', 'light'],
-}
-const CONTRAST: ThemeInfo = {
-  id: CONTRAST_THEME,
-  name: 'Contrast',
-  variants: ['dark', 'light'],
-  css: contrastCss,
-}
-const GRAPHITE: ThemeInfo = {
-  id: 'graphite',
-  name: 'Graphite',
-  variants: ['dark', 'light'],
-  css: graphiteCss,
-}
 const GLASS_THEME = 'glass'
+const DEFAULT_ID = 'default'
 export function chosenFirst(css: string): string {
   const head = (place: string) => `var(--font-${place}-chosen,) `
   const stacks = css.replace(
@@ -105,35 +88,38 @@ function looks(): Promise<ThemeLooksPort> {
   const found = portOf('theme.looks')
   return found.ok ? Promise.resolve(found.value) : Promise.reject(new Error(found.error.message))
 }
-const GLASS: ThemeInfo = {
-  id: GLASS_THEME,
-  name: 'Glass',
-  variants: ['dark', 'light'],
-  seeThrough: true,
-  load: () => import('@orden/themes/glass').then((module) => module.glassCss),
-  own: () => looks().then((port) => port.glassSettings()),
-}
-export const FIRST_LOOK = { theme: GRAPHITE.id, accent: 'green' }
+export const FIRST_LOOK = { theme: 'graphite', accent: 'green' }
 function firstLook(): Look {
   return { theme: FIRST_LOOK.theme, scheme: 'system', values: { [SHARED]: { accent: FIRST_LOOK.accent } } }
 }
 const GIVEN_KEY = 'orden:accent-given'
 const GIVEN_BEFORE = 'yellow'
 const MOVED_KEY = 'orden:theme-moved'
-const WALLPAPER: ThemeInfo = {
-  id: 'wallpaper',
-  name: 'Wallpaper',
-  variants: ['dark', 'light'],
-  pictured: true,
-  seeThrough: true,
-  load: () => looks().then((port) => port.wallpaperSheet()),
-  own: () => looks().then((port) => port.wallpaperSettings()),
-}
+const DEFAULT_THEME: ThemeInfo = { id: DEFAULT_ID, name: 'Classic', variants: ['dark', 'light'] }
+export const BUILT_INS: ThemeInfo[] = [
+  DEFAULT_THEME,
+  { id: CONTRAST_THEME, name: 'Contrast', variants: ['dark', 'light'], css: contrastCss },
+  { id: FIRST_LOOK.theme, name: 'Graphite', variants: ['dark', 'light'], css: graphiteCss },
+  {
+    id: GLASS_THEME,
+    name: 'Glass',
+    variants: ['dark', 'light'],
+    seeThrough: true,
+    load: () => import('@orden/themes/glass').then((module) => module.glassCss),
+    own: () => looks().then((port) => port.glassSettings()),
+  },
+  {
+    id: 'wallpaper',
+    name: 'Wallpaper',
+    variants: ['dark', 'light'],
+    pictured: true,
+    seeThrough: true,
+    load: () => looks().then((port) => port.wallpaperSheet()),
+    own: () => looks().then((port) => port.wallpaperSettings()),
+  },
+]
 export function isBuiltIn(id: string): boolean {
-  return builtIns().some((one) => one.id === id)
-}
-export function builtIns(): ThemeInfo[] {
-  return [DEFAULT_THEME, CONTRAST, GRAPHITE, GLASS, WALLPAPER]
+  return BUILT_INS.some((one) => one.id === id)
 }
 const LIGHT = '(prefers-color-scheme: light)'
 const MORE = '(prefers-contrast: more)'
@@ -201,14 +187,7 @@ class Themes {
   readonly accents = ACCENTS
   private readonly fromFolder = $derived(this.files.filter((file) => !builtInOf(file.stamp)))
   readonly all = $derived<ThemeInfo[]>(
-    namedApart([
-      DEFAULT_THEME,
-      CONTRAST,
-      GRAPHITE,
-      this.withLoaded(GLASS),
-      this.withLoaded(WALLPAPER),
-      ...this.fromFolder,
-    ]),
+    namedApart([...BUILT_INS.map((one) => this.withLoaded(one)), ...this.fromFolder]),
   )
   readonly active = $derived(this.all.find((one) => one.id === this.id) ?? DEFAULT_THEME)
   readonly wanted = $derived<Scheme>(this.scheme === 'system' ? this.preferred : this.scheme)
@@ -240,10 +219,8 @@ class Themes {
   private hear(scheme: Scheme) {
     if (typeof this.toldApp !== 'string') this.prefer(scheme)
   }
-  private windowHeardOn: Window | null = null
   private hearWindow() {
-    if (this.windowHeardOn === window || !isDesktop) return
-    this.windowHeardOn = window
+    if (!isDesktop) return
     void import('@tauri-apps/api/window')
       .then(async ({ getCurrentWindow }) => {
         const shown = getCurrentWindow()
@@ -254,10 +231,7 @@ class Themes {
         log('warn', `window appearance: ${error instanceof Error ? error.message : String(error)}`)
       })
   }
-  private heardOn: Window | null = null
   private hearOthers() {
-    if (this.heardOn === window) return
-    this.heardOn = window
     heardElsewhere([STORAGE_KEY, SCHEME_KEY, SETTINGS_KEY], () => {
       this.readKept()
       this.apply()

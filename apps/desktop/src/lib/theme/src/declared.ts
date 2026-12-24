@@ -1,4 +1,4 @@
-import { DECLARES, type ThemeSetting, WRITES } from './settings'
+import { DECLARES, type ThemeSetting, type ThemeValue, WRITES } from './settings'
 
 const OFFERED = 'One of this theme’s own settings, offered by its author.'
 const MOST_SETTINGS = 6
@@ -7,137 +7,58 @@ const LONGEST_LABEL = 24
 const ID = /^[a-z0-9][a-z0-9-]{0,23}$/
 const UNITS = new Set(['', 'px', '%', 'rem', 'em', 'deg', 'ms', 's'])
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
-function pieces(spec: string): string[] | null {
-  const found: string[] = []
-  let at = 0
-  while (at < spec.length) {
-    const letter = spec[at]
-    if (letter === undefined || /\s/.test(letter)) {
-      at++
-      continue
-    }
-    if (letter === '"' || letter === "'") {
-      const end = spec.indexOf(letter, at + 1)
-      if (end < 0) return null
-      found.push(spec.slice(at + 1, end))
-      at = end + 1
-      continue
-    }
-    const next = /\s/.exec(spec.slice(at))
-    const end = next ? at + next.index : spec.length
-    found.push(spec.slice(at, end))
-    at = end
-  }
-  return found
+const WORD = /"([^"]*)"|'([^']*)'|([^\s"']\S*)/g
+function pieces(spec: string): string[] {
+  if (spec.replace(WORD, '').trim()) return []
+  return [...spec.matchAll(WORD)].map(([, double, single, bare]) => double ?? single ?? bare ?? '')
 }
-function numberOf(text: string | undefined): number | null {
-  if (text === undefined || !/^-?\d+(?:\.\d+)?$/.test(text)) return null
-  return Number(text)
+function numberOf(text = ''): number {
+  return /^-?\d+(?:\.\d+)?$/.test(text) ? Number(text) : NaN
 }
-function pairs(rest: string[]): [string, string][] | null {
-  if (!rest.length || rest.length % 2 || rest.length / 2 > MOST_OPTIONS) return null
-  const found: [string, string][] = []
-  for (let at = 0; at < rest.length; at += 2) {
-    const label = rest[at] ?? ''
-    const value = rest[at + 1] ?? ''
-    if (!label || label.length > LONGEST_LABEL || !value) return null
-    found.push([label, value])
-  }
-  return found
-}
-function writes(id: string, value: string): Record<string, string> {
-  return { [`${WRITES}${id}`]: value }
+function pairs(rest: string[]): { name: string; value: string }[] {
+  if (rest.length % 2 || rest.length / 2 > MOST_OPTIONS) return []
+  const found = rest.flatMap((name, at) => (at % 2 ? [] : [{ name, value: rest[at + 1] ?? '' }]))
+  return found.every(({ name, value }) => name && name.length <= LONGEST_LABEL && value) ? found : []
 }
 function step(min: number, max: number): number {
   return Math.min(1, 10 ** Math.floor(Math.log10((max - min) / 20)))
 }
 export function settingOf(id: string, spec: string): ThemeSetting | null {
-  if (!ID.test(id)) return null
-  const words = pieces(spec.trim())
-  if (!words) return null
-  const [kind, label, ...rest] = words
-  if (!label || label.length > LONGEST_LABEL) return null
+  const [kind, label, ...rest] = pieces(spec)
+  if (!ID.test(id) || !label || label.length > LONGEST_LABEL) return null
+  const common = (said: (value: ThemeValue) => string = String) => ({
+    id,
+    label,
+    hint: OFFERED,
+    paint: (value: ThemeValue) => ({ [`${WRITES}${id}`]: said(value) }),
+  })
   if (kind === 'range') {
-    const [min, max, initial, unit = ''] = rest
-    const low = numberOf(min)
-    const high = numberOf(max)
-    const start = numberOf(initial)
-    if (low === null || high === null || start === null) return null
-    if (rest.length > 4 || low >= high || start < low || start > high) return null
-    if (!UNITS.has(unit)) return null
-    return {
-      id,
-      label,
-      hint: OFFERED,
-      kind: 'range',
-      min: low,
-      max: high,
-      step: step(low, high),
-      unit,
-      initial: start,
-      paint: (value) => writes(id, `${String(value)}${unit}`),
-    }
+    const [low, high, initial, unit = ''] = rest
+    const [min, max, start] = [numberOf(low), numberOf(high), numberOf(initial)]
+    if (rest.length > 4 || !(min < max && min <= start && start <= max) || !UNITS.has(unit)) return null
+    const said = (value: ThemeValue) => `${String(value)}${unit}`
+    return { ...common(said), kind, min, max, step: step(min, max), unit, initial: start }
   }
   if (kind === 'switch') {
-    if (rest.length !== 1 || (rest[0] !== 'on' && rest[0] !== 'off')) return null
-    return {
-      id,
-      label,
-      hint: OFFERED,
-      kind: 'switch',
-      initial: rest[0] === 'on',
-      paint: (value) => writes(id, value === true ? '1' : '0'),
-    }
+    if (rest.length !== 1 || !/^(on|off)$/.test(rest[0] ?? '')) return null
+    return { ...common((value) => (value === true ? '1' : '0')), kind, initial: rest[0] === 'on' }
   }
+  const listed = pairs(rest)
+  const initial = listed[0]?.value
+  if (initial === undefined) return null
   if (kind === 'choice') {
-    const listed = pairs(rest)
-    if (!listed) return null
-    return {
-      id,
-      label,
-      hint: OFFERED,
-      kind: 'choice',
-      options: listed.map(([name, value]) => ({ value, label: name })),
-      initial: listed[0]?.[1] ?? '',
-      paint: (value) => writes(id, String(value)),
-    }
+    return { ...common(), kind, options: listed.map(({ name, value }) => ({ value, label: name })), initial }
   }
-  if (kind === 'colour') {
-    const listed = pairs(rest)
-    if (!listed?.every(([, hex]) => HEX.test(hex))) return null
-    return {
-      id,
-      label,
-      hint: OFFERED,
-      kind: 'colour',
-      options: listed.map(([name, hex]) => ({ value: hex, name, dark: hex, light: hex })),
-      initial: listed[0]?.[1] ?? '',
-      paint: (value) => writes(id, String(value)),
-    }
+  if (kind === 'colour' && listed.every(({ value }) => HEX.test(value))) {
+    const options = listed.map(({ name, value }) => ({ value, name, dark: value, light: value }))
+    return { ...common(), kind, options, initial }
   }
   return null
 }
 export function readProperty(property: string): string {
-  if (typeof getComputedStyle !== 'function') return ''
-  try {
-    return getComputedStyle(document.documentElement).getPropertyValue(property)
-  } catch {
-    return ''
-  }
-}
-function namesIn(css: string): string[] {
-  const found = new Set<string>()
-  for (const [, id] of css.matchAll(/--orden-setting-([a-z0-9-]+)\s*:/gi)) {
-    if (id) found.add(id.toLowerCase())
-  }
-  return [...found]
+  return getComputedStyle(document.documentElement).getPropertyValue(property)
 }
 export function declaredIn(css: string, read: (property: string) => string): ThemeSetting[] {
-  const found: ThemeSetting[] = []
-  for (const id of namesIn(css)) {
-    if (found.length >= MOST_SETTINGS) break
-    const setting = settingOf(id, read(`${DECLARES}${id}`))
-    if (setting) found.push(setting)
-  }
-  return found
+  const named = [...css.matchAll(/--orden-setting-([a-z0-9-]+)\s*:/gi)].map(([, id = '']) => id.toLowerCase())
+  return [...new Set(named)].flatMap((id) => settingOf(id, read(`${DECLARES}${id}`)) ?? []).slice(0, MOST_SETTINGS)
 }

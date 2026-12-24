@@ -1,37 +1,20 @@
-export interface Stamp {
-  id: string
-  name: string
-  author: string
-  version: string
-}
+import { isRecord, isString, parsed } from '../../platform/src/api'
+
+const FIELDS = ['id', 'name', 'author', 'version'] as const
+export type Stamp = Record<(typeof FIELDS)[number], string>
 export const STAMP_LINE = /^\s*\/\*!\s*orden-theme\s*(\{.*?\})\s*\*\//
+const fields = (said: (field: keyof Stamp) => string): Stamp => ({
+  id: said('id'),
+  name: said('name'),
+  author: said('author'),
+  version: said('version'),
+})
 export function stamped(stamp: Stamp, css: string): string {
-  const clean = (text: string) => text.replace(/[/*\\]/g, '').replace(/\p{Cc}/gu, '')
-  const said = {
-    id: clean(stamp.id),
-    name: clean(stamp.name),
-    author: clean(stamp.author),
-    version: clean(stamp.version),
-  }
-  return `/*! orden-theme ${JSON.stringify(said).replace(/\//g, '\\/')} */\n${css}\n`
+  const clean = fields((field) => stamp[field].replace(/[/*\\]/g, '').replace(/\p{Cc}/gu, ''))
+  return `/*! orden-theme ${JSON.stringify(clean).replace(/\//g, '\\/')} */\n${css}\n`
 }
 export function stampOf(css: string): Stamp | null {
-  const line = STAMP_LINE.exec(css)
-  if (!line?.[1]) return null
-  try {
-    const value: unknown = JSON.parse(line[1])
-    if (typeof value !== 'object' || value === null) return null
-    const { id, name, author, version } = value as Record<string, unknown>
-    if (
-      typeof id !== 'string' ||
-      typeof name !== 'string' ||
-      typeof author !== 'string' ||
-      typeof version !== 'string'
-    ) {
-      return null
-    }
-    return { id, name, author, version }
-  } catch {
-    return null
-  }
+  const said = parsed(STAMP_LINE.exec(css)?.[1] ?? null)
+  if (!isRecord(said) || !FIELDS.every((field) => isString(said[field]))) return null
+  return fields((field) => String(said[field]))
 }
