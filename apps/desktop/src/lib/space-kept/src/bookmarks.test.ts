@@ -3,8 +3,9 @@ import { serveSyncStore } from '../../../../test/sync-store'
 
 const { BOOKMARK_KINDS } = await import('@orden/contracts')
 serveSyncStore()
-const { Bookmarks, bookmarkList, isBookmark, located, mergeBookmarks, MOST_BOOKMARKS, sameBookmark } =
+const { Bookmarks, bookmarkList, isBookmark, located, mergeBookmarks, sameBookmark } =
   await import('./bookmarks.svelte')
+const { MOST_BOOKMARKS } = await import('@orden/sync-core')
 type Bookmark = import('@orden/contracts').Bookmark
 const note = (path: string): Bookmark => ({ kind: 'note', path, text: '' })
 const folder = (path: string): Bookmark => ({ kind: 'folder', path, text: '' })
@@ -131,6 +132,20 @@ describe('what a row stands for', () => {
     expect(store().forHeading('a.md', ' Why it works ')).toEqual(heading('a.md', 'Why it works'))
     expect(store().forHeading(null, 'Why')).toBeNull()
     expect(store().forHeading('a.md', '   ')).toBeNull()
+  })
+  test('is not made, and not kept, when it is longer than the account takes (lxorb/orden-issues#2957)', () => {
+    const marks = store()
+    const [deep, long] = [`${'a'.repeat(298)}.md`, 'a'.repeat(201)]
+    expect([
+      marks.forEntry({ path: `/Notes/${deep}`, is_dir: false }),
+      marks.forHeading('a.md', long),
+      marks.forBlock(deep, '#^b', 'b'),
+      marks.forSearch(long),
+      marks.forGraph(long, {}),
+      marks.forGraph('Work', { filter: 'a'.repeat(400) }),
+    ]).toEqual([null, null, null, null, null, null])
+    marks.put('/Notes', [note('a.md'), note(deep), heading('a.md', long), search('tea')])
+    expect(marks.list).toEqual([note('a.md'), search('tea')])
   })
 })
 describe('dragging a row somewhere else', () => {

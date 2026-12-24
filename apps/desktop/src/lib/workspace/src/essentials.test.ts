@@ -11,7 +11,8 @@ import {
   stepInGrid,
 } from './essentials.svelte'
 import { faceOf, initialOf } from '../../marks/src/api'
-import { isTile, MOST_BOOKMARKS } from '../../space-kept/src/api'
+import { MOST_BOOKMARKS } from '@orden/sync-core'
+import { isTile } from '../../space-kept/src/api'
 
 const mark = (kind: Bookmark['kind']): Bookmark => ({
   kind,

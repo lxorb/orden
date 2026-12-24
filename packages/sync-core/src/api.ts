@@ -1,5 +1,6 @@
 export * from './diverge'
 export * from './foreign'
+export * from './bookmark'
 export * from './icon'
 export * from './inbox'
 export * from './look'

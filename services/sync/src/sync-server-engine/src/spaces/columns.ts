@@ -6,7 +6,6 @@ import { type Telling, UNTOLD } from '../activity'
 export const MOST_BYTES = {
   sort: 32,
   graph: 4 * 1024,
-  bookmarks: 8 * 1024,
   excluded: 16 * 1024,
   files: 32 * 1024,
   icons: 1024 * 1024,

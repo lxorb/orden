@@ -1,26 +1,15 @@
 import { BOOKMARK_KINDS, type Bookmark, type BookmarkKind, type SyncStorePort, syncStore } from '@orden/contracts'
+import { bookmarkFault, isBookmarkId, MOST_BOOKMARKS } from '@orden/sync-core'
 import { isNumber, isRecord, isString, listTurned, pathKey, relativeTo, samePath, within } from '../../platform/src/api'
 import { landed } from '../../file-ops/src/api'
 import type { Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:bookmarks'
-export const MOST_BOOKMARKS = 60
 const POINTS_AT_A_FILE: ReadonlySet<BookmarkKind> = new Set(['note', 'folder', 'heading', 'block'])
-const LONGEST_ID = 64
-const LONGEST_VIEW = 400
-export function isBookmark(value: unknown): value is Bookmark {
-  return (
-    isRecord(value) &&
-    BOOKMARK_KINDS.some((kind) => kind === value.kind) &&
-    isString(value.path) &&
-    isString(value.text) &&
-    (value.view === undefined || (isString(value.view) && value.view.length <= LONGEST_VIEW))
-  )
-}
-function idIn(value: unknown): string | null {
-  return isString(value) && value.length > 0 && value.length <= LONGEST_ID ? value : null
-}
+export const isBookmark = (value: unknown): value is Bookmark =>
+  isRecord(value) && bookmarkFault(value, BOOKMARK_KINDS) === null
+const whole = (mark: Bookmark): Bookmark | null => (isBookmark(mark) ? mark : null)
 function ungrouped(list: readonly unknown[]): unknown[] {
   const groupOf = (one: unknown) => (isRecord(one) && one.kind === 'group' && isString(one.path) ? one.path : null)
   const groups = list.map(groupOf).filter((one): one is string => one !== null)
@@ -47,13 +36,12 @@ export function bookmarkList(value: unknown): Bookmark[] {
   return ungrouped(value)
     .filter(isBookmark)
     .map((one) => {
-      const id = POINTS_AT_A_FILE.has(one.kind) ? idIn(one.id) : null
       return {
         kind: one.kind,
         path: one.path,
         text: one.text,
         ...(one.view ? { view: one.view } : {}),
-        ...(id ? { id } : {}),
+        ...(POINTS_AT_A_FILE.has(one.kind) && isBookmarkId(one.id) ? { id: one.id } : {}),
       }
     })
     .slice(0, MOST_BOOKMARKS)
@@ -204,29 +192,26 @@ export class Bookmarks extends SharedBySpace<List, Grave[]> {
   forEntry(entry: { path: string; is_dir: boolean }): Bookmark | null {
     const root = this.root()
     if (root === null || !within(root, entry.path)) return null
-    return { kind: entry.is_dir ? 'folder' : 'note', path: relativeTo(root, entry.path), text: '' }
+    return whole({ kind: entry.is_dir ? 'folder' : 'note', path: relativeTo(root, entry.path), text: '' })
   }
   forHeading(note: string | null, text: string): Bookmark | null {
     const words = text.trim()
     if (!note || !words) return null
-    return { kind: 'heading', path: note, text: words }
+    return whole({ kind: 'heading', path: note, text: words })
   }
   forBlock(note: string | null, target: string, words: string): Bookmark | null {
     const said = target.trim()
     const label = words.trim()
     if (!note || !said.startsWith('#')) return null
-    return { kind: 'block', path: `${note}${said}`, text: label || said }
+    return whole({ kind: 'block', path: `${note}${said}`, text: label || said })
   }
   forSearch(query: string): Bookmark | null {
     const words = query.trim()
-    return words ? { kind: 'search', path: '', text: words } : null
+    return words ? whole({ kind: 'search', path: '', text: words }) : null
   }
   forGraph(name: string, settings: unknown): Bookmark | null {
     const words = name.trim()
-    if (!words) return null
-    const view = JSON.stringify(settings)
-    if (view.length > LONGEST_VIEW) return null
-    return { kind: 'graph', path: '', text: words, view }
+    return words ? whole({ kind: 'graph', path: '', text: words, view: JSON.stringify(settings) }) : null
   }
   put(root: string, given: readonly Bookmark[]) {
     this.turn(root, this.of(root), given)

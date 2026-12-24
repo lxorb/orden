@@ -4,7 +4,8 @@ import { moving } from './list-landing.svelte'
 import { workspace } from './workspace.svelte'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, insideSpace, samePath } from '../../platform/src/api'
-import { MOST_BOOKMARKS, sameBookmark } from '../../space-kept/src/api'
+import { MOST_BOOKMARKS } from '@orden/sync-core'
+import { sameBookmark } from '../../space-kept/src/api'
 import { isUnsaved, type Tab } from '../../documents/src/api'
 
 class Landing {

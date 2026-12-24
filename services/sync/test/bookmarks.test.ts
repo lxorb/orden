@@ -55,13 +55,18 @@ test('what is not a list of bookmarks is refused, and leaves what was there', as
     [[{ ...view, view: 'a'.repeat(401) }], 400, 'a bookmarked view must be text of at most 400 characters'],
     [[{ ...note, path: '../secret.md' }], 400, 'a bookmark points inside its own space'],
     [list(61, note), 400, 'bookmarks holds at most 60 entries'],
-    [list(60, { ...note, text: 'a'.repeat(200) }), 413, 'that is more bookmarks than a space holds'],
   ]
   for (const [sent, status, says] of refused) {
     const answer = await put(sent)
     expect([answer.status, answer.json.error]).toEqual([status, says])
   }
   expect(await listed()).toEqual([note])
+})
+test('as many bookmarks as a list may hold are kept, each as long as it may be (lxorb/orden-issues#2957)', async () => {
+  const longest = { kind: 'graph', path: 'é'.repeat(300), text: '漢'.repeat(200), view: '"'.repeat(400) }
+  const full = Array.from({ length: 60 }, () => longest)
+  expect((await put(full)).status).toBe(200)
+  expect(await listed()).toEqual(full)
 })
 test('a list written by a newer build is read as far as this one understands it', async () => {
   await put([note])

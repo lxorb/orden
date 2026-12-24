@@ -1,5 +1,5 @@
 export { Archive, ArchivedSpaces } from './archive.svelte'
-export { Bookmarks, isTile, MOST_BOOKMARKS, sameBookmark } from './bookmarks.svelte'
+export { Bookmarks, isTile, sameBookmark } from './bookmarks.svelte'
 export { Excluded } from './excluded.svelte'
 export { FolderIcons } from './folder-icons.svelte'
 export { type Dial, DIALS, MOST_GROUPS, SpaceGraphSettings } from './graph.svelte'

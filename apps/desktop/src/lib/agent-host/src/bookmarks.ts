@@ -1,6 +1,7 @@
 import { shownPath } from '@orden/markdown/shown'
 import type { Bookmark } from '@orden/contracts'
-import { MOST_BOOKMARKS, sameBookmark } from '../../space-kept/src/api'
+import { MOST_BOOKMARKS } from '@orden/sync-core'
+import { sameBookmark } from '../../space-kept/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
   type Call,
