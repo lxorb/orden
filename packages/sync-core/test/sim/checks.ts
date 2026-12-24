@@ -161,10 +161,18 @@ export function judge(
     failures.push(`${marker} was typed and is in no note and no version`)
   }
   const twice = insertedByBoth(classifications)
+  const broughtBack = (id: string, marker: string) => {
+    const merges = classifications.flatMap(({ base, local, remote, ...one }) =>
+      one.id === id && !one.held ? [[base, local, remote].map((text) => markersIn(text).includes(marker))] : [],
+    )
+    const deleted = merges.some(([was, mine, theirs]) => was && mine !== theirs)
+    return deleted && merges.some(([was, mine, theirs]) => !was && mine && theirs)
+  }
   for (const [id, text] of Object.entries(account.texts)) {
     const seen = new Set<string>()
     for (const marker of markersIn(text)) {
-      if (seen.has(marker) && !twice.get(id)?.has(marker)) failures.push(`${marker} is in ${id} twice`)
+      if (seen.has(marker) && !twice.get(id)?.has(marker) && !broughtBack(id, marker))
+        failures.push(`${marker} is in ${id} twice`)
       seen.add(marker)
     }
   }

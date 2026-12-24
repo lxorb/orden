@@ -203,6 +203,8 @@ function movedOnce(base: Pieces, one: Side, other: Side): void {
     }
   }
 }
+const OPENING = /^\s*(?:(?:>|#+|[-*+]|\d+[.)]|\[.\])(?:\s+|$))*/
+const content = (line: string) => line.replace(OPENING, '').replace(/\s+/g, '')
 function merged(level: Level, base: string, local: string, remote: string): string {
   const was = read(level.split(base))
   const [one, other] = [sideOf(was.pieces, level, local), sideOf(was.pieces, level, remote)]
@@ -226,6 +228,19 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     })
     return taken.filter(Boolean).join(' ')
   }
+  const carried = (at: number, { text }: Piece, { held, added }: Side): string => {
+    let [from, to] = [at - 1, at + 1]
+    while (from >= 0 && !held.has(from)) from--
+    while (to < was.pieces.length && !held.has(to)) to++
+    const wrote = [from, to].map((place) => level.both(was.pieces[place]?.text ?? '', held.get(place)?.text ?? '', ''))
+    const beside = [wrote[0], ...added.flatMap((one) => (one.after === from ? [one.text] : [])), wrote[1]].join(' ')
+    const [old, now] = [text, beside].map((line) => read(tokens(line)).pieces) as [Pieces, Pieces]
+    const met = new Set(alike(old, now).map(([place]) => place))
+    const own = [...old.keys()].filter((place) => lettersIn(old[place]?.text ?? ''))
+    const cut = own.map((place) => met.has(place))
+    const [first, last] = [cut.indexOf(false), cut.lastIndexOf(false)]
+    return own.flatMap((place, at) => (at < first || at > last ? [old[place]?.text] : [])).join(' ')
+  }
   let [mine, theirs]: [Added[], Added[]] = [[], []]
   let [here, there] = [0, 0]
   for (let at = 0; at <= was.pieces.length; at++) {
@@ -234,7 +249,8 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     const [piece, left, right] = [was.pieces[at], one.held.get(at), other.held.get(at)]
     if (piece && !(left && right)) {
       const edited = left ?? right
-      const text = edited && edited.text !== piece.text && level.both(piece.text, edited.text, '')
+      const kept = edited && content(edited.text) !== content(piece.text)
+      const text = kept && level.both(carried(at, piece, left ? other : one), edited.text, '')
       if (text) (left ? mine : theirs).push({ gap: edited.gap, text, after: at - 1, before: at + 1, sticks: 0 })
       else blank += more(piece.gap, edited?.gap)
       continue
