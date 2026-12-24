@@ -30,8 +30,6 @@ export class Excluded extends SharedBySpace<Paths, string[]> {
         fold: (theirs, mine, _, base) => ({
           paths: excludedPaths(listTurned(mine.paths, base?.paths ?? [], theirs.paths, JSON.stringify)),
         }),
-        same: (one, other) =>
-          one.paths.length === other.paths.length && one.paths.every((path, at) => path === other.paths[at]),
       },
       {
         read: stringList,

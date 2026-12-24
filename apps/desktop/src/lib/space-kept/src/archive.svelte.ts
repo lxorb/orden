@@ -60,10 +60,6 @@ export function merged(theirs: ArchiveMap, mine: ArchiveMap, now: number): Archi
   }
   return trimmed(archiveMap(out), now)
 }
-function sameMap(one: ArchiveMap, other: ArchiveMap): boolean {
-  const keys = Object.keys(one)
-  return keys.length === Object.keys(other).length && keys.every((key) => one[key] === other[key])
-}
 function under(path: string, key: string, root: string): boolean {
   return !!key && within(key, path, root) !== null
 }
@@ -80,7 +76,6 @@ export class Archive extends SharedBySpace<Rows, string[]> {
       { map: {} },
       {
         fold: (theirs, mine) => ({ map: merged(theirs.map, mine.map, Date.now()) }),
-        same: (one, other) => sameMap(one.map, other.map),
         always: true,
       },
       {

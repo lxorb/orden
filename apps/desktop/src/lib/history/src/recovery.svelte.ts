@@ -8,10 +8,14 @@ const STORAGE_KEY = 'orden:recovery'
 const OWED_KEY = 'orden:recovery-owed'
 const MINUTE = 60 * 1000
 const DAY = 24 * 60 * MINUTE
-const recoveryIn = (saved: unknown) =>
+interface Keeping {
+  every: number
+  days: number
+}
+const recoveryIn = (saved: unknown): Keeping =>
   isRecord(saved)
     ? { every: snapshotMinutes(saved.every), days: keepDays(saved.days) }
-    : { every: DEFAULT_MINUTES as number, days: DEFAULT_DAYS as number }
+    : { every: DEFAULT_MINUTES, days: DEFAULT_DAYS }
 class Recovery {
   private readonly kept = new Kept(STORAGE_KEY, recoveryIn, { heard: () => this.heard() })
   private ticker: ReturnType<typeof setInterval> | undefined
@@ -45,32 +49,18 @@ class Recovery {
   }
   setEvery(minutes: number) {
     const wanted = SNAPSHOT_MINUTES.find((one) => one === minutes)
-    if (wanted === undefined || wanted === this.every) return
-    this.change({ every: wanted })
-    this.retime()
-    this.share({ recoveryEvery: wanted })
+    if (wanted !== undefined && this.set({ every: wanted })) this.owed.send({ recoveryEvery: wanted })
   }
   setDays(days: number) {
     const wanted = keepDays(days)
-    if (wanted === this.days) return
-    this.change({ days: wanted })
-    void this.sweep()
-    this.share({ recoveryDays: wanted })
+    if (this.set({ days: wanted })) this.owed.send({ recoveryDays: wanted })
   }
   receive(remote: AccountSettings) {
     this.owed.receive(remote)
   }
-  private take(remote: AccountSettings) {
-    const every = remote.recoveryEvery
-    if (typeof every === 'number' && snapshotMinutes(every) === every && every !== this.every) {
-      this.change({ every })
-      this.retime()
-    }
-    const days = remote.recoveryDays
-    if (typeof days === 'number' && keepDays(days) === days && days !== this.days) {
-      this.change({ days })
-      void this.sweep()
-    }
+  private take({ recoveryEvery: every, recoveryDays: days }: AccountSettings) {
+    if (typeof every === 'number' && snapshotMinutes(every) === every) this.set({ every })
+    if (typeof days === 'number' && keepDays(days) === days) this.set({ days })
   }
   async keep(path: string, content: string): Promise<boolean> {
     return !content.trim() || (await keepVersion(path, content))
@@ -107,10 +97,14 @@ class Recovery {
     this.change({ every: snapshotMinutes(owed.recoveryEvery), days: keepDays(owed.recoveryDays) })
     if (this.sweeper !== undefined) this.retime()
   }
-  private share(patch: AccountSettings) {
-    this.owed.send(patch)
+  private set(patch: Partial<Keeping>): boolean {
+    const { every, days } = this
+    this.change(patch)
+    if (this.every !== every) this.retime()
+    if (this.days !== days) void this.sweep()
+    return this.every !== every || this.days !== days
   }
-  private change(patch: Partial<{ every: number; days: number }>) {
+  private change(patch: Partial<Keeping>) {
     this.kept.change((now) => ({ ...now, ...patch }))
   }
 }

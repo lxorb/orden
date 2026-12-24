@@ -1,13 +1,13 @@
 import { account, api } from '../../accounts/src/api'
 import { isNumber, isRecord, isString } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
-import type { Update, UpdateKind } from './api'
+import type { Update } from './api'
 import { type Version, versionsOf } from './versions'
 
 export interface Listed extends Update {
   version: Version | null
 }
-const KINDS: ReadonlySet<unknown> = new Set<UpdateKind>([
+const KINDS = [
   'created',
   'edited',
   'renamed',
@@ -20,7 +20,8 @@ const KINDS: ReadonlySet<unknown> = new Set<UpdateKind>([
   'published',
   'unpublished',
   'restored',
-])
+] as const
+export type UpdateKind = (typeof KINDS)[number]
 const TOGETHER = 30 * 60 * 1000
 const MOST = 200
 const text = (value: unknown): string | undefined => (isString(value) && value ? value : undefined)
@@ -31,8 +32,8 @@ export function fromEvents(events: readonly unknown[]): Listed[] {
   for (const raw of events) {
     const event = record(raw)
     const at = count(event.at)
-    if (!KINDS.has(event.kind) || at === undefined) continue
-    const kind = event.kind as UpdateKind
+    const kind = KINDS.find((one) => one === event.kind)
+    if (kind === undefined || at === undefined) continue
     const by = record(event.by)
     const version = count(event.version)
     out.push({

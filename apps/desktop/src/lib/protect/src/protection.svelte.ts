@@ -1,3 +1,4 @@
+import { unlike } from '@orden/contracts'
 import { foreignCopy, inForeignCopy } from '@orden/sync-core'
 import {
   foldsIn,
@@ -64,7 +65,7 @@ export function hashedOf(value: unknown): Hashed | null {
     ...(typeof at === 'number' && whole(at, Number.MAX_SAFE_INTEGER) ? { at } : {}),
   }
 }
-const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'
+export const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'
 export const lockable = (key: string) => insideItsSpace(key.replace(/^[A-Za-z]:/, '_'))
 export const fitted = (key: string) => (key.length > 300 ? key.slice(0, 300).replace(/\/?[^/]*$/, '') : key)
 export function protectedMap(value: unknown): Record<string, Way> {
@@ -80,10 +81,7 @@ type Ways = Record<string, Way>
 type Spaces = Record<string, Folded & { ways: Ways; sent: boolean }>
 const spacesIn = (saved: unknown): Spaces =>
   spacesOf(saved, (one) => ({ ways: protectedMap(one.ways), sent: one.sent !== false }))
-function same(one: Ways, other: Ways): boolean {
-  const keys = Object.keys(one)
-  return keys.length === Object.keys(other).length && keys.every((key) => one[key] === other[key])
-}
+export const same = (one: Ways, other: Ways) => !unlike(one, other).length
 const isFull = (ways: Ways) => Object.keys(ways).length >= MOST_PROTECTED
 export const isOver = (ways: Ways) => Object.keys(ways).length > MOST_PROTECTED
 const WAYS: Folding<Ways> = {
