@@ -1,7 +1,7 @@
 import { mount } from 'svelte'
 import { on } from 'svelte/events'
 import { every } from '../../platform/src/api'
-import { viewport } from '../../ui-kit/src/api'
+import { pointing, viewport } from '../../ui-kit/src/api'
 import Tip from './Tip.svelte'
 
 interface Shown {
@@ -49,6 +49,7 @@ export function follow(node: HTMLElement, label: () => string, keys: () => strin
     waiting = setTimeout(show, WAIT)
   }
   const focus = () => {
+    if (pointing()) return
     by = ':focus-visible'
     show()
   }

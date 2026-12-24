@@ -516,7 +516,6 @@
   })
   function onFocus(event: FocusEvent) {
     standing = ids[at.get(rowOn(event) ?? '') ?? -1] ?? null
-    keyedOn = false
   }
   function movedOn() {
     if (!keyedOn || overlays.depth > 0) return
