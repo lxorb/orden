@@ -1,9 +1,9 @@
 import { type Invoke, portOf, type WriteGate, WriteRefused } from '@orden/contracts'
+import { underWay } from '../../parting/src/api'
 import { readDisk } from './on-disk'
 import { placed } from './space-paths'
 import { invoke as handedOn, joinPath } from './tauri'
 
-export const invokeArriving: Invoke = <T>(command: string, args?: Args): Promise<T> => handedOn<T>(command, args)
 type Args = Record<string, unknown>
 type Named = (args: Args, gate: WriteGate) => unknown
 const at =
@@ -77,9 +77,16 @@ function refusal(command: string, args: Args | undefined): WriteRefused | null |
   }
   return asked instanceof Promise ? asked.then(judge) : judge(asked)
 }
-export const invoke: Invoke = async <T>(command: string, args?: Args): Promise<T> => {
-  const asked = refusal(command, args)
-  const refused = asked instanceof Promise ? await asked : asked
-  if (refused) throw refused
-  return invokeArriving<T>(command, args)
-}
+const reaching =
+  (asks: typeof refusal | null): Invoke =>
+  <T>(command: string, args?: Args): Promise<T> => {
+    const run = async () => {
+      const asked = asks?.(command, args)
+      const refused = asked instanceof Promise ? await asked : asked
+      if (refused) throw refused
+      return handedOn<T>(command, args)
+    }
+    return Object.hasOwn(WRITES, command) ? underWay(run()) : run()
+  }
+export const invokeArriving = reaching(null)
+export const invoke = reaching(refusal)
