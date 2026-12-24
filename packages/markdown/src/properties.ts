@@ -13,8 +13,8 @@ export interface Property {
   from: number
   to: number
 }
-const KEY = /^([^\s#-].*?)[ \t]*:(?=[ \t]|$)(.*)$/
-const NESTED = /^[ \t]+([^\s#-].*?)[ \t]*:(?=[ \t]|$)[ \t]*(.*)$/
+const KEY = /^([^\s#-].*?)[ \t]*:(?=[ \t]|$)([^\n]*)$/
+const NESTED = /^[ \t]+([^\s#-].*?)[ \t]*:(?=[ \t]|$)[ \t]*([^\n]*)$/
 function keyed(pattern: RegExp, text: string): RegExpExecArray | null {
   const found = pattern.exec(text)
   return found && isPropertyName(found[1] ?? '') ? found : null

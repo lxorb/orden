@@ -221,13 +221,13 @@ describe('a row picked', () => {
     ['[[Doc‸', space(TWO, { path: 'x/One.md' }), 'Docs', '[/Docs](Docs.md|x/One.md|)‸'],
     ['[[Doc‸', space(TWO), 'Docs.url in x', '[x/Docs.url](x/Docs.url|One.md|)‸'],
     ['[[Rep‸', space([note('Report.pdf.md')]), 'Report.pdf', '[Report.pdf.md](Report.pdf.md|One.md|)‸'],
-    ['---\nup: [[Pl‸\n---\n', SPACE, 'Plan', '---\nup: "[Plan](Plan.md|One.md|)"‸\n---\n'],
-    ['---\nup:\n  - [[Pl‸\n---\n', SPACE, 'Plan', '---\nup:\n  - "[Plan](Plan.md|One.md|)"‸\n---\n'],
+    ['---\nup: [[Pl‸\n---\n', SPACE, 'Plan', "---\nup: '[Plan](Plan.md|One.md|)'‸\n---\n"],
+    ['---\nup:\n  - [[Pl‸\n---\n', SPACE, 'Plan', "---\nup:\n  - '[Plan](Plan.md|One.md|)'‸\n---\n"],
     [
       '---\nup: "see [[Sa‸ later"\n---\n',
       space([note('Say "hi".md')]),
       'Say "hi"',
-      `---\nup: 'see [Say "hi"](Say "hi".md|One.md|)‸ later'\n---\n`,
+      '---\nup: "see [Say \\"hi\\"](Say \\"hi\\".md|One.md|)‸ later"\n---\n',
     ],
     ['---\na: 1\n---\nup: [[Pl‸\n', SPACE, 'Plan', '---\na: 1\n---\nup: [Plan](Plan.md|One.md|)‸\n'],
   ])('%j hands the app what it spells the link with', async (marked, notes, label, wanted) => {

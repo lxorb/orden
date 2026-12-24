@@ -95,6 +95,8 @@ describe('a value being written', () => {
     expect(scalar('# hash')).toBe("'# hash'")
     expect(scalar('- not a list')).toBe("'- not a list'")
     expect(scalar('')).toBe("''")
+    expect(scalar("it's: said")).toBe(`"it's: said"`)
+    expect(scalar(`it's: "said"`)).toBe(`'it''s: "said"'`)
     expect(scalar('1e3')).toBe("'1e3'")
     expect(scalar('2E-5')).toBe("'2E-5'")
     expect(scalar('0x1F')).toBe("'0x1F'")
