@@ -2760,6 +2760,7 @@ describe('a chat not written yet', () => {
       { id: 'm1', role: 'model', at: 2, parts: [{ kind: 'text', text: 'Herons fish.' }] },
     ])
     const answer = steerable()
+    answers('Egrets too.')
     chat.retry()
     await steered(chat)
     await settled()
@@ -2768,6 +2769,10 @@ describe('a chat not written yet', () => {
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
     expect(engine.send.mock.calls[1]?.[1]).toMatchObject({ text: 'and egrets?' })
     expect(says(chat.thread)).toContain('Herons fish.')
+    await waitFor(() => expect(chat.busy).toBe(false))
+    await settled()
+    expect(chat.waiting()).toEqual([])
+    expect(engine.send).toHaveBeenCalledTimes(2)
   })
   test('whose delete was refused keeps the answer that ended meanwhile', async () => {
     const chat = await asked()
