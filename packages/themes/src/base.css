@@ -456,13 +456,19 @@ select option {
   cursor: default;
 }
 .orden-setting .name,
-.orden-setting .name .what,
 .orden-setting .name .orden-named {
   overflow-wrap: anywhere;
 }
 .orden-setting .name .orden-named {
   display: block;
   white-space: normal;
+  unicode-bidi: isolate;
+}
+:where(.orden-setting .name) > small {
+  display: block;
+  margin-block-start: 1px;
+  font-size: var(--text-xs);
+  color: var(--muted);
 }
 .orden-setting > .name {
   flex: 1 1 0;
@@ -473,6 +479,10 @@ select option {
 }
 .orden-setting > .name ~ * {
   max-inline-size: 100%;
+}
+.orden-setting > .orden-segmented {
+  flex: none;
+  min-width: min(var(--setting-value), 100%);
 }
 .orden-setting-mark {
   flex: none;

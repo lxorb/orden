@@ -1,5 +1,6 @@
 <script lang="ts">
   import Hint from './Hint.svelte'
+  import Setting from './Setting.svelte'
 
   const {
     label,
@@ -18,19 +19,20 @@
   } = $props()
 </script>
 
-<div class="orden-setting setting">
-  <span class="name"
-    ><span class="what"
-      >{label}{#if hint}<Hint text={hint} />{/if}</span
-    ></span
+{#snippet named()}
+  <span
+    >{label}{#if hint}<Hint text={hint} />{/if}</span
   >
+{/snippet}
+
+<Setting label={named}>
   <span class="end">
     <span class="text orden-one-line" class:empty={!value?.trim()}>{value?.trim() ? value : empty}</span>
     {#if onedit}
       <button class="orden-chip" aria-label="{word} {label.toLowerCase()}" onclick={onedit}>{word}</button>
     {/if}
   </span>
-</div>
+</Setting>
 
 <style>
   .end {
