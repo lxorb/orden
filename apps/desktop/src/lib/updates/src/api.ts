@@ -12,4 +12,4 @@ export {
 } from './updater'
 export { updates } from './updates.svelte'
 export const loadWhatsNew = /* @__PURE__ */ retried(() => import('./WhatsNew.svelte'))
-export { DOWNLOAD_URL, ISSUES_URL, SOURCE_URL } from './links'
+export { ISSUES_URL, SOURCE_URL } from './links'

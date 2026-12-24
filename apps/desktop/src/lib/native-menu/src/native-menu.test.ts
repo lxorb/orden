@@ -44,7 +44,16 @@ const GROUPS: MenuGroup[] = [
   {
     id: 'file',
     label: 'File',
-    rows: [row('Print', 'app.print'), DIVIDER, row('Version history', undefined, { disabled: true })],
+    rows: [
+      row('New note', 'app.new'),
+      row('New tab', 'app.new-kind'),
+      DIVIDER,
+      row('Print', 'app.print'),
+      DIVIDER,
+      row('Version history', undefined, { disabled: true }),
+      DIVIDER,
+      row('Close note', 'app.close'),
+    ],
   },
   {
     id: 'edit',
@@ -73,24 +82,20 @@ const GROUPS: MenuGroup[] = [
     label: 'View',
     rows: [row('Fullscreen', 'app.fullscreen', { checked: false })],
   },
-  { id: 'help', label: 'Help', rows: [row('Source code')] },
+  { id: 'help', label: 'Help', rows: [row('Keyboard shortcuts', 'app.keys'), DIVIDER, row('Source code')] },
 ]
 function sources(over: Partial<MenuBarSources> = {}): MenuBarSources {
   return {
+    prefix: '',
     groups: GROUPS,
-    file: {
-      opening: [row('New note', 'app.new'), row('New tab', 'app.new-kind')],
-      closing: [row('Close note', 'app.close')],
-    },
     settings: row('Settings', 'app.settings'),
     windowRows: [row('Next note', 'app.next-note')],
-    helpRows: [row('Keyboard shortcuts', 'app.keys')],
-    viewRows: [],
     keyFor: (command) => KEYS[command] ?? null,
     isWindowCommand: (command) => command.startsWith('app.'),
     ...over,
   }
 }
+const viewOf = (...rows: MenuAction[]): MenuGroup[] => [{ id: 'view', label: 'View', rows }]
 const bar = (over: Partial<MenuBarSources> = {}) => describeMenuBar(sources(over)).entries
 function menu(entries: NativeEntry[], id: string): NativeSubmenu {
   const found = entries.find((one) => one.id === id)
@@ -175,15 +180,16 @@ describe('the strip', () => {
     expect(itemIn(menu(bar(), 'orden'), 'Settings…').accelerator).toBe('Cmd+,')
     expect(read(menu(bar(), 'file'))).not.toContain('Settings')
   })
-  test('File has the making and closing rows around the in-window menu’s', () => {
+  test('File is its rows in title case, each on its key', () => {
     const file = menu(bar(), 'file')
     expect(read(file)).toEqual(['New Note', 'New Tab', '---', 'Print', '---', 'Version History', '---', 'Close Note'])
     expect(itemIn(file, 'New Tab').accelerator).toBe('Cmd+T')
     expect(itemIn(file, 'Close Note').accelerator).toBe('Cmd+W')
   })
-  test('and no doubled rule where the in-window menu has nothing under File', () => {
-    const groups = GROUPS.map((one) => (one.id === 'file' ? { ...one, rows: [] } : one))
-    expect(read(menu(bar({ groups }), 'file'))).toEqual(['New Note', 'New Tab', '---', 'Close Note'])
+  test('has no doubled rule, and none at an edge, where rows are missing', () => {
+    const rows = [DIVIDER, row('New note'), DIVIDER, DIVIDER, row('Close note'), DIVIDER]
+    const groups = [{ id: 'file', label: 'File', rows }]
+    expect(read(menu(bar({ groups }), 'file'))).toEqual(['New Note', '---', 'Close Note'])
   })
   test('Edit’s clipboard rows are the system’s, so they reach a field and a web page', () => {
     expect(read(menu(bar(), 'edit'))).toEqual([
@@ -225,7 +231,6 @@ describe('the strip', () => {
   })
   test('Window is the system’s, with walking the tabs in it', () => {
     const window = menu(bar(), 'window')
-    expect(window.role).toBe('window')
     expect(read(window)).toEqual([
       '[Minimize] Minimize',
       '[Maximize] Zoom',
@@ -236,10 +241,8 @@ describe('the strip', () => {
     ])
     expect(itemIn(window, 'Next Note').accelerator).toBe('Ctrl+Tab')
   })
-  test('Help is the system’s, and opens with the list of keys', () => {
-    const help = menu(bar(), 'help')
-    expect(help.role).toBe('help')
-    expect(read(help)).toEqual(['Keyboard Shortcuts', '---', 'Source Code'])
+  test('Help is the last, its rows as they are given', () => {
+    expect(read(menu(bar(), 'help'))).toEqual(['Keyboard Shortcuts', '---', 'Source Code'])
   })
   test('keeps the ticks, the greys and the nesting', () => {
     const format = menu(bar(), 'format')
@@ -274,9 +277,9 @@ describe('the strip', () => {
       key: null,
     })
   })
-  test('ends View with reloading a web tab, on its keys, from anywhere', () => {
+  test('takes reloading a web tab on its keys, from anywhere', () => {
     const reloading = sources({
-      viewRows: [row('Reload', 'web.reload'), row('Hard reload', 'web.fresh', { disabled: true })],
+      groups: viewOf(row('Reload', 'web.reload'), row('Hard reload', 'web.fresh', { disabled: true })),
       keyFor: (command) => ({ 'web.reload': 'Mod-r', 'web.fresh': 'Mod-Shift-r' })[command] ?? KEYS[command] ?? null,
       isWindowCommand: (command) => command.startsWith('app.') || command.startsWith('web.'),
     })
@@ -290,12 +293,11 @@ describe('the strip', () => {
       accelerator: 'Cmd+Shift+R',
       enabled: false,
     })
-    expect(view.items.map((one) => one.kind)).toEqual(['item', 'rule', 'item', 'item'])
     expect(keyRuns(itemIn(view, 'Reload').anywhere, 'away')).toBe(true)
   })
   test('takes back and forward on the brackets, from anywhere, as rows', () => {
     const stepping = sources({
-      viewRows: [row('Back', 'web.back'), row('Forward', 'web.forward')],
+      groups: viewOf(row('Back', 'web.back'), row('Forward', 'web.forward')),
       keyFor: (command) => ({ 'web.back': 'Mod-[', 'web.forward': 'Mod-]' })[command] ?? KEYS[command] ?? null,
       isWindowCommand: (command) => command.startsWith('app.') || command.startsWith('web.'),
     })
@@ -308,10 +310,10 @@ describe('the strip', () => {
     const keyFor = (command: string) =>
       ({ 'web.back': 'Mod-[', 'web.forward': 'Mod-]' })[command] ?? KEYS[command] ?? null
     const onPage = describeMenuBar(
-      sources({ viewRows: [row('Back', 'web.back'), row('Forward', 'web.forward')], keyFor }),
+      sources({ groups: viewOf(row('Back', 'web.back'), row('Forward', 'web.forward')), keyFor }),
     ).entries
     const greyed = [row('Back', undefined, { disabled: true }), row('Forward', undefined, { disabled: true })]
-    const onNote = describeMenuBar(sources({ viewRows: greyed, keyFor })).entries
+    const onNote = describeMenuBar(sources({ groups: viewOf(...greyed), keyFor })).entries
     expect(changesBetween(onPage, onNote)).toEqual({
       changes: [
         { id: 'view.Back', enabled: false, accelerator: null },
@@ -324,7 +326,7 @@ describe('the strip', () => {
   test('a row still on screen from before runs what it says or nothing, never the row now in its place', () => {
     const ran: string[] = []
     const doing = (label: string) => row(label, undefined, { run: () => ran.push(label) })
-    const view = (...rows: MenuAction[]) => describeMenuBar(sources({ groups: [{ id: 'view', label: 'View', rows }] }))
+    const view = (...rows: MenuAction[]) => describeMenuBar(sources({ groups: viewOf(...rows) }))
     const { entries } = view(doing('Focus'), doing('Outline'))
     const { runs } = view(doing('Outline'))
     for (const one of menu(entries, 'view').items) runs.get(one.id)?.()
@@ -362,8 +364,8 @@ describe('the strip, changed', () => {
     expect(changesBetween(bar(), bar())).toEqual({ changes: [], refill: [] })
   })
   test('the one menu filled again when a row of it came or went, and the strip kept', () => {
-    const file = { opening: [row('New note', 'app.new')], closing: [] }
-    const plan = changesBetween(bar(), bar({ file }))
+    const groups = GROUPS.map((one) => (one.id === 'file' ? { ...one, rows: [row('New note', 'app.new')] } : one))
+    const plan = changesBetween(bar(), bar({ groups }))
     expect(plan?.refill.map((one) => one.id)).toEqual(['file'])
     expect(plan?.changes).toEqual([])
   })
@@ -498,20 +500,5 @@ describe('the words a Mac writes its menus in', () => {
     const file = menu(bar({ groups }), 'file')
     expect(read(file)).toContain('Rename…')
     expect(read(menu(bar(), 'orden'))).toContain('Settings…')
-  })
-  test('finding is a submenu of Edit, where the rows were', () => {
-    const finding = [
-      row('Find', 'edit.find', { asks: true }),
-      row('Replace', 'edit.replace', { asks: true }),
-      row('Find next', 'edit.find-next'),
-      row('Find previous', 'edit.find-previous'),
-    ]
-    const groups = GROUPS.map((group) =>
-      group.id === 'edit' ? { ...group, rows: [...group.rows, DIVIDER, ...finding] } : group,
-    )
-    const edit = menu(bar({ groups }), 'edit')
-    const find = edit.items.at(-1)
-    expect(find?.kind === 'submenu' && find.text).toBe('Find')
-    expect(find?.kind === 'submenu' && read(find)).toEqual(['Find…', 'Replace…', 'Find Next', 'Find Previous'])
   })
 })

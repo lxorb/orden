@@ -24,13 +24,14 @@ export class ListView {
   #list: HTMLElement | null = null
   #rowOf: ((list: HTMLElement) => number) | null = null
   refresh(row?: number): void {
-    const list = this.#list
-    const rowOf = this.#rowOf
-    const box = this.box
-    if (!list || !rowOf || !box) return
-    this.row = row ?? rowOf(list)
-    this.top = box.getBoundingClientRect().top - list.getBoundingClientRect().top
-    this.room = box.clientHeight
+    if (!this.#list || !this.#rowOf || !this.box) return
+    this.row = row ?? this.#rowOf(this.#list)
+    this.#measure()
+  }
+  #measure(): void {
+    if (!this.#list || !this.box) return
+    this.top = this.box.getBoundingClientRect().top - this.#list.getBoundingClientRect().top
+    this.room = this.box.clientHeight
   }
   follow(
     list: HTMLElement,
@@ -42,20 +43,12 @@ export class ListView {
     this.#list = list
     this.#rowOf = rowOf
     if (!box) return undefined
-    const measure = () => {
-      this.top = box.getBoundingClientRect().top - list.getBoundingClientRect().top
-      this.room = box.clientHeight
-    }
-    this.row = rowOf(list)
-    measure()
+    this.refresh()
     const scrolled = () => {
-      measure()
+      this.#measure()
       onScroll?.(box)
     }
-    const watch = new ResizeObserver(() => {
-      this.row = rowOf(list)
-      measure()
-    })
+    const watch = new ResizeObserver(() => this.refresh())
     watch.observe(box)
     box.addEventListener('scroll', scrolled, { passive: true })
     return () => {
