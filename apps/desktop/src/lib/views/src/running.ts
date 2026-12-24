@@ -9,6 +9,7 @@ import {
   type Row,
 } from '@orden/bases'
 import { withProperties } from '@orden/bases/agent'
+import { sayNotice } from '@orden/contracts'
 import { writing } from '../../parting/src/api'
 import {
   insideOnly,
@@ -33,7 +34,7 @@ import { canWriteAt } from '../../sharing/src/api'
 import { protection } from '../../protect/src/api'
 import { notify } from '../../notify/src/api'
 import { guardedAt, rows, noteRowsOf, type OwnChange } from '../../rows/src/api'
-import { workspace } from '../../workspace/src/api'
+import { notWritten, workspace } from '../../workspace/src/api'
 import { joinLast } from '../../file-undo/src/api'
 import { changeText, writeIfAbsent } from '../../file-writes/src/api'
 import { writeEachUnasked } from './act'
@@ -159,8 +160,10 @@ async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
   const changing = new Set([keyOf(change), ...plan.writes.map(({ row }) => keyOf(row))])
   for (const key of changing) chains.set(key, next)
   try {
-    const { written } = await writeEachUnasked(plan.writes)
+    const { written, left } = await writeEachUnasked(plan.writes)
     if (written) await joinLast(workspace.undone)
+    if (left.length) sayNotice(notWritten(left))
+    if (left.includes(insideSpace(root, path))) return
     for (const move of plan.moves) {
       const folder = folderAt(root, move.folder)
       if (folder === null) continue

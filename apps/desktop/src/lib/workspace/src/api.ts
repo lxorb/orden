@@ -26,6 +26,7 @@ export {
   noteText,
   replaceInNotes,
   writeNoteText,
+  notWritten,
   writeUnasked,
 } from './note-text'
 export { isHiddenTabs, ownerOf } from './sets'

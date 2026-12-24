@@ -84,12 +84,15 @@ export interface Keeping {
 }
 type Changes = readonly (Change | { path: string; make: Make })[]
 const MOST_NAMED = 5
+export function notWritten(left: readonly string[]): string {
+  const names = left.map((path) => shownName(nameOf(path)))
+  const which = names.length > MOST_NAMED ? `${names.length} notes` : names.join(', ')
+  return `${which} could not be written.`
+}
 export async function replaceInNotes(ws: HoldsNotes, changes: Changes, keeping: Keeping = {}): Promise<number> {
   const { several, written, left } = await writeAll(ws, changes, keeping, true)
   if (several && left.length) {
-    const names = left.map((path) => shownName(nameOf(path)))
-    const which = names.length > MOST_NAMED ? `${names.length} notes` : names.join(', ')
-    throw new SomeUnwritten(`${which} could not be written.`)
+    throw new SomeUnwritten(notWritten(left))
   }
   return written
 }

@@ -17,6 +17,7 @@ vi.mock('./act', async (importOriginal) => ({
   writeEachUnasked: async () => ({ written: 0, left: [] }),
 }))
 vi.mock('../../workspace/src/api', () => ({
+  notWritten: String,
   workspace: {
     spaces: [{ id: 'shared', name: 'Shared', root: '/s/Shared' }],
     activeSpace: { id: 'shared', name: 'Shared', root: '/s/Shared' },

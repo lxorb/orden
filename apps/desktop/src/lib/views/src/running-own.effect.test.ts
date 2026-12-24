@@ -1,6 +1,7 @@
 import type { Row } from '@orden/bases'
 import { withProperties } from '@orden/bases/agent'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { tick } from 'svelte'
 import { stillWriting, written } from '../../parting/src/api'
 import type { OwnChange } from '../../rows/src/api'
@@ -10,11 +11,12 @@ import { noteRowsOf } from '@orden/scan/rows'
 vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/s/Shared'
 const SPACE = { id: 'shared', name: 'Shared', root: ROOT }
-const { files, notes, moved, told } = vi.hoisted(() => ({
+const { files, notes, moved, told, disk } = vi.hoisted(() => ({
   files: new Map<string, string>(),
   notes: new Map<string, string>(),
   moved: [] as string[],
   told: [] as string[],
+  disk: { full: false },
 }))
 const rowsIn = (path: string): Row[] => {
   const text = notes.get(path)
@@ -22,9 +24,11 @@ const rowsIn = (path: string): Row[] => {
 }
 vi.mock('../../workspace/src/api', () => ({
   writeUnasked: async (_ws: unknown, changes: { path: string; make: (now: string) => string | null }[]) => {
+    if (disk.full) return { written: 0, left: changes.map((one) => one.path) }
     for (const { path, make } of changes) rewritten(path.slice(ROOT.length + 1), make)
     return { written: changes.length, left: [] }
   },
+  notWritten: (left: string[]) => `${left.join()} could not be written.`,
   workspace: {
     spaces: [SPACE],
     tabs: [],
@@ -87,6 +91,7 @@ beforeEach(() => {
   notes.clear()
   moved.length = 0
   told.length = 0
+  disk.full = false
   notes.set('Inbox/a.md', '---\nstatus: Doing\n---\n')
 })
 test('two bases that answer each other each run once for one change', async () => {
@@ -96,6 +101,20 @@ test('two bases that answer each other each run once for one change', async () =
   sets('Inbox/a.md', 'Done')
   await written()
   expect(notes.get('Inbox/a.md')).toContain('status: Done')
+})
+test('where the set could not be written, the note is not moved, nothing says it was done, and a notice names it', async () => {
+  const notices: string[] = []
+  onTestFinished(providePort('shell.notice', { say: (words) => void notices.push(words) }))
+  disk.full = true
+  sets('Inbox/a.md', 'Closed')
+  await written()
+  expect([moved, told, notices]).toEqual([[], [], ['/s/Shared/Inbox/a.md could not be written.']])
+  disk.full = false
+  sets('Inbox/a.md', 'Doing')
+  await written()
+  sets('Inbox/a.md', 'Closed')
+  await written()
+  expect([moved, told, notices.length]).toEqual([['Archive/a.md'], ['Closed'], 1])
 })
 test('what another device changed between two changes made here is not taken for one of them', async () => {
   sets('Inbox/a.md', 'Waiting')
