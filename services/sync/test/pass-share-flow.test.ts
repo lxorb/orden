@@ -215,7 +215,7 @@ describe('sharing a vault', () => {
   test('an item whose sending was never answered is still shown to somebody who became a viewer since', async () => {
     const { a, vault } = await family()
     const b = await joined(a, vault, bob, 'editor')
-    const made = await b.create(vault, login('Router', 'three'))
+    const made = await b.create(vault, login('Router'))
     flow.tamper = ({ method, url }, answer) =>
       method === 'PUT' && url.endsWith(made) ? Response.json({ error: 'not now' }, { status: 400 }) : answer
     expect(await synced(b, bob)).toBe('unsent')
