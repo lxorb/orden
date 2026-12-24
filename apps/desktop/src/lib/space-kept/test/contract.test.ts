@@ -65,6 +65,23 @@ describe('what another window keeps', () => {
     expect(both.itemsOf('/t')).toMatchObject({ 'Mine.md': { icon: 'rocket' } })
     expect(written.mock.calls.length).toBeGreaterThan(3)
   })
+  test.each(['gone', 'moved'] as const)(
+    'a mark another window set just now is kept when its file is %s here',
+    (how) => {
+      const at = (path: string | null) => (path?.startsWith('/t') ? '/t' : '/s')
+      const [here, there] = [new ItemMetaStore(at), new ItemMetaStore(at)]
+      here.set('/s/Other.md', { icon: 'star' })
+      there.set('/s/Theirs.md', { icon: 'rocket' })
+      if (how === 'moved') here.moved('/s/Theirs.md', '/t/Theirs.md', '/s', '/t')
+      else {
+        here.gone('/s/Theirs.md', '/s', 'b')
+        here.cameBack('/s/Theirs.md', '/s', 'b')
+      }
+      expect(new ItemMetaStore(at).itemsOf(how === 'moved' ? '/t' : '/s')).toMatchObject({
+        'Theirs.md': { icon: 'rocket' },
+      })
+    },
+  )
   test('what a deleted file looked like there comes back here, also after one was deleted here', () => {
     const [here, there] = [new ItemMetaStore(() => '/s'), new ItemMetaStore(() => '/s')]
     there.set('/s/Theirs.md', { icon: 'star' })

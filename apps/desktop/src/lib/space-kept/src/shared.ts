@@ -76,13 +76,7 @@ export abstract class KeptByPath<T extends Own & Folded, Own extends object, Wen
     })
   }
   private wentFrom(root: string, at: string): Went | null {
-    return (
-      this.lying?.cut(
-        untrack(() => this.held(root)),
-        at,
-        root,
-      )?.went ?? null
-    )
+    return this.lying?.cut(this.heldNow(root), at, root)?.went ?? null
   }
   private lift(root: string, at: string): void {
     this.mine(root, (held) => this.lying?.cut(held, at, root)?.left ?? {})

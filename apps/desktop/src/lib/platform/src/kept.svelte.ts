@@ -134,6 +134,9 @@ export abstract class KeptBySpace<T extends Folded> {
   protected held(root: string): T {
     return this.keeping.value[root] ?? this.empty
   }
+  protected heldNow(root: string): T {
+    return this.keeping.now[root] ?? this.empty
+  }
   protected alter(root: string, make: (held: T) => T): boolean {
     let altered = false
     this.remake((spaces) => {
