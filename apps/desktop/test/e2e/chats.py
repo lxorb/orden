@@ -4,7 +4,7 @@ import kit
 from chat_kit import Team
 from harness import Drive
 
-DRIVE = Drive(__file__, served=False)
+DRIVE = Drive(__file__, served=False, warm=False)
 TEAM = Team(DRIVE)
 FIELD = ".chat-tab .main .composer .cm-content"
 ENTRY = ".chats .entry"

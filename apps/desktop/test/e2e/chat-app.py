@@ -11,7 +11,7 @@ import kit  # noqa: E402
 from chat_kit import Team  # noqa: E402
 from harness import Drive  # noqa: E402
 
-DRIVE = Drive(__file__, served=False)
+DRIVE = Drive(__file__, served=False, warm=False)
 TEAM = Team(DRIVE)
 CHATS: dict[str, str] = {}
 LIST = "[data-chat-pane=list]"

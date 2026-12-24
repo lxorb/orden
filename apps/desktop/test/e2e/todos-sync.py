@@ -3,7 +3,7 @@ import harness
 import kit
 from harness import Drive, day
 
-DRIVE = Drive(__file__, served=False)
+DRIVE = Drive(__file__, served=False, warm=False)
 WORKER = harness.Worker(DRIVE)
 check, wait_for = DRIVE.check, DRIVE.wait_for
 PANEL = "[data-todos-panel]"
