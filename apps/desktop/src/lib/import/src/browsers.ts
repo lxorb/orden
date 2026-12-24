@@ -39,17 +39,21 @@ export interface FoundBrowser {
   name: string
   profiles: BrowserProfile[]
 }
-export async function foundBrowsers(): Promise<FoundBrowser[]> {
+interface Listed {
+  id: string
+  profiles: Omit<BrowserProfile, 'browser'>[]
+}
+export async function listedBrowsers(): Promise<Listed[]> {
   if (!isDesktop) return []
-  const found =
-    await invoke<{ id: BrowserId; profiles: Omit<BrowserProfile, 'browser'>[] }[]>('browser_profiles').catch(quietly)
-  return (found ?? [])
-    .filter((one) => one.id in BROWSER_NAMES)
-    .map((one) => ({
-      browser: one.id,
-      name: BROWSER_NAMES[one.id],
-      profiles: one.profiles.map((profile) => ({ ...profile, browser: one.id })),
-    }))
+  return (await invoke<Listed[]>('browser_profiles').catch(quietly)) ?? []
+}
+const known = (one: Listed): one is Listed & { id: BrowserId } => one.id in BROWSER_NAMES
+export async function foundBrowsers(): Promise<FoundBrowser[]> {
+  return (await listedBrowsers()).filter(known).map((one) => ({
+    browser: one.id,
+    name: BROWSER_NAMES[one.id],
+    profiles: one.profiles.map((profile) => ({ ...profile, browser: one.id })),
+  }))
 }
 type Told = Pick<Arriving, 'failed'>
 const noted = <T>({ failed }: Told, path: string, asked: Promise<string>, read: (said: string) => T) =>
@@ -66,10 +70,12 @@ const noted = <T>({ failed }: Told, path: string, asked: Promise<string>, read: 
       return null
     })
 type Bytes<T> = (bytes: Uint8Array) => T
-export const browserFile = <T>(told: Told, { browser, path }: BrowserProfile, file: string, read: Bytes<T>) =>
+interface Within {
+  browser: string
+  path: string
+}
+export const browserFile = <T>(told: Told, { browser, path }: Within, file: string, read: Bytes<T>) =>
   noted(told, file, invoke('read_browser_file', { browser, profile: path, file }), (said) => read(fromBase64(said)))
-export const zenFile = <T>(told: Told, profile: string, file: string, read: Bytes<T>) =>
-  noted(told, file, invoke('read_zen_file', { profile, file }), (said) => read(fromBase64(said)))
-export const browserJson = (told: Told, file: string, command: string, profile: string) =>
-  noted(told, file, invoke(command, { profile }), (said) => JSON.parse(said) as unknown)
+export const browserJson = (told: Told, file: string, command: string, args: Record<string, unknown>) =>
+  noted(told, file, invoke(command, args), (said) => JSON.parse(said) as unknown)
 export const openAccess = () => invoke('open_full_disk_access').catch(quietly)

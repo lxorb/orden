@@ -57,7 +57,8 @@ async function readFirefox(profile: BrowserProfile, name: string, told: Arriving
   }
   let bookmarks: unknown = null
   if (profile.files.includes('places.sqlite')) {
-    bookmarks = await browserJson(told, 'places.sqlite', 'read_firefox_places', profile.path)
+    const args = { browser: 'firefox', profile: profile.path }
+    bookmarks = await browserJson(told, 'places.sqlite', 'read_browser_places', args)
   }
   const backup = profile.files.find((one) => one.startsWith('bookmarkbackups/'))
   if (!bookmarks && backup) bookmarks = await browserFile(told, profile, backup, mozJson)
@@ -91,7 +92,7 @@ async function readChromium(profile: BrowserProfile, name: string, told: Arrivin
   return { sidebar: chromiumSidebar(session, bookmarks, name, account), lost }
 }
 async function readArc(profile: BrowserProfile, told: Arriving): Promise<Read | null> {
-  const said = await browserJson(told, 'StorableSidebar.json', 'read_arc_sidebar', profile.path)
+  const said = await browserJson(told, 'StorableSidebar.json', 'read_arc_sidebar', { profile: profile.path })
   const arc = arcSidebar(said, nameOf(profile.path))
   if (!arc) return null
   const lost = arc.stayed ? ['Easels and notes stay in Arc'] : []

@@ -1,5 +1,4 @@
-import { invoke, isDesktop, quietly } from '../../platform/src/api'
-import { browserJson, zenFile } from './browsers'
+import { browserFile, browserJson, listedBrowsers } from './browsers'
 import { mozJson } from './mozlz4'
 import type { Arriving } from './run.svelte'
 import type { Sidebar } from './sidebar'
@@ -11,15 +10,15 @@ export interface ZenProfile {
   files: string[]
 }
 export async function zenProfiles(): Promise<ZenProfile[]> {
-  if (!isDesktop) return []
-  return (await invoke<ZenProfile[]>('zen_profiles').catch(quietly)) ?? []
+  return (await listedBrowsers()).find((one) => one.id === 'zen')?.profiles ?? []
 }
 export async function zenSession(profile: ZenProfile, told: Arriving): Promise<Sidebar> {
   const places = profile.files.includes('places.sqlite')
-    ? await browserJson(told, 'places.sqlite', 'read_zen_places', profile.path)
+    ? await browserJson(told, 'places.sqlite', 'read_browser_places', { browser: 'zen', profile: profile.path })
     : null
+  const zen = { browser: 'zen', path: profile.path }
   for (const file of profile.files.filter((one) => one.includes('session'))) {
-    const session = readZenSession(await zenFile(told, profile.path, file, mozJson), places)
+    const session = readZenSession(await browserFile(told, zen, file, mozJson), places)
     if (session) return withBookmarks(session, places)
   }
   throw new Error('Zen’s tabs could not be read.')

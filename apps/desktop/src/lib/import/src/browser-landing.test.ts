@@ -28,7 +28,7 @@ vi.mock('../../platform/src/tauri', () => ({
       const held = files.get(String(args.file))
       return held === undefined ? Promise.reject(new Error('no such file')) : Promise.resolve(held)
     }
-    if (command === 'read_firefox_places') {
+    if (command === 'read_browser_places') {
       return places === null ? Promise.reject(new Error('locked')) : Promise.resolve(JSON.stringify(places))
     }
     if (command === 'read_safari') {
