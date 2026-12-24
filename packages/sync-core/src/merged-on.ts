@@ -1,5 +1,6 @@
 import { coder, inCommon, linesOf, type Pair } from './diff'
 import { HELD_WHOLE } from './merge3'
+import { withTables } from './tables'
 import { charAt, charBefore, isWordChar, tokens } from './words'
 
 interface Piece {
@@ -314,5 +315,6 @@ const lines: Level = {
 export function mergedOn(base: string, local: string, remote: string): string {
   if (local === base || local === remote) return remote
   if (remote === base) return local
-  return merged(lines, base, local, remote)
+  const both = (...cells: [string, string, string]) => merged(words, ...cells)
+  return merged(lines, ...(withTables(base, local, remote, both) ?? [base, local, remote]))
 }
