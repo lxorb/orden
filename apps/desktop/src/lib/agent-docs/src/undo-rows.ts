@@ -1,6 +1,5 @@
-import type { CommandExtension } from '@orden/contracts'
+import { type CommandExtension, pressLoaded } from '@orden/contracts'
 import { workspace } from '../../workspace/src/api'
-import { undoSomeIn } from './index'
 import { touchedBy } from './touched'
 
 export function undoRows(): CommandExtension[] {
@@ -9,6 +8,6 @@ export function undoRows(): CommandExtension[] {
   return touchedBy(path).map((agent) => ({
     id: `agent-undo:${agent.id}`,
     label: `Undo edits by ${agent.name}`,
-    run: () => void undoSomeIn(agent, path, null),
+    run: () => void pressLoaded(() => import('./late')).then((docs) => docs.undoSomeIn(agent, path, null)),
   }))
 }

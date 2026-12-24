@@ -2,7 +2,7 @@ import { unawaited, untilLoaded } from '@orden/contracts'
 import { SvelteSet } from 'svelte/reactivity'
 import { carryIntoEditors, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
-import { agentDocs } from '../../../agent-docs/src/api'
+import { onTracks, putBackIn, trackedAgents, tracksAside, tracksOf, undoSomeIn } from '../../../agent-docs/src/late'
 import { busy } from '../../../ui-kit/src/api'
 import { asked, insideSpace, notePath, withinSpace, dur, missingFrom, onceAFrame } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
@@ -33,7 +33,6 @@ import { type Choice, type Made, planFor, type Plan, type Step } from './plan'
 import { summarized } from './summary'
 import { engineOf } from '../store/setup'
 
-const { onTracks, putBackIn, trackedAgents, tracksAside, tracksOf, undoSomeIn } = agentDocs
 export interface ReviewPanel {
   send(text: string, thread: Thread): void
   alone(thread: Thread, work: (signal: AbortSignal) => Promise<'end'>): Promise<unknown>
