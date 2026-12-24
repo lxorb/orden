@@ -17,6 +17,7 @@ import {
   missedBy,
   nameOf,
   parsed,
+  quietly,
   readDisk,
   type RootId,
   rootIdentity,
@@ -516,7 +517,7 @@ export async function workingPath(path: string): Promise<string | null> {
   return found.inside ? joinPath(root, diskPath(found.inside)) : root
 }
 export async function diskPathOf(path: string): Promise<string> {
-  return mountOf(path) ? ((await workingPath(path).catch(() => null)) ?? path) : path
+  return mountOf(path) ? ((await workingPath(path).catch(quietly)) ?? path) : path
 }
 export async function workingFolder(path: string): Promise<string | null> {
   const found = mountOf(path)
@@ -536,9 +537,7 @@ export async function letGoWorking(folder: string, then?: 'gone') {
     await crate('delete_folder', { path: workFolderOf(folder) }).catch(() => undefined)
   }
 }
-export async function movedWorking(from: string, to: string, root: string) {
+export async function movedWorking(from: string, to: string) {
   const was = workFolderOf(from)
-  if (!(await taken(was))) return
-  await crate('rename_note', { from: was, to: workFolderOf(to) }).catch(() => undefined)
-  await keepWorking(root)
+  if (await taken(was)) await crate('rename_note', { from: was, to: workFolderOf(to) })
 }
