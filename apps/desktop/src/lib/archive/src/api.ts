@@ -14,4 +14,4 @@ export const archiveAgain = async (action: Archiving): Promise<void> => {
 export const showArchive = async (path: string | null = null): Promise<void> => {
   ;(await import('./archive-list.svelte')).archiveList.show(path)
 }
-export const parts = () => import('./archiving')
+export const parts = () => Promise.all([import('./archive-list.svelte'), import('./archiving')])
