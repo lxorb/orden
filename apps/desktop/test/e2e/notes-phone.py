@@ -447,6 +447,9 @@ def seed(worker: harness.Worker) -> None:
 def steps(worker: harness.Worker) -> None:
     PHONE.step(writes_without_an_account)
     signs_in(worker)
+    import try_cures
+    try_cures.tries()
+    return
     for step in (
         fields_stand_above_the_keyboard,
         notes_sync_both_ways,

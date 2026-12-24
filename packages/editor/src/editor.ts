@@ -266,17 +266,22 @@ export function caretInSight(view: EditorView): void {
   const { head } = view.state.selection.main
   view.dispatch({ effects: EditorView.scrollIntoView(head, { y: 'nearest', yMargin: 24 }) })
 }
-const coveredBelow = (covered: () => number): Extension => {
-  let letters = 0
-  return [
-    EditorView.scrollMargins.of(() => ({ bottom: covered() })),
-    EditorView.updateListener.of(({ view }) => {
-      if (view.defaultLineHeight === letters) return
-      letters = view.defaultLineHeight
-      if (covered()) queueMicrotask(() => caretInSight(view))
-    }),
-  ]
-}
+const coveredBelow = (covered: () => number): Extension => [
+  EditorView.scrollMargins.of(() => ({ bottom: covered() })),
+  ViewPlugin.define((view) => {
+    let letters = ''
+    const sizes =
+      typeof ResizeObserver === 'function'
+        ? new ResizeObserver(() => {
+            const now = getComputedStyle(view.contentDOM).fontSize
+            if (letters && letters !== now && covered()) caretInSight(view)
+            letters = now
+          })
+        : null
+    sizes?.observe(view.contentDOM)
+    return { destroy: () => sizes?.disconnect() }
+  }),
+]
 export function createEditor(options: EditorOptions): EditorView {
   const view = new EditorView({ parent: options.parent, state: editorState(options) })
   options.shared?.join(view)
