@@ -47,6 +47,12 @@ function onReal(factory: Factory) {
     return own
   }
 }
+type Request = (url: string, node: unknown, callers: string[], mocked: unknown) => Promise<unknown>
+const { __vitest_mocker__: mocker } = globalThis as unknown as {
+  __vitest_mocker__: { requestWithMockedModule: Request }
+}
+const request = mocker.requestWithMockedModule.bind(mocker)
+mocker.requestWithMockedModule = (url, node, callers, mocked) => request(url, node, [...callers], mocked)
 const mock = vi.mock.bind(vi)
 const doMock = vi.doMock.bind(vi)
 const standing = (path: unknown, factory: unknown) =>
