@@ -97,7 +97,6 @@
   "apps/desktop/src/lib/pass-ui/src/TotpRow.effect.test.ts": 3,
   "apps/desktop/src/lib/pass-ui/test/drawn.ts": 1,
   "apps/desktop/src/lib/pdf/src/sidecar.test.ts": 1,
-  "apps/desktop/src/lib/phone-kit/test/nested.effect.test.ts": 1,
   "apps/desktop/src/lib/platform/src/fetch-in-time.test.ts": 1,
   "apps/desktop/src/lib/platform/src/hand-out.effect.test.ts": 1,
   "apps/desktop/src/lib/platform/src/images.test.ts": 8,
