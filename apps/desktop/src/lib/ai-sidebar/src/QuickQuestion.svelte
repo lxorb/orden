@@ -24,9 +24,10 @@
   let talk = $state<HTMLElement>()
   let lines = $state<HTMLElement>()
   let field = $state<HTMLTextAreaElement>()
+  const now = $derived(quick.now)
   const voiceField: Dictates = {
     field: () => field,
-    words: () => (quick.context ? [quick.context.name] : []),
+    words: () => (now.context ? [now.context.name] : []),
   }
   const turns = $derived(quick.turns)
   const last = $derived(turns.at(-1))
@@ -60,7 +61,7 @@
   function onPaste(event: ClipboardEvent) {
     const text = longPaste(event)
     if (text === null) return
-    if (text.length > 2_000_000) quick.refuse('Text was not added: a chat takes pictures, and text files up to 2 MB.')
+    if (text.length > 2_000_000) now.failed = 'Text was not added: a chat takes pictures, and text files up to 2 MB.'
     else quick.take('Text', text)
   }
   function onKey(event: KeyboardEvent) {
@@ -116,8 +117,8 @@
     <div class="field orden-field">
       <textarea
         bind:this={field}
-        bind:value={quick.question}
-        use:grow={quick.question}
+        bind:value={now.question}
+        use:grow={now.question}
         use:dictating={voiceField}
         data-lands
         enterkeyhint="enter"
@@ -134,18 +135,18 @@
         label="Ask"
         square={5}
         stops={quick.running}
-        disabled={!quick.question.trim() && !quick.texts.length}
+        disabled={!now.question.trim() && !now.texts.length}
         onstop={() => quick.stop()}
         onsend={() => void quick.ask()}
       />
     </div>
-    {#if quick.context !== null || quick.texts.length > 0}
+    {#if now.context !== null || now.texts.length > 0}
       <div class="chips" transition:fade={{ duration: dur(120) }}>
-        {#if quick.context}
-          {@render chip(quick.context.name, quick.context.kind, () => quick.drop())}
+        {#if now.context}
+          {@render chip(now.context.name, now.context.kind, () => (now.context = null))}
         {/if}
-        {#each quick.texts as one (one.id)}
-          {@render chip(one.label, 'selection', () => quick.dropText(one.id), false)}
+        {#each now.texts as one (one.id)}
+          {@render chip(one.label, 'selection', () => (now.texts = now.texts.filter((held) => held !== one)), false)}
         {/each}
       </div>
     {/if}
@@ -186,7 +187,7 @@
           <Thinking />
         {/if}
         {#each quick.asked as part (part.id)}
-          <Waiting {part} thread={quick.thread} />
+          <Waiting {part} thread={now.thread} />
         {/each}
         {#if quick.asked.length && workspace.offers('ask')}
           <div class="acts" in:fade={{ duration: dur(120) }}>

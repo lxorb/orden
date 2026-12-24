@@ -37,7 +37,7 @@ beforeEach(() => {
 })
 test('a question sent just before the quick question closes is still asked', async () => {
   quick.show()
-  quick.question = 'Why do herons stand on one leg?'
+  quick.now.question = 'Why do herons stand on one leg?'
   const asking = quick.ask()
   quick.close()
   await asking
@@ -46,23 +46,23 @@ test('a question sent just before the quick question closes is still asked', asy
 })
 test('a second Enter while the first question is still loading starts no second chat', async () => {
   quick.show()
-  quick.question = 'One'
+  quick.now.question = 'One'
   const first = quick.ask()
-  quick.question = 'Two'
+  quick.now.question = 'Two'
   await quick.ask()
   await first
   expect(started).toEqual(['One'])
-  expect(quick.question).toBe('Two')
+  expect(quick.now.question).toBe('Two')
   quick.close()
 })
 test('a question that could not be sent stands in the field again, and is asked as a new one', async () => {
   quick.show()
-  quick.question = 'Why do herons stand on one leg?'
+  quick.now.question = 'Why do herons stand on one leg?'
   quick.take('Birds', 'They rest.')
   refusal.now = { stop: 'error', error: 'That key was refused.' }
   await quick.ask()
   refusal.now = {}
-  expect([quick.question, quick.texts.length, quick.trouble]).toEqual([
+  expect([quick.now.question, quick.now.texts.length, quick.trouble]).toEqual([
     'Why do herons stand on one leg?',
     1,
     'That key was refused.',
@@ -75,9 +75,9 @@ test('a question that could not be sent stands in the field again, and is asked 
 test('a question whose chat did not arrive stands in the field again', async () => {
   providePort('shell.part', () => Promise.reject(new DOMException('dropped', 'AbortError')))
   quick.show()
-  quick.question = 'Why do herons stand on one leg?'
+  quick.now.question = 'Why do herons stand on one leg?'
   await expect(quick.ask()).rejects.toThrow('dropped')
-  expect(quick.question).toBe('Why do herons stand on one leg?')
+  expect(quick.now.question).toBe('Why do herons stand on one leg?')
   providePort('shell.part', (load) => load())
   await quick.ask()
   expect(started).toEqual(['Why do herons stand on one leg?'])
@@ -85,7 +85,7 @@ test('a question whose chat did not arrive stands in the field again', async () 
 })
 test('a question whose sheet is closed before it is refused goes to the panel’s field', async () => {
   quick.show()
-  quick.question = 'Why do herons stand on one leg?'
+  quick.now.question = 'Why do herons stand on one leg?'
   quick.take('Birds', 'They rest.')
   refusal.now = { stop: 'error', error: 'That key was refused.' }
   const asking = quick.ask()
@@ -93,12 +93,12 @@ test('a question whose sheet is closed before it is refused goes to the panel’
   await asking
   refusal.now = {}
   expect(back).toMatchObject([{ text: 'Why do herons stand on one leg?', chips: [{ text: 'They rest.' }] }])
-  expect(quick.question).toBe('')
+  expect(quick.now.question).toBe('')
 })
 test('a side chat carries the chat it was opened from, hides without ending, and goes on where it was', async () => {
   const main = { id: 'm', title: 'Herons', space: 'work', turns: [{}] }
   side.aside(main as never)
-  side.question = 'And egrets?'
+  side.now.question = 'And egrets?'
   await side.ask()
   expect(started).toEqual(['And egrets?'])
   expect(carried).toEqual([[{ kind: 'thread', id: 'm', label: 'Herons', space: 'work' }]])
@@ -106,15 +106,15 @@ test('a side chat carries the chat it was opened from, hides without ending, and
   expect(side.open).toBe(false)
   expect(side.of).toBe('m')
   side.aside(main as never)
-  side.question = 'Where do they nest?'
+  side.now.question = 'Where do they nest?'
   await side.ask()
   expect(started).toEqual(['And egrets?'])
   expect(sent).toEqual(['Where do they nest?'])
   side.end()
   expect(side.of).toBeNull()
   side.aside({ ...main, id: 'n', turns: [] } as never)
-  expect(side.context).toBeNull()
-  side.question = 'Fresh'
+  expect(side.now.context).toBeNull()
+  side.now.question = 'Fresh'
   await side.ask()
   expect(started).toEqual(['And egrets?', 'Fresh'])
   side.end()

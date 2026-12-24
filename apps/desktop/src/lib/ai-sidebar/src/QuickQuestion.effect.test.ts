@@ -6,12 +6,12 @@ const world = vi.hoisted(() => ({
   hrefs: [] as string[],
   closed: 0,
   take: vi.fn(),
-  refuse: vi.fn(),
 }))
 vi.mock('../../ai-chat/src/quick.svelte', () => ({
   quick: {
     open: true,
     ready: true,
+    now: { question: '', thread: null, context: null, texts: [], failed: null },
     turns: [
       { role: 'you', text: 'Where do herons nest?' },
       {
@@ -20,13 +20,9 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
       },
     ],
     asked: [] as unknown[],
-    thread: null,
     trouble: null,
-    context: null,
-    texts: [],
     close: () => world.closed++,
     take: world.take,
-    refuse: world.refuse,
   },
 }))
 vi.mock('../../link-index/src/api', () => ({
@@ -72,5 +68,5 @@ test('a very long paste comes into the quick question as text beside the field',
   expect(world.take.mock.calls).toEqual([['Text', long]])
   pasted('x'.repeat(2_000_001))
   expect(world.take).toHaveBeenCalledOnce()
-  expect(world.refuse).toHaveBeenCalledOnce()
+  expect(quick.now.failed).toContain('up to 2 MB')
 })

@@ -94,7 +94,7 @@ const ROWS: readonly Row[] = [
     const { side } = await import('../quick.svelte')
     side.aside(here())
     if (args && side.open) {
-      side.question = args
+      side.now.question = args
       await side.ask()
     }
   }),
