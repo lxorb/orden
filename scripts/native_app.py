@@ -646,6 +646,20 @@ class Hand:
         self.move(x, y)
         self.press(True)
         self.press(False)
+    def under(self) -> str:
+        if sys.platform != "win32":
+            return "not read here"
+        from ctypes import wintypes as W
+        def named(hwnd: int | None) -> str:
+            kind, title, pid = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256), W.DWORD()
+            self.u.GetClassNameW(W.HWND(hwnd), kind, 256)
+            self.u.GetWindowTextW(W.HWND(hwnd), title, 256)
+            self.u.GetWindowThreadProcessId(W.HWND(hwnd), ctypes.byref(pid))
+            return f"{kind.value} {title.value!r} of process {pid.value}"
+        self.u.WindowFromPoint.argtypes, self.u.WindowFromPoint.restype, self.u.GetForegroundWindow.restype = [W.POINT], W.HWND, W.HWND
+        at = W.POINT()
+        self.u.GetCursorPos(ctypes.byref(at))
+        return f"at ({at.x}, {at.y}) is {named(self.u.WindowFromPoint(at))}, in front is {named(self.u.GetForegroundWindow())}"
     def glide(self, start: Point, end: Point, steps: int = 12) -> None:
         for one in paced(steps + 1):
             self.move(start[0] + (end[0] - start[0]) * one / steps, start[1] + (end[1] - start[1]) * one / steps)
