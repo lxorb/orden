@@ -1,5 +1,5 @@
 import type { Bookmark, Entry, OpenHow } from '@orden/contracts'
-import { carriedRows, draggedBookmark, isBookmarkDrag, isTreeDrag, chorded } from '../../ui-kit/src/api'
+import { bookmarkDrag, carriedRows, chorded, isTreeDrag } from '../../ui-kit/src/api'
 import { moving } from './list-landing.svelte'
 import { workspace } from './workspace.svelte'
 import { canWriteAt } from '../../sharing/src/api'
@@ -28,9 +28,9 @@ class Landing {
 export const landing = new Landing()
 export function takes(event: DragEvent): boolean {
   const transfer = event.dataTransfer
-  if (!isBookmarkDrag(transfer) && !isTreeDrag(transfer)) return false
+  if (!bookmarkDrag.is(transfer) && !isTreeDrag(transfer)) return false
   event.preventDefault()
-  if (transfer) transfer.dropEffect = isBookmarkDrag(transfer) ? 'move' : 'copy'
+  if (transfer) transfer.dropEffect = bookmarkDrag.is(transfer) ? 'move' : 'copy'
   return true
 }
 export function overGrid(event: DragEvent) {
@@ -63,7 +63,7 @@ export function dropOnGrid(event: DragEvent, entry: (path: string) => Entry | un
   const { at, after } = landing
   landing.clear()
   if (at === null || keepCarried(event, after ? at + 1 : at, entry)) return
-  const from = workspace.bookmarks.indexOf(draggedBookmark(event.dataTransfer))
+  const from = workspace.bookmarks.indexOf(bookmarkDrag.of(event.dataTransfer)?.mark ?? null)
   const moving = from === null ? undefined : workspace.bookmarks.list[from]
   if (from === null || !moving) return
   workspace.bookmarks.move(from, slotFor(from, at, after))

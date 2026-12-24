@@ -3,11 +3,10 @@
   import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
   import type { Bookmark, Entry, FileMark as Mark, OpenHow } from '@orden/contracts'
   import {
+    bookmarkDrag,
     carried,
     carriedNothing,
     carriedRows,
-    carryBookmark,
-    draggedBookmark,
     dropOver,
     GRAPH_MARK,
     isTreeDrag,
@@ -193,7 +192,7 @@
   }
   function startDrag(event: DragEvent, row: Row) {
     reach()
-    carryBookmark(event.dataTransfer, row.mark, row.at, isTile(row.mark))
+    bookmarkDrag.carry(event.dataTransfer, { mark: row.mark, tile: isTile(row.mark) })
     dragging = row.at
   }
   function endDrag() {
@@ -212,7 +211,7 @@
       endDrag()
       return
     }
-    const from = workspace.bookmarks.indexOf(draggedBookmark(event.dataTransfer))
+    const from = workspace.bookmarks.indexOf(bookmarkDrag.of(event.dataTransfer)?.mark ?? null)
     endDrag()
     if (from !== null && workspace.bookmarks.list[from]) workspace.bookmarks.move(from, row.at)
   }
