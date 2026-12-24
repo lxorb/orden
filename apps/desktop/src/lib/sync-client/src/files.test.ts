@@ -1,5 +1,5 @@
 import '../../sync-ports'
-import type { Read } from '@orden/contracts'
+import { needPort, type Read } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { prompt } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -283,6 +283,7 @@ test('a file changed here counts as unsent, so signing out asks first, until the
   const save = (words: string) => disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode(words))
   const pass = () => settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })
   const asked = vi.spyOn(prompt, 'choose').mockResolvedValue('stay')
+  const kept = vi.spyOn(needPort('sync.workspace'), 'lookSpace').mockResolvedValue([])
   workspace.changeSpaces(() => [{ id: '1', name: 'r', root: ROOT }])
   runner.runs({ core, waiting: () => false, stop: () => undefined } as never)
   const { up } = core.world.blobs
@@ -310,6 +311,7 @@ test('a file changed here counts as unsent, so signing out asks first, until the
   await pass()
   expect(await runner.sentBeforeLeaving()).toBe(true)
   expect(sent.at(-1)).toBe('replace a hash:third, reported as the last look ends')
+  kept.mockRestore()
   asked.mockRestore()
 })
 describe('a file changed here whose delete is heard from the account (#2247)', () => {

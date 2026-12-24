@@ -110,7 +110,7 @@ describe('a browser signed out of', () => {
       leftGone(root)
       return Promise.resolve(true)
     })
-    const look = vi.spyOn(needPort('sync.workspace'), 'lookSpace').mockResolvedValue('')
+    const look = vi.spyOn(needPort('sync.workspace'), 'lookSpace').mockResolvedValue([])
     runner.runs(engine as never)
     await runner.signedOut('u2')
     look.mockRestore()

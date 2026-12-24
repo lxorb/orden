@@ -1,3 +1,4 @@
+import type { SpaceLook } from '@orden/contracts'
 import { type HoldCheck, spend } from '@orden/sync-core'
 import { leftByAnother } from '../../left-spaces/src/api'
 import { amend, asRecord, log, samePath, windows, without } from '../../platform/src/api'
@@ -23,15 +24,6 @@ function owes(engine: Engine, space: SpaceState): boolean {
 export function unsentSomewhere(engine: Engine): boolean {
   return [...engine.core.spaces.values()].some((space) => owes(engine, space))
 }
-async function filesIn(engine: Engine, space: SpaceState): Promise<string[] | null> {
-  const listed = await space.disk.list()
-  return (
-    listed
-      ?.filter(({ dir }) => !dir)
-      .map(({ path }) => space.full(path))
-      .filter((path) => kept(engine, path, false)) ?? null
-  )
-}
 export async function accountHolds(engine: Engine, path: string, how: HoldCheck = {}): Promise<boolean> {
   const { core } = engine
   const entry = engine.entryAt(path)
@@ -50,16 +42,15 @@ export async function accountHolds(engine: Engine, path: string, how: HoldCheck 
   if (!bytes || !spend(how, bytes.byteLength)) return false
   return (await blobs.hash(bytes)) === entry.written_hash
 }
-async function sentWhole(engine: Engine, space: SpaceState): Promise<boolean> {
-  const files = await filesIn(engine, space)
-  if (!files) return false
+async function sentWhole(engine: Engine, look: SpaceLook): Promise<boolean> {
+  const files = look.map(([path]) => path).filter((path) => !path.endsWith('/.keep'))
   let whole = true
   for (let from = 0; from < files.length; from += READ_AT_ONCE) {
     const some = files.slice(from, from + READ_AT_ONCE)
     const held = await Promise.all(some.map((path) => accountHolds(engine, path)))
     for (const path of some.filter((_, at) => !held[at])) {
       whole = false
-      await engine.foreign(path)
+      if (kept(engine, path, false)) await engine.foreign(path)
     }
   }
   return whole
@@ -67,21 +58,28 @@ async function sentWhole(engine: Engine, space: SpaceState): Promise<boolean> {
 export async function hearUnheard(engine: Engine): Promise<void> {
   for (const space of engine.core.spaces.values()) {
     if (!engine.core.firsts.has(space.id)) continue
-    for (const path of (await filesIn(engine, space)) ?? []) if (!engine.entryAt(path)) await engine.foreign(path)
+    for (const { path, dir } of (await space.disk.list()) ?? []) {
+      const full = space.full(path)
+      if (!dir && kept(engine, full, false) && !engine.entryAt(full)) await engine.foreign(full)
+    }
   }
 }
-export async function unsentRoots(
+export type Sent = ReadonlyMap<string, SpaceLook>
+export async function sentRoots(
   engine: Engine,
   roots: readonly string[],
   done: (id: string) => Promise<boolean>,
-): Promise<string[]> {
-  const unsent: string[] = []
+): Promise<Sent> {
+  const sent = new Map<string, SpaceLook>()
   for (const root of roots) {
+    const look = await workspace()
+      .lookSpace(root)
+      .catch(() => null)
     const space = [...engine.core.spaces.values()].find((one) => samePath(one.row.root, root))
-    const sent = space && (await done(space.id)) && !owes(engine, space) && (await sentWhole(engine, space))
-    if (!sent) unsent.push(root)
+    if (!look || !space || !(await done(space.id)) || owes(engine, space)) continue
+    if (await sentWhole(engine, look)) sent.set(root, look)
   }
-  return unsent
+  return sent
 }
 export function unsentIn(core: Core, space: SpaceState): boolean {
   if (space.outbox.length) return true
@@ -102,13 +100,6 @@ export async function leaveUnsent(): Promise<boolean> {
     ],
   })
   return answer === 'leave'
-}
-export type Sent = ReadonlyMap<string, string>
-export async function sentRoots(roots: readonly string[], unsent: () => Promise<readonly string[]>): Promise<Sent> {
-  const looks = new Map<string, string>()
-  for (const root of roots) looks.set(root, await workspace().lookSpace(root))
-  for (const root of await unsent()) looks.delete(root)
-  return looks
 }
 export async function dropLeft(sent: Sent): Promise<void> {
   for (const [root, look] of sent) {

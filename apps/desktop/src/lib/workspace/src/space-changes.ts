@@ -1,4 +1,4 @@
-import { sayNotice } from '@orden/contracts'
+import { sayNotice, type SpaceLook } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
 import { identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
@@ -122,7 +122,7 @@ export function cameBack(saved: unknown, spaces: readonly Space[], from: string,
   )
   return isRecord(was) ? [{ ...was, root: at }, ...gone.filter((one) => one !== was)] : gone
 }
-export async function dropSpace(ws: HoldsSpaces, root: string, look: string): Promise<boolean> {
+export async function dropSpace(ws: HoldsSpaces, root: string, look: SpaceLook): Promise<boolean> {
   const space = ws.heldSpaces.find((entry) => samePath(entry.root, root))
   if (!space || !(await invoke<boolean>('drop_space', { path: space.root, look }))) return false
   ws.changeSpaces((all) => all.filter((one) => one.id !== space.id))

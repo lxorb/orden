@@ -20,6 +20,7 @@ import { holderOf, paperOf, PDF_SIDECAR } from '@orden/markdown/links'
 import { freePath, numbered } from '@orden/markdown/paths'
 import {
   type Read,
+  type SpaceLook,
   type Token,
   tokenFor,
   unawaited,
@@ -309,7 +310,7 @@ interface Args {
   age: number
   modified: number
   created?: number
-  look: string
+  look: SpaceLook
 }
 function spaceNamed(name: string): string {
   const wanted = safeName(name)

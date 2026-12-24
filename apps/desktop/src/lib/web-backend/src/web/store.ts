@@ -16,7 +16,7 @@ import {
   under,
   utf8Of,
 } from '../../../platform/src/api'
-import { unawaited } from '@orden/contracts'
+import { type SpaceLook, unawaited } from '@orden/contracts'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { assetGone, assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
@@ -568,13 +568,13 @@ const OWN: Rows = {
     },
   },
 }
-const lookOf = (stats: readonly StatRow[]): string => JSON.stringify(stats.map(({ path, turn }) => [path, turn]))
-export const lookAt = (space: string): Promise<string> =>
+const lookOf = (stats: readonly StatRow[]): SpaceLook => stats.map(({ path, turn }) => [path, turn])
+export const lookAt = (space: string): Promise<SpaceLook> =>
   Change.over(async (change) => lookOf(await change.under(space)))
-export const dropUnchanged = (space: string, look: string): Promise<boolean> =>
+export const dropUnchanged = (space: string, look: SpaceLook): Promise<boolean> =>
   Change.over(async (change) => {
     const going = await change.under(space)
-    if (lookOf(going) !== look) return false
+    if (JSON.stringify(lookOf(going)) !== JSON.stringify(look)) return false
     const inside = ({ from }: Trashed) => from === space || under(space, from)
     const deleted = (await change.bin()).filter(inside)
     for (const { id } of deleted) going.push(...(await change.under(`${TRASH}/${id}`)))

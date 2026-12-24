@@ -171,6 +171,7 @@ export { OPENCODE_GROUPS } from './settings'
 export { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, type Paper, PAPER_SIZES } from './page'
 export type { VoiceRecording } from './voice'
 export type {
+  SpaceLook,
   SyncFileDoer,
   SyncFileKind,
   SyncFileOp,

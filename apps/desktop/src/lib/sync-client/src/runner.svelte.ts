@@ -92,7 +92,6 @@ import {
   type Sent,
   sentRoots,
   unsentIn,
-  unsentRoots,
   unsentSomewhere,
 } from './left'
 
@@ -427,14 +426,14 @@ class Runner {
       log('warn', `sync: the files nobody told of were not looked for - ${String(error)}`)
     })
   }
-  private unsentOf(engine: Engine, roots: readonly string[]): Promise<string[]> {
-    return unsentRoots(engine, roots, (id) => this.firstDone(engine, id))
+  private sentNow(engine: Engine, roots: readonly string[]): Promise<Sent> {
+    return sentRoots(engine, roots, (id) => this.firstDone(engine, id))
   }
   private async sentOf(engine: Engine, roots: readonly string[]): Promise<Sent | null> {
     await workspace()
       .writesSettled()
       .catch(() => undefined)
-    return sentRoots(roots, () => this.unsentOf(engine, roots)).catch((error: unknown) => {
+    return this.sentNow(engine, roots).catch((error: unknown) => {
       log('warn', `sync: every space signed out of stays in this browser - ${String(error)}`)
       return null
     })
@@ -677,7 +676,7 @@ class Runner {
     const roots = ownRoots(this.accountId)
     const until = Date.now() + SIGN_OUT_WAITS
     for (let round = 0; ; round += 1) {
-      if (!(await this.unsentOf(engine, roots)).length) return true
+      if ((await this.sentNow(engine, roots)).size === roots.length) return true
       if (round >= SENDING_ROUNDS || Date.now() >= until || this.status === 'offline') break
       if (this.engine !== engine) return true
       await Promise.race([this.passNow().catch(() => false), waited(until - Date.now())])
@@ -1595,7 +1594,7 @@ class Runner {
       const engine = this.current
       if (!engine) return false
       const roots = ownRoots(this.accountId)
-      return (await this.unsentOf(engine, roots)).length > 0
+      return (await this.sentNow(engine, roots)).size < roots.length
     }
     if (said.what === 'holds') return await this.holds(args.path ?? '')
     if (said.what === 'id-at') return await this.idAt(args.path ?? '')
