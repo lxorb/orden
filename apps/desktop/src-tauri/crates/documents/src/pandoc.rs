@@ -7,7 +7,7 @@ use tauri::AppHandle;
 
 use crate::assets::safe_name;
 use orden_base::paths::{
-    below, cannot, chosen, in_spaces, slashed, space_root, spaces_dir, MOST_PICTURE,
+    below, cannot, chosen, in_spaces, picked_write, slashed, space_root, spaces_dir, MOST_PICTURE,
 };
 use orden_base::real::{real_inside, real_spelling};
 use orden_base::trees::trees_of;
@@ -234,15 +234,16 @@ pub async fn run_pandoc(
     note: Option<String>,
 ) -> Result<Vec<String>, String> {
     let trees = trees_of(&app, &[&output]);
+    let within = app.clone();
     let converted = orden_base::lane::off_the_runtime(move || -> Result<_, String> {
         if !is_format(&format) {
             return Err(format!("{format} is not a format pandoc writes"));
         }
-        let target = chosen(&app, &output)?;
+        let target = chosen(&within, &output)?;
         let place = match note {
             Some(note) => {
-                let note = in_spaces(&app, &note)?;
-                let space = space_root(&spaces_dir(&app)?, &note)
+                let note = in_spaces(&within, &note)?;
+                let space = space_root(&spaces_dir(&within)?, &note)
                     .ok_or_else(|| format!("{} is not in a space", note.display()))?;
                 let folder = note.parent().map_or_else(|| space.clone(), Path::to_path_buf);
                 Some((folder, space))
@@ -259,7 +260,7 @@ pub async fn run_pandoc(
         Ok((target, bytes, missing))
     });
     let (target, bytes, missing) = converted.await?;
-    trees.write(target, bytes).await?;
+    trees.held_off(move || picked_write(&app, &target, &bytes)).await?;
     Ok(missing)
 }
 struct Place<'a> {

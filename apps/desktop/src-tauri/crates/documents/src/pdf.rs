@@ -10,7 +10,7 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 use orden_base::clock;
 use orden_base::labels::PRINT;
-use orden_base::paths::{cannot, chosen};
+use orden_base::paths::{cannot, chosen, picked_write};
 use orden_base::Held as _;
 
 const SETTLE: Duration = Duration::from_millis(300);
@@ -71,7 +71,7 @@ pub async fn print_pdf(app: AppHandle, request: tauri::ipc::Request<'_>) -> Resu
     let trees = orden_base::trees::trees_of(&app, &[&output]);
     let bytes =
         in_hidden_window(&app, html, PATIENCE, move |webview| printed(webview, &page)).await?;
-    trees.write(output, bytes).await
+    trees.held_off(move || picked_write(&app, &output, &bytes)).await
 }
 async fn in_hidden_window<F>(
     app: &AppHandle,

@@ -1,8 +1,8 @@
 use crate::lane::off_the_runtime;
-use crate::paths::{path_key, space_root, spaces_dir, write_atomically};
+use crate::paths::{path_key, space_root, spaces_dir};
 use crate::Held;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::AppHandle;
@@ -39,9 +39,6 @@ impl Trees {
             work()
         })
         .await
-    }
-    pub async fn write(self, target: PathBuf, bytes: Vec<u8>) -> Result<(), String> {
-        self.held_off(move || write_atomically(&target, &bytes)).await
     }
     pub async fn taken(&self) -> Result<Taken, String> {
         self.taken_within(WAIT).await

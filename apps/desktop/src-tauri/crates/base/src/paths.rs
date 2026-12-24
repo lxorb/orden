@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fmt::Display;
 use std::fs;
@@ -751,10 +751,28 @@ fn is_own_file(app: &AppHandle, target: &Path) -> bool {
     })
 }
 #[derive(Default)]
-pub struct Picked(Mutex<HashSet<PathBuf>>);
+pub struct Picked(Mutex<PickedPlaces>);
+#[derive(Default)]
+struct PickedPlaces {
+    reach: HashSet<PathBuf>,
+    seen: HashMap<PathBuf, (u64, u64)>,
+}
+impl PickedPlaces {
+    fn saw(&mut self, target: &Path) {
+        match standing(target) {
+            Some(now) => self.seen.insert(target.to_path_buf(), now),
+            None => self.seen.remove(target),
+        };
+    }
+}
+fn standing(target: &Path) -> Option<(u64, u64)> {
+    let meta = fs::symlink_metadata(target).ok()?;
+    Some((meta.len(), crate::clock::of(meta.modified().ok())))
+}
 impl Picked {
     fn add(&self, path: &Path) {
         let path = folded(path);
+        let seen = path.clone();
         let reach = if path.is_dir() {
             path
         } else {
@@ -763,16 +781,34 @@ impl Picked {
                 _ => path,
             }
         };
-        self.0.held().insert(reach);
+        let mut places = self.0.held();
+        places.reach.insert(reach);
+        places.saw(&seen);
     }
     fn reach(&self, target: &Path) -> bool {
-        self.0.held().iter().any(|one| lies_in(one, target))
+        self.0.held().reach.iter().any(|one| lies_in(one, target))
     }
+    fn write(&self, target: &Path, bytes: &[u8]) -> Result<(), String> {
+        let seen = self.0.held().seen.get(target).copied();
+        if standing(target).is_some_and(|now| Some(now) != seen) {
+            let why = if seen.is_some() { "it changed meanwhile" } else { "it is already there" };
+            return Err(cannot("write", target, &why));
+        }
+        if let Some(parent) = target.parent() {
+            made(parent)?;
+        }
+        write_in_place(target, bytes)?;
+        self.0.held().saw(target);
+        Ok(())
+    }
+}
+pub fn picked_write(app: &AppHandle, target: &Path, bytes: &[u8]) -> Result<(), String> {
+    app.state::<Picked>().write(target, bytes)
 }
 #[cfg(desktop)]
 pub fn picked_for_an_agent(app: &AppHandle, reach: &Path) {
     if let Some(picked) = app.try_state::<Picked>() {
-        picked.0.held().insert(folded(reach));
+        picked.0.held().reach.insert(folded(reach));
     }
 }
 pub fn hear_picks(app: &AppHandle) {
@@ -1870,6 +1906,25 @@ mod tests {
         picked.add(&bundle);
         assert!(picked.reach(&bundle.join("text.md")));
         assert!(!picked.reach(&dir.path().join("Other.md")));
+    }
+    #[test]
+    fn a_picked_file_is_written_only_as_it_was_picked_and_what_was_not_picked_only_where_nothing_is(
+    ) {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let [out, beside] = ["Plan.pdf", "Other.pdf"].map(|name| dir.path().join(name));
+        super::put(&beside, "theirs").expect("a file beside");
+        super::put(&out, "old").expect("a file to replace");
+        let picked = Picked::default();
+        picked.add(&out);
+        assert_eq!(picked.write(&out, b"mine"), Ok(()));
+        assert_eq!(picked.write(&out, b"mine again"), Ok(()));
+        assert!(picked.write(&beside, b"mine").is_err());
+        super::put(&out, "theirs, since").expect("another program");
+        assert!(picked.write(&out, b"mine").is_err());
+        assert_eq!(std::fs::read(&out).expect("words"), b"theirs, since");
+        picked.add(&out);
+        assert_eq!(picked.write(&out, b"mine"), Ok(()));
+        assert_eq!(std::fs::read(&beside).expect("words"), b"theirs");
     }
     #[test]
     fn names_the_space_a_folder_belongs_to() {
