@@ -1,5 +1,5 @@
 import { focusShownPane } from '@orden/contracts'
-import { holdsKeys, overlays, viewport } from '../../ui-kit/src/api'
+import { holdsKeys, mayBeCommand, overlays, viewport } from '../../ui-kit/src/api'
 import { invoke, isDesktop, keyboardAway, keyboardBack, keyboardHere, keyboardLayers } from '../../platform/src/api'
 import { adrift, pressedThrough } from './adrift'
 import { IN_A_PAGE, POINTING } from './trap'
@@ -19,6 +19,7 @@ function strayed(event: InputEvent): void {
   event.preventDefault()
   getSelection()?.removeAllRanges()
 }
+const inAPage = () => document.documentElement.hasAttribute(IN_A_PAGE)
 class KeyboardHome {
   private here: HTMLElement | null = null
   private last: HTMLElement | null = null
@@ -83,6 +84,10 @@ class KeyboardHome {
     if (['Alt', 'Control', 'Shift', 'Meta', 'AltGraph'].includes(event.key)) return
     if (event.key !== 'Escape') document.documentElement.removeAttribute(POINTING)
     if (overlays.depth > 0) return
+    if (inAPage() && !this.letGo && adrift(document.activeElement)) {
+      if (!mayBeCommand(event)) this.orHome()
+      return
+    }
     if (this.astray || this.taken()) this.orHome()
     this.say()
   }
@@ -93,12 +98,12 @@ class KeyboardHome {
   }
   private window(event: Event, coming: boolean) {
     if (event.target instanceof Node || this.playing) return
-    const fromPage = document.documentElement.hasAttribute(IN_A_PAGE)
     if (!coming) {
       keyboardAway()
       if (isDesktop) void this.went()
       return
     }
+    const fromPage = inAPage()
     this.regaining = true
     setTimeout(() => (this.regaining = false))
     requestAnimationFrame(() => {
@@ -154,7 +159,7 @@ class KeyboardHome {
     return adrift(at) || (at === this.last && this.taken())
   }
   private taken(): boolean {
-    if (this.last === null || this.letGo || document.documentElement.hasAttribute(IN_A_PAGE)) return false
+    if (this.last === null || this.letGo || inAPage()) return false
     return !standing(this.last)
   }
   private async back() {
