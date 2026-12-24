@@ -1,22 +1,19 @@
 import { forgottenItemFiles } from './file-queue'
 import type { Change, ItemRow } from './local'
-import { heldVault, tombstoneOf, type Held, type HeldItem } from './rows'
+import { endedIds, heldVault, tombstoneOf, type Held, type HeldItem } from './rows'
 import { itemBaseOf, type DeviceRows } from './synced'
 
-export async function removedItems(rows: DeviceRows, gone: readonly HeldItem[]): Promise<Change> {
+export async function removedItems(rows: DeviceRows, held: Held, gone: readonly HeldItem[]): Promise<Change> {
   const at = Date.now()
   const were = gone.map((one) => one.row)
-  const files = await forgottenItemFiles(
-    rows,
-    were.map((row) => row.id),
-  )
+  const files = await forgottenItemFiles(rows, endedIds(held, were))
   return { items: were.map((row) => tombstoneOf(row, at)), dropVersions: were, ...files }
 }
 export async function removedVault(rows: DeviceRows, held: Held, id: string): Promise<Change> {
   const { row } = heldVault(held, id)
   if (held.vaults.size <= 1) throw new Error('pass: the last vault cannot be deleted')
   const inside = [...held.items.values()].filter((one) => one.row.vault === id)
-  const change = await removedItems(rows, inside)
+  const change = await removedItems(rows, held, inside)
   return { ...change, vaults: [{ ...row, rev: row.rev + 1, pending: true, deleted: true }] }
 }
 export async function itemsBack(rows: DeviceRows, vault: string): Promise<ItemRow[]> {

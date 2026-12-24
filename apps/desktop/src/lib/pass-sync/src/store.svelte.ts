@@ -390,6 +390,7 @@ export class PassStore {
     return this.changing((held) =>
       removedItems(
         deviceRows,
+        held,
         editableItems(held).filter((one) => which(one.item)),
       ),
     )

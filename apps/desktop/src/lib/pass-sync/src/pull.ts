@@ -92,14 +92,20 @@ export async function mergedMeta(
   const merged = mergedFields(was, metaOf(vault), their)
   return await sealVault(theirs.key, row.id, { ...merged, people: their.people })
 }
-async function goneVaults(
+async function goneRows(
   { world, held, change }: Applying,
   vaults: readonly VaultRow[],
+  items: readonly WireItem[],
 ): Promise<FileWaiting[] | 'deferred'> {
   const gone = new Set(vaults.map((one) => one.id))
-  const all = (await world.rows.items()).filter((one) => gone.has(one.vault))
+  const here = await world.rows.items()
+  const all = here.filter((one) => gone.has(one.vault))
   const inside = all.filter((one) => !one.deleted || one.pending)
-  const unsent = await unsentAmong(world, all)
+  const ends = new Set(items.filter((one) => one.deleted && !gone.has(one.vault)).map(refOf))
+  const lost = here.filter((one) => ends.has(refOf(one)) && !one.pending)
+  const lasting = [...here, ...items].filter((one) => !one.deleted && !ends.has(refOf(one)))
+  const moved = new Set(lasting.map((one) => one.id))
+  const unsent = [...(await unsentAmong(world, all)), ...(await unsentAmong(world, lost, moved))]
   if (!held && unsent.length) return 'deferred'
   const at = Date.now()
   change.vaults.push(...vaults.map((one) => ({ ...one, pending: false, deleted: true })))
@@ -238,7 +244,7 @@ export async function appliedChanges(
   doing.held = held && (await heldWith(held, change))
   const closed = new Set(changes.vaults.filter((one) => one.deleted).map((one) => one.id))
   const gone = [...vaults.values()].filter((one) => closed.has(one.id) && (!one.deleted || one.pending))
-  const copied = await goneVaults(doing, gone)
+  const copied = await goneRows(doing, gone, changes.items)
   if (copied === 'deferred') return { change: keyring, answer: 'deferred' }
   doing.held = doing.held && (await heldWith(doing.held, change))
   doing.kept = new Set(change.items.filter((one) => one.pending).map(refOf))

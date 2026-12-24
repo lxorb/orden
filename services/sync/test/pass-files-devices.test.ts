@@ -150,6 +150,13 @@ async function downloaded(device: Device, id: string, attachment: Attachment): P
   }
   return await k.openFile(key, id, attachment.id, attachment.key, parts, attachment.size)
 }
+async function another(): Promise<Device> {
+  const device = new k.TestDevice(FAST)
+  await synced(device, new Kept())
+  expect(await device.unlock(PASSWORD)).toBe(true)
+  await synced(device, new Kept())
+  return device
+}
 const objects = () => env.keys().filter((key) => key.startsWith('pass/files/'))
 describe('a file attached on one device', () => {
   test('reaches the account in its parts and opens on the other device', async () => {
@@ -276,6 +283,58 @@ describe('a file attached on one device', () => {
     const [sent] = a.item(id).attachments
     expect(sent!.id).not.toBe(file.id)
     expect(await downloaded(a, id, sent!)).toEqual(new Uint8Array([1, 2, 3]))
+  })
+  describe('while another device', () => {
+    let a: Device
+    let b: Device
+    let kept: Kept
+    let id: string
+    const bytes = new Uint8Array([1, 2, 3])
+    beforeEach(async () => {
+      a = new k.TestDevice(FAST)
+      kept = new Kept()
+      id = await a.create(await a.setup(PASSWORD), { ...blank('note'), title: 'Deed' })
+      await synced(a, kept)
+      b = await another()
+      const write = a.rows.write.bind(a.rows)
+      vi.spyOn(a.rows, 'write').mockImplementation((change: { files?: Part[] }) => {
+        kept.parts.push(...(change.files ?? []))
+        write(change)
+      })
+    })
+    test('takes it off the item and deletes that, stays with the item that was changed since', async () => {
+      const file = await attached(a, kept, id, bytes)
+      await synced(a, kept)
+      await synced(b, new Kept())
+      b.rows.write(await k.forgottenAttachment(b.rows, b.item(id).vault, id, file.id))
+      await b.change(id, (one) => ({ ...one, attachments: [] }))
+      await b.remove(id)
+      await a.change(id, (one) => ({ ...one, content: { ...one.content, title: 'Newer' } }))
+      await synced(a, kept)
+      expect(await synced(b, new Kept())).toBe('synced')
+      expect(await downloaded(b, id, b.item(id).attachments[0]!)).toEqual(bytes)
+    })
+    test('deletes its item before it was sent, is kept in an item of its own', async () => {
+      await attached(a, kept, id, bytes)
+      const real = app.fetch
+      const cut = vi.spyOn(app, 'fetch').mockImplementation((request, ...rest) => {
+        if (request.url.includes('/files/')) throw new TypeError('Failed to fetch')
+        return real(request, ...rest)
+      })
+      expect(await synced(a, kept)).toBe('unsent')
+      cut.mockRestore()
+      await synced(b, new Kept())
+      await b.remove(id)
+      await synced(b, new Kept())
+      a.lock()
+      await synced(a, kept)
+      expect(await a.unlock(PASSWORD)).toBe(true)
+      await synced(a, kept)
+      expect(await synced(a, kept)).toBe('synced')
+      const [own] = a.items
+      expect(own?.id).not.toBe(id)
+      expect(await downloaded(a, own!.id, own!.attachments[0]!)).toEqual(bytes)
+    })
   })
   test('goes with its item', async () => {
     const a = new k.TestDevice(FAST)

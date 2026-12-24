@@ -198,6 +198,29 @@ describe('sharing a vault', () => {
     await synced(b, bob)
     expect(b.item(id).attachments.map((one) => one.id)).toEqual([file.id])
   })
+  test('a file still to be sent goes to its item where another device moved it, though an edit is kept apart', async () => {
+    const { a, vault } = await family()
+    await joined(a, vault, bob, 'editor')
+    const own = a.vaults.find((one) => one.name === 'Personal')!.id
+    const file = { id: crypto.randomUUID(), name: 'scan.pdf', type: 'application/pdf', size: 1, key: '' }
+    const id = await a.create(own, login('Deed'))
+    await synced(a, ada)
+    await a.change(id, (one) => ({ ...one, attachments: [file] }))
+    await synced(a, ada)
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await synced(again, ada)
+    const waiting = { item: id, file: file.id, parts: 1, gone: null }
+    again.rows.meta.set('files-waiting', [waiting])
+    await again.change(id, (one) => ({ ...one, content: { ...one.content, password: 'unsent' } as Login }))
+    await a.move(id, vault)
+    expect(await synced(a, ada)).toBe('synced')
+    await synced(again, ada)
+    expect(again.item(id)).toMatchObject({ vault, attachments: [{ id: file.id }] })
+    expect(again.items.map((one) => (one.content as Login).password)).toContain('unsent')
+    expect(again.rows.meta.get('files-waiting')).toEqual([waiting])
+  })
   test('an unsent item outlasts its vault though the account has it where it goes', async () => {
     const { a, id } = await family()
     const own = a.vaults.find((one) => one.name === 'Personal')!.id

@@ -292,6 +292,11 @@ export function heldVault(held: HeldVaults, id: string, may?: (vault: Vault) => 
   if (may && !may(box.vault)) throw new Error(NOT_YOUR_ROLE)
   return box
 }
+export function endedIds({ places }: Held, leaving: readonly ItemRef[]): string[] {
+  const left = new Set(leaving.map(refOf))
+  const live = new Set([...places.values()].flatMap(({ row }) => (left.has(refOf(row)) ? [] : [row.id])))
+  return leaving.map((one) => one.id).filter((id) => !live.has(id))
+}
 export function editableItems(held: Held): HeldItem[] {
   return [...held.items.values()].filter((one) => mayEdit(held.vaults.get(one.row.vault)?.vault))
 }

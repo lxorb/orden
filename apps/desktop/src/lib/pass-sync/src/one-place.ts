@@ -41,7 +41,7 @@ async function met(world: Exchange, held: Held, into: HeldItem, from: HeldItem):
   const theirs = sideOf(from)
   const gone = tombstoneOf(from.row, Date.now())
   if (unsent && !isOwn(box.vault)) {
-    const kept = holdsAll(mine.envelope, theirs.envelope) ? {} : await keptAsOwn(world, held, from.row.id, theirs)
+    const kept = holdsAll(mine.envelope, theirs.envelope) ? {} : await keptAsOwn(world, held, from.row, theirs)
     return { ...kept, items: [...(kept.items ?? []), gone] }
   }
   if (!unsent && !(isOwn(box.vault) && isOwn(old.vault) && !theirs.envelope.attachments.length)) return null
