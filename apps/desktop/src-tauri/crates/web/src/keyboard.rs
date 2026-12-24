@@ -32,12 +32,12 @@ impl Homes {
     fn pressed(&mut self) {
         self.owed = None;
     }
-    fn placed(&mut self, page: &str, visible: bool) {
+    fn placed(&mut self, page: &str, visible: bool) -> bool {
         if visible {
-            self.shown.insert(page.to_string());
-        } else {
-            self.shown.remove(page);
+            return self.shown.insert(page.to_string());
         }
+        self.shown.remove(page);
+        false
     }
     fn layered(&mut self, window: &str, layers: usize) -> bool {
         layers > self.layers.insert(window.to_string(), layers).unwrap_or(0)
@@ -106,7 +106,7 @@ fn homes<T>(look: impl FnOnce(&mut Homes) -> T) -> T {
 struct Engine {
     focused: HashMap<String, String>,
 }
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg_attr(all(target_os = "linux", not(test)), allow(dead_code))]
 impl Engine {
     fn got(&mut self, window: &str, label: &str) {
         if label == window {
@@ -148,7 +148,10 @@ pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
     if !visible {
         presses(|all| all.closed(page));
     }
-    homes(|all| all.placed(page, visible));
+    let came = homes(|all| all.placed(page, visible));
+    if cfg!(windows) && came {
+        tell(app, view.window().label());
+    }
     pay(app);
 }
 fn pay(app: &AppHandle) {
@@ -203,7 +206,7 @@ fn page_of(label: &str) -> Option<(AppHandle, String)> {
     (label != window).then(|| (app.clone(), window))
 }
 pub fn took(label: &str) {
-    if !cfg!(windows) {
+    if cfg!(target_os = "linux") {
         return;
     }
     let own = APP
@@ -218,11 +221,13 @@ pub fn took(label: &str) {
         return;
     };
     engine(|all| all.got(&window, label));
-    if !crate::web_tabs::is_page(label) || !native::seen(label) {
-        return;
+    let telling = app.clone();
+    let _ = app.run_on_main_thread(move || tell(&telling, &window));
+}
+fn tell(app: &AppHandle, window: &str) {
+    if let Some(page) = native::holding(window).filter(|page| crate::web_tabs::is_page(page)) {
+        page_took(app, window, &page);
     }
-    let (telling, page) = (app.clone(), label.to_string());
-    let _ = app.run_on_main_thread(move || page_took(&telling, &window, &page));
 }
 pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool {
     let Some((app, window)) = page_of(label) else {
@@ -369,7 +374,7 @@ pub fn keyboard_back(webview: Webview, tab: Option<String>) -> bool {
 }
 mod native {
     use orden_base::Held as _;
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -441,7 +446,7 @@ mod native {
             super::page_took(app, &window, &label);
         }
     }
-    #[cfg(windows)]
+    #[cfg(not(target_os = "linux"))]
     pub fn holding(window: &str) -> Option<String> {
         let page = super::engine(|all| all.holding(window).map(str::to_string))?;
         let mine = super::APP
@@ -450,7 +455,7 @@ mod native {
             .is_some_and(|view| view.window().label() == window);
         (mine && seen(&page)).then_some(page)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     pub fn holding(window: &str) -> Option<String> {
         let pages: HashMap<u32, String> = PAGES
             .held()
@@ -560,9 +565,10 @@ mod tests {
     #[test]
     fn a_page_out_of_sight_is_never_handed_it_as_the_window_comes_back() {
         let mut homes = typing_in("main", "web-a");
-        homes.placed("web-a", false);
+        assert!(!homes.placed("web-a", false));
         assert_eq!(homes.home("main"), None);
-        homes.placed("web-a", true);
+        assert!(homes.placed("web-a", true));
+        assert!(!homes.placed("web-a", true));
         assert_eq!(homes.home("main"), Some("web-a"));
     }
     #[test]
