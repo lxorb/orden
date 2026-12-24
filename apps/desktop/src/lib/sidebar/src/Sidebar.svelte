@@ -25,6 +25,7 @@
     TASKS_MARK,
     TIME_MARK,
     UnreadDot,
+    drags,
     viewport,
     fullscreen,
     outlineKit,
@@ -401,9 +402,9 @@
     }
   }
   const size = new SidebarWidth(() => side)
+  const edge = size.edge(() => aside)
   let aside = $state<HTMLElement>()
   let asideWidth = $state(0)
-  $effect(() => () => size.release())
   $effect(() => size.dock(!shut && !viewport.touch))
   function onEdgeKey(event: KeyboardEvent) {
     if (viewport.touch) return
@@ -446,7 +447,7 @@
       aria-valuenow={Math.round(size.pixels ?? asideWidth) || size.narrowest}
       tabindex="0"
       title="Drag to resize"
-      onpointerdown={(event) => size.start(event, aside)}
+      use:drags={edge}
       ondblclick={() => size.reset()}
       onkeydown={onEdgeKey}
     ></div>

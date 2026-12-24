@@ -4,7 +4,7 @@
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import type { Who } from '@orden/chats'
   import { cubicOut } from 'svelte/easing'
-  import { layer, menu, type MenuEntry, viewport } from '../../../ui-kit/src/api'
+  import { drags, layer, menu, type MenuEntry, viewport } from '../../../ui-kit/src/api'
   import { copyText } from '../../../ui-controls/src/api'
   import { dur, fly, localNumber } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
@@ -40,6 +40,7 @@
   let top = $state(0)
   let height = $state(0)
   const width = membersOpen.width
+  const edge = width.edge(() => panel)
   function presenceOf(who: Who) {
     const id = accountOf(who)
     return id ? (people.of(id)?.presence ?? null) : null
@@ -116,7 +117,7 @@
       aria-valuenow={Math.round(width.pixels ?? panel?.clientWidth ?? width.narrowest)}
       tabindex="0"
       title="Drag to resize"
-      onpointerdown={(event) => width.start(event, panel)}
+      use:drags={edge}
       ondblclick={() => width.reset()}
       onkeydown={onEdgeKey}
     ></div>

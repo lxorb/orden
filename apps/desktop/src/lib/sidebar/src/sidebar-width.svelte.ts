@@ -1,6 +1,6 @@
 import type { PanelSide } from '../../session/src/api'
 import { amend, isNumber, stored } from '../../platform/src/api'
-import { viewport } from '../../ui-kit/src/api'
+import { type Grip, viewport } from '../../ui-kit/src/api'
 
 const STORAGE_KEY = 'orden:sidebar-width'
 const NARROWEST = 180
@@ -78,7 +78,6 @@ export class SidebarWidth {
     return Math.round(Math.min(this.widest, Math.max(NARROWEST, width)))
   }
   dragging = $state(false)
-  private ending: (() => void) | null = null
   reset() {
     this.pixels = null
     this.keep()
@@ -108,39 +107,26 @@ export class SidebarWidth {
         return false
     }
   }
-  release() {
-    this.ending?.()
-  }
-  start(event: PointerEvent, panel: HTMLElement | undefined) {
-    if (viewport.touch || event.button !== 0 || !panel) return
-    const handle = event.currentTarget
-    if (!(handle instanceof HTMLElement)) return
-    const startX = event.clientX
-    const from = panel.getBoundingClientRect().width
-    this.measure(panel)
-    handle.setPointerCapture(event.pointerId)
-    this.dragging = true
-    document.body.style.cursor = 'col-resize'
-    document.body.classList.add('orden-unselectable')
-    const move = (moved: PointerEvent) => {
-      const moving = (moved.clientX - startX) * this.towards
-      this.pixels = this.clamped(from + moving)
-    }
-    const stop = () => {
-      if (!this.ending) return
-      this.ending = null
-      for (const [type, run] of heard) handle.removeEventListener(type, run)
-      this.dragging = false
-      document.body.style.cursor = ''
-      document.body.classList.remove('orden-unselectable')
-      if (this.pixels !== null) this.keep()
-    }
-    const heard = [
-      ['pointermove', move],
-      ['pointerup', stop],
-      ['pointercancel', stop],
-    ] as const
-    this.ending = stop
-    for (const [type, run] of heard) handle.addEventListener(type, run)
-  }
+  readonly edge = (panel: () => HTMLElement | undefined): Grip => ({
+    cursor: 'col-resize',
+    takes: () => !viewport.touch,
+    lift: ({ clientX }) => {
+      const from = panel()?.getBoundingClientRect().width
+      if (from === undefined) return null
+      const was = this.pixels
+      this.measure(panel())
+      this.dragging = true
+      return {
+        move: (to) => (this.pixels = this.clamped(from + (to.clientX - clientX) * this.towards)),
+        drop: () => {
+          this.dragging = false
+          if (this.pixels !== null) this.keep()
+        },
+        undone: () => {
+          this.dragging = false
+          this.pixels = was
+        },
+      }
+    },
+  })
 }

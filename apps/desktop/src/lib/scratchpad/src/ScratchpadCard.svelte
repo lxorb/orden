@@ -13,7 +13,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { scratchpad } from './pad'
   import { closeScratchpad, padTab, shown, WIDTH } from './is.svelte'
-  import { viewport } from '../../ui-kit/src/api'
+  import { drags, type Grip, viewport } from '../../ui-kit/src/api'
   import { adrift, pressedThrough } from '../../ui-controls/src/api'
 
   const { docked = false }: { docked?: boolean } = $props()
@@ -101,21 +101,24 @@
     event.stopPropagation()
     closeScratchpad()
   }
-  function grab(event: PointerEvent) {
-    if (event.button !== 0) return
-    event.preventDefault()
-    const edge = event.currentTarget as HTMLElement
-    edge.setPointerCapture(event.pointerId)
-    const from = event.clientX
-    const was = shown.width
-    resizing = true
-    const move = (one: PointerEvent) => shown.resize(fit(was - (one.clientX - from)))
-    const done = () => {
-      resizing = false
-      edge.removeEventListener('pointermove', move)
-    }
-    edge.addEventListener('pointermove', move)
-    edge.addEventListener('lostpointercapture', done, { once: true })
+  const edge: Grip = {
+    cursor: 'col-resize',
+    lift(down) {
+      down.preventDefault()
+      const was = shown.width
+      resizing = true
+      const drop = () => {
+        resizing = false
+      }
+      return {
+        move: (to) => shown.resize(fit(was - (to.clientX - down.clientX))),
+        drop,
+        undone() {
+          shown.resize(was)
+          drop()
+        },
+      }
+    },
   }
   function onEdgeKey(event: KeyboardEvent) {
     const step = { ArrowLeft: 16, ArrowRight: -16 }[event.key]
@@ -139,7 +142,7 @@
       aria-valuenow={shown.width}
       tabindex="0"
       title="Drag to resize"
-      onpointerdown={grab}
+      use:drags={edge}
       ondblclick={() => shown.resize(WIDTH)}
       onkeydown={onEdgeKey}
     ></div>

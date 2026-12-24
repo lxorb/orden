@@ -45,7 +45,9 @@ function scrolled() {
   flush()
   const lit = () => strip.classList.contains('is-lit')
   const point = (type: string, x: number, y: number, on: HTMLElement = list) =>
-    on.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }), { pointerId: 1 }))
+    on.dispatchEvent(
+      Object.assign(new MouseEvent(type, { clientX: x, clientY: y, buttons: 1, bubbles: true }), { pointerId: 1 }),
+    )
   return { host, list, bar, strip, thumb, boxes, lit, point }
 }
 describe('an auto-hiding scrollbar under the pointer (lxorb/orden-issues#1930)', () => {
