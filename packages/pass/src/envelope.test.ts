@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { base64 } from './bytes'
 import { blank, contentIn, envelopeIn, newEnvelope, vaultMetaIn } from './envelope'
 import { ITEM_KINDS } from './types'
 
@@ -139,6 +140,12 @@ describe('envelopeIn', () => {
   })
 })
 describe('vaultMetaIn', () => {
+  it('keeps who the roster holds and who was taken out, and drops what is not a signature', () => {
+    const placed = { by: base64(new Uint8Array(65).fill(4)), sig: base64(new Uint8Array(64)), vouch: null }
+    const people = { 'ada@example.com': placed, 'bob@example.com': null, 'cy@example.com': { by: 'x' } }
+    expect(vaultMetaIn({ people })?.people).toEqual({ 'ada@example.com': placed, 'bob@example.com': null })
+    expect(vaultMetaIn({})).not.toHaveProperty('people')
+  })
   it('fills defaults and reads unknown words as the default', () => {
     expect(vaultMetaIn({ name: 'Home', color: 'gold', icon: 'rocket' })).toEqual({
       v: 1,

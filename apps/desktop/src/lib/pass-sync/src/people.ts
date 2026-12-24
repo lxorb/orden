@@ -1,15 +1,9 @@
 import { fingerprintOf } from '@orden/pass/crypto'
 import { isFields, isSignPub, recordIn } from '@orden/pass/shape'
-import { type CheckedSignPub, safetyCodeOf } from '@orden/pass/trust'
+import { type AnyKey, type CheckedKey, safetyCodeOf } from '@orden/pass/trust'
 import type { DeviceRows } from './synced'
 
-export interface PersonKey {
-  pub: string
-  signPub: string | null
-}
-export interface CheckedKey extends PersonKey {
-  signPub: CheckedSignPub | null
-}
+export type PersonKey = AnyKey
 export type Known = 'new' | 'seen' | 'confirmed' | 'changed'
 export interface Person {
   email: string

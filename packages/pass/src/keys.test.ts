@@ -14,6 +14,7 @@ import {
   openVersion,
   openWithPassword,
   openWithRecovery,
+  ownKey,
   recoveryCode,
   recoveryKey,
   sealedRevOf,
@@ -191,7 +192,7 @@ describe('vaults and items', () => {
   it('seals and opens a vault and its key', async () => {
     const pair = await newPair()
     const vaultKey = newKey()
-    const wrapped = await wrapVaultKey(vaultKey, pair.pub, 'v1')
+    const wrapped = await wrapVaultKey(vaultKey, ownKey({ root: newKey(), pair, signer: null }).pub, 'v1')
     expect(await unwrapVaultKey(wrapped, pair, 'v1')).toEqual(vaultKey)
     await expect(unwrapVaultKey(wrapped, pair, 'v2')).rejects.toThrow(WrongSecret)
     await expect(unwrapVaultKey(wrapped, await newPair(), 'v1')).rejects.toThrow(WrongSecret)

@@ -64,6 +64,7 @@ export function metaOf(vault: Vault): VaultMeta {
     ...(vault.mark ? { mark: vault.mark } : {}),
     folders: vault.folders,
     hidePasswordsFromViewers: vault.hidePasswordsFromViewers,
+    ...(vault.people ? { people: vault.people } : {}),
   }
 }
 function itemOf(row: ItemRef & { rev: number }, envelope: Envelope): Item {

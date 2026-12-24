@@ -21,12 +21,16 @@ import { type KdfParams, kdfParamsIn, KdfTooCostly, MOST_KDF_MEMORY, MOST_KDF_PA
 import type { Keyring, PasswordSeal, SignSeal } from './keyring'
 import { jsonIn, recordIn } from './shape'
 import { newSigner, type Signer } from './sign'
+import type { CheckedKey, CheckedPub } from './trust'
 import type { Envelope, VaultMeta } from './types'
 
 export interface Opened {
   root: Uint8Array<ArrayBuffer>
   pair: Pair
   signer: Signer | null
+}
+export function ownKey({ pair, signer }: Opened): CheckedKey {
+  return { pub: pair.pub, signPub: signer?.pub ?? null } as CheckedKey
 }
 export interface Sealing {
   keyVersion: number
@@ -222,7 +226,11 @@ export async function openVault(
   if (meta === null) throw new Error('pass: unreadable vault')
   return meta
 }
-export async function wrapVaultKey(vaultKey: Uint8Array<ArrayBuffer>, pub: string, vaultId: string): Promise<string> {
+export async function wrapVaultKey(
+  vaultKey: Uint8Array<ArrayBuffer>,
+  pub: CheckedPub,
+  vaultId: string,
+): Promise<string> {
   return await wrapTo(vaultKey, pub, 'vault-key', vaultId)
 }
 export async function unwrapVaultKey(wrapped: string, pair: Pair, vaultId: string): Promise<Uint8Array<ArrayBuffer>> {

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { newKey } from '@orden/pass/crypto'
 import { blank } from '@orden/pass/envelope'
-import { newKeyring, sealVault, wrapVaultKey } from '@orden/pass/keys'
+import { newKeyring, sealVault, ownKey, wrapVaultKey } from '@orden/pass/keys'
 import { keyProofOf } from '@orden/pass/trust'
 import type { VaultRow } from '@orden/pass/wire'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -232,7 +232,7 @@ describe('the store under sync', () => {
         deleted: false,
         handovers: [],
         meta: await sealVault(key, vault.id, { ...vault, v: 1 }),
-        key: await wrapVaultKey(key, held.opened.pair.pub, vault.id),
+        key: await wrapVaultKey(key, ownKey(held.opened).pub, vault.id),
         proof: await keyProofOf(signer, vault.id, 2, key, null),
         accepted: box.row.accepted ?? null,
       }

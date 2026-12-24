@@ -436,7 +436,9 @@ export class PassStore {
     if (format === 'csv') {
       return { name, text: exportCsv(own.flatMap(({ items }) => items).map(envelopeOf)) }
     }
-    const json = exportJson(own.map(({ vault, items }) => ({ meta: metaOf(vault), items: items.map(envelopeOf) })))
+    const json = exportJson(
+      own.map(({ vault, items }) => ({ meta: { ...metaOf(vault), people: undefined }, items: items.map(envelopeOf) })),
+    )
     if (format === 'json') return { name, text: json }
     if (!passphrase) throw new Error('pass: a sealed export needs a passphrase')
     return { name, text: await sealExport(json, passphrase, kdf) }

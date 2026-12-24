@@ -1,6 +1,6 @@
 import { newKey } from '@orden/pass/crypto'
 import { vaultMetaIn } from '@orden/pass/envelope'
-import { sealVault, wrapVaultKey, type Opened } from '@orden/pass/keys'
+import { type Opened, ownKey, sealVault, wrapVaultKey } from '@orden/pass/keys'
 import { acceptedOf, keyProofOf } from '@orden/pass/trust'
 import type { VaultMeta } from '@orden/pass/types'
 import type { VaultRow } from './local'
@@ -12,16 +12,14 @@ function vaultMeta(given: Partial<VaultMeta>): VaultMeta {
   if (!meta) throw new Error('pass: unreadable vault')
   return meta
 }
-export async function newVaultRow(
-  { signer, pair: { pub } }: Opened,
-  given: Partial<VaultMeta>,
-  id = newId(),
-): Promise<VaultRow> {
+export async function newVaultRow(opened: Opened, given: Partial<VaultMeta>, id = newId()): Promise<VaultRow> {
+  const { signer } = opened
+  const { pub } = ownKey(opened)
   const key = newKey()
   return {
     id,
     rev: 1,
-    meta: await sealVault(key, id, vaultMeta(given)),
+    meta: await sealVault(key, id, vaultMeta({ ...given, people: {} })),
     key: await wrapVaultKey(key, pub, id),
     keyVersion: FIRST_KEY_VERSION,
     role: 'owner',

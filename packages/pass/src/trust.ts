@@ -3,7 +3,16 @@ import { digestOf, isSignedBy, type Signer, signatureOf, statementOf } from './s
 import type { Accepted, Handover, KeyProof, PersonKey, Pin } from './wire'
 
 declare const checked: unique symbol
-export type CheckedSignPub = string & { readonly [checked]: true }
+export type CheckedPub = string & { readonly [checked]: 'pub' }
+export type CheckedSignPub = string & { readonly [checked]: 'signPub' }
+export interface AnyKey {
+  pub: string
+  signPub: string | null
+}
+export interface CheckedKey extends AnyKey {
+  pub: CheckedPub
+  signPub: CheckedSignPub | null
+}
 async function keyStatement(
   vault: string,
   keyVersion: number,
@@ -14,6 +23,8 @@ async function keyStatement(
 }
 const vouchStatement = (vault: string, manager: string) => statementOf('vouch', vault, manager)
 const handoverStatement = (vault: string, to: string) => statementOf('handover', vault, to)
+const placedStatement = (vault: string, email: string, key: AnyKey) =>
+  statementOf('member', vault, email, key.pub, key.signPub ?? '')
 const acceptedStatement = (vault: string, owner: string) => statementOf('accepted', vault, owner)
 export async function keyProofOf(
   signer: Signer,
@@ -28,6 +39,25 @@ export async function keyProofOf(
 export async function vouchFor(owner: Signer, vault: string, manager: CheckedSignPub): Promise<string> {
   return await signatureOf(owner, vouchStatement(vault, manager))
 }
+export async function placedBy(
+  signer: Signer,
+  vault: string,
+  email: string,
+  key: CheckedKey,
+  vouch: string | null,
+): Promise<KeyProof> {
+  return { by: signer.pub, sig: await signatureOf(signer, placedStatement(vault, email, key)), vouch }
+}
+export async function placedKey(
+  vault: string,
+  email: string,
+  key: AnyKey,
+  placed: KeyProof | null | undefined,
+  owners: readonly string[],
+): Promise<CheckedKey | null> {
+  if (!placed || !(await isSignedBy(placed.by, placedStatement(vault, email, key), placed.sig))) return null
+  return (await isVouched(vault, placed.by, placed.vouch, owners)) ? (key as CheckedKey) : null
+}
 export async function handoverTo(owner: Signer, vault: string, to: CheckedSignPub): Promise<Handover> {
   return { to, sig: await signatureOf(owner, handoverStatement(vault, to)) }
 }
@@ -40,12 +70,12 @@ export async function pinnedOwnerOf(me: string, vault: string, accepted: Accepte
   return mine ? accepted.owner : null
 }
 export async function ownersFrom(vault: string, pinned: string, handovers: readonly Handover[]): Promise<string[]> {
-  const owners = [pinned]
+  let owners = [pinned]
   let owner = pinned
   for (const one of handovers) {
     if (!(await isSignedBy(owner, handoverStatement(vault, one.to), one.sig))) continue
     owner = one.to
-    if (!owners.includes(owner)) owners.push(owner)
+    owners = [...owners.filter((had) => had !== one.to), one.to]
   }
   return owners
 }

@@ -239,6 +239,27 @@ describe('a new key made by somebody other than the owner', () => {
   })
 })
 describe('the key Pass wraps a vault’s key to', () => {
+  test('is the one the vault’s roster holds, and the owner’s device fills in a roster an older app dropped', async () => {
+    const { a, vault, id } = await flow.family()
+    const b = await flow.joined(a, vault, bob, 'editor')
+    const c = await flow.joined(a, vault, cy, 'manager')
+    const renewedBy = async (device: Device, who: Person) => {
+      expect(await flow.synced(device, who)).toBe('synced')
+      device.held!.vaults.get(vault)!.row.renew = true
+      return await k.keysRenewed(flow.sharing(device, who))
+    }
+    expect(await renewedBy(c, cy)).toBe(true)
+    expect(await flow.synced(a, ada)).toBe('synced')
+    const { key, row, vault: shown } = a.held!.vaults.get(vault)!
+    const older = await k.sealVault(key, vault, { ...shown, people: undefined })
+    asTheAccount(`update pass_vaults set meta = ?, rev = ?, seq = ${SEQ} where id = ?`, older, row.rev + 1, vault)
+    expect(await renewedBy(c, cy)).toBe(false)
+    expect(await renewedBy(a, ada)).toBe(true)
+    expect(await renewedBy(c, cy)).toBe(true)
+    expect(await flow.synced(b, bob)).toBe('synced')
+    expect(b.held!.vaults.get(vault)!.row.keyVersion).toBe(4)
+    expect(content(b, id).title).toBe('Bank')
+  })
   test('is never one the account swapped in, and one this device knew may not change', async () => {
     const { a, vault } = await flow.family()
     const b = await flow.deviceOf(bob)

@@ -186,6 +186,12 @@ export interface Folder {
   parent: string | null
   mark?: string | undefined
 }
+export interface KeyProof {
+  by: string
+  sig: string
+  vouch: string | null
+}
+export type Roster = Record<string, KeyProof | null>
 export interface VaultMeta {
   v: 1
   name: string
@@ -195,6 +201,7 @@ export interface VaultMeta {
   mark?: string | undefined
   folders: Folder[]
   hidePasswordsFromViewers: boolean
+  people?: Roster | undefined
 }
 export const ROLES = ['viewer', 'editor', 'manager', 'owner'] as const
 export type Role = (typeof ROLES)[number]

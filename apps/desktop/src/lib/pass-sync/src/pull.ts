@@ -87,7 +87,8 @@ export async function mergedMeta(
   const their = await openedMeta(theirs.key, row.id, theirs.meta)
   if (!their) return null
   const was = base ? await openedMeta(key, row.id, base.meta) : null
-  return await sealVault(theirs.key, row.id, mergedFields(was, metaOf(vault), their))
+  const merged = mergedFields(was, metaOf(vault), their)
+  return await sealVault(theirs.key, row.id, { ...merged, people: their.people })
 }
 async function goneVaults(
   { world, held, change }: Applying,

@@ -3,17 +3,21 @@ import { newKey, newPair } from './crypto'
 import { isSignedBy, newSigner, type Signer, signatureOf, statementOf } from './sign'
 import {
   acceptedOf,
+  type AnyKey,
+  type CheckedKey,
   type CheckedSignPub,
   handoverTo,
   invitedOwnerOf,
   isProven,
+  placedBy,
+  placedKey,
   keyProofOf,
   ownersFrom,
   pinnedOwnerOf,
   safetyCodeOf,
   vouchFor,
 } from './trust'
-import { acceptedIn, handoversIn, keyProofIn, personKeyIn, pinIn } from './wire'
+import { acceptedIn, handoversIn, type KeyProof, keyProofIn, personKeyIn, pinIn } from './wire'
 
 const checked = (signer: Signer) => signer.pub as CheckedSignPub
 describe('signatures', () => {
@@ -64,6 +68,25 @@ describe('a vault key’s proof', () => {
     expect(await isProven('v1', 2, key, await keyProofOf(manager, 'v1', 2, key, self), [owner.pub])).toBe(false)
   })
 })
+describe('a place in a vault’s roster', () => {
+  it('holds for that vault, address and both keys, when the owner or a manager of theirs gave it', async () => {
+    const [owner, manager, bob, other] = await Promise.all([newSigner(), newSigner(), newSigner(), newSigner()])
+    const key = { pub: (await newPair()).pub, signPub: bob.pub } as CheckedKey
+    const place = await placedBy(owner, 'v1', 'bob@example.com', key, null)
+    const held = (vault: string, email: string, of: AnyKey, given: KeyProof | null = place) =>
+      placedKey(vault, email, of, given, [owner.pub])
+    expect(await held('v1', 'bob@example.com', key)).toEqual(key)
+    expect(await held('v2', 'bob@example.com', key)).toBeNull()
+    expect(await held('v1', 'eve@example.com', key)).toBeNull()
+    expect(await held('v1', 'bob@example.com', { ...key, signPub: other.pub })).toBeNull()
+    expect(await held('v1', 'bob@example.com', { ...key, pub: (await newPair()).pub })).toBeNull()
+    expect(await held('v1', 'bob@example.com', key, null)).toBeNull()
+    const vouch = await vouchFor(owner, 'v1', checked(manager))
+    const byManager = (vouched: string | null) => placedBy(manager, 'v1', 'bob@example.com', key, vouched)
+    expect(await held('v1', 'bob@example.com', key, await byManager(vouch))).toEqual(key)
+    expect(await held('v1', 'bob@example.com', key, await byManager(null))).toBeNull()
+  })
+})
 describe('owners', () => {
   it('follow the hand-overs each owner signed, from the one pinned', async () => {
     const ada = await newSigner()
@@ -74,6 +97,8 @@ describe('owners', () => {
     expect(handoversIn(JSON.parse(JSON.stringify([toBob, toCy])))).toEqual([toBob, toCy])
     expect(await ownersFrom('v1', ada.pub, [toBob, toCy])).toEqual([ada.pub, bob.pub, cy.pub])
     expect(await ownersFrom('v1', bob.pub, [toBob, toCy])).toEqual([bob.pub, cy.pub])
+    const back = await handoverTo(bob, 'v1', checked(ada))
+    expect(await ownersFrom('v1', ada.pub, [toBob, back])).toEqual([bob.pub, ada.pub])
     expect(await ownersFrom('v2', ada.pub, [toBob])).toEqual([ada.pub])
     const injected = { to: cy.pub, sig: (await handoverTo(cy, 'v1', checked(cy))).sig }
     expect(await ownersFrom('v1', ada.pub, [injected])).toEqual([ada.pub])

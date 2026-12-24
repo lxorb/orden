@@ -1,6 +1,6 @@
 import { type Keyring, keyringIn } from './keyring'
 import { BASE64, type Fields, isCount, isSignature, isSignPub, recordIn } from './shape'
-import { ROLES, type Role } from './types'
+import { type KeyProof, ROLES, type Role } from './types'
 
 export { isCount } from './shape'
 export const MOST_VAULTS = 50
@@ -23,11 +23,7 @@ export const LONGEST_NAME = 200
 export const MOST_HANDOVERS = 50
 const MEMBER_STATES = ['pending', 'active', 'confirm'] as const
 export type MemberState = (typeof MEMBER_STATES)[number]
-export interface KeyProof {
-  by: string
-  sig: string
-  vouch: string | null
-}
+export type { KeyProof } from './types'
 export interface Handover {
   to: string
   sig: string

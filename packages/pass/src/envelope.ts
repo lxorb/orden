@@ -18,10 +18,12 @@ import {
   type IdentityKey,
   type ItemKind,
   type Passkey,
+  type Roster,
   type Section,
   type VaultMeta,
   type Website,
 } from './types'
+import { keyProofIn } from './wire'
 
 class Malformed extends Error {}
 const IDENTITY_KEYS: readonly IdentityKey[] = Object.values(IDENTITY_FIELDS).flat()
@@ -238,6 +240,14 @@ function folderOf(value: unknown): Folder {
     ...markOf(raw),
   }
 }
+function peopleOf(raw: Raw): { people?: Roster } {
+  if (raw.people === undefined) return {}
+  const people = Object.entries(recordOf(raw.people)).flatMap(([email, one]) => {
+    const placed = keyProofIn(one)
+    return placed || one === null ? [[email, placed] as const] : []
+  })
+  return { people: Object.fromEntries(people) }
+}
 function vaultMetaOf(value: unknown): VaultMeta {
   const raw = recordOf(value)
   return {
@@ -249,6 +259,7 @@ function vaultMetaOf(value: unknown): VaultMeta {
     ...markOf(raw),
     folders: listOf(raw, 'folders', folderOf),
     hidePasswordsFromViewers: flagOf(raw, 'hidePasswordsFromViewers', false),
+    ...peopleOf(raw),
   }
 }
 function orNull<T>(read: (value: unknown) => T, value: unknown): T | null {

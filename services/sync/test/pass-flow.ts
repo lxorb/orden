@@ -18,7 +18,8 @@ interface VersionRow {
 }
 interface HeldVault {
   key: Uint8Array<ArrayBuffer>
-  row: { keyVersion: number; role: Role }
+  row: { keyVersion: number; rev: number; role: Role; renew?: boolean }
+  vault: Vault
 }
 interface Held {
   opened: { pair: { pub: string; priv: JsonWebKey }; signer: Signer | null }

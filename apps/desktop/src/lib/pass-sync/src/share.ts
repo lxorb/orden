@@ -1,9 +1,10 @@
 import { newKey } from '@orden/pass/crypto'
-import { openVault, sealItem, sealVault, unwrapVaultKey, wrapVaultKey } from '@orden/pass/keys'
+import { openVault, ownKey, sealItem, sealVault, unwrapVaultKey, wrapVaultKey } from '@orden/pass/keys'
 import { recordIn } from '@orden/pass/shape'
 import type { Signer } from '@orden/pass/sign'
 import {
   acceptedOf,
+  type CheckedKey,
   type CheckedSignPub,
   handoverTo,
   invitedOwnerOf,
@@ -11,9 +12,11 @@ import {
   isVouched,
   keyProofOf,
   pinnedOwnerOf,
+  placedBy,
+  placedKey,
   vouchFor,
 } from '@orden/pass/trust'
-import type { Role, VaultMeta } from '@orden/pass/types'
+import type { Role, Roster, VaultMeta } from '@orden/pass/types'
 import type { Invite, ItemRow as WireItem, Member, MemberState, VaultRow as WireVault } from '@orden/pass/wire'
 import { vaultRowIn } from '@orden/pass/wire'
 import { passing } from '../../platform/src/api'
@@ -23,9 +26,9 @@ import { checkedKey, PersonChanged, personOf, seenPerson } from './people'
 import { heldVault, openedRow, type Held, type HeldVault } from './rows'
 import { refusalOf, type Resealed, type Rotation, type ShareApi } from './share-api'
 import { mayManage } from './share-rules'
-import { STALE } from './sync'
+import { Refused, STALE } from './sync'
 import { vaultBaseOf, type DeviceRows } from './synced'
-import { ownersOf } from './vault-trust'
+import { ownersOf, vaultDistrust } from './vault-trust'
 
 export interface Sharing {
   api: ShareApi
@@ -48,6 +51,10 @@ class NotTrusted extends Error {
     super(message)
     this.name = 'NotTrusted'
   }
+}
+function untrusted(error: unknown): null {
+  if (error instanceof NotTrusted) return null
+  throw error
 }
 export function emailOf(email: string): string {
   return email.trim().toLowerCase()
@@ -101,6 +108,54 @@ async function vouchGiven(
   const signPub = await theirs()
   return signPub ? await vouchFor(signer, vault, signPub) : null
 }
+async function wholeRoster(
+  sharing: Sharing,
+  vault: string,
+  owners: readonly string[],
+  members: readonly Member[],
+  people: Roster | undefined,
+): Promise<Roster | null> {
+  const signer = signerOf(sharing.held)
+  if (people === undefined && owners.at(-1) !== signer.pub) return null
+  const vouch = await vouchOf(sharing, vault, owners, members)
+  const whole = { ...people }
+  const mine = ownKey(sharing.held.opened)
+  if (!(await placedKey(vault, sharing.email, mine, whole[sharing.email], owners))) {
+    whole[sharing.email] = await placedBy(signer, vault, sharing.email, mine, vouch)
+  }
+  if (people !== undefined) return whole
+  for (const member of members) {
+    const key = member.email === sharing.email ? null : keyOf(member)
+    const checked = key && (await checkedKey(sharing.rows, member.email, key).catch(() => null))
+    if (checked) whole[member.email] = await placedBy(signer, vault, member.email, checked, vouch)
+  }
+  return whole
+}
+async function rostered(
+  sharing: Sharing,
+  vault: string,
+  given: { email: string; key: CheckedKey | null } | null,
+): Promise<KeyAt | null> {
+  const owners = await ownersHeld(sharing, vault)
+  const members = await sharing.api.members(vault)
+  const vouch = await vouchOf(sharing, vault, owners, members)
+  const placed = given?.key ? await placedBy(signerOf(sharing.held), vault, given.email, given.key, vouch) : null
+  let from = await startOf(sharing, vault)
+  for (let tries = 0; tries < TRIES; tries++) {
+    const now = await openVault(from.key, vault, from.meta)
+    const whole = await wholeRoster(sharing, vault, owners, members, now.people)
+    if (whole === null) return null
+    const people = { ...whole, ...(given && { [given.email]: placed }) }
+    if (JSON.stringify(people) === JSON.stringify(now.people)) return null
+    const meta = await sealVault(from.key, vault, { ...now, people })
+    const answer = await sharing.api.putVault(vault, { rev: from.rev, meta })
+    if (answer.ok) return { ...from, rev: answer.value.rev, meta }
+    const current = answer.error === STALE ? vaultRowIn(answer.current) : null
+    if (current?.keyVersion !== from.keyVersion) throw new Refused(answer.status, answer.error)
+    from = { ...from, rev: current.rev, meta: current.meta }
+  }
+  throw new Error('pass: the vault kept changing while its members were written')
+}
 export async function invitedState(
   sharing: Sharing,
   vault: string,
@@ -112,6 +167,7 @@ export async function invitedState(
   const owners = await ownersHeld(sharing, vault)
   const mine = await vouchOf(sharing, vault, owners, await sharing.api.members(vault))
   const key = person.key && (await checkedKey(sharing.rows, person.email, person.key))
+  if (key !== null) await rostered(sharing, vault, { email: person.email, key })
   return await sharing.api.invite(vault, {
     email: person.email,
     role,
@@ -137,6 +193,7 @@ export async function confirmedMember(sharing: Sharing, vault: string, person: P
   const key = person.key && (await checkedKey(sharing.rows, person.email, person.key))
   if (key === null) throw new Error(UNCHECKED)
   if (member.pub !== key.pub) throw new PersonChanged(person.email)
+  await rostered(sharing, vault, { email: person.email, key })
   const vouch = await vouchGiven(sharing, vault, role, () => key.signPub)
   if (vouch !== null) await sharing.api.setRole(vault, person.email, 'manager', vouch)
   const wrapped = await wrapVaultKey(box.key, key.pub, vault)
@@ -191,8 +248,13 @@ async function startOf(sharing: Sharing, vault: string): Promise<KeyAt> {
 }
 async function startFrom(sharing: Sharing, current: WireVault): Promise<KeyAt> {
   if (current.key === null || current.deleted) throw new Error('pass: no such vault')
+  const key = await unwrapVaultKey(current.key, sharing.held.opened.pair, current.id)
+  const box = heldVault(sharing.held, current.id)
+  if (await vaultDistrust(signerOf(sharing.held).pub, current, key, box.row, box.key)) {
+    throw new NotTrusted('pass: the vault’s new key is not signed by its owner')
+  }
   return {
-    key: await unwrapVaultKey(current.key, sharing.held.opened.pair, current.id),
+    key,
     rev: current.rev,
     keyVersion: current.keyVersion,
     meta: current.meta,
@@ -203,14 +265,13 @@ async function wrappedToEveryone(
   vault: string,
   members: readonly Member[],
   owners: readonly string[],
+  people: Roster,
   next: Uint8Array<ArrayBuffer>,
-  gone: string,
-): Promise<Record<string, string>> {
+): Promise<Record<string, string> | null> {
   const keys: Record<string, string> = {}
   for (const member of members) {
-    if (emailOf(member.email) === gone) continue
     if (member.email === sharing.email) {
-      keys[member.email] = await wrapVaultKey(next, sharing.held.opened.pair.pub, vault)
+      keys[member.email] = await wrapVaultKey(next, ownKey(sharing.held.opened).pub, vault)
       continue
     }
     if (member.state === 'confirm') continue
@@ -219,12 +280,9 @@ async function wrappedToEveryone(
       if (member.state === 'pending') continue
       throw new Error('pass: a member has no key to share with')
     }
-    if ((await seenPerson(sharing.rows, member.email, key)) === 'changed') {
-      const owning = member.role === 'owner' || (key.signPub !== null && owners.includes(key.signPub))
-      if (owning) throw new PersonChanged(member.email)
-      continue
-    }
-    keys[member.email] = await wrapVaultKey(next, key.pub, vault)
+    const placed = await placedKey(vault, member.email, key, people[member.email], owners)
+    if (placed) keys[member.email] = await wrapVaultKey(next, placed.pub, vault)
+    else if (member.role === 'owner') return null
   }
   return keys
 }
@@ -242,36 +300,45 @@ async function renewedItem(
   const { key, body } = await sealItem(to, row.vault, row.id, envelope, at, itemKey)
   return { key, body, rev: row.rev }
 }
-async function rotationOf(sharing: Sharing, vault: string, from: KeyAt, gone: string): Promise<Rotation> {
+async function rotationOf(sharing: Sharing, vault: string, from: KeyAt, gone: string): Promise<Rotation | null> {
   const [members, rows] = await Promise.all([sharing.api.members(vault), sharing.api.allVaultItems(vault)])
   const owners = await ownersHeld(sharing, vault)
   const vouch = await vouchOf(sharing, vault, owners, members)
+  const now = await openVault(from.key, vault, from.meta)
+  const left = members.filter((one) => emailOf(one.email) !== gone)
+  const here = new Set(left.map((one) => one.email))
+  const whole = await wholeRoster(sharing, vault, owners, left, now.people)
+  if (whole === null) return null
+  const people = Object.fromEntries(Object.entries(whole).map(([email, one]) => [email, here.has(email) ? one : null]))
   const next = newKey()
+  const wrapped = await wrappedToEveryone(sharing, vault, left, owners, people, next)
+  if (wrapped === null) return null
   const keyVersion = from.keyVersion + 1
   const items: Record<string, Resealed> = {}
   for (const row of rows) if (!row.deleted) items[row.id] = await renewedItem(row, from.key, next, keyVersion)
   return {
     rev: from.rev,
     keyVersion,
-    meta: await sealVault(next, vault, await openVault(from.key, vault, from.meta)),
-    members: await wrappedToEveryone(sharing, vault, members, owners, next, gone),
+    meta: await sealVault(next, vault, { ...now, people }),
+    members: wrapped,
     items,
     proof: await keyProofOf(signerOf(sharing.held), vault, keyVersion, next, vouch),
   }
 }
-async function renewedKey(sharing: Sharing, vault: string, gone: string): Promise<void> {
-  let from = await startOf(sharing, vault)
+async function renewedKey(sharing: Sharing, vault: string, gone: string, at: KeyAt | null = null): Promise<boolean> {
+  let from = at ?? (await startOf(sharing, vault))
   for (let tries = 0; tries < TRIES; tries++) {
     try {
-      await sharing.api.rotate(vault, await rotationOf(sharing, vault, from, gone))
-      return
+      const rotation = await rotationOf(sharing, vault, from, gone)
+      if (rotation !== null) await sharing.api.rotate(vault, rotation)
+      return rotation !== null
     } catch (error) {
       const said = refusalOf(error)
       if (said?.error === NOT_EVERYONE) continue
       if (said?.error !== STALE) throw error
       const current = vaultRowIn(recordIn(said.body)?.current)
       if (current === null) throw error
-      if (current.keyVersion > from.keyVersion && !current.renew) return
+      if (current.keyVersion > from.keyVersion && !current.renew) return true
       from = await startFrom(sharing, current)
     }
   }
@@ -279,14 +346,13 @@ async function renewedKey(sharing: Sharing, vault: string, gone: string): Promis
 }
 export async function removedMember(sharing: Sharing, vault: string, email: string): Promise<void> {
   const gone = emailOf(email)
-  const owners = await ownersHeld(sharing, vault)
-  await vouchOf(sharing, vault, owners, await sharing.api.members(vault))
+  const at = await rostered(sharing, vault, { email: gone, key: null })
   try {
     await sharing.api.removeMember(vault, gone)
   } catch (error) {
     if (refusalOf(error)?.error !== 'no such member') throw error
   }
-  await renewedKey(sharing, vault, gone)
+  await renewedKey(sharing, vault, gone, at)
 }
 async function ownerOfMembers(sharing: Sharing, vault: string): Promise<string | null> {
   const owner = (await sharing.api.members(vault)).find((one) => one.role === 'owner')
@@ -324,6 +390,9 @@ export async function trustBackfilled(sharing: Sharing): Promise<Backfilled> {
     if (box.row.pending) continue
     try {
       if (await backfilledVault(sharing, vault, box)) done.changed = true
+      if (box.vault.shared && mayManage(box.vault) && (await rostered(sharing, vault, null).catch(untrusted))) {
+        done.changed = true
+      }
     } catch {
       done.whole = false
     }
@@ -343,8 +412,8 @@ export async function keysRenewed(sharing: Sharing): Promise<boolean> {
     const inside = items.map((one) => `${one.id} ${String(one.rev)}`).join()
     if (stuck.get(box) === inside) continue
     try {
-      await renewedKey(sharing, vault, '')
-      renewed = true
+      if (await renewedKey(sharing, vault, '')) renewed = true
+      else stuck.set(box, inside)
     } catch (error) {
       if (!willPass(error)) stuck.set(box, inside)
     }
