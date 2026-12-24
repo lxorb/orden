@@ -164,6 +164,8 @@ def two_accounts_one_name(browser) -> None:
 def a_picture_before_its_upload(browser) -> None:
     token = person("pictures")
     page = WORKER.page(browser, token, service_workers="block", **kit.DESK)
+    here = "window.ordenApp.workspace.activeSpace?.root ?? ''"
+    wait_for(page, f"window.ordenApp.sync.remoteIdFor({here})", "the account's space in front")
     note = Note(DRIVE, page, "Here:\n\n§")
     held, failing = [], False
 
