@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
 import { seeded } from './dice'
+import { memoryStorage } from './storage'
 
 const disk = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(disk))

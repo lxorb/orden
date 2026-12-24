@@ -197,6 +197,9 @@ export class OnlineSource implements Source {
       case 'hold':
         said({ held: null })
         return
+      case 'shell':
+      case 'took':
+      case 'back':
       case 'people':
       case 'typed':
         return

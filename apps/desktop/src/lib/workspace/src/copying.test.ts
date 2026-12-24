@@ -56,7 +56,7 @@ const { startup } = await import('../../launch/src/api')
 void startup.shown()
 const { ItemMetaStore } = await import('../../space-kept/src/api')
 const { Protection } = await import('../../protect/src/protection.svelte')
-const meta = new ItemMetaStore((path) => (path?.startsWith('/t/') ? '/t' : '/s'))
+const meta = new ItemMetaStore((path) => (path.startsWith('/t/') ? '/t' : '/s'))
 const entry = (path: string, children: Entry[] = []): Entry => ({
   name: path.replace(/^.*\//, ''),
   path,
