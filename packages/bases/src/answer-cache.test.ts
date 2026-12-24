@@ -9,7 +9,9 @@ const rows = Array.from({ length: 8 }, (_, at) =>
   noteRow(`n${at}.md`, { due: `2026-10-0${at + 1}`, a: link('One'), b: link(at % 2 ? 'Two' : 'one'), n: at }),
 )
 const baseOf = (filter: string) =>
-  readBase(`formulas:\n  f: '${filter}'\nviews:\n  - type: table\n    name: T\n    filters: formula.f\n    order: [formula.f]\n`)
+  readBase(
+    `formulas:\n  f: '${filter}'\nviews:\n  - type: table\n    name: T\n    filters: formula.f\n    order: [formula.f]\n`,
+  )
 const resolvesTo =
   (path: string) =>
   (target: string): string =>
@@ -44,8 +46,7 @@ describe('what a view keeps between answers', () => {
     'this.n == n',
   ])('%s answers as a view that kept nothing does', (filter) => {
     const view = compileView(baseOf(filter))
-    for (const context of CONTEXTS)
-      expect(view.answer(rows, context)).toEqual(compileView(baseOf(filter)).answer(rows, context))
+    for (const context of CONTEXTS) expect(view(rows, context)).toEqual(compileView(baseOf(filter))(rows, context))
   })
   test('a view of the day keeps its rows while only the clock moves', () => {
     let reads = 0
@@ -59,10 +60,10 @@ describe('what a view keeps between answers', () => {
         }),
     )
     const view = compileView(baseOf('due <= today()'))
-    view.answer(counted, contextAt())
+    view(counted, contextAt())
     expect(reads).toBeGreaterThan(0)
     reads = 0
-    view.answer(counted, contextAt({ now: '2026-10-04T10:01:00' }))
+    view(counted, contextAt({ now: '2026-10-04T10:01:00' }))
     expect(reads).toBe(0)
   })
 })

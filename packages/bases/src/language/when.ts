@@ -1,15 +1,16 @@
-import { addDays, addMonths, civil, isoOf, todayOf, weekday } from '../dates'
+import { addDays, addMonths, civil, isoOf, pad, todayOf, weekday } from '../dates'
 import type { Rule } from '../recurrence'
 import type { Grammar } from './grammar'
 import { bare, longestAt, type Word } from './words'
 
 export interface Clock {
   today: string
-  minutes: number
+  time: string
 }
+const timeOf = (hours: number, minutes: number) => `${pad(hours)}:${pad(minutes)}`
 export const clockOf = (now: Date): Clock => ({
   today: todayOf(now),
-  minutes: now.getHours() * 60 + now.getMinutes(),
+  time: timeOf(now.getHours(), now.getMinutes()),
 })
 interface SaidDay {
   end: number
@@ -20,42 +21,23 @@ interface SaidTime {
   time: string
   guessed?: boolean
 }
-const pad = (value: number) => String(value).padStart(2, '0')
-const timeOf = (hours: number, minutes: number) => `${pad(hours)}:${pad(minutes)}`
 function weekdayFrom(today: string, day: number, fromToday: boolean): string {
   const ahead = (day - weekday(today) + 7) % 7
   return addDays(today, ahead === 0 && !fromToday ? 7 : ahead)
 }
+const monthStart = (today: string, ahead: number) => addMonths(`${today.slice(0, 8)}01`, ahead)
+const YEARS_TO_LEAP = 8
 function comingDate(today: string, month: number, day: number, year?: number): string | null {
-  const thisYear = Number(today.slice(0, 4))
-  const iso = isoOf(year ?? thisYear, month, day)
-  if (!civil(iso)) {
-    if (year !== undefined || month !== 2 || day !== 29) return null
-    for (let next = thisYear + 1; next < thisYear + 8; next++) {
-      if (civil(isoOf(next, 2, 29))) return isoOf(next, 2, 29)
-    }
-    return null
+  const from = year ?? Number(today.slice(0, 4))
+  for (let next = from; next <= (year ?? from + YEARS_TO_LEAP); next++) {
+    const iso = isoOf(next, month, day)
+    if (civil(iso) && (year !== undefined || iso >= today)) return iso
   }
-  if (year === undefined && iso < today) return comingDate(today, month, day, thisYear + 1)
-  return iso
+  return null
 }
-const yearOf = (text: string): number | undefined => {
-  if (!/^\d{2}(?:\d{2})?$/.test(text)) return undefined
-  const year = Number(text)
-  return year < 100 ? 2000 + year : year
-}
-const fullYear = (word: Word | undefined): number | undefined =>
-  /^\d{4}$/.test(word?.key ?? '') ? Number(word?.key) : undefined
-function countOf(word: Word | undefined, g: Grammar): number | null {
+function countOf(word: Word | undefined, g: Grammar): number | undefined {
   const key = bare(word)
-  if (/^\d{1,3}$/.test(key)) return Number(key)
-  return g.numbers.get(key) ?? null
-}
-function dayOfMonth(word: Word | undefined, g: Grammar): number | null {
-  const key = word?.key ?? ''
-  const written = g.ordinal.exec(key)?.[1] ?? (/^\d{1,2}$/.test(key) ? key : null)
-  const day = written === null ? NaN : Number(written)
-  return day >= 1 && day <= 31 ? day : null
+  return /^\d{1,3}$/.test(key) ? Number(key) : g.numbers.get(key)
 }
 const AFTER: Record<Rule['unit'], (today: string, count: number) => string> = {
   day: addDays,
@@ -67,118 +49,96 @@ export function dayAt(words: readonly Word[], at: number, g: Grammar, clock: Clo
   const { today } = clock
   const key = bare(words[at])
   if (key === '') return null
-  if (g.today.includes(key)) return { end: at + 1, day: today }
-  if (g.tomorrow.includes(key)) return { end: at + 1, day: addDays(today, 1) }
-  if (g.yesterday.includes(key)) return { end: at + 1, day: addDays(today, -1) }
+  const said = (count: number, day: string): SaidDay => ({ end: at + count, day })
+  const saturday = weekdayFrom(today, 6, true)
+  if (g.today.includes(key)) return said(1, today)
+  if (g.tomorrow.includes(key)) return said(1, addDays(today, 1))
+  if (g.yesterday.includes(key)) return said(1, addDays(today, -1))
   const dayAfter = longestAt(words, at, g.dayAfter)
-  if (dayAfter) return { end: at + dayAfter, day: addDays(today, 2) }
+  if (dayAfter) return said(dayAfter, addDays(today, 2))
   const monthEnd = longestAt(words, at, g.endOfMonth)
-  if (monthEnd) return { end: at + monthEnd, day: addDays(addMonths(today.slice(0, 8) + '01', 1), -1) }
+  if (monthEnd) return said(monthEnd, addDays(monthStart(today, 1), -1))
   const weekend = longestAt(words, at, g.weekend)
-  if (weekend) {
-    const now = weekday(today)
-    return { end: at + weekend, day: now === 6 || now === 0 ? today : weekdayFrom(today, 6, true) }
-  }
+  if (weekend) return said(weekend, weekday(today) === 0 ? today : saturday)
   const next = bare(words[at + 1])
   if (g.next.has(key) || g.coming.has(key)) {
     const day = g.weekdays.get(next)
-    if (day !== undefined) return { end: at + 2, day: weekdayFrom(today, day, g.coming.has(key)) }
+    if (day !== undefined) return said(2, weekdayFrom(today, day, g.coming.has(key)))
     if (!g.next.has(key)) return null
-    if (g.week.has(next)) return { end: at + 2, day: weekdayFrom(today, 1, false) }
-    if (g.weekends.has(next)) {
-      const coming = weekdayFrom(today, 6, true)
-      return { end: at + 2, day: weekday(today) === 0 ? coming : addDays(coming, 7) }
-    }
-    if (g.month.has(next)) return { end: at + 2, day: addMonths(`${today.slice(0, 8)}01`, 1) }
-    if (g.year.has(next)) return { end: at + 2, day: `${Number(today.slice(0, 4)) + 1}-01-01` }
-    return null
+    if (g.week.has(next)) return said(2, weekdayFrom(today, 1, false))
+    if (g.weekends.has(next)) return said(2, weekday(today) === 0 ? saturday : addDays(saturday, 7))
+    if (g.month.has(next)) return said(2, monthStart(today, 1))
+    return g.year.has(next) ? said(2, `${Number(today.slice(0, 4)) + 1}-01-01`) : null
   }
   const day = g.weekdays.get(key)
   if (day !== undefined && (free || !g.shortDays.has(key) || g.context.has(bare(words[at - 1])))) {
-    if (g.next.has(next) && g.week.has(bare(words[at + 2]))) {
-      return { end: at + 3, day: addDays(weekdayFrom(today, 1, false), (day + 6) % 7) }
-    }
-    return { end: at + 1, day: weekdayFrom(today, day, true) }
+    if (g.next.has(next) && g.week.has(bare(words[at + 2])))
+      return said(3, addDays(weekdayFrom(today, 1, false), (day + 6) % 7))
+    return said(1, weekdayFrom(today, day, true))
   }
   if (g.within.has(key)) {
     const count = countOf(words[at + 1], g)
     const unit = g.units.get(bare(words[at + 2]))
-    return count !== null && unit ? { end: at + 3, day: AFTER[unit](today, count) } : null
+    return count !== undefined && unit ? said(3, AFTER[unit](today, count)) : null
   }
   return writtenDate(words, at, g, today)
 }
 function writtenDate(words: readonly Word[], at: number, g: Grammar, today: string): SaidDay | null {
   const key = words[at]?.key ?? ''
   if (civil(key)) return { end: at + 1, day: key }
-  const slashed = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(key)
-  const dotted = /^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})?$/.exec(key)
-  const numeric = slashed ?? dotted
+  const numeric = /^(\d{1,2})(?:\/(\d{1,2})(?:\/(\d{2}|\d{4}))?|\.(\d{1,2})\.(\d{2}|\d{4})?)$/.exec(key)
   if (numeric) {
-    const first = Number(numeric[1])
-    const second = Number(numeric[2])
-    const [day, month] = slashed && g.monthFirst ? [second, first] : [first, second]
-    const date = comingDate(today, month, day, yearOf(numeric[3] ?? ''))
-    return date ? { end: at + 1, day: date } : null
+    const [first, second] = [Number(numeric[1]), Number(numeric[2] ?? numeric[4])]
+    const [day, month] = numeric[2] && g.monthFirst ? [second, first] : [first, second]
+    const year = Number(numeric[3] ?? numeric[5] ?? NaN)
+    const date = comingDate(today, month, day, year < 100 ? 2000 + year : year || undefined)
+    return date === null ? null : { end: at + 1, day: date }
   }
   const named = g.months.get(bare(words[at]))
   const of = named === undefined && bare(words[at + 1]) === 'of' ? 1 : 0
   const month = named ?? g.months.get(bare(words[at + 1 + of]))
-  const day = dayOfMonth(words[named === undefined ? at : at + 1], g)
-  if (day === null || month === undefined) return null
+  const dayWord = words[named === undefined ? at : at + 1]?.key ?? ''
+  const day = Number(g.ordinal.exec(dayWord)?.[1] ?? (/^\d{1,2}$/.test(dayWord) ? dayWord : 0))
+  if (day < 1 || month === undefined) return null
   const end = at + 2 + of
-  const year = fullYear(words[end])
+  const year = /^\d{4}$/.test(words[end]?.key ?? '') ? Number(words[end]?.key) : undefined
   const date = comingDate(today, month, day, year)
-  return date ? { end: year ? end + 1 : end, day: date } : null
+  return date === null ? null : { end: year ? end + 1 : end, day: date }
 }
+const CLOCK = /^(\d{1,2})(?:([:.])(\d{2}))?(a\.?m\.?|p\.?m\.?)?$/
 function timeAt(words: readonly Word[], at: number, g: Grammar, asked: boolean): SaidTime | null {
-  const word = words[at]
-  const key = word?.key ?? ''
-  if (key === '') return null
-  const named = g.times.get(bare(word))
+  const named = g.times.get(bare(words[at]))
   if (named) return { end: at + 1, time: named }
-  const glued = /^(\d{1,2})(?:[:.](\d{2}))?(a\.?m\.?|p\.?m\.?)$/.exec(key)
-  const clock = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(key)
+  const [, written = '', mark, past, glued] = CLOCK.exec(words[at]?.key ?? '') ?? []
   const next = bare(words[at + 1])
-  const meridiem = g.meridiem.get(glued?.[3]?.replace(/\./g, '') ?? next)
-  const hoursText = glued?.[1] ?? clock?.[1]
-  if (hoursText === undefined) return null
-  if (glued && !meridiem) return null
-  const hours = Number(hoursText)
-  const minutes = Number(glued?.[2] ?? clock?.[2] ?? '0')
-  if (minutes > 59) return null
-  const end = at + 1 + (!glued && meridiem ? 1 : 0)
+  const meridiem = g.meridiem.get(glued?.replace(/\./g, '') ?? next)
+  const [hours, minutes] = [Number(written), Number(past ?? 0)]
+  if (!written || minutes > 59 || (glued && !meridiem)) return null
   if (meridiem) {
     if (hours < 1 || hours > 12) return null
-    const base = hours % 12
-    return { end, time: timeOf(meridiem === 'pm' ? base + 12 : base, minutes) }
+    return { end: at + (glued ? 1 : 2), time: timeOf((hours % 12) + (meridiem === 'pm' ? 12 : 0), minutes) }
   }
   const oclock = g.oclock.has(next)
-  const colon = key.includes(':')
-  if (hours > 23) return null
-  if (!colon && !oclock && !asked) return null
-  const afternoon = !colon && !oclock && !key.includes('.') && hours >= 1 && hours <= 7 && !hoursText.startsWith('0')
-  const time = timeOf(afternoon ? hours + 12 : hours, minutes)
-  return afternoon ? { end, time, guessed: true } : { end: oclock ? end + 1 : end, time }
+  if (hours > 23 || !(mark === ':' || oclock || asked)) return null
+  if (!mark && !oclock && /^[1-7]$/.test(written))
+    return { end: at + 1, time: timeOf(hours + 12, minutes), guessed: true }
+  return { end: at + (oclock ? 2 : 1), time: timeOf(hours, minutes) }
 }
 export function timeInPart(words: readonly Word[], at: number, g: Grammar, part: string): SaidTime | null {
   const said = askedTime(words, at, g)
   if (!said) return null
-  const hours = Number(said.time.slice(0, 2))
-  const minutes = Number(said.time.slice(3))
-  const evening = Number(part.slice(0, 2)) >= 12
-  if (evening && hours < 12) return { end: said.end, time: timeOf(hours + 12, minutes) }
-  if (!evening && said.guessed) return { end: said.end, time: timeOf(hours - 12, minutes) }
-  return said
+  const [hours = 0, minutes = 0] = said.time.split(':').map(Number)
+  if (part >= '12') return { end: said.end, time: timeOf(hours < 12 ? hours + 12 : hours, minutes) }
+  return said.guessed ? { end: said.end, time: timeOf(hours - 12, minutes) } : said
 }
 export function askedTime(words: readonly Word[], at: number, g: Grammar): SaidTime | null {
   if (g.timeWords.has(bare(words[at]))) return timeAt(words, at + 1, g, true)
   const part = g.dayWords.has(bare(words[at])) ? g.partsOfDay.get(bare(words[at + 1])) : undefined
-  if (part) return { end: at + 2, time: part }
-  return timeAt(words, at, g, false)
+  return part ? { end: at + 2, time: part } : timeAt(words, at, g, false)
 }
 function askedDay(words: readonly Word[], at: number, g: Grammar, clock: Clock): SaidDay | null {
   if (g.dayWords.has(bare(words[at]))) {
-    if (g.partsOfDay.get(bare(words[at + 1]))) return null
+    if (g.partsOfDay.has(bare(words[at + 1]))) return null
     const day = dayAt(words, at + 1, g, clock, true) ?? monthDayAt(words, at + 1, g, clock.today)
     if (day) return day
   }
@@ -187,12 +147,9 @@ function askedDay(words: readonly Word[], at: number, g: Grammar, clock: Clock):
 function monthDayAt(words: readonly Word[], at: number, g: Grammar, today: string): SaidDay | null {
   const from = g.articles.has(bare(words[at])) ? at + 1 : at
   const written = g.ordinal.exec(words[from]?.key ?? '')?.[1]
-  const day = Number(written)
-  if (written === undefined || day < 1 || day > 31) return null
-  for (let ahead = 0; ahead < 12; ahead++) {
-    const month = addMonths(`${today.slice(0, 8)}01`, ahead)
-    const iso = isoOf(Number(month.slice(0, 4)), Number(month.slice(5, 7)), day)
-    if (civil(iso) && iso >= today) return { end: from + 1, day: iso }
+  for (let ahead = 0; written && ahead < 12; ahead++) {
+    const day = monthStart(today, ahead).slice(0, 8) + written.padStart(2, '0')
+    if (civil(day) && day >= today) return { end: from + 1, day }
   }
   return null
 }

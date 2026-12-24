@@ -19,72 +19,59 @@ export interface RollupSpec {
   property?: string
   calc: Rollup
 }
-const NAME = /^[A-Za-z_][\w]*$/
+const MEMBER = String.raw`(?:\.([A-Za-z_]\w*)|\[("(?:[^"\\]|\\.)*")\])`
+const PROPERTIES = String.raw`value\.asFile\(\)\.properties${MEMBER}`
+const SOURCE = new RegExp(`^(note|formula)${MEMBER}$`)
+const SHAPE = new RegExp(String.raw`^list\((note|formula)${MEMBER}\)(?:\.map\(${PROPERTIES}\))?`)
+const REVERSE = new RegExp(String.raw`^file\.backlinks\.filter\(list\(${PROPERTIES}\)\.contains\(file\)\)$`)
 export const member = (object: string, key: string): string =>
-  NAME.test(key) ? `${object}.${key}` : `${object}[${JSON.stringify(key)}]`
+  /^[A-Za-z_]\w*$/.test(key) ? `${object}.${key}` : `${object}[${JSON.stringify(key)}]`
+const named = (plain: string | undefined, quoted: string | undefined): string | undefined =>
+  plain ?? (quoted === undefined ? undefined : String(JSON.parse(quoted)))
 export function propertySource(column: string): string {
   if (column.startsWith('formula.')) return member('formula', column.slice(8))
   return isNoteProperty(column) ? member('note', bare(column)) : column
 }
 export function columnIn(source: string): string {
-  const found = /^(note|formula)\[("(?:[^"\\]|\\.)*")\]$/.exec(source)
-  return found?.[1] && found[2] ? `${found[1]}.${String(JSON.parse(found[2]))}` : source
+  const [, object, plain, quoted] = SOURCE.exec(source) ?? []
+  return object ? `${object}.${named(plain, quoted) ?? ''}` : source
 }
-const OF_NOTES: readonly Rollup[] = ['count']
-export function rollupFormula(spec: RollupSpec): string {
-  const notes = `list(${propertySource(spec.relation)})`
-  if (OF_NOTES.includes(spec.calc) || spec.property === undefined) return `${notes}.length`
-  const values = `${notes}.map(${member('value.asFile().properties', spec.property)})`
+export function rollupFormula({ relation, property, calc }: RollupSpec): string {
+  const notes = `list(${propertySource(relation)})`
+  if (calc === 'count' || property === undefined) return `${notes}.length`
+  const values = `${notes}.map(${member('value.asFile().properties', property)})`
   const numbers = `${values}.filter(value.isType("number"))`
   const present = `${values}.filter(value != null && value != "")`
+  const checked = `${values}.filter(value == true).length`
   const total = `${numbers}.reduce(acc + value, 0)`
-  switch (spec.calc) {
-    case 'filled':
-      return `${present}.length`
-    case 'unique':
-      return `${present}.unique().length`
-    case 'sum':
-      return total
-    case 'average':
-      return `if(${numbers}.length, ${total} / ${numbers}.length, null)`
-    case 'median':
-      return `if(${numbers}.length, (${numbers}.sort()[((${numbers}.length - 1) / 2).floor()] + ${numbers}.sort()[(${numbers}.length / 2).floor()]) / 2, null)`
-    case 'min':
-      return `${present}.sort()[0]`
-    case 'max':
-      return `${present}.sort().reverse()[0]`
-    case 'range':
-      return `${present}.sort().reverse()[0] - ${present}.sort()[0]`
-    case 'checked':
-      return `${values}.filter(value == true).length`
-    case 'percent':
-      return `if(${values}.length, ${values}.filter(value == true).length / ${values}.length, 0)`
-    case 'count':
-      return `${notes}.length`
-  }
+  const least = `${present}.sort()[0]`
+  const most = `${present}.sort().reverse()[0]`
+  const median = `${numbers}.sort()[((${numbers}.length - 1) / 2).floor()] + ${numbers}.sort()[(${numbers}.length / 2).floor()]`
+  return {
+    filled: `${present}.length`,
+    unique: `${present}.unique().length`,
+    sum: total,
+    average: `if(${numbers}.length, ${total} / ${numbers}.length, null)`,
+    median: `if(${numbers}.length, (${median}) / 2, null)`,
+    min: least,
+    max: most,
+    range: `${most} - ${least}`,
+    checked,
+    percent: `if(${values}.length, ${checked} / ${values}.length, 0)`,
+  }[calc]
 }
-const SHAPE =
-  /^list\((note|formula)(?:\.([A-Za-z_]\w*)|\[("(?:[^"\\]|\\.)*")\])\)(?:\.map\(value\.asFile\(\)\.properties(?:\.([A-Za-z_]\w*)|\[("(?:[^"\\]|\\.)*")\])\))?/
 export function readRollup(formula: string): RollupSpec | null {
   const found = SHAPE.exec(formula.replace(/^if\(/, '').trim())
   if (!found) return null
-  const key = found[2] ?? (found[3] === undefined ? '' : String(JSON.parse(found[3])))
-  const relation = `${found[1]}.${key}`
-  const property = found[4] ?? (found[5] === undefined ? undefined : String(JSON.parse(found[5])))
-  const trimmed = formula.trim()
-  for (const calc of ROLLUPS) {
-    const spec: RollupSpec = property === undefined ? { relation, calc } : { relation, property, calc }
-    if (rollupFormula(spec) === trimmed) return spec
-  }
-  return null
+  const relation = `${found[1]}.${named(found[2], found[3]) ?? ''}`
+  const property = named(found[4], found[5])
+  const specs = ROLLUPS.map((calc): RollupSpec => ({ relation, ...(property !== undefined && { property }), calc }))
+  return specs.find((spec) => rollupFormula(spec) === formula.trim()) ?? null
 }
 export function reverseFormula(property: string): string {
   return `file.backlinks.filter(list(${member('value.asFile().properties', bare(property))}).contains(file))`
 }
-const REVERSE =
-  /^file\.backlinks\.filter\(list\(value\.asFile\(\)\.properties(?:\.([A-Za-z_]\w*)|\[("(?:[^"\\]|\\.)*")\])\)\.contains\(file\)\)$/
 export function readReverse(formula: string): string | null {
   const found = REVERSE.exec(formula.trim())
-  if (!found) return null
-  return found[1] ?? (found[2] === undefined ? null : String(JSON.parse(found[2])))
+  return found && (named(found[1], found[2]) ?? null)
 }

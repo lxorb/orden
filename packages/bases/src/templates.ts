@@ -1,7 +1,8 @@
 import { writeProperty } from '@orden/markdown/property-edits'
 import { addDays, addMonths, dayNumber, formatDate, fromDayNumber } from './dates'
 import { scalarValue } from './note-values'
-import { nextDate, parseRule } from './recurrence'
+import { mapped } from './plain'
+import { nextDate, parseRule, PERIOD_DAYS } from './recurrence'
 import type { Value } from './types'
 
 export interface Filling {
@@ -9,33 +10,22 @@ export interface Filling {
   today: string
   time: string
 }
-function shifted(today: string, by: string | undefined): string {
-  if (!by) return today
-  const found = /^([+-])(\d+)([dwMy])$/.exec(by)
-  if (!found) return today
-  const amount = Number(found[2]) * (found[1] === '-' ? -1 : 1)
-  switch (found[3] ?? 'd') {
-    case 'w':
-      return addDays(today, amount * 7)
-    case 'M':
-      return addMonths(today, amount)
-    case 'y':
-      return addMonths(today, amount * 12)
-    default:
-      return addDays(today, amount)
-  }
+function shifted(today: string, by: string): string {
+  const amount = Number(by.slice(0, -1))
+  if (/[My]$/.test(by)) return addMonths(today, by.endsWith('y') ? amount * 12 : amount)
+  return addDays(today, by.endsWith('w') ? amount * 7 : amount)
 }
 const PLACEHOLDER = /\{\{\s*(title|date|time)\s*([+-]\d+[dwMy])?\s*(?::([^}]*))?\}\}/g
 export const fillTemplate = (text: string, filling: Filling): string =>
-  text.replace(PLACEHOLDER, (_written, name: string, by: string | undefined, format: string | undefined) => {
+  text.replace(PLACEHOLDER, (_written, name: string, by = '+0d', format = '') => {
     if (name === 'title') return filling.title
-    const iso = shifted(filling.today, by)
-    const value = { kind: 'date' as const, iso, time: `${filling.time}:00` }
-    if (format?.trim()) return formatDate(value, format.trim())
+    const iso = shifted(filling.today, String(by))
+    const asked = String(format).trim()
+    if (asked) return formatDate({ kind: 'date', iso, time: `${filling.time}:00` }, asked)
     return name === 'time' ? filling.time : iso
   })
 export const filledValues = (set: Record<string, string>, filling: Filling): Record<string, Value> =>
-  Object.fromEntries(Object.entries(set).map(([key, words]) => [key, scalarValue(fillTemplate(words, filling))]))
+  mapped(set, (words) => scalarValue(fillTemplate(words, filling)))
 const TEMPLATE_KEYS = ['repeat', 'made', 'folder'] as const
 export function withoutTemplateKeys(text: string): string {
   let out = text
@@ -52,7 +42,6 @@ function dayIn(value: Value | undefined): string | null {
   return null
 }
 const MOST_MISSED = 400
-const PERIOD_DAYS = { day: 1, week: 7, month: 31, year: 366 }
 export function repeatDue(note: Record<string, Value>, today: string): { day: string; missed: string[] } | null {
   const said = note.repeat
   if (typeof said !== 'string') return null

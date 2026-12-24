@@ -1,7 +1,10 @@
 import { BasesError } from '../errors'
 
+type Literal = null | boolean | number | string
+export type BinaryOp = '+' | '-' | '*' | '/' | '%' | '==' | '!=' | '<' | '>' | '<=' | '>=' | '&&' | '||'
+type UnaryOp = '!' | '-' | '+'
 export type Node =
-  | { type: 'literal'; value: null | boolean | number | string; at: number; end: number }
+  | { type: 'literal'; value: Literal; at: number; end: number }
   | { type: 'regex'; pattern: string; flags: string }
   | { type: 'list'; items: Node[] }
   | { type: 'object'; entries: [string, Node][] }
@@ -9,261 +12,153 @@ export type Node =
   | { type: 'member'; object: Node; name: string; at: number }
   | { type: 'index'; object: Node; index: Node }
   | { type: 'call'; callee: Node; args: Node[]; at: number }
-  | { type: 'unary'; op: '!' | '-' | '+'; argument: Node }
+  | { type: 'unary'; op: UnaryOp; argument: Node }
   | { type: 'binary'; op: BinaryOp; left: Node; right: Node }
-  | { type: 'logical'; op: '&&' | '||'; left: Node; right: Node }
-type BinaryOp = '+' | '-' | '*' | '/' | '%' | '==' | '!=' | '<' | '>' | '<=' | '>='
-type TokenKind = 'number' | 'string' | 'regex' | 'name' | 'punct' | 'end'
 interface Token {
-  kind: TokenKind
+  kind: 'number' | 'string' | 'regex' | 'name' | 'punct' | 'end'
   text: string
-  value?: string | number
+  value: string
   at: number
 }
-const PUNCT = [
-  '&&',
-  '||',
-  '==',
-  '!=',
-  '<=',
-  '>=',
-  '!',
-  '<',
-  '>',
-  '+',
-  '-',
-  '*',
-  '/',
-  '%',
-  '(',
-  ')',
-  '[',
-  ']',
-  '{',
-  '}',
-  ',',
-  '.',
-  ':',
-]
-const NAME_START = /[\p{L}_$]/u
-const NAME_PART = /[\p{L}\p{N}_$]/u
-function opensRegex(previous: Token | undefined): boolean {
-  if (!previous) return true
-  if (previous.kind === 'number' || previous.kind === 'string' || previous.kind === 'regex') return false
-  if (previous.kind === 'name') return false
-  return !(previous.text === ')' || previous.text === ']' || previous.text === '}')
-}
-const ESCAPES: Record<string, string> = {
-  n: '\n',
-  t: '\t',
-  r: '\r',
-  b: '\b',
-  f: '\f',
-  v: '\v',
-  '0': '\0',
-}
+const TOKEN =
+  /(?<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|"(?<double>[^"\\]*(?:\\.[^"\\]*)*)"|'(?<single>[^'\\]*(?:\\.[^'\\]*)*)'|(?<name>[\p{L}_$][\p{L}\p{N}_$]*)|(?<punct>&&|\|\||[=!<>]=|[-!<>+*/%()[\]{},.:])/suy
+const REGEX = /\/((?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\[])*)\/([dgimsuvy]*)/sy
+const SPACE = /\s*/y
+const ESCAPES = new Map([
+  ['n', '\n'],
+  ['t', '\t'],
+  ['r', '\r'],
+  ['b', '\b'],
+  ['f', '\f'],
+  ['v', '\v'],
+  ['0', '\0'],
+])
+const unescaped = (body: string): string =>
+  body.replace(/\\(?:u([0-9a-fA-F]{4})|(.))/gs, (_, code: string | undefined, char: string) =>
+    code ? String.fromCharCode(parseInt(code, 16)) : (ESCAPES.get(char) ?? char),
+  )
 function tokens(source: string): Token[] {
   const out: Token[] = []
   let at = 0
-  while (at < source.length) {
-    const char = source.charAt(at)
-    if (/\s/.test(char)) {
-      at++
-      continue
-    }
-    if (/\d/.test(char)) {
-      const found = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(source.slice(at))
-      const text = found?.[0] ?? char
-      out.push({ kind: 'number', text, value: Number(text), at })
-      at += text.length
-      continue
-    }
-    if (char === '"' || char === "'") {
-      let value = ''
-      let end = at + 1
-      while (end < source.length && source.charAt(end) !== char) {
-        if (source.charAt(end) === '\\' && end + 1 < source.length) {
-          const next = source.charAt(end + 1)
-          if (next === 'u' && /^[0-9a-fA-F]{4}$/.test(source.slice(end + 2, end + 6))) {
-            value += String.fromCharCode(parseInt(source.slice(end + 2, end + 6), 16))
-            end += 6
-            continue
-          }
-          value += ESCAPES[next] ?? next
-          end += 2
-          continue
-        }
-        value += source.charAt(end)
-        end++
-      }
-      if (end >= source.length) throw new BasesError('A string is not closed', at)
-      out.push({ kind: 'string', text: source.slice(at, end + 1), value, at })
-      at = end + 1
-      continue
-    }
-    if (char === '/' && opensRegex(out.at(-1))) {
-      let end = at + 1
-      let inClass = false
-      while (end < source.length) {
-        const one = source.charAt(end)
-        if (one === '\\') end++
-        else if (one === '[') inClass = true
-        else if (one === ']') inClass = false
-        else if (one === '/' && !inClass) break
-        end++
-      }
-      if (end >= source.length) throw new BasesError('A pattern is not closed', at)
-      const flags = /^[dgimsuvy]*/.exec(source.slice(end + 1))?.[0] ?? ''
-      out.push({ kind: 'regex', text: source.slice(at + 1, end), value: flags, at })
-      at = end + 1 + flags.length
-      continue
-    }
-    if (NAME_START.test(char)) {
-      let end = at + 1
-      while (end < source.length && NAME_PART.test(source.charAt(end))) end++
-      out.push({ kind: 'name', text: source.slice(at, end), at })
-      at = end
-      continue
-    }
-    const punct = PUNCT.find((one) => source.startsWith(one, at))
-    if (!punct) throw new BasesError(`Unexpected "${char}"`, at)
-    out.push({ kind: 'punct', text: punct, at })
-    at += punct.length
+  const take = (pattern: RegExp) => {
+    pattern.lastIndex = at
+    const found = pattern.exec(source)
+    if (found) at = pattern.lastIndex
+    return found
   }
-  out.push({ kind: 'end', text: '', at: source.length })
-  return out
+  for (;;) {
+    take(SPACE)
+    const from = at
+    const char = source.charAt(at)
+    if (!char) return [...out, { kind: 'end', text: '', value: '', at }]
+    const before = out.at(-1)
+    if (char === '/' && (!before || (before.kind === 'punct' && !/[)\]}]/.test(before.text)))) {
+      const found = take(REGEX)
+      if (!found) throw new BasesError('A pattern is not closed', at)
+      out.push({ kind: 'regex', text: found[1] ?? '', value: found[2] ?? '', at: from })
+      continue
+    }
+    const found = take(TOKEN)
+    if (!found) throw new BasesError(/["']/.test(char) ? 'A string is not closed' : `Unexpected "${char}"`, at)
+    const { number, name, double, single } = found.groups ?? {}
+    const body = double ?? single
+    const kind = number ? 'number' : name ? 'name' : body === undefined ? 'punct' : 'string'
+    out.push({ kind, text: found[0], value: body === undefined ? found[0] : unescaped(body), at: from })
+  }
 }
-const LEVELS: string[][] = [['||'], ['&&'], ['==', '!='], ['<', '>', '<=', '>='], ['+', '-'], ['*', '/', '%']]
+const LEVELS: BinaryOp[][] = [['||'], ['&&'], ['==', '!='], ['<', '>', '<=', '>='], ['+', '-'], ['*', '/', '%']]
+const CONSTANTS = new Map<string, Literal>([
+  ['true', true],
+  ['false', false],
+  ['null', null],
+])
 export function parseExpression(source: string): Node {
   const list = tokens(source)
+  const end: Token = { kind: 'end', text: '', value: '', at: source.length }
   let at = 0
-  const peek = () => list[at] ?? { kind: 'end' as const, text: '', at: source.length }
-  const next = () => {
-    const token = peek()
-    at++
-    return token
-  }
+  const peek = () => list[at] ?? end
+  const next = () => list[at++] ?? end
   const is = (text: string) => peek().kind === 'punct' && peek().text === text
+  const passed = (text: string) => is(text) && Boolean(next())
+  const oneOf = <T extends string>(texts: readonly T[]): T | undefined => {
+    const found = texts.find(is)
+    if (found) next()
+    return found
+  }
   const expect = (text: string) => {
-    if (!is(text)) {
-      const token = peek()
-      throw new BasesError(token.kind === 'end' ? `Expected "${text}" at the end` : `Expected "${text}"`, token.at)
-    }
-    return next()
+    if (passed(text)) return
+    const { kind, at } = peek()
+    throw new BasesError(kind === 'end' ? `Expected "${text}" at the end` : `Expected "${text}"`, at)
   }
-  const binary = (level: number): Node => {
-    const ops = LEVELS[level]
-    if (!ops) return unary()
-    let left = binary(level + 1)
-    while (peek().kind === 'punct' && ops.includes(peek().text)) {
-      const op = next().text
-      const right = binary(level + 1)
-      left =
-        op === '&&' || op === '||'
-          ? { type: 'logical', op, left, right }
-          : { type: 'binary', op: op as BinaryOp, left, right }
-    }
-    return left
-  }
-  const unary = (): Node => {
-    if (is('!') || is('-') || is('+')) {
-      const { at, text } = next()
-      const signs = text === '-' && peek().kind === 'number'
-      const argument = unary()
-      if (signs && argument.type === 'literal' && typeof argument.value === 'number')
-        return { ...argument, value: -argument.value, at }
-      return { type: 'unary', op: text as '!' | '-' | '+', argument }
-    }
-    return postfix(primary())
-  }
-  const args = (close: string): Node[] => {
-    const out: Node[] = []
-    if (is(close)) {
-      next()
-      return out
-    }
-    for (;;) {
-      out.push(binary(0))
-      if (is(',')) {
-        next()
-        if (is(close)) break
-        continue
-      }
-      break
+  const until = <T>(close: string, one: () => T): T[] => {
+    const out: T[] = []
+    while (!is(close)) {
+      out.push(one())
+      if (!passed(',')) break
     }
     expect(close)
     return out
   }
+  const whole = () => binary(0)
+  const binary = (level: number): Node => {
+    const ops = LEVELS[level]
+    if (!ops) return unary()
+    let left = binary(level + 1)
+    for (let op = oneOf(ops); op; op = oneOf(ops)) left = { type: 'binary', op, left, right: binary(level + 1) }
+    return left
+  }
+  const unary = (): Node => {
+    const { at } = peek()
+    const op = oneOf<UnaryOp>(['!', '-', '+'])
+    if (!op) return postfix(primary())
+    const signs = op === '-' && peek().kind === 'number'
+    const argument = unary()
+    if (signs && argument.type === 'literal' && typeof argument.value === 'number')
+      return { ...argument, value: -argument.value, at }
+    return { type: 'unary', op, argument }
+  }
   const postfix = (start: Node): Node => {
     let node = start
     for (;;) {
-      if (is('.')) {
-        next()
-        const name = next()
-        if (name.kind !== 'name') throw new BasesError('Expected a name after "."', name.at)
-        node = { type: 'member', object: node, name: name.text, at: name.at }
-      } else if (is('[')) {
-        next()
-        const index = binary(0)
+      const { at } = peek()
+      if (passed('.')) {
+        const { kind, text: name, at } = next()
+        if (kind !== 'name') throw new BasesError('Expected a name after "."', at)
+        node = { type: 'member', object: node, name, at }
+      } else if (passed('[')) {
+        node = { type: 'index', object: node, index: whole() }
         expect(']')
-        node = { type: 'index', object: node, index }
-      } else if (is('(')) {
-        const open = next()
-        node = { type: 'call', callee: node, args: args(')'), at: open.at }
-      } else {
-        return node
-      }
+      } else if (passed('(')) {
+        node = { type: 'call', callee: node, args: until(')', whole), at }
+      } else return node
     }
+  }
+  const entry = (): [string, Node] => {
+    const { kind, value: key, at } = next()
+    if (kind !== 'string' && kind !== 'name') throw new BasesError('Expected a key', at)
+    expect(':')
+    return [key, whole()]
   }
   const primary = (): Node => {
-    const token = next()
-    const literal = (value: null | boolean | number | string): Node => ({
-      type: 'literal',
-      value,
-      at: token.at,
-      end: token.at + token.text.length,
-    })
-    switch (token.kind) {
-      case 'number':
-        return literal(Number(token.value))
-      case 'string':
-        return literal(String(token.value))
-      case 'regex':
-        return { type: 'regex', pattern: token.text, flags: String(token.value) }
-      case 'name':
-        if (token.text === 'true') return literal(true)
-        if (token.text === 'false') return literal(false)
-        if (token.text === 'null') return literal(null)
-        return { type: 'name', name: token.text, at: token.at }
-      case 'punct':
-        if (token.text === '(') {
-          const inner = binary(0)
-          expect(')')
-          return inner
-        }
-        if (token.text === '[') return { type: 'list', items: args(']') }
-        if (token.text === '{') return object()
-        throw new BasesError(`Unexpected "${token.text}"`, token.at)
-      case 'end':
-        throw new BasesError('The expression ends too soon', token.at)
+    if (passed('[')) return { type: 'list', items: until(']', whole) }
+    if (passed('{')) return { type: 'object', entries: until('}', entry) }
+    if (passed('(')) {
+      const inner = whole()
+      expect(')')
+      return inner
     }
-  }
-  const object = (): Node => {
-    const entries: [string, Node][] = []
-    while (!is('}')) {
-      const key = next()
-      if (key.kind !== 'string' && key.kind !== 'name') throw new BasesError('Expected a key', key.at)
-      expect(':')
-      entries.push([key.kind === 'string' ? String(key.value) : key.text, binary(0)])
-      if (!is(',')) break
-      next()
-    }
-    expect('}')
-    return { type: 'object', entries }
+    const { kind, text, value, at } = next()
+    const literal = (value: Literal): Node => ({ type: 'literal', value, at, end: at + text.length })
+    if (kind === 'number') return literal(Number(value))
+    if (kind === 'string') return literal(value)
+    if (kind === 'regex') return { type: 'regex', pattern: text, flags: value }
+    if (kind === 'end') throw new BasesError('The expression ends too soon', at)
+    if (kind === 'punct') throw new BasesError(`Unexpected "${text}"`, at)
+    const constant = CONSTANTS.get(text)
+    return constant === undefined ? { type: 'name', name: text, at } : literal(constant)
   }
   if (peek().kind === 'end') throw new BasesError('The expression is empty', 0)
-  const tree = binary(0)
-  const rest = peek()
-  if (rest.kind !== 'end') throw new BasesError(`Unexpected "${rest.text}"`, rest.at)
+  const tree = whole()
+  if (peek().kind !== 'end') throw new BasesError(`Unexpected "${peek().text}"`, peek().at)
   return tree
 }

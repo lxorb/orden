@@ -100,7 +100,7 @@ describe('what a filter it compiles to keeps', () => {
   const context = contextAt()
   const kept = (source: string) =>
     rows
-      .filter((row) => fromTodoist(source, options).some((one) => compileFilters(one).test(scopeFor(row, context))))
+      .filter((row) => fromTodoist(source, options).some((one) => compileFilters(one)(scopeFor(row, context))))
       .map((row) => row.task?.text)
   test.each<[string, (string | undefined)[]]>([
     ['today', ['Write report', 'Call']],
