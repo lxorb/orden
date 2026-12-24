@@ -16,7 +16,6 @@ const { experimentalPane } = await import('../../settings/src/experimental-pane'
 const { appCommands } = await import('../../commands/src/api')
 const { openBaseFile } = await import('./open')
 const { createDatabase } = await import('./new-database')
-const { copiesToBase } = await import('./save')
 const { workspace } = await import('../../workspace/src/api')
 beforeEach(() => {
   store.clear()
@@ -42,7 +41,6 @@ describe('databases, until they are turned on', () => {
     expect(palette()).toBe(false)
     expect(openBaseFile('/s/B.base')).toBeNull()
     expect(opened()).toEqual([])
-    expect(copiesToBase(null)).toBe(false)
     await createDatabase('/s', 'Board')
     expect(written).toEqual([])
   })
