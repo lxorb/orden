@@ -26,10 +26,11 @@ export abstract class SpaceList {
     const { me } = this
     if (!me) return
     const wish = { space, chats }
-    this.wished = [wish, ...this.wished]
+    this.wished = [...this.wished.filter((one) => one.space !== space), wish]
     try {
       await api.setSpaceChats(me, space, chats)
-      this.spaces = this.spaces.map((one) => (one.id === space ? { ...one, chats } : one))
+      if (this.wished.includes(wish))
+        this.spaces = this.spaces.map((one) => (one.id === space ? { ...one, chats } : one))
       this.listings.past()
     } finally {
       this.wished = this.wished.filter((one) => one !== wish)

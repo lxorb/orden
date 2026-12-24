@@ -16,6 +16,7 @@ const server = {
   people: (): Said | Promise<Said> => [200, { people: [] }],
   code: (): Said => [200, { resendIn: 30 }],
   verify: (): Said => [200, { token: 'session', ...US }],
+  chats: (): Said | Promise<Said> => [200, {}],
   spaces: (): Said | Promise<Said> => [200, { spaces: [], deleted: [] }],
 }
 const usual = { ...server }
@@ -33,6 +34,7 @@ vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     '/v1/auth/code': server.code,
     '/v1/auth/verify': server.verify,
     '/v1/spaces': server.spaces,
+    '/v2/chats/spaces/s': server.chats,
   }
   const said = await (answers[pathname]?.() ?? [200, {}])
   if (said === OFFLINE) throw new TypeError('offline')
@@ -247,6 +249,21 @@ test('the chats of a space stay as they were turned until the account has answer
   expect(account.chatSpaces).toEqual(['s'])
   server.spaces = answer(false)
   await account.loadSpaces()
+  expect(account.chatSpaces).toEqual([])
+})
+test('of two choices for the chats of a space the later one shows, whichever is answered first', async () => {
+  await account.form.verify('123456')
+  account.spaces = [{ id: 's', name: 'S', chats: true } as RemoteSpace]
+  account.listed = true
+  const answers: ((said: Said) => void)[] = []
+  Object.assign(server, { chats: () => new Promise<Said>((done) => answers.push(done)), spaces: () => OFFLINE })
+  const turned = [account.turnChats('s', true), account.turnChats('s', false)]
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  answers[1]?.([200, {}])
+  await turned[1]
+  expect(account.chatSpaces).toEqual([])
+  answers[0]?.([200, {}])
+  await turned[0]
   expect(account.chatSpaces).toEqual([])
 })
 test('a nickname taken back is gone from my own messages at once', async () => {
