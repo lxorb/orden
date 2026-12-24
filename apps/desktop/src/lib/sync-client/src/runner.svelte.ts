@@ -139,6 +139,7 @@ class Runner {
   private readonly bound = new Map<
     string,
     {
+      engine: Engine
       id: string
       part: () => void
       plane: PlaneJoin | null
@@ -858,7 +859,7 @@ class Runner {
       this.status = 'error'
       this.lastError = error instanceof Error ? error.message : String(error)
     } finally {
-      if (!this.local) this.rebind()
+      this.rebind()
     }
   }
   private async describedHeard(root: string) {
@@ -1663,17 +1664,18 @@ class Runner {
     this.say('sync-rows', { rows })
   }
   joinedOf(note: LiveNote): Joined | Apart | null {
-    const engine = this.engine
+    const bound = this.bound.get(note.key)
+    const engine = bound?.engine ?? this.engine
     if (!engine) {
       const seen = note.path !== null && this.leaderId ? this.seenAt.get(pathKey(note.path)) : undefined
       return this.mirrors.joined(note) ?? (seen ? this.mirrors.away(seen.id, note) : null)
     }
     const id = note.path === null ? undefined : engine.entryAt(note.path)?.id
     if (id === undefined) return null
-    const known = this.bound.get(note.key)
-    const bound = known?.id === id ? known : undefined
-    if (bound?.bound()) return { free: this.mirrors.freed(id), landing: (...file) => engine.landing(id, ...file) }
-    if (bound?.waits()) return this.mirrors.waiting(id, note, () => engine.saves(id))
+    if (bound?.id === id) {
+      if (bound.bound()) return { free: this.mirrors.freed(id), landing: (...file) => engine.landing(id, ...file) }
+      if (bound.waits()) return this.mirrors.waiting(id, note, () => engine.saves(id))
+    }
     if (!engine.joins(id)) return null
     return this.mirrors.apart(id, () => this.handed(engine, id, handOf(note, engine, id)))
   }
@@ -1742,7 +1744,7 @@ class Runner {
     this.binding = this.binding.then(() => this.bindNow(open)).catch(() => undefined)
   }
   private async bindNow(open: ReturnType<typeof workspace>['openNotes']) {
-    const engine = this.current
+    const { engine } = this
     if (!engine) return
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away within this call
     const wanted = new Map<string, { id: string; on: On }>()
@@ -1813,6 +1815,7 @@ class Runner {
       if (!joined || !part) continue
       const { on } = one
       this.bound.set(key, {
+        engine,
         id: one.id,
         part,
         plane: typeof joined === 'function' ? null : joined,

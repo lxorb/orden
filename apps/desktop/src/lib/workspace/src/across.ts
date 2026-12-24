@@ -355,7 +355,7 @@ export async function startAcross(): Promise<Across> {
     loadSpaces: () => workspace.loadSpaces(),
     owed: (note) => workspace.owedWords(note),
     draftOf: (note, by) => workspace.fileWentFrom(note, by),
-    joined: (note) => sync.engine?.joinedOf(note) ?? null,
+    joined: (note) => sync.joinedOf(note),
     noteSaved: (path, text, by) => links.noteSaved(path, text, by),
     look: (path) => look(path),
     gone: (note, path) => workspace.goneFrom(note.seenIn, path),

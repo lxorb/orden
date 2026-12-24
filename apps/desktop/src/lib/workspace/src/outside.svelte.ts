@@ -33,7 +33,7 @@ function dotted(path: string): boolean {
 const listAgain = whenQuiet(() => void workspace.loadTree(), 100)
 function heldHere(path: string) {
   const note = workspace.documentAt(path)
-  return note && !sync.engine?.joinedOf(note) ? note : null
+  return note && !sync.joinedOf(note) ? note : null
 }
 async function lookAt(path: string): Promise<void> {
   const taken = async () => {

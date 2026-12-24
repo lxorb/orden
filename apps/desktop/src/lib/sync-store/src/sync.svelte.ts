@@ -82,6 +82,12 @@ class Sync {
   get engine(): Runner | null {
     return this.by?.engine ?? null
   }
+  private get here(): Runner | null {
+    return this.engine ?? this.local
+  }
+  joinedOf(note: Parameters<Runner['joinedOf']>[0]): ReturnType<Runner['joinedOf']> {
+    return this.here?.joinedOf(note) ?? null
+  }
   get engineReady(): boolean {
     return this.by !== null
   }
@@ -188,7 +194,7 @@ class Sync {
     this.light.status = 'off'
   }
   follow(op: FileOp): Promise<void> | undefined {
-    return (this.engine ?? this.local ?? this.first)?.follow(op)
+    return (this.here ?? this.first)?.follow(op)
   }
   marked(op: FileOp) {
     if (!this.local) this.first?.marked(op)
@@ -228,13 +234,11 @@ class Sync {
     await account.loadSpaces().catch(() => undefined)
   }
   wrote(path: string): void {
-    const second = this.engine ?? this.local
-    if (second) void second.wrote(path)
+    if (this.here) void this.here.wrote(path)
     else this.nudge()
   }
   mergeable(path: string): void {
-    const second = this.engine ?? this.local
-    second?.mergeable(path)
+    this.here?.mergeable(path)
   }
   nudge() {
     this.running?.nudge()

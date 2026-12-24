@@ -3,7 +3,10 @@ import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { crate, crateStore } from './memory-crate'
-const folder = vi.hoisted((): { listed: [] | null } => ({ listed: [] }))
+const folder = vi.hoisted((): { listed: [] | null; typed: (path: string, words: string) => void } => ({
+  listed: [],
+  typed: () => undefined,
+}))
 vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
@@ -26,7 +29,13 @@ vi.mock('./cadence', async (importOriginal) => {
 vi.mock('./app-world', async () => {
   const { MemoryDisk } = await import('./memory-disk')
   const { testWorld } = await import('../test/test-world')
-  return { appWorld: () => testWorld(new MemoryDisk(), { list: () => Promise.resolve(folder.listed) }) }
+  return {
+    appWorld: () => {
+      const disk = new MemoryDisk()
+      folder.typed = (path, words) => void disk.typed(path, words)
+      return testWorld(disk, { list: () => Promise.resolve(folder.listed), now: () => Date.now() })
+    },
+  }
 })
 crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
 vi.stubGlobal('localStorage', memoryStorage())
@@ -106,6 +115,36 @@ describe('the engine kept signed out', () => {
       expect(waits.at(-1)).toBe(5 * 60_000)
     } finally {
       folder.listed = []
+      await runner.stop()
+      workspace.changeSpaces(() => [])
+    }
+  })
+  test('joins no open note, so a save it reads late takes nothing typed since out of one (lxorb/orden-issues#2893)', async () => {
+    const { workspace } = await import('../../workspace/src/api')
+    const { NoteDoc } = await import('../../documents/src/api')
+    const [root, path] = ['/Spaces/Notes', '/Spaces/Notes/New.md']
+    workspace.changeSpaces(() => [{ id: 'w1', name: 'Notes', root }])
+    const note = new NoteDoc({ kind: 'note', path, name: 'New.md', text: 'Line', dirty: true }, () => undefined)
+    const open = vi.spyOn(workspace, 'openNotes', 'get').mockReturnValue([{ key: note.key, path, note }])
+    const type = (insert: string) => {
+      const end = note.live.text.length
+      note.live.edit([{ from: end, to: end, insert }], { userEvent: 'input.type' })
+    }
+    try {
+      await runner.startLocal()
+      await runner.passNow()
+      folder.typed(path, 'Line')
+      await runner.follow({ op: 'created', kind: 'file', path, root, key: note.key })
+      for (const [saved = '', since = ''] of ['ab', 'cd', 'ef']) {
+        type(saved)
+        folder.typed(path, note.text)
+        type(since)
+        await runner.wrote(path)
+      }
+      expect(note.text).toBe('Lineabcdef')
+      expect(runner.joinedOf(note)).toBeNull()
+    } finally {
+      open.mockRestore()
       await runner.stop()
       workspace.changeSpaces(() => [])
     }
