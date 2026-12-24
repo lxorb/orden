@@ -25,7 +25,7 @@ import { unlisted } from '../chat/catalogue'
 import { nextEffort, within } from '../chat/effort'
 import { answerFreed, claimAnswer, goalFreed, unclaimAnswer } from '../chat/claims'
 import { noticeWords } from '../chat/notices'
-import { headOf as listedHeadOf, wordsOf } from '../chat/thread-file'
+import { chosenIn, headOf as listedHeadOf, wordsOf } from '../chat/thread-file'
 import {
   branchThread,
   chatsOf,
@@ -38,6 +38,7 @@ import {
   staysDeleted,
   keepOwed,
   keepThread,
+  hold,
   latestThread,
   leaveTo,
   lend,
@@ -136,15 +137,16 @@ export interface Head {
 }
 export type ChatHost = string
 function headOf(thread: Thread): Head {
+  const { provider, model, effort, fast } = chosenIn(thread)
   return {
     id: thread.id,
     title: thread.title,
     parent: thread.parent ?? null,
-    provider: thread.provider,
-    model: thread.model,
-    effort: thread.effort,
+    provider,
+    model,
+    effort,
     mode: thread.mode,
-    fast: !!thread.fast,
+    fast: !!fast,
     usage: { ...thread.usage },
     archived: !!thread.archived,
     goal: thread.goal ? { ...thread.goal, budget: { ...thread.goal.budget } } : null,
@@ -251,7 +253,7 @@ class Chat implements Panel {
   }
   private moved(moves: readonly Move[]): void {
     for (const thread of new Set([...this.live.values(), ...(this.open ? [this.open] : [])]))
-      thread.provider = movedTo(thread.provider, moves)
+      for (const one of [thread, thread.own]) if (one?.provider) one.provider = movedTo(one.provider, moves)
     for (const one of moves) this.asking.delete(one.from)
     this.models = movedKeys(this.models, moves)
     this.every = this.merged(this.every.map((one) => ({ ...one, provider: movedTo(one.provider, moves) })))
@@ -993,7 +995,7 @@ class Chat implements Panel {
   private yielded(thread: Thread, send?: Queued): void {
     const { id } = thread
     const was = this.step(id, { type: 'end', until: null })
-    takeBack(thread)
+    this.handBack(thread)
     this.sends.unsaid(thread, send?.id, isLive(was) && was.stopped)
     this.relist()
     if (thread === this.open) this.redraw()
@@ -1004,16 +1006,22 @@ class Chat implements Panel {
     const follows = isNew(thread) && thread.provider === this.providerForNew()?.id
     const was = this.step(thread.id, { type: 'begin', stopper, sent, follows })
     stands(!isLive(was), 'one answer at a time in a chat')
+    hold(thread)
     if (thread === this.open) this.editing = null
     this.live.set(thread.id, isHere(thread))
     this.relist()
     this.move(thread, { type: 'start' })
     return isLive(was) ? was.stopper : stopper
   }
+  private handBack(thread: Thread): void {
+    const { provider, model } = thread
+    takeBack(thread)
+    this.modelTaken(thread, { provider, model })
+  }
   private readonly closing = new Map<string, Promise<void>>()
   private ended(thread: Thread, stopped: boolean, given: Ended, send?: Queued): Promise<void> {
     const { id } = thread
-    takeBack(thread)
+    this.handBack(thread)
     if (given.turn && !stopped) thread.answered = Date.now()
     const ended: Ended = stopped ? { ...given, stop: 'stopped' } : given
     const done: Promise<void> = this.finished(thread, ended, send).finally(() => {
@@ -1141,8 +1149,8 @@ class Chat implements Panel {
     const id = this.open?.id
     if (id) this.stopIn(id)
   }
-  closeSession(thread: Thread): void {
-    const provider = ai.provider(thread.provider)
+  closeSession(thread: Thread, from = thread.provider): void {
+    const provider = ai.provider(from)
     if (!provider) return
     void engineOf(provider.kind)
       .then((engine) => engine.release?.(thread))
@@ -1158,8 +1166,8 @@ class Chat implements Panel {
     return this.busy || (!!this.head && tasks.answering(this.head.id))
   }
   get canSteer(): boolean {
-    const kind = this.provider?.kind
-    return this.busy && !!kind && steers(kind)
+    const kind = this.busy && this.providerOf(this.open)?.kind
+    return !!kind && steers(kind)
   }
   get queue(): readonly Queued[] {
     return (this.head && this.queued[this.head.id]) ?? []
@@ -1231,18 +1239,18 @@ class Chat implements Panel {
     if (listed) this.retry({ provider, id: modelFor(listed) }, thread)
   }
   private async engineFor(thread: Thread): Promise<Engine> {
-    const asked = thread.provider
-    const provider = ai.provider(asked)
+    const provider = ai.provider(thread.provider)
     if (!provider) throw new Error(NO_PROVIDER)
     const known = this.models[provider.id] ?? (await this.loadModels(provider).catch(() => []))
     const engine = await engineOf(provider.kind)
-    if (thread.provider !== asked) return this.engineFor(thread)
     if (!known.length || known.some((one) => one.id === thread.model)) return engine
     const chosen = modelFor(provider)
     const model = known.find((one) => one.id === chosen) ?? known[0]
     if (!model) return engine
-    thread.model = model.id
-    thread.effort = within(effortFor(provider.id, model.id), model.efforts)
+    const { own } = thread
+    const now = { model: model.id, effort: within(effortFor(provider.id, model.id), model.efforts) }
+    if (own?.provider === thread.provider && own.model === thread.model) Object.assign(own, now)
+    Object.assign(thread, now)
     thread.usage = { ...thread.usage, window: model.window ?? null }
     return engine
   }
@@ -1305,20 +1313,26 @@ class Chat implements Panel {
     return true
   }
   private switchModel(thread: Thread, provider: string, model: string): void {
-    const changed = thread.provider !== provider
-    if (changed) this.closeSession(thread)
+    const was = { provider: thread.provider, model: thread.model }
     rememberModel(provider, model)
     const info = this.models[provider]?.find((one) => one.id === model)
-    putFields(thread, { provider, model, effort: within(effortFor(provider, model), info?.efforts ?? ['auto']) })
-    if (changed) thread.usage = noUsage(info?.window ?? null)
-    else if (info) thread.usage = { ...thread.usage, window: info.window ?? thread.usage.window }
-    if (!info?.fast) delete thread.fast
+    const effort = within(effortFor(provider, model), info?.efforts ?? ['auto'])
+    putFields(thread, { provider, model, effort, ...(info?.fast ? {} : { fast: null }) })
+    this.modelTaken(thread, was)
     void this.changedHead(thread)
     const listed = ai.provider(provider)
     if (listed) void this.loadModels(listed)
   }
+  private modelTaken(thread: Thread, was: Pick<Thread, 'provider' | 'model'>): void {
+    const info = this.models[thread.provider]?.find((one) => one.id === thread.model)
+    if (thread.provider !== was.provider) {
+      this.closeSession(thread, was.provider)
+      thread.usage = noUsage(info?.window ?? null)
+    } else if (info && thread.model !== was.model)
+      thread.usage = { ...thread.usage, window: info.window ?? thread.usage.window }
+  }
   modelNamed(name: string, thread = this.open): boolean {
-    const provider = this.providerOf(thread)
+    const provider = this.providerOf(thread && chosenIn(thread))
     const list = provider ? (this.models[provider.id] ?? []) : []
     const want = name.toLowerCase()
     const found =
@@ -1329,18 +1343,19 @@ class Chat implements Panel {
     return true
   }
   setEffort(effort: Effort | 'next', thread = this.open): void {
-    const model = thread && this.modelOf(thread)
+    if (!thread) return
+    const now = chosenIn(thread)
+    const model = this.modelOf(now)
     if (!model) return
-    const level = effort === 'next' ? nextEffort(thread.effort, model.efforts) : within(effort, model.efforts)
+    const level = effort === 'next' ? nextEffort(now.effort, model.efforts) : within(effort, model.efforts)
     putFields(thread, { effort: level })
-    rememberEffort(thread.provider, thread.model, level)
+    rememberEffort(now.provider, now.model, level)
     void this.changedHead(thread)
   }
   setFast(on?: boolean): void {
     const thread = this.open
     if (!thread || !this.model?.fast) return
-    if (on ?? !thread.fast) thread.fast = true
-    else delete thread.fast
+    putFields(thread, { fast: (on ?? !chosenIn(thread).fast) || null })
     void this.changedHead(thread)
   }
   compact(focus?: string): void {
