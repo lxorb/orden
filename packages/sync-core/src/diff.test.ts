@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { edits, inCommon } from './diff'
+import { edits } from './diff'
 import type { Edit } from './merge3'
 
 function applied(old: string, list: readonly Edit[]): string {
@@ -13,12 +13,6 @@ function applied(old: string, list: readonly Edit[]): string {
   }
   return out + old.slice(at)
 }
-test('what two long lists have in common is told whole or not at all', () => {
-  const list = Int32Array.from({ length: 10_000 }, (_, at) => at)
-  const most = list.filter((at) => at % 11)
-  expect(inCommon(list, most)?.length).toBe(most.length)
-  expect(inCommon(list, list.slice().reverse())).toBeNull()
-})
 const line = fc
   .tuple(
     fc.constantFrom('- [ ] ', '- ', '', '# '),

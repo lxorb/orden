@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest'
+import fc from 'fast-check'
+import { describe, expect, test } from 'vitest'
 import { mergedOn } from '../src/merged-on'
 
 const BASE = ['alpha', 'bravo']
@@ -62,3 +63,82 @@ test.each([
     expect(wrong).toEqual([])
   },
 )
+describe('every word and mark a side added is in the merge, as often as it added it, and nothing is made up', () => {
+  const counted = (text: string) => {
+    const out = new Map<string, number>()
+    for (const [one] of text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)) out.set(one, (out.get(one) ?? 0) + 1)
+    return out
+  }
+  const wrongIn = (base: string, local: string, remote: string) => {
+    const merged = mergedOn(base, local, remote)
+    const [was, mine, theirs, said] = [base, local, remote, merged].map(counted) as [
+      Map<string, number>,
+      Map<string, number>,
+      Map<string, number>,
+      Map<string, number>,
+    ]
+    const lost = [...mine, ...theirs].some(([one, many]) => (said.get(one) ?? 0) < many - (was.get(one) ?? 0))
+    const made = [...said.keys()].some((one) => !mine.has(one) && !theirs.has(one))
+    return lost || made ? [[base, local, remote, merged]] : []
+  }
+  test('for all short texts', () => {
+    const signs = ['a', 'b', '-', ' ', '\n']
+    const texts = ['', ...signs, ...signs.flatMap((one) => signs.map((other) => one + other))]
+    const wrong = texts.flatMap((base) =>
+      texts.flatMap((mine) => texts.flatMap((theirs) => wrongIn(base, mine, theirs))),
+    )
+    expect(wrong).toEqual([])
+  })
+  test('property: for notes of a few lines whose words repeat', () => {
+    const line = fc.array(fc.constantFrom('milk', 'eggs', 'the', '-', '*', 'rent,', '(two)', ''), { maxLength: 4 })
+    const note = fc.array(line, { maxLength: 4 }).map((lines) => lines.map((words) => words.join(' ')).join('\n'))
+    const cut = fc.tuple(fc.nat(60), fc.nat(9), note)
+    const changed = (text: string, cuts: readonly (readonly [number, number, string])[]) =>
+      cuts.reduce((out, [at, gone, come]) => out.slice(0, at) + come + out.slice(at + gone), text)
+    const cuts = fc.array(cut, { maxLength: 2 })
+    fc.assert(
+      fc.property(note, cuts, cuts, (base, mine, theirs) => {
+        expect(wrongIn(base, changed(base, mine), changed(base, theirs))).toEqual([])
+      }),
+      { numRuns: 3_000 },
+    )
+  })
+})
+test.each([
+  ['a list', (words: string[]) => `tags: [${words.join(', ')}]`],
+  ['a link', (words: string[]) => `see [[${words.join('|')}]] there`],
+  ['strong words', (words: string[]) => `so **${words.join(' ')}** there`],
+  ['a quote', (words: string[]) => `title: "${words.join(' ')}"`],
+  ['one within another', ([one, ...words]: string[]) => `f(${one ?? ''}, g(${words.join(', ')}));`],
+])('two changes inside the marks around %s leave them around it all', (_, shown) => {
+  const lists = (words: string[], come: string) => [
+    ...words.map((_one, at) => words.filter((_other, index) => index !== at)),
+    ...words.map((one) => words.map((other) => (other === one ? come : other))),
+    ...[...words, ''].map((_one, at) => [...words.slice(0, at), come, ...words.slice(at)]),
+  ]
+  const marks = (text: string) => text.replace(/\b(one|two|three|mine|theirs)\b|[\s,|]/g, '')
+  const wrong = [['one'], ['one', 'two'], ['one', 'two', 'three']].flatMap((words) =>
+    lists(words, 'mine').flatMap((mine) =>
+      lists(words, 'theirs').flatMap((theirs) => {
+        const merged = mergedOn(shown(words), shown(mine), shown(theirs))
+        return marks(merged) === marks(shown(words)) ? [] : [[words, mine, theirs, merged]]
+      }),
+    ),
+  )
+  expect(wrong).toEqual([])
+})
+test('marks two sides put around words beside each other, or around one word, stay with their words', () => {
+  const kinds = ['** **', '[[ ]]', '` `', '( )', '" "'].map((one) => one.split(' ') as [string, string])
+  const around = (word: string, [open, close]: [string, string]) => open + word + close
+  const wrong = kinds.flatMap((mine) =>
+    kinds.flatMap((theirs) => {
+      const [one, other] = [around('one', mine), around('two', theirs)]
+      const beside = mergedOn('see one two there\n', `see ${one} two there\n`, `see one ${other} there\n`)
+      const [first, second] = [around('one', mine), around('one', theirs)]
+      const same = mergedOn('see one there\n', `see ${first} there\n`, `see ${second} there\n`)
+      const within = `see ${mine === theirs ? first : around(second, mine)} there\n`
+      return beside === `see ${one} ${other} there\n` && same === within ? [] : [[beside, same]]
+    }),
+  )
+  expect(wrong).toEqual([])
+})

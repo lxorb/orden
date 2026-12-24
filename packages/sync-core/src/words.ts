@@ -1,10 +1,5 @@
 const LETTERS = /^[\p{L}\p{N}\p{M}_]$/u
 const UNSPACED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]$/u
-const SPACED =
-  /\s+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu
-export function spaced(text: string): readonly string[] {
-  return text.match(SPACED) ?? []
-}
 export function isWordChar(char: string): boolean {
   return char !== '' && LETTERS.test(char) && !UNSPACED.test(char)
 }
