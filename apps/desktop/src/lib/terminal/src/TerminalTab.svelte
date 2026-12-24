@@ -72,15 +72,15 @@
   {#if !session.writer}
     <div class="bar" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
       <span class="words note">Typing in another window</span>
-      <button type="button" class="take" onclick={() => session.takeOver()}>Take over</button>
+      <button type="button" class="orden-glyph is-worded take" onclick={() => session.takeOver()}>Take over</button>
     </div>
   {:else if session.resumable !== null && session.status === null}
     <div class="bar" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
-      <button type="button" onclick={() => session.resume()}>Resume</button>
+      <button type="button" class="orden-glyph is-worded" onclick={() => session.resume()}>Resume</button>
     </div>
   {:else if session.offered !== null}
     <div class="bar" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
-      <button type="button" onclick={() => session.openOffered()}
+      <button type="button" class="orden-glyph is-worded" onclick={() => session.openOffered()}
         ><span class="words">{hostOf(session.offered)}<Outward /></span></button
       >
     </div>
@@ -143,15 +143,10 @@
   }
   .bar button {
     padding: var(--space-1) var(--space-3);
-    border: none;
     border-radius: var(--radius-sm);
-    background: none;
     color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    cursor: default;
-    transition: background var(--dur-fast) var(--ease-out);
+    height: auto;
   }
   .bar .words {
     display: block;
@@ -166,13 +161,5 @@
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-  }
-  @media (hover: hover) {
-    .bar button:hover {
-      background: var(--surface-hover);
-    }
-  }
-  .bar button:active {
-    background: var(--surface-press);
   }
 </style>
