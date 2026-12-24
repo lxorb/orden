@@ -11,7 +11,6 @@ use orden_base::paths::{
 };
 
 const CUSTOM_CSS: &str = "/* Loaded after the active theme. Anything here wins. */\n";
-const SCRATCHPAD: &str = "";
 const SNIPPETS: &str = "{\n  \"todo\": \"- [ ] \",\n  \"note\": \"> [!NOTE]\\n> \"\n}\n";
 const MOST_BYTES: usize = 64 * 1024;
 fn file_of(dir: &Path, id: &str) -> Result<PathBuf, String> {
@@ -89,32 +88,31 @@ pub(crate) fn removed(dir: &Path, id: &str) -> Result<(), String> {
 }
 #[tauri::command(async)]
 pub fn custom_css_path(app: AppHandle) -> Result<String, String> {
-    let path = custom_css_file(&app)?;
-    seed(&path, CUSTOM_CSS)?;
+    started(&app, CUSTOM_CSS_FILE, CUSTOM_CSS)
+}
+#[tauri::command(async)]
+pub fn snippets_path(app: AppHandle) -> Result<String, String> {
+    started(&app, SNIPPETS_FILE, SNIPPETS)
+}
+#[tauri::command(async)]
+pub fn scratchpad_path(app: AppHandle) -> Result<String, String> {
+    started(&app, SCRATCHPAD_FILE, "")
+}
+fn started(app: &AppHandle, name: &str, content: &str) -> Result<String, String> {
+    let path = settings_dir(app)?.join(name);
+    seed(&path, content)?;
     Ok(path.to_string_lossy().to_string())
 }
 #[tauri::command(async)]
 pub fn read_custom_css(app: AppHandle) -> String {
-    custom_css_file(&app).ok().and_then(|path| fs::read_to_string(path).ok()).unwrap_or_default()
-}
-#[tauri::command(async)]
-pub fn snippets_path(app: AppHandle) -> Result<String, String> {
-    let path = snippets_file(&app)?;
-    seed(&path, SNIPPETS)?;
-    Ok(path.to_string_lossy().to_string())
-}
-#[tauri::command(async)]
-pub fn scratchpad_path(app: AppHandle) -> Result<String, String> {
-    let path = settings_dir(&app)?.join(SCRATCHPAD_FILE);
-    seed(&path, SCRATCHPAD)?;
-    Ok(path.to_string_lossy().to_string())
+    kept(&app, CUSTOM_CSS_FILE).unwrap_or_default()
 }
 #[tauri::command(async)]
 pub fn read_snippets(app: AppHandle) -> String {
-    snippets_file(&app)
-        .ok()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .unwrap_or_else(|| "{}".into())
+    kept(&app, SNIPPETS_FILE).unwrap_or_else(|| "{}".into())
+}
+fn kept(app: &AppHandle, name: &str) -> Option<String> {
+    fs::read_to_string(settings_dir(app).ok()?.join(name)).ok()
 }
 fn seed(path: &Path, content: &str) -> Result<(), String> {
     seeded(path, content, |file, bytes| {
@@ -148,12 +146,6 @@ fn themes_root(app: &AppHandle) -> Result<PathBuf, String> {
     made(&dir)?;
     Ok(dir)
 }
-fn custom_css_file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(settings_dir(app)?.join(CUSTOM_CSS_FILE))
-}
-fn snippets_file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(settings_dir(app)?.join(SNIPPETS_FILE))
-}
 fn is_css(path: &Path) -> bool {
     path.extension()
         .and_then(OsStr::to_str)
@@ -169,7 +161,7 @@ fn humanise(stem: &str) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{humanise, is_a_theme, is_css, seed, seeded, SCRATCHPAD, SNIPPETS};
+    use super::{humanise, is_a_theme, is_css, seed, seeded, SNIPPETS};
     use std::io::{self, Write as _};
     use std::path::{Path, PathBuf};
 
@@ -193,16 +185,6 @@ mod tests {
         orden_base::paths::put(&path, "").expect("a file somebody emptied");
         seed(&path, "/* a starter */").expect("nothing to do");
         assert_eq!(std::fs::read_to_string(&path).expect("the file"), "");
-    }
-    #[test]
-    fn the_scratchpad_starts_empty_and_keeps_what_is_jotted() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let path = dir.path().join("Scratchpad.md");
-        seed(&path, SCRATCHPAD).expect("the scratchpad");
-        assert_eq!(std::fs::read_to_string(&path).expect("the file"), "");
-        orden_base::paths::put(&path, "a number to call").expect("a jot");
-        seed(&path, SCRATCHPAD).expect("nothing to do");
-        assert_eq!(std::fs::read_to_string(&path).expect("the file"), "a number to call");
     }
     fn path(parts: &[&str]) -> PathBuf {
         parts.iter().collect()

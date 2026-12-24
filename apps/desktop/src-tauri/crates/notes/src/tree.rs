@@ -38,6 +38,11 @@ pub struct TreeOptions {
     pub every: bool,
     pub without: Vec<String>,
 }
+pub(crate) fn written_here(path: &Path) -> bool {
+    [is_markdown, is_canvas, is_pages, is_base, is_chat, is_term, is_shortcut]
+        .iter()
+        .any(|is| is(path))
+}
 #[tauri::command(async)]
 pub fn read_tree(
     app: AppHandle,
@@ -107,15 +112,7 @@ fn walk(
                         Entry { unlisted: true, ..folder(&child, name) }
                     });
                 } else if options.every
-                    || ((is_markdown(&child)
-                        || is_pdf(&child)
-                        || is_canvas(&child)
-                        || is_pages(&child)
-                        || is_base(&child)
-                        || is_shortcut(&child)
-                        || is_html(&child)
-                        || is_chat(&child)
-                        || is_term(&child))
+                    || ((written_here(&child) || is_pdf(&child) || is_html(&child))
                         && (options.papers || !held_paper(&child)))
                 {
                     room(left)?;
