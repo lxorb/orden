@@ -8,8 +8,11 @@ const seen = vi.hoisted(() => ({ looks: [] as unknown[], reaches: [] as unknown[
 vi.mock('../../agent-verbs/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../agent-verbs/src/api')>()),
   sharedSource: () => null,
-  agentReach: () => seen.reach,
   onDisk: (_place: unknown, relative: string) => `/s/${relative}`,
+}))
+vi.mock('../../reader-verbs/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../reader-verbs/src/api')>()),
+  agentReach: () => seen.reach,
 }))
 vi.mock('./canvas', () => ({
   isPlaneCall: (call: Call) => !String(call.args.path).endsWith('.md'),

@@ -17,23 +17,14 @@ export {
   writerOf,
 } from './call'
 export { openedBy } from './front'
-export { answerOf, Refused } from './problem'
+export { answerOf } from './problem'
 export {
   docSource,
-  judged,
   frontInReach,
   homeOfTab,
-  judgedForWriting,
   markdownNote,
   onDisk,
-  type Place,
-  placeFor,
   placeOf,
-  agentReach,
-  bytesAt,
-  reachable,
-  readable,
-  reachesSpace,
   sharedSource,
   tabsInReach,
   writableAt,
@@ -41,3 +32,4 @@ export {
 export { byPath, namedTab, tabsOwnSpace, tabWithId } from './tab-target'
 export { gatedBy, type Verb, verbsOf } from './table'
 export { onViewSlip } from './view'
+export { bytesAt, judged, judgedForWriting, placeFor, reachable, readable, Refused } from '../../reader-verbs/src/api'

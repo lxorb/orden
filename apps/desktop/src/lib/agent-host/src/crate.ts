@@ -2,7 +2,7 @@ import { portOf, webPages } from '@orden/contracts'
 import { READER, said, type Said } from '../../automation/src/api'
 import { CRATE_ASKS, type CrateAsk, type StoreSaid } from '../../agent-protocol/src/api'
 import { workingPath } from '../../web-backend/src/api'
-import { placeFor } from '../../agent-verbs/src/api'
+import { placeFor } from '../../reader-verbs/src/api'
 import { protection } from '../../protect/src/api'
 import { lendTab, readerTabs } from './tabs'
 

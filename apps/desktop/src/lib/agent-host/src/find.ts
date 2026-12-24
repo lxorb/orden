@@ -1,27 +1,11 @@
-import type { AgentAnswer } from '../../automation/src/api'
-import { seen } from '../../reader-verbs/src/api'
 import type { Hit } from '@orden/scan/search/match'
 import { type Ended, endedAs, parseQuery, UNFINISHED } from '@orden/scan/search/query'
 import { searched } from '../../search/src/api'
 import { notePath, relativeTo } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import {
-  type Call,
-  count,
-  done,
-  maybe,
-  need,
-  short,
-  judged,
-  onDisk,
-  type Place,
-  placeFor,
-  placeOf,
-  reachable,
-  Refused,
-  sharedSource,
-} from '../../agent-verbs/src/api'
 import { links } from '../../link-index/src/api'
+import { type Call, count, done, maybe, need, onDisk, placeOf, sharedSource, short } from '../../agent-verbs/src/api'
+import { judged, type Place, placeFor, reachable, Refused, seen } from '../../reader-verbs/src/api'
 
 const MATCHES = 50
 const MOST_MATCHES = 500
@@ -47,7 +31,7 @@ async function hitsIn(place: Place, query: string, most: number): Promise<{ foun
   const found = hits.filter((hit) => seen(hit.path)).slice(0, most)
   return { found: found.map((hit) => rowOf(place, hit)), ended: answer.ended }
 }
-export async function searchNotes(call: Call): Promise<AgentAnswer> {
+export async function searchNotes(call: Call) {
   const query = short('query', need(call, 'query'))
   const named = maybe(call, 'space')
   const most = count(call, 'limit', MATCHES, MOST_MATCHES)
@@ -70,7 +54,7 @@ export async function searchNotes(call: Call): Promise<AgentAnswer> {
   if (!rows.length) throw new Refused(end === 'slow' ? 'bad_arguments' : 'failed', unfinished)
   return done([...rows, unfinished], marked)
 }
-export async function listBacklinks(call: Call): Promise<AgentAnswer> {
+export async function listBacklinks(call: Call) {
   const place = placeOf(call)
   const asked = judged(need(call, 'path'))
   const relative = notePath(asked) ?? asked

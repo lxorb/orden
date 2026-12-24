@@ -1,33 +1,24 @@
 import { portOf } from '@orden/contracts'
-import type { AgentAnswer } from '../../automation/src/api'
-import { type Call, done, maybe, onDisk, agentReach, Refused, sharedSource } from '../../agent-verbs/src/api'
+import { type Call, done, maybe, onDisk, sharedSource } from '../../agent-verbs/src/api'
+import { agentReach, Refused } from '../../reader-verbs/src/api'
 import { toBase64 } from '../../platform/src/api'
+import { numberOf } from './canvas-ops'
 import { canvasShown, isPlaneCall } from './canvas'
 import { noteOf } from './notes'
+import type { Box } from '../../plane/src/api'
 import { at } from './written'
 import { notes } from './docs'
 
-interface Size {
-  width: number
-  height: number
-}
-interface Area extends Size {
-  x: number
-  y: number
-}
+type Size = Pick<Box, 'width' | 'height'>
 const LONGEST = 1600
 const NOTE_WIDTH = 800
-function numberOf(call: Call, key: string): number | null {
-  const value = call.args[key]
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
 function spanOf(from: number | null, length: number | null, whole: number): [number, number] {
   const start = from ?? 0
   const end = length === null ? whole : start + length
   const low = Math.max(0, Math.min(whole, start))
   return [low, Math.max(low, Math.min(whole, end)) - low]
 }
-function areaAsked(call: Call, whole: Size, origin: { x: number; y: number }): Area {
+function areaAsked(call: Call, whole: Size, origin: { x: number; y: number }): Box {
   const said = call.args.area
   if (said !== undefined && said !== null) {
     const fine = Array.isArray(said) && said.length === 4 && said.every((one) => Number.isFinite(one))
@@ -78,7 +69,7 @@ function lookAsked(call: Call): Look {
   if (said === 'light' || said === 'dark') return said
   throw new Refused('bad_arguments', 'theme is light or dark')
 }
-async function planeShot(call: Call): Promise<AgentAnswer> {
+async function planeShot(call: Call) {
   const look = lookAsked(call)
   const shown = await canvasShown(call)
   const open = { name: shown.name, path: shown.path, root: shown.root }
@@ -86,7 +77,7 @@ async function planeShot(call: Call): Promise<AgentAnswer> {
   const palette = look === 'app' ? readPalette(document.documentElement) : paletteOf(look)
   if (shown.pages) {
     const out = await (await import('../../pages/src/api')).pagesOut()
-    const number = Math.round(numberOf(call, 'page') ?? 1)
+    const number = Math.round(numberOf(call.args, 'page') ?? 1)
     const asked = {
       ...out.pagesOutOf({ ...open, text: '' }, agentReach(call)),
       canvas: shown.canvas,
@@ -107,7 +98,7 @@ async function planeShot(call: Call): Promise<AgentAnswer> {
   const { picture, area } = await cut(call, drawn.blob, box, box)
   return done({ ...picture, x: area.x + box.x, y: area.y + box.y }, shown.source)
 }
-async function noteShot(call: Call): Promise<AgentAnswer> {
+async function noteShot(call: Call) {
   const look = lookAsked(call)
   const named = await noteOf(call)
   const read = await notes.readNote(at(named), named.reached, ['text'])
@@ -119,7 +110,7 @@ async function noteShot(call: Call): Promise<AgentAnswer> {
   const { picture } = await cut(call, blobOf(bytes))
   return done(picture, sharedSource(named.place, named.relative))
 }
-export async function noteScreenshot(call: Call): Promise<AgentAnswer> {
+export async function noteScreenshot(call: Call) {
   if (maybe(call, 'tab') === null && maybe(call, 'path') === null) {
     throw new Refused('bad_arguments', 'name a tab or a path')
   }

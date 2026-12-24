@@ -35,8 +35,8 @@ vi.mock('../../commands/src/api', () => ({
     row('undo-file'),
   ],
 }))
-vi.mock('../../agent-verbs/src/api', async (original) => ({
-  ...(await original<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../reader-verbs/src/api', async (original) => ({
+  ...(await original<typeof import('../../reader-verbs/src/api')>()),
   placeFor: () => undefined,
 }))
 vi.mock('../../panes/src/api', () => ({ views: { of: () => undefined } }))

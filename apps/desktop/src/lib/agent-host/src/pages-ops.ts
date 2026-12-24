@@ -1,15 +1,16 @@
 import { added, moved, onPage, pagesOf, removed as pageRemoved, settled } from '@orden/markdown/pages'
 import type { Canvas, CanvasNode, PageNode } from '@orden/markdown/canvas'
-import { Refused } from '../../agent-verbs/src/api'
+import { Refused } from '../../reader-verbs/src/api'
+import type { Box } from '../../plane/src/api'
 import type { Read } from './page-fields'
-import { shown } from './shown-node'
 
 const MARGIN = 40
-interface Box {
-  x: number
-  y: number
-  width: number
-  height: number
+type TextCard = CanvasNode & { type: 'text' }
+type ShownNode = Exclude<CanvasNode, TextCard> | (Omit<TextCard, 'size'> & { fontSize?: number })
+export function shown(node: CanvasNode): ShownNode {
+  if (node.type !== 'text' || node.size === undefined) return node
+  const { size, ...rest } = node
+  return { ...rest, fontSize: size }
 }
 function pageNumberOf(pages: readonly PageNode[], box: Box): number | null {
   const at = pages.findIndex((page) => onPage({ points: [{ x: box.x, y: box.y }] }, page))

@@ -12,28 +12,32 @@ import {
   withProperties,
   writeBase,
 } from '@orden/bases/agent'
-import type { AgentAnswer } from '../../automation/src/api'
 import { folderOf, isRecord, nameOf } from '../../platform/src/api'
 import {
-  overAfter,
-  permitted,
   type Call,
   done,
   maybe,
   need,
-  Refused,
-  judgedForWriting,
   onDisk,
-  type Place,
-  reachesSpace,
+  overAfter,
+  permitted,
   placeOf,
   sharedSource,
   writableAt,
 } from '../../agent-verbs/src/api'
-import { noteWords, readerBases, readerTodos, unlocked } from '../../reader-verbs/src/api'
+import {
+  judgedForWriting,
+  noteWords,
+  type Place,
+  reachesSpace,
+  readerBases,
+  readerTodos,
+  Refused,
+  unlocked,
+} from '../../reader-verbs/src/api'
 import { made, noteWriting } from './notes'
 import { freshPath } from './new-files'
-import { fileChanged, noteChanged, writing } from './written'
+import { fileChanged, noteChanged, Writing } from './written'
 
 async function baseAt(call: Call, name = 'path') {
   const place = placeOf(call)
@@ -43,19 +47,19 @@ function reachTodos(call: Call): void {
   if (!reachesSpace(call, null))
     throw new Refused('not_granted', 'todos are reached only by agents that reach every space')
 }
-export async function listTasks(call: Call): Promise<AgentAnswer> {
+export async function listTasks(call: Call) {
   const { listTodos } = await readerTodos()
   reachTodos(call)
   return done(listTodos(call.args))
 }
-export async function addTask(call: Call): Promise<AgentAnswer> {
+export async function addTask(call: Call) {
   const { addTodo, todoTitle } = await readerTodos()
   reachTodos(call)
   const title = todoTitle(call.args)
   await permitted(call, null, `Add the todo ${title}`)
   return done(await addTodo(call.args, title))
 }
-export async function updateTask(call: Call): Promise<AgentAnswer> {
+export async function updateTask(call: Call) {
   const { todoNamed, updateTodo } = await readerTodos()
   reachTodos(call)
   const was = await todoNamed(call.args)
@@ -69,7 +73,7 @@ function propertiesOf(value: unknown): Record<string, unknown> {
 function writableNote(call: Call, path: string) {
   return noteWriting({ ...call, args: { ...call.args, tab: null, path } })
 }
-export async function queryBase(call: Call): Promise<AgentAnswer> {
+export async function queryBase(call: Call) {
   const place = placeOf(call)
   const { answer, source } = await (await readerBases()).queryBaseAt(call, place, call.args)
   return done(answer, source)
@@ -83,7 +87,7 @@ async function templateAt(call: Call, place: Place, link: string, rows: readonly
   )
   return found ? noteWords(call, onDisk(place, found.path), found.path) : null
 }
-export async function addRow(call: Call): Promise<AgentAnswer> {
+export async function addRow(call: Call) {
   const { place, relative, base } = await baseAt(call, 'base')
   const properties = propertiesOf(call.args.properties ?? {})
   const where = rowPlace(base, viewNamed(base, maybe(call, 'view') ?? undefined))
@@ -99,7 +103,7 @@ export async function addRow(call: Call): Promise<AgentAnswer> {
   const filled = filledTemplate(template, stemOf(nameOf(path)), clockOf(new Date()))
   return done(await made(call, place, path, rowWords(filled, where.properties, properties)))
 }
-export async function editRows(call: Call): Promise<AgentAnswer> {
+export async function editRows(call: Call) {
   const paths = call.args.paths
   if (!Array.isArray(paths) || !paths.length || paths.length > 200 || !paths.every((one) => typeof one === 'string')) {
     throw new Refused('bad_arguments', 'paths is a list of up to 200 note paths')
@@ -115,10 +119,10 @@ export async function editRows(call: Call): Promise<AgentAnswer> {
   }
   return done({ changed })
 }
-export async function editBase(call: Call): Promise<AgentAnswer> {
+export async function editBase(call: Call) {
   const { place, relative, base } = await baseAt(call)
   const { baseOf } = await readerBases()
-  const note = await writing(call, { place, relative })
+  const note = await Writing.of(call, { place, relative })
   editedBase(base, call.args.ops)
   await permitted(call, null, `Edit ${shownPath(nameOf(relative))} in ${place.space.name}`)
   let views: string[] = []

@@ -11,15 +11,14 @@ import {
 } from '@orden/markdown/canvas'
 import { connected, movedBy, removed, withLabel, withNode, withText } from '../../plane/src/api'
 import { settled } from '@orden/markdown/pages'
-import { hasPages, pageIn, pageOperation, placeOnPage } from './pages-ops'
-import { Refused } from '../../agent-verbs/src/api'
+import { hasPages, pageIn, pageOperation, placeOnPage, shown } from './pages-ops'
+import { Refused } from '../../reader-verbs/src/api'
 import { isRecord } from '../../platform/src/api'
-import { shown } from './shown-node'
 
 export function readable(canvas: Canvas) {
   return { nodes: canvas.nodes.map(shown), edges: canvas.edges, ink: canvas.ink.length }
 }
-function numberOf(op: Record<string, unknown>, key: string): number | null {
+export function numberOf(op: Record<string, unknown>, key: string): number | null {
   const value = op[key]
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
@@ -84,11 +83,9 @@ function flag(op: Record<string, unknown>, key: string): boolean | null {
   const value = op[key]
   return typeof value === 'boolean' ? value : null
 }
-function fontSizeOf(op: Record<string, unknown>): number | null | undefined {
-  if (op.fontSize === null) return null
-  if (op.fontSize === undefined) return undefined
-  const size = textSized(op.fontSize)
-  if (size === undefined) throw new Refused('bad_arguments', 'fontSize is a number above 0')
+function fontSizeOf(said: unknown): number | undefined {
+  const size = said === null ? undefined : textSized(said)
+  if (size === undefined && said !== null) throw new Refused('bad_arguments', 'fontSize is a number above 0')
   return size
 }
 type TextCard = CanvasNode & { type: 'text' }
@@ -96,8 +93,7 @@ function styled(card: TextCard, op: Record<string, unknown>): TextCard {
   const { bare, size, fit, color, ...rest } = card
   const wantBare = flag(op, 'bare') ?? bare === true
   const wantFit = flag(op, 'fit') ?? fit === true
-  const wantSize = fontSizeOf(op)
-  const nextSize = wantSize === undefined ? size : (wantSize ?? undefined)
+  const nextSize = op.fontSize === undefined ? size : fontSizeOf(op.fontSize)
   const said = op.color
   const nextColour = said === undefined ? color : said === null || said === '' ? undefined : colourIn(said)
   return {
