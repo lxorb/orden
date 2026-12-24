@@ -425,6 +425,7 @@ def round_trip(app: App, desk: Desk, name: str, hole: dict[str, float] | None, o
     time.sleep(0.4)
     how = toggled(app, desk, True, pressed)
     time.sleep(1.6)
+    app.until(f"{SEE_THROUGH} === 'clear'", 8)
     bar = float(app.eval("document.querySelector('header[data-chrome=\"top\"]')?.getBoundingClientRect().bottom ?? 0") or 0)
     ground = str(app.eval(SEE_THROUGH))
     floor = (box[0] + round(28 * scale), round(box[1] + (bar + 160) * scale))
