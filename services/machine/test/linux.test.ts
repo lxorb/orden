@@ -524,7 +524,7 @@ describe.runIf(process.platform === 'linux')('ordend, the program', () => {
     await until(() => back.link.text('s_kept').includes('/tmp\r\n'))
     back.link.send({ t: 'close', session: 's_kept' })
     await until(() => !existsSync(join(state, 'holds', 's_kept.sock')))
-    expect(readdirSync(join(state, 'sessions'))).toEqual([])
+    await until(() => readdirSync(join(state, 'sessions')).length === 0)
     back.link.close()
   })
   test('ending a session no open asked for since ordend started ends its program too', async () => {

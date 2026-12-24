@@ -204,9 +204,10 @@ export class Ordend {
   }
   async saveAll(say = true): Promise<void> {
     const at = Date.now()
-    for (const session of this.sessions.values()) {
+    for (const [id, session] of this.sessions) {
       try {
-        this.saves.write(await session.save(at))
+        const saved = await session.save(at)
+        if (this.sessions.get(id) === session) this.saves.write(saved)
       } catch {
         // A full disk loses this one screen, never the others or the sleep.
       }

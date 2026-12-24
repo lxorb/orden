@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import type { OrdendFrame } from '@orden/online/wire'
 import { socketOf } from './held'
 import { type Exit, frameOf, Frames, HOLD_VERSION, type ToHolder, toHolderOf } from './hold-wire'
 import { Ordend } from './ordend'
+import { Screen } from './screen'
 
 const made: { ordend: Ordend; state: string }[] = []
 const holders: { server: Server; sockets: Set<Socket> }[] = []
@@ -124,6 +125,22 @@ test('restart saves every screen and hands ordend to its supervisor, saying noth
   await ordend.receive({ t: 'restart' })
   expect(restarted).toBe(1)
   expect(said).toEqual([])
+})
+test('a session closed while its screen is being saved leaves nothing to come back (lxorb/orden-issues#3020)', async () => {
+  const { ordend, attach, state } = machine()
+  attach()
+  await holding(state, 's_1')
+  await ordend.receive({ t: 'open', session: 's_1', cols: 80, rows: 24 })
+  await ordend.saveAll()
+  expect(readdirSync(join(state, 'sessions'))).toEqual(['s_1.json'])
+  const drawing = vi.spyOn(Screen.prototype, 'serialized').mockImplementationOnce(async () => {
+    await ordend.receive({ t: 'close', session: 's_1' })
+    return ''
+  })
+  await ordend.saveAll()
+  expect(drawing).toHaveBeenCalledOnce()
+  drawing.mockRestore()
+  expect(readdirSync(join(state, 'sessions'))).toEqual([])
 })
 test('a pasted picture is answered with where it was written, once its last part is here', async () => {
   const { ordend, said, attach } = machine()
