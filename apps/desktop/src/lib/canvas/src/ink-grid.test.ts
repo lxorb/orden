@@ -41,6 +41,9 @@ test('the strokes near a part of the plane are those a walk of every stroke find
   for (const [at, box] of asks.entries()) {
     expect(ids(index.near(ink, box))).toEqual(ids(ink.filter((one) => overlaps(strokeBox(one), box))))
     ink = ink.filter((one) => one !== huge || at < 40).filter(() => next() > 0.01)
-    ink.push(stroke(`new${at}`, place(), place()))
+    ink.push(stroke(`new${at}`, place(), place()), stroke(`brief${at}`, place(), place()))
+    index.follow(ink)
+    index.file(at % 3)
+    ink = ink.filter((one) => one.id !== `brief${at}`)
   }
 })

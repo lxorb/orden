@@ -22,6 +22,7 @@ export class InkIndex {
   #ink: readonly InkStroke[] = []
   readonly #cells = new Map<number, Set<InkStroke>>()
   readonly #wide = new Set<InkStroke>()
+  readonly #waiting = new Set<InkStroke>()
   follow(ink: readonly InkStroke[]): { gone: InkStroke[]; added: InkStroke[] } {
     const hunks = hunksOf(this.#ink, ink)
     this.#ink = ink
@@ -29,11 +30,24 @@ export class InkIndex {
     const is = new Set(hunks.flatMap((hunk) => hunk.is))
     const gone = [...was].filter((stroke) => !is.has(stroke))
     const added = [...is].filter((stroke) => !was.has(stroke))
-    for (const stroke of gone) this.#file(stroke, false)
-    for (const stroke of added) this.#file(stroke, true)
+    for (const stroke of gone) if (!this.#waiting.delete(stroke)) this.#hold(stroke, false)
+    for (const stroke of added) this.#waiting.add(stroke)
     return { gone, added }
   }
-  #file(stroke: InkStroke, held: boolean) {
+  get waiting(): number {
+    return this.#waiting.size
+  }
+  file(most: number): number {
+    let filed = 0
+    for (const stroke of this.#waiting) {
+      if (filed >= most) break
+      this.#waiting.delete(stroke)
+      this.#hold(stroke, true)
+      filed++
+    }
+    return filed
+  }
+  #hold(stroke: InkStroke, held: boolean) {
     const under = cellsUnder(strokeBox(stroke), CELL)
     if (under.count > MOST_CELLS) {
       if (held) this.#wide.add(stroke)
@@ -49,6 +63,7 @@ export class InkIndex {
   }
   near(ink: readonly InkStroke[], box: Box): InkStroke[] {
     this.follow(ink)
+    this.file(Infinity)
     const found = new Set(this.#wide)
     const gather = (cell?: ReadonlySet<InkStroke>) => cell?.forEach((stroke) => found.add(stroke))
     const under = cellsUnder(box, CELL)

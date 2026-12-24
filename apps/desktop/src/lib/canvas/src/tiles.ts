@@ -26,6 +26,7 @@ export const BLEED = 1
 export const SIDE = TILE + 2 * BLEED
 export const FILLED_A_FRAME = 2048
 export const OUTLINE_WEIGHT = 8
+export const FILE_WEIGHT = 0.25
 const FRAME_TIME = 6
 const KEPT = 2
 const SPARE = 16
@@ -160,8 +161,10 @@ export class InkTiles {
     this.#palette = palette
     if (strokes !== this.#strokes) this.#follow(strokes)
     if (picked !== this.#picked) this.#pick(picked)
+    const filed = this.#index.file(FILLED_A_FRAME / FILE_WEIGHT)
+    if (this.#index.waiting) return true
     const wanted = wantedBy(view, level.scale)
-    const pending = this.#fill(level, wanted, budget)
+    const pending = this.#fill(level, wanted, budget, filed * FILE_WEIGHT)
     if (level === this.#next) this.#swap(level, wanted, view)
     this.#letGo(level, wanted)
     return pending
@@ -248,9 +251,8 @@ export class InkTiles {
     for (const stroke of gone) this.#mark(stroke, false)
     for (const stroke of added) this.#mark(stroke, true)
   }
-  #fill(level: Level, wanted: readonly Spot[], budget: number): boolean {
+  #fill(level: Level, wanted: readonly Spot[], budget: number, spent: number): boolean {
     const started = performance.now()
-    let spent = 0
     const affords = (cost: number) => !spent || (spent + cost <= FILLED_A_FRAME && performance.now() - started < budget)
     const painted = (tile: Tile, patch: Box, members: readonly InkStroke[]): boolean => {
       for (const stroke of members) {
