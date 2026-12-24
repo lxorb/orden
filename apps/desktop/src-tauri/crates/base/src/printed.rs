@@ -33,6 +33,13 @@ pub fn words(program: &str, args: &[&str]) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 pub fn said(command: &mut Command, patience: Duration) -> io::Result<Option<Vec<u8>>> {
+    said_until(command, patience, |_| false)
+}
+pub(crate) fn said_until(
+    command: &mut Command,
+    patience: Duration,
+    enough: impl Fn(&[u8]) -> bool,
+) -> io::Result<Option<Vec<u8>>> {
     let mut child =
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
     let heard = chunks(child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?);
@@ -43,10 +50,16 @@ pub fn said(command: &mut Command, patience: Duration) -> io::Result<Option<Vec<
             Ok(more) => said.extend(more),
             Err(why) => break why == RecvTimeoutError::Disconnected,
         }
+        if enough(&said) {
+            break true;
+        }
     };
+    stopped(&mut child);
+    Ok(whole.then_some(said))
+}
+fn stopped(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
-    Ok(whole.then_some(said))
 }
 pub fn wait_output(mut child: Child, patience: Duration) -> io::Result<Output> {
     let mut out = Heard::new(child.stdout.take());
@@ -61,8 +74,7 @@ pub fn wait_output(mut child: Child, patience: Duration) -> io::Result<Output> {
                 Ok(Some(status)) => ended = Some((status, Instant::now())),
                 Ok(None) => {}
                 Err(error) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    stopped(&mut child);
                     return Err(error);
                 }
             }
@@ -72,8 +84,7 @@ pub fn wait_output(mut child: Child, patience: Duration) -> io::Result<Output> {
                 return Ok(Output { status, stdout: out.printed, stderr: err.printed });
             }
             None if started.elapsed() >= patience => {
-                let _ = child.kill();
-                let _ = child.wait();
+                stopped(&mut child);
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
                     format!("no answer within {} seconds", patience.as_secs()),
