@@ -41,5 +41,6 @@ ask.post('/heard', async (context) => {
   }
   const like = (context.req.query('like') ?? '').slice(0, MOST_LIKE)
   const key = await keyFor(context.env, user.id)
-  return context.json(await heard(context.env, wav, key, like))
+  const answer = await heard(context.env, wav, key, like)
+  return answer ? context.json(answer) : context.json({}, 503)
 })

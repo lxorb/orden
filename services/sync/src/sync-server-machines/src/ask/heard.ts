@@ -26,38 +26,40 @@ function textIn(answer: unknown, field: string): string {
 function languageIn(answer: unknown): string {
   return textIn(isObject(answer) && answer.transcription_info, 'language').slice(0, 20)
 }
-export async function heard(env: Env, audio: ArrayBuffer, key: string | null, like = ''): Promise<Heard> {
-  const said = await whisperHeard(env, audio, like)
-  if (said.said) return said
-  const otherwise = key ? await openAiHeard(audio, key, like) : null
-  return { said: otherwise, language: '' }
+export async function heard(env: Env, audio: ArrayBuffer, key: string | null, like = ''): Promise<Heard | null> {
+  const near = await whisperHeard(env, audio, like)
+  if (near?.said || !key) return near
+  return (await openAiHeard(audio, key, like)) ?? near
 }
 export interface Heard {
   said: string | null
   language: string
 }
-async function openAiHeard(audio: ArrayBuffer, key: string, like = ''): Promise<string | null> {
+const SILENCE: Heard = { said: null, language: '' }
+async function openAiHeard(audio: ArrayBuffer, key: string, like = ''): Promise<Heard | null> {
+  let answer: Heard | null = null
   for (const model of TRANSCRIBERS) {
     const form = new FormData()
     form.append('file', new Blob([audio], { type: 'audio/wav' }), 'said.wav')
     form.append('model', model)
     form.append('response_format', 'text')
     if (like) form.append('prompt', like)
-    const answered = await fetch(`${OPENAI}/v1/audio/transcriptions`, {
+    const said = await fetch(`${OPENAI}/v1/audio/transcriptions`, {
       method: 'POST',
       headers: { authorization: `Bearer ${key}` },
       body: form,
-    }).catch(() => null)
-    if (!answered?.ok) continue
-    const said = (await answered.text()).trim()
-    if (said) return said
+    })
+      .then(async (answered) => (answered.ok ? (await answered.text()).trim() : null))
+      .catch(() => null)
+    if (said) return { said, language: '' }
+    if (said === '') answer = SILENCE
   }
-  return null
+  return answer
 }
-async function whisperHeard(env: Env, audio: ArrayBuffer, like = ''): Promise<Heard> {
+async function whisperHeard(env: Env, audio: ArrayBuffer, like = ''): Promise<Heard | null> {
   const ai = env.AI
-  const nothing: Heard = { said: null, language: '' }
-  if (!ai) return nothing
+  if (!ai) return null
+  let near: Heard | null = null
   for (const model of WHISPERS) {
     const input =
       model === '@cf/openai/whisper-large-v3-turbo'
@@ -67,9 +69,10 @@ async function whisperHeard(env: Env, audio: ArrayBuffer, like = ''): Promise<He
       const answer = await ai.run(model, input)
       const said = textIn(answer, 'text')
       if (said) return { said, language: languageIn(answer) }
+      if (isObject(answer) && typeof answer.text === 'string') near = SILENCE
     } catch {
       continue
     }
   }
-  return nothing
+  return near
 }

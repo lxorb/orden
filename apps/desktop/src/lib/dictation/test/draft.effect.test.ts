@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'

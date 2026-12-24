@@ -136,19 +136,25 @@ describe('what the microphone heard', () => {
     expect(near).toHaveLength(2)
     expect(far).toEqual(['gpt-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'])
   })
-  test('is null and no error where nobody heard a word, could be reached, or is there at all', async () => {
+  test('is null where a model heard no word, and an error where none could be asked', async () => {
     const nothing = [200, { said: null, language: '' }]
+    const nobody = [503, {}]
     const answer = async () => {
       const { status, json } = await heard()
       return [status, json]
     }
-    expect(await answer()).toEqual(nothing)
-    workersAi({ [TURBO]: { text: '   ' }, [WHISPER]: {} })
-    expect(await answer()).toEqual(nothing)
+    expect(await answer()).toEqual(nobody)
+    workersAi({ [TURBO]: {} })
+    expect(await answer()).toEqual(nobody)
     await put(KEY)
     openAi(() => new Response('', { status: 500 }))
-    expect(await answer()).toEqual(nothing)
+    expect(await answer()).toEqual(nobody)
     openAi(() => Promise.reject(new TypeError('fetch failed')))
+    expect(await answer()).toEqual(nobody)
+    openAi(() => new Response('\n'))
+    expect(await answer()).toEqual(nothing)
+    openAi(() => new Response('', { status: 500 }))
+    workersAi({ [TURBO]: { text: '   ' } })
     expect(await answer()).toEqual(nothing)
   })
   test('leans on the words hoped for, and on no more than 300 characters of them', async () => {

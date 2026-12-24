@@ -19,11 +19,21 @@ export function resampled(samples: Float32Array, from: number, to: number): Floa
   }
   return out
 }
-export function wavOf(samples: Float32Array): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(HEADER + samples.length * 2)
+export const wavOf = (samples: Float32Array): Uint8Array<ArrayBuffer> => wavWith(pcmOf(samples))
+export function pcmOf(samples: Float32Array): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(samples.length * 2)
+  const view = new DataView(bytes.buffer)
+  for (const [at, one] of samples.entries()) {
+    const held = Math.max(-1, Math.min(1, one))
+    view.setInt16(at * 2, Math.round(held * (held < 0 ? 0x8000 : 0x7fff)), true)
+  }
+  return bytes
+}
+export function wavWith(pcm: Uint8Array): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(HEADER + pcm.length)
   const view = new DataView(bytes.buffer)
   bytes.set(new TextEncoder().encode('RIFF----WAVEfmt '))
-  view.setUint32(4, 36 + samples.length * 2, true)
+  view.setUint32(4, 36 + pcm.length, true)
   view.setUint32(16, 16, true)
   view.setUint16(20, 1, true)
   view.setUint16(22, 1, true)
@@ -32,11 +42,8 @@ export function wavOf(samples: Float32Array): Uint8Array<ArrayBuffer> {
   view.setUint16(32, 2, true)
   view.setUint16(34, 16, true)
   bytes.set(new TextEncoder().encode('data'), 36)
-  view.setUint32(40, samples.length * 2, true)
-  for (const [at, one] of samples.entries()) {
-    const held = Math.max(-1, Math.min(1, one))
-    view.setInt16(HEADER + at * 2, Math.round(held * (held < 0 ? 0x8000 : 0x7fff)), true)
-  }
+  view.setUint32(40, pcm.length, true)
+  bytes.set(pcm, HEADER)
   return bytes
 }
 export function pieces(samples: Float32Array, most: number): Float32Array[] {

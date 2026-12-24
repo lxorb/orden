@@ -2,12 +2,13 @@ import { sayNotice, unawaited } from '@orden/contracts'
 import { account } from '../../../accounts/src/api'
 import { log, nameOf, oneAtATime, readText } from '../../../platform/src/api'
 import { replaceInNotes, workspace } from '../../../workspace/src/api'
-import { extensionOf, recordingName } from './container'
+import { extensionOf, recordingName, SOUND } from './container'
 import { homeFor, storeIn } from './home'
 import { mayRecordInto } from './note'
 import { type Piece, pieces, whoRecords } from './pieces'
 import { own, UNSAVED } from './take'
 import { embedFor } from './transcript'
+import { wavWith } from './wav'
 
 const QUIET_FOR = 10 * 60_000
 interface Stopped {
@@ -25,7 +26,8 @@ async function keep(piece: Piece, bytes: ArrayBuffer, stopped?: Stopped) {
   const name = recordingName(new Date(started), extensionOf(type))
   const noteThere = (await workspace.noteText(into)) !== null
   const home = homeFor(piece, name, { stopped: !!stopped, noteThere })
-  const file = home && (await storeIn(home, bytes, name))
+  const whole = type === SOUND ? wavWith(new Uint8Array(bytes)).buffer : bytes
+  const file = home && (await storeIn(home, whole, name))
   if (!file) throw new Error(UNSAVED)
   unawaited(workspace.loadTree())
   if (!noteThere || home !== into || !mayRecordInto(into)) {

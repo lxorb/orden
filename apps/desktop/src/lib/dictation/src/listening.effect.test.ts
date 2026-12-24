@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Session } from './listening'
+import type { Take } from './recorder/take'
 import { joined, RATE, room, voice } from './sound.fixture'
 
 interface Asked {
@@ -14,13 +15,18 @@ let answer: (asked: Asked) => string | Promise<string>
 let stopped: boolean
 let feeding: ((samples: Float32Array) => void) | null
 let ended: number
-const opens = (heard: (sound: Float32Array) => void): Promise<() => void> => {
+const opens = (heard: (sound: Float32Array) => void): Promise<Take> => {
   feeding = (samples) => {
     for (let at = 2048; at < samples.length + 2048; at += 2048) {
       heard(samples.subarray(0, Math.min(at, samples.length)))
     }
   }
-  return Promise.resolve(() => (stopped = true))
+  const stop = async () => {
+    stopped = true
+    await settled()
+  }
+  const microphone = { type: '', stop }
+  return Promise.resolve({ id: '', into: '', owes: false, microphone, stop, drop: stop, letGo: () => undefined })
 }
 const hears = async (samples: Float32Array, prompt: string, final: boolean) => {
   const one = { seconds: samples.length / RATE, prompt, final }

@@ -32,10 +32,11 @@ export interface Take<M extends Microphone = Microphone> {
   readonly into: string
   readonly owes: boolean
   stop(): Promise<void>
+  drop(): Promise<void>
   letGo(): void
 }
 export async function take<M extends Microphone>(
-  note: NoteDoc,
+  note: NoteDoc | null,
   path: string,
   over: (why: string) => void,
   hears: (piece: Hand, over: (why: string) => void) => Promise<M>,
@@ -48,7 +49,7 @@ export async function take<M extends Microphone>(
   let account = whoRecords()
   let space = spaceAt(path)
   const where = () => {
-    const at = note.path ?? into
+    const at = note?.path ?? into
     if (at !== into || !onAccount(space)) space = spaceAt(at)
     return (into = at)
   }
@@ -71,7 +72,7 @@ export async function take<M extends Microphone>(
   }
   const owner = await own(id)
   let close = (): void => undefined
-  unawaited(workspace.whileHeld(note, () => new Promise<void>((done) => (close = done))))
+  if (note) unawaited(workspace.whileHeld(note, () => new Promise<void>((done) => (close = done))))
   const letGo = () => {
     if (owner !== 'taken') owner.letGo()
     close()
@@ -95,6 +96,14 @@ export async function take<M extends Microphone>(
         await microphone.stop()
         owed.push({ at: next++, blob: new Blob(), type: microphone.type })
         await landed()
+      },
+      drop: async () => {
+        await microphone.stop()
+        await land()
+        await pieces
+          .drop(id)
+          .catch((error: unknown) => log('warn', `a recording stays: ${String(error)}`))
+          .finally(letGo)
       },
       letGo,
     }

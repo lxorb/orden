@@ -132,6 +132,15 @@ class Voice {
     void this.failed?.opened.then((running) => running.release())
     this.failed = null
   }
+  part(): void {
+    for (const run of [this.end(), this.failed]) {
+      void run?.opened.then(
+        (running) => running.part(),
+        () => undefined,
+      )
+    }
+    this.failed = null
+  }
   async toggle(owner: Dictates, on = this.of(owner) === 'idle'): Promise<void> {
     if (on) await this.start(owner)
     else if (this.of(owner) !== 'idle') await this.finish()
@@ -144,7 +153,8 @@ class Voice {
 export const voice = new Voice()
 export const showsDictateButton = (): boolean => voice.failed !== null || offersButton()
 reloading.holds(() => voice.running)
-account.forgetWithSession(() => {
+account.forgetWithSession((how) => {
+  if (how !== 'deleted') voice.part()
   voice.cancel()
   voice.discard()
 })

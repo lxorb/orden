@@ -1,7 +1,8 @@
 import { unawaited } from '@orden/contracts'
+import { takeSound } from './recorder/sound'
+import type { Take } from './recorder/take'
 import { heardPiece } from './recorder/transcribe'
 import { RATE, wavOf } from './recorder/wav'
-import { capture } from './capture'
 import type { Taken } from './engines.svelte'
 import { cleaned, promptOf } from './heard'
 import { local } from './local.svelte'
@@ -26,6 +27,7 @@ export interface Listening {
   finish: (again?: Place) => Promise<void>
   cancel: () => void
   leave: () => boolean
+  part: () => void
   release: () => void
 }
 type Hears = (sound: Float32Array, prompt: string, final: boolean) => Promise<string>
@@ -55,15 +57,16 @@ export async function hearsHere(words: readonly string[]): Promise<Hears> {
     return invoke<string>('dictation_local_hear', body)
   }
 }
+const joinedWords = (all: readonly string[]) => all.filter(Boolean).join(' ')
 export class Session implements Listening {
   private readonly ear = new Ear()
   private sound: Float32Array = new Float32Array()
-  private close: (() => void) | null = null
+  private take: Pick<Take, 'microphone' | 'stop' | 'drop' | 'letGo'> | null = null
   private over = false
   private spot: Spot | null = null
   private writing: object | null = null
   private live: 'ready' | 'asking' | 'off' = 'ready'
-  private settled = ''
+  private shown: { from: number; said: string }[] = []
   private from = 0
   private shownTo = 0
   private owedFrom = 0
@@ -76,7 +79,7 @@ export class Session implements Listening {
     private hears: Hears,
     private readonly every: number,
     private readonly hooks: Hooks,
-    private readonly opens: typeof capture = capture,
+    private readonly opens: typeof takeSound = takeSound,
   ) {
     this.place()
   }
@@ -89,7 +92,7 @@ export class Session implements Listening {
   }
   async open(): Promise<void> {
     try {
-      this.close = await this.opens((sound) => this.heard(sound), this.hooks.over)
+      this.take = await this.opens((sound) => this.heard(sound), this.hooks.over)
     } catch (error) {
       this.letGo()
       throw error
@@ -120,20 +123,22 @@ export class Session implements Listening {
     this.askedAt = performance.now()
     this.askedTo = to
     try {
-      const said = await this.hear(this.from, to, this.settled, false)
+      const { from } = this
+      const said = await this.hear(from, to, this.shownIn(0, from), false)
       if (this.over) return
-      const shown = [this.settled, said].filter(Boolean).join(' ')
-      this.place().show(shown, true)
+      this.shown = [...this.shown.filter((one) => one.from < from), { from, said }]
+      this.place().show(this.shownIn(0, to), true)
       this.shownTo = to
-      if (ends) {
-        this.settled = shown
-        this.from = to
-      }
+      if (ends) this.from = to
       this.live = 'ready'
     } catch {
       this.live = 'off'
     }
     return this.hearLive()
+  }
+  private shownIn(from: number, to: number): string {
+    const within = this.shown.filter((one) => one.from >= from && one.from < to)
+    return joinedWords(within.map((one) => one.said))
   }
   private async hear(from: number, to: number, said: string, final: boolean): Promise<string> {
     const span = this.ear.trimmed(from, to)
@@ -159,13 +164,16 @@ export class Session implements Listening {
     try {
       const span = this.ear.trimmed(this.owedFrom, this.ear.levels.length)
       let said = ''
-      for (const piece of span ? this.ear.piecesOf(span.from, span.to, PIECE) : []) {
-        const words = await this.hear(piece.from, piece.to, said, true)
+      let at = this.owedFrom
+      for (const { from, to } of span ? this.ear.piecesOf(span.from, span.to, PIECE) : []) {
+        const words = await this.hear(from, to, said, true)
         if (this.writing !== run) return
-        said = [said, words].filter(Boolean).join(' ')
+        said = joinedWords([said, words || this.shownIn(at, to)])
+        at = to
       }
       this.place().show(said, false)
       this.letGo()
+      unawaited(this.take?.drop())
     } catch (error) {
       if (this.writing !== run) return
       this.spot?.plain()
@@ -173,25 +181,40 @@ export class Session implements Listening {
     }
   }
   cancel(): void {
-    this.leave()
+    this.spot?.restore()
+    this.release()
   }
   leave(): boolean {
     this.spot?.restore()
-    this.release()
-    return this.ear.saysAnything(this.owedFrom, this.ear.levels.length)
+    this.end()
+    const owes = this.ear.saysAnything(this.owedFrom, this.ear.levels.length)
+    if (!owes) void this.take?.drop()
+    return owes
+  }
+  part(): void {
+    this.end()
+    const { take } = this
+    void take
+      ?.stop()
+      .catch(() => undefined)
+      .finally(() => take.letGo())
   }
   release(): void {
+    this.end()
+    void this.take?.drop()
+  }
+  private end(): void {
     this.writing = null
     this.stop()
     this.letGo()
   }
   private stop(): void {
     this.over = true
-    this.close?.()
-    this.close = null
+    void this.take?.microphone.stop()
     this.hooks.level(0)
   }
   private typedInto(): void {
+    this.shown = []
     if (this.over) {
       this.letGo()
       return

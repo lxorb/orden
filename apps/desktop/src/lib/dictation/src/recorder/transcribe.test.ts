@@ -226,6 +226,15 @@ describe('a piece heard for dictation', () => {
     await expect(heardPiece(wav, { road: 'provider' })).rejects.toThrow(/Add an AI provider/)
     expect(askedAccount).toEqual([])
   })
+  test('is silence only where the answer says so: one cut short, empty or without words is a failure', async () => {
+    local()
+    answers = [{ status: 200, body: '{"text":""}' }]
+    expect(await heardPiece(wav, { tries: 1 })).toEqual({ text: '', language: '' })
+    for (const body of ['{"text":"half', '', '{}']) {
+      answers = [{ status: 200, body }]
+      await expect(heardPiece(wav, { tries: 1 })).rejects.toThrow('The provider answered 200.')
+    }
+  })
   test('is tried as often as it is asked to be', async () => {
     hosted()
     apiKey = 'sk-wrong'

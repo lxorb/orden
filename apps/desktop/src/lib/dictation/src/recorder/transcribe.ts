@@ -53,30 +53,37 @@ async function heardByProvider(
     form.append('model', model)
     form.append('response_format', model === 'whisper-1' ? 'verbose_json' : 'json')
     if (prompt) form.append('prompt', prompt)
-    const response = await providerFetch(heardUrl(provider), {
+    const answer = await providerFetch(heardUrl(provider), {
       method: 'POST',
       headers: headersWithoutType(provider, apiKey),
       body: form,
       signal: AbortSignal.timeout(HEARD_WITHIN),
-    }).catch(() => null)
-    if (!response) throw new Error(`Could not reach ${heardUrl(provider)}`)
-    const said = await response.text().catch(() => '')
-    if (!response.ok) {
-      refused = new Error(refusal(response.status, said))
+    })
+      .then(async (response) => ({ ok: response.ok, status: response.status, said: await response.text() }))
+      .catch(() => null)
+    if (!answer) throw new Error(`Could not reach ${heardUrl(provider)}`)
+    const { ok, status, said } = answer
+    if (!ok) {
+      refused = new Error(refusal(status, said))
       if (!/model/i.test(said)) throw refused
       if (answering.get(provider) === model) answering.delete(provider)
       continue
     }
+    const words = wordsIn(said)
+    if (!words) throw new Error(refusal(status, said))
     answering.set(provider, model)
-    return wordsIn(said)
+    return words
   }
   throw refused ?? new Error('The provider answered 0.')
 }
-function wordsIn(body: string): Words {
-  const held = parsed(body)
-  if (typeof held !== 'object' || held === null) return { text: body.trim(), language: '' }
-  const { text, language } = asRecord(held)
-  return { text: typeof text === 'string' ? text : '', language: typeof language === 'string' ? language : '' }
+function wordsIn(body: string): Words | null {
+  const plain = body.trim()
+  if (plain && !plain.startsWith('{')) return worded(plain)
+  const { text, language } = asRecord(parsed(plain))
+  return worded(text, language)
+}
+function worded(text: unknown, language?: unknown): Words | null {
+  return typeof text === 'string' ? { text, language: typeof language === 'string' ? language : '' } : null
 }
 function refusal(status: number, body: string): string {
   const said = troubleIn(parsed(body))
@@ -102,8 +109,10 @@ export async function heardPiece(wav: Uint8Array<ArrayBuffer>, hearing: Hearing 
   const signed = __AI__ && provider ? await signedIn(provider) : null
   const once = async (): Promise<Words> => {
     if (__AI__ && provider && signed) return await heardByProvider(provider, signed, wav, prompt)
-    const said = await api.askPiece(me ?? '', wav, prompt)
-    return { text: said.said ?? '', language: said.language }
+    const { said, language } = asRecord(await api.askPiece(me ?? '', wav, prompt))
+    const words = worded(said === null ? '' : said, language)
+    if (!words) throw new TypeError('an answer without words')
+    return words
   }
   let refused: unknown
   const heard = await found(() => once().catch((error: unknown) => ((refused = error), null)), { tries })

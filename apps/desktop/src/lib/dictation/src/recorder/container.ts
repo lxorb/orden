@@ -9,7 +9,9 @@ const CONTAINERS = [
   'audio/ogg;codecs=opus',
 ] as const
 export const WORDS = 'text/markdown'
+export const SOUND = 'audio/pcm'
 const EXTENSIONS: Readonly<Record<string, string>> = {
+  [SOUND]: 'wav',
   'audio/webm': 'weba',
   'audio/ogg': 'oga',
   'audio/mp4': 'm4a',

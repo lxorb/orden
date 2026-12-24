@@ -206,6 +206,7 @@ export async function listenOnDevice(field: Field, hooks: Hooks): Promise<Listen
       release()
       return false
     },
+    part: release,
     release,
   }
 }
