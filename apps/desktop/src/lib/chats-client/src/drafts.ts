@@ -1,8 +1,12 @@
 import { SvelteMap } from 'svelte/reactivity'
-import { afterQuiet, log } from '../../platform/src/api'
+import { afterQuiet, log, oneAtATime, retrying } from '../../platform/src/api'
 import type { CacheChange, ChatCache, DraftRow } from './cache'
 import { draftKeyOf, isProse, joined, type Offer } from './shapes'
 
+const ASIDE = '/aside/'
+const isAside = ({ chat }: DraftRow) => chat.includes(ASIDE)
+const keyOf = (row: string) => row.replace(/\/aside\/.*$/, '')
+const byAge = (a: DraftRow, b: DraftRow) => a.at - b.at
 export class Drafts {
   private readonly texts = new SvelteMap<string, string>()
   private readonly unsaved = new Set<string>()
@@ -12,11 +16,48 @@ export class Drafts {
   private readonly saveSoon = afterQuiet(() => this.save(), 600)
   private readonly saveAgain = afterQuiet(() => this.save(), 30_000, 30_000)
   private saving = Promise.resolve()
-  constructor(private cache: ChatCache | null) {}
-  read(kept: readonly DraftRow[]): void {
+  private known = false
+  private readonly run = `${ASIDE}${crypto.randomUUID()}`
+  private readonly asides = new Set<string>()
+  private readonly reading = retrying(() => void this.read())
+  constructor(
+    private cache: ChatCache | null,
+    private readonly retired: (key: string) => boolean,
+  ) {}
+  readonly read = oneAtATime(async (): Promise<void> => {
+    await this.saving
+    const { cache } = this
+    const kept = await cache?.drafts().catch((error: unknown) => {
+      log('warn', `chats: the drafts could not be read: ${String(error)}`)
+      return null
+    })
+    if (!cache || this.cache !== cache) return
+    if (!kept) {
+      if (!this.known) this.reading.again()
+      return
+    }
+    this.reading.rest()
+    const plain = kept.filter((one) => !isAside(one))
+    if (this.known) this.renew(plain)
+    else this.join(plain, kept.filter((one) => isAside(one) && !one.chat.endsWith(this.run)).sort(byAge))
+    for (const { chat } of kept) if (this.retired(keyOf(chat))) this.keep(keyOf(chat), '')
+  })
+  private renew(kept: readonly DraftRow[]): void {
     const newer = (key: string) => this.unsaved.has(key) || this.handed.has(key)
     for (const key of [...this.texts.keys()]) if (!newer(key)) this.texts.delete(key)
     for (const { chat, text } of kept) if (!newer(chat)) this.texts.set(chat, text)
+  }
+  private join(plain: readonly DraftRow[], asides: readonly DraftRow[]): void {
+    const typed = [...this.texts]
+    this.known = true
+    this.texts.clear()
+    for (const { chat, text } of plain) this.texts.set(chat, text)
+    for (const [key, text] of [...asides.map((one) => [keyOf(one.chat), one.text] as const), ...typed])
+      this.put(key, isProse(key) ? joined(this.of(key), text) : text)
+    for (const { chat } of asides) this.asides.add(chat)
+  }
+  private rowOf(key: string): string {
+    return this.known ? key : key + this.run
   }
   of(key: string, unwritten = ''): string {
     return this.texts.get(key) ?? unwritten
@@ -31,7 +72,7 @@ export class Drafts {
     this.unsaved.add(key)
     this.saveSoon()
   }
-  async hand(key: string, queued: () => Promise<void>): Promise<void> {
+  async hand(key: string, queued: (draft: string) => Promise<void>): Promise<void> {
     const held = this.handed.get(key) ?? { under: 0, rows: [] }
     const row = { words: this.of(key) }
     this.handed.set(key, held)
@@ -39,7 +80,7 @@ export class Drafts {
     held.under += 1
     this.texts.delete(key)
     try {
-      await queued()
+      await queued(this.rowOf(key))
       held.rows = held.rows.filter((one) => one !== row)
     } finally {
       held.under -= 1
@@ -73,6 +114,7 @@ export class Drafts {
   }
   letGo(): void {
     this.cache = null
+    this.reading.rest()
     this.texts.clear()
     this.waiting.clear()
   }
@@ -80,13 +122,19 @@ export class Drafts {
     if (!this.cache || !this.unsaved.size) return this.saving
     const at = Date.now()
     const keys = [...this.unsaved]
+    const merged = this.known ? [...this.asides] : []
     this.unsaved.clear()
-    const changes = keys.map((chat): CacheChange => {
-      const text = this.whole(chat)
+    if (this.known) this.asides.clear()
+    else for (const key of keys) this.asides.add(this.rowOf(key))
+    const drafts = keys.map((key): CacheChange => {
+      const text = this.whole(key)
+      const chat = this.rowOf(key)
       return text === undefined ? { t: 'undraft', chat } : { t: 'draft', draft: { chat, text, at } }
     })
+    const changes = [...drafts, ...merged.map((chat): CacheChange => ({ t: 'undraft', chat }))]
     const written = this.cache.write(changes).catch((error: unknown) => {
       for (const key of keys) this.unsaved.add(key)
+      for (const row of merged) this.asides.add(row)
       this.saveAgain()
       log('warn', `chats: a draft could not be kept: ${String(error)}`)
     })
