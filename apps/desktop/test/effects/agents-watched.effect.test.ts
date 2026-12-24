@@ -68,6 +68,9 @@ test('an agent wanting to connect is asked about, and one that asks nothing show
   workspace.openBlank('Reading', '# Reading')
   const reading = workspace.activeTabId
   const tab = fake.open('claude-code', 'https://shop.example/', 'Shop')
+  fake.granted('claude-code', 'showing', 'Show Shop', tab.id, 'orden-2')
+  await settle()
+  expect(fake.asked.some((one) => one.command === 'adopt')).toBe(false)
   fake.granted('claude-code', 'showing', 'Show Shop', tab.id)
   await settle()
   await vi.waitFor(() => expect(fake.asked.find((one) => one.command === 'adopt')?.args[0]).toBe(tab.id))
