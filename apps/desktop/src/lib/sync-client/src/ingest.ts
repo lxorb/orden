@@ -28,14 +28,16 @@ async function unsynced(core: Core, space: SpaceState, entry: EntryRow, full: st
   saidUnsynced(core, entry)
 }
 export async function owedFolded(core: Core, space: SpaceState, refused: boolean): Promise<void> {
-  for (const entry of space.entries.values()) {
+  const owes = (entry: EntryRow): boolean => {
     const { id } = entry
-    if (!entry.local_path || !holdsDocument(entry.kind)) continue
-    if (!core.unread.has(id) && !core.numbers.get(id)?.behind && !unproven(entry)) continue
-    if (!refused && (core.unread.get(id) || core.unwrittenFor.has(id))) continue
-    if (core.isHeld(id) || core.pinned.has(id) || space.foreign(id)) continue
-    await foldedOut(core, space, entry)
+    if (!entry.local_path || !holdsDocument(entry.kind)) return false
+    if (!core.unread.has(id) && !core.numbers.get(id)?.behind && !unproven(entry)) return false
+    if (!refused && (core.unread.get(id) || core.unwrittenFor.has(id))) return false
+    return !core.isHeld(id) && !core.pinned.has(id) && !space.foreign(id)
   }
+  const owed = [...space.entries.values()].filter(owes)
+  await judgedAnew(core, space, owed.filter(unproven))
+  for (const entry of owed) if (!unproven(entry) && owes(entry)) await foldedOut(core, space, entry)
 }
 const unproven = (entry: EntryRow) => entry.written_hash === UNPROVEN
 export function foldIn(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {

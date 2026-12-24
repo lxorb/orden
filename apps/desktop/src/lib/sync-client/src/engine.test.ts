@@ -2161,6 +2161,19 @@ test('words that reach an open note are on the disk after the next pass, when it
   await here.engine.pass(SPACE)
   expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(`from there ${SEEDED[0]?.text}`)
 })
+test('notes whose last known words are not proven are asked about in one request', async () => {
+  const here = await device()
+  const space = here.engine.core.spaces.get(SPACE)!
+  for (const entry of space.entries.values()) space.put(entry, { written_hash: '' })
+  const asked: string[][] = []
+  here.engine.core.world.said = (copies) => {
+    asked.push(copies.map(({ id }) => id))
+    return Promise.resolve(new Set(copies.map(({ id }) => id)))
+  }
+  await here.engine.pass(SPACE)
+  expect(asked).toEqual([SEEDED.map(({ id }) => id)])
+  expect([...space.entries.values()].filter((entry) => !entry.written_hash)).toEqual([])
+})
 describe('a note the disk will not read', () => {
   async function refusing() {
     const account = new ReferenceAccount(new Clock(), SEEDED)
