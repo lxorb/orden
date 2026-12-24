@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity'
 import { unawaited } from '@orden/contracts'
 import { invoke, isRecord, waited } from '../../../platform/src/api'
 import type { LocalKind } from '../kinds'
@@ -19,7 +20,7 @@ export interface LocalAccount {
 const UNASKED: Plan = { state: 'unknown', program: null, plan: null, account: null, limit: null }
 class Plans {
   private logins = $state.raw<Record<string, Plan>>({})
-  private watching = new Set<string>()
+  private watching = new SvelteSet<string>()
   at(login: string): Plan {
     return this.logins[login] ?? UNASKED
   }
@@ -42,6 +43,9 @@ class Plans {
     const said = await invoke('chatgpt_account', { name }).catch(() => null)
     if (!isRecord(said)) return this.signedOut(login)
     return this.now(login, { state: 'in', account: text(said.email) || null })
+  }
+  awaits(id: string): boolean {
+    return this.watching.has(id)
   }
   watch(account: LocalAccount): void {
     if (this.watching.has(account.id)) return

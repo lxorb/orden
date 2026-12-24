@@ -29,7 +29,9 @@
   $effect(() => () => clearTimeout(keyTimer))
   function standing(id: string) {
     const row = rows[id]
-    return row?.state === 'waiting' && plans?.of(row.id).state === 'in' ? 'in' : (row?.state ?? 'idle')
+    if (row?.state !== 'waiting') return row?.state ?? 'idle'
+    if (plans?.of(row.id).state === 'in') return 'in'
+    return plans?.awaits(row.id) ? 'waiting' : 'idle'
   }
   async function connecting(id: string, how: () => Promise<Connecting>): Promise<boolean> {
     const mine: Row = { state: 'busy' }
