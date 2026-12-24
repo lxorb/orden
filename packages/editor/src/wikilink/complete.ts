@@ -8,6 +8,7 @@ import { inCode } from '../code'
 import { bestShown } from './best-shown'
 import { blockNamer } from './block-namer'
 import {
+  about,
   fuzzy,
   type LinkWrite,
   linkWriter,
@@ -16,8 +17,6 @@ import {
   noteIndex,
   type NoteRef,
   resolveNote,
-  resolveRelative,
-  shortestReaching,
   shownNote,
   type SpaceBlock,
 } from './notes'
@@ -80,10 +79,6 @@ function shownOf(written: string): string | null {
 export function offeredBlocks(source: string) {
   const commented = commentedLines(source)
   return blocksOf(source).filter((block) => block.text !== '' && !commented.has(block.line))
-}
-export function about(index: NoteIndex, note: NoteRef): LinkWrite {
-  const markdown = shortestReaching(note.path, (written) => resolveRelative(index, written)?.path === note.path)
-  return { name: nameFor(index, note), markdown, path: note.path, from: index.path }
 }
 function folderOf(path: string): string | undefined {
   const at = path.lastIndexOf('/')

@@ -52,6 +52,7 @@ export {
   type FileDrawing,
   linkNameAt,
   type LinkWrite,
+  about as linkAbout,
   type NoteIndex,
   noteIndexExtension,
   type NoteJump,
@@ -69,7 +70,6 @@ export { trustedMarkupEffect } from './markup'
 export { keptCoverEffect } from './live-preview/kept-cover'
 export { intoText } from './note-title'
 export { type PreviewNote } from './wikilink/hover'
-export { about as linkAbout } from './wikilink/complete'
 export { renderNote } from './wikilink/preview'
 export { setBlocks, setListScrollbar, type SlashBlock } from './slash'
 export { embedClicks, htmlFrameDocument, loadEmbed } from './web-frame'

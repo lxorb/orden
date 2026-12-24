@@ -332,6 +332,10 @@ export function nameFor(index: NoteIndex, note: NoteRef): string {
   const fromTop = spelled(`/${parts.join('/')}`)
   return (reaches(fromTop) ? fromTop : name).normalize('NFC')
 }
+export function about(index: NoteIndex, note: NoteRef): LinkWrite {
+  const markdown = shortestReaching(note.path, (written) => resolveRelative(index, written)?.path === note.path)
+  return { name: nameFor(index, note), markdown, path: note.path, from: index.path }
+}
 export function linkNameAt(state: EditorState, path: string): string | null {
   const index = state.facet(noteIndex)
   const note = index.notes.find((one) => one.path === path)

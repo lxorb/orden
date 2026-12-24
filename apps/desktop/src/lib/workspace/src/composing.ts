@@ -1,4 +1,4 @@
-import { carving, merged, type Split } from '../../link-format/src/api'
+import { carving, type Split } from '../../link-format/src/api'
 import { links, type Retargeting } from '../../link-index/src/api'
 import { bodyFor } from '@orden/markdown/note-name'
 import {
@@ -49,6 +49,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
   const coming = (await links.rebased(fromContent, from, into)) ?? fromContent
+  const { merged } = await carving()
   const wrote = await changeText(ws, into, (now) => merged(now, coming), { keep: true }).catch(unwritten)
   const relinks: { path: string; before: string; after: string }[] = []
   const stop = async (why: string) => {
