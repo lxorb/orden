@@ -20,7 +20,6 @@ import {
   heldBeside,
   lastPlaced,
   madeApart,
-  movedAs,
   numberedApart,
   ownFolders,
 } from './folded'
@@ -250,7 +249,6 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       const acted = folds ? actedOn(space, op.id) : undefined
       if ('merged' in result && (within || acted || heldBeside(space, op, space.entries.get(result.merged)))) {
         apart.add(op.id)
-        if (op.t === 'mkdir' || op.t === 'create') movedAs(space, acted, op.name)
         again(one, madeApart(op, core.nextId('o'), space.row.cursor))
         continue
       }
