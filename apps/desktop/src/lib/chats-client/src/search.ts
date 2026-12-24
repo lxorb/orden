@@ -2,15 +2,11 @@ import { matches, parseSearch, type Who } from '@orden/chats'
 import { folded } from '@orden/chats/search'
 import type { ChatCache, SearchAsk } from './cache'
 import type { ChatEntry, ChatMember, Hit } from './shapes'
-import { dayOf } from './view/when'
+import { dayOf, instantAt } from '../../platform/src/api'
 
 export const MOST_HITS = 100
 const PAGE = 2000
 const WIKILINK = /\[\[([^\]|#^]+)/g
-function startOf(day: string): number {
-  const [year, month, date] = day.split('-').map(Number)
-  return new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1).getTime()
-}
 async function* pages(cache: ChatCache, ask: Omit<SearchAsk, 'limit'>): AsyncGenerator<Hit[]> {
   const read = new Set<string>()
   let { until } = ask
@@ -58,8 +54,8 @@ export async function searchCopy(
     phrases: asked.phrases,
     has: asked.has,
     reply: asked.isReply,
-    ...(asked.since ? { since: startOf(asked.since) } : {}),
-    ...(asked.until ? { until: startOf(asked.until) } : {}),
+    ...(asked.since ? { since: instantAt(asked.since) } : {}),
+    ...(asked.until ? { until: instantAt(asked.until) } : {}),
   })) {
     for (const { chat } of page) {
       if (met.has(chat)) continue

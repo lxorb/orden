@@ -1,14 +1,12 @@
 <script lang="ts">
-  import { addDays } from '@orden/bases'
+  import { addDays, priorityTone, weekday } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { on } from 'svelte/events'
   import { drags, type Grip } from '../../ui-kit/src/api'
-  import { localDate } from '../../platform/src/api'
+  import { instantAt, localDate } from '../../platform/src/api'
   import { Segmented } from '../../ui-controls/src/api'
   import { weekStart } from '../../week/src/api'
-  import { priorityTone } from '@orden/bases'
   import { changeOf } from './columns'
-  import { dateAt } from './days'
   import { inOne } from './drop'
   import { rowTitle } from './inline'
   import type { Kit } from './kit'
@@ -51,13 +49,13 @@
   const ticks = $derived.by(() => {
     const out: { day: string; label: string }[] = []
     for (let day = span.first; day <= span.last; day = addDays(day, 1)) {
-      const date = dateAt(day)
+      const date = instantAt(day)
       const first = day.endsWith('-01')
       if (scale === 'day') out.push({ day, label: localDate(date, { day: 'numeric' }) })
-      else if (scale === 'week' && date.getDay() === weekStart())
+      else if (scale === 'week' && weekday(day) === weekStart())
         out.push({ day, label: localDate(date, { month: 'short', day: 'numeric' }) })
       else if (scale === 'month' && first) out.push({ day, label: localDate(date, { month: 'short' }) })
-      else if (scale === 'quarter' && first && date.getMonth() % 3 === 0)
+      else if (scale === 'quarter' && first && Number(day.slice(5, 7)) % 3 === 1)
         out.push({ day, label: localDate(date, { month: 'short', year: '2-digit' }) })
     }
     return out

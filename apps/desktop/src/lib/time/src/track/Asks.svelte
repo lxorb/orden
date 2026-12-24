@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pad } from '@orden/markdown/days'
   import { ownColour } from '../../../theme/src/api'
   import { BottomSheet, Swatches, Wheel } from '../../../ui-controls/src/api'
   import { GOALS } from '../activity-acts'
@@ -12,7 +13,7 @@
   const aiming = $derived(asks.goal === null ? null : time.activity(asks.goal.activity))
   const most = $derived(asks.goal?.per === 'week' ? 80 : 24)
   const hours = $derived(Array.from({ length: most + 1 }, (_, at) => `${String(at)} h`))
-  const minutes = Array.from({ length: 60 / STEP }, (_, at) => `${String(at * STEP).padStart(2, '0')} min`)
+  const minutes = Array.from({ length: 60 / STEP }, (_, at) => `${pad(at * STEP)} min`)
   let hour = $state(1)
   let minute = $state(0)
   $effect.pre(() => {

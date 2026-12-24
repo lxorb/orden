@@ -1,3 +1,4 @@
+import { isoOf } from '@orden/markdown/days'
 import { endingOf } from '@orden/markdown/edits'
 import { plainWords } from '@orden/markdown/escapes'
 import { frontMatterBlock, frontMatterKeys, type FrontMatterRow, writeFrontMatter } from '@orden/markdown/front-matter'
@@ -141,10 +142,9 @@ function dayAt(when: Date): string | null {
   if (Number.isNaN(when.getTime())) return null
   return dayFrom(when.getFullYear(), when.getMonth() + 1, when.getDate())
 }
-export const twoDigits = (value: string | number): string => String(value).padStart(2, '0')
 function dayFrom(year: number, month: number, day: number): string | null {
   if (year < 1970 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31) return null
-  return `${year}-${twoDigits(month)}-${twoDigits(day)}`
+  return isoOf(year, month, day)
 }
 export function wallClock(moment: Date | number, zone?: string): { day: string; time: string } | null {
   try {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { forceParsing } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
+import { todayOf } from '@orden/markdown/days'
 import '@orden/markdown/eager'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { noteState } from '../../test/notes'
@@ -8,7 +9,6 @@ import { keptViews } from '../../test/views'
 import { carryIntoEditors, createEditor } from '../editor'
 import { HeldState } from '../held'
 import { SharedDoc } from '../shared'
-import { todayHere } from '../task-days'
 import { ANSWER_CLOSE, ANSWER_OPEN } from './block'
 import { aiExtension, aiFenceAt, type AiAsk, askAiFence, askingAt, setAiRunner, stopAskAt } from './run'
 
@@ -17,7 +17,7 @@ beforeAll(() => carryIntoEditors(aiExtension))
 afterEach(() => setAiRunner(null))
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
 function answer(words: string, lead = ''): string {
-  const lines = `${ANSWER_OPEN}\n*answered by m, ${todayHere()}*\n\n${words}\n${ANSWER_CLOSE}`.split('\n')
+  const lines = `${ANSWER_OPEN}\n*answered by m, ${todayOf()}*\n\n${words}\n${ANSWER_CLOSE}`.split('\n')
   return lines.map((line) => (lead + line).trimEnd()).join('\n')
 }
 function asked(marked: string) {

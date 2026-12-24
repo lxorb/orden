@@ -1,8 +1,8 @@
-import { type Base, held, nextId, noteValues, rowsInBase, type Value } from '@orden/bases'
+import { type Base, held, nextId, noteValues, rowsInBase, todayOf, type Value } from '@orden/bases'
 import { noteName, plainValue, rowPlace, withProperties } from '@orden/bases/agent'
 import { asked, joinPath, insideOnly, folderOf, insideSpace } from '../../platform/src/api'
 import { contextFor } from './context'
-import { nowHere, todayHere } from './days'
+import { nowHere } from './days'
 import { homeOf, templatePath, templateWords } from './templates'
 import { rows } from '../../rows/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -18,7 +18,7 @@ async function idFor(base: Base, space: { root: string }): Promise<Record<string
   const id = base.orden.id
   if (!id || !(await rows.readSoon())) return {}
   const mine = rows.of(space.root)
-  const context = contextFor({ rows: mine, today: todayHere(), now: nowHere() })
+  const context = contextFor({ rows: mine, today: todayOf(), now: nowHere() })
   const own = rowsInBase(base, mine, context)
   return own.partial ? {} : { [id.property]: nextId(own.rows, id.property, id.prefix) }
 }

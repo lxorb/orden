@@ -19,7 +19,6 @@
     "workspace",
     "commands",
     "panes",
-    "scan",
-    "bases"
+    "scan"
   ]
 }

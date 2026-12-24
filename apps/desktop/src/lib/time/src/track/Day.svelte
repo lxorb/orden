@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { addDays } from '@orden/bases/dates'
+  import { addDays } from '@orden/markdown/days'
   import { SideSwipe } from '../../../phone-kit/src/api'
   import { dayOf } from '../../../platform/src/api'
   import DayBlocks from './DayBlocks.svelte'

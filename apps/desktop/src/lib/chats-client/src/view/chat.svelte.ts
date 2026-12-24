@@ -1,3 +1,4 @@
+import { dayOf } from '../../../platform/src/api'
 import { type FileRef, may, type Member, type Message, type Post, type Who } from '@orden/chats'
 import { unawaited } from '@orden/contracts'
 import type { Face } from '../../../accounts/src/api'
@@ -12,7 +13,6 @@ import { faceOf, nameOf } from './people'
 import { type Item, rowsOf } from './rows'
 import { quickReactions } from './quick-reactions.svelte'
 import { store } from './source.svelte'
-import { dayOf } from './when'
 import type { Place } from './window'
 
 export type Doing =

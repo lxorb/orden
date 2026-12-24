@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { addDays, addMonths } from '@orden/bases/dates'
+  import { addDays, addMonths } from '@orden/markdown/days'
   import { dayOf } from '../../platform/src/api'
   import { weekStart } from '../../week/src/api'
   import { dateOf, dayName, monthGrid, monthName, weekBounds, weekdayNames } from './calendar'

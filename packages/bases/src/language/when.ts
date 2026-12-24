@@ -1,4 +1,4 @@
-import { addDays, addMonths, civil, isoOf, pad, todayOf, weekday } from '../dates'
+import { addDays, addMonths, civil, isoOf, pad, todayOf, weekday } from '@orden/markdown/days'
 import type { Rule } from '../recurrence'
 import type { Grammar } from './grammar'
 import { bare, longestAt, type Word } from './words'

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { pad } from '@orden/markdown/days'
   import BottomSheet from './BottomSheet.svelte'
   import { hourWords } from './calendar'
   import Wheel from './Wheel.svelte'
@@ -20,7 +21,7 @@
     onclose: () => void
   } = $props()
   const HOURS = Array.from({ length: 24 }, (_, hour) => hourWords(hour))
-  const MINUTES = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'))
+  const MINUTES = Array.from({ length: 60 }, (_, minute) => pad(minute))
   let hour = $state(9)
   let minute = $state(0)
   $effect.pre(() => {
@@ -29,7 +30,6 @@
     hour = parts ? Number(parts[1]) : 9
     minute = parts ? Number(parts[2]) : 0
   })
-  const two = (count: number) => String(count).padStart(2, '0')
 </script>
 
 <BottomSheet {open} {label} {onclose} lands>
@@ -44,7 +44,7 @@
       {#if clearable && value}
         <button type="button" class="orden-button is-quiet" onclick={() => onpick('')}>Clear</button>
       {/if}
-      <button type="button" class="orden-button" data-clock-done onclick={() => onpick(`${two(hour)}:${two(minute)}`)}
+      <button type="button" class="orden-button" data-clock-done onclick={() => onpick(`${pad(hour)}:${pad(minute)}`)}
         >Done</button
       >
     </div>

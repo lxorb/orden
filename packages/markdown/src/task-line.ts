@@ -1,3 +1,4 @@
+import { civil, pad } from './days'
 import { plainWords } from './escapes'
 import { taskAt } from './tasks'
 import { codeAndWords, codeSpans, inCode, opensTag, opensTagAt, tagAt } from './tags'
@@ -234,7 +235,7 @@ export function readTime(value: string): { time: string; zone?: string } | null 
   const hours = Number(found[1])
   const minutes = Number(found[2])
   if (hours > 23 || minutes > 59) return null
-  const time = `${String(hours).padStart(2, '0')}:${found[2] ?? '00'}`
+  const time = `${pad(hours)}:${found[2] ?? '00'}`
   return found[3] ? { time, zone: found[3] } : { time }
 }
 export function readDuration(value: string): number | null {
@@ -294,13 +295,6 @@ export const writeRemind = (remind: readonly Remind[]): string =>
       return one.time
     })
     .join(', ')
-function isDate(value: string): boolean {
-  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!found) return false
-  const [year, month, day] = [Number(found[1]), Number(found[2]), Number(found[3])]
-  const date = new Date(Date.UTC(year, month - 1, day))
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-}
 const emptyFields = (status: string): TaskFields => ({
   text: '',
   status,
@@ -322,7 +316,7 @@ function setField(fields: TaskFields, field: FieldName, value: string): boolean 
     case 'cancelledOn':
     case 'deadline': {
       const date = value.trim().slice(0, 10)
-      if (!isDate(date)) return false
+      if (!civil(date)) return false
       fields[field] = date
       return true
     }

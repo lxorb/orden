@@ -3,7 +3,7 @@
   "layer": "features",
   "dependsOn": [
     "contracts",
-    "bases",
+    "markdown",
     "accounts",
     "files-out",
     "downloads",
@@ -26,7 +26,6 @@
     "protect",
     "mascot",
     "phone-kit",
-    "week",
-    "markdown"
+    "week"
   ]
 }

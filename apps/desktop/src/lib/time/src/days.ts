@@ -1,4 +1,4 @@
-import { addDays, addMonths, weekday } from '@orden/bases/dates'
+import { addDays, addMonths, pad, weekday } from '@orden/markdown/days'
 import { dayOf, instantAt } from '../../platform/src/api'
 import { weekStart } from '../../week/src/api'
 import type { Span } from './records'
@@ -90,11 +90,11 @@ export function wholeOf(pieces: readonly Piece[]): number {
 }
 export function lasting(ms: number): string {
   const minutes = Math.floor(Math.max(0, ms) / MINUTE)
-  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
+  return `${Math.floor(minutes / 60)}:${pad(minutes % 60)}`
 }
 export function ticking(ms: number): string {
   const seconds = Math.floor(Math.max(0, ms) / 1000)
-  const rest = String(seconds % 60).padStart(2, '0')
+  const rest = pad(seconds % 60)
   return `${lasting(seconds * 1000)}:${rest}`
 }
 const START_BACK = 6 * HOUR

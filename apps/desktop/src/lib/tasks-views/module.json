@@ -5,6 +5,7 @@
     "mascot",
     "contracts",
     "bases",
+    "markdown",
     "platform",
     "tasks-model",
     "ui-controls",
@@ -14,7 +15,6 @@
     "tree",
     "ai-chat",
     "link-index",
-    "workspace",
-    "markdown"
+    "workspace"
   ]
 }

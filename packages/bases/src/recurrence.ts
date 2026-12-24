@@ -1,16 +1,5 @@
-import {
-  addDays,
-  addMonths,
-  civil,
-  dayNumber,
-  daysInMonth,
-  fromDayNumber,
-  isoOf,
-  monthName,
-  ordinal as suffixed,
-  weekday,
-  weekdayName,
-} from './dates'
+import { addDays, addMonths, civil, dayNumber, daysInMonth, fromDayNumber, isoOf, weekday } from '@orden/markdown/days'
+import { monthName, ordinal as suffixed, weekdayName } from './dates'
 import { DAYS_EN, MONTHS_EN, numbered } from './day-names'
 import { countedRule, writtenRule } from './when-done'
 

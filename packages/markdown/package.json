@@ -21,6 +21,7 @@
     "./canvas-stamp": "./src/canvas-stamp.ts",
     "./canvas-merge": "./src/canvas-merge.ts",
     "./canvas-extras": "./src/canvas-extras.ts",
+    "./days": "./src/days.ts",
     "./diagrams": "./src/diagrams.ts",
     "./disk-names": "./src/disk-names.ts",
     "./door": "./src/door.ts",

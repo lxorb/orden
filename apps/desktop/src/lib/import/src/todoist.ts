@@ -1,3 +1,4 @@
+import { civil } from '@orden/markdown/days'
 import { parseRule, ruleText } from '@orden/bases'
 import { taskLine } from '@orden/markdown/task-edits'
 import { NO_PRIORITY, type Priority, type Remind, type TaskFields } from '@orden/markdown/task-line'
@@ -204,12 +205,8 @@ export function isTodoistCsv(text: string): boolean {
   return HEADER.every((name, at) => columns[at] === name)
 }
 function csvDate(said: string): { due: string; time?: string } | null {
-  const found = /^((\d{4})-(\d{2})-(\d{2}))(?:[ T](\d{1,2}):(\d{2}))?/.exec(said.trim())
-  if (!found?.[1]) return null
-  const day = new Date(Date.UTC(Number(found[2]), Number(found[3]) - 1, Number(found[4])))
-  if (day.toISOString().slice(0, 10) !== found[1]) return null
-  const due = found[1]
-  const [hour, minute] = [found[5], found[6]]
+  const [, due = '', hour, minute] = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(said.trim()) ?? []
+  if (!civil(due)) return null
   return hour && Number(hour) < 24 && Number(minute) < 60
     ? { due, time: `${hour.padStart(2, '0')}:${minute ?? '00'}` }
     : { due }
