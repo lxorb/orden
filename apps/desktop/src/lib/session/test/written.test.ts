@@ -130,9 +130,30 @@ describe('words no file has yet', () => {
       await onlyNames()
       olds.unshift(localStorage.getItem(KEY)!)
     }
-    localStorage.setItem(KEY, olds[at]!)
-    await startAgain()
-    expect([...(await wordsBack()), ...(await takenAsDrafts())]).toEqual([last])
+    const back: Draft[] = []
+    for (const _start of [1, 2]) {
+      localStorage.setItem(KEY, olds[at]!)
+      await startAgain()
+      const found = await wordsBack()
+      back.push(...(await takenAsDrafts()))
+      expect([...found, ...back]).toEqual([last])
+    }
+  })
+  test.each([0, 1, 2, 3])('that are done with do not come back beside a session %i writes old', async (at) => {
+    const words = [draft('a', '1'), draft('n', '1', { path: null })]
+    const more = words.map((one) => ({ ...one, doc: '12' }))
+    const olds: string[] = []
+    for (const tabs of [[draft('a', '')], words, more, [draft('a', '')]]) {
+      void writeSession(KEY, session(tabs))
+      await onlyNames()
+      olds.unshift(localStorage.getItem(KEY)!)
+    }
+    for (const _start of [1, 2]) {
+      localStorage.setItem(KEY, olds[at]!)
+      await startAgain()
+      expect((await wordsBack()).filter((one) => one.dirty || one.doc)).toEqual([])
+      expect(await takenAsDrafts()).toEqual([])
+    }
   })
   test('of a start that could not read their store are not taken for older ones', async () => {
     void writeSession(KEY, session([draft('a', '1')]))
@@ -224,7 +245,7 @@ describe('words no file has yet', () => {
     expect(await takenAsDrafts()).toEqual([])
     expect(await rows()).toEqual([])
   })
-  test('go once they are written or given up, unless the session of a moment before is what the disk has', async () => {
+  test('go once they are written or given up, and others typed since are still there', async () => {
     await writeApart(KEY, session([draft('a', 'typed')]))
     const before = localStorage.getItem(KEY)!
     await writeApart(KEY, session([draft('a', '')]))
@@ -232,7 +253,7 @@ describe('words no file has yet', () => {
     await onlyNames()
     localStorage.setItem(KEY, before)
     await startAgain()
-    expect((await wordsBack()).map((one) => one.doc)).toEqual(['typed'])
+    expect((await wordsBack()).map((one) => one.doc)).toEqual([''])
     expect((await takenAsDrafts()).map((one) => one.doc)).toEqual(['since'])
     await writeSession(KEY, session([]))
     await startAgain()
