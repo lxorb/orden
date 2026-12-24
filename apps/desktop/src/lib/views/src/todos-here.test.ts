@@ -34,3 +34,11 @@ test.each([false, true])(
     expect([workspace.activeSpaceId, workspace.activeTabId]).toEqual([b.id, here])
   },
 )
+test('a tab of the to-dos an older build opened for one space is brought forward, not opened twice', async () => {
+  workspace.changeSpaces(() => [{ id: 'old', name: 'Old', root: '/notes/Old' }])
+  await workspace.showSpace('old')
+  const older = workspace.openView(JSON.stringify({ builtin: 'todos', space: 'Old' }), 'Todos', null)
+  workspace.openView('{}', 'Other', null)
+  showTodos()
+  expect(workspace.activeTabId).toBe(older.id)
+})
