@@ -1,5 +1,5 @@
-use orden_base::Held as _;
-use std::sync::{LazyLock, Mutex};
+use orden_base::Slow;
+use std::sync::LazyLock;
 
 use x11rb::connection::Connection as _;
 use x11rb::properties::WmClass;
@@ -15,7 +15,7 @@ struct X {
     active: u32,
     pid: u32,
 }
-static X: LazyLock<Mutex<Option<X>>> = LazyLock::new(|| Mutex::new(opened()));
+static X: LazyLock<Slow<Option<X>>> = LazyLock::new(|| Slow::new(opened()));
 fn opened() -> Option<X> {
     std::env::var_os("DISPLAY")?;
     let (connection, screen) = x11rb::connect(None).ok()?;
@@ -26,7 +26,7 @@ fn opened() -> Option<X> {
     Some(X { connection, root, active, pid })
 }
 fn asked<T>(ask: impl Fn(&X) -> Option<T>) -> Option<T> {
-    let mut held = X.held();
+    let mut held = X.slowly();
     let found = held.as_ref().and_then(&ask);
     if found.is_none() && held.as_ref().is_none_or(|x| x.connection.flush().is_err()) {
         *held = opened();

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use orden_base::family::{self, Family};
-use orden_base::Held as _;
+use orden_base::{Held as _, Slow};
 use serde_json::Value;
 
 use crate::rpc::{Peer, Wire};
@@ -14,7 +14,7 @@ use crate::rpc::{Peer, Wire};
 const KEPT_LINES: usize = 12;
 const LONGEST_LINE: usize = 400;
 struct Piped {
-    input: Arc<Mutex<Option<ChildStdin>>>,
+    input: Arc<Slow<ChildStdin>>,
     family: Family,
 }
 impl Wire for Piped {
@@ -22,7 +22,6 @@ impl Wire for Piped {
         said(&self.input, &message)
     }
     fn end(&self) {
-        self.input.held().take();
         self.family.end();
     }
 }
@@ -31,11 +30,10 @@ impl Drop for Piped {
         self.end();
     }
 }
-fn said(input: &Mutex<Option<ChildStdin>>, message: &Value) -> Result<(), String> {
+fn said(input: &Slow<ChildStdin>, message: &Value) -> Result<(), String> {
     let mut line = message.to_string();
     line.push('\n');
-    let mut input = input.held();
-    let pipe = input.as_mut().ok_or("the server was stopped")?;
+    let mut pipe = input.slowly();
     pipe.write_all(line.as_bytes())
         .and_then(|()| pipe.flush())
         .map_err(|_| "the server stopped listening".to_owned())
@@ -77,11 +75,12 @@ pub(crate) fn spawn(
     }
     let (mut child, family) =
         family::spawn(&mut run).map_err(|error| format!("{command} would not start: {error}"))?;
-    let input = Arc::new(Mutex::new(child.stdin.take()));
-    let (Some(output), Some(errors)) = (child.stdout.take(), child.stderr.take()) else {
+    let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
+    let (Some(input), Some(output), Some(errors)) = pipes else {
         family.end();
         return Err(format!("{command} would not start"));
     };
+    let input = Arc::new(Slow::new(input));
     let tail = Arc::new(Mutex::new(VecDeque::new()));
     kept_tail(errors, Arc::clone(&tail));
     let (peer, replies) = (Arc::clone(peer), Arc::clone(&input));

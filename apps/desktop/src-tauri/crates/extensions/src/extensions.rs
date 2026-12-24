@@ -28,8 +28,8 @@ use link::Store;
 use manifest::About;
 
 const CHANGED: &str = "orden://extensions";
-static LISTING: Mutex<()> = Mutex::new(());
-static CHANGING: Mutex<()> = Mutex::new(());
+static LISTING: orden_base::Slow<()> = orden_base::Slow::new(());
+static CHANGING: orden_base::Slow<()> = orden_base::Slow::new(());
 static PROBLEMS: Mutex<BTreeMap<(String, WebData), String>> = Mutex::new(BTreeMap::new());
 const PREINSTALLED: &str = "ublock-origin-lite";
 static DECIDED: Word = Word::new(".preinstalled");
@@ -65,7 +65,7 @@ fn tidied(app: &AppHandle) {
     }
 }
 fn listed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
-    let _listing = LISTING.held();
+    let _listing = LISTING.slowly();
     tidied(app);
     orden_web::engine::opened(&WebData::GLOBAL);
     let installed = chromium::installed(app);
@@ -146,7 +146,7 @@ fn aligned_with(
     data: &WebData,
     aligned: impl FnOnce(&[chromium::Wanted]) -> Result<chromium::Left, String>,
 ) -> Result<(), String> {
-    let _changing = CHANGING.held();
+    let _changing = CHANGING.slowly();
     let wanted = wanted(root)?;
     let left = aligned(&wanted);
     for one in &wanted {
@@ -383,7 +383,7 @@ pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String>
             Ok(())
         })?;
         let done = everywhere(&orden_web::engine::web_data_open(), &id, |data| {
-            let _changing = CHANGING.held();
+            let _changing = CHANGING.slowly();
             let done = chromium::remove(&app, data, &id);
             went(&id, data, done.clone().err());
             done
@@ -752,7 +752,7 @@ mod tests {
         assert!(!body_of("pub async fn extensions_remove(").contains("listed("));
         for changes in ["fn aligned_with(", "pub async fn extensions_remove("] {
             let body = body_of(changes);
-            let alone = body.find("let _changing = CHANGING.held();").expect("one at a time");
+            let alone = body.find("let _changing = CHANGING.slowly();").expect("one at a time");
             let asked = body.find("aligned(&wanted)").or(body.find("chromium::remove("));
             let read = body.find("wanted(root)?");
             assert!(asked.is_some_and(|asked| alone < asked), "{body}");

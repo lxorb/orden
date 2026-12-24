@@ -1,6 +1,7 @@
-use orden_base::Held as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::OnceLock;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -23,8 +24,75 @@ pub struct Running {
     #[serde(default)]
     pub breadcrumbs: Vec<Crumb>,
 }
-static MINE: Mutex<Option<Running>> = Mutex::new(None);
-static PATH: OnceLock<PathBuf> = OnceLock::new();
+const ON_DISK_WITHIN: Duration = Duration::from_secs(2);
+#[derive(Clone, PartialEq, Eq)]
+struct Marker {
+    path: PathBuf,
+    says: Running,
+}
+enum Event {
+    Began(Marker),
+    Alive(u64, Vec<Crumb>),
+    Reported,
+    Leaving(Box<dyn FnOnce() -> bool + Send>),
+    Ended,
+    Written(Sender<()>),
+}
+fn next(marker: Option<Marker>, event: Event) -> Option<Marker> {
+    let changed = |change: &dyn Fn(&mut Running)| {
+        let mut marker = marker.clone()?;
+        change(&mut marker.says);
+        Some(marker)
+    };
+    match event {
+        Event::Began(marker) => Some(marker),
+        Event::Alive(at, crumbs) => changed(&|says| {
+            says.alive = at;
+            says.breadcrumbs.clone_from(&crumbs);
+        }),
+        Event::Reported => changed(&|says| says.reported = true),
+        Event::Leaving(now) => {
+            let leaving = marker.is_some() && now();
+            changed(&|says| says.leaving = leaving)
+        }
+        Event::Ended => None,
+        Event::Written(told) => {
+            let _ = told.send(());
+            marker
+        }
+    }
+}
+fn on_disk(events: Receiver<Event>) {
+    let mut marker = None;
+    for event in events {
+        let was = marker.clone();
+        marker = next(marker, event);
+        match (&was, &marker) {
+            (_, Some(now)) if was != marker => {
+                let text = serde_json::to_vec(&now.says).unwrap_or_default();
+                let _ = orden_base::paths::write_atomically(&now.path, &text);
+            }
+            (Some(was), None) => {
+                let _ = std::fs::remove_file(&was.path);
+            }
+            _ => {}
+        }
+    }
+}
+fn say(event: Event) {
+    static KEEPER: OnceLock<Sender<Event>> = OnceLock::new();
+    let keeper = KEEPER.get_or_init(|| {
+        let (keeper, events) = channel();
+        orden_base::lane::aside(move || on_disk(events));
+        keeper
+    });
+    let _ = keeper.send(event);
+}
+pub fn written() -> bool {
+    let (told, heard) = channel();
+    say(Event::Written(told));
+    heard.recv_timeout(ON_DISK_WITHIN).is_ok()
+}
 pub fn marker(dir: &Path) -> PathBuf {
     dir.join(MARKER)
 }
@@ -105,57 +173,23 @@ pub fn begin(dir: &Path, version: &str) {
         alive: now,
         ..Running::default()
     };
-    let _ = PATH.set(marker(dir));
-    *MINE.held() = Some(mine);
-    write();
-}
-fn changed(change: impl FnOnce(&mut Running)) {
-    let mut held = MINE.held();
-    if let Some(mine) = held.as_mut() {
-        change(mine);
-    } else {
-        return;
-    }
-    drop(held);
-    write();
-}
-fn write() {
-    let Some(path) = PATH.get() else { return };
-    let held = MINE.held();
-    let Some(mine) = held.as_ref() else { return };
-    let text = serde_json::to_vec(mine).unwrap_or_default();
-    let _ = orden_base::paths::write_atomically(path, &text);
+    say(Event::Began(Marker { path: marker(dir), says: mine }));
 }
 pub fn alive() {
     let crumbs = report::crumbs();
-    changed(|mine| {
-        mine.alive = orden_base::clock::now();
-        mine.breadcrumbs = crumbs[crumbs.len().saturating_sub(MOST_CRUMBS)..].to_vec();
-    });
+    let last = crumbs[crumbs.len().saturating_sub(MOST_CRUMBS)..].to_vec();
+    say(Event::Alive(orden_base::clock::now(), last));
 }
 pub fn reported() {
-    let already = MINE.held().as_ref().is_none_or(|mine| mine.reported);
-    if !already {
-        changed(|mine| mine.reported = true);
-    }
+    say(Event::Reported);
+    written();
 }
-pub fn leaving(now: impl FnOnce() -> bool) {
-    let mut held = MINE.held();
-    let Some(mine) = held.as_mut() else { return };
-    let was = mine.leaving;
-    mine.leaving = now();
-    let differs = mine.leaving != was;
-    drop(held);
-    if differs {
-        write();
-    }
+pub fn leaving(now: impl FnOnce() -> bool + Send + 'static) {
+    say(Event::Leaving(Box::new(now)));
 }
 pub fn ended_well() {
-    let mut held = MINE.held();
-    *held = None;
-    if let Some(path) = PATH.get() {
-        let _ = std::fs::remove_file(path);
-    }
+    say(Event::Ended);
+    written();
 }
 #[cfg(test)]
 mod tests {
@@ -205,6 +239,24 @@ mod tests {
                 .expect("the child ran");
             assert!(status.success(), "the marker was left behind");
         }
+    }
+    #[test]
+    fn a_disk_that_does_not_answer_holds_only_the_exit_and_that_for_its_limit() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (answers, disk) = std::sync::mpsc::channel::<()>();
+        super::begin(dir.path(), "1.0.0");
+        assert!(super::written());
+        super::leaving(move || disk.recv().is_err());
+        let asked = std::time::Instant::now();
+        super::alive();
+        super::leaving(|| true);
+        assert!(asked.elapsed() < super::ON_DISK_WITHIN / 2);
+        super::ended_well();
+        assert!(asked.elapsed() < super::ON_DISK_WITHIN * 2);
+        assert!(marker(dir.path()).exists());
+        drop(answers);
+        assert!(super::written());
+        assert!(!marker(dir.path()).exists());
     }
     #[test]
     fn a_run_that_ended_without_quitting_is_reported_once_it_is_seen() {

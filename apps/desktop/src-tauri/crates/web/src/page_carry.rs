@@ -117,8 +117,7 @@ pub async fn page_carry_end() {
     .await;
 }
 mod shown {
-    use orden_base::Held as _;
-    use std::sync::Mutex;
+    use orden_base::Slow;
     use std::time::Duration;
 
     use serde_json::{json, Value};
@@ -126,9 +125,9 @@ mod shown {
     use super::Carried;
 
     const PATIENCE: Duration = Duration::from_secs(2);
-    static OVER: Mutex<Option<String>> = Mutex::new(None);
+    static OVER: Slow<Option<String>> = Slow::new(None);
     pub(super) fn forget() {
-        *OVER.held() = None;
+        *OVER.slowly() = None;
     }
     pub(super) fn data_of(carried: &Carried) -> Value {
         let mut items = Vec::new();
@@ -163,7 +162,7 @@ mod shown {
         x: f64,
         y: f64,
     ) -> Result<bool, String> {
-        let mut over = OVER.held();
+        let mut over = OVER.slowly();
         let steps = steps(over.as_deref(), tab, phase);
         *over = (phase == "over").then(|| tab.to_string());
         let data = data_of(carried);

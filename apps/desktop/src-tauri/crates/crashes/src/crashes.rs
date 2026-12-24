@@ -124,12 +124,13 @@ pub fn tick(window_answers: bool) {
         said_refused();
     }
 }
-pub fn may_end_unasked(now: impl FnOnce() -> bool) {
+pub fn may_end_unasked(now: impl FnOnce() -> bool + Send + 'static) {
     exit::leaving(now);
 }
 pub fn ended_well() {
     exit::ended_well();
 }
+pub use exit::written;
 pub fn end_within(within: Duration, last_words: impl FnOnce() + Send + 'static) {
     let (kept, never) = std::sync::mpsc::channel::<()>();
     orden_base::lane::aside(move || {

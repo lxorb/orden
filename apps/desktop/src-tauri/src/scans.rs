@@ -11,6 +11,7 @@ fn a_command_on_the_window_s_thread_waits_for_nothing_itself() {
         ".join()",
         "WebviewWindowBuilder::",
         "WebviewBuilder::",
+        ".slowly()",
     ];
     let (mut late, mut checked) = (Vec::new(), 0);
     for (name, path) in crate::sources() {
@@ -32,6 +33,59 @@ fn a_command_on_the_window_s_thread_waits_for_nothing_itself() {
     }
     assert!(checked > 50, "the scan found the commands it is about ({checked})");
     assert!(late.is_empty(), "waits on the window's thread, say async: {late:#?}");
+}
+fn holds_over_something_slow(lines: &[&str], at: usize) -> bool {
+    const SLOW: [&str; 15] = [
+        "fs::",
+        "File::",
+        "OpenOptions",
+        "write_atomically(",
+        "write_privately(",
+        ".write_all(",
+        "carry::",
+        "outside::command(",
+        "devtools::call(",
+        ".recv(",
+        ".recv_timeout(",
+        ".join();",
+        ".update(",
+        ".emit(",
+        "run_on_main_thread(",
+    ];
+    let depth = |line: &str| line.len() - line.trim_start().len();
+    let line = lines[at].trim();
+    let bound = line.strip_prefix("let ").filter(|rest| rest.ends_with(".held();"));
+    let bound = bound.filter(|rest| !rest.contains("= *"));
+    let opens = ["if let ", "while let ", "match ", "for "].iter().any(|one| line.starts_with(one));
+    let name = bound.map(|rest| rest.trim_start_matches("mut "));
+    let name = name.and_then(|rest| rest.split([' ', ':']).next()).unwrap_or_default();
+    let least = depth(lines[at]) + usize::from(bound.is_none());
+    let held = lines[at + 1..]
+        .iter()
+        .take_while(|_| bound.is_some() || (opens && line.ends_with('{')))
+        .take_while(|one| one.trim().is_empty() || depth(one) >= least)
+        .take_while(|one| bound.is_none() || !one.contains(&format!("drop({name})")));
+    held.chain([&lines[at]]).any(|one| SLOW.iter().any(|slow| one.contains(slow)))
+}
+#[test]
+fn a_lock_the_window_s_thread_may_take_is_never_held_over_something_slow() {
+    let judged = |code: &str| {
+        let lines: Vec<&str> = code.lines().collect();
+        let taken = (0..lines.len()).filter(|at| lines[*at].contains(".held()"));
+        taken.filter(|at| holds_over_something_slow(&lines, *at)).collect::<Vec<_>>()
+    };
+    assert_eq!(judged("{\n    let a = A.held();\n    fs::read(a);\n}"), [1]);
+    assert!(judged("{\n    let a = A.held();\n    drop(a);\n    fs::read(b);\n}").is_empty());
+    assert!(judged("{\n    {\n        let a = A.held();\n    }\n    fs::read(b);\n}").is_empty());
+    assert_eq!(judged("if let Some(a) = A.held().take() {\n    fs::read(a);\n}\n"), [0]);
+    assert!(judged("if A.held().is_some() {\n    fs::read(a);\n}\n").is_empty());
+    let mut found = Vec::new();
+    for (name, path) in crate::sources() {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let code = text.split("mod tests {").next().unwrap_or_default();
+        found.extend(judged(code).into_iter().map(|at| format!("{name}:{}", at + 1)));
+    }
+    assert!(found.is_empty(), "say orden_base::Slow, or let it go first: {found:#?}");
 }
 #[test]
 fn nothing_blocks_on_the_runtime_but_what_an_agent_s_own_thread_runs() {

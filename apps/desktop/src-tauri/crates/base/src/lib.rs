@@ -9,7 +9,7 @@ pub mod handed;
 pub mod kept;
 pub mod labels;
 pub mod lane;
-pub use lane::Held;
+pub use lane::{Held, Slow};
 pub mod letters;
 #[cfg(target_os = "linux")]
 pub mod linux;
