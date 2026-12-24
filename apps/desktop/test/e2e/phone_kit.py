@@ -266,6 +266,15 @@ def adb(*args: str, check: bool = True) -> str:
     if check and done.returncode != 0:
         raise SystemExit(f"adb {' '.join(args)} failed:\n{done.stdout}\n{done.stderr}")
     return done.stdout
+def lead(port: int) -> None:
+    ours, theirs = f"tcp:{port}", f"tcp:{PORT}"
+    def led() -> bool:
+        adb("reverse", theirs, ours, check=False)
+        return f"{theirs} {ours}" in adb("reverse", "--list", check=False)
+    if not led():
+        say(f"adb did not lead the phone's {theirs} to our {ours}; asking again for a minute")
+        if not until(60, led):
+            raise SystemExit(f"adb does not lead the phone's {theirs} to our {ours}")
 def screen() -> tuple[int, int]:
     across, down = adb("shell", "wm", "size").strip().split()[-1].split("x")
     return int(across), int(down)
@@ -806,7 +815,7 @@ class Phone:
         if "already running as root" not in adb("root", check=False):
             time.sleep(4)
             adb("wait-for-device", check=False)
-        adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+        lead(PORT)
         adb("logcat", "-G", "8M", check=False)
         settled = lambda: "Process com.google.android.gms.persistent (pid" in adb("logcat", "-b", "system", "-d", check=False)
         if not until(240, settled, 3):

@@ -406,7 +406,7 @@ def sync_is_exact(worker: harness.Worker) -> None:
     server = Server(SEEDED["token"], harness.request("/v1/spaces", SEEDED["token"], {"name": EXACT})["space"]["id"])
     edits, gap = Edits(server), phone_kit.Gap(phone_kit.PORT)
     try:
-        adb("reverse", f"tcp:{phone_kit.PORT}", f"tcp:{gap.port}")
+        phone_kit.lead(gap.port)
         PHONE.again()
         shows(EXACT)
         root = PHONE.page.evaluate(f"{WS}.activeSpace.root")
@@ -441,7 +441,7 @@ def sync_is_exact(worker: harness.Worker) -> None:
         for one in (one for kind in found.values() for one in kind):
             wrong(f"sync is not exact: {one}")
     finally:
-        adb("reverse", f"tcp:{phone_kit.PORT}", f"tcp:{phone_kit.PORT}")
+        phone_kit.lead(phone_kit.PORT)
         gap.close()
 def seed(worker: harness.Worker) -> None:
     token = SEEDED["token"] = worker.account(EMAIL)
