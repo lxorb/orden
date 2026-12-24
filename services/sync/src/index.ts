@@ -13,6 +13,7 @@ import {
   passHost,
   siteOrigin,
   serveApp,
+  serveBuilt,
   servePass,
   switchChannel,
   cleanPersonName,
@@ -295,6 +296,7 @@ app.get('/pass-link/:id', async (context, next) => {
   await next()
   return undefined
 })
+app.all('/assets/*', ({ env, req }) => serveBuilt(env.ASSETS, req.raw))
 app.all('*', async (context) => {
   const url = new URL(context.req.url)
   if (hostnameOf(url.host) === passHost(context.env)) {

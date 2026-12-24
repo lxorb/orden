@@ -62,6 +62,13 @@ export async function serveApp(assets: Assets, request: Request): Promise<Respon
   if (root && page.status === 404) return assets.fetch(at(request, '/'))
   return root ? outOf(root, page) : page
 }
+export async function serveBuilt(assets: Assets | undefined, request: Request): Promise<Response> {
+  const found = (await assets?.fetch(request)) ?? new Response(null, { status: 404 })
+  const there = found.ok || found.status === 304
+  const headers = new Headers(found.headers)
+  headers.set('cache-control', there ? 'public, max-age=31536000, immutable' : 'no-store')
+  return new Response(found.body, { status: found.status, statusText: found.statusText, headers })
+}
 export async function servePass(assets: Assets, request: Request): Promise<Response> {
   const url = new URL(request.url)
   const page = request.method === 'GET' || request.method === 'HEAD'

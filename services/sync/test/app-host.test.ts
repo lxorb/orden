@@ -39,6 +39,18 @@ describe('the app under its own name', () => {
     }
     expect((await call(env, '/', { host: APP })).text).toBe('the app')
   })
+  test('keeps only a built file that was found for a year, and never the answer that one is missing', async () => {
+    served()
+    for (const host of [APP, SITE, 'pass.orden.so']) {
+      const age = async (path: string) => {
+        const { status, headers } = await call(env, path, { host })
+        return [status, headers.get('cache-control')]
+      }
+      expect(await age('/assets/handoff-1a2b.js'), host).toEqual([200, 'public, max-age=31536000, immutable'])
+      expect(await age('/assets/handoff-gone.js'), host).toEqual([404, 'no-store'])
+      expect(await age('/icon-256.png'), host).toEqual([200, null])
+    }
+  })
   test('answers the API there too, from the web app across the two names', async () => {
     served()
     const token = await signIn(env, 'a@b.dev')
