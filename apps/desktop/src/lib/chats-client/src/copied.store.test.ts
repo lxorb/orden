@@ -8,7 +8,11 @@ const CHAT = `c_${'1'.repeat(32)}`
 const POINTER = '/space/Plans.chat'
 const account = vi.hoisted(() => ({ chats: [] as string[], space: 'space-1', heard: true }))
 const moves = vi.hoisted(() => [] as string[])
-const disk = vi.hoisted(() => ({ pointers: new Map<string, string>(), unreadable: [] as string[] }))
+const disk = vi.hoisted(() => ({
+  pointers: new Map<string, string>(),
+  unreadable: [] as string[],
+  meanwhile: () => Promise.resolve(),
+}))
 const store = vi.hoisted(() => ({
   remoteIdFor: (root: string) => ({ '/space': 'space-1', '/other': 'space-2', '/third': 'space-3' })[root] ?? null,
   nudge: vi.fn(),
@@ -56,6 +60,7 @@ const find: ChatPlaces['find'] = async (rank, unread) => {
       if (!held || rank(chat, place) > rank(chat, held)) found.set(chat, place)
     }
   }
+  await disk.meanwhile()
   return found
 }
 vi.mock('./where', async () => {
@@ -183,6 +188,17 @@ test("the chat's own pointer moved is listed where it went, and the file op move
   await moved(POINTER, '/other/Plans.chat')
   expect(moves).toEqual([])
   expect(paths()).toEqual(['/other/Plans.chat'])
+})
+test('a chat renamed while the spaces are being read is listed under its new name, and that pointer is its own', async () => {
+  disk.meanwhile = () => {
+    disk.meanwhile = () => Promise.resolve()
+    return moved(POINTER, '/space/Renamed.chat')
+  }
+  await rescan()
+  expect(paths()).toEqual(['/space/Renamed.chat'])
+  await came('/space/Another.chat')
+  await rescan()
+  expect(paths()).toEqual(['/space/Renamed.chat'])
 })
 test("the chat's own pointer carried into another space asks, and told to, moves the chat there", async () => {
   expect((await carried(POINTER, '/other', 'chat')).asked).not.toBeNull()
