@@ -2806,6 +2806,15 @@ describe('a chat not written yet', () => {
     expect(kept.get('work')?.get('ask-work')?.body).toBe('{"title":"Her')
     expect(localStorage.getItem('orden:ask')).toBe(old)
   })
+  test('deleted before anything was said in it gives way to one that can be asked in', async () => {
+    const chat = await opened()
+    const id = chat.thread?.id
+    await chat.remove()
+    expect(chat.thread?.id).not.toBe(id)
+    engine.send.mockClear()
+    chat.send('Hello')
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
+  })
   test('is deleted for good', async () => {
     const go = slowly('write')
     const { chat, thread, ended, over } = await quickly()
