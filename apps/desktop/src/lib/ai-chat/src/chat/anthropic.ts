@@ -46,7 +46,7 @@ function resultBlock(id: string, output: ToolOutput): Block {
     tool_use_id: id,
     ...(output.error ? { is_error: true } : {}),
     content: [
-      { type: 'text', text: output.text || ' ' },
+      { type: 'text', text: output.text.trim() ? output.text : '(no words)' },
       ...output.images.map((one) => ({
         type: 'image',
         source: { type: 'base64', media_type: one.mime, data: one.data },
@@ -94,7 +94,15 @@ export function messagesOf(steps: readonly Step[]): Message[] {
       }
     }
   }
-  return out.filter((one) => !Array.isArray(one.content) || one.content.length || one.role === 'system')
+  return withWords(out)
+}
+const isBlank = (block: unknown): boolean => record(block).type === 'text' && !text(record(block).text).trim()
+function withWords(messages: readonly Message[]): Message[] {
+  return messages
+    .map((one) =>
+      Array.isArray(one.content) ? { ...one, content: one.content.filter((block) => !isBlank(block)) } : one,
+    )
+    .filter((one) => !Array.isArray(one.content) || one.content.length || one.role === 'system')
 }
 function carriesCompaction(messages: readonly Message[]): boolean {
   return messages.some(
@@ -103,7 +111,7 @@ function carriesCompaction(messages: readonly Message[]): boolean {
 }
 export const anthropic: Wire = {
   request(ask: Ask) {
-    const messages = [...messagesOf(ask.steps), ...(ask.added as Message[])]
+    const messages = [...messagesOf(ask.steps), ...withWords(ask.added as Message[])]
     const betas: string[] = []
     if (carriesCompaction(messages)) betas.push(ANTHROPIC_COMPACT_BETA)
     if (messages.some((one) => one.role === 'system')) betas.push(PER_MESSAGE_BETA)
