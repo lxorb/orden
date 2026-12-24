@@ -3000,7 +3000,7 @@ class Workspace {
   }
   private showMove(from: string, to: string, kind: 'file' | 'folder', told = true) {
     rowIds.moved(from, to)
-    const op = { op: 'moved', from, to, kind, root: this.rootHolding(from), into: this.rootHolding(to) } as const
+    const op = this.moveOf(from, to, kind)
     this.device.follow(op)
     for (const store of this.rowStores) keeping(store)(op)
     if (told) this.shown.set(`${from}\n${to}`, { from, to })
@@ -3152,11 +3152,11 @@ class Workspace {
       (/\.pages$/i.test(candidate) && has(`${candidate}.pdf`)) ||
       (/\.pages\.pdf$/i.test(candidate) && has(candidate.slice(0, -'.pdf'.length)))
   }
-  async freeNameOnDisk(dir: string, wanted: string): Promise<string> {
+  async freeNameOnDisk(dir: string, wanted: string, spoken = (_name: string) => false): Promise<string> {
     const found: string[] = []
     for (;;) {
       const listed = this.nameTaken(dir)
-      const name = freePath(wanted, (candidate) => found.includes(candidate) || listed(candidate))
+      const name = freePath(wanted, (one) => found.includes(one) || spoken(one) || listed(one))
       const other = pairOf(name)
       const taken =
         (await takenOnDisk(joinPath(dir, name))) || (other !== null && (await takenOnDisk(joinPath(dir, other))))
@@ -3263,20 +3263,16 @@ class Workspace {
     await this.loadTree()
   }
   async renameOnDisk(from: string, to: string, kind: Kind, how: { hold?: boolean } = {}) {
-    const op = {
-      op: 'moved',
-      from,
-      to,
-      kind,
-      root: this.rootHolding(from),
-      into: this.rootHolding(to),
-    } as const
-    await this.fileOps.doing(op, () => answered([from], () => invoke('rename_note', { from, to, ...how })))
+    await this.fileOps.doing(this.moveOf(from, to, kind), () =>
+      answered([from], () => invoke('rename_note', { from, to, ...how })),
+    )
   }
   async fileMoved(from: string, to: string, kind: Kind) {
-    const root = kind === 'space' ? from : this.rootHolding(from)
-    const into = kind === 'space' ? to : this.rootHolding(to)
-    await this.fileOps.tell({ op: 'moved', from, to, kind, root, into })
+    await this.fileOps.tell(this.moveOf(from, to, kind))
+  }
+  private moveOf(from: string, to: string, kind: Kind) {
+    const [root, into] = kind === 'space' ? [from, to] : [this.rootHolding(from), this.rootHolding(to)]
+    return { op: 'moved', from, to, kind, root, into } as const
   }
   async fileGone(path: string, kind: Kind, back?: string) {
     const root = this.rootHolding(path)

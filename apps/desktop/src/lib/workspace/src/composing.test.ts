@@ -68,8 +68,8 @@ function space(notes: Record<string, string>, openAt?: string) {
       return Promise.resolve(1)
     },
     open: async (path: string) => void told.push(`opened ${path}`),
-    freeNameOnDisk: (dir: string, wanted: string) =>
-      Promise.resolve(freePath(wanted, (candidate) => disk.has(`${dir}/${candidate}`))),
+    freeNameOnDisk: (dir: string, wanted: string, spoken: (name: string) => boolean) =>
+      Promise.resolve(freePath(wanted, (candidate) => spoken(candidate) || disk.has(`${dir}/${candidate}`))),
     loadTree: () => Promise.resolve(),
     rootHolding: (path: string | null) => [SPACE, OTHER].find((root) => path?.startsWith(`${root}/`)) ?? null,
     protection: {
