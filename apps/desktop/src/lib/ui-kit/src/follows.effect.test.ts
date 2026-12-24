@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { follows } from './follows'
+import { follows } from './api'
 
 let told: string[]
 let node: HTMLElement
