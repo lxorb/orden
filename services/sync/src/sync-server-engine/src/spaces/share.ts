@@ -418,7 +418,7 @@ share.post('/:id/share/requests/:email', manages(), about(true), async (context)
   if (!(await admit(env, place, waiting.role, true))) return context.json({ error: await whyFull(env, place) }, 409)
   await dropSeat(env, 'space_requests', place)
   if (before?.role !== waiting.role) await told(context, 'shared', place[2], waiting.role)
-  if (before) await seatChanged(env, 'space_members', place, waiting.role)
+  await seatChanged(env, 'space_members', place, waiting.role)
   return await sheet(context)
 })
 share.delete('/:id/share/requests/:email', manages(), about(), async (context) => {
@@ -446,6 +446,7 @@ share.post('/:id/share/guests/:guest', manages(), about(true), async (context) =
   }
   await onceShared(env, place[0], place[1])
   await told(context, 'shared', await guestName(env, place[2]), seat?.role)
+  if (seat) await seatChanged(env, 'guest_members', place, seat.role)
   return await sheet(context)
 })
 share.patch('/:id/share/guests/:guest', manages(), about(true), async (context) => {
