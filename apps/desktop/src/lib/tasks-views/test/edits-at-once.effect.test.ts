@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { addTask, todos } from '../../tasks-model/src/api'
-import { shellWorld, Shown, TodoEditor } from '../src/api'
+import { shellWorld, Shown, TodoEditor, TodosPanel } from '../src/api'
 
 let close: (() => void) | undefined
 afterEach(async () => {
@@ -112,5 +113,60 @@ describe('what is typed into the todo editor', () => {
     await vi.waitFor(() => expect(todos.todo(id)?.title).toBe(was))
     flushSync()
     expect(field.value).toBe(was)
+  })
+  test('a letter typed and taken back leaves what another device wrote meanwhile', async () => {
+    const { id, target } = await opened([], [])
+    const { field, type } = typing(target, 'Title')
+    const was = field.value
+    type(`${was}s`)
+    await vi.waitFor(() => expect(todos.todo(id)?.title).toBe(`${was}s`))
+    type(was)
+    await vi.waitFor(() => expect(todos.todo(id)?.title).toBe(was))
+    await todos.update(id, { title: 'Pack the tent' })
+    field.blur()
+    await settle()
+    expect(todos.todo(id)?.title).toBe('Pack the tent')
+  })
+  test('a subtask refused after Enter is back in its field', async () => {
+    const { id, target } = await opened([], [])
+    const { field, type } = typing(target, 'Add subtask')
+    const update = vi.spyOn(todos, 'update').mockResolvedValue({ ok: false, error: new Error('no room') } as never)
+    type('map')
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await vi.waitFor(() => expect(target.textContent).toContain('no room'))
+    flushSync()
+    expect(field.value).toBe('map')
+    update.mockRestore()
+    expect(todos.todo(id)?.subtasks).toEqual([])
+  })
+  test('keeps the caret in a list ordered by title, until the todo is closed', async () => {
+    localStorage.setItem('orden:todos-shown', JSON.stringify({ sort: 'title' }))
+    const names = ['apples', 'bread', 'cheese']
+    for (const name of names) await addTask(name, { typed: false })
+    const target = document.body.appendChild(document.createElement('div'))
+    const view = mount(TodosPanel, { target })
+    close = () => {
+      void unmount(view)
+      localStorage.clear()
+    }
+    flushSync()
+    const order = () =>
+      [...target.querySelectorAll<HTMLElement>('[data-todo]')].map((one) => todos.todo(one.dataset.todo ?? '')?.title)
+    expect(order()).toEqual(names)
+    target.querySelector<HTMLButtonElement>('[data-todo] button.body')?.click()
+    flushSync()
+    const { field, type } = typing(target, 'Title')
+    for (const words of ['z', 'zo', 'zoo']) {
+      type(words)
+      await vi.waitFor(() => expect(order()).toEqual([words, 'bread', 'cheese']))
+      flushSync()
+      expect(document.activeElement).toBe(field)
+    }
+    typing(target, 'Description')
+    await settle()
+    flushSync()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Description')
+    target.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.click()
+    await vi.waitFor(() => expect(order()).toEqual(['bread', 'cheese', 'zoo']))
   })
 })

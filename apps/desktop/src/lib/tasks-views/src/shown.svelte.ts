@@ -72,6 +72,7 @@ export class Shown {
   sort = $state<Sort>('deadline')
   private staying = $state.raw<readonly (readonly string[])[]>([])
   private day = $state<string | null>(null)
+  private placed = $state.raw<Todo | null>(null)
   private panelDone = $state(false)
   group = $state<Grouping | null>(null)
   folded = $state<readonly string[]>([])
@@ -124,6 +125,12 @@ export class Shown {
     this.staying = [...this.staying, mine]
     return () => void setTimeout(() => (this.staying = this.staying.filter((one) => one !== mine)), LINGER)
   }
+  holdPlace(todo: Todo): void {
+    if (this.placed?.id !== todo.id) this.placed = todo
+  }
+  letPlaceGo(id: string): void {
+    if (this.placed?.id === id) this.placed = null
+  }
   get columns(): Column[] {
     const grouping = this.grouping
     return orderedColumns(columnsOf(this.todos, grouping, this.now), this.world.board().columns[grouping])
@@ -175,7 +182,8 @@ export class Shown {
     const all = this.world.todos()
     const own = shownTodos(all, filter, takes)
     const keep = this.staying.flat().filter((id) => !own.some((one) => one.id === id))
-    return sortedTodos(keep.length ? shownTodos(all, { ...filter, keep }, takes) : own, this.sort, keep)
+    const titleOf = (one: Todo) => (one.id === this.placed?.id ? this.placed.title : one.title)
+    return sortedTodos(keep.length ? shownTodos(all, { ...filter, keep }, takes) : own, this.sort, keep, titleOf)
   }
 }
 const KEPT = 'orden:todos-shown'
