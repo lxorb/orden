@@ -27,7 +27,7 @@ vi.mock('../../tasks-model/src/api', async (importOriginal) => {
     now: () => Date.now(),
     channel: () => null,
   })
-  await todos.opened({ owner: null, server: null, device: 'here' })
+  await todos.opened({ owner: null, server: null })
   return {
     ...original,
     todos,

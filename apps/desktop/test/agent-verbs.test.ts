@@ -472,7 +472,7 @@ vi.mock('../src/lib/tasks-model/src/api', async (original) => {
     now: () => Date.now(),
     channel: () => null,
   })
-  await store.opened({ owner: null, server: null, device: 'test' })
+  await store.opened({ owner: null, server: null })
   return { ...real, todos: store }
 })
 vi.mock('../src/lib/rows/src/rows.svelte', async () => {

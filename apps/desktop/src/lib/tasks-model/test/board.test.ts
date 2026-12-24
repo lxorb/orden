@@ -118,8 +118,8 @@ describe('the board', () => {
     }
     const one = store()
     const two = store()
-    await one.opened({ owner: 'u', server: server.forUser('u'), device: 'one' })
-    await two.opened({ owner: 'u', server: server.forUser('u'), device: 'two' })
+    await one.opened({ owner: 'u', server: server.forUser('u') })
+    await two.opened({ owner: 'u', server: server.forUser('u') })
     const board = { ...boardOf(null), grouping: 'priority' as const, done: true }
     await one.arrange({ ...board, columns: { ...board.columns, priority: ['0', '3'] } })
     await one.exchange()
@@ -136,7 +136,7 @@ describe('the board', () => {
       channel: () => null,
     }
     const store = new TodoStore(world)
-    await store.opened({ owner: null, server: null, device: 'd' })
+    await store.opened({ owner: null, server: null })
     const made = await store.add({ title: 'Keep me' })
     if (!made.ok) throw new Error('not made')
     await store.remove(made.value.id)

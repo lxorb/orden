@@ -221,7 +221,7 @@ class Device {
       this.lives.every((one) => !one.rings),
     )
     this.lives.push(life)
-    await life.store.opened({ owner: 'me', server: this.server(), device: this.name })
+    await life.store.opened({ owner: 'me', server: this.server() })
     this.look(life)
     return life
   }

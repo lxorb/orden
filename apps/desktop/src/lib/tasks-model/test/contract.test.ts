@@ -66,11 +66,7 @@ function world(server: MemoryTodoServer | null, disks = new Map<string, MemoryTo
   }
   const store = new TodoStore(made)
   const open = (owner: string | null) =>
-    store.opened({
-      owner,
-      server: owner === null || server === null ? null : server.forUser(owner),
-      device: `${owner ?? 'local'}-${disks.size}`,
-    })
+    store.opened({ owner, server: owner === null || server === null ? null : server.forUser(owner) })
   return { store, open, disks }
 }
 describe('the times of a todo', () => {
@@ -110,9 +106,9 @@ describe('the times of a todo', () => {
   test('survive an app that knows only days, and one it left without a day does not come back', async () => {
     const { store, id } = await opened()
     const server = new MemoryTodoServer()
-    await store.opened({ owner: 'ann', server: server.forUser('ann'), device: 'new' })
+    await store.opened({ owner: 'ann', server: server.forUser('ann') })
     await store.exchange()
-    const old = new TodoRecords(new MemoryTodoDisk(), 'old', () => NOON + 60_000)
+    const old = new TodoRecords(new MemoryTodoDisk(), () => NOON + 60_000)
     const send = async (fields: Record<string, string | boolean | null>) => {
       await old.exchange(server.forUser('ann'))
       await old.change([{ id, fields }])
@@ -126,6 +122,19 @@ describe('the times of a todo', () => {
     await store.update(id, { start: '2026-11-21' })
     expect(store.todo(id)).toMatchObject({ start: '2026-11-21', startTime: null })
   })
+})
+test('what the app mends never wins over what a person did to the same todo in the same instant', async () => {
+  const server = new MemoryTodoServer().forUser('u')
+  const [app, person] = [0, 1].map(() => new TodoRecords(new MemoryTodoDisk(), () => NOON)) as [
+    TodoRecords,
+    TodoRecords,
+  ]
+  await app.change([{ id: 'a', fields: { deadline: '2026-11-14' } }])
+  for (const one of [app, person]) await one.exchange(server)
+  await app.change([{ id: 'a', fields: { deadline: '2026-11-17' } }], true)
+  await person.change([{ id: 'a', fields: { deadline: '2026-11-20' } }])
+  for (const one of [app, person, app]) await one.exchange(server)
+  expect([app, person].map((one) => one.fieldsOf('a')?.deadline)).toEqual(['2026-11-20', '2026-11-20'])
 })
 describe('a repeating todo', () => {
   const opened = async () => {
@@ -457,7 +466,7 @@ describe('a change made while the todos are still opening', () => {
     const made = await added(first.store, { title: 'Pay rent' })
     const { later, letGo } = openedLater(disk)
     expect(await world(null).store.ready()).toBe(false)
-    void later.opened({ owner: null, server: null, device: 'later' })
+    void later.opened({ owner: null, server: null })
     const ready = later.ready().then((yes) => [yes, later.todo(made.id)?.title])
     letGo()
     expect(await ready).toEqual([true, 'Pay rent'])
@@ -471,7 +480,7 @@ describe('a change made while the todos are still opening', () => {
     const back = await added(first.store, { title: 'Mop' })
     await first.store.remove(back.id)
     const { later, letGo } = openedLater(disk)
-    const opening = later.opened({ owner: null, server: null, device: 'later' })
+    const opening = later.opened({ owner: null, server: null })
     const ticking = later.update(made.id, { done: true })
     const adding = later.add({ title: 'Water plants' })
     const removing = later.remove(going.id)
@@ -823,8 +832,8 @@ describe('tasks-model contract', () => {
     const real = server.forUser('u')
     const paged = new PagedServer(real)
     const [one, two] = [storeOn(new MemoryTodoDisk()), storeOn(new MemoryTodoDisk())]
-    await one.opened({ owner: 'u', server: real, device: 'one' })
-    await two.opened({ owner: 'u', server: paged, device: 'two' })
+    await one.opened({ owner: 'u', server: real })
+    await two.opened({ owner: 'u', server: paged })
     await one.arrange({ grouping: 'priority' })
     await one.exchange()
     await two.arrange({ columns: { deadline: ['later'] } })
@@ -850,8 +859,8 @@ describe('tasks-model contract', () => {
     const real = server.forUser('u')
     const paged = new PagedServer(real)
     const [one, two] = [storeOn(new MemoryTodoDisk()), storeOn(new MemoryTodoDisk())]
-    await one.opened({ owner: 'u', server: real, device: 'one' })
-    await two.opened({ owner: 'u', server: paged, device: 'two' })
+    await one.opened({ owner: 'u', server: real })
+    await two.opened({ owner: 'u', server: paged })
     const made = await added(one, {
       title: 'Pack',
       labels: ['home'],
@@ -917,8 +926,8 @@ describe('tasks-model contract', () => {
       })
     const one = window(held)
     const two = window(plain)
-    await one.opened({ owner: null, server: null, device: 'one' })
-    await two.opened({ owner: null, server: null, device: 'two' })
+    await one.opened({ owner: null, server: null })
+    await two.opened({ owner: null, server: null })
     const made = await added(one, {
       title: 'Pack',
       subtasks: ['a', 'b', 'c', 'd'].map((id) => ({ id, title: id, done: false })),

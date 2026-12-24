@@ -4,7 +4,7 @@ const RENAMED: readonly (readonly [string, string])[] = [
   ['nib:', 'orden:'],
   ['nib.', 'orden.'],
 ]
-const GONE: readonly string[] = ['orden:language']
+const GONE: readonly string[] = ['orden:language', 'orden:todos-device']
 function renamedOf(key: string | null): string | null {
   const pair = key === null ? undefined : RENAMED.find(([old]) => key.startsWith(old))
   return key !== null && pair ? pair[1] + key.slice(pair[0].length) : null
