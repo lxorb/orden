@@ -9,6 +9,7 @@ providePort('backend.web', {
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')
+const { CanvasStore } = await import('../src/lib/canvas/src/api')
 await import('../src/lib/features')
 const { startup } = await import('../src/lib/launch/src/api')
 const ROOT = '/space'
@@ -76,6 +77,23 @@ test('an open note inside a folder moved into another, and the move undone, has 
   await settled()
   expect(file('Work/Plan.md')).toBe(DOWN)
   expect(note?.text).toBe(DOWN)
+})
+test('a merge undone leaves what was written in a canvas just before it', async () => {
+  const card = (id: string, text: string) => ({ id, type: 'text' as const, text, x: 0, y: 0, width: 200, height: 80 })
+  const board = JSON.stringify({ nodes: [card('a', 'see [[Idea]]'), card('b', 'Beta')], edges: [] })
+  disk.current?.files.set(`${ROOT}/Board.canvas`, board)
+  await workspace.loadTree()
+  links.noteSaved(`${ROOT}/Board.canvas`, board)
+  await workspace.openCanvas(`${ROOT}/Board.canvas`)
+  const store = new CanvasStore(workspace.active!)
+  store.write('b', 'Written just now')
+  await workspace.mergeInto(`${ROOT}/Idea.md`, `${ROOT}/Plan.md`)
+  await settled()
+  expect(file('Board.canvas')).toMatch(/\[\[Plan\]\][^]*Written just now/)
+  await workspace.undoFileAction()
+  await settled()
+  store.gone()
+  expect(file('Board.canvas')).toMatch(/\[\[Idea\]\][^]*Written just now/)
 })
 test.each([
   ['its picture is renamed', 'Trip.md', 'assets/abc.png', 'assets/abc.png', 'assets/new.png', 'assets/new.png'],

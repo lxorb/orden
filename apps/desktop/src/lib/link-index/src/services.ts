@@ -7,7 +7,7 @@ type BaseAsk = Parameters<NonNullable<NoteIndex['mountBase']>>[1]
 type FileDrawer = (card: HTMLElement, file: FileDrawing & { root: string }) => () => void
 type BaseMounter = (host: HTMLElement, ask: BaseAsk, from: string | null, stranger: boolean) => () => void
 interface DrawnPlane {
-  relinked(change: (canvas: Canvas) => Canvas): boolean
+  relinked(change: (canvas: Canvas) => Canvas): string | null
 }
 type SpaceSearch = (root: string, query: Query, most: number, excluded: readonly string[]) => Promise<Answer>
 interface LinkServices {

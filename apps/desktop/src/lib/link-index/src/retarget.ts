@@ -197,8 +197,7 @@ export async function retargetIn(
         log('warn', `the links in ${target} are left as they are: no version of it was kept`)
         continue
       }
-      const before = doc.text
-      if (drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))) was = before
+      was = drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))
     }
     const retargeted = (now: string) => {
       if (now === back?.after) return back.before
