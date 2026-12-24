@@ -225,7 +225,12 @@ describe('an undo', () => {
     files.set(`${HOME}/Note.md`, 'no picture now\n')
     await undo()
     expect([files.get(NOTE), steps()]).toEqual(['no picture now\n', ['replace']])
-    files.set(NOTE, '![p](pics/p.png)\n')
+    await workspace.open(NOTE)
+    await undo()
+    await undo()
+    expect([text(NOTE), steps()]).toEqual(['no picture now\n', ['replace']])
+    const live = workspace.documentAt(NOTE)!.live
+    live.edit([{ from: 0, to: text(NOTE)!.length, insert: '![p](pics/p.png)\n' }], { userEvent: 'input' })
     await undo()
     expect([files.get(NOTE), steps()]).toEqual(['![p](../pics/p.png)\n', []])
   })
