@@ -22,7 +22,6 @@ const SEND_AFTER = 1500
 export interface Opening {
   readonly owner: string | null
   readonly server: TodoServer | null
-  readonly device: string
 }
 export interface StoreWorld {
   openDisk(owner: string | null): Promise<TodoDisk>
@@ -72,7 +71,6 @@ export class TodoStore {
   private moved: readonly Moved[] = []
   private owner: string | null | undefined = undefined
   private server: TodoServer | null = null
-  private device = 'device'
   private opening: Promise<void> = Promise.resolve()
   private readonly sendSoon = sentQuiet(() => void this.exchange(), SEND_AFTER)
   constructor(private readonly world: StoreWorld) {}
@@ -81,7 +79,6 @@ export class TodoStore {
   }
   opened(how: Opening): Promise<void> {
     this.server = how.server
-    this.device = how.device
     this.owner = how.owner
     const opening = this.settled()
     if (this.server) unawaited(this.exchange())
@@ -103,7 +100,6 @@ export class TodoStore {
     let channel = this.world.channel(`orden-todos:${owner ?? ''}`)
     const records = new TodoRecords(
       disk,
-      this.device,
       () => this.world.now(),
       () => this.told(),
       () => channel?.postMessage('changed'),
@@ -203,7 +199,7 @@ export class TodoStore {
       ...read.value,
     })
     const whole = { ...fields, kind: KIND, created: now, doneAt: null }
-    const fits = fitsOneChange(id, whole, this.device)
+    const fits = fitsOneChange(id, whole)
     return fits.ok ? this.wrote(records, id, whole) : fits
   }
   async update(id: string, change: TodoChange, seen?: string | null): Promise<Result<Todo>> {
@@ -225,7 +221,7 @@ export class TodoStore {
     if (patch.done === was.done) delete fields.done
     else if (patch.done !== undefined) fields.doneAt = patch.done ? this.world.now() : null
     if (!Object.keys(fields).length) return ok(was)
-    const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields }, this.device)
+    const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields })
     if (!fits.ok) return fits
     if (patch.done !== true || was.done) return this.wrote(records, id, fields)
     const day = occurrenceOf(was)

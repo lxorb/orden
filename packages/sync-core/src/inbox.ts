@@ -45,6 +45,24 @@ export function newer(stamp: string | undefined, than: string | undefined): bool
   if (than === undefined) return true
   return stamp > than
 }
+const STAMP_TIME = 9
+function justAfter(stamps: readonly (string | undefined)[]): number {
+  const times = stamps.map((one) => parseInt(one?.slice(0, STAMP_TIME) ?? '', 36))
+  return times.reduce((most, at) => (at >= most ? at + 1 : most), 0)
+}
+export class InboxWriter {
+  private readonly name = crypto.randomUUID().replace(/-/g, '').slice(0, 20)
+  private last = 0
+  private count = 0
+  constructor(private readonly now: () => number) {}
+  stamp(over: readonly (string | undefined)[], mends = false): string {
+    this.count += 1
+    const floor = justAfter(over)
+    if (mends) return inboxStamp(floor, 0, `${this.count.toString(36)}-${this.name}`)
+    this.last = Math.max(this.last, this.now())
+    return inboxStamp(Math.max(this.last, floor), this.count, this.name)
+  }
+}
 export function inboxChangeOf(value: unknown): InboxChange | null {
   if (!isRecord(value)) return null
   const { id, fields, stamps } = value
