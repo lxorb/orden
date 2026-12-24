@@ -1263,7 +1263,7 @@ async function lived(all: readonly Device[], seed: number): Promise<void> {
   for (const [number, machine] of machines.entries()) {
     machine.starts(servers.u1)
     machine.step = async () => {
-      if (roll(2)) await crypto.subtle.digest('SHA-256', new Uint8Array(1))
+      if (roll(2)) for (let left = 1 + roll(60); left; left--) await Promise.resolve()
     }
     if (!roll(2)) continue
     const [name, baseUrl] = [`old account ${number}`, `https://old-${number}`]
