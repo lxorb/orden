@@ -11,7 +11,7 @@ import {
   type Results,
   type StatePage,
 } from '@orden/chats/wire'
-import { retrying, type Retrying } from '../../platform/src/api'
+import { log, retrying, type Retrying } from '../../platform/src/api'
 import {
   type CacheChange,
   type CachedChat,
@@ -222,7 +222,7 @@ export class ChatEngine {
     if (this.chats.get(was.id) !== was) return null
     const chat = copied()
     this.chats.set(chat.id, chat)
-    this.settle(chat)
+    this.settle(chat.id)
     this.say({ t: 'messages', chat: chat.id, kept, gone: [], arrived: [], whole: true })
     return chat
   }
@@ -283,7 +283,7 @@ export class ChatEngine {
       const message = kept.get(event.message)?.message
       return message ? [message] : []
     })
-    this.settle(chat)
+    this.settle(id)
     const deleted = (one: string) => gone.has(one) || kept.get(one)?.message.deleted === true
     unawaited(this.drop((row) => row.refused !== null && row.event.kind === 'delete' && deleted(row.event.target)))
     this.say({ t: 'messages', chat: id, kept: [...kept.values()], gone: [...gone], arrived })
@@ -322,8 +322,7 @@ export class ChatEngine {
     return true
   }
   pending(chat: string): readonly OutboxRow[] {
-    const held = this.chats.get(chat)?.seq ?? 0
-    return this.events(chat).filter((row) => !((this.placed.get(row.id) ?? Infinity) <= held))
+    return this.events(chat).filter((row) => !this.settled(row))
   }
   async queue(chat: string, event: Event, draft?: string, holds: readonly string[] = []): Promise<void> {
     const checked = eventOf(event)
@@ -421,6 +420,7 @@ export class ChatEngine {
     let later = false
     try {
       while (!this.halted()) {
+        await this.drop(this.settled)
         later = !(await this.toldRow(chat))
         if (this.halted()) return
         const open = this.events(chat).filter((row) => !this.placed.has(row.id))
@@ -480,17 +480,15 @@ export class ChatEngine {
         if (later) break
       }
     } catch (error) {
-      this.again(chat)
-      throw error
+      log('warn', `chats: what waits to be sent waits longer: ${String(error)}`)
+      later = true
     } finally {
       this.sending.delete(chat)
     }
-    if (later) this.again(chat)
+    if (later || this.outbox.some(this.settled)) this.again(chat)
     else this.retries.get(chat)?.rest()
-    if (!this.outbox.some((row) => row.chat === chat && this.placed.has(row.id))) return
-    const held = this.chats.get(chat)
-    if (held) this.settle(held)
-    await this.sync(chat)
+    if (this.outbox.some((row) => row.chat === chat && this.placed.has(row.id)))
+      await this.sync(chat).catch(() => this.again(chat))
   }
   private again(chat: string): void {
     if (this.stopped) return
@@ -498,8 +496,10 @@ export class ChatEngine {
     this.retries.set(chat, retry)
     retry.again()
   }
-  private settle(chat: CachedChat): void {
-    unawaited(this.drop((row) => row.chat === chat.id && (this.placed.get(row.id) ?? Infinity) <= chat.seq))
+  private readonly settled = ({ id, chat }: OwedRow) =>
+    (this.placed.get(id) ?? Infinity) <= (this.chats.get(chat)?.seq ?? 0)
+  private settle(chat: string): void {
+    unawaited(this.drop(this.settled).catch(() => this.again(chat)))
   }
   readTo(id: string, seq: number, back = false): boolean {
     const chat = this.chats.get(id)

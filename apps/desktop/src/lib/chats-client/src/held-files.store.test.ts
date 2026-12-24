@@ -35,6 +35,7 @@ async function begun() {
   account.user = { id: 'ana', email: 'ana@example.com', name: null }
   const [{ chats }, { Attachments, hold }] = await Promise.all([chatStore(), chatFiles()])
   await chats.start('ana')
+  await vi.dynamicImportSettled()
   const photo = (draft: string, words = 'photo') =>
     hold([{ blob: new Blob([words]), preview: new Blob(['small']), name: 'photo.webp', type: 'image/webp' }], {
       who: 'ana',
