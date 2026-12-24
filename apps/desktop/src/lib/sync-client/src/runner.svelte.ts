@@ -83,7 +83,7 @@ import { Cadence, FALLBACK, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
 import { account, api, ApiError, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
-import { dropLeft, hearUnheard, leaveUnsent, leftHere, ownRoots, unsentIn, unsentRoots, unsentSomewhere } from './left'
+import { dropLeft, hearUnheard, leaveUnsent, ownRoots, unsentIn, unsentRoots, unsentSomewhere } from './left'
 
 type Light = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 const ASKS_AT_MOST = 30_000
@@ -664,7 +664,6 @@ class Runner {
   private async leave(accountId: string, keepHere: boolean): Promise<void> {
     const engine = this.current
     const roots = ownRoots(accountId)
-    leftHere(accountId, roots, keepHere)
     const since = Date.now()
     let sent: string[] = []
     if (engine && !this.local && !isNative() && !keepHere) {

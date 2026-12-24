@@ -98,11 +98,12 @@ describe('a browser signed out of', () => {
     ['change', engineWithSpaces(new Set(['Draft']))],
     ['file the account has not taken', engineWithSpaces(new Set(), new Set(['Draft']))],
   ])('drops the spaces all of which reached the account and keeps one with an unsent %s', async (_said, engine) => {
-    const { leftBy, leftByAnother, leftGone } = await import('../../left-spaces/src/api')
+    const { leaveSpaces, leftBy, leftByAnother, leftGone } = await import('../../left-spaces/src/api')
     workspace.changeSpaces(() => [
       { id: '1', name: 'Notes', root: '/Notes' },
       { id: '2', name: 'Draft', root: '/Draft' },
     ])
+    leaveSpaces('u2', ['/Notes', '/Draft'])
     const dropped: string[] = []
     const drop = vi.spyOn(workspace, 'dropSpace').mockImplementation((root) => {
       dropped.push(root)
@@ -117,15 +118,12 @@ describe('a browser signed out of', () => {
     expect(leftByAnother('/Draft', 'someone else')).toBe(true)
     drop.mockRestore()
   })
-  test('keeps every space, as nobody’s, when the account itself was deleted', async () => {
-    const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
+  test('keeps every space when the account itself was deleted', async () => {
     workspace.changeSpaces(() => [{ id: '1', name: 'Notes', root: '/Notes' }])
-    leaveSpaces('u3', ['/Notes'])
     const drop = vi.spyOn(workspace, 'dropSpace')
     runner.runs(engineWithSpaces(new Set()) as never)
     await runner.signedOut('u3', true)
     expect(drop).not.toHaveBeenCalled()
-    expect(leftBy('/Notes')).toBe(null)
     drop.mockRestore()
   })
 })

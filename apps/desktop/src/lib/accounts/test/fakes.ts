@@ -67,7 +67,7 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
       double.token = null
       double.user = null
       double.spaces = []
-      for (const clear of clears) clear(how, user)
+      for (const clear of clears) clear(how, user, true)
     },
     signInAs: (next) => {
       if (double.token) double.signOut()

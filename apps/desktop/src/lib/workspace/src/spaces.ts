@@ -2,6 +2,7 @@ import type { Entry } from '@orden/contracts'
 import { spacesAhead } from './ahead'
 import { account } from '../../accounts/src/api'
 import { identifier, samePath, invoke, isDesktop, isNative, stored } from '../../platform/src/api'
+import { homeOf, leftByAnother } from '../../left-spaces/src/api'
 import { listedWith } from '../../web-backend/src/api'
 import type { Space } from './workspace.svelte'
 import type { Tab } from '../../documents/src/api'
@@ -25,6 +26,10 @@ export interface HoldsSpaces {
   clearSelection(): void
   loadTree(): Promise<void>
 }
+export function isAnothers(root: string): boolean {
+  const who = account.accountId
+  return !isNative && who !== null && leftByAnother(root, who)
+}
 async function withKept(ahead: { name: string; path: string }[]): Promise<{ name: string; path: string }[] | null> {
   if (!isDesktop) return ahead
   return await listedWith(ahead).catch(() => null)
@@ -43,19 +48,18 @@ export async function loadSpaces(ws: HoldsSpaces) {
   }
   if (!found) return
   if (stored('orden:spaces-deleted')) found = await (await import('./space-deleted')).undeleted(ws.spaces, found)
-  const who = account.user?.id ?? null
+  const who = account.accountId
   let named = (entry: { name: string; path: string }) => entry.name
   if (!isNative && who !== null) {
-    const { homeOf, leftByAnother } = await import('../../left-spaces/src/api')
     const all = found
     named = (entry) => {
       const home = homeOf(entry.path, who)
       const theirs = home === null ? undefined : account.spaces.find((one) => one.id === home)
       if (!theirs || theirs.name === entry.name) return entry.name
-      const held = all.some((one) => sameName(one.name, theirs.name) && leftByAnother(one.path, who))
+      const held = all.some((one) => sameName(one.name, theirs.name) && isAnothers(one.path))
       return held ? theirs.name : entry.name
     }
-    found = found.filter((one) => !leftByAnother(one.path, who))
+    found = found.filter((one) => !isAnothers(one.path))
   }
   const had = new Set(before.map((space) => space.root))
   const listed = new Map<string, Space>()

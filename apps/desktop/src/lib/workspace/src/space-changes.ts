@@ -1,11 +1,11 @@
 import { sayNotice } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
-import { identifier, log, isNative, isRecord, samePath, invoke, windows } from '../../platform/src/api'
+import { identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftByAnother, leftGone, leftMoved } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
-import { firstShown, type HoldsSpaces, sameName, showSpace, tabSets } from './spaces'
+import { firstShown, type HoldsSpaces, isAnothers, sameName, showSpace, tabSets } from './spaces'
 import { failed } from './notices.svelte'
 import { services } from './services'
 
@@ -35,14 +35,12 @@ function listedAt(ws: HoldsSpaces, name: string, root: string): Space {
   return at(ws.spaces) ?? made
 }
 async function heldByAnother(name: string): Promise<boolean> {
-  const who = account.user?.id ?? null
-  if (isNative || who === null) return false
   const listed = await invoke<{ name: string; path: string }[]>('list_spaces').catch(() => null)
-  return listed?.some((one) => sameName(one.name, name) && leftByAnother(one.path, who)) ?? false
+  return listed?.some((one) => sameName(one.name, name) && isAnothers(one.path)) ?? false
 }
 async function keptFolder(name: string, home?: string): Promise<{ name: string; path: string } | null> {
   const listed = await invoke<{ name: string; path: string }[] | null>('list_spaces')
-  const who = account.user?.id ?? null
+  const who = account.accountId
   return (
     listed?.find(
       (one) =>

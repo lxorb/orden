@@ -22,7 +22,7 @@ import {
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
-import { leftByAnother } from '../../left-spaces/src/api'
+import { forgetAccount, leaveSpaces } from '../../left-spaces/src/api'
 import { diskPathOf, seed } from '../../web-backend/src/api'
 import { basesOn, hiddenKinds, panelHere } from '../../gates/src/api'
 import { keptAway } from '../../away/src/api'
@@ -372,13 +372,9 @@ class Workspace {
       if (this.activeSpaceId !== null) void spaces.showHeld(this)
     },
   })
-  private theirs(root: string): boolean {
-    const who = account.user?.id ?? null
-    return !isNative && who !== null && leftByAnother(root, who)
-  }
   private readonly mine = $derived.by((): Space[] => {
     const all = this.heldSpaces
-    return all.some((one) => this.theirs(one.root)) ? all.filter((one) => !this.theirs(one.root)) : all
+    return all.some((one) => spaces.isAnothers(one.root)) ? all.filter((one) => !spaces.isAnothers(one.root)) : all
   })
   get heldSpaces(): Space[] {
     return this.sharedSpaces.value
@@ -519,7 +515,7 @@ class Workspace {
     return this.tabs.filter((tab) => !this.archivedTab(tab))
   }
   private readTree = $state.raw<Entry | null>(null)
-  private readonly diskTree = $derived(this.readTree && !this.theirs(this.readTree.path) ? this.readTree : null)
+  private readonly diskTree = $derived(this.readTree && !spaces.isAnothers(this.readTree.path) ? this.readTree : null)
   private readonly listed = $derived(pathsIn(this.diskTree && withComing(this.diskTree, [...arriving.coming])))
   private readonly listedTree = $derived.by((): Entry | null =>
     this.diskTree && !this.treeOptions.showHidden ? withoutPictureFolders(this.diskTree) : this.diskTree,
@@ -1534,7 +1530,7 @@ class Workspace {
     this.away = [...rest, one]
   }
   private putOthersAway() {
-    const left = this.heldSpaces.filter((one) => this.theirs(one.root))
+    const left = this.heldSpaces.filter((one) => spaces.isAnothers(one.root))
     const inLeft = ({ path }: { path: string | null }) => path !== null && spaceHolding(left, path) !== null
     const tabs = this.tabs.filter((tab) => tab.path === null && !here(tab.note))
     const { stack } = this.closed
@@ -3811,7 +3807,17 @@ function firstOnes(tabs: (Tab | null)[], ones: Set<string>): (Tab | null)[] {
   })
 }
 export const workspace = new Workspace()
-account.forgetWithSession(() => unawaited(workspace.sharedFor()))
+account.forgetWithSession((how, user, here) => {
+  if (user && here) {
+    if (how === 'deleted') forgetAccount(user)
+    else
+      leaveSpaces(
+        user,
+        workspace.heldSpaces.map((one) => one.root),
+      )
+  }
+  unawaited(workspace.sharedFor())
+})
 links.archivedIn = (root) => workspace.archive.keysOf(root)
 links.spaceOf = (path) => workspace.rootHolding(path)
 links.lockedAt = (path) => protection.locked(path)

@@ -30,6 +30,27 @@ test('the spaces follow the account that signs in, in place, without a reload', 
   flushSync()
   await vi.waitFor(() => expect(workspace.spaces.map((one) => one.root)).toEqual([NOTES.path, ALICE.path]))
 })
+test('spaces go out of the next account’s sight with the sign-out itself, and are anybody’s again once their account is deleted', async () => {
+  providePort('backend.web', {
+    invoke: <T>(command: string) =>
+      command === 'list_spaces' ? Promise.resolve([NOTES] as T) : Promise.reject(new Error(command)),
+  })
+  const seenBy = async (id: string) => {
+    account.user = as(id)
+    flushSync()
+    await workspace.loadSpaces()
+    return workspace.spaces.map((one) => one.root)
+  }
+  expect(await seenBy('carol')).toEqual([NOTES.path])
+  await account.signOut()
+  expect(await seenBy('bob')).toEqual([])
+  await account.signOut()
+  expect(await seenBy('carol')).toEqual([NOTES.path])
+  await account.signOut('deleted')
+  expect(await seenBy('bob')).toEqual([NOTES.path])
+  await account.signOut()
+  leftGone(NOTES.path)
+})
 test('the next account sees nothing of the spaces, the files and the open and closed notes of the last one, from the moment it is in', async () => {
   const disk = new Disk()
   disk.folders.add(NOTES.path)

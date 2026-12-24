@@ -1,4 +1,4 @@
-import { forgetAccount, leaveSpaces, leftByAnother } from '../../left-spaces/src/api'
+import { leftByAnother } from '../../left-spaces/src/api'
 import { log, samePath, windows } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { workspace } from './ports'
@@ -11,10 +11,6 @@ export function ownRoots(accountId: string | null): string[] {
   return workspace()
     .spaces.map((space) => space.root)
     .filter((root) => !leftByAnother(root, accountId))
-}
-export function leftHere(accountId: string, roots: readonly string[], keepHere: boolean): void {
-  if (keepHere) forgetAccount(accountId)
-  else leaveSpaces(accountId, roots)
 }
 function owes(engine: Engine, space: SpaceState): boolean {
   if (engine.waiting(space.id) || space.outbox.length) return true

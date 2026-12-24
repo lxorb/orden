@@ -42,7 +42,8 @@ import {
 import { keptOf, moves, noneKept, removes } from './early-acts'
 import { memoryStorage } from '../../../../test/storage'
 import { noteOf } from './note-of'
-import { dropLeft, leftHere, ownRoots, unsentRoots } from '../src/left'
+import { leaveSpaces } from '../../left-spaces/src/api'
+import { dropLeft, ownRoots, unsentRoots } from '../src/left'
 
 const settle: Step = { t: 'wait', ticks: 40 }
 function road(script: readonly Step[]): Promise<Report> {
@@ -431,7 +432,7 @@ describe('a space signed out of (#2252)', () => {
   }
   test('that sign-out could not drop, the workspace holding it no more, keeps the mark of the account that left it', () =>
     signedOutOf(async () => {
-      leftHere('alice', ['/s/Work'], false)
+      leaveSpaces('alice', ['/s/Work'])
       const dropped: string[] = []
       const hidden = shown([], dropped)
       await dropLeft(['/s/Work'], 0)
@@ -465,7 +466,7 @@ describe('a space signed out of (#2252)', () => {
       await here.engine.foreign(`${root}/Plan.md`)
       const unsent = await unsentRoots(here.engine, [root], done)
       expect(unsent).toEqual([root])
-      leftHere('alice', [root], false)
+      leaveSpaces('alice', [root])
       const dropped: string[] = []
       const listed = shown([root], dropped)
       await dropLeft(

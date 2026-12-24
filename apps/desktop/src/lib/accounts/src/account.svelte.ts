@@ -68,7 +68,7 @@ function heldIn(saved: unknown, token: string): Held | null {
   return { token, who: saved.who, known: knownIn(saved.known), chats: idsIn(saved.chats ?? stored(CHAT_SPACES)) }
 }
 export type End = 'told' | 'deleted' | 'expired'
-export type Ended = (how: End, user: string | null) => void
+export type Ended = (how: End, user: string | null, here: boolean) => void
 const FIRST_ASKS = { waits: { first: 400, most: 2_500 }, tries: 4 }
 const LATER_ASKS = { waits: { first: 20_000, most: 120_000 } }
 function rejected(error: unknown): boolean {
@@ -350,12 +350,12 @@ class Holder extends SpaceList {
     this.askLater()
   }
   private forget(how: End) {
-    const user = this.known?.id ?? null
+    const { accountId: user, holdsSession: here } = this
     if (how === 'deleted' && user) this.became.change((names) => ({ ...names, [user]: NOBODY }))
     else this.became.reread()
     this.asking.rest()
     arriving.reset()
-    if (this.holdsSession) {
+    if (here) {
       this.store(null)
       for (const key of [LAST_KNOWN, ...OLD_KEYS]) forget(key)
     }
@@ -363,7 +363,7 @@ class Holder extends SpaceList {
     this.nobody()
     this.forgetSpaces()
     prompt.dismissAll()
-    for (const clear of this.alsoForget) clear(how, user)
+    for (const clear of this.alsoForget) clear(how, user, here)
   }
   private nobody() {
     this.settling.stop()

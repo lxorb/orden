@@ -40,6 +40,9 @@ vi.mock('../../accounts/src/account.svelte', () => ({
     get user() {
       return who.user
     },
+    get accountId() {
+      return who.user?.id ?? null
+    },
   },
 }))
 vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
