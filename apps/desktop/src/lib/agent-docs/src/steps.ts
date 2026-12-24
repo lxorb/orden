@@ -13,7 +13,6 @@ export interface Span extends Range {
 interface Step {
   readonly id: string
   readonly back: ChangeSet
-  readonly mapped: ChangeDesc | null
   readonly spans: readonly Span[]
 }
 interface Gone {
@@ -30,8 +29,8 @@ export interface Edits {
 }
 export const NONE: Edits = { steps: [], taken: [] }
 export const ropeOf = (words: string): Text => Text.of(words.split('\n'))
-export function difference(was: string, now: string): ChangeDesc {
-  return ChangeSet.of(fold(was, now) ?? [], was.length).desc
+export function difference(was: string, now: string): ChangeSet {
+  return ChangeSet.of(fold(was, now) ?? [], was.length)
 }
 export const together = (gone: readonly Gone[], length: number): ChangeSet =>
   gone.reduce((all, one) => all.compose(one.forward), ChangeSet.empty(length))
@@ -45,18 +44,14 @@ function shifted(steps: readonly Step[], change: ChangeDesc): Step[] {
     spans: step.spans.map((span) => moved(span, change)).filter((span) => span.to > span.from || span.removed),
   }))
 }
-function rebased(steps: readonly Step[], change: ChangeDesc): readonly Step[] {
+function rebased(steps: readonly Step[], change: ChangeDesc): Step[] {
   let through = change
-  for (let length = steps.length; length; length--) {
-    const top = steps[length - 1]
-    if (!top || through.empty) return steps.slice(0, length)
-    const before = through.mapDesc(top.back, true)
-    const back = top.back.map(through)
-    const mapped = top.mapped ? top.mapped.composeDesc(before) : before
-    if (!back.empty) return [...steps.slice(0, length - 1), { ...top, back, mapped }]
-    through = mapped
-  }
-  return []
+  const under = [...steps].reverse().map((step) => {
+    const back = step.back.map(through)
+    through = through.mapDesc(step.back, true)
+    return { ...step, back }
+  })
+  return under.reverse().filter((step) => !step.back.empty)
 }
 function goneThrough(gone: readonly Gone[], change: ChangeDesc): Gone[] {
   let through = change
@@ -80,7 +75,7 @@ function laid(steps: readonly Step[], gone: readonly Gone[], before: Text): Step
     forward.iterChanges((fromA, toA, from, to, inserted) => {
       spans.push({ from, to, removed: doc.sliceString(fromA, toA), inserted: inserted.toString() })
     })
-    all = [...shifted(all, forward.desc), { id, back: forward.invert(doc), mapped: null, spans }]
+    all = [...shifted(all, forward.desc), { id, back: forward.invert(doc), spans }]
     doc = forward.apply(doc)
   }
   return all
@@ -103,14 +98,10 @@ export function withdrawn(steps: readonly Step[], ids: ReadonlySet<string>, word
   const lowest = steps.findIndex((step) => ids.has(step.id))
   if (lowest === -1) return null
   const lifted: { step: Step; forward: ChangeSet }[] = []
-  let below = steps
   let doc = words
-  while (below.length > lowest) {
-    const step = below.at(-1)
-    if (!step) break
+  for (const step of steps.slice(lowest).reverse()) {
     lifted.push({ step, forward: step.back.invert(doc) })
     doc = step.back.apply(doc)
-    below = step.mapped ? rebased(below.slice(0, -1), step.mapped) : below.slice(0, -1)
   }
   const kept: Step[] = []
   let gone: Gone[] = []
@@ -126,26 +117,30 @@ export function withdrawn(steps: readonly Step[], ids: ReadonlySet<string>, word
     } else {
       const again = forward.map(changes)
       gone = goneThrough(gone, again.desc)
-      kept.push({ ...step, back: again.invert(doc), mapped: null })
+      kept.push({ ...step, back: again.invert(doc) })
       doc = again.apply(doc)
       changes = changes.map(forward, true)
     }
   }
-  return { gone, changes, steps: shifted([...below, ...kept], changes.desc) }
+  return { gone, changes, steps: shifted([...steps.slice(0, lowest), ...kept], changes.desc) }
 }
 export function next(edits: Edits, { changes, before, marks }: Pick<Heard, 'changes' | 'before' | 'marks'>): Edits {
   const stands = (id: string) => edits.steps.some((step) => step.id === id)
   const undone = marks.filter((mark) => mark.undone && stands(mark.id)).map((mark) => mark.id)
   const [first] = marks.filter((mark) => !mark.undone && !stands(mark.id))
   const went = withdrawn(edits.steps, new Set(undone), before)
-  const held = first && edits.taken.find((one) => one.gone.some(({ id }) => id === first.id))
-  const back = held?.gone ?? (first ? [{ id: first.id, forward: changes }] : [])
-  if (!went && !back.length) return carried(edits, changes.desc)
-  const made = went?.changes ?? together(back, before.length)
-  const now: Edits = went
-    ? { steps: went.steps, taken: [{ token: null, gone: went.gone }] }
-    : { steps: laid(edits.steps, back, before), taken: [] }
-  const right = carried(now, difference(made.apply(before).toString(), changes.apply(before).toString()))
+  if (went) {
+    const left = went.changes.apply(before)
+    const rest = difference(left.toString(), changes.apply(before).toString())
+    const gone = went.gone.map((one, at) => (at ? one : { ...one, forward: rest.invert(left).compose(one.forward) }))
+    const taken = [...takenThrough(edits.taken, changes.desc), { token: null, gone }]
+    return { steps: carried({ steps: went.steps, taken: [] }, rest.desc).steps, taken }
+  }
+  if (!first) return carried(edits, changes.desc)
+  const held = edits.taken.find((one) => one.gone.some(({ id }) => id === first.id))
+  const gone = held?.gone ?? [{ id: first.id, forward: changes }]
+  const rest = difference(together(gone, before.length).apply(before).toString(), changes.apply(before).toString())
+  const back = gone.map((one, at) => (at < gone.length - 1 ? one : { ...one, forward: one.forward.compose(rest) }))
   const others = edits.taken.filter((one) => one !== held)
-  return { steps: right.steps, taken: [...takenThrough(others, changes.desc), ...right.taken] }
+  return { steps: laid(edits.steps, back, before), taken: takenThrough(others, changes.desc) }
 }
