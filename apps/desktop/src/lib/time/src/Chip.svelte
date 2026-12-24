@@ -28,7 +28,7 @@
     height: 26px;
     padding: 0 var(--space-3) 0 var(--space-2);
     border: none;
-    border-radius: var(--radius-pill, 99px);
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--tint) 18%, transparent);
     color: color-mix(in srgb, var(--tint) 70%, var(--text-strong));
     font-family: var(--font-ui);

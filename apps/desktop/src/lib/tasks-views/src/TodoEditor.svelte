@@ -470,7 +470,7 @@
     align-items: center;
     padding: 2px 4px 2px var(--space-2);
     border: 1px solid var(--line-strong);
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     color: var(--text);
     font-size: var(--text-sm);
     animation: arrive var(--dur-base) var(--ease-spring);
@@ -482,7 +482,7 @@
     height: 18px;
     padding: 0;
     border: none;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: none;
     color: var(--muted);
     cursor: default;

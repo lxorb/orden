@@ -18,7 +18,7 @@
     --tall: 18px;
     min-width: var(--tall);
     padding: 0 5px;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--accent-ink);
     font: var(--weight-strong) var(--text-xs) / var(--tall) var(--font-ui);

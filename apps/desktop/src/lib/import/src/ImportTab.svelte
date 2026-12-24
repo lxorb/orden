@@ -409,7 +409,7 @@
     margin-top: var(--space-4);
     padding: var(--space-1) var(--space-4);
     border: 1px solid var(--accent-line);
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--accent-soft);
     color: var(--text-strong);
     font: inherit;

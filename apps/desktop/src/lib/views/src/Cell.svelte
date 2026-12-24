@@ -202,7 +202,7 @@
   .chip {
     flex: none;
     padding: 0 0.5em;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--tone, var(--muted)) 22%, transparent);
     color: var(--text-strong);
     line-height: 1.6;
@@ -225,7 +225,7 @@
     flex: 1;
     height: 6px;
     overflow: hidden;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--surface-press);
   }
   .fill {

@@ -192,7 +192,7 @@
   .count {
     min-width: 18px;
     padding: 0 5px;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--surface-3);
     color: var(--muted-strong);
     font-size: var(--text-xs);
