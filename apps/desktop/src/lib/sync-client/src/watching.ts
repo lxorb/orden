@@ -286,11 +286,14 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
   }
   const found = new Map(strangers.map(({ one, inside }) => [inside, one]))
   const lost = await engine.lostOf(space, away)
-  const went = unread.length ? null : await wentAway(engine.core, space, [...lost], found)
-  if (lost.size && !went) throw new Error(`${String(lost.size)} missing here may be in what could not be read`)
-  await followed(how, space, went ?? [], found)
-  for (const stranger of strangers) if (kept(engine, stranger.one.path, stranger.one.dir)) await take(stranger)
-  await engine.missed(space, known, away, unread)
+  const { went, unknown } = await wentAway(engine.core, space, [...lost], found)
+  await followed(how, space, went, found)
+  const hiding = lost.size ? [...unread, ...unknown.map((path) => `${space.key(path)}/`)] : []
+  const waits = (path: string) => hiding.some((one) => one.startsWith(`${space.key(path)}/`))
+  for (const stranger of strangers) {
+    if (!waits(stranger.inside) && kept(engine, stranger.one.path, stranger.one.dir)) await take(stranger)
+  }
+  await engine.missed(space, known, away, [...unread, ...unknown])
   const { disk } = space
   for (const twin of madeTwice(space)) {
     const from = engine.core.world.join(root, twin.from)
