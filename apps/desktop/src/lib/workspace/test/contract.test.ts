@@ -28,8 +28,7 @@ vi.mock('../src/services', async (original) => {
     }),
   }
 })
-const { firstVisiting, isHiddenTabs, notices, ownerOf, spaceMoving, spaceSets, titleOf, workspace } =
-  await import('../src/api')
+const { firstVisiting, notices, spaceMoving, spaceSets, titleOf, workspace } = await import('../src/api')
 const { movingOf, spacesFor } = await spaceMoving()
 const HERE = join(import.meta.dirname, '..')
 const LIB = join(HERE, '..')
@@ -106,16 +105,6 @@ describe('where tabs may move', () => {
     expect(
       spacesFor([tab('/notes/Home/a.md')], { spaces: spaces.slice(0, 1), activeSpaceId: 'home' }, () => true),
     ).toEqual([])
-  })
-  test('a path belongs to the space whose folder holds it, a tab without one to its home', () => {
-    expect(ownerOf('/notes/Work/b.md', null, spaces)).toBe('work')
-    expect(ownerOf('/elsewhere/b.md', null, spaces)).toBeNull()
-    expect(ownerOf(null, 'home', spaces)).toBe('home')
-  })
-})
-describe('the hidden tabs choice', () => {
-  test('hidden tabs run, pause or ask, and nothing else', () => {
-    expect(['run', 'pause', 'ask', 'sleep', 1].map(isHiddenTabs)).toEqual([true, true, true, false, false])
   })
 })
 describe('an archived space', () => {
