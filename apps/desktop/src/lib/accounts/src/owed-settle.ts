@@ -2,21 +2,16 @@ import { api, type SignIn, turnedDown } from './client'
 import { only } from './account-owed'
 import type { AccountSettings } from './routes'
 
-export async function retried(
+export async function oneByOne(
   me: SignIn,
-  kept: { patch: AccountSettings; base: AccountSettings },
-  error: unknown,
+  { patch, base }: { patch: AccountSettings; base: AccountSettings },
 ): Promise<AccountSettings | boolean> {
-  if (!turnedDown(error)) return false
-  const names = Object.keys(kept.patch)
-  if (names.length < 2) return true
+  const names = Object.keys(patch)
   let last: AccountSettings | boolean = true
-  for (const name of names) {
-    const patch = only(kept.patch, [name])
-    const one = await api.saveSettings(me, patch, kept.base).then(
-      (answer): AccountSettings | boolean => answer?.settings ?? true,
-      (failed: unknown) => retried(me, { patch, base: kept.base }, failed),
-    )
+  for (const name of names.length > 1 ? names : []) {
+    const one = await api
+      .saveSettings(me, only(patch, [name]), base)
+      .then((answer) => answer?.settings ?? true, turnedDown)
     if (one === false) return false
     if (one !== true) last = one
   }

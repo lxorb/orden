@@ -142,7 +142,7 @@ export class AccountOwed<N extends Name = Name> {
   private saved(me: SignIn, kept: Kept): Promise<AccountSettings | boolean> {
     return api.saveSettings(me, kept.patch, kept.base).then(
       (one) => one?.settings ?? true,
-      async (error: unknown) => turnedDown(error) && (await import('./owed-settle')).retried(me, kept, error),
+      async (error: unknown) => turnedDown(error) && (await import('./owed-settle')).oneByOne(me, kept),
     )
   }
   private answered(who: string, kept: Kept, answer: AccountSettings | true): void {

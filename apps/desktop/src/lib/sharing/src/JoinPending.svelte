@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Cross } from '../../ui-kit/src/api'
   import { joining, whatIsShared, whoShares } from './joining.svelte'
+  import Pulse from './Pulse.svelte'
 
   const said = $derived(
     joining.step === 'waiting' ? `Waiting for ${whoShares(joining.invitation)}` : whatIsShared(joining.invitation),
@@ -10,7 +11,7 @@
 {#if joining.aside}
   <div class="orden-bar pending">
     <button type="button" class="open" onclick={() => joining.reopen()}>
-      {#if joining.step === 'waiting'}<span class="pulse"></span>{/if}
+      {#if joining.step === 'waiting'}<Pulse />{/if}
       {said}
     </button>
     {#if joining.step === 'asking'}
@@ -50,26 +51,8 @@
       transform: translateY(var(--space-3));
     }
   }
-  .pulse {
-    width: 7px;
-    height: 7px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--accent);
-    animation: breathe 1.8s var(--ease-out) infinite;
-  }
-  @keyframes breathe {
-    0%,
-    100% {
-      opacity: 0.3;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .pending,
-    .pulse {
+    .pending {
       animation: none;
     }
   }

@@ -4,6 +4,7 @@
   import { joining, whatIsShared, whoShares } from './joining.svelte'
   import { dur, fade, LAYER, scale } from '../../platform/src/api'
   import { layer } from '../../ui-kit/src/api'
+  import Pulse from './Pulse.svelte'
   import { trap } from '../../ui-controls/src/api'
 
   const who = $derived(whoShares(joining.invitation))
@@ -57,7 +58,7 @@
       </form>
     {:else if joining.step === 'waiting'}
       <p class="quiet">
-        <span class="pulse"></span>
+        <Pulse />
         Waiting for {who}
       </p>
       <div class="actions">
@@ -118,30 +119,6 @@
     margin: 0;
     font-size: var(--text-base);
     color: var(--text);
-  }
-  .pulse {
-    width: 7px;
-    height: 7px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--accent);
-    animation: breathe 1.8s var(--ease-out) infinite;
-  }
-  @keyframes breathe {
-    0%,
-    100% {
-      opacity: 0.3;
-      transform: scale(0.85);
-    }
-    50% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pulse {
-      animation: none;
-    }
   }
   .actions {
     display: grid;

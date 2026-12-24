@@ -1,22 +1,14 @@
-import type { SyncSignIn } from '@orden/contracts'
 import { setPeers, type SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import type { Awareness } from 'y-protocols/awareness'
 import { OwnCursor, TheirCursors } from './cursor'
-import { type Opening, RoomDoor, type Who, type Worn } from './door'
+import { type Opening, RoomDoor, type Worn } from './door'
 import { peersIn, relative, type Seen } from './peers'
 
-export interface Entering {
-  noteId: string
-  signIn: SyncSignIn
-  who: Who
+export interface Entering
+  extends Omit<Opening, 'caughtUp' | 'present' | 'demoted' | 'writes'>, Partial<Pick<Opening, 'demoted' | 'writes'>> {
   scheme: 'dark' | 'light'
   onPeers: (present: number, seen?: Seen) => void
-  gone: () => void
-  refused: () => void
-  shut: (signedOut: boolean) => void
-  demoted?: () => void
-  writes?: () => void
 }
 export abstract class JoinedRoom {
   protected readonly door: RoomDoor
@@ -31,24 +23,17 @@ export abstract class JoinedRoom {
     opened = (opening: Opening) => new RoomDoor(opening),
   ) {
     this.scheme = entering.scheme
+    const again = (over: () => void) => () => {
+      this.rebuilt()
+      over()
+    }
     this.door = opened({
-      noteId: entering.noteId,
-      signIn: entering.signIn,
-      who: entering.who,
+      ...entering,
       caughtUp: () => this.together(),
       present: () => this.showPresent(),
-      gone: () => {
-        this.rebuilt()
-        entering.gone()
-      },
-      refused: () => entering.refused(),
-      shut: (signedOut) => entering.shut(signedOut),
-      demoted: () => {
-        this.rebuilt()
-        if (entering.demoted) entering.demoted()
-        else entering.gone()
-      },
-      writes: () => entering.writes?.(),
+      gone: again(entering.gone),
+      demoted: again(entering.demoted ?? entering.gone),
+      writes: entering.writes ?? (() => undefined),
     })
   }
   get settled(): boolean {

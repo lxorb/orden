@@ -5,14 +5,8 @@ import { accentColour } from '../../theme/src/api'
 import { type Face, faceUrl } from '../../accounts/src/api'
 import { isNumber, isRecord, isString } from '../../platform/src/api'
 import type { TheirCursors } from './cursor'
+import type { Who } from './door'
 
-interface Named {
-  name: string
-  accent: string
-  person?: string
-  id?: string
-  face?: string
-}
 interface Someone extends Face {
   key: string
 }
@@ -22,7 +16,7 @@ export interface Seen {
 }
 export interface Here {
   id: number
-  who: Named
+  who: Who
   said: Record<string, unknown>
 }
 export function relative(text: Y.Text, at: number): unknown {
@@ -48,9 +42,8 @@ function absolute(doc: Y.Doc, held: unknown): number | null {
   return found ? found.index : null
 }
 const LONGEST_NAME = 64
-const HASH = /^[a-f0-9]{64}$/
 const WORD = /^[\w-]{1,64}$/
-function namedIn(value: unknown): Named | null {
+function namedIn(value: unknown): Who | null {
   if (!isRecord(value) || !isRecord(value.who)) return null
   if (!isString(value.who.name) || !isString(value.who.accent)) return null
   const { person, id, face } = value.who
@@ -59,10 +52,10 @@ function namedIn(value: unknown): Named | null {
     accent: value.who.accent,
     ...(isString(person) ? { person: person.slice(0, LONGEST_NAME) } : {}),
     ...(isString(id) && WORD.test(id) ? { id } : {}),
-    ...(isString(face) && HASH.test(face) ? { face } : {}),
+    ...(isString(face) && faceUrl(face) ? { face } : {}),
   }
 }
-function seenIn(here: readonly Here[], mine: Named | null): Seen {
+function seenIn(here: readonly Here[], mine: Who | null): Seen {
   const self = mine?.id ?? mine?.person
   const people = new Map<string, Someone>()
   let own = 0
@@ -80,10 +73,7 @@ function seenIn(here: readonly Here[], mine: Named | null): Seen {
   }
   return { people: [...people.values()], mine: own }
 }
-export function whoElse(
-  awareness: Awareness,
-  doc: Y.Doc,
-): { here: Here[]; nameOf: (who: Named) => string; seen: Seen } {
+export function whoElse(awareness: Awareness, doc: Y.Doc): { here: Here[]; nameOf: (who: Who) => string; seen: Seen } {
   const here: Here[] = []
   for (const [id, state] of awareness.getStates()) {
     if (id === doc.clientID) continue
