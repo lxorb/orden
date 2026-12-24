@@ -131,10 +131,11 @@ impl Watched {
             Answer::Answered => self.paged(within.saturating_sub(asked.elapsed())),
             other => other,
         };
-        match answer {
-            Answer::Late(_) if self.held_by_the_person() => Answer::Answered,
-            other => other,
+        #[cfg(windows)]
+        if matches!(answer, Answer::Late(_)) && self.held_by_the_person() {
+            return Answer::Answered;
         }
+        answer
     }
     fn paged(&self, within: Duration) -> Answer {
         let Some(page) = self.app.get_webview(PAGE) else {
@@ -189,11 +190,6 @@ impl Watched {
             return false;
         }
         held(info.flags.0, || menu_shown(self.thread))
-    }
-    #[cfg(not(windows))]
-    #[allow(clippy::unused_self)]
-    fn held_by_the_person(&self) -> bool {
-        false
     }
 }
 fn late_page(up: bool, shown: bool) -> Answer {
