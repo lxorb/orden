@@ -297,8 +297,17 @@ describe('thirty days to change its mind', () => {
     const taken = await verifyCode(env, ME, await codeFor(ME))
     if ('error' in taken) throw new Error(taken.error)
     const day = (await confirm(ticket)).json.deleteAfter
-    expect(await sessionFor(env, taken.user, '', taken.leaving)).toBeNull()
+    expect(await sessionFor(env, taken.user, taken.code)).toBeNull()
     expect([held()?.delete_after, many('sessions')]).toEqual([day, 0])
+  })
+  test('signing out everywhere ends the codes mailed before it too, and a sign-in that was under way', async () => {
+    const before = await codeFor(ME)
+    const taken = await verifyCode(env, ME, before)
+    if ('error' in taken) throw new Error(taken.error)
+    expect((await call(env, '/v1/sessions', { method: 'DELETE', token })).status).toBe(200)
+    expect((await enter(ME, before)).status).toBe(400)
+    expect(await sessionFor(env, taken.user, taken.code)).toBeNull()
+    expect((await signInSaying(ME)).token).toBeDefined()
   })
   test('an old ticket does not ask again after the sign-in', async () => {
     const ticket = await ticketFor()
@@ -363,7 +372,7 @@ describe('thirty days to change its mind', () => {
     env.db.prepare('update users set delete_after = ?').run(day)
     env.db.exec("create trigger down before delete on users begin select raise(abort, 'down'); end")
     await sweepLeaving(env, day)
-    expect(await sessionFor(env, taken.user, '', taken.leaving)).toBeNull()
+    expect(await sessionFor(env, taken.user, taken.code)).toBeNull()
     env.db.exec('drop trigger down')
     await finishErasing(env, day)
     expect(held()).toBeUndefined()

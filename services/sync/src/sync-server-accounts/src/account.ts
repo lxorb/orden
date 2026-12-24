@@ -26,7 +26,7 @@ import {
 } from '../../sync-server/src/api'
 import { eraseAccount } from '../../sync-server-engine/src/api'
 import { addresses } from './addresses'
-import { endCodes, endEverySession, sendCode, spendCode } from './auth'
+import { endEverySession, rightCode, sendCode, withCode } from './auth'
 
 const TICKETS = 'leaving'
 const TICKET_FOR = 5 * 60 * 1000
@@ -104,10 +104,11 @@ account.post('/delete/verify', async (context) => {
   if (!(await within(context.env, 'leaving', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)
   }
-  const spent = await spendCode(context.env, user.email, code ?? '', TOOK_TOO_LONG)
-  if ('error' in spent) return context.json({ error: spent.error }, spent.status)
+  const right = await rightCode(context.env, user.email, code ?? '')
+  if ('error' in right) return context.json({ error: right.error }, right.status)
   const ticket = randomToken()
-  await cacheRow(context.env, TICKETS, await sha256(ticket), user.id, TICKET_FOR).run()
+  const row = cacheRow(context.env, TICKETS, await sha256(ticket), user.id, TICKET_FOR)
+  if (!(await withCode(context.env, right, [], [row]))) return context.json({ error: TOOK_TOO_LONG }, 400)
   return context.json({ ticket })
 })
 account.delete('/', async (context) => {
@@ -125,7 +126,6 @@ account.delete('/', async (context) => {
   )
   const along = [
     ...withLetter(context.env, set, letter),
-    endCodes(context.env, user.id),
     cacheRow(context.env, LEFT, key, String(deleteAfter), A_DAY),
     context.env.DB.prepare('delete from cached where scope = ? and value = ?').bind(TICKETS, user.id),
   ]

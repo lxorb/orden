@@ -26,7 +26,7 @@ import {
   within,
   withLetter,
 } from '../../sync-server/src/api'
-import { accountById, endEverySession, sendCode, spendCode } from './auth'
+import { accountById, type Code, endEverySession, rightCode, sendCode, withCode } from './auth'
 
 const TAKEN = 'that address belongs to another account'
 const YOURS = 'that address is already yours'
@@ -84,7 +84,7 @@ function signingInWith(env: Env, userId: string, from: string, to: Addresses): D
     ...[...joining].flatMap((address) => movedAddress(env, address, to.email)),
   ]
 }
-async function changed(env: Env, user: User, second: string | null, to: Addresses): Promise<void> {
+async function changed(env: Env, user: User, second: string | null, to: Addresses, code?: Code): Promise<boolean> {
   const hash = await sha256(randomToken())
   const added = to.email === user.email ? to.second : null
   const signsIn = added
@@ -99,16 +99,18 @@ async function changed(env: Env, user: User, second: string | null, to: Addresse
     about: ['undo', hash],
   }
   const undo = [user.id, user.email, added ?? to.email, second ?? ''].join(':')
-  await env.DB.batch([
+  const change = [
     ...signingInWith(env, user.id, user.email, to),
     ...withLetter(env, cacheRow(env, UNDO, hash, undo, UNDO_FOR), letter),
-  ])
+  ]
+  if (!(await (code ? withCode(env, code, [], change) : env.DB.batch(change)))) return false
   await sendLetter(env, letter)
+  return true
 }
-async function moved(context: Context<App>, second: string | null, to: Addresses): Promise<Response> {
+async function moved(context: Context<App>, second: string | null, to: Addresses, code?: Code): Promise<Response> {
   const user = context.get('user')
   try {
-    await changed(context.env, user, second, to)
+    if (!(await changed(context.env, user, second, to, code))) return context.json({ error: TOOK_TOO_LONG }, 400)
   } catch (error) {
     const conflict = conflictIn(error)
     if (!conflict) throw error
@@ -151,12 +153,12 @@ addresses.post('/', async (context) => {
     return context.json({ error: 'say primary or second' }, 400)
   }
   if (email === user.email) return context.json({ error: YOURS }, 409)
-  const spent = await spendCode(env, email, code, TOOK_TOO_LONG)
-  if ('error' in spent) return context.json({ error: spent.error }, spent.status)
+  const right = await rightCode(env, email, code)
+  if ('error' in right) return context.json({ error: right.error }, right.status)
   const second = await secondOf(env, user.id)
   const to =
     as === 'second' ? { email: user.email, second: email } : { email, second: second === email ? null : second }
-  return await moved(context, second, to)
+  return await moved(context, second, to, right)
 })
 addresses.post('/second/primary', async (context) => {
   const user = context.get('user')

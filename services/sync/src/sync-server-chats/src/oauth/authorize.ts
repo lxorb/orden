@@ -7,8 +7,9 @@ import {
   machineOf,
   sameRedirect,
   type Env,
+  type User,
 } from '../../../sync-server/src/api'
-import { sendCode, verifyCode } from '../../../sync-server-accounts/src/api'
+import { type Code, EXPIRED, sendCode, verifyCode, withCode } from '../../../sync-server-accounts/src/api'
 import { type Client, clientFor, clientWasUsed } from './clients'
 import { codeStep, emailStep, page, refusal } from './consent'
 import {
@@ -120,7 +121,8 @@ authorize.post('/authorize', async (context) => {
     if ('error' in verified) {
       return page(context.env, codeStep(client, ask, { email, error: verified.error }))
     }
-    return await grant(context, client, ask, verified.user.id, form.write === '1')
+    const granted = await grant(context, client, ask, verified, form.write === '1')
+    return granted ?? page(context.env, codeStep(client, ask, { email, error: EXPIRED.error }))
   }
   return page(context.env, refusal('That is not something this page does.'), 400)
 })
@@ -128,10 +130,10 @@ async function grant(
   context: Context<{ Bindings: Env }>,
   client: Client,
   ask: Ask,
-  userId: string,
+  { user, code: spent }: { user: User; code: Code },
   write: boolean,
-): Promise<Response> {
-  if (!(await roomToConnect(context.env, userId, client.id))) {
+): Promise<Response | null> {
+  if (!(await roomToConnect(context.env, user.id, client.id))) {
     return page(
       context.env,
       refusal('That is as many apps as one account connects. Disconnect one in Orden first.'),
@@ -141,20 +143,19 @@ async function grant(
   const readOnly = !(wantsWrite(ask) && write)
   const code = randomToken()
   await context.env.DB.prepare('delete from oauth_codes where expires_at < ?').bind(now()).run()
-  await context.env.DB.prepare(
+  const row = context.env.DB.prepare(
     `insert into oauth_codes (code_hash, client_id, user_id, redirect_uri, challenge, read_only, expires_at)
      values (?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(
+    await sha256(code),
+    client.id,
+    user.id,
+    ask.redirect_uri,
+    ask.code_challenge,
+    readOnly ? 1 : 0,
+    now() + CODE_TTL,
   )
-    .bind(
-      await sha256(code),
-      client.id,
-      userId,
-      ask.redirect_uri,
-      ask.code_challenge,
-      readOnly ? 1 : 0,
-      now() + CODE_TTL,
-    )
-    .run()
+  if (!(await withCode(context.env, spent, [], [row]))) return null
   await clientWasUsed(context.env, client.id)
   return backToClient(context.env, context.req.url, ask, { code })
 }

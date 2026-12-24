@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import {
   type App,
   askHub,
+  type Basis,
   basis,
   claimGuest,
   type CodeMail,
@@ -78,9 +79,10 @@ export async function requireWhoever(env: Env, header: string | undefined): Prom
 export function accountById(env: Env, id: string): Promise<User | null> {
   return env.DB.prepare('select id, email, name, created_at from users where id = ?').bind(id).first<User>()
 }
-const HELD_BY = 'from users where email = ?1 or id = (select user_id from user_addresses where email = ?1)'
+const BY_ADDRESS = `select id, email, name, created_at from users
+  where email = ?1 or id = (select user_id from user_addresses where email = ?1)`
 async function accountFor(env: Env, address: string): Promise<User> {
-  const held = () => env.DB.prepare(`select id, email, name, created_at ${HELD_BY}`).bind(address).first<User>()
+  const held = () => env.DB.prepare(BY_ADDRESS).bind(address).first<User>()
   const known = await held()
   if (known) return known
   const user: User = { id: newId(), email: address, name: null, created_at: now() }
@@ -108,22 +110,12 @@ export async function signingIn(env: Env, address: string, held: string | null =
   await claimWhatWasGuested(env, user, held)
   return user
 }
-export async function sessionFor(
-  env: Env,
-  user: User,
-  device = '',
-  leaving: number | null = null,
-): Promise<Session | null> {
+export async function sessionFor(env: Env, user: User, code: Code, device = ''): Promise<Session | null> {
   const token = randomToken()
-  const made = await whileStands(
+  const made = await withCode(
     env,
-    [
-      basis(
-        `exists (select 1 from users where id = ? and (delete_after is null or delete_after = ?) and ${NOT_ERASING})`,
-        user.id,
-        leaving,
-      ),
-    ],
+    code,
+    [basis(`exists (select 1 from users where id = ? and ${NOT_ERASING})`, user.id)],
     [
       env.DB.prepare(
         'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after is not null',
@@ -184,27 +176,30 @@ export async function verifyCode(
   address: string,
   code: string,
   guest: string | null = null,
-): Promise<{ user: User; leaving: number | null } | Refused> {
-  const spent = await spendCode(env, address, code, WRONG_CODE)
-  return 'error' in spent ? spent : { ...spent, user: await signingIn(env, address, guest) }
+): Promise<{ user: User; code: Code } | Refused> {
+  const right = await rightCode(env, address, code)
+  return 'error' in right ? right : { code: right, user: await signingIn(env, address, guest) }
 }
-export function endCodes(env: Env, userId: string): D1PreparedStatement {
-  return env.DB.prepare(
-    `delete from login_codes
-      where email in (select email from users where id = ?1 union select email from user_addresses where user_id = ?1)`,
-  ).bind(userId)
+export const EXPIRED: Refused = { error: 'that code has expired - ask for a new one', status: 400 }
+export interface Code {
+  readonly email: string
+  readonly hash: string
 }
-const EXPIRED: Refused = { error: 'that code has expired - ask for a new one', status: 400 }
+export async function withCode(
+  env: Env,
+  { email, hash }: Code,
+  on: readonly Basis[],
+  statements: readonly D1PreparedStatement[],
+): Promise<D1Result[] | null> {
+  const spent = env.DB.prepare('delete from login_codes where email = ?').bind(email)
+  const code = basis('exists (select 1 from login_codes where email = ? and code_hash = ?)', email, hash)
+  return await whileStands(env, [code, ...on], [...statements, spent])
+}
 interface Refused {
   error: string
   status: 400 | 429
 }
-export async function spendCode(
-  env: Env,
-  address: string,
-  code: string,
-  late: string,
-): Promise<{ leaving: number | null } | Refused> {
+export async function rightCode(env: Env, address: string, code: string): Promise<Code | Refused> {
   const entered = code.replace(/\D/g, '')
   if (!isEmail(address) || entered.length !== 6) {
     return { error: WRONG_CODE, status: 400 }
@@ -232,13 +227,7 @@ export async function spendCode(
   if (!equals(await sha256(pending.salt + entered), pending.code_hash)) {
     return { error: WRONG_CODE, status: 400 }
   }
-  const spent = await env.DB.prepare(
-    `delete from login_codes where email = ?1 and code_hash = ?2
-     returning (select delete_after ${HELD_BY}) as leaving`,
-  )
-    .bind(address, pending.code_hash)
-    .first<{ leaving: number | null }>()
-  return spent ?? { error: late, status: 400 }
+  return { email: address, hash: pending.code_hash }
 }
 export const auth = new Hono<App>()
 const EMAIL_LIMIT = 320
@@ -261,7 +250,7 @@ auth.post('/verify', async (context) => {
   const verified = await verifyCode(context.env, normaliseEmail(email ?? ''), code ?? '', held)
   if ('error' in verified) return context.json({ error: verified.error }, verified.status)
   const device = deviceIn(said((name) => context.req.header(name), 'device'))
-  const session = await sessionFor(context.env, verified.user, device, verified.leaving)
+  const session = await sessionFor(context.env, verified.user, verified.code, device)
   return session ? context.json(session) : context.json({ error: EXPIRED.error }, EXPIRED.status)
 })
 auth.post('/second', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
@@ -322,6 +311,10 @@ export async function endEverySession(
     env.DB.prepare('delete from oauth_codes where user_id = ?').bind(userId),
     env.DB.prepare('delete from mcp_tokens where user_id = ? and session_hash is not ?').bind(userId, except),
     ...along,
+    env.DB.prepare(
+      `delete from login_codes
+        where email in (select email from users where id = ?1 union select email from user_addresses where user_id = ?1)`,
+    ).bind(userId),
   ])
 }
 sessions.delete('/:id', async (context) => {

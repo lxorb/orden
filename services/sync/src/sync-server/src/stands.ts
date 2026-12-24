@@ -8,7 +8,7 @@ export const basis = (sql: string, ...values: Basis['values']): Basis => ({ sql,
 const GONE = 'malformed JSON'
 export async function whileStands(
   env: Env,
-  on: readonly Basis[],
+  on: readonly [Basis, ...Basis[]],
   statements: readonly D1PreparedStatement[],
 ): Promise<D1Result[] | null> {
   const stands = env.DB.prepare(

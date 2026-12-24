@@ -22,15 +22,22 @@ async function codeSentTo(address: string): Promise<string> {
   if (!code) throw new Error(`no code was sent:\n${logged.join('\n')}`)
   return `${code[1]}${code[2]}`
 }
+async function verified(address: string) {
+  const right = await verifyCode(env, address, await codeSentTo(address))
+  if ('error' in right) throw new Error(right.error)
+  return right
+}
 describe('signing in with a code', () => {
   test('a mailed code opens the account once, and a wrong or spent code is refused', async () => {
     const code = await codeSentTo('a@b.dev')
     const wrong = await verifyCode(env, 'a@b.dev', code === '000000' ? '000001' : '000000')
     expect(wrong).toMatchObject({ status: 400 })
-    const verified = await verifyCode(env, 'a@b.dev', code)
-    if ('error' in verified) throw new Error(verified.error)
-    expect(verified.user.email).toBe('a@b.dev')
-    expect(await accountById(env, verified.user.id)).toMatchObject({ email: 'a@b.dev' })
+    const right = await verifyCode(env, 'a@b.dev', code)
+    if ('error' in right) throw new Error(right.error)
+    expect(right.user.email).toBe('a@b.dev')
+    expect(await accountById(env, right.user.id)).toMatchObject({ email: 'a@b.dev' })
+    expect(await sessionFor(env, right.user, right.code)).not.toBeNull()
+    expect(await sessionFor(env, right.user, right.code)).toBeNull()
     expect(await verifyCode(env, 'a@b.dev', code)).toMatchObject({ status: 400 })
   })
   test('an address that is not an email gets no code', async () => {
@@ -46,8 +53,8 @@ describe('signing in with a code', () => {
 })
 describe('sessions', () => {
   test('a session token names its user, and anything else is nobody', async () => {
-    const user = await signingIn(env, 'c@b.dev')
-    const session = await sessionFor(env, user, 'laptop')
+    const { user, code } = await verified('c@b.dev')
+    const session = await sessionFor(env, user, code, 'laptop')
     if (!session) throw new Error('no session was made')
     expect(session.user).toMatchObject(presentUser(user))
     expect(session.user).not.toHaveProperty('created_at')
