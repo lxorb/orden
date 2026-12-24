@@ -78,7 +78,7 @@ vi.mock('../../windows/src/api', async (importOriginal) => ({
     return Promise.resolve(() => undefined)
   },
 }))
-const { cardCorner, pages, readChosen, readOpening } = await import('./pages.svelte')
+const { cardCorner, pages, readOpening } = await import('./pages.svelte')
 const { ALL, awayFrom, NOTHING, OUT_OF_THE_WAY, placementOf, watchOf } = await import('./placing')
 const lending = await (await import('./api')).webLending()
 const { webPages } = await import('@orden/contracts')
@@ -1029,12 +1029,9 @@ describe('a page a person presses in or types into', () => {
   test('chooses no tab it does not hold, and reads nothing else as one', async () => {
     const chosen = await hearing('orden://web-chosen')
     chosen({ payload: { tab: 'elsewhere' } })
-    chosen({ payload: {} })
+    for (const payload of [{}, { tab: 3 }, null]) chosen({ payload })
     await settle()
     expect(did).toEqual([])
-    expect(readChosen({ tab: 'b' })).toBe('b')
-    expect(readChosen({ tab: 3 })).toBeNull()
-    expect(readChosen(null)).toBeNull()
   })
 })
 describe('a tab that closes itself when its download starts', () => {
