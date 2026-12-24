@@ -9,11 +9,12 @@
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs'
   import type { IconNode } from 'lucide'
-  import { said, surfaceScrollbar, tabKeys, viewport, DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
+  import { said, surfaceScrollbar, tabKeys, viewport, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
     type Asked,
     barOver,
+    boxStyle,
     type BarRoom,
     CanvasBar,
     CanvasFind,
@@ -38,6 +39,7 @@
     Pointing,
     putWords,
     run,
+    sections,
     Stage,
     tapped,
     type Tool,
@@ -54,7 +56,9 @@
   import PagesZoom from './PagesZoom.svelte'
   import { ctrlWheelZoom, heldGestures, NOTCH, pinching, turnOf, wheelEase } from '../../camera/src/api'
   import {
+    type Box,
     DEFAULT_INK,
+    grown,
     movedBy,
     pickedBox,
     type Point,
@@ -63,13 +67,13 @@
     loneText,
     onPaper,
     withWidth,
+    within,
   } from '../../plane/src/api'
-  import type { Canvas, Pattern, Spacing } from '@orden/markdown/canvas'
+  import type { Canvas, PageNode, Pattern, Spacing } from '@orden/markdown/canvas'
   import { copyText, SideGrips, tick } from '../../ui-controls/src/api'
   import { pageAt, reshaped } from '@orden/markdown/pages'
   import { forReader, samePath } from '../../platform/src/api'
   import {
-    type Highlight,
     loadHighlights,
     marksFromOutside,
     outlineOf,
@@ -196,28 +200,29 @@
   })
   const palette = $derived(stage.palette)
   const gesture = $derived(pointing.gesture)
+  const root = $derived(workspace.rootHolding(tab.note.path))
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
+  const backed = $derived(backing === null ? null : store.paperAt(backing, root))
+  const paperOf = (page: PageNode) => (page.file === backing ? page.page : undefined)
   interface PaperHit {
     paper: number
     at: number
     length: number
   }
+  const hitId = (hit: PaperHit): string => `paper:${hit.paper}:${hit.at}`
   const MOST_HITS = 500
   let finding = $state(false)
   let marking = $state(true)
   let askedFind = $state(0)
   let term = $state('')
   let texts = $state.raw<readonly string[]>([])
-  let looking = $state.raw<PaperHit | null>(null)
+  let looking = $state<string | null>(null)
   let centring = false
   $effect(() => {
-    const file = backing
-    const note = tab.note.path
-    if (!finding || !file) return
-    const at = { file, note, root: workspace.rootHolding(note), shared: tab.note.shared }
-    paperEdition(at)
+    if (!finding || !backed) return
+    paperEdition(backed)
     let mine = true
-    void textsOf(at).then((read) => {
+    void textsOf(backed).then((read) => {
       if (mine) texts = read
     })
     return () => {
@@ -229,35 +234,17 @@
     if (!finding || !wanted) return []
     const out: PaperHit[] = []
     for (const page of pages) {
-      if (page.file !== backing || !page.page) continue
-      for (const { at, length } of placesOnPaper(texts[page.page - 1] ?? '', wanted)) {
-        out.push({ paper: page.page, at, length })
+      const paper = paperOf(page)
+      if (!paper) continue
+      for (const { at, length } of placesOnPaper(texts[paper - 1] ?? '', wanted)) {
+        out.push({ paper, at, length })
         if (out.length >= MOST_HITS) return out
       }
     }
     return out
   })
-  const soughtOn = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const on = new Map<number, PaperHit[]>()
-    const shown = shownHit
-    const marked = marking
-      ? paperHits
-      : paperHits.filter((hit) => hit.paper === shown?.paper && hit.at === shown.at && hit.length === shown.length)
-    for (const hit of marked) {
-      const held = on.get(hit.paper)
-      if (held) held.push(hit)
-      else on.set(hit.paper, [hit])
-    }
-    return on
-  })
-  const shownHit = $derived.by(() => {
-    const was = looking
-    if (!was) return null
-    const kept = paperHits.some((hit) => hit.paper === was.paper && hit.at === was.at && hit.length === was.length)
-    return kept ? was : null
-  })
-  const hitId = (hit: PaperHit): string => `paper:${hit.paper}:${hit.at}`
+  const shownHit = $derived(paperHits.find((hit) => hitId(hit) === looking) ?? null)
+  const sought = $derived(marking ? paperHits : shownHit ? [shownHit] : [])
   const found = $derived<Found[]>(
     finding
       ? [
@@ -269,7 +256,7 @@
   function pickFound(id: string) {
     const hit = paperHits.find((one) => hitId(one) === id)
     if (hit) {
-      looking = hit
+      looking = id
       centring = true
       store.turnToPaper(hit.paper)
       return
@@ -278,20 +265,15 @@
     if (!node) return
     looking = null
     store.pick(id)
-    store.camera = store.held({
-      ...camera,
-      x: node.x + node.width / 2,
-      y: node.y + node.height / 2,
-    })
+    centre(node)
   }
-  function foundAt(box: { x: number; y: number; width: number; height: number }) {
+  function centre({ x, y, width, height }: Box) {
+    store.camera = store.held({ ...camera, x: x + width / 2, y: y + height / 2 })
+  }
+  function foundAt(box: Box) {
     if (!centring) return
     centring = false
-    store.camera = store.held({
-      ...camera,
-      x: box.x + box.width / 2,
-      y: box.y + box.height / 2,
-    })
+    centre(box)
   }
   function seek(said: string) {
     if (said === term) return
@@ -305,12 +287,9 @@
     host?.focus({ preventScroll: true })
   }
   $effect(() => {
-    const file = backing
-    const note = tab.note.path
-    const shared = tab.note.shared
-    if (!file) return
+    const [file, at] = [backing, backed]
+    if (!file || !at) return
     let mine = true
-    const at = { file, note, root: untrack(() => workspace.rootHolding(note)), shared }
     paperEdition(at)
     void outlineOf(at).then((rows) => {
       if (!mine) return
@@ -338,25 +317,10 @@
       if (paperPath !== path) store.marks = []
     }
   })
-  const NO_MARKS: readonly Highlight[] = []
-  const NO_HITS: readonly PaperHit[] = []
-  const marksOn = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const out = new Map<number, Highlight[]>()
-    for (const mark of store.marks) {
-      const held = out.get(mark.page)
-      if (held) held.push(mark)
-      else out.set(mark.page, [mark])
-    }
-    return out
-  })
   const papers = new PapersHeld()
   $effect(() => {
-    const note = tab.note.path
-    const root = workspace.rootHolding(note)
-    const shared = tab.note.shared
     const files = new Set(pages.flatMap((page) => (page.file ? [page.file] : [])))
-    papers.keep([...files].map((file) => ({ file, note, root, shared })))
+    papers.keep([...files].map((file) => store.paperAt(file, root)))
   })
   $effect(() => () => papers.release())
   $effect(() => {
@@ -381,23 +345,16 @@
       canvas.ink.filter((one) => store.isPicked(one.id)).map((one) => one.id),
     )
   })
-  const caught = $derived.by(() => {
-    if (!pickedInk) return null
-    const { x, y, width, height } = pickedInk
-    const slack = 12 * unit
-    return { x: x - slack, y: y - slack, width: width + 2 * slack, height: height + 2 * slack }
-  })
-  const inside = (point: Point, box: { x: number; y: number; width: number; height: number }): boolean =>
-    point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height
+  const caught = $derived(pickedInk && grown(pickedInk, 12 * unit))
   function printed(point: Point, over: EventTarget | null): 'words' | 'link' | 'slot' | null {
-    if (slot && writable && inside(point, slot)) return 'slot'
+    if (slot && writable && within(slot, point)) return 'slot'
     if (!(over instanceof Element)) return null
     if (over.closest('.link.live')) return 'link'
     return over.closest('.words.live') && caretOver(point) ? 'words' : null
   }
   function hitFor(point: Point, _coarse: boolean, over: EventTarget | null): Hit {
-    const node = cards.find((one) => inside(point, one))?.id ?? null
-    const ink = writable && caught && inside(point, caught) ? 'inside' : null
+    const node = cards.find((one) => within(one, point))?.id ?? null
+    const ink = writable && caught && within(caught, point) ? 'inside' : null
     const page = { on: ink ? null : printed(point, over), pans: !writable || !pageAt(pages, point) }
     return { ...NOTHING, node, ink, page }
   }
@@ -492,25 +449,13 @@
     const page = pageAt(pages, point)
     const picked = writable && pickedThings.length > 0
     const chosen = chosenIn(host)
-    const groups: MenuEntry[][] = [
-      chosen
-        ? [
-            {
-              label: 'Copy',
-              icon: Copy,
-              hint: shortcuts.hint('fixed.copy'),
-              run: () => void copyText(chosen),
-            },
-          ]
-        : [],
+    const copy = shortcuts.hint('fixed.copy')
+    const duplicate = shortcuts.hint('canvas.duplicate')
+    return sections(
+      chosen ? [{ label: 'Copy', icon: Copy, hint: copy, run: () => void copyText(chosen) }] : [],
       picked
         ? [
-            {
-              label: 'Duplicate',
-              icon: CopyPlus,
-              hint: shortcuts.hint('canvas.duplicate'),
-              run: duplicatePicked,
-            },
+            { label: 'Duplicate', icon: CopyPlus, hint: duplicate, run: duplicatePicked },
             { label: 'Delete', icon: Trash2, danger: true, run: deletePicked },
           ]
         : [],
@@ -532,8 +477,7 @@
         { label: '100%', icon: ZoomIn, run: () => store.zoomTo(1) },
       ],
       [command('export-pdf', 'Export as PDF', Download), command('print', 'Print', Printer)],
-    ]
-    return groups.filter((one) => one.length).flatMap((one, index) => (index ? [DIVIDER, ...one] : one))
+    )
   }
   function showMenu(event: MouseEvent) {
     menu.show(event, pagesMenu(pointing.planeAt(event)), {
@@ -714,7 +658,7 @@
     const point = pointing.planeAt(event)
     if (hitFor(point, false, event.target).page?.on === 'words') return
     if (tools.which !== 'select' && tools.which !== 'hand') return
-    const card = tools.which === 'select' && writable ? cards.find((node) => inside(point, node)) : undefined
+    const card = tools.which === 'select' && writable ? cards.find((node) => within(node, point)) : undefined
     if (card && run.writeAt(store, card.id, { x: event.clientX, y: event.clientY })) return
     store.halt()
     const fitted = store.fitted
@@ -763,16 +707,16 @@
         number={sight.from + at + 1}
         {unit}
         notePath={tab.note.path}
-        root={workspace.rootHolding(tab.note.path)}
+        {root}
         shared={tab.note.shared}
         {seen}
         {still}
         selectable={tools.which === 'select'}
         following={tools.which === 'select' || tools.which === 'hand'}
-        sought={page.file === backing && page.page ? (soughtOn.get(page.page) ?? NO_HITS) : NO_HITS}
-        current={shownHit && shownHit.paper === page.page && page.file === backing ? shownHit.at : null}
+        sought={sought.filter((hit) => hit.paper === paperOf(page))}
+        current={shownHit && shownHit.paper === paperOf(page) ? shownHit.at : null}
         onfound={foundAt}
-        marks={page.file === backing && page.page ? (marksOn.get(page.page) ?? NO_MARKS) : NO_MARKS}
+        marks={store.marks.filter((mark) => mark.page === paperOf(page))}
       />
     {/each}
 
@@ -794,13 +738,13 @@
         canvasPath={tab.note.path}
         {trusted}
         vault={sharedFromVault(tab.note)}
-        root={workspace.rootHolding(tab.note.path)}
+        {root}
         picked={store.isPicked(node.id)}
         paper={onPaper(node, sheetsOfPaper)}
         editing={store.editing === node.id}
         caret={store.caret?.id === node.id ? store.caret : null}
         readOnly={store.readOnly}
-        offset={store.isPicked(node.id) ? dragging : { x: 0, y: 0 }}
+        offset={store.isPicked(node.id) ? dragging : STAYS}
         scale={camera.scale}
         {seen}
         ontext={(text: string) => store.write(node.id, text)}
@@ -819,15 +763,7 @@
     {/if}
 
     {#if gesture?.kind === 'pull' && !tapped([gesture.from, gesture.to], camera.scale)}
-      {@const wide = rectBetween(gesture.from, gesture.to)}
-      <div
-        class="pulling"
-        style:left="{wide.x}px"
-        style:top="{wide.y}px"
-        style:width="{wide.width}px"
-        style:height="{wide.height}px"
-        style:border-width="{unit}px"
-      ></div>
+      <div class="pulling" style={boxStyle(rectBetween(gesture.from, gesture.to))} style:border-width="{unit}px"></div>
     {/if}
 
     {#if store.hands.length}

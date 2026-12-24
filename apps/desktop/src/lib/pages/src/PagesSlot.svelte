@@ -1,20 +1,14 @@
 <script lang="ts">
-  const {
-    box,
-    unit,
-  }: {
-    box: { x: number; y: number; width: number; height: number }
-    unit: number
-  } = $props()
+  import { boxStyle } from '../../canvas/src/api'
+  import type { Box } from '../../plane/src/api'
+
+  const { box, unit }: { box: Box; unit: number } = $props()
   const BAND = 88
 </script>
 
 <div
   class="slot"
-  style:left="{box.x}px"
-  style:top="{box.y}px"
-  style:width="{box.width}px"
-  style:height="{box.height}px"
+  style={boxStyle(box)}
   style:--unit={unit}
   style:--band="{Math.min(BAND * unit, box.height)}px"
   aria-hidden="true"

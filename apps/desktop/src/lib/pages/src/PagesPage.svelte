@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type PageNode, rulingStep } from '@orden/markdown/canvas'
-  import { placedOn, ShownPaper } from '../../canvas/src/api'
+  import { boxStyle, partStyle, ShownPaper } from '../../canvas/src/api'
   import { type Box, boxOf, overlaps } from '../../plane/src/api'
   import { rulingCss } from './ruling'
   import {
@@ -178,10 +178,7 @@
   class="sheet"
   data-page={page.id}
   class:ruled={page.pattern !== 'blank'}
-  style:left="{page.x}px"
-  style:top="{page.y}px"
-  style:width="{page.width}px"
-  style:height="{page.height}px"
+  style={boxStyle(page)}
   style:background-image={ruling}
   style:background-size={ruled}
   style:--unit={unit}
@@ -194,7 +191,7 @@
     {/if}
   {/if}
   {#each hits as hit, index (index)}
-    <span class="hit" class:current={hit.current} style={placedOn(hit)}></span>
+    <span class="hit" class:current={hit.current} style={partStyle(hit)}></span>
   {/each}
   {#if backed}
     <div class="words" class:live={selectable} bind:this={words}></div>
@@ -206,11 +203,11 @@
       data-url={link.url}
       data-paper={link.paper}
       title={link.url ?? `Page ${String(link.paper)}`}
-      style={placedOn({ x: link.left, y: link.top, width: link.width, height: link.height })}
+      style={partStyle({ x: link.left, y: link.top, width: link.width, height: link.height })}
     ></span>
   {/each}
   {#each shownMarks as mark, index (index)}
-    <span class="mark" style={placedOn(mark)} style:background={mark.colour}></span>
+    <span class="mark" style={partStyle(mark)} style:background={mark.colour}></span>
   {/each}
   {#if paper.lost}
     <span class="missing">The paper could not be read</span>
