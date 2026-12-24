@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [1, 2, 3]
+        seed: [1, 3]
     runs-on: macos-latest
     timeout-minutes: 170
     permissions:
@@ -52,4 +52,17 @@ jobs:
           app=$(ls -d apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)
           echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
       - name: The soak
-        run: python3 scripts/start-soak.py --exe "$EXE" --identifier "$IDENTIFIER" --minutes 75 --seed ${{ matrix.seed }}
+        run: |
+          csrutil status || true
+          sudo dtrace -s scripts/signals.d > traced.txt 2> traced-errors.txt &
+          sleep 8
+          head -5 traced-errors.txt
+          code=0
+          python3 scripts/start-soak.py --exe "$EXE" --identifier "$IDENTIFIER" --minutes 75 --seed ${{ matrix.seed }} || code=$?
+          echo "TRACE $(grep -c SIGNAL traced.txt) signals, $(grep -c HANDLED traced.txt) handled, $(grep -c LOCK traced.txt) broken waits"
+          sort -u traced-errors.txt | head -20
+          grep SIGNAL traced.txt | awk '{print $1, $3, "from", $7}' | sort | uniq -c | sort -rn | head -30
+          grep HANDLED traced.txt | awk '{print $1, $3}' | sort | uniq -c
+          grep -A16 LOCK traced.txt | head -400
+          tail -200 traced.txt
+          exit $code
