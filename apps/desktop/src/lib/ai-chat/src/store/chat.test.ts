@@ -1,3 +1,4 @@
+import { elapse } from '../../../../../test/effects/settle'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Draft, EngineEvent, Part, Thread, Turn } from '../../../ai-providers/src/api'
 
@@ -248,6 +249,7 @@ async function had(space: string, title: string, updated: number) {
   await keepThread(thread)
   return thread
 }
+const CLOCK = ['setTimeout', 'clearTimeout', 'Date'] as const
 describe('the panel’s chats', () => {
   test('are one list of every space’s, newest first, each still kept where it was asked', async () => {
     await had('work', 'Quarterly plan', 1_000)
@@ -403,7 +405,7 @@ describe('the panel’s chats', () => {
     chat.submit({ front: null, selection: '' })
     const asked = chat.thread
     await waitFor(() => expect(chat.resets[String(asked?.id)]).toEqual({ until, waiting: false }))
-    vi.useFakeTimers({ now: until - 3_600_000, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.useFakeTimers({ now: until - 3_600_000, toFake: [...CLOCK] })
     chat.waitForReset(true)
     chat.newThread()
     await vi.advanceTimersByTimeAsync(until - Date.now())
@@ -421,12 +423,12 @@ describe('the panel’s chats', () => {
     chat.text = 'go on'
     chat.submit({ front: null, selection: '' })
     await waitFor(() => expect(chat.resets[String(chat.thread?.id)]).toEqual({ until, waiting: false }))
-    vi.useFakeTimers({ now: until - 30 * 86_400_000, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.useFakeTimers({ now: until - 30 * 86_400_000, toFake: [...CLOCK] })
     chat.waitForReset(true)
-    await vi.advanceTimersByTimeAsync(3_600_000)
+    await elapse(3_600_000)
     expect(engine.send).toHaveBeenCalledTimes(1)
     vi.setSystemTime(until + 3_600_000)
-    await vi.advanceTimersByTimeAsync(60_000)
+    await elapse(60_000)
     vi.useRealTimers()
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
   })
@@ -436,7 +438,7 @@ describe('the panel’s chats', () => {
     chat.text = 'go on'
     chat.submit({ front: null, selection: '' })
     await waitFor(() => expect(chat.resets[String(chat.thread?.id)]?.waiting).toBe(false))
-    vi.useFakeTimers({ now: until - 3_600_000, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.useFakeTimers({ now: until - 3_600_000, toFake: [...CLOCK] })
     chat.waitForReset(true)
     chat.waitForReset(false)
     await vi.advanceTimersByTimeAsync(7_200_000)
@@ -2210,15 +2212,10 @@ describe('where a chat stands', () => {
   test('a goal another window works toward is under way there, between two answers too', async () => {
     const goal = { condition: 'Inbox is empty', state: 'pursuing' as const, started: 1, turns: 2, tokens: 3 }
     const thread = await working({ goal: { ...goal, budget: { turns: 30 } } })
-    const { whilePursuing } = await import('../chat/claims')
-    let over: () => void = () => undefined
-    await new Promise<void>((begun) => {
-      void whilePursuing(thread.id, () => {
-        begun()
-        return new Promise<void>((done) => (over = done))
-      })
+    const over = await new Promise<() => void>((held) => {
+      void navigator.locks.request(`orden-ai-goal:${thread.id}`, () => new Promise<void>((done) => held(done)))
     })
-    onTestFinished(() => over())
+    onTestFinished(over)
     const chat = await opened()
     await chat.openThread(thread.id, false)
     expect(chat.thread?.goal?.state).toBe('pursuing')
