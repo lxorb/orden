@@ -150,12 +150,13 @@ vi.mock('../review/index', () => ({
   openRewind: (...args: unknown[]) => void rewinds.push(args),
 }))
 const rewinds = vi.hoisted(() => [] as unknown[])
-const gathering = vi.hoisted(() => ({ gate: Promise.resolve() }))
+const gathering = vi.hoisted(() => ({ gate: Promise.resolve(), asked: 0 }))
 vi.mock('./gather', async (importOriginal) => {
   const real = await importOriginal<typeof import('./gather')>()
   return {
     ...real,
     draftOf: async (...args: Parameters<typeof real.draftOf>) => {
+      gathering.asked += 1
       await gathering.gate
       return real.draftOf(...args)
     },
@@ -206,7 +207,7 @@ beforeEach(() => {
   Object.assign(refusing, { delete: false, write: false, after: null })
   Object.assign(slow, { write: null, read: null, list: null })
   Object.assign(disk, { busy: new Set(), held: new Set() })
-  gathering.gate = Promise.resolve()
+  Object.assign(gathering, { gate: Promise.resolve(), asked: 0 })
   ticking.answer = null
   ticking.asked.length = 0
   place.activeSpaceId = 'work'
@@ -1239,21 +1240,44 @@ describe('a chat while it answers', () => {
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(3))
     expect(engine.send.mock.calls.map(([, draft]) => draft.text)).toEqual(['first', 'before', 'after'])
   })
-  test('keeps a message stopped while it is gathered', async () => {
-    const chat = await asked(['work', 'home'])
+  test.each(['gathered', 'given a model'] as const)(
+    'keeps a message stopped while it is %s, and Stop waits for neither (lxorb/orden-issues#2776)',
+    async (how) => {
+      const chat = await asked(['work', 'home'])
+      await settled()
+      if (how === 'gathered') onTestFinished(held())
+      const models = vi.fn(() => new Promise<never[]>(() => undefined))
+      if (how === 'given a model') engine.models = models
+      stoppable()
+      chat.text = 'my new question'
+      chat.submit(around)
+      await waitFor(() => expect(how === 'gathered' ? gathering.asked : models.mock.calls.length).toBe(1))
+      chat.stop()
+      await waitFor(() => expect(chat.busy).toBe(false))
+      await settled()
+      const id = String(chat.thread?.id)
+      expect(words(chat.thread)).toEqual(['old question', 'my new question'])
+      expect(kept.get('work')?.get(id)?.body).toContain('my new question')
+    },
+  )
+  test('Stop ends at once an answer that waits for the chat to be read, and its words wait in the queue', async () => {
+    const chat = await asked()
     await settled()
-    const go = held()
-    stoppable()
-    chat.text = 'my new question'
-    chat.submit(around)
+    let go: () => void = () => undefined
+    slow.read = new Promise<void>((resolve) => (go = resolve))
+    fromWindowB('thread-written', { id: chat.thread!.id })
+    engine.send.mockClear()
+    chat.send('my new question')
+    await settled()
     expect(chat.busy).toBe(true)
     chat.stop()
-    go()
     await waitFor(() => expect(chat.busy).toBe(false))
+    expect(chat.queue.map((one) => one.text)).toEqual(['my new question'])
+    go()
     await settled()
-    const id = String(chat.thread?.id)
-    expect(words(chat.thread)).toEqual(['old question', 'my new question'])
-    expect(kept.get('work')?.get(id)?.body).toContain('my new question')
+    expect(engine.send).not.toHaveBeenCalled()
+    chat.send('and another')
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
   })
   test('starts a new chat while the first message of the open one is gathered', async () => {
     const chat = await opened()
@@ -1445,6 +1469,7 @@ describe('a chat while it answers', () => {
     refusing.after = new Promise<void>((resolve) => (refuse = resolve))
     chat.text = 'my new question'
     chat.submit(around)
+    await waitFor(() => expect(gathering.asked).toBe(1))
     const removing = chat.remove(id)
     await settled()
     go()
