@@ -99,14 +99,16 @@ const pageAhead: Plugin = {
   transformIndexHtml: {
     order: 'post',
     handler: (html, { chunk, bundle }) => {
-      const files = new Set(chunk?.isEntry ? chunk.dynamicImports : [])
+      const files = new Set<string>()
       const styles = new Set<string>()
-      for (const file of files) {
+      const take = (file: string): void => {
         const held = bundle?.[file]
-        if (held?.type !== 'chunk') continue
-        for (const one of held.imports) files.add(one)
+        if (held?.type !== 'chunk' || files.has(file)) return
+        files.add(file)
+        held.imports.forEach(take)
         for (const one of held.viteMetadata?.importedCss ?? []) styles.add(one)
       }
+      if (chunk?.isEntry) chunk.dynamicImports.forEach(take)
       const link = (rel: string) => (file: string) => ({
         tag: 'link',
         attrs: { rel, crossorigin: true, href: `/${file}` },
