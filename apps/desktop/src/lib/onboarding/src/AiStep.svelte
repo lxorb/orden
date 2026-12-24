@@ -85,7 +85,7 @@
 {#snippet row(one: Brand, label: string, press: () => void)}
   {@const now = standing(one.id)}
   <div class="o-row">
-    <span class="ico"><Logo {...one} size={17} /></span>
+    <span class="o-ico"><Logo {...one} size={17} /></span>
     <span>{one.name}</span>
     {#if now === 'in'}
       <span class="o-done" role="status" aria-label="Connected">
@@ -116,7 +116,7 @@
     {/each}
     {#if !more.others}
       <button class="o-row open" type="button" onclick={() => more.turn(true)}>
-        <span class="ico"
+        <span class="o-ico"
           ><svg class="dots" viewBox="0 0 24 24" aria-hidden="true"
             ><circle cx="6" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="18" cy="12" r="1.8" /></svg
           ></span
@@ -178,15 +178,6 @@
   }
   .open:hover {
     background: var(--surface-2);
-  }
-  .ico {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    display: grid;
-    place-items: center;
-    background: var(--surface-2);
-    flex: none;
   }
   .dots {
     width: 17px;
