@@ -81,7 +81,7 @@
   </svg>
 {/snippet}
 {#snippet flag(name: string, icon: IconNode, on: boolean, press: () => void)}
-  <button class="flag" class:on title={name} aria-label={name} aria-pressed={on} onclick={press}>
+  <button class="orden-glyph flag" class:on title={name} aria-label={name} aria-pressed={on} onclick={press}>
     {@render drawn(icon)}
   </button>
 {/snippet}
@@ -245,7 +245,6 @@
     white-space: nowrap;
     pointer-events: none;
   }
-  .flag,
   .act,
   .apply {
     transition:
@@ -253,25 +252,13 @@
       color var(--dur-fast) var(--ease-out);
   }
   .flag {
-    flex: none;
     width: calc(var(--row-height) - 6px);
     height: calc(var(--row-height) - 6px);
-    display: grid;
-    place-items: center;
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
-    color: var(--muted);
-    cursor: default;
   }
   @media (hover: hover) {
     .flag:hover {
-      background: var(--surface-hover);
       color: var(--text);
     }
-  }
-  .flag:active {
-    background: var(--surface-press);
   }
   .flag.on,
   .act.on {
@@ -285,11 +272,6 @@
   .flag svg {
     width: var(--icon-md);
     height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .act {
     border: 1px solid transparent;

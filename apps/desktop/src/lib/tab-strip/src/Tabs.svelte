@@ -565,7 +565,7 @@
   {#if steps && walking}
     <div class="steps">
       <button
-        class="step"
+        class="orden-glyph step"
         {@attach shortcuts.tip('Back', 'app.back')}
         aria-label="Back"
         disabled={!walking.canGoBack}
@@ -577,7 +577,7 @@
         <svg viewBox="0 0 12 12"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
       </button>
       <button
-        class="step"
+        class="orden-glyph step"
         {@attach shortcuts.tip('Forward', 'app.forward')}
         aria-label="Forward"
         disabled={!walking.canGoForward}
@@ -1245,17 +1245,8 @@
     padding-inline-start: var(--space-1);
   }
   .step {
-    display: grid;
-    place-items: center;
     width: var(--row-height-sm);
     height: var(--row-height-sm);
-    border-radius: var(--radius-row);
-  }
-  .step svg {
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .drag {
     flex: 0 1000 var(--space-5);
