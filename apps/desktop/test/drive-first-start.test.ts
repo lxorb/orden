@@ -53,6 +53,11 @@ describe('what crash_told answers', () => {
     expect(constant('CRASHES_ASKED')).not.toBe('')
     expect(constant('CRASH_REPORTS')).not.toBe('')
   })
+  test('ends the setup under the key the app keeps it in, and never loads the app again under a drive', () => {
+    const gate = read(ROOT, 'apps', 'desktop', 'src', 'lib', 'onboarding', 'src', 'gate.svelte.ts')
+    expect(TOLD).toContain(`SETUP = "${/^const KEY = '([^']+)'/m.exec(gate)?.[1] ?? 'no key'}"`)
+    expect(TOLD).not.toContain('location.reload')
+  })
   test('finds the sheet, its box and its button as the app draws them', () => {
     expect(TOLD).toContain(`.orden-screen.sheet[role="dialog"]`)
     expect(ASK).toMatch(/class="orden-screen[^"]*\bsheet\b[^"]*"[\s\S]{0,80}role="dialog"/)

@@ -12,13 +12,9 @@ REPORTS = "orden:crash-reports"
 SETUP = "orden:setup"
 WATCH = 20.0
 CODE = f"""(() => {{
-  const kept = localStorage.getItem({json.dumps(SETUP)})
-  if (kept === null || kept.startsWith('{{')) localStorage.setItem({json.dumps(SETUP)}, '"done"')
-  if (window.ordenApp?.setup?.showing) window.ordenApp.setup.finish()
-  else if (kept?.startsWith('{{')) {{
-    window.__leaving = true
-    setTimeout(() => location.reload(), 100)
-    return 'set up'
+  if (localStorage.getItem({json.dumps(SETUP)}) !== '"done"') {{
+    localStorage.setItem({json.dumps(SETUP)}, '"done"')
+    dispatchEvent(new StorageEvent('storage', {{ key: {json.dumps(SETUP)} }}))
   }}
   const sheet = document.querySelector('.orden-screen.sheet[role="dialog"]')
   const box = sheet?.querySelector('input.orden-checkbox')
