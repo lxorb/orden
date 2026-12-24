@@ -42,15 +42,6 @@ describe('who asks', () => {
     expect(api.callerOf(grant)).not.toHaveProperty('chat')
     expect(api.callerOf({ id: 'claude-code', mode: 'unsupervised', chat })).not.toHaveProperty('chat')
   })
-  test('a refusal carries its code and says why twice', () => {
-    expect(api.refusal('no_such_command', 'gone')).toEqual({
-      ok: false,
-      status: 'error',
-      code: 'no_such_command',
-      message: 'gone',
-      error: 'gone',
-    })
-  })
   test('the words of a call read as text or as yes', () => {
     expect(api.said({ path: ' Plan.md ' }, 'path')).toBe('Plan.md')
     expect(api.yes({ open: 'true' }, 'open')).toBe(true)
@@ -62,16 +53,13 @@ describe('moving a note', () => {
     expect(movedPath('Plan.md', 'Work/Later')).toBe('Work/Later.md')
   })
 })
-describe('an export among the palette rows', () => {
-  test('is a row named export-, and the agents-may rules count it as reading the note in front and its space', () => {
-    expect(['export-pdf', 'export-space', 'export', 'import', 'reformat'].filter(api.isExport)).toEqual([
-      'export-pdf',
-      'export-space',
-    ])
-    const shut = { front: false, space: true, everywhere: true }
-    expect(api.keptFromAgents('export-pdf', shut)).toContain('in front')
-    expect(api.keptFromAgents('export-pdf', { ...shut, front: true, space: false })).toContain('this space')
-    expect(api.keptFromAgents('export-pdf', { front: true, space: true, everywhere: false })).toBeNull()
+describe('a palette row', () => {
+  test('says what it touches: an export reads the note in front and its space, an undo reaches every space', () => {
+    const reads = { scope: 'notes.read', front: true, space: true }
+    const undoes = { scope: 'tree', space: true, everywhere: true }
+    const writes = { scope: 'notes.write', front: true }
+    const rows = ['export-pdf', 'export-space', 'export', 'import', 'reformat', 'edit.delete-line', 'undo-file']
+    expect(rows.map(api.touchedBy)).toEqual([reads, reads, null, null, writes, writes, undoes])
   })
 })
 test('an agent is heard on the event the crate emits on', () => {

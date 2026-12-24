@@ -72,6 +72,12 @@ vi.mock('../../workspace/src/api', () => ({
       }
       return Promise.resolve(taken.length)
     },
+    writeNoteText: (path: string, before: string, after: string) => {
+      if (refusing.has(path)) return Promise.resolve(false)
+      written.push({ path, before, after })
+      held.set(path, after)
+      return Promise.resolve(true)
+    },
     open: (path: string) => {
       opened.push(path)
       return Promise.resolve()

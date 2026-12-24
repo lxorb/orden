@@ -72,12 +72,8 @@ async function laid(path: string, relative: string, content: string): Promise<vo
 export function appendNote(args: Said): Promise<unknown> {
   return newNote({ ...args, append: true, prepend: false })
 }
-function whole(path: string, before: string, after: string) {
-  const edits = [{ from: 0, to: before.length, insert: after }]
-  return { path, before, after, edits, back: [{ from: 0, to: after.length, insert: before }] }
-}
-function wroteTo(relative: string, count: number) {
-  if (count === 0) throw new Error(`nothing was written to ${relative}`)
+function wroteTo(relative: string, wrote: number | boolean) {
+  if (!wrote) throw new Error(`nothing was written to ${relative}`)
 }
 function joined(first: string, second: string): string {
   if (!first.trim()) return second
@@ -113,12 +109,7 @@ export async function searchSpace(args: Said): Promise<unknown> {
     ended: search.running ? 'unread' : search.ended,
     hits: search.hits
       .filter((hit) => protection.agentsMay(hit.path))
-      .map((hit) => ({
-        path: hit.path,
-        name: hit.name,
-        line: hit.line,
-        text: hit.text,
-      })),
+      .map(({ path, name, line, text }) => ({ path, name, line, text })),
   }
 }
 export async function runCommand(args: Said, road: Road = 'here'): Promise<unknown> {
@@ -128,11 +119,7 @@ export async function runCommand(args: Said, road: Road = 'here'): Promise<unkno
   const found = appCommands(views.of(workspace.panes.focusedId)).find((one) => one.id === id)
   if (!found) throw new Error(`there is no command called ${id}`)
   if (found.disabled === true) throw new Error(`${id} cannot run just now`)
-  const kept = keptFromAgents(id, {
-    front: protection.agentsMay(workspace.active?.path),
-    space: protection.agentsMayAllOf(workspace.activeSpace?.root ?? ''),
-    everywhere: protection.agentsMayAllOf(),
-  })
+  const kept = keptFromAgents(id, protection, workspace)
   if (kept) throw new Error(kept)
   if (found.ownWindow === true) throw new Error(`${id} is not something the command line may run`)
   if (found.byHand === true && road === 'link') {
@@ -149,7 +136,7 @@ export async function writeFile(args: Said): Promise<unknown> {
   if (content === null) throw new Error('say the content')
   const before = await workspace.noteText(path)
   if (before === null) return { path: await madeFile(args, relative, content), written: content.length }
-  wroteTo(relative, await workspace.replaceInNotes([whole(path, before, content)], { anyFile: true }))
+  wroteTo(relative, await workspace.writeNoteText(path, before, content))
   return { path: relative, written: content.length }
 }
 async function madeFile(args: Said, relative: string, content: string): Promise<string> {
