@@ -179,8 +179,8 @@ export function checkedPatch(patch: TodoPatch, was?: Todo): Result<TodoPatch> {
   }
   return ok(out)
 }
-export function fitsOneChange(id: string, fields: InboxFields, device: string): Result<void> {
-  const stamp = inboxStamp(Number.MAX_SAFE_INTEGER, 0, device)
+export function fitsOneChange(id: string, fields: InboxFields): Result<void> {
+  const stamp = inboxStamp(Number.MAX_SAFE_INTEGER, 0, 'x'.repeat(32))
   const stamps = Object.fromEntries(Object.keys(fields).map((key) => [key, stamp]))
   return inboxChangeOf({ id, fields, stamps })
     ? ok(undefined)

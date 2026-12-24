@@ -1,11 +1,12 @@
 import { inboxStamp } from '@orden/sync-core'
 import { expect, test } from 'vitest'
+import type { TodoStore } from '../src/api'
 import { added, MemoryTodoDisk, MemoryTodoServer, storeOn } from './fakes'
 
 const NOON = Date.parse('2026-11-14T12:00:00')
 function device(server: MemoryTodoServer) {
   const store = storeOn(new MemoryTodoDisk())
-  return { store, open: () => store.opened({ owner: 'u', server: server.forUser('u'), device: 'laptop' }) }
+  return { store, open: () => store.opened({ owner: 'u', server: server.forUser('u') }) }
 }
 test('a todo changed on a device whose clock is behind keeps the change over one stamped later by the account', async () => {
   const server = new MemoryTodoServer()
@@ -29,6 +30,20 @@ test('a todo changed on a device whose clock is behind keeps the change over one
   await phone.open()
   await phone.store.exchange()
   expect(phone.store.todo('tclaude')).toMatchObject({ done: true, priority: 3 })
+})
+test('two windows of one device that change a todo in the same instant end with the same one of the two', async () => {
+  const server = new MemoryTodoServer()
+  const windows = [0, 1].map(() => storeOn(new MemoryTodoDisk(), { now: () => NOON }))
+  for (const one of windows) await one.opened({ owner: 'u', server: server.forUser('u') })
+  const [first, second] = windows as [TodoStore, TodoStore]
+  const { id } = await added(first, { title: 'Call' })
+  await first.exchange()
+  await second.exchange()
+  await first.update(id, { title: 'Call Ann' })
+  await second.update(id, { title: 'Call Ben' })
+  for (const one of [first, second, first]) await one.exchange()
+  expect(['Call Ann', 'Call Ben']).toContain(first.todo(id)?.title)
+  expect(second.todo(id)?.title).toBe(first.todo(id)?.title)
 })
 test('a todo changed over a stamp from a clock far ahead does not carry that clock into the stamps of other todos', async () => {
   const server = new MemoryTodoServer()

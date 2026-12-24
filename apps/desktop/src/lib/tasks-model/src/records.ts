@@ -1,6 +1,6 @@
 import {
   inboxChangeOf,
-  inboxStamp,
+  InboxWriter,
   mergedInbox,
   MOST_INBOX_CHANGES,
   type InboxChange,
@@ -34,23 +34,18 @@ export function joined(was: Kept | null | undefined, item: Kept): Kept {
   return { id: item.id, fields, stamps, dirty: Object.keys(stamps).filter((key) => !sent(key)) }
 }
 const MOST_PAGES = 50
-const STAMP_TIME = 9
-function justAfter(stamps: readonly (string | undefined)[]): number {
-  const times = stamps.map((one) => parseInt(one?.slice(0, STAMP_TIME) ?? '', 36))
-  return times.reduce((most, at) => (at >= most ? at + 1 : most), 0)
-}
 export class TodoRecords {
   private held = new Map<string, Kept>()
-  private last = 0
-  private count = 0
+  private readonly writer: InboxWriter
   private cursor = 0
   constructor(
     private readonly disk: TodoDisk,
-    private readonly device: string,
-    private readonly now: () => number,
+    now: () => number,
     private readonly told: () => void = () => undefined,
     private readonly landed: () => void = () => undefined,
-  ) {}
+  ) {
+    this.writer = new InboxWriter(now)
+  }
   async load(): Promise<void> {
     const cursor = await this.disk.cursor()
     this.take(await this.disk.items())
@@ -65,16 +60,6 @@ export class TodoRecords {
   together(id: string, fields: readonly string[]): boolean {
     const stamps = this.held.get(id)?.stamps
     return new Set(fields.map((field) => stamps?.[field])).size === 1
-  }
-  private stamp(over: readonly (string | undefined)[]): string {
-    const floor = justAfter(over)
-    const at = this.now()
-    if (floor > Math.max(at, this.last)) return inboxStamp(floor, 0, this.device)
-    if (at > this.last) {
-      this.last = at
-      this.count = 0
-    } else this.count += 1
-    return inboxStamp(this.last, this.count, this.device)
   }
   private take(items: readonly Kept[]): void {
     let changed = false
@@ -95,7 +80,7 @@ export class TodoRecords {
       const was = this.held.get(id)
       const dirty = Object.keys(fields)
       const over = dirty.map((key) => was?.stamps[key])
-      const stamp = mends ? inboxStamp(justAfter(over), 0, this.device) : this.stamp(over)
+      const stamp = this.writer.stamp(over, mends)
       const kept = joined(was, { id, fields, stamps: Object.fromEntries(dirty.map((key) => [key, stamp])), dirty })
       this.held.set(id, kept)
       return kept
