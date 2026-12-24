@@ -3,7 +3,7 @@
   import { code, totpIn } from '@orden/pass/totp'
   import { loadedFor, whileShown } from '../../platform/src/api'
   import { copyField } from '../../pass-sync/src/api'
-  import Glyph from './Glyph.svelte'
+  import Act from './Act.svelte'
 
   const { secret, label = '2FA code' }: { secret: string; label?: string } = $props()
   const totp = $derived(totpIn(secret))
@@ -34,15 +34,7 @@
       <circle class="left" cx="12" cy="12" r="9" stroke-dasharray={RING} stroke-dashoffset={RING * (1 - left)} />
       <text x="12" y="12">{now?.remaining ?? ''}</text>
     </svg>
-    <button
-      class="orden-glyph"
-      type="button"
-      aria-label="Copy {label}"
-      title="Copy {label}"
-      onclick={() => now && void copyField(label, now.code)}
-    >
-      <Glyph icon={Copy} />
-    </button>
+    <Act icon={Copy} label="Copy {label}" onclick={() => now && void copyField(label, now.code)} />
   {:else}
     <div class="pass-tap">
       <span class="pass-label">{label}</span>

@@ -16,6 +16,7 @@
   import ChangePassword from './ChangePassword.svelte'
   import { Doing } from './doing.svelte'
   import { downloadRecovery } from './recovery'
+  import { secret } from './secret'
 
   let choosingPin = $state(false)
   let pin = $state('')
@@ -75,15 +76,7 @@
   {#if choosingPin}
     <form class="orden-setting row" onsubmit={keptPin}>
       <span class="name">New PIN</span>
-      <input
-        class="orden-field is-value"
-        type="password"
-        inputmode="numeric"
-        autocomplete="off"
-        placeholder="New PIN"
-        aria-label="New PIN"
-        bind:value={pin}
-      />
+      <input {...secret('New PIN', 'off')} inputmode="numeric" bind:value={pin} />
       <button class="orden-chip" type="submit" disabled={doing.busy || pin === ''}>Use PIN</button>
     </form>
     <p class="hint">
@@ -141,14 +134,7 @@
   {:else if askingRecovery}
     <form class="orden-setting" onsubmit={madeRecovery}>
       <span class="name">Pass password</span>
-      <input
-        class="orden-field is-value"
-        type="password"
-        autocomplete="current-password"
-        placeholder="Pass password"
-        aria-label="Pass password"
-        bind:value={recoveryPassword}
-      />
+      <input {...secret('Pass password', 'current-password')} bind:value={recoveryPassword} />
       <button class="orden-chip" type="submit" disabled={doing.busy || recoveryPassword === ''}>Make a new key</button>
     </form>
   {:else}

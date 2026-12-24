@@ -13,6 +13,7 @@ import { orSaid } from './or-said'
 import { newId } from './rows'
 import { mayEdit, mayManage } from './share-rules'
 import { pass } from './store.svelte'
+import { sure } from './sure'
 import type { PassUi } from './ui.svelte'
 
 async function newFolder(vault: Vault, parent: string | null): Promise<void> {
@@ -33,14 +34,12 @@ async function moveAll(ui: PassUi, vault: Vault): Promise<void> {
   await ui.choose({ kind: 'vault', vault: to, folder: null })
 }
 async function deleteVault(ui: PassUi, vault: Vault): Promise<void> {
-  const sure = await prompt.confirm({
-    until: pass.opened,
+  const agreed = await sure({
     title: `Delete ${vault.name}?`,
     detail: 'Every item in it is deleted for good.',
     confirmLabel: 'Delete',
-    danger: true,
   })
-  if (!sure) return
+  if (!agreed) return
   await pass.deleteVault(vault.id)
   await ui.choose({ kind: 'all' })
 }
@@ -88,14 +87,12 @@ async function renameFolder(vault: Vault, folder: Folder): Promise<void> {
   await changeFolder(vault, folder, { name })
 }
 async function deleteFolder(ui: PassUi, vault: Vault, folder: Folder): Promise<void> {
-  const sure = await prompt.confirm({
-    until: pass.opened,
+  const agreed = await sure({
     title: `Delete ${folder.name}?`,
     detail: 'Its items stay in the vault.',
     confirmLabel: 'Delete',
-    danger: true,
   })
-  if (!sure) return
+  if (!agreed) return
   const now = pass.vaults.find((one) => one.id === vault.id)
   const gone = subtreeOf(now?.folders ?? [], folder.id)
   const items = pass.items

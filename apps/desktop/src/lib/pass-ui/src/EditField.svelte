@@ -3,9 +3,10 @@
   import Eye from 'lucide/dist/esm/icons/eye.mjs'
   import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
   import WandSparkles from 'lucide/dist/esm/icons/wand-sparkles.mjs'
-  import { Cross } from '../../ui-kit/src/api'
   import { DateField } from '../../ui-controls/src/api'
+  import Act from './Act.svelte'
   import Glyph from './Glyph.svelte'
+  import Shed from './Shed.svelte'
   import StrengthMeter from './StrengthMeter.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
@@ -107,31 +108,13 @@
     {#if invalid}<span class="wrong" role="alert">{invalid}</span>{/if}
   </div>
   {#if kind === 'hidden'}
-    <button
-      type="button"
-      class="orden-glyph"
-      aria-label={shown ? 'Hide' : 'Show'}
-      title={shown ? 'Hide' : 'Show'}
-      onclick={() => (shown = !shown)}
-    >
-      <Glyph icon={shown ? EyeOff : Eye} />
-    </button>
+    <Act icon={shown ? EyeOff : Eye} label={shown ? 'Hide' : 'Show'} onclick={() => (shown = !shown)} />
   {/if}
   {#if ongenerate}
-    <button
-      type="button"
-      class="orden-glyph"
-      aria-label="Generate password"
-      title="Generate password"
-      onclick={ongenerate}
-    >
-      <Glyph icon={WandSparkles} />
-    </button>
+    <Act icon={WandSparkles} label="Generate password" onclick={ongenerate} />
   {/if}
   {#if onremove}
-    <button type="button" class="orden-glyph" aria-label="Remove" title="Remove" onclick={() => onremove()}>
-      <Cross />
-    </button>
+    <Shed onclick={onremove} />
   {/if}
 </div>
 
@@ -198,13 +181,7 @@
     font-size: var(--text-xs);
     color: var(--danger);
   }
-  .orden-glyph {
-    flex: none;
+  .field > :global(.orden-glyph) {
     color: var(--muted-strong);
-  }
-  .orden-glyph :global(.orden-cross) {
-    width: var(--icon-lg);
-    height: var(--icon-lg);
-    stroke-width: 1.5;
   }
 </style>

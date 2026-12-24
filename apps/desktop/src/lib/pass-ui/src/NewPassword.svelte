@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { secret } from './secret'
   import StrengthMeter from './StrengthMeter.svelte'
 
   const { label, wrong, onchosen }: { label: string; wrong: string; onchosen: (password: string | null) => void } =
@@ -12,25 +13,7 @@
   const typed = () => onchosen(password.length >= LEAST && again === password ? password : null)
 </script>
 
-<input
-  class="orden-field"
-  type="password"
-  autocomplete="new-password"
-  placeholder={label}
-  aria-label={label}
-  aria-invalid={short}
-  bind:value={password}
-  oninput={typed}
-/>
+<input {...secret(label, 'new-password', '')} aria-invalid={short} bind:value={password} oninput={typed} />
 <StrengthMeter {password} />
-<input
-  class="orden-field"
-  type="password"
-  autocomplete="new-password"
-  placeholder="Type it again"
-  aria-label="Type it again"
-  aria-invalid={differ}
-  bind:value={again}
-  oninput={typed}
-/>
+<input {...secret('Type it again', 'new-password', '')} aria-invalid={differ} bind:value={again} oninput={typed} />
 {#if said}<p class="orden-wrong" role="alert">{said}</p>{/if}

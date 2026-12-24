@@ -2,6 +2,7 @@
   import { Sheet } from '../../ui-controls/src/api'
   import { pass, type PassUi } from '../../pass-sync/src/api'
   import { Doing } from './doing.svelte'
+  import { secret } from './secret'
 
   const { ui }: { ui: PassUi } = $props()
   const open = $derived(ui.sheet?.kind === 'adopt' && pass.conflict)
@@ -28,15 +29,7 @@
       Another device made a Pass for this account first. Enter that Pass’s password to use it here; what is on this
       device moves into a vault of its own.
     </p>
-    <input
-      class="orden-field is-value"
-      type="password"
-      autocomplete="current-password"
-      placeholder="Pass password"
-      aria-label="Pass password"
-      bind:value={password}
-      data-lands
-    />
+    <input {...secret('Pass password', 'current-password')} bind:value={password} data-lands />
     {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
     <div class="orden-acts">
       <button class="orden-button is-quiet" type="button" onclick={ui.close}>Later</button>

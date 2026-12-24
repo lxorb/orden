@@ -2,6 +2,7 @@
   import { pass } from '../../pass-sync/src/api'
   import { Doing } from './doing.svelte'
   import NewPassword from './NewPassword.svelte'
+  import { secret } from './secret'
 
   const { ondone, oncancel }: { ondone: () => void; oncancel?: () => void } = $props()
   let old = $state('')
@@ -23,11 +24,7 @@
 <form class="change" onsubmit={changed}>
   {#if asksOld}
     <input
-      class="orden-field"
-      type="password"
-      autocomplete="current-password"
-      placeholder="Current Pass password"
-      aria-label="Current Pass password"
+      {...secret('Current Pass password', 'current-password', '')}
       aria-invalid={doing.wrong !== ''}
       bind:value={old}
       oninput={() => (doing.wrong = '')}

@@ -21,9 +21,10 @@
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import { localDate, dur, fade } from '../../platform/src/api'
   import { iconChoice } from '../../icon-picker/src/api'
-  import { BackButton, DIVIDER, menu, type MenuEntry, prompt, said, TRASH_X } from '../../ui-kit/src/api'
+  import { BackButton, DIVIDER, menu, type MenuEntry, said, TRASH_X } from '../../ui-kit/src/api'
   import { QrCode } from '../../ui-controls/src/api'
   import {
+    counted,
     groupsOf,
     hidesPasswords,
     mayEdit,
@@ -32,10 +33,12 @@
     orSaid,
     pass,
     type PassUi,
+    sure,
   } from '../../pass-sync/src/api'
   import AliasPanel from './AliasPanel.svelte'
   import AttachmentsView from './AttachmentsView.svelte'
   import FieldRow from './FieldRow.svelte'
+  import Act from './Act.svelte'
   import Glyph from './Glyph.svelte'
   import ItemMark from './ItemMark.svelte'
   import PasskeysView from './PasskeysView.svelte'
@@ -62,10 +65,7 @@
     ({
       compromised: 'This password was found in a data breach',
       weak: 'This password is weak',
-      reused:
-        reusedWith === 1
-          ? 'This password is used for 1 other login'
-          : `This password is used for ${reusedWith} other logins`,
+      reused: `This password is used for ${counted(reusedWith, 'other login')}`,
       inactive2fa: 'This site offers two-factor authentication',
       excluded: 'Left out of Monitor',
     })[flag]
@@ -83,14 +83,12 @@
     said.say('Moved to trash')
   }
   async function removeForGood() {
-    const sure = await prompt.confirm({
-      until: pass.opened,
+    const agreed = await sure({
       title: `Delete ${content.title || 'Untitled'} for good?`,
       detail: 'This cannot be undone.',
       confirmLabel: 'Delete',
-      danger: true,
     })
-    if (sure) await pass.remove([item.id])
+    if (agreed) await pass.remove([item.id])
   }
   async function duplicated() {
     const made = await pass.duplicate(item.id)
@@ -185,15 +183,12 @@
         <button class="orden-button" type="button" onclick={() => void ui.edit(item.id)}>Edit</button>
       {/if}
       {#if editable || readEntries().length}
-        <button
-          class="orden-glyph"
-          type="button"
-          aria-label="More"
-          title="More"
-          onclick={(event) => menu.show(event, entries(event.currentTarget), { until: pass.opened })}
-        >
-          <Glyph icon={Ellipsis} />
-        </button>
+        <Act
+          icon={Ellipsis}
+          label="More"
+          onclick={(event: MouseEvent & { currentTarget: Element }) =>
+            menu.show(event, entries(event.currentTarget), { until: pass.opened })}
+        />
       {/if}
     </div>
   </header>
@@ -355,10 +350,6 @@
     gap: var(--space-3);
     padding: 0 var(--space-4) var(--space-5);
   }
-  .pass-card > .orden-section {
-    margin: 0;
-    padding: var(--space-3) var(--space-3) var(--space-1);
-  }
   .flag {
     display: flex;
     align-items: center;
@@ -449,9 +440,5 @@
     font: inherit;
     letter-spacing: inherit;
     text-transform: inherit;
-  }
-  [dir='auto'] {
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
   }
 </style>

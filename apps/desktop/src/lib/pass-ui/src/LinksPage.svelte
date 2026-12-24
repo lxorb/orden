@@ -4,10 +4,19 @@
   import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { account } from '../../accounts/src/api'
   import { message, said } from '../../ui-kit/src/api'
-  import { expiresIn, isExpired, links, pass, removeExpired, removeLink, viewsWord } from '../../pass-sync/src/api'
+  import {
+    counted,
+    expiresIn,
+    isExpired,
+    links,
+    pass,
+    removeExpired,
+    removeLink,
+    viewsWord,
+  } from '../../pass-sync/src/api'
   import { Doing } from './doing.svelte'
   import Gate from './Gate.svelte'
-  import Glyph from './Glyph.svelte'
+  import Act from './Act.svelte'
   import ItemMark from './ItemMark.svelte'
 
   const signedIn = $derived(account.user !== null)
@@ -43,7 +52,7 @@
   function sweep() {
     acted(async () => {
       const gone = await removeExpired()
-      said.say(gone === 1 ? '1 link removed' : `${gone} links removed`)
+      said.say(`${counted(gone, 'link')} removed`)
     })
   }
 </script>
@@ -78,16 +87,7 @@
                 <span data-views>{viewsWord(link)}</span>
               </span>
             </span>
-            <button
-              class="orden-glyph"
-              type="button"
-              disabled={doing.busy}
-              aria-label="Remove link"
-              title="Remove link"
-              onclick={() => removed(link)}
-            >
-              <Glyph icon={Trash} />
-            </button>
+            <Act icon={Trash} label="Remove link" disabled={doing.busy} onclick={() => removed(link)} />
           </div>
         {/each}
       </div>

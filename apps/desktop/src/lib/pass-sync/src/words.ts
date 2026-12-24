@@ -27,7 +27,7 @@ const DAY = 24 * HOUR
 function wordOf<K extends string | number, W = string>(words: Readonly<Record<K, W>>): (key: K) => W {
   return (key) => words[key]
 }
-function counted(count: number, unit: string): string {
+export function counted(count: number, unit: string): string {
   return count === 1 ? `1 ${unit}` : `${count} ${unit}s`
 }
 export const LEFT_BEHIND =

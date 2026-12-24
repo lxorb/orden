@@ -3,10 +3,11 @@
   import Download from 'lucide/dist/esm/icons/download.mjs'
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
-  import { message, prompt } from '../../ui-kit/src/api'
+  import { message } from '../../ui-kit/src/api'
   import { readableSize } from '../../accounts/src/api'
-  import { mayEditItem, pass, passSync, refusedWord, savedAttachment } from '../../pass-sync/src/api'
+  import { mayEditItem, pass, passSync, refusedWord, savedAttachment, sure } from '../../pass-sync/src/api'
   import { arrived } from './arrived'
+  import Act from './Act.svelte'
   import Glyph from './Glyph.svelte'
 
   const { item }: { item: Item } = $props()
@@ -36,14 +37,12 @@
     }
   }
   async function remove(id: string, name: string) {
-    const sure = await prompt.confirm({
-      until: pass.opened,
+    const agreed = await sure({
       title: `Remove ${name}?`,
       detail: 'The file is deleted from this item.',
       confirmLabel: 'Remove',
-      danger: true,
     })
-    if (!sure) return
+    if (!agreed) return
     wrong = null
     try {
       await pass.detach(item.id, id)
@@ -61,27 +60,16 @@
         <Glyph icon={Paperclip} />
         <span class="name orden-one-line">{file.name}</span>
         <span class="meta">{readableSize(file.size)}</span>
-        <button
-          class="orden-glyph"
-          type="button"
-          aria-label="Download {file.name}"
+        <Act
+          icon={Download}
+          label="Download {file.name}"
           title="Download"
           aria-busy={busy === file.id}
           disabled={busy !== null}
           onclick={() => void download(file.id)}
-        >
-          <Glyph icon={Download} />
-        </button>
+        />
         {#if editable}
-          <button
-            class="orden-glyph"
-            type="button"
-            aria-label="Remove {file.name}"
-            title="Remove"
-            onclick={() => void remove(file.id, file.name)}
-          >
-            <Glyph icon={X} />
-          </button>
+          <Act icon={X} label="Remove {file.name}" title="Remove" onclick={() => void remove(file.id, file.name)} />
         {/if}
       </div>
       {@const reason = refused.get(file.id)}
@@ -92,10 +80,6 @@
 {/if}
 
 <style>
-  .pass-card > .orden-section {
-    margin: 0;
-    padding: var(--space-3) var(--space-3) var(--space-1);
-  }
   .line {
     display: flex;
     align-items: center;

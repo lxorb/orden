@@ -185,8 +185,10 @@
                   type="button"
                   aria-label="Back"
                   title="Back"
-                  onclick={() => (ui.column = 'side')}><Glyph icon={ArrowLeft} /></button
+                  onclick={() => (ui.column = 'side')}
                 >
+                  <Glyph icon={ArrowLeft} />
+                </button>
                 <div class="wide-body">{@render wideColumn()}</div>
               </div>
             {:else if wide}
@@ -285,6 +287,14 @@
   .wide-body {
     flex: 1;
     min-height: 0;
+  }
+  .pass :global([dir='auto']) {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+  :global(.pass-card > .orden-section) {
+    margin: 0;
+    padding: var(--space-3) var(--space-3) var(--space-1);
   }
   :global(.pass-card),
   :global(.pass-stack) {

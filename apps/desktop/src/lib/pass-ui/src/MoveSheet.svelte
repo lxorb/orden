@@ -2,7 +2,7 @@
   import FolderMark from 'lucide/dist/esm/icons/folder.mjs'
   import { Sheet } from '../../ui-controls/src/api'
   import Glyph from './Glyph.svelte'
-  import { foldersInOrder, mayEdit, orSaid, pass, type PassUi } from '../../pass-sync/src/api'
+  import { counted, foldersInOrder, mayEdit, orSaid, pass, type PassUi } from '../../pass-sync/src/api'
   import VaultMark from './VaultMark.svelte'
 
   const { ui }: { ui: PassUi } = $props()
@@ -15,11 +15,7 @@
   }
 </script>
 
-<Sheet
-  open={asked !== null}
-  title={(asked?.ids.length ?? 0) === 1 ? 'Move 1 item' : `Move ${asked?.ids.length ?? 0} items`}
-  onclose={ui.close}
->
+<Sheet open={asked !== null} title="Move {counted(asked?.ids.length ?? 0, 'item')}" onclose={ui.close}>
   <div class="targets">
     {#each pass.vaults.filter(mayEdit) as vault (vault.id)}
       <button class="orden-row vault" type="button" onclick={() => moved(vault.id, null)}>

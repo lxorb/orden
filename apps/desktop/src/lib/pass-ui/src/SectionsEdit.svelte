@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { FieldKind, Section } from '@orden/pass/types'
-  import { Cross } from '../../ui-kit/src/api'
   import AddField from './AddField.svelte'
   import FieldsEdit from './FieldsEdit.svelte'
+  import Shed from './Shed.svelte'
   import { newField, newSection } from '../../pass-sync/src/api'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
@@ -22,15 +22,7 @@
   <div class="section">
     <div class="head orden-edit-row">
       <input class="name" bind:value={section.name} placeholder="Section name" aria-label="Section name" {oninput} />
-      <button
-        type="button"
-        class="orden-glyph"
-        aria-label="Remove section"
-        title="Remove section"
-        onclick={() => removeSection(section.id)}
-      >
-        <Cross />
-      </button>
+      <Shed label="Remove section" onclick={() => removeSection(section.id)} />
     </div>
     {#if section.fields.length}
       <div class="pass-stack">
@@ -79,11 +71,6 @@
   }
   .pass-stack > :global(:not(:first-child)) {
     border-top: 1px solid var(--line);
-  }
-  .orden-glyph :global(.orden-cross) {
-    width: var(--icon-lg);
-    height: var(--icon-lg);
-    stroke-width: 1.5;
   }
   .add {
     align-self: flex-start;

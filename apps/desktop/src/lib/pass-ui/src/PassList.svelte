@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BackButton, keyElsewhere, menu, prompt } from '../../ui-kit/src/api'
+  import { BackButton, keyElsewhere, menu } from '../../ui-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { blank } from '@orden/pass/envelope'
   import type { Item } from '@orden/pass/types'
@@ -14,11 +14,13 @@
   import ListChecks from 'lucide/dist/esm/icons/list-checks.mjs'
   import ListFilter from 'lucide/dist/esm/icons/list-filter.mjs'
   import Search from 'lucide/dist/esm/icons/search.mjs'
+  import Act from './Act.svelte'
   import Glyph from './Glyph.svelte'
   import DeletedElsewhere from './DeletedElsewhere.svelte'
   import InvitesList from './InvitesList.svelte'
   import ItemMark from './ItemMark.svelte'
   import {
+    counted,
     listed,
     SORTS,
     subtitleOf,
@@ -29,6 +31,7 @@
     sortName,
     orSaid,
     pass,
+    sure,
     type PassUi,
   } from '../../pass-sync/src/api'
 
@@ -122,23 +125,19 @@
     })
   }
   async function emptyTrash() {
-    const sure = await prompt.confirm({
-      until: pass.opened,
+    const agreed = await sure({
       title: 'Empty the trash?',
       detail: 'Everything in the trash is deleted for good.',
       confirmLabel: 'Empty trash',
-      danger: true,
     })
-    if (sure) orSaid(pass.emptyTrash())
+    if (agreed) orSaid(pass.emptyTrash())
   }
   async function removePicked(ids: string[]) {
-    const sure = await prompt.confirm({
-      until: pass.opened,
-      title: ids.length === 1 ? 'Delete 1 item for good?' : `Delete ${ids.length} items for good?`,
+    const agreed = await sure({
+      title: `Delete ${counted(ids.length, 'item')} for good?`,
       confirmLabel: 'Delete',
-      danger: true,
     })
-    if (sure) unpick(pass.remove(ids))
+    if (agreed) unpick(pass.remove(ids))
   }
   const unpick = (done: Promise<unknown>) => orSaid(done.then(() => (ui.picked = null)))
 </script>
@@ -180,7 +179,7 @@
 
   {#if picked !== null}
     <div class="bar picking" role="toolbar" aria-label="Selected items">
-      <span class="count">{picked.length === 1 ? '1 selected' : `${picked.length} selected`}</span>
+      <span class="count">{picked.length} selected</span>
       {#if trash}
         {@render act('Restore', () => unpick(pass.restore(picked)))}
         {@render act('Delete', () => void removePicked(picked), true)}
@@ -214,15 +213,7 @@
         >
       {/if}
       {#if rows.length && heading === null}
-        <button
-          class="orden-glyph"
-          type="button"
-          aria-label="Select items"
-          title="Select items"
-          onclick={() => (ui.picked = [])}
-        >
-          <Glyph icon={ListChecks} />
-        </button>
+        <Act icon={ListChecks} label="Select items" onclick={() => (ui.picked = [])} />
       {/if}
     </div>
   {/if}
@@ -437,9 +428,5 @@
   }
   .empty p {
     margin: 0;
-  }
-  [dir='auto'] {
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
   }
 </style>

@@ -242,8 +242,4 @@
     padding: var(--space-2);
     border-top: 1px solid var(--line);
   }
-  [dir='auto'] {
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
-  }
 </style>

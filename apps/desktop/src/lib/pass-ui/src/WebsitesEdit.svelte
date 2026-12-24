@@ -1,10 +1,10 @@
 <script lang="ts">
   import { MATCH_RULES, type Website } from '@orden/pass/types'
   import Plus from 'lucide/dist/esm/icons/plus.mjs'
-  import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { FIELD_ICONS, matchLabel } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
+  import Shed from './Shed.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
   let { websites = $bindable(), oninput }: { websites: Website[]; oninput: () => void } = $props()
@@ -48,9 +48,7 @@
             }}
           />
         </div>
-        <button type="button" class="orden-glyph" aria-label="Remove" title="Remove" onclick={() => remove(at)}>
-          <Cross />
-        </button>
+        <Shed onclick={() => remove(at)} />
       </div>
     {/each}
     <button type="button" class="orden-button is-quiet add" onclick={add}>
@@ -103,11 +101,6 @@
     flex: none;
     width: 11rem;
     max-width: 40%;
-  }
-  .orden-glyph :global(.orden-cross) {
-    width: var(--icon-lg);
-    height: var(--icon-lg);
-    stroke-width: 1.5;
   }
   .add {
     align-self: flex-start;

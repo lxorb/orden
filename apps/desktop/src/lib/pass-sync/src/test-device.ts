@@ -1,13 +1,14 @@
 import { newEnvelope } from '@orden/pass/envelope'
 import type { KdfParams } from '@orden/pass/kdf'
 import { newKeyring, openWithPassword, withSigner } from '@orden/pass/keys'
+import { jsonIn } from '@orden/pass/shape'
 import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
 import { refOf, type Change, type Done, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
 import { removedVault } from './removed'
 import type { Held, Put } from './rows'
 import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstoneOf, unlockedAll } from './rows'
 import { replacedKept, rowsOn } from './rows'
-import type { PassApi } from './sync'
+import { errorOf, type PassApi, type PassCall, Refused } from './sync'
 import type { SyncWorld } from './sync-world'
 import { changedKeyring, type DeviceRows } from './synced'
 import type { TrustProblem } from './trust-problem'
@@ -183,5 +184,24 @@ export class TestDevice {
   private async write(change: Change): Promise<void> {
     this.rows.write(change)
     this.held &&= await heldWith(this.held, change)
+  }
+}
+export function fetchCall(fetcher: (request: Request) => Promise<Response>, base: string, token: string): PassCall {
+  return async (path, method, body) => {
+    const headers: Record<string, string> = { authorization: `Bearer ${token}` }
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    const response = await fetcher(
+      new Request(`${base}${path}`, {
+        method: method ?? (body === undefined ? 'GET' : 'POST'),
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    )
+    const parsed = jsonIn(await response.text())
+    if (!response.ok) {
+      const said = errorOf(parsed) || `request failed (${String(response.status)})`
+      throw new Refused(response.status, said, parsed)
+    }
+    return parsed
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { fetchCall, PassApi, Refused } from './sync'
+import { PassApi, Refused } from './sync'
+import { fetchCall } from './test-device'
 
 interface Seen {
   url: string

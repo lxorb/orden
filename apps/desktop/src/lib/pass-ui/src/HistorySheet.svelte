@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Item } from '@orden/pass/types'
   import { loadedFor, localDate } from '../../platform/src/api'
-  import { message, prompt } from '../../ui-kit/src/api'
+  import { message } from '../../ui-kit/src/api'
   import { Sheet } from '../../ui-controls/src/api'
-  import { mayEditItem, pass, type PassUi } from '../../pass-sync/src/api'
+  import { mayEditItem, pass, type PassUi, sure } from '../../pass-sync/src/api'
 
   const { ui }: { ui: PassUi } = $props()
   const asked = $derived(ui.asked('history'))
@@ -31,14 +31,12 @@
   async function cleared() {
     const at = read.now
     if (!at) return
-    const sure = await prompt.confirm({
-      until: pass.opened,
+    const agreed = await sure({
       title: 'Clear the history?',
       detail: 'The older versions are deleted for good.',
       confirmLabel: 'Clear history',
-      danger: true,
     })
-    if (!sure) return
+    if (!agreed) return
     try {
       await pass.clearHistory(at.of)
       at.value = { versions: [], wrong: '' }

@@ -1,12 +1,13 @@
 import type { Flag } from '@orden/pass/monitor'
 import type { Content, Item } from '@orden/pass/types'
-import { prompt, reloading } from '../../ui-kit/src/api'
+import { reloading } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Picked } from './attachments'
 import type { Scope } from './list'
 import { newId } from './rows'
 import { mayEditItem } from './share-rules'
 import { pass, type Sealer } from './store.svelte'
+import { sure } from './sure'
 import { type Page, type PassView, type SettingsTab, viewIn, writeView } from './view'
 
 export type Column = 'side' | 'list' | 'item'
@@ -90,13 +91,11 @@ export class PassUi {
     await this.opening
     if (this.sealed) return false
     if (this.unsaved) {
-      const sure = await prompt.confirm({
-        until: pass.opened,
+      const agreed = await sure({
         title: 'Discard your changes?',
         confirmLabel: 'Discard',
-        danger: true,
       })
-      if (!sure) return false
+      if (!agreed) return false
     }
     this.editing = null
     this.dirty = false

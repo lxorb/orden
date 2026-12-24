@@ -1,11 +1,10 @@
 import type { Keyring } from '@orden/pass/keyring'
-import { isFields, jsonIn } from '@orden/pass/shape'
+import { isFields } from '@orden/pass/shape'
 import type { Accepted, Changes, ItemPage, ItemRow, KeyProof } from '@orden/pass/wire'
 import { changesIn, itemPageIn } from '@orden/pass/wire'
 
 export type Method = 'GET' | 'PUT' | 'POST' | 'DELETE'
 export type PassCall = (path: string, method?: Method, body?: unknown) => Promise<unknown>
-export type Fetcher = (request: Request) => Promise<Response>
 export const STALE = 'stale'
 export const ROTATED = 'the vault has a newer key'
 export const NO_SUCH_ITEM = 'no such item'
@@ -59,25 +58,6 @@ function landedIn(value: unknown): Landed {
 function withFrom(path: string, from: string | null): string {
   if (!from) return path
   return `${path}${path.includes('?') ? '&' : '?'}from=${encodeURIComponent(from)}`
-}
-export function fetchCall(fetcher: Fetcher, base: string, token: string): PassCall {
-  return async (path, method, body) => {
-    const headers: Record<string, string> = { authorization: `Bearer ${token}` }
-    if (body !== undefined) headers['content-type'] = 'application/json'
-    const response = await fetcher(
-      new Request(`${base}${path}`, {
-        method: method ?? (body === undefined ? 'GET' : 'POST'),
-        headers,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-    )
-    const parsed = jsonIn(await response.text())
-    if (!response.ok) {
-      const said = errorOf(parsed) || `request failed (${String(response.status)})`
-      throw new Refused(response.status, said, parsed)
-    }
-    return parsed
-  }
 }
 export class PassApi {
   constructor(

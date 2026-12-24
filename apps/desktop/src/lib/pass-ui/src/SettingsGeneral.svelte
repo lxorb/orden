@@ -2,7 +2,7 @@
   import { hostOf } from '@orden/pass/urls'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { Select } from '../../ui-controls/src/api'
-  import Glyph from './Glyph.svelte'
+  import Act from './Act.svelte'
   import { mayEdit, pauseWord, type Paused, PAUSES, pass } from '../../pass-sync/src/api'
   import SwitchRow from './SwitchRow.svelte'
 
@@ -65,15 +65,7 @@
     <div class="site">
       <div class="site-head">
         <span class="host">{site}</span>
-        <button
-          class="orden-glyph"
-          type="button"
-          aria-label="Remove {site}"
-          title="Remove {site}"
-          onclick={() => unpaused(site)}
-        >
-          <Glyph icon={X} />
-        </button>
+        <Act icon={X} label="Remove {site}" onclick={() => unpaused(site)} />
       </div>
       <div class="pauses">
         {#each PAUSES as pause (pause)}

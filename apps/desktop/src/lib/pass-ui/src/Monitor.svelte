@@ -14,6 +14,7 @@
   import { fetcher, flagName, orSaid, pass, type PassUi } from '../../pass-sync/src/api'
   import { arrived } from './arrived'
   import Glyph from './Glyph.svelte'
+  import { secret } from './secret'
 
   const { ui }: { ui: PassUi } = $props()
   const found = $derived(report(pass.items, ui.compromised))
@@ -173,14 +174,7 @@
           keepKey(typedKey.trim())
         }}
       >
-        <input
-          class="orden-field is-value"
-          type="password"
-          autocomplete="off"
-          placeholder="API key"
-          aria-label="API key"
-          bind:value={typedKey}
-        />
+        <input {...secret('API key', 'off')} bind:value={typedKey} />
         <button class="orden-button" type="submit" disabled={!typedKey.trim()}>Save</button>
       </form>
     {:else if key !== ''}

@@ -6,6 +6,7 @@
   import { readableSize } from '../../accounts/src/api'
   import { chooseFiles } from '../../ui-controls/src/api'
   import { newId, type Picked } from '../../pass-sync/src/api'
+  import Act from './Act.svelte'
   import Glyph from './Glyph.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the lists are bindable, and a $props() pattern cannot be split */
@@ -55,18 +56,15 @@
     <Glyph icon={Paperclip} />
     <span class="name">{name}</span>
     <span class="meta">{readableSize(size)}</span>
-    <button
-      class="orden-glyph"
-      type="button"
-      aria-label="Remove {name}"
+    <Act
+      icon={X}
+      label="Remove {name}"
       title="Remove"
       onclick={() => {
         remove()
         oninput()
       }}
-    >
-      <Glyph icon={X} />
-    </button>
+    />
   </div>
 {/snippet}
 

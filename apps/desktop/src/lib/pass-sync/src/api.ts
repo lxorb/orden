@@ -36,6 +36,7 @@ export { CLIPBOARD_CLEAR, type ClipboardClear, type Paused, PAUSES, RELOCK_AFTER
 export { hidesPasswords, INVITED_ROLES, mayEdit, mayEditItem, mayHandOn, mayManage } from './share-rules'
 export { emailOf, type InvitedRole } from './share'
 export { type LockWay, pass, type Unlock } from './store.svelte'
+export { sure } from './sure'
 export { passSync, startPassSync } from './syncing.svelte'
 export { type Editing, PassUi } from './ui.svelte'
 export { folderEntries, vaultEntries } from './vault-menu'
@@ -45,6 +46,7 @@ export {
   brandLabel,
   clearWord,
   colorName,
+  counted,
   expiresIn,
   fieldKindLabel,
   filterName,

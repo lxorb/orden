@@ -2,7 +2,8 @@
   import { guessSource, type Imported, SOURCES, type SourceId } from '@orden/pass/import/index'
   import { message } from '../../ui-kit/src/api'
   import { chooseFiles, Select } from '../../ui-controls/src/api'
-  import { importedFrom, isSealed, kindsOf, markOf, mayManage, stepsOf, pass } from '../../pass-sync/src/api'
+  import { counted, importedFrom, isSealed, kindsOf, markOf, mayManage, stepsOf, pass } from '../../pass-sync/src/api'
+  import { secret } from './secret'
 
   let source = $state<SourceId>('proton')
   let asked = $state(false)
@@ -18,21 +19,24 @@
   function pick(id: SourceId) {
     source = id
     asked = true
+    latest++
+    passphrase = ''
+    took(null)
+    choose()
+  }
+  function took(next: typeof file) {
+    file = next
+    busy = false
     imported = null
     done = null
     wrong = ''
-    file = null
-    busy = false
-    latest++
-    passphrase = ''
-    choose()
   }
   function choose() {
     const accept = SOURCES.find((one) => one.id === source)?.accept.join(',')
     void chooseFiles(accept ? { accept } : {}).then((files) => chosen(files[0]))
   }
   const sealed = $derived(file !== null && isSealed(source, file.bytes))
-  const counted = $derived(imported?.vaults.reduce((sum, one) => sum + one.items.length, 0) ?? 0)
+  const ready = $derived(imported?.vaults.reduce((sum, one) => sum + one.items.length, 0) ?? 0)
   async function chosen(picked: File | undefined) {
     if (!picked) return
     const turn = ++latest
@@ -40,11 +44,7 @@
     if (turn !== latest) return
     const guessed = guessSource(picked.name, new TextDecoder().decode(bytes.slice(0, 4096)))
     if (guessed) source = guessed
-    file = { name: picked.name, bytes }
-    busy = false
-    imported = null
-    done = null
-    wrong = ''
+    took({ name: picked.name, bytes })
     if (!isSealed(source, bytes)) await read()
   }
   async function read() {
@@ -128,14 +128,7 @@
       }}
     >
       <span class="name">Passphrase</span>
-      <input
-        class="orden-field is-value"
-        type="password"
-        autocomplete="off"
-        placeholder="Passphrase"
-        aria-label="Passphrase"
-        bind:value={passphrase}
-      />
+      <input {...secret('Passphrase', 'off')} bind:value={passphrase} />
       <button class="orden-chip" type="submit" disabled={busy || passphrase === ''}>Open</button>
     </form>
   {/if}
@@ -149,13 +142,11 @@
     {#each imported.vaults as vault, index (index)}
       <div class="orden-setting">
         <span class="name">{vault.name}</span>
-        <span class="text meta orden-quiet">{vault.items.length === 1 ? '1 item' : `${vault.items.length} items`}</span>
+        <span class="text meta orden-quiet">{counted(vault.items.length, 'item')}</span>
       </div>
     {/each}
     {#if imported.skipped.length}
-      <p class="meta orden-quiet">
-        {imported.skipped.length === 1 ? '1 item cannot be read' : `${imported.skipped.length} items cannot be read`}
-      </p>
+      <p class="meta orden-quiet">{counted(imported.skipped.length, 'item')} cannot be read</p>
     {/if}
     <div class="orden-setting">
       <span class="name">Into</span>
@@ -170,8 +161,8 @@
       />
     </div>
     <div class="buttons">
-      <button class="orden-button" type="button" disabled={busy || counted === 0} onclick={() => void brought()}>
-        {counted === 1 ? 'Import 1 item' : `Import ${counted} items`}
+      <button class="orden-button" type="button" disabled={busy || ready === 0} onclick={() => void brought()}>
+        Import {counted(ready, 'item')}
       </button>
     </div>
   </div>
@@ -179,9 +170,7 @@
 
 {#if done}
   <div class="card padded report" role="status">
-    <p class="added">
-      {done.added === 1 ? '1 item imported' : `${done.added} items imported`}
-    </p>
+    <p class="added">{counted(done.added, 'item')} imported</p>
     {#each done.skipped as one, index (index)}
       <p class="meta orden-quiet">{one.title || 'Untitled'}: {one.reason}</p>
     {/each}

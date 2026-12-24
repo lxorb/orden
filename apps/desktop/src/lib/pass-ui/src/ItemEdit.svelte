@@ -3,7 +3,7 @@
   import type { Alias, Card, Content, Custom, FieldKind, Identity, Login, SshKey, Wifi } from '@orden/pass/types'
   import { normalizeUrl } from '@orden/pass/urls'
   import { onMount, untrack } from 'svelte'
-  import { Cross, viewport } from '../../ui-kit/src/api'
+  import { viewport } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import {
     type AliasAsk,
@@ -29,6 +29,7 @@
   import IdentityEdit from './IdentityEdit.svelte'
   import LoginEdit from './LoginEdit.svelte'
   import OtherEdit from './OtherEdit.svelte'
+  import Shed from './Shed.svelte'
 
   const { ui }: { ui: PassUi } = $props()
   const source: Editing = untrack(() => ui.editing) ?? { id: '', content: blank('note'), vault: '', folder: null }
@@ -128,9 +129,7 @@
   {onkeydown}
 >
   <div class="head">
-    <button type="button" class="orden-glyph" aria-label="Cancel" title="Cancel" onclick={cancel}>
-      <Cross />
-    </button>
+    <Shed label="Cancel" onclick={cancel} />
     <h2 class="heading orden-title orden-one-line">{isNew ? 'New item' : 'Edit item'}</h2>
     <div class="place">
       <Select
@@ -238,11 +237,6 @@
   }
   .save {
     flex: none;
-  }
-  .orden-glyph :global(.orden-cross) {
-    width: var(--icon-lg);
-    height: var(--icon-lg);
-    stroke-width: 1.5;
   }
   .body {
     flex: 1;

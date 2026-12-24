@@ -6,6 +6,7 @@
   import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import Glyph from './Glyph.svelte'
+  import { secret } from './secret'
 
   const NAMES: Record<AliasService, string> = { simplelogin: 'SimpleLogin', addy: 'addy.io' }
   let account = $state.raw<AliasAccount | null>(null)
@@ -106,14 +107,7 @@
       />
     </div>
     <div class="key">
-      <input
-        class="orden-field is-value"
-        type="password"
-        autocomplete="off"
-        placeholder="API key"
-        aria-label="API key"
-        bind:value={key}
-      />
+      <input {...secret('API key', 'off')} bind:value={key} />
       <button
         class="orden-chip"
         type="button"

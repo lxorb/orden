@@ -205,7 +205,7 @@ const ONLY_IN: Law[] = [
   },
   {
     law: 'an arrow that goes back is BackButton, which closes on the Back of a phone; the rest step through a history or open the vaults',
-    pattern: /aria-label=(?:\{?["'`])(?:Go )?[Bb]ack["'`]/,
+    pattern: /label=(?:\{?["'`])(?:Go )?[Bb]ack["'`]/,
     only: [
       'lib/explorer/src/ExplorerBar.svelte',
       'lib/pass-ui/src/PassList.svelte',

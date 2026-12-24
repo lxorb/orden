@@ -17,9 +17,10 @@
     type Person,
     roleName,
     stateName,
+    sure as asks,
   } from '../../pass-sync/src/api'
   import { Doing } from './doing.svelte'
-  import Glyph from './Glyph.svelte'
+  import Act from './Act.svelte'
   import SwitchRow from './SwitchRow.svelte'
   import VaultMark from './VaultMark.svelte'
 
@@ -137,14 +138,12 @@
   }
   async function removed(member: Member) {
     const here = now
-    const sure = await prompt.confirm({
-      until: pass.opened,
+    const agreed = await asks({
       title: `Remove ${nameOf(member)}?`,
       detail: 'The vault gets a new key. What they kept from before stays readable to them.',
       confirmLabel: 'Remove',
-      danger: true,
     })
-    if (sure) await acted(here, (id) => pass.removeMember(id, member.email), 'They could not be removed.')
+    if (agreed) await acted(here, (id) => pass.removeMember(id, member.email), 'They could not be removed.')
   }
   async function shownCode(member: Member) {
     const here = now
@@ -168,26 +167,24 @@
     })
     if (!to) return
     const heir = heirs.find((one) => one.email === to)
-    const sure = await prompt.confirm({
-      until: pass.opened,
+    const agreed = await asks({
       title: `Make ${heir ? nameOf(heir) : to} the owner?`,
       detail: 'You stay a manager of the vault.',
       confirmLabel: 'Transfer',
+      danger: false,
     })
-    if (sure) await acted(here, (id) => pass.transfer(id, to), 'The vault could not be handed on.')
+    if (agreed) await acted(here, (id) => pass.transfer(id, to), 'The vault could not be handed on.')
   }
   async function left() {
     if (!vault) return
     const { id } = vault
     const sheet = asked
-    const sure = await prompt.confirm({
-      until: pass.opened,
+    const agreed = await asks({
       title: `Leave ${vault.name}?`,
       detail: 'Its items leave this device. Somebody who manages it can invite you again.',
       confirmLabel: 'Leave',
-      danger: true,
     })
-    if (!sure) return
+    if (!agreed) return
     await doing.run(async () => {
       await pass.leave(id)
       ui.shut(sheet)
@@ -301,16 +298,12 @@
                 >
               {/if}
               {#if changeable(member)}
-                <button
-                  class="orden-glyph"
-                  type="button"
+                <Act
+                  icon={UserMinus}
+                  label="Remove {nameOf(member)}"
                   disabled={doing.busy}
-                  aria-label="Remove {nameOf(member)}"
-                  title="Remove {nameOf(member)}"
                   onclick={() => void removed(member)}
-                >
-                  <Glyph icon={UserMinus} />
-                </button>
+                />
               {/if}
             </div>
             {#if member.email in now.codes}
