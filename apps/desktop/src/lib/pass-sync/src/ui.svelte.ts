@@ -4,6 +4,7 @@ import { prompt, reloading } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Picked } from './attachments'
 import type { Scope } from './list'
+import { newId } from './rows'
 import { mayEditItem } from './share-rules'
 import { pass, type Sealer } from './store.svelte'
 import { type Page, type PassView, type SettingsTab, viewIn, writeView } from './view'
@@ -15,7 +16,8 @@ interface Written {
   folder: string | null
 }
 export interface Editing extends Written {
-  id: string | null
+  id: string
+  fresh?: true
   typed?: Written & { adding: Picked[]; removing: string[] }
 }
 export type PassSheet =
@@ -132,7 +134,8 @@ export class PassUi {
     const { scope } = this.view
     const shown = scope.kind === 'vault' ? scope : { vault: null, folder: null }
     const vault = pass.vaultForNew(shown.vault)
-    this.begin({ id: null, content, vault, folder: vault === shown.vault ? shown.folder : null })
+    const folder = vault === shown.vault ? shown.folder : null
+    this.begin({ id: newId(), fresh: true, content, vault, folder })
   }
   async edit(id: string): Promise<void> {
     const item = pass.items.find((one) => one.id === id)
