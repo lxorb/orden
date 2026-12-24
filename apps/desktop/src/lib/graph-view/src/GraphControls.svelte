@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { layer, Twist } from '../../ui-kit/src/api'
+  import { layer, prompt, Twist } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import {
     DEEPEST,
@@ -50,27 +50,15 @@
       () => [corner],
     ),
   )
-  function addGroup() {
-    const held = settings.groups
-    const colour = (held.length % MOST_GROUPS) + 1
-    kept.set({ groups: [...held, { query: '', colour }] })
-  }
+  const colourAfter = (colour: number) => (colour % MOST_GROUPS) + 1
   function setGroup(index: number, change: { query?: string; colour?: number }) {
     kept.set({
       groups: settings.groups.map((group, one) => (one === index ? { ...group, ...change } : group)),
     })
   }
-  function dropGroup(index: number) {
-    kept.set({ groups: settings.groups.filter((_one, at) => at !== index) })
-  }
-  function nextColour(index: number, colour: number) {
-    setGroup(index, { colour: (colour % MOST_GROUPS) + 1 })
-  }
   async function keepView() {
-    const { prompt } = await import('../../ui-kit/src/api')
     const name = await prompt.ask({ title: 'Add view to Essentials', confirmLabel: 'Keep' })
-    if (!name) return
-    workspace.bookmarks.toggle(workspace.bookmarks.forGraph(name, settings))
+    if (name) workspace.bookmarks.toggle(workspace.bookmarks.forGraph(name, settings))
   }
 </script>
 
@@ -126,7 +114,7 @@
             style:--swatch="var(--canvas-{group.colour})"
             title="Colour {String(group.colour)}"
             aria-label="Colour {String(group.colour)}"
-            onclick={() => nextColour(index, group.colour)}
+            onclick={() => setGroup(index, { colour: colourAfter(group.colour) })}
           ></button>
 
           <input
@@ -141,14 +129,23 @@
             oninput={(event) => setGroup(index, { query: event.currentTarget.value })}
           />
 
-          <button class="drop" title="Remove" aria-label="Remove" onclick={() => dropGroup(index)}>
+          <button
+            class="drop"
+            title="Remove"
+            aria-label="Remove"
+            onclick={() => kept.set({ groups: settings.groups.filter((one) => one !== group) })}
+          >
             <svg viewBox="0 0 13 13"><path d={DROP_MARK} /></svg>
           </button>
         </div>
       {/each}
 
       {#if settings.groups.length < MOST_GROUPS}
-        <button class="orden-row" onclick={addGroup}>
+        <button
+          class="orden-row"
+          onclick={() =>
+            kept.set({ groups: [...settings.groups, { query: '', colour: colourAfter(settings.groups.length) }] })}
+        >
           <svg class="orden-row-mark" viewBox="0 0 13 13"><path d={ADD_MARK} /></svg>
           <span class="orden-row-label">Colour a group</span>
         </button>
