@@ -283,7 +283,7 @@ class Pages {
   }
   show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
     const done = this.showing(tabId, url, { ...over, pane })
-    if (over.cut || over.dimmed || !this.held.get(tabId)?.live) return done
+    if (!this.held.get(tabId)?.live) return done
     const one = { pane, done }
     this.arriving.add(one)
     void done.finally(() => this.arriving.delete(one))
@@ -307,7 +307,7 @@ class Pages {
     if (!page.live) return this.build(tabId, page)
     await this.thaw(tabId)
     await this.settle(tabId, page)
-    if (page.veil === 'asked') await this.veiled(tabId, page)
+    if (page.veil === 'asked') unawaited(this.veiled(tabId, page))
   }
   private async veiled(tabId: string, page: Page): Promise<void> {
     await this.shoot(tabId)

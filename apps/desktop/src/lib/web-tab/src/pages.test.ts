@@ -340,6 +340,7 @@ describe('a page under something', () => {
     await settle()
     const later = vi.spyOn(globalThis, 'setTimeout')
     await pages.show('a', SITE, PANE, SCRIM)
+    await settle()
     const rests = later.mock.calls.filter(([, wait]) => wait === 30_000)
     later.mockRestore()
     expect(last('web_place')).toMatchObject({ visible: true, cut: ALL })
@@ -1301,8 +1302,7 @@ describe('a page something comes over', () => {
     photographing = new Promise<void>((go) => (landed = go))
     photo = 'data:image/png;base64,now'
     calls.length = 0
-    void pages.show('a', SITE, PANE, over)
-    await settle()
+    await pages.show('a', SITE, PANE, over)
     return landed
   }
   test('stays in front until a picture of it as it is now stands in its place, and is moved, never hidden', async () => {
