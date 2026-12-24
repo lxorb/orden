@@ -19,7 +19,7 @@
   "apps/desktop/src-tauri/crates/crashes/src/crashes/freeze.rs": 1,
   "apps/desktop/src-tauri/crates/crashes/src/crashes/report.rs": 1,
   "apps/desktop/src-tauri/crates/crashes/src/crashes/stacks.rs": 1,
-  "apps/desktop/src-tauri/crates/crashes/src/crashes/stacks/unix.rs": 1,
+  "apps/desktop/src-tauri/crates/crashes/src/crashes/stacks/linux.rs": 1,
   "apps/desktop/src-tauri/crates/crashes/src/stall.rs": 4,
   "apps/desktop/src-tauri/crates/dictation/src/dictation.rs": 1,
   "apps/desktop/src-tauri/crates/documents/src/pdf.rs": 1,

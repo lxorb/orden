@@ -2,13 +2,19 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
 pub mod win;
 
-#[cfg(unix)]
-use unix as here_on;
+#[cfg(target_os = "linux")]
+use linux as here_on;
+#[cfg(target_os = "macos")]
+use mac as here_on;
 #[cfg(windows)]
 use win as here_on;
 
