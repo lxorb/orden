@@ -75,6 +75,16 @@ const LAWS = {
       "TSAsExpression CallExpression[callee.name='from'][arguments.0.type='Literal']": "held(from('web') as Web)",
     },
   },
+  'top-await': {
+    files: [DESKTOP, 'packages/*/src/**/*.{ts,svelte}'],
+    ignores: [...TESTS, '**/*.drive.ts', 'apps/desktop/src/*.ts'],
+    message:
+      'Import what the file needs: when what it awaits at its top fails to load once, every later import of the file fails until a reload. A module that startup evaluates offers the rest in src/late.ts.',
+    broken: {
+      'AwaitExpression:not(:function AwaitExpression)': "const { late } = await import('./late')",
+      'ForOfStatement[await=true]:not(:function ForOfStatement)': 'for await (const one of all) one()',
+    },
+  },
   'read-by-path': {
     files: TESTS,
     message:
