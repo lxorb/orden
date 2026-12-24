@@ -146,3 +146,15 @@ test('the caret follows its whole row, not another row that shares the cell', as
     ['', '1xy', '2', ''],
   ])
 })
+test('what is typed into the first of two equal tables stays in it, after the first was pasted above the other', () => {
+  const view = createEditor({ parent: document.body, doc: TABLE, selection: { anchor: 0 } })
+  open.push(view)
+  forceParsing(view, TABLE.length, 10_000)
+  const at = TABLE.indexOf('|')
+  view.dispatch({ changes: { from: at, insert: `\n\n${TABLE.slice(at, -5)}\n\n` } })
+  expect(view.dom.querySelectorAll('.orden-table-wrap')).toHaveLength(2)
+  typed(cellAt(view, 0, 0), 'Ann')
+  flushTableEdits()
+  const lines = view.state.doc.toString().split('\n')
+  expect(lines.flatMap((line, at) => (line.includes('Ann') ? [at] : []))).toEqual([6])
+})

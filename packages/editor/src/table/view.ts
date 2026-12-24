@@ -232,6 +232,10 @@ export class TableView {
   get length(): number {
     return this.source.length
   }
+  settle() {
+    const { editor, dom } = this
+    if (editor.contentDOM.contains(dom)) this.start = editor.state.doc.lineAt(editor.posAtDOM(dom)).from
+  }
   track(changes: ChangeSet, doc: Text) {
     const { start } = this
     if (start === null) return
