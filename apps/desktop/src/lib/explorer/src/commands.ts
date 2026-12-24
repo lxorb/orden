@@ -49,17 +49,19 @@ const hearers = new Set<(folders: readonly string[]) => void>()
 const hearChanges = hearing('explorer://changed', ({ folders }) => {
   for (const hear of hearers) hear(folders)
 })
-export function watchFolder(folder: string, changed: () => void): () => void {
+const ANY = ''
+export function watchFolder(folder: string, changed: () => void, at = folder): () => void {
   const hear = (folders: readonly string[]) => {
-    if (folders.some((one) => samePath(one, folder))) changed()
+    if (folders.some((one) => one === ANY || samePath(one, folder))) changed()
   }
   hearers.add(hear)
   const watched = hearChanges()
-    .then(() => hearers.has(hear) && invoke<undefined>('explorer_watch', { folder }).then(() => true))
+    .then(() => hearers.has(hear) && invoke<undefined>('explorer_watch', { folder: at }).then(() => true))
     .catch(() => false)
+  void watched.then((on) => on && hearers.has(hear) && changed())
   return () => {
     hearers.delete(hear)
-    void watched.then((on) => on && invoke<undefined>('explorer_unwatch', { folder }))
+    void watched.then((on) => on && invoke<undefined>('explorer_unwatch', { folder: at }))
   }
 }
 export interface Pair {
