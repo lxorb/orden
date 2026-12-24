@@ -2,6 +2,7 @@
   import type { Property } from '@orden/markdown/properties'
   import { Cross } from '../../ui-kit/src/api'
   import { DateField, Select, TimeField } from '../../ui-controls/src/api'
+  import { wordChoices } from './words'
 
   const {
     property,
@@ -87,9 +88,7 @@
     <Select
       label={property.key}
       value={property.value}
-      options={(choices.includes(property.value) || !property.value ? choices : [property.value, ...choices]).map(
-        (one) => ({ value: one, label: one }),
-      )}
+      options={wordChoices(choices, property.value)}
       {autofocus}
       onchange={(next: string) => onwrite(next || null)}
     />

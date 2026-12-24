@@ -2,8 +2,9 @@
   import { type Automation, type Base, held, readAutomations, withAutomations } from '@orden/bases'
   import { Select } from '../../ui-controls/src/api'
   import { noteKeys } from './columns'
-  import { edited } from './edit'
+  import { type Changes, edited, having } from './edit'
   import type { Kit } from './kit'
+  import { wordChoices } from './words'
   import Adder from './Adder.svelte'
   import Remove from './Remove.svelte'
 
@@ -18,17 +19,12 @@
   const change = (at: number, next: Automation | null) => kit.changeBase(replaced, automations, at, next)
   const added = (base: Base) =>
     withAutomations(base, [...readAutomations(base), { when: { added: true }, set: {}, kept: {} }])
-  function said(automation: Automation, key: 'move' | 'notify', words: string): Automation {
-    const next = { ...automation }
-    if (words.trim()) next[key] = words.trim()
-    else Reflect.deleteProperty(next, key)
-    return next
-  }
 </script>
 
 {#each automations as automation, at (at)}
   {@const when = automation.when}
   {@const sets = Object.entries(automation.set)}
+  {@const put = (next: Changes<Automation>) => change(at, having(automation, next))}
   <div class="automation" class:off={automation.off}>
     <div class="row">
       <button
@@ -37,22 +33,14 @@
         role="switch"
         aria-checked={!automation.off}
         aria-label="On"
-        onclick={() => {
-          const next = { ...automation }
-          if (automation.off) Reflect.deleteProperty(next, 'off')
-          else next.off = true
-          change(at, next)
-        }}><span class="orden-switch" class:on={!automation.off} aria-hidden="true"></span></button
+        onclick={() => put({ off: automation.off ? undefined : true })}
+        ><span class="orden-switch" class:on={!automation.off} aria-hidden="true"></span></button
       >
       <Select
         label="Automations"
         value={'added' in when ? ADDED : when.property}
-        options={[{ value: ADDED, label: 'Row added' }, ...keys.map((one) => ({ value: one, label: one }))]}
-        onchange={(next: string) =>
-          change(at, {
-            ...automation,
-            when: next === ADDED ? { added: true } : { property: next },
-          })}
+        options={[{ value: ADDED, label: 'Row added' }, ...wordChoices(keys)]}
+        onchange={(next: string) => put({ when: next === ADDED ? { added: true } : { property: next } })}
       />
       {#if 'property' in when}
         <input
@@ -62,10 +50,7 @@
           placeholder="="
           onchange={(event) => {
             const is = event.currentTarget.value.trim()
-            change(at, {
-              ...automation,
-              when: is ? { property: when.property, is } : { property: when.property },
-            })
+            put({ when: is ? { property: when.property, is } : { property: when.property } })
           }}
         />
       {:else}
@@ -80,33 +65,17 @@
         <Select
           label="Property"
           value={key}
-          options={(keys.includes(key) ? free(automation, key) : [key, ...free(automation)]).map((one) => ({
-            value: one,
-            label: one,
-          }))}
+          options={wordChoices(free(automation, key), key)}
           onchange={(next: string) =>
-            change(at, {
-              ...automation,
-              set: Object.fromEntries(sets.map(([k, v]) => (k === key ? [next, v] : [k, v]))),
-            })}
+            put({ set: Object.fromEntries(sets.map(([k, v]) => (k === key ? [next, v] : [k, v]))) })}
         />
         <input
           class="orden-field"
           {value}
           aria-label="Value"
-          onchange={(event) =>
-            change(at, {
-              ...automation,
-              set: { ...automation.set, [key]: event.currentTarget.value },
-            })}
+          onchange={(event) => put({ set: { ...automation.set, [key]: event.currentTarget.value } })}
         />
-        <Remove
-          onclick={() =>
-            change(at, {
-              ...automation,
-              set: Object.fromEntries(sets.filter(([k]) => k !== key)),
-            })}
-        />
+        <Remove onclick={() => put({ set: Object.fromEntries(sets.filter(([k]) => k !== key)) })} />
       </div>
     {/each}
     <div class="row then">
@@ -115,7 +84,7 @@
         label="Add"
         onclick={() => {
           const key = free(automation)[0] ?? 'status'
-          change(at, { ...automation, set: { ...automation.set, [key]: held(automation.set, key) ?? '' } })
+          put({ set: { ...automation.set, [key]: held(automation.set, key) ?? '' } })
         }}
       />
     </div>
@@ -126,14 +95,14 @@
         value={automation.move ?? ''}
         aria-label="Move to"
         placeholder="Move to"
-        onchange={(event) => change(at, said(automation, 'move', event.currentTarget.value))}
+        onchange={(event) => put({ move: event.currentTarget.value.trim() || undefined })}
       />
       <input
         class="orden-field"
         value={automation.notify ?? ''}
         aria-label="Notifications"
         placeholder="Notifications"
-        onchange={(event) => change(at, said(automation, 'notify', event.currentTarget.value))}
+        onchange={(event) => put({ notify: event.currentTarget.value.trim() || undefined })}
       />
     </div>
   </div>
