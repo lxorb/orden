@@ -10,6 +10,11 @@
 
   const SETTLE = 250
   const FILLED = '${title}, ${date} and ${year} are filled in.'
+  const FIELDS = [
+    { key: 'margin', label: 'Margin', placeholder: DEFAULT_PAGE_SETUP.margin, filled: false },
+    { key: 'header', label: 'Header', placeholder: '${title}', filled: true },
+    { key: 'footer', label: 'Footer', placeholder: '${date}', filled: true },
+  ] as const
   const PAPERS = PAPER_SIZES.map((size) => ({ value: size, label: size }))
   const TURNS: { value: PageSetup['orientation']; label: string }[] = [
     { value: 'portrait', label: 'Portrait' },
@@ -105,45 +110,23 @@
           />
         </div>
       </div>
-      <label class="orden-setting">
-        <span class="name">Margin</span>
-        <input
-          class="orden-field is-value"
-          type="text"
-          value={choices.page.margin}
-          placeholder={DEFAULT_PAGE_SETUP.margin}
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-          oninput={(event) => choices.setPage({ margin: event.currentTarget.value })}
-        />
-      </label>
-      <label class="orden-setting">
-        <span class="name"><span class="what">Header<Hint text={FILLED} /></span></span>
-        <input
-          class="orden-field is-value"
-          type="text"
-          value={choices.page.header}
-          placeholder={'${title}'}
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-          oninput={(event) => choices.setPage({ header: event.currentTarget.value })}
-        />
-      </label>
-      <label class="orden-setting">
-        <span class="name"><span class="what">Footer<Hint text={FILLED} /></span></span>
-        <input
-          class="orden-field is-value"
-          type="text"
-          value={choices.page.footer}
-          placeholder={'${date}'}
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-          oninput={(event) => choices.setPage({ footer: event.currentTarget.value })}
-        />
-      </label>
+      {#each FIELDS as { key, label, placeholder, filled } (key)}
+        <label class="orden-setting">
+          <span class="name">
+            {#if filled}<span class="what">{label}<Hint text={FILLED} /></span>{:else}{label}{/if}
+          </span>
+          <input
+            class="orden-field is-value"
+            type="text"
+            value={choices.page[key]}
+            {placeholder}
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            oninput={(event) => choices.setPage({ [key]: event.currentTarget.value })}
+          />
+        </label>
+      {/each}
       <div class="orden-setting">
         <span class="name">Appearance</span>
         <div class="orden-setting-value">

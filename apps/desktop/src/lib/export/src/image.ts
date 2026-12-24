@@ -53,14 +53,8 @@ async function measured(html: string, width: number): Promise<Size> {
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:100px;border:0;visibility:hidden;`
   try {
-    await new Promise<void>((resolve) => {
-      frame.addEventListener(
-        'load',
-        () => {
-          resolve()
-        },
-        { once: true },
-      )
+    await new Promise((resolve) => {
+      frame.addEventListener('load', resolve, { once: true })
       frame.srcdoc = html
       document.body.append(frame)
     })
@@ -99,15 +93,7 @@ interface Paper {
 async function bytesOf(canvas: HTMLCanvasElement, mime: string, quality: number | undefined): Promise<Uint8Array> {
   let picture: Blob | null
   try {
-    picture = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(
-        (made) => {
-          resolve(made)
-        },
-        mime,
-        quality,
-      )
-    })
+    picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, quality))
   } catch (error) {
     throw new Error(
       'The note could not be saved as a picture, because something in it was loaded from outside the document.',
