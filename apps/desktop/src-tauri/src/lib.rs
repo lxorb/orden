@@ -63,8 +63,6 @@ macro_rules! commands {
             orden_documents::assets::read_file,
             orden_documents::assets::save_asset,
             orden_documents::work_pictures::agent_work_picture,
-            orden_notes::highlights::read_highlights,
-            orden_notes::highlights::write_highlights,
             orden_notes::papers::read_paper_text,
             orden_notes::papers::write_paper_text,
             orden_notes::papers::list_paper_texts,
@@ -917,7 +915,7 @@ mod tests {
 }
 #[cfg(test)]
 mod space_locks {
-    const WRITE_A_SPACE: [&str; 23] = [
+    const WRITE_A_SPACE: [&str; 22] = [
         "write_note",
         "write_bytes",
         "delete_note",
@@ -933,7 +931,6 @@ mod space_locks {
         "restore_trash",
         "purge_trash",
         "purge_trash_older_than",
-        "write_highlights",
         "save_asset",
         "rename_space",
         "print_pdf",
@@ -942,14 +939,13 @@ mod space_locks {
         "space_scan",
         "working_scan",
     ];
-    const READ_A_SPACE: [&str; 27] = [
+    const READ_A_SPACE: [&str; 26] = [
         "held_at",
         "read_asset",
         "same_pdf",
         "import_document",
         "explorer_list",
         "explorer_places",
-        "read_highlights",
         "file_stamp",
         "file_there",
         "note_evicted",

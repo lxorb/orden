@@ -235,7 +235,7 @@ describe('a file carried in from a folder', () => {
         await call('rename_note', { from: `${way[at] ?? ''}/${name}`, to: `${to}/${name}` })
       for (const name of Object.keys(all))
         expect(await call('file_there', { path: `${way[at] ?? ''}/${name}` })).toBe(false)
-      expect(await call('read_highlights', { path: `${to}/Paper.pdf` })).toBe(at === 2 ? null : '[]')
+      expect(await call('file_there', { path: `${to}/Paper.pdf.highlights.json` })).toBe(true)
     }
     expect(disk.files.get('/spaces/Disk/Paper.pdf')).toEqual(latin)
     expect(disk.files.get('/spaces/Disk/Old.md')).toEqual(latin)

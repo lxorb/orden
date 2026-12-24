@@ -494,17 +494,6 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const file = basename(target)
     return relative ? `${relative}/${file}` : file
   },
-  async read_highlights({ path }) {
-    aPdf(path)
-    const row = await rowAt(sidecarOf(path))
-    if (row && !('content' in row)) throw new Error(`the highlights of ${path} are not words`)
-    return row ? unmarked(row.content) : ''
-  },
-  async write_highlights({ path, content }) {
-    aPdf(path)
-    if (content) await rowsAt(path).write(sidecarOf(path), { content })
-    else await rowsAt(path).drop(sidecarOf(path), [])
-  },
   read_paper_text: ({ path }) => readPaperText(path),
   write_paper_text: ({ path, content }) => writePaperText(path, content),
   list_paper_texts: async () => (await paperRecords()).map(({ path, size }) => ({ path, size })),

@@ -59,7 +59,7 @@ const listening = () =>
       return Promise.resolve()
     },
   })
-test('the module stands on its own reads the index, the documents, the platform and the sidecar name through their apis only', () => {
+test('the module stands on its own reads the index, the documents and the platform through their apis only', () => {
   const text = readFileSync(join(import.meta.dirname, '../src/api.ts'), 'utf8')
   expect([...new Set([...text.matchAll(/from '([^']*)'/g)].map((found) => found[1]))].sort()).toEqual([
     '../../documents/src/api',
@@ -68,10 +68,9 @@ test('the module stands on its own reads the index, the documents, the platform 
     '../../platform/src/api',
     './change-text',
     '@orden/contracts',
-    '@orden/markdown/links',
   ])
 })
-test('only this module writes a file by save_asset, write_bytes or write_highlights, so every such file reaches sync', () => {
+test('only this module writes a file by save_asset or write_bytes, so every such file reaches sync', () => {
   const lib = join(import.meta.dirname, '../..')
   const writers = [
     'file-writes/src/',
@@ -84,7 +83,7 @@ test('only this module writes a file by save_asset, write_bytes or write_highlig
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
     .filter((path) => !writers.some((one) => path.startsWith(one)))
-    .filter((path) => /['"`](save_asset|write_bytes|write_highlights)['"`]/.test(readFileSync(join(lib, path), 'utf8')))
+    .filter((path) => /['"`](save_asset|write_bytes)['"`]/.test(readFileSync(join(lib, path), 'utf8')))
   expect(found).toEqual([])
 })
 test('a free name is only a first try: no file both picks a name and writes plainly, but those named here, each for its reason (a ratchet: it only narrows)', () => {
@@ -164,12 +163,12 @@ describe('every write tells sync', () => {
   })
   test('highlights written new are made and written again are written with their words', async () => {
     const stop = listening()
-    await writeHighlights('/s/q.pdf', 'one')
-    disk.set('/s/q.pdf.highlights.json', 'one')
-    await writeHighlights('/s/q.pdf', 'two')
+    const path = '/s/q.pdf.highlights.json'
+    await writeHighlights(path, 'one', 'none')
+    disk.set(path, 'one')
+    await writeHighlights(path, 'two', { kind: 'text', text: 'one', token: 'f.1' })
     stop()
     expect(told.splice(0)).toEqual(['made /s/q.pdf.highlights.json', 'wrote /s/q.pdf.highlights.json two'])
-    expect(asked.splice(0).map((one) => one.command)).toEqual(['write_highlights', 'write_highlights'])
   })
 })
 describe('a new file', () => {

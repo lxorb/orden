@@ -259,7 +259,6 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'read_browser_places',
     'read_custom_css',
     'read_file',
-    'read_highlights',
     'read_log',
     'read_note',
     'read_obsidian_file',

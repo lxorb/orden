@@ -28,7 +28,6 @@ export const WRITES: Readonly<Record<string, Named>> = {
   remove_empty_folder: at('path'),
   set_file_times: at('path'),
   save_asset: at('notePath'),
-  write_highlights: at('path'),
   trash_item: (args, gate) => (typeof args.path === 'string' && gate.holdsSpaceAt(args.path) ? null : [args.path]),
   restore_trash: (args) => trashedFrom(args.id),
   print_pdf: at('output'),

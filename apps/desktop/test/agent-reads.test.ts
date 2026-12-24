@@ -50,7 +50,7 @@ interface Law {
 const LAWS: Record<string, Law> = {
   'reads a file only through the gate that asks where the file really lies': {
     names:
-      /\b(?:read_note|read_file|read_asset|read_snapshot|read_highlights|read_paper_text|fileBytes|workspace\.noteText|forReader|EVERYWHERE)\b|\bimport\s*\{[^}]*\b(?:readText|look|lookThrough)\b[^}]*\}\s*from\s*['"](?:\.\.\/)+platform\/src\/api['"]|\bimport\s*\*\s*as\s+\w+\s+from\s*['"](?:\.\.\/)+platform\/src\/api['"]|from\s*['"](?:\.\.\/)+platform\/src\/note-files['"]/,
+      /\b(?:read_note|read_file|read_asset|read_snapshot|read_paper_text|fileBytes|workspace\.noteText|forReader|EVERYWHERE)\b|\bimport\s*\{[^}]*\b(?:readText|look|lookThrough)\b[^}]*\}\s*from\s*['"](?:\.\.\/)+platform\/src\/api['"]|\bimport\s*\*\s*as\s+\w+\s+from\s*['"](?:\.\.\/)+platform\/src\/api['"]|from\s*['"](?:\.\.\/)+platform\/src\/note-files['"]/,
     gates: [READ_GATE],
     kept: [
       [

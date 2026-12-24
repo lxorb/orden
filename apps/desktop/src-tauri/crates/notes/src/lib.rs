@@ -2,7 +2,6 @@
 pub mod ahead;
 pub mod aside;
 mod encoding;
-pub mod highlights;
 pub mod history;
 pub mod notes;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

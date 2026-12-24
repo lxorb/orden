@@ -51,8 +51,8 @@ async function goneForGood(path: string, kind: string) {
 }
 const restore = (id: string) => webInvoke<string>('restore_trash', { id })
 const binned = async () => (await webInvoke<{ from: string }[]>('list_trash')).map((one) => one.from).sort()
-const highlight = (path: string, content: string) => webInvoke('write_highlights', { path, content })
-const highlights = (path: string) => webInvoke<string>('read_highlights', { path })
+const highlight = (path: string, content: string) =>
+  webInvoke('write_note', { path: `${path}.highlights.json`, content, was: 'none' })
 const put = (path: string, text: string) =>
   webInvoke('write_bytes', { path, bytes: Uint8Array.from(text, (letter) => letter.charCodeAt(0)) })
 const got = (path: string) =>
@@ -196,9 +196,7 @@ describe('a note', () => {
       rows.put(row('/Notes/L.md', '//4='))
     })
     await older('files', (rows) => rows.put({ path: '/Notes/L.md', content: 'older', created: 1, modified: 5 }))
-    expect(await highlights('/Notes/p.pdf')).toBe('{"kept":true}')
-    await highlight('/Notes/p.pdf', '{}')
-    expect(await highlights('/Notes/p.pdf')).toBe('{}')
+    expect(await webInvoke('read_note', { path: '/Notes/p.pdf.highlights.json' })).toBe('{"kept":true}')
     expect(await got('/Notes/L.md')).toBe('\u00ff\u00fe')
   })
   test('keeps the moment it was made across a rewrite, and takes the times it is handed', async () => {

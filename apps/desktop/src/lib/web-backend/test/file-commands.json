@@ -502,30 +502,6 @@
     }
   },
   {
-    "name": "highlights belong to a PDF, go with the last of them, and are refused when they do not read",
-    "given": { "p.pdf": "pdf", "odd.pdf": "pdf", "odd.pdf.highlights.json": { "base64": "//4=" }, "a.md": "one" },
-    "steps": [
-      ["read_highlights", { "path": "p.pdf" }, ""],
-      [
-        "write_highlights",
-        { "path": "p.pdf", "content": "{\"version\":1,\"highlights\":[{\"page\":3,\"text\":\"Bücher\"}]}" }
-      ],
-      ["read_highlights", { "path": "p.pdf" }, "{\"version\":1,\"highlights\":[{\"page\":3,\"text\":\"Bücher\"}]}"],
-      ["read_highlights", { "path": "odd.pdf" }, { "refused": true }],
-      ["read_highlights", { "path": "a.md" }, { "refused": true }],
-      [
-        "write_highlights",
-        { "path": "a.md", "content": "{\"version\":1,\"highlights\":[{\"page\":3,\"text\":\"Bücher\"}]}" },
-        { "refused": true }
-      ],
-      ["read_highlights", { "path": "p.pdf.highlights.json" }, { "refused": true }],
-      ["write_highlights", { "path": "p.pdf", "content": "" }],
-      ["write_highlights", { "path": "p.pdf", "content": "" }],
-      ["read_highlights", { "path": "p.pdf" }, ""]
-    ],
-    "after": { "p.pdf": "pdf", "odd.pdf": "pdf", "odd.pdf.highlights.json": { "base64": "//4=" }, "a.md": "one" }
-  },
-  {
     "name": "a note keeps the versions its words went through, newest first, none twice in a row and none blank",
     "spaces": true,
     "given": { "Work/a.md": "one" },

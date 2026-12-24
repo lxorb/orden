@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
-use crate::highlights::{read_sidecar, sidecar_of, write_sidecar};
 use crate::notes::{self, held, Was};
 use crate::space_watch::folder_there;
 use crate::tree::{tree_at, TreeOptions, MAX_ENTRIES};
@@ -128,8 +127,6 @@ fn asked(
             listed(root, &told(tree)?, &mut lines);
             told(lines.join(", "))
         }
-        "read_highlights" => told(read_sidecar(&sidecar_of(&path)?)?),
-        "write_highlights" => told(write_sidecar(&sidecar_of(&path)?, &args.content)?),
         "file_there" => told(notes::there_or_unsure(&path)),
         "root_there" => told(folder_there(&path)),
         "write_note" => told(notes::note_asked(base, &path, &args.content, args.arrived, was)?),

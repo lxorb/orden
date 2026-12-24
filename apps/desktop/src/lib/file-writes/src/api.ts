@@ -1,7 +1,8 @@
-import { unawaited } from '@orden/contracts'
+import { unawaited, type Was } from '@orden/contracts'
 import { underWay } from '../../parting/src/api'
 import { links } from '../../link-index/src/api'
 import {
+  deletedOver,
   foldedPath,
   folderOf,
   joinPath,
@@ -10,9 +11,9 @@ import {
   oneWriteAt,
   writeBytesOver,
   writeNoteNew,
+  writeNoteOver,
 } from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
-import { PDF_SIDECAR } from '@orden/markdown/links'
 import { changeText, heard, type HoldsOpen } from './change-text'
 
 export {
@@ -85,8 +86,9 @@ export async function saveAsset(notePath: string, folder: string, name: string, 
   await heard()?.made(foldedPath(joinPath(folderOf(notePath), relative)))
   return relative
 }
-export async function writeHighlights(path: string, content: string): Promise<void> {
-  await writeBy(`${path}${PDF_SIDECAR}`, content, () => invoke('write_highlights', { path, content }))
+export async function writeHighlights(path: string, content: string, was: Was): Promise<void> {
+  if (!content && was === 'none') return
+  await writeBy(path, content, () => (content ? writeNoteOver(path, content, was) : deletedOver(invoke, path, was)))
 }
 export async function copyPath(from: string, to: string): Promise<void> {
   await invoke('copy_path', { from, to })

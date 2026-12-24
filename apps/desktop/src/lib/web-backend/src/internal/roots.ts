@@ -55,8 +55,6 @@ export const FILE_COMMANDS = new Set([
   'trash_item',
   'trash_words',
   'save_asset',
-  'read_highlights',
-  'write_highlights',
   'read_asset',
   'read_file',
   'file_stamp',
