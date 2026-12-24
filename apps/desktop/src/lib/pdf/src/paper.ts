@@ -1,6 +1,6 @@
 import { type Reach, unawaited, untilLoaded } from '@orden/contracts'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
-import { lentRewritten, type OpenPdf, openBytes, openDocument } from './document'
+import { lentRewritten, type OpenPdf, openBytes, openDocument, unreadable } from './document'
 import { matrixOf, type Transform } from './highlights'
 import { layLines } from './lines'
 import { type PaperLink, paperOfDest, placed, pointingIn } from './links'
@@ -105,6 +105,7 @@ export function drawScale(width: number, height: number, density: number): numbe
   const area = width * height * density * density
   return sharpness(width, height, area > MOST_PIXELS ? density * Math.sqrt(MOST_PIXELS / area) : density)
 }
+export const PAPER_WAITS = { first: 5_000, most: 300_000 }
 export const densityFor = (onScreen: number): number => DENSITIES.find((one) => onScreen <= one) ?? SHARP
 function heldOf(at: PaperAt): Held | null {
   const key = keyOf(at)
@@ -122,7 +123,9 @@ function heldOf(at: PaperAt): Held | null {
     }, UNHELD_FOR),
   }
   held.set(key, made)
-  open.catch(() => forget(made))
+  open.catch((error: unknown) => {
+    if (!unreadable(error)) forget(made)
+  })
   return made
 }
 async function reading<T>(at: PaperAt, none: T, read: (one: Held) => Promise<T>): Promise<T> {
@@ -149,12 +152,16 @@ const readingPage = <T>(
     return number < 1 || number > doc.numPages ? none : read(await doc.getPage(number), one, doc)
   })
 async function opened(at: PaperAt): Promise<Opened> {
+  let refused = new Error(`${at.file} is nowhere this space can read`)
   for (const path of paperPlaces(at.file, at.note, at.root)) {
-    const pdf = await openDocument(forReader(path)).catch(() => null)
+    const pdf = await openDocument(forReader(path)).catch((error: unknown) => {
+      if (error instanceof Error && unreadable(error)) refused = error
+      return null
+    })
     if (pdf) return { pdf, path, bytes: () => fileBytes(path) }
   }
   const fetched = await fromAccount(at).catch(() => null)
-  if (!fetched) throw new Error(`${at.file} is nowhere this space can read`)
+  if (!fetched) throw refused
   const copy = fetched.slice()
   return { pdf: await openBytes(fetched), path: null, bytes: () => Promise.resolve(copy) }
 }

@@ -1,13 +1,21 @@
 import type { Box } from '../../plane/src/api'
-import { closeUpOf, densityFor, type Paper, type PaperAt, paperEdition, paperOf, type Part } from '../../pdf/src/api'
+import {
+  closeUpOf,
+  densityFor,
+  type Paper,
+  PAPER_WAITS,
+  type PaperAt,
+  paperEdition,
+  paperOf,
+  type Part,
+} from '../../pdf/src/api'
+import { retrying } from '../../platform/src/api'
 import { atRest } from './each-frame'
 import { partStyle } from './placed'
 
 const FIRST = 2
 const CLOSE_UP = 160
 const STRETCH = 1.1
-const RETRY = 5000
-const MOST_TRIES = 60
 export interface PaperPage {
   at: PaperAt
   number: number
@@ -37,6 +45,7 @@ export class ShownPaper {
   paper = $state.raw<Paper | null>(null)
   lost = $state(false)
   #tries = $state(0)
+  readonly #looking = retrying(() => (this.#tries += 1), { waits: PAPER_WAITS })
   #drawn = $state(0)
   #close = $state.raw<HTMLCanvasElement | null>(null)
   #closeUp = $state.raw<Part | null>(null)
@@ -64,26 +73,24 @@ export class ShownPaper {
     $effect(() => {
       if (!asked()) return
       return () => {
+        this.#looking.rest()
         this.paper = null
         this.#closeUp = null
       }
     })
     $effect(() => {
-      const [page, tried] = [asked(), this.#tries]
+      const [page] = [asked(), this.#tries]
       if (!page) return
       paperEdition(page.at)
       const leaving = new AbortController()
-      let again = 0
       void paperOf(page.at, page.number, leaving.signal, false, density).then((drawn) => {
         if (leaving.signal.aborted) return
         if (drawn) this.paper = drawn
         this.lost = !this.paper
-        if (this.lost && tried < MOST_TRIES) again = window.setTimeout(() => (this.#tries += 1), RETRY)
+        if (this.lost) this.#looking.again()
+        else this.#looking.rest()
       })
-      return () => {
-        window.clearTimeout(again)
-        leaving.abort()
-      }
+      return () => leaving.abort()
     })
     $effect(() => {
       const [page, part] = [asked(), this.part]

@@ -12,6 +12,7 @@ export {
   holdPaper,
   linksOf,
   outlineOf,
+  PAPER_WAITS,
   type Paper,
   paperAhead,
   paperEdition,
