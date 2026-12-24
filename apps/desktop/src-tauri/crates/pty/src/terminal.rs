@@ -28,6 +28,7 @@ const TOLD_WITHIN: Duration = Duration::from_secs(1);
 #[derive(Default)]
 struct Terminals {
     sessions: Mutex<HashMap<String, Held>>,
+    leaving: Mutex<Vec<Arc<Session>>>,
     closing: AtomicBool,
     loads: Mutex<HashMap<String, u64>>,
     tick: AtomicU64,
@@ -40,13 +41,6 @@ struct Held {
 }
 pub fn ends(kept: bool, killing: bool) -> bool {
     killing || !kept
-}
-fn release(held: &Held, killing: bool) {
-    if ends(held.kept, killing) {
-        held.session.end();
-    } else {
-        held.session.detach();
-    }
 }
 #[derive(Serialize)]
 pub struct Spawned {
@@ -69,28 +63,33 @@ impl Terminals {
     fn ended_since(&self, owner: &str, stamp: u64) -> bool {
         self.loads.held().get(owner).is_some_and(|ended| *ended > stamp)
     }
-    fn end_where(&self, owner: Option<&str>, kill: bool) {
-        if let Some(owner) = owner {
-            let ended = self.tick.fetch_add(1, Ordering::SeqCst) + 1;
-            self.loads.held().insert(owner.to_owned(), ended);
-        }
-        let ending: Vec<Held> = {
-            let mut sessions = self.lock();
-            let ids: Vec<String> = sessions
-                .iter()
-                .filter(|(_, held)| owner.is_none_or(|owner| held.owner == owner))
-                .map(|(id, _)| id.clone())
-                .collect();
-            ids.iter().filter_map(|id| sessions.remove(id)).collect()
-        };
-        if ending.is_empty() {
-            return;
-        }
-        orden_base::lane::aside(move || {
-            for held in &ending {
-                release(held, kill);
+    fn end_of(&self, owner: &str, kill: bool) {
+        let ended = self.tick.fetch_add(1, Ordering::SeqCst) + 1;
+        self.loads.held().insert(owner.to_owned(), ended);
+        self.part(kill, |_, held| held.owner == owner);
+    }
+    fn part(&self, killing: bool, goes: impl Fn(&str, &Held) -> bool) {
+        let mut leaving = self.leaving.held();
+        leaving.retain(|one| !one.over());
+        for (_, held) in self.lock().extract_if(|id, held| goes(id, held)) {
+            if ends(held.kept, killing) {
+                held.session.end();
+            } else {
+                held.session.detach();
             }
-        });
+            leaving.push(held.session);
+        }
+    }
+    fn end_all(&self) {
+        {
+            let _sessions = self.lock();
+            self.closing.store(true, Ordering::SeqCst);
+        }
+        self.part(false, |_, _| true);
+        let until = Instant::now() + TOLD_WITHIN;
+        for session in self.leaving.held().iter() {
+            session.over_by(until);
+        }
     }
 }
 pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<orden_base::Engine> {
@@ -98,29 +97,17 @@ pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<or
 }
 pub fn page_started(webview: &Webview) {
     if let Some(terminals) = webview.try_state::<Terminals>() {
-        terminals.end_where(Some(webview.label()), false);
+        terminals.end_of(webview.label(), false);
     }
 }
 pub fn window_gone(app: &AppHandle, label: &str, kill: bool) {
     if let Some(terminals) = app.try_state::<Terminals>() {
-        terminals.end_where(Some(label), kill);
+        terminals.end_of(label, kill);
     }
 }
 pub fn end_all(app: &AppHandle) {
-    let Some(terminals) = app.try_state::<Terminals>() else {
-        return;
-    };
-    let ending: Vec<Held> = {
-        let mut sessions = terminals.lock();
-        terminals.closing.store(true, Ordering::SeqCst);
-        sessions.drain().map(|(_, held)| held).collect()
-    };
-    for held in &ending {
-        release(held, false);
-    }
-    let until = Instant::now() + TOLD_WITHIN;
-    for held in &ending {
-        held.session.told_by(until);
+    if let Some(terminals) = app.try_state::<Terminals>() {
+        terminals.end_all();
     }
 }
 fn place(webview: &Webview) -> Result<Place, String> {
@@ -381,28 +368,19 @@ pub fn pty_usage(webview: Webview, id: String) -> Result<Option<orden_base::usag
         orden_base::usage::sample(&format!("pty:{id}"), orden_base::usage::Whose::Tree(pid))
     }))
 }
-fn let_go(webview: &Webview, id: &str) -> Result<Option<Held>, String> {
+fn let_go(webview: &Webview, id: &str, killing: bool) -> Result<(), String> {
     let owner = owner(webview)?;
-    let terminals = webview.state::<Terminals>();
-    let mut sessions = terminals.lock();
-    Ok(match sessions.get(id) {
-        Some(held) if held.owner == owner => sessions.remove(id),
-        _ => None,
-    })
+    let mine = |one: &str, held: &Held| one == id && held.owner == owner;
+    webview.state::<Terminals>().part(killing, mine);
+    Ok(())
 }
 #[tauri::command]
 pub fn pty_kill(webview: Webview, id: String) -> Result<(), String> {
-    if let Some(held) = let_go(&webview, &id)? {
-        orden_base::lane::aside(move || held.session.end());
-    }
-    Ok(())
+    let_go(&webview, &id, true)
 }
 #[tauri::command]
 pub fn pty_detach(webview: Webview, id: String) -> Result<(), String> {
-    if let Some(held) = let_go(&webview, &id)? {
-        release(&held, false);
-    }
-    Ok(())
+    let_go(&webview, &id, false)
 }
 #[tauri::command]
 pub fn pty_take(webview: Webview, id: String) -> Result<(), String> {
@@ -463,7 +441,7 @@ mod tests {
     fn a_shell_started_for_a_page_since_reloaded_is_never_kept() {
         let terminals = Terminals::default();
         let stamp = terminals.stamp();
-        terminals.end_where(Some("main"), true);
+        terminals.end_of("main", true);
         let late = Arc::new(idle_shell());
         assert!(!kept_alone(&terminals, "t1", "main".to_owned(), stamp, &late, false, true));
         assert!(terminals.held("main", "t1").is_err());
@@ -482,6 +460,15 @@ mod tests {
         late.end();
         other.end();
         fresh.end();
+    }
+    #[test]
+    fn quitting_waits_for_what_a_window_gone_before_it_still_says() {
+        let terminals = Terminals::default();
+        let one = Arc::new(idle_shell());
+        assert!(kept_alone(&terminals, "t1", "main".to_owned(), 0, &one, false, false));
+        terminals.end_of("main", false);
+        terminals.end_all();
+        assert!(one.over(), "the app was gone before its holder had heard it");
     }
     #[test]
     fn a_session_is_its_own_windows_alone() {
