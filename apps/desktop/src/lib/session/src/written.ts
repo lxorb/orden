@@ -58,6 +58,9 @@ const rowsOf = (key: string) => IDBKeyRange.bound([key], [key, []])
 let landed = new Map<string, Words | null>()
 const saved = new Map<string, number>()
 let newest: Said | null = null
+const WRITES_OF_A_START = 2 ** 32
+const nextStart = (...written: number[]) =>
+  (Math.floor(Math.max(...written) / WRITES_OF_A_START) + 1) * WRITES_OF_A_START
 let count = 0
 let turn: Promise<unknown> = Promise.resolve()
 let refused = false
@@ -214,12 +217,12 @@ async function lostApart(key: string, { rows, lost, unnamed }: Awaited<ReturnTyp
 }
 export async function ownSession(key: string): Promise<unknown> {
   const session = named(key)
-  count = session.done.at
+  count = nextStart(session.done.at)
   for (const [share, since] of session.names) saved.set(share, since)
   const reading = database.landed(STORE, 'readonly', (store) => heldOf(store, key, session))
   const known = reading.then((held) => {
     landed = held.rows
-    count = Math.max(count, held.at)
+    count = nextStart(session.done.at, held.at, ...[...held.rows.values()].map(({ at = 0 }) => at))
     return held
   })
   turn = known
