@@ -4,7 +4,7 @@ import { bringing, mcpImporting } from './bring'
 import { BROWSERS, type Preset, type PresetSetting } from './catalog'
 import { type Answers, firstStep, markdownStyleFor, onLinux, type Reach, shows, type Step, stepAfter } from './flow'
 import { gate } from './gate.svelte'
-import { heardBefore, keepProgress, readProgress, waitForAccount } from './kept'
+import { heardBefore, progressIn } from './kept'
 import { account } from '../../accounts/src/api'
 import { modes } from '../../modes/src/api'
 import { isMobile, isNative, platform } from '../../platform/src/api'
@@ -34,52 +34,22 @@ class Setup {
   }
   resume() {
     if (this.trail.length) return
-    const kept = readProgress()
-    if (kept === null || kept === 'done') return
-    this.answers = kept.answers
-    this.assumeCoding()
-    this.signedIn = kept.signedIn
-    this.open(kept.trail)
+    const kept = progressIn(gate.kept)
+    if (kept) this.begin(kept.signedIn, kept.answers, kept.trail)
+    else this.begin(account.signedIn)
   }
-  private waiting: (() => void) | null = null
-  start(signedIn: boolean) {
-    if (isNative || signedIn) {
-      this.begin(signedIn)
-      return
-    }
-    if (readProgress() === 'done') return
-    waitForAccount()
-    this.awaitAccount()
-  }
-  awaitAccount() {
-    this.waiting ??= $effect.root(() => {
-      $effect(() => {
-        if (!account.user || account.settling) return
-        queueMicrotask(() => {
-          this.waiting?.()
-          this.waiting = null
-          this.begin(true)
-        })
-      })
-    })
-  }
-  begin(signedIn: boolean) {
-    if (readProgress() === 'done' || gate.showing) return
+  begin(signedIn: boolean, answers = blank(), trail?: readonly Step[]) {
     this.signedIn = signedIn
-    this.answers = blank()
+    this.answers = answers
     this.assumeCoding()
-    this.open([firstStep(this.answers, this.reach)])
+    this.trail = trail ?? [firstStep(this.answers, this.reach)]
+    this.keep()
+    stepped(`setup-${this.step}`)
   }
   private assumeCoding() {
     if (!this.linux || this.answers.code !== null) return
     this.answers = { ...this.answers, code: 'yes' }
     void settleCoding(true, true)
-  }
-  private open(trail: readonly Step[]) {
-    this.trail = trail
-    gate.showing = true
-    this.keep()
-    stepped(`setup-${this.step}`)
   }
   async look() {
     unawaited(
@@ -155,8 +125,7 @@ class Setup {
     stepped('setup-guide')
   }
   private keep() {
-    if (gate.showing)
-      keepProgress({ step: this.step, answers: this.answers, trail: this.trail, signedIn: this.signedIn })
+    gate.keep({ step: this.step, answers: this.answers, trail: this.trail, signedIn: this.signedIn })
   }
 }
 export const setup = new Setup()

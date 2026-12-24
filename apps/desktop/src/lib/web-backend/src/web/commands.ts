@@ -600,13 +600,14 @@ export async function webInvoke<T>(command: string, args: Record<string, unknown
   if (command in UNSUPPORTED) return UNSUPPORTED[command] as T
   throw new Error(`${command} is not available in the browser`)
 }
-export async function seed(): Promise<boolean> {
+export async function seed(first?: () => void): Promise<boolean> {
   if (await wasSeeded()) return false
   const rows = rowsAt(WELCOME_PATH)
   if ((await rows.words.paths()).length) {
     await markSeeded()
     return false
   }
+  first?.()
   await rows.write(WELCOME_PATH, { content: WELCOME })
   await markSeeded()
   markSeedSpace(`/${WELCOME_SPACE}`)

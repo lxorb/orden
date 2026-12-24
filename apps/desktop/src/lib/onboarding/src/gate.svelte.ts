@@ -1,27 +1,54 @@
-import { isNative, isRecord, amend, stored, storedText } from '../../platform/src/api'
+import { account } from '../../accounts/src/api'
+import { amend, isNative, isRecord, stored, storedText } from '../../platform/src/api'
 
-export const PROGRESS_KEY = 'orden:setup'
+const KEY = 'orden:setup'
 export function aheadOf(native: boolean, read: (key: string) => string | null): 'setup' | null {
-  const kept = read(PROGRESS_KEY)
+  const kept = read(KEY)
   if (kept?.startsWith('{')) return 'setup'
   const fresh = kept === null && read('orden:seeded') === null && read('orden:workspace') === null
-  return native && fresh ? 'setup' : null
+  return native && (fresh || kept === '"waiting"') ? 'setup' : null
 }
 class Gate {
   showing = $state(false)
   guiding = $state(false)
   ahead = $state(aheadOf(isNative, storedText))
+  get kept(): unknown {
+    return stored(KEY)
+  }
+  get owed(): boolean {
+    return this.kept === 'waiting' && !this.showing
+  }
+  owe() {
+    amend(KEY, (was) => was() ?? 'waiting')
+  }
+  keep(next: object | 'done') {
+    amend(KEY, () => next)
+  }
   restore() {
-    const kept = stored(PROGRESS_KEY)
-    if (isRecord(kept)) this.showing = true
-    else if (kept === 'waiting') void import('./wait')
+    if (isRecord(this.kept)) this.showing = true
+    else if (this.owed && !isNative) this.awaitAccount()
+  }
+  awaitAccount() {
+    this.owe()
+    const stop = $effect.root(() => {
+      $effect(() => {
+        if (!account.user || account.settling) return
+        queueMicrotask(() => {
+          stop()
+          this.open()
+        })
+      })
+    })
+  }
+  open() {
+    if (this.owed) this.showing = true
   }
   letGo() {
     this.ahead = null
   }
   finish() {
     this.showing = false
-    amend(PROGRESS_KEY, () => 'done')
+    this.keep('done')
   }
 }
 export const gate = new Gate()

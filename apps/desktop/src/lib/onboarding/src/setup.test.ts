@@ -12,19 +12,22 @@ async function relaunched() {
 }
 beforeEach(() => localStorage.clear())
 describe('the first-launch setup', () => {
-  test('opens on a fresh start at the log in, or past it when signed in, and is over for good once finished', async () => {
+  test('opens where one is owed, at the log in or past it when signed in, and is over for good once finished', async () => {
     const { gate, setup } = await relaunched()
+    gate.open()
     expect(gate.showing).toBe(false)
-    setup.begin(false)
+    gate.owe()
+    gate.open()
+    setup.resume()
     expect([gate.showing, setup.step]).toEqual([true, 'account'])
     localStorage.clear()
     const signed = await relaunched()
     signed.setup.begin(true)
     expect(signed.setup.step).toBe('appearance')
     signed.setup.finish()
-    expect(signed.gate.showing).toBe(false)
     const again = await relaunched()
-    again.setup.begin(false)
+    again.gate.owe()
+    again.gate.open()
     expect(again.gate.showing).toBe(false)
   })
   test('comes back at the step it was left on, with its answers, and goes back the way it came', async () => {
@@ -51,12 +54,12 @@ describe('the first-launch setup', () => {
     expect(setup.canGoBack).toBe(false)
     expect((await relaunched()).setup.canGoBack).toBe(false)
   })
-  test('opened again from what an older Orden kept still goes back', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ step: 'heard', answers: {} }))
-    const { setup } = await relaunched()
-    expect(setup.step).toBe('heard')
-    setup.back()
-    expect(setup.step).toBe('appearance')
+  test('begins again from a record it cannot read, instead of standing on no step', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ trail: ['nowhere'], answers: 4 }))
+    const { gate, setup } = await relaunched()
+    expect([gate.showing, setup.step]).toEqual([true, 'account'])
+    setup.next('account')
+    expect((await relaunched()).setup.step).toBe('appearance')
   })
   test('shows around once, and only finishes where the account has seen the tour', async () => {
     const { setup: first } = await relaunched()
@@ -66,8 +69,6 @@ describe('the first-launch setup', () => {
     expect(gate.guiding).toBe(true)
     expect(modes.tourSeen).toBe(true)
     gate.guiding = false
-    localStorage.removeItem(KEY)
-    first.begin(true)
     first.showAround()
     expect(gate.guiding).toBe(false)
     expect(localStorage.getItem(KEY)).toBe(JSON.stringify('done'))
@@ -138,7 +139,7 @@ describe('the setup on Linux', () => {
     expect(hiddenKinds.hidden).toEqual(['terminal', 'remote', 'online'])
   })
   test('takes yes for a setup an older Orden left open before the question', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ step: 'heard', answers: {} }))
+    localStorage.setItem(KEY, JSON.stringify({ trail: ['heard'], answers: {} }))
     vi.resetModules()
     const [{ gate }, { setup }] = await Promise.all([import('./gate.svelte'), import('./setup-state.svelte')])
     setup.linux = true

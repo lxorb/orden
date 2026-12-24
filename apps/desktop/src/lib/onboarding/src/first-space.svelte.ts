@@ -1,7 +1,6 @@
-import { type Moment, startsFresh } from './fresh-start'
 import { markSeedSpace, markSeeded, wasSeeded } from '../../seeded/src/api'
 import { madeSpace } from '../../spaces/src/api'
-import { beginSetup, gate } from './api'
+import { gate } from './gate.svelte'
 import { joinPath } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
 import { WELCOME, WELCOME_NAME, WELCOME_SPACE } from '@orden/contracts'
@@ -10,26 +9,29 @@ import { type Space, workspace } from '../../workspace/src/api'
 
 class FirstSpace {
   private working = false
-  async start(now: Moment) {
+  async start() {
     if (this.working) return
-    if (!startsFresh(now) || workspace.spaces.length) {
-      if (!now.restoring) gate.letGo()
-      return
-    }
     this.working = true
     try {
-      const space = await madeSpace(WELCOME_SPACE, (made) => markSeedSpace(made.root))
-      if (!space) return
-      const note = await this.welcome(space)
-      await this.arrive(space, note)
-      if (note) await beginSetup(false)
+      if (workspace.spaces.length && !gate.owed) return
+      const space = workspace.spaces.length ? this.leftOver() : await this.made()
+      if (space) await this.arrive(space, gate.owed ? await this.welcome(space) : null)
+      if (workspace.spaces.length) gate.open()
     } finally {
       this.working = false
       if (!gate.showing) gate.letGo()
     }
   }
-  private async welcome(space: Space): Promise<string | null> {
-    if (await wasSeeded()) return null
+  private async made(): Promise<Space | undefined> {
+    if (!(await wasSeeded())) gate.owe()
+    return madeSpace(WELCOME_SPACE, (made) => markSeedSpace(made.root))
+  }
+  private leftOver(): Space | undefined {
+    const space = workspace.spaces.find((one) => one.name === WELCOME_SPACE)
+    if (space) markSeedSpace(space.root)
+    return space
+  }
+  private async welcome(space: Space): Promise<string> {
     const path = joinPath(space.root, WELCOME_NAME)
     await writeIfAbsent(path, WELCOME)
     await markSeeded()
