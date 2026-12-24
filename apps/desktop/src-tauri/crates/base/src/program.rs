@@ -94,14 +94,20 @@ pub fn needed(command: &str) -> PathBuf {
 pub fn script(path: &Path, text: &str) {
     written(path, &mut text.as_bytes()).expect("the script");
 }
-#[cfg(not(unix))]
 pub fn written(path: &Path, from: &mut impl io::Read) -> io::Result<()> {
+    let temp = crate::paths::temp_beside(path).map_err(io::Error::other)?;
+    drafted(&temp, from).and_then(|()| crate::carry::replace(&temp, path)).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temp);
+    })
+}
+#[cfg(not(unix))]
+fn drafted(path: &Path, from: &mut impl io::Read) -> io::Result<()> {
     let mut file = crate::paths::draft_file(path)?;
     io::copy(from, &mut file)?;
     file.sync_all()
 }
 #[cfg(unix)]
-pub fn written(path: &Path, from: &mut impl io::Read) -> io::Result<()> {
+fn drafted(path: &Path, from: &mut impl io::Read) -> io::Result<()> {
     use std::process::Stdio;
 
     let mut writer = crate::outside::command("/bin/sh")
@@ -199,7 +205,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_program_that_finds_no_room_says_the_disk_is_full() {
-        let full = written(Path::new("/dev/full"), &mut "text".as_bytes());
+        let full = drafted(Path::new("/dev/full"), &mut "text".as_bytes());
         assert_eq!(full.map_err(|error| error.kind()), Err(io::ErrorKind::StorageFull));
     }
     #[test]

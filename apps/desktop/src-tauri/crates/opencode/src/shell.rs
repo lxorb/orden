@@ -111,7 +111,7 @@ pub fn prepare(dirs: &Dirs, real: &Path, wrapper: Option<&Path>) -> io::Result<(
     } else {
         let wrapper = unix_wrapper();
         if fs::read_to_string(&shell).ok().as_ref() != Some(&wrapper) {
-            write_atomically(&shell, wrapper.as_bytes()).map_err(io::Error::other)?;
+            orden_base::program::written(&shell, &mut wrapper.as_bytes())?;
         }
         with_mode(&shell, 0o700)
     }
