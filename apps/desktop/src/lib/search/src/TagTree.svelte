@@ -5,7 +5,6 @@
   import { cubicOut } from 'svelte/easing'
   import { DIVIDER, longPress, menu, type MenuEntry, roving, Twist } from '../../ui-kit/src/api'
   import { search } from './panel.svelte'
-  import { canWriteAt } from '../../sharing/src/api'
   import { renameTag, removeTag } from './tag-actions'
   import type { TagNode } from './tag-tree'
   import { workspace } from '../../workspace/src/api'
@@ -15,9 +14,8 @@
   const { nodes, depth = 0 }: { nodes: TagNode[]; depth?: number } = $props()
   function menuFor(node: TagNode): MenuEntry[] {
     const label = workspace.undoLabel
-    const writes = canWriteAt(workspace.activeSpace?.root ?? '')
     return [
-      ...(writes
+      ...(search.writable
         ? [
             { label: 'Rename tag', icon: Pencil, run: () => void renameTag(node) },
             { label: 'Delete tag', icon: Trash2, danger: true, run: () => void removeTag(node) },
