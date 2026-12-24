@@ -113,9 +113,11 @@ siteIcons.delete('/', async (context) => {
   const body = (await objectBody(context)) ?? {}
   if (Array.isArray(body.sites)) {
     const sites = body.sites.map(siteOf).filter((one): one is string => one !== null)
-    for (const site of sites) {
-      await context.env.DB.prepare('delete from site_icons where user_id = ? and site = ?').bind(user.id, site).run()
-    }
+    await context.env.DB.prepare(
+      'delete from site_icons where user_id = ? and site in (select value from json_each(?))',
+    )
+      .bind(user.id, JSON.stringify(sites))
+      .run()
     return context.json({ ok: true })
   }
   const since = typeof body.since === 'number' && Number.isFinite(body.since) ? body.since : 0
