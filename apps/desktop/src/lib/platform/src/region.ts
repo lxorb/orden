@@ -1,4 +1,4 @@
-import { todayOf } from '@orden/bases/dates'
+import { dayNumber, todayOf } from '@orden/bases/dates'
 
 function memo<Options, Format>(make: (region: string, options: Options) => Format) {
   const held = new Map<string, Format>()
@@ -50,6 +50,8 @@ export function localDate(at: Date | number, options: Intl.DateTimeFormatOptions
 export const localNumber = (value: number, options: Intl.NumberFormatOptions = {}): string =>
   numbers(options).format(value)
 export const dayOf = (at: number | Date = new Date()): string => todayOf(new Date(at))
+export const daysAgo = (at: number | Date, now: number | Date = new Date()): number =>
+  dayNumber(dayOf(now)) - dayNumber(dayOf(at))
 export function clockOf(at: number | Date = new Date()): string {
   const date = new Date(at)
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`

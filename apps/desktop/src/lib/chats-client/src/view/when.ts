@@ -1,5 +1,5 @@
 import { todayOf } from '@orden/bases'
-import { region, localDate } from '../../../platform/src/api'
+import { daysAgo, localDate, region } from '../../../platform/src/api'
 
 export const dayOf = (at: number): string => todayOf(new Date(at))
 export function timeOf(at: number): string {
@@ -14,9 +14,9 @@ export function clockOf(at: number, locale = region()): string {
     .trim()
 }
 export function dayLine(at: number, now = Date.now()): string {
-  const day = dayOf(at)
-  if (day === dayOf(now)) return 'Today'
-  if (day === dayOf(now - 24 * 60 * 60 * 1000)) return 'Yesterday'
+  const ago = daysAgo(at, now)
+  if (ago === 0) return 'Today'
+  if (ago === 1) return 'Yesterday'
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear()
   return localDate(at, {
     weekday: 'long',

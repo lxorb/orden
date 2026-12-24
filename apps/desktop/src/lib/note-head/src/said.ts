@@ -1,4 +1,5 @@
 import type { Update } from '../../history/src/api'
+import { daysAgo } from '../../platform/src/api'
 
 export function saidOf({ kind, who, from, to }: Update): string {
   if (kind === 'renamed' && from) return `Renamed from ${from}`
@@ -11,8 +12,7 @@ export function saidOf({ kind, who, from, to }: Update): string {
 export function whenOf(at: number, now = new Date()): string {
   const then = new Date(at)
   const time = then.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })
-  const day = (one: Date) => new Date(one.getFullYear(), one.getMonth(), one.getDate()).getTime()
-  const apart = Math.round((day(now) - day(then)) / 86_400_000)
+  const apart = daysAgo(then, now)
   if (apart === 0) return `Today at ${time}`
   if (apart === 1) return `Yesterday at ${time}`
   const date = then.toLocaleDateString('en', {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
+  daysAgo,
   elapsed,
   englishFor,
   localDate,
@@ -56,6 +57,15 @@ describe('the region the app formats with', () => {
     expect(localDate(new Date(AFTERNOON), { weekday: 'long' })).toBe(weekday)
     expect(localDate(AFTERNOON, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tokyo' })).toBe('22:05')
   })
+})
+test.each([
+  ['the autumn day of 25 hours', '2026-10-25T23:30', '2026-10-24T23:30', 1],
+  ['the morning after the spring day of 23 hours', '2026-03-30T00:15', '2026-03-28T23:30', 2],
+  ['one minute over midnight', '2026-11-12T00:00', '2026-11-11T23:59', 1],
+  ['the end of the same day', '2026-10-25T23:59', '2026-10-25T00:00', 0],
+])('days ago are counted by the calendar on %s', (_, now, at, days) => {
+  vi.stubEnv('TZ', 'Europe/Zurich')
+  expect(daysAgo(new Date(at), new Date(now))).toBe(days)
 })
 describe('the language the system reads in', () => {
   const engine = new Intl.DateTimeFormat().resolvedOptions().locale
