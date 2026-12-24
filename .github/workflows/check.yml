@@ -490,7 +490,7 @@ jobs:
 
       - name: Deploy the Worker
         run: |
-          pnpm --filter @orden/sync run deploy \
+          bash scripts/deploy-worker.sh pnpm --filter @orden/sync run deploy \
             --tag "main-${GITHUB_SHA::12}" \
             --message "main $GITHUB_SHA unstable ${UNSTABLE_SHA:0:12}"
         env:
