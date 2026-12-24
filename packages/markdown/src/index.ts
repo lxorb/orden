@@ -369,14 +369,14 @@ function anchored(words: string): string {
   }
   return blockIdsAnchored(words, (line, kept) => {
     const here = lines[line] ?? above
-    if (here === 'row') return true
-    if (NO_ANCHOR.test(kept)) return false
-    if (typeof here === 'boolean') return here
+    if (NO_ANCHOR.test(kept) || (here !== 'row' && TABLE_RULE.test(kept))) return false
+    if (!(here instanceof Set)) return here !== false
     const said = kept.trim()
     return said === '' || [...here].some((one) => said.endsWith(one))
   })
 }
-const NO_ANCHOR = /^\s*(?:>\s*)*(?:\[!|\*\[)|^[\s:|-]+$/
+const NO_ANCHOR = /^\s*(?:>\s*)*(?:\[!|\*\[)/
+const TABLE_RULE = /^[\s:|-]+$/
 function leafLines(token: Token): Set<string> {
   const out = new Set<string>()
   const walk = (one: Token) => {

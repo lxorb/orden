@@ -497,6 +497,7 @@ describe('a named block on a page a link to it is followed on', () => {
       anchors,
     ],
     ['| a | b |\n| - | - |\n^t1\n', ['<th>b</th>'], ['id="^t1"'], anchors],
+    ['| a | b |\n| - | - |\n| HTML | 2 |\n*[HTML]: Hyper ^t1\n', ['title="Hyper"'], ['\uE0F0'], anchors],
     ['text <b title="a ^id\nb">x</b>\n', [], ['\uE0F0', '<span id="^id"'], anchors],
     ['one ^a\r\n\r\ntwo ^b\r\n\r\nthree ^c', ['id="^a"', 'id="^b"', 'id="^c"'], [], anchors],
     ['one\r\n\r\n<div>\r\nz ^z\r\n</div>\r\n', [], ['id="^z"'], anchors],
