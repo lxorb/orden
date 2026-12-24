@@ -152,7 +152,7 @@ test('a rewind sheet opened before another window asked in the chat takes nothin
   const { chat, thread, id } = await start()
   askedElsewhere(id, 'typed in window B')
   await waitFor(() => expect(JSON.stringify(chat.turns)).toContain('typed in window B'))
-  const { review } = await (await import('../src/api')).sidebarParts()
+  const { review } = await import('../src/late')
   await review.rewind(thread, 'u1', 'notes', chat)
   expect(bodyOf(id)).toContain('typed in window B')
 })
@@ -223,7 +223,7 @@ test('an edit is sent, and one stopped on its way is given back instead', async 
 test('a rewound message goes before the draft in the field, and Redo takes only it away', async () => {
   const { chat, thread } = await start()
   chat.text = 'my long draft'
-  const { review } = await (await import('../src/api')).sidebarParts()
+  const { review } = await import('../src/late')
   await review.rewind(thread, 'u1', 'conversation', chat)
   expect(chat.text).toBe('old question\n\nmy long draft')
   await review.putBack(thread, chat)

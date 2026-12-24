@@ -4,7 +4,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, resolve, sep } from 'node:path'
-import { check as checkModules, moduleOf, ROOT } from './scripts/modules.mjs'
+import { check as checkModules, LATE, moduleOf, ROOT } from './scripts/modules.mjs'
 import { floatingCommand } from './scripts/floating-command.mjs'
 import { droppedLoads } from './scripts/dropped-loads.mjs'
 import { deepLists } from './scripts/deep-lists.mjs'
@@ -354,7 +354,7 @@ const noDeepImports = rule(
       const { module } = found
       if (!module || module === own) return
       const api = resolve(module.absolute, module.api)
-      const past = found.file ? found.file !== api : found.subpath !== null
+      const past = found.file ? ![api, resolve(module.absolute, LATE)].includes(found.file) : found.subpath !== null
       if (past) {
         context.report({
           node,

@@ -1,5 +1,4 @@
 export type { Paths, Written } from './brought'
-export const rewriting = () => import('./brought')
 export { grouped } from './told'
 export {
   links,
