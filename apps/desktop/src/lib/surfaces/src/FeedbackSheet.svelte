@@ -2,6 +2,7 @@
   import { Cross, listenOver } from '../../ui-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { MOST_PICTURES, type Picture, picturesAmong, pictureOf, feedback } from '../../feedback/src/api'
+  import type { Draft } from '../../drafts/src/api'
   import { followHref } from '../../workspace/src/api'
   import { chooseFiles, Hint } from '../../ui-controls/src/api'
   import Asking from './Asking.svelte'
@@ -16,8 +17,8 @@
   $effect(() => {
     if (feedback.open) looking = false
   })
-  function clear() {
-    words.value = ''
+  function clear(done: Draft) {
+    done.value = ''
     pictures = []
     error = null
     pictureError = null
@@ -25,15 +26,16 @@
   const day = (at: number) =>
     new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
   async function send() {
-    if (!words.value.trim() || sending) return
+    const sent = words
+    if (!sent.value.trim() || sending) return
     sending = true
     error = null
     try {
       await feedback.send(
-        words.value,
+        sent.value,
         pictures.map((one) => one.dataUrl),
       )
-      clear()
+      clear(sent)
     } catch (thrown) {
       error = thrown instanceof Error ? thrown.message : String(thrown)
     } finally {
@@ -211,7 +213,7 @@
           type="button"
           class="orden-button is-quiet"
           onclick={() => {
-            clear()
+            clear(words)
             feedback.close()
           }}>Cancel</button
         >

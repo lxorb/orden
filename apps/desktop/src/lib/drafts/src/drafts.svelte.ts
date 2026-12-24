@@ -8,20 +8,26 @@ const MOST = 100
 const KIND = 'draft'
 const rows = owed<{ key: string; text: string }>(KIND)
 departuresOf('drafts', [keptUntilGone((kind) => kind === KIND)])
+const texts = new SvelteMap<string, string>()
 class Held {
-  private readonly texts = new SvelteMap<string, string>()
   private readonly unsaved = new Set<string>()
   private looks = true
   private known = false
   private readonly later = retrying(() => void this.settle())
-  constructor(private readonly who: string) {}
+  private readonly mine: string
+  constructor(private readonly who: string) {
+    this.mine = `${who}\n`
+  }
   of(key: string): string {
-    return this.texts.get(key) ?? ''
+    return texts.get(this.mine + key) ?? ''
+  }
+  private put(key: string, text: string): void {
+    if (text) texts.set(this.mine + key, text)
+    else texts.delete(this.mine + key)
   }
   keep(key: string, text: string): void {
     if (this.known && text === this.of(key)) return
-    if (text) this.texts.set(key, text)
-    else this.texts.delete(key)
+    this.put(key, text)
     this.unsaved.add(key)
     void this.settle()
   }
@@ -43,10 +49,13 @@ class Held {
     const kept = (await rows.of(this.who)).map((one) => one.value)
     this.looks = false
     const held = new Map(kept.slice(-MOST).map(({ key, text }) => [key, text]))
-    for (const key of this.texts.keys()) if (!held.has(key) && !this.unsaved.has(key)) this.texts.delete(key)
+    for (const at of texts.keys()) {
+      const key = at.slice(this.mine.length)
+      if (at.startsWith(this.mine) && !held.has(key) && !this.unsaved.has(key)) texts.delete(at)
+    }
     for (const [key, text] of held) {
-      if (!this.unsaved.has(key)) this.texts.set(key, text)
-      else if (!this.known) this.texts.set(key, [text, this.of(key)].filter(Boolean).join('\n'))
+      if (!this.unsaved.has(key)) this.put(key, text)
+      else if (!this.known) this.put(key, [text, this.of(key)].filter(Boolean).join('\n'))
     }
     for (const { key } of kept.slice(0, -MOST)) this.unsaved.add(key)
     this.known = true
@@ -75,15 +84,12 @@ function mine(): Held {
   return (accounts[who] ??= new Held(who))
 }
 export class Draft {
-  private looked: Held | null = null
+  private readonly held = mine()
+  private looked = false
   constructor(private readonly key: string) {}
-  private get held(): Held {
-    const held = mine()
-    if (this.looked !== held) held.look()
-    this.looked = held
-    return held
-  }
   get value(): string {
+    if (!this.looked) this.held.look()
+    this.looked = true
     return this.held.of(this.key)
   }
   set value(text: string) {

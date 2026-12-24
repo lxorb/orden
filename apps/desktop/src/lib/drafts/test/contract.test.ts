@@ -59,20 +59,22 @@ describe('words typed but not handed over', () => {
     await afterTheEnd('feedback', '')
     await vi.waitFor(() => expect(other('feedback').value).toBe(''))
   })
-  test('belong to the account they were typed in', async () => {
+  test('belong to the account they were typed in, or to nobody, also while another signs in', async () => {
     const ann = world.who
     const draft = await started()
     const report = draft('feedback')
     report.value = 'Tabs'
-    allKept(draft)
-    world.who = 'bo'
-    expect(report.value).toBe('')
-    report.value = 'Panes'
+    world.who = null
+    const other = draft('feedback')
+    expect(other.value).toBe('')
+    other.value = 'Panes'
+    report.value += ' and rows'
     allKept(draft)
     await afterTheEnd('feedback', 'Panes')
+    await afterTheEnd('feedback', 'Panes')
     world.who = ann
-    expect(report.value).toBe('Tabs')
-    await afterTheEnd('feedback', 'Tabs')
+    allKept(draft)
+    await afterTheEnd('feedback', 'Tabs and rows')
   })
   test('go with an account that was deleted, and stay for one that signed out', async () => {
     const ann = world.who
@@ -87,15 +89,6 @@ describe('words typed but not handed over', () => {
     Object.assign(world, { who: null, gone: ann })
     await started()
     await vi.waitFor(async () => expect(await onDisk()).not.toContain(ann))
-  })
-  test('of nobody signed in are kept too', async () => {
-    world.who = null
-    const draft = await started()
-    draft('feedback').value = 'Tabs'
-    allKept(draft)
-    await afterTheEnd('feedback', 'Tabs')
-    await started()
-    await afterTheEnd('feedback', 'Tabs')
   })
   test('typed before the kept ones could be read come after them, and neither is lost', async () => {
     const before = await started()
