@@ -64,17 +64,32 @@ function asIndex(entry: string): Plugin {
     },
   }
 }
-const STYLES_FAIL = 'link.addEventListener("error"'
-const stylesAgain: Plugin = {
-  name: 'orden-styles-again',
+const DOORS = [
+  [
+    'const seen = {};',
+    'const asked = new Set(); const seen = {}; for (const link of document.querySelectorAll("link[rel=modulepreload], link[rel=stylesheet]")) seen[link.href] = true;',
+  ],
+  ['const links = document.getElementsByTagName("link");', 'const links = [];'],
+  ['deps && deps.length > 0', 'deps && (deps = deps.filter((dep) => !asked.has(dep))).length > 0'],
+  ['dep = assetsURL(dep, importerUrl);', 'const door = dep; asked.add(door); dep = assetsURL(dep, importerUrl);'],
+  [
+    'link.addEventListener("error"',
+    'link.addEventListener("error", () => { link.remove(); delete seen[dep]; asked.delete(door); }); link.addEventListener("error"',
+  ],
+] as const
+const doorsAskedOnce: Plugin = {
+  name: 'orden-doors-asked-once',
   apply: 'build',
   transform: {
     filter: { id: /vite\/preload-helper/ },
     handler(code) {
-      if (!code.includes(STYLES_FAIL))
-        this.error('the preload helper changed: a stylesheet that failed is not asked again')
-      const forget = `${STYLES_FAIL}, () => { link.remove(); delete seen[dep]; });`
-      return { code: code.replace(STYLES_FAIL, () => forget + STYLES_FAIL), map: null }
+      return {
+        code: DOORS.reduce((held, [was, now]) => {
+          if (held.split(was).length !== 2) this.error(`the preload helper changed: ${was}`)
+          return held.replace(was, () => now)
+        }, code),
+        map: null,
+      }
     },
   },
 }
@@ -156,7 +171,7 @@ export default defineConfig(({ command, mode }) => {
       svelte(),
       dirOnWords(),
       emojiOutlines(),
-      stylesAgain,
+      doorsAskedOnce,
       floor,
       startWhole,
       ...(ai ? [] : [without(NAMES_AI, AI_MODULES, app !== 'orden')]),
