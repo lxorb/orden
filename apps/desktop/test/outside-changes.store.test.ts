@@ -273,6 +273,38 @@ test('a save tells what was typed here apart from what arrived in the same note 
   await workspace.writesSettled()
   expect(heard).toEqual([['ONE\ntyped\n', { before: 'ONE\n', after: 'ONE\ntyped\n' }]])
 })
+test("another program's change counts as made on this device, open or not, and one sync brings does not", async () => {
+  const { links } = await import('../src/lib/link-index/src/api')
+  const { needPort } = await import('@orden/contracts')
+  await import('../src/lib/sync-ports')
+  const [shut, moved] = ['/s/shut.md', '/s/moved.md']
+  await fresh({ [N]: 'one\n', [shut]: 'one\n' })
+  await workspace.open(N)
+  const heard: unknown[] = []
+  onTestFinished(links.hearSaves((path, _content, by) => heard.push([path, by])))
+  onTestFinished(workspace.fileOps.follow((op) => heard.push([op.op, op.arrived ?? false])))
+  for (const path of [N, shut]) {
+    files.set(path, 'theirs\n')
+    await modified(path)
+  }
+  const moves = async (from: string, to: string) => {
+    files.set(to, files.get(from) ?? '')
+    files.delete(from)
+    return [from, to] as const
+  }
+  await renamed(...(await moves(shut, moved)))
+  await needPort('sync.workspace').fileMoved(...(await moves(moved, shut)), 'file')
+  needPort('sync.workspace').wordsArrived(shut, 'from sync\n')
+  expect(heard).toEqual([
+    [N, 'here'],
+    [shut, 'here'],
+    ['moved', false],
+    [moved, 'here'],
+    ['moved', true],
+    [shut, 'arrived'],
+    [shut, 'arrived'],
+  ])
+})
 test('a PDF another program changed is drawn again by its notebooks, and its highlights by its pages', async () => {
   const [paper, beside] = ['/s/Paper.pdf', '/s/Paper.pdf.highlights.json']
   const drawnAs = (file: string) => paperEdition({ file, note: '/s/Paper.pages', root: '/s' })
