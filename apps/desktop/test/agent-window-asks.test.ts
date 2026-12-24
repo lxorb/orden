@@ -7,7 +7,7 @@ type Args = Record<string, unknown>
 const asked: { command: string; args: Args }[] = []
 let answer: Args = {}
 vi.mock('../src/lib/platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
+  ...(await original<object>()),
   invoke: (command: string, args: Args = {}) => {
     asked.push({ command, args })
     return Promise.resolve(answer)
@@ -65,7 +65,7 @@ async function open(args: Args) {
 vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve('what was copied') } })
 beforeEach(() => {
   for (const one of [asked, copied, shown, unshown, opened]) one.length = 0
-  asking.forget('claude')
+  for (const one of asking.of('claude')) asking.answer(one.id, null)
   answer = { status: 'ok', result: {} }
 })
 test('the clipboard is read as words not the reader’s, and written only once the reader said yes', async () => {

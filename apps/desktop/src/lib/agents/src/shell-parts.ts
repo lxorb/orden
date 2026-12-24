@@ -1,13 +1,13 @@
 import { registerSettingsPart } from '@orden/contracts'
+import { isDesktop } from '../../platform/src/api'
 import { partView } from '../../ui-kit/src/api'
-import { reach } from './settings/reach.svelte'
 
 registerSettingsPart({
   section: 'ai',
   card: false,
   shown: () => true,
   places: () =>
-    reach.offered
+    isDesktop
       ? [
           {
             label: 'Agents',

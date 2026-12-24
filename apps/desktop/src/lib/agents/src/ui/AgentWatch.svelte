@@ -5,7 +5,7 @@
   import { LOOK_EVERY, Watching } from './watching.svelte'
 
   const { activity, tab, onclose }: { activity: Activity; tab: string; onclose: () => void } = $props()
-  const watching = new Watching(() => activity.peek(tab))
+  const watching = new Watching(() => activity.crate.peek(tab))
   const held = $derived(activity.seen.tabs[tab])
   const touched = $derived(activity.seen.acting[tab]?.at ?? 0)
   const title = $derived(held ? held.title || shownHost(held.url) : '')

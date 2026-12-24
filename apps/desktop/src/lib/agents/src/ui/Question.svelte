@@ -33,7 +33,7 @@
     const tab = approval.tab
     if (tab === undefined) return
     if (tab in activity.seen.tabs) void activity.show(tab)
-    else activity.goTo(tab)
+    else if (workspace.tabs.some((one) => one.id === tab)) workspace.activate(tab)
   }
 </script>
 

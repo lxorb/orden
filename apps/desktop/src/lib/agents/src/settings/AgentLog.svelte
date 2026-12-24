@@ -1,8 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { region } from '../../../platform/src/api'
-  import { localDate } from '../../../platform/src/api'
-  import { dur, slide } from '../../../platform/src/api'
+  import { dur, localDate, region, slide } from '../../../platform/src/api'
   import { prompt } from '../../../ui-kit/src/api'
   import { workspace } from '../../../workspace/src/api'
   import { keepInNote } from '../ui/keep'
@@ -20,7 +18,6 @@
   const front = $derived(workspace.active?.kind === 'note' ? workspace.active.shown : null)
   const span = $derived(new Intl.DateTimeFormat(region(), { dateStyle: 'medium', timeStyle: 'short' }))
   const spanOf = (session: Session) => span.formatRange(session.start, session.end)
-  const timeOf = (at: number) => localDate(at, { hour: '2-digit', minute: '2-digit' })
   async function earlier() {
     shown += FIRST
     while (sessions.length < shown && pane.earlier) await pane.readEarlier()
@@ -58,7 +55,7 @@
             <li class:failed={call.status === 'error'}>
               <span class="word">{wordFor(call.verb)}</span>
               <span class="about" dir="auto">{aboutOf(call, () => null) ?? ''}</span>
-              <span class="at">{timeOf(call.at)}</span>
+              <span class="at">{localDate(call.at, { hour: '2-digit', minute: '2-digit' })}</span>
             </li>
           {/each}
         </ol>

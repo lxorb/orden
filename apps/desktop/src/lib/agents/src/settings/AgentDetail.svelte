@@ -1,19 +1,17 @@
 <script lang="ts">
   import { portOf } from '@orden/contracts'
   import { localDate } from '../../../platform/src/api'
-  import { Facts } from '../../../ui-kit/src/api'
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
-  import { Cross, prompt } from '../../../ui-kit/src/api'
+  import { Cross, Facts, prompt } from '../../../ui-kit/src/api'
   import { DetailHead, Select, Switch } from '../../../ui-controls/src/api'
   import { workspace } from '../../../workspace/src/api'
-  import type { Grant, Scope } from '../../../agent-protocol/src/api'
+  import type { Grant } from '../../../agent-protocol/src/api'
   import AgentLog from './AgentLog.svelte'
   import AgentMark from './AgentMark.svelte'
   import {
     LIMITS,
     LIMIT_NAMES,
     type Limit,
-    SCOPE_GROUPS,
     reaches,
     sidebars,
     sitesOf,
@@ -30,7 +28,7 @@
   import type { AgentsPane } from './pane.svelte'
   import { registrable, typedSite } from './sites'
   import Words from './Words.svelte'
-  import { CATEGORY_WORDS, GROUP_WORDS, LIMIT_WORDS, limitValue, RULE_WORDS, SCOPE_WORDS } from './words'
+  import { CATEGORY_WORDS, LIMIT_WORDS, limitValue, RULE_WORDS, SCOPE_GROUPS, SCOPE_WORDS } from './words'
 
   const { pane, grant, onback }: { pane: AgentsPane; grant: Grant; onback: () => void } = $props()
   const change = (edit: (one: Grant) => Grant) => void pane.change(grant.id, edit)
@@ -48,22 +46,11 @@
       chatNames = Object.fromEntries(list.map((one) => [`chat:${one.id}`, `#${one.name ?? one.id}`]))
     })
   })
-  const ruleChoices = $derived(
-    (['allow', 'deny', 'agent-store'] as const).map((value) => ({
-      value,
-      label: RULE_WORDS[value],
-    })),
-  )
+  const ruleChoices = (['allow', 'deny', 'agent-store'] as const).map((value) => ({ value, label: RULE_WORDS[value] }))
   const siteTyped = async (typed: string) => typedSite(typed, await registrable())
   const programTyped = (typed: string) => Promise.resolve(typed.trim() || null)
   const listing = (list: 'scripts' | 'programs', on: boolean) => (word: string) => {
     change((one) => withListed(one, list, word, on))
-  }
-  function addSite(site: string) {
-    change((one) => withSite(one, site, one.sites[site] ?? 'deny'))
-  }
-  function toggleScope(scope: Scope) {
-    change((one) => withScope(one, scope, !one.scopes.includes(scope)))
   }
   async function remove() {
     const sure = await prompt.confirm({
@@ -74,7 +61,7 @@
     })
     if (!sure) return
     onback()
-    await pane.remove(grant.id)
+    await pane.change(grant.id, () => null)
   }
   let moving = $state.raw<{ limit: Limit; value: number } | null>(null)
   const limitOf = (limit: Limit) => (moving?.limit === limit ? moving.value : grant.limits[limit])
@@ -137,15 +124,15 @@
   </p>
 {/if}
 
-{#each sidebars(grant) ? SCOPE_GROUPS : [] as group (group.id)}
-  <h3>{GROUP_WORDS[group.id]}</h3>
+{#each sidebars(grant) ? SCOPE_GROUPS : [] as group (group.name)}
+  <h3>{group.name}</h3>
   <div class="card">
     {#each group.scopes as scope (scope)}
       {@render toggle(SCOPE_WORDS[scope], grant.scopes.includes(scope), () => {
-        toggleScope(scope)
+        change((one) => withScope(one, scope, !one.scopes.includes(scope)))
       })}
     {/each}
-    {#if group.id === 'scripts' && grant.scopes.includes('browser.script')}
+    {#if group.scopes.includes('browser.script') && grant.scopes.includes('browser.script')}
       <Words
         words={grant.scripts}
         placeholder="Add a site"
@@ -154,7 +141,7 @@
         onremove={listing('scripts', false)}
       />
     {/if}
-    {#if group.id === 'terminal' && grant.scopes.includes('terminal')}
+    {#if group.scopes.includes('terminal') && grant.scopes.includes('terminal')}
       <Words
         words={grant.programs}
         placeholder="Add a program"
@@ -228,7 +215,11 @@
       {/if}
     </div>
   {/each}
-  <Words words={[]} placeholder="Add a site" parse={siteTyped} onadd={addSite} onremove={() => undefined} />
+  <Words
+    placeholder="Add a site"
+    parse={siteTyped}
+    onadd={(site: string) => change((one) => withSite(one, site, one.sites[site] ?? 'deny'))}
+  />
 </div>
 
 <h3>Limits</h3>

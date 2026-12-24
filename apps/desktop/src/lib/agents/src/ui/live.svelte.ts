@@ -1,21 +1,20 @@
 import { mount, unmount, untrack } from 'svelte'
-import { openAgentSession } from '../../../workspace/src/api'
 import { notify, unshow } from '../../../notify/src/api'
-import { agentMarks } from '../../../workspace/src/api'
+import { agentMarks, openAgentSession } from '../../../workspace/src/api'
 import { portOf } from '@orden/contracts'
 import { shortcuts } from '../../../shortcuts/src/api'
 import { accelerator } from '../../../ui-controls/src/api'
 import { Activity } from './activity.svelte'
 import { asking } from './asking.svelte'
-import { nextLapse, sameMarks, wornAt } from './marks'
+import { nextLapse, wornAt } from './marks'
 import PairingBubble from './PairingBubble.svelte'
 import type { AgentEvent } from '../../../agent-protocol/src/api'
-import { crate, type Source } from './source'
+import { crate, type Crate } from '../crate'
 
 const PAST = 20
 let running: Activity | null = null
 let unfollow: (() => void) | null = null
-export function started(source: Source = crate): Activity {
+export function started(source: Crate = crate): Activity {
   if (running) return running
   const activity = new Activity(source)
   running = activity
@@ -26,7 +25,7 @@ export function started(source: Source = crate): Activity {
     $effect(() => {
       const worn = wornAt(activity.seen, activity.now, (agent) => activity.colourOf(agent))
       untrack(() => {
-        if (sameMarks(worn, agentMarks.on)) return
+        if (JSON.stringify(worn) === JSON.stringify(agentMarks.on)) return
         const lending = portOf('web.lending')
         for (const tab of Object.keys(agentMarks.on)) {
           if (!(tab in worn) && lending.ok) lending.value.unlend(tab)
@@ -107,20 +106,14 @@ export function ended(): void {
   unfollow?.()
   unfollow = null
   running = null
-  agentMarks.on = {}
-  agentMarks.heard = false
-  agentMarks.waiting = 0
-  agentMarks.takeovers = {}
-  agentMarks.holding = false
-  agentMarks.act = null
-  agentMarks.hide = null
+  Object.assign(agentMarks, { on: {}, heard: false, waiting: 0, takeovers: {}, holding: false, act: null, hide: null })
 }
-export function start(source: Source = crate): (event: AgentEvent) => void {
+export function start(source: Crate = crate): (event: AgentEvent) => void {
   const activity = started(source)
   return (event) => activity.hear(event)
 }
 export function stopAgents(): void {
-  void running?.stop().catch(() => undefined)
+  void running?.crate.stop().catch(() => undefined)
 }
 export function wrote(agent: string, tabs: readonly string[]): void {
   started().wrote(agent, tabs)

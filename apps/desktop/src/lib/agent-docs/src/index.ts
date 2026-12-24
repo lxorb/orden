@@ -98,7 +98,6 @@ export async function undoSomeIn(
   const note = locatedAt(path)
   return note ? undoSomeAt(desk, agent, note, ids, token) : []
 }
-export const undoAgentIn = (agent: Agent, path: string): Promise<string[]> => undoSomeIn(agent, path, null)
 export async function putBackIn(agent: Agent, path: string, token: string): Promise<string[]> {
   const note = locatedAt(path)
   return note ? putBackAt(desk, agent, note, token) : []
