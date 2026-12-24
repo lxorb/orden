@@ -1,21 +1,9 @@
 import { settledTurn, TURN_DEADBAND } from '../../camera/src/api'
 import type { InkPoint, InkTool, Shape, Side } from '@orden/markdown/canvas'
-import {
-  assisted,
-  type Box,
-  type Drawn,
-  drawnFrom,
-  drawnOn,
-  drawnTo,
-  type HandleId,
-  type InkTransform,
-  leadPoint,
-  type PenAsk,
-  type Point,
-  rubbedBetween,
-  tidyShape,
-  within,
-} from '../../plane/src/api'
+import type { PenAsk } from './contacts'
+import { type Drawn, drawnFrom, drawnOn, drawnTo } from './drawn'
+import { type Box, type HandleId, type Point, within } from './geometry'
+import { assisted, type InkTransform, leadPoint, rubbedBetween, tidyShape } from './ink'
 
 export type Tool = 'select' | 'hand' | 'draw' | 'erase' | 'lasso' | PutTool
 export type PutTool = 'text' | 'words' | 'file' | 'picture' | 'link' | 'group' | Shape
@@ -60,7 +48,7 @@ export const NOTHING: Hit = {
   stroke: null,
   ink: null,
 }
-export interface Down {
+interface Down {
   kind: 'down'
   id: number
   pointer: PointerKind
@@ -169,7 +157,7 @@ type Gesture =
   | { kind: 'lasso'; from: Point; points: Point[]; box: boolean; cards?: boolean; sprung?: boolean; tap?: Effect }
   | { kind: 'ink'; how: 'move' | HandleId | 'turn'; box: Box; from: Point; to: Point }
 type Of<Kind extends Gesture['kind']> = Extract<Gesture, { kind: Kind }>
-export interface Press {
+interface Press {
   id: number
   kind: PointerKind
   screen: Point
@@ -184,7 +172,7 @@ export interface Machine {
   caught: boolean
 }
 type Pressed = Machine & { press: Press }
-export const start = (): Machine => ({ press: null, spacing: false, caught: false })
+export const gestureStart = (): Machine => ({ press: null, spacing: false, caught: false })
 export const SLOP = 3
 const A_TWITCH = 6
 export const FORGIVING = 8
@@ -193,7 +181,7 @@ interface Step {
   machine: Machine
   effects: Effect[]
 }
-export interface Context {
+interface Context {
   tool: Tool
   picked: string[]
   editing: string | null
@@ -232,8 +220,8 @@ function takesOver(kind: string, since: number, now: number): boolean {
 }
 const inks = (pointer: PointerKind, glass: { penSeen: boolean; fingerDraws: boolean }): boolean =>
   pointer !== 'touch' || !glass.penSeen || glass.fingerDraws
-export type Face = 'cards' | 'pages'
-export type Grasp = 'own' | 'carry' | 'write' | 'pan'
+type Face = 'cards' | 'pages'
+type Grasp = 'own' | 'carry' | 'write' | 'pan'
 export function grasp(
   card: string,
   held: { picked: readonly string[]; editing: string | null },
@@ -248,7 +236,7 @@ function drives({ press }: Machine, id: number): boolean {
   return press === null || press.id === id || (press.gesture?.kind === 'pinch' && press.gesture.ids.includes(id))
 }
 const REPICKS: ReadonlySet<Effect['do']> = new Set<Effect['do']>(['clear', 'pick', 'band'])
-export function step(machine: Machine, input: Input, context: Context): Step {
+export function gestureStep(machine: Machine, input: Input, context: Context): Step {
   const next = taken(machine, input, context)
   if (!next.machine.caught || !next.effects.some((one) => REPICKS.has(one.do))) return next
   return { ...next, machine: { ...next.machine, caught: false } }

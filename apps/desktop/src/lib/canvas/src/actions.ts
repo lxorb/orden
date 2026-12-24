@@ -74,6 +74,10 @@ import {
   withNode,
   withShape,
   withStroke,
+  type Hit,
+  type PendingStroke,
+  type PutTool,
+  type Tool,
 } from '../../plane/src/api'
 import { type Alignment, aligned, distributed, type Order, ordered } from './arrange'
 import {
@@ -87,7 +91,6 @@ import {
   type Side,
 } from '@orden/markdown/canvas'
 import { typedAddress } from '@orden/scan/typed'
-import type { Hit, PendingStroke, PutTool, Tool } from './pointer'
 import { CanvasStore } from './store.svelte'
 import { tools } from './tools.svelte'
 import type { NoteDoc } from '../../documents/src/api'

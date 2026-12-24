@@ -1,4 +1,4 @@
-export { Contacts, hovering, type PenAsk, penKind, Stylus } from './contacts'
+export { Contacts, hovering, penKind, Stylus } from './contacts'
 export { drawingOf, planeSvg } from './drawing'
 export { type Drawn, drawnFrom, drawnOn, drawnTo, samplesOf } from './drawn'
 export {
@@ -50,8 +50,6 @@ export {
   type Box,
   boxOf,
   caught,
-  edgeBox,
-  edgeCurve,
   type EdgeEnds,
   edgeEnds,
   edgeMiddle,
@@ -60,7 +58,7 @@ export {
   GRID,
   grown,
   type HandleId,
-  HANDLES,
+  handlesOf,
   headsOf,
   isLineShape,
   linesOf,
@@ -77,17 +75,32 @@ export {
   within,
 } from './geometry'
 export {
-  assisted,
+  type Asked,
+  type Effect,
+  gestureStart,
+  gestureStep,
+  grasp,
+  type Hit,
+  inkBy,
+  type Input,
+  type Machine,
+  NOTHING,
+  type PendingStroke,
+  puts,
+  type PutTool,
+  rubReach,
+  SLOP,
+  tapped,
+  type Tool,
+} from './gesture'
+export { HANDLE, hitAt, PORT, roomFor } from './hit'
+export {
   cardsInLasso,
   INK_STYLES,
-  type InkTransform,
   inkOpacity,
   inkPath,
-  leadPoint,
-  nearStroke,
   outlineOf,
   penFelt,
-  rubbedBetween,
   strokeBox,
   strokesInLasso,
   tidied,

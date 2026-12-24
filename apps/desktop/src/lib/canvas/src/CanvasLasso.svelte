@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { lassoPath } from './lasso'
+  import type { Point } from '../../plane/src/api'
 
-  const { points, unit }: { points: readonly { x: number; y: number }[]; unit: number } = $props()
-  const path = $derived(lassoPath(points))
+  const { points, unit }: { points: readonly Point[]; unit: number } = $props()
+  const path = $derived(`M ${points.map(({ x, y }) => `${Math.round(x)} ${Math.round(y)}`).join(' L ')} Z`)
 </script>
 
 <svg class="lasso" aria-hidden="true" width="1" height="1">

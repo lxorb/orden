@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import {
-  type Context,
-  type Down,
+  drawnFrom,
+  drawnOn,
+  drawnTo,
   type Effect,
+  gestureStart as start,
+  gestureStep as step,
   grasp,
   type Hit,
   inkBy,
@@ -11,11 +14,12 @@ import {
   NOTHING,
   type PutTool,
   rubReach,
-  start,
-  step,
-} from './pointer'
+  tidyShape,
+} from './api'
 import type { InkPoint } from '@orden/markdown/canvas'
-import { drawnFrom, drawnOn, drawnTo, tidyShape } from '../../plane/src/api'
+
+type Context = Parameters<typeof step>[2]
+type Down = Extract<Input, { kind: 'down' }>
 
 const at = (x: number, y = 0) => ({ x, y })
 type Spot = ReturnType<typeof at>

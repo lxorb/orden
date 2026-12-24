@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
 import { aligned, distributed } from './arrange'
-import { movedBy, reach, removed, subset } from '../../plane/src/api'
+import { hitAt, movedBy, reach, removed, subset } from '../../plane/src/api'
 import type { Canvas, CanvasNode, InkStroke } from '@orden/markdown/canvas'
-import { hitAt } from './hit'
 
 const planes = new Map<number, Canvas>()
 function plane(count: number): Canvas {

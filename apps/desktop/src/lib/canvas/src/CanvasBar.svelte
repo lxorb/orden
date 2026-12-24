@@ -9,11 +9,10 @@
   import CanvasPlace from './CanvasPlace.svelte'
   import CanvasRub from './CanvasRub.svelte'
   import { ABOUT, hinted, MARKS, PEN_ICONS, PEN_NAMES, PLACING, RUBBING, type ToolMark, WORDS } from './glyphs'
-  import { DEFAULT_INK, shownInk } from '../../plane/src/api'
+  import { DEFAULT_INK, shownInk, type Tool } from '../../plane/src/api'
   import { type BarRoom, carriedMiddle, type Dock, nearestDock, pens, upright } from './pens.svelte'
   import { holdBottom } from './bottom-room'
   import { fades, frameOf, layer, viewport } from '../../ui-kit/src/api'
-  import { type Tool } from './pointer'
   import { shortcuts } from '../../shortcuts/src/api'
   import { tools } from './tools.svelte'
 
