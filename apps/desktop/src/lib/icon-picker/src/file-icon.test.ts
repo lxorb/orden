@@ -24,6 +24,7 @@ const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'strin
 const sent: { command: string; path: string; content: string }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+  isDesktop: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = pathOf(args)
     const content = typeof args?.content === 'string' ? args.content : ''

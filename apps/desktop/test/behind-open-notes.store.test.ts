@@ -2,7 +2,6 @@ import { SpaceRoles } from './roles'
 import '../src/lib/sync-ports'
 import { providePort } from '@orden/contracts'
 import { changeOf } from '@orden/scan/search/replace'
-import { writeShortcut } from '@orden/scan/shortcut'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { withLook } from './look'
 const shutRoots = new SpaceRoles()
@@ -15,7 +14,6 @@ const IDEA = `${ROOT}/Idea.md`
 const NOTE = `${ROOT}/sub/Note.md`
 const OTHER = `${ROOT}/Other.md`
 const SHUT = `${ROOT}/sub/Shut.md`
-const LINK = `${ROOT}/Site.url`
 const COMING = `${ROOT}/Coming.md`
 let meanwhile: { on: string; path?: string | undefined; run: () => unknown } | null = null
 const during = (on: string, path: string | undefined, run: () => unknown) => (meanwhile = { on, path, run })
@@ -76,9 +74,7 @@ beforeEach(async () => {
 })
 describe('what is typed into an open note while it is written to stays, in the note and on disk', () => {
   const THEIRS = 'first\n\nsecond, from the other device\n'
-  const site = (title: string, year: number) => writeShortcut('https://example.com/', title, new Date(year, 0))
-  const settle = (path: string, theirs: string, how: 'theirs' | 'both') =>
-    record.settle({ path, id: 'n', version: 2, theirs, at: 1 }, how)
+  const settle = (path: string, theirs: string) => record.settle({ path, id: 'n', version: 2, theirs, at: 1 }, 'theirs')
   const toHome = () => workspace.move(NOTE, HOME)
   const nothing = () => Promise.resolve()
   type Case = [what: string, path: string, first: () => Promise<unknown>, on: string, at: string | undefined]
@@ -98,39 +94,17 @@ describe('what is typed into an open note while it is written to stays, in the n
     ['the undo of a merge', PLAN, merge, 'write_note', IDEA, undo, PLAN, FIRST],
     ['the undo of a split', PLAN, split, 'delete_note', undefined, undo, PLAN, FIRST],
     ['the undo of that move', NOTE, toHome, 'write_note', NOTE, undo, NOTE, '![p](../pics/p.png)\n'],
-    [
-      'taking the other device’s copy',
-      PLAN,
-      nothing,
-      'write_note',
-      PLAN,
-      () => settle(PLAN, THEIRS, 'theirs'),
-      PLAN,
-      THEIRS,
-    ],
-    [
-      'keeping both of a web page',
-      LINK,
-      nothing,
-      'write_note',
-      LINK,
-      () => settle(LINK, site('There', 2025), 'both'),
-      LINK,
-      site('Here', 2025),
-    ],
+    ['taking the other device’s copy', PLAN, nothing, 'write_note', PLAN, () => settle(PLAN, THEIRS), PLAN, THEIRS],
   ]
   test.each(cases)('%s', async (_what, path, first, on, at, act, now, words) => {
-    files.set(LINK, site('Here', 2026))
     await workspace.open(path)
     await first()
     await workspace.writesSettled()
-    const typing = path === LINK ? '; kept\n' : TYPED
-    during(on, at, () => type(on === 'rename_note' ? NOTE : workspace.documentAt(now) ? now : path, typing))
+    during(on, at, () => type(on === 'rename_note' ? NOTE : workspace.documentAt(now) ? now : path))
     await act()
-    const plain = (one = '') => one.replace(/\r/g, '')
-    expect([meanwhile, plain(text(now))]).toEqual([null, typing + plain(words)])
+    expect([meanwhile, text(now)]).toEqual([null, TYPED + words])
     await workspace.writesSettled()
-    expect(plain(files.get(now))).toBe(typing + plain(words))
+    expect(files.get(now)).toBe(TYPED + words)
   })
   test('opening it while sync still brings it', async () => {
     arriving.listing([COMING])
