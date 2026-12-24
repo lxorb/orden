@@ -1,6 +1,5 @@
 <script lang="ts">
   import { HEARD, type Heard } from './catalog'
-  import { keepHeard } from './kept'
   import Screen from './Screen.svelte'
   import { setup } from './setup-state.svelte'
 
@@ -13,16 +12,13 @@
     social: 'M4 5.5h16v10H9l-5 4z',
     other: 'M6 12h.01M12 12h.01M18 12h.01',
   }
-  function done() {
-    keepHeard()
-    setup.next('heard')
-  }
+  const done = () => setup.next('heard')
 </script>
 
 <Screen
   title="How did you hear about Orden?"
   primary={{ label: 'Continue', disabled: picked === null, onclick: done }}
-  quiet={{ label: 'Skip', onclick: () => setup.next('heard') }}
+  quiet={{ label: 'Skip', onclick: done }}
 >
   <div class="o-list rise" role="radiogroup" aria-label="How did you hear about Orden?">
     {#each HEARD as one (one.id)}

@@ -19,9 +19,4 @@ describe('what the picker remembers', () => {
     here.add('star')
     expect((await launch()).list).toEqual(['star', '🚀', 'rocket'])
   })
-  test('and not the tab it was left on, whose key goes at the first launch', async () => {
-    localStorage.setItem('orden:icon-set', 'emoji')
-    await launch()
-    expect(localStorage.getItem('orden:icon-set') !== null).toBe(false)
-  })
 })

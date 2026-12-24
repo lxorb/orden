@@ -1,10 +1,9 @@
 import { syncStore, unawaited } from '@orden/contracts'
 import { account, request, type SignIn } from '../../accounts/src/api'
-import { forget, inTurn, isRecord } from '../../platform/src/api'
+import { inTurn, isRecord } from '../../platform/src/api'
 import { hashedOf, protection } from './protection.svelte'
 import { isOver, protectedMap } from './ways'
 
-for (const key of ['orden:protected-base', 'orden:protected-stirred']) forget(key)
 interface Remote {
   password: unknown
   spaces: Record<string, unknown>

@@ -1,6 +1,3 @@
-import { forget } from '../../platform/src/api'
-
-forget('orden:terminal-quit-warn')
 class Holding {
   shown = $state(false)
 }

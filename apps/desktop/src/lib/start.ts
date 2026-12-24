@@ -8,7 +8,6 @@ import {
   askWhetherKept,
   collectErrors,
   every,
-  forget,
   log,
   isDesktop,
   onTheActivity,
@@ -71,9 +70,6 @@ export function start(): () => void {
   gate.restore()
   const settling = setTimeout(() => {
     startup.settled = true
-    forget('orden:hints')
-    forget('orden:toolbar')
-    forget('orden:toolbar-owed')
   }, 20_000)
   if (__AI__) installAiRunner()
   record.restore()
