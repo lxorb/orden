@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import type { OrdendFrame, Restored, SessionNow } from '@orden/online/wire'
+import type { Key, OrdendFrame, Restored, SessionNow } from '@orden/online/wire'
 import { Coalescer } from './coalesce'
 import { Held, socketOf } from './held'
 import type { Hello } from './hold-wire'
@@ -82,9 +83,22 @@ export class Session {
     if (this.held || this.over) return
     const held = this.hold()
     this.held = held
-    this.spawn(held, this.machine.home).catch(() => {
-      this.died(held)
+    this.spawn(held, this.machine.home).then(
+      () => {
+        this.named(held)
+      },
+      () => {
+        this.died(held)
+      },
+    )
+  }
+  tell(): void {
+    void this.ready.then(() => {
+      this.named(this.held)
     })
+  }
+  private named(held: Held | null): void {
+    if (held?.hello && held === this.held) this.emit({ t: 'shell', session: this.id, id: held.hello.name })
   }
   private hold(): Held {
     const held: Held = new Held(socketOf(this.machine.holds, this.id), {
@@ -93,6 +107,9 @@ export class Session {
       },
       exit: (code) => {
         this.ended(held, code)
+      },
+      took: ({ line, n }) => {
+        if (this.held === held) this.emit({ t: 'took', session: this.id, line, n })
       },
     })
     return held
@@ -154,6 +171,7 @@ export class Session {
         cols: this.screen.cols,
         rows: this.screen.rows,
         base,
+        name: randomUUID(),
       },
       { ...this.machine.env, ORDEN_SESSION: this.id },
     )
@@ -207,9 +225,10 @@ export class Session {
     if (this.holding) this.holding.push(frame)
     else this.machine.send(frame)
   }
-  input(data: Uint8Array): void {
+  input(data: Uint8Array, key?: Key): void {
+    if (key && key.shell !== this.held?.hello?.name) return
     this.coalescer.typed()
-    this.held?.write(data)
+    this.held?.write(data, key)
     if (data.includes(13)) this.ask()
   }
   pause(paused: boolean): void {

@@ -23,6 +23,7 @@ const hello: Hello = {
   cols: 100,
   rows: 30,
   exited: null,
+  name: 'shell-1',
 }
 function through(frame: FromHolder | ToHolder) {
   const raws = new Frames().push(frameOf(frame))
@@ -85,7 +86,7 @@ test('a hello that says what no hello is, or a newer kind, is passed over', () =
   expect(said({ ...hello, end: 299 })).toBeNull()
   expect(said({ ...hello, shell: -1 })).toBeNull()
   expect(said({ ...hello, exited: { code: 'no' } })).toBeNull()
-  expect(said({ ...hello, v: HOLD_VERSION + 1, more: true })).toMatchObject({ v: 2 })
+  expect(said({ ...hello, v: HOLD_VERSION + 1, more: true })).toMatchObject({ v: HOLD_VERSION + 1 })
   expect(fromHolderOf({ kind: 99, body: bytes('{}') })).toBeNull()
   expect(toHolderOf({ kind: 99, body: bytes('{}') })).toBeNull()
 })
@@ -99,6 +100,7 @@ test('what a holder runs is read back whole, and anything else is no spec', () =
     cols: 80,
     rows: 24,
     base: 0,
+    name: 'shell-1',
   }
   expect(specOf(JSON.stringify(spec))).toEqual(spec)
   expect(specOf(JSON.stringify({ ...spec, cgroup: '/sys/fs/cgroup/ordend/s_1' }))?.cgroup).toBe(

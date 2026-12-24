@@ -48,6 +48,7 @@ import {
   type DownReason,
   INPUT_RATE,
   isReport,
+  type Key,
   KEYS_WAIT,
   linkFrame,
   type MachineFrame,
@@ -202,6 +203,7 @@ export class Machine implements DurableObject {
   private backupNow = false
   private readonly early = new Map<string, { at: number; keys: { who: string; frame: Keys }[] }>()
   private readonly rousing = new Set<WebSocket>()
+  private shells = new Map<string, string | null>()
   private listing: ((sessions: SessionNow[] | null) => void)[] = []
   private readonly lock: SocketLock<Viewer>
   private readonly env: Env
@@ -312,7 +314,7 @@ export class Machine implements DurableObject {
     await this.recheck().catch(sentBack(() => [server]))
     if (server.readyState !== OPEN) return
     const state = await this.state()
-    this.say(server, { t: 'role', type: maySocketType(viewer) })
+    this.tellRole(server, viewer)
     const reason = await this.down()
     if (state === 'awake' && this.restoring) this.say(server, { t: 'machine', state: 'starting' })
     this.say(server, { t: 'machine', state, ...(reason ? { reason } : {}) })
@@ -351,7 +353,7 @@ export class Machine implements DurableObject {
       case 'hello': {
         const said = amend(socket, { cols: frame.cols, rows: frame.rows, ...(frame.hold ? { hold: true } : {}) })
         if (said && drives(said) && !(await this.lock.claim(socket, false))) break
-        await this.hello(socket, frame.since)
+        await this.hello(socket, frame.since, frame.shell)
         break
       }
       case 'take':
@@ -362,14 +364,34 @@ export class Machine implements DurableObject {
         await this.lock.leave(socket)
         break
       case 'in':
-        this.input(socket, viewer, encoder.encode(frame.data), isReport(frame.data))
+        this.input(
+          socket,
+          viewer,
+          frame.raw ? Uint8Array.from(frame.data, (char) => char.charCodeAt(0) & 0xff) : encoder.encode(frame.data),
+          isReport(frame.data),
+          frame.key,
+        )
         break
+      case 'wake': {
+        const ended = this.news.get(viewer.session)?.ended
+        if (ended) {
+          this.say(socket, ended)
+          break
+        }
+        this.ensureOpen(viewer)
+        this.rouse(socket, viewer)
+        this.tellShell(socket, viewer.session)
+        break
+      }
       case 'size':
         this.resized(socket, frame.cols, frame.rows)
         break
       case 'start':
         if (!maySocketType(viewer)) this.say(socket, { t: 'refused', error: 'role' })
-        else this.ensureOpen(viewer)
+        else {
+          this.ensureOpen(viewer)
+          this.rouse(socket, viewer)
+        }
         break
       case 'resume':
         await this.resume(socket, viewer)
@@ -397,9 +419,10 @@ export class Machine implements DurableObject {
     const me = await this.me()
     if (me) await audit(this.env, me.id, 'close', { who: viewer.who, device: viewer.device })
   }
-  private async hello(socket: WebSocket, since?: number): Promise<void> {
+  private async hello(socket: WebSocket, read?: number, shell?: string): Promise<void> {
     const viewer = amend(socket, { seen: Date.now() })
     if (!viewer) return
+    const since = shell === undefined || shell === this.shells.get(viewer.session) ? read : undefined
     this.next.set(socket, since ?? -1)
     this.ensureOpen(viewer)
     if (drives(viewer)) this.typedBy(viewer, Date.now())
@@ -411,12 +434,32 @@ export class Machine implements DurableObject {
         rows: viewer.rows,
       })
     }
+    this.tellShell(socket, viewer.session)
     this.tell({ t: 'want', session: viewer.session, since: since ?? 0 })
     await this.roused(socket, viewer)
   }
+  private tellRole(socket: WebSocket, viewer: Viewer): void {
+    this.say(socket, { t: 'role', type: maySocketType(viewer), keys: true })
+    this.tellShell(socket, viewer.session)
+  }
+  private tellShell(socket: WebSocket, session: string): void {
+    const id = this.shells.get(session)
+    if (id !== undefined && this.takes(session)) this.say(socket, { t: 'shell', id })
+  }
+  private rouse(socket: WebSocket, viewer: Viewer): void {
+    if (this.link || this.rousing.has(socket)) return
+    this.rousing.add(socket)
+    const rousing = this.roused(socket, viewer)
+      .then((error) => {
+        if (error) this.say(socket, { t: 'refused', error })
+      })
+      .finally(() => this.rousing.delete(socket))
+    aside('machine rouse', rousing)
+  }
   private async roused(socket: WebSocket, viewer: Viewer): Promise<Refusal | null> {
     if (!this.link) aside('machine recover', this.recover())
-    if (!viewer.owns || !['asleep', 'stopping'].includes(await this.state())) return null
+    if (!['asleep', 'stopping'].includes(await this.state())) return null
+    if (!viewer.owns) return 'owner'
     const refused = await this.mayWake()
     if (refused) return refused
     await this.recheck()
@@ -442,24 +485,25 @@ export class Machine implements DurableObject {
     }
     return true
   }
-  private input(socket: WebSocket, viewer: Viewer, data: Uint8Array, report: boolean): void {
-    if (!this.admitted(socket, viewer, data.length) || (report && !this.takes(viewer.session))) return
+  private input(socket: WebSocket, viewer: Viewer, data: Uint8Array, report: boolean, key?: Key): void {
+    const { session } = viewer
+    if (!this.admitted(socket, viewer, data.length)) {
+      if (key) setTimeout(() => this.say(socket, { t: 'back', line: key.line, n: key.n }), 1000)
+      return
+    }
+    if (report && !key && !this.takes(session)) return
     const now = Date.now()
     const wasTyping = now - (this.lastKey.get(viewer.who) ?? 0) < TYPING_FOR
     this.lastKey.set(viewer.who, now)
     if (viewer.owns) this.lastDevice.set(viewer.session, viewer.device)
     this.typedBy(viewer, now)
-    this.ensureOpen(viewer)
-    if (!this.key(viewer.who, { t: 'in', session: viewer.session, data }))
-      this.say(socket, { t: 'refused', error: 'large' })
-    if (!this.link && !this.rousing.has(socket)) {
-      this.rousing.add(socket)
-      const rousing = this.roused(socket, viewer)
-        .then((error) => {
-          if (error) this.say(socket, { t: 'refused', error })
-        })
-        .finally(() => this.rousing.delete(socket))
-      aside('machine rouse', rousing)
+    if (key) {
+      if (this.takes(session)) this.tell({ t: 'in', session, data, key: { ...key, line: `${viewer.who}/${key.line}` } })
+      else this.say(socket, { t: 'back', line: key.line, n: key.n })
+    } else {
+      this.ensureOpen(viewer)
+      if (!this.key(viewer.who, { t: 'in', session, data })) this.say(socket, { t: 'refused', error: 'large' })
+      this.rouse(socket, viewer)
     }
     if (now - viewer.seen > SEEN_EVERY) amend(socket, { seen: now })
     this.toSession(viewer.session, { t: 'typed', who: viewer.who, seq: this.ends.get(viewer.session) ?? 0 }, socket)
@@ -563,6 +607,7 @@ export class Machine implements DurableObject {
       return
     }
     this.opened.add(viewer.session)
+    delete this.news.get(viewer.session)?.ended
     this.tell({ t: 'open', session: viewer.session, ...size })
     const typists = this.viewers(viewer.session).filter(
       (one) => one.socket.readyState === OPEN && maySocketType(one.viewer),
@@ -623,6 +668,7 @@ export class Machine implements DurableObject {
     this.link = link
     this.heard = Date.now()
     this.opened = new Set()
+    this.shells = new Map()
     for (const socket of this.ctx.getWebSockets()) this.next.set(socket, -1)
     link.addEventListener('message', (event: MessageEvent) => {
       if (this.link === link) this.heard = Date.now()
@@ -674,6 +720,7 @@ export class Machine implements DurableObject {
         return
       case 'screen': {
         const { session, ...screen } = frame
+        this.unnamed(session)
         if (screen.restored) {
           const restored = (await this.ctx.storage.get<Record<string, string | null>>(RESTORED)) ?? {}
           await this.ctx.storage.put(RESTORED, { ...restored, [session]: screen.restored.program })
@@ -692,10 +739,21 @@ export class Machine implements DurableObject {
         this.toSession(session, program)
         return
       }
+      case 'shell':
+        this.shellIs(frame.session, frame.id)
+        return
+      case 'took': {
+        const at = frame.line.lastIndexOf('/')
+        const took = { t: 'took' as const, line: frame.line.slice(at + 1), n: frame.n }
+        for (const { socket, viewer } of this.viewers(frame.session))
+          if (viewer.who === frame.line.slice(0, at)) this.say(socket, took)
+        return
+      }
       case 'ended': {
         const { session, ...ended } = frame
         this.news.set(session, { ...this.news.get(session), ended })
         this.opened.delete(session)
+        this.shells.delete(session)
         this.toSession(session, ended)
         const me = await this.me()
         if (me) await askHub(this.env, me.user, 'terms')
@@ -724,10 +782,17 @@ export class Machine implements DurableObject {
       }
     }
   }
+  private shellIs(session: string, id: string | null): void {
+    this.shells.set(session, id)
+    if (this.opened.has(session)) this.toSession(session, { t: 'shell', id })
+  }
+  private unnamed(session: string): void {
+    if (!this.shells.has(session)) this.shellIs(session, null)
+  }
   private out(session: string, seq: number, data: Uint8Array): void {
+    this.unnamed(session)
     const end = seq + data.length
     this.ends.set(session, Math.max(this.ends.get(session) ?? 0, end))
-    delete this.news.get(session)?.ended
     for (const socket of this.ctx.getWebSockets(session)) {
       const next = this.next.get(socket) ?? -1
       if (next === -1) {
@@ -1249,7 +1314,7 @@ export class Machine implements DurableObject {
     const before = viewerOf(socket)
     const viewer = amend(socket, change)
     if (!before || !viewer) return
-    if (maySocketType(before) !== maySocketType(viewer)) this.say(socket, { t: 'role', type: maySocketType(viewer) })
+    if (maySocketType(before) !== maySocketType(viewer)) this.tellRole(socket, viewer)
     if (drives(viewer)) return
     if (viewer.parked) {
       amend(socket, { parked: false, lost: false })

@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { spawn } from 'node-pty'
+import { Counting } from './counting'
 import {
   type Exit,
   frameOf,
@@ -25,6 +26,7 @@ function hold(spec: Spec, env: Record<string, string>): void {
   let client: Socket | null = null
   let attached = false
   let exited: Exit | null = null
+  const counting = new Counting()
   const pty = spawn(spec.file, spec.args, {
     name: 'xterm-256color',
     cols: spec.cols,
@@ -76,9 +78,19 @@ function hold(spec: Spec, env: Record<string, string>): void {
         if (exited) finish(socket)
         return
       }
-      case 'in':
-        if (!exited) pty.write(Buffer.from(frame.data))
+      case 'in': {
+        if (exited) return
+        const type = () => {
+          pty.write(Buffer.from(frame.data))
+        }
+        if (!frame.count) {
+          type()
+          return
+        }
+        const took = counting.typed(frame.count, type)
+        if (took) say(socket, { t: 'took', ...took })
         return
+      }
       case 'size':
         size = { cols: frame.cols, rows: frame.rows }
         if (!exited) pty.resize(frame.cols, frame.rows)
@@ -100,6 +112,7 @@ function hold(spec: Spec, env: Record<string, string>): void {
       end: ring.end,
       ...size,
       exited,
+      name: spec.name,
     })
     const frames = new Frames()
     socket.on('data', (chunk: Buffer) => {

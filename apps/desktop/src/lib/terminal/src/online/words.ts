@@ -11,6 +11,7 @@ const WORDS: Record<Refused | Refusal, string | null> = {
   sessions: 'Your machine has eight terminals already',
   other: 'Could not reach your machine',
   'signed-out': 'Sign in to use an online terminal',
+  owner: null,
   role: null,
   rate: null,
   large: null,
