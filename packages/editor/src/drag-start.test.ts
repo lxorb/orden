@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 beforeAll(() => {
   Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1000, 20)] as unknown as DOMRectList
@@ -72,7 +72,6 @@ describe('a press in the selection that moves far at once', () => {
   test('selects from the press, when no drag starts', async () => {
     const view = pressedInBeta()
     movedTo(view, 80)
-    await new Promise((go) => setTimeout(go, 10))
-    expect(view.state.selection.main).toMatchObject({ from: 7, to: 28 })
+    await vi.waitFor(() => expect(view.state.selection.main).toMatchObject({ from: 7, to: 28 }))
   })
 })
