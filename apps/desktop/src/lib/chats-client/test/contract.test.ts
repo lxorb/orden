@@ -15,13 +15,14 @@ vi.mock('../../accounts/src/account.svelte', async () => {
 const asked = vi.hoisted(() => ({ panels: [] as string[], namings: 0, made: [] as string[][], hits: [] as unknown[] }))
 const server = vi.hoisted(() => {
   const settings: Record<string, Record<string, unknown>> = {}
-  return { settings, offline: false }
+  return { settings, offline: false, asked: [] as string[] }
 })
 vi.mock('../../accounts/src/client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   api: {
     saveSettings: (me: Me, patch: Record<string, unknown>) =>
       me.ask((token) => {
+        server.asked.push(token)
         if (server.offline) return Promise.reject(new Error('offline'))
         server.settings[token] = { ...server.settings[token], ...patch }
         return Promise.resolve({ settings: server.settings[token] })
@@ -156,24 +157,21 @@ describe('the notification hours, previews and sound of another account (#2367)'
   })
   test('a change made offline reaches its own account when it signs in again, and never the next one', async () => {
     const { hush } = await import('../src/hush.svelte')
-    const { freed } = await import('../../platform/src/api')
-    const sent = (who: string) => freed(`orden:chat-hush-owed:${who}`)
     server.settings = { 'token-alice': { chatHours: HOURS, chatSound: true }, 'token-bob': {} }
+    server.asked.length = 0
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
     server.offline = true
     hush.setHours(LATER)
-    await sent('alice')
+    await vi.waitFor(() => expect(server.asked).toEqual(['token-alice']))
     server.offline = false
     passedTo('bob')
     hush.receive({})
-    await sent('bob')
     expect(seen(hush)).toEqual([null, true, false])
-    expect(server.settings['token-bob']).toEqual({})
     passedTo('alice')
     hush.receive(server.settings['token-alice'] ?? {})
-    await sent('alice')
-    expect(server.settings['token-alice']).toEqual({ chatHours: LATER, chatSound: true })
+    await vi.waitFor(() => expect(server.settings['token-alice']).toEqual({ chatHours: LATER, chatSound: true }))
+    expect(server.asked).not.toContain('token-bob')
     expect(seen(hush)).toEqual([LATER, true, true])
   })
 })
