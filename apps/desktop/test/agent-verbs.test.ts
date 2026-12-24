@@ -334,7 +334,7 @@ const docs = {
 }
 vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
-  agentDocs: () => Promise.resolve({ notes: docs }),
+  agentDocs: { notes: docs },
 }))
 vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
 void hearAgents(stopHeard)

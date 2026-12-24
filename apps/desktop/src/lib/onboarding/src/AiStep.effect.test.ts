@@ -18,7 +18,7 @@ vi.mock('../../ai-providers/src/api', async (original) => {
     ...real,
     writeKey: () => Promise.resolve(),
     listModels: () => new Promise((answer) => answers.push(answer)),
-    localCli: async () => ({ ...(await real.localCli()), signIn: () => Promise.resolve(true) }),
+    localCli: { ...real.localCli, signIn: () => Promise.resolve(true) },
     chatgptPlan: () => Promise.resolve({ signInToPlan: () => Promise.reject(new Error('offline')) }),
   }
 })

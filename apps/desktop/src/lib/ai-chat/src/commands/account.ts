@@ -16,7 +16,7 @@ export function tokens(count: number): string {
   return String(count)
 }
 async function plansOf() {
-  return (await (await import('../../../ai-providers/src/api')).localCli()).plans
+  return (await import('../../../ai-providers/src/api')).localCli.plans
 }
 export async function status(thread: Thread | null, provider: Provider | null): Promise<string> {
   if (!provider) return 'Add an AI provider in Settings first.'
@@ -91,7 +91,6 @@ export async function sign(provider: Provider | null, out: boolean): Promise<voi
     settingsWindow().show('ai')
     return
   }
-  const { signIn } = await (await import('../../../ai-providers/src/api')).localCli()
-  await signIn(account, plan.program, out)
+  await (await import('../../../ai-providers/src/api')).localCli.signIn(account, plan.program, out)
   plans.watch(account)
 }
