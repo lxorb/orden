@@ -57,15 +57,14 @@ export abstract class KeptByPath<T extends Own & Folded, Own extends object, Wen
   gone(path: string, root: string | null, back?: string): void {
     const at = root === null ? '' : relativeTo(root, path)
     if (root === null || !at || !back) return
-    const went = this.lift(root, at)
-    if (went !== null) this.buried.change((all) => withNewest(all, back, went, MOST_BURIED))
+    this.lift(root, at, (went) => this.buried.change((all) => withNewest(all, back, went, MOST_BURIED)))
   }
   cameBack(path: string, root: string | null, back: string): void {
     const at = root === null ? '' : relativeTo(root, path)
     const went = this.buried.now[back]
     if (root === null || !at || went === undefined) return
-    this.buried.change((all) => without(all, back))
     this.land(root, at, went, 'back')
+    this.buried.change((all) => without(all, back))
   }
   protected shift(root: string, was: string, now: string): void {
     this.mine(root, (held) => {
@@ -73,11 +72,12 @@ export abstract class KeptByPath<T extends Own & Folded, Own extends object, Wen
       return cut ? { ...cut.left, ...this.lying?.lay({ ...held, ...cut.left }, now, cut.went, 'within') } : {}
     })
   }
-  private lift(root: string, at: string): Went | null {
+  private lift(root: string, at: string, first: (went: Went) => void = () => undefined): Went | null {
     let went: Went | null = null
     this.mine(root, (held) => {
       const cut = this.lying?.cut(held, at, root)
       went = cut?.went ?? null
+      if (cut) first(cut.went)
       return cut?.left ?? {}
     })
     return went

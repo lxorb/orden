@@ -48,6 +48,20 @@ describe('what another window keeps', () => {
     expect(heard).toHaveBeenCalledTimes(2)
     vi.stubGlobal('window', undefined)
   })
+  test('what a deleted file looked like is in one of its two lists after every single write', () => {
+    const meta = new ItemMetaStore(() => '/s')
+    meta.set('/s/Mine.md', { icon: 'rocket' })
+    const put = localStorage.setItem.bind(localStorage)
+    const written = vi.spyOn(localStorage, 'setItem').mockImplementation((key, text) => {
+      put(key, text)
+      expect(JSON.stringify(localStorage)).toContain('rocket')
+    })
+    meta.gone('/s/Mine.md', '/s', 'mine')
+    expect(new ItemMetaStore(() => '/s').itemsOf('/s')).toEqual({})
+    meta.cameBack('/s/Mine.md', '/s', 'mine')
+    expect(new ItemMetaStore(() => '/s').itemsOf('/s')).toMatchObject({ 'Mine.md': { icon: 'rocket' } })
+    expect(written.mock.calls.length).toBeGreaterThan(3)
+  })
   test('what a deleted file looked like there comes back here, also after one was deleted here', () => {
     const [here, there] = [new ItemMetaStore(() => '/s'), new ItemMetaStore(() => '/s')]
     there.set('/s/Theirs.md', { icon: 'star' })
