@@ -21,10 +21,11 @@ test('a letter typed over a selection of lines that ends before hidden marks lea
   await flushed()
   expect(shown(view.state)).toBe('one z‸ **four** five')
 })
-test('a letter typed over a word and a picture takes both', async () => {
+test('a letter typed over a word and a picture takes both, however late the page is read', async () => {
   const view = noteView('o«ne ![s](1.png)» fern')
   view.focus()
   typed(view, 'z')
+  vi.advanceTimersByTime(200)
   const words = document.createTreeWalker(view.contentDOM, NodeFilter.SHOW_TEXT).nextNode() as Text
   words.data = 'oz'
   document.getSelection()!.collapse(words, 2)
