@@ -27,7 +27,8 @@ async function embedded(around: Around, source: string): Promise<(link: Wikilink
   await Promise.all(
     [...wanted].map(async (name) => {
       const note = around.pages.get(name)?.note
-      if (note && isMarkdown(note.path)) bodies.set(name, noteWithoutComments(await noteText(around.env, around.space.id, note)))
+      if (note && isMarkdown(note.path))
+        bodies.set(name, noteWithoutComments(await noteText(around.env, around.space.id, note)))
     }),
   )
   return (link) => bodies.get(nameOf(link.target)) ?? null

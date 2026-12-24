@@ -90,6 +90,17 @@ async function listedIn(env: Env, space: Space, shut: Shut): Promise<Listed[]> {
     .filter((one) => kindOf(one) && !shut(space.id, one.path))
     .map(({ published_slug, ...note }) => ({ note, slug: published_slug }))
 }
+async function filesIn(env: Env, space: Space, shut: Shut): Promise<SpaceFile[]> {
+  const { results } = await env.DB.prepare(
+    `select distinct n.path, n.hash from published_notes pn
+      join vouched_pictures p on p.note_id = pn.note_id
+      join notes n on n.hash = p.hash and n.kind = 'file' and n.space_id = pn.space_id and n.deleted = 0
+      where pn.space_id = ?`,
+  )
+    .bind(space.id)
+    .all<SpaceFile>()
+  return [...readSpaceFiles(space.files), ...results].filter((file) => !shut(space.id, file.path))
+}
 async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around> {
   const owner = await env.DB.prepare('select name from users where id = ?')
     .bind(space.user_id)
@@ -103,7 +114,7 @@ async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around
     author: byline ? (owner?.name ?? null) : null,
     listed,
     pages: pagesOf(listed),
-    files: filesOf(readSpaceFiles(space.files).filter((file) => !shut(space.id, file.path))),
+    files: filesOf(await filesIn(env, space, shut)),
   }
 }
 async function drawnOf(around: Around, note: Note, camera?: Camera | null): Promise<Drawn> {
