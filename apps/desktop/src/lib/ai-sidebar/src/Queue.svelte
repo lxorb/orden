@@ -38,7 +38,7 @@
 
 {#snippet tools(one: (typeof queue)[number])}
   <span class="tools">
-    {#if chat.canSteer && one.text && !one.chips.some((chip) => chip.image)}
+    {#if chat.canSteer && one.text && !one.chips.length}
       <Tool
         label="Send into the running answer"
         title="Send now, into the running answer"
