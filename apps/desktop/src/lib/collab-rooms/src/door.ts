@@ -71,7 +71,7 @@ export class RoomDoor {
     )
     this.awareness.setLocalStateField('who', this.who)
     this.doc.on('update', this.sendOut)
-    this.awareness.on('update', ({ added, updated, removed }: AwarenessChange) => {
+    this.awareness.on('update', ({ added, updated, removed }: Record<'added' | 'updated' | 'removed', number[]>) => {
       const changed = [...added, ...updated, ...removed]
       if (changed.length && this.speaks()) this.socket.send(awarenessUpdate(this.awareness, changed))
       this.opening.present()
@@ -203,9 +203,4 @@ export class RoomDoor {
   protected apart(): void {
     return undefined
   }
-}
-interface AwarenessChange {
-  added: number[]
-  updated: number[]
-  removed: number[]
 }

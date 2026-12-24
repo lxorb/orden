@@ -12,21 +12,13 @@ interface Op {
 export function replacements(delta: readonly Op[]): Replacement[] {
   const edits: Replacement[] = []
   let at = 0
-  for (const op of delta) {
-    if (typeof op.retain === 'number') {
-      at += op.retain
-      continue
-    }
-    const beside = edits.at(-1)?.to === at ? edits.at(-1) : undefined
-    if (typeof op.delete === 'number') {
-      if (beside) beside.to = at + op.delete
-      else edits.push({ from: at, to: at + op.delete, insert: '' })
-      at += op.delete
-      continue
-    }
-    if (typeof op.insert !== 'string') continue
-    if (beside) beside.insert += op.insert
-    else edits.push({ from: at, to: at, insert: op.insert })
+  for (const { retain, delete: gone = 0, insert = '' } of delta) {
+    at += retain ?? 0
+    if (retain !== undefined || typeof insert !== 'string') continue
+    let edit = edits.at(-1)
+    if (edit?.to !== at) edits.push((edit = { from: at, to: at, insert: '' }))
+    edit.insert += insert
+    edit.to = at += gone
   }
   return edits
 }

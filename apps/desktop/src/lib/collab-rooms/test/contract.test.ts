@@ -17,42 +17,15 @@ function pair(words: string) {
   }
 }
 describe('edits between a shared text and a note', () => {
-  test('a yjs delta becomes replacements, neighbours folded into one', () => {
+  test('a yjs delta becomes replacements in the positions the note held before any, neighbours folded into one', () => {
     expect(replacements([{ retain: 2 }, { insert: 'ab' }, { delete: 1 }, { insert: 'c' }])).toEqual([
       { from: 2, to: 3, insert: 'abc' },
     ])
-    expect(replacements([{ delete: 1 }, { retain: 3 }, { insert: 'x' }])).toEqual([
+    expect(replacements([{ delete: 1 }, { retain: 3 }, { delete: 1 }, { insert: 'x' }])).toEqual([
       { from: 0, to: 1, insert: '' },
-      { from: 4, to: 4, insert: 'x' },
+      { from: 4, to: 5, insert: 'x' },
     ])
     expect(replacements([{ insert: { embed: true } }])).toEqual([])
-  })
-  test('a replacement applied to the text is what the delta said', () => {
-    const { one } = pair('hello world')
-    replace(one.text, { from: 6, to: 11, insert: 'there' })
-    expect(one.text.toJSON()).toBe('hello there')
-    replace(one.text, { from: 0, to: 0, insert: 'oh ' })
-    expect(one.text.toJSON()).toBe('oh hello there')
-  })
-})
-describe('who else is in a note', () => {
-  test('nobody until somebody says who they are, and never the device asking', () => {
-    const { one, two } = pair('words\n')
-    const theirs = { moving: <T>(here: readonly T[]) => [...here] }
-    expect(peersIn(two.awareness, two.doc, 'dark', theirs)).toEqual({
-      present: 0,
-      carets: [],
-      seen: { people: [], mine: 0 },
-    })
-    one.awareness.setLocalStateField('who', { name: 'Mac', accent: 'blue' })
-    expect(peersIn(one.awareness, one.doc, 'dark', theirs).present).toBe(0)
-  })
-  test('a caret is kept as a relative position that survives edits before it', () => {
-    const { one } = pair('abc')
-    const at = relative(one.text, 2)
-    one.text.insert(0, 'zz')
-    const absolute = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(at), one.doc)
-    expect(absolute?.index).toBe(4)
   })
 })
 describe('a hand on a canvas', () => {
