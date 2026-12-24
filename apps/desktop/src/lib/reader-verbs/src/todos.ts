@@ -39,23 +39,20 @@ function textsOf(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined
   return value.filter((one): one is string => typeof one === 'string')
 }
-function whenArg(args: Said, name: string, kind = 'a day as YYYY-MM-DD'): string | null | undefined {
+const DAY = 'a day as YYYY-MM-DD'
+const CLOCK = 'a time as HH:MM'
+const WHEN = [
+  ['start', DAY],
+  ['deadline', DAY],
+  ['startTime', CLOCK],
+  ['deadlineTime', CLOCK],
+  ['repeat', 'a rule like "every 3 days", or "every! 10 days" to count from when it is done'],
+] as const
+function whenArg(args: Said, name: string, kind: string): string | null | undefined {
   const value = args[name]
   if (value === undefined) return undefined
   if (value === null || value === '') return null
   if (typeof value !== 'string') throw new Refused('bad_arguments', `${name} is ${kind}`)
-  return value
-}
-function repeatArg(args: Said): string | null | undefined {
-  const value = args.repeat
-  if (value === undefined) return undefined
-  if (value === null || value === '') return null
-  if (typeof value !== 'string') {
-    throw new Refused(
-      'bad_arguments',
-      'repeat is a rule like "every 3 days", or "every! 10 days" to count from when it is done',
-    )
-  }
   return value
 }
 function priorityArg(args: Said): Priority | undefined {
@@ -74,18 +71,12 @@ function patchOf(args: Said): TodoPatch {
   if (typeof description === 'string') patch.description = description
   const labels = textsOf(args.labels)
   if (labels !== undefined) patch.labels = labels
-  const start = whenArg(args, 'start')
-  if (start !== undefined) patch.start = start
-  const deadline = whenArg(args, 'deadline')
-  if (deadline !== undefined) patch.deadline = deadline
-  for (const name of ['startTime', 'deadlineTime'] as const) {
-    const time = whenArg(args, name, 'a time as HH:MM')
-    if (time !== undefined) patch[name] = time
+  for (const [name, kind] of WHEN) {
+    const value = whenArg(args, name, kind)
+    if (value !== undefined) patch[name] = value
   }
   const priority = priorityArg(args)
   if (priority !== undefined) patch.priority = priority
-  const repeat = repeatArg(args)
-  if (repeat !== undefined) patch.repeat = repeat
   return patch
 }
 export function listTodos(args: Said) {
@@ -123,7 +114,7 @@ export async function updateTodo(args: Said, { id, labels: had }: Todo) {
   const add = wanted.filter((one) => !had.includes(one))
   const remove = had.filter((one) => !wanted.includes(one))
   const labelled = (now: Todo) => ({ ...patch, labels: labelsChanged(now.labels, { add, remove }) })
-  const seen = args.occurrence === null ? undefined : whenArg(args, 'occurrence')
+  const seen = args.occurrence === null ? undefined : whenArg(args, 'occurrence', DAY)
   if (seen && !/^\d{4}-\d{2}-\d{2}$/.test(seen)) throw new Refused('bad_arguments', 'occurrence is a day as YYYY-MM-DD')
   const kept = await todos.change(NO_LIST, id, add.length || remove.length ? labelled : patch, seen)
   if (kept.ok) return todoOut(kept.value)

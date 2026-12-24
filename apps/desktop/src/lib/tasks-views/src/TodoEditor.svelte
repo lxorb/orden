@@ -12,7 +12,7 @@
   } from '../../tasks-model/src/api'
   import { DateField, Hint, Select, Switch } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
-  import { doWithAi, patchTodo, removeTodo } from './acts'
+  import { doWithAi, patchTodo, removeTodos } from './acts'
   import type { Shown } from './shown.svelte'
   import { TypedField } from './typed-field.svelte'
 
@@ -79,7 +79,7 @@
     repeatFrom = nextRepeat
   })
   function remove() {
-    void removeTodo(todo.id)
+    void removeTodos([todo.id])
     onclose()
   }
   let labeling = $state(false)
