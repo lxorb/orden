@@ -1,5 +1,5 @@
 import { untrusted } from '../chat/transcript'
-import type { Goal, GoalState, Thread, Usage } from '../../../ai-providers/src/api'
+import type { Goal, GoalState, Thread } from '../../../ai-providers/src/api'
 import { compactsAt } from '../chat/usage'
 import { GOAL_CLEAR } from './table'
 import type { Verdict } from './evaluate'
@@ -37,9 +37,6 @@ export function newGoal(thread: Pick<Thread, 'usage' | 'autocompact'>, condition
     budget: { turns: TURNS, ...(tokens ? { tokens } : {}) },
   }
 }
-export function spent(usage: Usage | null): number {
-  return usage ? usage.output + Math.max(0, usage.input - usage.cached) : 0
-}
 const FATAL =
   /\b(401|403|404)\b|sign(ed)? ?(in|out)|log ?in|not logged|unauthori[sz]ed|forbidden|invalid.{0,12}key|key was refused|not set up|add an ai provider|credit|billing|insufficient_quota|not found|does not exist|no such model|context.{0,20}(overflow|too long|exceed)/i
 export function fatal(ended: Pick<Ended, 'error' | 'limit'>): boolean {
@@ -75,7 +72,6 @@ export async function pursue(
     let goal = pursued()
     if (!goal) return
     goal.turns++
-    goal.tokens += spent(ended.usage)
     road.changed()
     outside ||= !!ended.outside
     if (ended.stop === 'stopped') {

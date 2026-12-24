@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import type { Goal, Part, Turn } from '../../../ai-providers/src/chat/types'
+import { spend } from '../chat/usage'
 import { verdictIn, type Verdict } from './evaluate'
-import { fatal, goalAsk, guidance, IDLE, newGoal, pursue, RETRIES, spent, type GoalRoad } from './goal'
+import { fatal, goalAsk, guidance, IDLE, newGoal, pursue, RETRIES, type GoalRoad } from './goal'
 import type { Ended } from '../commands/types'
 
 const tool: Part = { kind: 'tool', id: 't', verb: 'edit_note', args: {}, state: 'ok' }
@@ -11,7 +12,7 @@ function turnWith(parts: Part[]): Turn {
 const worked = (): Ended => ({
   stop: 'end',
   turn: turnWith([tool, { kind: 'text', text: 'done a step' }]),
-  usage: { input: 1_000, cached: 400, output: 100, reasoning: 0, window: 200_000 },
+  usage: null,
 })
 const talked = (): Ended => ({
   stop: 'end',
@@ -63,7 +64,7 @@ describe('/goal', () => {
     )
     expect(await pursued(goal, road)).toBe('met')
     expect(sent).toEqual([goal.condition, guidance(goal.condition, 'two notes left')])
-    expect(goal).toMatchObject({ state: 'met', turns: 2, reason: 'all filed', tokens: 2 * 700 })
+    expect(goal).toMatchObject({ state: 'met', turns: 2, reason: 'all filed' })
     expect(lines).toEqual(['met:all filed'])
   })
   test('ends at once when the evaluator says impossible', async () => {
@@ -80,12 +81,22 @@ describe('/goal', () => {
     expect(await pursued(goal, road)).toBe('budget_limited')
     expect(sent).toHaveLength(4)
   })
-  test('stops when the budget of tokens or of time is spent', async () => {
+  test('stops when the budget of tokens or of time is spent, tokens being what every request took fresh', async () => {
     const tokens = goalOf()
     tokens.budget.tokens = 1_500
-    const first = scripted([worked], [notYet('more')])
+    const first = scripted(
+      [
+        () => {
+          spend({ goal: tokens }, { input: 900, cached: 700, output: 50 })
+          spend({ goal: tokens }, { input: 1_000, cached: 600, output: 50 })
+          return worked()
+        },
+      ],
+      [notYet('more')],
+    )
     expect(await pursued(tokens, first.road)).toBe('budget_limited')
     expect(first.sent).toHaveLength(3)
+    expect(tokens.tokens).toBe(3 * 700)
     const time = goalOf()
     time.budget.ms = 2_500
     const second = scripted([worked], [notYet('more')])
@@ -179,9 +190,7 @@ describe('/goal', () => {
     expect(sent).toHaveLength(3)
     expect(lines).toEqual([])
   })
-  test('counts only the tokens spent fresh, and knows which errors last', () => {
-    expect(spent({ input: 10_000, cached: 9_000, output: 50, reasoning: 0, window: null })).toBe(1_050)
-    expect(spent(null)).toBe(0)
+  test('knows which errors last', () => {
     expect(fatal({ error: 'Claude Code is not signed in' })).toBe(true)
     expect(fatal({ error: 'model not found' })).toBe(true)
     expect(fatal({ error: 'The provider answered 529.' })).toBe(false)

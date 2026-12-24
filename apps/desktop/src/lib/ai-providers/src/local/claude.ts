@@ -48,13 +48,13 @@ export function claudeReader(): (line: string) => Heard {
         streamed = false
         const { usage, model } = record(inner.message)
         counted = isRecord(usage) ? countsIn(usage) : {}
-        const { input = 0, output = 0 } = counted
-        return { ...named(model), ...(input ? { usage: counted, spent: { input, output } } : {}) }
+        const { input = 0, cached = 0, output = 0 } = counted
+        return { ...named(model), ...(input ? { usage: counted, spent: { input, cached, output } } : {}) }
       }
       case 'message_delta': {
         const output = record(inner.usage).output_tokens
         if (typeof output !== 'number') return {}
-        const spent = { input: 0, output: output - (counted.output ?? 0) }
+        const spent = { input: 0, cached: 0, output: output - (counted.output ?? 0) }
         counted = { ...counted, output }
         return { usage: counted, spent }
       }
