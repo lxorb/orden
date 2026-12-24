@@ -2,7 +2,6 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const ChipHost = (await import('./ChipHost.svelte')).default
-const ChipInput = (await import('../src/ChipInput.svelte')).default
 let close: (() => void) | undefined
 let target: HTMLElement
 const onkey = vi.fn()
