@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c4f58e200 100644
+index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c853faf6d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1662,9 +1662,18 @@ class ViewUpdate {
@@ -129,7 +129,27 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
          this.select(this.lastEvent = event);
          let sx = 0, sy = 0;
          let left = 0, top = 0, right = this.view.win.innerWidth, bottom = this.view.win.innerHeight;
-@@ -7634,6 +7689,10 @@ class EditContextManager {
+@@ -7369,7 +7424,9 @@ class DOMObserver {
+                     this.clearDelayedAndroidKey();
+                     this.view.inputState.lastKeyCode = key.keyCode;
+                     this.view.inputState.lastKeyTime = Date.now();
+-                    let flushed = this.flush();
++                    // Patched (pnpm patch): flush would leave the DOM to a flush set for
++                    // later, which would then apply this key a second time.
++                    let flushed = this.forceFlush();
+                     if (!flushed && key.force)
+                         dispatchKey(this.dom, key.key, key.keyCode);
+                 }
+@@ -7402,7 +7459,7 @@ class DOMObserver {
+             this.view.win.cancelAnimationFrame(this.delayedFlush);
+             this.delayedFlush = -1;
+         }
+-        this.flush();
++        return this.flush();
+     }
+     pendingRecords() {
+         for (let mut of this.observer.takeRecords())
+@@ -7634,6 +7691,10 @@ class EditContextManager {
              if ((browser.mac || browser.android) && change.from == head - 1 &&
                  /^\. ?$/.test(e.text) && view.contentDOM.getAttribute("autocorrect") == "off")
                  change = { from, to, insert: Text.of([e.text.replace(".", " ")]) };
@@ -140,7 +160,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
              this.pendingContextChange = change;
              if (!view.state.readOnly) {
                  let newLen = this.to - this.from + (change.to - change.from + change.insert.length);
-@@ -7976,12 +8035,21 @@ class EditorView {
+@@ -7976,12 +8037,21 @@ class EditorView {
          // apply it after the given transactions.
          let pendingKey = this.observer.delayedAndroidKey, domChange = null;
          if (pendingKey) {
@@ -168,7 +188,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
          }
          else {
              this.observer.clear();
-@@ -8042,7 +8110,12 @@ class EditorView {
+@@ -8042,7 +8112,12 @@ class EditorView {
                  if (dispatchFocus && this.state == dispatchFocus.startState)
                      this.dispatch(dispatchFocus);
                  if (domChange) {
@@ -182,7 +202,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
                          dispatchKey(this.contentDOM, pendingKey.key, pendingKey.keyCode);
                  }
              });
-@@ -9163,7 +9236,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
+@@ -9163,7 +9238,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
  let currentKeyEvent = null;
  function runHandlers(map, event, view, scope) {
      currentKeyEvent = event;
@@ -193,7 +213,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
      let charCode = codePointAt(name, 0), isChar = codePointSize(charCode) == name.length && name != " ";
      let prefix = "", handled = false, prevented = false, stopPropagation = false;
      if (storedPrefix && storedPrefix.view == view && storedPrefix.scope == scope) {
-@@ -9552,9 +9627,13 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9552,9 +9629,13 @@ const cursorLayer = /*@__PURE__*/layer({
      above: true,
      markers(view) {
          let { state } = view, conf = state.facet(selectionConfig);
@@ -208,7 +228,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
              if (r.empty || conf.drawRangeCursor && !(prim && browser.ios && conf.iosSelectionHandles)) {
                  let className = prim ? "cm-cursor cm-cursor-primary" : "cm-cursor cm-cursor-secondary";
                  let cursor = r.empty ? r : EditorSelection.cursor(r.head, r.assoc);
-@@ -9570,7 +9649,8 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9570,7 +9651,8 @@ const cursorLayer = /*@__PURE__*/layer({
          let confChange = configChanged(update);
          if (confChange)
              setBlinkRate(update.state, dom);
@@ -218,7 +238,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
      },
      mount(dom, view) {
          setBlinkRate(view.state, dom);
-@@ -9583,9 +9663,9 @@ function setBlinkRate(state, dom) {
+@@ -9583,9 +9665,9 @@ function setBlinkRate(state, dom) {
  const selectionLayer = /*@__PURE__*/layer({
      above: false,
      markers(view) {
@@ -230,7 +250,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
                  for (let marker of RectangleMarker.forRange(view, "cm-selectionBackground", r))
                      markers.push(marker);
              }
-@@ -10294,13 +10374,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
+@@ -10294,13 +10376,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
      combine: values => {
          var _a, _b, _c;
          return ({
@@ -248,7 +268,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
  const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
      constructor(view) {
          this.view = view;
-@@ -10425,8 +10507,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10425,8 +10509,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
                  // Safari always sets offsetParent to null, even if a fixed
                  // element is positioned relative to a transformed parent. So
                  // we use this kludge to try and detect this.
@@ -260,7 +280,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
              }
              else {
                  // More conforming browsers will set offsetParent to the
-@@ -10463,7 +10547,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10463,7 +10549,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
          };
      }
      writeMeasure(measured) {
@@ -268,7 +288,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
          if (measured.makeAbsolute) {
              this.madeAbsolute = true;
              this.position = "absolute";
-@@ -10485,7 +10568,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10485,7 +10570,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
              }
              let arrow = tooltip.arrow ? tView.dom.querySelector(".cm-tooltip-arrow") : null;
              let arrowHeight = arrow ? 7 /* Arrow.Size */ : 0;
@@ -277,7 +297,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..06a215472597b052a67184910830902c
              let offset = tView.offset || noOffset, ltr = this.view.textDirection == Direction.LTR;
              let left = size.width > space.right - space.left
                  ? (ltr ? space.left : space.right - size.width)
-@@ -10498,16 +10581,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10498,16 +10583,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
                  above == (space.bottom - pos.bottom > pos.top - space.top))
                  above = this.above[i] = !above;
              let spaceVert = (above ? pos.top - space.top : space.bottom - pos.bottom) - arrowHeight;
