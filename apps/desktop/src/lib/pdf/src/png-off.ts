@@ -1,10 +1,8 @@
-import { Asking } from './asking'
+import { Asking } from '../../asking/src/api'
 import { sheetOf } from './pages'
 
 type Drawing = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
-const worker = new Asking<{ id: number; image: Blob | null }>(
-  () => new Worker(new URL('./png-worker.ts', import.meta.url), { type: 'module' }),
-)
+const worker = new Asking<Blob>(() => new Worker(new URL('./png-worker.ts', import.meta.url), { type: 'module' }))
 export async function pngOf(
   width: number,
   height: number,

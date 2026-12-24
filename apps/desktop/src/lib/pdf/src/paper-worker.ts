@@ -1,8 +1,9 @@
 import * as library from 'pdfjs-dist/legacy/build/pdf.mjs'
 import * as engine from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
 import type { PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist'
+import { answering } from '../../asking/src/api'
 import { decodesImages } from './engine'
-import type { AwayAsked, AwaySaid } from './paper-away'
+import type { AwayAsked } from './paper-away'
 
 Object.assign(globalThis, { pdfjsWorker: engine })
 const drawing = { filtered: false }
@@ -73,26 +74,23 @@ async function draw(asked: Extract<AwayAsked, { kind: 'draw' }>): Promise<ImageB
     page.cleanup()
   }
 }
-self.onmessage = (event: MessageEvent<AwayAsked>) => {
-  const asked = event.data
+answering((asked: AwayAsked): unknown => {
   switch (asked.kind) {
     case 'open':
       open(asked.doc, asked.bytes)
-      return
+      return null
     case 'close':
       close(asked.doc)
-      return
+      return null
     case 'drop':
       dropped.add(asked.id)
       running.get(asked.id)?.cancel()
-      return
+      return null
     case 'draw':
       line = line
         .then(() => draw(asked))
         .catch(() => null)
-        .then((image) => {
-          dropped.delete(asked.id)
-          self.postMessage({ id: asked.id, image } satisfies AwaySaid, { transfer: image ? [image] : [] })
-        })
+        .finally(() => dropped.delete(asked.id))
+      return line
   }
-}
+})
