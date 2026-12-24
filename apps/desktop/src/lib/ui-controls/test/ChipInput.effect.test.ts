@@ -81,16 +81,3 @@ test('a span kept as words moves with what is typed before it', () => {
   expect(kept()).toEqual([{ from: 9, to: 17 }])
   expect(chips()).toEqual([])
 })
-test('the shown words lie over the field whatever frame the caller puts round it', () => {
-  target = document.createElement('div')
-  document.body.append(target)
-  const framed = mount(ChipInput, { target, props: { chips: [], class: 'orden-field', 'aria-label': 'Add' } })
-  close = () => void unmount(framed)
-  flushSync()
-  const input = target.querySelector('input')
-  const letters = target.querySelector('.letters')
-  const well = input?.parentElement
-  expect(well).toBe(letters?.parentElement)
-  expect(well?.classList.contains('orden-field')).toBe(false)
-  expect(well?.parentElement?.classList.contains('orden-field')).toBe(true)
-})

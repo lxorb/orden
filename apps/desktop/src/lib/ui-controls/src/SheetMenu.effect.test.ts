@@ -77,8 +77,8 @@ test('a row with an icon draws it before its label', () => {
     },
     { label: 'Plain', icon: [], run: () => undefined },
   ])
-  expect(rows()[0]?.querySelector('svg.mark path')?.getAttribute('d')).toBe('M4 4h16')
-  expect(rows()[1]?.querySelector('svg.mark')).toBeNull()
+  expect(rows()[0]?.querySelector('.mark path')?.getAttribute('d')).toBe('M4 4h16')
+  expect(rows()[1]?.querySelector('.mark')).toBeNull()
 })
 test('Escape closes it and runs nothing', () => {
   const ran: string[] = []
