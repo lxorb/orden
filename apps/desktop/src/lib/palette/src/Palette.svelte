@@ -111,10 +111,9 @@
     }
   })
   const all = $derived(world ? candidates(world) : [])
+  const archived = $derived(new Set(all.filter(({ item }) => item.kind === 'note' && isArchived(item.path))))
   const offered = $derived(
-    all.filter(
-      ({ item }) => item.kind !== 'note' || !isArchived(item.path) || item.label.toLowerCase() === term.toLowerCase(),
-    ),
+    all.filter((one) => !archived.has(one) || one.item.label.toLowerCase() === term.toLowerCase()),
   )
   function isArchived(path: string): boolean {
     const holding = workspace.rootHolding(path)
