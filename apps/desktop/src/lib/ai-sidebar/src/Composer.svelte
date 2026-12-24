@@ -385,7 +385,7 @@
       { label: 'Add photos and files', icon: Paperclip, asks: true, run: chooseAndTake },
       DIVIDER,
       { label: 'Web search', icon: Globe, checked: searching, run: toggleWeb },
-      ...(canDictate() ? [{ label: 'Dictate', icon: Mic, run: () => void dictation.toggle(true) }] : []),
+      ...(canDictate() ? [{ label: 'Dictate', icon: Mic, run: () => dictation.toggle(true) }] : []),
       { label: 'Mention', icon: AtSign, run: () => typeAt('@') },
       { label: 'Commands', icon: Slash, disabled: !!chat.text.trim(), run: () => typeAt('/') },
     ])
