@@ -2,7 +2,7 @@ import { untilLoaded } from '@orden/contracts'
 import type { IconNode } from 'lucide'
 import { invoke, isRecord, isString } from '../../platform/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
-import { ASKS, grants, siteOf, type Ask } from './permissions.svelte'
+import { grants, isAsk, siteOf, type Ask } from './permissions.svelte'
 import { pages } from './pages.svelte'
 import type { Rect } from './placing'
 
@@ -102,7 +102,7 @@ export function readPermission(said: unknown): PermissionAsked | null {
   if (!isRecord(said) || !isString(said.tab) || !isString(said.origin)) return null
   const id = number(said.id)
   if (id === null || !Array.isArray(said.asks)) return null
-  const asks = said.asks.filter((one): one is Ask => ASKS.some((ask) => ask === one))
+  const asks = said.asks.filter(isAsk)
   return { tab: said.tab, id, origin: said.origin, asks }
 }
 function paneOf(tab: string): Rect | null {

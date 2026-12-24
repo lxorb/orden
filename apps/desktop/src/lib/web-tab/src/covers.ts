@@ -116,7 +116,7 @@ export function onceDrawn(): Promise<void> {
 }
 const trails = new WeakMap<Element, Rect[]>()
 let trailing = 0
-function same(one: Rect, other: Rect): boolean {
+export function same(one: Rect, other: Rect): boolean {
   return one.x === other.x && one.y === other.y && one.width === other.width && one.height === other.height
 }
 function trailed(node: Element, box: Rect): Rect {

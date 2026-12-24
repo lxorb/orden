@@ -17,13 +17,13 @@
   let cache = $state(isDesktop)
   let busy = $state(false)
   let wrong = $state<string | null>(null)
-  const RANGES: { value: Range; label: () => string }[] = [
-    { value: 'quarter', label: () => 'Last 15 minutes' },
-    { value: 'hour', label: () => 'Last hour' },
-    { value: 'day', label: () => 'Last 24 hours' },
-    { value: 'week', label: () => 'Last 7 days' },
-    { value: 'month', label: () => 'Last 4 weeks' },
-    { value: 'all', label: () => 'All time' },
+  const RANGES: { value: Range; label: string }[] = [
+    { value: 'quarter', label: 'Last 15 minutes' },
+    { value: 'hour', label: 'Last hour' },
+    { value: 'day', label: 'Last 24 hours' },
+    { value: 'week', label: 'Last 7 days' },
+    { value: 'month', label: 'Last 4 weeks' },
+    { value: 'all', label: 'All time' },
   ]
   const kinds = $derived([
     { label: 'Browsing history', on: history, set: (on: boolean) => (history = on) },
@@ -63,7 +63,7 @@
           <div class="pick">
             <Select
               value={range}
-              options={RANGES.map((one) => ({ value: one.value, label: one.label() }))}
+              options={RANGES}
               onchange={(value: string) => {
                 const chosen = RANGES.find((one) => one.value === value)
                 if (chosen) range = chosen.value

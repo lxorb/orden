@@ -78,9 +78,5 @@
   .add :global(svg) {
     width: var(--icon-sm);
     height: var(--icon-sm);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
   }
 </style>

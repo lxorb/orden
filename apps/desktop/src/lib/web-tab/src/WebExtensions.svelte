@@ -9,6 +9,7 @@
   import { layer } from '../../ui-kit/src/api'
   import { settingsWindow } from '@orden/contracts'
   import ExtensionGaps from './ExtensionGaps.svelte'
+  import ExtensionLink from './ExtensionLink.svelte'
   import { extensions, NOT_WORKING, runs, type Extension } from './extensions.svelte'
 
   const {
@@ -20,14 +21,8 @@
     onpress: (one: Extension) => void
     onclose: () => void
   } = $props()
-  let link = $state('')
   let bubble = $state<HTMLElement>()
   $effect(() => layer(true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="extensions"]')]))
-  async function add(event: SubmitEvent) {
-    event.preventDefault()
-    if (!link.trim()) return
-    if (await extensions.install(link.trim())) link = ''
-  }
 </script>
 
 <div
@@ -78,18 +73,7 @@
     </ul>
   {/if}
 
-  <form onsubmit={add}>
-    <input
-      class="orden-field"
-      type="url"
-      bind:value={link}
-      placeholder="Paste a Chrome Web Store or Firefox Add-ons link"
-      aria-label="Paste a Chrome Web Store or Firefox Add-ons link"
-      spellcheck="false"
-      autocomplete="off"
-      disabled={extensions.installing !== null}
-    />
-  </form>
+  <ExtensionLink look="link" />
   {#if extensions.installing}
     <span class="line sweeping"><span class="done"></span></span>
   {:else if extensions.failed}
@@ -155,9 +139,7 @@
   .off .name {
     color: var(--muted);
   }
-  .name img,
-  .name :global(svg),
-  .manage :global(svg) {
+  .name img {
     flex: none;
     width: var(--icon-md);
     height: var(--icon-md);
@@ -165,23 +147,15 @@
   }
   .name :global(svg),
   .manage :global(svg) {
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     color: var(--muted);
   }
   .words {
     flex: 1;
   }
-  form {
+  .extensions :global(.link) {
     display: flex;
     padding: var(--space-1);
-  }
-  form input {
-    flex: 1;
-    min-width: 0;
   }
   .said {
     margin: 0;

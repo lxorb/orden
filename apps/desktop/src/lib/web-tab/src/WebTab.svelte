@@ -444,7 +444,7 @@
         : undefined
     },
     history: () => void pressLoaded(() => import('./history-open')).then(({ openHistory }) => openHistory(tab)),
-    clearData: () => clearingAsked.ask(tab.id),
+    clearData: () => (clearingAsked.tab = tab.id),
     bookmarks: () => workspace.showPanel('tree'),
     zoom: (factor: number) => {
       zoomTo(factor)
@@ -625,7 +625,7 @@
 
   {#if clearingAsked.tab === tab.id}
     {#await webClear() then WebClear}
-      <WebClear apart={pages.apart()} onclose={() => clearingAsked.close()} />
+      <WebClear apart={pages.apart()} onclose={() => (clearingAsked.tab = null)} />
     {:catch}
       <Unloaded />
     {/await}
@@ -646,7 +646,7 @@
           if (ask === 'plain') void pages.go(tab.id, url)
           else workspace.openPage(url, ask, tab.id)
         }}
-        onclear={() => clearingAsked.ask(tab.id)}
+        onclear={() => (clearingAsked.tab = tab.id)}
       />
     {:catch}
       <Unloaded />

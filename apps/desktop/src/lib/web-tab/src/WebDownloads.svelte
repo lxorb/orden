@@ -117,14 +117,7 @@
     opacity: 1;
   }
   .file > :global(svg) {
-    flex: none;
-    width: var(--icon-md);
-    height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     color: var(--muted);
   }
   .failed .file > :global(svg),

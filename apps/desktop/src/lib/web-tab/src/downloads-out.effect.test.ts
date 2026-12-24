@@ -15,9 +15,9 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 vi.mock('../../pdf/src/api', () => ({
   handed: () => Promise.resolve({ showPdfs: (paths: unknown) => Promise.resolve(opened.push(paths)) }),
 }))
-const { loadWebDownloads, webDownloads } = await import('./api')
+const { webDownloads } = await import('./api')
 const { downloads, readDownload } = await webDownloads()
-const { default: WebDownloads } = await loadWebDownloads()
+const { default: WebDownloads } = await import('./WebDownloads.svelte')
 const { carried, dropOver, guardDrops, landing } = await import('../../ui-kit/src/api')
 const { fileMark, MARKS } = await import('../../marks/src/api')
 const { dropOnList } = await import('../../workspace/src/api')
