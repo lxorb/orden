@@ -101,16 +101,15 @@ function anchored(link: Wikilink): string {
 }
 function media(link: Wikilink, resolve: PictureResolver | undefined): string | null {
   const kind = embedKind(link.target)
-  if (kind === null || kind === 'pdf' || kind === 'canvas') return null
+  if (kind !== 'image' && kind !== 'video' && kind !== 'audio') return null
   const found = resolve?.(link.target, true, null) ?? link.target
   const source = safeHref(link.target) ? attributeUrl(found) : ''
   if (!source) return null
   const { alt: words, size } = embedWords(link.alias)
   const sized = size ? ` width="${size.width}"${size.height === null ? '' : ` height="${size.height}"`}` : ''
   if (kind === 'image') return `<img src="${source}" alt="${escape(words)}"${sized}>`
-  const tag = kind === 'video' ? 'video' : 'audio'
   const named = words ? ` title="${escape(words)}"` : ''
-  return `<${tag} class="embed-media" controls preload="metadata" src="${source}"${sized}${named}></${tag}>\n`
+  return `<${kind} class="embed-media" controls preload="metadata" src="${source}"${sized}${named}></${kind}>\n`
 }
 function card(link: Wikilink, options: { resolveLink?: LinkResolver }): string | null {
   const kind = embedKind(link.target)
