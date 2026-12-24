@@ -11,7 +11,7 @@ import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstone
 import { replacedKept, rowsOn } from './rows'
 import { errorOf, type PassApi, type PassCall, Refused } from './sync'
 import type { SyncWorld } from './sync-world'
-import { changedKeyring, type DeviceRows } from './synced'
+import { changedKeyring, metaOf, type DeviceRows } from './synced'
 import type { TrustProblem } from './trust-problem'
 import { newVaultRow } from './vault-made'
 
@@ -44,7 +44,7 @@ class MemoryRows implements DeviceRows {
   }
   write(change: Change): void {
     if (change.keyring) this.keyringRow = structuredClone(change.keyring)
-    for (const [key, value] of change.meta ?? []) this.keep(key, valueAfter(this.meta.get(key), value))
+    for (const [key, value] of metaOf(change)) this.keep(key, valueAfter(this.meta.get(key), value))
     for (const row of change.vaults ?? []) this.vaultRows.set(row.id, { ...row })
     for (const row of change.items ?? []) this.itemRows.set(refOf(row), { ...row })
     for (const ref of change.dropVersions ?? []) {

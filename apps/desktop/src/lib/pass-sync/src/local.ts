@@ -6,6 +6,7 @@ import { keyringIn, type Keyring } from '@orden/pass/keyring'
 import { count, nullable, type Of, only, orNull, refused, shaped, string } from '@orden/pass/shape'
 import type { Role } from '@orden/pass/types'
 import type { Accepted, Handover, KeyProof } from '@orden/pass/wire'
+import { metaOf } from './synced'
 
 const NAME = 'orden-pass'
 const VERSION = 2
@@ -225,7 +226,7 @@ function write({ keyring, versions = [], ...change }: Change): Promise<void> {
     for (const { item, file } of change.dropFiles ?? []) store('files').delete(partsOf(item, file))
     for (const row of change.files ?? []) store('files').put(row)
     const wanted = new Map<string, unknown[]>()
-    for (const [key, value] of change.meta ?? []) {
+    for (const [key, value] of metaOf(change)) {
       const values = wanted.get(key) ?? []
       values.push(value)
       wanted.set(key, values)

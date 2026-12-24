@@ -17,6 +17,7 @@ interface Rows {
   keyringRow: KeyringRow | null
   itemRows: Map<string, { vault: string; id: string; pending: boolean; deleted: boolean }>
   versionRows: { id: string; rev: number; key: string; body: string }[]
+  meta: Map<string, unknown>
   write(change: unknown): void
 }
 interface Device {
@@ -27,6 +28,7 @@ interface Device {
   world(api: unknown, account: string, email: string): unknown
   setup(password: string, name?: string): Promise<string>
   makeVault(name: string, id?: string): Promise<string>
+  removeVault(id: string): Promise<void>
   unlock(password: string): Promise<boolean>
   lock(): void
   create(vault: string, content: Content): Promise<string>
@@ -309,6 +311,22 @@ describe('Pass on two devices of one account', () => {
     expect(await synced(b)).toBe('synced')
     expect(placesOf(id)).toHaveLength(1)
     expect([a, b].map((one) => content(one, id).password)).toEqual(['two', 'two'])
+  })
+  test('keeps no words of a vault that went away while Pass was locked', async () => {
+    const { a, b } = await twoDevices()
+    const work = await a.makeVault('Work')
+    const id = await a.create(work, login('Door', { password: 'one' }))
+    await synced(a)
+    await synced(b)
+    b.lock()
+    await a.change(id, (one) => written(one, { password: 'two' }))
+    await synced(a)
+    await synced(b)
+    expect(b.rows.meta.get('replaced')).toHaveLength(1)
+    await a.removeVault(work)
+    await synced(a)
+    await synced(b)
+    expect(b.rows.meta.get('replaced')).toEqual([])
   })
   async function twoPlaces(): Promise<{ a: Device; b: Device; id: string }> {
     const { a, b, id } = await twoDevices()

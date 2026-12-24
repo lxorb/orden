@@ -144,13 +144,14 @@ export async function replacedKept(rows: DeviceRows, held: Held): Promise<Change
   const versions: VersionRow[] = []
   const unopened: ItemRow[] = []
   const replaced = await replacedOf(rows)
+  const gone = new Set((await rows.vaults()).flatMap((one) => (one.deleted ? [one.id] : [])))
   for (const was of replaced) {
     const box = held.vaults.get(was.vault)
     const now = await rows.item(was.vault, was.id)
     if (now && box) versions.push(...(await replacedVersion(rows, box, was, now)))
-    else if (now) unopened.push(was)
+    else if (now && !gone.has(was.vault)) unopened.push(was)
   }
-  return { versions, meta: unopened.length < replaced.length ? [replacedMeta(unopened)] : [] }
+  return { versions, meta: unopened.length < replaced.length ? [replacedMeta(() => unopened)] : [] }
 }
 export function importedPuts(vault: string, folders: Folder[], imported: ImportedVault, now: number): Put[] {
   return imported.items.map((one) => {

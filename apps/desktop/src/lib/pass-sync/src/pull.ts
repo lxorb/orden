@@ -2,7 +2,7 @@ import { openVault, sealVault, unwrapVaultKey } from '@orden/pass/keys'
 import type { VaultMeta } from '@orden/pass/types'
 import type { Accepted, Changes, ItemRow as WireItem, VaultRow as WireVault } from '@orden/pass/wire'
 import { forgottenItemFiles, type FileWaiting } from './file-queue'
-import type { Change, Done, ItemRow, Meta, VaultRow } from './local'
+import type { Change, Done, ItemRow, VaultRow } from './local'
 import { KEPT_AFTER_DELETE, refOf } from './local'
 import { mergedFields } from './merge'
 import { keptUnsent, unsentAmong } from './own-vault'
@@ -21,7 +21,6 @@ import {
   itemBaseOf,
   pastSeen,
   replacedMeta,
-  replacedOf,
   vaultBaseMeta,
   vaultBaseOf,
 } from './synced'
@@ -228,10 +227,8 @@ async function appliedItem(doing: Applying, row: WireItem): Promise<boolean> {
   change.meta.push(...itemBaseMeta(row.vault, row.id, gone ? 'deleted' : row))
   return true
 }
-async function replacedLocked({ world, replaced }: Applying): Promise<Meta[]> {
-  if (!replaced.length) return []
-  const oldestLast = [...(await replacedOf(world.rows)), ...replaced].reverse()
-  return [replacedMeta([...new Map(oldestLast.map((one) => [refOf(one), one])).values()])]
+function oldestOf(rows: readonly ItemRow[]): ItemRow[] {
+  return [...new Map([...rows].reverse().map((one) => [refOf(one), one])).values()]
 }
 export async function appliedChanges(
   world: Exchange,
@@ -268,7 +265,8 @@ export async function appliedChanges(
   await forgottenHistory(doing)
   const { dropFiles = [], meta = [] } = await forgottenFiles(doing, copied)
   const cursor = cursorMeta({ account: world.account, seq: changes.seq })
-  const kept = [...(await replacedLocked(doing)), invitesMeta(changes.invites), cursor]
+  const replaced = replacedMeta((kept) => oldestOf([...kept, ...doing.replaced]))
+  const kept = [replaced, invitesMeta(changes.invites), cursor]
   return {
     change: { ...change, ...keyring, dropFiles, meta: [...change.meta, ...meta, ...kept] },
     answer: 'pulled',

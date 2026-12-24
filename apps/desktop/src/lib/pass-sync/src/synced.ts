@@ -3,7 +3,8 @@ import { sealedRevOf } from '@orden/pass/keys'
 import { count, eachIn, type Of, orNull, shaped, string } from '@orden/pass/shape'
 import type { Invite, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { inviteIn, itemRowIn, keyringRowIn } from '@orden/pass/wire'
-import type { Change, ItemRef, ItemRow, KeyringRow, Meta, VaultRow, VersionRow } from './local'
+import { refOf, type Change, type ItemRef, type ItemRow, type KeyringRow, type Meta } from './local'
+import type { VaultRow, VersionRow } from './local'
 
 export interface DeviceRows {
   keyring(): Promise<KeyringRow | null>
@@ -79,6 +80,10 @@ export function itemBaseMeta(vault: string, id: string, base: ItemBase | 'delete
     [askedKey(vault, id), null],
   ]
 }
+export function metaOf({ dropVersions = [], meta = [] }: Change): Meta[] {
+  const dropped = new Set(dropVersions.map(refOf))
+  return [...(dropped.size ? [replacedMeta((kept) => kept.filter((one) => !dropped.has(refOf(one))))] : []), ...meta]
+}
 export async function vaultBaseOf(rows: DeviceRows, id: string): Promise<VaultBase | null> {
   return vaultBase(await rows.read(vaultKey(id)))
 }
@@ -109,11 +114,12 @@ export async function accountKeyringOf(rows: DeviceRows): Promise<AccountKeyring
 export function accountKeyringMeta(row: AccountKeyring | null): Meta {
   return [ACCOUNT_KEYRING, row]
 }
+const replacedIn = (kept: unknown) => eachIn(kept, itemRowIn).map((row) => ({ ...row, pending: false }))
 export async function replacedOf(rows: DeviceRows): Promise<ItemRow[]> {
-  return eachIn(await rows.read(REPLACED), itemRowIn).map((row) => ({ ...row, pending: false }))
+  return replacedIn(await rows.read(REPLACED))
 }
-export function replacedMeta(replaced: readonly ItemRow[]): Meta {
-  return [REPLACED, replaced.length ? replaced : null]
+export function replacedMeta(next: (kept: readonly ItemRow[]) => readonly ItemRow[]): Meta {
+  return [REPLACED, (kept: unknown) => next(replacedIn(kept))]
 }
 export async function invitesOf(rows: DeviceRows): Promise<Invite[]> {
   return eachIn(await rows.read(INVITES), inviteIn)
