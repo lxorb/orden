@@ -11,6 +11,7 @@ import {
   lookThrough,
   nameOf,
   type RootId,
+  samePath,
   VAULT_MARK,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
@@ -96,7 +97,7 @@ async function begun(space: Space, ws: HoldsSpaces): Promise<string> {
     if (said.kind === 'unread') throw notRead([marker])
     const [from, kept] = said.kind === 'text' ? said.text.split('\n') : []
     if (from === space.root) [folder, backup] = [path, kept]
-    else if (!from || ws.spaces.some((one) => one.root === from) || children?.some((one) => one.name === name))
+    else if (!from || ws.spaces.some((one) => samePath(one.root, from)) || children?.some((one) => one.name === name))
       taken.push(name)
     else await crate('delete_folder', { path })
   }
