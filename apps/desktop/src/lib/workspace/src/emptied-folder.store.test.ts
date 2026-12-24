@@ -42,3 +42,14 @@ test('every visible thing of a folder deleted together goes as the folder, once'
   expect(binned()).toEqual(['/s/B'])
   expect(disk.folders.has('/s/B')).toBe(false)
 })
+test('a deletion the disk refuses is said, and the row comes back', async () => {
+  const invoke = disk.invoke.bind(disk)
+  const spy = vi
+    .spyOn(disk, 'invoke')
+    .mockImplementation((command, args) =>
+      command === 'trash_item' ? Promise.reject(new Error('refused')) : invoke(command, args),
+    )
+  await expect(workspace.remove('/s/top.md', false)).rejects.toThrow('refused')
+  spy.mockRestore()
+  expect(workspace.tree?.children.map((one) => one.name)).toContain('top.md')
+})
