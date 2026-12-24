@@ -117,9 +117,10 @@ const WORK = {
     const version = chance.pick(await at.pass.history(item.id))
     if (version) await run.ending(at, [item], 'versionBack', () => at.pass.restoreVersion(item.id, version.rev))
   },
-  clearHistory: (at, chance, run) => {
+  clearHistory: async (at, chance, run) => {
     const item = itemOf(at, chance)
-    return run.ending(at, [item], 'clearHistory', () => at.pass.clearHistory(item.id))
+    const all = [item, ...(await at.pass.history(item.id))]
+    await run.ending(at, all, 'clearHistory', () => at.pass.clearHistory(item.id))
   },
   deletedBack: async (at, chance, run) => {
     const item = chance.pick(await at.pass.deletedElsewhere())
