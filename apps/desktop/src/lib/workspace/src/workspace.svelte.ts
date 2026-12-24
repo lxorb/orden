@@ -417,13 +417,16 @@ class Workspace {
     this.spaceOn = id
     this.scheduleSession()
   }
+  private spaceById(id: string | null): Space | null {
+    return this.spaces.find((one) => one.id === id) ?? null
+  }
   get openedArchived(): string | null {
     const id = this.peeking
-    const open = id !== null && id === this.spaceOn ? this.spaces.find((one) => one.id === id) : undefined
+    const open = id === this.spaceOn ? this.spaceById(id) : null
     return open && this.archivedSpaces.has(open.root) ? open.id : null
   }
   async openArchived(id: string): Promise<void> {
-    if (!this.spaces.some((one) => one.id === id)) return
+    if (!this.spaceById(id)) return
     this.peeking = id
     await this.showSpace(id)
   }
@@ -441,11 +444,12 @@ class Workspace {
     if (this.panes.at(tab.paneId)) return false
     const key = this.setOf(tab)
     if (key === null || key === this.openedArchived) return false
-    return this.spaces.some((one) => one.id === key && this.archivedSpaces.has(one.root))
+    const root = this.spaceById(key)?.root
+    return root !== undefined && this.archivedSpaces.has(root)
   }
   spaceOfTab(tab: Tab): string | null {
     const key = this.panes.at(tab.paneId) ? this.activeSpaceId : this.setOf(tab)
-    return key !== null && this.spaces.some((one) => one.id === key) ? key : null
+    return this.spaceById(key)?.id ?? null
   }
   openHere(id: string, how: OpenHow = {}): void {
     const tab = this.tabById(id)
@@ -477,7 +481,7 @@ class Workspace {
     const kind = TAB_KINDS[tab.kind].turns
     const twin = this.tuckedBy[id] ?? (other && kind ? this.twinMade(tab, { ...other, kind }) : null)
     if (!twin) return null
-    const front = this.panes.at(tab.paneId)?.activeTabId === id
+    const front = this.showing(tab.paneId) === tab
     twin.paneId = tab.paneId
     twin.essential = tab.essential
     this.tabs = this.tabs.map((one) => (one === tab ? twin : one))
@@ -709,25 +713,24 @@ class Workspace {
     })
     this.fileOps.follow((op) => op.op === 'moved' && this.shown.delete(`${op.from}\n${op.to}`))
   }
-  readonly activeSpace = $derived(this.spaces.find((space) => space.id === this.activeSpaceId) ?? null)
-  readonly active = $derived(this.tabs.find((tab) => tab.id === this.activeTabId) ?? null)
+  readonly activeSpace = $derived(this.spaceById(this.activeSpaceId))
+  readonly active = $derived(this.tabById(this.activeTabId) ?? null)
   get activeTabId(): string | null {
     return this.panes.focused.activeTabId
   }
   set activeTabId(id: string | null) {
-    const tab = this.tabById(id) ?? null
-    if (id !== null && !tab) return
-    if (tab && !this.panes.at(tab.paneId)) {
+    const tab = this.tabById(id)
+    if (!tab) return
+    if (!this.panes.at(tab.paneId)) {
       void untilLoaded(sets).then((one) => one.reveal(tab.id))
       return
     }
-    if (tab) this.showNote()
+    this.showNote()
     this.bringForward(tab)
   }
-  private bringForward(tab: Tab | null) {
-    const paneId = tab?.paneId ?? this.panes.focusedId
-    this.panes.focus(paneId)
-    this.panes.activate(paneId, tab?.id ?? null)
+  private bringForward(tab: Tab) {
+    this.panes.focus(tab.paneId)
+    this.panes.activate(tab.paneId, tab.id)
   }
   tabsIn(paneId: string): Tab[] {
     return this.tabs.filter((tab) => tab.paneId === paneId && !tab.essential)
@@ -799,7 +802,7 @@ class Workspace {
   }
   readonly relativeNote = $derived.by(() => this.insideHere(this.active?.path ?? this.recent[0]))
   heldTabId = $state<string | null>(null)
-  readonly panelTab = $derived(this.tabs.find((tab) => tab.id === this.heldTabId) ?? this.active)
+  readonly panelTab = $derived(this.tabById(this.heldTabId) ?? this.active)
   readonly panelNote = $derived.by(() => this.insideHere(this.panelTab?.path))
   holdPanel(tabId: string | null) {
     this.heldTabId = tabId
@@ -841,7 +844,7 @@ class Workspace {
   }
   readonly spaceFiles = new SpaceFiles(this)
   readonly shownTree = $derived.by((): Entry | null => {
-    const coming = this.tree && arriving.coming.size ? withComing(this.tree, [...arriving.coming]) : this.tree
+    const coming = this.tree && withComing(this.tree, [...arriving.coming])
     if (!coming) return null
     const root = this.activeSpace?.root ?? coming.path
     const archived = this.archive.keysOf(root)
@@ -1277,8 +1280,7 @@ class Workspace {
       for (const tab of open) {
         if (rescued.includes(tab) || made.some((one) => one.note === tab.note)) continue
         if (worthReopening(tab)) {
-          const at = Math.max(this.tabsIn(tab.paneId).indexOf(tab), 0)
-          this.closed.record({ draft: this.draftOf(tab), paneId: tab.paneId, at, batch })
+          this.closed.record({ ...this.leaving(tab), batch })
         }
         webPages().forget(tab.id)
       }
@@ -1351,6 +1353,9 @@ class Workspace {
       ...(tab.essential !== null ? { essential: tab.essential } : {}),
       ...(tab.note.seenIn !== null ? { seenIn: tab.note.seenIn } : {}),
     }
+  }
+  private leaving(tab: Tab): ClosedTab {
+    return { draft: this.draftOf(tab), paneId: tab.paneId, at: Math.max(this.tabsIn(tab.paneId).indexOf(tab), 0) }
   }
   private closedWith(stack: ClosedTabs['stack'], note: NoteDoc): ClosedTabs['stack'] {
     const paneId = this.panes.focusedId
@@ -1458,9 +1463,7 @@ class Workspace {
     beside: string | null = null,
     activate = true,
   ): Tab {
-    const tab = this.add(this.fresh(kind, name, text, this.activeSpaceId), activate, beside)
-    if (activate) this.dropScaffolding(tab)
-    return tab
+    return this.arrive(this.fresh(kind, name, text, this.activeSpaceId), { activate }, beside)
   }
   openReadOnly(name: string, text: string): Tab {
     const held = this.tabs.find((one) => readOnly(one) && one.name === name)
@@ -1491,9 +1494,7 @@ class Workspace {
       dirty: false,
       lent: { id: item.id, to: who },
     })
-    const tab = new Tab(note, this.panes.focusedId)
-    this.add(tab)
-    this.dropScaffolding(tab)
+    this.arrive(new Tab(note, this.panes.focusedId))
   }
   showingShared(id: string): boolean {
     return this.openAs(id) !== undefined
@@ -1545,10 +1546,7 @@ class Workspace {
     if (!tabs.length && mine.length === stack.length) return
     this.saving.wordsNow()
     for (const one of stack) if (!mine.includes(one)) this.putAway({ ...one, shut: true })
-    for (const tab of tabs) {
-      const at = Math.max(this.tabsIn(tab.paneId).indexOf(tab), 0)
-      this.putAway({ draft: this.draftOf(tab), paneId: tab.paneId, at })
-    }
+    for (const tab of tabs) this.putAway(this.leaving(tab))
     this.closed.restore(mine)
     this.closeEach(
       tabs.map((tab) => tab.id),
@@ -1589,7 +1587,7 @@ class Workspace {
   }
   async draftHome(home: string | null = null): Promise<string> {
     if (!this.activeSpace) await this.loadSpaces()
-    const here = (this.spaces.find((one) => one.id === home) ?? this.activeSpace)?.root
+    const here = (this.spaceById(home) ?? this.activeSpace)?.root
     if (here !== undefined) return here
     return await this.adoptSpace('Notes')
   }
@@ -1634,10 +1632,7 @@ class Workspace {
   }
   private otherOne(tab: Tab): Tab | null {
     if (!TAB_KINDS[tab.kind].single || !this.panes.at(tab.paneId)) return null
-    return this.tabs.find((other) => other.id !== tab.id && this.isHere(other, tab.kind)) ?? null
-  }
-  private isHere(tab: Tab, kind: TabKind): boolean {
-    return tab.kind === kind && this.panes.at(tab.paneId) !== null
+    return this.tabHere((other) => other.id !== tab.id && other.kind === tab.kind)
   }
   tabHere(match: (tab: Tab) => boolean): Tab | null {
     return this.tabs.find((tab) => this.panes.at(tab.paneId) !== null && match(tab)) ?? null
@@ -1686,10 +1681,8 @@ class Workspace {
     const was = this.choosing
     this.choosing = null
     if (was?.used !== this.panes.used) return null
-    const { id } = was
-    const chosenOn = this.tabById(id)
-    const inFront = this.panes.at(tab.paneId)?.activeTabId === id
-    return chosenOn?.paneId === tab.paneId && inFront && this.isNewTab(chosenOn) ? chosenOn : null
+    const front = this.showing(tab.paneId)
+    return front?.id === was.id && this.isNewTab(front) ? front : null
   }
   isNewTab(tab: Tab): boolean {
     return tab.nowhere && !tab.inPrivate && !webPages().addressOf(tab.id)
@@ -1745,10 +1738,10 @@ class Workspace {
   }
   get settingsShown(): boolean {
     const tab = this.settingsTab
-    return tab !== null && this.panes.at(tab.paneId)?.activeTabId === tab.id
+    return tab !== null && this.showing(tab.paneId) === tab
   }
   openChat(thread?: string, name = 'New chat'): string {
-    const was = thread ? this.tabs.find((one) => this.isHere(one, 'chat') && one.address === thread) : null
+    const was = thread ? this.tabHere((one) => one.kind === 'chat' && one.address === thread) : null
     const tab = was ?? this.fresh('chat', name)
     if (was) this.activate(was.id)
     else {
@@ -1790,9 +1783,9 @@ class Workspace {
     )
     if (tab && page !== null && tab.page !== page) this.gotoPage = { path, page }
   }
-  private openedOn(kind: TabKind, path: string, text: string, how: OpenHow, dress: (tab: Tab) => void): NoteDoc {
+  private openedOn(kind: TabKind, path: string, text: string, how: OpenHow, dress?: (tab: Tab) => void): NoteDoc {
     const tab = new Tab(this.document({ kind, path, name: nameOf(path), text, dirty: false }), this.panes.focusedId)
-    dress(tab)
+    dress?.(tab)
     this.arrive(tab, how)
     this.remember(path)
     return tab.note
@@ -1855,13 +1848,14 @@ class Workspace {
     this.remember(note.path)
     return tab
   }
-  private arrive(tab: Tab, how: OpenHow) {
+  private arrive(tab: Tab, how: OpenHow = {}, opener = this.openedFrom(how, tab.paneId)): Tab {
     const activate = how.activate !== false
     const here = this.replacedHere(how)
-    this.add(tab, activate, this.openedFrom(how, tab.paneId))
+    const one = this.add(tab, activate, opener)
     if (here) this.takePlaceOf(here, tab)
     else if (how.preview && !viewport.touch) this.previewIn(tab)
-    if (activate) this.dropScaffolding(tab)
+    if (activate) this.dropScaffolding(one)
+    return one
   }
   private replacedHere(how: OpenHow): Tab | null {
     if (!viewport.touch || !how.preview || how.activate === false) return null
@@ -1968,8 +1962,7 @@ class Workspace {
     const tab = this.fresh('web', 'New tab', '', this.activeSpaceId)
     tab.inPrivate = inPrivate
     webPages().privately(tab.id, inPrivate)
-    this.add(tab)
-    this.dropScaffolding(tab)
+    this.arrive(tab)
   }
   openPage(
     url: string,
@@ -1978,8 +1971,7 @@ class Workspace {
     kept?: { apart: string | null; inPrivate: boolean },
   ): string | null {
     if (viewport.touch) return null
-    const back = ask === 'behind'
-    const from = this.tabs.find((one) => one.id === opener)
+    const from = this.tabById(opener ?? null)
     const pane = from?.paneId ?? this.panes.focusedId
     const source = from ?? this.active
     const tab = this.fresh('web', plainOrigin(url), '', source ? this.spaceOf(source.note) : this.activeSpaceId, pane)
@@ -1990,8 +1982,7 @@ class Workspace {
     pages.privately(tab.id, tab.inPrivate)
     tab.apart = kept ? kept.apart : from ? apartOf(from) : null
     tab.behind = from ? (from.path ?? from.behind) : null
-    this.add(tab, !back, from?.id ?? this.openedFrom(howFor(ask), pane))
-    if (!back) this.dropScaffolding(tab)
+    this.arrive(tab, howFor(ask), from?.id)
     return tab.id
   }
   async createWebsite(folder?: string, named?: string) {
@@ -2096,10 +2087,7 @@ class Workspace {
     if (path === null) return
     this.showEntry(this.freshEntry(path, false))
     if (!samePath(dir, this.activeSpace?.root)) this.device.expand(dir)
-    const fresh = new Tab(this.document({ kind, path, name: nameOf(path), text, dirty: false }), this.panes.focusedId)
-    const tab = this.add(fresh)
-    this.remember(path)
-    this.dropScaffolding(tab)
+    this.openedOn(kind, path, text, {})
     if (titling) this.titling = path
     this.undone.record({ kind: 'create', path })
     await this.loadTree()
@@ -2498,8 +2486,7 @@ class Workspace {
     this.panes.focus(id)
   }
   showing(paneId: string): Tab | null {
-    const id = this.panes.at(paneId)?.activeTabId
-    return (id ? this.tabs.find((tab) => tab.id === id) : null) ?? null
+    return this.tabById(this.panes.at(paneId)?.activeTabId ?? null) ?? null
   }
   private walked(tab: Tab, path: string) {
     tab.going = null
@@ -2653,10 +2640,7 @@ class Workspace {
   private shut(tab: Tab, reopenable: boolean, batch?: number): ClosedTab | null {
     const { id, paneId } = tab
     const at = this.tabsIn(paneId).indexOf(tab)
-    const closed =
-      reopenable && worthReopening(tab)
-        ? { draft: this.draftOf(tab), paneId, at: Math.max(at, 0), ...(batch ? { batch } : {}) }
-        : null
+    const closed = reopenable && worthReopening(tab) ? { ...this.leaving(tab), ...(batch ? { batch } : {}) } : null
     if (closed) {
       this.closed.record(closed)
       const last = !this.tabs.some((one) => one !== tab && one.note === tab.note)
@@ -2756,11 +2740,11 @@ class Workspace {
     this.device.remember(path)
   }
   iconFor(spaceId: string | null): string | null {
-    const space = this.spaces.find((entry) => entry.id === spaceId)
+    const space = this.spaceById(spaceId)
     return space ? this.device.iconOf(space.root) : null
   }
   tintFor(spaceId: string | null): string | null {
-    const space = this.spaces.find((entry) => entry.id === spaceId)
+    const space = this.spaceById(spaceId)
     return space ? this.device.tintOf(space.root) : null
   }
   applyIcon(root: string, name: string | null, tint?: string | null): string | null {
@@ -2770,7 +2754,7 @@ class Workspace {
     this.folderIcons.set(path, value, value === null ? null : readTint(tint))
   }
   setIcon(spaceId: string, name: string | null, tint: string | null = null) {
-    const space = this.spaces.find((entry) => entry.id === spaceId)
+    const space = this.spaceById(spaceId)
     if (!space) return
     const colour = name === null ? null : readTint(tint)
     this.device.setIcon(space.root, name, colour)
@@ -3121,7 +3105,7 @@ class Workspace {
   private keepOpenRows(root: string) {
     const tree = this.tree
     if (!tree || !samePath(tree.path, root)) return
-    const listed = arriving.coming.size ? withComing(tree, [...arriving.coming]) : tree
+    const listed = withComing(tree, [...arriving.coming])
     this.device.keepOpen(root, (path) => {
       const entry = entryAt(listed, path)
       if (!entry) return path

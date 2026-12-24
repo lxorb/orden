@@ -39,7 +39,7 @@ function fresh() {
   workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.itemMeta.forget('/space')
   workspace.tabs = []
-  workspace.activeTabId = null
+  workspace.deselect()
   workspace.undone.stack = []
   sent.length = 0
 }
