@@ -491,7 +491,7 @@ export class InternalFolder {
     await this.change(() => {
       const there = this.atNow(path)
       const going = there?.key ? [] : this.under(path)
-      filled = !going.every(({ top, rest, entry }) => top || inListing(listing, rest.slice(1), entry))
+      filled = !going.every(({ rest, entry }) => !rest || inListing(listing, rest.slice(1), entry))
       if (filled || !going.length) return false
       this.forget(going)
       return true
