@@ -87,44 +87,53 @@ class RemindersPlugin: Plugin, UNUserNotificationCenterDelegate {
     turn += 1
     let mine = turn
     keeping.unlock()
-    for alarm in plan.late {
-      center.add(
-        UNNotificationRequest(identifier: Times.planned + alarm.id, content: content(alarm), trigger: nil))
-    }
-    guard !wanted.isEmpty else { return place(wanted, plan.asked, mine, invoke) }
+    guard !wanted.isEmpty else { return place(wanted, plan, mine, invoke) }
     let ask: UNAuthorizationOptions = probing ? [.alert, .sound, .provisional] : [.alert, .sound]
-    center.requestAuthorization(options: ask) { _, _ in self.place(wanted, plan.asked, mine, invoke) }
+    center.requestAuthorization(options: ask) { _, _ in self.place(wanted, plan, mine, invoke) }
   }
 
-  private func place(_ wanted: [Alarm], _ asked: [String], _ mine: Int, _ invoke: Invoke) {
+  private func add(
+    _ alarms: [Alarm], trigger: (Alarm) -> UNNotificationTrigger?, then: @escaping (String?) -> Void
+  ) {
+    let group = DispatchGroup()
+    let failing = NSLock()
+    var failed: String?
+    for alarm in alarms {
+      group.enter()
+      center.add(
+        UNNotificationRequest(
+          identifier: Times.planned + alarm.id, content: content(alarm), trigger: trigger(alarm))
+      ) { error in
+        if let error {
+          failing.lock()
+          failed = failed ?? "\(alarm.id): \(error.localizedDescription)"
+          failing.unlock()
+        }
+        group.leave()
+      }
+    }
+    group.notify(queue: .global()) { then(failed) }
+  }
+
+  private func place(_ wanted: [Alarm], _ plan: Plan, _ mine: Int, _ invoke: Invoke) {
     keeping.lock()
     let stale = mine != turn
     keeping.unlock()
-    if stale { return invoke.resolve() }
+    if stale { return invoke.reject("a newer plan came first") }
     center.getPendingNotificationRequests { held in
       self.center.removePendingNotificationRequests(
         withIdentifiers: Times.gone(
-          held: held.map { ($0.identifier, self.alarmOf($0)) }, wanted: wanted, asked: asked, now: Date()))
-      let group = DispatchGroup()
-      let failing = NSLock()
-      var failed: String?
-      for alarm in wanted {
-        let trigger = UNCalendarNotificationTrigger(
-          dateMatching: Times.components(of: alarm, in: .current), repeats: alarm.every != nil)
-        group.enter()
-        self.center.add(
-          UNNotificationRequest(identifier: Times.planned + alarm.id, content: self.content(alarm), trigger: trigger)
-        ) { error in
-          if let error {
-            failing.lock()
-            failed = failed ?? "\(alarm.id): \(error.localizedDescription)"
-            failing.unlock()
-          }
-          group.leave()
-        }
-      }
-      group.notify(queue: .global()) {
+          held: held.map { ($0.identifier, self.alarmOf($0)) }, wanted: wanted, asked: plan.asked, now: Date()))
+      let answer = { (failed: String?) in
         if let failed { invoke.reject("a reminder could not be scheduled: \(failed)") } else { invoke.resolve() }
+      }
+      let calendar = { (alarm: Alarm) in
+        UNCalendarNotificationTrigger(
+          dateMatching: Times.components(of: alarm, in: .current), repeats: alarm.every != nil)
+      }
+      self.add(wanted, trigger: calendar) { failed in
+        if failed != nil { return answer(failed) }
+        self.add(plan.late, trigger: { _ in nil }, then: answer)
       }
     }
   }

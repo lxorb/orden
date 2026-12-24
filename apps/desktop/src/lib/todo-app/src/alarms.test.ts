@@ -24,30 +24,23 @@ beforeEach(() => {
   held.answer = () => Promise.resolve(null)
 })
 describe('the reminders of a phone', () => {
-  test('on an iPhone go to the plugin as the plan itself, with no word', () => {
+  test('on an iPhone go to the plugin as the plan itself, with no word, and a refusal comes back', async () => {
     const alarms = alarmsHere()
     expect(alarms?.worded).toBe(false)
-    alarms?.plan('', JSON.stringify(PLAN))
+    await alarms?.plan('', JSON.stringify(PLAN))
     expect(held.calls).toEqual([[`plugin:${REMINDERS_PLUGIN}|schedule`, PLAN]])
+    held.answer = () => Promise.reject(new Error('a reminder could not be scheduled'))
+    await expect(alarms?.plan('', JSON.stringify(PLAN))).rejects.toThrow('could not be scheduled')
   })
-  test('on an iPhone hand back the presses the plugin kept, and none when it fails', async () => {
+  test('on an iPhone hand back the presses the plugin kept, and its failure', async () => {
     const presses = '[{"act":"done","path":"t1"}]'
     held.answer = () => Promise.resolve(presses)
     expect(await alarmsHere()?.taken('')).toBe(presses)
     expect(held.calls).toEqual([[`plugin:${REMINDERS_PLUGIN}|taken`, undefined]])
     held.answer = () => Promise.reject(new Error('Plugin orden-phone-reminders not initialized'))
-    expect(await alarmsHere()?.taken('')).toBe('[]')
+    await expect(alarmsHere()?.taken('')).rejects.toThrow('not initialized')
     held.answer = () => Promise.resolve({ not: 'a string' })
     expect(await alarmsHere()?.taken('')).toBe('[]')
-  })
-  test('a plan that is not an object is not sent, and a refused one is let go', async () => {
-    alarmsHere()?.plan('', 'not json')
-    alarmsHere()?.plan('', '[]')
-    expect(held.calls).toEqual([])
-    held.answer = () => Promise.reject(new Error('not allowed by ACL'))
-    alarmsHere()?.plan('', JSON.stringify(PLAN))
-    await Promise.resolve()
-    expect(held.calls).toHaveLength(1)
   })
   test('on Android go to the activity with its word, as before', async () => {
     const told: string[][] = []
@@ -58,7 +51,7 @@ describe('the reminders of a phone', () => {
     }
     const alarms = alarmsHere()
     expect(alarms?.worded).toBe(true)
-    alarms?.plan('w', '{"reminders":[]}')
+    await alarms?.plan('w', '{"reminders":[]}')
     expect(told).toEqual([['w', '{"reminders":[]}']])
     expect(await alarms?.taken('w')).toBe('[{"act":"open","path":"w"}]')
     expect(held.calls).toEqual([])

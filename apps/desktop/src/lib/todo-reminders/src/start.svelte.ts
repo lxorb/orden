@@ -3,7 +3,7 @@ import { runCommand } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { modes } from '../../modes/src/api'
 import { askToShow, notify } from '../../notify/src/api'
-import { dayOf, heldForLife, instantAt, invoke, isDesktop, log } from '../../platform/src/api'
+import { dayOf, heldForLife, instantAt, invoke, isDesktop, log, quietly } from '../../platform/src/api'
 import {
   keepMoments,
   NO_LIST,
@@ -45,7 +45,7 @@ const host: Host = {
   later,
 }
 export async function answerPresses(): Promise<void> {
-  const said = await invoke<unknown>('reminders_taken').catch(() => [])
+  const said = await invoke<unknown>('reminders_taken').catch(quietly)
   const presses = Array.isArray(said) ? (said as { act?: unknown; path?: unknown; hash?: unknown }[]) : []
   for (const { act, path, hash } of presses) {
     if (typeof path !== 'string' || !path) continue
@@ -53,7 +53,7 @@ export async function answerPresses(): Promise<void> {
       await todos.change(NO_LIST, path, { done: true }, typeof hash === 'string' && hash ? hash : undefined)
     else if (act === 'open') showTodos()
   }
-  if (presses.length) await invoke('reminders_quietly').catch(() => undefined)
+  if (presses.length) await invoke('reminders_quietly').catch(quietly)
 }
 function lead(): Promise<never> {
   const scheduler = new Scheduler(host)
