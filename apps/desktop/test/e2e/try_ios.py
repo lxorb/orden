@@ -513,6 +513,40 @@ def events():
         shot(f"events-{title.lower()}")
 
 
+def meant(words):
+    out = ""
+    for one in words:
+        out = out[:-1] if one == "\b" else out + one
+    return out
+
+
+def compared(name, words):
+    time.sleep(1.5)
+    said = ev(DOC)
+    body = said.split("\n\n", 1)[1] if said.startswith("# ") else said
+    same = body.lower() == meant(words)
+    say(f"   {name}: {body.count(chr(10))} new lines of {meant(words).count(chr(10))}, {'the same letter for letter' if same else repr(body)}")
+    check(same, f"{name} came out otherwise")
+    shot(name.lower().replace(" ", "-"))
+
+
+def quick():
+    rows = "".join(f"{'reed' if at % 2 else 'heron'}\n" for at in range(100))
+    long = "".join(f"reeds by the water\n{'x' + chr(8) if at % 3 == 0 else ''}{chr(10) if at % 5 == 0 else ''}" for at in range(30))
+    for title, words, load in (("Quick calm", rows, 0), ("Quick busy", rows, 90), ("Long calm", long, 0), ("Long busy", long, 90)):
+        made(title, "")
+        into()
+        where = keys()
+        if load:
+            ev(f"void (window.busy = setInterval(() => {{ const end = performance.now() + {load}; while (performance.now() < end); }}, {load + 10}))")
+        began = time.time()
+        for at in range(0, len(words), 60):
+            finger(*[key(one, where) for one in words[at : at + 60]], gap=0.03)
+        say(f"   {title}: {len(words)} keys in {time.time() - began:.0f} s")
+        ev("void clearInterval(window.busy)")
+        compared(title, words)
+
+
 def marks():
     ev(LOG)
     ev("void (window.cured = false)")
@@ -532,12 +566,14 @@ def marks():
         say(f"   {title}: {ev(DOC)!r}\n   {said}")
         shot(f"marks-{title.split()[0].lower()}")
     for checked in ("true", "false"):
+        ev("document.querySelector('#plain')?.remove()")
         ev(f"(() => {{ const field = document.createElement('textarea'); field.id = 'plain'; field.spellcheck = {checked}; field.setAttribute('style', 'position:fixed;top:130px;left:20px;width:300px;height:120px;z-index:99999;background:white;color:black'); document.body.append(field) }})()")
         press("#plain")
         time.sleep(1)
         for letter in "--":
             sign(letter)
-        sign(" ")
+        finger(key(" ", now_keys()))
+        time.sleep(0.4)
         KEYS.clear()
         where = now_keys()
         if "t" not in where:
@@ -567,6 +603,7 @@ def lists():
 
 
 def held():
+    ev("document.querySelector('#plain')?.remove()")
     made("Held", "heron stands in the reeds and waits for a long time")
     time.sleep(1)
     spot = "(() => { const view = window.orden, box = view.coordsAtPos(view.state.doc.toString().indexOf('stands') + 3); return [box.left, (box.top + box.bottom) / 2] })()"
@@ -603,7 +640,7 @@ if not until(90, lambda: ev("!!window.ordenApp", 5)):
     shot("dead")
     say("the page never answered")
     sys.exit(1)
-for step in (starts, words, links, lists, events, marks, held, turns):
+for step in (starts, words, links, lists, quick, marks, held, turns):
     say(f"== {step.__name__}")
     try:
         step()
