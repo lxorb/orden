@@ -271,12 +271,11 @@
     if (event.key === 'ArrowUp' && empty && !event.altKey && !event.ctrlKey && !event.metaKey)
       return run(() => chat.startEdit())
     if (event.key === 'Escape' && empty && head?.kept) {
-      const now = Date.now()
-      if (now - escaped < 500) {
-        escaped = 0
+      if (event.timeStamp - escaped < 500) {
+        escaped = -Infinity
         return run(() => chat.rewind())
       }
-      escaped = now
+      escaped = event.timeStamp
       return run(() => undefined)
     }
   }
@@ -415,7 +414,7 @@
     if (chat.focusAsked && chat.host === here) requestAnimationFrame(() => field?.focus())
   })
   const thread = $derived(chat.head ? chat.thread : null)
-  let escaped = 0
+  let escaped = -Infinity
   const goal = $derived(
     head?.goal && (head.goal.state === 'pursuing' || head.goal.state === 'paused') ? head.goal : null,
   )

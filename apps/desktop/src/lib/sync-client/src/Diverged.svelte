@@ -23,7 +23,7 @@
   })
   function keep(event: MouseEvent, answer: HeldAnswer) {
     if (!shown) return
-    if (event.detail === 0 && performance.now() - since < ARMING) return
+    if (event.detail === 0 && event.timeStamp - since < ARMING) return
     void asking.answer(shown, answer)
   }
   function stepping(node: HTMLElement) {

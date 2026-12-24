@@ -25,6 +25,7 @@ export interface Heard {
   dx: number
   dy: number
   at: number
+  happened: number
   scrolls: Record<Side, boolean>
 }
 interface Live {
@@ -38,6 +39,7 @@ interface Live {
   swallowed: boolean
   first: number
   at: number
+  happened: number
   heardAt: number
   scrolls: Record<Side, boolean>
   room: Room | null
@@ -160,9 +162,10 @@ export function heard(step: Heard): void {
     shown: false,
     stepped: false,
     went: false,
-    swallowed: !told && now < settling,
+    swallowed: !told && step.happened < settling,
     first: step.at,
     at: step.at,
+    happened: step.happened,
     heardAt: now,
     scrolls: step.scrolls,
     room: null,
@@ -170,6 +173,7 @@ export function heard(step: Heard): void {
   watched()
   const one = live
   one.at = step.at
+  one.happened = step.happened
   one.heardAt = now
   one.scrolls = step.scrolls
   clearTimeout(quiet)
@@ -215,7 +219,7 @@ function settle(one: Live, how: 'lifted' | 'dropped', at?: number) {
       if (one.shown) draw(one)
       decided(one, shown.phase, shown.side)
     }
-    if (one.went && !one.told) settling = performance.now() + SETTLE
+    if (one.went && !one.told) settling = one.happened + (when - one.at) + SETTLE
   }
   if (one.shown && !one.stepped) decided(one, 'stayed', one.swipe.shown.side)
 }
@@ -278,7 +282,8 @@ function wheeled(event: WheelEvent) {
       source: 'touchpad',
       dx: event.deltaX,
       dy: event.deltaY,
-      at: page.at + (event.timeStamp - page.heardAt),
+      at: page.at + (event.timeStamp - page.happened),
+      happened: event.timeStamp,
       scrolls: page.scrolls,
     })
     return
@@ -291,6 +296,7 @@ function wheeled(event: WheelEvent) {
     dx: event.deltaX,
     dy: event.deltaY,
     at: event.timeStamp,
+    happened: event.timeStamp,
     scrolls: scrollsUnder(event, under),
   })
 }
@@ -334,6 +340,7 @@ function moved(event: TouchEvent) {
     dx: finger.x - touch.clientX,
     dy: finger.y - touch.clientY,
     at: event.timeStamp,
+    happened: event.timeStamp,
     scrolls: finger.scrolls,
   })
   finger.x = touch.clientX
@@ -379,6 +386,7 @@ export function pageSaid(said: Said): void {
     dx: said.dx * zoom,
     dy: said.dy * zoom,
     at: said.at,
+    happened: performance.now(),
     scrolls: { left: said.left, right: said.right },
   })
 }

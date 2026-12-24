@@ -60,14 +60,13 @@ export class Activity {
 }
 export function listenForInput(heard: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined
-  let at = 0
+  let at = -Infinity
   const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orden:input') : null
   if (others) others.onmessage = () => heard()
   const input = (event: Event) => {
-    const now = Date.now()
     if (event.type === 'focus' && event.target !== window) return
-    if (now - at < 1000) return
-    at = now
+    if (event.timeStamp - at < 1000) return
+    at = event.timeStamp
     others?.postMessage(0)
     heard()
   }

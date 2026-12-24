@@ -6,7 +6,7 @@ import { deepLists } from '../../../scripts/deep-lists.mjs'
 
 RuleTester.describe = describe
 RuleTester.it = test
-const tsconfigRootDir = join(import.meta.dirname, '..')
+const tsconfigRootDir = join(import.meta.dirname, 'alone')
 const filename = join(tsconfigRootDir, 'alone.ts')
 const projectService = { allowDefaultProject: ['alone.ts'], defaultProject: 'tsconfig.json' }
 const tester = new RuleTester({
