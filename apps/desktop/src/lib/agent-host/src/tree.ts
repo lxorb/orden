@@ -54,7 +54,7 @@ export async function entryIn(place: Place, relative: string): Promise<Entry | n
   return entryAt(await treeOf(place), onDisk(place, relative))
 }
 async function named(place: Place, asked: string): Promise<{ relative: string; entry: Entry }> {
-  const relative = judgedForWriting(asked)
+  const relative = judgedForWriting(place, asked)
   const entry = await entryIn(place, relative)
   if (entry) return { relative, entry }
   const note = isMarkdownPath(relative) ? null : notePath(relative)
@@ -65,7 +65,7 @@ async function named(place: Place, asked: string): Promise<{ relative: string; e
 export async function listNotes(call: Call) {
   const place = placeOf(call)
   const asked = maybe(call, 'folder')
-  const folder = asked === null ? null : judged(asked)
+  const folder = asked === null ? null : judged(place, asked)
   const kind = maybe(call, 'kind')
   if (kind !== null && kind !== 'folder' && !KINDS.some((one) => one === kind)) {
     throw new Refused('bad_arguments', `kind is one of ${KINDS.join(', ')} or folder`)
@@ -95,7 +95,7 @@ export async function moveFile(call: Call) {
   const place = placeOf(call)
   const { relative: from, entry } = await named(place, need(call, 'path'))
   const { movedIn, movedPath } = await automationMoving()
-  const to = movedPath(from, judgedForWriting(need(call, 'to')), entry.is_dir)
+  const to = movedPath(from, judgedForWriting(place, need(call, 'to')), entry.is_dir)
   if (to === from) return done({ from, to, space: place.space.id })
   if (entry.is_dir && to.startsWith(`${from}/`)) {
     throw new Refused('bad_arguments', `${from} cannot go inside itself`)
@@ -157,7 +157,7 @@ export async function trashFile(call: Call) {
 }
 export async function createFolder(call: Call) {
   const place = placeOf(call)
-  const relative = judgedForWriting(need(call, 'path'))
+  const relative = judgedForWriting(place, need(call, 'path'))
   if (await entryIn(place, relative)) return done({ path: relative, made: false })
   const path = onDisk(place, relative)
   writableAt(place, path)

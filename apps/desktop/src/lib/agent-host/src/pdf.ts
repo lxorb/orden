@@ -37,7 +37,7 @@ async function pdfOf(call: Call): Promise<{ place: Place; relative: string; path
     return pdfOf(byPath(call, place, relative))
   }
   const place = placeOf(call)
-  const relative = judged(need(call, 'path'))
+  const relative = judged(place, need(call, 'path'))
   if (!isPdfTarget(relative)) throw new Refused('bad_arguments', `${relative} is not a PDF`)
   return { place, relative, path: await readable(call, onDisk(place, relative), relative) }
 }

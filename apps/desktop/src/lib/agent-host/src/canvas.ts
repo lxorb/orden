@@ -49,8 +49,7 @@ interface Target {
 async function canvasOf(call: Call, writing: boolean): Promise<Target> {
   if (maybe(call, 'tab') !== null) return canvasInTab(call, writing)
   const place = placeOf(call)
-  const asked = need(call, 'path')
-  const relative = writing ? judgedForWriting(asked) : judged(asked)
+  const relative = (writing ? judgedForWriting : judged)(place, need(call, 'path'))
   if (!isPlaneTarget(relative)) {
     throw new Refused('bad_arguments', `${relative} is not a canvas or a notebook`)
   }

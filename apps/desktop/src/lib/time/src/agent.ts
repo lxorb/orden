@@ -395,7 +395,7 @@ async function files(call: Call): Promise<AgentAnswer> {
   await awake()
   const op = opOf(call, 'time_files')
   const place = placeOf(call)
-  const relative = op === 'import' ? judged(need(call, 'path')) : judgedForWriting(need(call, 'path'))
+  const relative = (op === 'import' ? judged : judgedForWriting)(place, need(call, 'path'))
   const path = onDisk(place, relative)
   if (!protection.agentsMay(path)) throw new Refused('protected', `${relative} is kept from agents`)
   if (op === 'export') {

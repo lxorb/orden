@@ -1,5 +1,5 @@
 import type { EditorView } from '@orden/editor'
-import { insideOnly, insideSpace, namesByShortName, nameOf, notePath } from '../../platform/src/api'
+import { insideOnly, insideSpace, nameOf, notePath, shortNamedIn } from '../../platform/src/api'
 import type { Change } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
@@ -63,8 +63,8 @@ export function located(desk: Desk, at: NoteAt): Located {
     if (!draft) throw new DocError('no_such_note', at.tab, `tab ${at.tab} holds no unsaved note`)
     return { space, relative: '', path: `unsaved:${draft.key}`, draft }
   }
-  const judged = insideOnly(at.path)
-  if (judged === null || namesByShortName(judged)) {
+  const judged = insideOnly(at.path, space.root)
+  if (judged === null || shortNamedIn(space.root, judged)) {
     throw new DocError('no_such_note', at.path, `${at.path} is not a path inside the space`)
   }
   const relative = notePath(judged)
