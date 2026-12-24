@@ -242,16 +242,17 @@ export interface Saving {
   versionBy?: string
 }
 export async function writtenWhole(env: Env, spaceId: string): Promise<boolean> {
-  const inPart = ['space_members', 'guest_members', 'space_links'].map(
+  const writesPart = ['space_members', 'guest_members', 'space_links'].map(
     (table) => `select 1 from ${table} where space_id = ?1 and item <> '' and role = 'write'`,
   )
-  const found = await env.DB.prepare(`${inPart.join(' union all ')} limit 1`)
+  const oncePart = "select 1 from once_shared where space_id = ?1 and item <> ''"
+  const found = await env.DB.prepare(`${[...writesPart, oncePart].join(' union all ')} limit 1`)
     .bind(spaceId)
     .first()
   return !found
 }
 async function namesUnread(env: Env, note: Note): Promise<string[]> {
-  if ((note.front_rev ?? NAMES_REV) >= NAMES_REV || (await writtenWhole(env, note.space_id))) return []
+  if ((note.front_rev ?? 0) >= NAMES_REV || (await writtenWhole(env, note.space_id))) return []
   return [...picturesOf(await noteText(env, note.space_id, note))].filter((one) => !isHash(one))
 }
 export async function saveNote(

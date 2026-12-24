@@ -105,6 +105,7 @@ export {
   hashNamed,
   htmlIsLive,
   keepPictures,
+  PICTURED,
   pictureHash,
   picturesOf,
   picturesOfMeta,

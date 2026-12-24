@@ -237,6 +237,8 @@ describe('what a published note embeds', () => {
 })
 test.each([
   ['Trips/Trip.md', '[the paper](../Papers/The%20paper.pdf#page=2)\n'],
+  ['Trips/Trip.md', '![the paper](../Papers/The%20paper.pdf)\n'],
+  ['Trips/Trip.md', '![the paper](The%20paper.pdf)\n'],
   ['Trip.md', '> [!note]\n> - see [[The paper.pdf|it]]\n'],
   ['Trip.md', '| a |\n| --- |\n| [[Papers/The paper.pdf]] |\n'],
   [
@@ -258,7 +260,7 @@ test.each([
   env.db.prepare('update notes set front_rev = 4 where id = ?').run(note)
   publish(note, 'trip-a1')
   expect(await fillPublished(env)).toBe(1)
-  expect((await open('/p/trip-a1')).text).toContain(`href="/i/${paper.hash}.pdf`)
+  expect((await open('/p/trip-a1')).text).toMatch(new RegExp(`(href|src)="/i/${paper.hash}\\.pdf`))
   expect((await call(env, `/i/${paper.hash}.pdf`)).status).toBe(200)
   expect(await fillPublished(env)).toBe(0)
 })

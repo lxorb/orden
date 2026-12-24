@@ -1,7 +1,7 @@
 import type { Wikilink } from '@orden/markdown'
-import { decodeTarget, foldName, isPdfTarget } from '@orden/markdown/links'
+import { decodeTarget, isPdfTarget } from '@orden/markdown/links'
 import { BESIDE, type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
-import { against, fileNamed, filesByName, named, withoutMarkdown } from '../../sync-server-engine/src/api'
+import { against, fileNamed, filesByName, named, pictured, withoutMarkdown } from '../../sync-server-engine/src/api'
 
 export interface Listed {
   note: Note
@@ -85,12 +85,5 @@ export function pictureAt(
   if (!written) return undefined
   if (/^(https?:|data:)/i.test(written)) return written
   if (/^\/[^/]/.test(written)) return written
-  const read = decodeTarget(written)
-  for (const path of plain ? [written, read] : [read, written]) {
-    const found =
-      around.files.get(foldName(`/${against(from, path)}`)) ??
-      around.files.get(foldName(path.replace(/\\/g, '/').replace(/^\/+/, '')))
-    if (found) return found
-  }
-  return undefined
+  return pictured(around.files, from, written, plain)
 }

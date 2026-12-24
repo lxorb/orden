@@ -37,6 +37,7 @@ export function picturesOfMeta(meta: Readonly<Record<string, string>> | null | u
   return Object.values(meta ?? {}).flatMap((said) => pictureHash(said) ?? [])
 }
 export const BESIDE = './'
+export const PICTURED = '!'
 export const DIAGRAM = 'svg/'
 const MOST_DIAGRAMS = 24
 export function diagramsNamed(
@@ -59,7 +60,11 @@ export function picturesOf(source: string, liveHtml = false): Set<string> {
     if (hash) found.add(hash)
   }
   const link = (target: string | undefined, place = '') => {
-    if (target && isNoteTarget(target) && isPdfTarget(target)) found.add(foldName(place + target))
+    if (target && isNoteTarget(target) && isPdfTarget(target)) found.add(foldName(place + target.trim()))
+  }
+  const picture = (address: string | undefined, place = PICTURED) => {
+    add(address)
+    link(address, place)
   }
   const html = liveHtml
     ? (markup: string) => {
@@ -73,8 +78,7 @@ export function picturesOf(source: string, liveHtml = false): Set<string> {
   if (canvas) {
     for (const card of canvas) {
       if (card.type === 'file') {
-        add(card.file)
-        link(card.file)
+        picture(card.file, '')
       }
       add(card.background)
       if (typeof card.text === 'string') {
@@ -83,26 +87,26 @@ export function picturesOf(source: string, liveHtml = false): Set<string> {
     }
     return found
   }
-  add(coverOf(source)?.src)
+  picture(coverOf(source)?.src)
   for (const key of FRONT_PICTURES) add(frontMatterValue(source, key))
   const tokens = lexMarkdown(withoutComments(withoutBlockIds(stripFrontMatter(source))))
-  visit(tokens, add, html, link)
+  visit(tokens, picture, html, link)
   return found
 }
 function visit(
   value: unknown,
-  add: (address: string | undefined) => void,
+  picture: (address: string | undefined, place?: string) => void,
   html: (markup: string) => void,
   link: (target: string | undefined, place?: string) => void,
 ): void {
   if (Array.isArray(value)) {
-    for (const one of value) visit(one, add, html, link)
+    for (const one of value) visit(one, picture, html, link)
     return
   }
   if (!value || typeof value !== 'object') return
   const token = value as { type?: unknown; href?: unknown; text?: unknown; link?: unknown }
   if (token.type === 'code' || token.type === 'codespan') return
-  if (token.type === 'image' && typeof token.href === 'string') add(token.href)
+  if (token.type === 'image' && typeof token.href === 'string') picture(token.href)
   if (token.type === 'link' && typeof token.href === 'string') {
     link(decodeTarget(token.href.split('#')[0]?.trim() ?? ''), BESIDE)
   }
@@ -111,11 +115,11 @@ function visit(
   }
   if (token.type === 'embed' || token.type === 'wikilink') {
     const written = token.link as { embed?: boolean; target?: string } | undefined
-    if (written?.embed) add(written.target)
-    link(written?.target)
+    if (written?.embed) picture(written.target, '')
+    else link(written?.target)
   }
   for (const inner of Object.values(token)) {
-    if (inner && typeof inner === 'object') visit(inner, add, html, link)
+    if (inner && typeof inner === 'object') visit(inner, picture, html, link)
   }
 }
 interface Card {

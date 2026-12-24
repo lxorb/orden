@@ -28,7 +28,7 @@ async function readAgain(env: Env, row: Unread): Promise<void> {
   ])
 }
 export async function readNames(env: Env, note: Note): Promise<void> {
-  if ((note.front_rev ?? NAMES_REV) < NAMES_REV) await readAgain(env, note)
+  if ((note.front_rev ?? 0) < NAMES_REV) await readAgain(env, note)
 }
 export async function fillFronts(env: Env): Promise<number> {
   const { results } = await env.DB.prepare(

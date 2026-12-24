@@ -1,5 +1,5 @@
-import { foldName } from '@orden/markdown/links'
-import { BESIDE, type Env, type Note, shutFor, type Space, type SpaceFile } from '../../sync-server/src/api'
+import { decodeTarget, foldName } from '@orden/markdown/links'
+import { BESIDE, type Env, type Note, PICTURED, shutFor, type Space, type SpaceFile } from '../../sync-server/src/api'
 import { readSpaceFiles } from './spaces/files'
 
 const MOST_SPACES = 50
@@ -23,8 +23,20 @@ export function against(from: string, target: string): string {
   }
   return out.join('/')
 }
-export const fileNamed = <T>(files: ReadonlyMap<string, T>, from: string, name: string): T | undefined =>
-  files.get(foldName(name.startsWith(BESIDE) ? against(from, name) : name.replace(/\\/g, '/')))
+export function pictured<T>(files: ReadonlyMap<string, T>, from: string, said: string, plain = false): T | undefined {
+  const read = decodeTarget(said)
+  for (const path of plain ? [said, read] : [read, said]) {
+    const found =
+      files.get(foldName(`/${against(from, path)}`)) ??
+      files.get(foldName(path.replace(/\\/g, '/').replace(/^\/+/, '')))
+    if (found) return found
+  }
+  return undefined
+}
+export function fileNamed<T>(files: ReadonlyMap<string, T>, from: string, name: string): T | undefined {
+  if (name.startsWith(PICTURED)) return pictured(files, from, name.slice(PICTURED.length))
+  return files.get(foldName(name.startsWith(BESIDE) ? against(from, name) : name.replace(/\\/g, '/')))
+}
 export async function filesLinked(
   env: Env,
   files: ReadonlyMap<string, SpaceFile>,
