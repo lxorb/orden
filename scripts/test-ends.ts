@@ -1,5 +1,6 @@
 import { hash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { ForksPoolWorker, type PoolOptions, type PoolRunnerInitializer, type WorkerRequest } from 'vitest/node'
 
@@ -50,6 +51,6 @@ const caches = join(packages, '.vitest-cache')
 const installed = hash('sha1', readFileSync(join(packages, '.pnpm/lock.yaml')))
 mkdirSync(caches, { recursive: true })
 for (const one of readdirSync(caches)) {
-  if (one !== installed) rmSync(join(caches, one), { recursive: true, force: true })
+  if (one !== installed) void rm(join(caches, one), { recursive: true, force: true }).catch(() => undefined)
 }
 export const cached = { fsModuleCache: true, fsModuleCachePath: join(caches, installed) }
