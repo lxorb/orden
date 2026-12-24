@@ -17,6 +17,7 @@ const world = vi.hoisted(() => ({
   restored: true,
   onDisk: [] as { id: string; name: string; root: string }[],
   reading: null as Promise<void> | null,
+  seed: null as string | null,
   locks: () => Promise.resolve(),
 }))
 vi.mock('../../accounts/src/client', async (importOriginal) => {
@@ -67,10 +68,13 @@ vi.mock('../../platform/src/tauri', () => ({
   joinPath: (...parts: string[]) => parts.join('/'),
 }))
 vi.mock('../../seeded/src/api', () => ({
-  seedSpaceRoot: () => null,
-  forgetSeedSpace: () => undefined,
+  seedSpaceRoot: () => world.seed,
+  forgetSeedSpace: () => (world.seed = null),
 }))
-vi.mock('./seed-space', () => ({ untouchedSeedSpace: () => Promise.resolve(null) }))
+vi.mock('./seed-space', () => ({
+  untouchedSeedSpace: () => Promise.resolve(world.seed),
+  seedsGone: () => Promise.resolve(),
+}))
 vi.mock('../../protect/src/api', () => ({ pulled: () => world.locks() }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
@@ -89,6 +93,10 @@ vi.mock('../../workspace/src/api', () => ({
     },
     deleteSpace: (id: string) => {
       world.removed.push(id)
+      return Promise.resolve()
+    },
+    renameSpace: (id: string, name: string) => {
+      world.spaces = world.spaces.map((one) => (one.id === id ? { id, name, root: `/${name}` } : one))
       return Promise.resolve()
     },
     adoptSpace: async (name: string, fresh: boolean, home?: string) => {
@@ -161,6 +169,7 @@ beforeEach(async () => {
   world.restored = true
   world.onDisk = []
   world.reading = null
+  world.seed = null
   world.locks = () => Promise.resolve()
 })
 test('the locks of the account are here before pairing is done, and pairing outlives their failure', async () => {
@@ -199,6 +208,17 @@ describe('signing in on a device another account signed out of', () => {
     expect(world.made).toEqual(['Fresh'])
     expect(leftBy('/Hunt out')).toBe('a')
   })
+})
+test('the default space of a new device takes the name and the notes of the account’s own, and is never deleted', async () => {
+  world.spaces = [{ id: '1', name: 'Notes', root: '/Notes' }]
+  world.seed = '/Notes'
+  signedIn('a', ['Work'])
+  const { pairs, pairing: held } = pairing()
+  await pairSpaces('token-a', held)
+  expect(world.spaces).toEqual([{ id: '1', name: 'Work', root: '/Work' }])
+  expect(pairs).toEqual([{ root: '/Work', spaceId: 'a-Work', shared: false }])
+  expect([world.removed, world.made, world.adopted]).toEqual([[], [], []])
+  expect(world.seed).toBeNull()
 })
 test('a space made on the account is listed right away, so its settings meet the account without waiting for the next round', async () => {
   signedIn('a', [])

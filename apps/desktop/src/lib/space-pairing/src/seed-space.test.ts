@@ -1,7 +1,10 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
+import { disk as machineDisk, machine } from '../../../../test/machine'
 import { AGENTS_SEED } from '../../agents-seed/src/api'
-import { type Listed, untouchedSeedSpace } from './seed-space'
+import { type Listed, seedsGone, untouchedSeedSpace } from './seed-space'
 import { WELCOME } from '@orden/contracts'
+
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 
 const ROOT = '/spaces/Notes'
 function file(name: string, root = ROOT): Listed {
@@ -60,4 +63,28 @@ describe('the default space', () => {
     expect(await untouchedSeedSpace(ROOT, [ROOT], unreadable)).toBeNull()
     expect(await untouchedSeedSpace(ROOT, [ROOT], disk({}, {}))).toBeNull()
   })
+})
+test('only the seeds leave the default space, and one with words typed into it stays', async () => {
+  const [welcome, agents, mine] = ['Read me.md', 'AGENTS.md', 'Page.md'].map((name) => `${ROOT}/${name}`)
+  const gone: string[] = []
+  const taken = async (typed: Record<string, string>) => {
+    machineDisk.reset()
+    machineDisk.folders.add(ROOT)
+    for (const [path, words] of [
+      [welcome, WELCOME],
+      [agents, AGENTS_SEED],
+      [mine, 'mine'],
+    ] as const)
+      machineDisk.files.set(path ?? '', words)
+    gone.length = 0
+    await seedsGone(ROOT, {
+      documentAt: (path) => (typed[path] === undefined ? null : { text: typed[path] }),
+      holdingWrites: (_path, run) => run(),
+      fileGone: (path) => Promise.resolve(void gone.push(path)),
+    })
+    return [...machineDisk.files.keys()]
+  }
+  expect(await taken({})).toEqual([mine])
+  expect([...gone].sort()).toEqual([agents, welcome])
+  expect(await taken({ [welcome ?? '']: `${WELCOME}more` })).toEqual([welcome, mine])
 })

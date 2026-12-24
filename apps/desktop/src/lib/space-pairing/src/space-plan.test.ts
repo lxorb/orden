@@ -20,7 +20,6 @@ describe('a machine that is already in step', () => {
       drop: [],
       detach: [],
       remove: [],
-      discard: [],
     })
   })
 })
@@ -258,36 +257,45 @@ describe('a space somebody shared', () => {
       drop: [],
       detach: [],
       remove: [],
-      discard: [],
     })
   })
 })
 describe('the untouched default space', () => {
   const NOTES = '/spaces/Notes'
-  test('goes where the account has spaces of its own, and theirs take its place', () => {
+  test('becomes the first of the account’s own spaces, and what is written in it meanwhile is there', () => {
     const result = plan({
       local: [local('Notes')],
+      remote: [{ ...remote('Theirs'), shared: true }, remote('Work'), remote('Ideas')],
+      untouched: NOTES,
+    })
+    expect(result.upload).toEqual([])
+    expect(result.remove).toEqual([])
+    expect(result.pair).toEqual([{ root: NOTES, spaceId: 'id-Work' }])
+    expect(result.adopt.map((one) => one.name)).toEqual(['Theirs', 'Ideas'])
+  })
+  test('becomes the account’s own Notes on a second device, with no Notes 2', () => {
+    const result = plan({
+      local: [local('Notes')],
+      remote: [remote('Work'), remote('Notes')],
+      untouched: NOTES,
+    })
+    expect(result.pair).toEqual([{ root: NOTES, spaceId: 'id-Notes' }])
+    expect(result.adopt.map((one) => one.name)).toEqual(['Work'])
+  })
+  test('leaves a space of the account to the folder this device holds of it', () => {
+    const result = plan({
+      local: [local('Notes'), local('Work')],
       remote: [remote('Work'), remote('Ideas')],
       untouched: NOTES,
     })
-    expect(result.discard).toEqual([NOTES])
-    expect(result.upload).toEqual([])
-    expect(result.pair).toEqual([])
-    expect(result.adopt.map((one) => one.name)).toEqual(['Work', 'Ideas'])
-  })
-  test('gives way to the account’s own Notes on a second device, with no Notes 2', () => {
-    const result = plan({
-      local: [local('Notes')],
-      remote: [remote('Notes')],
-      untouched: NOTES,
-    })
-    expect(result.discard).toEqual([NOTES])
-    expect(result.pair).toEqual([])
-    expect(result.adopt.map((one) => one.name)).toEqual(['Notes'])
+    expect(result.pair).toEqual([
+      { root: '/spaces/Work', spaceId: 'id-Work' },
+      { root: NOTES, spaceId: 'id-Ideas' },
+    ])
   })
   test('becomes the first space of an empty account', () => {
     const result = plan({ local: [local('Notes')], remote: [], untouched: NOTES })
-    expect(result.discard).toEqual([])
+    expect(result.pair).toEqual([])
     expect(result.upload.map((one) => one.root)).toEqual([NOTES])
   })
   test('and of one that holds only spaces somebody shared with it', () => {
@@ -296,7 +304,7 @@ describe('the untouched default space', () => {
       remote: [{ ...remote('Theirs'), shared: true }],
       untouched: NOTES,
     })
-    expect(result.discard).toEqual([])
+    expect(result.pair).toEqual([])
     expect(result.upload.map((one) => one.root)).toEqual([NOTES])
   })
   test('is the account’s once a pass has paired it, and stays', () => {
@@ -306,15 +314,13 @@ describe('the untouched default space', () => {
       mirrors: [mirror('Notes')],
       untouched: NOTES,
     })
-    expect(result.discard).toEqual([])
+    expect(result.pair).toEqual([])
   })
   test('touched, travels as any space: into the account’s Notes, or as one of its own', () => {
     const into = plan({ local: [local('Notes')], remote: [remote('Notes'), remote('Work')] })
-    expect(into.discard).toEqual([])
     expect(into.pair).toEqual([{ root: NOTES, spaceId: 'id-Notes' }])
     expect(into.adopt.map((one) => one.name)).toEqual(['Work'])
     const apart = plan({ local: [local('Notes')], remote: [remote('Work')] })
-    expect(apart.discard).toEqual([])
     expect(apart.upload.map((one) => one.root)).toEqual([NOTES])
   })
 })
@@ -330,7 +336,6 @@ describe('a space kept under another spelling of the same folder', () => {
       drop: [],
       detach: [],
       remove: [],
-      discard: [],
     })
   })
   test('and is removed by the spelling this machine shows it under', () => {

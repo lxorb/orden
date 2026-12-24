@@ -2,7 +2,7 @@ import { sayNotice, type SyncPairing } from '@orden/contracts'
 import { account, api, type By } from '../../accounts/src/api'
 import { forgetHome, homeOf, keepHomes, leaveSpaces, leftByAnother } from '../../left-spaces/src/api'
 import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
-import { untouchedSeedSpace } from './seed-space'
+import { seedsGone, untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
 import { mendSharedCopies } from './shared-copies'
 import { log, nameOf, samePath, invoke, readText } from '../../platform/src/api'
@@ -51,6 +51,14 @@ async function removed(root: string): Promise<boolean> {
   if (space) await workspace.deleteSpace(space.id, true)
   return !held()
 }
+async function handedOver(root: string, spaceId: string): Promise<string> {
+  await seedsGone(root, workspace)
+  const space = workspace.spaces.find((one) => samePath(one.root, root))
+  const name = account.spaces.find((one) => one.id === spaceId)?.name
+  if (!space || name === undefined || workspace.spaces.some((one) => one.name === name)) return root
+  await workspace.renameSpace(space.id, name)
+  return workspace.spaces.find((one) => one.id === space.id)?.root ?? root
+}
 async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promise<void> {
   const { me } = account
   const who = account.user?.id ?? null
@@ -64,6 +72,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   const local = workspace.spaces
     .filter((space) => !theirs(space.root))
     .map((space) => ({ name: space.name, root: space.root }))
+  const untouched = await untouchedDefault()
   const plan = planSpaces({
     local,
     remote: account.spaces
@@ -79,7 +88,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
       return spaceId === null ? [] : [{ root, spaceId }]
     }),
     deleted: account.deletedSpaces,
-    untouched: await untouchedDefault(),
+    untouched,
   })
   for (const root of plan.remove) {
     const locked = mirrors.some((one) => samePath(one.root, root) && account.lockedSpaces.includes(one.spaceId))
@@ -91,11 +100,14 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     pairing.unpair(root)
     forgetHome(root)
   }
-  for (const root of plan.discard) if (await removed(root)) forgetSeedSpace()
   for (const root of plan.detach) pairing.unpair(root)
   for (const root of plan.drop) if (!(await pairing.unsent?.(root))) pairing.unpair(root)
   const shared = (id: string) => account.spaces.find((one) => one.id === id)?.role !== 'owner'
-  for (const { root, spaceId } of plan.pair) pairing.pair(root, spaceId, shared(spaceId))
+  for (const { root, spaceId } of plan.pair) {
+    const given = untouched !== null && samePath(root, untouched)
+    pairing.pair(given ? await handedOver(root, spaceId) : root, spaceId, shared(spaceId))
+    if (given) forgetSeedSpace()
+  }
   if (account.user) {
     for (const space of plan.upload) {
       const { space: remote } = await api.createSpace(token, space.name)
