@@ -8,17 +8,24 @@ export interface ApnsConfig {
   topic: string
   sandbox: boolean
 }
+const TOKEN_FOR = 30 * 60
+let held = { for: '', token: '' }
+async function providerToken({ key, keyId, teamId }: ApnsConfig, now: number): Promise<string> {
+  const iat = Math.floor(now / 1000 / TOKEN_FOR) * TOKEN_FOR
+  const name = JSON.stringify([iat, teamId, keyId, key])
+  if (held.for !== name) {
+    const token = await signedToken({ alg: 'ES256', kid: keyId }, { iss: teamId, iat }, await pemKey(key, 'ec'))
+    if (held.for !== name) held = { for: name, token }
+  }
+  return held.token
+}
 export async function sendApns(
   token: string,
   { id, title, body, fields }: Message,
   config: ApnsConfig,
   options: { now: number; fetch?: typeof fetch },
 ): Promise<Delivery> {
-  const bearer = await signedToken(
-    { alg: 'ES256', kid: config.keyId },
-    { iss: config.teamId, iat: Math.floor(options.now / 1000) },
-    await pemKey(config.key, 'ec'),
-  )
+  const bearer = await providerToken(config, options.now)
   const host = config.sandbox ? 'api.sandbox.push.apple.com' : 'api.push.apple.com'
   const answer = await (options.fetch ?? fetch)(`https://${host}/3/device/${encodeURIComponent(token)}`, {
     method: 'POST',
