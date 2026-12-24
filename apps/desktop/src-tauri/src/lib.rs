@@ -1,5 +1,6 @@
 #[cfg(target_os = "linux")]
 mod appearance;
+mod door;
 #[cfg(desktop)]
 mod engine;
 mod given;
@@ -533,9 +534,9 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
         .manage(orden_ai::ai_cli::Asks::default())
         .manage(orden_secrets::chatgpt::ChatGpt::default());
     #[cfg(desktop)]
-    let builder = builder.invoke_handler(named(desktop_commands!()));
+    let builder = builder.invoke_handler(door::kept(named(desktop_commands!())));
     #[cfg(target_os = "ios")]
-    let builder = builder.invoke_handler(commands![
+    let builder = builder.invoke_handler(door::kept(commands![
         orden_documents::phone_print::print_page,
         orden_secrets::owner::owner_can,
         orden_secrets::owner::owner_check,
@@ -544,9 +545,9 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
         orden_secrets::secrets::secret_forget,
         orden_secrets::secrets::secret_read,
         orden_secrets::secrets::secret_write,
-    ]);
+    ]));
     #[cfg(target_os = "android")]
-    let builder = builder.invoke_handler(commands![]);
+    let builder = builder.invoke_handler(door::kept(commands![]));
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(orden_phone_reminders::init());
     trace::mark("commands registered");
