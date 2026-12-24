@@ -33,7 +33,10 @@ export async function* sseEvents(body: ReadableStream<Uint8Array>, done?: () => 
       const { payloads, rest } = sseLines(held, chunk)
       held = rest
       for (const payload of payloads) {
-        if (payload === SSE_DONE) done?.()
+        if (payload === SSE_DONE) {
+          done?.()
+          return
+        }
         const event = sseJson(payload)
         if (event !== null) yield event
       }
