@@ -11,7 +11,8 @@ interface Client {
   id: string
   page: string
   output: { id: number }
-  writer: boolean
+  size: [number, number] | null
+  told: boolean
   at: number
   acked: number
 }
@@ -139,6 +140,9 @@ export class FakeHolder {
   size(key: string): [number, number] | null {
     return this.shells.get(key)?.size ?? null
   }
+  views(key: string): number {
+    return this.shells.get(key)?.clients.length ?? 0
+  }
   runs(key: string): boolean {
     return this.shells.get(key)?.exit === null
   }
@@ -155,11 +159,9 @@ export class FakeHolder {
   }
   shownElsewhere(key: string): () => void {
     const shell = this.running(key)
-    const other: Client = { id: `other/${key}`, page: 'other', output: { id: 0 }, writer: false, at: 0, acked: 0 }
-    shell.clients.push(other)
-    return () => {
-      shell.clients = shell.clients.filter((one) => one !== other)
-    }
+    const id = `other/${key}`
+    shell.clients.unshift({ id, page: 'other', output: { id: 0 }, size: null, told: false, at: 0, acked: 0 })
+    return () => this.parted(shell, id)
   }
   private release(command: string): void {
     const waiting = this.stalled.get(command) ?? []
@@ -185,11 +187,24 @@ export class FakeHolder {
       this.send(one, { exit: code })
     }
   }
+  private parted(shell: Shell, id: string): void {
+    shell.clients = shell.clients.filter((one) => one.id !== id)
+    this.settle(shell)
+  }
+  private settle(shell: Shell): void {
+    const writer = shell.clients.at(-1)
+    shell.size = writer?.size ?? shell.size
+    for (const one of shell.clients) {
+      if (one.told === (one === writer)) continue
+      one.told = one === writer
+      this.send(one, { writer: one.told })
+    }
+  }
   private letGo(id: string, route: Route, killing: boolean): void {
     this.routes.delete(id)
     const shell = this.shells.get(route.key)
     if (!shell) return
-    shell.clients = shell.clients.filter((one) => one.id !== id)
+    this.parted(shell, id)
     if (!killing && route.kept) return
     if (shell.exit !== null) return
     shell.exit = KILLED
@@ -225,25 +240,23 @@ export class FakeHolder {
     }
     if (!held) this.starts.set(key, this.started(key) + 1)
     this.shells.set(key, shell)
-    const client = { id, page, output: args.output as { id: number }, writer: true, at: 0, acked: shell.taken }
+    const output = args.output as { id: number }
+    const size: [number, number] = [Number(args.cols), Number(args.rows)]
+    const client: Client = { id, page, output, size: null, told: true, at: 0, acked: shell.taken }
+    const drawn = shell.size
     shell.clients.push(client)
-    this.giveTyping(shell, client)
+    this.settle(shell)
     this.routes.set(id, { page, key, kept: args.kept !== false, remote: REMOTE.test(String(args.shell)) })
     const ring = encoded(shell.output)
     const screen = new TextDecoder().decode(ring.subarray(0, shell.taken))
     const after = ring.subarray(shell.taken)
     client.at = ring.length
-    if (screen) this.send(client, { screen, cols: shell.size[0], rows: shell.size[1] })
+    if (screen) this.send(client, { screen, cols: drawn[0], rows: drawn[1] })
+    client.size = size
+    this.settle(shell)
     if (after.length) this.send(client, bytesOf(after))
     if (shell.exit !== null) this.told(shell, shell.exit)
     return { pid: this.nextPid++, fresh: !held }
-  }
-  private giveTyping(shell: Shell, writer: Client): void {
-    for (const one of shell.clients) {
-      const was = one.writer
-      one.writer = one === writer
-      if (was !== one.writer && one !== writer) this.send(one, { writer: one.writer })
-    }
   }
   private answer(page: string, command: string, args: Args): unknown {
     const place = `${String(args.space)}/${String(args.key)}`
@@ -261,12 +274,13 @@ export class FakeHolder {
         return this.spawn(page, args)
       case 'pty_write': {
         const { shell, client } = this.owned(page, args)
-        if (client.writer && shell.exit === null) shell.typed.push(String(args.data))
+        if (client === shell.clients.at(-1) && shell.exit === null) shell.typed.push(String(args.data))
         return null
       }
       case 'pty_resize': {
         const { shell, client } = this.owned(page, args)
-        if (client.writer) shell.size = [Number(args.cols), Number(args.rows)]
+        client.size = [Number(args.cols), Number(args.rows)]
+        this.settle(shell)
         return null
       }
       case 'pty_kill':
@@ -294,8 +308,8 @@ export class FakeHolder {
       }
       case 'pty_take': {
         const { shell, client } = this.owned(page, args)
-        if (!client.writer) this.send(client, { writer: true })
-        this.giveTyping(shell, client)
+        shell.clients = [...shell.clients.filter((one) => one !== client), client]
+        this.settle(shell)
         return null
       }
       case 'terminal_history_read':

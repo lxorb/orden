@@ -418,7 +418,7 @@ fn write(mut writer: TcpStream, queue: &Receiver<Option<Vec<u8>>>) {
     }
 }
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     type Held = Arc<Mutex<Option<Session>>>;
@@ -585,8 +585,11 @@ mod tests {
     fn taken(held: &Held) -> Session {
         held.held().take().expect("running")
     }
-    fn soon(mut done: impl FnMut() -> bool) -> bool {
-        let until = Instant::now() + Duration::from_secs(20);
+    fn soon(done: impl FnMut() -> bool) -> bool {
+        soon_in(20, done)
+    }
+    pub fn soon_in(within: u64, mut done: impl FnMut() -> bool) -> bool {
+        let until = Instant::now() + Duration::from_secs(within);
         while !done() {
             if Instant::now() > until {
                 return false;

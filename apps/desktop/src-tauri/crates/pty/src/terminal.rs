@@ -7,6 +7,8 @@ mod session;
 pub mod shells;
 mod ssh_config;
 mod tmux;
+#[cfg(all(test, target_os = "linux"))]
+mod walk;
 mod wire;
 
 use orden_base::words::is_id;
