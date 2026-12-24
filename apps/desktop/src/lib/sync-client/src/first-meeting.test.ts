@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
-import { feedThrough, type FreshDevice, freshDevice } from '../test/sim-device'
-import { firstPass } from './migrate'
+import { feedThrough, firstPass, type FreshDevice, freshDevice } from '../test/sim-device'
 
 const THEIRS = 'We ship on Monday after the review.\n\n- milk\n- eggs\n'
 const MINE = { less: 'We ship on Monday', more: `${THEIRS}more\n`, other: 'quite other\n', same: THEIRS, nothing: '' }
