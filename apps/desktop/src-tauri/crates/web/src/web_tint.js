@@ -52,7 +52,7 @@
       top.push(found || (here ? '' : dark ? '#121212' : '#ffffff'))
     }
     return { theme, top, pictured }
-  } catch (error) {
+  } catch {
     return { theme: '', top: [], pictured: false }
   }
 })()

@@ -26,7 +26,7 @@
         }
       }
     }).observe({ type: 'paint', buffered: true })
-  } catch (error) {
+  } catch {
     tell()
   }
 })()
