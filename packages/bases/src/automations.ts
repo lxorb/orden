@@ -29,16 +29,14 @@ export function readAutomations(base: Base): Automation[] {
   const raw = base.orden.kept.automations
   if (!Array.isArray(raw)) return []
   return raw.flatMap((one): Automation[] => {
-    if (!isPlain(one)) return []
-    const when = readTrigger(one.when)
+    const when = isPlain(one) && readTrigger(one.when)
     if (!when) return []
     const automation: Automation = { when, set: wordsAt(one.set), kept: rest(one, KNOWN) }
-    const move = word(one.move)
-    if (move !== undefined) automation.move = move
-    const notify = word(one.notify)
-    if (notify !== undefined) automation.notify = notify
-    if (one.off === true) automation.off = true
-    return [automation]
+    for (const key of ['move', 'notify'] as const) {
+      const said = word(one[key])
+      if (said !== undefined) automation[key] = said
+    }
+    return [one.off === true ? { ...automation, off: true } : automation]
   })
 }
 const plainOf = ({ when, set, move, notify, off, kept }: Automation): Plain => ({
@@ -102,5 +100,5 @@ export function rowsInBase(base: Base, rows: readonly Row[], context: Context): 
 }
 export function inBase(base: Base, row: Row, context: Context): boolean {
   if (row.kind !== 'note') return false
-  return underGuard(base.guarded, () => compileFilters(base.filters).test(scopeFor(row, context, base.formulas)))
+  return underGuard(base.guarded, () => compileFilters(base.filters)(scopeFor(row, context, base.formulas)))
 }

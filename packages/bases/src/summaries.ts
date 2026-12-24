@@ -1,88 +1,50 @@
 import { msOf } from './dates'
 import { compile, scopeFor } from './expr/compile'
-import { average, deviation, median, numbersOf, total } from './expr/numbers'
-import { asDate, equal, settled, type Scope, sortCompare, type Val } from './expr/runtime'
-import type { Context, DateValue, Value } from './types'
+import { mean, median, ofNumbers, stddev, sum } from './expr/numbers'
+import { asDate, equal, extreme, settled, type Scope, type Val } from './expr/runtime'
+import { held } from './plain'
+import type { Context, Value } from './types'
 
-export const DEFAULT_SUMMARIES = [
-  'Average',
-  'Min',
-  'Max',
-  'Sum',
-  'Range',
-  'Median',
-  'Stddev',
-  'Earliest',
-  'Latest',
-  'Checked',
-  'Unchecked',
-  'Empty',
-  'Filled',
-  'Unique',
-] as const
-const isEmptyValue = (value: Val) => value === null || value === '' || (Array.isArray(value) && value.length === 0)
-const dates = (values: readonly Val[]): DateValue[] =>
-  values.map((one) => (typeof one === 'number' ? null : asDate(one))).filter((one) => one !== null)
-const least = (values: readonly number[]) => values.reduce((low, one) => Math.min(low, one), Infinity)
-const most = (values: readonly number[]) => values.reduce((high, one) => Math.max(high, one), -Infinity)
-function defaultSummary(name: string, values: readonly Val[], scope: Scope): Value | undefined {
-  const all = numbersOf(values)
-  switch (name) {
-    case 'Average':
-      return average(all)
-    case 'Sum':
-      return total(all)
-    case 'Min':
-      return all.length ? least(all) : null
-    case 'Max':
-      return all.length ? most(all) : null
-    case 'Median':
-      return median(all)
-    case 'Stddev':
-      return deviation(all)
-    case 'Range': {
-      const days = dates(values)
-      if (!all.length && days.length) {
-        const sorted = days.map((day) => msOf(day, scope.context.zone)).sort((a, b) => a - b)
-        return { kind: 'duration', ms: (sorted.at(-1) ?? 0) - (sorted[0] ?? 0), months: 0 }
-      }
-      return all.length ? most(all) - least(all) : null
-    }
-    case 'Earliest':
-    case 'Latest': {
-      const sorted = dates(values).sort((a, b) => sortCompare(a, b, scope.context.zone))
-      return (name === 'Earliest' ? sorted[0] : sorted.at(-1)) ?? null
-    }
-    case 'Checked':
-      return values.filter((one) => one === true).length
-    case 'Unchecked':
-      return values.filter((one) => one === false).length
-    case 'Empty':
-      return values.filter(isEmptyValue).length
-    case 'Filled':
-      return values.filter((one) => !isEmptyValue(one)).length
-    case 'Unique': {
-      const seen: Val[] = []
-      for (const one of values) if (!seen.some((other) => equal(other, one, scope))) seen.push(one)
-      return seen.length
-    }
-    default:
-      return undefined
-  }
+type Values = readonly Val[]
+const isEmpty = (value: Val) => value === null || value === '' || (Array.isArray(value) && value.length === 0)
+const counting = (counts: (value: Val) => boolean) => (values: Values) => values.filter(counts).length
+const datesIn = (values: Values) => values.map(asDate).filter((one) => one !== null)
+const least = (values: readonly number[]) => values.reduce((low, one) => Math.min(low, one))
+const most = (values: readonly number[]) => values.reduce((high, one) => Math.max(high, one))
+const range = (values: readonly number[]) => (values.length ? most(values) - least(values) : null)
+const SUMMARIES: Record<string, (values: Values, scope: Scope) => Val> = {
+  Average: mean,
+  Min: ofNumbers((all) => (all.length ? least(all) : null)),
+  Max: ofNumbers((all) => (all.length ? most(all) : null)),
+  Sum: sum,
+  Range: (values, { context }) => {
+    const numbers = ofNumbers(range)(values)
+    const ms = numbers === null ? range(datesIn(values).map((day) => msOf(day, context.zone))) : null
+    return ms === null ? numbers : { kind: 'duration', ms, months: 0 }
+  },
+  Median: median,
+  Stddev: stddev,
+  Earliest: (values, { context }) => extreme('min', datesIn(values), context.zone),
+  Latest: (values, { context }) => extreme('max', datesIn(values), context.zone),
+  Checked: counting((one) => one === true),
+  Unchecked: counting((one) => one === false),
+  Empty: counting(isEmpty),
+  Filled: counting((one) => !isEmpty(one)),
+  Unique: (values, scope) => {
+    const seen: Val[] = []
+    for (const one of values) if (!seen.some((other) => equal(other, one, scope))) seen.push(one)
+    return seen.length
+  },
 }
-export function summarize(
-  name: string,
-  values: readonly Val[],
-  custom: Record<string, string>,
-  context: Context,
-): Value {
+export const DEFAULT_SUMMARIES = Object.keys(SUMMARIES)
+export function summarize(name: string, values: Values, custom: Record<string, string>, context: Context): Value {
   const scope = scopeFor(null, context)
-  const known = defaultSummary(name, values, scope)
-  if (known !== undefined) return known
-  const source = Object.hasOwn(custom, name) ? custom[name] : undefined
+  const known = held(SUMMARIES, name)
+  if (known) return settled(known(values, scope))
+  const source = held(custom, name)
   if (source === undefined) return null
   try {
-    return settled(compile(source).run({ ...scope, locals: { values: [...values] as Value[] } }))
+    return settled(compile(source)({ ...scope, locals: { values: [...values] } }))
   } catch {
     return null
   }

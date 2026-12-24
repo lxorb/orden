@@ -1,12 +1,13 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { type Property, readProperties } from '@orden/markdown/properties'
-import { isScalar, isSeq, parse, parseDocument, type Scalar, visit } from 'yaml'
+import { isMap, isNode, isScalar, isSeq, parse, parseDocument, type Range, type Scalar, visit } from 'yaml'
 import { civil } from './dates'
-import { isPlain } from './plain'
+import { escaped, held, isPlain, mapped } from './plain'
 import type { Value } from './types'
 
 const WIKILINK = /^!?\[\[([^\]|#]*(?:#[^\]|]*)?)(?:\|([^\]]*))?\]\]$/
 const DATE = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/
+const CORE = { schema: 'core' } as const
 export function scalarValue(written: string): Value {
   const text = written.trim()
   if (text === '' || text === 'null' || text === '~') return null
@@ -16,76 +17,61 @@ export function scalarValue(written: string): Value {
 }
 function stringValue(written: string): Value {
   const text = written.trim()
-  const link = WIKILINK.exec(text)
-  if (link) {
-    const target = (link[1] ?? '').trim()
-    return link[2] === undefined ? { kind: 'link', target } : { kind: 'link', target, display: link[2] }
-  }
-  const date = DATE.exec(text)
-  if (date?.[1] && civil(date[1])) {
-    const value: Value = { kind: 'date', iso: date[1] }
-    if (date[2]) value.time = date[2]
-    if (date[3]) value.zone = date[3]
-    return value
-  }
+  const [link, target = '', display] = WIKILINK.exec(text) ?? []
+  if (link) return { kind: 'link', target: target.trim(), ...(display !== undefined && { display }) }
+  const [, iso, time, zone] = DATE.exec(text) ?? []
+  if (iso && civil(iso)) return { kind: 'date', iso, ...(time && { time }), ...(zone && { zone }) }
   return text
 }
 const readValue = (text: string, quoted: boolean | undefined): Value => (quoted ? stringValue(text) : scalarValue(text))
 function propertyValue(property: Property): Value {
   const quoted = property.quotedItems ?? []
-  switch (property.kind) {
-    case 'list':
-      return property.items.map((item, at) => readValue(item, quoted[at]))
-    case 'map':
-      return Object.fromEntries(
-        property.items.map((item, at) => {
-          const colon = item.indexOf(':')
-          return [item.slice(0, colon).trim(), readValue(item.slice(colon + 1), quoted[at])]
-        }),
-      )
-    case 'text':
-    case 'number':
-    case 'date':
-    case 'checkbox':
-      return readValue(property.value, property.quoted)
-  }
+  if (property.kind === 'list') return property.items.map((item, at) => readValue(item, quoted[at]))
+  if (property.kind !== 'map') return readValue(property.value, property.quoted)
+  return Object.fromEntries(
+    property.items.map((item, at) => {
+      const colon = item.indexOf(':')
+      return [item.slice(0, colon).trim(), readValue(item.slice(colon + 1), quoted[at])]
+    }),
+  )
 }
 function fromYaml(read: unknown): Value {
-  if (read === null || read === undefined) return null
   if (typeof read === 'string') return stringValue(read)
   if (typeof read === 'number' || typeof read === 'boolean') return read
   if (Array.isArray(read)) return read.map(fromYaml)
-  if (typeof read === 'object') {
-    return Object.fromEntries(Object.entries(read).map(([key, value]) => [key, fromYaml(value)]))
-  }
-  return null
+  return isPlain(read) ? mapped(read, fromYaml) : null
 }
+function parsed(yaml: string): unknown {
+  try {
+    return parse(yaml, CORE)
+  } catch {
+    return undefined
+  }
+}
+const readable = (yaml: string): string =>
+  yaml
+    .split('\n')
+    .filter((line) => !/^[^\s#-]/.test(line) || /:(?:\s|$)/.test(line))
+    .join('\n')
 export function noteValues(text: string): Record<string, Value> {
   const source = text.startsWith('---') ? text : `---\n${text}${text.endsWith('\n') ? '' : '\n'}---\n`
   const rows = readProperties(source)
   if (rows) {
-    const firsts = new Map<string, Value>()
-    for (const row of rows) if (!firsts.has(row.key)) firsts.set(row.key, propertyValue(row))
-    return Object.fromEntries(firsts)
+    const firsts = new Map<string, Property>()
+    for (const row of rows) if (!firsts.has(row.key)) firsts.set(row.key, row)
+    return mapped(Object.fromEntries(firsts), propertyValue)
   }
   const block = frontMatterBlock(source)
   if (!block) return {}
   const body = source.slice(block.body.from, block.body.to)
-  const readable = () =>
-    body
-      .split('\n')
-      .filter((line) => !/^[^\s#-]/.test(line) || /:(?:\s|$)/.test(line))
-      .join('\n')
-  for (const words of [() => body, readable]) {
-    try {
-      const read: unknown = parse(words(), { schema: 'core' })
-      return isPlain(read) ? Object.fromEntries(Object.entries(read).map(([key, value]) => [key, fromYaml(value)])) : {}
-    } catch {
-      continue
-    }
-  }
-  return {}
+  const whole = parsed(body)
+  const read = whole === undefined ? parsed(readable(body)) : whole
+  return isPlain(read) ? mapped(read, fromYaml) : {}
 }
+const commented = (one: { comment?: string | null; commentBefore?: string | null }): boolean =>
+  !!one.comment || !!one.commentBefore
+const asWritten = (node: unknown): node is Scalar & { range: Range } =>
+  isScalar(node) && !!node.range && ['PLAIN', 'QUOTE_DOUBLE', 'QUOTE_SINGLE'].includes(node.type ?? '')
 export function listAsWritten(
   text: string,
   key: string,
@@ -93,74 +79,32 @@ export function listAsWritten(
   const block = frontMatterBlock(text)
   if (!block) return 'absent'
   const body = text.slice(block.body.from, block.body.to)
-  let whole: unknown
-  try {
-    whole = parse(body, { schema: 'core' })
-  } catch {
-    return null
-  }
+  const whole = parsed(body)
   if (whole !== null && !isPlain(whole)) return null
   const read = whole ?? {}
   const spelled = key in read ? key : (Object.keys(read).find((one) => one.toLowerCase() === key.toLowerCase()) ?? key)
-  const held = read[spelled]
-  const lines = body.split('\n')
-  const opens = new RegExp(`^${spelled.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*:`)
-  const starts = lines.flatMap((line, at) => (opens.test(line) ? [at] : []))
-  if (starts.length === 0) return held === undefined ? 'absent' : null
-  if (starts.length > 1) return null
-  const first = starts[0] ?? 0
-  let last = first
-  while (last + 1 < lines.length) {
-    const next = lines[last + 1] ?? ''
-    if (!/^[ \t]/.test(next) && !/^-(?:[ \t\r]|$)/.test(next)) break
-    last++
-  }
-  const from = block.body.from + lines.slice(0, first).reduce((sum, one) => sum + one.length + 1, 0)
-  const own = lines.slice(first, last + 1)
-  const to = from + own.join('\n').replace(/\r$/, '').length
-  const span = own.map((line) => line.replace(/\r$/, '')).join('\n')
-  let doc
-  try {
-    doc = parseDocument(span, { schema: 'core' })
-  } catch {
-    return null
-  }
-  if (doc.errors.length) return null
-  let commented = Boolean(doc.comment) || Boolean(doc.commentBefore)
-  visit(doc, (_, node) => {
-    if (node && typeof node === 'object' && ('comment' in node || 'commentBefore' in node)) {
-      const said = node as { comment?: string | null; commentBefore?: string | null }
-      if (said.comment || said.commentBefore) commented = true
-    }
+  const value = held(read, spelled)
+  const opens = `(?<![^\\n])${escaped(spelled)}[ \\t]*:[^\\n]*`
+  const [lines, another] = body.matchAll(new RegExp(`${opens}(?:\\n(?:[ \\t]|-(?=[ \\t\\r\\n]|$))[^\\n]*)*`, 'g'))
+  if (!lines) return value === undefined ? 'absent' : null
+  if (another) return null
+  const from = block.body.from + lines.index
+  const to = from + lines[0].replace(/\r$/, '').length
+  const span = lines[0].replace(/\r(?=\n|$)/g, '')
+  const document = parseDocument(span, CORE)
+  let comments = commented(document) ? 1 : 0
+  visit(document, (_, node) => {
+    if (isNode(node) && commented(node)) comments++
   })
-  if (commented) return null
-  const pair = doc.contents && 'items' in doc.contents ? doc.contents.items[0] : undefined
-  const value = pair && typeof pair === 'object' && 'value' in pair ? pair.value : undefined
-  const nodes = isSeq(value) ? value.items : isScalar(value) && value.value !== null ? [value] : []
-  if (value !== null && value !== undefined && !isSeq(value) && !isScalar(value)) return null
-  const items: string[] = []
-  const written: string[] = []
-  const quoted: boolean[] = []
-  for (const node of nodes) {
-    if (!isScalar(node) || !node.range) return null
-    if (node.type !== 'PLAIN' && node.type !== 'QUOTE_DOUBLE' && node.type !== 'QUOTE_SINGLE') return null
-    const said = span.slice(node.range[0], node.range[1])
-    const inQuotes = node.type !== 'PLAIN'
-    items.push(inQuotes ? String(node.value) : said)
-    written.push(said)
-    quoted.push(inQuotes)
-  }
-  const members: unknown = isSeq(value) ? value.toJSON() : nodes.map((one) => (one as Scalar).value)
-  const expected = held === undefined || held === null ? [] : Array.isArray(held) ? held : [held]
-  if (JSON.stringify(members) !== JSON.stringify(expected)) return null
-  const property: Property = {
-    key: spelled,
-    kind: 'list',
-    value: '',
-    items,
-    ...(quoted.includes(true) ? { quotedItems: quoted, writtenItems: written } : {}),
-    from,
-    to,
-  }
-  return { from, to, property }
+  if (document.errors.length || comments) return null
+  const list = isMap(document.contents) ? document.contents.items[0]?.value : undefined
+  const nodes: unknown[] = isSeq(list) ? list.items : isScalar(list) && list.value === null ? [] : [list ?? []].flat()
+  if (!nodes.every(asWritten)) return null
+  const said = [value ?? []].flat()
+  if (JSON.stringify(nodes.map((one) => one.value)) !== JSON.stringify(said)) return null
+  const writtenItems = nodes.map(({ range }) => span.slice(range[0], range[1]))
+  const quotedItems = nodes.map(({ type }) => type !== 'PLAIN')
+  const items = nodes.map((one, at) => (quotedItems[at] ? String(one.value) : (writtenItems[at] ?? '')))
+  const quoted = quotedItems.includes(true) && { quotedItems, writtenItems }
+  return { from, to, property: { key: spelled, kind: 'list', value: '', items, ...quoted, from, to } }
 }

@@ -1,71 +1,57 @@
 import { endingOf, type TextEdit } from '@orden/markdown/edits'
 import { changedTask, type TaskChange, writeTask } from '@orden/markdown/task-edits'
-import { NO_PRIORITY, parseTask, readTask, type TaskFields } from '@orden/markdown/task-line'
-import { addDays, civil, dayNumber, todayOf } from './dates'
+import { readTask, type TaskFields } from '@orden/markdown/task-line'
+import { addDays, civil, dayNumber } from './dates'
 import { fewerTimes, nextDate, parseRule, type Rule, ruleText } from './recurrence'
 import { timesWith, type TodoTimes } from './todo-times'
+export { todayOf } from './dates'
 
-function referenceOf(task: TaskFields, rule: Rule): string | undefined {
-  const dates = [task.due, task.scheduled, task.deadline, task.start].filter((one) => one !== undefined)
+const DATES = ['due', 'scheduled', 'deadline', 'start'] as const
+type Repeated = Pick<TaskFields, (typeof DATES)[number] | 'recurrence' | 'remind'>
+function referenceOf(task: Repeated, rule: Rule): string | undefined {
+  const dates = DATES.flatMap((field) => task[field] ?? [])
   return dates.find((one) => nextDate(rule, one, addDays(one, -1)) === one) ?? dates[0]
 }
-function pinned(rule: Rule, reference: string): Rule | null {
+function pinned(rule: Rule, reference = ''): Rule | null {
   if (rule.whenDone || (rule.unit !== 'month' && rule.unit !== 'year')) return null
   if (rule.monthDays.length || rule.weekdays.length) return null
-  const parts = civil(reference)
-  if (!parts || parts.day <= 28) return null
-  if (rule.unit === 'month') return { ...rule, monthDays: [parts.day] }
-  return { ...rule, months: rule.months.length ? rule.months : [parts.month], monthDays: [parts.day] }
+  const { month = 0, day = 0 } = civil(reference) ?? {}
+  if (day <= 28) return null
+  const months = rule.unit === 'month' || rule.months.length ? rule.months : [month]
+  return { ...rule, months, monthDays: [day] }
 }
-function nextOccurrence(task: TaskFields, today: string): TaskFields | null {
-  if (!task.recurrence) return null
-  const rule = parseRule(task.recurrence)
-  if (!rule) return null
-  if (rule.count !== undefined && rule.count <= 1) return null
+function nextOccurrence(task: Repeated, today: string): Repeated | null {
+  const said = task.recurrence ?? ''
+  const rule = parseRule(said)
+  const left = (rule?.count ?? Infinity) - 1
+  if (!rule || left < 1) return null
   const reference = referenceOf(task, rule)
-  const next: TaskFields = { ...task, status: ' ', done: false, cancelled: false }
-  const pin = reference ? pinned(rule, reference) : null
-  if (pin) {
-    next.recurrence = ruleText(rule.count === undefined ? pin : { ...pin, count: rule.count - 1 })
-  } else if (rule.count !== undefined) {
-    next.recurrence = fewerTimes(task.recurrence, rule.count - 1)
-  }
-  delete next.completed
-  delete next.cancelledOn
-  if (rule.whenDone || !reference) {
-    const date = nextDate(rule, today, today)
-    if (!date) return null
-    if (!reference) return next
-    return shiftedBy(next, dayNumber(date) - dayNumber(reference))
-  }
-  const date = nextDate(pin ?? rule, reference, reference > today ? reference : today)
+  const pin = pinned(rule, reference)
+  const from = rule.whenDone ? today : (reference ?? today)
+  const date = nextDate(pin ?? rule, from, from > today ? from : today)
   if (!date) return null
-  return shiftedBy(next, dayNumber(date) - dayNumber(reference))
+  const next: Repeated = {
+    recurrence: pin ? ruleText(rule.count ? { ...pin, count: left } : pin) : fewerTimes(said, left),
+    remind: task.remind,
+  }
+  if (!reference) return next
+  const days = dayNumber(date) - dayNumber(reference)
+  for (const field of DATES) if (task[field]) next[field] = addDays(task[field], days)
+  next.remind = task.remind.map((one) => ('at' in one ? { ...one, at: addDays(one.at, days) } : one))
+  return next
 }
 interface Repeating {
   readonly repeat: string
   readonly start: string | null
   readonly deadline: string | null
 }
-export function nextRepeat(todo: Repeating, today: string): Repeating | null {
-  const task: TaskFields = {
-    text: '',
-    status: ' ',
-    done: false,
-    cancelled: false,
-    remind: [],
-    priority: NO_PRIORITY,
-    tags: [],
-    dependsOn: [],
-    fields: {},
-    recurrence: todo.repeat,
-  }
-  if (todo.start) task.start = todo.start
-  if (todo.deadline) task.deadline = todo.deadline
-  if (!todo.start && !todo.deadline) task.start = today
+export function nextRepeat({ repeat, start, deadline }: Repeating, today: string): Repeating | null {
+  const task: Repeated = { recurrence: repeat, remind: [] }
+  if (deadline) task.deadline = deadline
+  if (start) task.start = start
+  else if (!deadline) task.start = today
   const next = nextOccurrence(task, today)
-  if (!next) return null
-  return { repeat: next.recurrence ?? todo.repeat, start: next.start ?? null, deadline: next.deadline ?? null }
+  return next && { repeat: next.recurrence ?? repeat, start: next.start ?? null, deadline: next.deadline ?? null }
 }
 const COPY_ID_MOST = 64
 export function doneCopyId(
@@ -82,35 +68,6 @@ export function tickedOver(
   const next = todo.repeat === null ? null : nextRepeat({ ...todo, repeat: todo.repeat }, today)
   return next && { copy: doneCopyId(todo, today), next: timesWith(next, todo) }
 }
-function shiftedBy(task: TaskFields, days: number): TaskFields {
-  const moved = { ...task }
-  for (const field of ['due', 'scheduled', 'start', 'deadline'] as const) {
-    const date = task[field]
-    if (date) moved[field] = addDays(date, days)
-  }
-  moved.remind = task.remind.map((one) => ('at' in one ? { ...one, at: addDays(one.at, days) } : one))
-  return moved
-}
-function changeBetween(before: TaskFields, after: TaskFields): TaskChange {
-  const change: TaskChange = {}
-  const fields = [
-    'status',
-    'recurrence',
-    'due',
-    'scheduled',
-    'start',
-    'deadline',
-    'completed',
-    'cancelledOn',
-    'remind',
-  ] as const
-  for (const field of fields) {
-    const was = JSON.stringify(before[field] ?? null)
-    const now = JSON.stringify(after[field] ?? null)
-    if (was !== now) Object.assign(change, { [field]: after[field] ?? null })
-  }
-  return change
-}
 interface NoteLine {
   text: string
   from: number
@@ -118,86 +75,61 @@ interface NoteLine {
 let lastRead: { note: string; lines: readonly NoteLine[] } | null = null
 function linesOf(note: string): readonly NoteLine[] {
   if (lastRead?.note === note) return lastRead.lines
-  const out: NoteLine[] = []
   let from = 0
-  for (const text of note.split('\n')) {
-    out.push({ text: text.replace(/\r$/, ''), from })
+  const lines = note.split('\n').map((text) => {
+    const line = { text: text.replace(/\r$/, ''), from }
     from += text.length + 1
-  }
-  lastRead = { note, lines: out }
-  return out
+    return line
+  })
+  lastRead = { note, lines }
+  return lines
 }
 const indentOf = (line: string) => /^[ \t]*/.exec(line)?.[0].length ?? 0
-function childrenOf(lines: readonly { text: string }[], at: number): number[] {
-  const own = indentOf(lines[at]?.text ?? '')
-  const out: number[] = []
-  for (let index = at + 1; index < lines.length; index++) {
+function childrenOf(lines: readonly NoteLine[], at: number, own: number): readonly NoteLine[] {
+  let end = at + 1
+  for (let index = end; index < lines.length; index++) {
     const text = lines[index]?.text ?? ''
-    if (text.trim() === '') {
-      const next = lines.slice(index + 1).find((one) => one.text.trim() !== '')
-      if (!next || indentOf(next.text) <= own) break
-      out.push(index)
-      continue
-    }
+    if (!text.trim()) continue
     if (indentOf(text) <= own) break
-    out.push(index)
+    end = index + 1
   }
-  return out
+  return lines.slice(at + 1, end)
 }
-const placed = (edits: readonly TextEdit[], from: number): TextEdit[] =>
-  edits.map((edit) => ({ from: edit.from + from, to: edit.to + from, insert: edit.insert }))
+const OPEN: TaskChange = { status: ' ', completed: null, cancelledOn: null }
+const written = ({ text, from }: NoteLine, change: TaskChange): TextEdit[] =>
+  writeTask(text, change).map((edit) => ({ ...edit, from: edit.from + from, to: edit.to + from }))
 export function tick(note: string, line: number, today: string): TextEdit[] {
   const lines = linesOf(note)
   const target = lines[line]
-  if (!target) return []
-  const task = readTask(target.text)
+  const task = target && readTask(target.text)
   if (!task) return []
-  if (task.done || task.cancelled) {
-    return placed(writeTask(target.text, { status: ' ', completed: null, cancelledOn: null }), target.from)
-  }
-  const children = childrenOf(lines, line)
-  const edits: TextEdit[] = []
+  if (task.done || task.cancelled) return written(target, OPEN)
+  const { from } = target
+  const to = from + target.text.length
+  const drops = task.onCompletion === 'delete'
   const next = nextOccurrence(task, today)
+  if (!next && drops) return [{ from, to: lines[line + 1]?.from ?? to, insert: '' }]
+  const children = childrenOf(lines, line, indentOf(target.text))
+  const edits: TextEdit[] = []
   if (next) {
-    const nextLine = changedTask(target.text, { ...changeBetween(task, next), block: null })
-    const block = [nextLine, ...repeatedChildren(lines, children)]
-    if (task.onCompletion === 'delete') {
-      edits.push({ from: target.from, to: target.from + target.text.length, insert: nextLine })
-      return edits
-    }
-    const lineBreak = endingOf(note)
-    edits.push({
-      from: target.from,
-      to: target.from,
-      insert: `${block.join(lineBreak)}${lineBreak}`,
-    })
-  } else if (task.onCompletion === 'delete') {
-    const end = lines[line + 1]?.from ?? target.from + target.text.length
-    return [{ from: target.from, to: end, insert: '' }]
+    const moved = [...DATES, 'recurrence', 'remind'] as const
+    const changed = moved.filter((field) => JSON.stringify(next[field]) !== JSON.stringify(task[field]))
+    const again = Object.fromEntries(changed.map((field) => [field, next[field]]))
+    const nextLine = changedTask(target.text, { ...OPEN, ...again, block: null })
+    if (drops) return [{ from, to, insert: nextLine }]
+    const insert = [nextLine, ...repeatedChildren(children)].map((text) => text + endingOf(note)).join('')
+    edits.push({ from, to: from, insert })
   }
-  edits.push(...placed(writeTask(target.text, { done: true }), target.from))
-  for (const index of children) {
-    const child = lines[index]
-    const fields = child ? readTask(child.text) : null
-    if (!child || !fields || fields.done || fields.cancelled) continue
-    edits.push(...placed(writeTask(child.text, { done: true }), child.from))
+  edits.push(...written(target, { done: true }))
+  for (const child of children) {
+    const fields = readTask(child.text)
+    if (fields && !fields.done && !fields.cancelled) edits.push(...written(child, { done: true }))
   }
   return edits
 }
-function repeatedChildren(lines: readonly { text: string }[], children: readonly number[]): string[] {
-  const out: string[] = []
-  let seenTask = false
-  for (const index of children) {
-    const text = lines[index]?.text ?? ''
-    const parsed = parseTask(text)
-    if (parsed) {
-      seenTask = true
-      out.push(changedTask(text, { status: ' ', completed: null, cancelledOn: null }))
-    } else if (!seenTask) {
-      out.push(text)
-    }
-  }
-  while (out.length && out.at(-1)?.trim() === '') out.pop()
-  return out
+function repeatedChildren(children: readonly NoteLine[]): string[] {
+  const firstTask = children.findIndex(({ text }) => readTask(text))
+  return children.flatMap(({ text }, at) =>
+    readTask(text) ? changedTask(text, OPEN) : firstTask === -1 || at < firstTask ? text : [],
+  )
 }
-export { todayOf }

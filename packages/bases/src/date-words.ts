@@ -5,66 +5,54 @@ export interface DateWordOptions {
   lang?: string
   today?: string
 }
-const quote = (text: string) => JSON.stringify(text)
 const DAYS = new Map([...DAYS_EN, ...DAYS_DE])
 const MONTHS = new Map([...MONTHS_EN, ...MONTHS_DE])
-const TODAY = new Set(['today', 'tod', 'heute'])
-const TOMORROW = new Set(['tomorrow', 'tmr', 'tom', 'morgen'])
-const YESTERDAY = new Set(['yesterday', 'gestern'])
+const WORDS: [RegExp, string][] = [
+  [/^(today|tod|heute)$/, 'today()'],
+  [/^(tomorrow|tmr|tom|morgen)$/, 'today() + "1d"'],
+  [/^(yesterday|gestern)$/, 'today() - "1d"'],
+  [/^(now|jetzt)$/, 'now()'],
+]
+const UNITS: [RegExp, string][] = [
+  [/^(hours?|hrs?|h|stunden?|std)$/, 'h'],
+  [/^(minutes?|mins?|m|minuten?)$/, 'm'],
+  [/^(days?|d|tage?n?)$/, 'd'],
+  [/^(weeks?|w|wochen?)$/, 'w'],
+  [/^(months?|monate?n?)$/, 'M'],
+  [/^(years?|jahre?n?)$/, 'y'],
+]
+const saidBy = (table: readonly [RegExp, string][], words: string) =>
+  table.find(([pattern]) => pattern.test(words))?.[1]
 export function weekdayFrom(day: number, fromToday: boolean): string {
   const ahead = `(${day || 7} - number(today().format("E")) + 7) % 7`
   return fromToday ? `today() + duration((${ahead}) + "d")` : `today() + duration(((${ahead}) || 7) + "d")`
 }
-function spanOf(count: string, unit: string): { text: string; clock: boolean } | null {
-  const word = unit.toLowerCase()
-  if (/^(hours?|hrs?|h|stunden?|std)$/.test(word)) return { text: `${count}h`, clock: true }
-  if (/^(minutes?|mins?|m|minuten?)$/.test(word)) return { text: `${count}m`, clock: true }
-  if (/^(days?|d|tage?n?)$/.test(word)) return { text: `${count}d`, clock: false }
-  if (/^(weeks?|w|wochen?)$/.test(word)) return { text: `${count}w`, clock: false }
-  if (/^(months?|monate?n?)$/.test(word)) return { text: `${count}M`, clock: false }
-  if (/^(years?|jahre?n?)$/.test(word)) return { text: `${count}y`, clock: false }
-  return null
-}
-export function dateWords(words: string, options: DateWordOptions): { expression: string; clock: boolean } | null {
+export function dateWords(words: string, options: DateWordOptions): string | null {
   const text = words.trim().toLowerCase().replace(/\s+/g, ' ')
-  if (TODAY.has(text)) return { expression: 'today()', clock: false }
-  if (TOMORROW.has(text)) return { expression: 'today() + "1d"', clock: false }
-  if (YESTERDAY.has(text)) return { expression: 'today() - "1d"', clock: false }
-  if (text === 'now' || text === 'jetzt') return { expression: 'now()', clock: true }
-  if (civil(text)) return { expression: `date(${quote(text)})`, clock: false }
-  const relative = /^(?:in )?([+-]?)(\d+) ([a-zäö]+)(?: ago| her)?$/.exec(text)
-  if (relative) {
-    const span = spanOf(relative[2] ?? '0', relative[3] ?? '')
-    if (span) {
-      const back = relative[1] === '-' || / (ago|her)$/.test(text)
-      return {
-        expression: `${span.clock ? 'now()' : 'today()'} ${back ? '-' : '+'} "${span.text}"`,
-        clock: span.clock,
-      }
-    }
-  }
-  const next = /^(?:next|nächsten?|naechsten?) ([a-zäö]+)$/.exec(text)
-  const nextDay = DAYS.get(next?.[1] ?? '')
-  if (nextDay !== undefined) return { expression: weekdayFrom(nextDay, false), clock: false }
+  const known = saidBy(WORDS, text)
+  if (known) return known
+  if (civil(text)) return `date("${text}")`
+  const [, sign, count, unitSaid = '', back] = /^(?:in )?([+-]?)(\d+) ([a-zäö]+)( ago| her)?$/.exec(text) ?? []
+  const unit = saidBy(UNITS, unitSaid)
+  if (unit) return `${/[hm]/.test(unit) ? 'now()' : 'today()'} ${sign === '-' || back ? '-' : '+'} "${count}${unit}"`
+  const nextDay = DAYS.get(/^(?:next|nächsten?|naechsten?) ([a-zäö]+)$/.exec(text)?.[1] ?? '')
+  if (nextDay !== undefined) return weekdayFrom(nextDay, false)
   const day = DAYS.get(text)
-  if (day !== undefined) return { expression: weekdayFrom(day, true), clock: false }
-  const year = Number((options.today ?? todayOf()).slice(0, 4))
+  if (day !== undefined) return weekdayFrom(day, true)
+  const thisYear = (options.today ?? todayOf()).slice(0, 4)
+  const dated = (said = thisYear, month: number, day: number) => {
+    const year = Number(said)
+    const iso = isoOf(year < 100 ? 2000 + year : year, month, day)
+    return civil(iso) && `date("${iso}")`
+  }
   const named =
     /^(?:([a-zäö]+)\.? (\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th|\.)? ([a-zäö]+)\.?)(?:,? (\d{4}))?$/.exec(text)
   if (named) {
-    const month = MONTHS.get(named[1] ?? named[4] ?? '')
-    const dayOf = Number(named[2] ?? named[3])
-    const iso = month ? isoOf(named[5] ? Number(named[5]) : year, month, dayOf) : ''
-    if (civil(iso)) return { expression: `date(${quote(iso)})`, clock: false }
+    const date = dated(named[5], MONTHS.get(named[1] ?? named[4] ?? '') ?? 0, Number(named[2] ?? named[3]))
+    if (date) return date
   }
   const numeric = /^(\d{1,2})[./](\d{1,2})\.?(?:[./](\d{2,4}))?$/.exec(text)
-  if (numeric) {
-    const first = Number(numeric[1])
-    const second = Number(numeric[2])
-    const [dayOf, month] = options.lang === 'en-US' ? [second, first] : [first, second]
-    const written = numeric[3] ? Number(numeric[3]) : year
-    const iso = isoOf(written < 100 ? 2000 + written : written, month, dayOf)
-    if (civil(iso)) return { expression: `date(${quote(iso)})`, clock: false }
-  }
-  return null
+  if (!numeric) return null
+  const [first, second] = [Number(numeric[1]), Number(numeric[2])]
+  return options.lang === 'en-US' ? dated(numeric[3], first, second) : dated(numeric[3], second, first)
 }

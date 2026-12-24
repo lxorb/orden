@@ -13,11 +13,22 @@ import {
 } from 'yaml'
 import { BasesError } from './errors'
 import { readFilter } from './filter'
-import { held, isPlain, type Plain, present, rest, word, wordsAt } from './plain'
+import { held, isPlain, mapped, type Plain, plainAt, present, rest, word, wordsAt } from './plain'
 import type { Base, OrdenBase, OrdenProperty, OrdenView, PropertyConfig, SelectOption, Sort, View } from './types'
 
+type Shape<T> = { [K in Exclude<keyof T, 'kept'>]-?: (raw: unknown) => T[K] | undefined }
+function readAs<T>(shape: Shape<T>, raw: unknown): T & { kept: Plain } {
+  const plain = plainAt(raw)
+  const read = mapped(shape as Record<string, (raw: unknown) => unknown>, (one, key) => one(plain[key]))
+  const known = Object.entries(read).filter(([, value]) => value !== undefined)
+  return { ...Object.fromEntries(known), kept: rest(plain, Object.keys(shape)) } as T & { kept: Plain }
+}
+const writtenAs = (shape: object, value: { kept?: Plain }, changed: Plain = {}): Plain => ({
+  ...present(Object.keys(shape).map((key) => [key, held({ ...value, ...changed }, key)])),
+  ...value.kept,
+})
 const scalar = (value: unknown): string => word(value) ?? ''
-function readSort(raw: unknown): Sort | undefined {
+export function readSort(raw: unknown): Sort | undefined {
   if (typeof raw === 'string') return { property: raw, direction: 'ASC' }
   if (!isPlain(raw) || typeof raw.property !== 'string') return undefined
   return {
@@ -25,19 +36,8 @@ function readSort(raw: unknown): Sort | undefined {
     direction: String(raw.direction).toUpperCase() === 'DESC' ? 'DESC' : 'ASC',
   }
 }
-function readOptions(raw: unknown): SelectOption[] | undefined {
-  if (!Array.isArray(raw)) return undefined
-  return raw.flatMap((one): SelectOption[] => {
-    if (typeof one === 'string' || typeof one === 'number') return [{ value: String(one) }]
-    if (!isPlain(one) || one.value === undefined) return []
-    const option: SelectOption = { value: scalar(one.value) }
-    if (one.group === 'todo' || one.group === 'doing' || one.group === 'done') option.group = one.group
-    if (typeof one.tone === 'string' || typeof one.tone === 'number') option.tone = String(one.tone)
-    const kept = rest(one, ['value', 'group', 'tone'])
-    if (Object.keys(kept).length) option.kept = kept
-    return [option]
-  })
-}
+const keptIfAny = <T extends { kept: Plain }>({ kept, ...read }: T): Omit<T, 'kept'> & { kept?: Plain } =>
+  Object.keys(kept).length ? { ...read, kept } : read
 const flag = (raw: unknown) => (typeof raw === 'boolean' ? raw : undefined)
 const words = (raw: unknown) => (typeof raw === 'string' ? raw : undefined)
 const list = (raw: unknown) => (Array.isArray(raw) ? raw.map(String) : undefined)
@@ -47,11 +47,32 @@ const oneOf =
   <T>(...known: readonly T[]) =>
   (raw: unknown) =>
     known.find((one) => one === raw)
-const ORDEN_VIEW: { [K in Exclude<keyof OrdenView, 'kept'>]-?: (raw: unknown) => OrdenView[K] | undefined } = {
+const OPTION: Shape<SelectOption> = {
+  value: scalar,
+  group: oneOf('todo', 'doing', 'done'),
+  tone: (raw) => (typeof raw === 'boolean' ? undefined : word(raw)),
+}
+function readOption(raw: unknown): SelectOption[] {
+  if (typeof raw === 'string' || typeof raw === 'number') return [{ value: String(raw) }]
+  return isPlain(raw) && raw.value !== undefined ? [keptIfAny(readAs(OPTION, raw))] : []
+}
+const ORDEN_PROPERTY: Shape<OrdenProperty> = {
+  options: (raw) => (Array.isArray(raw) ? raw.flatMap(readOption) : undefined),
+  format: words,
+  one: flag,
+}
+const ID: Shape<NonNullable<OrdenBase['id']>> = { property: words, prefix: scalar }
+const ORDEN_BASE: Shape<OrdenBase> = {
+  template: words,
+  id: (raw) => (typeof plainAt(raw).property === 'string' ? keptIfAny(readAs(ID, raw)) : undefined),
+  properties: (raw) => mapped(plainAt(raw), (one) => readAs(ORDEN_PROPERTY, one)),
+  locked: flag,
+}
+const PROPERTY: Shape<PropertyConfig> = { displayName: (raw) => (raw == null ? undefined : scalar(raw)) }
+const ORDEN_VIEW: Shape<OrdenView> = {
   rows: oneOf('notes', 'tasks', 'both'),
   subGroupBy: readSort,
-  order: (raw) =>
-    isPlain(raw) ? Object.fromEntries(Object.entries(raw).map(([key, ids]) => [key, list(ids) ?? []])) : undefined,
+  order: (raw) => (isPlain(raw) ? mapped(raw, (ids) => list(ids) ?? []) : undefined),
   date: words,
   end: words,
   colour: words,
@@ -69,25 +90,16 @@ const ORDEN_VIEW: { [K in Exclude<keyof OrdenView, 'kept'>]-?: (raw: unknown) =>
   hideEmpty: flag,
   colourColumns: flag,
 }
-function readOrdenView(raw: unknown): OrdenView {
-  const plain = isPlain(raw) ? raw : {}
-  const orden: OrdenView = { kept: rest(plain, Object.keys(ORDEN_VIEW)) }
-  for (const [key, read] of Object.entries(ORDEN_VIEW)) {
-    const value = read(plain[key])
-    if (value !== undefined) Object.assign(orden, { [key]: value })
-  }
-  return orden
-}
 const VIEW_KEYS = ['type', 'name', 'filters', 'order', 'sort', 'groupBy', 'limit', 'summaries', 'orden', 'nib']
 function readView(raw: unknown, at: number): View {
-  const plain = isPlain(raw) ? raw : {}
+  const plain = plainAt(raw)
   const view: View = {
-    type: typeof plain.type === 'string' ? plain.type : 'table',
+    type: words(plain.type) ?? 'table',
     name: scalar(plain.name) || `View ${at + 1}`,
-    order: Array.isArray(plain.order) ? plain.order.map(String) : [],
+    order: list(plain.order) ?? [],
     sort: Array.isArray(plain.sort) ? plain.sort.map(readSort).filter((one) => one !== undefined) : [],
     summaries: wordsAt(plain.summaries),
-    orden: readOrdenView(plain.orden ?? plain.nib),
+    orden: readAs(ORDEN_VIEW, plain.orden ?? plain.nib),
     options: rest(plain, VIEW_KEYS),
   }
   const filters = readFilter(plain.filters)
@@ -99,35 +111,6 @@ function readView(raw: unknown, at: number): View {
   else if (plain.limit !== undefined) view.options.limit = plain.limit
   return view
 }
-function readOrdenProperty(raw: unknown): OrdenProperty {
-  const plain = isPlain(raw) ? raw : {}
-  const property: OrdenProperty = { kept: rest(plain, ['options', 'format', 'one']) }
-  const options = readOptions(plain.options)
-  if (options) property.options = options
-  if (typeof plain.format === 'string') property.format = plain.format
-  if (typeof plain.one === 'boolean') property.one = plain.one
-  return property
-}
-function readOrdenBase(raw: unknown): OrdenBase {
-  const plain = isPlain(raw) ? raw : {}
-  const orden: OrdenBase = {
-    properties: isPlain(plain.properties)
-      ? Object.fromEntries(Object.entries(plain.properties).map(([key, one]) => [key, readOrdenProperty(one)]))
-      : {},
-    kept: rest(plain, ['template', 'id', 'properties', 'locked']),
-  }
-  if (typeof plain.template === 'string') orden.template = plain.template
-  if (isPlain(plain.id) && typeof plain.id.property === 'string') {
-    orden.id = {
-      property: plain.id.property,
-      prefix: scalar(plain.id.prefix),
-    }
-    const kept = rest(plain.id, ['property', 'prefix'])
-    if (Object.keys(kept).length) orden.id.kept = kept
-  }
-  if (typeof plain.locked === 'boolean') orden.locked = plain.locked
-  return orden
-}
 const BASE_KEYS = ['filters', 'formulas', 'properties', 'summaries', 'views', 'orden', 'nib']
 function documentOf(yaml: string): Document {
   const document = parseDocument(yaml)
@@ -138,23 +121,13 @@ function documentOf(yaml: string): Document {
   return document
 }
 export function readBase(yaml: string): Base {
-  const read: unknown = documentOf(yaml).toJS()
-  const plain = isPlain(read) ? read : {}
+  const plain = plainAt(documentOf(yaml).toJS())
   const base: Base = {
     formulas: wordsAt(plain.formulas),
-    properties: isPlain(plain.properties)
-      ? Object.fromEntries(
-          Object.entries(plain.properties).map(([key, one]): [string, PropertyConfig] => {
-            const config = isPlain(one) ? one : {}
-            const property: PropertyConfig = { kept: rest(config, ['displayName']) }
-            if (config.displayName != null) property.displayName = scalar(config.displayName)
-            return [key, property]
-          }),
-        )
-      : {},
+    properties: mapped(plainAt(plain.properties), (one) => readAs(PROPERTY, one)),
     summaries: wordsAt(plain.summaries),
     views: Array.isArray(plain.views) ? plain.views.map(readView) : [],
-    orden: readOrdenBase(plain.orden ?? plain.nib),
+    orden: readAs(ORDEN_BASE, plain.orden ?? plain.nib),
     kept: rest(plain, BASE_KEYS),
   }
   const filters = readFilter(plain.filters)
@@ -162,10 +135,6 @@ export function readBase(yaml: string): Base {
   else if (plain.filters !== undefined) base.kept.filters = plain.filters
   return base
 }
-const ordenViewPlain = ({ kept, ...orden }: OrdenView): Plain => ({
-  ...present(Object.keys(ORDEN_VIEW).map((key) => [key, held(orden, key)])),
-  ...kept,
-})
 const viewPlain = (view: View): Plain => ({
   ...present([
     ['type', view.type],
@@ -178,53 +147,20 @@ const viewPlain = (view: View): Plain => ({
     ['summaries', view.summaries],
   ]),
   ...rest(view.options, ['filters', 'limit']),
-  ...present([['orden', ordenViewPlain(view.orden)]]),
+  ...present([['orden', writtenAs(ORDEN_VIEW, view.orden)]]),
 })
-const optionPlain = ({ kept, ...option }: SelectOption): Plain => ({ ...present(Object.entries(option)), ...kept })
-const ordenBasePlain = (orden: OrdenBase): Plain => ({
-  ...present([
-    ['template', orden.template],
-    [
-      'id',
-      orden.id && {
-        property: orden.id.property,
-        prefix: orden.id.prefix,
-        ...orden.id.kept,
-      },
-    ],
-    [
-      'properties',
-      Object.fromEntries(
-        Object.entries(orden.properties).map(([key, one]) => [
-          key,
-          {
-            ...present([
-              ['options', one.options?.map(optionPlain)],
-              ['format', one.format],
-              ['one', one.one],
-            ]),
-            ...one.kept,
-          },
-        ]),
-      ),
-    ],
-    ['locked', orden.locked],
-  ]),
-  ...orden.kept,
-})
+const ordenBasePlain = (orden: OrdenBase): Plain =>
+  writtenAs(ORDEN_BASE, orden, {
+    id: orden.id && writtenAs(ID, orden.id),
+    properties: mapped(orden.properties, (one) =>
+      writtenAs(ORDEN_PROPERTY, one, { options: one.options?.map((option) => writtenAs(OPTION, option)) }),
+    ),
+  })
 const basePlain = (base: Base): Plain => ({
   ...present([
     ['filters', base.filters ?? base.kept.filters],
     ['formulas', base.formulas],
-    [
-      'properties',
-      Object.fromEntries(
-        Object.entries(base.properties).map(([key, one]) => [
-          key,
-          { ...present([['displayName', one.displayName]]), ...one.kept },
-        ]),
-      ),
-    ],
+    ['properties', mapped(base.properties, (one) => writtenAs(PROPERTY, one))],
     ['summaries', base.summaries],
     ['views', base.views.map(viewPlain)],
   ]),

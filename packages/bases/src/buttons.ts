@@ -1,4 +1,4 @@
-import { isPlain, type Plain, present, rest, word, wordsAt } from './plain'
+import { type Plain, plainAt, present, rest, word, wordsAt } from './plain'
 import { filledValues, fillTemplate, type Filling } from './templates'
 import type { Base, Value } from './types'
 
@@ -13,10 +13,8 @@ export interface Button {
 export const BUTTON = 'button.'
 export const isButton = (column: string): boolean => column.startsWith(BUTTON)
 export function readButtons(base: Base): Button[] {
-  const raw = base.orden.kept.buttons
-  if (!isPlain(raw)) return []
-  return Object.entries(raw).map(([name, one]): Button => {
-    const plain = isPlain(one) ? one : {}
+  return Object.entries(plainAt(base.orden.kept.buttons)).map(([name, one]): Button => {
+    const plain = plainAt(one)
     const button: Button = { name, set: wordsAt(plain.set), kept: rest(plain, ['set', 'task', 'command', 'open']) }
     for (const key of ['task', 'command', 'open'] as const) {
       const said = word(plain[key])
@@ -27,7 +25,7 @@ export function readButtons(base: Base): Button[] {
 }
 export function withButton(base: Base, name: string, button: Button | null): Base {
   const kept = { ...base.orden.kept }
-  const all: Plain = isPlain(kept.buttons) ? { ...kept.buttons } : {}
+  const all: Plain = { ...plainAt(kept.buttons) }
   if (button === null) Reflect.deleteProperty(all, name)
   else {
     const { set, task, command, open } = button

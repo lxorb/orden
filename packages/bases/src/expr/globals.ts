@@ -1,129 +1,96 @@
 import { msOf, readDate } from '../dates'
 import { BasesError } from '../errors'
-import type { Value } from '../types'
-import type { Arg } from './methods'
-import { spend, stepsOfText } from './pattern'
+import { held } from '../plain'
+import { type Args, first } from './methods'
+import { spendText } from './pattern'
 import {
-  FileRef,
+  extreme,
   fileOf,
+  fileRow,
   isDate,
   isDuration,
   isLink,
+  linkTo,
+  nowOf,
   readDuration,
+  Ref,
   Rendered,
   type Scope,
-  sortCompare,
   text,
-  ThisRef,
   truthy,
   type Val,
 } from './runtime'
 
-const ESCAPED: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-}
-function linkTarget(value: Val): string {
-  if (value instanceof FileRef || value instanceof ThisRef) return value.row.file.path
-  if (isLink(value)) return value.target
-  return text(value)
-    .replace(/^!?\[\[|\]\]$/g, '')
-    .replace(/\|.*$/, '')
-}
-export const GLOBALS = new Set([
-  'if',
-  'now',
-  'today',
-  'date',
-  'duration',
-  'number',
-  'list',
-  'link',
-  'file',
-  'image',
-  'icon',
-  'html',
-  'escapeHTML',
-  'max',
-  'min',
-  'random',
+const ESCAPED = new Map([
+  ['&', '&amp;'],
+  ['<', '&lt;'],
+  ['>', '&gt;'],
+  ['"', '&quot;'],
+  ["'", '&#39;'],
 ])
-export function callGlobal(name: string, args: readonly Arg[], scope: Scope): Val {
-  const first = () => {
-    const value = args[0]?.() ?? null
-    if (typeof value === 'string') spend(stepsOfText(value.length))
-    return value
-  }
-  switch (name) {
-    case 'if':
-      return truthy(args[0]?.() ?? null) ? (args[1]?.() ?? null) : (args[2]?.() ?? null)
-    case 'now':
-      return readDate(scope.context.now) ?? { kind: 'date', iso: scope.context.today }
-    case 'today':
-      return { kind: 'date', iso: scope.context.today }
-    case 'date': {
-      const value = first()
-      if (value === null || isDate(value)) return value
-      return readDate(text(value).trim())
-    }
-    case 'duration': {
-      const value = first()
-      if (isDuration(value)) return value
-      const read = readDuration(text(value))
-      if (!read) throw new BasesError(`"${text(value)}" is not a duration`)
-      return read
-    }
-    case 'number': {
-      const value = first()
-      if (typeof value === 'number') return value
-      if (typeof value === 'boolean') return value ? 1 : 0
-      if (isDate(value)) return msOf(value, scope.context.zone)
-      if (isDuration(value)) return value.ms
-      const read = Number(text(value).trim())
-      if (text(value).trim() === '' || Number.isNaN(read)) {
-        throw new BasesError(`"${text(value)}" is not a number`)
-      }
-      return read
-    }
-    case 'list': {
-      const value = first()
-      if (Array.isArray(value)) return value
-      return value === null ? [] : ([value] as Value[])
-    }
-    case 'link': {
-      const target = linkTarget(first())
-      const display = args[1]?.()
-      return display === undefined || display === null
-        ? { kind: 'link', target }
-        : { kind: 'link', target, display: text(display) }
-    }
-    case 'file': {
-      const value = first()
-      if (value instanceof FileRef) return value
-      const row = fileOf(isLink(value) ? value : linkTarget(value), scope)
-      return row ? new FileRef(row) : null
-    }
-    case 'image':
-      return new Rendered({ kind: 'image', src: linkTarget(first()) })
-    case 'icon':
-      return new Rendered({ kind: 'icon', name: text(first()) })
-    case 'html':
-      return new Rendered({ kind: 'html', html: text(first()) })
-    case 'escapeHTML':
-      return text(first()).replace(/[&<>"']/g, (char) => ESCAPED[char] ?? char)
-    case 'max':
-    case 'min': {
-      const values = args.map((arg) => arg()).filter((one) => one !== null)
-      if (!values.length) return null
-      const sorted = values.sort((a, b) => sortCompare(a, b, scope.context.zone))
-      return (name === 'min' ? sorted[0] : sorted.at(-1)) ?? null
-    }
-    case 'random':
-      return (scope.context.random ?? Math.random)()
-    default:
-      throw new BasesError(`There is no function ${name}()`)
-  }
+const targetOf = (value: Val): string =>
+  fileRow(value)?.file.path ??
+  (isLink(value)
+    ? value.target
+    : text(value)
+        .replace(/^!?\[\[|\]\]$/g, '')
+        .replace(/\|.*$/, ''))
+function read(args: Args): Val {
+  const value = first(args)
+  if (typeof value === 'string') spendText(value.length)
+  return value
 }
+const TABLE: Record<string, (args: Args, scope: Scope) => Val> = {
+  if: (args) => args[truthy(first(args)) ? 1 : 2]?.() ?? null,
+  now: (_, { context }) => nowOf(context),
+  today: (_, { context }) => ({ kind: 'date', iso: context.today }),
+  date: (args) => {
+    const value = read(args)
+    return value === null || isDate(value) ? value : readDate(text(value))
+  },
+  duration: (args) => {
+    const value = read(args)
+    const span = isDuration(value) ? value : readDuration(text(value))
+    if (!span) throw new BasesError(`"${text(value)}" is not a duration`)
+    return span
+  },
+  number: (args, { context }) => {
+    const value = read(args)
+    if (typeof value === 'number' || typeof value === 'boolean') return Number(value)
+    if (isDate(value)) return msOf(value, context.zone)
+    if (isDuration(value)) return value.ms
+    const words = text(value).trim()
+    if (words === '' || Number.isNaN(Number(words))) throw new BasesError(`"${text(value)}" is not a number`)
+    return Number(words)
+  },
+  list: (args) => {
+    const value = read(args)
+    return Array.isArray(value) ? value : value === null ? [] : [value]
+  },
+  link: (args) => linkTo(targetOf(read(args)), args[1]?.()),
+  file: (args, scope) => {
+    const value = read(args)
+    if (value instanceof Ref && value.of === 'file') return value
+    const row = fileOf(isLink(value) ? value : targetOf(value), scope)
+    return row && new Ref('file', row)
+  },
+  image: (args) => new Rendered({ kind: 'image', src: targetOf(read(args)) }),
+  icon: (args) => new Rendered({ kind: 'icon', name: text(read(args)) }),
+  html: (args) => new Rendered({ kind: 'html', html: text(read(args)) }),
+  escapeHTML: (args) => text(read(args)).replace(/[&<>"']/g, (char) => ESCAPED.get(char) ?? char),
+  max: (args, { context }) =>
+    extreme(
+      'max',
+      args.map((arg) => arg()),
+      context.zone,
+    ),
+  min: (args, { context }) =>
+    extreme(
+      'min',
+      args.map((arg) => arg()),
+      context.zone,
+    ),
+  random: (_, { context }) => (context.random ?? Math.random)(),
+}
+export const GLOBALS = new Set(Object.keys(TABLE))
+export const globalNamed = (name: string) => held(TABLE, name)

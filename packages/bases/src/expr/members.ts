@@ -1,215 +1,112 @@
 import { dayOf, deadlineOf, hasStarted, startOf } from '@orden/markdown/task-dates'
 import { writeRemind } from '@orden/markdown/task-line'
 import { dateAt, onClock, wallOf } from '../dates'
-import type { DateValue, Row, Value } from '../types'
-import {
-  FileRef,
-  isDate,
-  isDuration,
-  isLink,
-  isObject,
-  fieldOf,
-  NoteRef,
-  type Scope,
-  TaskRef,
-  ThisRef,
-  type Val,
-} from './runtime'
+import { held } from '../plain'
+import type { DateValue, DurationValue, Row, TaskRow } from '../types'
+import { fieldOf, isDate, isDuration, isLink, isObject, linkTo, Ref, type Scope, type Val } from './runtime'
 
 const DAY = 86_400_000
+type Fields<T> = Record<string, (one: T, scope: Scope, row: Row) => Val>
 const dateValue = (iso: string | undefined): DateValue | null => (iso ? { kind: 'date', iso } : null)
-export function fileField(row: Row, name: string, scope: Scope): Val {
-  const file = row.file
-  switch (name) {
-    case 'name':
-      return file.name
-    case 'basename':
-      return file.basename
-    case 'path':
-      return file.path
-    case 'folder':
-      return file.folder
-    case 'ext':
-      return file.ext
-    case 'size':
-      return file.size
-    case 'ctime':
-      return dateAt(wallOf(file.ctime, scope.context.zone))
-    case 'mtime':
-      return dateAt(wallOf(file.mtime, scope.context.zone))
-    case 'properties':
-      return new NoteRef(row)
-    case 'tags':
-      return [...file.tags]
-    case 'links':
-      return file.links.map((target): Value => ({ kind: 'link', target }))
-    case 'embeds':
-      return file.embeds.map((target): Value => ({ kind: 'link', target }))
-    case 'backlinks':
-      return (scope.context.backlinks?.(row) ?? []).map((target): Value => ({
-        kind: 'link',
-        target,
-        exact: true,
-      }))
-    case 'file':
-      return new FileRef(row)
-    case 'space':
-      return file.space
-    case 'shared':
-      return file.shared ?? false
-    default:
-      return null
-  }
+
+const FILE: Fields<Row> = {
+  ...Object.fromEntries(
+    (['name', 'basename', 'path', 'folder', 'ext', 'size', 'space'] as const).map((name) => [
+      name,
+      ({ file }: Row) => file[name],
+    ]),
+  ),
+  ctime: ({ file }, { context }) => dateAt(wallOf(file.ctime, context.zone)),
+  mtime: ({ file }, { context }) => dateAt(wallOf(file.mtime, context.zone)),
+  properties: (row) => new Ref('note', row),
+  tags: ({ file }) => [...file.tags],
+  links: ({ file }) => file.links.map((target) => linkTo(target)),
+  embeds: ({ file }) => file.embeds.map((target) => linkTo(target)),
+  backlinks: (row, { context }) => (context.backlinks?.(row) ?? []).map((path) => linkTo(path, null, true)),
+  file: (row) => new Ref('file', row),
+  shared: ({ file }) => file.shared ?? false,
 }
-export function taskField(row: Row, name: string, scope: Scope): Val {
-  const task = row.task
-  if (!task) return null
-  switch (name) {
-    case 'text':
-      return task.text
-    case 'status':
-      return task.status
-    case 'done':
-      return task.done
-    case 'cancelled':
-      return task.cancelled
-    case 'open':
-      return !task.done && !task.cancelled
-    case 'due':
-    case 'scheduled':
-    case 'created':
-    case 'completed':
-    case 'cancelledOn':
-      return dateValue(task[name])
-    case 'start':
-      return dateValue(startOf(task, task.dueReads))
-    case 'deadline':
-      return dateValue(deadlineOf(task, task.dueReads))
-    case 'date':
-      return dateValue(dayOf(task, task.dueReads))
-    case 'at': {
-      const day = dayOf(task, task.dueReads)
-      if (!day) return null
-      return task.time ? { kind: 'date', iso: day, time: `${task.time}:00` } : { kind: 'date', iso: day }
-    }
-    case 'started':
-      return hasStarted(task, scope.context.today, task.dueReads)
-    case 'time':
-      return task.time ?? null
-    case 'zone':
-      return task.zone ?? null
-    case 'duration':
-      return task.duration === undefined ? null : { kind: 'duration', ms: task.duration * 60_000, months: 0 }
-    case 'remind':
-      return task.remind.map((one) => writeRemind([one]))
-    case 'priority':
-      return task.priority
-    case 'recurrence':
-      return task.recurrence ?? null
-    case 'recurring':
-      return task.recurrence !== undefined
-    case 'tags':
-      return [...task.tags]
-    case 'assignee':
-      return task.assignee ?? null
-    case 'mine':
-      return task.assignee !== undefined && samePerson(task.assignee, scope.context.me)
-    case 'id':
-      return task.id ?? null
-    case 'dependsOn':
-      return [...task.dependsOn]
-    case 'section':
-      return task.section.at(-1) ?? null
-    case 'headings':
-      return [...task.section]
-    case 'parent':
-      return task.parent ?? null
-    case 'subtask':
-      return task.parent !== undefined
-    case 'indent':
-      return task.indent
-    case 'line':
-      return row.anchor?.line ?? null
-    case 'note':
-      return new NoteRef(row)
-    default:
-      return fieldOf(task.fields, name)
-  }
+const TASK: Fields<TaskRow> = {
+  ...Object.fromEntries(
+    (
+      [
+        ...(['text', 'status', 'done', 'cancelled', 'priority', 'indent'] as const),
+        ...(['time', 'zone', 'recurrence', 'assignee', 'id', 'parent'] as const),
+      ] as const
+    ).map((name) => [name, (task: TaskRow) => task[name] ?? null]),
+  ),
+  ...Object.fromEntries(
+    (['due', 'scheduled', 'created', 'completed', 'cancelledOn'] as const).map((name) => [
+      name,
+      (task: TaskRow) => dateValue(task[name]),
+    ]),
+  ),
+  open: (task) => !task.done && !task.cancelled,
+  start: (task) => dateValue(startOf(task, task.dueReads)),
+  deadline: (task) => dateValue(deadlineOf(task, task.dueReads)),
+  date: (task) => dateValue(dayOf(task, task.dueReads)),
+  at: (task) => {
+    const day = dateValue(dayOf(task, task.dueReads))
+    return day && task.time ? { ...day, time: `${task.time}:00` } : day
+  },
+  started: (task, { context }) => hasStarted(task, context.today, task.dueReads),
+  duration: (task) =>
+    task.duration === undefined ? null : { kind: 'duration', ms: task.duration * 60_000, months: 0 },
+  remind: (task) => task.remind.map((one) => writeRemind([one])),
+  recurring: (task) => task.recurrence !== undefined,
+  tags: (task) => [...task.tags],
+  mine: ({ assignee }, { context: { me } }) =>
+    assignee !== undefined && me !== undefined && personKey(assignee) === personKey(me),
+  dependsOn: (task) => [...task.dependsOn],
+  section: (task) => task.section.at(-1) ?? null,
+  headings: (task) => [...task.section],
+  subtask: (task) => task.parent !== undefined,
+  line: (_, __, row) => row.anchor?.line ?? null,
+  note: (_, __, row) => new Ref('note', row),
 }
-function dateField(date: DateValue, name: string): Val {
-  const [hours = 0, minutes = 0, seconds = 0] = (date.time ?? '').split(':').map((part) => Number.parseFloat(part) || 0)
-  switch (name) {
-    case 'year':
-      return Number(date.iso.slice(0, 4))
-    case 'month':
-      return Number(date.iso.slice(5, 7))
-    case 'day':
-      return Number(date.iso.slice(8, 10))
-    case 'hour':
-      return hours
-    case 'minute':
-      return minutes
-    case 'second':
-      return Math.floor(seconds)
-    case 'millisecond':
-      return Math.round((seconds % 1) * 1000)
-    default:
-      return null
-  }
+const personKey = (name: string) => name.trim().normalize('NFC').toLowerCase()
+
+const clockPart = ({ time = '' }: DateValue, at: number) => Number.parseFloat(time.split(':')[at] ?? '') || 0
+const DATE: Record<string, (date: DateValue) => number> = {
+  year: ({ iso }) => Number(iso.slice(0, 4)),
+  month: ({ iso }) => Number(iso.slice(5, 7)),
+  day: ({ iso }) => Number(iso.slice(8, 10)),
+  hour: (date) => clockPart(date, 0),
+  minute: (date) => clockPart(date, 1),
+  second: (date) => Math.floor(clockPart(date, 2)),
+  millisecond: (date) => Math.round((clockPart(date, 2) % 1) * 1000),
 }
-function durationField(ms: number, months: number, name: string): Val {
-  const whole = (value: number) => Math.trunc(value)
-  const total = ms + months * 30 * DAY
-  switch (name) {
-    case 'years':
-      return whole(months / 12 + ms / (365.25 * DAY))
-    case 'months':
-      return whole(months + ms / (30 * DAY))
-    case 'weeks':
-      return whole(total / (7 * DAY))
-    case 'days':
-      return whole(total / DAY)
-    case 'hours':
-      return whole(total / 3_600_000)
-    case 'minutes':
-      return whole(total / 60_000)
-    case 'seconds':
-      return whole(total / 1000)
-    case 'milliseconds':
-      return total
-    default:
-      return null
-  }
+const wholeMs = ({ ms, months }: DurationValue) => ms + months * 30 * DAY
+const wholly = (size: number) => (span: DurationValue) => Math.trunc(wholeMs(span) / size)
+const DURATION: Record<string, (span: DurationValue) => number> = {
+  years: ({ ms, months }) => Math.trunc(months / 12 + ms / (365.25 * DAY)),
+  months: wholly(30 * DAY),
+  weeks: wholly(7 * DAY),
+  days: wholly(DAY),
+  hours: wholly(3_600_000),
+  minutes: wholly(60_000),
+  seconds: wholly(1000),
+  milliseconds: wholeMs,
+}
+
+function refField({ of, row }: Ref, name: string, scope: Scope): Val {
+  if (of === 'file') return held(FILE, name)?.(row, scope, row) ?? null
+  if (of === 'this' && (name === 'file' || name === 'note')) return new Ref(name, row)
+  if (of !== 'task') return fieldOf(row.note, name)
+  const field = held(TASK, name)
+  return row.task ? (field ? field(row.task, scope, row) : fieldOf(row.task.fields, name)) : null
 }
 export function member(object: Val, name: string, scope: Scope): Val {
-  if (object === null) return null
-  if (object instanceof FileRef) return fileField(object.row, name, scope)
-  if (object instanceof ThisRef) {
-    if (name === 'file') return new FileRef(object.row)
-    if (name === 'note') return new NoteRef(object.row)
-    return fieldOf(object.row.note, name)
-  }
-  if (object instanceof NoteRef) return fieldOf(object.row.note, name)
-  if (object instanceof TaskRef) return taskField(object.row, name, scope)
+  if (object instanceof Ref) return refField(object, name, scope)
   if (typeof object === 'string' || Array.isArray(object)) return name === 'length' ? object.length : null
-  if (isDate(object)) return dateField(onClock(object, scope.context.zone), name)
-  if (isDuration(object)) return durationField(object.ms, object.months, name)
-  if (isLink(object)) return name === 'target' ? object.target : name === 'display' ? (object.display ?? null) : null
-  if (isObject(object)) return fieldOf(object, name)
-  return null
+  if (isDate(object)) return held(DATE, name)?.(onClock(object, scope.context.zone)) ?? null
+  if (isDuration(object)) return held(DURATION, name)?.(object) ?? null
+  if (isLink(object)) return name === 'target' || name === 'display' ? (object[name] ?? null) : null
+  return isObject(object) ? fieldOf(object, name) : null
 }
 export function indexed(object: Val, index: Val, scope: Scope): Val {
-  if (object === null || index === null) return null
-  if (typeof index === 'number') {
-    if (Array.isArray(object)) return object[index < 0 ? object.length + index : index] ?? null
-    if (typeof object === 'string') return object.charAt(index) || null
-    return null
-  }
   if (typeof index === 'string') return member(object, index, scope)
-  return null
-}
-function samePerson(one: string, other: string | undefined): boolean {
-  if (other === undefined) return false
-  const key = (name: string) => name.trim().normalize('NFC').toLowerCase()
-  return key(one) === key(other)
+  if (typeof index !== 'number') return null
+  if (Array.isArray(object)) return object[index < 0 ? object.length + index : index] ?? null
+  return typeof object === 'string' ? object.charAt(index) || null : null
 }

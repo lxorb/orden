@@ -1,29 +1,31 @@
 import { addMonths, dateAt, dayNumber, msOf, readDate, wallMs } from '../dates'
 import { BasesError } from '../errors'
-import { spend, stepsOfText } from './pattern'
+import { held } from '../plain'
+import { spend, spendText } from './pattern'
 import type { Context, DateValue, DurationValue, LinkValue, RenderedValue, Row, Value, ValueRecord } from '../types'
 
-export class FileRef {
-  constructor(readonly row: Row) {}
-}
-export class NoteRef {
-  constructor(readonly row: Row) {}
-}
-export class ThisRef {
-  constructor(readonly row: Row) {}
-}
-export class TaskRef {
-  constructor(readonly row: Row) {}
+export class Ref {
+  constructor(
+    readonly of: 'file' | 'this' | 'note' | 'task',
+    readonly row: Row,
+  ) {}
 }
 export class Rendered {
   constructor(readonly value: RenderedValue) {}
 }
-export type Val = Value | FileRef | NoteRef | ThisRef | TaskRef | Rendered | RegExp
+export type Val = Value | Ref | Rendered | RegExp | Val[]
 export interface Scope {
   row: Row | null
   context: Context
   locals: Record<string, Val> | null
   formula: (name: string, row: Row) => Val
+}
+export const fileRow = (value: Val): Row | null =>
+  value instanceof Ref && (value.of === 'file' || value.of === 'this') ? value.row : null
+function isRecordLike(value: Val): value is ValueRecord {
+  if (value === null || typeof value !== 'object') return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
 }
 export const isDate = (value: Val): value is DateValue =>
   isRecordLike(value) && value.kind === 'date' && typeof value.iso === 'string'
@@ -31,28 +33,35 @@ export const isDuration = (value: Val): value is DurationValue =>
   isRecordLike(value) && value.kind === 'duration' && typeof value.ms === 'number'
 export const isLink = (value: Val): value is LinkValue =>
   isRecordLike(value) && value.kind === 'link' && typeof value.target === 'string'
-function isRecordLike(value: Val): value is ValueRecord {
-  if (value === null || typeof value !== 'object') return false
-  const prototype: unknown = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
+export function kindOf(value: Val) {
+  if (value === null) return 'null'
+  if (typeof value !== 'object') return typeof value as 'string' | 'number' | 'boolean'
+  if (Array.isArray(value)) return 'list'
+  if (value instanceof RegExp) return 'regexp'
+  if (value instanceof Rendered) return value.value.kind
+  if (value instanceof Ref) return fileRow(value) ? 'file' : 'object'
+  return isDate(value) ? 'date' : isDuration(value) ? 'duration' : isLink(value) ? 'link' : 'object'
 }
-export const isObject = (value: Val): value is ValueRecord =>
-  isRecordLike(value) && !isDate(value) && !isDuration(value) && !isLink(value)
-export function fileOf(value: Val, scope: Scope): Row | null {
-  if (value instanceof FileRef || value instanceof ThisRef) return value.row
-  if (isLink(value) || typeof value === 'string') {
-    const from = scope.row ?? scope.context.this
-    if (!from) return null
-    const path =
-      typeof value === 'string' ? reachedFrom(value, from, scope.context) : linkPath(value, from, scope.context)
-    return path ? (scope.context.row?.(path, from.root) ?? null) : null
-  }
-  return null
+export const isObject = (value: Val): value is ValueRecord => isRecordLike(value) && kindOf(value) === 'object'
+export const fieldOf = (object: ValueRecord, name: string): Val => held(object, name) ?? null
+export const linkTo = (target: string, display: Val = null, exact = false): LinkValue => ({
+  kind: 'link',
+  target,
+  ...(display !== null && { display: text(display) }),
+  ...(exact && { exact }),
+})
+export const nowOf = ({ now, today }: Context): DateValue => readDate(now) ?? { kind: 'date', iso: today }
+
+const linkPath = (link: LinkValue, from: Row, { resolve }: Context): string | null =>
+  link.exact ? link.target : (resolve?.(link.target, from) ?? null)
+export function fileOf(value: Val, { row, context }: Scope): Row | null {
+  const own = fileRow(value)
+  const link = typeof value === 'string' ? { kind: 'link' as const, target: value } : value
+  const from = row ?? context.this
+  if (own || !from || !isLink(link)) return own
+  const path = linkPath(link, from, context)
+  return path ? (context.row?.(path, from.root) ?? null) : null
 }
-const reachedFrom = (target: string, from: Row, context: Context): string | null =>
-  context.resolve?.(target, from) ?? null
-const linkPath = (link: LinkValue, from: Row, context: Context): string | null =>
-  link.exact ? link.target : reachedFrom(link.target, from, context)
 export const plainTarget = (target: string): string =>
   target
     .replace(/^!?\[\[|\]\]$/g, '')
@@ -61,51 +70,42 @@ export const plainTarget = (target: string): string =>
     .trim()
     .toLowerCase()
 export function pointsAt(target: string, path: string, from: Row | null, context: Context): boolean {
-  if (from && context.resolve) {
-    const resolved = context.resolve(target, from)
-    if (resolved !== null) return resolved === path
-  }
+  const resolved = from && context.resolve?.(target, from)
+  if (resolved) return resolved === path
   const wanted = plainTarget(target)
   const have = plainTarget(path)
-  if (wanted === have) return true
-  return !wanted.includes('/') && have.slice(have.lastIndexOf('/') + 1) === wanted
+  return wanted === have || (!wanted.includes('/') && have.slice(have.lastIndexOf('/') + 1) === wanted)
 }
+
 export function truthy(value: Val): boolean {
-  if (value === null || value === false || value === 0 || value === '') return false
-  if (typeof value === 'number') return !Number.isNaN(value)
   if (Array.isArray(value)) return value.length > 0
-  return true
+  return value !== null && value !== false && value !== 0 && value !== '' && !Number.isNaN(value)
 }
-const pathOf = (value: Val): string | null =>
-  value instanceof FileRef || value instanceof ThisRef ? value.row.path : null
 export function equal(a: Val, b: Val, scope: Scope): boolean {
   if (a === b) return true
   if (a === null || b === null) return false
-  if (typeof a === 'string' && typeof b === 'string') spend(stepsOfText(a.length))
-  const pathA = pathOf(a)
-  const pathB = pathOf(b)
-  if (pathA !== null && pathB !== null) return pathA === pathB
-  if (pathA !== null && isLink(b) && b.exact) return b.target === pathA
-  if (pathA !== null && (isLink(b) || typeof b === 'string')) {
-    return pointsAt(typeof b === 'string' ? b : b.target, pathA, scope.row, scope.context)
+  if (typeof a === 'string' && typeof b === 'string') spendText(a.length)
+  const [fileA, fileB] = [fileRow(a), fileRow(b)]
+  if (fileA && fileB) return fileA.path === fileB.path
+  if (fileB) return equal(b, a, scope)
+  if (fileA) {
+    if (isLink(b) && b.exact) return b.target === fileA.path
+    const target = isLink(b) ? b.target : b
+    return typeof target === 'string' && pointsAt(target, fileA.path, scope.row, scope.context)
   }
-  if (pathB !== null) return equal(b, a, scope)
   if (isLink(a) || isLink(b)) {
-    const textA = isLink(a) ? a.target : typeof a === 'string' ? a : null
-    const textB = isLink(b) ? b.target : typeof b === 'string' ? b : null
-    if (textA === null || textB === null) return false
-    if (isLink(a) && isLink(b) && a.exact && b.exact) return a.target === b.target
-    if (isLink(a) && isLink(b) && scope.row) {
-      const resolvedA = linkPath(a, scope.row, scope.context)
-      const resolvedB = linkPath(b, scope.row, scope.context)
-      if (resolvedA !== null && resolvedB !== null) return resolvedA === resolvedB
+    if (isLink(a) && isLink(b)) {
+      if (a.exact && b.exact) return a.target === b.target
+      const pathA = scope.row && linkPath(a, scope.row, scope.context)
+      const pathB = scope.row && linkPath(b, scope.row, scope.context)
+      if (pathA !== null && pathB !== null) return pathA === pathB
     }
-    return plainTarget(textA) === plainTarget(textB)
+    const [left, right] = [isLink(a) ? a.target : a, isLink(b) ? b.target : b]
+    return typeof left === 'string' && typeof right === 'string' && plainTarget(left) === plainTarget(right)
   }
-  const dateA = asDate(a)
-  const dateB = asDate(b)
-  if (dateA && dateB && (isDate(a) || isDate(b))) {
-    return msOf(dateA, scope.context.zone) === msOf(dateB, scope.context.zone)
+  if (isDate(a) || isDate(b)) {
+    const [dayA, dayB] = [asDate(a), asDate(b)]
+    return dayA !== null && dayB !== null && msOf(dayA, scope.context.zone) === msOf(dayB, scope.context.zone)
   }
   if (isDuration(a) && isDuration(b)) return a.ms === b.ms && a.months === b.months
   if (Array.isArray(a) && Array.isArray(b)) {
@@ -118,83 +118,78 @@ export function equal(a: Val, b: Val, scope: Scope): boolean {
     spend(keys.length)
     return keys.length === Object.keys(b).length && keys.every((key) => equal(fieldOf(a, key), fieldOf(b, key), scope))
   }
-  if (a instanceof RegExp && b instanceof RegExp) return a.source === b.source && a.flags === b.flags
-  return false
+  return a instanceof RegExp && b instanceof RegExp && String(a) === String(b)
 }
 export function asDate(value: Val): DateValue | null {
   if (isDate(value)) return value
-  if (typeof value === 'string') return readDate(value)
-  return null
+  return typeof value === 'string' ? readDate(value) : null
 }
 export function compare(a: Val, b: Val, zone?: string): number | null {
   if (a === null || b === null) return null
-  if (typeof a === 'number' && typeof b === 'number') return a - b
   if (isDate(a) || isDate(b)) {
-    const dateA = asDate(a)
-    const dateB = asDate(b)
-    if (dateA && dateB) return msOf(dateA, zone) - msOf(dateB, zone)
-    if (typeof a === 'number' && dateB) return a - msOf(dateB, zone)
-    if (dateA && typeof b === 'number') return msOf(dateA, zone) - b
-    return null
+    const moment = (value: Val) => {
+      if (typeof value === 'number') return value
+      const date = asDate(value)
+      return date && msOf(date, zone)
+    }
+    return difference(moment(a), moment(b))
   }
-  if (isDuration(a) || isDuration(b)) {
-    const msA = durationMs(a)
-    const msB = durationMs(b)
-    return msA === null || msB === null ? null : msA - msB
-  }
+  if (isDuration(a) || isDuration(b)) return difference(durationMs(a), durationMs(b))
   if (typeof a === 'string' && typeof b === 'string') {
-    spend(stepsOfText(a.length))
+    spendText(a.length)
     return a < b ? -1 : a > b ? 1 : 0
   }
-  if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b)
   if (isLink(a) && isLink(b)) return compare(text(a), text(b))
-  return null
+  const same = typeof a === typeof b && (typeof a === 'number' || typeof a === 'boolean')
+  return same ? Number(a) - Number(b) : null
 }
+const difference = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b)
 function durationMs(value: Val): number | null {
   if (typeof value === 'number') return value
-  if (isDuration(value)) return value.ms + value.months * 30 * 86_400_000
-  return null
+  return isDuration(value) ? value.ms + value.months * 30 * 86_400_000 : null
 }
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-function sortRank(value: Val): number {
-  if (typeof value === 'boolean') return 0
-  if (typeof value === 'number') return 1
-  if (isDate(value)) return 2
-  if (isDuration(value)) return 3
-  if (typeof value === 'string' || isLink(value)) return 4
-  return 5
+const RANKS: Partial<Record<ReturnType<typeof kindOf>, number>> = {
+  boolean: 0,
+  number: 1,
+  date: 2,
+  duration: 3,
+  string: 4,
+  link: 4,
 }
 export function sortCompare(a: Val, b: Val, zone?: string): number {
   if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1
-  const rankA = sortRank(a)
-  const rankB = sortRank(b)
+  const [rankA, rankB] = [RANKS[kindOf(a)] ?? 5, RANKS[kindOf(b)] ?? 5]
   if (rankA !== rankB) return rankA - rankB
-  if (rankA === 4 || rankA === 5) {
-    const [left, right] = [text(a), text(b)]
-    spend(stepsOfText(left.length + right.length))
-    return collator.compare(left, right)
-  }
-  return compare(a, b, zone) ?? 0
+  if (rankA < 4) return compare(a, b, zone) ?? 0
+  const [left, right] = [text(a), text(b)]
+  spendText(left.length + right.length)
+  return collator.compare(left, right)
 }
+export const sorted = (values: readonly Val[], zone?: string): Val[] =>
+  [...values].sort((a, b) => sortCompare(a, b, zone))
+export function extreme(which: 'min' | 'max', values: readonly Val[], zone?: string): Val {
+  const inOrder = sorted(
+    values.filter((one) => one !== null),
+    zone,
+  )
+  return inOrder.at(which === 'min' ? 0 : -1) ?? null
+}
+
 const DEEPEST_VALUE = 64
 export function weigh(value: Val, depth = 0): void {
-  if (typeof value === 'string') spend(stepsOfText(value.length))
-  if (value === null || typeof value !== 'object') return
+  if (typeof value === 'string') spendText(value.length)
+  if (!Array.isArray(value) && !isRecordLike(value)) return
   if (depth > DEEPEST_VALUE) spend(Number.POSITIVE_INFINITY)
-  if (Array.isArray(value)) {
-    spend(value.length)
-    for (const one of value) weigh(one, depth + 1)
-  } else if (isRecordLike(value)) {
-    const inside = Object.values(value)
-    spend(inside.length)
-    for (const one of inside) weigh(one, depth + 1)
-  }
+  const inside = Object.values(value)
+  spend(inside.length)
+  for (const one of inside) weigh(one, depth + 1)
 }
 export function textsOf(list: readonly Val[]): string[] {
   spend(list.length)
   return list.map((one) => {
     const words = text(one)
-    spend(stepsOfText(words.length))
+    spendText(words.length)
     return words
   })
 }
@@ -203,11 +198,9 @@ export function text(value: Val): string {
   if (typeof value === 'string') return value
   if (typeof value === 'number')
     return Number.isInteger(value) ? String(value) : String(Math.round(value * 1e10) / 1e10)
-  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  if (typeof value === 'boolean' || value instanceof RegExp) return String(value)
   if (Array.isArray(value)) return textsOf(value).join(', ')
-  if (value instanceof RegExp) return `/${value.source}/${value.flags}`
-  if (value instanceof FileRef || value instanceof ThisRef) return value.row.file.path
-  if (value instanceof NoteRef || value instanceof TaskRef) return ''
+  if (value instanceof Ref) return fileRow(value)?.file.path ?? ''
   if (value instanceof Rendered) {
     const shown = value.value
     return shown.kind === 'image' ? shown.src : shown.kind === 'icon' ? shown.name : shown.html
@@ -218,167 +211,118 @@ export function text(value: Val): string {
   weigh(value)
   return JSON.stringify(value)
 }
-function durationText(value: DurationValue): string {
+export function settled(value: Val): Value {
+  if (Array.isArray(value)) {
+    spend(value.length)
+    return value.map(settled)
+  }
+  if (value instanceof RegExp) return String(value)
+  if (value instanceof Rendered) return value.value
+  if (!(value instanceof Ref)) return value
+  if (value.of === 'note') return value.row.note
+  if (value.of === 'task') return value.row.task ? { text: value.row.task.text } : null
+  return { kind: 'link', target: value.row.path, exact: true }
+}
+
+const UNITS = new Map(
+  (
+    [
+      ['y year years', 0, 12],
+      ['M month months', 0, 1],
+      ['w week weeks', 604_800_000, 0],
+      ['d day days', 86_400_000, 0],
+      ['h hour hours', 3_600_000, 0],
+      ['m minute minutes', 60_000, 0],
+      ['s second seconds', 1000, 0],
+      ['ms', 1, 0],
+    ] as const
+  ).flatMap(([names, ms, months]) => names.split(' ').map((name) => [name, { ms, months }] as const)),
+)
+function durationText({ ms, months }: DurationValue): string {
   const parts: string[] = []
-  if (value.months) parts.push(value.months % 12 === 0 ? `${value.months / 12}y` : `${value.months}M`)
-  let rest = Math.abs(value.ms)
-  const sign = value.ms < 0 ? '-' : ''
-  for (const [unit, size] of [
-    ['d', 86_400_000],
-    ['h', 3_600_000],
-    ['m', 60_000],
-    ['s', 1000],
-  ] as const) {
+  if (months) parts.push(months % 12 === 0 ? `${months / 12}y` : `${months}M`)
+  let rest = Math.abs(ms)
+  for (const unit of ['d', 'h', 'm', 's']) {
+    const size = UNITS.get(unit)?.ms ?? 1
     const count = Math.floor(rest / size)
-    if (count) parts.push(`${sign}${count}${unit}`)
+    if (count) parts.push(`${ms < 0 ? '-' : ''}${count}${unit}`)
     rest -= count * size
   }
-  return parts.length ? parts.join(' ') : '0s'
-}
-const UNITS: Record<string, { ms: number; months: number }> = {
-  y: { ms: 0, months: 12 },
-  year: { ms: 0, months: 12 },
-  years: { ms: 0, months: 12 },
-  M: { ms: 0, months: 1 },
-  month: { ms: 0, months: 1 },
-  months: { ms: 0, months: 1 },
-  w: { ms: 604_800_000, months: 0 },
-  week: { ms: 604_800_000, months: 0 },
-  weeks: { ms: 604_800_000, months: 0 },
-  d: { ms: 86_400_000, months: 0 },
-  day: { ms: 86_400_000, months: 0 },
-  days: { ms: 86_400_000, months: 0 },
-  h: { ms: 3_600_000, months: 0 },
-  hour: { ms: 3_600_000, months: 0 },
-  hours: { ms: 3_600_000, months: 0 },
-  m: { ms: 60_000, months: 0 },
-  minute: { ms: 60_000, months: 0 },
-  minutes: { ms: 60_000, months: 0 },
-  s: { ms: 1000, months: 0 },
-  second: { ms: 1000, months: 0 },
-  seconds: { ms: 1000, months: 0 },
-  ms: { ms: 1, months: 0 },
+  return parts.join(' ') || '0s'
 }
 export function readDuration(written: string): DurationValue | null {
-  const source = written.trim()
-  const sign = source.startsWith('-') ? -1 : 1
-  const body = source.replace(/^[+-]\s*/, '')
-  if (body === '') return null
-  const pattern = /(\d+(?:\.\d+)?)\s*([a-zA-Z]+)\s*,?\s*/y
-  let ms = 0
-  let months = 0
-  let at = 0
-  while (at < body.length) {
-    pattern.lastIndex = at
-    const found = pattern.exec(body)
-    if (!found) return null
-    const word = found[2] ?? ''
-    const unit = UNITS[word] ?? (word.length > 1 ? UNITS[word.toLowerCase()] : undefined)
+  const [, minus, body = ''] = /^(?:(-)|\+)?\s*(.+)$/s.exec(written.trim()) ?? []
+  const part = /(\d+(?:\.\d+)?)\s*([a-zA-Z]+)\s*,?\s*/y
+  const out = { ms: 0, months: 0 }
+  while (part.lastIndex < body.length) {
+    const [, count, word = ''] = part.exec(body) ?? []
+    const unit = UNITS.get(word) ?? (word.length > 1 ? UNITS.get(word.toLowerCase()) : undefined)
     if (!unit) return null
-    const count = Number(found[1])
-    ms += count * unit.ms
-    months += count * unit.months
-    at = pattern.lastIndex
+    out.ms += Number(count) * unit.ms
+    out.months += Number(count) * unit.months
   }
-  return { kind: 'duration', ms: sign * ms, months: sign * months }
+  return body ? scaled(out, minus ? -1 : 1) : null
 }
+const scaled = ({ ms, months }: Pick<DurationValue, 'ms' | 'months'>, by: number): DurationValue => ({
+  kind: 'duration',
+  ms: ms * by,
+  months: months * by,
+})
 function asDuration(value: Val): DurationValue | null {
   if (isDuration(value)) return value
-  if (typeof value === 'string') return readDuration(value)
-  return null
+  return typeof value === 'string' ? readDuration(value) : null
 }
-function shifted(date: DateValue, by: DurationValue, sign: 1 | -1): DateValue {
-  const moved: DateValue = {
-    ...date,
-    iso: by.months ? addMonths(date.iso, sign * by.months) : date.iso,
-  }
-  if (by.ms === 0) return moved
-  const wholeDays = by.ms % 86_400_000 === 0
-  if (!date.time && wholeDays) {
-    return {
-      kind: 'date',
-      iso: dateAt((dayNumber(moved.iso) + (sign * by.ms) / 86_400_000) * 86_400_000, true).iso,
-    }
-  }
-  const result = dateAt(wallMs(moved) + sign * by.ms)
+export function signed(value: Val, sign: 1 | -1): Val {
+  if (typeof value === 'number') return sign * value
+  if (isDuration(value)) return scaled(value, sign)
+  if (value === null) return null
+  throw new BasesError(`Cannot negate ${typeof value}`)
+}
+function shifted(date: DateValue, { ms, months }: DurationValue): DateValue {
+  const moved = months ? { ...date, iso: addMonths(date.iso, months) } : date
+  if (ms === 0) return moved
+  if (!date.time && ms % 86_400_000 === 0) return dateAt(dayNumber(moved.iso) * 86_400_000 + ms, true)
+  const result = dateAt(wallMs(moved) + ms)
   return date.zone ? { ...result, zone: date.zone } : result
 }
 export function add(a: Val, b: Val): Val {
   if (typeof a === 'number' && typeof b === 'number') return a + b
-  if (isDate(a)) {
-    const by = asDuration(b)
-    if (by) return shifted(a, by, 1)
-  }
-  if (isDate(b) && isDuration(a)) return shifted(b, a, 1)
-  if (isDuration(a) && isDuration(b)) return { kind: 'duration', ms: a.ms + b.ms, months: a.months + b.months }
+  const by = isDate(a) ? asDuration(b) : isDuration(a) ? a : null
+  if (by && isDate(a)) return shifted(a, by)
+  if (by && isDate(b)) return shifted(b, by)
+  if (by && isDuration(b)) return { kind: 'duration', ms: by.ms + b.ms, months: by.months + b.months }
   if (typeof a === 'string' || typeof b === 'string') {
     const [left, right] = [text(a), text(b)]
-    spend(stepsOfText(left.length + right.length))
+    spendText(left.length + right.length)
     return left + right
   }
   if (Array.isArray(a) && Array.isArray(b)) {
     spend(a.length + b.length)
-    return [...a, ...b] as Value[]
+    return [...a, ...b]
   }
   if (a === null || b === null) return null
-  throw new BasesError(`Cannot add ${kindName(b)} to ${kindName(a)}`)
+  throw new BasesError(`Cannot add ${kindOf(b)} to ${kindOf(a)}`)
 }
 export function subtract(a: Val, b: Val, zone?: string): Val {
   if (typeof a === 'number' && typeof b === 'number') return a - b
   if (isDate(a)) {
     const other = asDate(b)
-    if (other && (isDate(b) || !asDuration(b))) {
-      return { kind: 'duration', ms: msOf(a, zone) - msOf(other, zone), months: 0 }
-    }
+    if (other) return { kind: 'duration', ms: msOf(a, zone) - msOf(other, zone), months: 0 }
     const by = asDuration(b)
-    if (by) return shifted(a, by, -1)
+    if (by) return shifted(a, scaled(by, -1))
     if (typeof b === 'number') return dateAt(msOf(a, zone) - b)
   }
-  if (isDuration(a) && isDuration(b)) return { kind: 'duration', ms: a.ms - b.ms, months: a.months - b.months }
+  if (isDuration(a) && isDuration(b)) return add(a, scaled(b, -1))
   if (a === null || b === null) return null
-  throw new BasesError(`Cannot subtract ${kindName(b)} from ${kindName(a)}`)
+  throw new BasesError(`Cannot subtract ${kindOf(b)} from ${kindOf(a)}`)
 }
 export function arithmetic(op: '*' | '/' | '%', a: Val, b: Val): Val {
   if (a === null || b === null) return null
-  if (typeof a === 'number' && typeof b === 'number') {
-    return op === '*' ? a * b : op === '/' ? a / b : a % b
-  }
+  if (typeof a === 'number' && typeof b === 'number') return op === '*' ? a * b : op === '/' ? a / b : a % b
   if (isDuration(a) && typeof b === 'number' && op !== '%') {
-    const scale = op === '*' ? b : 1 / b
-    return { kind: 'duration', ms: a.ms * scale, months: Math.round(a.months * scale) }
+    const { ms, months } = scaled(a, op === '*' ? b : 1 / b)
+    return { kind: 'duration', ms, months: Math.round(months) }
   }
-  if (isDuration(a) && isDuration(b) && op === '/') {
-    return (durationMs(a) ?? 0) / (durationMs(b) ?? 1)
-  }
-  throw new BasesError(`Cannot use ${op} on ${kindName(a)} and ${kindName(b)}`)
+  if (isDuration(a) && isDuration(b) && op === '/') return (durationMs(a) ?? 0) / (durationMs(b) ?? 1)
+  throw new BasesError(`Cannot use ${op} on ${kindOf(a)} and ${kindOf(b)}`)
 }
-export function kindName(value: Val): string {
-  if (value === null) return 'null'
-  if (typeof value === 'string') return 'string'
-  if (typeof value === 'number') return 'number'
-  if (typeof value === 'boolean') return 'boolean'
-  if (Array.isArray(value)) return 'list'
-  if (value instanceof RegExp) return 'regexp'
-  if (value instanceof FileRef || value instanceof ThisRef) return 'file'
-  if (value instanceof NoteRef || value instanceof TaskRef) return 'object'
-  if (value instanceof Rendered) return value.value.kind
-  if (isDate(value)) return 'date'
-  if (isDuration(value)) return 'duration'
-  if (isLink(value)) return 'link'
-  return 'object'
-}
-export function settled(value: Val): Value {
-  if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) {
-    spend(value.length)
-    return value.map(settled)
-  }
-  if (value instanceof RegExp) return `/${value.source}/${value.flags}`
-  if (value instanceof FileRef || value instanceof ThisRef) return { kind: 'link', target: value.row.path, exact: true }
-  if (value instanceof NoteRef) return value.row.note
-  if (value instanceof TaskRef) return value.row.task ? { text: value.row.task.text } : null
-  if (value instanceof Rendered) return value.value
-  return value
-}
-export const fieldOf = (object: ValueRecord | RenderedValue, name: string): Val =>
-  Object.hasOwn(object, name) ? ((object as ValueRecord)[name] ?? null) : null

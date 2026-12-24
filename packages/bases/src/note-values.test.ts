@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { compile } from './expr/compile'
-import { contextAt, noteRow } from './fixtures/rows'
+import { contextAt, noteRow, worth } from './fixtures/rows'
 import { appliedEdits } from '@orden/markdown/edits'
 import { writeProperty } from '@orden/markdown/property-edits'
 import { listAsWritten, noteValues, scalarValue } from './note-values'
@@ -92,7 +91,7 @@ function inZone(zone: string, run: () => void): void {
 }
 describe('a date written with its offset', () => {
   const at = contextAt({ today: '2026-11-15', now: '2026-11-15T09:00:00' })
-  const said = (row: ReturnType<typeof noteRow>, expression: string) => compile(expression).evaluate(row, at, {})
+  const said = (row: ReturnType<typeof noteRow>, expression: string) => worth(expression, row, at)
   test('is the moment it names, on the clock of whoever reads it', () => {
     inZone('America/Los_Angeles', () => {
       const row = noteRow('Clips/Page.md', '---\nclipped: 2026-11-15T17:00:00.000Z\n---\n')
@@ -134,7 +133,7 @@ describe('a date written with its offset', () => {
         now: '2026-03-11T01:30:00',
         zone: 'Asia/Tokyo',
       })
-      const there = (expression: string) => compile(expression).evaluate(row, tokyo, {})
+      const there = (expression: string) => worth(expression, row, tokyo)
       expect(there('leaves.date() == date("2026-03-11")')).toBe(true)
       expect(there('leaves.hour')).toBe(2)
       expect(there('leaves > lands')).toBe(true)
