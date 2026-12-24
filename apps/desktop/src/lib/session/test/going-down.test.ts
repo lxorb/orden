@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
+import { recorded } from '../../platform/src/api'
 import { type Draft, loadSlots, loadUnwritten, loadWritten } from '../src/api'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -61,7 +62,7 @@ test('a stop between any two steps of typing, recording and saving leaves the la
       const least = Math.max(now.stood, now.file)
       expect(texts.slice(least, now.typed + 1), run.join(' ')).toContain(back[0])
     }
-    await (await leftSession(key)).taken()
+    await (await leftSession(key)).taken(await recorded())
     localStorage.removeItem(key)
   }
 })

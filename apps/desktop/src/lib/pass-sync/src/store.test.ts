@@ -92,7 +92,7 @@ describe('setting up and unlocking', () => {
       this: IDBObjectStore,
       ...row
     ) {
-      store.lock()
+      if (this.name === 'items') store.lock()
       return put.apply(this, row)
     })
     await store.create(personal(store), login('Mail'))
