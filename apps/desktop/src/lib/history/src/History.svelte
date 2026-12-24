@@ -6,7 +6,7 @@
   import { fade, forReader, LAYER } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
   import type { Tab } from '../../documents/src/api'
-  import { notices, workspace } from '../../workspace/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { versionText } from './versions'
   import { before, type Listed, listedOf, standing } from './updates'
   import { marked, type Block } from './marked'
@@ -123,8 +123,7 @@
     const tab = shown?.of
     const text = shown?.text
     if (!text || !tab?.path || !pageLock.editable(tab.note)) return
-    if (await recovery.putBack(text, tab)) open = false
-    else (await notices()).failed.tell('Not done', () => void restore())
+    if (await recovery.putBack(text, tab, () => void restore())) open = false
   }
   function step(event: KeyboardEvent) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
