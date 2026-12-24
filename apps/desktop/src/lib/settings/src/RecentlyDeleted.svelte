@@ -289,8 +289,6 @@
   .row .name {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    min-width: 0;
   }
   .title {
     overflow: hidden;
@@ -301,9 +299,8 @@
     display: flex;
     flex-wrap: wrap;
     column-gap: var(--space-3);
-    font-size: var(--text-xs);
+    margin-block-start: 2px;
     font-weight: 400;
-    color: var(--muted);
   }
   .where {
     color: var(--muted-strong);

@@ -30,6 +30,7 @@
     SearchField,
     Segmented,
     Select,
+    Setting,
     Swatches,
     Switch,
   } from '../../ui-controls/src/api'
@@ -421,7 +422,7 @@
         {#if hit.kind === 'field'}
           {@render row(hit.field, hit.pane.label)}
         {:else if hit.kind === 'place'}
-          <button class="orden-setting setting" onclick={() => goTo(hit.section, hit.label)}>
+          <button class="orden-setting" onclick={() => goTo(hit.section, hit.label)}>
             <span class="name">{hit.label}<small>{titleOf(hit.section)}</small></span>
             <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
           </button>
@@ -434,16 +435,10 @@
   {@render asker()}
 {/snippet}
 
-{#snippet named(field: Pick<Field, 'label' | 'hint' | 'icon'>, where?: string)}
+{#snippet glyph(field: Field)}
   {#if field.icon}
-    <span class="glyph" aria-hidden="true"><Icon icon={null} fallback={field.icon} /></span>
+    <span class="drawn" aria-hidden="true"><Icon icon={null} fallback={field.icon} /></span>
   {/if}
-  <span class="name">
-    <span class="what"
-      >{field.label}{#if field.hint}<Hint text={field.hint} />{/if}</span
-    >
-    {#if where}<small>{where}</small>{/if}
-  </span>
 {/snippet}
 
 {#snippet radios(
@@ -487,20 +482,20 @@
   {#if field.kind === 'value' && field.button}
     <EditRow label={field.label} value={field.get()} word={field.does} onedit={() => field.press()} />
   {:else}
-    {@const press = pressOf(field)}
-    <svelte:element
-      this={field.kind === 'text' && !field.font ? 'label' : 'div'}
-      role={field.kind === 'text' && !field.font ? undefined : 'presentation'}
-      class="orden-setting setting"
-      class:pressable={press}
-      class:sliding={field.kind === 'slider'}
+    {#snippet mark()}{@render glyph(field)}{/snippet}
+    <Setting
+      as={field.kind === 'text' && !field.font ? 'label' : 'div'}
+      class={field.kind === 'slider' ? 'sliding' : undefined}
       title={field.kind === 'value' ? field.does : undefined}
+      label={field.label}
+      hint={field.hint}
+      note={where}
+      {mark}
+      onpress={pressOf(field)}
       {@attach offer(field)}
-      onclick={press}
     >
-      {@render named(field, where)}
       {@render control(field, where)}
-    </svelte:element>
+    </Setting>
   {/if}
 {/snippet}
 
@@ -629,10 +624,7 @@
 {/snippet}
 
 {#snippet defaultBrowser()}
-  <div class="orden-setting setting">
-    {@render named({ label: 'Default browser' })}
-    <DefaultBrowser />
-  </div>
+  <Setting label="Default browser"><DefaultBrowser /></Setting>
 {/snippet}
 
 {#snippet parts(section: SettingsSectionId)}
@@ -777,11 +769,11 @@
       <h3>Conflicts</h3>
       <div class="card">
         {#each clashes as clash (clash.ids.join(' '))}
-          <div class="orden-setting setting shortcut">
+          <div class="orden-setting shortcut">
             <span class="key held">{shown(clash.key)}</span>
             <span class="name">
               {#each clash.ids as id (id)}
-                <span class="what"
+                <span class="orden-named"
                   >{BY_ID.get(id)?.label() ?? id}
                   <button class="link" onclick={() => rebind.listen(id)}
                     >{rebind.listening === id ? 'Press a key…' : 'Change key'}</button
@@ -798,9 +790,13 @@
           {@const keys = terminalKeys}
           {#each shared as row (row.ids.join(' '))}
             {@const way = keys.wayOf(row)}
-            <div class="orden-setting setting shortcut" {@attach resettable(() => sharedDefault(keys, row))}>
-              <span class="key held">{row.keys}</span>
-              {@render named({ label: row.label })}
+            {#snippet held()}<span class="key held">{row.keys}</span>{/snippet}
+            <Setting
+              class="shortcut"
+              label={row.label}
+              mark={held}
+              {@attach resettable(() => sharedDefault(keys, row))}
+            >
               <Segmented
                 label={row.keys}
                 options={OWNERS.map(([value, label]) => ({
@@ -813,16 +809,15 @@
                 onpick={(value: 'app' | 'shell') => keys.give(row, value)}
               />
               {@render revert(row.locked || way === row.initial, () => keys.give(row, null))}
-            </div>
+            </Setting>
           {/each}
-          <div class="orden-setting setting">
-            {@render named({ label: 'Ask the first time' })}
+          <Setting label="Ask the first time">
             <Switch
               on={keys.asksFirst()}
               label="Ask the first time"
               onchange={(on: boolean) => keys.setAsksFirst(on)}
             />
-          </div>
+          </Setting>
         {/if}
       </div>
     </section>
@@ -855,13 +850,13 @@
               accelerator(key, shortcuts.platform) !== null,
             )}
             <div
-              class="orden-setting setting shortcut"
+              class="orden-setting shortcut"
               {@attach resettable(() =>
                 entry.scope === 'fixed' ? null : defaultOf(shortcutField(entry), () => rebind.reset(entry.id)),
               )}
             >
               <span class="name">
-                <span class="what"
+                <span class="orden-named"
                   >{entry.label()}{#if entry.why}<Hint text={entry.why()} />{/if}</span
                 >
                 {#if entry.alias}<small>Second key</small>{/if}
@@ -906,10 +901,7 @@
 {/snippet}
 
 {#snippet themeTools()}
-  <div class="orden-setting setting">
-    <span class="name">Themes</span>
-    <button class="orden-chip" onclick={() => store.show()}>Browse</button>
-  </div>
+  <Setting label="Themes"><button class="orden-chip" onclick={() => store.show()}>Browse</button></Setting>
 {/snippet}
 
 <style>
@@ -969,10 +961,6 @@
   }
   .item.is-on .glyph {
     color: var(--accent);
-  }
-  .setting .name .what,
-  .setting .value {
-    unicode-bidi: isolate;
   }
   .item .glyph {
     fill: none;
@@ -1077,7 +1065,7 @@
   .sheet:not(.phone) .pane :global(.card .orden-setting > .name small) {
     font-weight: 400;
   }
-  .sheet:not(.phone) .setting .value.said {
+  .sheet:not(.phone) .value.said {
     font-family: var(--font-ui);
   }
   .sheet:not(.phone) .card > .stack {
@@ -1218,7 +1206,7 @@
     gap: var(--space-2);
     width: 100%;
   }
-  .setting .glyph {
+  .drawn {
     flex: none;
     width: var(--icon-md);
     height: var(--icon-md);
@@ -1227,24 +1215,8 @@
     stroke: currentColor;
     stroke-width: 1.6;
   }
-  .setting .name {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-  .setting .name .what {
-    display: block;
-  }
-  .setting .name small {
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
-  .setting :global(.orden-segmented) {
-    flex: none;
-    min-width: min(var(--setting-value), 100%);
-  }
-  .setting .value {
+  .value {
+    unicode-bidi: isolate;
     flex: none;
     width: 4.5rem;
     text-align: end;
@@ -1252,7 +1224,7 @@
     font-size: var(--text-xs);
     color: var(--muted);
   }
-  .setting .value.said {
+  .value.said {
     width: auto;
     font-size: var(--text-sm);
     color: var(--muted-strong);
@@ -1266,19 +1238,11 @@
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  .setting .chevron {
     width: 14px;
     height: 14px;
   }
-  @media (hover: hover) {
-    button.setting:hover,
-    .setting.pressable:hover {
-      color: var(--text-strong);
-    }
-  }
-  button.setting:focus-visible,
-  .setting .value.said:focus-visible {
+  .value.said:focus-visible,
+  button.orden-setting:focus-visible {
     outline-offset: 2px;
     border-radius: var(--radius-sm);
   }
@@ -1287,7 +1251,7 @@
     background: var(--accent-soft);
     box-shadow: 0 0 0 var(--space-2) var(--accent-soft);
   }
-  .setting.shortcut {
+  .pane :global(.shortcut) {
     gap: var(--space-2);
   }
   .shortcut-list {
@@ -1371,10 +1335,10 @@
     padding-inline-start: 0;
     text-align: start;
   }
-  .conflicts .setting.shortcut {
+  .conflicts :global(.shortcut) {
     gap: var(--space-3);
   }
-  .setting .name .link {
+  .name .link {
     padding: 0;
     border: none;
     background: none;
@@ -1386,13 +1350,13 @@
     margin-inline-start: var(--space-2);
     font-size: var(--text-xs);
   }
-  .setting .name small.reach {
-    overflow-wrap: anywhere;
+  .orden-named + .orden-named {
+    margin-block-start: 1px;
   }
-  .setting .name small.caution {
+  small.caution {
     color: var(--muted-strong);
   }
-  .setting .name small.warn {
+  small.warn {
     color: var(--danger);
   }
   .slider {
@@ -1604,7 +1568,7 @@
     .pane
     :global(.card :is(.orden-setting, .orden-action) + :is(.orden-setting, .orden-action)::before),
   .sheet.phone :global(.orden-setting + :is(.orden-setting, .orden-action)::before),
-  .sheet.phone :global(.orden-action + :is(.setting, .orden-action)::before),
+  .sheet.phone :global(.orden-action + :is(.orden-setting, .orden-action)::before),
   .sheet.phone .item + .item::before {
     content: '';
     position: absolute;
@@ -1619,11 +1583,11 @@
   .sheet.phone :global(button.orden-setting:focus-visible) {
     border-radius: 0;
   }
-  .sheet.phone .setting.sliding {
+  .sheet.phone :global(.sliding) {
     flex-wrap: wrap;
     padding-bottom: 6px;
   }
-  .sheet.phone .setting .value {
+  .sheet.phone .value {
     width: auto;
     font-size: var(--text-base);
   }
