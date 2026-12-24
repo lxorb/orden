@@ -29,6 +29,7 @@ use tauri_utils::{
 use url::Url;
 
 use crate::cef_impl::{client as browser_client, cookie, request_context, request_handler};
+use crate::listeners::{Listener, Listeners};
 use crate::runtime::{CefRuntime, Message, RuntimeContext, WinitCefApp};
 use crate::window::AppWindow;
 
@@ -304,8 +305,6 @@ pub enum DevToolsProtocol {
   },
 }
 
-pub(crate) type DevToolsProtocolHandler = dyn Fn(DevToolsProtocol) + Send + Sync;
-
 /// A family of Chrome commands the runtime swallows in an application window.
 ///
 /// A Chrome style browser keeps its whole accelerator table live even when it is hosted
@@ -448,11 +447,9 @@ impl ConsoleMessage {
     }
   }
 }
-pub(crate) type WebviewEventHandler = Box<dyn Fn(&WebviewEvent) + Send>;
-pub(crate) type WebviewEventListeners = Arc<Mutex<HashMap<WebviewEventId, WebviewEventHandler>>>;
 
 pub(crate) enum WebviewMessage {
-  AddEventListener(WebviewEventId, Box<dyn Fn(&WebviewEvent) + Send>),
+  AddEventListener(Listener<WebviewEvent>),
   EvaluateScript(String),
   EvaluateScriptWithCallback(String, Box<dyn Fn(String) + Send + 'static>),
   Navigate(Url),
@@ -490,7 +487,7 @@ pub(crate) enum WebviewMessage {
   #[cfg(any(debug_assertions, feature = "devtools"))]
   IsDevToolsOpen(Sender<bool>),
   SendDevToolsMessage(Vec<u8>, Sender<Result<()>>),
-  OnDevToolsProtocol(Arc<DevToolsProtocolHandler>, Sender<Result<()>>),
+  OnDevToolsProtocol(Listener<DevToolsProtocol>, Sender<Result<()>>),
 }
 
 /// A webview's bounds expressed as a fraction of its parent window, used to
@@ -524,13 +521,13 @@ pub(crate) struct AppWebview {
   pub(crate) dialogs: crate::dialog::DialogState,
   pub(crate) host: cef::BrowserHost,
   pub(crate) uri_scheme_protocols: Arc<HashMap<String, Arc<Box<UriSchemeProtocolHandler>>>>,
-  pub(crate) devtools_protocol_handlers: Arc<Mutex<Vec<Arc<DevToolsProtocolHandler>>>>,
+  pub(crate) devtools_protocol_handlers: Listeners<DevToolsProtocol>,
   /// Keeps the DevTools message observer registered. Dropping this unregisters the observer.
   pub(crate) devtools_observer_registration: Arc<Mutex<Option<cef::Registration>>>,
   /// Whether a DevTools window may be opened for this webview. The DevTools *protocol*
   /// stays available either way — the runtime's own startup rides on it.
   pub(crate) devtools_enabled: bool,
-  pub(crate) listeners: WebviewEventListeners,
+  pub(crate) listeners: Listeners<WebviewEvent>,
   pub(crate) bounds_rate: Option<BoundsRate>,
   pub(crate) offscreen: Option<crate::OffscreenView>,
   shown: Arc<AtomicBool>,
@@ -1025,8 +1022,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         // network activity and its dialog messages with no browser identity to
         // separate them, and a popup navigates wherever its own content goes —
         // an SSO or OAuth window is the standing case.
-        let devtools_protocol_handlers: Arc<Mutex<Vec<Arc<DevToolsProtocolHandler>>>> =
-          Arc::default();
+        let devtools_protocol_handlers = Listeners::default();
         let pending_initial_loads: PendingInitialLoads = Arc::new(Mutex::new(HashMap::new()));
         let devtools_observer_registration = Arc::new(Mutex::new(add_dev_tools_observer(
           &browser,
@@ -1356,9 +1352,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         unreachable!("window-dependent message routed to window-independent handler")
       }
       WebviewMessage::Print => child.host.print(),
-      WebviewMessage::AddEventListener(event_id, handler) => {
-        child.listeners.lock().unwrap().insert(event_id, handler);
-      }
+      WebviewMessage::AddEventListener(listener) => child.listeners.add(listener),
       WebviewMessage::Show => child.set_visible(true),
       WebviewMessage::Hide => child.set_visible(false),
       WebviewMessage::SetZoom(scale_factor) => {
@@ -1437,11 +1431,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         });
       }
       WebviewMessage::OnDevToolsProtocol(handler, tx) => {
-        child
-          .devtools_protocol_handlers
-          .lock()
-          .unwrap()
-          .push(handler);
+        child.devtools_protocol_handlers.add(handler);
 
         let needs_devtools_observer = child
           .devtools_observer_registration
@@ -1736,8 +1726,7 @@ impl<T: UserEvent> CefWebviewDispatcher<T> {
     f: F,
   ) -> Result<()> {
     let (tx, rx) = mpsc::channel();
-    let handler =
-      Arc::new(move |protocol: DevToolsProtocol| f(protocol)) as Arc<DevToolsProtocolHandler>;
+    let handler = Box::new(move |protocol: &DevToolsProtocol| f(protocol.clone()));
     let window_id = self.current_window();
     self.context.ask(
       Message::Webview {
@@ -1866,7 +1855,7 @@ impl<T: UserEvent> WebviewDispatch<T> for CefWebviewDispatcher<T> {
     let _ = self.context.send_message(Message::Webview {
       window_id: self.current_window(),
       webview_id: self.webview_id,
-      message: WebviewMessage::AddEventListener(id, Box::new(f)),
+      message: WebviewMessage::AddEventListener(Box::new(f)),
     });
     id
   }
@@ -2246,7 +2235,7 @@ pub(crate) type PendingInitialLoads = Arc<Mutex<HashMap<i32, (Browser, String)>>
 
 cef::wrap_dev_tools_message_observer! {
   struct TauriDevToolsProtocolObserver {
-    handlers: Arc<Mutex<Vec<Arc<DevToolsProtocolHandler>>>>,
+    handlers: Listeners<DevToolsProtocol>,
     pending_initial_loads: PendingInitialLoads,
     dialogs: crate::dialog::DialogState,
     page_end: request_handler::PageEnd,
@@ -2259,12 +2248,7 @@ cef::wrap_dev_tools_message_observer! {
       message: Option<&[u8]>,
     ) -> std::os::raw::c_int {
       if let Some(message) = message {
-        let protocol = DevToolsProtocol::Message(message.to_vec());
-        if let Ok(handlers) = self.handlers.lock() {
-          for handler in handlers.iter() {
-            handler(protocol.clone());
-          }
-        }
+        self.handlers.tell(&DevToolsProtocol::Message(message.to_vec()));
       }
       0
     }
@@ -2287,16 +2271,11 @@ cef::wrap_dev_tools_message_observer! {
         post_load_initial_url(browser, initial_url);
       }
 
-      let protocol = DevToolsProtocol::MethodResult {
+      self.handlers.tell(&DevToolsProtocol::MethodResult {
         message_id,
         success: success != 0,
         result: result.map(|r| r.to_vec()).unwrap_or_default(),
-      };
-      if let Ok(handlers) = self.handlers.lock() {
-        for handler in handlers.iter() {
-          handler(protocol.clone());
-        }
-      }
+      });
     }
 
     fn on_dev_tools_event(
@@ -2312,15 +2291,10 @@ cef::wrap_dev_tools_message_observer! {
           self.dialogs.on_event(&method, params);
         }
       }
-      let protocol = DevToolsProtocol::Event {
+      self.handlers.tell(&DevToolsProtocol::Event {
         method: method.map(|m| format!("{m}")).unwrap_or_default(),
         params: params.map(|p| p.to_vec()).unwrap_or_default(),
-      };
-      if let Ok(handlers) = self.handlers.lock() {
-        for handler in handlers.iter() {
-          handler(protocol.clone());
-        }
-      }
+      });
     }
   }
 }
@@ -2364,8 +2338,9 @@ pub(crate) fn evaluate(
     registration.clone(),
   );
 
-  if let Some(observer_registration) = host.add_dev_tools_message_observer(Some(&mut observer)) {
-    *registration.lock().unwrap() = Some(observer_registration);
+  let observed = host.add_dev_tools_message_observer(Some(&mut observer));
+  let asked = observed.is_some_and(|observed| {
+    *registration.lock().unwrap() = Some(observed);
 
     let message = serde_json::json!({
       "id": message_id,
@@ -2378,14 +2353,14 @@ pub(crate) fn evaluate(
     })
     .to_string();
 
-    if host.send_dev_tools_message(Some(message.as_bytes())) != 1 {
-      let _ = registration.lock().unwrap().take();
-      if let Some(callback) = callback.lock().unwrap().take() {
-        callback(String::new());
-      }
+    host.send_dev_tools_message(Some(message.as_bytes())) == 1
+  });
+  if !asked {
+    let _ = registration.lock().unwrap().take();
+    let unanswered = callback.lock().unwrap().take();
+    if let Some(callback) = unanswered {
+      callback(String::new());
     }
-  } else if let Some(callback) = callback.lock().unwrap().take() {
-    callback(String::new());
   }
 }
 
@@ -2516,7 +2491,7 @@ wrap_task! {
 
 pub(crate) fn add_dev_tools_observer(
   browser: &Browser,
-  handlers: Arc<Mutex<Vec<Arc<DevToolsProtocolHandler>>>>,
+  handlers: Listeners<DevToolsProtocol>,
   pending_initial_loads: PendingInitialLoads,
   dialogs: crate::dialog::DialogState,
   page_end: request_handler::PageEnd,
