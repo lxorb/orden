@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Sort } from '@orden/bases'
   import { Select } from '../../ui-controls/src/api'
-  import { knownProperties } from './columns'
   import { edited, setGroup, setSort, setViewOrden } from './edit'
   import type { Kit } from './kit'
   import { propertyChoices } from './words'
@@ -11,9 +10,7 @@
   const { kit, part }: { kit: Kit; part: 'sort' | 'group' } = $props()
   const live = $derived(kit.live)
   const view = $derived(live.view)
-  const kinds = $derived(view?.orden.rows ?? 'notes')
-  const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
-  const options = (now?: string) => propertyChoices(live.base, properties, now)
+  const options = (now?: string) => propertyChoices(live.base, live.properties, now)
   const NONE = ''
   const direction = (sort: Sort): Sort => ({
     ...sort,
@@ -53,7 +50,8 @@
   {/each}
   <Adder
     label="Add a sort"
-    onclick={() => kit.change(setSort, (now) => [...now, { property: properties[0] ?? 'file.name', direction: 'ASC' }])}
+    onclick={() =>
+      kit.change(setSort, (now) => [...now, { property: live.properties[0] ?? 'file.name', direction: 'ASC' }])}
   />
 {:else}
   {@const group = view?.groupBy}

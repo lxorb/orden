@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Row, type Value, cellValue, onClock, rewritten } from '@orden/bases'
+  import { type Row, type Value, onClock, rewritten } from '@orden/bases'
   import { tick } from 'svelte'
   import type { Property } from '@orden/markdown/properties'
   import { typedItem } from '@orden/markdown/property-edits'
@@ -29,10 +29,7 @@
     editing: boolean
     onstop: () => void
   } = $props()
-  const value = $derived.by((): Value => {
-    const base = kit.live.base
-    return base ? cellValue(base, property, row, kit.live.context) : null
-  })
+  const value = $derived(kit.live.value(row, property))
   const shown = $derived(valueText(value, kit.live.today))
   const styled = $derived(kit.live.base ? formatted(value, formatOf(kit.live.base, property)) : null)
   const members = $derived(Array.isArray(value) ? value : value === null || value === '' ? [] : [value])
