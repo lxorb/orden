@@ -59,18 +59,14 @@ export interface PagesOut {
   scheme?: 'light' | 'dark' | 'app'
   reach: Reach
 }
+const placeOf = ({ path, root, shared = null }: PagesOut) => ({ note: path, root, shared })
 const allCards = (canvas: Canvas): CanvasNode[] => [
   ...new Set(pagesOf(canvas).flatMap((page) => cardsOn(canvas, page))),
 ]
 async function facedOf(out: PagesOut): Promise<PagesOut> {
   if (out.faces) return out
   await linkHostsRead(allCards(out.canvas))
-  const faces = await pdfFaces(
-    allCards(out.canvas),
-    { note: out.path, root: out.root, shared: out.shared ?? null },
-    out.reach,
-  )
-  return { ...out, faces }
+  return { ...out, faces: await pdfFaces(allCards(out.canvas), placeOf(out), out.reach) }
 }
 export async function laidOf(given: PagesOut): Promise<PagesOut> {
   const out = await facedOf(given)
@@ -84,25 +80,9 @@ export async function laidOf(given: PagesOut): Promise<PagesOut> {
   return { ...out, laid }
 }
 export const pagesOutOf = (
-  open: {
-    text: string
-    name: string
-    path: string | null
-    root: string | null
-    shared?: string | null
-    trusted?: boolean
-  },
+  { text, ...open }: Pick<PagesOut, 'name' | 'path' | 'root' | 'shared' | 'trusted'> & { text: string },
   reach: Reach,
-): PagesOut => ({
-  reach,
-  canvas: readCanvas(open.text),
-  palette: paletteOf('light'),
-  path: open.path,
-  root: open.root,
-  shared: open.shared ?? null,
-  name: open.name,
-  trusted: open.trusted ?? false,
-})
+): PagesOut => ({ ...open, reach, canvas: readCanvas(text), palette: paletteOf('light') })
 const stem = (name: string): string => stemOf(name) || 'Pages'
 const cardsOn = (canvas: Canvas, page: PageNode): CanvasNode[] =>
   canvas.nodes.filter((node) => node.type !== 'page' && overlaps(node, page))
@@ -127,7 +107,11 @@ function sheetsOf(pages: readonly PageNode[]): PageNode[] {
   })
 }
 type Bar = readonly [left: number, top: number, width: number, height: number]
-function rulingOf({ width, pattern, spacing }: PageNode): { size: Size; bars: Bar[] } | null {
+interface Ruling {
+  size: Size
+  bars: Bar[]
+}
+function rulingOf({ width, pattern, spacing }: PageNode): Ruling | null {
   const step = rulingStep(pattern, spacing)
   const size = { width: step, height: step }
   switch (pattern) {
@@ -196,17 +180,13 @@ export function pageSvg(
 }
 async function paperAt(out: PagesOut, page: PageNode) {
   if (!page.file || page.page === undefined) return null
-  const at = { file: page.file, note: out.path, root: out.root, shared: out.shared ?? null }
+  const at = { file: page.file, ...placeOf(out) }
   if (!(await paperInReach(at, out.reach))) return null
   if (await paperIsLocked(at)) {
     saidLocked()
     return null
   }
   return { at, number: page.page }
-}
-async function paperBehind(out: PagesOut, page: PageNode): Promise<string | null> {
-  const paper = await paperAt(out, page)
-  return paper ? paperPicture(paper.at, paper.number) : null
 }
 async function zipped(
   out: PagesOut,
@@ -227,9 +207,11 @@ async function zipped(
 }
 export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | undefined) {
   const out = await facedOf(given)
-  return zipped(out, 'svg', answer, async (page, number) =>
-    inlinedSvg(pageSvg(out, page, number, false, await paperBehind(out, page)), out.reach),
-  )
+  return zipped(out, 'svg', answer, async (page, number) => {
+    const paper = await paperAt(out, page)
+    const under = paper && (await paperPicture(paper.at, paper.number))
+    return inlinedSvg(pageSvg(out, page, number, false, under), out.reach)
+  })
 }
 async function sheetPng(out: PagesOut, page: PageNode, number: number): Promise<Uint8Array | null> {
   const paper = await paperAt(out, page)
@@ -260,8 +242,7 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
   const { BlendMode, degrees, PDFDocument } = lib
   const papers = new Set(pages.map((page) => page.file).filter((one): one is string => !!one))
   const source = papers.size === 1 ? [...papers][0] : null
-  const at = source ? { file: source, note: out.path, root: out.root, shared: out.shared ?? null } : null
-  const bytes = at && (await paperBytesOf(at, out.reach))
+  const bytes = source ? await paperBytesOf({ file: source, ...placeOf(out) }, out.reach) : null
   const opened = bytes ? await PDFDocument.load(bytes, { ignoreEncryption: true }) : null
   if (opened?.isEncrypted) {
     saidLocked()
@@ -286,24 +267,20 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
     const scale = (turn % 180 ? box.height : box.width) / page.width
     const x = box.x + (turn >= 180 ? box.width : 0)
     const y = box.y + (turn === 0 || turn === 270 ? box.height : 0)
-    const ruled = from === null && page.pattern !== 'blank'
+    const ruling = from === null ? rulingOf(page) : null
     const cards = cardsOn(out.canvas, page)
     const pictures: (Placed | null)[] = []
     for (const card of cards) pictures.push(await cardPdf(doc, card, out, palette, glyphs))
-    if (ruled || cards.length) {
+    if (ruling || cards.length) {
+      const matrix = turned(scale, turn, x, y)
       sheet.pushOperators(
         lib.pushGraphicsState(),
-        lib.translate(x, y),
-        lib.rotateDegrees(turn),
-        lib.scale(scale, scale),
+        lib.concatTransformationMatrix(...matrix),
         lib.rectangle(0, -page.height, page.width, page.height),
         lib.clip(),
         lib.endPath(),
       )
-      if (ruled) {
-        const place = placeOf(scale, turn, x, y)
-        sheet.pushOperators(...rulingPdf(lib, doc, sheet, page, palette, place))
-      }
+      if (ruling) sheet.pushOperators(...rulingPdf(lib, doc, sheet, page, ruling, palette, matrix))
       for (const [index, card] of cards.entries()) {
         const placed = pictures[index]
         if (placed) {
@@ -350,7 +327,7 @@ type PdfLib = typeof import('pdf-lib')
 type Sheet = import('pdf-lib').PDFPage
 type Font = import('pdf-lib').PDFFont
 type Six = [number, number, number, number, number, number]
-function placeOf(scale: number, turn: number, x: number, y: number): Six {
+function turned(scale: number, turn: number, x: number, y: number): Six {
   const cos = Math.round(Math.cos((turn * Math.PI) / 180))
   const sin = Math.round(Math.sin((turn * Math.PI) / 180))
   return [scale * cos, scale * sin, -scale * sin, scale * cos, x, y]
@@ -360,11 +337,10 @@ function rulingPdf(
   doc: import('pdf-lib').PDFDocument,
   sheet: Sheet,
   page: PageNode,
+  ruling: Ruling,
   palette: Palette,
-  place: Six,
+  matrix: Six,
 ): import('pdf-lib').PDFOperator[] {
-  const ruling = rulingOf(page)
-  if (!ruling) return []
   const { width, height } = ruling.size
   const bars = ruling.bars.map(([left, top, w, h]) => `${left} ${-(top + h)} ${w} ${h} re`)
   const colour = hexOf(palette.dot ?? '')
@@ -377,7 +353,7 @@ function rulingPdf(
       BBox: [0, -height, width, 0],
       XStep: width,
       YStep: height,
-      Matrix: place,
+      Matrix: matrix,
       Resources: {},
     }),
   )
