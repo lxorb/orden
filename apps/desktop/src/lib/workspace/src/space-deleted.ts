@@ -1,4 +1,4 @@
-import { isRecord, Kept, readDisk, samePath, UNLESS_EMPTY } from '../../platform/src/api'
+import { isRecord, Kept, MOST_GONE, readDisk, samePath, UNLESS_EMPTY } from '../../platform/src/api'
 
 interface Deleted {
   root: string
@@ -15,7 +15,10 @@ function deletedIn(saved: unknown): readonly Deleted[] {
 const deleted = new Kept('orden:spaces-deleted', deletedIn, { form: UNLESS_EMPTY })
 export function spaceDeleted(root: string, back?: string): void {
   deleted.change((all) =>
-    [{ root, ...(back === undefined ? {} : { back }) }, ...all.filter((one) => !samePath(one.root, root))].slice(0, 64),
+    [{ root, ...(back === undefined ? {} : { back }) }, ...all.filter((one) => !samePath(one.root, root))].slice(
+      0,
+      MOST_GONE,
+    ),
   )
 }
 export async function undeleted<T extends { path: string }>(

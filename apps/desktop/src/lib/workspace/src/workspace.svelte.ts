@@ -40,6 +40,7 @@ import { fileAddress, openerFor, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
 import {
   GONE_KEY,
+  MOST_GONE,
   SPACES_KEY,
   spacesFrom,
   kindOnDisk,
@@ -385,7 +386,7 @@ class Workspace {
     this.sharedSpaces.change(make)
     this.scheduleSession()
     const left = before.filter((one) => !this.heldSpaces.some((kept) => kept.id === one.id))
-    if (left.length) amend(GONE_KEY, (was) => [...left, ...spacesFrom(was())].slice(0, 64))
+    if (left.length) amend(GONE_KEY, (was) => [...left, ...spacesFrom(was())].slice(0, MOST_GONE))
   }
   formerId(root: string): string | null {
     const was = spacesFrom(stored(GONE_KEY)).find((one) => samePath(one.root, root))

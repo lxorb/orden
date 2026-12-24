@@ -129,6 +129,7 @@ export const insideItsSpace = (path: string): boolean =>
   !/\p{Cc}/u.test(path) &&
   !path.split('/').includes('..')
 const cut = (path: string) => Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+export const placed = (path: string) => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path)
 export const folderOf = (path: string) => path.slice(0, Math.max(0, cut(path)))
 export const nameOf = (path: string) => path.slice(cut(path) + 1)
 export const noteName = (relative: string) => nameOf(relative).replace(MARKDOWN, '')
@@ -180,6 +181,7 @@ interface Listed {
 }
 export const SPACES_KEY = 'orden:spaces'
 export const GONE_KEY = 'orden:spaces-gone'
+export const MOST_GONE = 64
 export function spacesFrom(saved: unknown): Listed[] {
   if (!Array.isArray(saved)) return []
   const out: Listed[] = []
