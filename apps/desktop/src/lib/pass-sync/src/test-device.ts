@@ -111,8 +111,8 @@ export class TestDevice {
     await this.write({ keyring: { keyring: made.keyring, rev: 1, pending: true } })
     return await this.makeVault(name)
   }
-  async makeVault(name: string): Promise<string> {
-    const row = await newVaultRow(this.mustHold().opened, { name })
+  async makeVault(name: string, id?: string): Promise<string> {
+    const row = await newVaultRow(this.mustHold().opened, { name }, id)
     await this.write({ vaults: [row] })
     return row.id
   }

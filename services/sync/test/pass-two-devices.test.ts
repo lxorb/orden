@@ -7,6 +7,7 @@ import { signIn, type TestEnv, testEnv } from './harness'
 
 const FAST = { m: 64, t: 1, p: 1 }
 const PASSWORD = 'correct horse battery staple'
+const FIRST_ID = '00000000-0000-4000-8000-000000000000'
 interface KeyringRow {
   keyring: Keyring
   rev: number
@@ -25,7 +26,7 @@ interface Device {
   vaults: Vault[]
   world(api: unknown, account: string, email: string): unknown
   setup(password: string, name?: string): Promise<string>
-  makeVault(name: string): Promise<string>
+  makeVault(name: string, id?: string): Promise<string>
   unlock(password: string): Promise<boolean>
   lock(): void
   create(vault: string, content: Content): Promise<string>
@@ -282,9 +283,7 @@ describe('Pass on two devices of one account', () => {
   })
   test('meets an edit made while the item left its vault, although the exchange broke off (lxorb/orden-issues#2689)', async () => {
     const { a, b, id } = await twoDevices()
-    const home = a.vaultNamed('Personal').id
-    let work = home
-    while (work >= home) work = await a.makeVault('Work')
+    const work = await a.makeVault('Work', FIRST_ID)
     const third = await a.makeVault('Third')
     await synced(a)
     await synced(b)
