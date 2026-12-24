@@ -1281,6 +1281,31 @@ describe('a delete put back (#1068)', () => {
     expect((await account.view()).entries.map((entry) => entry.id)).toContain(note)
     expect(await textOn(account, note ?? '')).toBe('ship it mk5z')
   })
+  test.each(['Work', 'Idea.md'])(
+    'of %s, which the account never heard of, holds over a pass meanwhile',
+    async (name) => {
+      const here = await device()
+      const path = `${ROOT}/${name}`
+      const make = () => (name === 'Work' ? here.disk.mkdir(path) : here.disk.typed(path, 'ship it mk5z'))
+      await make()
+      const id = await here.engine.created(path, name === 'Work', 'ship it mk5z')
+      await here.disk.remove(path)
+      await here.engine.removed(path, 'undo-1')
+      await make()
+      const { world } = here.engine.core
+      const { digest } = world
+      world.digest = async (text) => {
+        world.digest = digest
+        await here.engine.pass(SPACE)
+        return digest(text)
+      }
+      expect(await here.engine.restored(path, 'undo-1')).toBe(true)
+      await here.engine.pass(SPACE)
+      await here.engine.pass(SPACE)
+      expect((await here.account.view()).entries.map((entry) => entry.id)).toContain(id)
+      expect(here.engine.core.spaces.get(SPACE)?.knownAt(name)?.id).toBe(id)
+    },
+  )
   test('of a note another device brought back meanwhile keeps it where it is, over a later delete', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
