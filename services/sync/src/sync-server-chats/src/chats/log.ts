@@ -22,7 +22,6 @@ import {
   turns,
   type Env,
 } from '../../../sync-server/src/api'
-import { noteUnusedBy } from '../../../sync-server-engine/src/api'
 import {
   admit,
   type Asker,
@@ -36,12 +35,12 @@ import {
   placedEvent,
   RATE,
   withdraw,
-  readMeta,
   ROLE,
-  setMeta,
 } from './placing'
 import { askChat, NO_SUCH_CHAT } from './ask'
-import { dueBy, filesHeldBy, filesOf, heldAs, heldBy, hold, letGo, nextDue, postIn, settle, tryLater } from './held'
+import { dueBy, filesHeldBy, heldAs, heldBy, hold, letGo, nextDue, postIn, settle, tryLater } from './held'
+import { FLUSH_EVERY, flushSoon, readMeta, setMeta } from './meta'
+import { filesOf, filesOwed, tellFiles } from './owed'
 import { pushPost } from './push'
 import { blockedBy, blockersOf, hubIdOf, reachByToken, type Reacher, reaching } from './reach'
 import { SCHEMA } from './schema'
@@ -83,7 +82,7 @@ interface OwedPoke extends Record<string, SqlStorageValue> {
 type Verdict = { t: 'placed'; seq: number; at: number } | { t: 'refused'; error: Refusal }
 interface Done {
   answer: Verdict
-  freed?: readonly string[]
+  scheduled?: true
   placed?: Placed
 }
 export interface Candidates {
@@ -99,7 +98,6 @@ export interface Candidates {
 const MOST_MESSAGES = 1000
 const MOST_PAGE_BYTES = 4 * 1024 * 1024
 const MOST_CANDIDATES = 1000
-const FLUSH_EVERY = 1000
 const POKE_EVERY = 2000
 const OWED_POKES = `select p.id, p.mention, coalesce(m.read_seq, 0) as read_seq,
     (select count(*) from mentioned n where n.who = m.who and n.seq > m.read_seq) as mentions
@@ -108,13 +106,6 @@ const OWED_POKES = `select p.id, p.mention, coalesce(m.read_seq, 0) as read_seq,
 const POKED = `update pokes set sent_at = ?, seq = case when at is null then seq end,
     mention = case when at is null then mention else 0 end, at = null
   where id = ?`
-const NAMES_FILE = `select 1 from messages m
-  where m.deleted = 0
-    and (json_extract(m.json, '$.preview.picture') = ?1
-         or exists (select 1 from json_each(m.json, '$.files') f
-                     where json_extract(f.value, '$.hash') = ?1
-                        or json_extract(f.value, '$.preview') = ?1))
-  limit 1`
 function attachedTo(socket: WebSocket): Attached | null {
   const one: unknown = socket.deserializeAttachment()
   if (!isObject(one) || !isWho(one.who) || typeof one.id !== 'string') return null
@@ -198,7 +189,8 @@ export class ChatLog implements DurableObject {
   private async answer(ask: Exclude<ChatAsk, 'erase' | 'open' | 'revoke'>, request: Request): Promise<Response> {
     const headers = request.headers
     if (ask === 'held-files') {
-      return Response.json({ hashes: filesHeldBy(this.sql, headers.get('x-orden-held-by') ?? '') })
+      const held = filesHeldBy(this.sql, headers.get('x-orden-held-by') ?? '')
+      return Response.json({ hashes: [...held, ...filesOwed(this.sql)] })
     }
     await this.askSignIns()
     if (ask === 'profile') {
@@ -392,12 +384,9 @@ export class ChatLog implements DurableObject {
     if (had) return { answer: placedAt(had.seq, had.at) }
     const held = heldAs(sql, event.id)
     if (held) return { answer: placedAt(0, held.send_at) }
-    if (event.kind === 'delete') {
-      const freed = letGo(sql, sender.who, event.target)
-      if (freed) {
-        withdraw(sql, event.target, sender.who)
-        return { answer: placedAt(0, at), freed }
-      }
+    if (event.kind === 'delete' && letGo(sql, sender.who, event.target)) {
+      withdraw(sql, event.target, sender.who)
+      return { answer: placedAt(0, at), scheduled: true }
     }
     if (!paced(sql, sender.who, 'events', EVENTS_A_MINUTE, 60_000, at)) return { answer: refusedAs(RATE) }
     const [people, blockers, holdsFiles] = await Promise.all([
@@ -414,16 +403,13 @@ export class ChatLog implements DurableObject {
       if (refused) return { answer: refusedAs(refused) }
       if (!holdsFiles) return { answer: refusedAs(INVALID) }
       if (event.kind === 'schedule' && event.sendAt > at + FLUSH_EVERY) {
-        return { answer: placedAt(0, event.sendAt), freed: hold(sql, asker, event) }
+        hold(sql, asker, event)
+        return { answer: placedAt(0, event.sendAt), scheduled: true }
       }
       const { logged, effects } = place(sql, now, asker, at)
-      const freed = (now.kind === 'post' ? letGo(sql, sender.who, now.message, now) : null) ?? []
+      if (now.kind === 'post') letGo(sql, sender.who, now.message, now)
       this.noted(logged, effects, blockers, people)
-      return {
-        answer: placedAt(logged.seq, logged.at),
-        freed,
-        placed: { logged, effects, blockers, people },
-      }
+      return { answer: placedAt(logged.seq, logged.at), placed: { logged, effects, blockers, people } }
     })
     if (done.placed) this.spread(done.placed, from)
     return done
@@ -436,15 +422,21 @@ export class ChatLog implements DurableObject {
       (them, socket) => socket !== from && reached.has(them.who) && (them.guest || !hidden.has(them.id)),
     )
   }
-  private async follow(who: Who, { freed, placed }: Done): Promise<void> {
-    if (!freed) return
-    await this.heldNoMore(who, freed)
-    if (placed) await this.after(placed)
-    else this.sayScheduled(who)
+  private async follow(who: Who, { scheduled, placed }: Done): Promise<void> {
+    if (!scheduled && !placed) return
     await this.plan()
+    await this.tellFiles().catch(this.failing('files'))
+    if (scheduled) this.sayScheduled(who)
+    if (placed?.logged.kind === 'post') {
+      this.ctx.waitUntil(this.push(placed.logged, placed.effects, placed.people).catch(this.failing('push')))
+    }
+  }
+  private async tellFiles(): Promise<void> {
+    const chat = this.chatId()
+    if (chat) await tellFiles(this.env, this.sql, chat)
   }
   private noted(logged: Logged, effects: Effects, blockers: ReadonlySet<string>, people: readonly Reacher[]): void {
-    this.flushSoon()
+    flushSoon(this.sql)
     if (logged.kind !== 'post' && logged.kind !== 'delete') return
     if (logged.kind === 'delete') this.callOff(logged.target)
     const called = logged.kind === 'post' ? this.call(logged, effects, blockers, people) : new Set<Who>()
@@ -485,13 +477,6 @@ export class ChatLog implements DurableObject {
     )
     return called
   }
-  private async after({ logged, effects, people }: Placed): Promise<void> {
-    await this.keepFiles(effects, logged.at)
-      .then(() => this.freeFiles(effects))
-      .catch(this.failing('files'))
-    if (logged.kind !== 'post') return
-    this.ctx.waitUntil(this.push(logged, effects, people).catch(this.failing('push')))
-  }
   private async holds(person: Sender, event: Event): Promise<boolean> {
     const post = event.kind === 'schedule' ? event.post : event
     if (post.kind !== 'post' && post.kind !== 'edit') return true
@@ -504,10 +489,6 @@ export class ChatLog implements DurableObject {
       person.id,
     )
     return held.length === hashes.length
-  }
-  private async heldNoMore(who: Who, hashes: readonly string[]): Promise<void> {
-    if (!hashes.length || who.startsWith('guest:')) return
-    await noteUnusedBy(this.env, hubIdOf(who), hashes, Date.now()).run().catch(this.failing('held'))
   }
   private sayScheduled(who: Who): void {
     this.everyone({ t: 'scheduled' }, (them) => them.who === who)
@@ -577,7 +558,7 @@ export class ChatLog implements DurableObject {
         to,
       )
       sql.exec('delete from mentioned where who = ? and seq <= ?', who, Math.min(to, was))
-      this.flushSoon()
+      flushSoon(sql)
       const frame: ServerFrame = { t: 'read', who, seq: to }
       for (const socket of this.ctx.getWebSockets(who)) {
         if (socket !== from && attachedTo(socket)?.hello) say(socket, frame)
@@ -705,12 +686,6 @@ export class ChatLog implements DurableObject {
       return undefined
     }
   }
-  private flushSoon(): void {
-    const sql = this.sql
-    if (readMeta(sql, 'flush_at') !== null) return
-    const last = Number(readMeta(sql, 'flushed_at') ?? 0)
-    setMeta(sql, 'flush_at', String(Math.max(Date.now(), last + FLUSH_EVERY)))
-  }
   private async flush(): Promise<void> {
     const chat = this.chatId()
     const sql = this.sql
@@ -741,6 +716,7 @@ export class ChatLog implements DurableObject {
         ),
     ])
     for (const { who } of dirty) sql.exec('update members set dirty = 0 where who = ? and dirty = 2', who)
+    await this.tellFiles()
     setMeta(sql, 'flush_again', null)
     if (dirty.length === 200) await this.flush()
   }
@@ -750,37 +726,6 @@ export class ChatLog implements DurableObject {
         `select min(cast(value as integer)) as at from meta where key in ('flush_at', 'flush_again')`,
       )
       .one().at
-  }
-  private async keepFiles(effects: Effects, at: number): Promise<void> {
-    const chat = this.chatId()
-    if (!chat || !effects.files.length) return
-    const rows = effects.files.flatMap((file) => [
-      { hash: file.hash, size: file.size, type: file.type, name: file.name },
-      ...(file.preview ? [{ hash: file.preview, size: 0, type: 'image/webp', name: file.name }] : []),
-    ])
-    await this.env.DB.batch(
-      rows.map((one) =>
-        this.env.DB.prepare(
-          `insert into chat_files (chat_id, hash, size, type, name, at) values (?, ?, ?, ?, ?, ?)
-           on conflict(chat_id, hash) do nothing`,
-        ).bind(chat, one.hash, one.size, one.type, one.name, at),
-      ),
-    )
-  }
-  private async freeFiles(effects: Effects): Promise<void> {
-    const chat = this.chatId()
-    if (!chat || !effects.freed.length) return
-    const hashes = effects.freed.flatMap((file) => (file.preview ? [file.hash, file.preview] : [file.hash]))
-    const loose = hashes.filter((hash) => !this.sql.exec(NAMES_FILE, hash).toArray().length)
-    if (!loose.length) return
-    const poster = effects.freedBy
-    await this.env.DB.batch([
-      ...(poster && !poster.startsWith('guest:') ? [noteUnusedBy(this.env, hubIdOf(poster), loose, Date.now())] : []),
-      this.env.DB.prepare('delete from chat_files where chat_id = ? and hash in (select value from json_each(?))').bind(
-        chat,
-        JSON.stringify(loose),
-      ),
-    ])
   }
   private async people(): Promise<Reacher[]> {
     const chat = this.chatId()

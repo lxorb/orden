@@ -1209,7 +1209,7 @@ describe('chats', () => {
       expect(await fetched('reader', chat, picture)).toBe(404)
       expect(filesOf(chat)).toEqual([])
     })
-    test('a file named with folders by an older device, and a preview titled like a path, are kept by their last part (lxorb/orden-issues#2210)', async () => {
+    test('a file named with folders by an older device is kept by its last part, beside a preview titled like a path (lxorb/orden-issues#2210)', async () => {
       const chat = await newChat()
       const hash = await upload('writer', 1, 2, 3, 6)
       const picture = await upload('writer', 7, 7, 7, 6)
@@ -1218,10 +1218,7 @@ describe('chats', () => {
         preview: { url: 'https://example.com', title: 'x/../evil', picture },
       })
       expect(await sent('writer', chat, post)).toMatchObject({ seq: 1 })
-      expect(env.db.prepare('select hash, name from chat_files where chat_id = ? order by name').all(chat)).toEqual([
-        { hash, name: 'b.pdf' },
-        { hash: picture, name: 'evil' },
-      ])
+      expect(filesOf(chat)).toHaveLength(2)
       expect((await messages(chat))[0]?.files.map((one) => one.name)).toEqual(['b.pdf'])
       expect(await sent('writer', chat, post)).toMatchObject({ seq: 1 })
     })
@@ -1265,6 +1262,37 @@ describe('chats', () => {
       expect(await sent(visitor, chat, postOf('hello'))).toMatchObject(placed)
       const theirs = postOf('mine now', { files: [figure(hash)] })
       expect(await sent(visitor, chat, theirs)).toMatchObject({ refused: 'invalid' })
+    })
+    test('open and close with their message also where the database failed at that moment (lxorb/orden-issues#3018)', async () => {
+      const chat = await newChat()
+      const [hash, later] = [await upload('writer', 3, 0, 1, 8), await upload('writer', 8, 1, 0, 3)]
+      const unused = () => env.db.prepare('select hash from unused_blobs').all()
+      const sentWhileAway = async (event: unknown) => {
+        env.justBefore(/insert into chat_files/, () => {
+          throw new Error('the database is away')
+        })
+        expect(await sent('writer', chat, event)).not.toHaveProperty('refused')
+      }
+      const post = postOf('look', { files: [figure(hash)] })
+      await sentWhileAway(post)
+      expect(await fetched('reader', chat, hash)).toBe(404)
+      const asked = { 'x-orden-chat-ask': 'held-files', 'x-orden-chat': chat }
+      const kept = await logs.of(chat).log.fetch(new Request('https://chats.invalid/', { headers: asked }))
+      expect(await kept.json()).toEqual({ hashes: [hash] })
+      await fireAt(202_000, chat)
+      expect(await fetched('reader', chat, hash)).toBe(200)
+      await sentWhileAway(remove(post.message))
+      expect(await fetched('reader', chat, hash)).toBe(200)
+      await fireAt(204_000, chat)
+      expect(await fetched('reader', chat, hash)).toBe(404)
+      expect(unused()).toEqual([{ hash }])
+      const held = postOf('later', { files: [figure(later)] })
+      await send('writer', chat, heldUntil(3_600_000, held))
+      await sentWhileAway(remove(held.message))
+      expect(unused()).toEqual([{ hash }])
+      await fireAt(206_000, chat)
+      expect(unused()).toHaveLength(2)
+      expect(logs.of(chat).state.db.prepare('select * from owed_files').all()).toEqual([])
     })
     describe('that nothing names any more', () => {
       const unused = () => env.db.prepare('select user_id, hash from unused_blobs order by user_id').all()

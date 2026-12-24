@@ -1,5 +1,6 @@
 import type { Event, Post, Who } from '@orden/chats'
 import { eventOf, type Refusal } from '@orden/chats/wire'
+import { filesOf, oweFiles } from './owed'
 import type { Asker } from './placing'
 
 const RETRY_FIRST = 30_000
@@ -13,12 +14,6 @@ export interface HeldRow extends Record<string, SqlStorageValue> {
   send_at: number
   post: string
   refused: string | null
-}
-export function filesOf(post: Pick<Post, 'files' | 'preview'>): string[] {
-  return [
-    ...(post.files ?? []).flatMap((file) => (file.preview ? [file.hash, file.preview] : [file.hash])),
-    ...(post.preview?.picture ? [post.preview.picture] : []),
-  ]
 }
 const filesIn = (row: HeldRow) => filesOf(JSON.parse(row.post) as Post)
 export function postIn(row: HeldRow): Post | null {
@@ -54,15 +49,14 @@ export function heldByOther(sql: SqlStorage, message: string, who: Who): boolean
 export function filesHeldBy(sql: SqlStorage, who: string): string[] {
   return heldBy(sql, who).flatMap(filesIn)
 }
-export function letGo(sql: SqlStorage, who: Who, message: string, still?: Post): string[] | null {
+export function letGo(sql: SqlStorage, who: Who, message: string, still?: Post): boolean {
   const rows = sql.exec<HeldRow>('select * from scheduled where message = ? and author = ?', message, who).toArray()
-  if (!rows.length) return null
   for (const row of rows) drop(sql, row.id)
-  const kept = new Set(still ? filesOf(still) : [])
-  return rows.flatMap(filesIn).filter((hash) => !kept.has(hash))
+  oweFiles(sql, rows.flatMap(filesIn), still ? filesOf(still) : [], who)
+  return rows.length > 0
 }
-export function hold(sql: SqlStorage, asker: Asker, event: Extract<Event, { kind: 'schedule' }>): string[] {
-  const freed = letGo(sql, asker.who, event.post.message, event.post) ?? []
+export function hold(sql: SqlStorage, asker: Asker, event: Extract<Event, { kind: 'schedule' }>): void {
+  letGo(sql, asker.who, event.post.message, event.post)
   keep(sql, {
     id: event.id,
     message: event.post.message,
@@ -72,7 +66,6 @@ export function hold(sql: SqlStorage, asker: Asker, event: Extract<Event, { kind
     post: JSON.stringify(event.post),
     refused: null,
   })
-  return freed
 }
 export function dueBy(sql: SqlStorage, now: number): HeldRow[] {
   return sql

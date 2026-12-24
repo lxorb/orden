@@ -74,6 +74,11 @@ create table if not exists paces (
   count integer not null,
   primary key (who, kind)
 );
+create table if not exists owed_files (
+  n integer primary key,
+  hash text not null,
+  freed_by text
+);
 create table if not exists withdrawn (
   message text not null,
   author text not null,

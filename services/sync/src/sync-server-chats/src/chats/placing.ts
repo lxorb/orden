@@ -1,9 +1,10 @@
 import { apply, chatState, judged, samePost } from '@orden/chats'
-import type { Event, FileRef, Logged, Mention, Message, Meta, Post, Preview, Role, Who } from '@orden/chats'
+import type { Event, Logged, Mention, Message, Meta, Post, Role, Who } from '@orden/chats'
 import { BURST_POSTS, BURST_SECONDS } from '@orden/chats/limits'
-import { fileNameOf } from '@orden/chats/file-name'
 import type { Refusal } from '@orden/chats/wire'
 import { heldByOther } from './held'
+import { setMeta } from './meta'
+import { filesOf, oweFiles } from './owed'
 
 export const INVALID: Refusal = 'invalid'
 export const ROLE: Refusal = 'role'
@@ -16,9 +17,6 @@ export interface Asker {
 export interface Effects {
   called: Mention[]
   answered: Who | null
-  files: FileRef[]
-  freed: FileRef[]
-  freedBy: Who | null
 }
 export interface EventRow extends Record<string, SqlStorageValue> {
   seq: number
@@ -60,17 +58,6 @@ export function metaOf(sql: SqlStorage): Meta {
     posting: kept.get('posting') === 'owner' ? 'owner' : 'writers',
     slowmode: Number(kept.get('slowmode') ?? 0) || 0,
   }
-}
-export function readMeta(sql: SqlStorage, key: string): string | null {
-  return sql.exec<{ value: string | null }>('select value from meta where key = ?', key).toArray()[0]?.value ?? null
-}
-export function setMeta(sql: SqlStorage, key: string, value: string | null): void {
-  sql.exec(
-    `insert into meta (key, value) values (?, ?)
-     on conflict(key) do update set value = excluded.value`,
-    key,
-    value,
-  )
 }
 export function paced(sql: SqlStorage, who: Who, kind: string, most: number, window: number, at: number): boolean {
   const row = sql
@@ -199,6 +186,10 @@ export function place(
         ids.filter((one): one is string => typeof one === 'string'),
       ),
     )
+    const had = filesOf(before ?? {})
+    const has = filesOf(messageIn(sql, ids[0] ?? '') ?? {})
+    oweFiles(sql, has, had, null)
+    oweFiles(sql, had, has, before?.author ?? null)
   }
   const answered =
     event.kind === 'post' && event.parent !== undefined ? (messageIn(sql, event.parent)?.author ?? null) : null
@@ -207,21 +198,8 @@ export function place(
     effects: {
       called: event.kind === 'post' ? (event.mentions ?? []) : [],
       answered: answered === asker.who ? null : answered,
-      files:
-        event.kind === 'post' ? namedBy(event.files, event.preview) : event.kind === 'edit' ? (event.files ?? []) : [],
-      freed: before && !before.deleted && frees(event) ? namedBy(before.files, before.preview) : [],
-      freedBy: before?.author ?? null,
     },
   }
-}
-function namedBy(files: readonly FileRef[] | undefined, preview: Preview | undefined): FileRef[] {
-  const picture = preview?.picture
-  const named = [...(files ?? [])]
-  if (picture) named.push({ hash: picture, name: fileNameOf(preview.title), size: 0, type: 'image/webp' })
-  return named
-}
-function frees(event: Event): boolean {
-  return event.kind === 'delete' || (event.kind === 'edit' && event.files !== undefined)
 }
 function replayed(sql: SqlStorage, ids: readonly string[]): Message[] {
   if (!ids.length) return []
