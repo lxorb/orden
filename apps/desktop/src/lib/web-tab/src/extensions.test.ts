@@ -242,8 +242,7 @@ describe('every answer to an install shows', () => {
 
 test('a button without a popup presses its extension, and opens its options only when nothing there hears it', async () => {
   await extensions.load()
-  const one = readExtension(row({ id: 'a', popup: null }))
-  if (!one) throw new Error('no extension')
+  const one = row({ id: 'a', popup: null })
   asked.length = 0
   presses.push(Promise.resolve(true), Promise.resolve(false), Promise.reject(new Error('it did not start')))
   expect(await extensions.press(one, 't1')).toBeNull()

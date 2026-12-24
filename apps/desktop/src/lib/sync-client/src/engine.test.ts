@@ -1630,7 +1630,7 @@ describe('a move to another space', () => {
     await here.engine.pass(SPACE)
     expect(held(here, WORK)).toEqual(['Old folder', 'Old/New.md note'])
     const doc = await noteOf(here.engine, here.engine.entryAt(`${to}/New.md`)?.id ?? '')
-    expect(doc.text()).toBe('words mk5z')
+    expect(doc?.text()).toBe('words mk5z')
   })
   test('a note that will not read is made in another space without words, to wait for them', async () => {
     const here = await twoSpaces()
