@@ -201,7 +201,42 @@ describe('mergedOn takes nothing from either side', () => {
       '- [ ] milk\n- [ ] potatoes\n- [ ] eggs\n',
       '- [ ] milk potatoes\n- [ ] eggs\n',
       '- [ ] milk\n- [ ] eggs\n',
+      '- [ ] milk\n- [ ] eggs\n',
+    ],
+    [
+      'a task broken in two, and deleted on the other side',
+      '- [ ] call Anna on Monday\n- [ ] eggs\n',
+      '- [ ] call Anna\n- [ ] on Monday\n- [ ] eggs\n',
+      '- [ ] eggs\n',
+      '- [ ] eggs\n',
+    ],
+    [
+      'a task joined to the one before, which the other side deleted, stays a task',
+      '- [ ] milk\n- [ ] potatoes\n- [ ] eggs\n',
       '- [ ] milk potatoes\n- [ ] eggs\n',
+      '- [ ] potatoes\n- [ ] eggs\n',
+      '- [ ] potatoes\n- [ ] eggs\n',
+    ],
+    [
+      'a cut from the middle of one line to the middle of a later one, in which the other side wrote',
+      'We ship after the review.\n\n- milk\n- eggs for the party\n',
+      'We ship for the party\n',
+      'We ship after the review.\n\n- milk\n- eggs soon for the party\n',
+      'We ship soon for the party\n',
+    ],
+    [
+      'a line cut shorter, and deleted on the other side',
+      '- call Anna on Monday\n- eggs\n',
+      '- call Anna\n- eggs\n',
+      '- eggs\n',
+      '- eggs\n',
+    ],
+    [
+      'a line of one word whose typo one side mended, and the other wrote more in',
+      '- [ ] mlik\n- [ ] eggs\n',
+      '- [ ] milk\n- [ ] eggs\n',
+      '- [ ] mlik today\n- [ ] eggs\n',
+      '- [ ] milk today\n- [ ] eggs\n',
     ],
     [
       'a task that got a word stays whole when the other side deleted it',
@@ -211,11 +246,11 @@ describe('mergedOn takes nothing from either side', () => {
       '- [ ] pay rent today\n- [ ] eggs\n',
     ],
     [
-      'a line cut into the one before keeps the rest of what the other side wrote, and nothing twice',
+      'a line cut into the one before takes the word the other side wrote there with it',
       '- milk and bread today\n- eggs plan monday\n- shop\n',
       '- milk and bread monday\n- shop\n',
       '- milk and bread today\n- eggs plan early monday\n- shop\n',
-      '- milk and bread monday\n- eggs plan early\n- shop\n',
+      '- milk and bread early monday\n- shop\n',
     ],
     [
       'a line both sides wrote stands once, also when one wrote it in place of another',
@@ -353,6 +388,61 @@ describe('mergedOn takes nothing from either side', () => {
     ['words ending in a mark', 'x y', 'x - y', 'x - b y', 'x - b y'],
   ])('what is whole is said once: %s', (_, base, local, remote, out) => {
     expect(mergedOn(base, local, remote)).toBe(out)
+  })
+  test('a line each side broke and wrote a word in has each word once, in order, whatever the places (lxorb/orden-issues#2857)', () => {
+    const words = 'alpha bravo carol delta early fancy green hotel'.split(' ')
+    const sides = (own: string, opening: string) =>
+      [1, 2, 3, 4, 5, 6, 7].flatMap((broken) =>
+        [0, 1, 2, 3, 4, 5, 6, 7, 8].map((at) => {
+          const row = [...words.slice(0, at), own, ...words.slice(at)]
+          const end = at <= broken ? broken + 1 : broken
+          return `${opening}${row.slice(0, end).join(' ')}\n${opening}${row.slice(end).join(' ')}`
+        }),
+      )
+    const wrong: unknown[] = []
+    for (const opening of ['', '- ']) {
+      for (const mine of sides('mine', opening)) {
+        for (const theirs of sides('yours', opening)) {
+          const said = mergedOn(opening + words.join(' '), mine, theirs).match(/[a-z]+/g) ?? []
+          const left = said.filter((word) => words.includes(word))
+          if (said.length !== words.length + 2 || left.join() !== words.join()) wrong.push([mine, theirs, said])
+        }
+      }
+    }
+    expect([wrong.length, ...wrong.slice(0, 5)]).toEqual([0])
+  })
+  test('a line cut at another place has each word once, however much each side wrote in it (lxorb/orden-issues#2857)', () => {
+    const words = 'alpha bravo carol delta early fancy green hotel'.split(' ')
+    const own = 'mango nylon olive penny quilt robin sugar tulip'
+    const more = 'quiet zebra xenon wagon under tiger spoon river queue piano'
+    const wrote = (text: string, broken: number) =>
+      Array.from(
+        { length: words.length + 1 },
+        (_, at) =>
+          words
+            .map((word, here) => `${here === at ? `${text} ` : ''}${word}${here + 1 === broken ? '\n' : ' '}`)
+            .join('') + (at === words.length ? text : ''),
+      )
+    const base = `${words.slice(0, 4).join(' ')}\n${words.slice(4).join(' ')}`
+    const wrong = wrote(own, 6).flatMap((mine) =>
+      wrote(more, 4).flatMap((theirs) => {
+        const said = mergedOn(base, mine, theirs).match(/[a-z]+/g) ?? []
+        const whole = said.length === 26 && said.filter((word) => words.includes(word)).join() === words.join()
+        return whole ? [] : [[mine, theirs, said]]
+      }),
+    )
+    expect(wrong).toEqual([])
+  })
+  test('a line written in place of several takes none the other side wrote in with it (lxorb/orden-issues#2857)', () => {
+    const list = '- plan trip\n- call Anna about the flat\n- pay the rent\n- tasks for Monday\n- eggs\n'
+    const wrote = (was: string, now: string) => mergedOn(list, '- trip on Monday\n- eggs\n', list.replace(was, now))
+    expect(wrote('Anna', 'Anna Lee')).toBe('- call Anna Lee about the flat\n- trip on Monday\n- eggs\n')
+    expect(wrote('rent\n', 'rent\n- buy bread\n').split('\n').sort()).toEqual([
+      '',
+      '- buy bread',
+      '- eggs',
+      '- trip on Monday',
+    ])
   })
   test('words taken out of what the other side went on from come back', () => {
     expect(mergedOn('b\n', 'b\ntyped\n', 'b\ntyped more\n')).toBe('b\ntyped more\n')
