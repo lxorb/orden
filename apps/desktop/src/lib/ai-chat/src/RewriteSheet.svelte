@@ -6,23 +6,24 @@
   import { scrollbar, viewport } from '../../ui-kit/src/api'
   import { Select, Sheet } from '../../ui-controls/src/api'
 
-  const answer = $derived(rewriting.after.trim())
-  const difference = $derived(answer ? lineDiff(rewriting.before, answer) : [])
+  const now = $derived(rewriting.now)
+  const answer = $derived(now?.after.trim() ?? '')
+  const difference = $derived(answer ? lineDiff(rewriting.chosen?.text ?? '', answer) : [])
   const changes = $derived(trimmed(difference))
   const counted = $derived(diffCount(difference))
 </script>
 
-<Sheet open={rewriting.open} title="Rewrite" onclose={() => rewriting.close()}>
+<Sheet open={rewriting.chosen !== null} title="Rewrite" onclose={() => rewriting.close()}>
   <div class="card">
     <div class="verbs">
       {#each VERBS as verb (verb.id)}
-        <button class="orden-chip" class:is-on={rewriting.verb === verb.id} onclick={() => rewriting.run(verb.id)}>
+        <button class="orden-chip" class:is-on={now?.verb === verb.id} onclick={() => rewriting.run(verb.id)}>
           {verb.label}
         </button>
       {/each}
     </div>
 
-    {#if rewriting.verb === 'translate'}
+    {#if now?.verb === 'translate'}
       <div class="row" transition:fade={{ duration: dur(130) }}>
         <span class="name">Language</span>
         <div class="pick">
@@ -41,8 +42,8 @@
     {/if}
   </div>
 
-  {#if rewriting.trouble}
-    <p class="wrong">{rewriting.trouble}</p>
+  {#if now?.trouble}
+    <p class="wrong">{now.trouble}</p>
   {/if}
 
   {#if changes.length}
@@ -55,16 +56,16 @@
         <div class="change {row.change}" in:fade={{ duration: dur(360) }}>{row.text || ' '}</div>
       {/each}
     </div>
-  {:else if rewriting.running}
+  {:else if now?.is === 'running'}
     <p class="hint">Rewriting…</p>
-  {:else if rewriting.verb && !rewriting.trouble}
+  {:else if now && !now.trouble}
     <p class="hint">No changes</p>
   {/if}
 
   {#if answer}
     <div class="answers">
       <button class="orden-button is-quiet" onclick={() => rewriting.close()}>Discard</button>
-      <button class="orden-button" disabled={!rewriting.whole} onclick={() => rewriting.accept()}> Replace </button>
+      <button class="orden-button" disabled={now?.is !== 'whole'} onclick={() => rewriting.accept()}> Replace </button>
     </div>
   {/if}
 </Sheet>

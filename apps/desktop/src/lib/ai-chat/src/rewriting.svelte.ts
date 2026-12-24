@@ -6,104 +6,81 @@ import { complete, wasStopped, ai } from '../../ai-providers/src/api'
 import { agentsMayRead, SHUT_TO_AGENTS } from './store/around'
 import { defaultLanguage, nameOfLanguage, rewriteMessages, stillThere, type Verb } from './rewrite'
 
-class Rewriting {
-  open = $state(false)
-  verb = $state<Verb | null>(null)
-  language = $state('en')
-  before = $state('')
+interface Chosen {
+  view: EditorView
+  shows: SharedDoc | null
+  from: number
+  to: number
+  text: string
+}
+class Attempt {
   after = $state('')
-  running = $state(false)
-  whole = $state(false)
+  is = $state<'running' | 'whole' | 'cut'>('running')
   trouble = $state<string | null>(null)
-  private view: EditorView | null = null
-  private shows: SharedDoc | null = null
-  private place: { from: number; to: number } | null = null
-  private stopper: AbortController | null = null
+  readonly stopper = new AbortController()
+  constructor(readonly verb: Verb) {}
+  refused(why: string): void {
+    this.trouble = why
+    this.is = 'cut'
+  }
+}
+class Rewriting {
+  chosen = $state.raw<Chosen | null>(null)
+  now = $state.raw<Attempt | null>(null)
+  language = $state('en')
   show(view: EditorView) {
-    const range = view.state.selection.main
-    if (range.empty || view.state.readOnly) return
+    const { empty, from, to } = view.state.selection.main
+    if (empty || view.state.readOnly) return
     void askSheet('rewrite')
     this.close()
-    this.view = view
-    this.shows = documentOf(view)
-    this.place = { from: range.from, to: range.to }
-    this.before = view.state.doc.sliceString(range.from, range.to)
+    this.chosen = { view, shows: documentOf(view), from, to, text: view.state.doc.sliceString(from, to) }
     this.language = defaultLanguage(systemLocale())
-    this.open = true
   }
   run(verb: Verb) {
+    const { chosen } = this
+    if (!chosen) return
+    this.now?.stopper.abort()
+    const now = new Attempt(verb)
+    this.now = now
     const provider = ai.providerFor('rewrite')
-    this.stopper?.abort()
-    this.stopper = null
-    this.running = false
-    this.whole = false
-    this.verb = verb
-    this.after = ''
-    this.trouble = null
-    if (!provider) {
-      this.trouble = 'Add an AI provider in Settings first.'
-      return
-    }
-    if (!agentsMayRead(this.shows)) {
-      this.trouble = SHUT_TO_AGENTS
-      return
-    }
-    const stopper = new AbortController()
-    this.stopper = stopper
-    this.running = true
+    if (!provider) return now.refused('Add an AI provider in Settings first.')
+    if (!agentsMayRead(chosen.shows)) return now.refused(SHUT_TO_AGENTS)
     void complete({
       provider,
       model: provider.model,
-      messages: rewriteMessages(verb, nameOfLanguage(this.language), this.before),
-      stream: (piece) => {
-        if (this.stopper === stopper) this.after += piece
+      messages: rewriteMessages(verb, nameOfLanguage(this.language), chosen.text),
+      stream: (piece) => (now.after += piece),
+      signal: now.stopper.signal,
+    }).then(
+      () => (now.is = 'whole'),
+      (error: unknown) => {
+        if (wasStopped(error)) now.is = 'cut'
+        else now.refused(message(error, 'The model did not answer.'))
       },
-      signal: stopper.signal,
-    })
-      .then(() => {
-        if (this.stopper === stopper) this.whole = true
-      })
-      .catch((error: unknown) => {
-        if (this.stopper !== stopper || wasStopped(error)) return
-        this.trouble = message(error, 'The model did not answer.')
-      })
-      .finally(() => {
-        if (this.stopper === stopper) this.running = false
-      })
+    )
   }
   accept() {
-    const view = this.view
-    const place = this.place
-    const text = this.after.trim()
-    if (!view || !place || !text || !this.whole) return
-    const now =
-      view.dom.isConnected && !view.state.readOnly && documentOf(view) === this.shows
-        ? stillThere(view.state.doc.toString(), place, this.before)
+    const { chosen, now } = this
+    const insert = now?.after.trim()
+    if (!chosen || !insert || now?.is !== 'whole') return
+    const { view } = chosen
+    const there =
+      view.dom.isConnected && !view.state.readOnly && documentOf(view) === chosen.shows
+        ? stillThere(view.state.doc.toString(), chosen, chosen.text)
         : null
-    if (!now) {
-      this.trouble = 'The words chosen are no longer in the note, so nothing was replaced.'
+    if (!there) {
+      now.trouble = 'The words chosen are no longer in the note, so nothing was replaced.'
       return
     }
-    view.dispatch({
-      changes: { from: now.from, to: now.to, insert: text },
-      selection: { anchor: now.from, head: now.from + text.length },
-    })
+    const { from, to } = there
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from, head: from + insert.length } })
     view.focus()
     this.close()
   }
   close() {
-    this.stopper?.abort()
-    this.stopper = null
-    this.open = false
-    this.view = null
-    this.shows = null
-    this.place = null
-    this.before = ''
-    this.after = ''
-    this.verb = null
-    this.running = false
-    this.whole = false
-    this.trouble = null
+    this.now?.stopper.abort()
+    this.now = null
+    this.chosen = null
   }
 }
 export const rewriting = new Rewriting()

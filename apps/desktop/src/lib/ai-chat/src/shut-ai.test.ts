@@ -47,7 +47,7 @@ test('an AI block or a rewrite in a note shut to agents sends nothing to the mod
     },
   } as never)
   rewriting.run('shorter')
-  expect(rewriting.trouble).toMatch(/protected/)
+  expect(rewriting.now?.trouble).toMatch(/protected/)
   expect(sent).toEqual([])
 })
 test('an AI block in a hover card over a note shut to agents is refused, though the note in front is open', async () => {
