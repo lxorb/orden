@@ -98,6 +98,7 @@ function later(running: Running, ms: number): Promise<boolean> {
   vi.setSystemTime(Date.now() + ms)
   return fire(running)
 }
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 const aMinute = (running: Running) => later(running, 60_000)
 const tell = (running: Running, what: string, headers: Record<string, string> = {}) =>
   running.machine.fetch(
@@ -1148,11 +1149,11 @@ describe('a machine', () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
-    await vi.advanceTimersByTimeAsync(QUIET_FOR * 2)
+    await pass(QUIET_FOR * 2)
     expect(running.host.calls).toEqual(['start machine', 'link'])
     const frozen = running.host.link_
     if (frozen) frozen.silent = true
-    await vi.advanceTimersByTimeAsync(25_000)
+    await pass(25_000)
     expect(frozen?.closed).toBe(true)
     expect(running.host.calls).toEqual(['start machine', 'link', 'link'])
     expect(owner.of('link')).toEqual([
@@ -1201,7 +1202,7 @@ describe('a machine', () => {
     const owner = await ownerIn(running)
     if (running.host.link_) running.host.link_.silent = true
     running.host.failLinks = 1
-    await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
+    await pass(QUIET_FOR + PING_EVERY)
     expect(running.host.calls).toEqual([
       'start machine',
       'link',
@@ -1234,7 +1235,7 @@ describe('a machine', () => {
     })
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
-      await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
+      await pass(QUIET_FOR + PING_EVERY)
       expect(running.host.calls.slice(-3)).toEqual(['restore snapshot snap-1', 'start machine', 'link'])
       expect(await running.machine.state()).toBe('awake')
       expect(logged.mock.calls.map(([line]) => String(line))).toEqual(
@@ -1257,6 +1258,162 @@ describe('a machine', () => {
     expect(running.host.calls).toEqual(['start machine', 'link', 'link'])
     expect(owner.of('machine')).toEqual([{ t: 'machine', state: 'awake' }])
   })
+  const typedInto = (running: Running) =>
+    (running.host.link_?.sent ?? []).flatMap((frame) => (frame.t === 'in' ? new TextDecoder().decode(frame.data) : []))
+  test('keys typed while the link is gone reach the shell once it is back, in order', async () => {
+    const running = await machine(env, ID, user)
+    await ownerIn(running)
+    const again = { ...running, machine: new Machine(running.state as never, env, running.host) }
+    const owner = await join(again, { who: user, owns: true, role: 'owner' })
+    void say(again, owner, { t: 'hello', cols: 80, rows: 24 })
+    for (const data of ['l', 's', '\r']) void say(again, owner, { t: 'in', data })
+    await vi.waitFor(() => expect(typedInto(again)).toEqual(['l', 's', '\r']))
+    expect(running.host.link_?.sent.findIndex((frame) => frame.t === 'open')).toBeLessThan(
+      running.host.link_?.sent.findIndex((frame) => frame.t === 'in') ?? 0,
+    )
+  })
+  test('a key typed into a machine asleep, or on its way there, wakes it and is typed once it is up', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    await running.machine.sleep('idle')
+    await say(running, owner, { t: 'in', data: 'a' })
+    await vi.waitFor(() => expect(typedInto(running)).toEqual(['a']))
+    env.justBefore(/update machines set slept_at/, () => void say(running, owner, { t: 'in', data: 'b' }))
+    await running.machine.sleep('idle')
+    await vi.waitFor(() => expect(typedInto(running)).toEqual(['b']))
+    expect(await running.machine.state()).toBe('awake')
+  })
+  test('keys that wait are typed only for somebody who may still type', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    await running.machine.sleep('idle')
+    await say(running, writer, { t: 'in', data: 'a' })
+    writer.close(4403)
+    await say(running, owner, { t: 'in', data: 'b' })
+    await vi.waitFor(() => expect(typedInto(running)).toEqual(['b']))
+  })
+  test('what a terminal reports by itself wakes no machine, and is not typed into the next one', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    await running.machine.sleep('idle')
+    for (const data of ['\x1b[I', '\x1b[O\x1b[I']) await say(running, owner, { t: 'in', data })
+    await pass(1000)
+    expect(await running.machine.state()).toBe('asleep')
+    await say(running, owner, { t: 'in', data: 'a' })
+    await vi.waitFor(() => expect(typedInto(running)).toEqual(['a']))
+  })
+  test('a key typed into a machine that may not wake is answered with why, and one typed long ago is let go', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    await running.machine.sleep('stopped')
+    env.db.exec("update machines set held = 'flag'")
+    await say(running, owner, { t: 'in', data: 'a' })
+    await vi.waitFor(() => expect(owner.of('refused')).toEqual([{ t: 'refused', error: 'flag' }]))
+    env.db.exec('update machines set held = null')
+    vi.setSystemTime(Date.now() + 3 * 60_000)
+    await say(running, owner, { t: 'in', data: 'b' })
+    await vi.waitFor(() => expect(typedInto(running)).toEqual(['b']))
+  })
+  test('whatever becomes of the link, the machine and the server, every key reaches the shell once, in order', async () => {
+    const SEEDS = 40
+    const STEPS = 40
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      let at = seed * 7919
+      const roll = (below: number) => {
+        at = (Math.imul(at ^ (at >>> 15), 1 | at) + 0x6d2b79f5) | 0
+        return (((at ^ (at >>> 14)) >>> 0) % 100_003) % below
+      }
+      let running = await machine(env, ID, user)
+      const { host, state } = running
+      const all = state.getWebSockets.bind(state)
+      Object.assign(state, {
+        getWebSockets: (tag?: string) => all(tag).filter((one) => one.readyState === 1),
+      })
+      const restores: (() => void)[] = []
+      const restored = () => {
+        for (const settle of restores.splice(0)) settle()
+      }
+      const restore = host.restore.bind(host)
+      vi.spyOn(host, 'restore').mockImplementation(async (id, from) => {
+        if (from.backup) await new Promise<void>((settle) => restores.push(settle))
+        await restore(id, from)
+      })
+      const links: NonNullable<typeof host.link_>[] = []
+      const link = host.link.bind(host)
+      vi.spyOn(host, 'link').mockImplementation(async () => {
+        const made = await link()
+        if (host.link_) links.push(host.link_)
+        return made
+      })
+      const heard = () =>
+        links
+          .flatMap(({ sent }) => {
+            const opened = sent.findIndex((frame) => frame.t === 'open')
+            const words = sent.filter((frame, place) => opened >= 0 && place > opened && frame.t === 'in')
+            return words.map((frame) => ('data' in frame ? new TextDecoder().decode(frame.data) : ''))
+          })
+          .join('')
+      let owner = await ownerIn(running)
+      const arrive = async () => {
+        owner = await join(running, { who: user, owns: true, role: 'owner' })
+        void say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+      }
+      await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+      let typed = ''
+      const type = () => {
+        const data = `<${String(typed.length)}>`
+        typed += data
+        void say(running, owner, { t: 'in', data })
+      }
+      const steps: Record<string, () => unknown> = {
+        type,
+        cut: () => host.link_?.close(),
+        cutTwice: () => {
+          host.link_?.close()
+          host.failLinks = 1
+        },
+        sleep: () => void running.machine.sleep('idle'),
+        sleepNow: () => running.machine.sleep('idle'),
+        restored,
+        noRoom: () => (host.failStart = true),
+        noSnapshot: () => env.db.exec('update machines set snapshot = null, backup = \'{"id":"b"}\''),
+        rejoin: () => {
+          owner.readyState = 3
+          return arrive()
+        },
+        restart: () => {
+          if (heard() !== typed) return
+          owner.readyState = 3
+          running = { ...running, machine: new Machine(running.state as never, env, host) }
+          host.onSleep = () => void running.machine.fromOrdend({ t: 'saved' })
+          return arrive()
+        },
+      }
+      const names = [...Object.keys(steps), 'type', 'type', 'type', 'type']
+      const did: string[] = []
+      for (let step = 0; step < STEPS; step++) {
+        const name = names[roll(names.length)] ?? 'type'
+        did.push(name)
+        await steps[name]?.()
+        await pass([0, 0, 1, 50, 500][roll(5)] ?? 0)
+        const why = `seed ${String(seed)}: ${did.join(' ')}`
+        expect(typed.startsWith(heard()), `${why}: heard ${heard()} of ${typed}`).toBe(true)
+      }
+      Object.assign(host, { failStart: false, failLinks: 0 })
+      await pass(2000)
+      type()
+      await pass(1000)
+      restored()
+      await pass(5000)
+      expect(heard(), `seed ${String(seed)}: ${did.join(' ')}`).toBe(typed)
+      owner.readyState = 3
+    }
+  }, 600_000)
   test('a wake finds the instance a cut-short sleep left running and links to it as it is', async () => {
     const running = await machine(env, ID, user)
     running.host.up = true
@@ -1280,7 +1437,7 @@ describe('a machine', () => {
     expect(await running.machine.state()).toBe('awake')
     expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
     expect(running.host.link_?.take().filter((one) => one.t === 'open')).toEqual([])
-    await vi.advanceTimersByTimeAsync(120_000)
+    await pass(120_000)
     expect((await erased).status).toBe(503)
     expect(owner.of('note')).toEqual([{ t: 'note', note: 'restore' }])
     expect(running.host.link_?.take()).toEqual(
@@ -1608,12 +1765,12 @@ describe('a machine on a server of its own', () => {
     await say(running, socket, { t: 'hello', cols: 80, rows: 24 })
     const first = running.host.link_
     if (first) first.silent = true
-    await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
+    await pass(QUIET_FOR + PING_EVERY)
     expect(running.host.calls).toEqual(['start machine', 'link', 'link'])
     expect(running.host.link_?.sent.some((frame) => frame.t === 'restart')).toBe(false)
     const second = running.host.link_
     if (second) second.silent = true
-    await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
+    await pass(QUIET_FOR + PING_EVERY)
     expect(running.host.calls).toEqual(['start machine', 'link', 'link', 'link'])
     expect(running.host.link_?.sent.some((frame) => frame.t === 'restart')).toBe(true)
     expect(events()).toEqual(expect.arrayContaining(['relink', 'restart silent']))
@@ -1677,7 +1834,7 @@ describe('a machine on a server of its own', () => {
     const socket = await ownerIn(running)
     if (running.host.link_) running.host.link_.silent = true
     running.host.failLinks = 1000
-    await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
+    await pass(QUIET_FOR + PING_EVERY)
     expect(await running.machine.state()).toBe('starting')
     expect(running.host.calls).not.toContain('snapshot')
     expect(running.host.calls).not.toContain('stop')
@@ -1708,7 +1865,7 @@ describe('a machine on a server of its own', () => {
     await ownerIn(running)
     if (running.host.link_) running.host.link_.silent = true
     running.host.failLinks = 1000
-    await vi.advanceTimersByTimeAsync(QUIET_FOR + PING_EVERY)
+    await pass(QUIET_FOR + PING_EVERY)
     expect(await running.machine.state()).toBe('starting')
     await tell(running, 'end', { 'x-orden-session': 'session-1' })
     running.host.failLinks = 0
@@ -1733,7 +1890,7 @@ describe('a machine on a server of its own', () => {
     await ordend(running, { t: 'sessions', sessions })
     expect(await (await asked).json()).toEqual({ sessions })
     const unanswered = tell(running, 'sessions')
-    await vi.advanceTimersByTimeAsync(3_000)
+    await pass(3_000)
     expect(await (await unanswered).json()).toEqual({ sessions: null })
   })
   test('the admin’s Reboot power-cycles it and waits for it', async () => {
@@ -2037,11 +2194,11 @@ describe('one device at a time (issue 1055)', () => {
     const laptop = await on(running, 'laptop')
     const phone = await on(running, 'phone')
     await closed(running, laptop)
-    await vi.advanceTimersByTimeAsync(HOLD_GRACE - 5_000)
+    await pass(HOLD_GRACE - 5_000)
     expect(phone.of('hold')).toEqual([])
     const back = await on(running, 'laptop', 2)
     expect(back.of('held')).toEqual([])
-    await vi.advanceTimersByTimeAsync(10_000)
+    await pass(10_000)
     expect(phone.of('hold')).toEqual([])
     expect(hold(running)?.device).toBe('laptop')
   })
@@ -2051,7 +2208,7 @@ describe('one device at a time (issue 1055)', () => {
     const phone = await on(running, 'phone')
     await closed(running, laptop)
     phone.beatAt = new Date(Date.now() + HOLD_GRACE)
-    await vi.advanceTimersByTimeAsync(HOLD_GRACE + 100)
+    await pass(HOLD_GRACE + 100)
     expect(phone.of('hold')).toEqual([{ t: 'hold' }])
     expect(hold(running)?.device).toBe('phone')
   })
@@ -2068,7 +2225,7 @@ describe('one device at a time (issue 1055)', () => {
     await say(running, phone, { t: 'hello', cols: 80, rows: 24, hold: true })
     expect(laptop.closedWith?.code).toBe(4408)
     phone.beatAt = new Date(Date.now() + HOLD_GRACE)
-    await vi.advanceTimersByTimeAsync(HOLD_GRACE + 100)
+    await pass(HOLD_GRACE + 100)
     expect(phone.of('hold')).toEqual([{ t: 'hold' }])
   })
   test('closing the tab lets go at once', async () => {

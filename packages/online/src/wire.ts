@@ -26,6 +26,11 @@ export function inputChunks(data: string, most = MOST_INPUT): string[] {
   if (from < data.length || chunks.length === 0) chunks.push(data.slice(from))
   return chunks
 }
+const REPORT = /^(?:[IO]|<[\d;]*[Mm]|\d+;\d+R|[?>][\d;]*c)$/
+export function isReport(data: string): boolean {
+  const [before, ...reports] = data.split('\x1b[')
+  return before === '' && reports.length > 0 && reports.every((one) => REPORT.test(one))
+}
 export type ImageKind = 'png' | 'jpeg' | 'gif' | 'webp'
 const IMAGE_KINDS: readonly ImageKind[] = ['png', 'jpeg', 'gif', 'webp']
 export const MOST_IMAGE = 16 * 1024 * 1024
