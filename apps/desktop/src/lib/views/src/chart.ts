@@ -30,7 +30,7 @@ function measured(
   settings: ChartSettings,
   base: Base,
   context: Context,
-): { value: number; day?: string } {
+): Omit<Point, 'key'> {
   if (settings.measure === 'count' || !settings.of) return { value: rows.length }
   const property = settings.of
   const values = rows.map((row) => cellValue(base, property, row, context))
@@ -53,14 +53,13 @@ export function seriesOf(answer: Answer, settings: ChartSettings, base: Base, co
     const one = measured(group.rows, settings, base, context)
     running += one.value
     const value = settings.cumulative && one.day === undefined ? running : one.value
-    return { key: group.key, value, ...(one.day === undefined ? {} : { day: one.day }) }
+    return { key: group.key, ...one, value }
   })
 }
-export function totalOf(answer: Answer, settings: ChartSettings, base: Base, context: Context): Point {
-  const rows = everyRow(answer.groups)
-  const one = measured(rows, settings, base, context)
-  return { key: null, value: one.value, ...(one.day === undefined ? {} : { day: one.day }) }
-}
+export const totalOf = (answer: Answer, settings: ChartSettings, base: Base, context: Context): Point => ({
+  key: null,
+  ...measured(everyRow(answer.groups), settings, base, context),
+})
 export function heights(points: readonly Point[]): number[] {
   const dated = points.some((one) => one.day !== undefined)
   const values = points.map((one) => one.value)

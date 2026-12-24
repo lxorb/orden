@@ -13,21 +13,16 @@ export const layoutsFor = (kit: Kit): Layout[] =>
   )
 export const pickLayout = (kit: Kit, next: Layout) => kit.change(switched, next, kit.live.rows)
 export function switched(base: Base, at: number, layout: Layout, rows: readonly Row[]): Base {
-  let next = setLayout(base, at, layout)
+  const next = setLayout(base, at, layout)
   const view = next.views[at]
   if (!view) return next
-  const kinds = 'notes'
+  const first = (suits: (property: string) => boolean) =>
+    knownProperties(base, 'notes', rows).find((one) => one.startsWith('note.') && suits(one))
   if (layout === 'kanban' && !view.groupBy) {
-    const property =
-      knownProperties(base, kinds, rows).find((one) => one.startsWith('note.') && optionsAt(base, one).length) ??
-      'note.status'
-    next = setGroup(next, at, { property, direction: 'ASC' })
+    const property = first((one) => optionsAt(base, one).length > 0) ?? 'note.status'
+    return setGroup(next, at, { property, direction: 'ASC' })
   }
-  if (layout === 'timeline' && !view.orden.date) {
-    const date = knownProperties(base, kinds, rows).find(
-      (one) => one.startsWith('note.') && editorOf(base, one, rows) === 'date',
-    )
-    next = setOrdenOption(next, at, 'date', date ?? 'file.ctime')
-  }
+  if (layout === 'timeline' && !view.orden.date)
+    return setOrdenOption(next, at, 'date', first((one) => editorOf(base, one, rows) === 'date') ?? 'file.ctime')
   return next
 }
