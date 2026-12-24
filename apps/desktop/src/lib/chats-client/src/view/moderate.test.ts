@@ -5,7 +5,6 @@ import { blockPerson, moderationRows, reportMessage, told } from './moderate.sve
 import { conversation, LUCILE } from './seed'
 import { pulledBy, replies } from './swipe'
 
-const GESTURES = { reply: () => undefined, quote: () => undefined, edit: () => undefined, forward: () => undefined }
 const labels = (rows: MenuEntry[]) => rows.flatMap((one) => (one === DIVIDER ? [] : [one.label]))
 afterEach(() => {
   vi.restoreAllMocks()
@@ -14,9 +13,9 @@ afterEach(() => {
 describe('report and block, from a message (#2286)', () => {
   test('sit last in the menu of somebody else’s message, and nowhere on one’s own', async () => {
     const { page, theirs, mine } = await conversation()
-    const rows = labels(messageMenu(page, theirs, page.view.role, GESTURES))
+    const rows = labels(messageMenu(page, theirs))
     expect(rows.slice(-2)).toEqual(['Report', 'Block Lucile'])
-    expect(labels(messageMenu(page, mine, page.view.role, GESTURES))).not.toContain('Report')
+    expect(labels(messageMenu(page, mine))).not.toContain('Report')
     expect(labels(moderationRows(page, { ...theirs, author: 'program:bot' }))).toEqual([])
     expect(labels(moderationRows(page, { ...theirs, deleted: true }))).toEqual([])
     page.close()

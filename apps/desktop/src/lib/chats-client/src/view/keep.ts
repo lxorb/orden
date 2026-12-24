@@ -8,18 +8,17 @@ import { writeNewNote } from '../../../file-writes/src/api'
 import { busy } from '../../../ui-kit/src/api'
 import type { ChatPage } from './chat.svelte'
 import { noteNameOf, quoted, taskWords } from './keep-words'
-import { nameOf } from './people'
 import { store } from './source.svelte'
 import { fullTime } from './when'
 
 function linkBack(page: ChatPage, message: Message): string {
   return `[#${page.entry?.name ?? ''}](${chatLink(page.id, message.id)})`
 }
-export function addAsTask(page: ChatPage, message: Message, space: string | null): void {
+export function addAsTask(page: ChatPage, message: Message): void {
   const called = message.mentions
     .filter(isWho)
     .filter((who) => who !== page.me)
-    .map((who) => nameOf(who, page.members, space))
+    .map((who) => page.nameOf(who))
   showQuickAdd({
     text: taskWords(message.body || (message.files.at(0)?.name ?? ''), called),
     description: linkBack(page, message),
@@ -46,7 +45,7 @@ async function filesBeside(
   }
   return kept
 }
-export async function saveAsNote(page: ChatPage, message: Message, space: string | null): Promise<void> {
+export async function saveAsNote(page: ChatPage, message: Message): Promise<void> {
   const entry = page.entry
   if (!entry?.path || !(await workspace.takesWritesAt(entry.path))) return
   const folder = folderOf(entry.path)
@@ -62,7 +61,7 @@ export async function saveAsNote(page: ChatPage, message: Message, space: string
   }
   const parts = said.map((one) => {
     const beside = one.files.flatMap((file) => kept.get(file) ?? [])
-    return quoted(nameOf(one.author, page.members, space), fullTime(one.at), one.body, beside)
+    return quoted(page.nameOf(one.author), fullTime(one.at), one.body, beside)
   })
   const path = await asked(() => writeNewNote(wanted, `${parts.join('\n\n')}\n\n${linkBack(page, message)}\n`))
   if (path === null) return

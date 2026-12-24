@@ -1,18 +1,12 @@
 <script lang="ts">
-  import type { Member } from '@orden/chats'
   import { dur, fade } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
   import type { ChatMember } from '../shapes'
-  import { faceOf, nameOf } from './people'
+  import type { ChatPage } from './chat.svelte'
   import { store } from './source.svelte'
   import { tip } from './tips.svelte'
 
-  const {
-    chat,
-    path,
-    members,
-    space,
-  }: { chat: string; path: string; members: readonly Member[]; space: string | null } = $props()
+  const { page, path }: { page: ChatPage; path: string } = $props()
   const FACES = 5
   let reach = $state.raw<{ missing: ChatMember[]; share: boolean } | null>(null)
   let sharing = $state(false)
@@ -21,7 +15,7 @@
     let current = true
     reach = null
     void store()
-      .noteReach(chat, asked)
+      .noteReach(page.id, asked)
       .then((found) => {
         if (current) reach = found
       })
@@ -29,10 +23,10 @@
       current = false
     }
   })
-  const names = $derived((reach?.missing ?? []).map((one) => one.name ?? nameOf(one.who, members, space)).join(', '))
+  const names = $derived((reach?.missing ?? []).map((one) => one.name ?? page.nameOf(one.who)).join(', '))
   async function share() {
     sharing = true
-    if (await store().shareNote(chat, path)) reach = null
+    if (await store().shareNote(page.id, path)) reach = null
     sharing = false
   }
 </script>
@@ -41,7 +35,7 @@
   <div class="reach" transition:fade={{ duration: dur(120) }}>
     <span class="faces" use:tip={() => names}>
       {#each reach.missing.slice(0, FACES) as one (one.who)}
-        <span class="face"><Avatar face={faceOf(one.who, members, space)} size={20} /></span>
+        <span class="face"><Avatar face={page.faceOf(one.who)} size={20} /></span>
       {/each}
     </span>
     {#if reach.share}

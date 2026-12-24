@@ -1,16 +1,16 @@
-import type { FileRef, Member, Message, Post, Who } from '@orden/chats'
-import { chatLink } from '@orden/chats/links'
+import { type FileRef, may, type Member, type Message, type Post, type Who } from '@orden/chats'
 import { unawaited } from '@orden/contracts'
+import type { Face } from '../../../accounts/src/api'
 import type { Box } from '../../../chat-kit/src/api'
-import { copyText } from '../../../ui-controls/src/api'
 import { host } from './host'
 import { chatsView } from './chats-view.svelte'
 import { type Act, type ChatEntry, type Draft, editKeyOf, type Scheduled, type Shown } from '../shapes'
 import type { View } from '../view.svelte'
 import { trimmed } from './compose'
+import { sortFiles } from './media'
+import { faceOf, nameOf } from './people'
 import { type Item, rowsOf } from './rows'
 import { quickReactions } from './quick-reactions.svelte'
-import { saved } from './saved.svelte'
 import { store } from './source.svelte'
 import { dayOf } from './when'
 import type { Place } from './window'
@@ -57,15 +57,21 @@ export class ChatPage {
   get messages(): readonly Shown[] {
     return this.view.messages
   }
-  get before(): boolean {
-    return !this.view.atStart
+  get space(): string | null {
+    return this.entry?.space ?? null
   }
-  get after(): boolean {
-    return !this.view.atEnd
+  get canPost(): boolean {
+    return may(this.view.role, 'post', this.view.meta.posting)
   }
   readonly members: Member[] = $derived.by(() =>
     this.view.members.map((one) => ({ who: one.who, name: one.name ?? 'Deleted account' })),
   )
+  nameOf(who: Who): string {
+    return nameOf(who, this.members, this.space)
+  }
+  faceOf(who: Who): Face {
+    return faceOf(who, this.members, this.space)
+  }
   get ready(): boolean {
     return this.view.ready
   }
@@ -78,12 +84,6 @@ export class ChatPage {
       dayOf,
     }),
   )
-  older(): Promise<void> {
-    return this.view.atStart ? Promise.resolve() : this.view.older()
-  }
-  newer(): Promise<void> {
-    return this.view.atEnd ? Promise.resolve() : this.view.newer()
-  }
   async jump(message: string): Promise<void> {
     let parent: string | undefined
     if (!this.view.messages.some((one) => one.id === message)) {
@@ -111,8 +111,11 @@ export class ChatPage {
     const entry = this.entry
     if (!entry || seq > entry.readSeq) this.view.read(seq)
   }
-  markUnread(message: Message): void {
-    this.view.markUnread(message.seq)
+  pickReaction(message: Message, at: Box): void {
+    this.picking = { at, pick: (emoji) => this.react(message, emoji) }
+  }
+  look(message: Message, start: number): void {
+    this.looking = { files: sortFiles(message.files).seen, start }
   }
   private write(act: Act): Promise<boolean> {
     if (act.kind === 'post' && act.sendAt === undefined) {
@@ -199,8 +202,9 @@ export class ChatPage {
   vote(message: Message, answers: number[], end: { close?: true } = {}): void {
     void this.write({ kind: 'vote', target: message.id, answers, ...end })
   }
-  topic(topic: string): void {
-    void this.write({ kind: 'meta', topic })
+  topic(words: string): void {
+    const topic = words.trim()
+    if (topic !== this.view.meta.topic) void this.write({ kind: 'meta', topic })
   }
   retry(message: string): void {
     void store().retry(this.id, message)
@@ -208,37 +212,17 @@ export class ChatPage {
   discard(message: string): void {
     void store().discard(this.id, message)
   }
-  save(message: Message): void {
-    saved.toggle(this.id, message)
-  }
-  addAsTask(message: Message): void {
-    host().addAsTask?.(this, message, this.entry?.space ?? null)
-  }
-  async saveAsNote(message: Message): Promise<void> {
-    await host().saveAsNote?.(this, message, this.entry?.space ?? null)
-  }
-  isSaved(message: Message): boolean {
-    return saved.has(this.id, message.id)
-  }
   search(): void {
     const name = this.entry?.name ?? ''
     chatsView.query = /[\s"]/.test(name) ? `in:"${name.replace(/"/g, '')}" ` : `in:#${name} `
     host().showChats()
-  }
-  copyLink(message: Message): Promise<void> {
-    return copyText(chatLink(this.id, message.id))
   }
   async pinned(): Promise<Message[] | null> {
     const found = await store().search('has:pin', this.id)
     return found?.map((one) => one.message) ?? null
   }
   lastOwn(): Message | null {
-    const me = this.me
-    for (let at = this.messages.length - 1; at >= 0; at--) {
-      const one = this.messages[at]
-      if (one?.author === me && !one.deleted && !one.poll) return one
-    }
-    return null
+    return [...this.messages].reverse().find((one) => one.author === this.me && !one.deleted && !one.poll) ?? null
   }
   close(): void {
     this.view.close()

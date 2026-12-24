@@ -14,19 +14,17 @@
   import { firstLine } from './body'
   import { NO_ANSWER } from './found'
   import { headMenu } from './head-menu'
-  import { accountOf, faceOf, nameOf } from './people'
+  import { accountOf } from './people'
   import { standing } from './roster'
   import { boxOf, tip } from './tips.svelte'
 
   const {
     page,
-    space,
     named = null,
     membersOn = false,
     onmembers,
   }: {
     page: ChatPage
-    space: string | null
     named?: string | null
     membersOn?: boolean
     onmembers: () => void
@@ -49,10 +47,7 @@
   const members = $derived(
     [...page.members].sort((a, b) => {
       const rank = (who: typeof a.who) => standing(people.of(accountOf(who) ?? '')?.presence)
-      return (
-        rank(a.who) - rank(b.who) ||
-        nameOf(a.who, page.members, space).localeCompare(nameOf(b.who, page.members, space))
-      )
+      return rank(a.who) - rank(b.who) || page.nameOf(a.who).localeCompare(page.nameOf(b.who))
     }),
   )
   $effect(() => {
@@ -68,12 +63,9 @@
     topic = meta.topic
     writing = true
   }
-  function showMore(event: MouseEvent) {
-    menu.show(event, headMenu(page, space))
-  }
   function keepTopic() {
     writing = false
-    if (topic.trim() !== meta.topic) page.topic(topic.trim())
+    page.topic(topic)
   }
 </script>
 
@@ -121,7 +113,7 @@
   >
     <span class="faces" aria-hidden="true">
       {#each members.slice(0, 3) as one (one.who)}
-        <span class="face"><Avatar face={faceOf(one.who, page.members, space)} size={20} /></span>
+        <span class="face"><Avatar face={page.faceOf(one.who)} size={20} /></span>
       {/each}
     </span>
     <span class="count">{localNumber(page.view.members.length)}</span>
@@ -133,7 +125,7 @@
       aria-label="More"
       aria-haspopup="menu"
       data-chat-head-more
-      onclick={showMore}><Glyph name="more" /></button
+      onclick={(event) => menu.show(event, headMenu(page))}><Glyph name="more" /></button
     >
   {:else}
     <button
@@ -167,7 +159,7 @@
             void page.jump(one.id)
           }}
         >
-          <strong>{nameOf(one.author, page.members, space)}</strong>
+          <strong>{page.nameOf(one.author)}</strong>
           <span>{firstLine(one.body) || '…'}</span>
         </button>
       {:else}

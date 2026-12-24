@@ -1,16 +1,14 @@
 <script lang="ts">
-  import { may, type Message } from '@orden/chats'
+  import type { Message } from '@orden/chats'
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, localNumber } from '../../../platform/src/api'
-  import { BackLayer, longPress, menu, viewport } from '../../../ui-kit/src/api'
+  import { BackLayer } from '../../../ui-kit/src/api'
   import { PhoneHeader } from '../../../phone-kit/src/api'
   import type { Shown } from '../shapes'
   import type { ChatPage } from './chat.svelte'
   import Composer from './Composer.svelte'
   import { Glyph } from '../../../chat-kit/src/api'
-  import { forward } from './forward'
-  import { messageMenu } from './message-menu'
   import MessageRow from './MessageRow.svelte'
   import MessageSheet from './MessageSheet.svelte'
   import { rowsOf } from './rows'
@@ -20,25 +18,20 @@
   const {
     page,
     parent,
-    space,
     path,
     width,
     pushed = false,
     onclose,
-    onpicker,
-    onfiles,
   }: {
     page: ChatPage
     parent: string
-    space: string | null
     path: string | null
     width: number
     pushed?: boolean
     onclose: () => void
-    onpicker: (from: HTMLElement, insert: (emoji: string) => void) => void
-    onfiles: (message: Message, index: number) => void
   } = $props()
   let scroller = $state<HTMLElement>()
+  let sheet = $state<{ show: (event: MouseEvent, message: Message) => void }>()
   let composer = $state<{ focus: () => void }>()
   const replies = page.view.replies(parent)
   onMount(() => {
@@ -61,47 +54,12 @@
   )
   const flashing = $derived(items.find((one) => one.key === page.flashed)?.key)
   $effect(() => {
-    const row = flashing ? rowOf(flashing) : null
+    const row = flashing ? scroller?.querySelector<HTMLElement>(`[data-message="${flashing}"]`) : null
     if (!row || !scroller) return
     const above = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top
     scroller.scrollTop += above - (scroller.clientHeight - row.offsetHeight) / 2
     page.repliesAtEnd = atBottom(scroller)
   })
-  const canPost = $derived(may(page.view.role, 'post', page.view.meta.posting))
-  let held = $state.raw<Message | null>(null)
-  const rowsFor = (message: Message) =>
-    messageMenu(
-      page,
-      message,
-      page.view.role,
-      {
-        reply: () => composer?.focus(),
-        quote: () => composer?.focus(),
-        edit: () => (page.doing = { t: 'edit', id: message.id, replies: true }),
-        forward: () => void forward(page, message),
-      },
-      viewport.touch,
-    )
-  function showMenu(event: MouseEvent, message: Message) {
-    if (viewport.touch) {
-      event.preventDefault()
-      if (!message.deleted) held = message
-      return
-    }
-    menu.show(event, rowsFor(message))
-  }
-  const rowOf = (id: string) => scroller?.querySelector<HTMLElement>(`[data-message="${id}"]`) ?? null
-  function longPressed(event: MouseEvent) {
-    const id = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-message]') : null
-    const message = [replies.parent, ...replies.messages].find((one) => one?.id === id?.dataset.message)
-    if (message) showMenu(event, message)
-  }
-  function moreReactions() {
-    const message = held
-    held = null
-    const from = message && rowOf(message.id)
-    if (message && from) onpicker(from, (emoji) => page.react(message, emoji))
-  }
 </script>
 
 <BackLayer open={!pushed} onback={onclose} />
@@ -131,7 +89,6 @@
   <div
     class="list orden-scrolls"
     bind:this={scroller}
-    use:longPress={(event) => viewport.touch && longPressed(event)}
     onscroll={() => {
       if (scroller) page.repliesAtEnd = atBottom(scroller)
     }}
@@ -142,17 +99,10 @@
         {head}
         {pending}
         {page}
-        {space}
         column={width - 96}
-        lit={false}
-        flashed={page.flashed === message.id}
         {arrivedAfter}
-        {canPost}
         inReplies
-        onreply={() => composer?.focus()}
-        onreact={(message: Message, from: HTMLElement) => onpicker(from, (emoji) => page.react(message, emoji))}
-        onmenu={showMenu}
-        {onfiles}
+        onmenu={(event: MouseEvent, message: Message) => sheet?.show(event, message)}
       />
     {/snippet}
     {#if replies.parent}
@@ -165,19 +115,12 @@
       {@render row(item.message, item.head, item.pending, 0)}
     {/each}
   </div>
-  {#if canPost}
-    <Composer bind:this={composer} {page} {space} {path} {parent} onescape={onclose} {onpicker} />
+  {#if page.canPost}
+    <Composer bind:this={composer} {page} {path} {parent} onescape={onclose} />
   {/if}
 </aside>
 
-<MessageSheet
-  {page}
-  message={held}
-  rows={held ? rowsFor(held) : []}
-  canReact={canPost}
-  onmore={moreReactions}
-  onclose={() => (held = null)}
-/>
+<MessageSheet bind:this={sheet} {page} answer={() => composer?.focus()} />
 
 <style>
   .replies {

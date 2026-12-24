@@ -4,7 +4,7 @@ import type { Message, Who } from '@orden/chats'
 import { DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import type { ChatPage } from './chat.svelte'
 import { people } from '../../../accounts/src/api'
-import { accountOf, nameOf } from './people'
+import { accountOf } from './people'
 import { store } from './source.svelte'
 
 const REASONS: readonly { id: string; label: string }[] = [
@@ -72,7 +72,7 @@ export function blockedName(who: Who): string {
 }
 export function moderationRows(page: ChatPage, message: Message): MenuEntry[] {
   if (!moderates(page, message)) return []
-  const name = nameOf(message.author, page.members, page.entry?.space ?? null)
+  const name = page.nameOf(message.author)
   return [
     DIVIDER,
     { label: 'Report', icon: Flag, danger: true, red: true, run: () => void reportMessage(page, message) },

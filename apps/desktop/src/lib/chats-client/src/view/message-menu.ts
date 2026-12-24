@@ -15,23 +15,20 @@ import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
 import Pin from 'lucide/dist/esm/icons/pin.mjs'
 import Reply from 'lucide/dist/esm/icons/reply.mjs'
 import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
-import { may, type Message, type Role } from '@orden/chats'
+import { may, type Message } from '@orden/chats'
+import { chatLink } from '@orden/chats/links'
 import { copyText } from '../../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../../ui-kit/src/api'
+import { forward } from './forward'
 import { host } from './host'
 import type { ChatPage } from './chat.svelte'
 import { moderationRows } from './moderate.svelte'
 import { askReminder } from './remind'
 import { remindTimes, remindWords } from './remind-times'
 import { reminders } from './reminders.svelte'
+import { saved } from './saved.svelte'
 
 export const TILED: readonly string[] = ['Reply', 'Quote', 'Forward', 'Copy text']
-export interface MessageGestures {
-  reply: () => void
-  quote: () => void
-  edit: () => void
-  forward: () => void
-}
 function reminderRows(page: ChatPage, message: Message): MenuEntry {
   const held = reminders.find(page.id, message.id)
   const custom = () => void askReminder(page.id, message)
@@ -60,24 +57,27 @@ function reminderRows(page: ChatPage, message: Message): MenuEntry {
 export function messageMenu(
   page: ChatPage,
   message: Message,
-  role: Role | null,
-  gestures: MessageGestures,
-  touch = false,
+  { answer, touch = false }: { answer?: (() => void) | undefined; touch?: boolean } = {},
 ): MenuEntry[] {
-  const posting = page.view.meta.posting
-  const mine = page.me !== null && message.author === page.me
-  const canPost = may(role, 'post', posting)
-  const canKeep = host().saveAsNote !== null && host().keeps(page.entry)
   if (message.deleted) return []
+  const { canPost } = page
+  const { role, meta } = page.view
+  const { posting } = meta
+  const { saveAsNote, addAsTask } = host()
+  const mine = page.me !== null && message.author === page.me
+  const quoting = canPost
+    ? [{ label: 'Quote', icon: Quote, run: answer ?? (() => (page.doing = { t: 'quote', message })) }]
+    : []
   const removing: MenuEntry[] =
     (mine && may(role, 'delete-own', posting)) || may(role, 'delete-any', posting)
       ? [DIVIDER, { label: 'Delete message', icon: Trash, danger: true, run: () => page.remove(message.id) }]
       : []
   return [
-    ...(touch && canPost ? [{ label: 'Reply', icon: Reply, run: gestures.reply }] : []),
-    ...(touch && canPost ? [{ label: 'Quote', icon: Quote, run: gestures.quote }] : []),
-    ...(touch ? [{ label: 'Forward', icon: Forward, run: gestures.forward }, DIVIDER] : []),
-    { label: 'Mark unread', icon: Mail, run: () => page.markUnread(message) },
+    ...(touch && canPost ? [{ label: 'Reply', icon: Reply, run: answer ?? (() => page.reply(message.id)) }] : []),
+    ...(touch
+      ? [...quoting, { label: 'Forward', icon: Forward, run: () => void forward(page, message) }, DIVIDER]
+      : []),
+    { label: 'Mark unread', icon: Mail, run: () => page.view.markUnread(message.seq) },
     { label: 'Copy text', icon: Copy, run: () => void copyText(message.body) },
     DIVIDER,
     ...(may(role, 'pin', posting)
@@ -89,16 +89,29 @@ export function messageMenu(
           },
         ]
       : []),
-    { label: 'Save message', icon: Bookmark, checked: page.isSaved(message), run: () => page.save(message) },
-    { label: 'Copy link', icon: Link, run: () => void page.copyLink(message) },
+    {
+      label: 'Save message',
+      icon: Bookmark,
+      checked: saved.has(page.id, message.id),
+      run: () => saved.toggle(page.id, message),
+    },
+    { label: 'Copy link', icon: Link, run: () => void copyText(chatLink(page.id, message.id)) },
     reminderRows(page, message),
     DIVIDER,
-    ...(canPost && !touch ? [{ label: 'Quote', icon: Quote, run: gestures.quote }] : []),
+    ...(touch ? [] : quoting),
     ...(mine && may(role, 'edit-own', posting) && !message.poll
-      ? [{ label: 'Edit message', icon: Pencil, run: gestures.edit }]
+      ? [
+          {
+            label: 'Edit message',
+            icon: Pencil,
+            run: () => (page.doing = { t: 'edit', id: message.id, replies: answer !== undefined }),
+          },
+        ]
       : []),
-    ...(host().addAsTask ? [{ label: 'Add as task', icon: ListChecks, run: () => page.addAsTask(message) }] : []),
-    ...(canKeep ? [{ label: 'Save as note', icon: FileDown, run: () => void page.saveAsNote(message) }] : []),
+    ...(addAsTask ? [{ label: 'Add as task', icon: ListChecks, run: () => addAsTask(page, message) }] : []),
+    ...(saveAsNote && host().keeps(page.entry)
+      ? [{ label: 'Save as note', icon: FileDown, run: () => void saveAsNote(page, message) }]
+      : []),
     ...removing,
     ...moderationRows(page, message),
   ]
