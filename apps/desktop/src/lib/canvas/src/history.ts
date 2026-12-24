@@ -1,6 +1,6 @@
 import type { Canvas, Thing } from '@orden/markdown/canvas'
 import { changeBetween, equal, LOOK } from '@orden/markdown/canvas-diff'
-import { laidOnPages, pagesOf, type Placed, placing } from '@orden/markdown/pages'
+import { laidOnPages, pagesOf, pagesUnder, type Placed, placing } from '@orden/markdown/pages'
 
 export const KEPT = 60
 export class CanvasHistory {
@@ -45,7 +45,7 @@ export class CanvasHistory {
     const shifted = new Set(touched.shifted)
     const placed = placing(pagesOf(theirs))
     const news = [...theirs.nodes, ...theirs.ink].filter((one) => changed.has(one.id)).map(placed)
-    const written = new Set(news.map((one) => one.page?.id))
+    const written = pagesUnder(news)
     const carrying = <T extends Thing>(was: readonly T[], is: readonly T[]) => {
       const known = new Set(was.flatMap((one) => (written.has(one.id) ? [] : [one.id])))
       const order = is.map(placed)

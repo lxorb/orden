@@ -11,7 +11,7 @@ import {
 } from './canvas'
 import { either, holdsExtras, mergedExtras } from './canvas-extras'
 import { stampedArrival, TOMBSTONE_KEPT, touchedIn } from './canvas-stamp'
-import { laidOnPages, pagesOf, type Placed, placing, samePlaced } from './pages'
+import { laidOnPages, pagesOf, pagesUnder, type Placed, placing, samePlaced } from './pages'
 
 const byId = <T extends Thing>(things: readonly Placed<T>[]): Map<string, Placed<T>> =>
   new Map(things.map((thing) => [thing.id, thing]))
@@ -112,16 +112,14 @@ function gapsIn(list: readonly Placed[], shared: (id: string) => boolean, stands
   }
   return gaps
 }
-function tallest(...sides: readonly Canvas[]): (node: Placed<CanvasNode>) => Placed<CanvasNode> {
+function tallest(...sides: readonly Canvas[]): (node: CanvasNode) => CanvasNode {
   const tall = new Map<string, number>()
   for (const page of sides.flatMap(pagesOf)) {
     if (endless(page.paper)) tall.set(page.id, Math.max(page.height, tall.get(page.id) ?? 0))
   }
   return (node) => {
-    const page = node.drawn
-    if (!isPage(page) || !endless(page.paper)) return node
-    const height = tall.get(page.id) ?? page.height
-    return height === page.height ? node : { ...node, drawn: { ...page, height } }
+    const height = isPage(node) && endless(node.paper) ? tall.get(node.id) : undefined
+    return height === undefined || height === node.height ? node : { ...node, height }
   }
 }
 export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
@@ -138,11 +136,12 @@ export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
   const together = <T extends Thing>(one: readonly T[], other: readonly T[], wanted?: ReadonlySet<string>) =>
     mergeList(one.map(mine), other.map(yours), ours, theirs, gone, wanted)
   const inked = together(ours.ink, theirs.ink)
-  const kept = together(ours.nodes, theirs.nodes)
-  const written = new Set([...kept, ...inked].flatMap(({ id, page }) => (page && page.id !== id ? [page.id] : [])))
+  const tall = tallest(ours, theirs)
+  const cardsOf = (wanted?: ReadonlySet<string>) => together(ours.nodes.map(tall), theirs.nodes.map(tall), wanted)
+  const kept = cardsOf()
+  const written = pagesUnder([...kept, ...inked])
   const there = new Set(kept.map((one) => one.id))
-  const whole = [...written].every((id) => there.has(id)) ? kept : together(ours.nodes, theirs.nodes, written)
-  const { nodes, ink } = laidOnPages(whole.map(tallest(ours, theirs)), inked)
+  const { nodes, ink } = laidOnPages([...written].every((id) => there.has(id)) ? kept : cardsOf(written), inked)
   const cards = new Set(nodes.map((node) => node.id))
   const edges = together(ours.edges, theirs.edges)
     .map((edge) => edge.drawn)

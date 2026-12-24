@@ -48,6 +48,8 @@ export function placing(pages: readonly PageNode[]): Placing {
   }
   return (thing) => ({ id: thing.id, page: under(thing), drawn: thing })
 }
+export const pagesUnder = (things: readonly Placed[]): Set<string> =>
+  new Set(things.flatMap(({ id, page }) => (page && page.id !== id ? [page.id] : [])))
 export function movedBy<T extends Thing>(thing: T, x: number, y: number): T {
   if ('points' in thing)
     return { ...thing, points: thing.points.map((one) => ({ ...one, x: one.x + x, y: one.y + y })) }

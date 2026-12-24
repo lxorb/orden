@@ -5,7 +5,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { MOST_OF_A_PAGE, PagesStore, PEEK, READING } = await import('./store.svelte')
 const { viewport } = await import('../../ui-kit/src/api')
-const { added, blankPages, GUTTER, pageAt, pagesOf } = await import('@orden/markdown/pages')
+const { added, blankPages, GUTTER, pageAt, pagesOf, reshaped } = await import('@orden/markdown/pages')
 const { readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
 const { stamped } = await import('@orden/markdown/canvas-stamp')
 const A4 = { width: 794, height: 1123 }
@@ -102,6 +102,17 @@ describe('a page added', () => {
     expect([below.pages, below.under]).toEqual([3, [below.last]])
     const both = wrote(['made', 'below'])
     expect([both.pages, both.under]).toEqual([4, [both.made, both.last]])
+  })
+  test('is taken back also when somebody else gave it lines and wrote nothing on it', () => {
+    const { store, note } = opened()
+    store.addPage()
+    const made = store.pages[1]!.id
+    store.part()
+    const theirs = readCanvas(note.text)
+    note.replace(writeCanvas(stamped(theirs, reshaped(theirs, made, { pattern: 'grid' }), Date.now() + 1000)))
+    store.follow()
+    store.undo()
+    expect(store.pages.length).toBe(1)
   })
   test('and put back again by redo', () => {
     const { store } = opened()
