@@ -1,12 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  interface Props {
-    value: string
-    label: string
-    onvalue: (value: string) => void
-  }
-  const { value, label, onvalue }: Props = $props()
+  const { of, label }: { of: { query: string }; label: string } = $props()
   let field = $state<HTMLInputElement>()
   onMount(() => {
     const focusing = setTimeout(() => field?.focus({ preventScroll: true }), 250)
@@ -18,8 +13,7 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
   <input
     bind:this={field}
-    {value}
-    oninput={(event) => onvalue(event.currentTarget.value)}
+    bind:value={of.query}
     type="search"
     placeholder="Search"
     autocomplete="off"

@@ -5,11 +5,7 @@
   import { settling } from '../../sync-mirror/src/api'
   import { setup } from './setup-state.svelte'
 
-  const {
-    phone = false,
-    alone = true,
-    name = null,
-  }: { phone?: boolean; alone?: boolean; name?: string | null } = $props()
+  const { phone = null, alone = true }: { phone?: string | null; alone?: boolean } = $props()
   const leave = () => (phone ? setup.finish() : setup.next('account'))
   function accepted() {
     setup.signedIn = true
@@ -18,7 +14,7 @@
 </script>
 
 <SignIn
-  {name}
+  name={phone}
   {alone}
   back={setup.canGoBack ? () => setup.back() : null}
   onaccepted={accepted}

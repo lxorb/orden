@@ -1,4 +1,3 @@
-import type { NotesFrom } from '@orden/contracts'
 import { systemOf, type Visitor } from '../../showcase/src/api'
 
 export const STEPS = [
@@ -15,7 +14,6 @@ export const STEPS = [
 ] as const
 export type Step = (typeof STEPS)[number]
 export type Coding = 'yes' | 'no' | null
-export type MarkdownStyle = 'clean' | 'live'
 export interface Answers {
   browser: string | null
   notes: string | null
@@ -25,9 +23,6 @@ export interface Reach {
   signedIn: boolean
   importable: (browser: string) => boolean
   signIns: boolean
-  phone: boolean
-  heard: boolean
-  connected: boolean
   mcpFound: boolean
   linux: boolean
 }
@@ -35,61 +30,25 @@ export function onLinux(native: string | null, visitor: Visitor | null): boolean
   if (native !== null) return native === 'linux'
   return visitor !== null && systemOf(visitor) === 'linux'
 }
-export function offersApiKey(code: Coding): boolean {
-  return code !== 'no'
+export const offersApiKey = (code: Coding): boolean => code !== 'no'
+const NEEDS: Partial<Record<Step, (answers: Answers, reach: Reach) => boolean>> = {
+  account: (_, { signedIn }) => !signedIn,
+  import: ({ browser }, { importable }) => browser !== null && importable(browser),
+  code: (_, { linux }) => !linux,
+  ai: ({ code }, { signIns }) => __AI__ && (signIns || offersApiKey(code)),
+  mcp: (_, { mcpFound }) => mcpFound,
 }
-export function shows(step: Step, answers: Answers, reach: Reach): boolean {
-  switch (step) {
-    case 'account':
-      return !reach.signedIn
-    case 'heard':
-      return !(reach.phone && reach.heard)
-    case 'browser':
-      return !reach.phone
-    case 'code':
-      return !reach.phone && !reach.linux
-    case 'import':
-      return !reach.phone && answers.browser !== null && reach.importable(answers.browser)
-    case 'ai':
-      if (!__AI__) return false
-      if (reach.phone && reach.connected) return false
-      return reach.signIns || offersApiKey(answers.code)
-    case 'mcp':
-      return !reach.phone && reach.mcpFound
-    case 'appearance':
-    case 'notes':
-    case 'welcome':
-      return true
-  }
-}
-export function firstStep(answers: Answers, reach: Reach): Step {
-  return STEPS.find((step) => shows(step, answers, reach)) ?? 'welcome'
-}
-export function stepAfter(step: Step, answers: Answers, reach: Reach): Step {
-  const later = STEPS.slice(STEPS.indexOf(step) + 1)
+export const shows = (step: Step, answers: Answers, reach: Reach): boolean => NEEDS[step]?.(answers, reach) ?? true
+export function stepAfter(step: Step | null, answers: Answers, reach: Reach): Step {
+  const later = STEPS.slice(step === null ? 0 : STEPS.indexOf(step) + 1)
   return later.find((one) => shows(one, answers, reach)) ?? 'welcome'
 }
-export function isStep(value: unknown): value is Step {
-  return typeof value === 'string' && (STEPS as readonly string[]).includes(value)
-}
-const STYLES: Readonly<Record<string, MarkdownStyle>> = {
-  notion: 'clean',
-  apple: 'clean',
-  evernote: 'clean',
-  keep: 'clean',
-  roam: 'clean',
-  obsidian: 'live',
-  markdown: 'live',
-  bear: 'live',
-  logseq: 'live',
-}
-export function markdownStyleFor(app: string | null): MarkdownStyle | null {
-  return app === null ? null : (STYLES[app] ?? null)
-}
-const ON_A_PHONE: ReadonlySet<string> = new Set(['notion', 'markdown'])
-export function phoneBringing(app: string, bring: NotesFrom | null): NotesFrom | 'computer' | null {
-  if (bring === null) return null
-  return ON_A_PHONE.has(app) ? 'files' : 'computer'
+export const isStep = (value: unknown): value is Step => STEPS.some((one) => one === value)
+const CLEAN = new Set(['notion', 'apple', 'evernote', 'keep', 'roam'])
+const LIVE = new Set(['obsidian', 'markdown', 'bear', 'logseq'])
+export function hidesMarks(app: string | null): boolean | null {
+  if (app === null || !(CLEAN.has(app) || LIVE.has(app))) return null
+  return CLEAN.has(app)
 }
 export type KeyedKind = 'anthropic' | 'openai' | 'gemini'
 export function keyKindOf(typed: string): KeyedKind | null {
@@ -97,12 +56,10 @@ export function keyKindOf(typed: string): KeyedKind | null {
   if (key.length < 20 || /\s/.test(key)) return null
   if (key.startsWith('sk-ant-')) return 'anthropic'
   if (key.startsWith('AIza')) return 'gemini'
-  if (key.startsWith('sk-')) return 'openai'
-  return null
+  return key.startsWith('sk-') ? 'openai' : null
 }
-export function matching<T extends { name: string }>(list: readonly T[], query: string): T[] {
+export function matching<T extends { name: string }>(list: readonly T[], query: string): readonly T[] {
   const wanted = query.trim().toLocaleLowerCase()
-  if (!wanted) return [...list]
   return list.filter((one) => one.name.toLocaleLowerCase().includes(wanted))
 }
 export function typedName(query: string): string {
@@ -114,20 +71,10 @@ export function continuesOn(device: string, named: string): 'MacBook' | 'compute
   if (device === 'desktop') return null
   return /^(iPhone|iPad|iOS)\b/.test(named) ? 'MacBook' : 'computer'
 }
-export type PhoneFirst = 'notice' | 'sign-in'
-export function phoneFirst(app: typeof __ORDEN_APP__): PhoneFirst {
-  return app === 'orden' ? 'notice' : 'sign-in'
-}
-export function worksAlone(app: typeof __ORDEN_APP__): boolean {
-  return app === 'orden' || app === 'notes'
-}
-const NAMES: Record<typeof __ORDEN_APP__, string | null> = {
+export const PHONE_NAMES: Record<typeof __ORDEN_APP__, string | null> = {
   orden: null,
   notes: 'Orden Notes',
   todo: 'Orden Todo',
   chat: 'Orden Chat',
   track: 'Orden Track',
-}
-export function phoneName(app: typeof __ORDEN_APP__): string | null {
-  return NAMES[app]
 }

@@ -1,57 +1,31 @@
 <script lang="ts">
   import { CopyButton } from '../../ui-controls/src/api'
   import { bringing as bring } from './bring'
-  import { importPrompt, MAIN_NOTES, NOTES_APPS, type NotesApp } from './catalog'
-  import { matching, phoneBringing, typedName } from './flow'
+  import { importPrompt, NOTES_APPS } from './catalog'
+  import { Picking } from './picking.svelte'
   import RequestRow from './RequestRow.svelte'
   import Screen from './Screen.svelte'
   import SearchField from './SearchField.svelte'
   import { settleMarkdown, setup } from './setup-state.svelte'
   import Tile from './Tile.svelte'
 
-  const UNLISTED = 'unlisted'
-  let view = $state<'main' | 'other'>('main')
-  let picked = $state<string | null>(null)
-  let query = $state('')
+  const TITLE = 'Bring your notes'
+  const pick = new Picking(NOTES_APPS)
   let bringing = $state(false)
-  const main = MAIN_NOTES.map((id) => NOTES_APPS.find((one) => one.id === id)).filter((one) => one !== undefined)
-  const shown = $derived(matching(NOTES_APPS, query))
-  const nothing = $derived(!!query.trim() && !shown.length)
-  const chosen = $derived.by((): NotesApp | null => {
-    if (picked === UNLISTED) {
-      return { id: UNLISTED, name: typedName(query), icon: null, colour: null, bring: null }
-    }
-    return NOTES_APPS.find((one) => one.id === picked) ?? null
-  })
-  const way = $derived(chosen === null ? null : setup.phone ? phoneBringing(chosen.id, chosen.bring) : chosen.bring)
-  const elsewhere = $derived(way === 'computer')
-  const prompt = $derived(chosen && !chosen.bring ? importPrompt(chosen.name) : '')
-  function pick(id: string) {
-    picked = id
-  }
-  function other() {
-    view = 'other'
-    picked = null
-    query = ''
-  }
-  function leave() {
-    view = 'main'
-    picked = null
-  }
+  const prompt = $derived(pick.brand ? importPrompt(pick.brand.name) : '')
   async function done() {
-    if (!chosen || bringing) return
-    const app = chosen.id === UNLISTED ? null : chosen.id
-    const how = way
-    if (how && how !== 'computer') {
+    if (bringing) return
+    const app = pick.known
+    if (app?.bring) {
       bringing = true
       const outcome = await bring()
-        .notes(how)
+        .notes(app.bring)
         .finally(() => (bringing = false))
       if (!outcome.picked) return
       setup.tell(outcome.trouble)
     }
-    setup.answer({ notes: app })
-    settleMarkdown(app)
+    settleMarkdown(app?.id ?? null)
+    setup.answer({ notes: app?.id ?? null })
     setup.next('notes')
   }
 </script>
@@ -63,56 +37,43 @@
 {/snippet}
 
 <Screen
-  title="Bring your notes"
-  onback={view === 'other' ? leave : null}
+  title={TITLE}
+  onback={pick.others ? () => pick.turn(false) : null}
   primary={{
     label: bringing ? 'Importing' : 'Continue',
-    disabled: chosen === null,
+    disabled: pick.brand === null,
     busy: bringing,
     onclick: () => void done(),
   }}
   quiet={{ label: 'Skip', disabled: bringing, onclick: () => setup.next('notes') }}
 >
-  {#if view === 'main'}
-    <div class="o-grid rise" role="radiogroup" aria-label="Bring your notes">
-      {#each main as one (one.id)}
-        <Tile
-          name={one.name}
-          icon={one.icon}
-          colour={one.colour}
-          checked={picked === one.id}
-          onpick={() => pick(one.id)}
-        />
+  {#if !pick.others}
+    <div class="o-grid rise" role="radiogroup" aria-label={TITLE}>
+      {#each pick.main as one (one.id)}
+        <Tile {...one} checked={pick.id === one.id} onpick={pick.take} />
       {/each}
-      <Tile name="Other" checked={false} glyph={more} onpick={other} />
+      <Tile name="Other" glyph={more} onpick={() => pick.turn(true)} />
     </div>
   {:else}
     <div class="o-pane pane-in">
-      <SearchField value={query} onvalue={(typed: string) => (query = typed)} label="Bring your notes" />
+      <SearchField of={pick} label={TITLE} />
       <div class="o-scroll">
-        <div class="o-grid" role="radiogroup" aria-label="Bring your notes">
-          {#each shown as one (one.id)}
-            <Tile
-              name={one.name}
-              icon={one.icon}
-              colour={one.colour}
-              later={one.bring ? '' : 'Not yet'}
-              checked={picked === one.id}
-              onpick={() => pick(one.id)}
-            />
+        <div class="o-grid" role="radiogroup" aria-label={TITLE}>
+          {#each pick.found as one (one.id)}
+            <Tile {...one} later={one.bring ? '' : 'Not yet'} checked={pick.id === one.id} onpick={pick.take} />
           {/each}
-          {#if nothing}
-            <Tile name={typedName(query)} later="Request" checked={picked === UNLISTED} onpick={() => pick(UNLISTED)} />
+          {#if pick.asked}
+            <Tile {...pick.asked} later="Request" checked={pick.id === pick.asked.id} onpick={pick.take} />
           {/if}
         </div>
       </div>
     </div>
   {/if}
 
-  {#if chosen && !chosen.bring}
+  {#if pick.brand && !pick.known?.bring}
     <div class="ask pane-in">
       <div class="o-list">
-        <RequestRow name={chosen.name} icon={chosen.icon} colour={chosen.colour} />
+        <RequestRow {...pick.brand} />
       </div>
       <div class="anyway">
         <div class="anyway-head">
@@ -122,8 +83,6 @@
         <pre class="prompt">{prompt}</pre>
       </div>
     </div>
-  {:else if elsewhere}
-    <p class="elsewhere pane-in" role="status">Do this on your computer</p>
   {/if}
 </Screen>
 
@@ -132,12 +91,6 @@
     width: 40px;
     height: 40px;
     fill: var(--muted);
-  }
-  .elsewhere {
-    margin: 0;
-    color: var(--muted);
-    font-size: 14px;
-    text-align: center;
   }
   .ask {
     width: 100%;

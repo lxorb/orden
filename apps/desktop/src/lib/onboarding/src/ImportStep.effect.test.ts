@@ -44,7 +44,7 @@ test('an import that breaks off can be tried again, and one that ends after Back
   press()
   fail()
   await elapse(1000)
-  expect(setup.issues.map((one) => one.text)).toEqual(['The profile is locked'])
+  expect(setup.issues).toEqual(['The profile is locked'])
   expect(setup.step).toBe('import')
   press()
   setup.back()

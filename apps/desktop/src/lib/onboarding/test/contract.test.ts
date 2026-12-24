@@ -11,9 +11,6 @@ const reach = (here: ReadonlySet<Importer>): Reach => ({
     return importer !== null && here.has(importer)
   },
   signIns: true,
-  phone: false,
-  heard: true,
-  connected: false,
   mcpFound: false,
   linux: false,
 })

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listed } from '../../space-pairing/src/seed-space'
 import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { settle } from '../../../../test/effects/settle'
 import { withLook } from '../../../../test/look'
 
 const disk = vi.hoisted(() => ({
@@ -109,8 +110,7 @@ describe('a fresh start', () => {
     const now = await launched()
     given(now)
     now.firstStart()
-    await vi.dynamicImportSettled()
-    await new Promise((done) => setTimeout(done))
+    await settle()
     expect(made).toEqual([])
   })
   test('never writes the welcome note over a note already at its name, and opens that note', async () => {
@@ -140,19 +140,21 @@ describe('a fresh start', () => {
     expect(gate.showing).toBe(false)
   })
   test('cut off at any command is finished by the next launch, with one space, the welcome note and the setup', async () => {
-    for (let cut = 0; ; cut++) {
+    async function startedWith(commands: number): Promise<number> {
       notes.clear()
       made.length = 0
       localStorage.clear()
       const first = await launched()
-      disk.left = cut
+      disk.left = commands
       await first.firstSpace.start().catch(() => undefined)
-      const whole = disk.left > 0
+      const { left } = disk
       disk.left = Infinity
-      if (whole) {
-        expect(cut).toBeGreaterThan(2)
-        return
-      }
+      return commands - left
+    }
+    const all = await startedWith(1000)
+    expect(all).toBeGreaterThan(2)
+    for (let cut = 0; cut < all; cut++) {
+      await startedWith(cut)
       const next = await launched()
       expect(next.gate.ahead, String(cut)).toBe('setup')
       next.firstStart()

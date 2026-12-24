@@ -1,4 +1,4 @@
-import { amend, isRecord, stored } from '../../platform/src/api'
+import { amend, isRecord } from '../../platform/src/api'
 import { type Answers, isStep, type Step } from './flow'
 
 export interface Progress {
@@ -19,10 +19,6 @@ export function progressIn(kept: unknown): Progress | null {
     signedIn: kept.signedIn === true,
   }
 }
-const HEARD_KEY = 'orden:setup-heard'
-export function heardBefore(): boolean {
-  return stored(HEARD_KEY) !== null
-}
 export function keepHeard(): void {
-  amend(HEARD_KEY, () => true)
+  amend('orden:setup-heard', () => true)
 }

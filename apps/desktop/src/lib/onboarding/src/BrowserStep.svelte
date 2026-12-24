@@ -1,61 +1,28 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import {
-    BROWSERS,
-    type Brand,
-    CUSTOM_SETTINGS,
-    LATER_BROWSERS,
-    MAIN_BROWSERS,
-    type Preset,
-    type PresetSetting,
-    SETTING_NAMES,
-  } from './catalog'
-  import { matching, typedName } from './flow'
+  import { BROWSERS, type Preset, SETTING_NAMES } from './catalog'
+  import { Picking } from './picking.svelte'
   import RequestRow from './RequestRow.svelte'
   import Screen from './Screen.svelte'
   import SearchField from './SearchField.svelte'
-  import { applyPreset, currentSettings, presetOf, setup } from './setup-state.svelte'
+  import { applyPreset, currentSettings, settingsIn, setup } from './setup-state.svelte'
   import Tile from './Tile.svelte'
 
-  const UNLISTED = 'unlisted'
+  const TITLE = 'Which browser do you use now?'
   const CUSTOM = 'custom'
-  const before = setup.answers.browser
-  let view = $state<'main' | 'other'>(before === null || MAIN_BROWSERS.some((id) => id === before) ? 'main' : 'other')
-  let picked = $state(before)
-  let query = $state('')
-  let now = $state.raw<Preset>({ fitTabs: true, iconTabs: true, byUse: false, swipe: true })
-  let changed = $state.raw<Preset>({})
-  const custom = $derived({ ...now, ...changed })
-  onMount(() => {
-    void currentSettings().then((read) => (now = read))
-  })
-  const main = MAIN_BROWSERS.map((id) => BROWSERS.find((one) => one.id === id)).filter((one) => one !== undefined)
-  const known = $derived(matching(BROWSERS, query))
-  const later = $derived(matching(LATER_BROWSERS, query))
-  const nothing = $derived(!!query.trim() && !known.length && !later.length)
-  const asked = $derived.by((): Brand | null => {
-    if (picked === UNLISTED) return { id: UNLISTED, name: typedName(query), icon: null, colour: null }
-    return LATER_BROWSERS.find((one) => one.id === picked) ?? null
-  })
-  const preset = $derived<Preset | null>(presetOf(picked))
-  const chips = $derived(preset ? (Object.entries(preset) as [PresetSetting, boolean][]) : [])
-  function other() {
-    view = 'other'
-    picked = null
-    query = ''
+  const pick = new Picking(BROWSERS, setup.answers.browser)
+  let custom = $state.raw(currentSettings())
+  let changed: Preset = {}
+  const preset = $derived(pick.known?.preset ?? null)
+  function change(to: Preset) {
+    changed = { ...changed, ...to }
+    custom = { ...custom, ...to }
   }
-  function leave() {
-    view = 'main'
-    picked = null
+  function done() {
+    applyPreset(pick.id === CUSTOM ? changed : preset)
+    leave(preset && pick.id)
   }
-  async function done() {
-    if (picked === CUSTOM) await applyPreset(changed)
-    else if (preset) await applyPreset(preset)
-    setup.answer({ browser: BROWSERS.some((one) => one.id === picked) ? picked : null })
-    setup.next('browser')
-  }
-  function skip() {
-    setup.answer({ browser: null })
+  function leave(browser: string | null) {
+    setup.answer({ browser })
     setup.next('browser')
   }
 </script>
@@ -75,84 +42,58 @@
 {/snippet}
 
 <Screen
-  title="Which browser do you use now?"
-  onback={view === 'other' ? leave : null}
-  primary={{ label: 'Continue', disabled: picked === null, onclick: () => void done() }}
-  quiet={{ label: 'Skip', onclick: skip }}
+  title={TITLE}
+  onback={pick.others ? () => pick.turn(false) : null}
+  primary={{ label: 'Continue', disabled: pick.brand === null && pick.id !== CUSTOM, onclick: done }}
+  quiet={{ label: 'Skip', onclick: () => leave(null) }}
 >
-  {#if view === 'main'}
-    <div class="o-grid rise" role="radiogroup" aria-label="Which browser do you use now?">
-      {#each main as one (one.id)}
-        <Tile
-          name={one.name}
-          icon={one.icon}
-          colour={one.colour}
-          checked={picked === one.id}
-          onpick={() => (picked = one.id)}
-        />
+  {#if !pick.others}
+    <div class="o-grid rise" role="radiogroup" aria-label={TITLE}>
+      {#each pick.main as one (one.id)}
+        <Tile {...one} checked={pick.id === one.id} onpick={pick.take} />
       {/each}
-      <Tile name="Other" checked={false} glyph={globe} onpick={other} />
+      <Tile name="Other" glyph={globe} onpick={() => pick.turn(true)} />
     </div>
   {:else}
     <div class="o-pane pane-in">
-      <SearchField value={query} onvalue={(typed: string) => (query = typed)} label="Which browser do you use now?" />
+      <SearchField of={pick} label={TITLE} />
       <div class="o-scroll">
-        <div class="o-grid" role="radiogroup" aria-label="Which browser do you use now?">
-          {#each known as one (one.id)}
-            <Tile
-              name={one.name}
-              icon={one.icon}
-              colour={one.colour}
-              checked={picked === one.id}
-              onpick={() => (picked = one.id)}
-            />
+        <div class="o-grid" role="radiogroup" aria-label={TITLE}>
+          {#each pick.found as one (one.id)}
+            <Tile {...one} later={one.preset ? '' : 'Not yet'} checked={pick.id === one.id} onpick={pick.take} />
           {/each}
-          {#each later as one (one.id)}
-            <Tile
-              name={one.name}
-              colour={one.colour}
-              later="Not yet"
-              checked={picked === one.id}
-              onpick={() => (picked = one.id)}
-            />
-          {/each}
-          {#if nothing}
-            <Tile
-              name={typedName(query)}
-              later="Request"
-              checked={picked === UNLISTED}
-              onpick={() => (picked = UNLISTED)}
-            />
+          {#if pick.asked}
+            <Tile {...pick.asked} later="Request" checked={pick.id === pick.asked.id} onpick={pick.take} />
           {/if}
-          <Tile name="Custom" checked={picked === CUSTOM} glyph={sliders} onpick={() => (picked = CUSTOM)} />
+          <Tile id={CUSTOM} name="Custom" glyph={sliders} checked={pick.id === CUSTOM} onpick={pick.take} />
         </div>
       </div>
     </div>
   {/if}
 
-  {#if picked === CUSTOM}
+  {#if pick.id === CUSTOM}
     <div class="o-list pane-in">
-      {#each CUSTOM_SETTINGS as setting (setting)}
+      {#each settingsIn(custom) as [setting, on] (setting)}
         <button
           class="orden-row o-row"
           type="button"
           role="switch"
-          aria-checked={custom[setting]}
-          onclick={() => (changed = { ...changed, [setting]: !custom[setting] })}
+          aria-checked={on}
+          onclick={() => change({ [setting]: !on })}
         >
           <span>{SETTING_NAMES[setting]}</span>
           <span class="o-toggle" aria-hidden="true"></span>
         </button>
       {/each}
     </div>
-  {:else if asked}
+  {:else if pick.brand && !preset}
     <div class="o-list pane-in">
-      <RequestRow name={asked.name} colour={asked.colour} />
+      <RequestRow {...pick.brand} />
     </div>
   {/if}
 
   <div class="settled" aria-live="polite">
-    {#each chips as [setting, on] (setting)}
+    {#each settingsIn(preset) as [setting, on] (setting)}
       <span class="chip">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
         {SETTING_NAMES[setting]}

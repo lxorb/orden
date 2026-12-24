@@ -28,7 +28,7 @@
 {#snippet head()}
   <div class="flow rise" class:importing={stage === 'importing'} class:done={stage === 'done'}>
     <span class="end">
-      {#if browser}<Logo name={browser.name} icon={browser.icon} colour={browser.colour} />{/if}
+      {#if browser}<Logo {...browser} />{/if}
     </span>
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
     <LogoTile size={76} />

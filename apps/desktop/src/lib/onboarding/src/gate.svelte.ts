@@ -1,3 +1,4 @@
+import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { amend, heardElsewhere, isNative, isRecord, stored, storedText } from '../../platform/src/api'
 
@@ -35,13 +36,9 @@ class Gate {
   }
   awaitAccount() {
     this.owe()
-    const stop = $effect.root(() => {
+    $effect.root(() => {
       $effect(() => {
-        if (!account.user || account.settling) return
-        queueMicrotask(() => {
-          stop()
-          this.open()
-        })
+        if (account.user && !account.settling) untrack(() => this.open())
       })
     })
   }
